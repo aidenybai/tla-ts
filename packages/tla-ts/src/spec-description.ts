@@ -20,6 +20,7 @@ import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import {
   frameSubstitutions,
   getActionPredicate,
+  getInstanceFrame,
   getSubstitutedName,
   isSubstitutionDefinition,
   substitutionFrames,
@@ -74,6 +75,7 @@ import { LITERAL_KINDS } from "./tlc/replay";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import { resolveSynonym, TLC_RECORD_STRINGS, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
 import { getSanyStandardModuleText } from "./sany/standard-loader";
+import { createLiteralValue, formatLiteral, type LiteralValue } from "./literals";
 import { parseModule } from "./parser";
 import { getStandardModule } from "./standard-definitions";
 import type { TlcVersion } from "./tlc/version";
@@ -84,6 +86,7 @@ export interface SpecAction {
   head?: SourceRange;
   body?: SourceRange;
   parameters: [string, Value][];
+  literals?: readonly LiteralValue[];
   context: [string, Value][];
   expression: Expression;
   scope: Scope | undefined;
@@ -136,10 +139,14 @@ export const toActionValue = (action: SpecAction, coverage?: Value) => {
     ["location", toLocationValue(action.location)],
   ];
   if (coverage !== undefined) fields.push(["coverage", coverage]);
-  if (action.parameters.length > 0) {
+  const parameters: [string, Value][] =
+    action.literals === undefined
+      ? action.parameters
+      : [["arguments", createTuple(action.literals.map(createLiteralValue))]];
+  if (parameters.length > 0) {
     fields.push(
-      ["context", createTlcRecord(action.parameters)],
-      ["parameters", createTuple(action.parameters.map((parameter) => parameter[0]))],
+      ["context", createTlcRecord(parameters)],
+      ["parameters", createTuple(parameters.map((parameter) => parameter[0]))],
     );
   }
   return createTlcRecord(fields);
@@ -398,7 +405,7 @@ const getInstanceActions = (
   }
   if (!called) return [{ ...instanceAction, parameters: [], context, expression, scope }];
   if (!hasConstantArguments(args, scope, environment)) return callAction();
-  return tryCollect(() => {
+  return tryCollect<SpecAction[]>(() => {
     const boundScope = bindSplitArguments(called, args, scope, environment);
     const parameters = getParameters(called, boundScope).map((parameter): [string, Value] => [
       parameter[0].replace(/#\d+$/, ""),
@@ -447,15 +454,20 @@ const getActions = (
       closure,
     );
   };
-  const createSplitAction = (): SpecAction => ({
-    name: closure?.name ?? UNNAMED_ACTION,
-    location: expression.location,
-    ...getDefinitionRanges(definition),
-    parameters: getParameters(closure, scope),
-    context,
-    expression,
-    scope,
-  });
+  const createSplitAction = (): SpecAction => {
+    const name = closure?.name ?? UNNAMED_ACTION;
+    const parameters = getParameters(closure, scope);
+    return {
+      name,
+      location: expression.location,
+      ...getDefinitionRanges(definition),
+      parameters,
+      literals: environment.runtime.literalCalls?.get(name)?.[Number(parameters[0][1]) - 1],
+      context,
+      expression,
+      scope,
+    };
+  };
   if (LITERAL_KINDS.has(expression.kind)) throw createRelationError(expression);
   const predicate = getActionPredicate(expression);
   if (predicate !== expression) {
@@ -611,7 +623,7 @@ const getActions = (
             params: [],
             body: thunk.expression,
             scope: thunk.scope,
-            site: thunk.site,
+            site: typeof thunk.site === "number" ? undefined : thunk.site,
             caller: closure,
           },
           environment,
@@ -856,7 +868,7 @@ const describeSpecification = (
           params: [],
           body: thunk.expression,
           scope: thunk.scope,
-          site: thunk.site,
+          site: typeof thunk.site === "number" ? undefined : thunk.site,
         }
       : resolveClosure(expression, scope, environment);
   if (
@@ -968,9 +980,14 @@ const describeProperty = (
   scope: Scope | undefined,
   environment: Environment,
   description: PropertyDescription,
+  instanceFrame: Expression | undefined,
 ): void => {
-  const recurse = (inner: Expression, innerScope: Scope | undefined) =>
-    describeProperty(configName, inner, innerScope, environment, description);
+  const recurse = (inner: Expression, innerScope: Scope | undefined, innerFrame = instanceFrame) =>
+    describeProperty(configName, inner, innerScope, environment, description, innerFrame);
+  const createImplied = (implied: Expression) => ({
+    ...createAction(configName, implied),
+    location: (instanceFrame ?? implied).location,
+  });
   const unwrapped = unwrapBinding(expression, scope, environment);
   if (unwrapped) {
     recurse(unwrapped.expression, unwrapped.scope);
@@ -989,7 +1006,11 @@ const describeProperty = (
     called.params.length === getArguments(expression).length &&
     getBodyLiteral(called.body, environment) === undefined
   ) {
-    recurse(called.body, getCallScope(called, expression, scope, environment));
+    recurse(
+      called.body,
+      getCallScope(called, expression, scope, environment),
+      instanceFrame ?? getInstanceFrame(called.body),
+    );
     return;
   }
   if (expression.kind === "Forall") {
@@ -1012,25 +1033,28 @@ const describeProperty = (
   if (expression.kind === "Always") {
     const inner = expression.expression;
     if (inner.kind === "BoxAction") {
-      description.impliedActions.push(createAction(configName, inner));
+      description.impliedActions.push(createImplied(inner));
     } else if (getLevelBound(inner, scope, environment) < ACTION_LEVEL) {
-      description.invariants.push(createAction(configName, inner));
+      description.invariants.push(createImplied(inner));
     } else {
-      description.impliedTemporals.push(createAction(configName, expression));
+      description.impliedTemporals.push(createImplied(expression));
     }
     return;
   }
   const level = getLevelBound(expression, scope, environment);
   if (level <= VARIABLE_LEVEL) {
-    description.impliedInits.push(createAction(configName, expression));
+    description.impliedInits.push(createImplied(expression));
   } else if (level === TEMPORAL_LEVEL) {
-    description.impliedTemporals.push(createAction(configName, expression));
+    description.impliedTemporals.push(createImplied(expression));
   }
 };
 
 const getOperatorDefinition = (name: string, environment: Environment) => {
-  const definition = getDefinition(getRootKey(name, environment), environment);
-  return definition?.kind === "Operator" && !isConstantValue(definition, environment)
+  const key = getRootKey(name, environment);
+  const definition = getDefinition(key, environment);
+  return definition?.kind === "Operator" &&
+    // TLC's defns gives a name the configuration substitutes the substitute's OpDefNode, not its value.
+    (environment.substitutions.has(key) || !isConstantValue(definition, environment))
     ? definition
     : undefined;
 };
@@ -1090,6 +1114,8 @@ export const getSpecDescription = (
       });
     }
   }
+  const getInstanceAction = (key: string | undefined) =>
+    key === undefined ? undefined : instanceActions.get(environment.substitutions.get(key) ?? key);
   const initKey = config.init === undefined ? undefined : getRootKey(config.init, environment);
   const init = initKey === undefined ? undefined : resolveGlobalOperator(initKey, environment);
   const initBody =
@@ -1100,14 +1126,17 @@ export const getSpecDescription = (
         : getEnteredFunctionBody(environment.definitions.get(initKey), environment);
   if (initBody) {
     description.inits.push({
-      ...createAction(config.init ?? "", initBody),
-      ...instanceActions.get(initKey ?? ""),
+      ...createAction(
+        init?.kind === "Closure" ? getKeyName(init.name) : (config.init ?? ""),
+        initBody,
+      ),
+      ...getInstanceAction(initKey),
     });
   }
   const nextKey = config.next === undefined ? undefined : getRootKey(config.next, environment);
   const nextOperator =
     nextKey === undefined ? undefined : resolveGlobalOperator(nextKey, environment);
-  const nextInstance = instanceActions.get(nextKey ?? "");
+  const nextInstance = getInstanceAction(nextKey);
   if (nextOperator?.kind === "Closure") {
     description.nextRelations.push({ expression: nextOperator.body, scope: nextOperator.scope });
   }
@@ -1192,10 +1221,12 @@ export const getSubscriptVariables = (
   return collect(subscript, scope) ? variables : undefined;
 };
 
-const formatParameters = (action: SpecAction) =>
-  action.parameters.length === 0
-    ? ""
-    : `(${action.parameters.map((parameter) => formatValue(parameter[1])).join(",")})`;
+const formatParameters = (action: SpecAction) => {
+  const texts =
+    action.literals?.map(formatLiteral) ??
+    action.parameters.map((parameter) => formatValue(parameter[1]));
+  return texts.length === 0 ? "" : `(${texts.join(",")})`;
+};
 
 interface ActionLabel {
   version?: TlcVersion;
@@ -1223,11 +1254,25 @@ export const getSpecificationValue = (
   };
   for (const name of config.invariants) {
     const definition = getOperatorDefinition(name, environment);
-    if (definition) properties.invariants.push(createAction(name, definition.body));
+    if (definition) {
+      properties.invariants.push({
+        ...createAction(definition.name, definition.body),
+        location: getActionPredicate(definition.body).location,
+      });
+    }
   }
   for (const name of config.properties) {
     const definition = getOperatorDefinition(name, environment);
-    if (definition) describeProperty(name, definition.body, undefined, environment, properties);
+    if (definition) {
+      describeProperty(
+        name,
+        definition.body,
+        undefined,
+        environment,
+        properties,
+        getInstanceFrame(definition.body),
+      );
+    }
   }
   const coverage = environment.coverage;
   const toSet = (actions: SpecAction[], kind?: CoverageKind) =>
@@ -1237,7 +1282,7 @@ export const getSpecificationValue = (
         return toActionValue(action, counts && createRecord(counts));
       }),
     );
-  const toDefinitionSet = (names: string[]) =>
+  const toConstraintSet = (names: string[]) =>
     createSet(
       names.flatMap((name) => {
         const definition = getOperatorDefinition(name, environment);
@@ -1245,7 +1290,14 @@ export const getSpecificationValue = (
           ? [
               createRecord([
                 ["name", definition.name],
-                ["location", toLocationValue(definition.location)],
+                // TLC's CostModelCreator replaces a constraint's OpDefNode with an Action, whose location is the body's.
+                [
+                  "location",
+                  toLocationValue(
+                    (getInstanceFrame(definition.body) ?? (coverage ? definition.body : definition))
+                      .location,
+                  ),
+                ],
               ]),
             ]
           : [];
@@ -1278,8 +1330,8 @@ export const getSpecificationValue = (
         ),
       ),
     ],
-    ["actionconstraints", toDefinitionSet(config.actionConstraints)],
-    ["constraints", toDefinitionSet(config.constraints)],
+    ["actionconstraints", toConstraintSet(config.actionConstraints)],
+    ["constraints", toConstraintSet(config.constraints)],
     ["impliedactions", toSet(properties.impliedActions, "implied")],
   ];
   return setFunctionClass(createWrittenFunction(fields), "record");

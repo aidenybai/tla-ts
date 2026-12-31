@@ -1,5 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
+import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -14,6 +15,7 @@ import {
   isStackOverflow,
   isVirtualMachineError,
   TlaBoundValueError,
+  TlaCounterProofError,
   TlaError,
   TlaEvaluationError,
   TlaHeadedError,
@@ -24,12 +26,17 @@ import {
   TlaSetBoundError,
   TlaStackOverflowError,
   TlaStoreLimitError,
+  TlaWithheldValueError,
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  toProgramError,
 } from "./errors";
 import {
   createViewTracingEnvironment,
+  type Environment,
+  evaluate,
+  expectBooleanBody,
   findGlobalName,
   getDefinition,
   getStartupValue,
@@ -42,9 +49,29 @@ import { ExportTables } from "./export-tables";
 import { getRootKey } from "./root-key";
 import { describeRange } from "./describe-expression";
 import { isExpressionImpure, type LocalFacts } from "./dependencies";
+import { canonicalizeWithWalkLog } from "./js-tla-canonical";
+import {
+  type Counter,
+  COUNTED_CLOCK_STATES,
+  COUNTED_ORDER_STATES,
+  COUNTED_STATES,
+  COUNTED_SUCCESSORS,
+  type CounterFault,
+  type CounterProof,
+  createFullFormEnvironment,
+  type CounterSearch,
+  type CounterTries,
+  findCounter,
+  getCounterName,
+  isSameNumber,
+  MOST_TRIED_COUNTERS,
+  proveCounter,
+} from "./endless-counter";
+import { isEndlessAnytime } from "./endless-clock";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
+  formatReplayed,
   getFailureExitCode,
   getReplayFailure,
   getTraceFailure,
@@ -87,9 +114,11 @@ import {
   addActionCoverage,
   createCheckEnvironment,
   createMissingOperatorError,
+  createIdentifier,
   createOutputCapture,
   createSearch,
   createTraceSpecWriter,
+  getContext,
   getIncompleteSuccessorMessage,
   getModelConfig,
   getTraceState,
@@ -158,7 +187,9 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import { expandAhead } from "./state-expansion";
+import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
@@ -166,10 +197,18 @@ import type { TypedResult } from "./typed-tier";
 type TypedTierModule = typeof import("./typed-tier");
 import {
   createCanonicalizer,
+  DEFAULT_SET_BOUND,
+  formatInitialState,
   formatValue,
-  getValueHash,
+  forgetConversions,
+  getLazySets,
+  getRankedCount,
   isEqualLikeTlc,
   isSameValue,
+  KeptValues,
+  type LazySet,
+  thawStringOrder,
+  truncateStringOrder,
   type Value,
 } from "./values";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
@@ -202,6 +241,8 @@ export interface CheckOptions {
   isDiffTrace?: boolean;
   /** TLC's -maxSetSize: the most elements TLC enumerates into a set, or states into a list of them. */
   maxSetSize?: number;
+  /** The states that real code recorded, which the check follows instead of searching. A step constrains only the variables it holds. */
+  trace?: readonly ObservedStep[];
   /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile, which gets a long one as bytes. */
   dump?: StateDump;
   /** Receives the state graph, which the check of a service's calls reads after the search. */
@@ -217,6 +258,8 @@ export interface CheckOptions {
   traceSpec?: TraceSpecOptions;
   /** Whether the caller printed SANY's report, its warnings included, before the check. */
   isSanyReported?: boolean;
+  /** Names the steps of a trace as the search took them, for a spec whose next steps depend on how far the search is. */
+  isTakenStepTraced?: boolean;
   /** False for TLC's -nowarning, which changes how TLC computes some successors. */
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
@@ -231,6 +274,8 @@ export interface CheckOptions {
   learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
+  /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
+  orderView?: string;
 }
 
 export interface LearnedSpec {
@@ -241,6 +286,7 @@ export interface LearnedSpec {
   getWorkerProgram?: () => WorkerProgram;
   learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   answerHost?: (key: Value) => string | undefined;
+  orderView?: string;
 }
 
 export interface TraceSpecOptions {
@@ -265,6 +311,7 @@ export interface InitialStateViolation {
   status: "invariant-violation" | "liveness-violation";
   name: string;
   state: Record<string, Value>;
+  text: string;
 }
 
 interface EvaluationWarning {
@@ -281,6 +328,13 @@ interface ViolationProgress {
   kind: "violation";
   status: CheckStatus;
   violation: Violation;
+}
+
+/** A number that goes on for ever, which a proof found that nothing reads. */
+export interface EndlessCounter {
+  kind: "endless-counter";
+  name: string;
+  isCountingUp: boolean;
 }
 
 interface FailureProgress {
@@ -319,6 +373,8 @@ export type CheckProgress =
   | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | { kind: "one-worker" }
+  | { kind: "states-kept"; name: string }
+  | EndlessCounter
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress
@@ -337,6 +393,7 @@ export type CheckStatus =
   | "liveness-violation"
   | "postcondition-violation"
   | "periodic-violation"
+  | "trace-mismatch"
   | "deadlock"
   | "error";
 
@@ -427,8 +484,11 @@ export interface CheckResult {
   failure: EvaluationFailure | undefined;
   generatedStates: number;
   distinctStates: number;
+  /** Above 0 after a success that a proof about an endless counter ended, which counts only the states before it. */
   queuedStates: number;
   depth: number;
+  /** Where the spec stops allowing the `trace` option, with the status "trace-mismatch". */
+  mismatch?: TraceMismatch;
   /** Once TLC computed all the initial states without a violation or an error. */
   initialStates: InitialStates | undefined;
   /** How many expanded states found each number of new states, when TLC prints the outdegree. */
@@ -450,8 +510,15 @@ interface ReportedViolation extends Omit<Violation, "loopStart"> {
 }
 
 type FailedLiveState =
-  | { kind: "checked"; callStack: Expression[] | undefined }
+  | { kind: "checked"; callStack: Expression[] | undefined; additional?: Violation }
   | { kind: "overflowed" };
+
+interface FailedReplay {
+  result: FailureOptions | undefined;
+  lines: OutputLine[];
+  additional?: Violation;
+  isOverflowed: boolean;
+}
 
 type LiveStateReport =
   | { kind: "added"; additional: Violation | undefined }
@@ -545,7 +612,10 @@ export const checkSequentially = (
         typedTier,
       );
     } catch (error) {
-      throw isStackOverflow(error) ? createStackOverflowError() : error;
+      const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
+      throw isStackOverflow(error)
+        ? createStackOverflowError()
+        : toProgramError(error, runtimeModules);
     } finally {
       // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
       livenessDump?.close();
@@ -556,7 +626,7 @@ export const checkSequentially = (
   };
   if (
     options.preparedModules === undefined &&
-    options.maxSetSize === undefined &&
+    (options.maxSetSize === undefined || options.maxSetSize > DEFAULT_SET_BOUND) &&
     !sequential.isTypedTierSkipped
   ) {
     return import("./typed-tier").then(run);
@@ -566,8 +636,18 @@ export const checkSequentially = (
 
 export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
+const COUNTER_TRIES = 100;
+const LEAST_WAITING_IN_PROOF = 2;
+const LOWERED_HEAP: Expression = {
+  kind: "Apply",
+  operator: "ModelState@ProgramCode",
+  args: [createIdentifier("model")],
+  location: { line: 0, column: 0 },
+};
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
+const MINIMUM_INTERPRETED_STATES = 1000;
+const MINIMUM_REMAINING_STATES = 2000;
 const LIVENESS_RATIO = 0.2;
 
 interface PeriodicWork {
@@ -586,6 +666,21 @@ interface TypedStep {
   action: SpecAction | undefined;
 }
 
+const hasGivenView = (options: CheckOptions, config: ModelConfig, search: Search) =>
+  search.isViewed && (options.orderView === undefined || config.view !== options.orderView);
+
+const getStateKeeper = (options: CheckOptions, config: ModelConfig, search: Search) => {
+  if (options.coverage !== undefined) return "-coverage";
+  if (options.isContinued === true) return "-continue";
+  if (config.checkDeadlock) return "-checkDeadlock";
+  if (config.properties.length > 0) return `the property ${config.properties[0]}`;
+  if (config.actionConstraints.length > 0) return `the constraint ${config.actionConstraints[0]}`;
+  if (search.isSymmetric || hasGivenView(options, config, search))
+    return "TLA.view or TLA.symmetric";
+  if (options.dump !== undefined) return "-dump";
+  return options.stateGraph === undefined ? undefined : "the invariant Linearizable";
+};
+
 const searchStates = (
   options: CheckOptions & CliSettings,
   launched: LaunchedWorkers,
@@ -596,9 +691,16 @@ const searchStates = (
   clock: Clock,
   typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
+  const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
+  const printOutput = (lines: OutputLine[]) => {
+    for (const line of lines) {
+      if (typeof line === "string") output.print(line);
+      else if (line.kind === "warning") runtime.warn(line.code, line.text);
+    }
+  };
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
   const getWorkerProgram = options.getWorkerProgram;
@@ -623,12 +725,16 @@ const searchStates = (
             loadedClasses.set(name, bytes);
             return bytes;
           },
-          onPlainModule: (module, record) => {
-            if (module === laidOut) recordPlain = record;
-          },
-          onLocalFacts: (local) => {
-            localFacts = local;
-          },
+          onPlainModule: options.isSanyAccepted
+            ? undefined
+            : (module, record) => {
+                if (module === laidOut) recordPlain = record;
+              },
+          onLocalFacts: options.isSanyAccepted
+            ? undefined
+            : (local) => {
+                localFacts = local;
+              },
         },
     output.print,
   );
@@ -655,9 +761,11 @@ const searchStates = (
                 isLazyValueExpanded: options.isLazyValueExpanded,
                 isViewPrinted: options.isViewPrinted,
                 maxSetSize: options.maxSetSize,
+                maxHeapObjects: options.maxHeapObjects,
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
+                isSanyAccepted: options.isSanyAccepted,
                 isWarningEnabled: options.isWarningEnabled,
                 version: options.version,
                 moduleOperators: options.moduleOperators,
@@ -674,12 +782,11 @@ const searchStates = (
       : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
-  const isTierBounded = options.maxSetSize === undefined;
   const startupCache = reportStartup(
     specification,
     config,
     options.onProgress,
-    typedTier !== undefined && isTierBounded && options.coverage === undefined
+    typedTier !== undefined && options.coverage === undefined
       ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
       : undefined,
     true,
@@ -802,9 +909,7 @@ const searchStates = (
       specification.assumptions,
       environment,
       (expression) =>
-        typedTier !== undefined &&
-        isTierBounded &&
-        typedTier.holdsTypedAssumption(environment, expression),
+        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression),
     );
   const hasPostconditions =
     config.postconditions.length > 0 ||
@@ -883,6 +988,9 @@ const searchStates = (
   const covered = coverage && addActionCoverage(coverage, environment, getDescription());
   const coverageInits = covered?.inits ?? [];
   const coverageActions = covered?.actions ?? [];
+  // TLC's Tool#getState finds the search's incomplete successor with TLCStateMut#equals, which normalizes the sets it compares.
+  const isSameIncomplete = (incomplete: State, next: State) =>
+    isEqualState(incomplete, next, search.getTlcOrder());
   const findCoveredIncompleteSuccessor = (
     action: CoveredAction,
     state: Value[],
@@ -901,8 +1009,7 @@ const searchStates = (
       },
     );
     if (coverage) coverage.primary[action.node] += generated.length;
-    // TLC's Tool#getState finds the search's incomplete successor with TLCStateMut#equals, which normalizes the sets it compares.
-    return generated.find((next) => isEqualState(incomplete, next, search.getTlcOrder()));
+    return generated.find((next) => isSameIncomplete(incomplete, next));
   };
   const findCoveredSuccessor = (
     activeCoverage: Coverage,
@@ -984,12 +1091,8 @@ const searchStates = (
           callStack.isFrozen = true;
           callStack.fingerprint = fingerprint;
         }
-        if (!viewTracing.callStack.isFrozen) {
-          // TLC's TLCStateMut#fingerPrint fails as it sorts the values a symmetry permuted, and a value a permutation moved has no source.
-          if (search.isSymmetric && error instanceof TlaEvaluationError) {
-            throw traceFingerprintFailure(error, getViewTracedState, state, callStack, coverage);
-          }
-          fingerprintReplayed(state, search.getTlcOrder(), callStack);
+        if (!viewTracing.callStack.isFrozen && error instanceof TlaEvaluationError) {
+          throw traceFingerprintFailure(error, getViewTracedState, state, callStack, coverage);
         }
         throw error;
       }
@@ -1030,21 +1133,26 @@ const searchStates = (
         if (deferred.length > 0) return;
         try {
           const addFingerprint = () => {
-            if (!addReplayed(state).isUnseen) return;
-            stateWriter?.writeInitialState(getGraphState(state, 1));
+            if (!addReplayed(state).isUnseen) return true;
+            stateWriter?.writeInitialState(search.getGraphState(state, 1));
             runtime.queueSize++;
             liveness?.addInitialState(runtime.distinctStates - 1, state, tracing);
+            return true;
           };
           search.checkReplayedInitialState(state, tracing, addFingerprint, (violation) => {
-            const traced = traces.toTrace([{ action: undefined, state }], []).trace[0];
-            output.getCapturedLines()?.push(...(traced.aliasOutput ?? []), {
+            const traced = traces.toTrace([{ action: undefined, state }], [], {
+              aliasEnvironment: tracing,
+            }).trace[0];
+            const lines = output.getCapturedLines();
+            lines?.push(...(traced.aliasOutput ?? []));
+            lines?.push({
               kind: "initial-state-violation",
               ...violation,
               state: traced.state,
+              text: formatReplayed(traced.state, tracing.callStack),
             });
-            if (!options.isContinued || violation.status !== "invariant-violation") {
-              throw STOP_REPLAY;
-            }
+            if (options.isContinued && violation.status === "invariant-violation") return true;
+            throw STOP_REPLAY;
           });
         } catch (error) {
           const isFingerprintFailure =
@@ -1090,11 +1198,11 @@ const searchStates = (
               const addFingerprint = () => {
                 const replayed = addReplayed(next);
                 if (coverage && replayed.isUnseen)
-                  coverage.secondary[coverageActions[actionIndex].node]++;
+                  coverage.costs.secondary[coverageActions[actionIndex].node]++;
                 if (sourceState) {
                   stateWriter?.writeSuccessor(
                     sourceState,
-                    getGraphState(next, depths[index] + 1),
+                    search.getGraphState(next, depths[index] + 1),
                     !replayed.isUnseen,
                     isNamingEdges ? getGraphAction(action) : undefined,
                   );
@@ -1126,18 +1234,21 @@ const searchStates = (
               runtime.queueSize += runtime.distinctStates - distinctStates;
             }
           };
-          checkSuccessors(
-            getReplayedSuccessors(action, state, tracing, (successors) => {
-              const frames = callStack.splice(0);
-              checkSuccessors(successors);
-              callStack.push(...frames);
-              successors.length = 0;
-            }),
-          );
+          const replayed = getReplayedSuccessors(action, state, tracing, (successors) => {
+            const frames = callStack.splice(0);
+            checkSuccessors(successors);
+            callStack.push(...frames);
+            successors.length = 0;
+          });
+          checkSuccessors(replayed.successors);
+          if (replayed.isIncomplete) throw STOP_REPLAY;
         }
       }),
     );
   const tlcFingerprints: number[] = [];
+  const setTlcFingerprint = (index: number, fingerprintState: Value[]) => {
+    tlcFingerprints[index] = Number(BigInt.asIntN(32, search.toTlcFingerprint(fingerprintState)));
+  };
   if (search.properties.liveness.length > 0) {
     options.onProgress?.({
       kind: "liveness-initializing",
@@ -1154,13 +1265,11 @@ const searchStates = (
         spec.temporals,
         environment,
         {
-          getFingerprint: (successor) =>
-            (tlcFingerprints[successor.index] ??= Number(
-              BigInt.asIntN(32, runtime.getFingerprint(successor.state)),
-            )),
+          getFingerprint: (successor) => tlcFingerprints[successor.index],
           getLevel: (index) => depths[index],
           isChargedSame:
             coverage && ((left, right) => isEqualState(left, right, search.getTlcOrder())),
+          fingerprintView: search.isViewRepeated ? search.fingerprintView : undefined,
           forEachActionSuccessors: (sourceState, onSuccessors, replay) => {
             const state = sourceState.state;
             const generated: State[] = [];
@@ -1183,7 +1292,6 @@ const searchStates = (
             for (let position = 0; position < actionCount; position++) {
               generated.length = 0;
               generatedActions.length = 0;
-              const successors: LiveSuccessor[] = [];
               const livenessSource = current.livenessSource;
               current.livenessSource = sourceState;
               try {
@@ -1241,18 +1349,20 @@ const searchStates = (
                   if (search.isFingerprintedFirst) canonicalizeState(successor);
                   const hash = getStateHash(fingerprintState);
                   const index = findStateIndex(seenStates, hash, fingerprintState);
-                  successors.push({
+                  const liveSuccessor: LiveSuccessor = {
                     index: index === -1 ? getPendingIndex(hash, fingerprintState) : index,
                     state: successor,
-                  });
+                  };
+                  current.livenessSource = livenessSource;
+                  onSuccessors([liveSuccessor]);
+                  current.livenessSource = sourceState;
                 }
               } finally {
                 current.livenessSource = livenessSource;
               }
-              onSuccessors(successors);
             }
           },
-          getGraphState: (index, state) => getStoredGraphState(index, state, depths[index] ?? 1),
+          getGraphState: (index, state, level) => getStoredGraphState(index, state, level),
         },
         livenessDump?.createWriter,
         isStepTaken ? nextActions : undefined,
@@ -1272,7 +1382,7 @@ const searchStates = (
 
   const states: Value[][] = [];
   const storedTlcFingerprints: (bigint | undefined)[] = [];
-  const canReuseStoredFingerprint = !search.isSymmetric && search.isViewPure;
+  const isStoredFingerprintReused = !search.isSymmetric && !search.isViewRepeated;
   const fingerprintStates: Value[][] = [];
   const parents: number[] = [];
   const actions: (string | undefined)[] = [];
@@ -1280,6 +1390,13 @@ const searchStates = (
   const depths: number[] = [];
   let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
+  const stateKeeper = getStateKeeper(options, config, search);
+  let unnotedKeeper = options.natives === undefined ? undefined : stateKeeper;
+  // Deviation from TLC: TLC keeps a state whose times a stored state allows too, so the states of a throttle never end.
+  let clockCover =
+    options.natives !== undefined && stateKeeper === undefined
+      ? createClockCover(states)
+      : undefined;
   const exploredStates: Value[][] = [];
   const exploredFingerprintStates: Value[][] = [];
   let exploredTable: StateTable | undefined;
@@ -1294,23 +1411,33 @@ const searchStates = (
     if (found === -1) {
       markSeenState(pendingStates, hash, position);
       pendingFingerprintStates.push(fingerprintState);
+      setTlcFingerprint(-2 - position, fingerprintState);
     }
     return -2 - position;
   };
   // TLC's states keep their own values, and coverage charges the cost model each value carries.
-  const kept = { count: 0 };
+  const kept = new KeptValues();
   const shouldDeferCanonicalize =
     !coverage && options.maxStoredValues === undefined && !search.isViewed && !isCanonicalizedFirst;
+  const createStateCanonicalizer = () => {
+    const canonicalize = createCanonicalizer(search.isViewed, kept);
+    return environment.runtimeModules.size === 0
+      ? canonicalize
+      : (state: Value[]) => canonicalizeWithWalkLog(state, canonicalize);
+  };
   let deferredCanonicalizer: ((state: Value[]) => Value[]) | undefined;
   const canonicalizeState = coverage
     ? (state: Value[]) => state
     : shouldDeferCanonicalize
       ? (state: Value[]) => {
           if (states.length < 512) return state;
-          deferredCanonicalizer ??= createCanonicalizer(search.isViewed, kept);
+          if (deferredCanonicalizer === undefined) {
+            deferredCanonicalizer = createStateCanonicalizer();
+            for (const earlier of states) deferredCanonicalizer(earlier);
+          }
           return deferredCanonicalizer(state);
         }
-      : createCanonicalizer(search.isViewed, kept);
+      : createStateCanonicalizer();
   const checkStored = (count: number, distinctStates: number) => {
     if (options.maxStoredValues !== undefined && count > options.maxStoredValues) {
       throw new TlaStoreLimitError(options.maxStoredValues, distinctStates);
@@ -1385,11 +1512,12 @@ const searchStates = (
     };
   };
   const createFailureResult = (
-    failed: unknown,
+    caught: unknown,
     behavior: Behavior,
     failureOptions: FailureOptions = {},
     postcondition?: Postcondition,
   ) => {
+    const failed = toProgramError(caught, environment.runtimeModules);
     // TLC enters an argument's LazyValue where the argument was written, which only the replay mirrors.
     const error = isStackOverflow(failed)
       ? new TlaStackOverflowError()
@@ -1429,6 +1557,10 @@ const searchStates = (
     liveSuccessors: LiveSuccessor[],
   ) => {
     runtime.generatedStates++;
+    const stateTrace = traces.getStateTrace(index, {
+      incomplete: error.state,
+      isPrintedOnly: true,
+    });
     const found = captureOutput(() => {
       try {
         return {
@@ -1436,9 +1568,15 @@ const searchStates = (
             ? findIncompleteStep(coverageActions, (item) =>
                 findCoveredIncompleteSuccessor(item, states[index], error.state),
               )
-            : findIncompleteStep(nextActions, (item) =>
-                findIncompleteSuccessor(item.expression, states[index], environment, item.scope),
-              ),
+            : findIncompleteStep(nextActions, (item) => {
+                const next = findIncompleteSuccessor(
+                  item.expression,
+                  states[index],
+                  environment,
+                  item.scope,
+                );
+                return next && isSameIncomplete(error.state, next) ? next : undefined;
+              }),
           failed: undefined,
         };
       } catch (innerError) {
@@ -1457,16 +1595,10 @@ const searchStates = (
     );
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
-    const stateTrace = traces.getStateTrace(index, {
-      incomplete: error.state,
-      isPrintedOnly: true,
-    });
     const trace = stateTrace.trace;
     const traceFailure =
       stateTrace.traceFailure ??
       (found.result.failed && getTraceFailure(found.result.failed, found.lines));
-    // Deviation from TLC: printTrace throws an NPE for a successor with a function of Nat.
-    for (const value of successor ?? []) if (value !== undefined) getValueHash(value);
     const checked = checkFailedTrace(
       withTrailingOutput(
         {
@@ -1476,7 +1608,8 @@ const searchStates = (
                 ...trace,
                 traces.getIncompleteStep(
                   successor ?? error.state,
-                  trace.length + 1,
+                  error.state,
+                  getPath(index),
                   {
                     action: actionName,
                     label: action && getActionLabel(action, { version: options.version }),
@@ -1505,6 +1638,8 @@ const searchStates = (
         toolMessage: message,
         exitCode: EXIT_STATUS.specEvaluationFailure,
       },
+      ...(added.kind === "checked" &&
+        added.additional && { additionalViolation: added.additional }),
     });
     return added.kind === "overflowed" ? reportFailureThenOverflow(incomplete, index) : incomplete;
   };
@@ -1559,6 +1694,11 @@ const searchStates = (
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
+    clockCover?.add(state, states.length);
+    if (unnotedKeeper !== undefined && parent !== -1 && hasNewTime(state, states[parent])) {
+      options.onProgress?.({ kind: "states-kept", name: unnotedKeeper });
+      unnotedKeeper = undefined;
+    }
     states.push(state);
     fingerprintStates.push(
       fingerprintState === state ? state : canonicalizeState(fingerprintState),
@@ -1598,12 +1738,7 @@ const searchStates = (
     hasExcludedState: () => hasExcludedState,
     hasPostconditions,
     captureOutput,
-    printOutput: (lines) => {
-      for (const line of lines) {
-        if (typeof line === "string") output.print(line);
-        else if (line.kind === "warning") runtime.warn(line.code, line.text);
-      }
-    },
+    printOutput,
     forEachInitialState: forEachSpecInitialState,
     findRebuiltInitialState,
     findRebuiltSuccessor,
@@ -1690,15 +1825,34 @@ const searchStates = (
     signature: getActionSignature(action),
     label: getActionLabel(action, { version: options.version }),
   });
-  const getGraphState = (state: Value[], level: number) =>
-    search.getGraphState(state, runtime.getFingerprint(state), level);
+  // TLC's DoInitFunctor builds the message of a violation before it prints it, so a state it can't print fails the initial state.
+  const traceInitialViolation = (state: Value[]) => {
+    const behavior = traces.toTrace([{ action: undefined, state }], []);
+    const step = behavior.trace[0];
+    const printed = captureOutput(() => {
+      try {
+        return { text: formatInitialState(step.state), error: undefined };
+      } catch (error) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        return { text: undefined, error };
+      }
+    });
+    const aliasOutput = [...(step.aliasOutput ?? []), ...printed.lines];
+    if (printed.result.error) {
+      printOutput(aliasOutput);
+      throw printed.result.error;
+    }
+    if (coverage || printed.lines.length > 0) step.text = printed.result.text;
+    if (aliasOutput.length > 0) step.aliasOutput = aliasOutput;
+    return behavior;
+  };
   const getStoredGraphState = (
     stateIndex: number,
     state: Value[],
     level: number,
     fingerprintState?: Value[],
   ) => {
-    if (!canReuseStoredFingerprint || stateIndex < 0) return getGraphState(state, level);
+    if (!isStoredFingerprintReused || stateIndex < 0) return search.getGraphState(state, level);
     let fingerprint = storedTlcFingerprints[stateIndex];
     if (fingerprint === undefined) {
       fingerprint =
@@ -1707,7 +1861,7 @@ const searchStates = (
           : runtime.getFingerprint(state);
       storedTlcFingerprints[stateIndex] = fingerprint;
     }
-    return search.getGraphState(state, fingerprint, level);
+    return search.getGraphState(state, level, fingerprint);
   };
 
   const visitInitialState = (state: Value[]) => {
@@ -1746,6 +1900,7 @@ const searchStates = (
       );
       runtime.diameter = Math.max(runtime.diameter, 1);
       runtime.queueSize++;
+      if (liveness) setTlcFingerprint(states.length, fingerprintState);
       liveness?.addInitialState(states.length, state);
     }
     if (violatingStates) {
@@ -1753,7 +1908,7 @@ const searchStates = (
         violatingStates.add(state);
         reportContinuedViolation("invariant-violation", {
           name: invariant.name,
-          ...traces.toTrace([{ action: undefined, state }], []),
+          ...traceInitialViolation(state),
         });
       });
     }
@@ -1761,7 +1916,7 @@ const searchStates = (
     if (violated) {
       return reportViolation(
         "invariant-violation",
-        { name: violated.name, ...traces.toTrace([{ action: undefined, state }], []) },
+        { name: violated.name, ...traceInitialViolation(state) },
         getStepState,
       );
     }
@@ -1769,7 +1924,7 @@ const searchStates = (
     if (failedPredicate) {
       return reportViolation(
         "liveness-violation",
-        { name: failedPredicate.name, ...traces.toTrace([{ action: undefined, state }], []) },
+        { name: failedPredicate.name, ...traceInitialViolation(state) },
         getStepState,
       );
     }
@@ -1812,7 +1967,10 @@ const searchStates = (
       hash,
       isInModel,
       existing,
-      isSeen: existing !== -1 || (isInModel && isExplored(hash, fingerprintState)),
+      isSeen:
+        existing !== -1 ||
+        (isInModel &&
+          (isExplored(hash, fingerprintState) || clockCover?.isCovered(successor.state) === true)),
     };
   };
   // Deviation from TLC: under -continue, TLC reports failing to rebuild the violating step as a failure of the invariant.
@@ -1857,13 +2015,13 @@ const searchStates = (
                 depths[index] + 1,
                 found.fingerprintState,
               )
-            : getGraphState(successor.state, depths[index] + 1),
+            : search.getGraphState(successor.state, depths[index] + 1),
         found.isSeen,
         action && getGraphAction(action),
       );
     }
     if (sourceState && !found.isInModel && options.dump?.constrained) {
-      const excluded = getGraphState(successor.state, depths[index] + 1);
+      const excluded = search.getGraphState(successor.state, depths[index] + 1);
       for (const constraint of search.getExcludingConstraints(state, successor.state))
         stateWriter?.writeConstrained(
           sourceState,
@@ -1892,15 +2050,18 @@ const searchStates = (
       });
     }
     if (isNew && liveness) {
+      setTlcFingerprint(states.length, found.fingerprintState);
       liveSuccessors.push({ index: states.length, state: successor.state, action });
     }
     // TLC's Worker#isSeenState compares each successor with those before it as Next yields it, which can convert a lazy set they share.
-    if (coverage && found.isInModel) liveness?.storeSuccessors(index, state, liveSuccessors);
+    if ((coverage || search.isViewRepeated) && found.isInModel) {
+      liveness?.storeSuccessors(index, state, liveSuccessors);
+    }
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
       newStateCount++;
-      if (coverage) coverage.secondary[coveredNode]++;
+      if (coverage) coverage.costs.secondary[coveredNode]++;
     }
     if (!found.isSeen) {
       try {
@@ -1919,15 +2080,16 @@ const searchStates = (
           reportContinuedViolation("invariant-violation", violation);
         }
       } catch (error) {
-        if (isVirtualMachineError(error)) throw error;
+        if (!(error instanceof TlaEvaluationError)) throw error;
         const behavior = traces.getTrace(index, successor, {
           isPrintedOnly: true,
           isRebuildFailureKept: true,
         });
         const replay = replayFailedSuccessor(index, liveSuccessors);
-        const failure = createFailureResult(
+        const failure = createReplayedFailure(
           error,
-          withTrailingOutput(behavior, replay.lines),
+          behavior,
+          replay,
           replay.result ?? { outDegrees: getFailureOutDegrees() },
         );
         return replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
@@ -2072,24 +2234,25 @@ const searchStates = (
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
-  const typedChecks =
+  const isTierDeferred = search.isViewed && liveness !== undefined;
+  let isTypedLassoPeriodic = false;
+  const isTierSearchable =
     !(config.checkDeadlock && isStepless) &&
-    !sequential.isTypedTierSkipped &&
+    typedTier !== undefined &&
     options.dump === undefined &&
     options.stateGraph === undefined &&
-    isTierBounded &&
     isTypedSearchable &&
-    !getDescription().isNextOverlapping
-      ? search.getTypedChecks(liveness?.solutions)
-      : undefined;
-  const typedSearch =
-    typedChecks &&
-    typedTier?.runTypedSearch(environment, {
+    !getDescription().isNextOverlapping;
+  const runTypedSearch = () => {
+    const typedChecks = isTierSearchable ? search.getTypedChecks(liveness?.solutions) : undefined;
+    if (typedChecks === undefined) return undefined;
+    return typedTier?.runTypedSearch(environment, {
       ...typedChecks,
       actions: isStepTaken ? nextActions : undefined,
       isDeadlockChecked: config.checkDeadlock,
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
+      isHandedOver: isTierDeferred,
       workers: options.workers ?? 1,
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
@@ -2105,8 +2268,13 @@ const searchStates = (
       reportProgress: (generatedStates, distinctStates, queuedStates, depth) => {
         checkStored(distinctStates * (environment.variables.length + 1), distinctStates);
         checkSearchLength(generatedStates);
-        if (typedPeriodic === undefined || clock.now() < typedPeriodic.at) return;
-        if (isPeriodic && typedGraph) findPeriodicViolation(typedPeriodic, typedGraph);
+        if (typedPeriodic === undefined || clock.now() < typedPeriodic.at) return undefined;
+        const lasso =
+          isPeriodic && typedGraph ? findPeriodicViolation(typedPeriodic, typedGraph) : undefined;
+        if (lasso) {
+          isTypedLassoPeriodic = true;
+          return lasso;
+        }
         options.onProgress?.({
           kind: "progress",
           statistics: {
@@ -2118,15 +2286,17 @@ const searchStates = (
           },
         });
         typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
+        return undefined;
       },
     });
-  const typed =
-    typedSearch instanceof TlaError ||
-    (options.isContinued &&
-      typedSearch &&
-      (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
+  };
+  const getAcceptedSearch = (searched: TypedResult | TlaError | undefined) =>
+    searched instanceof TlaError ||
+    (options.isContinued && searched && (searched.violation || searched.deadlock || searched.lasso))
       ? undefined
-      : typedSearch;
+      : searched;
+  const typedSearch = isTierDeferred ? undefined : runTypedSearch();
+  const typed = getAcceptedSearch(typedSearch);
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
@@ -2134,14 +2304,14 @@ const searchStates = (
     return parallel;
   }
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
-  if (typed && !typed.deadlock && !typed.violation && !typed.lasso) {
+  const finishTypedSearch = (searched: TypedResult): CheckResult => {
     const statistics = {
       ...createResult("success"),
-      generatedStates: typed.generatedStates,
-      distinctStates: typed.distinctStates,
+      generatedStates: searched.generatedStates,
+      distinctStates: searched.distinctStates,
       queuedStates: 0,
-      depth: typed.generatedStates === 0 ? 0 : Math.max(typed.depth, 1),
-      initialStates: typed.initialStates,
+      depth: searched.generatedStates === 0 ? 0 : Math.max(searched.depth, 1),
+      initialStates: searched.initialStates,
     };
     if (liveness && options.livenessCheck === "off") {
       options.onProgress?.({ kind: "liveness-skipped", statistics });
@@ -2150,30 +2320,31 @@ const searchStates = (
         kind: "liveness-started",
         branches: liveness.branches,
         isComplete: true,
-        states: liveness.branches * typed.distinctStates,
+        states: searched.graphStates,
         statistics,
       });
       options.onProgress?.({ kind: "liveness-finished" });
     }
-    runtime.generatedStates = typed.generatedStates;
-    runtime.distinctStates = typed.distinctStates;
-    runtime.initialStates = typed.initialStates.generated;
+    runtime.generatedStates = searched.generatedStates;
+    runtime.distinctStates = searched.distinctStates;
+    runtime.initialStates = searched.initialStates.generated;
     runtime.queueSize = 0;
-    runtime.diameter = typed.depth;
-    const finalPostcondition = checkFinalPostconditions(typed.outDegrees);
+    runtime.diameter = Math.max(searched.depth, 1);
+    const finalPostcondition = checkFinalPostconditions(searched.outDegrees);
     if (finalPostcondition) return finalPostcondition;
     return {
       ...statistics,
-      outDegrees: typed.outDegrees,
+      outDegrees: searched.outDegrees,
       fingerprintDistance: options.isFingerprintDistanceSkipped
         ? undefined
         : getFingerprintDistance(
-            typed.distinctStates,
-            typed.generatedStates,
-            typed.forEachFingerprintRun,
+            searched.distinctStates,
+            searched.generatedStates,
+            searched.forEachFingerprintRun,
           ),
     };
-  }
+  };
+  if (typed && !typed.deadlock && !typed.violation && !typed.lasso) return finishTypedSearch(typed);
   if (spec.init !== undefined) {
     let overflowState: Value[] | undefined;
     let isOutOfMemory = false;
@@ -2229,8 +2400,9 @@ const searchStates = (
         try {
           outcome = visitInitialState(state);
         } catch (error) {
+          const failure = toProgramError(error, environment.runtimeModules);
           // TLC's DoInitFunctor prints an OutOfMemoryError and goes on to the next initial state.
-          if (error instanceof TlaOutOfMemoryError) {
+          if (failure instanceof TlaOutOfMemoryError) {
             options.onProgress?.({ kind: "failure", failure: tooManyInit });
             isOutOfMemory = true;
           } else if (isStackOverflow(error)) {
@@ -2333,11 +2505,11 @@ const searchStates = (
     options.stateGraph ||
     (options.dump?.dot && (options.dump.actionLabels || options.dump.colorize)),
   );
-  const isNextSplit =
-    isNamingEdges ||
-    search.isNextReplayed ||
-    liveness?.isTakingSteps === true ||
-    getDescription().isNextOverlapping;
+  const hasSplitActions = () =>
+    isNamingEdges || liveness?.isTakingSteps === true || getDescription().isNextOverlapping;
+  const isNextSplit = search.isNextReplayed || hasSplitActions();
+  const isOrderPrinted =
+    options.orderView !== undefined && search.isNextReplayed && !hasSplitActions();
   let isWorkerStartDue =
     launchWorkers !== undefined &&
     !isNextSplit &&
@@ -2346,10 +2518,57 @@ const searchStates = (
   if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
     options.onProgress?.({ kind: "one-worker" });
   }
-  const startWorkers = (index: number) => {
-    isWorkerStartDue = false;
+  const createExpandHere =
+    (lazySets: readonly LazySet[]): ExpandHere =>
+    (state, level, seen, isRepeatSkipped, shouldLeave) => {
+      const outer = {
+        getLevel: runtime.getLevel,
+        getCurrentState: runtime.getCurrentState,
+        hasWarned: runtime.hasWarned,
+        printed: runtime.printed,
+        leftTask: runtime.leftTask,
+        thrownBinding: runtime.thrownBinding,
+        shouldLeaveExpansion: runtime.shouldLeaveExpansion,
+      };
+      const askedCount = options.hostKeys?.length ?? 0;
+      const restoreConversions = forgetConversions(lazySets);
+      environment.isExpandingAhead = true;
+      runtime.shouldLeaveExpansion = shouldLeave;
+      try {
+        return runAside(() => {
+          const expansion = runtime.runWithoutNotes(() =>
+            expandAhead(
+              { next, scope: spec.scope, environment },
+              [...state],
+              level,
+              seen,
+              isRepeatSkipped,
+            ),
+          );
+          const isSilent =
+            output.getCapturedLines()?.length === 0 &&
+            (options.hostKeys?.length ?? 0) === askedCount;
+          return { ...expansion, isKept: expansion.isKept && isSilent };
+        }).result;
+      } catch (error) {
+        if (error instanceof TlaWithheldValueError) return undefined;
+        throw error;
+      } finally {
+        Object.assign(runtime, outer);
+        restoreConversions();
+        environment.isExpandingAhead = false;
+        thawStringOrder();
+      }
+    };
+  const startWorkers = (
+    index: number,
+    startStates: readonly Value[][],
+    startLevels: readonly number[],
+    leastWaiting: number,
+  ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
+    const lazySets = values && getLazySets(values.unsent);
     return (
       values &&
       launched.workers?.start(
@@ -2360,9 +2579,12 @@ const searchStates = (
           classes: [...loadedClasses],
         },
         values.seeds,
-        states,
-        depths,
+        startStates,
+        startLevels,
         index,
+        leastWaiting,
+        runtime.reportedEvents,
+        lazySets && createExpandHere(lazySets),
       )
     );
   };
@@ -2430,20 +2652,24 @@ const searchStates = (
     }, 0);
   };
   // Deviation from TLC: Worker#doNextCheckLiveness doesn't catch a FingerprintException from its rerun, so TLC prints the behavior without the failure.
-  const getLiveCallStack = (index: number, liveSuccessors: LiveSuccessor[]) => {
-    if (!liveness || is174) return undefined;
+  const getLiveCallStack = (
+    error: TlaEvaluationError,
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+  ) => {
+    // TLC fails to fingerprint an incomplete successor with an exception Worker#doNextCheckLiveness doesn't rerun for a call stack.
+    if (!liveness || is174 || error instanceof TlaIncompleteSuccessorError) return undefined;
     const replay = getReplayFailure(environment, (tracing) =>
       liveness.addState(index, states[index], liveSuccessors, tracing),
     );
     return replay?.callStack.length && !replay.fingerprint ? replay.callStack : undefined;
   };
   const addFailedLiveState = (index: number, liveSuccessors: LiveSuccessor[]): FailedLiveState => {
-    if (liveness && stateWriter) {
-      stateWriter.writeStuttering(getStoredGraphState(index, states[index], depths[index]));
-    }
+    const sourceState =
+      liveness && stateWriter && getStoredGraphState(index, states[index], depths[index]);
     try {
-      liveness?.addState(index, states[index], liveSuccessors);
-      return { kind: "checked", callStack: undefined };
+      const added = addLiveState(index, liveSuccessors, sourceState, false);
+      return { kind: "checked", callStack: undefined, additional: added?.violation };
     } catch (error) {
       // TLC's setErrState refuses a StackOverflowError after the first error, except under -continue.
       if (isStackOverflow(error)) {
@@ -2452,13 +2678,10 @@ const searchStates = (
           : { kind: "checked", callStack: undefined };
       }
       if (!(error instanceof TlaEvaluationError)) throw error;
-      // TLC fails to fingerprint an incomplete successor with an exception Worker#doNextCheckLiveness doesn't rerun for a call stack.
-      if (error instanceof TlaIncompleteSuccessorError)
-        return { kind: "checked", callStack: undefined };
-      return { kind: "checked", callStack: getLiveCallStack(index, liveSuccessors) };
+      return { kind: "checked", callStack: getLiveCallStack(error, index, liveSuccessors) };
     }
   };
-  const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]) => {
+  const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay => {
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
     if (added.kind === "overflowed") return { result: {}, lines: live.lines, isOverflowed: true };
@@ -2469,12 +2692,51 @@ const searchStates = (
     const replay = captureOutput(() => replayNext(index));
     const result: FailureOptions =
       replay.result ?? (is174 ? {} : { outDegrees: getFailureOutDegrees() });
+    if (added.additional) {
+      return {
+        result,
+        lines: live.lines,
+        additional: withTrailingOutput(added.additional, replay.lines),
+        isOverflowed: false,
+      };
+    }
     return { result, lines: [...live.lines, ...replay.lines], isOverflowed: false };
   };
-  const replayFailedSuccessor = (index: number, liveSuccessors: LiveSuccessor[]) =>
+  const createReplayedFailure = (
+    error: unknown,
+    behavior: Behavior,
+    replay: FailedReplay,
+    failureOptions: FailureOptions,
+    postcondition?: Postcondition,
+  ): CheckResult => ({
+    ...createFailureResult(
+      error,
+      withTrailingOutput(behavior, replay.lines),
+      failureOptions,
+      postcondition,
+    ),
+    ...(replay.additional && { additionalViolation: replay.additional }),
+  });
+  const replayFailedSuccessor = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay =>
     is174
       ? { ...captureOutput(() => replayNext(index)), isOverflowed: false }
       : replayFailedNext(index, liveSuccessors);
+  const replayOverflowedNext = (
+    index: number,
+    liveSuccessors: LiveSuccessor[] | undefined,
+  ): FailedReplay => {
+    if (is174) return { ...captureOutput(() => replayNext(index)), isOverflowed: false };
+    if (!liveSuccessors) return { result: {}, lines: [], isOverflowed: false };
+    const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
+    const added = live.result;
+    if (added.kind === "overflowed") return { result: {}, lines: live.lines, isOverflowed: true };
+    return {
+      result: { callStack: added.callStack },
+      lines: live.lines,
+      additional: added.additional,
+      isOverflowed: false,
+    };
+  };
   const reportFailureThenOverflow = (first: CheckResult, index: number) => {
     if (first.failure) options.onProgress?.({ kind: "failure", failure: first.failure });
     return reportVirtualMachineError(createStackOverflowError(), index);
@@ -2488,14 +2750,16 @@ const searchStates = (
   const reportVirtualMachineError = (
     error: unknown,
     index: number,
+    liveSuccessors?: LiveSuccessor[],
     counterExample?: CounterExampleOptions,
   ) => {
     const checked = getNextFailureTrace(index, counterExample);
-    const replay = is174 ? captureOutput(() => replayNext(index)) : undefined;
-    return createFailureResult(
+    const replay = replayOverflowedNext(index, liveSuccessors);
+    return createReplayedFailure(
       isStackOverflow(error) ? createStackOverflowError() : error,
-      replay ? withTrailingOutput(checked.behavior, replay.lines) : checked.behavior,
-      { phase: "next", ...(replay && (replay.result ?? { outDegrees: getFailureOutDegrees() })) },
+      checked.behavior,
+      replay,
+      { phase: "next", ...(replay.result ?? { outDegrees: getFailureOutDegrees() }) },
       checked.postcondition,
     );
   };
@@ -2539,12 +2803,13 @@ const searchStates = (
         ? { isConsole: false }
         : undefined;
     if (isVirtualMachineError(error))
-      return reportVirtualMachineError(error, index, counterExample);
+      return reportVirtualMachineError(error, index, liveSuccessors, counterExample);
     const checked = getNextFailureTrace(index, counterExample);
     const replay = replayFailedNext(index, liveSuccessors);
-    const failure = createFailureResult(
+    const failure = createReplayedFailure(
       withNextStateExitCode(error),
-      withTrailingOutput(checked.behavior, replay.lines),
+      checked.behavior,
+      replay,
       { phase: "next", ...replay.result },
       checked.postcondition,
     );
@@ -2600,7 +2865,8 @@ const searchStates = (
   };
   const reportLiveFailure = (error: unknown, index: number, liveSuccessors: LiveSuccessor[]) => {
     if (isVirtualMachineError(error)) return reportVirtualMachineError(error, index);
-    if (is174 && error instanceof TlaEvaluationError) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    if (is174) {
       return createFailureResult(
         setExitCode(toUnexpectedError(error), EXIT_STATUS.error),
         { trace: [] },
@@ -2608,7 +2874,7 @@ const searchStates = (
       );
     }
     // Deviation from TLC: ModelChecker#doNextFailed prints no message for the FingerprintException that TupleValue#equals throws when Worker#doNextCheckLiveness compares a subscript, where tla-ts reports the comparison's error.
-    const liveCallStack = getLiveCallStack(index, liveSuccessors);
+    const liveCallStack = getLiveCallStack(error, index, liveSuccessors);
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
     current.isExpanding = true;
     const replayed = captureOutput(() => replayNext(index));
@@ -2647,7 +2913,7 @@ const searchStates = (
         // TLC's ModelChecker#doNextFailed prints nothing for a StackOverflowError or an OutOfMemoryError once an error state is set.
         if (isVirtualMachineError(error)) return { kind: "failed", callStack: undefined };
         if (!(error instanceof TlaEvaluationError)) throw error;
-        return { kind: "failed", callStack: getLiveCallStack(index, liveSuccessors) };
+        return { kind: "failed", callStack: getLiveCallStack(error, index, liveSuccessors) };
       }
     });
   const isSeenFingerprint = (hash: number, first: number, second: number) =>
@@ -2661,13 +2927,13 @@ const searchStates = (
   ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
-    const sourceState = stateWriter && getGraphState(state, depths[index]);
+    const sourceState = stateWriter && search.getGraphState(state, depths[index]);
     const writeUnsatisfied =
       sourceState && options.dump?.constrained
         ? (successor: Value[], conjunct: Expression, action?: SpecAction) =>
             stateWriter?.writeConstrained(
               sourceState,
-              getGraphState(successor, depths[index] + 1),
+              search.getGraphState(successor, depths[index] + 1),
               action && getGraphAction(action),
               describeRange(conjunct),
             )
@@ -2677,10 +2943,11 @@ const searchStates = (
         outcome = visitSuccessor(index, successor, liveSuccessors, sourceState, action);
       } catch (error) {
         if (isVirtualMachineError(error)) {
-          outcome = reportVirtualMachineError(error, index);
+          outcome = reportVirtualMachineError(error, index, liveSuccessors);
           return true;
         }
-        if (is174 && error instanceof TlaEvaluationError && !(error instanceof TlaHeadedError)) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        if (is174 && !(error instanceof TlaHeadedError)) {
           const replay = captureOutput(() => replayNext(index));
           outcome = createFailureResult(
             new TlaEvaluationError(`${getWrappedException(error)}${error.message}`, error),
@@ -2694,7 +2961,7 @@ const searchStates = (
           isRebuildFailureKept: true,
         });
         const replay = replayFailedSuccessor(index, liveSuccessors);
-        const failure = createFailureResult(error, withTrailingOutput(behavior, replay.lines), {
+        const failure = createReplayedFailure(error, behavior, replay, {
           phase: "next",
           ...replay.result,
         });
@@ -2865,8 +3132,9 @@ const searchStates = (
     try {
       if (!search.findFalsePeriodic()) return undefined;
     } catch (error) {
-      if (!(error instanceof TlaEvaluationError)) throw error;
-      return createFailureResult(setExitCode(toUnexpectedError(error), EXIT_STATUS.error), {
+      const failure = toProgramError(error, environment.runtimeModules);
+      if (!(failure instanceof TlaEvaluationError)) throw failure;
+      return createFailureResult(setExitCode(toUnexpectedError(failure), EXIT_STATUS.error), {
         trace: [],
       });
     }
@@ -2881,9 +3149,16 @@ const searchStates = (
     newStateCount = 0;
     hasExcludedState = search.isConstrained;
   };
-  const path = typed?.deadlock ?? typed?.violation;
-  const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
-  if (typed && path && initialIndex !== -1) {
+  const addTypedStep = (parentIndex: number, step: TypedStep) => {
+    const existing = lookUpSuccessor(states[parentIndex], step.successor).existing;
+    if (existing !== -1) return existing;
+    visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
+    return states.length - 1;
+  };
+  const reportTypedPath = (searched: TypedResult) => {
+    const path = searched.deadlock ?? searched.violation;
+    const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
+    if (!path || initialIndex === -1) return undefined;
     const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
@@ -2895,9 +3170,9 @@ const searchStates = (
       });
     }
     const isRebuilt = steps.length === path.length - 1;
-    const violating = typed.violation && isRebuilt ? steps.pop() : undefined;
+    const violating = searched.violation && isRebuilt ? steps.pop() : undefined;
     if (violating && isCanonicalizedFirst) canonicalizeState(violating.successor.state);
-    const isViolatingSeen = typed.violation?.isStateSeen;
+    const isViolatingSeen = searched.violation?.isStateSeen;
     const violatedInvariant =
       violating &&
       !isViolatingSeen &&
@@ -2906,71 +3181,80 @@ const searchStates = (
       violating &&
       !violatedInvariant &&
       search.findViolatedActionProperty(getLastState(), violating.successor.state);
-    const violated = violatedInvariant ?? violatedProperty;
+    const violated = violatedInvariant || violatedProperty;
     const isDeadlocked =
-      typed.deadlock !== undefined &&
+      searched.deadlock !== undefined &&
       isRebuilt &&
       forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
-    if (isDeadlocked || violated) {
-      let parentIndex = initialIndex;
-      for (const step of steps) {
-        visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
-        parentIndex = states.length - 1;
-      }
-      adoptTypedSearch(typed);
-      Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
-      if (violating && violated) {
-        const found = lookUpSuccessor(states[parentIndex], violating.successor);
-        current.candidate = violating.successor.state;
-        current.candidateLevel = depths[parentIndex] + 1;
-        return withOutDegrees(
-          reportViolation(violatedInvariant ? "invariant-violation" : "liveness-violation", {
-            name: violated.name,
-            ...getViolationTrace(
-              parentIndex,
-              violating.successor,
-              found.isInModel && !isViolatingSeen,
-              violating.action,
-            ),
-          }),
-        );
-      }
-      const result = expandState(parentIndex, [], undefined);
-      if (result) return result;
+    if (!isDeadlocked && !violated) return undefined;
+    const parentIndex = steps.reduce(addTypedStep, initialIndex);
+    adoptTypedSearch(searched);
+    Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
+    if (violating && violated) {
+      const found = lookUpSuccessor(states[parentIndex], violating.successor);
+      unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
+      current.candidate = violating.successor.state;
+      current.candidateLevel = depths[parentIndex] + 1;
+      return withOutDegrees(
+        reportViolation(violatedInvariant ? "invariant-violation" : "liveness-violation", {
+          name: violated.name,
+          ...getViolationTrace(
+            parentIndex,
+            violating.successor,
+            found.isInModel && !isViolatingSeen,
+            violating.action,
+          ),
+        }),
+      );
     }
-  }
-  const lassoSteps = new Map<number, TypedStep>();
-  for (const entry of typed?.lasso?.states ?? []) {
-    const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
-    if (initial) {
-      lassoSteps.set(entry.index, {
-        successor: { state: initial, action: undefined },
-        action: undefined,
+    return expandState(parentIndex, [], undefined);
+  };
+  const adoptTypedLasso = (
+    searched: TypedResult,
+  ): (Lasso & Pick<TypedResult, "graphStates">) | undefined => {
+    if (searched.lasso === undefined) return undefined;
+    const steps = new Map<number, TypedStep>();
+    for (const entry of searched.lasso.states) {
+      const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
+      if (initial) {
+        steps.set(entry.index, {
+          successor: { state: initial, action: undefined },
+          action: undefined,
+        });
+      }
+      const parent = steps.get(entry.parent)?.successor.state;
+      if (!parent) continue;
+      canonicalizeState(parent);
+      forEachActionSuccessor(parent, undefined, (successor, action) => {
+        if (!entry.isState(successor.state)) return false;
+        steps.set(entry.index, { successor, action });
+        return true;
       });
     }
-    const parent = lassoSteps.get(entry.parent)?.successor.state;
-    if (!parent) continue;
-    canonicalizeState(parent);
-    forEachActionSuccessor(parent, undefined, (successor, action) => {
-      if (!entry.isState(successor.state)) return false;
-      lassoSteps.set(entry.index, { successor, action });
-      return true;
-    });
-  }
-  const lassoIndexes = new Map<number, number>();
-  const typedLasso =
-    typed?.lasso && lassoSteps.size === typed.lasso.states.length ? typed.lasso : undefined;
-  for (const entry of typedLasso?.states ?? []) {
-    const step = lassoSteps.get(entry.index);
-    const parent = lassoIndexes.get(entry.parent);
-    if (step && parent !== undefined)
-      visitSuccessor(parent, step.successor, [], undefined, step.action);
-    lassoIndexes.set(
-      entry.index,
-      parent === undefined ? states.findIndex(entry.isState) : states.length - 1,
-    );
-  }
-  if (typed && typedLasso) adoptTypedSearch(typed);
+    if (steps.size !== searched.lasso.states.length) return undefined;
+    const indexes = new Map<number, number>();
+    for (const entry of searched.lasso.states) {
+      const step = steps.get(entry.index);
+      const parent = indexes.get(entry.parent);
+      indexes.set(
+        entry.index,
+        step === undefined || parent === undefined
+          ? states.findIndex(entry.isState)
+          : addTypedStep(parent, step),
+      );
+    }
+    adoptTypedSearch(searched);
+    const getIndexes = (path: number[]) => path.map((index) => indexes.get(index) ?? -1);
+    return {
+      prefix: getIndexes(searched.lasso.prefix),
+      cycle: getIndexes(searched.lasso.cycle),
+      isCycleConstrained: searched.lasso.isCycleConstrained,
+      graphStates: searched.graphStates,
+    };
+  };
+  const typedPath = typed && reportTypedPath(typed);
+  if (typedPath) return typedPath;
+  let typedLasso = typed && adoptTypedLasso(typed);
   // TLC's workers race, so tla-ts expands every state on the first worker, and the other workers keep the registers that TLC's main thread sets in every worker.
   const idleWorker = {
     registers: new Map(runtime.registers),
@@ -2985,14 +3269,274 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
+  const provableTries =
+    environment.runtimeModules.size > 0 &&
+    (!isNextSplit || isOrderPrinted) &&
+    !coverage &&
+    !stateWriter &&
+    !liveness &&
+    !search.isConstrained &&
+    !search.isSymmetric &&
+    !hasGivenView(options, config, search) &&
+    !hasPostconditions &&
+    !options.isContinued &&
+    config.properties.length === 0 &&
+    (options.runtimeInvariants ?? []).length === 0 &&
+    config.periodic === undefined
+      ? COUNTER_TRIES
+      : 0;
+  const counterTries: CounterTries = { left: provableTries, failed: [] };
+  const clockCounterTries: CounterTries = {
+    left: clockCover === undefined ? 0 : provableTries,
+    failed: [],
+  };
+  const orderCounterTries: CounterTries = {
+    left: isOrderPrinted ? provableTries : 0,
+    failed: [],
+  };
+  const runAside = <Result>(run: () => Result) => {
+    const rankedCount = getRankedCount();
+    const askedCount = options.hostKeys?.length ?? 0;
+    return captureOutput(() => {
+      try {
+        return run();
+      } finally {
+        truncateStringOrder(rankedCount);
+        options.hostKeys?.splice(askedCount);
+      }
+    });
+  };
+  const canGoOn = (counter: Counter, state: Value[]) =>
+    runAside(() =>
+      isEndlessAnytime(counter, state, (start, visit) => {
+        forEachSuccessor(next, start, environment, visit, spec.scope);
+      }),
+    ).result;
+  const findUntriedCounter = (parent: Value[], state: Value[], failed: readonly Counter[]) => {
+    const hasFailed = (counter: Counter) =>
+      failed.some((failedCounter) => isSameNumber(failedCounter, counter));
+    const counter = findCounter(parent, state);
+    if (counter !== undefined) {
+      return hasFailed(counter) ? undefined : { counter, before: parent, after: state };
+    }
+    if (clockCover === undefined) return undefined;
+    const before = hideClockBounds(parent);
+    const after = hideClockBounds(state);
+    const timed = findCounter(before, after);
+    return timed !== undefined && !hasFailed(timed) && canGoOn(timed, state)
+      ? { counter: timed, before, after }
+      : undefined;
+  };
+  const getHeap = (state: Value[]) =>
+    environment.runtimeModules.has("ESNative")
+      ? evaluate(LOWERED_HEAP, getContext(environment, state, undefined))
+      : state[0];
+  const runProof = (
+    counter: Counter,
+    first: number,
+    proving: Environment,
+    expand: CounterSearch["expand"],
+  ): CounterProof => {
+    const invariants = config.invariants.map((name) =>
+      createIdentifier(getRootKey(name, environment)),
+    );
+    const proved = runAside(() =>
+      proveCounter(counter, {
+        roots: states.slice(first).map((state, offset) => ({
+          state,
+          level: depths[first + offset],
+        })),
+        expand,
+        isViolated: (state) =>
+          invariants.some(
+            (invariant) =>
+              !expectBooleanBody(
+                evaluate(invariant, getContext(proving, state, undefined)),
+                invariant,
+              ),
+          ),
+        isDeadlockChecked: config.checkDeadlock,
+        createCover: clockCover && createClockCover,
+      }),
+    );
+    return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
+  };
+  const runTrial = (counter: Counter, first: number, proving: Environment, triedStates: number) => {
+    const tried = new Map<Expression, Map<string, Set<Value>>>();
+    const calls = nextActions.filter((action) => {
+      let isUntried = !tried.has(action.expression);
+      const triedValues = tried.get(action.expression) ?? new Map<string, Set<Value>>();
+      tried.set(action.expression, triedValues);
+      for (const [name, value] of action.context) {
+        const values = triedValues.get(name) ?? new Set();
+        isUntried ||= !values.has(value);
+        triedValues.set(name, values.add(value));
+      }
+      return isUntried;
+    });
+    return runtime.runWithoutNotes(() =>
+      runProof(
+        counter,
+        first,
+        proving,
+        (unknownStates, _levels, position, _isSeen, onSuccessor) => {
+          if (position >= triedStates) return 0;
+          let count = 0;
+          for (const call of calls) {
+            count += forEachSuccessor(
+              call.expression,
+              unknownStates[position],
+              proving,
+              (successor) => {
+                onSuccessor(successor);
+                return false;
+              },
+              call.scope,
+            );
+          }
+          return count;
+        },
+      ),
+    );
+  };
+  const proveIn = (proving: Environment, counter: Counter, first: number): CounterProof => {
+    if (runTrial(counter, first, proving, 1).kind === "unproved") return { kind: "unproved" };
+    const isParallel = isWorkerStartDue || successorWorkers !== undefined;
+    successorWorkers?.stop();
+    successorWorkers = undefined;
+    let proofWorkers: SuccessorWorkers | undefined;
+    try {
+      const proof = runProof(
+        counter,
+        first,
+        proving,
+        (unknownStates, levels, position, isSeen, onSuccessor) => {
+          if (isParallel && proving === environment) {
+            proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
+          }
+          const visitTaken = proofWorkers?.take(position, isSeen);
+          const visit = (successor: Successor) => {
+            onSuccessor(successor);
+            return false;
+          };
+          return visitTaken
+            ? visitTaken(visit, () => onSuccessor(undefined))
+            : forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope);
+        },
+      );
+      return proof.kind === "proved" &&
+        proof.fault !== undefined &&
+        runTrial(counter, first, proving, Infinity).kind === "unproved"
+        ? { kind: "unproved" }
+        : proof;
+    } finally {
+      proofWorkers?.stop();
+      isWorkerStartDue = isParallel;
+    }
+  };
+  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
+    const proof = proveIn(environment, counter, first);
+    if (proof.kind === "proved") return proof;
+    const fullForm = createFullFormEnvironment(environment);
+    return fullForm === undefined ? proof : proveIn(fullForm, counter, first);
+  };
+  const proveWithoutFault = (counter: Counter, first: number): CounterProof => {
+    const proof = runtime.runWithoutNotes(() => proveEndlessCounter(counter, first));
+    return proof.kind === "proved" && proof.fault === undefined
+      ? proveEndlessCounter(counter, first)
+      : { kind: "unproved" };
+  };
+  const expandQueued = (index: number) => {
+    checkStored(kept.count, states.length);
+    current.index = index;
+    current.candidate = undefined;
+    runtime.queueSize = states.length - index - 1;
+    current.isExpanding = true;
+    const liveSuccessors: LiveSuccessor[] = [];
+    const generated = runtime.generatedStates;
+    const visitTaken = successorWorkers?.take(
+      index,
+      isLookupByFingerprint ? isSeenFingerprint : undefined,
+    );
+    try {
+      return expandState(index, liveSuccessors, visitTaken);
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
+      const failure = getSplitFailure(error, index);
+      return failure instanceof TlaIncompleteSuccessorError
+        ? reportIncompleteSuccessor(index, failure, liveSuccessors)
+        : reportNextStateFailure(failure, index, liveSuccessors, generated);
+    }
+  };
+  const replayCounterFault = (first: number, fault: CounterFault) => {
+    clockCover = undefined;
+    let index = first + fault.root;
+    for (const step of fault.steps) {
+      const state = states[index];
+      let position = 0;
+      let taken: Successor | undefined;
+      forEachSuccessor(
+        next,
+        state,
+        environment,
+        (successor) => {
+          if (position === step) taken = successor;
+          return position++ === step;
+        },
+        spec.scope,
+      );
+      if (taken === undefined) throw new TlaCounterProofError();
+      const existing = lookUpSuccessor(state, taken).existing;
+      const stopped =
+        existing === -1 ? visitSuccessor(index, taken, [], undefined, undefined) : undefined;
+      if (stopped) return stopped;
+      index = existing === -1 ? states.length - 1 : existing;
+    }
+    const faulted = expandQueued(index);
+    if (faulted === undefined) throw new TlaCounterProofError();
+    return faulted;
+  };
+  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
+  let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
+  const isTierWorthwhile = (index: number) =>
+    index > 0 &&
+    runtime.generatedStates >= MINIMUM_INTERPRETED_STATES &&
+    ((states.length - index) * runtime.generatedStates) / index >= MINIMUM_REMAINING_STATES;
+  const searchRestOnTier = (): CheckResult | undefined => {
+    Object.assign(current, { index: -1, candidate: undefined, isExpanding: false });
+    isTypedInitialReported = true;
+    typedPeriodic = periodic;
+    const searched = getAcceptedSearch(runTypedSearch());
+    if (searched === undefined) return undefined;
+    if (!searched.deadlock && !searched.violation && !searched.lasso) {
+      runtime.setEveryWorkerRegister = setEveryWorkerRegister;
+      return finishTypedSearch(searched);
+    }
+    const reported = reportTypedPath(searched);
+    if (reported) return reported;
+    typedLasso = adoptTypedLasso(searched);
+    return typedLasso && liveness && isTypedLassoPeriodic
+      ? reportLasso(liveness, typedLasso)
+      : undefined;
+  };
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;
       index < states.length && !runtime.isStopped;
       index++
     ) {
-      if (isWorkerStartDue && states.length - index > 1) {
-        successorWorkers = startWorkers(index);
+      if (isTierDue && isTierWorthwhile(index)) {
+        isTierDue = false;
+        const finished = searchRestOnTier();
+        if (finished || typedLasso) return finished;
+      }
+      if (
+        isWorkerStartDue &&
+        states.length - index > 1 &&
+        (workersDueAt === undefined || clock.now() >= workersDueAt)
+      ) {
+        isWorkerStartDue = false;
+        successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
             storedFingerprints === undefined ||
@@ -3007,28 +3551,48 @@ const searchStates = (
           }
         }
       }
-      checkStored(kept.count, states.length);
-      current.index = index;
-      current.candidate = undefined;
-      runtime.queueSize = states.length - index - 1;
-      current.isExpanding = true;
-      const liveSuccessors: LiveSuccessor[] = [];
       const generated = runtime.generatedStates;
-      const visitTaken = successorWorkers?.take(
-        index,
-        isLookupByFingerprint ? isSeenFingerprint : undefined,
-      );
-      try {
-        outcome = expandState(index, liveSuccessors, visitTaken);
-      } catch (error) {
-        const failure = getSplitFailure(error, index);
-        outcome =
-          failure instanceof TlaIncompleteSuccessorError
-            ? reportIncompleteSuccessor(index, failure, liveSuccessors)
-            : reportNextStateFailure(failure, index, liveSuccessors, generated);
-      }
+      outcome = expandQueued(index);
       if (outcome) return outcome;
       outDegrees[getOutDegreeBucket()]++;
+      const isCounted =
+        runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
+        runtime.generatedStates >= COUNTED_STATES;
+      const isClockCounted =
+        clockCounterTries.left > 0 &&
+        runtime.generatedStates >= COUNTED_CLOCK_STATES &&
+        clockCover?.hasStates() === true;
+      const earlyTries = isClockCounted ? clockCounterTries : orderCounterTries;
+      const tries = isCounted ? counterTries : earlyTries;
+      const isTryDue =
+        isCounted || isClockCounted || runtime.generatedStates >= COUNTED_ORDER_STATES;
+      if (newStateCount > 0 && isTryDue && tries.left > 0) {
+        tries.left--;
+        for (let position = states.length - newStateCount; position < states.length; position++) {
+          const found = findUntriedCounter(states[index], states[position], tries.failed);
+          if (found === undefined) continue;
+          const counter = found.counter;
+          const proof = isOrderPrinted
+            ? proveWithoutFault(counter, index + 1)
+            : proveEndlessCounter(counter, index + 1);
+          if (proof.kind === "proved" && proof.fault !== undefined) {
+            return replayCounterFault(index + 1, proof.fault);
+          }
+          if (proof.kind === "proved") {
+            options.onProgress?.({
+              kind: "endless-counter",
+              name: getCounterName(getHeap(found.before), getHeap(found.after)),
+              isCountingUp: counter.step > 0,
+            });
+            return createResult("success");
+          }
+          tries.failed.push(counter);
+          if (tries.failed.length === MOST_TRIED_COUNTERS) {
+            tries.left = 0;
+            break;
+          }
+        }
+      }
       newStateCount = 0;
       checkSearchLength(runtime.generatedStates);
       if (hasPeriodicWork && clock.now() >= periodic.at) {
@@ -3064,6 +3628,7 @@ const searchStates = (
       return searchQueue();
     } finally {
       successorWorkers?.stop();
+      kept.release();
     }
   })();
   if (searched) return searched;
@@ -3077,28 +3642,18 @@ const searchStates = (
       kind: "liveness-started",
       branches: finalLiveness.branches,
       isComplete: true,
-      states: typedLasso
-        ? finalLiveness.branches * runtime.distinctStates
-        : getGraphStates(finalLiveness),
+      states: typedLasso ? typedLasso.graphStates : getGraphStates(finalLiveness),
       statistics: createResult("success"),
     });
   } else if (liveness) {
     options.onProgress?.({ kind: "liveness-skipped", statistics: createResult("success") });
   }
-  const getLassoIndexes = (indexes: number[]) =>
-    indexes.map((index) => lassoIndexes.get(index) ?? -1);
-  const lasso = typedLasso
-    ? {
-        prefix: getLassoIndexes(typedLasso.prefix),
-        cycle: getLassoIndexes(typedLasso.cycle),
-        isCycleConstrained: typedLasso.isCycleConstrained,
-      }
-    : finalLiveness?.findViolation();
+  const lasso = typedLasso ?? finalLiveness?.findViolation();
   if (finalLiveness && lasso) return reportLasso(finalLiveness, lasso);
 
   if (finalLiveness) options.onProgress?.({ kind: "liveness-finished" });
   return (
     checkFinalPostconditions(outDegrees) ??
-    (continuedStatus ? createResult(continuedStatus) : createSuccess())
+    (continuedStatus ? withOutDegrees(createResult(continuedStatus)) : createSuccess())
   );
 };

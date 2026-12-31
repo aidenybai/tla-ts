@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { APPLE_PLATFORM, createPartsContext } from "@/lib/utils";
-import type { LineNote } from "@/lib/run-worker";
+import type { LineNote } from "@/lib/run-check";
 import type { Search, SearchState } from "@/lib/search";
 import { getLineHoveredName } from "@/lib/line-marks";
 import type { OutputRow } from "@/lib/output-rows";
@@ -66,8 +66,7 @@ const CodeRoot = (props: RootProps) => {
   const lines = props.source.lines;
   const rows = useMemo(
     () =>
-      props.rows ??
-      lines.map((tokens, index): OutputRow => ({ kind: "line", number: index + 1, tokens })),
+      props.rows ?? lines.map((_tokens, index): OutputRow => ({ kind: "line", number: index + 1 })),
     [props.rows, lines],
   );
   const isMultiline = lines.length > 1;
@@ -141,7 +140,7 @@ const CodeContent = () => {
     return (
       <CodeLine
         key={row.number}
-        tokens={row.tokens}
+        tokens={code.source.lines[row.number - 1]}
         number={row.number}
         isNumberHidden
         marks={marks}
@@ -205,7 +204,7 @@ const CodeViews = (props: ViewsProps) => (
     variant="pill"
     value={props.view}
     onValueChange={(value) => props.setView(VIEWS.find((view) => view === value) ?? "typescript")}
-    className="mr-1 -ml-1.5 max-sm:justify-self-start"
+    className="mr-1 -ml-1.5 max-sm:max-w-full max-sm:flex-wrap max-sm:rounded-[1.25rem] max-sm:justify-self-start"
   >
     <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
     <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>

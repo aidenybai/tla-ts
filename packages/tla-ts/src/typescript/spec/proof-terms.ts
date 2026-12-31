@@ -434,10 +434,10 @@ const countChanges = (heap: Value, candidate: Value, terms: Terms) => {
 };
 
 const createScopeCheck = (value: Value, terms: Terms) => {
+  const loops = [...terms.parameters].filter((entry) => entry[0].startsWith(LOOP_PARAMETER));
+  if (loops.length === 0) return () => true;
   const held = getVariables(terms.symbols, [value]).join(" ");
-  const others = [...terms.parameters].flatMap((entry) =>
-    entry[0].startsWith(LOOP_PARAMETER) && !entry[1].test(held) ? [entry[1]] : [],
-  );
+  const others = loops.flatMap((entry) => (entry[1].test(held) ? [] : [entry[1]]));
   return (term: string) => !others.some((parameter) => parameter.test(term));
 };
 
@@ -534,8 +534,7 @@ const writeStateBody = (state: NamedState, terms: Terms) => {
 
 const isOverClosed = (previous: NamedState | undefined) => previous?.isClosed ?? true;
 
-const getPrevious = (value: FunctionValue, terms: Terms) => {
-  const isClosed = !hasSymbols(terms.symbols, value);
+const getPrevious = (value: FunctionValue, isClosed: boolean, terms: Terms) => {
   const isNamed = (state: NamedState) => !isClosed || getParameters(state.term, terms).length === 0;
   const getShared = (state: NamedState | undefined) =>
     getSharedCount(value, getStateValue(state, terms));
@@ -573,14 +572,15 @@ const findSameFamily = (value: FunctionValue, terms: Terms) => {
 const nameState = (value: FunctionValue, terms: Terms): NamedState => {
   const same = findSameFamily(value, terms);
   if (same !== undefined) return same;
-  const previous = getPrevious(value, terms);
+  const isClosed = !hasSymbols(terms.symbols, value);
+  const previous = getPrevious(value, isClosed, terms);
   const state: NamedState = {
     term: "",
     operator: "",
     body: "",
     value,
     previous,
-    isClosed: isOverClosed(previous) && !hasSymbols(terms.symbols, value),
+    isClosed: isClosed && isOverClosed(previous),
     heaps: new Map(),
   };
   terms.byValue.set(value, state);
@@ -607,7 +607,9 @@ const applyPlan = (value: FunctionValue, terms: Terms) => {
   const growing = plan.growing;
   if (!terms.byValue.has(plan.family)) {
     const previous =
-      growing === undefined ? getPrevious(value, terms) : nameState(growing.start, terms);
+      growing === undefined
+        ? getPrevious(value, !hasSymbols(terms.symbols, value), terms)
+        : nameState(growing.start, terms);
     if (growing !== undefined && previous !== undefined) {
       terms.families.push(previous);
       growing.define(previous);
@@ -942,6 +944,6 @@ export const isClosedTerm = (value: Value, terms: Terms): boolean => {
   if (terms.plans.has(value)) return false;
   return (
     terms.byValue.get(value)?.isClosed ??
-    (isOverClosed(getPrevious(value, terms)) && !hasSymbols(terms.symbols, value))
+    (!hasSymbols(terms.symbols, value) && isOverClosed(getPrevious(value, true, terms)))
   );
 };

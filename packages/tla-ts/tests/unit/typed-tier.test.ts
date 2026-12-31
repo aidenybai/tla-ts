@@ -16,6 +16,8 @@ const INTERPRETED_SET_SIZE = 1_000_000;
 
 const SET_BOUND_FAILURE = `${WRONG_INVOCATION_EXCEPTION}Attempted to construct a set with too many elements (>1000000).`;
 
+const RAISED_SET_BOUND_FAILURE = SET_BOUND_FAILURE.replace("1000000", "1000001");
+
 const getModuleLoader = (directory: string) => (module: string) => {
   const path = join(directory, `${module}.tla`);
   return existsSync(path) ? readFileSync(path, "utf8") : undefined;
@@ -62,6 +64,15 @@ const checkOnTier = async (options: CheckOptions) => {
     message: result.failure?.message,
   };
 };
+
+const getAccessModule = (variables: string, spec: string) => `---- MODULE Access ----
+EXTENDS Integers, FiniteSets, TLC
+VARIABLE ${variables}
+Users == {"u1", "u2"}
+Areas == {"chat", "files"}
+Levels == {"none", "read", "write"}
+${spec}
+====`;
 
 describe("typed tier matches TLC", () => {
   it.each([
@@ -632,6 +643,357 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("reports a violation that only a state merged by the VIEW has, not the stored state, as TLC does", async () => {
+    const result = await check(readFixture(FIXTURES, "MergedState"));
+    expect([
+      result.status,
+      result.violation?.trace.map((step) => formatValue(step.state.hidden)),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual(["liveness-violation", ["0"], 0, [3, 1, 1]]);
+  });
+
+  it("reports a violated property of a variable that the VIEW hides, with TLC's trace", async () => {
+    const result = await check({
+      ...readFixture(FIXTURES, "HiddenVariable"),
+      config: "SPECIFICATION Spec\nPROPERTY LeavesOne\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => [
+        formatValue(step.state.phase),
+        formatValue(step.state.hidden),
+      ]),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual([
+      "liveness-violation",
+      "LeavesOne",
+      [
+        ['"new"', "0"],
+        ['"grown"', "1"],
+        ['"rested"', "1"],
+      ],
+      1,
+      [7, 3, 2],
+    ]);
+  });
+
+  it("compares nested functions on integer and model value keys, as TLC compares them", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyTables"))).toEqual({
+      isTierDeclined: false,
+      counts: [1777, 256, 10],
+    });
+  });
+
+  it("reports TLC's error comparing a nested function on an interval with one on model values", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyClash"))).toEqual({
+      isTierDeclined: true,
+      counts: [2, 3, 2],
+      message:
+        "Evaluating invariant Same failed.\nAttempted to compare an integer with non-integer:\nNil.",
+    });
+  });
+
+  it.each([
+    [
+      "a function stored over a record",
+      "level",
+      `Init == level = [u \\in Users |-> [files |-> "none", chat |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels :
+    level' = [level EXCEPT ![u] = [a \\in Areas |-> IF a = "chat" THEN c ELSE @[a]]]
+Inv == \\A u \\in Users : level[u].files = "none" /\\ level[u]["chat"] \\in Levels`,
+      [55, 9, 3],
+    ],
+    [
+      "a record of functions and records",
+      "level",
+      `Init == level = [chat |-> [a \\in Areas |-> 0], files |-> [chat |-> 0, files |-> 0]]
+Next == \\/ \\E a, b \\in Areas : level' = [level EXCEPT ![a][b] = (@ + 1) % 3]
+        \\/ level' = [chat |-> level.files, files |-> level["chat"]]
+Inv == level.chat.files + level.files.chat < 4`,
+      [124, 45, 5],
+    ],
+    [
+      "EXCEPT on a field, on a string and on a variable",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels, a \\in Areas :
+    \\/ level' = [level EXCEPT ![u] = [chat |-> c, files |-> @.chat]]
+    \\/ level' = [level EXCEPT ![u].files = c]
+    \\/ level' = [level EXCEPT ![u]["chat"] = c]
+    \\/ level' = [level EXCEPT ![u][a] = @, !["u1"].chat = c]
+    \\/ level' = [level EXCEPT ![u] = [[chat |-> c, files |-> c] EXCEPT !.files = level[u][a]]]
+Inv == TRUE`,
+      [4861, 81, 5],
+    ],
+    [
+      "a set that holds a value once in either form",
+      "seen",
+      `Init == seen = {}
+Next == \\E c \\in Levels :
+    \\/ seen' = seen \\cup {[chat |-> c, files |-> "none"]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> c]}
+Inv == Cardinality(seen) < 5 \\/ [chat |-> "none", files |-> "none"] \\notin seen`,
+      [163, 32, 6],
+    ],
+    [
+      "records and functions of sets",
+      "seen",
+      `Init == seen = {}
+Next == \\E n \\in 0..2 :
+    \\/ seen' = seen \\cup {[chat |-> {n}, files |-> {}]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> {n} \\ {0}]}
+Inv == \\A s \\in seen : s.chat \\subseteq 0..2`,
+      [385, 64, 7],
+    ],
+    [
+      "sets of records and sets of functions",
+      "level",
+      `Init == level \\in [Users -> [chat : {"none", "read"}, files : {"none"}]]
+Next == \\E u \\in Users :
+    \\/ \\E r \\in [files : Levels, chat : {"read"}] : level' = [level EXCEPT ![u] = r]
+    \\/ \\E g \\in [Areas -> Levels] : level' = [level EXCEPT ![u] = g]
+Inv == level \\in [Users -> [chat : Levels, files : Levels]] /\\ level \\in [Users -> [Areas -> Levels]]`,
+      [1948, 81, 3],
+    ],
+    [
+      "merged records",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels :
+    level' = [level EXCEPT ![u] = [chat |-> c] @@ [files |-> "read", chat |-> "none"]]
+Inv == \\A u \\in Users : level[u].files \\in {"none", "read"}`,
+      [97, 16, 3],
+    ],
+    [
+      "the domain of a record stored where a function was",
+      "level",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c, files |-> "read"]]
+Inv == \\A u \\in Users : DOMAIN level[u] = Areas /\\ \\A a \\in DOMAIN level[u] : level[u][a] \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "fields too large for a packed function",
+      "level",
+      `Init == level = [a \\in Areas |-> 0]
+Next == \\E n \\in {1, 200000, 70000} : level' = [chat |-> n - 1, files |-> level.chat]
+Inv == level.files >= 0`,
+      [28, 9, 3],
+    ],
+    [
+      "initial records that it reads again after a value too large to pack",
+      "level",
+      `Init == level = [last |-> [zed |-> 1, chat |-> 2], pair |-> [zed |-> 3, ask |-> 4]]
+Next == \\E n \\in {5, 70000} :
+    \\/ level' = [last |-> [a \\in {"zed", "chat"} |-> IF a = "chat" THEN level.pair.ask ELSE n],
+                 pair |-> [ask |-> level.last.zed, zed |-> level.last["chat"]]]
+    \\/ level' = [level EXCEPT !.last = [chat |-> level.pair.ask, zed |-> n]]
+Inv == level.pair.zed # 4 /\\ level.last.zed # 4`,
+      [6, 6, 3],
+    ],
+    [
+      "equal initial records whose fields are written in different orders",
+      "level, seen",
+      `Init == seen = {} /\\ (level = [zed |-> 1, ask |-> 2] \\/ level = [ask |-> 2, zed |-> 1]
+    \\/ level = [ask |-> 1, zed |-> 2] \\/ level = [ask |-> 4, mid |-> 1] \\/ level = [ask |-> 3])
+Next == \\E n \\in {5, 1000} : IF level.ask < 3
+    THEN seen' = {n, level.ask} /\\ level' = [zed |-> level.ask, ask |-> level.zed + 1]
+    ELSE UNCHANGED <<level, seen>>
+Inv == level.ask # 3 \\/ level = [ask |-> 3] \\/ level.zed = 1`,
+      [14, 9, 3],
+    ],
+    [
+      "EXCEPT on a variable key of a record that later holds a function",
+      "level",
+      `Init == level = [u \\in Users |-> [chat |-> "none", files |-> "none"]]
+Next == \\E u \\in Users, a \\in Areas, c \\in Levels :
+    \\/ level' = [level EXCEPT ![u][a] = c]
+    \\/ level' = [level EXCEPT ![u] = [b \\in Areas |-> IF b = a THEN c ELSE "read"]]
+Inv == level["u1"].chat # "write" \\/ level["u2"].files # "write"`,
+      [192, 52, 3],
+    ],
+    [
+      "fields in another order than the function's keys",
+      "level",
+      `Init == level = [u \\in Users |-> [files |-> 7, chat |-> 7]]
+Next == \\E u \\in Users, r \\in {[chat |-> 0, files |-> 1], [a \\in Areas |-> IF a = "files" THEN 0 ELSE 1]} :
+    level' = [level EXCEPT ![u] = r]
+Inv == TRUE`,
+      [37, 9, 3],
+    ],
+    [
+      "a record looked up in a set of functions",
+      "level, seen",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> 2]] /\\ seen = {}
+Next == \\E u \\in Users, n \\in 0..2 :
+    \\/ [chat |-> n, files |-> n] \\in seen /\\ seen' = {} /\\ level' = [level EXCEPT ![u] = [chat |-> 1, files |-> 1]]
+    \\/ level' = [x \\in Users |-> level[u]] /\\ seen' = {level[x] : x \\in Users}
+Inv == TRUE`,
+      [61, 8, 5],
+    ],
+  ])("keeps %s in the fast search, with TLC's states", async (_title, variables, spec, counts) => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule(variables, spec),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      }),
+    ).toEqual({ isTierDeclined: false, counts });
+  });
+
+  it.each([
+    [
+      "a record without one of the function's keys",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c]]
+Inv == \\A u \\in Users : level[u].chat \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "a record with one more key than the function",
+      `Init == level = [u \\in Users |-> [a \\in Areas |-> "none"]]
+Next == \\E u \\in Users, c \\in Levels : level' = [level EXCEPT ![u] = [chat |-> c, files |-> c, more |-> c]]
+Inv == \\A u \\in Users : level[u].chat \\in Levels`,
+      [97, 16, 3],
+    ],
+    [
+      "a record whose fields have different types",
+      `Init == level = [a \\in Areas |-> 0]
+Next == \\E n \\in 0..3 : level' = [chat |-> n, files |-> <<n>>] \\/ level' = [a \\in Areas |-> n]
+Inv == level.chat \\in 0..3`,
+      [65, 8, 2],
+    ],
+    [
+      "EXCEPT on a field that the record lacks",
+      `Init == level = [chat |-> 0, files |-> 0]
+Next == level' = [level EXCEPT !.more = 1] \\/ level' = [a \\in Areas |-> (level[a] + 1) % 3]
+Inv == level.chat = level.files`,
+      [7, 3, 3],
+    ],
+  ])("checks %s in the interpreter, with TLC's states", async (_title, spec, counts) => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule("level", spec),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      }),
+    ).toEqual({ isTierDeclined: true, counts });
+  });
+
+  it.each([
+    [
+      "a stored function",
+      "[chat |-> 0, files |-> 0]",
+      "[a \\in Areas |-> 1]",
+      'Attempted to apply function:\n[chat |-> 1, files |-> 1]\nto argument "more", which is not in the domain of the function.',
+    ],
+    [
+      "a stored record",
+      "[a \\in Areas |-> 0]",
+      "[chat |-> 1, files |-> 1]",
+      "Attempted to access nonexistent field 'more' of record\n[chat |-> 1, files |-> 1]",
+    ],
+  ])(
+    "reports the read of a key that %s lacks as TLC does",
+    async (_title, first, second, message) => {
+      expect(
+        await checkOnTier({
+          source: getAccessModule(
+            "level",
+            `Init == level = ${first}\nNext == level' = ${second}\nInv == level.chat = 0 \\/ level["more"] = 1`,
+          ),
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        }),
+      ).toEqual({
+        isTierDeclined: true,
+        counts: [2, 2, 2],
+        message: `Evaluating invariant Inv failed.\n${message}`,
+      });
+    },
+  );
+
+  it("reports EXCEPT on a field of a function with integer keys as TLC does", async () => {
+    expect(
+      await checkOnTier({
+        source: getAccessModule(
+          "level",
+          `Init == level = [n \\in 0..9 \\cup {11} |-> 0]
+Next == level' = [level EXCEPT !.chat = 1] \\/ \\E n \\in {1, 3} : level' = [level EXCEPT ![n] = 2]`,
+        ),
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({
+      isTierDeclined: true,
+      counts: [1, 1, 1],
+      message:
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 0 with non-integer:\n"chat"',
+    });
+  });
+
+  it("prints a trace whose set held both forms of a value first, as TLC does", async () => {
+    const options = {
+      source: getAccessModule(
+        "seen",
+        `Init == seen = {[a \\in Areas |-> "none"], [chat |-> "none", files |-> "none"], [files |-> "read", chat |-> "none"]}
+Next == \\E c \\in Levels :
+    \\/ seen' = seen \\cup {[chat |-> c, files |-> "none"]}
+    \\/ seen' = seen \\cup {[a \\in Areas |-> c]}
+Inv == Cardinality(seen) < 4`,
+      ),
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    };
+    expect((await checkOnTier(options)).isTierDeclined).toBe(false);
+    const result = await check(options);
+    expect(result.violation?.trace.map((step) => formatValue(step.state.seen))).toEqual([
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"]}',
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"], [chat |-> "read", files |-> "none"]}',
+      '{[chat |-> "none", files |-> "none"], [chat |-> "none", files |-> "read"], [chat |-> "read", files |-> "none"], [chat |-> "read", files |-> "read"]}',
+    ]);
+  });
+
+  it.each([
+    ["a sequence", "<<>>", "Append(x, n)"],
+    ["a function", "[i \\in 0..2 |-> 0]", "[x EXCEPT ![n] = 1]"],
+    ["a function whose domain grows", "[i \\in 5..5 |-> n]", "[i \\in 5..5 + n |-> n]"],
+    ["a tuple", "<<0, {}>>", "<<n', {n}>>"],
+    ["a set", "{}", "x \\cup {n}"],
+    ["a set of sequences", "{}", "x \\cup {<<n>>}"],
+  ])(
+    "compares %s with an untyped model value, which TLC finds unequal",
+    async (_title, init, next) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Naturals, Sequences\nCONSTANT NIL\nVARIABLES n, x\nIsNil(v) == v = NIL\nInit == n = 0 /\\ x = ${init}\nNext == n < 3 /\\ x # NIL /\\ ~(NIL = x) /\\ ~IsNil(x) /\\ n' = n + 1 /\\ x' = ${next}\nInv == x # NIL\n====`,
+          config: "CONSTANT NIL = NIL\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: false, counts: [4, 4, 4] });
+    },
+  );
+
+  it.each([
+    [
+      "a sequence with a typed model value",
+      "x # T_a",
+      [1, 1, 1],
+      "Attempted to check equality of the typed model value T_a and the non-model value\n<<>>",
+    ],
+    [
+      "a sequence, whose expression fails an assertion, with an untyped model value",
+      "Checked(x) # NIL",
+      [3, 3, 3],
+      'Evaluating invariant Inv failed.\nThe first argument of Assert evaluated to FALSE; the second argument was:\n"late"',
+    ],
+  ])("fails as TLC does when it compares %s", async (_title, condition, counts, message) => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nCONSTANTS NIL, T_a\nVARIABLES n, x\nChecked(v) == IF Assert(n < 2, "late") THEN v ELSE v\nInit == n = 0 /\\ x = <<>>\nNext == n < 5 /\\ n' = n + 1 /\\ x' = Append(x, n)\nInv == ${condition}\n====`,
+        config:
+          "CONSTANTS NIL = NIL T_a = T_a\nINIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: true, counts, message });
+  });
+
   it("hashes every variable of a state of three packed functions into both halves of its key, so two such states stay distinct as in TLC", async () => {
     expect(
       await checkOnTier({
@@ -749,6 +1111,31 @@ describe("typed tier matches TLC", () => {
     expect(
       await checkOnTier({ ...readFixture(FIXTURES, "MixedKeyMaps"), isContinued: true }),
     ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
+  });
+
+  it("joins strings and takes their lengths on the typed tier, with TLC's counts", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "JoinedLabels"))).toEqual({
+      isTierDeclined: false,
+      counts: [28, 14, 6],
+      message: undefined,
+    });
+  });
+
+  it("orders joined strings by when a step creates them, as TLC does", async () => {
+    const result = await checkFixture("JoinedOrder", true);
+    expect([result.status, result.violation?.name, result.distinctStates]).toEqual([
+      "invariant-violation",
+      "IsLaterNameFirst",
+      4,
+    ]);
+  });
+
+  it("leaves a spec whose joined strings first appear late to the interpreter", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "LateLabels"))).toEqual({
+      isTierDeclined: true,
+      counts: [51_521, 25_921, 321],
+      message: undefined,
+    });
   });
 
   it("checks nine integer variables on the typed tier with TLC's counts", async () => {
@@ -1686,6 +2073,26 @@ Next ==
   );
 
   it.each([
+    ["{i \\in 1 .. 1000001 : TRUE}", 1_000_001, false, [2, 2, 2], undefined],
+    ["{i \\in 1 .. 1000002 : TRUE}", 1_000_001, true, [1, 1, 1], RAISED_SET_BOUND_FAILURE],
+    ["{i % 2 : i \\in 1 .. 1000001}", 1_000_001, false, [2, 2, 2], undefined],
+    ["{i % 2 : i \\in 1 .. 1000002}", 1_000_001, true, [1, 1, 1], RAISED_SET_BOUND_FAILURE],
+    ["{x} \\cup (1 .. 1000001)", 1_000_001, true, [1, 1, 1], RAISED_SET_BOUND_FAILURE],
+    ["{x} \\cup (1 .. 1100000)", 2_147_483_647, true, [2, 2, 2], undefined],
+  ])(
+    "stays on the tier for %s only while its elements fit a -maxSetSize of %i and it doesn't expand a long interval",
+    async (set, maxSetSize, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE RaisedBound ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ ({} \\subseteq ${set}) /\\ x' = 1\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+          maxSetSize,
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
+  it.each([
     [
       "x' = IF \\E r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a = 1 THEN 1 ELSE 2",
       true,
@@ -2125,6 +2532,77 @@ Next ==
     },
   );
 
+  it.each([
+    [
+      "a named product of infinite sets",
+      "VARIABLE history\nViews == Nat\nSeqNums == Nat\nTxIDs == Views \\X SeqNums\nInit == history = <<>>\nNext == Len(history) < 3 /\\ \\E view \\in 1..2 : history' = Append(history, [tx_id |-> <<view, Len(history)>>])\nInv == \\A i \\in DOMAIN history : history[i].tx_id \\in TxIDs",
+      "",
+      [15, 15, 4],
+    ],
+    [
+      "a named difference and a named union of infinite sets",
+      "VARIABLES msgs, next\nTs == Nat \\ {0}\nValueTs == Ts \\cup {-1}\nInit == msgs = {} /\\ next = 1\nNext == next < 4 /\\ next' = next + 1 /\\ \\E ts \\in {-1, next} : msgs' = msgs \\cup {[start_ts |-> next, value_ts |-> ts]}\nInv == next \\in Ts /\\ msgs \\in SUBSET [start_ts : Ts, value_ts : ValueTs]",
+      "",
+      [15, 15, 4],
+    ],
+    [
+      "the quorums of each subset, which the empty set has none of",
+      "CONSTANT Server\nVARIABLES config, up\nQuorums(S) == {i \\in SUBSET S : Cardinality(i) * 2 > Cardinality(S)}\nInit == config = Server /\\ up = Server\nReconfig == \\E newConfig \\in SUBSET Server : up \\cap newConfig \\in Quorums(newConfig) /\\ config' = newConfig /\\ UNCHANGED up\nCrash == \\E s \\in up : up' = up \\ {s} /\\ UNCHANGED config\nNext == Reconfig \\/ Crash\nInv == config # {}",
+      "CONSTANT Server = {n1, n2, n3}",
+      [239, 56, 5],
+    ],
+  ])(
+    "tests membership in %s on the typed tier with TLC's counts",
+    async (_kind, body, constants, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets\n${body}\n====`,
+          config: `INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n${constants}`,
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
+
+  it.each([
+    [
+      "s \\notin Pairs",
+      "Attempted to check if non-tuple\n{1}\nis in the set of tuples:\n(Nat \\X Nat)",
+    ],
+    ["<<s, 1>> \\notin Pairs", "Attempted to check if the value:\n{1}\nis an element of Nat."],
+    ["s \\notin Positives", "Attempted to check if the value:\n{1}\nis an element of Nat."],
+    ["s \\notin Offsets", "Attempted to compare the set {1} with the value:\n-1"],
+    [
+      "s \\notin SUBSET Pairs",
+      "Attempted to check if non-tuple\n1\nis in the set of tuples:\n(Nat \\X Nat)",
+    ],
+    [
+      "<<1, s>> \\notin EmptyPairs",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : s \\notin Records(S)",
+      "Attempted to check if non-record\n{1}\nis in the set of records:\n{}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : 1 \\notin Quorums(S)",
+      "Attempted to check if the non-enumerable value\n1\nis element of\n{{}}",
+    ],
+    [
+      "\\A S \\in SUBSET {1, 2} : {s} \\notin Quorums(S)",
+      "Attempted to compare the set {1} with the value:\n1",
+    ],
+  ])(
+    "fails as TLC does on a value of another kind than an infinite set or an operator's empty set holds in %s",
+    async (invariant, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE s\nPairs == Nat \\X Nat\nPositives == Nat \\ {0}\nOffsets == Nat \\cup {-1}\nEmptyPairs == Nat \\X [a : {}]\nRecords(S) == [a : S]\nQuorums(S) == {q \\in SUBSET S : Cardinality(q) * 2 > Cardinality(S)}\nInit == s = {1}\nNext == UNCHANGED s\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.status).toBe("error");
+      expect(result.failure?.message).toContain(message);
+    },
+  );
+
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
       checkFixture("ImpliesBranches", false),
@@ -2134,5 +2612,60 @@ Next ==
       [6, 4],
       [4, 4],
     ]);
+  });
+
+  it.each([
+    [
+      "a LET definition",
+      "IsCleared == LET cleared == [levels EXCEPT ![slots[2]] = 0] IN cleared[slots[1]] = 0",
+    ],
+    [
+      "a recursive operator",
+      "RECURSIVE Clear(_, _, _)\nClear(row, order, slot) ==\n  IF slot = 3 THEN row ELSE Clear([row EXCEPT ![order[order[slot]]] = 0], order, slot + 1)\nIsCleared == Clear(levels, slots, 2)[slots[1]] = 0",
+    ],
+  ])(
+    "finds the violation TLC finds when %s updates a packed function that an invariant reads at a stored index",
+    async (_title, spec) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES levels, slots, tick\nInit ==\n  /\\ levels = [slot \\in 0..2 |-> slot + 1]\n  /\\ slots = [slot \\in 0..2 |-> slot]\n  /\\ tick = 0\nNext == tick' = (tick + 1) % 3 /\\ UNCHANGED <<levels, slots>>\n${spec}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT IsCleared",
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "invariant-violation",
+        1,
+        1,
+      ]);
+    },
+  );
+
+  it("finds the fields of a JSON object of 1,000 keys without scanning its keys for each", async () => {
+    const fieldCount = 1000;
+    const keys = Array.from({ length: fieldCount }, (_value, index) => `key${index}`);
+    const data = JSON.stringify(Object.fromEntries(keys.map((key, index) => [key, index])));
+    const indexOf = Array.prototype.indexOf;
+    let scannedCount = 0;
+    Array.prototype.indexOf = function (...parameters) {
+      const position = Reflect.apply(indexOf, this, parameters);
+      scannedCount += position === -1 ? this.length : position + 1;
+      return position;
+    };
+    try {
+      const result = await check({
+        source: `---- MODULE M ----
+EXTENDS Naturals, Sequences, Json, TLC
+VARIABLES r, n
+T == JsonDeserialize("d.json")
+Init == r = T /\\ n = 0
+Next == n < 20 /\\ T["key" \\o ToString(n)] = r["key" \\o ToString(n)] /\\ n' = n + 1 /\\ UNCHANGED r
+Inv == r["key" \\o ToString(n)] = n
+====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        readFile: () => new TextEncoder().encode(data),
+      });
+      expect([result.status, result.distinctStates]).toEqual(["success", 21]);
+    } finally {
+      Array.prototype.indexOf = indexOf;
+    }
+    expect(scannedCount).toBeLessThan(fieldCount);
   });
 });

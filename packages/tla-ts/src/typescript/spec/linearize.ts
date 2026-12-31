@@ -7,6 +7,7 @@ import { getValueHash, isSameValue, type Value } from "../../values";
 export interface ServiceVariables {
   heap: string;
   calls: string;
+  hasView: boolean;
 }
 
 interface RunningCall {
@@ -57,13 +58,14 @@ const FIELDS = {
   call: createField("call"),
   slot: createField("slot"),
   result: createField("result"),
+  view: createField("view"),
 };
 
 const getShadowKey = (shadow: Shadow) =>
   JSON.stringify([shadow.heap, shadow.pending, shadow.linearized]);
 
 const getLinearizationKey = (linearization: Linearization) =>
-  `${linearization.node.state.fingerprint} ${linearization.shadows?.map(getShadowKey).sort().join("\n") ?? "idle"}`;
+  `${linearization.node.state.getFingerprint()} ${linearization.shadows?.map(getShadowKey).sort().join("\n") ?? "idle"}`;
 
 const getRunningCall = (value: Value): RunningCall => {
   const call = getString(getFieldOf(value, FIELDS.call));
@@ -115,13 +117,14 @@ export const createCallGraph = (variables: ServiceVariables) => {
     return heaps.length - 1;
   };
   const getNode = (state: GraphState) => {
-    const known = nodes.get(state.fingerprint);
+    const fingerprint = state.getFingerprint();
+    const known = nodes.get(fingerprint);
     if (known !== undefined) return known;
     const record = state.getRecord();
     const calls = record[variables.calls];
     const node: CallNode = {
       state,
-      heap: getHeapId(record[variables.heap]),
+      heap: getHeapId(variables.hasView ? getFieldOf(calls, FIELDS.view) : record[variables.heap]),
       isIdle: getFieldOf(calls, FIELDS.isIdle) === true,
       running: getList(getFieldOf(calls, FIELDS.running)).map(getRunningCall),
       returned: getList(getFieldOf(calls, FIELDS.returned)).map((returned) => ({
@@ -130,7 +133,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
       })),
       steps: [],
     };
-    nodes.set(state.fingerprint, node);
+    nodes.set(fingerprint, node);
     return node;
   };
   const stateGraph: StateGraph = {

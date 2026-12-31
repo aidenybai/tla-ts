@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -18,6 +19,8 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { parseConfig } from "../../src/config";
+import { createEnvironment } from "../../src/environment";
 import { TlaTypeScriptError } from "../../src/errors";
 import { check } from "../../src/parallel";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
@@ -33,6 +36,8 @@ import {
   decodeParsedFileMeta,
   encodeCompiledFileUnit,
   encodeParsedFileMeta,
+  loadCachedDomTablesJson,
+  saveCachedDomTablesJson,
 } from "../../src/typescript/spec/module-unit";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem } from "../../src/typescript/system";
@@ -295,6 +300,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
       hasTimerValue: false,
       builtinModuleIds: ["node:events"],
       isNamingEventTarget: true,
+      isNamingDomException: true,
       hasCjsAnalysis: true,
       cjsExports: ["default", "helper"],
       cjsReexports: [],
@@ -452,6 +458,88 @@ describe("reuse immutable per-module compilation units soundly", () => {
     });
   });
 
+  it("computes the facts of shared modules again when a config overrides another definition", async () => {
+    const names = Array.from({ length: 14 }, (_value, index) => `price${index}`);
+    const modules = new Map(
+      names.map((name) => [
+        `${name}.mjs`,
+        `export const ${name} = (cart) => { try { return { size: cart.size }; } catch (error) { return error; } };\n`,
+      ]),
+    );
+    const source = `${names.map((name) => `import { ${name} } from "./${name}.mjs";\n`).join("")}price0({ size: 1 });\n`;
+    const getFacts = (override: string) => {
+      const compiled = compileToJsTla(source, "main.mjs", runtime, {
+        isModule: true,
+        system: createMemorySystem(modules, { fileName: "main.mjs", source }),
+      });
+      const linked = createEnvironment(parseConfig(`${compiled.config}\n${override}`), {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        preparedModules: compiled.preparedModules,
+        isSanyAccepted: true,
+        print: () => {},
+        files: {
+          readFile: undefined,
+          writeFile: undefined,
+          appendFile: undefined,
+          makeDirectory: undefined,
+        },
+      });
+      return Array.from(linked.environment.facts.rows);
+    };
+    const first = "CONSTANT Undefined <- Print";
+    const second = "CONSTANT NoAttributes <- Print";
+    let fresh: number[] = [];
+    await withIsolatedUnitDir(() => {
+      fresh = getFacts(second);
+    });
+    await withIsolatedUnitDir(() => {
+      expect(getFacts(first)).not.toEqual(fresh);
+      expect(getFacts(second)).toEqual(fresh);
+    });
+  });
+
+  const sharedModules = new Map([
+    ["price.mjs", "export const price = 1;\n"],
+    ["tax.mjs", "export const tax = 2;\n"],
+    ["fee.mjs", "export const fee = 3;\n"],
+    [
+      "total.mjs",
+      'import { price } from "./price.mjs";\nimport { tax } from "./tax.mjs";\nimport { fee } from "./fee.mjs";\nexport const total = price + tax + fee;\n',
+    ],
+  ]);
+  const compileScript = (fileName: string, source: string) =>
+    compileToJsTla(source, fileName, runtime, {
+      system: createMemorySystem(sharedModules, { fileName, source }),
+    });
+  const importTotal =
+    'import("./total.mjs").then((module) => { if (module.total !== 6) throw new Error("wrong total"); });\n';
+
+  it("defines each entry script's own module when two scripts import the same modules", async () => {
+    await withIsolatedUnitDir(async () => {
+      for (const fileName of ["cart.js", "receipt.js"]) {
+        const result = await check({ ...compileScript(fileName, importTotal), workers: 1 });
+        expect(result.status).toBe("success");
+      }
+    });
+  });
+
+  it("resolves a changed entry script's own imports when it loads the same modules", async () => {
+    const changed = `${importTotal}import("./price.mjs").then((module) => { if (module.price !== 1) throw new Error("wrong price"); });\n`;
+    let fresh: string | undefined;
+    await withIsolatedUnitDir(() => {
+      fresh = compileScript("cart.js", changed).loadModule("ProgramCode");
+    });
+    await withIsolatedUnitDir(async () => {
+      const first = await check({ ...compileScript("cart.js", importTotal), workers: 1 });
+      expect(first.status).toBe("success");
+      const compiled = compileScript("cart.js", changed);
+      expect(compiled.loadModule("ProgramCode")).toBe(fresh);
+      const result = await check({ ...compiled, workers: 1 });
+      expect(result.status).toBe("success");
+    });
+  });
+
   it("evaluates a spec again when its root or a module it extends changes", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
     try {
@@ -576,6 +664,98 @@ for (const size of [1, 2]) {
     }
   });
 
+  describe("keep the unit cache for its owner only", () => {
+    const withModel = (
+      run: (
+        units: string,
+        checkModel: () => ReturnType<typeof spawnSync>,
+        directory: string,
+      ) => void,
+    ) => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-owner-"));
+      const units = join(directory, "units");
+      try {
+        writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+        writeFileSync(join(directory, "main.mjs"), "export const isOk = () => true;\n");
+        run(
+          units,
+          () =>
+            spawnSync(
+              "/bin/sh",
+              [
+                "-c",
+                'umask 0; exec "$@"',
+                "sh",
+                process.execPath,
+                join(PACKAGE, "dist/cli.js"),
+                "main.mjs",
+              ],
+              {
+                cwd: directory,
+                encoding: "utf8",
+                env: { ...process.env, TLA_TS_MODULE_UNITS: "1", TLA_TS_UNIT_DIR: units },
+              },
+            ),
+          directory,
+        );
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    };
+    const getMode = (path: string) => statSync(path).mode & 0o777;
+
+    it("creates directories and files that no other user can open", () => {
+      withModel((units, checkModel) => {
+        const result = checkModel();
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        const entries = readdirSync(units, { recursive: true, withFileTypes: true });
+        const getModes = (isFile: boolean) =>
+          entries
+            .filter((entry) => entry.isFile() === isFile)
+            .map((entry) => getMode(join(entry.parentPath, entry.name)));
+        expect(new Set([getMode(units), ...getModes(false)])).toEqual(new Set([0o700]));
+        expect(new Set(getModes(true))).toEqual(new Set([0o600]));
+      });
+    });
+
+    it.each(["755", "770", "701"])("writes nothing to a directory of mode %s", (digits) => {
+      const mode = Number.parseInt(digits, 8);
+      withModel((units, checkModel) => {
+        mkdirSync(units);
+        chmodSync(units, mode);
+        const result = checkModel();
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(readdirSync(units)).toEqual([]);
+        expect(getMode(units)).toBe(mode);
+      });
+    });
+
+    it("writes nothing through a symbolic link", () => {
+      withModel((units, checkModel, directory) => {
+        const target = join(directory, "target");
+        mkdirSync(target, { mode: 0o700 });
+        symlinkSync(target, units);
+        const result = checkModel();
+        expect([result.status, result.stderr]).toEqual([0, ""]);
+        expect(readdirSync(target)).toEqual([]);
+      });
+    });
+
+    it("reads nothing from a directory that other users can open", () =>
+      withIsolatedUnitDir((directory) => {
+        saveCachedDomTablesJson("key", '{"saved":true}');
+        const load = () => {
+          clearMemoryModuleUnits();
+          return loadCachedDomTablesJson("key");
+        };
+        expect(load()).toBe('{"saved":true}');
+        chmodSync(directory, 0o755);
+        expect(load()).toBeUndefined();
+        chmodSync(directory, 0o700);
+        expect(load()).toBe('{"saved":true}');
+      }));
+  });
+
   it("removes the two oldest builds beyond eight when a new build first writes its units", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-limit-"));
     const units = join(directory, "units");
@@ -591,6 +771,7 @@ for (const size of [1, 2]) {
     try {
       writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
       writeFileSync(join(directory, "main.mjs"), "export const value = 1;\n");
+      mkdirSync(units, { mode: 0o700 });
       const indices = Array.from({ length: 11 }, (_value, index) => index);
       for (const index of indices) {
         mkdirSync(getBuildDir(index), { recursive: true });

@@ -23,6 +23,7 @@ import {
   enterFrames,
   exitFrames,
   getCoverageNode,
+  getCoverageSite,
   getEnteredFrames,
   getLetDefinition,
   getSubstitutionNode,
@@ -38,7 +39,7 @@ import {
   bindOperatorArguments,
   evaluate,
   forEachBinding,
-  forEachBoundElement,
+  forEachRandomBinding,
   forEachChargedBinding,
   freezeCallStack,
   getArgumentTuple,
@@ -81,6 +82,7 @@ import {
   applyFunctionWith,
   createTuple,
   forEachChargedElement,
+  shareSubsetBase,
   formatValue,
   getLazyFunctionNode,
   getStreamedElements,
@@ -107,7 +109,7 @@ import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
-import { createRandomOrder, nextPrime } from "./random";
+import { nextPrime, someRandomElement } from "./random";
 import { withRangeEnd } from "../source-location";
 
 interface ReplayAction {
@@ -213,7 +215,7 @@ const evaluateOperatorAt = (
     return evaluateAt(replay, node, expression, context);
   } finally {
     const coverage = replay.coverage;
-    if (coverage?.covered.has(expression)) {
+    if (coverage && getCoverageSite(coverage, expression).isCovered) {
       for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]--;
     }
   }
@@ -487,12 +489,16 @@ const proceed = (
   return isProduced;
 };
 
+const countInitialState = (replay: Replay, node: number) => {
+  const coverage = replay.coverage;
+  if (!coverage || !replay.isInit) return;
+  countCoverage(coverage, node);
+  countCoverage(coverage, coverage.roots[node]);
+};
+
 const addState = (replay: Replay, state: Value[], node: number) => {
   const coverage = replay.coverage;
-  if (coverage && replay.isInit) {
-    countCoverage(coverage, node);
-    countCoverage(coverage, coverage.roots[node]);
-  }
+  countInitialState(replay, node);
   if (!coverage || coverage.frames.length === 0) {
     replay.onState(state);
     return true;
@@ -514,6 +520,7 @@ const proceedItems = (
 ): boolean => {
   if (items === undefined) {
     if (isComplete(partial)) return addState(replay, partial, node);
+    countInitialState(replay, node);
     return replay.onIncomplete?.(partial) ?? false;
   }
   const coverage = replay.coverage;
@@ -619,7 +626,7 @@ const proceedAssigned = (
             false,
           );
     if (!isHeld) {
-      if (coverage && replay.isInit) coverage.secondary[coverage.roots[node]]++;
+      if (coverage && replay.isInit) coverage.costs.secondary[coverage.roots[node]]++;
       const current = replay.current;
       if (current && item.kind === "Predicate" && item.expression.kind === "Unchanged") {
         const variables = getUnchangedVariables(item.expression.expression, replay.environment);
@@ -803,7 +810,7 @@ const visitDefined = (
             getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
-      const thunkNode = replay.coverage?.values.get(binding) ?? node;
+      const thunkNode = typeof binding.site === "number" ? binding.site : node;
       return visit(replay, binding.expression, items, binding.scope, partial, thunkNode);
     }
     if (binding?.kind === "Value" && binding.argument !== undefined) {
@@ -933,7 +940,11 @@ const visitAssignment = (
     expression.operator !== "\\subseteq"
       ? value
       : replay.coverage
-        ? { kind: "Subset", base: value, cost: { node, charges: replay.coverage } }
+        ? {
+            kind: "Subset",
+            base: value,
+            cost: { node, charges: replay.coverage, isConverted: false },
+          }
         : { kind: "Subset", base: value, cost: undefined };
   if (typeof set === "object" && set !== value) replay.callStack?.sources.set(set, source);
   if (assigned !== undefined) {
@@ -956,7 +967,11 @@ const visitAssignment = (
   if (generator) {
     const runtime = replay.environment.runtime;
     let isKeptProduced = false;
-    const isKept = createRandomOrder(set, runtime.getRandom(), runtime.version, coverage).some(
+    const isKept = someRandomElement(
+      set,
+      runtime.getRandom(),
+      runtime.version,
+      coverage,
       (element) => {
         isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
         return generator.kept > 0;
@@ -972,11 +987,12 @@ const visitAssignment = (
     someStreamedElement(set, proceedWith);
     return isProduced;
   }
+  const drawn = shareSubsetBase(set, coverage);
   const elements =
-    typeof set === "object" && set.kind === "Interval"
-      ? set
-      : getChargedElements(coverage, set, () => getStreamedElements(set));
-  const enumerator = createChargedEnumerator(coverage, set, elements, false);
+    typeof drawn === "object" && drawn.kind === "Interval"
+      ? drawn
+      : getChargedElements(coverage, drawn, () => getStreamedElements(drawn));
+  const enumerator = createChargedEnumerator(coverage, drawn, elements, false);
   // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
   const count =
     !Array.isArray(elements) && elements.kind === "Interval"
@@ -1037,7 +1053,8 @@ const forEachExistentialBinding = (
         (value, set) => createBoundOrder(value, set, replay.environment.runtime, replay.coverage),
       ),
     );
-    return forEachBoundElement(bounds, orders, context.scope, visitBinding);
+    const random = replay.environment.runtime.getRandom();
+    return forEachRandomBinding(bounds, orders, context.scope, random, visitBinding);
   }
   return replay.coverage
     ? forEachChargedBinding(bounds, context, replay.coverage, visitBinding, node)
@@ -1551,18 +1568,38 @@ export const getReplayedSuccessors = (
   state: Value[],
   environment: Environment,
   onFull: (successors: Value[][]) => void,
-): Value[][] => {
+) => {
   const successors: Value[][] = [];
+  let listedCount = 0;
   let count = 0;
-  const node = action.node ?? -1;
-  walkSuccessors(action, node, state, environment, (next) => {
-    if (successors.length === getSetBound()) onFull(successors);
-    successors.push(next);
+  let isIncomplete = false;
+  const countSuccessor = () => {
+    if (listedCount === getSetBound()) {
+      onFull(successors);
+      listedCount = 0;
+    }
+    listedCount++;
     count++;
-  });
+  };
+  const node = action.node ?? -1;
+  walkSuccessors(
+    action,
+    node,
+    state,
+    environment,
+    (next) => {
+      countSuccessor();
+      if (!isIncomplete) successors.push(next);
+    },
+    () => {
+      countSuccessor();
+      isIncomplete = true;
+      return true;
+    },
+  );
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += count;
-  return successors;
+  return { successors, count, isIncomplete };
 };
 
 export const walkSuccessors = (

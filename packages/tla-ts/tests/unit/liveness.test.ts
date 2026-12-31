@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Session } from "node:inspector/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue, TlaError, type CheckProgress, type CheckResult } from "../../src";
@@ -92,6 +93,100 @@ describe("liveness matches TLC", () => {
     ]);
   });
 
+  it("finds a violation that starts with a step its strong fairness and property rule out of the cycle, as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE Reach ----
+EXTENDS Naturals
+VARIABLE x
+Go == x < 2 /\\ x' = x + 1
+Spin == x = 2 /\\ x' = 3
+Back == x = 3 /\\ x' = 2
+Next == Go \\/ Spin \\/ Back
+Spec == x = 0 /\\ [][Next]_x /\\ SF_x(Go)
+Live == []<>(x = 0)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Live", [0, 1, 2], 2]);
+  });
+
+  it("finds a violation that starts from the second of two initial states, as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE Two ----
+EXTENDS Naturals
+VARIABLE x
+Init == x \\in {0, 1}
+Step == x < 2 /\\ x' = x + 1
+Next == Step \\/ (x = 2 /\\ UNCHANGED x)
+Spec == Init /\\ [][Next]_x /\\ WF_x(Step)
+Settle == (<>[](x = 0) \\/ <>[](x = 1)) /\\ (<>[](x = 0) \\/ <>[](x = 2))
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Settle",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Settle", [1, 2], 1]);
+  });
+
+  it("reports the same one of several violating cycles as TLC under two strongly fair actions", async () => {
+    const result = await check({
+      source: `---- MODULE Order ----
+EXTENDS Naturals
+VARIABLE x
+Start == x = 0 /\\ x' \\in {1, 4}
+A == x = 1 /\\ x' = 2
+B == (x = 2 /\\ x' = 1) \\/ (x = 4 /\\ x' = 5)
+Back == x = 5 /\\ x' = 4
+Next == Start \\/ A \\/ B \\/ Back
+Spec == x = 0 /\\ [][Next]_x /\\ SF_x(A) /\\ SF_x(B) /\\ WF_x(Next)
+Live == []<>(x = 0)
+Settles == <>[](x # 1)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTIES Settles Live",
+    });
+    expect([
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+      result.violation?.loopStart,
+    ]).toEqual(["Live", [0, 4, 5], 1]);
+  });
+
+  it("searches the behavior graph a bounded number of times under eight strongly fair actions", async () => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const result = await check({
+      source: `---- MODULE Ring ----
+EXTENDS Naturals
+VARIABLES token, tick
+vars == <<token, tick>>
+Pass(node) == token = node /\\ token' = (node % 8) + 1 /\\ UNCHANGED tick
+Tick == tick' = 1 - tick /\\ UNCHANGED token
+Next == Tick \\/ \\E node \\in 1..8 : Pass(node)
+Spec == token = 1 /\\ tick = 0 /\\ [][Next]_vars /\\ \\A node \\in 1..8 : SF_vars(Pass(node))
+Live == []<>(token = 1)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+      livenessCheck: "final",
+    });
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const calls = coverage.result
+      .filter((script) => script.url.endsWith("/src/liveness-checker.ts"))
+      .flatMap((script) => script.functions)
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+    expect([result.status, result.distinctStates]).toEqual(["success", 16]);
+    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBeLessThan(20000);
+  });
+
   it("evaluates a fairness check that prints on each step, as TLC does", async () => {
     const printed: string[] = [];
     await check({
@@ -100,6 +195,72 @@ describe("liveness matches TLC", () => {
       onPrint: (text) => printed.push(String(text)),
     });
     expect(printed).toEqual(Array(9).fill('"a"'));
+  });
+
+  it.each([
+    [
+      "an action",
+      "\\A c \\in {5, 6} : WF_x(PrintT(c) /\\ Next)",
+      "<>(x = 1)",
+      [5, 5, 6, 6, 5, 6, 5, 5, 6, 6, 5, 6],
+    ],
+    [
+      "a state predicate",
+      "WF_x(Next)",
+      "\\A c \\in {5, 6} : (x = 0 /\\ PrintT(c)) ~> (x = 1)",
+      [5, 6, 5, 6, 5, 6, 5, 6],
+    ],
+    [
+      "a function that a variable holds",
+      "WF_x(Next)",
+      "\\A f \\in {[n \\in Nat |-> PrintT(n)]} : <>(x = 1 /\\ f[x]) /\\ []<>(f[x])",
+      [1, 0, 0, 1, 1, 1],
+    ],
+  ])(
+    "prints from %s under a quantifier each time a liveness check evaluates it, as TLC does",
+    async (_name, fairness, property, expected) => {
+      for (const coverage of [undefined, 1]) {
+        const printed: number[] = [];
+        await check({
+          source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 2\nSpec == Init /\\ [][Next]_x /\\ ${fairness}\nProp == ${property}\n====`,
+          config: "SPECIFICATION Spec\nPROPERTY Prop",
+          coverage,
+          onPrint: (text) => printed.push(Number(text)),
+        });
+        expect(printed).toEqual(expected);
+      }
+    },
+  );
+
+  it("evaluates ENABLED once for each action and state under -coverage where it charges no value", async () => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const result = await check({
+      source: `---- MODULE Ring ----
+EXTENDS Naturals, TLC
+VARIABLES token, tick
+vars == <<token, tick>>
+Shown == PrintT(token)
+Pass(node) == token = node /\\ token' = (node % 4) + 1 /\\ UNCHANGED tick
+Tick == tick' = 1 - tick /\\ UNCHANGED token
+Next == Tick \\/ \\E node \\in 1..4 : Pass(node)
+Spec == token = 1 /\\ tick = 0 /\\ [][Next]_vars /\\ \\A node \\in 1..4 : SF_vars(Pass(node))
+Live == []<>(token = 1)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+      livenessCheck: "final",
+      coverage: 1,
+    });
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const calls = coverage.result
+      .filter((script) => script.url.endsWith("/src/tlc/replay.ts"))
+      .flatMap((script) => script.functions)
+      .filter((block) => block.functionName === "replayEnabled")
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+    expect([result.status, result.distinctStates, calls]).toEqual(["success", 8, 32]);
   });
 
   it("checks the steps of each action before it generates the next action's steps for a state it reaches again in the tableau, as TLC does", async () => {
@@ -230,6 +391,59 @@ describe("liveness matches TLC", () => {
       result.violation?.loopStart,
     ]).toEqual([[0, 1, 4], 0]);
   });
+
+  it.each([
+    ["a tableau", "x < 2 /\\ x' = x + 1", "<>(x = 9)", "0 1 0 1 0 2 1 1 2 2 2"],
+    ["no tableau", "x < 2 /\\ x' = x + 1", "[]<><<x' > x>>_x", "0 1 0 1 0 2 1 1 2 2 2"],
+    [
+      "more successors than its SetOfStates holds at first",
+      "x = 0 /\\ x' \\in 1..9",
+      "[]<><<x' > x>>_x",
+      "0 1 2 3 4 5 6 7 8 9 6 1 8 5 2 7 4 3 0 5 3 9 0 4 7 6 1 8 2 1 1 2 2 3 3 4 4 5 5 6 6 7 7 8 8 9 9",
+    ],
+  ])(
+    "evaluates the VIEW each time TLC's LiveCheck fingerprints a state, for a property with %s",
+    async (_title, next, property, expected) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nSpec == Init /\\ [][Next]_x\nView == <<x, PrintT(x)>>\nProp == ${property}\n====`,
+        config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onPrint: (text) => prints.push(text),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect(prints.slice(0, prints.indexOf("checks")).join(" ")).toBe(expected);
+    },
+  );
+
+  it.each([
+    [
+      "a constraint",
+      "CONSTRAINT Reach\nPROPERTY Later",
+      "constraint 0, constraint 1, constraint 2, property 2, constraint 2, constraint 3, property 2, property 3, constraint 2, property 2, constraint 3, property 3, constraint 2, property 2, constraint 3, property 3, constraint 3, constraint 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+    [
+      "an action constraint",
+      "ACTION_CONSTRAINT Step\nPROPERTY Later",
+      "step 0 1, step 0 2, property 2, step 1 2, step 1 3, property 2, property 3, step 1 2, property 2, step 1 3, property 3, step 1 2, property 2, step 1 3, property 3, step 2 3, step 2 4, property 3, property 4, property 2, property 3, property 4",
+    ],
+  ])(
+    "finishes each successor it generates again for a tableau node before the next, with %s that prints",
+    async (_title, config, expected) => {
+      const prints: string[] = [];
+      await check({
+        source:
+          '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' \\in x + 1..x + 2\nSpec == Init /\\ [][Next]_x\nReach == PrintT(<<"constraint", x>>)\nStep == PrintT(<<"step", x, x\'>>)\nLater == [](x = 1 => <>[](x > 1 /\\ PrintT(<<"property", x>>)))\n====',
+        config: `SPECIFICATION Spec\nCHECK_DEADLOCK FALSE\n${config}`,
+        onPrint: (text) => prints.push(text.replaceAll(/[<>",]/g, "")),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect(prints.slice(0, prints.indexOf("checks")).join(", ")).toBe(expected);
+    },
+  );
 
   it("follows a step from a state a VIEW merges to a state the search stores later, as TLC does", async () => {
     const result = await check({
@@ -422,6 +636,105 @@ describe("liveness matches TLC", () => {
       result.additionalViolation?.trace.map((step) => step.state.x),
     ]).toEqual(["Act", [1, 0], "Prop", [1, 0]]);
   });
+
+  it.each<[string, string, string, number, string[]]>([
+    [
+      "leaves a variable unassigned",
+      "x = 2 /\\ n' = 1",
+      "",
+      75,
+      [
+        "Successor state is not completely specified by action Bad of the next-state relation. The following variable is not defined: x.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "fails to evaluate",
+      "x = 2 /\\ x' = 3 /\\ n' = Head(<<>>)",
+      "",
+      255,
+      [
+        "Attempted to apply Head to the empty sequence.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The error occurred when TLC was evaluating the nested",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "overflows the stack",
+      "x = 2 /\\ x' = Rec(x) /\\ n' = n",
+      "",
+      255,
+      [
+        "This was a Java StackOverflowError. It was probably the result",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "fails an invariant's evaluation",
+      "x = 2 /\\ x' = 3 /\\ n' = n",
+      "INVARIANT Inv",
+      76,
+      [
+        "Evaluating invariant Inv failed.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The depth of the complete state graph search is 4.",
+        "The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).",
+      ],
+    ],
+    [
+      "fails a constraint's evaluation",
+      "x = 2 /\\ x' = 3 /\\ n' = n",
+      "CONSTRAINT Inv",
+      255,
+      [
+        "Attempted to apply Head to the empty sequence.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The error occurred when TLC was evaluating the nested",
+        "The depth of the complete state graph search is 3.",
+      ],
+    ],
+    [
+      "fails an action property's evaluation",
+      "x = 2 /\\ x' = 3 /\\ n' = n",
+      "PROPERTY Act",
+      255,
+      [
+        "Evaluating action property Act failed.",
+        "The behavior up to this point is:",
+        "Temporal property Prop was violated.",
+        "The following behavior constitutes a counter-example:",
+        "The error occurred when TLC was evaluating the nested",
+        "The depth of the complete state graph search is 4.",
+      ],
+    ],
+  ])(
+    "reports a temporal property that a state violates after a step from it %s",
+    async (_name, step, config, exitCode, headlines) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, n\nRECURSIVE Rec(_)\nRec(i) == 1 + Rec(i + 1)\nInit == x = 0 /\\ n = 0\nGood == x < 2 /\\ x' = x + 1 /\\ n' = n\nBad == ${step}\nSpec == Init /\\ [][Good \\/ Bad]_<<x, n>>\nProp == [](x = 1 => [](x # 2))\nInv == x = 3 => Head(<<>>) = 1\nAct == [][x' = 3 => Head(<<>>) = 1]_x\n====`,
+        config: `SPECIFICATION Spec\nPROPERTY Prop\n${config}`,
+      });
+      const printed = getPrintedResult(result).map((text) => text.split("\n")[0]);
+      expect([
+        result.failure?.exitCode,
+        result.additionalViolation?.trace.map((traced) => traced.state.x),
+        printed.filter((line) => !/^(State )?\d/.test(line)),
+      ]).toEqual([exitCode, [0, 1, 2], headlines]);
+    },
+  );
 
   // Deviation from TLC: under -continue, TLC also reports an InvariantViolatedException and exits with 255.
   it("stops at a temporal property that fails as its state joins the behavior graph under -continue", async () => {

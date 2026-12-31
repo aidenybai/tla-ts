@@ -12,6 +12,13 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "tests/unit", "vite.config.ts", "../website/scripts/*.d.ts"],
+  "include": [
+    "scripts",
+    "src",
+    "tests/unit",
+    "vite.config.ts",
+    "../website/scripts/*.d.ts",
+    "../website/src/virtual.d.ts"
+  ],
   "exclude": ["**/node_modules/**", "**/dist/**"]
 }

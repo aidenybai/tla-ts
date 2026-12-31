@@ -144,6 +144,7 @@ interface ProveRun {
   solving: Solving | undefined;
   slots: Slots;
   cache: ReturnType<typeof import("./proof-cache").openProofCache> | undefined;
+  isStopped: boolean;
   settings: ProverSettings;
 }
 
@@ -507,7 +508,7 @@ const proveWithBackends = async (
     fingerprint,
     isFingerprinted: run.isFingerprinted(obligation),
     table: run.results,
-    cache: run.cache,
+    cache: run.isStopped ? undefined : run.cache,
   });
   const attempts: ProofAttempt[] = [];
   const failures: MethodFailure[] = [];
@@ -536,8 +537,9 @@ const proveWithBackends = async (
     try {
       return normalizeExpand(obligation, methods, onWarning);
     } catch (error) {
-      if (!(error instanceof TlaProverError)) throw error;
-      return error;
+      if (error instanceof TlaProverError) return error;
+      run.isStopped = true;
+      throw error;
     }
   })();
   if (expanded instanceof TlaProverError) {
@@ -714,6 +716,7 @@ export const proveObligations = async (
       solving && options.cacheDirectory !== undefined
         ? (await import("./proof-cache")).openProofCache(options.cacheDirectory, solving.solvers)
         : undefined,
+    isStopped: false,
     slots: createSlots(solving?.workers ?? 1),
     lastByFingerprint: new Map(),
     settings: {
@@ -779,6 +782,10 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
     program === undefined
       ? undefined
       : await (await import("../typescript/program-proof")).getProgramProof(program);
+  if (proof !== undefined) {
+    const { requireMetAssumptions } = await import("../typescript/program-proof");
+    await requireMetAssumptions(proof, options.workers);
+  }
   const source = proof?.source ?? options.source;
   const backends = options.backends;
   const defaultMethods =

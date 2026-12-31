@@ -132,8 +132,8 @@ LEMMA A2 == \A n \in Nat : n % 256 = 0 => JsPageOf(n + 1) = n \div 256 + 1 /\ Js
   <1>3. JsSlotOf(n + 1) = 1 BY <1>1, JsSMT DEF JsSlotOf
   <1>4. JsPages(n + 1) = k + 1 BY <1>1, JsSMT DEF JsPages
   <1> QED BY <1>2, <1>3, <1>4
-LEMMA A3 == \A n \in Nat : n % 256 # 0 => JsPages(n) = n \div 256 + 1 /\ JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = n % 256 + 1 /\ JsPages(n + 1) = JsPages(n)
-  <1> SUFFICES ASSUME NEW n \in Nat, n % 256 # 0 PROVE JsPages(n) = n \div 256 + 1 /\ JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = n % 256 + 1 /\ JsPages(n + 1) = JsPages(n) OBVIOUS
+LEMMA A3 == \A n \in Nat : n % 256 # 0 => JsPages(n) = n \div 256 + 1 /\ JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = (n % 256) + 1 /\ JsPages(n + 1) = JsPages(n)
+  <1> SUFFICES ASSUME NEW n \in Nat, n % 256 # 0 PROVE JsPages(n) = n \div 256 + 1 /\ JsPageOf(n + 1) = n \div 256 + 1 /\ JsSlotOf(n + 1) = (n % 256) + 1 /\ JsPages(n + 1) = JsPages(n) OBVIOUS
   <1> DEFINE k == n \div 256
              r == n % 256
   <1>1. n = 256 * k + r /\ r \in 1..255 /\ k \in Nat BY A0
@@ -144,8 +144,8 @@ LEMMA A3 == \A n \in Nat : n % 256 # 0 => JsPages(n) = n \div 256 + 1 /\ JsPageO
   <1>4. JsSlotOf(n + 1) = r + 1 BY <1>1, JsSMT DEF JsSlotOf
   <1>5. JsPages(n + 1) = k + 1 BY <1>1, JsSMT DEF JsPages
   <1> QED BY <1>2, <1>3, <1>4, <1>5
-LEMMA A4 == \A n \in Nat : n % 256 # 0 => JsPageLen(n, JsPages(n)) = n % 256 /\ JsPageLen(n + 1, JsPages(n)) = n % 256 + 1 /\ \A p \in 1..(JsPages(n) - 1) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256
-  <1> SUFFICES ASSUME NEW n \in Nat, n % 256 # 0 PROVE JsPageLen(n, JsPages(n)) = n % 256 /\ JsPageLen(n + 1, JsPages(n)) = n % 256 + 1 /\ \A p \in 1..(JsPages(n) - 1) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256 OBVIOUS
+LEMMA A4 == \A n \in Nat : n % 256 # 0 => JsPageLen(n, JsPages(n)) = n % 256 /\ JsPageLen(n + 1, JsPages(n)) = (n % 256) + 1 /\ \A p \in 1..(JsPages(n) - 1) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256
+  <1> SUFFICES ASSUME NEW n \in Nat, n % 256 # 0 PROVE JsPageLen(n, JsPages(n)) = n % 256 /\ JsPageLen(n + 1, JsPages(n)) = (n % 256) + 1 /\ \A p \in 1..(JsPages(n) - 1) : JsPageLen(n + 1, p) = 256 /\ JsPageLen(n, p) = 256 OBVIOUS
   <1>1. n = 256 * (n \div 256) + (n % 256) /\ n % 256 \in 1..255 BY A0
   <1>2. JsPages(n) = n \div 256 + 1 BY A3
   <1> QED BY <1>1, <1>2, JsSMT DEF JsPageLen
@@ -198,15 +198,15 @@ LEMMA JsHeapAppend == \A h, x : JsHeap(h) =>
       <3> QED BY <3>1, <3>2
     <2> QED BY <1>1, <2>5, <2>6
   <1>3. CASE n % 256 # 0
-    <2>0. P = n \div 256 + 1 /\ JsPages(n + 1) = P /\ JsPageOf(n + 1) = P /\ JsSlotOf(n + 1) = n % 256 + 1
-          /\ JsPageLen(n, P) = n % 256 /\ JsPageLen(n + 1, P) = n % 256 + 1
+    <2>0. P = n \div 256 + 1 /\ JsPages(n + 1) = P /\ JsPageOf(n + 1) = P /\ JsSlotOf(n + 1) = (n % 256) + 1
+          /\ JsPageLen(n, P) = n % 256 /\ JsPageLen(n + 1, P) = (n % 256) + 1
           /\ \A p \in 1..(P - 1) : JsPageLen(n + 1, p) = JsPageLen(n, p)
       BY <1>0, <1>3, A3, A4
     <2>1. g.pages = [h.pages EXCEPT ![P] = Append(h.pages[P], x)] BY <1>0, <1>3 DEF HeapAppend, HeapPageSize
     <2>2. JsSeq(h.pages[P], n % 256) BY <1>0, <2>0
-    <2>3. /\ JsSeq(Append(h.pages[P], x), n % 256 + 1)
+    <2>3. /\ JsSeq(Append(h.pages[P], x), (n % 256) + 1)
           /\ \A k \in 1..(n % 256) : Append(h.pages[P], x)[k] = h.pages[P][k]
-          /\ Append(h.pages[P], x)[n % 256 + 1] = x
+          /\ Append(h.pages[P], x)[(n % 256) + 1] = x
       BY <2>2, JsAppend, Isa
     <2>4. JsSeq(g.pages, P) /\ g.pages[P] = Append(h.pages[P], x) /\ \A p \in 1..(P - 1) : g.pages[p] = h.pages[p]
       BY <1>0, <2>0, <2>1 DEF JsSeq
@@ -219,9 +219,9 @@ LEMMA JsHeapAppend == \A h, x : JsHeap(h) =>
       <3>0. HeapGet(g, j) = g.pages[JsPageOf(j)][JsSlotOf(j)] /\ HeapGet(h, j) = h.pages[JsPageOf(j)][JsSlotOf(j)]
         BY JsHeapGet
       <3>1. CASE j = n + 1
-        <4>1. JsPageOf(j) = P /\ JsSlotOf(j) = n % 256 + 1 BY <3>1, <2>0
-        <4>2. g.pages[P][n % 256 + 1] = x
-          <5>1. Append(h.pages[P], x)[n % 256 + 1] = x BY <2>3
+        <4>1. JsPageOf(j) = P /\ JsSlotOf(j) = (n % 256) + 1 BY <3>1, <2>0
+        <4>2. g.pages[P][(n % 256) + 1] = x
+          <5>1. Append(h.pages[P], x)[(n % 256) + 1] = x BY <2>3
           <5>2. g.pages[P] = Append(h.pages[P], x) BY <2>4
           <5> QED BY <5>1, <5>2
         <4> QED BY <3>0, <3>1, <4>1, <4>2

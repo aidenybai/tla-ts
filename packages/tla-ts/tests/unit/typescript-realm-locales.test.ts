@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
+import { HOST_BUILTINS } from "../../src/typescript/spec/host-builtins";
 import { recordHostRealm } from "../../src/typescript/spec/realm";
 
 const asked: string[] = [];
-const supportedLocalesOf = Intl.Collator.supportedLocalesOf;
-Intl.Collator.supportedLocalesOf = (locales, options) => {
+const supportedLocalesOf = HOST_BUILTINS.Intl.Collator.supportedLocalesOf;
+HOST_BUILTINS.Intl.Collator.supportedLocalesOf = (locales, options) => {
   asked.push(String(locales));
   return supportedLocalesOf(locales, options);
 };

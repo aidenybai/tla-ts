@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { useInView } from "@/hooks/use-in-view";
-import { createMazeScene, MAZE_MAP, type MazeView, type Square } from "./maze-scene";
-
-const SKELETON_WALLS = MAZE_MAP.flatMap((row, y) =>
-  [...row].flatMap((kind, x) => (kind === "#" ? [{ x, y }] : [])),
-);
+import {
+  BOARD_ASPECT,
+  createMazeScene,
+  MAZE_OUTLINE,
+  type MazeView,
+  type Square,
+} from "./maze-scene";
 
 interface MazeBoardProps {
   view: MazeView;
@@ -25,29 +27,34 @@ export const MazeBoard = (props: MazeBoardProps) => {
   const [isDrawn, setIsDrawn] = useState(false);
   const sceneRef = useRef<ReturnType<typeof createMazeScene>>(undefined);
   const viewRef = useRef(props.view);
+  const aimedRef = useRef<Square>(undefined);
   useEffect(() => {
     viewRef.current = props.view;
   });
   useEffect(() => {
     if (!isPainting || !canvasRef.current) return;
-    sceneRef.current ??= createMazeScene(canvasRef.current, true);
+    sceneRef.current ??= createMazeScene(canvasRef.current);
     const scene = sceneRef.current;
     if (!scene) return;
     let frame = requestAnimationFrame(function paint(now) {
-      scene.draw(viewRef.current, now);
+      scene.draw({ ...viewRef.current, aimed: aimedRef.current }, now);
       setIsDrawn(true);
       frame = requestAnimationFrame(paint);
     });
     return () => cancelAnimationFrame(frame);
   }, [isPainting]);
   const onPick = props.onPick;
+  const getSquare = (event: MouseEvent<HTMLCanvasElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return sceneRef.current?.pick(
+      (event.clientX - box.left) / box.width,
+      (event.clientY - box.top) / box.height,
+    );
+  };
   return (
     <div
       ref={boardRef}
-      className={cn(
-        "relative w-full touch-manipulation overflow-hidden rounded-lg select-none",
-        props.className,
-      )}
+      className={cn("relative w-full touch-manipulation select-none", props.className)}
     >
       <canvas
         ref={canvasRef}
@@ -56,41 +63,30 @@ export const MazeBoard = (props: MazeBoardProps) => {
         onClick={
           onPick &&
           ((event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            const square = sceneRef.current?.pick(
-              (event.clientX - box.left) / box.width,
-              (event.clientY - box.top) / box.height,
-            );
+            const square = getSquare(event);
             if (square) onPick(square);
           })
         }
-        className={cn("visible relative block aspect-[20/19] w-full", onPick && "cursor-pointer")}
+        onPointerMove={(event) => {
+          aimedRef.current = onPick && event.pointerType === "mouse" ? getSquare(event) : undefined;
+        }}
+        onPointerLeave={() => {
+          aimedRef.current = undefined;
+        }}
+        style={{ aspectRatio: BOARD_ASPECT }}
+        className={cn("visible relative block w-full", onPick && "cursor-pointer")}
       />
       {!isDrawn && (
         <svg
           aria-hidden
-          viewBox="0 0 716 680"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
           className="pointer-events-none absolute inset-0 size-full"
         >
-          <rect
-            x={8}
-            y={13}
-            width={700}
-            height={634}
-            strokeWidth={2}
-            className="fill-none stroke-border"
-          />
-          {SKELETON_WALLS.map((wall) => (
-            <rect
-              key={`${wall.x} ${wall.y}`}
-              x={8 + wall.x * 100}
-              y={13 + wall.y * 90.5 - 28}
-              width={100}
-              height={90.5}
-              className="fill-muted"
-            />
+          <polygon points={MAZE_OUTLINE.board} className="fill-muted" />
+          {MAZE_OUTLINE.walls.map((points) => (
+            <polygon key={points} points={points} className="fill-input" />
           ))}
-          <circle cx={58} cy={581} r={28} className="fill-muted" />
         </svg>
       )}
       {props.children}

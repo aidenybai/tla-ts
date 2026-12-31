@@ -17,6 +17,7 @@ const build = spawnSync(
     `scripts/${name}.ts`,
     ...WORKER_ENTRIES,
     "scripts/js-tla-runtime.ts",
+    "src/sany/standard-data.ts",
     "--target=node",
     "--packages=external",
     `--define=__TLA_TS_BUILD_ID__=${JSON.stringify(getBuildId())}`,

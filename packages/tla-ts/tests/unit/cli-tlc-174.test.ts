@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { getToolSequence, JAR_174, createCliHarness } from "./cli-harness";
 
 const cli = createCliHarness();
@@ -60,6 +61,33 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
     const result = run(["-lncheck", "off"]);
     expect(result.status).toBe(13);
     expect(getToolSequence(result.stdout)).toEqual(getToolSequence(run([]).stdout));
+  });
+
+  it.each([
+    [
+      "Continue",
+      "32 states generated, 29 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 29.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 1 and the 95th percentile is 1).\n",
+    ],
+    [
+      "ContinueSuccessors",
+      "5 states generated, 5 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 5.\nThe average outdegree of the complete state graph is 1 (minimum is 0, the maximum 1 and the 95th percentile is 1).\n",
+    ],
+    [
+      "DoInitFunctorInvariantContinue",
+      "21 states generated, 11 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 2.\nThe average outdegree of the complete state graph is 0 (minimum is 0, the maximum 1 and the 95th percentile is 1).\n",
+    ],
+  ])("ends %s with the depth and the outdegree under -continue", (name, summary) => {
+    const result = cli.runCliWith("tlc-continue", [
+      "-cp",
+      JAR_174,
+      "tlc2.TLC",
+      "-workers",
+      "1",
+      "-continue",
+      `${name}.tla`,
+    ]);
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain(summary);
   });
 
   it("ends a trace outside a constraint without reporting a deadlock", () => {
@@ -322,5 +350,45 @@ describe("the CLI reproduces the TLC that -Dtla-ts.tlc names without a jar", () 
     expect(getToolSequence(master.stdout)).not.toEqual(
       getToolSequence(run(["-cp", JAR_174]).stdout),
     );
+  });
+});
+
+describe("the CLI prints the first step of a -difftrace trace like TLC 1.7.4", () => {
+  const getFirstStep = (next: string, check: string, config: string) => {
+    const directory = mkdtempSync(join(tmpdir(), "first-step-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLES x, y\nInit == x = 0 /\\ y = 7\nNext == (${next}) /\\ y' = y\nCheck == ${check}\nSpec == Init /\\ [][Next]_<<x, y>>\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), `SPECIFICATION Spec\n${config}\n`);
+    const result = cli.runCliWith(directory, [
+      "-Dtla-ts.tlc=1.7.4",
+      "tlc2.TLC",
+      "-workers",
+      "1",
+      "-difftrace",
+      "M.tla",
+    ]);
+    return [result.status, result.stdout.match(/^(?:State \d+|\/\\ .*)/gm)];
+  };
+
+  it.each([
+    ["a violated invariant", "x < 1", "INVARIANT Check", 12],
+    ["a failing invariant", "<<1>>[x + 1] > 0", "INVARIANT Check", 76],
+    ["a violated action property", "[][x' < 1]_x", "PROPERTY Check", 13],
+  ])("prints only what changed in the second state for %s", (_name, check, config, status) => {
+    expect(getFirstStep("x' = x + 1", check, config)).toEqual([
+      status,
+      ["State 1", "/\\ x = 0", "/\\ y = 7", "State 2", "/\\ x = 1"],
+    ]);
+  });
+
+  // Deviation from TLC: 1.7.4 leaves State 2 out.
+  it("prints an incomplete second state in full, unlike TLC 1.7.4", () => {
+    expect(getFirstStep("IF x < 0 THEN x' = 1 ELSE TRUE", "TRUE", "")).toEqual([
+      75,
+      ["State 1", "/\\ x = 0", "/\\ y = 7", "State 2", "/\\ x = null", "/\\ y = 7"],
+    ]);
   });
 });

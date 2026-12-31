@@ -3,7 +3,9 @@ import type { PreparedModule } from "./tlc/order";
 import type { TlcVersion } from "./tlc/version";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
+import { getSlashPath } from "./paths";
 import type { ProveOptions } from "./prover/prove";
+import type { ExportCounts } from "./typescript/spec/export-lines";
 import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
@@ -11,6 +13,10 @@ export interface CompileOptions {
   fileName?: string;
   libraries?: ReadonlyMap<string, string>;
   files?: ReadonlyMap<string, string>;
+}
+
+interface ProgramSettings {
+  isLowerable: boolean;
 }
 
 export interface CompiledSpec {
@@ -23,11 +29,30 @@ export interface CompiledSpec {
   learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec | Promise<CompiledSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
+  /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
+  orderView?: string;
+}
+
+interface CheckedProgram {
+  exportCounts: ExportCounts | undefined;
+  name: string;
+  notes: readonly string[];
+  assuming: readonly string[];
 }
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
-  { readonly source: string; readonly config: string; readonly program?: CompileOptions }
+  {
+    readonly source: string;
+    readonly config: string;
+    readonly program?: CompileOptions;
+    readonly loadModule?: CompiledSpec["loadModule"];
+    /** Compiles the program for the full engine where the fast one stopped with this message. */
+    readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+    /** Compiles the program with what a comparison with a trace reads. */
+    readonly compileTraced?: () => CompiledSpec;
+    readonly checked?: CheckedProgram;
+  }
 >();
 
 export const markAcceptedCompiledSpec = (
@@ -35,9 +60,22 @@ export const markAcceptedCompiledSpec = (
   source: string,
   config: string,
   program?: CompileOptions,
+  loadModule?: CompiledSpec["loadModule"],
+  recompile?: (stopMessage: string) => CompiledSpec | undefined,
+  compileTraced?: () => CompiledSpec,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config, program });
+  acceptedCompiledSpecs.set(preparedModules, {
+    source,
+    config,
+    program,
+    loadModule,
+    recompile,
+    compileTraced,
+  });
 };
+
+export const getAcceptedCompiledSpec = (preparedModules: readonly PreparedModule[]) =>
+  acceptedCompiledSpecs.get(preparedModules);
 
 const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
   Array.isArray(value);
@@ -47,15 +85,6 @@ export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefin
   if (!("preparedModules" in spec) || !isPreparedModules(spec.preparedModules)) return undefined;
   const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
   return accepted?.source === spec.source ? accepted.program : undefined;
-};
-
-export const isAcceptedCompiledSpec = (
-  preparedModules: readonly PreparedModule[],
-  source: unknown,
-  config: unknown,
-): boolean => {
-  const accepted = acceptedCompiledSpecs.get(preparedModules);
-  return accepted !== undefined && accepted.source === source && accepted.config === config;
 };
 
 const getConstantLines = (config: string | ModelConfig, version: TlcVersion | undefined) => {
@@ -77,6 +106,21 @@ export const isProgramReplaced = (
   return lines.size !== generatedLines.size || [...lines].some((line) => !generatedLines.has(line));
 };
 
+export const carryConfigEdits = <Config extends ModelConfig>(
+  edited: Config,
+  generated: Config,
+  recompiled: Config,
+): Config | undefined => {
+  const carried = { ...recompiled };
+  for (const field in generated) {
+    const generatedText = JSON.stringify(generated[field]);
+    if (JSON.stringify(edited[field]) === generatedText) continue;
+    if (JSON.stringify(recompiled[field]) !== generatedText) return undefined;
+    carried[field] = edited[field];
+  }
+  return carried;
+};
+
 let jsTlaRuntime: JsTlaRuntime | undefined;
 
 export const getJsTlaRuntime = async () => {
@@ -86,24 +130,45 @@ export const getJsTlaRuntime = async () => {
     throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
   }
   const directory = path.join(import.meta.dirname, "../ecmascript");
-  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined) {
-    const fast = await import("./typescript/spec/prepare-fast");
-    const prepared = fast.tryPrepareFastRuntime(directory);
-    if (prepared !== undefined) {
-      jsTlaRuntime = prepared;
-      return jsTlaRuntime;
-    }
+  if (globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL !== undefined) {
+    const prepare = await import("./typescript/spec/prepare");
+    jsTlaRuntime = prepare.prepareDifferentialRuntime(directory);
+    return jsTlaRuntime;
   }
-  const prepare = await import("./typescript/spec/prepare");
+  const fast = await import("./typescript/spec/prepare-fast");
+  const host = fast.readBuiltHost(directory);
+  const globals = await fast.getHostGlobals(host?.prepared);
   jsTlaRuntime =
-    globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
-      ? prepare.prepareRuntime(directory)
-      : prepare.prepareDifferentialRuntime(directory);
+    host === undefined
+      ? (await import("./typescript/spec/prepare")).prepareRuntime(directory, globals)
+      : fast.startBuiltRuntime(host, globals);
   return jsTlaRuntime;
 };
 
-export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
+export const compileProgram = async (
+  options: CompileOptions,
+  settings: ProgramSettings,
+): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
-  return api.compileJsTla(options, runtime);
+  const compiled = api.compileJsTla(options, runtime, {
+    isLowerable: settings.isLowerable,
+    isEnvironmentLearned: true,
+  });
+  const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
+  if (accepted !== undefined) {
+    const fileName = getSlashPath(options.fileName ?? "spec.ts");
+    acceptedCompiledSpecs.set(compiled.preparedModules, {
+      ...accepted,
+      checked: {
+        exportCounts: compiled.exportCounts,
+        name: fileName.slice(fileName.lastIndexOf("/") + 1),
+        notes: compiled.notes,
+        assuming: compiled.assuming,
+      },
+    });
+  }
+  return compiled;
 };
+
+export const compile = (options: CompileOptions) => compileProgram(options, { isLowerable: true });

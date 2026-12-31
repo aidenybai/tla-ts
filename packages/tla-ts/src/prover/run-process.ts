@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { isatty } from "node:tty";
 import { getErrorCode, TlaProverError } from "../errors";
 import { fileSystem } from "../file-system";
+import { isError } from "../realm-checks";
 
 export interface Command {
   path: string;
@@ -27,7 +28,7 @@ export interface ProcessResult {
   timeUsedMs: number;
 }
 
-const MAX_TIMER_MS = 2 ** 31 - 1;
+const CLOCK_STEP_MS = 100;
 
 const MAX_OUTPUT_BYTES = 2 ** 28;
 
@@ -104,7 +105,6 @@ export const supervise = async (
   work: (stopOverflow: () => void) => Promise<unknown>,
 ) => {
   const start = performance.now();
-  const timeLimitMs = options.timeLimitMs ?? Infinity;
   let isTimedOut = false;
   let isOverflowing = false;
   let isDone = false;
@@ -120,9 +120,17 @@ export const supervise = async (
     isOverflowing = true;
     stop();
   };
-  // HACK: a solver can ignore its own time limit, and some take none. Node runs a due timer before it hears that a solver has answered, so stopLate waits for setImmediate.
-  const startTimer = () => setTimeout(() => setImmediate(stopLate), timeLimitMs);
-  const timer = timeLimitMs <= MAX_TIMER_MS ? startTimer() : undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const runClock = (remainingMs: number) => {
+    const stepMs = Math.min(remainingMs, CLOCK_STEP_MS);
+    // HACK: a solver can ignore its own time limit, and some take none. Node can't pass a solver its input while the thread is blocked, so a late step counts as one step. Node also runs a due timer before it hears that a solver has answered, so stopLate waits for setImmediate.
+    timer = setTimeout(() => {
+      if (stepMs < remainingMs) runClock(remainingMs - stepMs);
+      else setImmediate(stopLate);
+    }, stepMs);
+  };
+  if (options.timeLimitMs !== undefined && options.timeLimitMs < Infinity)
+    runClock(options.timeLimitMs);
   options.signal?.addEventListener("abort", stop);
   try {
     options.signal?.throwIfAborted();
@@ -162,7 +170,7 @@ export const runPipeline = async (
     }
     output.push(readStream(children[children.length - 1].stdout, stopOverflow).chunks);
     await Promise.all(children.map((child) => once(child, "close"))).catch((error: unknown) => {
-      throw new TlaProverError(error instanceof Error ? error.message : String(error), error);
+      throw new TlaProverError(isError(error) ? error.message : String(error), error);
     });
   });
   const failures = children.map(getExitFailure);

@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
-import { isTypeReference, skipCasts } from "../context";
+import { getReturned, isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
 import {
   apply,
@@ -14,6 +14,7 @@ import {
   string,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
+import { STYLE_MODEL } from "./dom-style";
 import {
   areModuleUnitsEnabled,
   hashString,
@@ -38,6 +39,8 @@ export const DRIVER = {
   view: "$tlaTsView",
   timed: "$tlaTsTimed",
   act: "$tlaTsAct",
+  rethrow: "$tlaTsRethrow",
+  navigation: "$tlaTsNavigation",
 };
 
 const NAMESPACES = [
@@ -184,6 +187,18 @@ const skipDomStatement = (
   }
   return index;
 };
+
+const HOST_INTERFACES = [
+  "Event",
+  "ErrorEvent",
+  "FocusEvent",
+  "HTMLOptionsCollection",
+  "InputEvent",
+  "MouseEvent",
+  "PointerEvent",
+  "SubmitEvent",
+  "CSSStyleDeclaration",
+];
 
 interface SerializedDomTables {
   kinds: [string, string[]][];
@@ -516,8 +531,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -679,8 +693,7 @@ export const getDomTables = (declarations: ts.SourceFile): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -792,15 +805,114 @@ export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
   ];
 };
 
+export const TEXTS = ["", "a", "b"];
+
+export const NUMBERS = ["", "0", "1"];
+
+export const COORDINATES = ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"];
+
+const ELEMENT_TAGS = [
+  "HTMLAnchorElement a",
+  "HTMLAreaElement area",
+  "HTMLAudioElement audio",
+  "HTMLBRElement br",
+  "HTMLBaseElement base",
+  "HTMLBodyElement body",
+  "HTMLButtonElement button",
+  "HTMLCanvasElement canvas",
+  "HTMLDListElement dl",
+  "HTMLDataElement data",
+  "HTMLDataListElement datalist",
+  "HTMLDetailsElement details",
+  "HTMLDialogElement dialog",
+  "HTMLDirectoryElement dir",
+  "HTMLDivElement div",
+  "HTMLElement abbr acronym address article aside b basefont bdi bdo big center cite code dd dfn dt em figcaption figure footer header hgroup i kbd layer main mark nav nobr noembed noframes noscript plaintext rb rp rt rtc ruby s samp search section small strike strong sub summary sup tt u var wbr",
+  "HTMLEmbedElement embed",
+  "HTMLFencedFrameElement fencedframe",
+  "HTMLFieldSetElement fieldset",
+  "HTMLFontElement font",
+  "HTMLFormElement form",
+  "HTMLFrameElement frame",
+  "HTMLFrameSetElement frameset",
+  "HTMLGeolocationElement geolocation",
+  "HTMLHRElement hr",
+  "HTMLHeadElement head",
+  "HTMLHeadingElement h1 h2 h3 h4 h5 h6",
+  "HTMLHtmlElement html",
+  "HTMLIFrameElement iframe",
+  "HTMLImageElement img",
+  "HTMLInputElement input",
+  "HTMLLIElement li",
+  "HTMLLabelElement label",
+  "HTMLLegendElement legend",
+  "HTMLLinkElement link",
+  "HTMLMapElement map",
+  "HTMLMarqueeElement marquee",
+  "HTMLMenuElement menu",
+  "HTMLMetaElement meta",
+  "HTMLMeterElement meter",
+  "HTMLModElement del ins",
+  "HTMLOListElement ol",
+  "HTMLObjectElement object",
+  "HTMLOptGroupElement optgroup",
+  "HTMLOptionElement option",
+  "HTMLOutputElement output",
+  "HTMLParagraphElement p",
+  "HTMLParamElement param",
+  "HTMLPictureElement picture",
+  "HTMLPreElement listing pre xmp",
+  "HTMLProgressElement progress",
+  "HTMLQuoteElement blockquote q",
+  "HTMLScriptElement script",
+  "HTMLSelectElement select",
+  "HTMLSelectedContentElement selectedcontent",
+  "HTMLSlotElement slot",
+  "HTMLSourceElement source",
+  "HTMLSpanElement span",
+  "HTMLStyleElement style",
+  "HTMLTableCaptionElement caption",
+  "HTMLTableCellElement td th",
+  "HTMLTableColElement col colgroup",
+  "HTMLTableElement table",
+  "HTMLTableRowElement tr",
+  "HTMLTableSectionElement tbody tfoot thead",
+  "HTMLTemplateElement template",
+  "HTMLTextAreaElement textarea",
+  "HTMLTimeElement time",
+  "HTMLTitleElement title",
+  "HTMLTrackElement track",
+  "HTMLUListElement ul",
+  "HTMLVideoElement video",
+  "HTMLUnknownElement annotation-xml color-profile font-face font-face-format font-face-name font-face-src font-face-uri missing-glyph",
+];
+
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
     Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
   }
 };
 
+const isListener = (listener, method) => {
+  if (listener === null || listener === undefined) return false;
+  if (typeof listener === "function" || typeof listener === "object") return true;
+  throw new TypeError(\`Failed to execute '\${method}' on 'EventTarget': parameter 2 is not of type 'Object'.\`);
+};
+
+const getListener = (node, type, listener, capture) =>
+  node.listeners[type]?.find(
+    (entry) => entry.listener === listener && entry.capture === capture && !entry.signal?.aborted,
+  );
+
+const removeListener = (node, type, removed) => {
+  const entries = (node.listeners[type] ?? []).filter((entry) => entry !== removed);
+  if (entries.length === 0) delete node.listeners[type];
+  else node.listeners[type] = entries;
+};
+
 class Node {
   constructor(nodeType, nodeName, ownerDocument, nodeValue) {
-    setOwn(this, { nodeType, nodeName, ownerDocument, nodeValue, childNodes: [], parentNode: null, listeners: [] });
+    setOwn(this, { nodeType, nodeName, ownerDocument, nodeValue, childNodes: [], parentNode: null, listeners: Object.create(null) });
   }
   get firstChild() {
     return this.childNodes[0] ?? null;
@@ -812,6 +924,9 @@ class Node {
     const siblings = this.parentNode === null ? [] : this.parentNode.childNodes;
     return siblings[siblings.indexOf(this) + 1] ?? null;
   }
+  get parentElement() {
+    return this.parentNode?.nodeType === 1 ? this.parentNode : null;
+  }
   get textContent() {
     return this.nodeType === 3 || this.nodeType === 8
       ? this.nodeValue
@@ -821,8 +936,10 @@ class Node {
     if (this.nodeType === 3 || this.nodeType === 8) this.nodeValue = text;
     else {
       for (const child of this.childNodes) child.parentNode = null;
+      const removed = this.childNodes;
       this.childNodes = [];
       if (text !== "") this.appendChild(this.ownerDocument.createTextNode(text));
+      for (const child of removed) updateOptions(this, child, false);
     }
   }
   get data() {
@@ -843,22 +960,37 @@ class Node {
     const index = before === null ? this.childNodes.length : this.childNodes.indexOf(before);
     this.childNodes.splice(index, 0, child);
     child.parentNode = this;
+    updateOptions(this, child, true);
     return child;
   }
   removeChild(child) {
     this.childNodes.splice(this.childNodes.indexOf(child), 1);
     child.parentNode = null;
+    updateOptions(this, child, false);
     return child;
   }
   addEventListener(type, listener, options) {
-    const capture = options === true || (typeof options === "object" && options.capture === true);
-    this.listeners.push({ type, listener, capture });
+    if (!isListener(listener, "addEventListener")) return;
+    const given = typeof options === "object" && options !== null ? options : { capture: options };
+    const capture = Boolean(given.capture);
+    if (given.signal?.aborted || getListener(this, type, listener, capture) !== undefined) return;
+    const entry = {
+      listener,
+      capture,
+      isOnce: Boolean(given.once),
+      isPassive: Boolean(given.passive),
+      signal: given.signal,
+    };
+    this.listeners[type] = [...(this.listeners[type] ?? []), entry];
+    given.signal?.addEventListener("abort", () => {
+      const isKept = this.listeners[type]?.includes(entry);
+      removeListener(this, type, isKept ? entry : getListener(this, type, listener, capture));
+    });
   }
   removeEventListener(type, listener, options) {
-    const capture = options === true || (typeof options === "object" && options.capture === true);
-    this.listeners = this.listeners.filter(
-      (entry) => entry.type !== type || entry.listener !== listener || entry.capture !== capture,
-    );
+    if (!isListener(listener, "removeEventListener")) return;
+    const capture = Boolean(typeof options === "object" && options !== null ? options.capture : options);
+    removeListener(this, type, getListener(this, type, listener, capture));
   }
   dispatchEvent(event) {
     if (event === null || typeof event !== "object" || event.isInitialized !== true) return getMissing(this, "dispatchEvent");
@@ -877,25 +1009,158 @@ const HTML = "http://www.w3.org/1999/xhtml";
 const getAttributeName = (element, name) =>
   element.namespaceURI === HTML ? name.replace(/[A-Z]/g, (letter) => letter.toLowerCase()) : name;
 
+const readSelector = (text) => {
+  const pattern = /(^|[#.])(-?[a-zA-Z_][\\w-]*)|\\[(-?[a-zA-Z_][\\w-]*)(?:=(["'])([^"'\\\\\\n]*)\\4)?\\]/y;
+  const parts = [];
+  while (pattern.lastIndex < text.length) {
+    const part = pattern.exec(text);
+    if (part === null) return [];
+    parts.push(part);
+  }
+  return parts;
+};
+
+const matchesName = (names, name, stop) =>
+  names.includes(name) || (names.some((inner) => inner.toLowerCase() === name.toLowerCase()) && stop());
+
+const matchesPart = (element, part, stop) => {
+  const [, prefix, name, attribute, , expected] = part;
+  if (prefix === "") return matchesName([element.localName], getAttributeName(element, name), stop);
+  if (prefix === "#") return element.getAttribute("id") === name;
+  if (prefix === ".") return (element.getAttribute("class") ?? "").split(/[\\t\\n\\f\\r ]+/).includes(name);
+  const key = getAttributeName(element, attribute);
+  if (key === "style") return stop();
+  if (!matchesName([...element.attributes.keys()], key, stop)) return false;
+  const value = element.getAttribute(key);
+  if (expected === undefined || value === expected) return true;
+  return value.toLowerCase() === expected.toLowerCase() ? stop() : false;
+};
+
+const getMatcher = (node, member, selector) => {
+  const stop = () => getMissing(node, member);
+  const parts = readSelector(String(selector));
+  if (parts.length === 0) return stop();
+  return (element) => parts.every((part) => matchesPart(element, part, stop));
+};
+
+class NodeList {
+  constructor(elements) {
+    Object.assign(this, elements);
+    Reflect.defineProperty(this, "length", { value: elements.length });
+  }
+  item(index) {
+    return this[index] ?? null;
+  }
+}
+for (const name of ["entries", "forEach", "keys", "values", Symbol.iterator]) NodeList.prototype[name] = Array.prototype[name];
+
+class HTMLOptionsCollection {
+  constructor() {
+    Reflect.defineProperty(this, "length", { value: 0, writable: true });
+  }
+  get [Symbol.toStringTag]() {
+    return "HTMLOptionsCollection";
+  }
+  item(index) {
+    return this[index] ?? null;
+  }
+  [Symbol.iterator]() {
+    return Array.prototype.values.call(this);
+  }
+}
+
+const getOptions = (element) =>
+  (element.tagName === "OPTION" ? [element] : getElements(element)).filter((node) => node.tagName === "OPTION");
+
+const getSelect = (node) => (node === null || node.tagName === "SELECT" ? node : getSelect(node.parentNode));
+
+const isOptionDisabled = (option) =>
+  option.hasAttribute("disabled") ||
+  (option.parentNode?.tagName === "OPTGROUP" && option.parentNode.hasAttribute("disabled"));
+
+const pickOption = (options, picked) => {
+  for (const option of options) option.isPicked = option === picked;
+};
+
+const pickDefault = (options) => {
+  if (!options.some((option) => option.isPicked)) pickOption(options, options.find((option) => !isOptionDisabled(option)));
+};
+
+const updateOptions = (node, child, isInserted) => {
+  const select = child.nodeType === 1 ? getSelect(node) : null;
+  const changed = select === null ? [] : getOptions(child);
+  if (changed.length === 0) return;
+  const options = getOptions(select);
+  const list = select.optionList;
+  for (let index = options.length; index < list.length; index += 1) delete list[index];
+  Object.assign(list, options);
+  list.length = options.length;
+  const picked = isInserted ? changed.filter((option) => option.isPicked) : [];
+  if (picked.length > 0) pickOption(options, picked[picked.length - 1]);
+  else if (!isInserted || !changed.every(isOptionDisabled)) pickDefault(options);
+};
+
+const INPUT_TYPES = ["button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number", "password", "radio", "range", "reset", "search", "submit", "tel", "text", "time", "url", "week"];
+
+const FORM_FIELDS = ["BUTTON", "FIELDSET", "INPUT", "OBJECT", "OUTPUT", "SELECT", "TEXTAREA"];
+
+const getCheckedInGroup = (radio) => {
+  if (radio.name === "") return undefined;
+  let root = radio;
+  while (root.parentNode !== null) root = root.parentNode;
+  return getElements(root).find(
+    (element) =>
+      element.tagName === "INPUT" &&
+      element.type === "radio" &&
+      element.checked &&
+      element !== radio &&
+      element.name === radio.name &&
+      element.form === radio.form,
+  );
+};
+
+${STYLE_MODEL}
+
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
-    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: {} });
-    if (this.tagName === "INPUT") setOwn(this, { type: "text", value: "", checked: false });
+    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: Object.create(stylePrototype) });
+    if (this.tagName === "INPUT") setOwn(this, { value: "", isChecked: undefined });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
-    if (this.tagName === "SELECT") setOwn(this, { value: "" });
+    if (this.tagName === "SELECT") setOwn(this, { optionList: new HTMLOptionsCollection() });
+    if (this.tagName === "OPTION") setOwn(this, { isPicked: false });
+  }
+  get [Symbol.toStringTag]() {
+    if (this.namespaceURI !== HTML) return getMissing(this, Symbol.toStringTag);
+    const names = "${ELEMENT_TAGS.join("|")}".split("|").map((names) => names.split(" ")).find((names) => names.includes(this.localName));
+    return names?.[0] ?? (this.localName.includes("-") ? "HTMLElement" : "HTMLUnknownElement");
   }
   setAttribute(name, value) {
     this.attributes.set(getAttributeName(this, name), String(value));
   }
   removeAttribute(name) {
     this.attributes.delete(getAttributeName(this, name));
+    if (name === "disabled" && ["OPTION", "OPTGROUP"].includes(this.tagName)) updateOptions(this, this, false);
   }
   getAttribute(name) {
     return this.attributes.get(getAttributeName(this, name)) ?? null;
   }
   hasAttribute(name) {
     return this.attributes.has(getAttributeName(this, name));
+  }
+  matches(selector) {
+    return getMatcher(this, "matches", selector)(this);
+  }
+  closest(selector) {
+    const path = [];
+    for (let node = this; node !== null; node = node.parentElement) path.push(node);
+    return path.find(getMatcher(this, "closest", selector)) ?? null;
+  }
+  querySelector(selector) {
+    return getElements(this).find(getMatcher(this, "querySelector", selector)) ?? null;
+  }
+  querySelectorAll(selector) {
+    return new NodeList(getElements(this).filter(getMatcher(this, "querySelectorAll", selector)));
   }
   get contentEditable() {
     if (this.namespaceURI !== HTML) return getMissing(this, "contentEditable");
@@ -905,12 +1170,57 @@ class Element extends Node {
   set contentEditable(value) {
     setMissing(this, "contentEditable", value);
   }
+  get multiple() {
+    return this.tagName === "SELECT" ? false : getMissing(this, "multiple");
+  }
+  set multiple(value) {
+    if (this.tagName !== "SELECT" || value) setMissing(this, "multiple", value);
+  }
+  get options() {
+    return this.tagName === "SELECT" ? this.optionList : getMissing(this, "options");
+  }
+  set options(value) {
+    setMissing(this, "options", value);
+  }
+  get disabled() {
+    return this.tagName === "OPTION" ? this.hasAttribute("disabled") : getMissing(this, "disabled");
+  }
+  set disabled(value) {
+    setMissing(this, "disabled", value);
+  }
+  get selected() {
+    return this.tagName === "OPTION" ? this.isPicked : getMissing(this, "selected");
+  }
+  set selected(value) {
+    if (this.tagName !== "OPTION") return setMissing(this, "selected", value);
+    if (!value && !this.isPicked) return;
+    this.isPicked = Boolean(value);
+    const options = getSelect(this)?.optionList;
+    if (options === undefined) return;
+    if (this.isPicked) pickOption(options, this);
+    else pickDefault([...options]);
+  }
+  get defaultSelected() {
+    return this.tagName === "OPTION" ? this.hasAttribute("selected") : getMissing(this, "defaultSelected");
+  }
+  set defaultSelected(value) {
+    if (this.tagName !== "OPTION" || Boolean(value) !== this.isPicked) setMissing(this, "defaultSelected", value);
+    else if (value) this.setAttribute("selected", "");
+    else this.removeAttribute("selected");
+  }
   get value() {
+    if (this.tagName === "SELECT") return [...this.optionList].find((option) => option.isPicked)?.value ?? "";
+    if (this.tagName === "OPTION")
+      return this.getAttribute("value") ?? this.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "");
     if (this.tagName !== "TEXTAREA") return getMissing(this, "value");
     return (this.isDirty ? this.rawValue : this.textContent).replace(/\\r\\n?/g, "\\n");
   }
   set value(value) {
-    if (this.tagName !== "TEXTAREA") setMissing(this, "value", value);
+    if (this.tagName === "SELECT") {
+      const options = [...this.optionList];
+      pickOption(options, options.find((option) => option.value === String(value)));
+    } else if (this.tagName === "OPTION") this.setAttribute("value", value);
+    else if (this.tagName !== "TEXTAREA") setMissing(this, "value", value);
     else setOwn(this, { rawValue: value === null ? "" : String(value), isDirty: true });
   }
   get defaultValue() {
@@ -929,9 +1239,42 @@ class Element extends Node {
     return this.tagName === "INPUT" ? this.hasAttribute("checked") : getMissing(this, "defaultChecked");
   }
   set defaultChecked(value) {
-    if (this.tagName !== "INPUT" || Boolean(value) !== this.checked) setMissing(this, "defaultChecked", value);
+    if (this.tagName !== "INPUT" || (this.isChecked === undefined && Boolean(value) !== this.checked)) setMissing(this, "defaultChecked", value);
     else if (value) this.setAttribute("checked", "");
     else this.removeAttribute("checked");
+  }
+  get type() {
+    if (this.tagName !== "INPUT") return getMissing(this, "type");
+    const type = this.getAttribute("type")?.toLowerCase();
+    return INPUT_TYPES.includes(type) ? type : "text";
+  }
+  set type(value) {
+    if (this.tagName === "INPUT") this.setAttribute("type", value);
+    else setMissing(this, "type", value);
+  }
+  get checked() {
+    return this.tagName === "INPUT" ? (this.isChecked ?? this.hasAttribute("checked")) : getMissing(this, "checked");
+  }
+  set checked(value) {
+    if (this.tagName !== "INPUT") setMissing(this, "checked", value);
+    else {
+      this.isChecked = Boolean(value);
+      const other = this.isChecked && this.type === "radio" ? getCheckedInGroup(this) : undefined;
+      if (other !== undefined) other.isChecked = false;
+    }
+  }
+  get form() {
+    if (!FORM_FIELDS.includes(this.tagName)) return getMissing(this, "form");
+    if (this.hasAttribute("form")) {
+      const owner = getElements(document).find((element) => element.getAttribute("id") === this.getAttribute("form"));
+      return owner?.tagName === "FORM" ? owner : null;
+    }
+    let node = this.parentNode;
+    while (node !== null && node.tagName !== "FORM") node = node.parentNode;
+    return node;
+  }
+  set form(value) {
+    setMissing(this, "form", value);
   }
   get name() {
     return this.tagName === "INPUT" ? (this.getAttribute("name") ?? "") : getMissing(this, "name");
@@ -941,23 +1284,25 @@ class Element extends Node {
     else setMissing(this, "name", value);
   }
   get onclick() {
-    return this.listeners.find((entry) => "handler" in entry)?.handler ?? null;
+    return this.listeners.click?.find((entry) => "handler" in entry)?.handler ?? null;
   }
   set onclick(value) {
-    const entry = this.listeners.find((other) => "handler" in other);
+    const entry = this.listeners.click?.find((other) => "handler" in other);
     if (value === null || (typeof value !== "object" && typeof value !== "function")) {
-      this.listeners = this.listeners.filter((other) => other !== entry);
+      removeListener(this, "click", entry);
     } else if (entry !== undefined) entry.handler = value;
     else {
       const added = {
-        type: "click",
         capture: false,
+        isOnce: false,
+        isPassive: false,
+        signal: undefined,
         handler: value,
         listener: (event) => {
           if (typeof added.handler === "function" && added.handler.call(this, event) === false) event.preventDefault();
         },
       };
-      this.listeners.push(added);
+      this.listeners.click = [...(this.listeners.click ?? []), added];
     }
   }
 }
@@ -972,6 +1317,27 @@ const frames = {
   },
 };
 
+const COOKIE_ATTRIBUTES = new Map([
+  ["", /^$/],
+  ["expires", /^Thu, 0?1[ -]Jan[ -]1970 00:00:00 (?:GMT|UTC)$/],
+  ["max-age", /^-?[0-9]+$/],
+  ["path", /^\\/$/],
+  ["samesite", /^(?:lax|strict)$/i],
+]);
+
+const cookies = new Map();
+
+const readCookie = (text) => {
+  const [[name, value], ...attributes] = text.split(";").map((part) => {
+    const index = part.indexOf("=");
+    return [part.slice(0, Math.max(index, 0)), part.slice(index + 1)].map((side) => side.replace(/^[\\t ]+|[\\t ]+$/g, ""));
+  });
+  const given = new Map(attributes.map((attribute) => [attribute[0].toLowerCase(), attribute[1]]));
+  return /[^\\t -~]/.test(text) || text.length > 1024 || name.startsWith("__") || (name === "" && value.includes("=")) || [...given].some((entry) => !COOKIE_ATTRIBUTES.get(entry[0])?.test(entry[1]))
+    ? undefined
+    : { name, value, path: given.get("path"), isExpired: given.has("max-age") ? Number(given.get("max-age")) <= 0 : given.has("expires") };
+};
+
 class Document extends Node {
   constructor() {
     super(9, "#document", null, null);
@@ -979,7 +1345,7 @@ class Document extends Node {
       document: this,
       event: undefined,
       HTMLIFrameElement: class HTMLIFrameElement {},
-      listeners: [],
+      listeners: Object.create(null),
       addEventListener: Node.prototype.addEventListener,
       removeEventListener: Node.prototype.removeEventListener,
       dispatchEvent: Node.prototype.dispatchEvent,
@@ -1006,6 +1372,23 @@ class Document extends Node {
   }
   get activeElement() {
     return this.body;
+  }
+  get cookie() {
+    return [...cookies].map((entry) => (entry[0] === "" ? entry[1].value : \`\${entry[0]}=\${entry[1].value}\`)).join("; ");
+  }
+  set cookie(value) {
+    const cookie = readCookie(\`\${value}\`);
+    if (cookie === undefined || [...cookies.values()].some((other) => other.path !== cookie.path)) setMissing(this, "cookie", value);
+    else if (cookie.name !== "" || cookie.value !== "") {
+      if (cookie.isExpired || cookies.get(cookie.name)?.value !== cookie.value) cookies.delete(cookie.name);
+      if (!cookie.isExpired) cookies.set(cookie.name, cookie);
+    }
+  }
+  querySelector(selector) {
+    return getElements(this).find(getMatcher(this, "querySelector", selector)) ?? null;
+  }
+  querySelectorAll(selector) {
+    return new NodeList(getElements(this).filter(getMatcher(this, "querySelectorAll", selector)));
   }
   createElement(tagName) {
     return new Element(tagName.toLowerCase(), this, HTML);
@@ -1041,7 +1424,7 @@ class Document extends Node {
         this.isPropagationStopped = true;
       },
       preventDefault() {
-        if (this.cancelable) this.defaultPrevented = true;
+        if (this.cancelable && !this.isInPassive) this.defaultPrevented = true;
       },
     });
     return event;
@@ -1072,7 +1455,7 @@ const reportException = (error) => {
       this.isPropagationStopped = true;
     },
     preventDefault() {
-      this.defaultPrevented = true;
+      if (!this.isInPassive) this.defaultPrevented = true;
     },
   });
   if (!runListeners(event, false).defaultPrevented) reported.push(error);
@@ -1122,52 +1505,147 @@ export const createContainer = () => {
 
 const getRendered = () => getElements(document.body).filter((element) => !containers.includes(element));
 
-const isInLink = (node) =>
-  node.nodeType === 1 && ((node.tagName === "A" && node.hasAttribute("href")) || isInLink(node.parentNode));
+const getLink = (node) =>
+  node.nodeType !== 1 ? null : node.tagName === "A" && node.hasAttribute("href") ? node : getLink(node.parentNode);
 
-const CHANGED = ["", "a", "b"];
+const ACTIVATED = ["A", "AREA", "BUTTON", "INPUT", "LABEL", "SELECT", "SUMMARY", "TEXTAREA"];
 
-export const getEvents = () =>
-  getRendered().flatMap((element, index) => {
+const getActivated = (node, link) =>
+  node === link ? null : ACTIVATED.includes(node.tagName) ? node : getActivated(node.parentNode, link);
+
+let navigation = [];
+
+export const getNavigation = () => navigation;
+
+const followLink = (link, isActivated) => {
+  if (!link.hasAttribute("href")) return;
+  const href = link.getAttribute("href");
+  const url = href.replace(/[\\t\\n\\r]/g, "").replace(/^[\\u0000-\\u0020]+|[\\u0000-\\u0020]+$/g, "");
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(url)?.[0].toLowerCase();
+  const isFragment = url.startsWith("#");
+  const isKnown =
+    isActivated &&
+    !link.hasAttribute("target") &&
+    !link.hasAttribute("download") &&
+    getElements(document).every((element) => element.tagName !== "BASE") &&
+    (scheme === undefined || scheme === "http:" || scheme === "https:") &&
+    (isFragment
+      ? ["hashchange", "popstate"].every((type) => window.listeners[type] === undefined)
+      : !url.includes("#"));
+  if (!isKnown) navigation = ["unknown", href];
+  else if (!isFragment) navigation = ["follow", href];
+};
+
+const TEXTS = ${JSON.stringify(TEXTS)};
+
+const NUMBERS = ${JSON.stringify(NUMBERS)};
+
+const UNLISTED = ["color", "date", "datetime-local", "file", "month", "range", "time", "week"];
+
+const UNTYPED = ["button", "checkbox", "image", "radio", "reset", "submit"];
+
+const isSubmitButton = (element) =>
+  element.tagName === "BUTTON"
+    ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+    : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
+
+const isDisabled = (element) => {
+  if (!["BUTTON", "INPUT", "OPTGROUP", "OPTION", "SELECT", "TEXTAREA"].includes(element.tagName)) return false;
+  if (element.hasAttribute("disabled")) return true;
+  let child = element;
+  for (let parent = element.parentNode; parent !== null; parent = parent.parentNode) {
+    if (
+      parent.tagName === "FIELDSET" &&
+      parent.hasAttribute("disabled") &&
+      parent.childNodes.find((node) => node.tagName === "LEGEND") !== child
+    )
+      return true;
+    child = parent;
+  }
+  return false;
+};
+
+const getFormElements = (form) => {
+  const inside = getElements(form);
+  return getElements(document).filter((element) =>
+    element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : inside.includes(element),
+  );
+};
+
+// Chrome submits no form from a date or time field, and the HTML standard does.
+const isTextField = (element) =>
+  element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type);
+
+const isSubmittable = (form) => {
+  const elements = getFormElements(form);
+  const buttons = elements.filter(isSubmitButton);
+  const fields = elements.filter(isTextField);
+  return buttons.length === 0
+    ? fields.length === 1 && !isDisabled(fields[0])
+    : buttons.some((button) => !isDisabled(button));
+};
+
+export const getEvents = () => {
+  const rendered = getRendered();
+  const unclickable = rendered
+    .filter((element) => element.tagName === "BUTTON" && isDisabled(element))
+    .flatMap(getElements);
+  return rendered.flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
-    if (element.hasAttribute("disabled") || isInLink(element)) return [];
+    const type = element.tagName === "INPUT" ? element.type : "";
+    if (type === "hidden" || isDisabled(element) || unclickable.includes(element)) return [];
+    if (UNLISTED.includes(type)) return [["stop", label, type]];
+    if (["OPTION", "OPTGROUP"].includes(element.tagName) && getSelect(element) !== null) return [];
+    if (element.tagName === "SELECT" && element.hasAttribute("size")) return getMissing(element, "size");
     const isTyped =
       element.tagName === "TEXTAREA" ||
-      (element.tagName === "INPUT" &&
-        !["button", "checkbox", "radio", "reset", "submit"].includes(element.type));
+      (element.tagName === "INPUT" && !UNTYPED.includes(type));
     const values =
       element.tagName === "SELECT"
-        ? getElements(element).flatMap((option) =>
-            option.tagName === "OPTION"
-              ? [option.getAttribute("value") ?? option.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "")]
-              : [],
-          )
-        : isTyped
-          ? CHANGED
-          : [];
+        ? [...element.options].flatMap((option) => (isOptionDisabled(option) ? [] : [option.value]))
+        : !isTyped
+          ? []
+          : type === "number"
+            ? NUMBERS
+            : TEXTS;
     return [
       ["click", label, ""],
-      ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
+      ...(element.tagName === "FORM" && isSubmittable(element) ? [["submit", label, ""]] : []),
       ...values.flatMap((value) => (value === element.value ? [] : [["change", label, value]])),
     ];
   });
+};
+
+const callListener = (node, listener, event) => {
+  if (typeof listener === "function") listener.call(node, event);
+  else listener.handleEvent(event);
+};
+
+let isScriptRunning = true;
 
 const runListeners = (event, isReported) => {
+  const wasScriptRunning = isScriptRunning;
   const path = [];
-  for (let node = event.target; node !== null && node !== undefined; node = node.parentNode) path.push(node);
+  for (let node = event.target; node !== null && node !== undefined; node = node === document ? window : node.parentNode) path.push(node);
   const run = (node, phase, isCapture) => {
     event.currentTarget = node;
     event.eventPhase = phase;
-    for (const entry of node.listeners) {
-      if (entry.type !== event.type || entry.capture !== isCapture) continue;
-      if (!isReported) entry.listener(event);
+    for (const entry of node.listeners[event.type] ?? []) {
+      if (entry.capture !== isCapture || entry.signal?.aborted || !node.listeners[event.type]?.includes(entry)) continue;
+      if (entry.isOnce) removeListener(node, event.type, entry);
+      event.isInPassive = entry.isPassive;
+      isScriptRunning = true;
+      if (!isReported) callListener(node, entry.listener, event);
       else {
         try {
-          entry.listener(event);
+          callListener(node, entry.listener, event);
         } catch (error) {
           reportException(error);
         }
       }
+      if (!wasScriptRunning) process.getBuiltinModule("tla-ts:dom", "jobs");
+      isScriptRunning = wasScriptRunning;
+      event.isInPassive = false;
     }
   };
   const previous = window.event;
@@ -1182,8 +1660,39 @@ const runListeners = (event, isReported) => {
   return event;
 };
 
-const dispatch = (target, type) =>
-  runListeners({
+const getInterface = (name) => process.getBuiltinModule("tla-ts:dom", name) ?? Object.prototype;
+
+Object.setPrototypeOf(HTMLOptionsCollection.prototype, getInterface("HTMLOptionsCollection"));
+
+const INTERFACES = {
+  change: eventMissing,
+  click: getInterface("PointerEvent"),
+  input: getInterface("InputEvent"),
+  submit: getInterface("SubmitEvent"),
+};
+
+const CLICK = {
+  altKey: false,
+  button: 0,
+  buttons: 0,
+  ctrlKey: false,
+  detail: 1,
+  metaKey: false,
+  movementX: 0,
+  movementY: 0,
+  relatedTarget: null,
+  shiftKey: false,
+  view: window,
+};
+for (const name of ${JSON.stringify(COORDINATES)})
+  CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
+
+const getSubmitter = (form) =>
+  getFormElements(form).find((element) => isSubmitButton(element) && !isDisabled(element)) ?? null;
+
+const dispatch = (target, type) => {
+  const event = Object.create(target.tagName === "SELECT" && type === "input" ? eventMissing : INTERFACES[type]);
+  setOwn(event, {
     type,
     target,
     srcElement: target,
@@ -1199,20 +1708,75 @@ const dispatch = (target, type) =>
       this.isPropagationStopped = true;
     },
     preventDefault() {
-      this.defaultPrevented = true;
+      if (!this.isInPassive) this.defaultPrevented = true;
     },
-  }, false);
+    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
+  });
+  return runListeners(event, false);
+};
+
+const isInteractive = (node) =>
+  ["BUTTON", "DETAILS", "EMBED", "IFRAME", "SELECT", "TEXTAREA"].includes(node.tagName) ||
+  (node.tagName === "INPUT" && node.type !== "hidden") ||
+  (node.tagName === "A" && node.hasAttribute("href")) ||
+  (["AUDIO", "VIDEO"].includes(node.tagName) && node.hasAttribute("controls"));
+
+const getLabel = (node) =>
+  node.nodeType !== 1 || isInteractive(node) ? null : node.tagName === "LABEL" ? node : getLabel(node.parentNode);
+
+const isLabelable = (node) =>
+  ["BUTTON", "METER", "OUTPUT", "PROGRESS", "SELECT", "TEXTAREA"].includes(node.tagName) ||
+  (node.tagName === "INPUT" && node.type !== "hidden");
+
+const getControl = (label) => {
+  if (label === null) return null;
+  const id = label.getAttribute("for");
+  const control =
+    id === null
+      ? getElements(label).find(isLabelable)
+      : getElements(document).find((node) => node.getAttribute("id") === id);
+  return control !== undefined && isLabelable(control) && !isDisabled(control) ? control : null;
+};
+
+const fireEvents = (kind, label, value) => {
+  const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
+  const control = getControl(act(kind, element, value) ?? null);
+  if (control !== null) act("click", control);
+};
 
 export const fire = (kind, label, value) => {
-  const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
+  isScriptRunning = false;
+  try {
+    fireEvents(kind, label, value);
+  } finally {
+    isScriptRunning = true;
+  }
+};
+
+const act = (kind, element, value) => {
   if (kind === "change") {
     if (element.tagName === "TEXTAREA") Reflect.set(Element.prototype, "value", value, element);
     else element.value = value;
-    dispatch(element, element.tagName === "SELECT" ? "change" : "input");
+    if (element.tagName === "SELECT") {
+      dispatch(element, "input");
+      dispatch(element, "change");
+    } else dispatch(element, "input");
   } else if (kind === "click" && element.tagName === "INPUT" && (element.type === "checkbox" || element.type === "radio")) {
-    const wasChecked = element.checked === true;
-    element.checked = element.type === "radio" || !wasChecked;
-    if (dispatch(element, "click").defaultPrevented) element.checked = wasChecked;
+    const setChecked = (input, isChecked) => Reflect.set(Element.prototype, "checked", isChecked, input);
+    const wasChecked = element.checked;
+    const other = element.type === "radio" && !wasChecked ? getCheckedInGroup(element) : undefined;
+    setChecked(element, element.type === "radio" || !wasChecked);
+    if (dispatch(element, "click").defaultPrevented) {
+      setChecked(element, wasChecked);
+      if (other !== undefined) setChecked(other, true);
+    }
+  } else if (kind === "click") {
+    const link = getLink(element);
+    const isActivated = link !== null && getActivated(element, link) === null;
+    const label = getLabel(element);
+    if (dispatch(element, kind).defaultPrevented) return null;
+    if (link !== null) followLink(link, isActivated);
+    return label;
   } else dispatch(element, kind);
 };
 
@@ -1231,6 +1795,12 @@ export const getRenderedHtml = () =>
     .map((child) => (containers.includes(child) ? child.childNodes.map(getHtml).join("") : getHtml(child)))
     .join("");
 `;
+
+export const getDomModel = (readCoordinates: readonly string[]) =>
+  DOM_MODEL.replace(
+    JSON.stringify(COORDINATES),
+    JSON.stringify(COORDINATES.filter((name) => !readCoordinates.includes(name))),
+  );
 
 const REACT_RUNTIMES = new Set(["react/jsx-runtime", "react/jsx-dev-runtime"]);
 
@@ -1273,7 +1843,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getNavigation as ${DRIVER.navigation}, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -1305,7 +1875,7 @@ const ${DRIVER.mount} = (component, props) => {
   try {
     $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };
@@ -1313,9 +1883,9 @@ const ${DRIVER.events} = () => $tlaTsDomEvents();
 const ${DRIVER.fire} = (kind, label, value) => {
   $tlaTsEvent = kind === "change" ? \`change \${label} \${JSON.stringify(value)}\` : \`\${kind} \${label}\`;
   try {
-    $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
+    $tlaTsDomFire(kind, label, value);
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };
@@ -1324,17 +1894,6 @@ const ${DRIVER.timed} = () => $tlaTsTakeTimed();
 const ${DRIVER.act} = () => {
   $tlaTsEvent = "";
 };`;
-
-const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
-  if (!ts.isBlock(body)) return [body];
-  const returned: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node) && node.expression !== undefined) returned.push(node.expression);
-    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
-  };
-  visit(body);
-  return returned;
-};
 
 const isJsx = (node: ts.Expression): boolean => {
   const inner = skipCasts(node);
@@ -1365,7 +1924,10 @@ export const createComponentReader = (checker: ts.TypeChecker, sourceFile: ts.So
       ? checker.getAliasedSymbol(found)
       : found;
   const node = getExported(checker, react, "ReactNode");
-  const element = getExported(checker, getExported(checker, react, "JSX"), "Element");
+  const jsx =
+    getExported(checker, react, "JSX") ??
+    checker.resolveName("JSX", undefined, ts.SymbolFlags.Namespace, false);
+  const element = getExported(checker, jsx, "Element");
   const types =
     node === undefined || element === undefined
       ? undefined

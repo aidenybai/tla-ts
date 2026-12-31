@@ -44,8 +44,8 @@ npx tla Counter.tla
 ```
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 120 and seed -5102832010018845266 with 1 worker on 12 cores with 4192MB heap and 64MB offheap memory [pid: 90473] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.25 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 46 and seed 8020112601701561422 with 1 worker on 4 cores with 2144MB heap and 64MB offheap memory [pid: 13177] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file Counter.tla
 Parsing file Naturals.tla
 Parsing file _TLCTrace.tla
@@ -65,9 +65,9 @@ Semantic processing of module Counter
 Linting of module TLCExt
 Linting of module _TLCTrace
 Linting of module Counter
-Starting... (2026-12-11 18:26:38)
+Starting... (2026-12-24 04:55:39)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:26:38.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:55:39.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
@@ -75,7 +75,7 @@ Model checking completed. No error has been found.
 4 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 3.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 1 and the 95th percentile is 1).
-Finished in 00s at (2026-12-11 18:26:38)
+Finished in 00s at (2026-12-24 04:55:39)
 ```
 
 The output uses TLC's format. `3 distinct states found` counts the states where `count` is 0, 1 or 2. The exit code is 0.
@@ -91,9 +91,9 @@ npx tla Counter.tla -config Four.cfg
 These are the lines from `Starting...` on:
 
 ```text
-Starting... (2026-12-11 18:26:46)
+Starting... (2026-12-24 04:55:39)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:26:46.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:55:39.
 Error: Invariant Small is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -110,8 +110,8 @@ count = 3
 
 4 states generated, 4 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 4.
-Finished in 01s at (2026-12-11 18:26:47)
-Trace exploration spec path: ./Counter_TTrace_1797042406.tla
+Finished in 00s at (2026-12-24 04:55:40)
+Trace exploration spec path: ./Counter_TTrace_1798088139.tla
 ```
 
 The numbered states are the trace. A trace is the list of steps from the first state to the state that breaks `Small`. The exit code is 12. The run also writes `Counter_TTrace_1797042406.tla` and a `.bin` file next to the spec. Pass `-noGenerateSpecTE` to skip both files.
@@ -135,9 +135,9 @@ Next == count < 2 /\ count' = count + 1
 With a `Stop.cfg` that holds `INIT Init` and `NEXT Next`, `npx tla Stop.tla` prints this after `Starting...`:
 
 ```text
-Starting... (2026-12-11 18:26:48)
+Starting... (2026-12-24 04:55:40)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:26:48.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:55:40.
 Error: Deadlock reached.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -151,8 +151,8 @@ count = 2
 
 3 states generated, 3 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 3.
-Finished in 00s at (2026-12-11 18:26:48)
-Trace exploration spec path: ./Stop_TTrace_1797042408.tla
+Finished in 00s at (2026-12-24 04:55:40)
+Trace exploration spec path: ./Stop_TTrace_1798088140.tla
 ```
 
 The exit code is 11. `npx tla Stop.tla -deadlock` reports `Model checking completed. No error has been found.` and exits with 0.

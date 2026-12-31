@@ -46,6 +46,30 @@ BigIntBitwise(a, op, b) ==
   IN IF BNTestBit(r, width - 1) THEN BigIntOf(TRUE, BNSub(BNPow2(width), r)) ELSE BigIntOf(FALSE, r)
 IntegerMax(x, y) == IF x > y THEN x ELSE y
 
+\* A BigInt in V8 has at most 2^30 bits in digits of 64: kMaxLengthBits and kMaxLength in
+\* src/objects/bigint.h of V8 14.6, which BigInt::Exponentiate, LeftShiftByAbsolute and Multiply check.
+MostBigIntBits == 1073741824
+BigIntDigits(bits) == (bits + 63) \div 64
+\* The bits of the smaller factor up to which each column sum of BNMul fits an integer.
+MostFactorBits == 983025
+BigIntFactorText == "tla-ts can't multiply two BigInts of more than 983,025 bits"
+BigIntEdgeText == "tla-ts can't tell whether V8 has room for a BigInt this close to 2^30 bits"
+\* Whether m to a power is sure to reach 2^bits, by log2 of the top 15 bits of m to ten binary places.
+IsBigIntPowerOver(m, power, bits) ==
+  LET shift == IntegerMax(BNBitLength(m) - 15, 0)
+      logarithm == BNBitLength(BNPow(BNShiftRight(m, shift), 1024)) - 1
+      scaled == BNAdd(BNMul(BNFromInt(shift), <<1024>>), BNFromInt(logarithm))
+  IN BNCompare(BNMul(scaled, BNFromInt(power)), BNMul(BNFromInt(bits), <<1024>>)) >= 0
+BigIntPower(s, a, power) ==
+  LET result(mag) == Ok(s, BigInt(BigIntOf(a.neg /\ power % 2 = 1, mag))) IN
+  IF a.mag = <<2>> /\ power < MostBigIntBits THEN result(BNPow2(power))
+  ELSE IF BNBitLength(a.mag) <= MostFactorBits \div power THEN result(BNPow(a.mag, power))
+  ELSE IF IsBigIntPowerOver(a.mag, power, MostBigIntBits) THEN ThrowError(s, "RangeError")
+  ELSE IF IsBigIntPowerOver(a.mag, power \div 2, MostFactorBits) THEN Assert(FALSE, BigIntFactorText)
+  ELSE LET half == BNPow(a.mag, power \div 2)
+           square == BNMul(half, half)
+       IN IF BNBitLength(half) > MostFactorBits THEN Assert(FALSE, BigIntFactorText)
+          ELSE result(IF power % 2 = 1 THEN BNMul(square, a.mag) ELSE square)
 \* The BigInt operators of ApplyStringOrNumericBinaryOperator, with their RangeErrors.
 BigIntOperationResult(s, a, op, b) ==
   CASE op \in {"/", "%"} /\ BigIntIsZero(b) -> ThrowError(s, "RangeError")
@@ -53,15 +77,24 @@ BigIntOperationResult(s, a, op, b) ==
     [] op = "**" ->
          IF BigIntIsZero(b) THEN Ok(s, BigInt(BigIntFromInt(1)))
          ELSE IF a.mag \in {<<>>, <<1>>} THEN Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), a.mag)))
-         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > 1000000 THEN ThrowError(s, "RangeError")
-         ELSE Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), BNPow(a.mag, BNToInt(b.mag)))))
+         ELSE IF ~BNFits(b.mag) THEN ThrowError(s, "RangeError")
+         ELSE BigIntPower(s, a, BNToInt(b.mag))
     [] op = ">>>" -> ThrowTypeError(s)
     [] op \in {"<<", ">>"} ->
-         IF ~BNFits(b.mag) THEN
-           IF (op = "<<") = ~b.neg THEN ThrowError(s, "RangeError")
-           ELSE Ok(s, BigInt(IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
-         ELSE LET k == IF b.neg THEN -BNToInt(b.mag) ELSE BNToInt(b.mag) IN
-              Ok(s, BigInt(BigIntShift(a, IF op = "<<" THEN k ELSE -k)))
+         IF BigIntIsZero(a) \/ BigIntIsZero(b) THEN Ok(s, BigInt(a))
+         ELSE IF (op = "<<") = b.neg THEN
+           Ok(s, BigInt(IF BNFits(b.mag) THEN BigIntShift(a, -BNToInt(b.mag))
+                        ELSE IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
+         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > MostBigIntBits - BNBitLength(a.mag) THEN ThrowError(s, "RangeError")
+         ELSE Ok(s, BigInt(BigIntShift(a, BNToInt(b.mag))))
+    [] op = "*" /\ ~BigIntIsZero(a) /\ ~BigIntIsZero(b)
+         /\ BigIntDigits(BNBitLength(a.mag)) + BigIntDigits(BNBitLength(b.mag)) > MostBigIntBits \div 64 ->
+         ThrowError(s, "RangeError")
+    [] op = "*" /\ BNBitLength(a.mag) > MostFactorBits /\ BNBitLength(b.mag) > MostFactorBits ->
+         Assert(FALSE, BigIntFactorText)
+    [] op \in {"+", "-", "&", "^"}
+         /\ IntegerMax(BNBitLength(a.mag), BNBitLength(b.mag)) > MostBigIntBits - 64 ->
+         Assert(FALSE, BigIntEdgeText)
     [] OTHER ->
          Ok(s, BigInt(CASE op = "*" -> BigIntMul(a, b)
                         [] op = "/" -> BigIntDiv(a, b)

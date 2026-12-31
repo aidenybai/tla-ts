@@ -72,6 +72,15 @@ describe("check runs CommunityModules' IOUtils file operators in Java when its j
     expect(await printIo('IODeserialize("value.vos", FALSE)', { "value.vos": bytes })).toBe(value);
   });
 
+  it("reads back numbers and a string that take more than 8 KB each", async () => {
+    const value = `<<[index \\in 1..3000 |-> -index], "${"long".repeat(10_000)}">>`;
+    expect(
+      await printIo(
+        `IOSerialize(${value}, "value.vos", FALSE) /\\ IODeserialize("value.vos", FALSE) = ${value}`,
+      ),
+    ).toBe("TRUE");
+  });
+
   it("marks a set and a function as unsorted, because TLC may sort their strings another way in its next run", async () => {
     const written = (
       await runIo(
@@ -152,6 +161,8 @@ describe("check runs CommunityModules' IOUtils file operators in Java when its j
     ["e2 82 61", 3],
     ["f0 9f 98 61", 4],
     ["c3 28", 1],
+    ["61 e0 80", 2],
+    ["e2 41", 2],
     ["ed a0 80", 3],
     ["f4 90 80 80", 4],
   ])("gives the length Java reports for the malformed text %s", async (hex, length) => {

@@ -491,6 +491,7 @@ export const findTraceLasso = (
   solutions: Solution[],
   atoms: LiveAtoms<Value[]>,
   isShared: boolean,
+  fingerprintView: ((state: Value[]) => void) | undefined,
 ): TraceLasso | undefined => {
   const stateCache = new Map<LiveExpression, boolean>();
   const holds = (check: LiveExpression, position: number, next: number | undefined) => {
@@ -529,9 +530,17 @@ export const findTraceLasso = (
     const stutters: boolean[][] = [];
     const consistent: boolean[][] = [];
     const statePredicates = solution.tableau?.nodes.map((node) => node.statePredicates) ?? [];
+    let fingerprinted = 0;
     return {
       length: trace.length,
-      getFingerprint,
+      getFingerprint: (position) => {
+        // TLC's LiveCheck1#constructBEGraph fingerprints the trace again for each solution, which evaluates the VIEW.
+        if (position === fingerprinted) {
+          fingerprinted++;
+          if (position < fingerprints.length) fingerprintView?.(trace[position]);
+        }
+        return getFingerprint(position);
+      },
       getStates: (position) => {
         const first = statePositions[position];
         return (states[first] ??= solution.stateChecks.map((check) =>

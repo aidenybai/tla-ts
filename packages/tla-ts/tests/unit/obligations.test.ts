@@ -317,7 +317,7 @@ THEOREM TRUE
     expect(
       getTexts(String.raw`THEOREM +(1, 2) * 3 = 9 OBVIOUS
 THEOREM =(FALSE, FALSE) \in {} OBVIOUS
-THEOREM SUBSET {0} \ {0} = {} OBVIOUS
+THEOREM SUBSET ({0} \ {0}) = {} OBVIOUS
 THEOREM (SUBSET {0}) \ {0} = {} OBVIOUS`),
     ).toEqual([
       "(1 + 2) * 3 = 9\n",

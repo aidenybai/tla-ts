@@ -1,5 +1,5 @@
 import { useMemo, useRef, type KeyboardEvent, type PointerEvent } from "react";
-import type { Square } from "@/components/maze-scene";
+import type { MazeMap, Square } from "@/components/maze-scene";
 import type { Source } from "@/lib/site-data";
 
 const START_NAMES = ["x", "y"] as const;
@@ -21,19 +21,41 @@ interface Scrub {
 const getStartLine = (code: string, name: string) =>
   code.split("\n").findIndex((line) => line.startsWith(`let ${name} = `));
 
+export const placeStartCode = (code: string, start: Square) =>
+  START_NAMES.reduce(
+    (placed, name) =>
+      placed.replace(new RegExp(`^let ${name} = .*$`, "m"), `let ${name} = ${start[name]};`),
+    code,
+  );
+
 export const placeStart = (source: Source, start: Square): Source => {
-  const texts = source.code.split("\n");
   const lines = [...source.lines];
   for (const name of START_NAMES) {
     const index = getStartLine(source.code, name);
     if (index === -1) continue;
-    texts[index] = `let ${name} = ${start[name]};`;
     lines[index] = lines[index].map((token) => ({
       ...token,
       content: token.content.replace(/\d+/, String(start[name])),
     }));
   }
-  return { code: texts.join("\n"), lines };
+  return { code: placeStartCode(source.code, start), lines };
+};
+
+const ROW = /[.#o]{7}/g;
+
+export const placeMap = (source: Source, map: MazeMap): Source => {
+  const getPlacer = () => {
+    let placedCount = 0;
+    return (row: string) => map[placedCount++] ?? row;
+  };
+  const placeCode = getPlacer();
+  const placeToken = getPlacer();
+  return {
+    code: source.code.replace(ROW, placeCode),
+    lines: source.lines.map((line) =>
+      line.map((token) => ({ ...token, content: token.content.replace(ROW, placeToken) })),
+    ),
+  };
 };
 
 export const useStartScrub = (

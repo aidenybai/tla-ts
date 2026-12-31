@@ -300,6 +300,51 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(result.coverage?.relations.at(-1)).toMatchObject({ distinct: 1, generated: 3 });
   });
 
+  it.each([
+    ["a list of states", {}, "", "0@1 1@2 2@3 0@3"],
+    [
+      "a state graph",
+      { dot: true },
+      "",
+      "0@1 0@1 0@1 1@2 1@2 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2",
+    ],
+    [
+      "a state graph with stuttering steps and excluded successors",
+      { dot: true, stuttering: true, constrained: true },
+      "",
+      "0@1 0@1 0@1 1@2 1@2 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 3@4 2@3 2@3",
+    ],
+    [
+      "a behavior graph with a tableau",
+      { dot: true },
+      "PROPERTY Eventual",
+      "0@1 0@1 0@1 0@1 0@1 1@2 1@2 0@1 0@1 0@1 1@2 1@2 0@1 1@2 0@1 0@1 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 1@2 1@2 1@2 1@2 1@2 2@3 2@3 1@2 2@3 0@3 0@3 1@2 0@3 2@3 2@3 2@3 2@3 2@3",
+    ],
+    [
+      "a behavior graph without a tableau",
+      { dot: true },
+      "PROPERTY Repeated",
+      "0@1 0@1 0@1 0@1 0@1 1@2 1@2 0@1 0@1 0@1 1@2 1@2 0@1 0@1 0@1 0@1 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 1@2 1@2 1@2 1@2 1@2 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 2@3 2@3 2@3 2@3 2@3",
+    ],
+  ])(
+    "evaluates the VIEW each time TLC fingerprints a state to write %s",
+    async (_title, dump, config, expected) => {
+      const prints: string[] = [];
+      await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1 \\/ (x = 1 /\\ x' = 0)\nSpec == Init /\\ [][Next]_x\nView == <<x, PrintT(<<x, TLCGet(\"level\")>>)>>\nSmall == x < 3\nEventual == <>(x = 9)\nRepeated == []<><<x' > x>>_x\n====",
+        config: `SPECIFICATION Spec\nVIEW View\nCONSTRAINT Small\nCHECK_DEADLOCK FALSE\n${config}`,
+        dump: { path: "M.dot", ...dump },
+        writeFile: () => {},
+        onPrint: (text) => prints.push(text.replace(/^<<(\d+), (\d+)>>$/, "$1@$2")),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect([...prints, "checks"].join(" ").split(" checks")[0]).toBe(expected);
+    },
+  );
+
   it("writes an edge once with strict", async () => {
     const dump = await dumpFixture("state-graph", "Doubled", {
       path: "Doubled.dot",

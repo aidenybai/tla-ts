@@ -65,12 +65,12 @@ npx tla bank.ts
 ```
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
-Running breadth-first search Model-Checking with fp 96 and seed 263027453800664499 with 1 worker on 12 cores with 4288MB heap and 64MB offheap memory [pid: 90245] (Darwin 25.6.0 arm64, Node.js 26.5.1 64bit, MSBDiskFPSet, DiskStateQueue).
+TLC2 Version 0.0.25 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 9 and seed 1097081265861969295 with 1 worker on 4 cores with 2240MB heap and 64MB offheap memory [pid: 10695] (Linux 6.12.120+ x64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file bank.ts
-Starting... (2026-12-11 18:26:17)
+Starting... (2026-12-24 04:38:35)
 Computing initial states...
-Finished computing initial states: 1 distinct state generated at 2026-12-11 18:26:19.
+Finished computing initial states: 1 distinct state generated at 2026-12-24 04:38:35.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
@@ -78,7 +78,7 @@ Model checking completed. No error has been found.
 29 states generated, 5 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 2.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 4 and the 95th percentile is 4).
-Finished in 04s at (2026-12-11 18:26:19)
+Finished in 00s at (2026-12-24 04:38:35)
 ```
 
 The run finds 5 distinct states. The two balances always add up to 4, so alice holds 0, 1, 2, 3 or 4.
@@ -93,16 +93,15 @@ Error: The behavior up to this point is:
 State 1: <Initial predicate>
 balances = [alice |-> 2, bob |-> 2]
 
-State 2: <transfer("bob","alice",1) line 699, col 31 to line 699, col 90 of module ProgramCode>
+State 2: <transfer("bob","alice",1) line 854, col 31 to line 854, col 90 of module ProgramCode>
 balances = [alice |-> 3, bob |-> 1]
 
-State 3: <transfer("bob","alice",2) line 699, col 31 to line 699, col 90 of module ProgramCode>
+State 3: <transfer("bob","alice",2) line 854, col 31 to line 854, col 90 of module ProgramCode>
 balances = [alice |-> 5, bob |-> -1]
 
 15 states generated, 6 distinct states found, 3 states left on queue.
 The depth of the complete state graph search is 3.
-Finished in 04s at (2026-12-11 18:26:43)
-Trace exploration spec path: ./Program_TTrace_1797042398.tla
+Finished in 00s at (2026-12-24 04:38:36)
 ```
 
 Without the guard, bob sends 1 and then 2 from a balance of 2. Each state names the call that produced it, with its arguments.

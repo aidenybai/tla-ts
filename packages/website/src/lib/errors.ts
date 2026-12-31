@@ -12,6 +12,20 @@ export class UnsupportedProseError extends Error {
   }
 }
 
+export class MissingTableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MissingTableError";
+  }
+}
+
+export class UnsupportedFontError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnsupportedFontError";
+  }
+}
+
 export class FontBuildError extends Error {
   constructor(message: string) {
     super(message);

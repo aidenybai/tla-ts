@@ -44,6 +44,28 @@ describe("compiles JSX as the calls that TypeScript emits for it", () => {
     expect(checked.violated).toBe("showsNoNegativeCount");
   });
 
+  it.each([
+    ["JSX", "likes.tsx", "  likes -= 1;", "  likes = [0][1].valueOf();", 23],
+    ["an enum", "project/orders.ts", "", "", 9],
+    [
+      "a decorated class",
+      "project/orders.ts",
+      "const names",
+      "const mark = (_value: unknown, _context: unknown) => {};\n@mark\nclass Order {}\nconst names",
+      12,
+    ],
+  ])(
+    "names the line of the file as written where an action throws in a file with %s",
+    async (_name, file, replaced, replacement, line) => {
+      const fixture = getFixture(file);
+      const checked = await compileAndCheck(
+        fixture.source.replace(replaced, replacement),
+        fixture.path,
+      );
+      expect(checked.failure).toContain(`(arguments <<>>, at ${fixture.path}:${line})`);
+    },
+  );
+
   it("stops on the syntax error that TypeScript gives JSX", async () => {
     expect((await compileAndCheck("export const view = <b>text;\n", "unclosed.tsx")).error).toMatch(
       /unclosed\.tsx:1:22 JSX element 'b' has no corresponding closing tag/,

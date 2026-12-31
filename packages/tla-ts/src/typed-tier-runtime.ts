@@ -1,4 +1,4 @@
-import { advancePermutation } from "./permutation";
+import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
 
@@ -56,7 +56,7 @@ export interface CodeInputs {
   lookups: Map<number, KeyPosition[]>[];
   atoms: Int32Array[];
   preimages: Int32Array[];
-  valueCount: number;
+  texts: (string | undefined)[];
 }
 
 export interface SpecCode {
@@ -199,11 +199,24 @@ export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };
 
+export class NewString {
+  readonly text: string;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+interface AtomTexts {
+  texts: (string | undefined)[];
+  ids: Map<string | undefined, number>;
+}
+
 export const ATOM_BASE = 2 ** 32;
 export const MAXIMUM_SUBSET_BASE = 20;
 export const MAXIMUM_SELECTION_BITS = 30;
 export const MAXIMUM_MOVES_PER_ELEMENT = 8;
-export const MAXIMUM_SEQUENCES = 1 << 20;
+const MAXIMUM_LISTED_VALUES = 1 << 20;
 export const MASK_BITS = 31;
 export const MAXIMUM_INTEGER = 2147483647;
 export const MINIMUM_INTEGER = -2147483648;
@@ -262,6 +275,9 @@ export const configureTypedTierRuntime = (hooks: {
   activeCombineExtensions = hooks.combineExtensions;
   activeGetSetHeaderExtension = hooks.getSetHeaderExtension;
 };
+
+export const getMaximumListedValues = () =>
+  Math.min(MAXIMUM_LISTED_VALUES, activeGetMaximumSetSize());
 
 const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
 const shiftRight = (value: number, shift: number) => (value >>> shift) | 0;
@@ -1215,27 +1231,14 @@ const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) =>
 export const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
   if (preimages.length < MINIMUM_SORTED_IMAGES) return undefined;
   const moved = preimages[0];
-  const roots = Int32Array.from({ length: Math.max(0, ...moved) + 1 }, (_value, atom) => atom);
-  const findRoot = (atom: number): number =>
-    roots[atom] === atom ? atom : (roots[atom] = findRoot(roots[atom]));
-  for (const preimage of preimages) {
-    for (let position = 0; position < preimage.length; position++) {
-      const atom = preimage[position];
-      roots[findRoot(atom)] = findRoot(moved[position]);
-    }
-  }
-  const orbits = [...Map.groupBy(moved.keys(), (position) => findRoot(moved[position])).values()];
+  const orbits = getOrbits(moved, preimages);
   const positions = orbits.flat();
   const starts = new Int32Array(orbits.length + 1);
   for (let index = 0; index < orbits.length; index++) {
     const orbit = orbits[index];
     starts[index + 1] = starts[index] + orbit.length;
   }
-  const count = orbits.reduce(
-    (product, orbit) =>
-      orbit.reduce((factorial, _value, index) => factorial * (index + 1), product),
-    1,
-  );
+  const count = countOrbitPermutations(orbits);
   if (count !== preimages.length) return undefined;
   const images = new Int32Array(count).fill(-1);
   for (let image = 0; image < preimages.length; image++) {
@@ -1455,6 +1458,20 @@ export const HELPERS = {
     }
     return packed;
   },
+  join: (atoms: AtomTexts, left: number, right: number) => {
+    const leftText = atoms.texts[left];
+    const rightText = atoms.texts[right];
+    if (leftText === undefined || rightText === undefined) throw DEOPT;
+    const text = leftText + rightText;
+    const id = atoms.ids.get(text);
+    if (id === undefined) throw new NewString(text);
+    return id;
+  },
+  textLength: (atoms: AtomTexts, atom: number) => {
+    const text = atoms.texts[atom];
+    if (text === undefined) throw DEOPT;
+    return text.length;
+  },
   fnWide: (): never => {
     throw FN_WIDE;
   },
@@ -1467,8 +1484,7 @@ export const HELPERS = {
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
     if ((length > 0 && low !== 1) || length > MAXIMUM_ARRAY_LENGTH) throw DEOPT;
-    if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, activeGetMaximumSetSize()))
-      throw DEOPT;
+    if (elements.length ** length > getMaximumListedValues()) throw DEOPT;
     return length > 0 && elements.length === 0 ? undefined : new Int32Array(length);
   },
   pick: (elements: Plain[], positions: Int32Array) => {
@@ -1494,8 +1510,6 @@ export const HELPERS = {
   },
   same: isSame,
   isKeyClash,
-  sameMixedKeyed: (left: [number[], Plain[]], right: [number[], Plain[]]) =>
-    isKeyClash(left[0], right[0]) ? HELPERS.deopt() : isSame(left, right),
   sameScalars: (left: Plain[], right: Plain[]) => {
     if (left === right) return true;
     if (left.length !== right.length) return false;
@@ -1550,7 +1564,7 @@ export const HELPERS = {
   isSubsetOfInterval: (elements: number[], low: number, high: number) =>
     elements.length === 0 || (elements[0] >= low && elements[elements.length - 1] <= high),
   interval: (low: number, high: number) => {
-    if (high - low + 1 > activeGetMaximumSetSize()) throw DEOPT;
+    if (high - low + 1 > getMaximumListedValues()) throw DEOPT;
     return Array.from({ length: Math.max(0, high - low + 1) }, (_value, index) => low + index);
   },
   index: (index: Int32Array, offset: number) =>
@@ -1658,7 +1672,24 @@ export const runSource = <Result = CompiledSpec>(
   level: { value: number },
   recPools: RecPool[],
 ): Result =>
-  new Function("K", "S", "B", "R", "RI", "RP", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
+  new Function(
+    "K",
+    "S",
+    "B",
+    "R",
+    "RI",
+    "RP",
+    "D",
+    "L",
+    "A",
+    "Q",
+    "Z",
+    "M",
+    "H",
+    "J",
+    "TX",
+    code.source,
+  )(
     code.inputs.constants,
     code.inputs.constantSets,
     code.inputs.bitmaps,
@@ -1669,10 +1700,14 @@ export const runSource = <Result = CompiledSpec>(
     code.inputs.lookups,
     code.inputs.atoms,
     code.inputs.preimages,
-    new Int32Array(code.inputs.valueCount),
+    new Int32Array(code.inputs.texts.length),
     getFullOrbits(code.inputs.preimages),
     HELPERS,
     level,
+    {
+      texts: code.inputs.texts,
+      ids: new Map(code.inputs.texts.map((text, id) => [text, id])),
+    } satisfies AtomTexts,
   );
 
 export const runFingerprinter = (

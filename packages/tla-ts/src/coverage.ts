@@ -35,6 +35,7 @@ import { describeNode } from "./describe-expression";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { resolveSynonym } from "./tlc/jar-data";
 import {
+  addCost,
   compareValues,
   computeOnFailure,
   createSetOperation,
@@ -43,7 +44,10 @@ import {
   getChargedSet,
   getEnumeratedDomainSize,
   getDrawnSet,
+  getFilterInput,
+  getLazySubsetAt,
   getLazySubsetCount,
+  getLazySubsets,
   getMaximumSetSize,
   getProductComponent,
   getStreamedElements,
@@ -58,13 +62,16 @@ import {
   isChargedEmpty,
   convertArgumentSet,
   convertSubsetBase,
+  shareOrderedSubsetBase,
   shareSubsetBase,
   MAXIMUM_ENUMERATED_SUBSET_BASE,
   isEmptySet,
+  isPowerSet,
   createInfiniteCheckError,
   createInfiniteFilterError,
   everyChargedElement,
   isFiniteSet,
+  hasLazyPart,
   isCostedSet,
   isElementOfSetLikeTlc,
   isReducibleSet,
@@ -74,12 +81,14 @@ import {
   setTrace,
   shouldCheckProductEmptiness,
   someStreamedElement,
+  stopFirstAttempt,
   toFiniteSet,
   type CartesianProduct,
   type ChargeTable,
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
+  type ObjectValue,
   type SetOperationValue,
   type SetValue,
   type UnionValue,
@@ -108,20 +117,31 @@ export interface Coverage extends ChargeTable {
   isPart: boolean[];
   isPrimed: boolean[];
   isUnchanged: boolean[];
-  recursive: number[];
   twins: number[];
-  lets: (number[] | undefined)[];
   appliedBodies: (AppliedBody[] | undefined)[];
-  children: (Map<Expression, number> | undefined)[];
+  children: ChildTable;
   roots: number[];
   primary: number[];
-  covered: WeakSet<Expression>;
+  sites: WeakMap<Expression, CoverageSite>;
+  siteCount: number;
   registers: Uint8Array;
   relations: CoverageRelation[];
   substitutionNodes: Map<number, Map<Substitution, number>>;
   frames: CoverageFrame[];
   hiddenFrames: CoverageFrame[];
   nextState: NextStateMode;
+}
+
+interface CoverageSite {
+  id: number;
+  isCovered: boolean;
+  outer: number;
+  node: number;
+}
+
+interface ChildTable {
+  count: number;
+  slots: Int32Array;
 }
 
 interface AppliedBody {
@@ -214,26 +234,43 @@ export const getCoverageEnvironment = (
   // TLC enumerates until it decides membership, then once more to find the end.
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
-    if (set.kind === "Set" && isCostedSet(coverage, element))
+    if (
+      set.kind === "Set" &&
+      (isCostedSet(coverage, element) || (coverage.hasHashedSet && hasLazyPart(element)))
+    ) {
       return isElementOfSetLikeTlc(element, set);
+    }
+    if (set.kind === "KSubset") {
+      if (isChargedEmpty(coverage, set) || chargeSize(coverage, element) !== set.size) return false;
+      return isTlcEnumerable(element)
+        ? isMember(element, { kind: "Subset", base: set.base, cost: set.cost })
+        : isElementOf(element, set);
+    }
     if (set.kind !== "Subset" && set.kind !== "Union")
       return isElementOfWith(element, set, isMember);
     const isDrawnMember = isChargedMember(coverage, element, set);
     if (isDrawnMember !== undefined) return isDrawnMember;
     const isSubset = set.kind === "Subset";
-    let drawn = 0;
+    const sets = setTrace.sets;
+    sets?.push(set);
+    const drawn = shareSubsetBase(isSubset ? element : set.base, coverage);
+    const visit = (item: Value, inner: Value) => {
+      count++;
+      return isMember(item, inner);
+    };
+    let count = 0;
     let isElement: boolean | undefined;
     try {
-      isElement = isElementOfWith(element, set, (item, inner) => {
-        drawn++;
-        return isMember(item, inner);
-      });
+      isElement = isSubset
+        ? isElementOfWith(drawn, set, visit)
+        : isElementOfWith(element, drawn === set.base ? set : { ...set, base: drawn }, visit);
+      sets?.pop();
       return isElement;
     } finally {
       const depth = setTrace.sets?.length ?? 0;
       try {
-        const enumerator = createEnumerator(coverage, isSubset ? element : set.base, drawn, false);
-        for (let index = 0; index < drawn; index++) enumerator.next();
+        const enumerator = createEnumerator(coverage, drawn, count, false);
+        for (let index = 0; index < count; index++) enumerator.next();
         if (isElement === isSubset) enumerator.next();
       } finally {
         if (setTrace.sets) setTrace.sets.length = depth;
@@ -242,6 +279,7 @@ export const getCoverageEnvironment = (
   };
   const coverage: Coverage = {
     current: -1,
+    hasHashedSet: false,
     expressions: [],
     ranges: [],
     firstChild: [],
@@ -251,16 +289,15 @@ export const getCoverageEnvironment = (
     isPart: [],
     isPrimed: [],
     isUnchanged: [],
-    recursive: [],
     twins: [],
-    lets: [],
     appliedBodies: [],
-    children: [],
+    children: { count: 0, slots: new Int32Array(INITIAL_CHILD_SLOTS) },
     roots: [],
     primary: [],
-    secondary: [],
+    costs: { secondary: [], counted: 0 },
     costModels: [],
-    covered: new WeakSet(),
+    sites: new WeakMap(),
+    siteCount: 0,
     values: new WeakMap(),
     registers: new Uint8Array(environment.variables.length * REGISTERS),
     relations: [],
@@ -290,12 +327,12 @@ interface CoverageCounts {
 
 export const getCounts = (coverage: Coverage): CoverageCounts => ({
   primary: coverage.primary.slice(),
-  secondary: coverage.secondary.slice(),
+  secondary: coverage.costs.secondary.slice(),
 });
 
 export const setCounts = (coverage: Coverage, counts: CoverageCounts) => {
   Object.assign(coverage.primary, counts.primary);
-  Object.assign(coverage.secondary, counts.secondary);
+  Object.assign(coverage.costs.secondary, counts.secondary);
 };
 
 export const runUncounted = <Result>(coverage: Coverage | undefined, run: () => Result): Result => {
@@ -306,6 +343,51 @@ export const runUncounted = <Result>(coverage: Coverage | undefined, run: () => 
   } finally {
     setCounts(coverage, counts);
   }
+};
+
+const CHILD_SLOT_SHIFT = 2;
+const CHILD_SLOT_WIDTH = 1 << CHILD_SLOT_SHIFT;
+const INITIAL_CHILD_SLOTS = 256 * CHILD_SLOT_WIDTH;
+
+export const getCoverageSite = (coverage: Coverage, expression: Expression) => {
+  const known = coverage.sites.get(expression);
+  if (known !== undefined) return known;
+  const site: CoverageSite = { id: coverage.siteCount++, isCovered: false, outer: -1, node: -1 };
+  coverage.sites.set(expression, site);
+  return site;
+};
+
+const findChildSlot = (slots: Int32Array, node: number, siteId: number) => {
+  const mask = slots.length - 1;
+  const mixed = Math.imul(node, 0x9e3779b1) ^ Math.imul(siteId, 0x85ebca6b);
+  let slot = ((mixed ^ (mixed >>> 15)) << CHILD_SLOT_SHIFT) & mask;
+  while (slots[slot] !== 0 && (slots[slot + 1] !== node || slots[slot + 2] !== siteId)) {
+    slot = (slot + CHILD_SLOT_WIDTH) & mask;
+  }
+  return slot;
+};
+
+const addChild = (coverage: Coverage, node: number, expression: Expression, child: number) => {
+  const children = coverage.children;
+  const site = getCoverageSite(coverage, expression);
+  const slot = findChildSlot(children.slots, node, site.id);
+  if (children.slots[slot] !== 0) return;
+  if (site.outer === -1 && coverage.expressions[node] !== expression) {
+    site.outer = node;
+    site.node = child;
+  }
+  children.slots[slot] = child + 1;
+  children.slots[slot + 1] = node;
+  children.slots[slot + 2] = site.id;
+  children.count++;
+  if (children.count * 2 * CHILD_SLOT_WIDTH <= children.slots.length) return;
+  const grown = new Int32Array(children.slots.length * 2);
+  for (let slotStart = 0; slotStart < children.slots.length; slotStart += CHILD_SLOT_WIDTH) {
+    if (children.slots[slotStart] === 0) continue;
+    const entry = children.slots.subarray(slotStart, slotStart + CHILD_SLOT_WIDTH);
+    grown.set(entry, findChildSlot(grown, entry[1], entry[2]));
+  }
+  children.slots = grown;
 };
 
 const addNode = (
@@ -325,16 +407,13 @@ const addNode = (
   coverage.isPart.push(isPart);
   coverage.isPrimed.push(false);
   coverage.isUnchanged.push(expression?.kind === "Unchanged");
-  coverage.recursive.push(-1);
   coverage.twins.push(-1);
-  coverage.lets.push(undefined);
   coverage.appliedBodies.push(undefined);
-  coverage.children.push(undefined);
   coverage.roots.push(parent === -1 ? node : coverage.roots[parent]);
   coverage.primary.push(0);
-  coverage.secondary.push(0);
-  coverage.costModels.push({ secondary: coverage.secondary, node });
-  if (expression) coverage.covered.add(expression);
+  coverage.costs.secondary.push(0);
+  coverage.costModels.push({ costs: coverage.costs, node });
+  if (expression) getCoverageSite(coverage, expression).isCovered = true;
   if (parent === -1) return node;
   const last = coverage.lastChild[parent];
   if (last === -1) coverage.firstChild[parent] = node;
@@ -486,6 +565,8 @@ export const buildCoverage = (
   const definitions: (Definition | undefined)[] = [];
   const walking: Definition[] = [];
   const letBodies = new Map<Expression, Expression>();
+  const lets: { outer: number; node: number }[] = [];
+  const recursions = new Map<number, number[]>();
   const applications = new Map<Expression, number[]>();
   const instancedTops = new Map<number, number[]>();
   let unadopted: Expression | undefined;
@@ -524,8 +605,7 @@ export const buildCoverage = (
     const node = addNode(coverage, expression, range, stack.at(-1) ?? -1, isPart);
     if (expression) {
       for (let index = stack.length - 1; index >= 0; index--) {
-        const children = (coverage.children[stack[index]] ??= new Map());
-        if (!children.has(expression)) children.set(expression, node);
+        addChild(coverage, stack[index], expression, node);
         if (!coverage.isPart[stack[index]]) break;
       }
     }
@@ -543,12 +623,16 @@ export const buildCoverage = (
     if (body) {
       for (let index = 0; index < stack.length; index++) {
         const outer = stack[index];
-        if (coverage.expressions[outer] === body) (coverage.lets[outer] ??= []).push(node);
+        if (coverage.expressions[outer] === body) lets.push({ outer, node });
       }
     }
     if (definition?.kind === "Operator" && definition.isRecursive) {
       const outer = stack.findLast((item) => definitions[item] === definition);
-      if (outer !== undefined) coverage.recursive[node] = outer;
+      if (outer !== undefined) {
+        const inner = recursions.get(outer);
+        if (inner) inner.push(node);
+        else recursions.set(outer, [node]);
+      }
     }
     definitions[node] = definition;
     stack.push(node);
@@ -987,23 +1071,39 @@ export const buildCoverage = (
     walk(relation.expression, getScopeLocals(relation.scope));
     stack.pop();
   }
+  for (let node = 0; node < coverage.appliedBodies.length; node++) {
+    for (const body of coverage.appliedBodies[node] ?? []) {
+      const expression = coverage.expressions[body.node];
+      if (expression) addChild(coverage, node, expression, body.node);
+    }
+  }
+  const slots = coverage.children.slots.slice();
+  for (let slot = 0; slot < slots.length; slot += CHILD_SLOT_WIDTH) {
+    if (slots[slot] === 0) continue;
+    const child = slots[slot] - 1;
+    const expression = coverage.expressions[child];
+    const inner = recursions.get(slots[slot + 1]);
+    if (!expression || !inner) continue;
+    for (const node of inner) addChild(coverage, node, expression, child);
+  }
+  // Deviation from TLC: OpApplNodeWrapper#get also warns (2776) where it finds a LET this way, a lookup bug it asks users to report.
+  for (let index = lets.length - 1; index >= 0; index--) {
+    const expression = coverage.expressions[lets[index].node];
+    if (expression) addChild(coverage, lets[index].outer, expression, lets[index].node);
+  }
 };
 
-const findChild = (coverage: Coverage, node: number, expression: Expression) =>
-  coverage.children[node]?.get(expression) ??
-  coverage.appliedBodies[node]?.find((body) => coverage.expressions[body.node] === expression)
-    ?.node ??
-  -1;
-
-export const getCoverageNode = (coverage: Coverage, node: number, expression: Expression) => {
+export const getCoverageNode = (
+  coverage: Coverage,
+  node: number,
+  expression: Expression,
+  site = getCoverageSite(coverage, expression),
+) => {
+  if (node === site.outer) return site.node;
   if (coverage.expressions[node] === expression) return node;
-  const child = findChild(coverage, node, expression);
-  if (child !== -1) return child;
-  const recursive = coverage.recursive[node];
-  const inner = recursive === -1 ? -1 : findChild(coverage, recursive, expression);
-  if (inner !== -1) return inner;
-  // Deviation from TLC: OpApplNodeWrapper#get also warns (2776) on this fallback, a lookup bug it asks users to report.
-  return coverage.lets[node]?.findLast((item) => coverage.expressions[item] === expression) ?? node;
+  const slots = coverage.children.slots;
+  const child = slots[findChildSlot(slots, node, site.id)];
+  return child === 0 ? node : child - 1;
 };
 
 // TLC's ActionWrapper#get unwraps one SubstInNode or LetInNode, so the LetInNode an instance's SubstInNode holds is no child.
@@ -1020,6 +1120,7 @@ export const getLazyValueNode = (coverage: Coverage, node: number, expression: E
 
 export const countCoverage = (coverage: Coverage, node: number) => {
   for (let item = node; item !== -1; item = coverage.prefixes[item]) coverage.primary[item]++;
+  coverage.costs.counted++;
 };
 
 export const countArgumentTuple = (coverage: Coverage, node: number, expression: Expression) => {
@@ -1075,7 +1176,7 @@ export const runReportedInto = <Result>(
   const snapshot: number[] = [];
   const addDescendant = (descendant: number) => {
     if (!substitutions.has(descendant)) {
-      snapshot.push(descendant, coverage.primary[descendant], coverage.secondary[descendant]);
+      snapshot.push(descendant, coverage.primary[descendant], coverage.costs.secondary[descendant]);
     }
   };
   for (let index = -3; index < snapshot.length; index += 3) {
@@ -1095,9 +1196,9 @@ export const runReportedInto = <Result>(
     for (let index = 0; index < snapshot.length; index += 3) {
       const descendant = snapshot[index];
       coverage.primary[node] += coverage.primary[descendant] - snapshot[index + 1];
-      coverage.secondary[node] += coverage.secondary[descendant] - snapshot[index + 2];
+      coverage.costs.secondary[node] += coverage.costs.secondary[descendant] - snapshot[index + 2];
       coverage.primary[descendant] = snapshot[index + 1];
-      coverage.secondary[descendant] = snapshot[index + 2];
+      coverage.costs.secondary[descendant] = snapshot[index + 2];
     }
   }
 };
@@ -1188,7 +1289,7 @@ export const getSubstitutionNode = (
 
 export const costCoverage = (coverage: Coverage, value: Value, cost: number) => {
   const node = getValueNode(coverage, value);
-  if (node !== undefined) coverage.secondary[node] += cost;
+  if (node !== undefined) addCost(coverage.costs, node, cost);
 };
 
 type CombineSets = (left: Value, right: Value, onDraw: (() => void) | undefined) => Value;
@@ -1205,10 +1306,10 @@ const combineDrawing = (
   let drawn = 0;
   try {
     const result = combine(left, right, () => drawn++);
-    coverage.secondary[node] += getCardinality(other) + 1;
+    addCost(coverage.costs, node, getCardinality(other) + 1);
     return result;
   } catch (error) {
-    coverage.secondary[node] += drawn;
+    addCost(coverage.costs, node, drawn);
     throw error;
   }
 };
@@ -1244,6 +1345,7 @@ export const chargeSetOperation = (
           createSetOperation(result.operator, result.left, result.right, {
             node: costNode,
             charges: coverage,
+            isConverted: false,
           }),
         )
       : result;
@@ -1258,6 +1360,7 @@ export const chargeSetOperation = (
             createSetOperation(result.operator, result.left, result.right, {
               node: unionNode,
               charges: coverage,
+              isConverted: false,
             }),
           )
         : result;
@@ -1283,7 +1386,7 @@ const createListEnumerator = (coverage: ChargeTable, node: number | undefined, s
   let position = 0;
   return {
     next: () => {
-      if (node !== undefined) coverage.secondary[node]++;
+      if (node !== undefined) addCost(coverage.costs, node, 1);
       return position++ < size;
     },
     reset: () => {
@@ -1309,7 +1412,7 @@ const createProductEnumerator = (
   return {
     next: () => {
       if (isDone) return false;
-      if (node !== undefined) coverage.secondary[node] += Math.max(enumerators.length, 1);
+      if (node !== undefined) addCost(coverage.costs, node, Math.max(enumerators.length, 1));
       isDone = !advance();
       return true;
     },
@@ -1323,11 +1426,14 @@ const createProductEnumerator = (
   };
 };
 
-const EMPTY_RANGE_SIZES: readonly number[] = [0];
+const EMPTY_SIZES: readonly number[] = [0];
 
 const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
+  if (isEmptyProduct(set)) return EMPTY_SIZES;
   // TLC's function set enumerator stops at the first empty range, whatever the domain size.
-  if (set.kind === "FunctionSet" && size === 0) return EMPTY_RANGE_SIZES;
+  if (set.kind === "FunctionSet" && (size === 0 || getStreamedSize(set) === 0)) {
+    return EMPTY_SIZES;
+  }
   const width =
     set.kind === "FunctionSet"
       ? getEnumeratedDomainSize(set)
@@ -1367,7 +1473,7 @@ const createProductSetEnumerator = (
   size: number | undefined,
 ) => {
   if (typeof set !== "object" || !isCartesianProduct(set)) return undefined;
-  if (set.cost?.charges === undefined) return undefined;
+  if (set.cost?.isConverted !== false) return undefined;
   const sizes = computeOnFailure(getComponentSizes, () => null, set, size);
   if (sizes === null) {
     chargeNormalizingDraws(coverage, set);
@@ -1399,7 +1505,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
   if (typeof set === "object" && coverage.values.get(set) === filterNode) {
     return createListEnumerator(coverage, filterNode, getCardinality(set));
   }
-  if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
+  if (typeof set === "object" && set.kind === "Subset" && set.cost?.isConverted === false) {
     if (getKnownSize(set.base) !== undefined) convertSubsetBase(set, coverage);
     return undefined;
   }
@@ -1408,6 +1514,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     (set.kind === "SetOperation" ||
       set.kind === "Union" ||
       set.kind === "Subset" ||
+      set.kind === "KSubset" ||
       set.kind === "FilteredSet")
   ) {
     return getSetEnumerator(coverage, set);
@@ -1418,25 +1525,42 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     node === undefined ||
     typeof set !== "object" ||
     !isCartesianProduct(set) ||
-    set.cost?.charges !== undefined
+    set.cost?.isConverted === false
   ) {
-    return typeof set === "object" &&
-      set.kind === "FunctionSet" &&
-      getKnownSize(set.domain) === undefined
-      ? undefined
-      : createProductSetEnumerator(coverage, set, undefined);
+    return hasUnsizedDomain(set) ? undefined : createProductSetEnumerator(coverage, set, undefined);
   }
-  return createListEnumerator(coverage, node, getCardinality(set));
+  return createListEnumerator(
+    coverage,
+    node,
+    set.enumerated?.elements.length ?? getCardinality(set),
+  );
 };
+
+// TLC finds an empty component of a product before it sorts any of them, and a sort can fail.
+const isEmptyProduct = (set: ObjectValue) =>
+  shouldCheckProductEmptiness() && isCartesianProduct(set) && isEmptySet(set);
+
+const hasUnsizedDomain = (set: Value) =>
+  typeof set === "object" &&
+  set.kind === "FunctionSet" &&
+  !isEmptyProduct(set) &&
+  getKnownSize(set.domain) === undefined;
 
 const getKnownSize = (set: Value): number | undefined => {
   if (typeof set !== "object") return undefined;
+  if ("isCached" in set && set.isCached && set.enumerated !== undefined) {
+    return set.enumerated.elements.length;
+  }
+  if (isEmptyProduct(set)) return 0;
   switch (set.kind) {
     case "Set":
     case "MixedSet":
     case "Interval":
       return getCardinality(set);
     case "Subset":
+      // TLC's SubsetValue#elements sizes the base even when SubsetValue#size would overflow.
+      return getKnownSize(set.base) === undefined ? undefined : 2 ** getCardinality(set.base);
+    case "KSubset":
       return getKnownSize(set.base) === undefined ? undefined : getCardinality(set);
     case "FilteredSet":
       return set.isCached ? getCardinality(set) : undefined;
@@ -1445,8 +1569,8 @@ const getKnownSize = (set: Value): number | undefined => {
       // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
       if (domainSize === 0) return 1;
       const draws = domainSize === undefined ? undefined : getComponentDrawCount(set.range);
-      return draws === undefined
-        ? undefined
+      return draws === undefined || draws === 0
+        ? draws
         : draws ** convertArgumentSet(set.domain).elements.length;
     }
     case "RecordSet":
@@ -1462,17 +1586,11 @@ const getKnownSize = (set: Value): number | undefined => {
     }
     case "SetOperation": {
       if (set.operator !== "\\cup") return set.enumerated?.elements.length;
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       const leftSize = getKnownSize(set.left);
       const rightSize = getKnownSize(set.right);
       return leftSize === undefined || rightSize === undefined ? undefined : leftSize + rightSize;
     }
     case "Union": {
-      if (set.isCached && set.enumerated !== undefined) {
-        return set.enumerated.elements.length;
-      }
       if (getKnownSize(set.base) === undefined) return undefined;
       const sets = getStreamedElements(set.base);
       let size = 0;
@@ -1497,6 +1615,7 @@ const hasKnownSize = (set: Value): boolean => {
     case "Interval":
       return true;
     case "Subset":
+    case "KSubset":
       return hasKnownSize(set.base);
     case "FilteredSet":
       return set.isCached === true;
@@ -1521,10 +1640,7 @@ const hasKnownSize = (set: Value): boolean => {
 
 const getComponentDrawCount = (set: Value) => {
   if (typeof set !== "object") return undefined;
-  if (isCartesianProduct(set)) return getStreamedSize(set) ?? getKnownSize(set);
-  if (set.kind !== "Subset") return getKnownSize(set);
-  // TLC's SubsetValue#elements sizes the base even when SubsetValue#size would overflow.
-  return getKnownSize(set.base) === undefined ? undefined : 2 ** getCardinality(set.base);
+  return isCartesianProduct(set) ? (getStreamedSize(set) ?? getKnownSize(set)) : getKnownSize(set);
 };
 
 const openEnumerator = (coverage: ChargeTable, set: Value, size: number | undefined) =>
@@ -1537,7 +1653,8 @@ const createUnionEnumerator = (
   set: SetOperationValue,
   size: number | undefined,
 ): ChargedEnumerator | undefined => {
-  if (set.cost?.charges === undefined) return undefined;
+  if (set.cost?.isConverted !== false) return undefined;
+  if (!isTlcEnumerable(set.left) || !isTlcEnumerable(set.right)) return undefined;
   const node = set.cost.node;
   const knownLeft = getComponentDrawCount(set.left);
   const knownRight = getComponentDrawCount(set.right);
@@ -1556,7 +1673,7 @@ const createUnionEnumerator = (
   if (left === undefined || right === undefined) return undefined;
   return {
     next: () => {
-      if (node !== undefined) coverage.secondary[node]++;
+      if (node !== undefined) addCost(coverage.costs, node, 1);
       return left.next() || right.next();
     },
     reset: () => {
@@ -1572,7 +1689,7 @@ const createUnionOfSetsEnumerator = (
 ): ChargedEnumerator | undefined => {
   const node = set.cost?.node;
   const baseSize = getKnownSize(set.base);
-  if (set.cost?.charges === undefined || (baseSize === undefined && !hasKnownSize(set.base))) {
+  if (set.cost?.isConverted !== false || (baseSize === undefined && !hasKnownSize(set.base))) {
     return undefined;
   }
   const sets = getStreamedElements(set.base);
@@ -1607,7 +1724,7 @@ const createUnionOfSetsEnumerator = (
           frames++;
         } else inner = undefined;
       }
-      if (node !== undefined) coverage.secondary[node] += frames;
+      if (node !== undefined) addCost(coverage.costs, node, frames);
       return isDrawn;
     },
     reset: () => {
@@ -1622,7 +1739,7 @@ const createIntersectionEnumerator = (
   coverage: ChargeTable,
   set: SetOperationValue,
 ): ChargedEnumerator | undefined => {
-  if (set.cost?.charges === undefined || isReducibleSet(set.left)) return undefined;
+  if (set.cost?.isConverted !== false || isReducibleSet(set.left)) return undefined;
   const isDifference = set.operator === "\\";
   if (!isDifference && isReducibleSet(set.right)) return undefined;
   const drawn = getDrawnSet(set);
@@ -1630,12 +1747,16 @@ const createIntersectionEnumerator = (
   if (!hasKnownSize(other)) return undefined;
   const enumerator = getSetEnumerator(coverage, drawn);
   if (!enumerator) return undefined;
-  const elements = getStreamedElements(drawn);
+  const elements = getLazySubsets(drawn) ?? getStreamedElements(drawn);
   let position = 0;
   return {
     next: () => {
       while (enumerator.next()) {
-        if (coverage.isMember(elements[position++], other) !== isDifference) return true;
+        const element = Array.isArray(elements)
+          ? elements[position]
+          : getLazySubsetAt(elements, position);
+        position++;
+        if (coverage.isMember(element, other) !== isDifference) return true;
       }
       return false;
     },
@@ -1664,8 +1785,8 @@ const createEnumerator = (
   isNormalized: boolean,
 ): ChargedEnumerator => {
   const node = getValueNode(coverage, set);
-  if (typeof set === "object" && set.kind === "Subset") {
-    if (set.cost !== undefined && set.cost.charges === undefined) {
+  if (isPowerSet(set)) {
+    if (set.kind === "Subset" && set.cost?.isConverted) {
       return createListEnumerator(coverage, set.cost.node, size);
     }
     convertSubsetBase(set, coverage);
@@ -1683,8 +1804,8 @@ const createEnumerator = (
   if (!isNormalized) return elements;
   let count = 0;
   while (elements.next()) count++;
-  if (node !== undefined) coverage.secondary[node] += count;
-  return createListEnumerator(coverage, node, operation ? size : count);
+  if (node !== undefined) addCost(coverage.costs, node, count);
+  return createListEnumerator(coverage, node, size);
 };
 
 // TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
@@ -1707,7 +1828,7 @@ const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator 
   const isOperation =
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union") &&
-    set.cost?.charges !== undefined;
+    set.cost?.isConverted === false;
   const size = isOperation ? undefined : getKnownSize(set);
   const enumerator = isOperation
     ? createOperationEnumerator(coverage, set, undefined)
@@ -1720,20 +1841,21 @@ const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator 
 
 const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
   if (drainChargedSet(coverage, set, true) !== undefined) return true;
+  if (set.kind === "Subset" && getKnownSize(set.base) !== undefined) getCardinality(set);
   const productSize = isCartesianProduct(set) ? getStreamedSize(set) : undefined;
   const enumerator =
     productSize === undefined
       ? getSetEnumerator(coverage, set)
       : createProductSetEnumerator(coverage, set, productSize);
   if (!enumerator) return false;
-  const limit = set.kind === "Subset" ? Infinity : getMaximumSetSize();
+  const limit = isPowerSet(set) ? Infinity : getMaximumSetSize();
   let size = 0;
   while (enumerator.next()) {
     if (size === limit) return true;
     size++;
   }
   const node = getValueNode(coverage, set);
-  if (node !== undefined) coverage.secondary[node] += size;
+  if (node !== undefined) addCost(coverage.costs, node, size);
   return true;
 };
 
@@ -1798,14 +1920,18 @@ const convertCharged = (
   isSortedRead: boolean,
   isCached: boolean,
 ) => {
-  if (set.kind === "Subset") {
+  if (isPowerSet(set)) {
+    if (set.kind === "KSubset") chargeSize(coverage, set);
     // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
-    if (getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE) {
+    if (
+      set.kind === "KSubset" ||
+      getSubsetBaseSize(set, undefined, coverage) <= MAXIMUM_ENUMERATED_SUBSET_BASE
+    ) {
       set.enumerated = toFiniteSet(shareSubsetBase(set, coverage));
     }
     const node = set.cost?.node;
     // TLC charges the subsets before it normalizes them, which can fail.
-    if (node !== undefined) coverage.secondary[node] += toFiniteSet(set).elements.length;
+    if (node !== undefined) addCost(coverage.costs, node, toFiniteSet(set).elements.length);
     return convert(set, isSortedRead);
   }
   if (
@@ -1820,13 +1946,10 @@ const convertCharged = (
   const converted = convert(set, isSortedRead);
   const size = converted.elements.length;
   const node = getValueNode(coverage, set);
-  const draws =
-    set.kind === "FunctionSet" && getKnownSize(set.domain) === undefined
-      ? undefined
-      : createProductSetEnumerator(coverage, set, size);
+  const draws = hasUnsizedDomain(set) ? undefined : createProductSetEnumerator(coverage, set, size);
   if (draws === undefined) return converted;
   for (let position = 0; position <= size; position++) draws.next();
-  if (node !== undefined) coverage.secondary[node] += size;
+  if (node !== undefined) addCost(coverage.costs, node, size);
   return converted;
 };
 
@@ -1837,16 +1960,26 @@ const chargeIsEmpty = (coverage: ChargeTable, set: Value) => {
 
 // TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
+  const sets = setTrace.sets;
+  sets?.push(set);
+  const isFinite = chargeFiniteCheck(coverage, set);
+  sets?.pop();
+  return isFinite;
+};
+
+const chargeFiniteCheck = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
     case "Union": {
       if (!isTlcEnumerable(set.base)) return isFiniteSet(set);
+      stopFirstAttempt();
       const isEveryFinite = everyChargedElement(coverage, set.base, (element) =>
         chargeIsFinite(coverage, element),
       );
       if (isEveryFinite !== undefined) return isEveryFinite;
-      const elements = getStreamedElements(set.base);
-      const enumerator = createEnumerator(coverage, set.base, elements.length, false);
+      const base = shareSubsetBase(set.base, coverage);
+      const elements = getStreamedElements(base);
+      const enumerator = createEnumerator(coverage, base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
         enumerator.next();
         if (!chargeIsFinite(coverage, elements[index])) return false;
@@ -1863,8 +1996,10 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
       return set.operator === "\\cap";
     case "Subset":
       return chargeIsFinite(coverage, set.base);
+    case "KSubset":
+      return set.size <= 0 || chargeIsFinite(coverage, set.base);
     case "FilteredSet":
-      if (!chargeIsFinite(coverage, set.base)) throw createInfiniteFilterError(set);
+      if (!chargeIsFinite(coverage, getFilterInput(set))) throw createInfiniteFilterError(set);
       return true;
     case "SequenceSet":
       return chargeIsFinite(coverage, set.base) && isChargedEmpty(coverage, set.base);
@@ -1949,7 +2084,10 @@ export const getChargedElements = <Elements>(
     const depth = setTrace.sets?.length ?? 0;
     const isBounded = error instanceof TlaSetBoundError;
     try {
-      if (!isBounded) chargeNormalizingDraws(coverage, set);
+      // TLC's toSetEnum charges every element it lists before the sort that fails here.
+      if (!isBounded && typeof set === "object" && isCartesianProduct(set)) {
+        chargeSetEnumeration(coverage, set);
+      }
       const enumerator =
         typeof set !== "object"
           ? undefined
@@ -1977,7 +2115,10 @@ export const getChargedBound = (
 ): ChargedBound => {
   const drained = kind === "Normalized" ? drainChargedSet(coverage, value, false) : undefined;
   if (drained !== undefined) return { kind: "Drained", value, elements: drained };
-  const drawn = shareSubsetBase(value, coverage);
+  const drawn =
+    kind === "Normalized"
+      ? shareOrderedSubsetBase(value, coverage)
+      : shareSubsetBase(value, coverage);
   return {
     kind,
     value: drawn,
@@ -2016,7 +2157,7 @@ export const chargeFunctionConstruction = (
   // TLC's FcnParams enumerator draws the next element of several parameters before it returns the current one.
   const advances = drawn === undefined ? size : sets.length > 1 ? drawn : drawn - 1;
   for (let index = 0; index < advances; index++) advance();
-  if (node >= 0 && drawn === undefined) coverage.secondary[node] += size;
+  if (node >= 0 && drawn === undefined) addCost(coverage.costs, node, size);
 };
 
 const getLeadingZeros = (value: bigint) => {
@@ -2110,7 +2251,7 @@ const getChildGroups = (coverage: Coverage, group: number[]) => {
 
 const getRelationCounts = (coverage: Coverage, relation: CoverageRelation) => {
   const primary = coverage.primary[relation.node];
-  const secondary = coverage.secondary[relation.node];
+  const secondary = coverage.costs.secondary[relation.node];
   if (relation.kind === "init") return { distinct: primary, generated: primary + secondary };
   if (relation.kind === "next") return { distinct: secondary, generated: primary };
   if (relation.kind === "constraint") {
@@ -2123,7 +2264,7 @@ const getExpressions = (coverage: Coverage, root: number, version: TlcVersion) =
   const expressions: CoverageExpression[] = [];
   const subtrees = new Map<number, Pair[]>();
   const getCost = (group: number[]) =>
-    group.reduce((total, node) => total + coverage.secondary[node], 0);
+    group.reduce((total, node) => total + coverage.costs.secondary[node], 0);
   const getOwn = (group: number[]) => ({
     primary: group.reduce((total, node) => total + coverage.primary[node], 0),
     secondary: version === "1.7.4" ? 0 : getCost(group),
@@ -2264,7 +2405,7 @@ export const getCoverageCounts = (
   const node = findCoverageRelation(coverage, kind, expression);
   if (node === undefined) return undefined;
   const primary = coverage.primary[node];
-  const secondary = coverage.secondary[node];
+  const secondary = coverage.costs.secondary[node];
   if (kind === "init") {
     return [
       ["generated", primary + secondary],

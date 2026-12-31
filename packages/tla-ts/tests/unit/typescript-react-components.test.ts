@@ -6,7 +6,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("counter.tsx", COUNTER)).toEqual({
       node: [],
       notes: [
-        "tla-ts renders Counter as a React component with react-dom/server's renderToString, for each props value of { start: 0 | 1; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it",
+        'tla-ts renders Counter as a React component with react-dom/server\'s renderToString, for each props value of { start: 0 | 1; }, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b", except after a click on a link that leaves the page, which tla-ts doesn\'t follow',
       ],
       thrown: [],
       events: [],
@@ -131,6 +131,28 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it.each([
+    ["no state", ""],
+    ["state that it reads", "let opened = 0;\nexport const open = () => {\n  opened = 1;\n};\n"],
+  ])("passes a component that renders false in a module with %s", (_kind, state) => {
+    const outcome = checkComponents(
+      "gate.tsx",
+      [{ kind: "render", name: "Gate" }],
+      [
+        ["export const Gate", `${state}export const Gate`],
+        ['{ mode }: { mode: "open" | "closed" }', ""],
+        [
+          'if (mode === "closed") throw new Error("the gate is closed");',
+          `const isOpen = ${state === "" ? '"".length' : "opened"} > 1;`,
+        ],
+        ["return <p>{mode}</p>", "return isOpen && <p>open</p>"],
+      ],
+    );
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   const BUTTON = [{}, { disabled: false }, { disabled: true }].flatMap((disabled) =>
     ["save", "send"].map((label): ComponentStep => ({
       kind: "render",
@@ -143,7 +165,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("button.tsx", BUTTON)).toEqual({
       node: [],
       notes: [
-        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled"> & { label: "save" | "send"; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
+        `tla-ts renders Button as a React component with react-dom/server's renderToString, for each props value of Pick<DetailedHTMLProps<ButtonHTMLAttributes<HTMLButtonElement>, HTMLButtonElement>, "disabled"> & { label: "save" | "send"; }, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b", except after a click on a link that leaves the page, which tla-ts doesn't follow`,
       ],
       thrown: [],
       events: [],
@@ -171,7 +193,7 @@ describe("checks the React components a file exports as React renders them in No
     expect(checkComponents("badge.tsx", BADGE)).toEqual({
       node: [],
       notes: [
-        "tla-ts renders Badge as a React component with react-dom/server's renderToString, with no props, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it",
+        'tla-ts renders Badge as a React component with react-dom/server\'s renderToString, with no props, then mounts each that renders with react-dom/client and fires each click and submit a user can make on it and each change of a select to one of its options, of a number input to one of "", "0", "1" and of another text field to one of "", "a", "b", except after a click on a link that leaves the page, which tla-ts doesn\'t follow',
       ],
       thrown: [],
       events: [],
@@ -190,9 +212,48 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("checks a component with React's development build where the program replaces performance", () => {
+    const outcome = checkComponents(
+      "counter.tsx",
+      COUNTER,
+      [["import {", 'import "./frozen-clock.ts";\nimport {']],
+      "development",
+    );
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const BUILD_NOTE = `tla-ts ran React's development build, because NODE_ENV isn't "production". That build times each render with performance, and React's production build doesn't. Set NODE_ENV=production to check with the production build.`;
+
   it("stops at the performance API that React DOM's development build reads", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);
     expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+    expect(outcome.notes.at(-1)).toBe(BUILD_NOTE);
+  });
+
+  it("names no other build where a component of React's production build reads performance", () => {
+    const outcome = checkComponents("counter.tsx", COUNTER, [
+      ["count.value}<", "typeof performance.measure}<"],
+    ]);
+    expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+    expect(outcome.notes).not.toContain(BUILD_NOTE);
+  });
+
+  it("names no other build where React's development build stops at something else", () => {
+    const outcome = checkComponents(
+      "counter.tsx",
+      COUNTER,
+      [
+        ["import {", 'import "./frozen-clock.ts";\nimport {'],
+        ["count.value}<", 'String(document.querySelector("video > a"))}<'],
+      ],
+      "development",
+    );
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's ParentNode.querySelector, which its DOM model leaves out",
+    );
+    expect(outcome.notes).not.toContain(BUILD_NOTE);
   });
 });

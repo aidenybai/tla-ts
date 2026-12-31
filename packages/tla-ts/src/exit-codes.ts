@@ -1,4 +1,5 @@
 import type { LivenessChecker, LivenessChecks } from "./liveness-checker";
+import { isError } from "./realm-checks";
 
 export const EXIT_STATUS = {
   success: 0,
@@ -8,6 +9,7 @@ export const EXIT_STATUS = {
   safetyViolation: 12,
   livenessViolation: 13,
   assertViolation: 14,
+  traceMismatch: 15,
   specEvaluationFailure: 75,
   safetyEvaluationFailure: 76,
   livenessEvaluationFailure: 77,
@@ -20,10 +22,6 @@ export const UNSETTLED_AWAIT_EXIT_CODE = 13;
 export const UNSETTLED_AWAIT_WARNING = "Detected unsettled top-level await at ";
 // Node's exit status for a script that throws or rejects with what nothing handles.
 export const UNCAUGHT_EXCEPTION_EXIT_CODE = 1;
-export const MODULE_UNCAUGHT_LOCATION =
-  "node:internal/modules/run_main:111\n    triggerUncaughtException(\n    ^";
-export const UNHANDLED_REJECTION_LOCATION =
-  "node:internal/process/promises:322\n      new UnhandledPromiseRejection(reason);\n      ^";
 export const UNHANDLED_REJECTION_PREFIX =
   "UnhandledPromiseRejection: This error originated either by throwing inside of an async function without a catch block, or by rejecting a promise which was not handled with .catch(). The promise rejected with the reason ";
 export const UNHANDLED_REJECTION_SUFFIX = ". {\n  code: 'ERR_UNHANDLED_REJECTION'\n}";
@@ -70,7 +68,7 @@ export const getMessageExitStatus = (code: number) =>
 const exitCodes = new WeakMap<Error, number>();
 
 export const setExitCode = <Thrown>(error: Thrown, code: number) => {
-  if (error instanceof Error && !exitCodes.has(error)) exitCodes.set(error, code);
+  if (isError(error) && !exitCodes.has(error)) exitCodes.set(error, code);
   return error;
 };
 
@@ -114,8 +112,8 @@ export const withLivenessChecksExitCode = (
   return (
     checks && {
       solutions: checks.solutions,
-      findTraceViolation: (trace, getFingerprint) =>
-        withErrorExitCode(() => checks.findTraceViolation(trace, getFingerprint)),
+      findTraceViolation: (trace, getFingerprint, fingerprintView) =>
+        withErrorExitCode(() => checks.findTraceViolation(trace, getFingerprint, fingerprintView)),
     }
   );
 };

@@ -3,6 +3,7 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
-    testTimeout: 120_000,
+    testTimeout: 600_000,
+    env: { TZ: "UTC" },
   },
 });

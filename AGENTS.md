@@ -4,7 +4,8 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## tla-ts rules
 
-- Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare.
+- Match TLC's semantics. When behavior is unclear, run the spec through TLC and compare. `bun run --cwd packages/conformance compare <spec or folder> [TLC options]` runs both on your current `src` and caches TLC's output.
+- In a script, run TLC with `java -Djava.io.tmpdir=<folder> @<repo>/packages/conformance/.oracles/tlc.args tlc2.TLC`, and delete the folder when the script ends. TLC leaves a directory there on every run. The file sets a 1 GB heap and only the C1 compiler, so add `-Xmx4g -XX:TieredStopAtLevel=4` after it for a model with a million states or more.
 - Match SANY and tlapm the same way. Read the reference source at the commit the port tracks, and compare output byte for byte.
 - Never copy a reference bug. Where the reference gives a wrong answer, crashes or hangs, keep tla-ts correct, add a one-line `// Deviation from <tool>: …` comment and a test, and list the deviation in the PR. Any other difference from the reference is a bug to fix.
 - Never port unsound reference behavior, such as tlapm's equality of sets that checks only the first inclusion.
@@ -17,15 +18,27 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 ## Verifying changes
 
-Run `pnpm check`, `pnpm typecheck`, and `pnpm test` before you finish.
+Run the test files your change affects, then push. CI runs `bun run check`, `bun run typecheck`, `bun run lint:changed` and every test on each pull request. Fix every issue it reports before you finish. Run one of these locally only to reproduce a failure.
 
-Run `pnpm lint:changed` every time before you push, and fix every issue it reports. It lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
+`bun run lint:changed` lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
 
 ## Branch names
 
 Use a short branch name of at most three words, separated by hyphens. Do not use slashes or type prefixes such as `feat/` or `fix/`.
 
 Examples: `parse-operators`, `fix-set-equality`, `cleanup-tests`.
+
+## Worktrees
+
+Leave the conformance suite out of a new worktree. Its 63,000 files take 260 MB of the 360 MB that a full checkout writes, and only the scripts and tests of `packages/conformance` read them.
+
+```sh
+git worktree add --no-checkout -b NAME ../tla-ts-NAME origin/main
+git -C ../tla-ts-NAME sparse-checkout set --no-cone '/*' '!/packages/conformance/test/'
+git -C ../tla-ts-NAME checkout
+```
+
+Run `git sparse-checkout disable` in the worktree before you run the suite or that package's tests, which otherwise fail with `ENOENT`. After your PR merges, remove your worktree with `git worktree remove`.
 
 ## Commits and PR titles
 
@@ -38,6 +51,12 @@ Examples: `feat(parser): parse LET and IN`, `fix(evaluator): compare records by 
 Keep each commit and PR to one concern. Never merge with failing CI, and merge only when asked.
 
 Follow the writing rules below for PR descriptions.
+
+## Long commands
+
+- Run a command that takes over a minute in the background, and do other work until its completion notice arrives.
+- Do not wait for your own background command with `sleep`, an `until` loop or repeated reads of its log. The notice arrives without them.
+- Wait in a loop only for something that sends no notice, such as another session's job. Give the loop an exit condition. Never use a bare `sleep`.
 
 ## Writing
 
@@ -63,7 +82,7 @@ Change the README only in the root Development section, and keep it short. Do no
 - Avoid `as` unless necessary. Narrow with a discriminant, `in`, `typeof`, `instanceof`, or a type guard that verifies its claim. Prefer `satisfies` or a generic argument to a cast. Do not use `!`.
 - Never use star imports or alias imports, such as `import { resolve as pathResolve }`.
 - Omit file extensions in relative imports: `./core`, not `./core.js`. Use `import type` for type-only imports.
-- Use pnpm for project scripts. They bundle with Bun and run with Node, through `scripts/run.ts`. Never run conformance or benchmarks under Bun. Do not add tsx.
+- Use Bun to install packages and to start project scripts. The scripts bundle with Bun and run with Node, through `scripts/run.ts`. Never run conformance or benchmarks under Bun. Do not add tsx.
 - Use TypeScript interfaces over types. Keep them at module scope. Use `type` only for unions, tuples and function signatures. Make an inline object type an interface when it appears twice or in an exported signature.
 - Model variants as a discriminated union with a `kind` field, not as optional fields whose presence depends on the kind. Shape types so an illegal state can't be built.
 - Keep independent options independent. Take an options object with one named field per option, not a trailing positional boolean or one function per combination.
@@ -119,7 +138,7 @@ A simplification is a refactor that removes concepts, state, indirection or work
 - Skip cosmetic rewrites, and edits that move complexity into a neighboring file. A pass that changes nothing is a valid result.
 - Ask how you would delete half of the code and keep the same behavior.
 - On a repeat pass, read the current files and their callers again, not only the last diff. A fix can expose new redundancy.
-- Run the affected tests and `pnpm typecheck` after each batch of edits. Report what you couldn't verify.
+- Run the affected tests and `bun run typecheck` after each batch of edits. Report what you couldn't verify.
 
 ## Audits
 
@@ -164,7 +183,7 @@ If a workaround needs a paragraph to justify it, fix the code. If a comment expl
 - Index arrays in code built for `new Function` instead of destructuring them. Destructuring runs the iterator protocol, and most generated code runs in V8's interpreter.
 - Read `node:fs` through `fileSystem` from `src/file-system.ts`. An import of it builds its ESM namespace, which loads `fs/promises`, readline and the fs streams on every CLI start.
 - Judge a perf change by instruction counts across the corpus, not a few specs. A V8 flag that saved 3.7% on 6 specs saved 0.7% on all 643 models.
-- Build both sides the same way, since `pnpm build` minifies and the test setup doesn't. Run the baseline against itself first to learn the noise.
+- Build both sides the same way, since `bun run build` minifies and the test setup doesn't. Run the baseline against itself first to learn the noise.
 
 ## Testing
 

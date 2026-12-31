@@ -1,37 +1,52 @@
 import ts from "@typescript/typescript6";
+import { stripTypes } from "../spec/strip-types";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
-import { getBoundNames, hasModifier, skipCasts } from "../context";
+import type { FoundClass } from "./opened-values";
+import { getBoundNames, getPassedParameters, hasModifier, skipCasts } from "../context";
 import {
   getArithmetic,
   getRelation,
   getTruth,
+  isFormulaNumber,
   negate,
   type ArithmeticOperator,
   type Relation,
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
-import { Thrown, type Binding, type Heap } from "./heap";
-import { iterate } from "./iteration";
+import { Thrown, type Heap } from "./heap";
+import { closeAfter, iterate } from "./iteration";
+import { hasUseStrict } from "../spec/eval-code";
 import {
   createDataProperty,
   getIntegerTerm,
   getOrderedKeys,
   isPrimitive,
+  isOpaque,
+  isUnknown,
   JsObject,
+  PrivateName,
   Quotient,
   Symbolic,
+  type Binding,
+  type Closure,
   type JsValue,
   type Key,
+  type MemberKey,
+  type Property,
+  type Stored,
 } from "./values";
 
 const Kind = ts.SyntaxKind;
+
+const IMPORT_META: readonly string[] = ["dirname", "filename", "main", "resolve", "url"];
 
 type Completion =
   | { kind: "return"; value: JsValue }
   | { kind: "break" | "continue"; label: string | undefined };
 
 interface Frame {
+  isStrict: boolean;
   receiver: JsValue;
   /** Whether a derived class's constructor has yet to call super. */
   isUnbound: boolean;
@@ -39,17 +54,35 @@ interface Frame {
   newTarget: JsObject | undefined;
   /** The object that holds the method, from whose prototype super reads. */
   home: JsObject | undefined;
-  /** The arguments object, or undefined outside a function. */
-  args: JsValue;
+  /** The arguments of the call, or undefined outside a function. */
+  args: readonly JsValue[] | undefined;
+  /** The arguments object, once the function reads it. */
+  argumentList: JsObject | undefined;
+  /** The parameters that the arguments object shares, or undefined where it shares none. */
+  shared: readonly Binding[] | undefined;
 }
 
 export interface Scope {
+  id: number;
   parent: Scope | undefined;
   frame: Frame;
   bindings: Map<string, Binding>;
+  privateNames: ReadonlyMap<string, PrivateName> | undefined;
 }
 
-type Assign = (target: ts.Node, value: JsValue) => void;
+/** Proves a loop by its invariant, in the place of running its turns. */
+export interface LoopRule {
+  /** Claims the invariant, and forgets what the loop writes. */
+  begin: (bindings: readonly Binding[]) => void;
+  /** Claims the invariant after one turn, and ends the path. */
+  finish: () => never;
+}
+
+type GetLoopRule = (node: ts.Node, getLocals: () => JsObject) => LoopRule | undefined;
+
+type Assign = (value: JsValue) => void;
+
+type AssignmentKind = "initialize" | "write";
 
 type FunctionLike =
   | ts.FunctionDeclaration
@@ -62,6 +95,14 @@ type FunctionLike =
 interface FunctionOptions {
   name: string;
   home: JsObject | undefined;
+  isStrict?: boolean;
+}
+
+interface Usage {
+  names: ReadonlySet<string>;
+  hasThis: boolean;
+  hasSuper: boolean;
+  isCallRead: boolean;
 }
 
 interface Reference {
@@ -69,8 +110,15 @@ interface Reference {
   receiver: JsValue;
 }
 
+interface PrivateMethod {
+  name: PrivateName;
+  property: Property;
+}
+
 interface ClassParts {
-  fields: readonly { key: Key; node: ts.PropertyDeclaration }[];
+  node: ts.ClassLikeDeclaration;
+  methods: readonly PrivateMethod[];
+  fields: readonly { key: MemberKey; node: ts.PropertyDeclaration }[];
   scope: Scope;
   home: JsObject;
 }
@@ -110,6 +158,19 @@ const COMPOUND = new Map<ts.SyntaxKind, ts.SyntaxKind>([
 
 type NumericOperation = (left: number, right: number) => number;
 
+const BIGINT = new Map<ts.SyntaxKind, (left: bigint, right: bigint) => bigint>([
+  [Kind.MinusToken, (left, right) => left - right],
+  [Kind.AsteriskToken, (left, right) => left * right],
+  [Kind.SlashToken, (left, right) => left / right],
+  [Kind.PercentToken, (left, right) => left % right],
+  [Kind.AsteriskAsteriskToken, (left, right) => left ** right],
+  [Kind.AmpersandToken, (left, right) => left & right],
+  [Kind.BarToken, (left, right) => left | right],
+  [Kind.CaretToken, (left, right) => left ^ right],
+  [Kind.LessThanLessThanToken, (left, right) => left << right],
+  [Kind.GreaterThanGreaterThanToken, (left, right) => left >> right],
+]);
+
 const NUMERIC = new Map<ts.SyntaxKind, NumericOperation>([
   [Kind.MinusToken, (left, right) => left - right],
   [Kind.AsteriskToken, (left, right) => left * right],
@@ -124,12 +185,7 @@ const NUMERIC = new Map<ts.SyntaxKind, NumericOperation>([
   [Kind.GreaterThanGreaterThanGreaterThanToken, (left, right) => left >>> right],
 ]);
 
-const isText = (value: JsValue) =>
-  typeof value === "string" || (value instanceof Symbolic && value.type === "string");
-
 const COERCED: ReadonlySet<string> = new Set(["string", "number", "boolean"]);
-
-const isNullish = (value: JsValue) => value === undefined || value === null;
 
 const isErased = (node: ts.Node) =>
   ts.isInterfaceDeclaration(node) ||
@@ -140,39 +196,141 @@ const isErased = (node: ts.Node) =>
 const isLexical = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) !== 0;
 
-const findVariables = (node: ts.Node, names: Set<string>) => {
-  if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isExpression(node)) return;
-  if (ts.isVariableDeclarationList(node) && !isLexical(node)) {
-    for (const declaration of node.declarations) {
-      for (const name of getBoundNames(declaration.name)) names.add(name.text);
-    }
-  }
-  ts.forEachChild(node, (child) => findVariables(child, names));
+const getLexicalNames = (node: ts.Node) => {
+  const statements = ts.isBlock(node)
+    ? node.statements
+    : ts.isCaseBlock(node)
+      ? node.clauses.flatMap((clause) => [...clause.statements])
+      : [];
+  return statements.flatMap((statement) =>
+    ts.isVariableStatement(statement) && isLexical(statement.declarationList)
+      ? statement.declarationList.declarations.flatMap((declaration) =>
+          getBoundNames(declaration.name).map((name) => name.text),
+        )
+      : ts.isClassDeclaration(statement) && statement.name !== undefined
+        ? [statement.name.text]
+        : [],
+  );
 };
 
-const getParameters = (node: FunctionLike) =>
-  node.parameters.filter(
-    (parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === "this"),
+const STATEMENT_HOLDERS: ReadonlySet<ts.SyntaxKind> = new Set([
+  Kind.Block,
+  Kind.IfStatement,
+  Kind.ForStatement,
+  Kind.ForOfStatement,
+  Kind.ForInStatement,
+  Kind.WhileStatement,
+  Kind.DoStatement,
+  Kind.SwitchStatement,
+  Kind.CaseBlock,
+  Kind.CaseClause,
+  Kind.DefaultClause,
+  Kind.TryStatement,
+  Kind.CatchClause,
+  Kind.LabeledStatement,
+  Kind.WithStatement,
+]);
+
+const findBlockFunctions = (
+  node: ts.Node,
+  hidden: readonly string[],
+  isNested: boolean,
+): ts.FunctionDeclaration[] => {
+  if (ts.isFunctionDeclaration(node)) {
+    return isNested && node.name !== undefined && !hidden.includes(node.name.text) ? [node] : [];
+  }
+  if (!STATEMENT_HOLDERS.has(node.kind)) return [];
+  const names = [...hidden, ...getLexicalNames(node)];
+  const found: ts.FunctionDeclaration[] = [];
+  ts.forEachChild(node, (child) => {
+    found.push(...findBlockFunctions(child, names, true));
+  });
+  return found;
+};
+
+const findVariables = (node: ts.Node, names: Set<string>) => {
+  if (STATEMENT_HOLDERS.has(node.kind)) {
+    ts.forEachChild(node, (child) => findVariables(child, names));
+    return;
+  }
+  if (ts.isVariableStatement(node) && !isErased(node)) findVariables(node.declarationList, names);
+  if (!ts.isVariableDeclarationList(node) || isLexical(node)) return;
+  for (const declaration of node.declarations) {
+    for (const name of getBoundNames(declaration.name)) names.add(name.text);
+  }
+};
+
+const isPropertyName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    (ts.isPropertyAccessExpression(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isAccessor(parent) ||
+      ts.isPropertyDeclaration(parent)) &&
+    parent.name === node
   );
+};
+
+const readUsage = (root: FunctionLike): Usage => {
+  let hasThis = false;
+  let hasSuper = false;
+  let isCallRead = false;
+  const visit = (node: ts.Node, isOwn: boolean, names: Set<string>) => {
+    if (ts.isIdentifier(node) && !isPropertyName(node)) names.add(node.text);
+    if (node.kind === Kind.SuperKeyword) hasSuper = true;
+    if (isOwn) {
+      if (node.kind === Kind.ThisKeyword) hasThis = true;
+      if (ts.isMetaProperty(node) || (ts.isIdentifier(node) && node.text === "arguments")) {
+        isCallRead = true;
+      }
+    }
+    const isInnerOwn =
+      isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
+    const isFunction =
+      ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
+    const inner = isFunction ? new Set<string>() : names;
+    ts.forEachChild(node, (child) => visit(child, isInnerOwn, inner));
+    if (!isFunction) return;
+    for (const parameter of node.parameters) {
+      for (const name of getBoundNames(parameter.name)) inner.delete(name.text);
+    }
+    for (const name of inner) names.add(name);
+  };
+  const names = new Set<string>();
+  visit(root, true, names);
+  return { names, hasThis, hasSuper, isCallRead };
+};
+
+const ASYNC_FUNCTION: object = Object.getPrototypeOf(async () => {});
+const GENERATOR_FUNCTION: GeneratorFunction = Object.getPrototypeOf(function* () {});
+const ASYNC_GENERATOR_FUNCTION: AsyncGeneratorFunction = Object.getPrototypeOf(
+  async function* () {},
+);
 
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
   const classes = new Map<JsObject, ClassParts>();
+  const loopRules: { find: GetLoopRule | undefined } = { find: undefined };
+
+  const hoisted = new Set<ts.Node>();
 
   const createScope = (parent: Scope | undefined, frame = parent?.frame): Scope => ({
+    id: heap.createId(),
     parent,
     frame: getPresent(frame),
     bindings: new Map(),
+    privateNames: undefined,
   });
 
-  const declare = (scope: Scope, name: string, isConstant: boolean) => {
-    const binding = heap.createBinding(name, isConstant);
+  const declare = (scope: Scope, name: string, kind: Binding["kind"]) => {
+    const binding = heap.createBinding(name, kind);
     scope.bindings.set(name, binding);
     return binding;
   };
 
-  const initialize = (scope: Scope, name: string, value: JsValue) => {
+  const initialize = (scope: Scope, name: string, value: Stored) => {
     const binding = getPresent(scope.bindings.get(name));
     heap.setBinding(binding, value);
     binding.isInitialized = true;
@@ -186,33 +344,76 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return undefined;
   };
 
-  const readBinding = (binding: Binding) => {
-    if (binding.isInitialized) return binding.value;
+  const requireInitialized = (binding: Binding) => {
+    if (binding.isInitialized) return;
     throw heap.createError(
       "ReferenceError",
       `Cannot access '${binding.name}' before initialization`,
     );
   };
 
+  const readBinding = (binding: Binding) => {
+    requireInitialized(binding);
+    return heap.resolve(binding.value);
+  };
+
+  const getArguments = (frame: Frame) => {
+    frame.argumentList ??= realm.createArguments(frame.args ?? [], frame.callee, frame.shared);
+    return frame.argumentList;
+  };
+
   const readName = (node: ts.Identifier, scope: Scope): JsValue => {
     const binding = find(scope, node.text);
     if (binding !== undefined) return readBinding(binding);
-    if (heap.getOwn(globals, node.text) !== undefined) return heap.get(globals, node.text);
-    if (node.text === "arguments" && scope.frame.args !== undefined) return scope.frame.args;
+    if (node.text !== "arguments" && heap.has(globals, node.text)) {
+      return heap.get(globals, node.text);
+    }
+    if (node.text === "arguments" && scope.frame.args !== undefined)
+      return getArguments(scope.frame);
     throw heap.createError("ReferenceError", `${node.text} is not defined`);
   };
 
   const writeName = (node: ts.Identifier, value: JsValue, scope: Scope) => {
     const binding = find(scope, node.text);
     if (binding === undefined) {
-      throw heap.createError("ReferenceError", `${node.text} is not defined`);
+      if (scope.frame.isStrict && !heap.has(globals, node.text)) {
+        throw heap.createError("ReferenceError", `${node.text} is not defined`);
+      }
+      write(globals, node.text, value, scope);
+      return;
     }
-    readBinding(binding);
-    if (binding.isConstant) {
+    requireInitialized(binding);
+    if (binding.kind === "constant" || (binding.kind === "name" && scope.frame.isStrict)) {
       throw heap.createError("TypeError", "Assignment to constant variable.");
     }
+    if (binding.kind === "name") return;
     heap.setBinding(binding, value);
   };
+
+  const toMemberKey = (object: JsValue, key: JsValue, verb: "read" | "set") => {
+    if (key instanceof JsObject && isNullish(object)) {
+      throw heap.createError("TypeError", `Cannot ${verb} properties of ${String(object)}`);
+    }
+    return heap.toKey(key);
+  };
+
+  const write = (object: JsValue, key: JsValue | PrivateName, value: JsValue, scope: Scope) => {
+    if (key instanceof PrivateName) {
+      heap.writePrivate(object, key, value);
+      return;
+    }
+    const name = toMemberKey(object, key, "set");
+    if (scope.frame.isStrict) heap.set(object, name, value);
+    else if (object instanceof JsObject) heap.trySet(object, name, value, object);
+    else heap.getObject(object);
+  };
+
+  const read = (object: JsValue, key: JsValue | PrivateName) =>
+    key instanceof PrivateName
+      ? heap.readPrivate(object, key)
+      : heap.get(object, toMemberKey(object, key, "read"));
+
+  const isNullish = heap.isNullish;
 
   const isTruthy = (value: JsValue) => heap.test(getTruth(value));
 
@@ -220,12 +421,23 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (scope.frame.isUnbound) {
       throw heap.createError("ReferenceError", "Must call super constructor before using 'this'");
     }
-    return scope.frame.receiver;
+    const receiver = scope.frame.receiver;
+    if (!scope.frame.isStrict && !(receiver instanceof JsObject)) {
+      throw heap.refuse("this of a method that isn't in strict code and is called on a primitive");
+    }
+    return receiver;
+  };
+
+  const readPrivateName = (name: ts.PrivateIdentifier, scope: Scope): PrivateName => {
+    for (let inner: Scope | undefined = scope; inner !== undefined; inner = inner.parent) {
+      const found = inner.privateNames?.get(name.text);
+      if (found !== undefined) return found;
+    }
+    throw new TlaTypeScriptError(`tla-ts finds no class that declares ${name.text}`, name);
   };
 
   const readPropertyName = (name: ts.PropertyName, scope: Scope): Key => {
     if (ts.isComputedPropertyName(name)) return heap.toKey(evaluate(name.expression, scope));
-    if (ts.isPrivateIdentifier(name)) throw heap.refuse(`the private field ${name.text}`);
     return ts.isNumericLiteral(name) ? String(Number(name.text)) : name.text;
   };
 
@@ -242,8 +454,39 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
-  const applyDefault = (value: JsValue, initializer: ts.Expression | undefined, scope: Scope) =>
-    value === undefined && initializer !== undefined ? evaluate(initializer, scope) : value;
+  const assignPart = (
+    target: ts.Node,
+    initializer: ts.Expression | undefined,
+    value: JsValue,
+    scope: Scope,
+    kind: AssignmentKind,
+    assign?: Assign,
+  ) => {
+    if (ts.isBinaryExpression(target) && target.operatorToken.kind === Kind.EqualsToken) {
+      assignPart(target.left, target.right, value, scope, kind, assign);
+      return;
+    }
+    const part =
+      value !== undefined || initializer === undefined
+        ? value
+        : ts.isIdentifier(target)
+          ? evaluateNamed(initializer, target.text, scope)
+          : evaluate(initializer, scope);
+    if (assign !== undefined) assign(part);
+    else if (
+      ts.isObjectBindingPattern(target) ||
+      ts.isObjectLiteralExpression(target) ||
+      ts.isArrayBindingPattern(target) ||
+      ts.isArrayLiteralExpression(target)
+    ) {
+      destructure(target, part, scope, kind);
+    } else {
+      const name = ts.isExpression(target) ? skipCasts(target) : target;
+      if (!ts.isIdentifier(name)) throw heap.refuse(`a write to ${name.getText()}`);
+      if (kind === "initialize") initialize(scope, name.text, part);
+      else writeName(name, part, scope);
+    }
+  };
 
   const requireDefined = (value: JsValue) => {
     if (isNullish(value)) {
@@ -251,13 +494,18 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
   };
 
-  const destructure = (pattern: ts.Node, value: JsValue, scope: Scope, assign: Assign) => {
+  const destructure = (
+    pattern: ts.BindingPattern | ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
+    value: JsValue,
+    scope: Scope,
+    kind: AssignmentKind,
+  ) => {
     if (ts.isObjectBindingPattern(pattern)) {
       requireDefined(value);
       const used: Key[] = [];
       for (const element of pattern.elements) {
         if (element.dotDotDotToken !== undefined) {
-          destructure(element.name, getRest(value, used), scope, assign);
+          assignPart(element.name, undefined, getRest(value, used), scope, kind);
           continue;
         }
         const name = element.propertyName ?? element.name;
@@ -267,8 +515,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
             : readPropertyName(name, scope);
         if (key === undefined) continue;
         used.push(key);
-        const part = applyDefault(heap.get(value, key), element.initializer, scope);
-        destructure(element.name, part, scope, assign);
+        assignPart(element.name, element.initializer, heap.get(value, key), scope, kind);
       }
       return;
     }
@@ -277,61 +524,49 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const used: Key[] = [];
       for (const property of pattern.properties) {
         if (ts.isSpreadAssignment(property)) {
-          destructure(property.expression, getRest(value, used), scope, assign);
+          const assign = resolveMember(property.expression, scope);
+          assignPart(property.expression, undefined, getRest(value, used), scope, kind, assign);
         } else if (ts.isShorthandPropertyAssignment(property)) {
           used.push(property.name.text);
+          const initializer = property.objectAssignmentInitializer;
           const part = heap.get(value, property.name.text);
-          assign(property.name, applyDefault(part, property.objectAssignmentInitializer, scope));
+          assignPart(property.name, initializer, part, scope, kind);
         } else if (ts.isPropertyAssignment(property)) {
           const key = readPropertyName(property.name, scope);
           used.push(key);
-          destructure(property.initializer, heap.get(value, key), scope, assign);
+          const target = property.initializer;
+          const assign = resolveMember(target, scope);
+          assignPart(target, undefined, heap.get(value, key), scope, kind, assign);
         }
       }
       return;
     }
-    if (ts.isArrayBindingPattern(pattern) || ts.isArrayLiteralExpression(pattern)) {
-      const values = iterate(heap, value);
-      try {
-        for (const element of pattern.elements) {
-          if (ts.isBindingElement(element) ? element.dotDotDotToken : ts.isSpreadElement(element)) {
-            const target = ts.isBindingElement(element)
-              ? element.name
-              : ts.isSpreadElement(element)
-                ? element.expression
-                : element;
-            destructure(target, heap.createArray([...values]), scope, assign);
-            break;
-          }
-          const next = values.next();
-          const part = next.done === true ? undefined : next.value;
-          if (ts.isOmittedExpression(element)) continue;
-          if (ts.isBindingElement(element)) {
-            destructure(
-              element.name,
-              applyDefault(part, element.initializer, scope),
-              scope,
-              assign,
-            );
-          } else destructure(element, part, scope, assign);
+    const values = iterate(heap, value);
+    closeAfter(values, () => {
+      for (const element of pattern.elements) {
+        if (ts.isOmittedExpression(element)) {
+          values.next();
+          continue;
         }
-      } finally {
-        values.return();
+        const isBinding = ts.isBindingElement(element);
+        if (isBinding ? element.dotDotDotToken !== undefined : ts.isSpreadElement(element)) {
+          const target = isBinding
+            ? element.name
+            : ts.isSpreadElement(element)
+              ? element.expression
+              : element;
+          const assign = resolveMember(target, scope);
+          assignPart(target, undefined, heap.createArray([...values]), scope, kind, assign);
+          break;
+        }
+        const target = isBinding ? element.name : element;
+        const assign = resolveMember(target, scope);
+        const next = values.next();
+        const part = next.done === true ? undefined : next.value;
+        assignPart(target, isBinding ? element.initializer : undefined, part, scope, kind, assign);
       }
-      return;
-    }
-    if (ts.isBinaryExpression(pattern) && pattern.operatorToken.kind === Kind.EqualsToken) {
-      destructure(pattern.left, applyDefault(value, pattern.right, scope), scope, assign);
-      return;
-    }
-    assign(pattern, value);
+    });
   };
-
-  const createInitializer =
-    (scope: Scope): Assign =>
-    (target, value) => {
-      if (ts.isIdentifier(target)) initialize(scope, target.text, value);
-    };
 
   const declareStatements = (statements: readonly ts.Statement[], scope: Scope) => {
     for (const statement of statements) {
@@ -339,28 +574,39 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (ts.isVariableStatement(statement) && isLexical(statement.declarationList)) {
         declareList(statement.declarationList, scope);
       } else if (ts.isClassDeclaration(statement)) {
-        declare(scope, statement.name?.text ?? "default", false);
+        declare(scope, statement.name?.text ?? "default", "variable");
       } else if (ts.isFunctionDeclaration(statement)) {
         const name = statement.name?.text ?? "default";
-        declare(scope, name, false);
+        declare(scope, name, "variable");
         initialize(scope, name, createFunction(statement, scope, { name, home: undefined }));
       }
     }
   };
 
   const declareList = (list: ts.VariableDeclarationList, scope: Scope) => {
-    const isConstant = (list.flags & ts.NodeFlags.Const) !== 0;
+    const kind = (list.flags & ts.NodeFlags.Const) !== 0 ? "constant" : "variable";
     for (const declaration of list.declarations) {
-      for (const name of getBoundNames(declaration.name)) declare(scope, name.text, isConstant);
+      for (const name of getBoundNames(declaration.name)) declare(scope, name.text, kind);
     }
   };
 
   const declareVariables = (node: ts.Node, scope: Scope) => {
     const names = new Set<string>();
     ts.forEachChild(node, (child) => findVariables(child, names));
+    if (!scope.frame.isStrict) {
+      const lexical = ts.isSourceFile(node) ? [] : getLexicalNames(node);
+      ts.forEachChild(node, (child) => {
+        for (const declaration of findBlockFunctions(child, lexical, false)) {
+          const name = getPresent(declaration.name).text;
+          if (scope.bindings.has(name)) continue;
+          hoisted.add(declaration);
+          names.add(name);
+        }
+      });
+    }
     for (const name of names) {
       if (scope.bindings.has(name)) continue;
-      declare(scope, name, false);
+      declare(scope, name, "variable");
       initialize(scope, name, undefined);
     }
   };
@@ -373,20 +619,31 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   ): JsValue => {
     const body = getPresent(node.body);
     const scope = createScope(closure, frame);
-    const initializeName = createInitializer(scope);
-    const parameters = getParameters(node);
+    const parameters = getPassedParameters(node);
     for (const parameter of parameters) {
-      for (const name of getBoundNames(parameter.name)) declare(scope, name.text, false);
+      for (const name of getBoundNames(parameter.name)) declare(scope, name.text, "variable");
+    }
+    if (
+      !frame.isStrict &&
+      !ts.isArrowFunction(node) &&
+      parameters.every(
+        (parameter) =>
+          ts.isIdentifier(parameter.name) &&
+          parameter.initializer === undefined &&
+          parameter.dotDotDotToken === undefined,
+      )
+    ) {
+      frame.shared = parameters.map((parameter) =>
+        getPresent(scope.bindings.get(parameter.name.getText())),
+      );
     }
     for (const [index, parameter] of parameters.entries()) {
       if (ts.isParameterPropertyDeclaration(parameter, node)) {
         throw heap.refuse(`the parameter property ${parameter.getText()}: declare a field`);
       }
       const value =
-        parameter.dotDotDotToken === undefined
-          ? applyDefault(args[index], parameter.initializer, scope)
-          : heap.createArray(args.slice(index));
-      destructure(parameter.name, value, scope, initializeName);
+        parameter.dotDotDotToken === undefined ? args[index] : heap.createArray(args.slice(index));
+      assignPart(parameter.name, parameter.initializer, value, scope, "initialize");
     }
     if (!ts.isBlock(body)) return evaluate(body, scope);
     declareVariables(body, scope);
@@ -395,15 +652,70 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return completion?.kind === "return" ? completion.value : undefined;
   };
 
+  const getSourceText = (node: ts.Node) => () => {
+    const file = node.getSourceFile();
+    const text = /\.[cm]?tsx?$/.test(file.fileName) ? stripTypes(file) : file.text;
+    return text.slice(node.getStart(), node.end).replace(/^static\s+/, "");
+  };
+
+  const createClosure = (node: FunctionLike, scope: Scope, options: FunctionOptions): Closure => {
+    const usage = readUsage(node);
+    const isArrow = ts.isArrowFunction(node);
+    const home = isArrow ? scope.frame.home : options.home;
+    if (usage.hasSuper && home !== undefined && !heap.isOld(home)) {
+      throw heap.refuse("a use of super in a function that a step makes in the state");
+    }
+    if (isArrow && usage.isCallRead && !heap.isOld(scope)) {
+      throw heap.refuse("arguments or new.target in a function that a step makes in the state");
+    }
+    const bindings = new Map<string, Binding>();
+    let outer: Scope | undefined = scope;
+    while (outer !== undefined && !heap.isOld(outer)) {
+      if (outer.privateNames !== undefined) {
+        throw heap.refuse("a method of a class that a step makes in the state");
+      }
+      for (const [name, binding] of outer.bindings) {
+        if (usage.names.has(name) && !bindings.has(name)) bindings.set(name, binding);
+      }
+      outer = outer.parent;
+    }
+    const isBound = isArrow && usage.hasThis;
+    if (isBound && scope.frame.isUnbound) {
+      throw heap.refuse("a function in the state that a constructor makes before it calls super");
+    }
+    return {
+      node,
+      bindings: [...bindings.values()],
+      receiver: isBound ? scope.frame.receiver : undefined,
+      create: (copies) => {
+        const frame: Frame = heap.isOld(scope)
+          ? { ...scope.frame }
+          : { ...createStaticFrame(undefined, home), isStrict: scope.frame.isStrict };
+        const inner = createScope(outer, frame);
+        for (const binding of copies) inner.bindings.set(binding.name, binding);
+        return {
+          value: createFunction(node, inner, options),
+          setReceiver: (receiver) => {
+            frame.receiver = receiver;
+          },
+        };
+      },
+    };
+  };
+
   const createFunction = (node: FunctionLike, scope: Scope, options: FunctionOptions): JsObject => {
     const isArrow = ts.isArrowFunction(node);
-    const parameters = getParameters(node);
+    const parameters = getPassedParameters(node);
     const optional = parameters.findIndex(
       (parameter) => parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined,
     );
-    const isSuspending =
-      hasModifier(node, Kind.AsyncKeyword) ||
-      (!isArrow && "asteriskToken" in node && node.asteriskToken !== undefined);
+    const isStrict =
+      options.isStrict === true ||
+      scope.frame.isStrict ||
+      (node.body !== undefined && ts.isBlock(node.body) && hasUseStrict(node.body.statements));
+    const isAsync = hasModifier(node, Kind.AsyncKeyword);
+    const isGenerator = !isArrow && "asteriskToken" in node && node.asteriskToken !== undefined;
+    const isSuspending = isAsync || isGenerator;
     const isConstructor =
       !isSuspending && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node));
     const created = heap.createFunction(
@@ -413,19 +725,64 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         if (isSuspending)
           throw heap.refuse(`a call of ${options.name || "a function"}, which suspends`);
         if (isArrow) return runFunction(node, scope, scope.frame, args);
-        const made = newTarget === undefined ? receiver : createInstance(newTarget);
+        const made =
+          newTarget !== undefined
+            ? createInstance(newTarget)
+            : !isStrict && isNullish(receiver)
+              ? globals
+              : receiver;
         const frame: Frame = {
+          isStrict,
           receiver: made,
           isUnbound: false,
           callee: created,
           newTarget,
           home: options.home,
-          args: realm.createArguments(args),
+          args,
+          argumentList: undefined,
+          shared: undefined,
         };
         const result = runFunction(node, scope, frame, args);
         return newTarget !== undefined && !(result instanceof JsObject) ? made : result;
       },
+      () => {
+        const usage = readUsage(node);
+        const frame = scope.frame;
+        const isFrameRead = isArrow && (usage.hasThis || usage.hasSuper || usage.isCallRead);
+        return [
+          options.home,
+          ...(isFrameRead
+            ? [
+                frame.receiver,
+                frame.callee,
+                frame.newTarget,
+                frame.home,
+                frame.argumentList,
+                ...(frame.args ?? []),
+              ]
+            : []),
+        ];
+      },
     );
+    created.source = getSourceText(node);
+    created.getClosure = () => createClosure(node, scope, options);
+    created.code = node;
+    created.findBinding = (name) => find(scope, name);
+    if (isGenerator) {
+      const host = isAsync ? ASYNC_GENERATOR_FUNCTION : GENERATOR_FUNCTION;
+      created.prototype = heap.getHosted(host, "generator function's prototype");
+      const prototype = heap.createObject(
+        "Object",
+        heap.getHosted(host.prototype, "generator's prototype"),
+      );
+      created.properties.set("prototype", {
+        ...createDataProperty(prototype),
+        isEnumerable: false,
+        isConfigurable: false,
+      });
+    } else if (isAsync) {
+      created.prototype = heap.getHosted(ASYNC_FUNCTION, "async function's prototype");
+    }
     if (!isConstructor) return created;
     created.isConstructor = true;
     const prototype = heap.createPlain();
@@ -446,6 +803,43 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
+  const getMemberName = (key: MemberKey) =>
+    key instanceof PrivateName
+      ? key.text
+      : typeof key === "symbol"
+        ? key.description === undefined
+          ? ""
+          : `[${key.description}]`
+        : key;
+
+  const createPrivateMethods = (
+    members: readonly (ts.MethodDeclaration | ts.AccessorDeclaration)[],
+    scope: Scope,
+    home: JsObject,
+  ): PrivateMethod[] => {
+    const methods = new Map<PrivateName, Property>();
+    for (const member of members) {
+      if (!ts.isPrivateIdentifier(member.name)) continue;
+      const name = readPrivateName(member.name, scope);
+      const method = createFunction(member, scope, { name: name.text, home, isStrict: true });
+      const known = methods.get(name);
+      const old = known?.kind === "accessor" ? known : undefined;
+      methods.set(
+        name,
+        ts.isMethodDeclaration(member)
+          ? { ...createDataProperty(method), isWritable: false }
+          : {
+              kind: "accessor",
+              get: ts.isGetAccessor(member) ? method : old?.get,
+              set: ts.isSetAccessor(member) ? method : old?.set,
+              isEnumerable: false,
+              isConfigurable: false,
+            },
+      );
+    }
+    return [...methods].map((method) => ({ name: method[0], property: method[1] }));
+  };
+
   const defineMember = (
     object: JsObject,
     member: ts.MethodDeclaration | ts.AccessorDeclaration,
@@ -453,8 +847,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     isEnumerable: boolean,
   ) => {
     const key = readPropertyName(member.name, scope);
-    const name = typeof key === "symbol" ? `[${key.description ?? ""}]` : key;
-    const method = createFunction(member, scope, { name, home: object });
+    const method = createFunction(member, scope, {
+      name: getMemberName(key),
+      home: object,
+      isStrict: ts.isClassLike(member.parent),
+    });
     if (ts.isMethodDeclaration(member)) {
       heap.define(object, key, { ...createDataProperty(method), isEnumerable });
       return;
@@ -470,23 +867,37 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     });
   };
 
+  const createStaticFrame = (receiver: JsValue, home: JsObject | undefined): Frame => ({
+    isStrict: true,
+    receiver,
+    isUnbound: false,
+    callee: undefined,
+    newTarget: undefined,
+    home,
+    args: undefined,
+    argumentList: undefined,
+    shared: undefined,
+  });
+
+  const defineField = (object: JsObject, key: MemberKey, value: JsValue) => {
+    const property = createDataProperty(value);
+    if (key instanceof PrivateName) heap.addPrivate(object, key, property);
+    else if (!heap.define(object, key, property)) {
+      throw heap.createError("TypeError", `Cannot define property ${String(key)}`);
+    }
+  };
+
   const initializeFields = (parts: ClassParts, receiver: JsValue) => {
     if (!(receiver instanceof JsObject)) return;
-    const scope = createScope(parts.scope, {
-      receiver,
-      isUnbound: false,
-      callee: undefined,
-      newTarget: undefined,
-      home: parts.home,
-      args: undefined,
-    });
+    const scope = createScope(parts.scope, createStaticFrame(receiver, parts.home));
+    for (const method of parts.methods) heap.addPrivate(receiver, method.name, method.property);
     for (const field of parts.fields) {
       const initializer = field.node.initializer;
       const value =
         initializer === undefined
           ? undefined
-          : evaluateNamed(initializer, String(field.key), scope);
-      heap.define(receiver, field.key, createDataProperty(value));
+          : evaluateNamed(initializer, getMemberName(field.key), scope);
+      defineField(receiver, field.key, value);
     }
   };
 
@@ -497,8 +908,18 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         (ts.canHaveDecorators(part) && ts.getDecorators(part) !== undefined),
     );
     if (refused !== undefined) throw heap.refuse("a decorator or an accessor field of a class");
-    const scope = createScope(outer);
-    if (node.name !== undefined) declare(scope, node.name.text, true);
+    const scope = createScope(
+      outer,
+      outer.frame.isStrict ? outer.frame : { ...outer.frame, isStrict: true },
+    );
+    scope.privateNames = new Map(
+      node.members.flatMap((member) =>
+        member.name !== undefined && ts.isPrivateIdentifier(member.name)
+          ? [[member.name.text, heap.createPrivateName(member.name.text)]]
+          : [],
+      ),
+    );
+    if (node.name !== undefined) declare(scope, node.name.text, "constant");
     const heritage = node.heritageClauses?.find((clause) => clause.token === Kind.ExtendsKeyword);
     const parent =
       heritage === undefined ? undefined : evaluate(heritage.types[0].expression, scope);
@@ -539,20 +960,32 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
           return made;
         }
         const frame: Frame = {
+          isStrict: true,
           receiver: isDerived ? undefined : createInstance(newTarget),
           isUnbound: isDerived,
           callee: created,
           newTarget,
           home: prototype,
-          args: realm.createArguments(args),
+          args,
+          argumentList: undefined,
+          shared: undefined,
         };
         if (!isDerived) initializeFields(parts, frame.receiver);
         const result = runFunction(declared, scope, frame, args);
         if (result instanceof JsObject) return result;
-        return getReceiver({ parent: undefined, frame, bindings: new Map() });
+        return getReceiver(createScope(undefined, frame));
       },
+      () => [
+        prototype,
+        ...getPresent(classes.get(created)).methods.flatMap((method) =>
+          method.property.kind === "data"
+            ? [heap.resolve(method.property.value)]
+            : [method.property.get, method.property.set],
+        ),
+      ],
     );
     created.isConstructor = true;
+    created.source = getSourceText(node);
     if (isDerived) created.prototype = parent;
     created.properties.set("prototype", {
       ...createDataProperty(prototype),
@@ -561,23 +994,42 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       isConfigurable: false,
     });
     heap.defineHidden(prototype, "constructor", created);
-    const fields: { key: Key; node: ts.PropertyDeclaration }[] = [];
+    const fields: { key: MemberKey; node: ts.PropertyDeclaration }[] = [];
+    const isPrivateMethod = (member: ts.ClassElement) =>
+      (ts.isMethodDeclaration(member) || ts.isAccessor(member)) &&
+      ts.isPrivateIdentifier(member.name);
+    const privateMembers = node.members.filter(
+      (member) => ts.isMethodDeclaration(member) || ts.isAccessor(member),
+    );
+    const getPrivateMethods = (isStatic: boolean, home: JsObject) =>
+      createPrivateMethods(
+        privateMembers.filter(
+          (member) =>
+            hasModifier(member, Kind.StaticKeyword) === isStatic && isPrivateMethod(member),
+        ),
+        scope,
+        home,
+      );
     const statics: ((inner: Scope) => void)[] = [];
     for (const member of node.members) {
       const isStatic = hasModifier(member, Kind.StaticKeyword);
       if (ts.isMethodDeclaration(member) || ts.isAccessor(member)) {
-        if (member.body === undefined) continue;
+        if (member.body === undefined || isPrivateMethod(member)) continue;
         defineMember(isStatic ? created : prototype, member, scope, false);
       } else if (ts.isPropertyDeclaration(member)) {
         if (hasModifier(member, Kind.DeclareKeyword)) continue;
-        const key = readPropertyName(member.name, scope);
+        const key = ts.isPrivateIdentifier(member.name)
+          ? readPrivateName(member.name, scope)
+          : readPropertyName(member.name, scope);
         if (!isStatic) fields.push({ key, node: member });
         else {
           statics.push((inner) =>
-            heap.define(
+            defineField(
               created,
               key,
-              createDataProperty(applyDefault(undefined, member.initializer, inner)),
+              member.initializer === undefined
+                ? undefined
+                : evaluateNamed(member.initializer, getMemberName(key), inner),
             ),
           );
         }
@@ -590,21 +1042,24 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         });
       }
     }
-    classes.set(created, { fields, scope, home: prototype });
-    if (node.name !== undefined) initialize(scope, node.name.text, created);
-    const staticScope = createScope(scope, {
-      receiver: created,
-      isUnbound: false,
-      callee: undefined,
-      newTarget: undefined,
-      home: created,
-      args: undefined,
+    classes.set(created, {
+      node,
+      methods: getPrivateMethods(false, prototype),
+      fields,
+      scope,
+      home: prototype,
     });
+    if (node.name !== undefined) initialize(scope, node.name.text, created);
+    for (const method of getPrivateMethods(true, created)) {
+      heap.addPrivate(created, method.name, method.property);
+    }
+    const staticScope = createScope(scope, createStaticFrame(created, created));
     for (const run of statics) run(staticScope);
     return created;
   };
 
-  const evaluateNamed = (node: ts.Expression, name: string, scope: Scope): JsValue => {
+  const evaluateNamed = (outer: ts.Expression, name: string, scope: Scope): JsValue => {
+    const node = skipCasts(outer);
     if (ts.isArrowFunction(node) || (ts.isFunctionExpression(node) && node.name === undefined)) {
       return createFunction(node, scope, { name, home: undefined });
     }
@@ -630,8 +1085,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const rightPrimitive = heap.toPrimitive(right, "default");
     const getType = (value: JsValue) => (value instanceof Symbolic ? value.type : typeof value);
     if (getType(leftPrimitive) !== getType(rightPrimitive)) {
-      if (COERCED.has(typeof leftPrimitive) && COERCED.has(typeof rightPrimitive)) {
-        return Number(leftPrimitive) === Number(rightPrimitive);
+      const first = heap.toConcrete(leftPrimitive);
+      const second = heap.toConcrete(rightPrimitive);
+      if (COERCED.has(typeof first) && COERCED.has(typeof second)) {
+        return Number(first) === Number(second);
       }
       throw heap.refuse("== of values of two types: compare them with ===");
     }
@@ -648,6 +1105,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
     if (kind === Kind.InstanceOfKeyword) {
+      if (isOpaque(left)) return heap.testInstance(left, right);
       const method = heap.get(right, Symbol.hasInstance);
       return isTruthy(heap.call(method, right, [left]));
     }
@@ -658,8 +1116,15 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (typeof first === "symbol" || typeof second === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
-    if (relation === undefined && (typeof first === "bigint" || typeof second === "bigint")) {
-      throw heap.refuse("arithmetic of BigInts");
+    if (
+      relation === undefined &&
+      !(kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second))) &&
+      (typeof first === "bigint" || typeof second === "bigint")
+    ) {
+      if (typeof first !== "bigint" || typeof second !== "bigint") {
+        throw heap.createError("TypeError", "Cannot mix BigInt and other types");
+      }
+      return applyBigInt(kind, first, second);
     }
     if (isPrimitive(first) && isPrimitive(second)) {
       if (kind === Kind.PlusToken) {
@@ -670,23 +1135,83 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (relation !== undefined) return compare(relation, first, second);
       return getPresent(NUMERIC.get(kind))(Number(first), Number(second));
     }
-    if (relation !== undefined) return getRelation(relation, first, second, heap.node);
-    const operator = OPERATORS.get(kind);
-    if (operator === undefined)
-      throw heap.refuse(`${ts.tokenToString(kind)} of a value that depends on the state`);
-    if (operator === "+" && (isText(first) || isText(second))) {
-      throw heap.refuse("text that depends on the state");
+    const mask = typeof first === "number" ? first : second;
+    if (
+      kind === Kind.AmpersandToken &&
+      typeof mask === "number" &&
+      mask > 0 &&
+      mask < 2 ** 31 &&
+      Number.isInteger(Math.log2(mask + 1)) &&
+      !isUnknown(first) &&
+      !isUnknown(second)
+    ) {
+      const size = mask + 1;
+      const remainder = getArithmetic("%", mask === first ? second : first, size, heap.node);
+      return getArithmetic("%", getArithmetic("+", remainder, size, heap.node), size, heap.node);
     }
-    return operator === "/" && second instanceof Symbolic && isPrimitive(first)
-      ? divideBySymbolic(Number(first), realm.toNumber(second))
-      : getArithmetic(operator, first, second, heap.node);
+    const operator = OPERATORS.get(kind);
+    if (relation === undefined && (isUnknown(first) || isUnknown(second))) {
+      const isText = kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second));
+      return heap.createUnknown(isText ? "string" : "number");
+    }
+    if (
+      ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) ||
+      (operator === undefined && relation === undefined)
+    ) {
+      return applyConcrete(kind, first, second, "text that depends on the state");
+    }
+    const symbol = ts.tokenToString(kind);
+    if (relation !== undefined) {
+      const isFormula =
+        isUnknown(first) ||
+        isUnknown(second) ||
+        [first, second].every(
+          (value) => isFormulaNumber(value) || value === Infinity || value === -Infinity,
+        );
+      return isFormula
+        ? getRelation(relation, first, second, heap.node)
+        : applyConcrete(kind, first, second, `${symbol} of a number that may not be an integer`);
+    }
+    if (operator === undefined) throw heap.refuse(symbol ?? "an operator");
+    if (operator === "/" && second instanceof Symbolic && isPrimitive(first)) {
+      return divideBySymbolic(Number(first), realm.toNumber(second));
+    }
+    if (!isFormulaNumber(first) || !isFormulaNumber(second)) {
+      return applyConcrete(kind, first, second, `${symbol} of a number that may not be an integer`);
+    }
+    if (operator === "/" || operator === "%") {
+      if (typeof second !== "number") {
+        const what = `${symbol} by a number that the state or a parameter gives`;
+        return applyConcrete(kind, first, second, what);
+      }
+      if (second === 0) {
+        if (operator === "%" || !isTruthy(first)) return NaN;
+        return heap.test(getRelation(">", first, 0, heap.node)) ? Infinity : -Infinity;
+      }
+    }
+    return getArithmetic(operator, first, second, heap.node);
   };
+
+  const applyBigInt = (kind: ts.SyntaxKind, left: bigint, right: bigint) => {
+    if (kind === Kind.PlusToken) return left + right;
+    const run = BIGINT.get(kind);
+    if (run === undefined)
+      throw heap.createError("TypeError", "BigInts have no unsigned right shift");
+    try {
+      return run(left, right);
+    } catch {
+      throw heap.createError("RangeError", "Division by zero");
+    }
+  };
+
+  const applyConcrete = (kind: ts.SyntaxKind, left: JsValue, right: JsValue, what: string) =>
+    applyBinary(kind, heap.toConcrete(left, what), heap.toConcrete(right, what));
 
   const divideBySymbolic = (dividend: number, divisor: JsValue): JsValue => {
     if (isTruthy(divisor)) {
       const term = getIntegerTerm(dividend);
       if (term === undefined) throw heap.refuse(`a division of ${dividend}`);
-      return new Quotient(term, undefined);
+      return new Quotient(term, getPresent(getIntegerTerm(divisor)));
     }
     return dividend / (heap.isNegativeZero(divisor) ? -0 : 0);
   };
@@ -707,12 +1232,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const readKey = (
     node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
     scope: Scope,
-  ): Key => {
-    if (ts.isElementAccessExpression(node)) {
-      return heap.toKey(evaluate(node.argumentExpression, scope));
-    }
-    if (ts.isPrivateIdentifier(node.name)) throw heap.refuse(`the private field ${node.name.text}`);
-    return node.name.text;
+  ): JsValue | PrivateName => {
+    if (ts.isElementAccessExpression(node)) return evaluate(node.argumentExpression, scope);
+    return ts.isPrivateIdentifier(node.name) ? readPrivateName(node.name, scope) : node.name.text;
   };
 
   const evaluateLink = (node: ts.Expression, scope: Scope): Reference | undefined => {
@@ -720,14 +1242,36 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (node.expression.kind === Kind.SuperKeyword) {
         const receiver = getReceiver(scope);
         const parent = getPresent(scope.frame.home).prototype;
-        return { value: heap.get(parent, readKey(node, scope), receiver), receiver };
+        const key = readKey(node, scope);
+        if (key instanceof PrivateName) throw heap.refuse(node.getText());
+        return { value: heap.getWithReceiver(parent, heap.toKey(key), receiver), receiver };
+      }
+      if (
+        ts.isMetaProperty(node.expression) &&
+        node.expression.keywordToken === Kind.ImportKeyword &&
+        ts.isPropertyAccessExpression(node) &&
+        !IMPORT_META.includes(node.name.text)
+      ) {
+        return { value: undefined, receiver: undefined };
       }
       const object = evaluateLink(node.expression, scope);
       if (object === undefined) return undefined;
       if (node.questionDotToken !== undefined && isNullish(object.value)) return undefined;
+      if (
+        ts.isElementAccessExpression(node) &&
+        object.value instanceof JsObject &&
+        object.value.base !== undefined
+      ) {
+        const index = evaluate(node.argumentExpression, scope);
+        heap.node = node;
+        if (index instanceof Symbolic && index.type === "number") {
+          return { value: heap.readElement(object.value, index), receiver: object.value };
+        }
+        return { value: read(object.value, index), receiver: object.value };
+      }
       const key = readKey(node, scope);
       heap.node = node;
-      return { value: heap.get(object.value, key), receiver: object.value };
+      return { value: read(object.value, key), receiver: object.value };
     }
     if (ts.isCallExpression(node)) {
       if (node.expression.kind === Kind.SuperKeyword) {
@@ -767,11 +1311,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const update = (
     node: ts.Expression,
     scope: Scope,
-    write: (value: JsValue) => { value: JsValue } | undefined,
+    change: (value: JsValue) => { value: JsValue } | undefined,
   ) => {
     const target = skipCasts(node);
     if (ts.isIdentifier(target)) {
-      const written = write(readName(target, scope));
+      const written = change(readName(target, scope));
       if (written !== undefined) writeName(target, written.value, scope);
       return;
     }
@@ -779,33 +1323,43 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const object = evaluate(target.expression, scope);
       const key = readKey(target, scope);
       heap.node = target;
-      const written = write(heap.get(object, key));
-      if (written !== undefined) heap.set(object, key, written.value);
+      const written = change(read(object, key));
+      // V8 converts the key to text again for the write.
+      if (written !== undefined) write(object, key, written.value, scope);
       return;
     }
     throw heap.refuse(`a write to ${target.getText()}`);
   };
 
-  const assign = (node: ts.Node, value: JsValue, scope: Scope) => {
-    const target = ts.isExpression(node) ? skipCasts(node) : node;
-    if (ts.isIdentifier(target)) writeName(target, value, scope);
-    else if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
-      const object = evaluate(target.expression, scope);
-      const key = readKey(target, scope);
+  const resolveMember = (node: ts.Node, scope: Scope): Assign | undefined => {
+    if (ts.isIdentifier(node)) return undefined;
+    const written =
+      ts.isBinaryExpression(node) && node.operatorToken.kind === Kind.EqualsToken
+        ? node.left
+        : node;
+    const target = ts.isExpression(written) ? skipCasts(written) : written;
+    if (!ts.isPropertyAccessExpression(target) && !ts.isElementAccessExpression(target)) {
+      return undefined;
+    }
+    const object = evaluate(target.expression, scope);
+    const key = readKey(target, scope);
+    return (value) => {
       heap.node = target;
-      heap.set(object, key, value);
-    } else throw heap.refuse(`a write to ${target.getText()}`);
+      write(object, key, value, scope);
+    };
   };
 
   const evaluateAssignment = (node: ts.BinaryExpression, scope: Scope): JsValue => {
     const target = skipCasts(node.left);
     if (ts.isArrayLiteralExpression(target) || ts.isObjectLiteralExpression(target)) {
       const value = evaluate(node.right, scope);
-      destructure(target, value, scope, (inner, part) => assign(inner, part, scope));
+      destructure(target, value, scope, "write");
       return value;
     }
     if (ts.isIdentifier(target)) {
-      const value = evaluateNamed(node.right, target.text, scope);
+      const value = ts.isIdentifier(node.left)
+        ? evaluateNamed(node.right, target.text, scope)
+        : evaluate(node.right, scope);
       heap.node = node;
       writeName(target, value, scope);
       return value;
@@ -815,12 +1369,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const key = readKey(target, scope);
       const value = evaluate(node.right, scope);
       heap.node = node;
-      heap.set(object, key, value);
+      write(object, key, value, scope);
       return value;
     }
-    const value = evaluate(node.right, scope);
-    assign(target, value, scope);
-    return value;
+    throw heap.refuse(`a write to ${target.getText()}`);
   };
 
   const evaluateLogical = (kind: ts.SyntaxKind, left: JsValue, getRight: () => JsValue): JsValue =>
@@ -850,6 +1402,13 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return evaluateLogical(kind, evaluate(node.left, scope), () => evaluate(node.right, scope));
     }
     const compound = COMPOUND.get(kind);
+    if (kind === Kind.InKeyword && ts.isPrivateIdentifier(node.left)) {
+      const object = evaluate(node.right, scope);
+      if (object instanceof JsObject) {
+        return object.properties.has(readPrivateName(node.left, scope));
+      }
+      throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
+    }
     if (compound === undefined) {
       const left = evaluate(node.left, scope);
       const right = evaluate(node.right, scope);
@@ -885,11 +1444,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       let before: JsValue = undefined;
       let after: JsValue = undefined;
       update(node.operand, scope, (value) => {
-        before = applyBinary(Kind.MinusToken, value, 0);
+        before = typeof value === "bigint" ? value : applyBinary(Kind.MinusToken, value, 0);
         after = applyBinary(
           operator === Kind.PlusPlusToken ? Kind.PlusToken : Kind.MinusToken,
           before,
-          1,
+          typeof value === "bigint" ? 1n : 1,
         );
         return { value: after };
       });
@@ -903,12 +1462,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
     if (!isPrimitive(primitive)) {
-      if (operator === Kind.TildeToken) throw heap.refuse("~ of a value that depends on the state");
+      if (operator === Kind.TildeToken) return ~Number(heap.toConcrete(primitive));
       return operator === Kind.PlusToken
         ? realm.toNumber(primitive)
-        : getArithmetic("*", primitive, -1, node);
+        : applyBinary(Kind.AsteriskToken, realm.toNumber(primitive), -1);
     }
-    if (typeof primitive === "bigint") throw heap.refuse("arithmetic of BigInts");
+    if (typeof primitive === "bigint") {
+      if (operator === Kind.TildeToken) return ~primitive;
+      if (operator === Kind.MinusToken) return -primitive;
+      throw heap.createError("TypeError", "Cannot convert a BigInt value to a number");
+    }
     return operator === Kind.TildeToken
       ? ~Number(primitive)
       : operator === Kind.PlusToken
@@ -916,26 +1479,15 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         : -Number(primitive);
   };
 
-  const getTypeName = (value: JsValue) =>
-    value instanceof Symbolic
-      ? value.type
-      : value instanceof Quotient
-        ? "number"
-        : value instanceof JsObject
-          ? value.call === undefined
-            ? "object"
-            : "function"
-          : typeof value;
-
   const evaluateTypeOf = (node: ts.TypeOfExpression, scope: Scope): JsValue => {
     const operand = skipCasts(node.expression);
     heap.node = node;
     return ts.isIdentifier(operand) &&
       find(scope, operand.text) === undefined &&
-      heap.getOwn(globals, operand.text) === undefined &&
+      !heap.has(globals, operand.text) &&
       !(operand.text === "arguments" && scope.frame.args !== undefined)
       ? "undefined"
-      : getTypeName(evaluate(operand, scope));
+      : heap.readTypeName(evaluate(operand, scope));
   };
 
   const evaluateObject = (node: ts.ObjectLiteralExpression, scope: Scope) => {
@@ -943,7 +1495,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     for (const property of node.properties) {
       if (ts.isSpreadAssignment(property)) {
         const source = evaluate(property.expression, scope);
-        if (isText(source)) throw heap.refuse("a spread of text into an object");
+        if (heap.isText(source)) {
+          const text = heap.toText(source);
+          for (let index = 0; index < text.length; index++) {
+            object.properties.set(String(index), createDataProperty(text[index]));
+          }
+        }
         if (!(source instanceof JsObject)) continue;
         for (const key of heap.getKeys(source)) {
           if (heap.getOwn(source, key)?.isEnumerable !== true) continue;
@@ -954,13 +1511,59 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         object.properties.set(property.name.text, createDataProperty(value));
       } else if (ts.isPropertyAssignment(property)) {
         const key = readPropertyName(property.name, scope);
-        const value = evaluateNamed(property.initializer, String(key), scope);
         if (key === "__proto__" && !ts.isComputedPropertyName(property.name)) {
+          const value = evaluate(property.initializer, scope);
           if (value === null || value instanceof JsObject) object.prototype = value;
-        } else object.properties.set(key, createDataProperty(value));
+          continue;
+        }
+        const value = evaluateNamed(property.initializer, getMemberName(key), scope);
+        object.properties.set(key, createDataProperty(value));
       } else defineMember(object, property, scope, true);
     }
     return object;
+  };
+
+  const evaluateArray = (node: ts.ArrayLiteralExpression, scope: Scope) => {
+    const holes: number[] = [];
+    const elements: JsValue[] = [];
+    for (const element of node.elements) {
+      if (ts.isOmittedExpression(element)) {
+        holes.push(elements.length);
+        elements.push(undefined);
+      } else elements.push(...evaluateArguments([element], scope));
+    }
+    const array = heap.createArray(elements);
+    for (const hole of holes) array.properties.delete(String(hole));
+    return array;
+  };
+
+  const templates = new Map<ts.Node, JsObject>();
+
+  const getTemplate = (node: ts.TemplateLiteral) => {
+    const known = templates.get(node);
+    if (known !== undefined) return known;
+    const parts = ts.isTemplateExpression(node)
+      ? [node.head, ...node.templateSpans.map((span) => span.literal)]
+      : [node];
+    const strings = heap.createArray(parts.map((part) => part.text));
+    const raw = parts.map((part) =>
+      part
+        .getText()
+        .replace(/^[`}]|(?:`|\$\{)$/g, "")
+        .replace(/\r\n?/g, "\n"),
+    );
+    heap.defineHidden(strings, "raw", heap.freeze(heap.createArray(raw)));
+    heap.freeze(strings);
+    templates.set(node, strings);
+    return strings;
+  };
+
+  const evaluateTagged = (node: ts.TaggedTemplateExpression, scope: Scope) => {
+    const tag = evaluateLink(node.tag, scope);
+    const spans = ts.isTemplateExpression(node.template) ? node.template.templateSpans : [];
+    const values = spans.map((span) => evaluate(span.expression, scope));
+    heap.node = node;
+    return heap.call(tag?.value, tag?.receiver, [getTemplate(node.template), ...values]);
   };
 
   const evaluateDelete = (node: ts.DeleteExpression, scope: Scope): JsValue => {
@@ -970,11 +1573,15 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     const object = evaluate(target.expression, scope);
     const key = readKey(target, scope);
+    if (key instanceof PrivateName) throw heap.refuse(node.getText());
     heap.node = node;
-    if (object instanceof JsObject && !heap.remove(object, key)) {
-      throw heap.createError("TypeError", `Cannot delete property '${String(key)}'`);
+    const owner = heap.getObject(object);
+    const name = heap.toKey(key);
+    const isRemoved = owner !== object || heap.remove(owner, name);
+    if (!isRemoved && scope.frame.isStrict) {
+      throw heap.createError("TypeError", `Cannot delete property '${String(name)}'`);
     }
-    return true;
+    return isRemoved;
   };
 
   const evaluate = (outer: ts.Expression, scope: Scope): JsValue => {
@@ -1009,7 +1616,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       }
       const inner = createScope(scope);
       const name = node.name.text;
-      declare(inner, name, true);
+      declare(inner, name, "name");
       const created = createFunction(node, inner, { name, home: undefined });
       initialize(inner, name, created);
       return created;
@@ -1017,14 +1624,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (ts.isClassExpression(node)) return createClass(node, node.name?.text ?? "", scope);
     if (ts.isObjectLiteralExpression(node)) return evaluateObject(node, scope);
     if (ts.isArrayLiteralExpression(node)) {
-      if (node.elements.some(ts.isOmittedExpression)) throw heap.refuse("an array with a hole");
-      return heap.createArray(evaluateArguments(node.elements, scope));
+      return evaluateArray(node, scope);
     }
+    if (ts.isTaggedTemplateExpression(node)) return evaluateTagged(node, scope);
     if (ts.isTemplateExpression(node)) {
-      return node.templateSpans.reduce((text, span) => {
-        const value = evaluate(span.expression, scope);
+      return node.templateSpans.reduce<JsValue>((text, span) => {
+        const value = heap.toPrimitive(evaluate(span.expression, scope), "string");
         heap.node = span.expression;
-        return `${text}${heap.toText(value)}${span.literal.text}`;
+        return isUnknown(text) || isUnknown(value)
+          ? heap.createUnknown("string")
+          : `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
       }, node.head.text);
     }
     if (ts.isNewExpression(node)) {
@@ -1072,6 +1681,45 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
   };
 
+  const listLocals = (scope: Scope) => {
+    const locals = new Map<string, Binding>();
+    for (
+      let inner: Scope | undefined = scope;
+      inner !== undefined && !heap.isOld(inner);
+      inner = inner.parent
+    ) {
+      for (const [name, binding] of inner.bindings) {
+        if (!locals.has(name) && binding.isInitialized) locals.set(name, binding);
+      }
+    }
+    return locals;
+  };
+
+  const createLocals = (scope: Scope) =>
+    heap.createPlain([...listLocals(scope)].map((local) => [local[0], local[1].value]));
+
+  const findLoopRule = (node: ts.Node, scope: Scope) =>
+    loopRules.find === undefined ? undefined : loopRules.find(node, () => createLocals(scope));
+
+  const runTurn = (
+    rule: LoopRule,
+    scope: Scope,
+    node: ts.IterationStatement,
+    labels: readonly string[],
+    parts: { isTestedFirst: boolean; isGoing: () => boolean; step: () => void },
+  ): Completion | undefined => {
+    rule.begin([...listLocals(scope).values()]);
+    if (parts.isTestedFirst && !parts.isGoing()) return undefined;
+    const completion = execute(node.statement, createScope(scope));
+    if (completion !== undefined) {
+      if (!isOwnExit(completion, labels)) return completion;
+      if (completion.kind === "break") return undefined;
+    }
+    parts.step();
+    if (!parts.isTestedFirst && !parts.isGoing()) return undefined;
+    return rule.finish();
+  };
+
   const executeFor = (node: ts.ForStatement, outer: Scope, labels: readonly string[]) => {
     const initializer = node.initializer;
     let scope = createScope(outer);
@@ -1081,11 +1729,22 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         executeList(initializer, scope);
       } else evaluate(initializer, scope);
     }
+    const rule = findLoopRule(node, scope);
+    if (rule !== undefined) {
+      const turn = scope;
+      return runTurn(rule, turn, node, labels, {
+        isTestedFirst: true,
+        isGoing: () => node.condition === undefined || isTruthy(evaluate(node.condition, turn)),
+        step: () => {
+          if (node.incrementor !== undefined) evaluate(node.incrementor, turn);
+        },
+      });
+    }
     let isFirst = true;
     return runLoop(node.statement, labels, () => {
       const next = createScope(outer);
       for (const binding of scope.bindings.values()) {
-        declare(next, binding.name, binding.isConstant);
+        declare(next, binding.name, binding.kind);
         initialize(next, binding.name, binding.value);
       }
       scope = next;
@@ -1098,8 +1757,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const getLoopKeys = (value: JsValue) => {
-    if (isText(value)) throw heap.refuse("the keys of text");
-    const keys = new Set<string>();
+    const keys = new Set<string>(heap.isText(value) ? Object.keys(heap.toText(value)) : []);
     const hidden = new Set<string>();
     let object = value instanceof JsObject ? value : null;
     while (object !== null) {
@@ -1125,37 +1783,31 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.refuse("for await");
     }
     const source = evaluate(node.expression, outer);
-    const values: Iterator<JsValue, void> = ts.isForInStatement(node)
+    const values: Iterator<JsValue, unknown> = ts.isForInStatement(node)
       ? getLoopKeys(source)
       : iterate(heap, source);
     const initializer = node.initializer;
-    try {
-      return runLoop(node.statement, labels, () => {
+    return closeAfter(values, () =>
+      runLoop(node.statement, labels, () => {
         const next = values.next();
         if (next.done === true) return undefined;
         const scope = createScope(outer);
         if (ts.isVariableDeclarationList(initializer)) {
           if (isLexical(initializer)) declareList(initializer, scope);
           const name = initializer.declarations[0].name;
-          destructure(name, next.value, scope, createWriter(initializer, scope));
+          const kind = isLexical(initializer) ? "initialize" : "write";
+          assignPart(name, undefined, next.value, scope, kind);
         } else {
-          destructure(initializer, next.value, scope, (target, part) =>
-            assign(target, part, scope),
-          );
+          const assign = resolveMember(initializer, scope);
+          assignPart(initializer, undefined, next.value, scope, "write", assign);
         }
         return scope;
-      });
-    } finally {
-      values.return?.();
-    }
+      }),
+    );
   };
-
-  const createWriter = (list: ts.VariableDeclarationList, scope: Scope): Assign =>
-    isLexical(list) ? createInitializer(scope) : (target, value) => assign(target, value, scope);
 
   const executeList = (list: ts.VariableDeclarationList, scope: Scope) => {
     if ((list.flags & ts.NodeFlags.Using) !== 0) throw heap.refuse("a using declaration");
-    const write = createWriter(list, scope);
     for (const declaration of list.declarations) {
       const initializer = declaration.initializer;
       if (initializer === undefined && !isLexical(list)) continue;
@@ -1167,7 +1819,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
             ? evaluateNamed(initializer, name.text, scope)
             : evaluate(initializer, scope);
       heap.node = declaration;
-      destructure(name, value, scope, write);
+      assignPart(name, undefined, value, scope, isLexical(list) ? "initialize" : "write");
     }
   };
 
@@ -1200,8 +1852,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const inner = createScope(scope);
       const name = clause.variableDeclaration?.name;
       if (name !== undefined) {
-        for (const bound of getBoundNames(name)) declare(inner, bound.text, false);
-        destructure(name, thrown.value, inner, createInitializer(inner));
+        for (const bound of getBoundNames(name)) declare(inner, bound.text, "variable");
+        assignPart(name, undefined, thrown.value, inner, "initialize");
       }
       return execute(clause.block, inner);
     };
@@ -1265,6 +1917,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
       return executeForEach(node, scope, labels);
     }
+    if (ts.isWhileStatement(node) || ts.isDoStatement(node)) {
+      const rule = findLoopRule(node, scope);
+      if (rule !== undefined) {
+        return runTurn(rule, scope, node, labels, {
+          isTestedFirst: ts.isWhileStatement(node),
+          isGoing: () => isTruthy(evaluate(node.expression, scope)),
+          step: () => {},
+        });
+      }
+    }
     if (ts.isWhileStatement(node)) {
       return runLoop(node.statement, labels, () =>
         isTruthy(evaluate(node.expression, scope)) ? scope : undefined,
@@ -1296,6 +1958,13 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       initialize(scope, "default", evaluateNamed(node.expression, "default", scope));
       return undefined;
     }
+    if (ts.isFunctionDeclaration(node) && hoisted.has(node)) {
+      const name = getPresent(node.name).text;
+      const outer = scope.parent === undefined ? undefined : find(scope.parent, name);
+      if (outer !== undefined)
+        heap.setBinding(outer, readBinding(getPresent(scope.bindings.get(name))));
+      return undefined;
+    }
     if (
       ts.isFunctionDeclaration(node) ||
       ts.isEmptyStatement(node) ||
@@ -1322,25 +1991,84 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return undefined;
   };
 
-  const createModuleScope = () =>
-    createScope(undefined, {
-      receiver: undefined,
-      isUnbound: false,
-      callee: undefined,
-      newTarget: undefined,
-      home: undefined,
-      args: undefined,
+  const createModuleScope = () => createScope(undefined, createStaticFrame(undefined, undefined));
+
+  /** Runs a CommonJS module, whose code Node puts in a function with these parameters. */
+  const executeCommonJs = (
+    file: ts.SourceFile,
+    receiver: JsObject,
+    parameters: readonly (readonly [string, JsValue])[],
+  ) => {
+    const scope = createScope(undefined, {
+      ...createStaticFrame(receiver, undefined),
+      isStrict: hasUseStrict(file.statements),
+      args: parameters.map((parameter) => parameter[1]),
     });
+    for (const [name, value] of parameters) {
+      declare(scope, name, "variable");
+      initialize(scope, name, value);
+    }
+    declareVariables(file, scope);
+    declareStatements(file.statements, scope);
+    executeAll(file.statements, scope);
+  };
+
+  const compileFunction = (texts: readonly string[]) => {
+    const parameters = texts.slice(0, -1).join();
+    const text = `(function anonymous(${parameters}\n) {\n${texts.at(-1) ?? ""}\n})`;
+    const file = ts.createSourceFile(
+      "function.cjs",
+      text,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.JS,
+    );
+    const statement = file.statements[0];
+    const scope = createScope(undefined, {
+      ...createStaticFrame(undefined, undefined),
+      isStrict: false,
+    });
+    return evaluate(
+      getPresent(ts.isExpressionStatement(statement) ? statement.expression : undefined),
+      scope,
+    );
+  };
 
   const declareModule = (file: ts.SourceFile, scope: Scope) => {
     declareVariables(file, scope);
     declareStatements(file.statements, scope);
-    if (file.statements.some(ts.isExportAssignment)) declare(scope, "default", true);
+    if (file.statements.some(ts.isExportAssignment)) declare(scope, "default", "constant");
+  };
+
+  const findClass = (declaration: ts.ClassLikeDeclaration): FoundClass | undefined => {
+    const file = declaration.getSourceFile();
+    const found = [...classes].filter((entry) =>
+      file.isDeclarationFile
+        ? heap.get(entry[0], "name") === declaration.name?.text
+        : entry[1].node.pos === declaration.pos &&
+          entry[1].node.getSourceFile().fileName === file.fileName,
+    );
+    if (found.length === 0 || (file.isDeclarationFile && found.length > 1)) return undefined;
+    const created = found[0][0];
+    return {
+      created,
+      listFields: () => {
+        const keys: MemberKey[] = [];
+        for (let owner: JsObject | null = created; owner !== null; owner = owner.prototype) {
+          keys.push(...(classes.get(owner)?.fields ?? []).map((field) => field.key));
+        }
+        return keys;
+      },
+    };
   };
 
   return {
+    findClass,
+    loopRules,
     createModuleScope,
     declareModule,
+    executeCommonJs,
+    compileFunction,
     declareBinding: declare,
     readBinding,
     executeModule: (file: ts.SourceFile, scope: Scope) => executeAll(file.statements, scope),
