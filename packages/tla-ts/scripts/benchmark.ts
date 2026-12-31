@@ -15,7 +15,7 @@ const RUNS = Number(process.env.BENCHMARK_RUNS ?? 3);
 
 const jarPath = getToolPath("TLA2TOOLS_JAR", "tla2tools.jar");
 if (!existsSync(CLI_PATH)) {
-  console.error("Build the package first with pnpm build");
+  console.error("Build the package first with bun run build");
   process.exit(1);
 }
 

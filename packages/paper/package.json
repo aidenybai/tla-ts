@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "latexmk -pdf -interaction=nonstopmode -halt-on-error paper.tex",
+    "arxiv": "node arxiv.ts",
     "figures": "node figures/render.ts",
     "tables": "node study/tables.ts",
     "study": "node study/study.ts",

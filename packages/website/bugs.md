@@ -39,7 +39,7 @@ If the rule holds, change it on purpose and confirm that the model fails. Then t
 4. [Set up the repository](#set-up-the-repository) and rerun the report:
 
    ```shell
-   pnpm --filter @tla-ts/conformance check:npm-studies --study [slug]
+   bun run --cwd packages/conformance check:npm-studies --study [slug]
    ```
 
    If the report names a different command, use that one.
@@ -58,11 +58,11 @@ You need a model that fails, a patch that makes it pass, and a package whose sou
 
 ### Set up the repository
 
-Use Node 26, pnpm and Bun. Fork https://github.com/aidenybai/tla-ts, then run these in your clone:
+Use Node 26 and Bun. Fork https://github.com/aidenybai/tla-ts, then run these in your clone:
 
 ```shell
-pnpm install --frozen-lockfile
-pnpm --filter tla build
+bun install --frozen-lockfile
+bun run --cwd packages/tla-ts build
 ```
 
 ### Add the report
@@ -96,16 +96,16 @@ pnpm --filter tla build
 3. Record the model for the website:
 
    ```shell
-   pnpm --filter @tla-ts/conformance generate:bug-models [slug]
+   bun run --cwd packages/conformance generate:bug-models [slug]
    ```
 
 4. Check the report. This runs the action and the model on the package, first without the patch and then with it:
 
    ```shell
-   pnpm --filter @tla-ts/conformance check:npm-studies --study [slug]
+   bun run --cwd packages/conformance check:npm-studies --study [slug]
    ```
 
-5. Run `pnpm check` and `pnpm typecheck`. Run `pnpm dev` and read the report at `/bugs/[slug]`.
+5. Run `bun run check` and `bun run typecheck`. Run `bun run dev` and read the report at `/bugs/[slug]`.
 
 ### Open the pull request
 
