@@ -1947,7 +1947,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     let isFirst = true;
     return runLoop(
-      (scope) => execute(node.statement, scope),
+      (turn) => execute(node.statement, turn),
       labels,
       () => {
         const next = createScope(outer);
@@ -2280,7 +2280,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     if (ts.isWhileStatement(node)) {
       return runLoop(
-        (scope) => execute(node.statement, scope),
+        (turn) => execute(node.statement, turn),
         labels,
         () => (isTruthy(evaluate(node.expression, scope)) ? scope : undefined),
       );
@@ -2288,7 +2288,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (ts.isDoStatement(node)) {
       let isFirst = true;
       return runLoop(
-        (scope) => execute(node.statement, scope),
+        (turn) => execute(node.statement, turn),
         labels,
         () => {
           const isRunning = isFirst || isTruthy(evaluate(node.expression, scope));

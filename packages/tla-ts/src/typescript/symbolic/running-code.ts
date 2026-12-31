@@ -11,7 +11,7 @@ import {
 import { getGlobalEffect } from "./known-effects";
 import { getOutermostCast, getWrittenTarget, isHelper } from "./read-state";
 import { BUILTIN_METHODS, isMemberAccess } from "./skipped-writes";
-import { ANY_KEY, createChanges, type Changes } from "./values";
+import { ANY_KEY, createChanges } from "./values";
 
 const DEFAULT_NAME = "default";
 
