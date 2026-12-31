@@ -22,6 +22,14 @@ const HELPERS: readonly Definition[] = [
   { name: "Max", text: "Max(a, b) == IF a >= b THEN a ELSE b" },
   { name: "Min", text: "Min(a, b) == IF a <= b THEN a ELSE b" },
   {
+    name: "MaxNumber",
+    text: "MaxNumber(a, b) == IF a \\in Int /\\ b \\in Int THEN Max(a, b) ELSE a + b",
+  },
+  {
+    name: "MinNumber",
+    text: "MinNumber(a, b) == IF a \\in Int /\\ b \\in Int THEN Min(a, b) ELSE a + b",
+  },
+  {
     name: "Remainder",
     text: "Remainder(a, b) == IF a >= 0 THEN a % Abs(b) ELSE -((-a) % Abs(b))",
   },
