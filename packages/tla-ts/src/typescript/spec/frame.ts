@@ -5589,16 +5589,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       while (isShortenable && kept > 0 && isLeftOut(listed, kept - 1)) kept--;
       return kept;
     };
-    const { plain, extended } = chooseSizes(definition, isStep);
+    const sizes = chooseSizes(definition, isStep);
     const isPlainCalled =
-      plain.rungIndex < RUNGS.length &&
-      plain.unlistedCount === plain.facts.parameters.length - getKeptCount(plain.facts);
+      sizes.plain.rungIndex < RUNGS.length &&
+      sizes.plain.unlistedCount ===
+        sizes.plain.facts.parameters.length - getKeptCount(sizes.plain.facts);
     const chosen =
       !isPlainCalled ||
-      extended.rungIndex > plain.rungIndex ||
-      extended.unlistedCount > plain.unlistedCount
-        ? plain
-        : extended;
+      sizes.extended.rungIndex > sizes.plain.rungIndex ||
+      sizes.extended.unlistedCount > sizes.plain.unlistedCount
+        ? sizes.plain
+        : sizes.extended;
     let facts = chosen.facts;
     rung = facts.rung;
     factsByExport.set(definition, facts);

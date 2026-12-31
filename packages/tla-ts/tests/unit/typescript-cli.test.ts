@@ -4211,6 +4211,28 @@ export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
       expect(result.status).toBe(10);
     });
 
+    it("in lists of lists", () => {
+      const result = check(
+        {
+          "box.ts": smallBox,
+          "large.ts": largeBox,
+          "price.ts": `${boxImport}
+${largeImport}
+${prices}
+export const getTotal = (): number => makeSmall().size + makeLarge().size;
+export const getPrice = (rows: Box[][]): number =>
+  rows.flat().length === 4 && rows[0][0].size === 1 ? prices.get(rows[1][1].size)!.cents : 0;
+`,
+        },
+        "const box = { size: 1, open: () => 'small' }; api.getPrice([[box, box], [box, large.makeLarge()]])",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls getPrice with Box := makeSmall(), makeLarge(); ",
+      );
+      expect(result.stdout).toContain(`"getPrice throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+
     it("but only once if two names stand for the same factory", () => {
       const result = check(
         {
