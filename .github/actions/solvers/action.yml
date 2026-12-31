@@ -1,5 +1,5 @@
 name: Install solvers
-description: Put tlapm and every solver tla-ts can run on the PATH. Needs bun and the installed packages.
+description: Put tlapm and every solver tla-ts can run on the PATH. Needs Bun and the installed packages.
 runs:
   using: composite
   steps:

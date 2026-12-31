@@ -14,9 +14,9 @@
     "lint": "vp run @tla-ts/lint-plugin#build && vp lint",
     "lint:changed": "vp run @tla-ts/lint-plugin#build && bun packages/lint-plugin/scripts/lint-changed.ts",
     "check": "vp run @tla-ts/lint-plugin#build && vp check --quiet",
-    "typecheck": "bun run --workspaces --if-present typecheck",
+    "typecheck": "bun run --filter './packages/*' typecheck",
     "changeset": "bun run build && changeset",
-    "version": "changeset version",
+    "version": "changeset version && bun install --lockfile-only",
     "release": "changeset publish"
   },
   "devDependencies": {
@@ -27,7 +27,7 @@
     "vite-plus": "1.11.0"
   },
   "overrides": {
-    "react-reconciler>scheduler": "0.28.0"
+    "scheduler": "0.28.0"
   },
   "packageManager": "bun@1.5.0"
 }

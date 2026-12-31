@@ -26,6 +26,7 @@ export default defineConfig({
       "packages/tla-ts/tests/conformance/proofs.json",
       "packages/conformance/test",
       "packages/conformance/baselines",
+      "packages/website/src/examples/maze.ts",
     ],
   },
   lint: {
@@ -215,6 +216,6 @@ export default defineConfig({
         rules: { "no-unassigned-vars": "off", "no-constant-binary-expression": "off" },
       },
     ],
-    ignorePatterns: ["node_modules", "dist", "coverage", "pnpm-lock.yaml"],
+    ignorePatterns: ["node_modules", "dist", "coverage"],
   },
 });

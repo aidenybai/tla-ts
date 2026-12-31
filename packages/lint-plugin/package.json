@@ -10,7 +10,7 @@
     "build": "vp pack",
     "prepare": "vp pack",
     "test": "vp test",
-    "typecheck": "bun check --no-script"
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@types/node": "^22",

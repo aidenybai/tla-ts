@@ -40,3 +40,10 @@ jobs:
       - run: |
           set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; PROFILES=$PROFILES_${{ matrix.part }}; TIMELINES=$TIMELINES_${{ matrix.part }}; set +a
           bun bench/ab.ts
+      - run: bash bench/perf.sh
+      - if: hashFiles('perf-out/exe.gz') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-${{ matrix.part }}
+          path: perf-out
+          retention-days: 1
