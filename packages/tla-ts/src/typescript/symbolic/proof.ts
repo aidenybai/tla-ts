@@ -1507,10 +1507,10 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           )
         );
       };
-      const read = isEachName(value.code, isRunningNothing) ? [value.code] : files;
+      const stopping = isEachName(value.code, isRunningNothing) ? [value.code] : files;
       return (
         listPushed(value.code).some(
-          (name) => isContents(name) && read.every((part) => isNeverStopped(part, name)),
+          (name) => isContents(name) && stopping.every((part) => isNeverStopped(part, name)),
         ) ||
         listPushedAnywhere(value.code).some(
           (name) => isContents(name) && files.every((file) => isOnlyPushedTo(file, name)),

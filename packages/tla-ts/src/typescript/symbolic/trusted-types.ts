@@ -169,13 +169,12 @@ export const createPrimitiveCheck = (files: readonly ts.SourceFile[], checker: t
       if (isMemberAccess(node) && isWritingObject(node)) keys.add(getKey(node));
       ts.forEachChild(node, visit);
     };
-    files.forEach(visit);
+    for (const file of files) visit(file);
     return keys;
   };
 
   let writtenKeys: ReadonlySet<string | undefined> | undefined;
 
-  /** Whether code that may use an object as anything can put an object where the type says a primitive is. */
   const isFreelyWritten = (own: readonly ts.Type[]) => {
     writtenKeys ??= listWrittenKeys();
     if (writtenKeys.size === 0) return false;
@@ -214,7 +213,6 @@ export const createPrimitiveCheck = (files: readonly ts.SourceFile[], checker: t
       : [own];
   };
 
-  /** Whether code that has an object under the second type may put an object where the first type says a primitive is. */
   const isWidening = (own: ts.Type, place: ts.Type) => {
     const pending: TypePair[] = [[own, place]];
     const seen = new Map<ts.Type, Set<ts.Type>>();

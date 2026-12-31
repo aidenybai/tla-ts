@@ -1915,7 +1915,6 @@ export const createHeap = (
     return false;
   };
 
-  /** Lets a getter of a caller's object run, which may change whatever the caller can reach. */
   const runSkippedActions = () => {
     if (heap.lostState !== undefined || hasLostModules) {
       interrupt({ count: boundary, changes: lostKeys, hasOpened: false });

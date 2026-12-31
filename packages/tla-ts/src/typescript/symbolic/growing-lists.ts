@@ -47,7 +47,6 @@ const PUSHING_METHODS = new Set(["push", "unshift"]);
 
 const LIST_RETURNING = new Set(["copyWithin", "fill", "reverse", "sort"]);
 
-/** How many parameters a callback of each method can take before the one that holds the list. */
 const CALLBACK_PARAMETERS = new Map([
   ["every", 2],
   ["filter", 2],
