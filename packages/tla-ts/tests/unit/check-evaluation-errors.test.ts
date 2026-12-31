@@ -11345,4 +11345,46 @@ describe("evaluation errors match TLC", () => {
       expect(result.failure?.message).toBe(message);
     },
   );
+
+  it.each([
+    [
+      "a quantifier's bound",
+      "\\A e \\in Op(1) : TRUE",
+      "TLC encountered a non-enumerable quantifier bound\n2.\nline 7, col 15 to line 7, col 19 of module M",
+    ],
+    [
+      "a lazy function's body",
+      "[e \\in Nat |-> Op(e)][-1] = 1",
+      "In applying the function\n[e \\in Nat |-> <expression line 7, col 21 to line 7, col 25 of module M>],\nthe first argument is:\n-1\nwhich is not in its domain.\n",
+    ],
+    [
+      "a lazy filter's predicate",
+      "1 \\in {e \\in Nat : Op(e)}",
+      "The evaluation of predicate line 7, col 25 to line 7, col 29 of module M yielded non-Boolean value.",
+    ],
+  ])(
+    "names %s that calls an operator an instance replaces by a LAMBDA by the place of the call, as TLC does",
+    async (_operand, predicate, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nEXTENDS Integers\nCONSTANT Op(_)\nA == ${predicate}\n====\nI == INSTANCE B WITH Op <- LAMBDA a : a + 1\nInit == x = 0\nNext == x' = x\nInv == I!A\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.failure?.message).toBe(message);
+    },
+  );
+
+  it("names a function that an instance replaces by its place in the module of the instance when an EXCEPT misses its domain, as TLC does", async () => {
+    const warnings: string[] = [];
+    await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nA == [s EXCEPT ![9] = 1] = s\n====\nI == INSTANCE B WITH s <- <<x>>\nInit == x = 0\nNext == x' = x\nInv == I!A\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect(warnings).toEqual([
+      "The EXCEPT was applied to non-existing fields of the value at\nline 5, col 7 to line 5, col 7 of module M",
+    ]);
+  });
 });

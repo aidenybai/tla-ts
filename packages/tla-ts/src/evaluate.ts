@@ -656,8 +656,12 @@ export const createConditionError = (expression: Expression, value: Value) =>
     `A non-boolean expression (${getKindString(value)}) was used as the condition of an IF.\n${describeRange(expression)}`,
   );
 
-const describeOperand = (operand: Expression) =>
-  describeNode(getSubstitutedOccurrence(operand) ?? operand);
+const getWrittenOperand = (operand: Expression): Expression =>
+  operand.kind === "Let" && !operand.location.range
+    ? getWrittenOperand(operand.body)
+    : (getSubstitutedOccurrence(operand) ?? operand);
+
+const describeOperand = (operand: Expression) => describeNode(getWrittenOperand(operand));
 
 export const createJunctionError = (
   expression: Expression & { kind: "And" | "Or" },
@@ -1497,8 +1501,7 @@ interface LazyFunctionTemplate {
 }
 
 const getLazyFunctionTemplate = (bounds: Bound[], body: Expression) => {
-  const range = body.location.range;
-  if (!range) return undefined;
+  if (!getWrittenOperand(body).location.range) return undefined;
   return {
     parameters: bounds.flatMap((bound, index) =>
       hasSameSetAsPrevious(bounds, index)
@@ -5258,7 +5261,7 @@ const compileExcept = (
 export const warnExceptMissed = (expression: Expression & { kind: "Except" }, context: Context) =>
   context.environment.runtime.warn(
     MESSAGE_CODE.exceptAppliedToUnknownField,
-    `The EXCEPT was applied to non-existing fields of the value at\n${describeRange(expression.function)}`,
+    `The EXCEPT was applied to non-existing fields of the value at\n${describeRange(getWrittenOperand(expression.function))}`,
   );
 
 export const getLazyFilter = (
@@ -5268,7 +5271,7 @@ export const getLazyFilter = (
   const predicate = getEvaluator(expression.predicate, environment);
   const pattern = expression.bound.pattern;
   const predicateNode = describeOperand(expression.predicate);
-  const source = expression.predicate.location.range && {
+  const source = getWrittenOperand(expression.predicate).location.range && {
     names: pattern.kind === "Name" ? pattern.name : pattern.names.join(", "),
     predicate: predicateNode,
   };
