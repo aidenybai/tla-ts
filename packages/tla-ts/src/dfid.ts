@@ -1,7 +1,6 @@
 import type { Expression } from "./ast";
 import type { CheckOptions } from "./check";
 import { getUnexpectedPrefix } from "./check-failure";
-import { hasStoredTime } from "./clock-cover";
 import type { CoverageOutput } from "./coverage";
 import {
   getErrorExitCode,
@@ -609,7 +608,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (isDeadlocked && config.checkDeadlock) {
         return report(MESSAGE_CODE.deadlockReached, "Deadlock reached.", false);
       }
-      if (hasTimeCheck && (stepTimes & SURE_STEP) === 0 && hasStoredTime(state)) {
+      if (hasTimeCheck && (stepTimes & SURE_STEP) === 0) {
         stepRunner ??= createStepRunner(environment);
         timeError ??= findStoredTimeError(state, nextActions, false, stepRunner);
       }

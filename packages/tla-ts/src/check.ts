@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover, hasNewTime, hasStoredTime, hideClockBounds } from "./clock-cover";
+import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -3044,9 +3044,14 @@ const searchStates = (
         : counted;
     }
     const stepTimes = runtime.stepTimes;
-    if (hasTimeCheck && successorCount > 0 && stepTimes !== SURE_STEP && hasStoredTime(state)) {
+    const hasSure = (stepTimes & SURE_STEP) !== 0;
+    if (
+      hasTimeCheck &&
+      successorCount > 0 &&
+      (!hasSure || (stepTimes !== SURE_STEP && spec.temporals.length > 0))
+    ) {
       timedSteps.set(state, {
-        hasSure: (stepTimes & SURE_STEP) !== 0,
+        hasSure,
         changes: timedActions && readStepChanges(index, liveSuccessors, timedActions),
       });
     }
