@@ -1539,34 +1539,33 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     ],
   });
 
-  const findChanging = (reads: ReturnType<typeof listReads>) =>
-    reads.length === 0
-      ? undefined
-      : listExports(entry, checker).find(
-          (held) =>
-            skipped.get(held.path) === "unread" &&
-            isMaybeWriting(
-              reads,
-              readStateUse(
-                checker,
-                getValueSymbol(checker, held.symbol)?.declarations ?? [],
-                files,
-                moduleValues,
-              ),
-              isConstantFixed(),
-            ),
-        );
+  const unread = listExports(entry, checker).filter((held) => skipped.get(held.path) === "unread");
+  const findChanging = (readers: readonly ts.Declaration[]) => {
+    const reads = unread.length === 0 ? [] : listReads(readers);
+    if (reads.length === 0) return undefined;
+    const changing = unread.find((held) =>
+      isMaybeWriting(
+        reads,
+        readStateUse(
+          checker,
+          getValueSymbol(checker, held.symbol)?.declarations ?? [],
+          files,
+          moduleValues,
+        ),
+        isConstantFixed(),
+      ),
+    );
+    return changing && { path: changing.path, name: reads[0].name };
+  };
 
   const isReadingSkipped = (programFunction: ProgramFunction) =>
-    findChanging(
-      listReads(getValueSymbol(checker, programFunction.held.symbol)?.declarations ?? []),
-    ) !== undefined;
+    findChanging(getValueSymbol(checker, programFunction.held.symbol)?.declarations ?? []) !==
+    undefined;
 
-  const claimed = listReads(claims);
-  const changing = findChanging(claimed);
+  const changing = findChanging(claims);
   if (changing !== undefined && heap.lostState === undefined) {
     throw new TlaTypeScriptError(
-      `tla-ts can't prove that ${changing.path} leaves ${claimed[0].name} alone, which a law, a contract or an invariant reads`,
+      `tla-ts can't prove that ${changing.path} leaves ${changing.name} alone, which a law, a contract or an invariant reads`,
     );
   }
 

@@ -311,30 +311,26 @@ const ASYNC_GENERATOR_FUNCTION: AsyncGeneratorFunction = Object.getPrototypeOf(
   async function* () {},
 );
 
-const isAssignedIn = (node: ts.Node, name: string): boolean =>
-  (ts.isIdentifier(node) && node.text === name && isInTarget(node)) ||
-  ts.forEachChild(node, (child) => isAssignedIn(child, name) || undefined) === true;
+const listIdentifiers = (file: ts.SourceFile): ReadonlyMap<string, readonly ts.Identifier[]> => {
+  const identifiers = new Map<string, ts.Identifier[]>();
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node)) {
+      const known = identifiers.get(node.text);
+      if (known === undefined) identifiers.set(node.text, [node]);
+      else known.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return identifiers;
+};
 
 const getOwner = (node: ts.Node) => ts.findAncestor(node.parent, ts.isFunctionLike);
 
-const isMaybeAssigned = (files: Iterable<ts.SourceFile>, part: ts.Statement, name: string) => {
+const isMaybeAssigned = (nodes: readonly ts.Identifier[], part: ts.Statement) => {
   const owner = getOwner(part);
-  const declared: ts.Identifier[] = [];
-  const assigned: ts.Identifier[] = [];
-  let isReadingCode = false;
-  const visit = (node: ts.Node, file: ts.SourceFile) => {
-    if (ts.isIdentifier(node)) {
-      if (node.text === "eval" || (node.text === "arguments" && !ts.isExternalModule(file))) {
-        isReadingCode = true;
-      }
-      if (node.text !== name) return;
-      if (isDeclared(node)) declared.push(node);
-      if (isInTarget(node) || (isDeclared(node) && isVar(node))) assigned.push(node);
-    }
-    ts.forEachChild(node, (child) => visit(child, file));
-  };
-  for (const file of files) visit(file, file);
-  if (isReadingCode) return true;
+  const declared = nodes.filter(isDeclared);
+  const assigned = nodes.filter((node) => isInTarget(node) || (isDeclared(node) && isVar(node)));
   if (assigned.length === 0) return false;
   return (
     owner === undefined ||
@@ -418,6 +414,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const open: ("try" | "subject")[] = [];
 
   const files = new Set<ts.SourceFile>();
+  const identifiers = new Map<ts.SourceFile, ReturnType<typeof listIdentifiers>>();
 
   const createScope = (parent: Scope | undefined, frame = parent?.frame): Scope => ({
     id: heap.createId(),
@@ -455,22 +452,36 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
+  const listNamed = (file: ts.SourceFile, name: string) => {
+    const known = identifiers.get(file) ?? listIdentifiers(file);
+    identifiers.set(file, known);
+    return known.get(name) ?? [];
+  };
+
+  const isReadingCode = (file: ts.SourceFile) =>
+    listNamed(file, "eval").length > 0 ||
+    (!ts.isExternalModule(file) && listNamed(file, "arguments").length > 0);
+
   const isDeclaration = (value: JsValue, binding: Binding) =>
     value instanceof JsObject &&
     value.code !== undefined &&
     ts.isFunctionDeclaration(value.code) &&
     value.code.name?.text === binding.name &&
-    !isAssignedIn(value.code.getSourceFile(), binding.name);
+    !listNamed(value.code.getSourceFile(), binding.name).some(isInTarget);
 
   const isKeptBySkipped = (binding: Binding) => {
     const skipped = heap.listSkipped();
-    return (
-      heap.unread === undefined &&
-      heap.getReach() === undefined &&
-      !heap.isOld(binding) &&
-      skipped.length > 0 &&
-      skipped.every((part) => !isMaybeAssigned(files, part, binding.name))
-    );
+    if (
+      heap.unread !== undefined ||
+      heap.getReach() !== undefined ||
+      heap.isOld(binding) ||
+      skipped.length === 0 ||
+      [...files].some(isReadingCode)
+    ) {
+      return false;
+    }
+    const nodes = [...files].flatMap((file) => listNamed(file, binding.name));
+    return skipped.every((part) => !isMaybeAssigned(nodes, part));
   };
 
   const readBinding = (binding: Binding) => {
