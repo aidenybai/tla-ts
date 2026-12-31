@@ -111,7 +111,6 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
           if (next.done === true) break;
           yield next.value;
         }
-        inner = undefined;
       }
     };
     const close = () => {
