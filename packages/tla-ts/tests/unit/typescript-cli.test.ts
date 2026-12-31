@@ -4319,6 +4319,7 @@ ${fields.map((field) => `  readonly ${field}: Box;`).join("\n")}
 }
 export const getTotal = (): number =>
   [makeSized(0), makeSmall(), makeLarge(), makeHuge(), makeGiant()].reduce((total, box) => total + box.size, 0);
+export const getFirstSize = (order: Order): number => order.box0.size;
 export const getPrice = (order: Order): number => prices.get(order.box0.size)!.cents;
 `,
         },
