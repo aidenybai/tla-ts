@@ -79,8 +79,16 @@ GlossStyles(got, element, pseudos, color) ==
   IN WebFold(Step, <<>>, pseudos)
 GlossIsClear(fill) == CssColorOfText(fill, CssAbsolute) = CssColorOfText(N("transparent"), CssAbsolute)
 \* A highlight's own row under a text, or over an image, which has to show through it (§3.6.4).
-GlossGround(got, frag, common, fill) ==
-  IF GlossIsClear(fill) THEN <<>> ELSE <<SketchBare(got, frag.node, common, [SketchUpright(frag) EXCEPT !.mode = N("horizontal-tb")], N("fill") :> QuoteJSONString(fill))>>
+\* Whether a highlight goes on from one fragment of a text to the next, so that its background lies under the shadows of both.
+GlossJoins(one, two) ==
+  IF one.k # "text" \/ two.k # "text" \/ one.node # two.node \/ "gloss" \notin DOMAIN one \/ "gloss" \notin DOMAIN two THEN FALSE
+  ELSE one.gloss = two.gloss /\ Len(one.gloss) = 1 /\ <<one.y, one.h, one.x + one.w>> = <<two.y, two.h, two.x>>
+GlossSpan(frags, at, w) == IF at = Len(frags) THEN w ELSE IF GlossJoins(frags[at], frags[at + 1]) THEN GlossSpan(frags, at + 1, w + frags[at + 1].w) ELSE w
+GlossGround(got, at, shown, common, fill) ==
+  LET isJoined == IF at = 1 THEN FALSE ELSE GlossJoins(got.frags[at - 1], got.frags[at])
+      span == GlossSpan(got.frags, at, got.frags[at].w)
+      frag == IF span = got.frags[at].w THEN shown ELSE [shown EXCEPT !.w = span]
+  IN IF GlossIsClear(fill) \/ isJoined THEN <<>> ELSE <<SketchBare(got, frag.node, common, [SketchUpright(frag) EXCEPT !.mode = N("horizontal-tb")], N("fill") :> QuoteJSONString(fill))>>
 GlossWashes(got, frag, common, key, styles) ==
   LET Side(k) == frag.border[k] + frag.padding[k]
       own == [frag EXCEPT !.x = @ + Side(4), !.y = @ + Side(1), !.w = LayoutMax(@ - Side(2) - Side(4), 0), !.h = LayoutMax(@ - Side(1) - Side(3), 0)]

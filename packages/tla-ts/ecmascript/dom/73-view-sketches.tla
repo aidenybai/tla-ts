@@ -234,7 +234,7 @@ SketchPiece(got, at, frag) ==
       Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
       row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE IF isTraced THEN InkLetters(got, frag, node, bare) ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
-      Ground(gloss) == GlossGround(got, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
+      Ground(gloss) == GlossGround(got, at, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.
       isUnsized == IF ~isShape THEN FALSE ELSE IF name \in ShapeGeometry THEN ShapePieces(got, node, ShapeSpace(got, node).view) = <<>> ELSE name = N("image") /\ (frag.w = 0 \/ frag.h = 0)
       isFiltered == frag.k = "box" /\ FetchFind(FilterSeen(got, node, N("filter")), N("url("), 1) # 0

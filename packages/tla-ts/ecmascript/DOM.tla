@@ -7157,7 +7157,9 @@ RECURSIVE GlossShown(_, _)
 RECURSIVE GlossIsAuthored(_, _, _)
 RECURSIVE GlossStyles(_, _, _, _)
 RECURSIVE GlossIsClear(_)
-RECURSIVE GlossGround(_, _, _, _)
+RECURSIVE GlossJoins(_, _)
+RECURSIVE GlossSpan(_, _, _)
+RECURSIVE GlossGround(_, _, _, _, _)
 RECURSIVE GlossWashes(_, _, _, _, _)
 RECURSIVE SketchIsSpread(_, _)
 RECURSIVE SketchInner(_, _)
@@ -82878,8 +82880,15 @@ GlossStyles(got, element, pseudos, color) ==
       Step(acc, pseudo) == Append(acc, Of(pseudo, IF acc = <<>> THEN [ink |-> color, isInked |-> FALSE] ELSE acc[Len(acc)]))
   IN WebFold(Step, <<>>, pseudos)
 GlossIsClear(fill) == CssColorOfText(fill, CssAbsolute) = CssColorOfText(N("transparent"), CssAbsolute)
-GlossGround(got, frag, common, fill) ==
-  IF GlossIsClear(fill) THEN <<>> ELSE <<SketchBare(got, frag.node, common, [SketchUpright(frag) EXCEPT !.mode = N("horizontal-tb")], N("fill") :> QuoteJSONString(fill))>>
+GlossJoins(one, two) ==
+  IF one.k # "text" \/ two.k # "text" \/ one.node # two.node \/ "gloss" \notin DOMAIN one \/ "gloss" \notin DOMAIN two THEN FALSE
+  ELSE one.gloss = two.gloss /\ Len(one.gloss) = 1 /\ <<one.y, one.h, one.x + one.w>> = <<two.y, two.h, two.x>>
+GlossSpan(frags, at, w) == IF at = Len(frags) THEN w ELSE IF GlossJoins(frags[at], frags[at + 1]) THEN GlossSpan(frags, at + 1, w + frags[at + 1].w) ELSE w
+GlossGround(got, at, shown, common, fill) ==
+  LET isJoined == IF at = 1 THEN FALSE ELSE GlossJoins(got.frags[at - 1], got.frags[at])
+      span == GlossSpan(got.frags, at, got.frags[at].w)
+      frag == IF span = got.frags[at].w THEN shown ELSE [shown EXCEPT !.w = span]
+  IN IF GlossIsClear(fill) \/ isJoined THEN <<>> ELSE <<SketchBare(got, frag.node, common, [SketchUpright(frag) EXCEPT !.mode = N("horizontal-tb")], N("fill") :> QuoteJSONString(fill))>>
 GlossWashes(got, frag, common, key, styles) ==
   LET Side(k) == frag.border[k] + frag.padding[k]
       own == [frag EXCEPT !.x = @ + Side(4), !.y = @ + Side(1), !.w = LayoutMax(@ - Side(2) - Side(4), 0), !.h = LayoutMax(@ - Side(1) - Side(3), 0)]
@@ -84911,7 +84920,7 @@ SketchPiece(got, at, frag) ==
       Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
       row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE IF isTraced THEN InkLetters(got, frag, node, bare) ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
-      Ground(gloss) == GlossGround(got, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
+      Ground(gloss) == GlossGround(got, at, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.
       isUnsized == IF ~isShape THEN FALSE ELSE IF name \in ShapeGeometry THEN ShapePieces(got, node, ShapeSpace(got, node).view) = <<>> ELSE name = N("image") /\ (frag.w = 0 \/ frag.h = 0)
       isFiltered == frag.k = "box" /\ FetchFind(FilterSeen(got, node, N("filter")), N("url("), 1) # 0
