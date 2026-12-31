@@ -184,6 +184,57 @@ describe("contracts of a call that the prover can't follow in part", () => {
     expect(isProved(createPut(body.replace("INNER", outer), `!exit.ok || ${SAME}`))).toBe(false);
   });
 
+  it.each([
+    [
+      "the return of a name that hides another",
+      `try { if (String(size) === "1") { const size = 1; return size; } } catch {}`,
+      SAME,
+    ],
+    [
+      "a variable that it declares",
+      "try { const own = String(size); const all = [own]; held.count = 1; } catch {}",
+      "exit.ok && held.count === 0",
+    ],
+    [
+      "a class that it declares",
+      `try { class Own { static at = "a".localeCompare("b"); } held.count = [Own].length; } catch {}`,
+      "exit.ok && held.count === 0",
+    ],
+  ])("refuse a claim that forgets %s", (_name, body, claim) => {
+    expect(isProved(createPut(body, claim, HELD))).toBe(false);
+  });
+
+  it("prove that nothing runs after a return that it can't follow", () => {
+    const body = `try { return ${REFUSED} } catch { return size; } held.count = 1;`;
+    expect(isProved(createPut(body, "exit.ok && held.count === 0", HELD))).toBe(true);
+  });
+
+  it.each([
+    ["a write", "TARGET.count = String(size).length;"],
+    ["a write in a branch", `if (String(size) === "1") { TARGET.count = 6; }`],
+    ["Object.assign", "Object.assign(TARGET, { count: String(size).length });"],
+  ])("refuse a claim about an object that skipped code gives to %s", (_name, write) => {
+    const returned = `const held: any = { count: 0 };
+      const get = (one: number): any => { try { return [held, String(one)][0]; } catch { return {}; } };
+      const found = get(size);
+      try { ${write.replace("TARGET", "found")} } catch {}
+      if (held.count !== 0) return 1;`;
+    const thrown = `const held: any = { count: 0 };
+      try { throw [held, String(size)][0]; }
+      catch (error: any) { try { ${write.replace("TARGET", "error")} } catch {} }
+      if (held.count !== 0) return 1;`;
+    expect(isProved(createPut(returned))).toBe(false);
+    expect(isProved(createPut(thrown))).toBe(false);
+  });
+
+  it.each([
+    ["a variable", "own = String(size).length;"],
+    ["a variable in a pattern", "[own] = [String(size).length];"],
+  ])("prove a claim beside a use of %s that it assigns", (_name, part) => {
+    const body = `let own = 1; try { ${part} } catch {} const all = [own, size]; return all[1];`;
+    expect(isProved(createPut(body))).toBe(true);
+  });
+
   it("refuse a part without a catch, which may throw", () => {
     expect(isProved(createPut(`try { ${REFUSED} } finally {}`))).toBe(false);
   });
