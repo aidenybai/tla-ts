@@ -26159,6 +26159,32 @@ Next == /\\ x = 0
     ]);
   });
 
+  it.each([
+    [
+      "s = 0 /\\ C = 1",
+      [
+        "line 19, col 8 to line 19, col 19 of module M: 3",
+        "|line 19, col 8 to line 19, col 10 of module M: 3",
+        "||line 16, col 31 to line 16, col 31 of module M: 3",
+        "||line 14, col 6 to line 14, col 16 of module M: 3",
+        "|||line 13, col 31 to line 13, col 31 of module M: 3",
+        "|||line 11, col 6 to line 11, col 10 of module M: 3",
+        "|||line 11, col 15 to line 11, col 19 of module M: 1",
+        "|line 19, col 15 to line 19, col 19 of module M: 2",
+      ],
+    ],
+    ["s' = s + C", ["line 19, col 8 to line 19, col 19 of module M: 3"]],
+  ])(
+    "counts a variable that ENABLED reads through two instances once in %s",
+    async (action, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE Outer ----\nEXTENDS Naturals\nVARIABLE t\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nA == ${action}\n====\nI == INSTANCE Inner WITH s <- t, C <- 1\nE == ENABLED I!A\n====\nO == INSTANCE Outer WITH t <- x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nInv == O!E \\/ x > 0\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("takes the definition an instance with parameters copies for an action of constant arguments, as TLC's Tool#getActionsAppl binds them", async () => {
     const lines = formatCoverage(
       await getInstanceCoverage(

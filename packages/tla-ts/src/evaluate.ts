@@ -3814,7 +3814,9 @@ const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, cove
     return enterEvaluator(frames, countEvaluator(expression, evaluator, coverage), coverage);
   }
   const substitution = substitutedExpressions.get(expression);
-  if (!substitution) return countEvaluator(expression, evaluator, coverage);
+  if (!substitution || expression.kind === "EnabledVariable") {
+    return countEvaluator(expression, evaluator, coverage);
+  }
   if (substitution.replacement === expression) {
     return countSubstitution(
       substitution,
