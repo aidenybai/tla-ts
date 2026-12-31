@@ -31,7 +31,7 @@ const findGap = (fingerprints: bigint[], threads: number) => {
   }
   const shared = divideFingerprints({ pages, size: 2 * fingerprints.length }, threads);
   const ranges = searchParts(shared);
-  expect(ranges.map(({ part }) => part)).toEqual(
+  expect(ranges.map((range) => range.part)).toEqual(
     Array.from({ length: threads }, (_, part) => part),
   );
   expect(searchParts(shared)).toEqual([]);
