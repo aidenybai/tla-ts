@@ -453,18 +453,3 @@ export const createKeyedValue = (
   const groups = getGroups(layout.slots);
   return groups && new KeyedValue(plan, layout, groups, ranks);
 };
-
-/** Returns the variables before the first with a part whose images don't compare as numbers. */
-export const createKeyedValues = (
-  plans: ImagePlan[],
-  ranks: Int32Array,
-  imageCount: number,
-): KeyedValue[] => {
-  const values: KeyedValue[] = [];
-  for (const plan of plans) {
-    const value = createKeyedValue(plan, ranks, imageCount);
-    if (value === undefined) break;
-    values.push(value);
-  }
-  return values;
-};

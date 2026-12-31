@@ -1,6 +1,6 @@
 import { createComparison, type PlainOrder } from "./plain-order";
-import { createKeyedValues, type KeyedValue } from "./keyed-image";
-import { createPackedSet, type PackedSet } from "./packed-image";
+import { createKeyedValue } from "./keyed-image";
+import { createImageOrbits, createPackedSet, type PackedSet } from "./packed-image";
 import { ImageKind } from "./rule-plans";
 import { isNumbers } from "./state-codec";
 import { ATOM_BASE, type CodeInputs, DEOPT, HELPERS, type Plain } from "./typed-tier-runtime";
@@ -286,6 +286,26 @@ const getImageRanks = (ranks: Int32Array, tables: Int32Array[]) => {
   return images;
 };
 
+interface ImageFilter {
+  load: (value: Plain) => boolean;
+  keepSmallest: (images: Int32Array, listed: Int32Array, count: number) => number;
+}
+
+const createFilters = (
+  plans: ImagePlan[],
+  packedSets: (PackedSet | undefined)[],
+  ranks: Int32Array,
+  imageCount: number,
+) => {
+  const filters: ImageFilter[] = [];
+  for (const [variable, plan] of plans.entries()) {
+    const filter = packedSets[variable] ?? createKeyedValue(plan, ranks, imageCount);
+    if (filter === undefined) break;
+    filters.push(filter);
+  }
+  return filters;
+};
+
 /** Finds the image of a state that TLC keeps under `SYMMETRY`, which is the smallest. */
 export const createRepresentative = (
   plan: StateImagePlan,
@@ -303,23 +323,24 @@ export const createRepresentative = (
   const listed = new Int32Array(imageCount + 1);
   let nodes: ImageNode[] | undefined;
   let packedSets: (PackedSet | undefined)[] = [];
-  let keyedValues: KeyedValue[] = [];
+  let filters: ImageFilter[] = [];
   let imageRanks = inputs.ranks;
   return (state: Plain[]): Plain[] => {
     if (nodes === undefined) {
       nodes = createNodes(plan.plans, inputs.ranks);
-      packedSets = plan.plans.map((variable) => createPackedSet(variable, inputs.ranks));
-      keyedValues = createKeyedValues(plan.plans, inputs.ranks, imageCount);
+      const orbits = createImageOrbits(atomCount, inputs.atoms);
+      packedSets = plan.plans.map((variable) => createPackedSet(variable, inputs.ranks, orbits));
+      filters = createFilters(plan.plans, packedSets, inputs.ranks, imageCount);
       imageRanks = getImageRanks(inputs.ranks, inputs.atoms);
     }
     const smallest = state.slice();
     listed.set(everyImage);
     let left = imageCount + 1;
     let first = 0;
-    for (; first < keyedValues.length && left > 1; first++) {
-      const keyed = keyedValues[first];
-      if (!keyed.load(state[variables[first]])) break;
-      left = keyed.keepSmallest(imageRanks, listed, left);
+    for (; first < filters.length && left > 1; first++) {
+      const filter = filters[first];
+      if (!filter.load(state[variables[first]])) break;
+      left = filter.keepSmallest(imageRanks, listed, left);
     }
     const start = listed[0] - 1;
     if (left === 1 || first === count) {

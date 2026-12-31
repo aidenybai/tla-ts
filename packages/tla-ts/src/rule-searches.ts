@@ -1,4 +1,10 @@
-import { getEffects, Liveness, removeOperations } from "./rule-liveness";
+import {
+  type Effect,
+  getEffects,
+  isReadFrom,
+  removeOperations,
+  updateEffects,
+} from "./rule-liveness";
 import { hasTarget, isJump, ItemKind, OP_STRIDE, Operation } from "./rule-operations";
 import { getOperandKind, OperandKind, type RuleRegisters } from "./rule-operands";
 
@@ -73,7 +79,13 @@ for (const operation of [
   IS_ITEM_TEST[operation] = 1;
 }
 
-const moveBox = (code: number[], next: number, isTarget: Uint8Array, registers: RuleRegisters) => {
+const moveBox = (
+  code: number[],
+  next: number,
+  isTarget: Uint8Array,
+  registers: RuleRegisters,
+  getKnownEffects: () => Effect[],
+) => {
   const start = code[next + 5];
   const last = Math.min(next, start + MAXIMUM_ITEM_TESTS * OP_STRIDE);
   for (let offset = start; offset < last; offset += OP_STRIDE) {
@@ -83,15 +95,13 @@ const moveBox = (code: number[], next: number, isTarget: Uint8Array, registers: 
       const boxed = registers.words + code[offset + 1];
       const word = code[offset + 2];
       if (word === code[next + 1]) return;
-      const effects = getEffects(code, registers);
-      const tracked = new Uint8Array(registers.size);
-      tracked[boxed] = 1;
-      const live = new Liveness(code, tracked, effects);
+      const effects = getKnownEffects();
       for (let test = start; test < offset; test += OP_STRIDE) {
         const effect = effects[test / OP_STRIDE];
         if (effect.used.includes(boxed) || effect.changed.includes(boxed)) return;
         if (effect.changed.includes(word)) return;
-        if (hasTarget(code[test]) && live.has(code[test + 5] / OP_STRIDE, boxed)) return;
+        if (!hasTarget(code[test])) continue;
+        if (isReadFrom(code, effects, code[test + 5] / OP_STRIDE, boxed)) return;
       }
       const box = code.slice(offset, offset + OP_STRIDE);
       code.copyWithin(start + OP_STRIDE, start, offset);
@@ -209,14 +219,19 @@ export const testLoopsLast = (code: number[], registers: RuleRegisters) => {
     code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
     code[offset + 5] = start + OP_STRIDE;
   }
+  let effects: Effect[] | undefined;
+  const getKnownEffects = () => (effects ??= getEffects(code, registers));
   const isTarget = new Uint8Array(code.length + OP_STRIDE);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     if (hasTarget(code[offset])) isTarget[code[offset + 5]] = 1;
   }
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     if (code[offset] !== Operation.NextItem && code[offset] !== Operation.NextWord) continue;
-    moveBox(code, offset, isTarget, registers);
+    moveBox(code, offset, isTarget, registers, getKnownEffects);
     searchItems(code, offset);
+    if (effects !== undefined) {
+      updateEffects(effects, code, registers, code[offset + 5], offset + OP_STRIDE);
+    }
   }
   return removeOperations(
     code,

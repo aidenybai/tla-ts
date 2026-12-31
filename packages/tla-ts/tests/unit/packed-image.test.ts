@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createPackedSet } from "../../src/packed-image";
+import { createImageOrbits, createPackedSet } from "../../src/packed-image";
 import { createComparison, type PlainOrder } from "../../src/plain-order";
 import { ImageKind } from "../../src/rule-plans";
 import { createRepresentative, type ImagePlan } from "../../src/state-image";
@@ -13,6 +13,12 @@ const IMAGES = [
   [1, 2, 0, 3, 4],
   [2, 0, 1, 3, 4],
 ].map((table) => Int32Array.from(table));
+const SWAPS = [
+  [1, 0, 2, 3, 4],
+  [0, 1, 3, 2, 4],
+  [1, 0, 3, 2, 4],
+].map((table) => Int32Array.from(table));
+const ORBITS = createImageOrbits(RANKS.length, IMAGES);
 const SAME = 0;
 const ATOM = 1;
 const NUMBER = 2;
@@ -90,9 +96,11 @@ describe("packed images", () => {
   const messageOrder = [0, 1, -1, -1, 0, -1, 1, 1, 0];
 
   it.each([
-    ["records", createFields(records, [2, 1, 3, 0]), [records], false],
-    ["records of several shapes", createTagged(messages, messageOrder), messages, true],
-  ])("finds the smallest image of a set of %s", (_title, item, shapes, isTagged) => {
+    ["records", createFields(records, [2, 1, 3, 0]), [records], false, IMAGES],
+    ["records of several shapes", createTagged(messages, messageOrder), messages, true, IMAGES],
+    ["records under two swaps", createFields(records, [2, 1, 3, 0]), [records], false, SWAPS],
+    ["messages under two swaps", createTagged(messages, messageOrder), messages, true, SWAPS],
+  ])("finds the smallest image of a set of %s", (_title, item, shapes, isTagged, images) => {
     const plan = createSet(item);
     const compareItems = createComparison(RANKS, item.order);
     const compareSets = createComparison(RANKS, plan.order);
@@ -112,7 +120,7 @@ describe("packed images", () => {
       { variables: [0, 1], plans: [plan, plan] },
       {
         ranks: RANKS,
-        atoms: IMAGES,
+        atoms: images,
       },
     );
     const createItems = (largest: number) => {
@@ -120,19 +128,21 @@ describe("packed images", () => {
       for (let count = random(9); count > 0; count--) {
         const tag = random(shapes.length);
         const values = shapes[tag].map((part) =>
-          part === NUMBER ? random(largest) - 3 : random(part === ATOM ? 3 : 5),
+          part === NUMBER
+            ? random(largest) - 3
+            : random(part === ATOM && images === IMAGES ? 3 : 5),
         );
         const record = isTagged ? [tag, ...values] : values;
         if (!isListed(items, record)) items.push(record);
       }
       return items.sort(compareItems);
     };
-    expect(createPackedSet(plan, RANKS)).toBeDefined();
+    expect(createPackedSet(plan, RANKS, ORBITS)).toBeDefined();
     for (let turn = 0; turn < 3000; turn++) {
       const largest = turn % 10 === 0 ? 5000 : 6;
       const state = [createItems(largest), createItems(largest)];
       let smallest = state;
-      for (const table of IMAGES) {
+      for (const table of images) {
         const image = state.map((set) => permuteSet(set, table));
         const comparison = compareSets(image[0], smallest[0]) || compareSets(image[1], smallest[1]);
         if (comparison < 0) smallest = image;
@@ -141,17 +151,26 @@ describe("packed images", () => {
     }
   });
 
+  it("finds the images that arrange the atoms of an orbit the same way", () => {
+    const found = createImageOrbits(5, SWAPS);
+    expect([...found.orbits]).toEqual([0, 0, 1, 1, -1]);
+    expect(found.leaders.map((leaders) => [...leaders])).toEqual([
+      [0, 1, 0, 1],
+      [0, 0, 2, 2],
+    ]);
+  });
+
   it("leaves other sets to the general comparison", () => {
     const nested = createFields([ATOM], [0]);
     nested.items[0] = createSet(createPart(ATOM));
-    expect(createPackedSet(createSet(nested), RANKS)).toBeUndefined();
-    expect(createPackedSet(createSet(createPart(ATOM)), RANKS)).toBeUndefined();
+    expect(createPackedSet(createSet(nested), RANKS, ORBITS)).toBeUndefined();
+    expect(createPackedSet(createSet(createPart(ATOM)), RANKS, ORBITS)).toBeUndefined();
     const tied = createTagged([[ATOM], [NUMBER]], [0, 0, 0, 0]);
-    expect(createPackedSet(createSet(tied), RANKS)).toBeUndefined();
+    expect(createPackedSet(createSet(tied), RANKS, ORBITS)).toBeUndefined();
     const wide = createFields(
       Array.from({ length: 8 }, () => NUMBER),
       [0, 1, 2, 3, 4, 5, 6, 7],
     );
-    expect(createPackedSet(createSet(wide), RANKS)).toBeUndefined();
+    expect(createPackedSet(createSet(wide), RANKS, ORBITS)).toBeUndefined();
   });
 });
