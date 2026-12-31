@@ -75,7 +75,8 @@ export const atom = (text: string): Value => ({ text, precedence: ATOM });
 
 export const simple = (text: string): Value => ({ text, precedence: ATOM, isSimple: true });
 
-export const getTyped = (value: Value): Value => ({ ...value, known: "typed" });
+export const getTyped = (value: Value): Value =>
+  value.known === "typed" ? value : { ...value, known: "typed" };
 
 export const getRead = (container: Value, value: Value): Value =>
   container.known === undefined ? value : { ...value, known: "read" };
@@ -83,9 +84,9 @@ export const getRead = (container: Value, value: Value): Value =>
 export const getArithmetic = (value: Value, operands: readonly Value[]): Value =>
   operands.every((operand) => operand.known === "typed") ? getTyped(value) : value;
 
-export const TRUE: Value = { ...simple("TRUE"), constant: true };
+export const TRUE: Value = { ...simple("TRUE"), constant: true, known: "typed" };
 
-export const FALSE: Value = { ...simple("FALSE"), constant: false };
+export const FALSE: Value = { ...simple("FALSE"), constant: false, known: "typed" };
 
 export const EMPTY_SET = simple("{}");
 
@@ -151,10 +152,18 @@ export const getConditional = (condition: Value, whenTrue: Value, whenFalse: Val
   };
 };
 
-export const getNot = (value: Value): Value => {
-  if (typeof value.constant === "boolean") return value.constant ? FALSE : TRUE;
-  return value.negated ?? { text: `~${wrap(value, ATOM)}`, precedence: PREFIX_NOT, negated: value };
-};
+export const getNot = (value: Value): Value =>
+  typeof value.constant === "boolean" ? getNegation(value) : (value.negated ?? getNegation(value));
+
+/** JavaScript's !, which gives a boolean where the value is undefined, so !! is not the value. */
+export const getNegation = (value: Value): Value =>
+  typeof value.constant === "boolean"
+    ? value.constant
+      ? FALSE
+      : TRUE
+    : value.negated?.known === "typed"
+      ? value.negated
+      : { text: `~${wrap(value, ATOM)}`, precedence: PREFIX_NOT, negated: value, known: "typed" };
 
 export const getAnd = (left: Value, right: Value): Value =>
   left.constant === false || right.constant === true
