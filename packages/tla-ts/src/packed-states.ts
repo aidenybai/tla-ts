@@ -30,7 +30,6 @@ export interface RowPlan {
 
 const MAXIMUM_ROW_WORDS = 40;
 const MAXIMUM_PLAN_DEPTH = 10;
-/** A state that doesn't fit has the sign bit in its first word, and the hash of the whole state in its first two. */
 const LEAST_ESCAPABLE_WORDS = 2;
 const MAXIMUM_HASHED_SHARE = 1 / 16;
 
@@ -43,7 +42,6 @@ const finish = (hash: number) => {
   return word ^ (word >>> 16);
 };
 
-/** Hashes a value to 64 bits, the second half of which depends on each step of the first. */
 class ValueHasher {
   low: number;
   high: number;
@@ -104,7 +102,8 @@ export class HashedValues {
   }
 
   private grow() {
-    const { keys, places } = this;
+    const keys = this.keys;
+    const places = this.places;
     this.keys = new Int32Array(keys.length * 2);
     this.places = new Int32Array(places.length * 2).fill(-1);
     for (let slot = 0; slot < places.length; slot++) {
@@ -119,7 +118,6 @@ export class HashedValues {
     this.places[slot] = place;
   }
 
-  /** Keeps a value and returns the first word of its hash. The second is in `words`. */
   add(value: Plain): number {
     const hasher = this.hasher;
     hasher.start();
@@ -153,7 +151,6 @@ const toWord = (value: Plain) => {
 export class PackedStates {
   readonly plan: RowPlan;
   readonly values: HashedValues;
-  /** How often a state didn't fit. */
   escapes: number;
 
   constructor(plan: RowPlan) {

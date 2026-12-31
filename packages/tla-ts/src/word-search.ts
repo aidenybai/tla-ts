@@ -355,7 +355,6 @@ class WordBatch {
   readonly outside: OutsideStates | undefined;
   readonly packed: PackedSearch | undefined;
   readonly isEscapable: boolean;
-  /** Whether the engine expanded each state of the batch itself. */
   isPlainUsed: boolean;
   candidates: Int32Array;
   states: Int32Array;
@@ -641,7 +640,6 @@ class WordBatch {
     return this.isPlainUsed ? undefined : this.predicates[index]?.get(count);
   }
 
-  /** Tests some states with an invariant together, or returns undefined if that isn't possible. */
   test(
     lanes: LaneRunner,
     index: number,
@@ -701,14 +699,12 @@ class WordBatch {
   }
 }
 
-/** The successors that a constraint keeps out of the search, which have to hold the invariants too. */
 class OutsideStates {
   readonly batch: WordBatch;
   readonly ends: Int32Array;
   places: Int32Array;
   owners: Int32Array;
   count: number;
-  /** Whether each of them is known to hold the invariants. */
   isChecked: boolean;
   private tested: Int32Array;
   private testedOwners: Int32Array;
@@ -736,7 +732,10 @@ class OutsideStates {
   }
 
   private testConstraint(index: number, count: number) {
-    const { batch, tested, testedOwners, isInside } = this;
+    const batch = this.batch;
+    const tested = this.tested;
+    const testedOwners = this.testedOwners;
+    const isInside = this.isInside;
     const lanes = batch.getLanes(index, count);
     for (let first = 0; first < count; first += LANES) {
       const size = Math.min(count - first, LANES);
@@ -752,12 +751,17 @@ class OutsideStates {
     }
   }
 
-  /** Removes them from the successors that can be new, and returns where the rest end. */
   remove(end: number): number {
     const batch = this.batch;
-    const { candidates, candidateStarts, candidateEnds, count: parents, invariantCount } = batch;
+    const candidates = batch.candidates;
+    const candidateStarts = batch.candidateStarts;
+    const candidateEnds = batch.candidateEnds;
+    const parents = batch.count;
+    const invariantCount = batch.invariantCount;
     this.hold(end / HASHED_WORDS);
-    const { tested, testedOwners, isInside } = this;
+    const tested = this.tested;
+    const testedOwners = this.testedOwners;
+    const isInside = this.isInside;
     let count = 0;
     for (let parent = 0; parent < parents; parent++) {
       const last = candidateEnds[parent];

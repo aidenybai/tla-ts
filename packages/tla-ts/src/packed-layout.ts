@@ -87,7 +87,8 @@ const createLayout = (
 
 const getNumberLayout = (sample: Sample, spareBits: number): PackedLayout | undefined => {
   if (sample.plan.kind === PlanKind.Boolean) return createLayout(LayoutKind.Boolean, 1);
-  const { low, high } = sample;
+  const low = sample.low;
+  const high = sample.high;
   if (low > high) return createLayout(LayoutKind.Number, spareBits);
   if (low < -(2 ** 30) || high >= 2 ** 30) return undefined;
   const isMask = sample.plan.kind === PlanKind.Packed;
@@ -139,7 +140,6 @@ const getLayout = (
 };
 
 const MAXIMUM_WORDS = 24;
-/** The bits to add to each number and the items to add to each list, from what most often avoids values that don't fit. */
 const SPARES = [
   [3, 2],
   [2, 2],

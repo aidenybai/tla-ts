@@ -350,7 +350,6 @@ export class ProgramBuilder {
     return [{ kind: "value", node, holder, item }];
   }
 
-  /** The parts of a state in the order that the fingerprint reads them. */
   getPieces(steps: HashStep[], plans: (HashNode | undefined)[]): Piece[] | undefined {
     const pieces: Piece[] = [];
     for (let index = 0; index < steps.length; index++) {

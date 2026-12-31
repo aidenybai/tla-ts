@@ -149,7 +149,6 @@ type Value =
   | { kind: "register"; register: number; isBoolean: boolean; isVariable: boolean }
   | { kind: "unsigned"; register: number }
   | { kind: "field"; register: number; shift: number; mask: number }
-  /** A field and what to add to it. */
   | { kind: "biased"; field: Value & { kind: "field" }; low: number }
   | {
       kind: "array";
@@ -159,17 +158,14 @@ type Value =
       /** Set if the value is part of a state, which nothing changes. */
       isStored?: boolean;
     }
-  /** A value in the bits of a register, or in several registers if it needs more. */
   | { kind: "packed"; layout: PackedLayout; register: number; shift: number; isAlone: boolean }
   | Draft
-  /** A value that two registers hold the hash of. */
   | { kind: "hashed"; register: number; shape: ArrayShape }
   | { kind: "ids"; pool: RecPool; table: number; count: number }
   | { kind: "state"; start: number }
   | { kind: "tuple"; items: Value[] }
   | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
 
-/** An array whose items are known where a rule is compiled, so that no operation has to make it. */
 interface Draft {
   kind: "draft";
   node: object;
@@ -182,13 +178,11 @@ interface Draft {
   isFrozen: boolean;
 }
 
-/** The registers that keep an array in their bits. */
 interface PackedPlace {
   layout: PackedLayout;
   register: number;
 }
 
-/** What keeps the value of one of several paths. */
 interface Holder {
   node: object;
   shape: ArrayShape | undefined;
@@ -221,7 +215,6 @@ interface Label {
   jumps: number[];
 }
 
-/** Something that is true where a rule is compiled, after the facts before it. */
 interface Fact {
   key: string;
   value: number;
@@ -590,7 +583,6 @@ const getLayoutShape = (layout: PackedLayout): RuleShape => {
   return { kind: "array", item: undefined, fields, length: fields.length };
 };
 
-/** The bits of a word that a packed value fills, from registers that have them in place already and from others. */
 class WordParts {
   readonly kept: Map<number, number>;
   readonly added: number[];
@@ -911,12 +903,9 @@ class RuleCompiler {
   readonly statements: RuleStatement[];
   readonly dynamic: Set<object>;
   readonly boxed: Set<object>;
-  /** Arrays that an operation has to make. */
   readonly solid: Set<object>;
-  /** Calls that return an array on several paths. */
   readonly multiple: Set<object>;
   readonly layouts: Map<object, PackedLayout>;
-  /** Registers of variables whose value depends on the path. */
   mutable: Set<number>;
   path: object;
   code: number[];
@@ -958,9 +947,7 @@ class RuleCompiler {
   escaped: Label;
   missing: Label;
   fact: Fact | undefined;
-  /** What was true at each jump. */
   jumpFacts: Map<number, Fact | undefined>;
-  /** Registers that only one operation writes, which facts can name without a version. */
   stable: Set<number>;
   versions: Map<string, number>;
   version: number;
@@ -1235,7 +1222,6 @@ class RuleCompiler {
     }
   }
 
-  /** Gives a value that stays the same when a variable changes. */
   settle(value: Value): Value {
     if ((value.kind === "register" || value.kind === "array") && value.isVariable) {
       return this.copy(value);
@@ -1285,7 +1271,6 @@ class RuleCompiler {
     }
   }
 
-  /** Keeps an array in the bits of registers, or returns false if operations have to keep it. */
   holdPacked(holder: Holder, value: Value): boolean {
     if (this.scope.packed === undefined || !this.isArray(value)) return false;
     if (holder.isBoolean !== undefined || this.boxed.has(holder.node)) return false;
@@ -1431,7 +1416,6 @@ class RuleCompiler {
     this.fact = undefined;
   }
 
-  /** Computes a value once for all the places after this one. */
   computeKnown(operation: number, first: number, second: number, third = 0): Value {
     const other = operation === Operation.Field ? String(second) : this.getVersion("word", second);
     const key = `${operation} ${this.getVersion("word", first)} ${other} ${third}`;
@@ -1448,7 +1432,6 @@ class RuleCompiler {
     return value;
   }
 
-  /** Jumps if a test fails, unless it was made before. */
   addKnownJump(label: Label, operation: number, first: number, second: number) {
     const versions = `${this.getVersion("word", first)} ${this.getVersion("word", second)}`;
     const key = `not ${operation} ${versions}`;
@@ -1522,7 +1505,6 @@ class RuleCompiler {
     if (known !== undefined) this.addFact(this.getVersion("array", target), known);
   }
 
-  /** The reference that holds the constant that another holds here. */
   getConstantOf(reference: number) {
     if (this.fixedReferences.has(reference)) return reference;
     return this.findFact(this.getVersion("array", reference));
@@ -3461,7 +3443,6 @@ class RuleCompiler {
     return { kind: "register", register: variable.register, isBoolean, isVariable: true };
   }
 
-  /** Keeps the items of an array in registers, or returns undefined if they don't fit in some. */
   keepItems(variable: Variable, draft: Draft): Value | undefined {
     const values = draft.items.map((_item, index) => this.getDraftItem(draft, index));
     const isScalarItem = (value: Value) =>
@@ -3791,7 +3772,6 @@ class RuleCompiler {
     return { kind: "register", register, isBoolean: exit.isBoolean ?? false, isVariable: false };
   }
 
-  /** Runs something where expressions name values. */
   nameValues<Result>(values: Value[], run: (names: RuleExpression[]) => Result): Result {
     const names = values.map((_value, index) => `item ${index}`);
     const variables = values.map((value) => this.createVariable(this.scope, value));
@@ -3801,7 +3781,6 @@ class RuleCompiler {
     return result;
   }
 
-  /** The most items that an array has here, or undefined if that isn't known. */
   countItems(array: Value): number | undefined {
     if (array.kind === "draft") return array.items.length;
     if (array.kind === "constant" && Array.isArray(array.value)) return array.value.length;
@@ -3871,7 +3850,6 @@ class RuleCompiler {
     return this.createDraft(expression, items);
   }
 
-  /** Tests each item of an array in turn, or returns false if the expression does something else. */
   addEveryItem(expression: RuleExpression, pass: Label, fail: Label): boolean {
     if (this.scope.packed === undefined || expression.kind !== "call") return false;
     const callee = expression.callee;
@@ -4084,7 +4062,8 @@ class RuleCompiler {
   callArrayHelper(method: string, values: Value[]): Value | undefined {
     if (method !== "append" && method !== "tail" && method !== "setAt") return undefined;
     const list = values[0];
-    if (list.kind === "packed" && list.layout.kind === LayoutKind.List && method !== "setAt") {
+    if (list.kind === "packed" && list.layout.kind === LayoutKind.List) {
+      if (method === "setAt") return this.replacePacked(list, values[1], values[2]);
       return method === "tail" ? this.dropFirst(list) : this.appendPacked(list, values[1]);
     }
     if (list.kind === "draft") {
@@ -4190,7 +4169,9 @@ class RuleCompiler {
   }
 
   getPackedItem(object: Value & { kind: "packed" }, index: Value): Value | undefined {
-    const { layout, register, shift } = object;
+    const layout = object.layout;
+    const register = object.register;
+    const shift = object.shift;
     const isList = layout.kind === LayoutKind.List;
     const known = index.kind === "constant" ? Number(index.value) : undefined;
     if (!isList && known !== undefined) {
@@ -4277,6 +4258,37 @@ class RuleCompiler {
     return { kind: "packed", layout, register: this.getInteger(word), shift: 0, isAlone: true };
   }
 
+  replacePacked(list: Value & { kind: "packed" }, index: Value, value: Value): Value {
+    const layout = list.layout;
+    const item = layout.items[0];
+    const length = this.getNumber(this.getPackedLength(list));
+    this.addKnownJump(this.missing, Operation.JumpNotBelow, this.getNumber(index), length);
+    const isOutside = index.kind === "constant" && Number(index.value) >= layout.capacity;
+    if (layout.capacity === 0 || isOutside) {
+      this.isReachable = false;
+      return list;
+    }
+    const parts = [new WordParts()];
+    this.addPacked(parts, item, value, 0);
+    if (!this.isReachable) return list;
+    const word = this.getPackedWord(list);
+    const start = this.combine(
+      "+",
+      this.combine("*", index, { kind: "constant", value: item.bits }),
+      { kind: "constant", value: layout.lengthBits },
+    );
+    if (item.bits === 0) return list;
+    const added = this.joinParts(parts[0], getUsedBits(item, 0));
+    const place = this.getNumber(start);
+    const replaced = this.getInteger(
+      this.compute(Operation.FieldAt, word, place, 2 ** item.bits - 1),
+    );
+    const changed = this.getInteger(this.compute(Operation.BitXor, replaced, added));
+    const moved = this.getInteger(this.compute(Operation.ShiftLeft, changed, place));
+    const register = this.getInteger(this.compute(Operation.BitXor, word, moved));
+    return { kind: "packed", layout, register, shift: 0, isAlone: true };
+  }
+
   dropFirst(list: Value & { kind: "packed" }): Value {
     const layout = list.layout;
     const item = layout.items[0];
@@ -4314,7 +4326,8 @@ class RuleCompiler {
   }
 
   getPackedNumber(layout: PackedLayout, value: Value): Value {
-    const { low, bits } = layout;
+    const low = layout.low;
+    const bits = layout.bits;
     const isBoolean = layout.kind === LayoutKind.Boolean;
     if (this.isArray(value) && !this.isMixed(value)) throw new UnsupportedRule("packed number");
     if (!this.isMixed(value) && this.isBoolean(value) !== isBoolean) {
@@ -4444,7 +4457,8 @@ class RuleCompiler {
   }
 
   emitRow(states: PackedStates, outputs: (Value | undefined)[]) {
-    const { width, variables } = states.plan;
+    const width = states.plan.width;
+    const variables = states.plan.variables;
     const registers = Array.from({ length: width }, () => this.getWord(0));
     for (const [index, variable] of variables.entries()) {
       const value = outputs[index];

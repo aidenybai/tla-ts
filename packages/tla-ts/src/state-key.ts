@@ -140,6 +140,8 @@ class KeyHasher {
   atomStart: number;
   first: number;
   second: number;
+  low: number;
+  high: number;
 
   constructor(arena: Arena, atoms: Int32Array[], atomCount: number) {
     this.atoms = new Int32Array(atomCount * (atoms.length + 1));
@@ -155,6 +157,8 @@ class KeyHasher {
     this.atomStart = 0;
     this.first = FIRST_SEED | 0;
     this.second = SECOND_SEED | 0;
+    this.low = 0;
+    this.high = 0;
   }
 
   select(image: number) {
@@ -207,6 +211,29 @@ class KeyHasher {
     }
     this.first = mixFirst(mixFirst(first, length), low);
     this.second = mixSecond(mixSecond(second, length), high);
+  }
+
+  sumElements(element: KeyNode, elements: Plain[], from: number, end: number, sign: number) {
+    const first = this.first;
+    const second = this.second;
+    let low = 0;
+    let high = 0;
+    for (let index = from; index < end; index++) {
+      this.first = FIRST_SEED | 0;
+      this.second = SECOND_SEED | 0;
+      this.add(element, elements[index]);
+      low = (low + mixHash(this.first)) | 0;
+      high = (high + mixHash(this.second)) | 0;
+    }
+    this.low = (this.low + Math.imul(low, sign)) | 0;
+    this.high = (this.high + Math.imul(high, sign)) | 0;
+    this.first = first;
+    this.second = second;
+  }
+
+  addTotal(length: number, low: number, high: number) {
+    this.first = mixFirst(mixFirst(this.first, length), low);
+    this.second = mixSecond(mixSecond(this.second, length), high);
   }
 
   add(node: KeyNode, value: Plain) {
@@ -330,6 +357,8 @@ class KeyHasher {
     this.second = second;
   }
 }
+
+const MINIMUM_SHARED_ELEMENTS = 3;
 
 class SignaturePart {
   readonly position: number;
@@ -559,15 +588,86 @@ class ParentKeys {
   }
 }
 
+class ParentSet {
+  readonly element: KeyNode;
+  readonly sums: Int32Array;
+  readonly known: Uint8Array;
+  elements: Plain[];
+  parents: Plain[];
+  isUsed: boolean;
+  from: number;
+  end: number;
+  parentEnd: number;
+
+  constructor(element: KeyNode, imageCount: number) {
+    this.element = element;
+    this.sums = new Int32Array(imageCount * 2);
+    this.known = new Uint8Array(imageCount);
+    this.elements = [];
+    this.parents = [];
+    this.isUsed = false;
+    this.from = 0;
+    this.end = 0;
+    this.parentEnd = 0;
+  }
+
+  compare(value: Plain, parent: Plain | undefined) {
+    this.isUsed = false;
+    if (!Array.isArray(value) || !Array.isArray(parent)) return;
+    const shared = Math.min(value.length, parent.length);
+    let from = 0;
+    while (from < shared && value[from] === parent[from]) from++;
+    let end = value.length;
+    let parentEnd = parent.length;
+    while (end > from && parentEnd > from && value[end - 1] === parent[parentEnd - 1]) {
+      end--;
+      parentEnd--;
+    }
+    this.elements = value;
+    this.parents = parent;
+    this.from = from;
+    this.end = end;
+    this.parentEnd = parentEnd;
+    this.isUsed = (end + parentEnd - 2 * from) * MINIMUM_SHARED_ELEMENTS <= value.length;
+  }
+
+  add(hasher: KeyHasher, image: number) {
+    const element = this.element;
+    const sums = this.sums;
+    const known = this.known;
+    const elements = this.elements;
+    const parents = this.parents;
+    const from = this.from;
+    const place = image << 1;
+    hasher.low = 0;
+    hasher.high = 0;
+    if (known[image] === 0) {
+      hasher.sumElements(element, parents, 0, parents.length, 1);
+      sums[place] = hasher.low;
+      sums[place + 1] = hasher.high;
+      known[image] = 1;
+    } else {
+      hasher.low = sums[place];
+      hasher.high = sums[place + 1];
+    }
+    hasher.sumElements(element, parents, from, this.parentEnd, -1);
+    hasher.sumElements(element, elements, from, this.end, 1);
+    hasher.addTotal(elements.length, hasher.low, hasher.high);
+  }
+}
+
 class KeyVariable {
   readonly variable: number;
   readonly root: KeyNode;
+  readonly set: ParentSet | undefined;
   first: number;
   second: number;
 
-  constructor(variable: number, root: KeyNode) {
+  constructor(variable: number, root: KeyNode, imageCount: number) {
     this.variable = variable | 0;
     this.root = root;
+    const isHashedSet = root.kind === KeyKind.Set && root.items[0].kind !== KeyKind.Atom;
+    this.set = isHashedSet ? new ParentSet(root.items[0], imageCount) : undefined;
     this.first = 0;
     this.second = 0;
   }
@@ -577,12 +677,16 @@ class KeyVariable {
 export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
   const keyNodes = new Map<KeyPlan, KeyNode>();
   const plainNodes = new Map<StatePlan, PlanNode>();
+  const preimages = inputs.preimages;
   const variables = plan.variables.map(
     (variable, index) =>
-      new KeyVariable(variable, createKeyNode(plan.plans[index], keyNodes, plainNodes)),
+      new KeyVariable(
+        variable,
+        createKeyNode(plan.plans[index], keyNodes, plainNodes),
+        preimages.length,
+      ),
   );
   const count = variables.length;
-  const preimages = inputs.preimages;
   const atomCount = inputs.texts.length;
   const sums = new Int32Array(atomCount);
   const tied = new Int32Array(preimages.length);
@@ -647,6 +751,10 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
     }
     const hashes = parentKeys.hashes;
     const known = parentKeys.known;
+    for (let index = shared; index < count; index++) {
+      const entry = variables[index];
+      entry.set?.compare(state[entry.variable], parent?.[entry.variable]);
+    }
     output.arena = arena;
     let isFound = false;
     for (let tie = first === 0 ? -1 : 0; tie < ties; tie++) {
@@ -667,7 +775,9 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
         } else {
           output.first = low;
           output.second = high;
-          output.add(variable.root, state[variable.variable]);
+          const set = index < shared ? undefined : variable.set;
+          if (set?.isUsed === true) set.add(output, image);
+          else output.add(variable.root, state[variable.variable]);
           low = output.first;
           high = output.second;
           if (index < shared) {
@@ -693,5 +803,9 @@ export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
     hash[0] = mixHash(last.first);
     hash[1] = mixHash(last.second);
   };
-  return { hashKey, startParent: (state: Plain[] | undefined) => parentKeys.start(state) };
+  const startParent = (state: Plain[] | undefined) => {
+    parentKeys.start(state);
+    for (let index = 0; index < count; index++) variables[index].set?.known.fill(0);
+  };
+  return { hashKey, startParent };
 };

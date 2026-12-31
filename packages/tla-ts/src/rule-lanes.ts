@@ -508,7 +508,6 @@ export class LaneRunner {
   emitted: Int32Array;
   owners: Int32Array;
   emittedSize: number;
-  /** How many of the last states dropped out, which `dropped` marks and which need the engine for one state. */
   droppedCount: number;
   readonly dropped: Int32Array;
   private readonly active: Int32Array;
@@ -576,7 +575,9 @@ export class LaneRunner {
     this.droppedCount = count;
     this.droppedTotal += count;
     if (count === 0) return;
-    const { emitted, owners, emittedSize } = this;
+    const emitted = this.emitted;
+    const owners = this.owners;
+    const emittedSize = this.emittedSize;
     const width = this.program.stateWidth;
     let size = 0;
     for (let place = 0, index = 0; place < emittedSize; place += width, index++) {
@@ -589,7 +590,6 @@ export class LaneRunner {
     this.emittedSize = size;
   }
 
-  /** Adds the successors of a state that dropped out. */
   addEmitted(lane: number, states: Int32Array, end: number) {
     const width = this.program.stateWidth;
     const size = this.emittedSize;

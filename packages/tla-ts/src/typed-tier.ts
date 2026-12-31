@@ -459,10 +459,8 @@ interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 
-/** The number of states that show that a search is large, and how many of them show how to pack the others. */
 const PACKED_SEARCH_STATES = 1 << 15;
 const PACKED_SAMPLE_STATES = 1 << 13;
-/** A search that already has more states doesn't start again to pack them. */
 const MAXIMUM_PACKED_SEARCH_STATES = 1 << 17;
 const MINIMUM_ESCAPES = 1 << 10;
 const MAXIMUM_ESCAPED_SHARE = 1 / 8;
@@ -1146,7 +1144,6 @@ interface Plains {
   packings: number;
 }
 
-/** Thrown by a search that would be faster if its states were packed, or packed in another way. */
 class PackedRowsFound {
   readonly rows: RowPlan | undefined;
   readonly states: Plain[][];
@@ -14047,7 +14044,8 @@ const runPasses = <Result>(
         });
       if (error === INIT) return retry({});
       if (error instanceof PackedRowsFound) {
-        const { rows, states } = error;
+        const rows = error.rows;
+        const states = error.states;
         return retry({
           rows,
           packedStates: states,
@@ -16398,7 +16396,6 @@ const search = (
       },
     });
   };
-  /** Reads some of the states that aren't expanded yet, from all of them. */
   const sampleStates = (first: number) => {
     const step = Math.ceil((statistics.distinct - first) / PACKED_SAMPLE_STATES);
     const cursor = { data: reader.data, position: reader.position };
@@ -16411,11 +16408,11 @@ const search = (
       }
       const end = keys.ends[page] ?? keys.size;
       for (; cursor.position < end; index++) {
-        const isTaken = index % step === 0;
-        if (!isTaken && compiled.stateBytes !== undefined) cursor.position += compiled.stateBytes;
+        const isSampled = index % step === 0;
+        if (!isSampled && compiled.stateBytes !== undefined) cursor.position += compiled.stateBytes;
         else {
           const state = compiled.decode(cursor);
-          if (isTaken) states.push(state.map(copyPlain));
+          if (isSampled) states.push(state.map(copyPlain));
         }
       }
     }

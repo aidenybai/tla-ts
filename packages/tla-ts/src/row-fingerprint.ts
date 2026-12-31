@@ -23,7 +23,6 @@ import type { RecPool, WordFingerprinter } from "./typed-tier-runtime";
 
 const LANES = 64;
 const MAXIMUM_CHUNK_BITS = 10;
-/** The most bytes that can follow a part of a state. */
 const MAXIMUM_BYTES = 2048;
 const MAXIMUM_WORDS = 1 << 22;
 const INTEGER_BYTES = 5;
@@ -32,7 +31,6 @@ const NO_ENTRY: Extension = [0, 0, 0];
 
 const OperationKind = { Chunk: 0, Varying: 1, List: 2, Constant: 3 } as const;
 
-/** Some bits of a row that decide some bytes of a state, and how many fixed bytes come after those. */
 interface PlacedBits {
   word: number;
   bit: number;
@@ -48,7 +46,6 @@ interface Constant {
   distance: number;
 }
 
-/** Bits that decide bytes together, with a table for each number of bytes that can follow. */
 class Chunk {
   readonly word: number;
   readonly bit: number;
@@ -74,7 +71,6 @@ class Chunk {
 class RowOperation {
   readonly kind: number;
   readonly chunk: Chunk;
-  /** How many bytes each value has, if that varies. */
   readonly lengths: Int32Array;
   readonly items: Chunk[];
   readonly itemBits: number;
@@ -120,7 +116,6 @@ const getChunks = (parts: PlacedBits[]): PlacedBits[][] => {
   return chunks;
 };
 
-/** Keeps parts that have no bits as constants. */
 const addPlaced = (placed: PlacedBits[], parts: PlacedBits[], constants: Constant[]) => {
   for (const part of placed) {
     if (part.bits > 0) parts.push(part);
@@ -168,21 +163,23 @@ class RowBuilder {
     return { word: outer.word + (bit >>> 5), bit: bit & 31, layout: layout.items[item] };
   }
 
-  /** The bits that decide the entry of a leaf, whose place `getLeafPlace` finds. */
   placeLeaf(
     piece: Entries,
     leaf: Leaf,
     distance: number,
     getLeafPlace: (holder: number, item: number) => Place | undefined,
   ): PlacedBits[] | undefined {
-    const { entries, node } = piece;
+    const entries = piece.entries;
+    const node = piece.node;
     const length = entries[0][0];
     const getKnown = (index: number): Extension => entries[index] ?? [length, 0, 0];
     if (leaf.kind === LeafKind.Joined)
       return this.placeJoined(leaf, getKnown, distance, getLeafPlace);
     const place = getLeafPlace(leaf.holder, leaf.item);
     if (place === undefined) return undefined;
-    const { word, bit, layout } = place;
+    const word = place.word;
+    const bit = place.bit;
+    const layout = place.layout;
     if (leaf.kind === LeafKind.Bits) {
       if (layout !== undefined && (layout.kind !== LayoutKind.Number || layout.low !== 0)) {
         return undefined;
@@ -210,7 +207,8 @@ class RowBuilder {
       return [{ word, bit, bits: 1, distance, isLimited: false, getEntry: getKnown }];
     }
     if (layout.kind !== LayoutKind.Number) return undefined;
-    const { bits, low } = layout;
+    const bits = layout.bits;
+    const low = layout.low;
     if (node?.kind === HashPlanKind.Integers && 2 ** bits > entries.length) return undefined;
     const getInteger = (value: number): Extension => [INTEGER_BYTES, ...this.measure(value)];
     if (isInteger && bits > MAXIMUM_CHUNK_BITS) {
@@ -231,7 +229,6 @@ class RowBuilder {
     return this.placeWide(word, 0, 32, distance);
   }
 
-  /** Takes a large number apart, because the hash of its bytes is that of each byte together. */
   placeWide(word: number, bit: number, bits: number, distance: number): PlacedBits[] {
     const zero = this.measure(0);
     const parts: PlacedBits[] = [];
@@ -279,7 +276,6 @@ class RowBuilder {
     return [{ word, bit, bits, distance, isLimited: false, getEntry }];
   }
 
-  /** Adds the bytes from one that can have different lengths, or from the start, to the next such one. */
   addRegion(parts: PlacedBits[], constants: Constant[]) {
     if (constants.length > 0) {
       const chunk = new Chunk([{ ...NO_BITS, distance: 0 }], constants);
@@ -443,7 +439,6 @@ class LengthChunk extends Chunk {
   }
 }
 
-/** Fingerprints rows from the end of their bytes, where each part is a table for the bytes that follow. */
 class RowFingerprints implements WordFingerprinter {
   readonly lows: Int32Array;
   readonly highs: Int32Array;
@@ -534,7 +529,10 @@ class RowFingerprints implements WordFingerprinter {
   }
 
   private addChunk(states: Int32Array, start: number, count: number, chunk: Chunk) {
-    const { lows, highs, following, width } = this;
+    const lows = this.lows;
+    const highs = this.highs;
+    const following = this.following;
+    const width = this.width;
     const bit = chunk.bit | 0;
     const mask = chunk.mask | 0;
     let place = (start + chunk.word) | 0;
@@ -555,7 +553,8 @@ class RowFingerprints implements WordFingerprinter {
     chunk: Chunk,
     lengths: Int32Array,
   ) {
-    const { following, width } = this;
+    const following = this.following;
+    const width = this.width;
     const bit = chunk.bit | 0;
     const mask = chunk.mask | 0;
     let place = (start + chunk.word) | 0;
@@ -566,7 +565,10 @@ class RowFingerprints implements WordFingerprinter {
   }
 
   private addItems(states: Int32Array, start: number, count: number, operation: RowOperation) {
-    const { lows, highs, following, width } = this;
+    const lows = this.lows;
+    const highs = this.highs;
+    const following = this.following;
+    const width = this.width;
     const lengthBit = operation.chunk.bit | 0;
     const lengthMask = operation.chunk.mask | 0;
     const items = operation.items;
@@ -610,7 +612,10 @@ class RowFingerprints implements WordFingerprinter {
   }
 
   fingerprint(states: Int32Array, start: number, count: number) {
-    const { lows, highs, following, operations } = this;
+    const lows = this.lows;
+    const highs = this.highs;
+    const following = this.following;
+    const operations = this.operations;
     lows.fill(0, 0, count);
     highs.fill(0, 0, count);
     following.fill(0, 0, count);
