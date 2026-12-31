@@ -104,16 +104,29 @@ describe("the workers of a search", () => {
     ],
     [
       "more states than their first fingerprint table holds",
-      "x = 0",
-      "x = 0 /\\ x' \\in 1..70000",
+      "x \\in 1..70000",
+      "x = 1 /\\ x' = 1",
       4,
-      [70001, 70001, 0, 2],
+      [70001, 70000, 0, 1],
     ],
+    ["one state with many successors", "x = 0", "x = 0 /\\ x' \\in 1..80", 4, [81, 81, 0, 2]],
   ])("are started for %s", async (_title, init, next, startedWorkers, counts) => {
     const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`;
     const sequential = await checkWithWorkers(source, 1);
     expect([sequential.startedWorkers, sequential.counts]).toEqual([0, counts]);
     expect(await checkWithWorkers(source, 4)).toEqual({ ...sequential, startedWorkers });
+  });
+
+  it("are started before a state with many successors is expanded", async () => {
+    const source =
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x' \\in 1..200\nInv == x # 150\n====";
+    const settings = { config: "INIT Init\nNEXT Next\nINVARIANT Inv" };
+    const sequential = await checkWithWorkers(source, 1, settings);
+    expect([sequential.startedWorkers, sequential.counts]).toEqual([0, [151, 151, 149, 2]]);
+    expect(await checkWithWorkers(source, 4, settings)).toEqual({
+      ...sequential,
+      startedWorkers: 4,
+    });
   });
 
   it("aren't started by the CLI for a small search with the -workers option", () => {

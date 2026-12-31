@@ -651,6 +651,7 @@ export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
 const LEAST_WAITING_IN_PROOF = 2;
+const INTERRUPTED_SUCCESSORS = 64;
 const LOWERED_HEAP: Expression = {
   kind: "Apply",
   operator: "ModelState@ProgramCode",
@@ -2147,6 +2148,8 @@ const searchStates = (
 
   let outcome: CheckResult | undefined;
   let coveredNode = -1;
+  let interruptAt = Infinity;
+  let parallelSearch: Promise<CheckResult> | undefined;
   if (liveness) {
     options.onProgress?.({ kind: "liveness-prepared", branches: liveness.branches });
   }
@@ -2989,7 +2992,7 @@ const searchStates = (
         });
         outcome = replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
       }
-      return outcome !== undefined;
+      return outcome !== undefined || (states.length >= interruptAt && interruptExpansion(index));
     };
     const successorCount = visitTaken
       ? visitTaken(
@@ -3544,14 +3547,10 @@ const searchStates = (
   const parallelDueAt =
     startParallel === undefined || loadTime === undefined ? undefined : clock.now() + loadTime;
   let levelEnd = 0;
-  const searchRestInParallel = (index: number) => {
-    if (index === levelEnd) {
-      stayForUnorderedString();
-      levelEnd = states.length;
-    }
+  let generatedBefore = 0;
+  const startAt = (index: number, stateCount: number) => {
     if (
       startParallel === undefined ||
-      levelEnd - index < 2 ||
       (parallelDueAt !== undefined && clock.now() < parallelDueAt) ||
       getUnorderedString() !== undefined
     ) {
@@ -3560,18 +3559,34 @@ const searchStates = (
     const started = startParallel({
       search,
       runtimeInvariants: specification.runtimeInvariants,
-      states,
-      fingerprintStates,
+      states: states.slice(0, stateCount),
+      fingerprintStates: fingerprintStates.slice(0, stateCount),
       start: index,
       end: levelEnd,
       depth: depths[index],
-      generatedStates: runtime.generatedStates,
+      generatedStates: generatedBefore,
       initialStates,
       outDegrees,
       progressDelay: Math.max(periodic.at - clock.now(), 0),
     });
     startParallel = undefined;
     return started;
+  };
+  const getNextInterrupt = () =>
+    startParallel === undefined ? Infinity : states.length + INTERRUPTED_SUCCESSORS;
+  const interruptExpansion = (index: number) => {
+    parallelSearch = startAt(index, states.length - newStateCount);
+    interruptAt = getNextInterrupt();
+    return parallelSearch !== undefined;
+  };
+  const searchRestInParallel = (index: number) => {
+    if (index === levelEnd) {
+      stayForUnorderedString();
+      levelEnd = states.length;
+    }
+    generatedBefore = runtime.generatedStates;
+    parallelSearch = levelEnd - index < 2 ? undefined : startAt(index, states.length);
+    interruptAt = getNextInterrupt();
   };
   const searchQueue = () => {
     for (
@@ -3584,8 +3599,8 @@ const searchStates = (
         const finished = searchRestOnTier();
         if (finished || typedLasso) return finished;
       }
-      const parallel = startParallel && searchRestInParallel(index);
-      if (parallel) return parallel;
+      if (startParallel) searchRestInParallel(index);
+      if (parallelSearch) return parallelSearch;
       if (
         isWorkerStartDue &&
         states.length - index > 1 &&
@@ -3610,6 +3625,7 @@ const searchStates = (
       const generated = runtime.generatedStates;
       outcome = expandQueued(index);
       if (outcome) return outcome;
+      if (parallelSearch) return parallelSearch;
       outDegrees[getOutDegreeBucket()]++;
       const isCounted =
         runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
