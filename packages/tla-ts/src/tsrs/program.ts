@@ -123,6 +123,18 @@ export const createSourceFile = (
 
 export const LIBRARY_DIRECTORY = `${BUNDLED_SCHEME}///libs/`;
 
+type Imports = Map<string, Map<string | undefined, ResolvedModule | undefined>>;
+
+interface Folder {
+  sources: SourceFile[];
+  declarations: SourceFile[];
+  imports: Imports;
+  declaredImports: Imports;
+}
+
+const getImportKey = (moduleName: string, mode: number | undefined) =>
+  `${mode ?? 0}\0${moduleName}`;
+
 class ProgramFiles {
   readonly files: Map<string, SourceFile>;
   private readonly host: CompilerHost;
@@ -131,7 +143,7 @@ class ProgramFiles {
   private readonly roots: ReadonlyMap<string, string>;
   private readonly directory: string;
   private readonly referencedOptions: ReadonlyMap<string, GivenOptions> | undefined;
-  private readonly filesByDirectory: Map<string, SourceFile[]>;
+  private readonly folders: Map<string, Folder>;
   private readonly resolutions: ModuleResolutionCache;
   private readonly setExternalModuleIndicator: CreateSourceFileOptions["setExternalModuleIndicator"];
 
@@ -151,7 +163,7 @@ class ProgramFiles {
     this.roots = roots;
     this.directory = directory;
     this.referencedOptions = referencedOptions;
-    this.filesByDirectory = new Map();
+    this.folders = new Map();
     this.resolutions = new ModuleResolutionCache(session, options);
     this.setExternalModuleIndicator = getSetExternalModuleIndicator(options);
   }
@@ -193,9 +205,15 @@ class ProgramFiles {
     }
     if (!this.files.has(name)) {
       const directory = getParentDirectory(path);
-      const files = this.filesByDirectory.get(directory);
-      if (files === undefined) this.filesByDirectory.set(directory, [file]);
-      else files.push(file);
+      const folder = this.folders.get(directory) ?? {
+        sources: [],
+        declarations: [],
+        imports: new Map(),
+        declaredImports: new Map(),
+      };
+      this.folders.set(directory, folder);
+      const isShared = file.isDeclarationFile && this.referencedOptions === undefined;
+      (isShared ? folder.declarations : folder.sources).push(file);
     }
     this.files.set(name, file);
     return file.text;
@@ -220,28 +238,9 @@ class ProgramFiles {
     directory: string,
     mode: number | undefined,
   ): StaticModuleResolution {
-    const found = new Map<string | undefined, ResolvedModule | undefined>();
-    for (const file of this.filesByDirectory.get(directory) ?? []) {
-      const literals = file.imports.filter(
-        (literal): literal is SyntaxNode =>
-          literal instanceof SyntaxNode &&
-          literal.text === moduleName &&
-          (getUsageMode(literal, file.impliedNodeFormat, this.remoteOptions) ?? 0) === (mode ?? 0),
-      );
-      if (literals.length === 0) continue;
-      const fileName = getHostPath(getRemoteName(file.fileName, this.directory));
-      const options = this.referencedOptions?.get(fileName);
-      const answers = this.host.resolveModuleNameLiterals?.(
-        literals,
-        fileName,
-        options === undefined ? undefined : { commandLine: { options } },
-        options ?? this.options,
-        file,
-      );
-      for (const answer of answers ?? []) {
-        found.set(answer.resolvedModule?.resolvedFileName, answer.resolvedModule);
-      }
-    }
+    const key = getImportKey(moduleName, mode);
+    const folder = this.folders.get(directory);
+    const found = new Map(folder === undefined ? [] : this.findImport(folder, key, moduleName));
     if (found.size > 1) {
       throw new TlaTypeScriptError(
         `tla-ts can't check the files of ${directory}, which name different modules by ${moduleName}`,
@@ -261,6 +260,41 @@ class ProgramFiles {
           ? undefined
           : resolvedFileName.replaceAll("/node_modules/", "/"),
     };
+  }
+
+  private findImport(folder: Folder, key: string, moduleName: string) {
+    for (const file of folder.sources.splice(0)) this.addImports(folder.imports, file);
+    // HACK: a package has too many declaration files to resolve them all, so the first that names a module answers for its folder.
+    for (let index = 0; index < folder.declarations.length; index++) {
+      if (folder.declaredImports.has(key)) break;
+      const file = folder.declarations[index];
+      if (!file.text.includes(moduleName) && !file.text.includes("\\")) continue;
+      folder.declarations.splice(index--, 1);
+      this.addImports(folder.declaredImports, file);
+    }
+    return [...(folder.imports.get(key) ?? []), ...(folder.declaredImports.get(key) ?? [])];
+  }
+
+  private addImports(imports: Imports, file: SourceFile) {
+    const literals = file.imports.filter((literal) => literal instanceof SyntaxNode);
+    if (literals.length === 0) return;
+    const fileName = getHostPath(getRemoteName(file.fileName, this.directory));
+    const options = this.referencedOptions?.get(fileName);
+    const answers = this.host.resolveModuleNameLiterals?.(
+      literals,
+      fileName,
+      options === undefined ? undefined : { commandLine: { options } },
+      options ?? this.options,
+      file,
+    );
+    for (const [index, literal] of literals.entries()) {
+      const mode = getUsageMode(literal, file.impliedNodeFormat, this.remoteOptions);
+      const key = getImportKey(literal.text ?? "", mode);
+      const found = imports.get(key) ?? new Map<string | undefined, ResolvedModule | undefined>();
+      const resolved = answers?.[index]?.resolvedModule;
+      found.set(resolved?.resolvedFileName, resolved);
+      imports.set(key, found);
+    }
   }
 }
 

@@ -1,5 +1,7 @@
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
+import { createProgram } from "../../src/typescript/program";
+import { getProgramSystem } from "../../src/typescript/system";
 import { typescript6 } from "./typescript-6";
 
 const PATH = "/model/types.ts";
@@ -150,4 +152,23 @@ it.each(COMPILERS)("finds no module for an empty name in %s", (_name, compiler) 
   const host = compiler.createCompilerHost({});
   const found = compiler.resolveModuleName("", PATH, {}, host);
   expect(found.resolvedModule).toBeUndefined();
+});
+
+it("resolves every import of a package again for a second in-memory model", () => {
+  const files = new Map([
+    ["/node_modules/shop/package.json", '{ "name": "shop", "types": "./index.d.ts" }'],
+    ["/node_modules/shop/index.d.ts", 'export * from "./price";\nexport * from "./stock";\n'],
+    ["/node_modules/shop/price.d.ts", "export declare const price: 3;\n"],
+    ["/node_modules/shop/stock.d.ts", "export declare const stock: 7;\n"],
+  ]);
+  const types = ["first", "second"].map((name) => {
+    const source = `import { price, stock } from "shop";\nexport const ${name} = [price, stock] as const;\n`;
+    const system = getProgramSystem({ files, source }, "/model.ts");
+    const program = createProgram(source, "/model.ts", undefined, system);
+    const statement = program.sourceFile.statements[1];
+    if (!ts.isVariableStatement(statement)) throw new Error("The model declares no variable");
+    const variable = statement.declarationList.declarations[0];
+    return program.checker.typeToString(program.checker.getTypeAtLocation(variable.name));
+  });
+  expect(types).toEqual(["readonly [3, 7]", "readonly [3, 7]"]);
 });
