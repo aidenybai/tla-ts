@@ -119,24 +119,28 @@ export const createGapFinder = () => {
     }
     previous = getFingerprint(words, count - 1);
     let previousHigh = words[1] | 0;
+    let closest = narrowest;
+    let closestHigh = narrowestHigh | 0;
     for (let index = 1; index < count; index = (index + 1) | 0) {
       const high = words[(index << 1) | 1] | 0;
       const highGap = high - previousHigh;
       const isSameHalf = (high ^ previousHigh) >= 0;
       previousHigh = high;
       if (!isSameHalf) continue;
-      if (highGap <= narrowestHigh) {
+      if (highGap <= closestHigh) {
         const gap =
           highGap * 0x1_0000_0000 + (words[2 * index] >>> 0) - (words[2 * index - 2] >>> 0);
-        if (gap < narrowest) {
-          narrowest = gap;
-          narrowestHigh = highGap + 1;
+        if (gap < closest) {
+          closest = gap;
+          closestHigh = (highGap + 1) | 0;
         }
       } else if (highGap > LONGEST_NARROW_GAP) {
         const gap = getFingerprint(words, index) - getFingerprint(words, index - 1);
         if (gap < widest) widest = gap;
       }
     }
+    narrowest = closest;
+    narrowestHigh = closestHigh;
   };
   const getRange = (): FingerprintRange => {
     const narrow = narrowest === Number.POSITIVE_INFINITY ? widest : BigInt(narrowest);

@@ -148,7 +148,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
-import { divideFingerprints, type FingerprintPages, joinRanges } from "./fingerprint-gap";
+import { divideFingerprints, joinRanges } from "./fingerprint-gap";
 import { freeArray } from "./free-array";
 import { createIdentifier, getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -14818,11 +14818,7 @@ const search = (
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
-  const fingerprints: FingerprintPages & { current: Int32Array } = {
-    pages: [],
-    current: new Int32Array(0),
-    size: 0,
-  };
+  const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
