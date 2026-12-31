@@ -20,7 +20,6 @@ import {
   getSharedFingerprintBuffers,
   growSharedFingerprints,
   insertSharedFingerprint,
-  isSharedFingerprintsFull,
   writeStateFingerprint,
   type SharedFingerprintBuffers,
 } from "./fingerprints";
@@ -28,7 +27,7 @@ import { compileTraced, createLearner } from "./learning";
 import { type CliSettings, getModelConfig } from "./search";
 import { getFailureMessage } from "./tlc/messages";
 import { getFingerprintDistance } from "./tlc/summary";
-import type { EncodedStates, StateEncoder } from "./transfer";
+import type { EncodedStates } from "./transfer";
 import { getExportLines, SKIPPED_EXPORT } from "./typescript/spec/export-lines";
 import { getSequenceElements, type Value } from "./values";
 import { spawnWorkers } from "./worker";
@@ -86,11 +85,6 @@ export type CoordinatorMessage =
 interface LevelStatistics extends SearchStatistics {
   initialStates: InitialStates;
   outDegrees: number[];
-}
-
-interface FrontierEncoders {
-  frontier: StateEncoder;
-  nextFrontier: StateEncoder;
 }
 
 interface Attempt {
@@ -279,7 +273,10 @@ export const checkWithClock = async (
                 classes: [...classes],
               },
               continueSearch(partial),
-              encoders,
+              encoders.map((encoder) => ({
+                frontier: encoder.frontier.finish(),
+                nextFrontier: encoder.nextFrontier.finish(),
+              })),
               attempt.onProgress,
               fallBack,
             );
@@ -398,15 +395,7 @@ export const checkWithClock = async (
 };
 
 const continueSearch = (partial: PartialSearch) => {
-  let sharedFingerprints = createSharedFingerprints();
-  const fingerprint = new Int32Array(2);
-  for (const state of partial.fingerprintStates) {
-    writeStateFingerprint(state, fingerprint);
-    if (isSharedFingerprintsFull(sharedFingerprints)) {
-      sharedFingerprints = growSharedFingerprints(sharedFingerprints);
-    }
-    insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1]);
-  }
+  const sharedFingerprints = createSharedFingerprints(partial.states.length);
   const statistics: LevelStatistics = {
     generatedStates: partial.generatedStates,
     distinctStates: partial.states.length,
@@ -415,14 +404,26 @@ const continueSearch = (partial: PartialSearch) => {
     initialStates: partial.initialStates,
     outDegrees: partial.outDegrees,
   };
+  const tlcFingerprints: BigInt64Array[] = [];
+  let unshared: PartialSearch | undefined = partial;
   return {
     sharedFingerprints,
     statistics,
     nextStates: partial.states.length - partial.end,
     progressDelay: partial.progressDelay,
-    tlcFingerprints: [
-      partial.search.getStoredFingerprints(partial.states, partial.fingerprintStates),
-    ],
+    tlcFingerprints,
+    shareFingerprints: () => {
+      if (unshared === undefined) return;
+      const fingerprint = new Int32Array(2);
+      for (const state of unshared.fingerprintStates) {
+        writeStateFingerprint(state, fingerprint);
+        insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1]);
+      }
+      tlcFingerprints.push(
+        unshared.search.getStoredFingerprints(unshared.states, unshared.fingerprintStates),
+      );
+      unshared = undefined;
+    },
   };
 };
 
@@ -431,11 +432,11 @@ const checkWithWorkers = async (
   options: CheckOptions & Pick<CliSettings, "natives">,
   sources: Pick<StartMessage, "runtimeInvariants" | "modules" | "classes">,
   started: ReturnType<typeof continueSearch>,
-  encoders: FrontierEncoders[],
+  frontiers: Pick<StartMessage, "frontier" | "nextFrontier">[],
   report: Attempt["onProgress"],
   fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
 ): Promise<CheckResult> => {
-  const workerCount = encoders.length;
+  const workerCount = frontiers.length;
   const statistics = started.statistics;
   const tlcFingerprints = started.tlcFingerprints;
   let sharedFingerprints = started.sharedFingerprints;
@@ -479,7 +480,7 @@ const checkWithWorkers = async (
   const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
   const workers = await spawnWorkers(
     new URL("./parallel-worker.js", import.meta.url),
-    encoders.map(() => onMessage),
+    frontiers.map(() => onMessage),
     () => onMessage({ type: "abort" }),
   );
   const reportProgress = () => {
@@ -532,8 +533,6 @@ const checkWithWorkers = async (
           ports[peer] = channel.port1;
           pending[peer][index] = channel.port2;
         }
-        const frontier = encoders[index].frontier.finish();
-        const nextFrontier = encoders[index].nextFrontier.finish();
         const message: StartMessage = {
           type: "start",
           source: options.source,
@@ -541,8 +540,7 @@ const checkWithWorkers = async (
           ...sources,
           index,
           ports,
-          frontier,
-          nextFrontier,
+          ...frontiers[index],
           seed: options.seed,
           isTool: options.isTool,
           traceSpec: options.traceSpec,
@@ -559,8 +557,8 @@ const checkWithWorkers = async (
         };
         workers[index].postMessage(message, [
           ...ports.filter((port) => port !== undefined),
-          frontier.words.buffer,
-          nextFrontier.words.buffer,
+          frontiers[index].frontier.words.buffer,
+          frontiers[index].nextFrontier.words.buffer,
         ]);
       }
     } finally {
@@ -580,6 +578,7 @@ const checkWithWorkers = async (
     // HACK: TLC's first progress report can fall before any worker finishes its level.
     if (options.onProgress) progressTimer = setTimeout(reportProgress, started.progressDelay);
     startWorkers();
+    started.shareFingerprints();
     abort = await ready;
     while (!abort) {
       for (let index = 0; index < workerCount; index++) {
