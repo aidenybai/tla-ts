@@ -568,7 +568,7 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     ["String(held.note);", 'held: { kind: "a" | "b"; note: unknown }'],
     ["String(held);", 'held: { kind: "a" | "b" }'],
     ["held.run();", 'held: { kind: "a" | "b"; run: () => void }'],
-    ["kept.push(1); held.toString();", 'held: { kind: "a" | "b" }'],
+    ["kept.push(1); held.toLocaleString();", 'held: { kind: "a" | "b" }'],
   ])(
     "refuses a claim that breaks when the code after a call of containing runs %s",
     async (rest, parameter) => {

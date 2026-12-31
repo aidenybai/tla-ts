@@ -4,10 +4,14 @@ import { isPrimitiveType } from "../proof-domains";
 import {
   createBuiltinUses,
   getDeclaredName,
+  getReflected,
   HELD_KEY,
   isChangingOwn,
   isOfProgram,
   isTypeOnly,
+  PASSIVE_NAMES,
+  READING_METHODS,
+  RUNNING_METHODS,
 } from "./builtin-uses";
 import { getGlobalEffect } from "./known-effects";
 import { getOutermostCast, getWrittenTarget, isHelper, isHelperCall } from "./read-state";
@@ -97,9 +101,24 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     );
   };
 
+  const isReflecting = (node: ts.CallExpression | ts.NewExpression) => {
+    const method = getReflected(node);
+    if (method === undefined || node.arguments === undefined) return false;
+    if (!RUNNING_METHODS.has(method)) {
+      return READING_METHODS.has(method) && node.arguments.length < 3;
+    }
+    const run = node.arguments.length > 0 ? skipCasts(node.arguments[0]) : undefined;
+    return (
+      run !== undefined &&
+      (isKnownCallee(run) ||
+        (ts.isIdentifier(run) && PASSIVE_NAMES.has(run.text) && !isOfProgram(run, checker)))
+    );
+  };
+
   const listGiven = (node: ts.Node) =>
     (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
     !isChangingOwn(node, checker) &&
+    !isReflecting(node) &&
     !isKnownCallee(skipCasts(node.expression))
       ? (node.arguments ?? []).filter((argument) => !isPrimitive(argument))
       : [];

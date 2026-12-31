@@ -404,7 +404,12 @@ export const createGlobals = (
       findAccessor(receiver, args[0], "get"),
     __lookupSetter__: (receiver: JsValue, args: readonly JsValue[]) =>
       findAccessor(receiver, args[0], "set"),
-    toLocaleString: (receiver: JsValue) => heap.call(heap.get(receiver, "toString"), receiver, []),
+    toLocaleString: (receiver: JsValue) => {
+      if (receiver instanceof JsObject && receiver.opened !== undefined) {
+        throw heap.refuse(`the text of ${receiver.opened}, which may have its own toString`);
+      }
+      return heap.call(heap.get(receiver, "toString"), receiver, []);
+    },
     hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) =>
       heap.findOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>

@@ -1576,7 +1576,7 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value.length === ${count});
   });
 
   it.each([
-    ["a package", 'export { change } from "some-package";'],
+    ["a module that runs code", 'export { runInThisContext } from "node:vm";'],
     [
       "a write into a prototype",
       "export const change = (value: any) => { Object.assign(Object.prototype, value); };",
@@ -1589,8 +1589,74 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value.length === ${count});
     expect(
       isProved(`
 ${neighbor}
-export const read = (): boolean => "toString" in {} && [1].map((one) => one)[0] === 1;
-TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+export const read = (): any => [1].map((one) => one)[0];
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
+`),
+    ).toBe(false);
+  });
+});
+
+describe("contracts of a function that has a parameter which the prover can't open", () => {
+  const createRead = (expression: string, claim: string) => `
+export const read = (_list: number[]): any => {
+  const own: any = { size: 5, get self() { return this; } };
+  const getKey = (): any => "size";
+  return ${expression};
+};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === ${claim});
+`;
+
+  it.each([
+    ['Reflect.get(own, "size", undefined)', "5", "6"],
+    ['Reflect.get(own, "self") === own', "true", "false"],
+    ['Reflect.has(own, "size")', "true", "false"],
+    ["Reflect.apply(Math.max, undefined, [1, 2])", "2", "1"],
+    ["Reflect.construct(Date, [0]).getTime()", "0", "1"],
+    ["own[getKey()]", "5", "6"],
+    ['({ "0,1": "found" } as any)[[0, 1] as any]', '"found"', '"none"'],
+    ['Object.getOwnPropertyDescriptor(RegExp.prototype, "source")!.get!.call(/ab/)', '"ab"', '"a"'],
+    ["Object.keys(Object.getOwnPropertyDescriptors(own)).length", "2", "1"],
+    ["Object.create(Object.prototype, { a: { value: 1 } }).a", "1", "2"],
+    ["Function.prototype.bind.call(Math.max, null, 3)(1)", "3", "1"],
+  ])("follow %s", (expression, right, wrong) => {
+    expect(isProved(createRead(expression, right))).toBe(true);
+    expect(isProved(createRead(expression, wrong))).toBe(false);
+  });
+
+  it("follow a method that a function gives its instances", () => {
+    const createOld = (count: number) => `
+export const read = (_list: number[]): any => {
+  function Old(this: any) { this.size = 1; }
+  Old.prototype.grow = function () { return this.size + 1; };
+  return new (Old as any)().grow();
+};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === ${count});
+`;
+    expect(isProved(createOld(2))).toBe(true);
+    expect(isProved(createOld(1))).toBe(false);
+  });
+
+  it.each([
+    "const own: any = [1]; own[link].map = value;",
+    "const own: any = [1]; own[key][key](value)();",
+    "const own: any = () => 1; own[key](value)();",
+    "const own: any = [1]; Object.assign(own[link], { map: value });",
+    "Reflect.get([], link).map = value;",
+    "Reflect.construct(Reflect.get(Object, key), [value])();",
+    "Reflect.apply(Object.assign, undefined, [Array.prototype, { map: value }]);",
+    "Reflect.apply(function (this: any) { this.map = value; }, Array.prototype, []);",
+    "(Reflect.getPrototypeOf([]) as any)[key] = value;",
+    "(Object.getOwnPropertyDescriptor(Array, key) as any).value.map = value;",
+    "(Object.getOwnPropertyDescriptors(Array) as any)[key].value.map = value;",
+    "const { constructor: make } = Function.prototype as any; make(value)();",
+    "const { prototype } = Array as any; prototype.map = value;",
+    "function Old(this: any) { this.map = value; } Reflect.apply(Old, Array.prototype, []);",
+  ])("forget a method of a list after %s", (body) => {
+    expect(
+      isProved(`
+export const change = (key: any, link: any, value: any, _list: number[]): void => { ${body} };
+export const read = (): any => [1].map((one) => one)[0];
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
 `),
     ).toBe(false);
   });
