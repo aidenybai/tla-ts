@@ -51,7 +51,13 @@ function $tlaContract(subject, self, args, spec) {
 }`;
 
 const EQUALITY_CODE = `
-function $tlaKeys(value) { return Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key)); }
+const $tlaOrigin = Symbol("origin");
+function $tlaPrivate(value) { return process.getBuiltinModule("tla-ts:state", "private", value); }
+function $tlaKeys(value) {
+  const isWhole = !Array.isArray(value) && !(value instanceof Error) && typeof value !== "function";
+  return Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key) || (isWhole && key !== $tlaOrigin && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), "value")));
+}
+function $tlaBytes(value) { return ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array(value); }
 function $tlaIsObject(value) { return typeof value === "object" && value !== null; }
 function $tlaIsMatched(left, right, pairs) {
   const rest = [...right];
@@ -71,7 +77,11 @@ function $tlaIsAlike(left, right, seen) {
   if (prototype !== Object.prototype && prototype !== Array.prototype && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
   if (Array.isArray(left) && left.length !== right.length) return false;
   const keys = $tlaKeys(left);
-  return keys.length === $tlaKeys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs));
+  if (keys.length !== $tlaKeys(right).length || !keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs))) return false;
+  if (["[object URL]", "[object URLSearchParams]"].includes(Object.prototype.toString.call(left))) return String(left) === String(right);
+  const fields = $tlaPrivate(left);
+  const others = $tlaPrivate(right);
+  return fields.length === others.length && fields.every((field, index) => $tlaIsAlike(field, others[index], pairs));
 }
 function $tlaIsSameContent(left, right, prototype, pairs) {
   if (left instanceof Date) return Object.is(left.getTime(), right.getTime());
@@ -79,7 +89,9 @@ function $tlaIsSameContent(left, right, prototype, pairs) {
   if (left instanceof Set) return left.size === right.size && [...left].every((value) => $tlaIsObject(value) || right.has(value)) && $tlaIsMatched([...left].filter($tlaIsObject), [...right].filter($tlaIsObject), pairs);
   if (left instanceof Map) return left.size === right.size && [...left].every((entry) => $tlaIsObject(entry[0]) || (right.has(entry[0]) && $tlaIsAlike(entry[1], right.get(entry[0]), pairs))) && $tlaIsMatched([...left].filter((entry) => $tlaIsObject(entry[0])), [...right].filter((entry) => $tlaIsObject(entry[0])), pairs);
   const tag = Object.prototype.toString.call(left);
-  if (tag === "[object RegExp]") return String(left) === String(right) && left.lastIndex === right.lastIndex;
+  if (tag === "[object RegExp]") return String(left) === String(right);
+  if (["[object ArrayBuffer]", "[object SharedArrayBuffer]", "[object DataView]"].includes(tag)) return $tlaIsAlike($tlaBytes(left), $tlaBytes(right), pairs);
+  if (/^\\[object (Weak(Map|Set|Ref)|Promise|(Async)?Generator|.*Iterator( Helper)?)\\]$/.test(tag)) process.getBuiltinModule("tla-ts:state", "refuse", "TLA.eq of a value that JavaScript can't read, " + tag);
   return !["[object Number]", "[object Boolean]", "[object BigInt]", "[object Symbol]"].includes(tag) || $tlaIsAlike(prototype.valueOf.call(left), prototype.valueOf.call(right), pairs);
 }
 function $tlaDomain(value) {
@@ -113,23 +125,44 @@ function $tlaIsChanged(value, other, seen) {
   if (typeof value === "function") return false;
   if (value instanceof Map) return [...value].some((entry) => $tlaIsChanged(entry[0], other, seen) || $tlaIsChanged(entry[1], other, seen));
   if (value instanceof Set) return [...value].some((item) => $tlaIsChanged(item, other, seen));
-  return $tlaKeys(value).some((key) => $tlaIsChanged(value[key], other, seen));
+  if (ArrayBuffer.isView(value) && $tlaIsChanged(value.buffer, other, seen)) return true;
+  return $tlaKeys(value).some((key) => $tlaIsChanged(value[key], other, seen)) || $tlaPrivate(value).some((field) => $tlaIsChanged(field, other, seen));
+}
+function $tlaViewConstructor(prototype) {
+  const parent = Object.getPrototypeOf(prototype);
+  return Object.getPrototypeOf(parent) === Object.prototype ? prototype.constructor : $tlaViewConstructor(parent);
+}
+function $tlaCreate(value, other, copies) {
+  if (Array.isArray(value)) return [];
+  if (value instanceof Map) return new Map();
+  if (value instanceof Set) return new Set();
+  if (value instanceof Date) return new Date(value.getTime());
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+  if (value instanceof ArrayBuffer) return value.slice(0);
+  if (value instanceof DataView) return new DataView($tlaCopy(value.buffer, other, copies), value.byteOffset, value.byteLength);
+  if (ArrayBuffer.isView(value)) return new ($tlaViewConstructor(Object.getPrototypeOf(value)))($tlaCopy(value.buffer, other, copies), value.byteOffset, value.length);
+  return Object.create(Object.getPrototypeOf(value));
 }
 function $tlaCopy(value, other, copies) {
   if (!$tlaIsChanged(value, other, [])) return value;
   if (typeof value === "function") return value;
   const known = copies.get(value);
   if (known !== undefined) return known;
-  if (value instanceof Date) return new Date(value.getTime());
-  const copy = Array.isArray(value) ? [] : value instanceof Map ? new Map() : value instanceof Set ? new Set() : Object.create(Object.getPrototypeOf(value));
+  const copy = $tlaCreate(value, other, copies);
+  const prototype = Object.getPrototypeOf(value);
+  if (Object.getPrototypeOf(copy) !== prototype) Object.setPrototypeOf(copy, prototype);
   copies.set(value, copy);
   Object.defineProperty(copy, $tlaOrigin, { value: value[$tlaOrigin] ?? value });
   if (value instanceof Map) for (const entry of value) copy.set($tlaCopy(entry[0], other, copies), $tlaCopy(entry[1], other, copies));
   else if (value instanceof Set) for (const item of value) copy.add($tlaCopy(item, other, copies));
-  else for (const key of $tlaKeys(value)) copy[key] = $tlaCopy(value[key], other, copies);
+  for (const key of $tlaKeys(value)) {
+    const part = $tlaCopy(value[key], other, copies);
+    if (Object.hasOwn(copy, key)) copy[key] = part;
+    else Object.defineProperty(copy, key, { value: part, writable: true, enumerable: Object.prototype.propertyIsEnumerable.call(value, key), configurable: true });
+  }
+  process.getBuiltinModule("tla-ts:state", "conceal", copy, value, $tlaPrivate(value).map((field) => $tlaCopy(field, other, copies)));
   return copy;
 }
-const $tlaOrigin = Symbol("origin");
 function $tlaIsSame(left, right) {
   if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) return left === right;
   return (left[$tlaOrigin] ?? left) === (right[$tlaOrigin] ?? right);
