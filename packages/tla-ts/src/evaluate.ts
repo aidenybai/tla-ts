@@ -3774,8 +3774,12 @@ const countEvaluator = (
   coverage: Coverage,
 ): Evaluator => {
   const site = getCoverageSite(coverage, expression);
-  const isTagged = getTaggedValueTest(expression);
-  const isCostModelled = expression.kind === "Tuple" || expression.kind === "Record";
+  const substitution = substitutedExpressions.get(expression);
+  const isOccurrence =
+    substitution !== undefined && isSubstitutedOccurrence(expression, substitution);
+  const isTagged = isOccurrence ? undefined : getTaggedValueTest(expression);
+  const isCostModelled =
+    !isOccurrence && (expression.kind === "Tuple" || expression.kind === "Record");
   return (context) => {
     const outer = coverage.current;
     if (outer < 0 || !site.isCovered) return evaluator(context);

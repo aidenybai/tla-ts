@@ -3169,6 +3169,23 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each(["VARIABLE", "CONSTANT"])(
+    "charges a tuple that replaces a %s of an instance to the tuple when its comparison fails, as TLC does",
+    async (declaration) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE B ----\n${declaration} s\nA == s = 5\n====\nI == INSTANCE B WITH s <- <<x, x>>\nInit == x = 0\nNext == x' = 1 - x\nInv == I!A\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        "line 11, col 8 to line 11, col 10 of module M: 2",
+        "|line 8, col 27 to line 8, col 34 of module M: 2:4",
+        "||line 8, col 29 to line 8, col 29 of module M: 2",
+        "||line 8, col 32 to line 8, col 32 of module M: 2",
+        "|line 6, col 6 to line 6, col 10 of module M: 2",
+      ]);
+    },
+  );
+
   it.each([
     ["CONSTRAINT", 3, 1],
     ["ACTION_CONSTRAINT", 4, 2],
