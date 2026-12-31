@@ -60,6 +60,7 @@ import {
   getZeroArityBody,
   hasCachedValue,
   hasStartupValue,
+  isActionCompositionEnabled,
   mapBoundValues,
   NULL_STATE,
   toKeepLazyContext,
@@ -124,6 +125,7 @@ interface ExpressionItem {
   scope: Scope | undefined;
   node: number;
   frameDepth: number;
+  current: State | undefined;
   rest: ActionItem | undefined;
 }
 
@@ -134,6 +136,7 @@ interface BoundItem {
   position: number;
   node: number;
   frameDepth: number;
+  current: State | undefined;
   rest: ActionItem | undefined;
 }
 
@@ -147,6 +150,7 @@ const getExpressionItem = (item: ActionItem): ExpressionItem =>
         scope: item.bindings.getScopeAt(item.position),
         node: item.node,
         frameDepth: item.frameDepth,
+        current: item.current,
         rest: item.position > 1 ? { ...item, position: item.position - 1 } : item.rest,
       }
     : item;
@@ -167,6 +171,7 @@ interface Replay {
   onState: (state: Value[]) => void;
   onIncomplete: ((state: State) => boolean) | undefined;
   generator: SuccessorGenerator | undefined;
+  onGenerated: ((count: number) => void) | undefined;
 }
 
 const withFrame = <Result>(replay: Replay, expression: Expression, run: () => Result): Result => {
@@ -512,6 +517,14 @@ const addState = (replay: Replay, state: Value[], node: number) => {
   return true;
 };
 
+const runInState = (replay: Replay, state: State | undefined, run: () => boolean) => {
+  const outer = replay.current;
+  replay.current = state;
+  const isProduced = run();
+  replay.current = outer;
+  return isProduced;
+};
+
 const proceedItems = (
   replay: Replay,
   items: ActionItem | undefined,
@@ -531,6 +544,9 @@ const proceedItems = (
     } finally {
       restoreFrames(coverage, hidden);
     }
+  }
+  if (replay.current !== items.current) {
+    return runInState(replay, items.current, () => proceedItems(replay, items, partial, node));
   }
   if (isComplete(partial) && isAssignedShortcut(replay)) {
     return proceedAssigned(replay, items, partial, node);
@@ -612,6 +628,9 @@ const proceedAssigned = (
       } finally {
         restoreFrames(coverage, hidden);
       }
+    }
+    if (replay.current !== item.current) {
+      return runInState(replay, item.current, () => proceedAssigned(replay, item, partial, node));
     }
     if (item.kind === "Unchanged") {
       return visitUnchanged(replay, item.expression, item.rest, item.scope, partial, item.node);
@@ -909,6 +928,7 @@ const createItem = (
   scope,
   node,
   frameDepth: replay.coverage?.frames.length ?? 0,
+  current: replay.current,
   rest,
 });
 
@@ -1069,6 +1089,56 @@ const evaluateArgument = (
   return args.length === 1 ? args[0] : createTuple(args);
 };
 
+export const replayComposedStates = (
+  first: Expression,
+  scope: Scope | undefined,
+  state: State | undefined,
+  partial: State,
+  environment: Environment,
+  node = environment.coverage?.current ?? -1,
+) => {
+  const states: State[] = [];
+  const addComposed = (next: State) => {
+    states.push(next);
+    return true;
+  };
+  const replay = createReplay(environment, "next", state, addComposed, addComposed);
+  environment.runtime.runWithEvalControl("Clear", () =>
+    visit(replay, first, undefined, scope, partial, node),
+  );
+  return states;
+};
+
+const visitComposition = (
+  replay: Replay,
+  expression: Expression & { kind: "Apply" },
+  items: ActionItem | undefined,
+  scope: Scope | undefined,
+  partial: State,
+  node: number,
+) => {
+  const state = replay.current;
+  const intermediates = replayComposedStates(
+    expression.args[0],
+    scope,
+    state,
+    partial.map((value, index) => (value === undefined ? undefined : state?.[index])),
+    replay.environment,
+    node,
+  );
+  const onGenerated = replay.onGenerated;
+  onGenerated?.(intermediates.length);
+  replay.onGenerated = undefined;
+  for (const intermediate of intermediates) {
+    runInState(replay, intermediate, () =>
+      visit(replay, expression.args[1], items, scope, partial, node),
+    );
+  }
+  replay.onGenerated = onGenerated;
+  // TLC's Tool#getNextStates returns the partial state it got, so its coverage doesn't count the conjuncts before A \cdot B as producing a state.
+  return false;
+};
+
 const visitApplication = (
   replay: Replay,
   expression: Expression,
@@ -1092,6 +1162,14 @@ const visitApplication = (
         }
         if (condition) return visit(replay, expression.args[1], items, scope, partial, node);
         return proceed(replay, items, partial, node);
+      }
+      if (
+        expression.operator === "\\cdot" &&
+        expression.args.length === 2 &&
+        !replay.isInit &&
+        isActionCompositionEnabled(replay.environment.runtime)
+      ) {
+        return visitComposition(replay, expression, items, scope, partial, node);
       }
       return visitDefined(replay, expression, items, scope, partial, node);
     }
@@ -1207,6 +1285,7 @@ const visitApplication = (
               position: bindings.count - 1,
               node,
               frameDepth: replay.coverage?.frames.length ?? 0,
+              current: replay.current,
               rest: items,
             }
           : items;
@@ -1492,6 +1571,7 @@ const createReplay = (
   onState: (state: Value[]) => void,
   onIncomplete?: (state: State) => boolean,
   generator?: SuccessorGenerator,
+  onGenerated?: (count: number) => void,
 ): Replay => ({
   environment,
   callStack: environment.callStack,
@@ -1502,6 +1582,7 @@ const createReplay = (
   onState,
   onIncomplete,
   generator,
+  onGenerated,
 });
 
 const ENABLED_FOUND = new Error("The replay found a successor");
@@ -1610,6 +1691,7 @@ export const walkSuccessors = (
   onState: (state: Value[]) => void,
   onIncomplete?: (state: State) => boolean,
   generator?: SuccessorGenerator,
+  onGenerated?: (count: number) => void,
 ) => {
   // TLC's Tool#getActions binds no LET definition, so its call stack replay builds each value again with its source.
   if (environment.callStack) {
@@ -1617,7 +1699,15 @@ export const walkSuccessors = (
       if (item.binding.kind === "Thunk") item.binding.cache = undefined;
     }
   }
-  const replay = createReplay(environment, "next", state, onState, onIncomplete, generator);
+  const replay = createReplay(
+    environment,
+    "next",
+    state,
+    onState,
+    onIncomplete,
+    generator,
+    onGenerated,
+  );
   visit(replay, action.expression, undefined, action.scope, getEmptyState(environment), node);
 };
 
