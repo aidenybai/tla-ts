@@ -388,6 +388,28 @@ describe("INSTANCE matches TLC", () => {
     },
   );
 
+  it.each([
+    ["I == INSTANCE B WITH K <- Own", "I!Move"],
+    ["", "LET I == INSTANCE B WITH K <- Own IN I!Move"],
+    ["I == INSTANCE A WITH N <- Own", "I!Move"],
+    [
+      "---- MODULE D ----\nCONSTANT N\nBase == INSTANCE B WITH K <- N\nPass == Base!Move\n====\nI == INSTANCE D WITH N <- Own",
+      "I!Pass",
+    ],
+  ])(
+    "evaluates a substitute once where M extends B and also has %s and %s, as TLC does",
+    async (instance, action) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC, B\nVARIABLE x\nOwn == IF PrintT("k") THEN x + 1 ELSE 0\n${instance}\nInit == x = 0\nNext == ${action} /\\ x' = (x + 1) % 2\n====`,
+        config: "CONSTANT K = 2\nINIT Init\nNEXT Next",
+        loadModule: (module) => NESTED_CONSTANT_MODULES.get(module),
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, result.generatedStates, prints.length]).toEqual(["success", 3, 4]);
+    },
+  );
+
   it("counts each substitute a constant passes through on its way to an instance of an instance once, as TLC does", async () => {
     const modules = new Map([
       [

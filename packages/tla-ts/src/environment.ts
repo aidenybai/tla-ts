@@ -1627,6 +1627,8 @@ export const createEnvironment = (
       substitution.module === undefined ? [substitution.name] : [],
     ),
   );
+  const hasRootConstants = (instancer: string) =>
+    instancer === root.name || order.isExtendedOnly(instancer);
   const getVaryingSource = (
     name: string,
     instancer: string,
@@ -1650,7 +1652,7 @@ export const createEnvironment = (
     const definition = named ?? getInstanceDefinition(symbol?.key ?? name);
     if (definition) return definition;
     const isFixed =
-      (symbol?.kind === "Constant" && instancer === root.name) ||
+      (symbol?.kind === "Constant" && hasRootConstants(instancer)) ||
       symbol?.kind === "Variable" ||
       builtins.has(symbol?.key ?? plainName);
     return isFixed ? undefined : "Varying";
@@ -2473,7 +2475,7 @@ export const createEnvironment = (
           symbol?.kind === "Constant" &&
           symbol.arity === 0 &&
           symbol.key === key &&
-          (module.name !== root.name || substitutedNames.has(name))
+          (substitutedNames.has(name) || !hasRootConstants(module.name))
         );
       },
       isCovered: options.coverage !== undefined,
@@ -2903,7 +2905,7 @@ export const createEnvironment = (
         return (
           symbol?.kind === "Constant" &&
           symbol.arity === 0 &&
-          (instancer !== root.name || substitutedNames.has(name))
+          (substitutedNames.has(name) || !hasRootConstants(instancer))
         );
       },
       isCovered: options.coverage !== undefined,

@@ -7,6 +7,7 @@ import {
   type Definition,
   type Expression,
   forEachChild,
+  getDefinitionExpressions,
   type Instance,
   type Module,
   type SourceLocation,
@@ -581,6 +582,49 @@ const getModuleReferences = (
     return { references, end: tokens.length };
   };
   return read(0, unit ?? "").references;
+};
+
+const getLetInstances = (expression: Expression): Instance[] => {
+  const instances = expression.kind === "Let" ? [...(expression.instances ?? [])] : [];
+  forEachChild(expression, (child) => instances.push(...getLetInstances(child)));
+  return instances;
+};
+
+const getInstancedNames = (references: ModuleReferences): string[] => [
+  ...references.instances,
+  ...references.inner.flatMap(getInstancedNames),
+];
+
+const getReferencedNames = (unit: ParsedModule) => {
+  if (unit.isTreeOnly) {
+    const module = unit.getModule();
+    const letInstances = module.definitions
+      .flatMap(getDefinitionExpressions)
+      .flatMap(getLetInstances);
+    return {
+      extends: module.extends,
+      instances: [...module.instances, ...letInstances].map((instance) => instance.module),
+    };
+  }
+  const tokens = unit.tokens.slice(unit.start, unit.end);
+  const references = getModuleReferences(tokens, undefined, new Map());
+  return { extends: [...references.allExtends], instances: getInstancedNames(references) };
+};
+
+const getExtendedOnlyNames = (getParsed: ModuleSet): ReadonlySet<string> => {
+  const extended = new Set<string>();
+  const instanced = new Set<string>();
+  const visit = (name: string | undefined, reached: Set<string>) => {
+    if (name !== undefined && reached.has(name)) return;
+    if (name !== undefined) reached.add(name);
+    const unit = getParsed(name);
+    if (unit.isStandard) return;
+    const names = getReferencedNames(unit);
+    for (const extendedName of names.extends) visit(extendedName, reached);
+    for (const instancedName of names.instances) visit(instancedName, instanced);
+  };
+  visit(undefined, extended);
+  return new Set([...extended].filter((name) => !instanced.has(name)));
 };
 
 const isAdjacent = (tokens: TokenList, left: number, right: number) =>
@@ -1462,6 +1506,7 @@ export interface TlcOrder {
   getInstanceDefinitions: (module: string) => string[];
   getLetOrder: (definitions: Definition[], instances: Instance[]) => string[];
   hasInstancedDefinition: (module: string) => boolean;
+  isExtendedOnly: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
   getModule: (name: string | undefined, source: string) => Module;
@@ -1480,6 +1525,7 @@ export const createTlcOrder = (
   const getParsed = modules.getParsed;
   let contexts: ReturnType<typeof createContexts> | undefined;
   const getContexts = () => (contexts ??= createContexts(getParsed));
+  let extendedOnlyNames: ReadonlySet<string> | undefined;
   const preparedByName = new Map<string, PreparedModule>();
   for (let index = 0; index < prepared.length; index++) {
     preparedByName.set(prepared[index].name, prepared[index]);
@@ -1806,6 +1852,7 @@ export const createTlcOrder = (
       getInstancedEntries(getContexts().getContext(module)).some(
         (entry) => entry.kind === "definition" && !entry.isLocal,
       ),
+    isExtendedOnly: (module) => (extendedOnlyNames ??= getExtendedOnlyNames(getParsed)).has(module),
     // SANY's ModuleNode#getInnerModules walks the module's Context, so inherited modules come too.
     getInnerModuleOrder: (module) =>
       getContexts()
