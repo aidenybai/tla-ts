@@ -273,7 +273,7 @@ const compileSettledDisjunction = (
       current !== undefined &&
       run.generator === undefined &&
       run.onUnsatisfied === undefined &&
-      environment.callStack === undefined;
+      run.environment.callStack === undefined;
     if (isSettled && constants.length === 0) evaluateConstants();
     for (let index = 0; isSettled && index < settled.length; index++) {
       const value = current?.[settled[index].index];

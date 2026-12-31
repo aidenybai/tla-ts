@@ -6163,7 +6163,12 @@ const pushImport = (heap: KeptHeap, value: Value, refs: number[]) => {
 const pushObjectRefs = (heap: KeptHeap, node: number, refs: number[]): Value => {
   const page = heap.objectPages[(node - 1) >> PAGE_BITS];
   const slot = (node - 1) & (PAGE_SIZE - 1);
-  if (!isCanonicalPage(page) || isWrittenSlot(page, slot)) {
+  if (
+    !isCanonicalPage(page) ||
+    isWrittenSlot(page, slot) ||
+    page.edges[0] !== heap.realm.objects ||
+    page.edges[1] !== heap.realm.environments
+  ) {
     const object = heap.getObject(node);
     objectRefs(object, heap.realm, refs, heap.path);
     return object;
