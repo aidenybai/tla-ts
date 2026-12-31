@@ -14669,7 +14669,7 @@ const WORKER_HANDOFF_CHUNK = 128;
 const MINIMUM_MERGING_WORKERS = 4;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const NEAR_GROWTH_STATES = 8 * CHUNK_STATES;
-const GROWTH_STATE_MS = 5e-5;
+const GROWTH_STATE_MS = 8e-5;
 const MAXIMUM_GROWTH_CHUNKS = 64;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
@@ -15780,7 +15780,7 @@ const search = (
     };
     const dispatch = (isPartial: boolean) => {
       const limit = getPendingLimit();
-      unmergedLimit = Math.max(MAXIMUM_UNMERGED_CHUNKS, limit * active.count);
+      unmergedLimit = Math.max(unmergedLimit, 2 * limit * active.count);
       for (;;) {
         const worker = getIdlestWorker();
         if (active.getPending(worker) >= limit) return;
