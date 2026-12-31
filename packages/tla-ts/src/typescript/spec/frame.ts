@@ -2996,6 +2996,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return NOT_CONSTRUCTED;
     }
     const incomparable: IncomparableConstructor[] = [];
+    const implementing = new Map<ts.Symbol | undefined, Factory>();
     let found = RUNGS.map(() => NO_PARTS);
     let uncoveredMask = mask;
     const addParts = (group: readonly Factory[]) => {
@@ -3091,7 +3092,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       for (const isExact of [true, false]) {
         for (const group of constructorGroups) {
           if (uncoveredMask === 0) return;
-          const typeConstructors = (group.get(symbol) ?? []).filter(
+          const returning = group.returning.get(symbol) ?? [];
+          for (const constructor of group.implementing.get(symbol) ?? []) {
+            if (
+              !implementing.has(constructor.symbol) &&
+              !returning.includes(constructor) &&
+              (constructor.typeParameters.length > 0 ||
+                checker.isTypeAssignableTo(constructor.returned, type))
+            ) {
+              implementing.set(constructor.symbol, constructor);
+            }
+          }
+          const typeConstructors = returning.filter(
             (constructor) =>
               (constructor.runner !== undefined) === isRun && constructor.isHidden === isHidden,
           );
@@ -3135,9 +3147,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ),
         ),
       ];
+      const skipped = Array.from(implementing.values(), getLabel);
       addAssumed(
         group,
-        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
+        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}${skipped.length === 0 ? "" : `, without ${skipped.join(", ")}, as tla-ts skips a class that only implements the interface`}`,
       );
       if ((uncoveredMask & (1 << index)) === 0 && !isFilled(type, parts)) {
         addAssumed(group, PARTIAL_NOTE);
@@ -4711,20 +4724,39 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? checker.getBaseTypes(target).flatMap((base) => [base, ...getBases(base)])
       : [];
   };
-  const constructorGroups = getConstructorGroups().map((group) => {
+  const getImplemented = (type: ts.Type) =>
+    [type, ...getBases(type)]
+      .flatMap((made) => made.getSymbol()?.declarations ?? [])
+      .flatMap((declaration) =>
+        isClassDeclaration(declaration) ? (declaration.heritageClauses ?? []) : [],
+      )
+      .filter((clause) => clause.token === ts.SyntaxKind.ImplementsKeyword)
+      .flatMap((clause) => clause.types.map((node) => checker.getTypeAtLocation(node)))
+      .flatMap((implemented) => [implemented, ...getBases(implemented)]);
+  const groupByTarget = (
+    group: readonly Factory[],
+    getTargets: (returned: ts.Type) => (ts.Symbol | undefined)[],
+  ) => {
     const made = new Map<ts.Symbol | undefined, Factory[]>();
     for (const constructor of group) {
-      for (const target of new Set([
-        ...getOwnTargets(constructor.returned),
-        ...getBases(constructor.returned).map(getTarget),
-      ])) {
+      for (const target of new Set(getTargets(constructor.returned))) {
         const known = made.get(target);
         if (known === undefined) made.set(target, [constructor]);
         else known.push(constructor);
       }
     }
     return made;
-  });
+  };
+  const constructorGroups = getConstructorGroups().map((group) => ({
+    returning: groupByTarget(group, (returned) => [
+      ...getOwnTargets(returned),
+      ...getBases(returned).map(getTarget),
+    ]),
+    implementing: groupByTarget(
+      group.filter((constructor) => !constructor.isHidden),
+      (returned) => getImplemented(returned).map(getTarget),
+    ),
+  }));
   const isTotal = (node: ts.Expression): boolean => {
     if (isParenthesizedExpression(node)) return isTotal(node.expression);
     if (isPrefixUnaryExpression(node)) {
