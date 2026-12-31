@@ -1,10 +1,11 @@
 import { ScriptTarget, SyntaxKind } from "tsrs/ast";
 import type { CompilerOptions, ResolvedModule } from "tsrs/proto";
-import { ModuleKind, ModuleResolutionKind } from "tsrs/sync";
+import { JsxEmit, ModuleDetectionKind, ModuleKind, ModuleResolutionKind } from "tsrs/sync";
 import { getParentDirectory, isRootDirectory, joinPath } from "../paths";
-import type { SyntaxNode } from "./nodes";
+import type { SourceFile, SyntaxNode } from "./nodes";
 import { getHostPaths, getRemotePath, getRemotePaths, getRootedPath } from "./remote-paths";
 import type { FileHost, Session } from "./session";
+import type { SyntaxTree } from "./tree";
 
 export interface ResolutionHost {
   readFile: (path: string) => string | undefined;
@@ -113,6 +114,7 @@ export class ModuleResolutionCache {
   }
 
   resolve(moduleName: string, directory: string, mode: number | undefined, host: ResolutionHost) {
+    if (moduleName === "") return { resolvedModule: undefined };
     const key = `${directory}\0${moduleName}\0${mode}`;
     const known = this.found.get(key);
     if (known !== undefined) return known;
@@ -203,6 +205,29 @@ export const getUsageMode = (
 };
 
 export const getEmitScriptTarget = (options: GivenOptions) => options.target ?? ScriptTarget.ES2025;
+
+const MODULE_EXTENSION = /\.[cm][jt]s$/;
+
+export const getSetExternalModuleIndicator = (options: GivenOptions) => {
+  const module = options.module ?? ModuleKind.ESNext;
+  const detection =
+    options.moduleDetection ??
+    (module >= ModuleKind.Node16 && module <= ModuleKind.NodeNext
+      ? ModuleDetectionKind.Force
+      : ModuleDetectionKind.Auto);
+  const isJsxModule = options.jsx === JsxEmit.ReactJSX || options.jsx === JsxEmit.ReactJSXDev;
+  return (file: SourceFile, tree: SyntaxTree) => {
+    const isForced =
+      !file.isDeclarationFile &&
+      (detection === ModuleDetectionKind.Force ||
+        (detection === ModuleDetectionKind.Auto &&
+          (file.impliedNodeFormat === ModuleKind.ESNext ||
+            MODULE_EXTENSION.test(file.fileName) ||
+            (isJsxModule && tree.hasJsxTag()))));
+    if (isForced) tree.forceModule();
+    return isForced;
+  };
+};
 
 export const getDefaultLibFileName = (options: GivenOptions) => {
   const target = getEmitScriptTarget(options);

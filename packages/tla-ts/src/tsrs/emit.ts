@@ -81,8 +81,7 @@ export const createEmitter = (session: Session) => {
   };
 
   const transpileModule = (text: string, given: TranspileOptions) => {
-    const fileName =
-      given.fileName ?? (given.compilerOptions.jsx ? "module.tsx" : "module.ts");
+    const fileName = given.fileName ?? (given.compilerOptions.jsx ? "module.tsx" : "module.ts");
     const output = session.ask("transpileModule", {
       input: text,
       options: {

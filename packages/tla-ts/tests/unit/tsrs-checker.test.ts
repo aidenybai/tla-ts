@@ -108,3 +108,46 @@ type PassedKeys<T, K extends keyof T> = Flags<T, K>;
     expect(getFlags("Pair")).toEqual([[flags.Required, flags.Optional], 2, 1]);
   });
 });
+
+it.each(COMPILERS)(
+  "finds the imports of a relative name under the host's folder in %s",
+  (_name, compiler) => {
+    const files = new Map([
+      ["model.ts", 'import { limits } from "./lib.ts";\nexport const copy = limits;\n'],
+      ["/virtual/lib.ts", "export const limits = { max: 1 };\n"],
+    ]);
+    const program = compiler.createProgram({
+      rootNames: ["model.ts"],
+      options: {
+        noLib: true,
+        types: [],
+        noEmit: true,
+        allowImportingTsExtensions: true,
+        module: compiler.ModuleKind.ESNext,
+        moduleResolution: compiler.ModuleResolutionKind.Bundler,
+      },
+      host: {
+        ...compiler.createCompilerHost({}),
+        getCurrentDirectory: () => "/virtual",
+        getSourceFile: (path, options) => {
+          const text = files.get(path);
+          return text === undefined ? undefined : compiler.createSourceFile(path, text, options);
+        },
+        directoryExists: () => true,
+        fileExists: (path) => files.has(path),
+        readFile: (path) => files.get(path),
+      },
+    });
+    const [, statement] = program.getSourceFile("model.ts")?.statements ?? [];
+    if (!compiler.isVariableStatement(statement)) throw new Error("The model declares no variable");
+    const checker = program.getTypeChecker();
+    const type = checker.getTypeAtLocation(statement.declarationList.declarations[0].name);
+    expect(checker.typeToString(type)).toBe("{ max: number; }");
+  },
+);
+
+it.each(COMPILERS)("finds no module for an empty name in %s", (_name, compiler) => {
+  const host = compiler.createCompilerHost({});
+  const found = compiler.resolveModuleName("", PATH, {}, host);
+  expect(found.resolvedModule).toBeUndefined();
+});

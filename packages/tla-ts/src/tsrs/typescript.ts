@@ -203,6 +203,7 @@ import {
   getDefaultLibFileName,
   getEmitScriptTarget,
   getImpliedNodeFormatForFile,
+  getSetExternalModuleIndicator,
   ModuleResolutionCache,
   type ProjectRedirect,
   type ResolutionHost,
@@ -530,7 +531,7 @@ const typescript = {
   ) => cache.getRedirected(redirect).resolve(name, getParentDirectory(containingFile), mode, host),
   getImpliedNodeFormatForFile,
   getEmitScriptTarget,
-  getSetExternalModuleIndicator: () => () => undefined,
+  getSetExternalModuleIndicator,
   isGlobalScopeAugmentation: (node: SyntaxNode) =>
     node.keyword === SyntaxKind.ModuleKeyword &&
     node.name instanceof SyntaxNode &&

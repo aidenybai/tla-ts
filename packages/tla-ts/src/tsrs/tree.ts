@@ -22,6 +22,11 @@ const OFFSET_MASK = 0x00ffffff;
 const CHILDREN_MASK = 0xff;
 const NO_STRUCTURED_DATA = 0xffffffff;
 const STATEMENTS_INDEX = 2;
+const JSX_TAG_KINDS: ReadonlySet<number> = new Set([
+  SyntaxKind.JsxOpeningElement,
+  SyntaxKind.JsxSelfClosingElement,
+  SyntaxKind.JsxFragment,
+]);
 const NO_NAMES: readonly string[] = [];
 
 const PREFIX_OPERATORS = [
@@ -180,6 +185,7 @@ export class SyntaxTree {
   private readonly statementStarts: number[];
   private readonly endOfFileIndex: number;
   private hasAllStatements: boolean;
+  private isForcedModule: boolean;
 
   constructor(file: SourceFile, bytes: Uint8Array) {
     this.file = file;
@@ -195,6 +201,7 @@ export class SyntaxTree {
     this.nodes.length = this.words.length / RECORD_WORDS;
     this.statementStarts = [];
     this.hasAllStatements = false;
+    this.isForcedModule = false;
     this.isFile = this.words[RECORD_WORDS] === SyntaxKind.SourceFile;
     if (!this.isFile) {
       this.fileData = 0;
@@ -260,12 +267,24 @@ export class SyntaxTree {
 
   getExternalModuleIndicator() {
     const index = this.view.getUint32(this.fileData + 44, true);
-    return index === 0 ? undefined : index === 1 ? true : this.getNode(index);
+    if (index === 0) return this.isForcedModule ? true : undefined;
+    return index === 1 ? true : this.getNode(index);
   }
 
   getCommonJsModuleIndicator() {
     const index = this.view.getUint32(this.fileData + 48, true);
     return index === 0 ? undefined : this.getNode(index);
+  }
+
+  forceModule() {
+    this.isForcedModule = true;
+  }
+
+  hasJsxTag() {
+    for (let word = RECORD_WORDS; word < this.words.length; word += RECORD_WORDS) {
+      if (JSX_TAG_KINDS.has(this.words[word])) return true;
+    }
+    return false;
   }
 
   hasErrors() {

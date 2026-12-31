@@ -1,5 +1,5 @@
 import type { CompilerOptions } from "tsrs/proto";
-import { getSlashPath, joinPath } from "../paths";
+import { joinPath } from "../paths";
 
 export const BUNDLED_SCHEME = "bundled:";
 
@@ -26,9 +26,9 @@ export const getHostPaths = <Value>(value: Value): Value =>
   JSON.parse(JSON.stringify(value).replaceAll(`"${SHARE_DIRECTORY}`, '"//'));
 
 // HACK: tsrs takes only absolute names that end in a script's extension, unlike names such as `tla-ts:dom`.
-export const getRemoteName = (name: string) => {
+export const getRemoteName = (name: string, directory: string) => {
   if (!ROOT_EXTENSION.test(name)) return `/tla-roots/${encodeURIComponent(name)}.js`;
   if (name.startsWith(BUNDLED_SCHEME)) return name;
-  if (!ROOTED_PATH.test(name)) return getRootedPath(getSlashPath(process.cwd()), name);
+  if (!ROOTED_PATH.test(name)) return getRootedPath(directory, name);
   return getRemotePath(name.includes("/.") ? joinPath(name, "") : name);
 };

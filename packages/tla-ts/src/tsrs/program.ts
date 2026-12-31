@@ -5,8 +5,9 @@ import type {
   ResolvedModule,
   StaticModuleResolution,
 } from "tsrs/proto";
+import { ModuleDetectionKind } from "tsrs/sync";
 import { TlaTypeScriptError } from "../errors";
-import { getParentDirectory } from "../paths";
+import { getParentDirectory, getSlashPath } from "../paths";
 import { Checker, type CheckerProgram, type ProgramParams } from "./checker";
 import { createDiagnostic, type Diagnostic } from "./diagnostics";
 import { type ParentNode, SourceFile, SyntaxNode } from "./nodes";
@@ -16,6 +17,7 @@ import {
   getImpliedNodeFormatForFile,
   getInteropText,
   getRemoteOptions,
+  getSetExternalModuleIndicator,
   getUsageMode,
   type GivenOptions,
   ModuleResolutionCache,
@@ -28,6 +30,7 @@ import { getTreeId, getTreeLease, SyntaxTree } from "./tree";
 export interface CompilerHost extends ResolutionHost {
   getSourceFile: (name: string, options: CreateSourceFileOptions) => SourceFile | undefined;
   getDefaultLibLocation?: () => string;
+  getCurrentDirectory?: () => string;
   resolveModuleNameLiterals?: (
     literals: readonly SyntaxNode[],
     fileName: string,
@@ -48,9 +51,35 @@ export interface CreateProgramOptions {
 export interface CreateSourceFileOptions {
   languageVersion: number;
   impliedNodeFormat?: number;
+  setExternalModuleIndicator?: (file: SourceFile, tree: SyntaxTree) => boolean;
 }
 
 const SCRIPT_EXTENSION = /\.[cm]?[jt]sx?$/;
+
+const AWAIT = /\bawait\b/;
+
+const createFileProgram = (
+  session: Session,
+  file: SourceFile,
+  moduleDetection?: ModuleDetectionKind,
+) =>
+  createProgram(session, {
+    rootNames: [file.fileName],
+    options: {
+      noLib: true,
+      noResolve: true,
+      types: [],
+      allowJs: true,
+      target: ScriptTarget.ESNext,
+      moduleDetection,
+    },
+    host: {
+      getSourceFile: (name) => (name === file.fileName ? file : undefined),
+      readFile: () => undefined,
+      fileExists: (name) => name === file.fileName,
+      directoryExists: () => false,
+    },
+  });
 
 export const createSourceFile = (
   session: Session,
@@ -72,25 +101,16 @@ export const createSourceFile = (
       });
       if (bytes === undefined) throw new TlaTypeScriptError(`tsrs parsed no ${fileName}`);
       session.ask("releaseSourceFile", { lease: Number(getTreeLease(bytes)) });
-      return new SyntaxTree(file, bytes);
+      const tree = new SyntaxTree(file, bytes);
+      const isForced =
+        typeof given !== "number" &&
+        tree.getExternalModuleIndicator() === undefined &&
+        given.setExternalModuleIndicator?.(file, tree) === true;
+      return isForced && AWAIT.test(text)
+        ? createFileProgram(session, file, ModuleDetectionKind.Force).readFileTree(file)
+        : tree;
     },
-    readErrors: (file) =>
-      createProgram(session, {
-        rootNames: [fileName],
-        options: {
-          noLib: true,
-          noResolve: true,
-          types: [],
-          allowJs: true,
-          target: ScriptTarget.ESNext,
-        },
-        host: {
-          getSourceFile: (name) => (name === fileName ? file : undefined),
-          readFile: () => undefined,
-          fileExists: (name) => name === fileName,
-          directoryExists: () => false,
-        },
-      }).getSyntacticDiagnostics(file),
+    readErrors: (file) => createFileProgram(session, file).getSyntacticDiagnostics(file),
   });
 
 export const LIBRARY_DIRECTORY = `${BUNDLED_SCHEME}///libs/`;
@@ -101,9 +121,11 @@ class ProgramFiles {
   private readonly options: GivenOptions;
   private readonly remoteOptions: CompilerOptions;
   private readonly roots: ReadonlyMap<string, string>;
+  private readonly directory: string;
   private readonly referencedOptions: ReadonlyMap<string, GivenOptions> | undefined;
   private readonly filesByDirectory: Map<string, SourceFile[]>;
   private readonly resolutions: ModuleResolutionCache;
+  private readonly setExternalModuleIndicator: CreateSourceFileOptions["setExternalModuleIndicator"];
 
   constructor(
     session: Session,
@@ -111,6 +133,7 @@ class ProgramFiles {
     options: GivenOptions,
     remoteOptions: CompilerOptions,
     roots: ReadonlyMap<string, string>,
+    directory: string,
     referencedOptions: ReadonlyMap<string, GivenOptions> | undefined,
   ) {
     this.files = new Map();
@@ -118,9 +141,11 @@ class ProgramFiles {
     this.options = options;
     this.remoteOptions = remoteOptions;
     this.roots = roots;
+    this.directory = directory;
     this.referencedOptions = referencedOptions;
     this.filesByDirectory = new Map();
     this.resolutions = new ModuleResolutionCache(session, options);
+    this.setExternalModuleIndicator = getSetExternalModuleIndicator(options);
   }
 
   getHost(): FileHost {
@@ -149,6 +174,7 @@ class ProgramFiles {
     const file = this.host.getSourceFile(name, {
       languageVersion: getEmitScriptTarget(this.options),
       impliedNodeFormat: getImpliedNodeFormatForFile(name, undefined, this.host, this.options),
+      setExternalModuleIndicator: this.setExternalModuleIndicator,
     });
     if (file === undefined) return undefined;
     if (!this.files.has(name)) {
@@ -189,7 +215,7 @@ class ProgramFiles {
           (getUsageMode(literal, file.impliedNodeFormat, this.remoteOptions) ?? 0) === (mode ?? 0),
       );
       if (literals.length === 0) continue;
-      const fileName = getHostPath(getRemoteName(file.fileName));
+      const fileName = getHostPath(getRemoteName(file.fileName, this.directory));
       const options = this.referencedOptions?.get(fileName);
       const answers = this.host.resolveModuleNameLiterals?.(
         literals,
@@ -212,14 +238,14 @@ class ProgramFiles {
         ? [this.resolutions.resolve(moduleName, directory, mode, this.host).resolvedModule]
         : found.values();
     if (resolved === undefined) return {};
-    const resolvedFileName = resolved.resolvedFileName;
+    const resolvedFileName = getRemoteName(resolved.resolvedFileName, this.directory);
     return {
-      resolvedFileName: getRemoteName(resolvedFileName),
+      resolvedFileName,
       // HACK: tsrs loads no JavaScript from a package, and tells a package's file by its first path.
       originalPath:
         resolved.isExternalLibraryImport === true
           ? undefined
-          : getRemoteName(resolvedFileName).replaceAll("/node_modules/", "/"),
+          : resolvedFileName.replaceAll("/node_modules/", "/"),
     };
   }
 }
@@ -241,7 +267,11 @@ export class Program implements CheckerProgram {
   private checker: Checker | undefined;
 
   constructor(session: Session, given: CreateProgramOptions) {
-    const roots = new Map(given.rootNames.map((name) => [getHostPath(getRemoteName(name)), name]));
+    const directory = getSlashPath(given.host?.getCurrentDirectory?.() || process.cwd());
+    const remoteNames = given.rootNames.map((name) => getRemoteName(name, directory));
+    const roots = new Map(
+      given.rootNames.map((name, index) => [getHostPath(remoteNames[index]), name]),
+    );
     const options = getRemoteOptions(given.options);
     const files =
       given.host === undefined
@@ -252,6 +282,7 @@ export class Program implements CheckerProgram {
             given.options,
             options,
             roots,
+            directory,
             given.referencedOptions,
           );
     const resolver =
@@ -265,7 +296,7 @@ export class Program implements CheckerProgram {
       session.ask("createSnapshot", {
         createPrograms: [
           {
-            rootFiles: given.rootNames.map(getRemoteName),
+            rootFiles: remoteNames,
             compilerOptions: options,
             options: {
               moduleResolver: resolver,
@@ -287,7 +318,7 @@ export class Program implements CheckerProgram {
     this.references = given.projectReferences;
     this.rootNames = given.rootNames;
     this.aliases = roots;
-    this.remoteNames = new Map(given.rootNames.map((name) => [name, getRemoteName(name)]));
+    this.remoteNames = new Map(given.rootNames.map((name, index) => [name, remoteNames[index]]));
     this.hostFiles = files?.files ?? new Map();
     this.files = new Map();
     this.filesById = new Map();
@@ -393,6 +424,7 @@ export class Program implements CheckerProgram {
 
   // HACK: TypeScript 6's programs are closures, and callers read this one off the program.
   readonly getResolvedModule = (file: SourceFile, moduleName: string, mode: number | undefined) => {
+    if (moduleName === "") return undefined;
     const resolved = this.ask("getResolvedModule", {
       file: this.getRemoteName(file),
       moduleName,
@@ -473,6 +505,10 @@ export class Program implements CheckerProgram {
       readTree: (file) => new SyntaxTree(file, this.readTree(remote)),
       readErrors: (file) => this.getSyntacticDiagnostics(file),
     });
+  }
+
+  readFileTree(file: SourceFile) {
+    return new SyntaxTree(file, this.readTree(this.getRemoteName(file)));
   }
 
   private readTree(remote: string) {

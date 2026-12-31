@@ -114,3 +114,83 @@ const checked = names;
     expect(describeTree(ts, path, source)).toEqual(describeTree(typescript6, path, source));
   });
 });
+
+it.each([
+  ["TypeScript 6", typescript6],
+  ["tsrs", ts],
+] as const)("takes another name and text for a parsed file in %s", (_name, compiler) => {
+  const file = compiler.createSourceFile(
+    "/model/names.js",
+    "$$$$$$ = 1; //-",
+    compiler.ScriptTarget.ESNext,
+    true,
+  );
+  const names: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (compiler.isIdentifier(node)) names.push(node);
+    compiler.forEachChild(node, visit);
+  };
+  visit(file);
+  Object.assign(names[0], { escapedText: compiler.escapeLeadingUnderscores("__name") });
+  Object.assign(file, { text: "__name = 1; <!-" });
+  expect(names[0].text).toBe("__name");
+  expect(names[0].escapedText).toBe("___name");
+  expect(file.text).toBe("__name = 1; <!-");
+});
+
+describe("a file that says it is a module only by its options", () => {
+  const MODULE_SOURCES = [
+    "if (await []) {}\n",
+    "for (const value of await /1/) {}\n",
+    "const view = await (<p />);\n",
+    "const view = <p />;\n",
+    "const size = 1;\n",
+    "if (await []) {}\nexport {};\n",
+  ];
+  const readFile = (
+    compiler: typeof ts,
+    path: string,
+    source: string,
+    given: ts.CompilerOptions,
+  ) => {
+    const files: ts.SourceFile[] = [];
+    const program = compiler.createProgram({
+      rootNames: [path],
+      options: { ...given, allowJs: true, noLib: true, types: [] },
+      host: {
+        ...compiler.createCompilerHost({}),
+        getSourceFile: (name, options) => {
+          if (name !== path) return undefined;
+          const file = compiler.createSourceFile(name, source, options, true);
+          files.push(file);
+          return file;
+        },
+        fileExists: (name) => name === path,
+        readFile: () => undefined,
+      },
+    });
+    program.getTypeChecker();
+    const kinds: string[] = [];
+    const visit = (node: ts.Node) => {
+      kinds.push(`${compiler.SyntaxKind[node.kind]} ${node.pos} ${node.end}`);
+      compiler.forEachChild(node, visit);
+    };
+    visit(files[0]);
+    return { isModule: compiler.isExternalModule(files[0]), kinds };
+  };
+
+  it.each([
+    ["force", "/model/model.jsx", { moduleDetection: ts.ModuleDetectionKind.Force }],
+    ["legacy", "/model/model.jsx", { moduleDetection: ts.ModuleDetectionKind.Legacy }],
+    ["auto", "/model/model.jsx", {}],
+    ["the JSX runtime", "/model/model.jsx", { jsx: ts.JsxEmit.ReactJSX }],
+    ["an .mjs extension", "/model/model.mjs", {}],
+    ["Node's formats", "/model/model.js", { module: ts.ModuleKind.NodeNext }],
+  ] as const)("reads as TypeScript 6 reads it with %s", (_name, path, options) => {
+    for (const source of MODULE_SOURCES) {
+      expect(readFile(ts, path, source, options)).toEqual(
+        readFile(typescript6, path, source, options),
+      );
+    }
+  });
+});

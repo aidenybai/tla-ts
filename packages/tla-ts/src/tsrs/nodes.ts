@@ -152,6 +152,10 @@ export class SyntaxNode extends NodeMethods {
     return this.text?.startsWith("__") ? `_${this.text}` : this.text;
   }
 
+  set escapedText(name) {
+    this.text = name?.startsWith("___") ? name.slice(1) : name;
+  }
+
   getSourceFile() {
     return this.file;
   }
@@ -208,6 +212,10 @@ export class SourceFile extends NodeMethods {
 
   get text(): string {
     return (this.knownText ??= this.tree.getText());
+  }
+
+  set text(text) {
+    this.knownText = text;
   }
 
   get end() {
