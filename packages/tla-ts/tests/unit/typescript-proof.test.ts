@@ -284,7 +284,7 @@ export const last = () => jobs.at(-1);
       first == IF Len(jobs) = 0 THEN job ELSE jobs[1]
       current_1 == [current EXCEPT !.id = first.id]
       current_2 == [current_1 EXCEPT !.tags = Append(@, count)]
-      jobs_2 == <<job>> \\o SubSeq(jobs_1, 2, 2) \\o jobs_1
+      jobs_2 == <<job>> \\o SubSeq(jobs_1, 2, Min(2, Len(jobs_1))) \\o jobs_1
       jobs_3 == SubSeq(jobs_2, 1, Len(jobs_2) - 1)
       last_1 == jobs_2[Len(jobs_2)]
   IN  IF Remainder(count, 2) = 0 \\/ FloorDiv(count, 2) > Max(count, 3)

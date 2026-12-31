@@ -1206,6 +1206,19 @@ export const createTranslator = (module: ProofModule) => {
     return accumulated;
   };
 
+  const getSliceBound = (
+    index: Value,
+    length: Value,
+    getFromStart: (index: Value) => Value,
+    node: ts.Node,
+  ): Value => {
+    if (index.constant === 0n) return ZERO;
+    const fromEnd = () => getApplication("Max", [getSum(length, index, node), ZERO]);
+    if (typeof index.constant === "bigint")
+      return index.constant < 0n ? fromEnd() : getFromStart(index);
+    return getConditional(getBinary(LESS, index, ZERO), fromEnd(), getFromStart(index));
+  };
+
   const translateArrayCall = (
     node: ts.CallExpression,
     receiverNode: ts.Expression,
@@ -1252,8 +1265,24 @@ export const createTranslator = (module: ProofModule) => {
       );
     }
     if (method === "slice" && args.length <= 2) {
-      const start = args[0] === undefined ? simple("1") : getIndex(args[0], scope);
-      const end = args[1] === undefined ? getLength(receiver) : requireNumber(args[1], scope);
+      const length = getLength(receiver);
+      const start =
+        args[0] === undefined
+          ? ONE
+          : getSum(
+              getSliceBound(requireNumber(args[0], scope), length, (index) => index, args[0]),
+              ONE,
+              args[0],
+            );
+      const end =
+        args[1] === undefined
+          ? length
+          : getSliceBound(
+              requireNumber(args[1], scope),
+              length,
+              (index) => getApplication("Min", [index, length]),
+              args[1],
+            );
       return { ...getApplication("SubSeq", [receiver, start, end]), isFresh: true };
     }
     if (method === "concat" && args.length === 1 && isArray(args[0])) {
