@@ -54,7 +54,7 @@ const BAGS: Record<string, Value>[] = [
 ];
 
 const FORMAT_BAGS: Record<string, Value>[] = [
-  ...["long", "short", "narrow"].flatMap((dayPeriod) => [
+  ...["long", "short", "narrow"].flatMap((dayPeriod): Record<string, Value>[] => [
     { dayPeriod },
     { hour: "numeric", dayPeriod },
   ]),

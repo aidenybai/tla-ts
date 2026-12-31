@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
 import { prepareRuntime } from "../../tla-ts/src/typescript/spec/prepare";
@@ -249,7 +249,10 @@ for (const model of models) {
       throw new TlaConfigError(`${study.name} has no state ${failingState} in its graph`);
     const data: BugModelData = {
       ...compiled,
-      tla: compiled.tla.replaceAll(JSON.stringify(fileName).slice(1, -1), "model.ts"),
+      tla: compiled.tla.replaceAll(
+        JSON.stringify(fileName.replaceAll(sep, "/")).slice(1, -1),
+        "model.ts",
+      ),
       ...graph,
       failingState,
     };

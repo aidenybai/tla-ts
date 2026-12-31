@@ -21,7 +21,7 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
-import { ASSERT_BUILTINS, ASSERT_CONFIG, ASSERT_DEFINITIONS } from "./assert-hooks";
+import { ASSERT_BUILTINS, ASSERT_CONFIG, ASSERT_DEFINITIONS, HOOK_NAME } from "./assert-hooks";
 import { getManifestPath, pathToFileURL } from "../../paths";
 import { findTimerValue } from "../context";
 import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
@@ -138,10 +138,15 @@ import {
 } from "./node-globals";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import {
+  getUnreadDescriptor,
   getUnreadExport,
   getUnreadGetter,
+  hasUnreadDescriptor,
   UNREAD_CONFIG,
   UNREAD_DEFINITION,
+  UNREAD_MEMBER_BUILTINS,
+  UNREAD_MEMBER_CONFIG,
+  UNREAD_MEMBER_DEFINITIONS,
 } from "./unread-exports";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
 import { getOrderDefinitions, getOrderedSteps, getOrderView, ORDER_VIEW } from "./zlib-order";
@@ -4230,7 +4235,7 @@ export const PROXY_TRAPS = [
 
 const PLAIN_READS = new Set(["get", "getPrototypeOf", "has", "ownKeys"]);
 
-const getNamesReader = (id: string, host: object) => {
+const getNamesReader = (id: string, host: object, unread: readonly string[]) => {
   const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
   const accessors = entries.filter((entry) => entry[1].get !== undefined);
   const locked = entries.filter(
@@ -4239,7 +4244,7 @@ const getNamesReader = (id: string, host: object) => {
   return `${locked.map((entry) => `Object.defineProperty(values, "${entry[0]}", { value: values.${entry[0]}, writable: ${entry[1].writable}, configurable: ${entry[1].configurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry[0]}: { get: stub("${id}.${entry[0]}", function () {}), set: ${entry[1].set === undefined ? "undefined" : `stub("${id}.${entry[0]}", function () {})`}, enumerable: true, configurable: true }`).join(", ")} };
 const getDescriptor = (_target, key) => {
   if (Object.hasOwn(accessors, key)) return accessors[key];
-  const descriptor = Object.getOwnPropertyDescriptor(values, key);
+${unread.length === 0 ? "" : `  ${getUnreadDescriptor(id, unread)}\n`}  const descriptor = Object.getOwnPropertyDescriptor(values, key);
   return descriptor === undefined || "value" in descriptor
     ? descriptor
     : { value: values[key], writable: true, enumerable: true, configurable: true };
@@ -4479,6 +4484,7 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  const unread = values.flatMap((value) => (value.text === undefined ? [value.key] : []));
   const isPlain =
     Object.getPrototypeOf(host) === Object.prototype &&
     Reflect.ownKeys(host).length === values.length;
@@ -4493,7 +4499,7 @@ ${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : 
 };
 ${loaded === undefined ? "" : `const loaded = require(${JSON.stringify(loaded.module)});\n`}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? getUnreadGetter(id, value.key)).join(", ")} };
-${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
+${isPlain ? getNamesReader(id, host, unread) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
   };
 };
@@ -7874,6 +7880,9 @@ export const compileToJsTla = (
   const isAsserting =
     getLearnedAssert(system) !== "" && files.some((file) => file.path === ASSERT_MODULE);
   const hasUnreadExport = files.some((file) => file.path.endsWith(UNREAD_SUFFIX));
+  const isDescribingUnread = files.some((file) =>
+    hasUnreadDescriptor(file.rawText ?? file.sourceFile.text),
+  );
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const nodeGlobalNames = [
     ...new Set(
@@ -8275,7 +8284,7 @@ export const compileToJsTla = (
       : []),
     ...(model.domTables !== undefined
       ? buildDomDefinitions(model.domTables)
-      : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == {}" }]),
+      : [{ name: "HostDomOwners", arity: 3, text: "HostDomOwners(kind, fallback, key) == Empty" }]),
     {
       name: "SettleJobs",
       arity: 1,
@@ -8289,6 +8298,8 @@ export const compileToJsTla = (
       ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
       : []),
     ...(hasUnreadExport ? [UNREAD_DEFINITION] : []),
+    ...(isAsserting || isDescribingUnread ? [HOOK_NAME] : []),
+    ...(isDescribingUnread ? UNREAD_MEMBER_DEFINITIONS : []),
     ...(isAsserting ? ASSERT_DEFINITIONS : []),
     ...(nodeGlobalNames.length > 0 ? getNodeGlobalsDefinitions(nodeGlobalNames) : []),
     ...(isReadingBlobStream ? [BLOB_DEFINITION] : []),
@@ -8317,6 +8328,7 @@ export const compileToJsTla = (
           ...(files.some((file) => file.path === URL_MODULE) ? [URL_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
           ...(isAsserting ? [ASSERT_BUILTINS] : []),
+          ...(isDescribingUnread ? [UNREAD_MEMBER_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
       ),
@@ -9103,6 +9115,7 @@ export const compileToJsTla = (
     ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(hasUnreadExport ? [UNREAD_CONFIG] : []),
+    ...(isDescribingUnread ? UNREAD_MEMBER_CONFIG : []),
     ...(isAsserting ? [ASSERT_CONFIG] : []),
     ...(isZlibLoaded && steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
