@@ -8087,6 +8087,10 @@ RECURSIVE SliderEnd(_)
 RECURSIVE EditIsText(_, _)
 RECURSIVE EditTextOf(_, _)
 RECURSIVE EditRange(_, _)
+RECURSIVE FieldCaret(_, _, _)
+RECURSIVE FieldShown(_, _, _)
+RECURSIVE FieldTyped(_, _)
+RECURSIVE FieldRewound(_, _)
 RECURSIVE EditSelectAs(_, _, _)
 RECURSIVE EditSelect(_, _, _, _)
 RECURSIVE EditCaretTo(_, _, _, _)
@@ -65954,7 +65958,7 @@ FocusBlurred(s, chain, to) ==
         LET entry == chain[i]
             related == IF i = Len(chain) /\ entry.node # Null THEN to ELSE Null
             Blur(t) == [s |-> IF entry.node = Null THEN WebFireFocus(t, WebWindowAt(t, entry.id), N("blur"), Null, False)
-                              ELSE WebFireFocus(WebFireFocus(WebChangeOnBlur(t, entry.node), entry.node, N("blur"), related, False), entry.node, N("focusout"), related, True)]
+                              ELSE WebFireFocus(WebFireFocus(FieldRewound(WebChangeOnBlur(t, entry.node), entry.node), entry.node, N("blur"), related, False), entry.node, N("focusout"), related, True)]
         IN IF WebPageAt(acc, entry.id).isClosed THEN acc ELSE WebInPage(acc, entry.id, Blur).s
   IN WebFold(Tell, s, [i \in DOMAIN chain |-> i] \o <<>>)
 FocusGained(s, chain, top, from) ==
@@ -66016,7 +66020,10 @@ WebFocusOn(s, this, a) ==
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
       noted == SetWebPage(SetWebState(s, [focusWay |-> way]), [startAt |-> area])
       isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
-      Shown(state) == IF isStill \/ (~isRoot /\ WebPage(state).focused # area) THEN state ELSE ViewShow(state, IF isRoot THEN this ELSE area, [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]).s
+      Shown(state) == IF isStill \/ (~isRoot /\ WebPage(state).focused # area) THEN state ELSE
+        LET how == [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]
+            shown == ViewShow(state, IF isRoot THEN this ELSE area, how).s
+        IN IF isRoot THEN shown ELSE IF EditIsText(shown, area) THEN FieldShown(shown, area, [how EXCEPT !.isNearest = TRUE]) ELSE shown
   IN Ok(IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null)) ELSE IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
 WebFocusSelects(s, area) ==
   LET doc == O(s, area).slots.doc
@@ -87594,11 +87601,25 @@ EditRange(s, node) ==
   LET kept == WebSlotOr(s, node, "selection", [start |-> 0, end |-> 0, direction |-> "none"])
       size == Len(EditTextOf(s, node))
   IN [kept EXCEPT !.start = WebFewer(@, size), !.end = WebFewer(@, size)]
+FieldCaret(one, isEnd, isRtl) ==
+  LET isFirst == isRtl # (one.mode = N("sideways-lr"))
+  IN IF ~isEnd THEN one ELSE IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF isFirst THEN @ ELSE @ + one.h, !.h = 0] ELSE [one EXCEPT !.x = IF isFirst THEN @ ELSE @ + one.w, !.w = 0]
+FieldShown(s, node, how) ==
+  LET range == EditRange(s, node)
+      caret == IF range.direction = "backward" THEN range.start ELSE range.end
+      isEnd == caret > 0 /\ caret = Len(EditTextOf(s, node))
+      got == ViewOf(s, node)
+      boxes == ViewTextBoxes(got, got.s, LayoutPseudo(node, N("::marker")), IF isEnd THEN 0 ELSE caret, caret)
+      place == ViewBounds(ViewBoxes(got, <<FieldCaret(boxes[Len(boxes)], isEnd, LayoutValues(got, node)[N("direction")] = N("rtl"))>>))
+  IN IF WebFocusedOf(s, node) # node THEN s ELSE IF got.cx = Absent THEN got.s ELSE IF got.own = <<>> \/ boxes = <<>> THEN got.s
+     ELSE WebInPage(got.s, WebPageOfNode(s, node), LAMBDA t : ViewShowWithin([got EXCEPT !.s = t], node, place, [behavior |-> N("auto")] @@ how)).s
+FieldTyped(s, node) == FieldShown(s, node, [block |-> "nearest", inline |-> "nearest", isNearest |-> FALSE])
+FieldRewound(s, node) == IF WebIsHtml(s, node, {N("input")}) /\ WebSlotOr(s, node, "scroll", <<0, 0>>) # <<0, 0>> THEN ViewSetPosition(s, node, LAMBDA now : 0, LAMBDA now : 0).s ELSE s
 EditSelectAs(s, node, range) ==
   LET set == SetSlots(s, node, [selection |-> range])
       s1 == WebAddTimer(SetSlots(set, node, [isChanging |-> TRUE]), NumFromInt(0), [kind |-> "selectionChanged", element |-> node]).s
       s2 == IF range.start = range.end \/ ~WebCanSelect(s, node) THEN s1 ELSE WebAddTimer(s1, NumFromInt(0), [kind |-> "event", target |-> node, iface |-> "Event", type |-> N("select"), init |-> [bubbles |-> True]]).s
-  IN IF range = EditRange(s, node) THEN set ELSE IF WebFlag(s, node, "isChanging") THEN set ELSE s2
+  IN FieldTyped(IF range = EditRange(s, node) THEN set ELSE IF WebFlag(s, node, "isChanging") THEN set ELSE s2, node)
 EditSelect(s, node, from, to) == EditSelectAs(s, node, [start |-> from, end |-> to, direction |-> "none"])
 EditCaretTo(s, node, at, isExtending) ==
   LET now == EditRange(s, node)

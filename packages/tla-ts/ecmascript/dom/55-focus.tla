@@ -72,7 +72,7 @@ FocusBlurred(s, chain, to) ==
         LET entry == chain[i]
             related == IF i = Len(chain) /\ entry.node # Null THEN to ELSE Null
             Blur(t) == [s |-> IF entry.node = Null THEN WebFireFocus(t, WebWindowAt(t, entry.id), N("blur"), Null, False)
-                              ELSE WebFireFocus(WebFireFocus(WebChangeOnBlur(t, entry.node), entry.node, N("blur"), related, False), entry.node, N("focusout"), related, True)]
+                              ELSE WebFireFocus(WebFireFocus(FieldRewound(WebChangeOnBlur(t, entry.node), entry.node), entry.node, N("blur"), related, False), entry.node, N("focusout"), related, True)]
         IN IF WebPageAt(acc, entry.id).isClosed THEN acc ELSE WebInPage(acc, entry.id, Blur).s
   IN WebFold(Tell, s, [i \in DOMAIN chain |-> i] \o <<>>)
 FocusGained(s, chain, top, from) ==
@@ -139,7 +139,10 @@ WebFocusOn(s, this, a) ==
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
       noted == SetWebPage(SetWebState(s, [focusWay |-> way]), [startAt |-> area])
       isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
-      Shown(state) == IF isStill \/ (~isRoot /\ WebPage(state).focused # area) THEN state ELSE ViewShow(state, IF isRoot THEN this ELSE area, [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]).s
+      Shown(state) == IF isStill \/ (~isRoot /\ WebPage(state).focused # area) THEN state ELSE
+        LET how == [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]
+            shown == ViewShow(state, IF isRoot THEN this ELSE area, how).s
+        IN IF isRoot THEN shown ELSE IF EditIsText(shown, area) THEN FieldShown(shown, area, [how EXCEPT !.isNearest = TRUE]) ELSE shown
   IN Ok(IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null)) ELSE IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
 \* Where the selection goes as a script focuses what takes text: before a text control, or to the start of an editing host's text.
 WebFocusSelects(s, area) ==

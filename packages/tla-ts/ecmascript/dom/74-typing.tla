@@ -10,12 +10,29 @@ EditRange(s, node) ==
   LET kept == WebSlotOr(s, node, "selection", [start |-> 0, end |-> 0, direction |-> "none"])
       size == Len(EditTextOf(s, node))
   IN [kept EXCEPT !.start = WebFewer(@, size), !.end = WebFewer(@, size)]
+\* The place of a caret in a text field. One at the end of a text is on the side where lines of the field's direction end, as in browsers.
+FieldCaret(one, isEnd, isRtl) ==
+  LET isFirst == isRtl # (one.mode = N("sideways-lr"))
+  IN IF ~isEnd THEN one ELSE IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF isFirst THEN @ ELSE @ + one.h, !.h = 0] ELSE [one EXCEPT !.x = IF isFirst THEN @ ELSE @ + one.w, !.w = 0]
+\* Scrolls a focused text field to its caret, as browsers do when it gets the focus and when its user edits it.
+FieldShown(s, node, how) ==
+  LET range == EditRange(s, node)
+      caret == IF range.direction = "backward" THEN range.start ELSE range.end
+      isEnd == caret > 0 /\ caret = Len(EditTextOf(s, node))
+      got == ViewOf(s, node)
+      boxes == ViewTextBoxes(got, got.s, LayoutPseudo(node, N("::marker")), IF isEnd THEN 0 ELSE caret, caret)
+      place == ViewBounds(ViewBoxes(got, <<FieldCaret(boxes[Len(boxes)], isEnd, LayoutValues(got, node)[N("direction")] = N("rtl"))>>))
+  IN IF WebFocusedOf(s, node) # node THEN s ELSE IF got.cx = Absent THEN got.s ELSE IF got.own = <<>> \/ boxes = <<>> THEN got.s
+     ELSE WebInPage(got.s, WebPageOfNode(s, node), LAMBDA t : ViewShowWithin([got EXCEPT !.s = t], node, place, [behavior |-> N("auto")] @@ how)).s
+FieldTyped(s, node) == FieldShown(s, node, [block |-> "nearest", inline |-> "nearest", isNearest |-> FALSE])
+\* An input that loses the focus shows the start of its text again.
+FieldRewound(s, node) == IF WebIsHtml(s, node, {N("input")}) /\ WebSlotOr(s, node, "scroll", <<0, 0>>) # <<0, 0>> THEN ViewSetPosition(s, node, LAMBDA now : 0, LAMBDA now : 0).s ELSE s
 \* Tells of a selection that a user changed.
 EditSelectAs(s, node, range) ==
   LET set == SetSlots(s, node, [selection |-> range])
       s1 == WebAddTimer(SetSlots(set, node, [isChanging |-> TRUE]), NumFromInt(0), [kind |-> "selectionChanged", element |-> node]).s
       s2 == IF range.start = range.end \/ ~WebCanSelect(s, node) THEN s1 ELSE WebAddTimer(s1, NumFromInt(0), [kind |-> "event", target |-> node, iface |-> "Event", type |-> N("select"), init |-> [bubbles |-> True]]).s
-  IN IF range = EditRange(s, node) THEN set ELSE IF WebFlag(s, node, "isChanging") THEN set ELSE s2
+  IN FieldTyped(IF range = EditRange(s, node) THEN set ELSE IF WebFlag(s, node, "isChanging") THEN set ELSE s2, node)
 EditSelect(s, node, from, to) == EditSelectAs(s, node, [start |-> from, end |-> to, direction |-> "none"])
 \* Moves the caret, which leaves the other end of the selection where it is when the move extends it.
 EditCaretTo(s, node, at, isExtending) ==

@@ -212,3 +212,29 @@ it("finds the place in wrapped lines that is nearest to a point", async () => {
     await print([getNearest(1, 5), getNearest(3, 25), getNearest(9, 25), getNearest(2, 90)], false),
   ).toEqual(["1", "7", "8", "6"]);
 });
+
+// https://drafts.csswg.org/css-writing-modes-4/#inline-axis
+it("puts a caret at the end of a field's text where the field's lines end", async () => {
+  const getPlace = (mode: string, isRtl: string, isEnd = "TRUE") =>
+    `LET caret == FieldCaret([mode |-> N("${mode}"), x |-> 10, y |-> 20, w |-> 30, h |-> 40], ${isEnd}, ${isRtl}) IN <<caret.x, caret.y, caret.w, caret.h>>`;
+  expect(
+    await print(
+      [
+        getPlace("horizontal-tb", "FALSE"),
+        getPlace("horizontal-tb", "TRUE"),
+        getPlace("vertical-rl", "FALSE"),
+        getPlace("sideways-lr", "FALSE"),
+        getPlace("sideways-lr", "TRUE"),
+        getPlace("horizontal-tb", "TRUE", "FALSE"),
+      ],
+      false,
+    ),
+  ).toEqual([
+    "<<40, 20, 0, 40>>",
+    "<<10, 20, 0, 40>>",
+    "<<10, 60, 30, 0>>",
+    "<<10, 20, 30, 0>>",
+    "<<10, 60, 30, 0>>",
+    "<<10, 20, 30, 40>>",
+  ]);
+});
