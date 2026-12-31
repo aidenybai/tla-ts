@@ -1,0 +1,14 @@
+[package]
+name = "tla_sema_bridge"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+path = "lib.rs"
+
+[dependencies]
+bun_sema = { workspace = true, features = ["baselines"] }
+bun_sema_driver.workspace = true
+bun_sema_standalone = { path = "../standalone" }
+bun_core.workspace = true
