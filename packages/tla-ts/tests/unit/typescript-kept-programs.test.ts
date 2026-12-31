@@ -871,18 +871,19 @@ TLA.contract(put, ({ exit }) => ${claim});
     expect(await isProved(program, wrong)).toBe(false);
   });
 
-  it("lists the values of a parameter in the order of its type", () => {
-    const source = compileSource(`import { TLA } from "tla";
-let count: 0 | 1 | 2 = 0;
-const raise = () => {
-  count = 2;
-};
-export class Api { set level(next: 0 | 1 | 2) { count = next; } }
-export const bump = (step: 0 | 1) => {
-  count = step;
-};
-TLA.invariant(() => count < 2);
+  it.each([
+    "if (size > 3) throw new RangeError('big'); return size + 1;",
+    "count = 3; return size;",
+  ])(
+    "lists the values of a parameter in the order of its type after code that says: %s",
+    (body) => {
+      const source = compileSource(`import { TLA } from "tla";
+let count = 0;
+const grow = (size: number) => { ${body} };
+export const go = (value: 1 | 2 | 3 | 4) => { if (count < 2) count = grow(value); };
+TLA.contract(go, ({ args: [value], exit }) => exit.ok || value === 4);
 `);
-    expect(source).toContain("\\E value \\in {0} \\cup {1} \\cup {2}");
-  });
+      expect(source).toContain("\\E value \\in {1, 2, 3, 4}");
+    },
+  );
 });
