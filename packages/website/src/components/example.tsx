@@ -19,6 +19,7 @@ import type { Precompiled } from "@/lib/compilation";
 import { getHighlightColors } from "@/lib/highlight-colors";
 import { clearCrashNote, type CompiledResponse, jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
+import { lightMap } from "@/lib/map-lights";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-check";
 import { getErrorResult } from "@/lib/run-error";
@@ -31,6 +32,7 @@ import { placeMap, placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
 import { Lockup } from "./lockup";
 import { Maze, type MazeCall } from "./maze";
+import { type MazeReplay, useMazeReplay } from "./maze-replay";
 import {
   DIRECTIONS,
   getNextSquare,
@@ -135,6 +137,8 @@ interface ExampleState {
   findBug: () => void;
   isPreviewSmall: boolean;
   result: RunResult | undefined;
+  /** The moves of the finished check, which the board and the code show together. */
+  replay: MazeReplay | undefined;
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
   /** Plays the tour, which runs the check on the way. */
@@ -205,6 +209,8 @@ const ExampleRoot = (props: RootProps) => {
   const isResultHeld = isFull && (tourStep ?? 0) < FIRST_RESULT_STEP;
   const isRunning = isBusy && !isResultHeld;
   const result = isBusy || isResultHeld ? undefined : recorded;
+  const isBugHeld = tourStep !== undefined && tourStep < BUG_STEP;
+  const replay = useMazeReplay(result?.search, { map, isPaused: isTourPaused, isBugHeld });
   const [hoveredStateId, setHoveredStateId] = useState<string>();
   const path = useSearchPath(result?.search, hoveredStateId);
   const isCompileNeeded = view !== "typescript" || isBusy || tourStep !== undefined;
@@ -394,6 +400,7 @@ const ExampleRoot = (props: RootProps) => {
         findBug: () => setIsBugFound(true),
         isPreviewSmall: isPreviewSmall || (!isFull && view === "statechart"),
         result,
+        replay,
         path,
         hoverState: setHoveredStateId,
         tourStep,
@@ -402,7 +409,7 @@ const ExampleRoot = (props: RootProps) => {
         voiceRef,
         isTourPaused,
         setIsTourPaused,
-        isBugHeld: tourStep !== undefined && tourStep < BUG_STEP,
+        isBugHeld,
         press,
       }}
     >
@@ -534,6 +541,21 @@ const ExampleSource = (props: SourceProps) => {
       ? addTest(placed, example.test, getHeartKeys(map, start).slice(0, TEST_KEYS))
       : placed;
   }, [example, player, isTested, map, start]);
+  const lights = state.replay?.view;
+  const lit = useMemo(
+    () =>
+      lightMap(
+        played,
+        map,
+        lights ?? {
+          player,
+          trail: call?.trail ?? [player],
+          reached: [],
+          isHeartTaken: player.x === MAZE_HEART.x && player.y === MAZE_HEART.y,
+        },
+      ),
+    [played, map, lights, player, call],
+  );
   const scrub = useStartScrub(example.typescript.code, player, state.setStart);
   const moveLines = useMemo(() => getMoveLines(example.typescript.code), [example]);
   useEffect(() => {
@@ -569,7 +591,7 @@ const ExampleSource = (props: SourceProps) => {
   }, [isGrowing, isReduced]);
   const heightClassName = state.isFull
     ? "short:h-[calc(100dvh-19rem)] tall:h-[calc(100dvh-22rem)] sm:short:h-[min(calc(100dvh-5rem),32rem)] sm:tall:h-[min(calc(100dvh-10rem),36rem)]"
-    : "h-80 sm:h-[27.5rem]";
+    : "h-80 sm:h-[39.5rem]";
   const [openedChart, setOpenedChart] = useState(search);
   if (state.view === "statechart" && openedChart !== search) setOpenedChart(search);
   const isChartKept =
@@ -591,7 +613,7 @@ const ExampleSource = (props: SourceProps) => {
   return (
     <div inert={state.isFull} className="w-full">
       <Code.Root
-        source={isCompiled ? tla : played}
+        source={isCompiled ? tla : lit}
         rows={isCompiled ? rows : undefined}
         onToggleFold={(name) => setOpenFolds((open) => open.symmetricDifference(new Set([name])))}
         lineMarks={isCompiled ? lineMarks : sourceLineMarks}
@@ -672,7 +694,7 @@ const ExampleSource = (props: SourceProps) => {
               state.isFull
                 ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
                 : props.children !== undefined &&
-                    (state.isPreviewSmall ? "sm:pr-30" : "sm:pr-[min(14rem,33%)]"),
+                    (state.isPreviewSmall ? "sm:pr-30" : "sm:pr-[min(13rem,31%)]"),
             )}
           >
             <div
@@ -705,9 +727,7 @@ const ExamplePreview = () => {
       <Maze
         map={state.map}
         start={state.start}
-        search={state.result?.search}
-        isPaused={state.isTourPaused}
-        isBugHeld={state.isBugHeld}
+        replay={state.replay}
         isIntroHidden={state.isFull}
         isZoomed={state.tourStep === 0 || state.tourStep === BUG_STEP}
         isCovered={(state.tourStep ?? 0) >= AGENT_STEP}
@@ -820,11 +840,7 @@ const ExampleTour = () => {
             <AgentSession.Result>Invariant heartIsSafe is violated.</AgentSession.Result>
             <AgentSession.Tool name="Update" input="maze.ts" />
             <AgentSession.Result>Updated maze.ts with 1 addition and 1 removal</AgentSession.Result>
-            <AgentSession.Change
-              line={3}
-              removed={'".......", "..#.#..", "..#o#..",'}
-              added={'".......", "..###..", "..#o#..",'}
-            />
+            <AgentSession.Change line={6} removed={'  "..#.#..",'} added={'  "..###..",'} />
             <AgentSession.Tool name="Bash" input="npx tla maze.ts" />
             <AgentSession.Result>
               Model checking completed. No error has been found.
