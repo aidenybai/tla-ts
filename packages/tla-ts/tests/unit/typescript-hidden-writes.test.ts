@@ -1680,6 +1680,58 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === true);
     expect(isProved(createHeld("[1].includes(1);"))).toBe(true);
   });
 
+  it.each([
+    ["a cast to never", "let one: number = held as never;"],
+    ["a cast through unknown", "let one = ({ n: held } as unknown as { n: number }).n;"],
+    ["a list", "let one: number = [held as any][0];"],
+    ["a call", "let one: number = (() => held as any)();"],
+    [
+      "a type argument",
+      "const pass = <Out,>(from: unknown) => from as Out; let one = pass<number>(held);",
+    ],
+    [
+      "a field",
+      "const box: { all: object[]; n: number[] } = { all: [], n: [held] } as any; let one = box.n[0];",
+    ],
+    [
+      "an overload",
+      "function get(): number; function get(): any { return held; } let one = get();",
+    ],
+    [
+      "a predicate",
+      "const isNumber = (from: unknown): from is number => true; const some: unknown = held; let one = 1; if (isNumber(some)) one = some;",
+    ],
+    ["a callback", "let one = 1; [held as any].forEach((from: number) => { one = from; });"],
+    [
+      "an untyped callback",
+      "let one = 1; const take: any = (from: number) => { one = from; }; take(held);",
+    ],
+    [
+      "an untyped setter",
+      "let one = 1; const box = { set n(from: number) { one = from; } }; (box as any).n = held;",
+    ],
+    [
+      "an override",
+      "let one = 1; class Base { take(_from: unknown) {} } class Next extends Base { take(from: number) { one = from; } } const base: Base = new Next(); base.take(held);",
+    ],
+    ["a type error", "let one: number = held;"],
+  ])("lose an object that the host gets as a number from %s", (_name, body) => {
+    const createHidden = (given: string) => `
+const held = { _eventsCount: 5 };
+const spare = { _eventsCount: 5 };
+let turns = 0;
+export const turn = () => { turns = 1 - turns; };
+export const put = () => {
+  ${body.replaceAll("held", given)}
+  (process.getBuiltinModule("events").EventEmitter as any).call(one);
+};
+export const peek = () => held._eventsCount;
+TLA.contract(peek, ({ exit }) => exit.ok && exit.value === 5);
+`;
+    expect(isProved(createHidden("held"))).toBe(false);
+    expect(isProved(createHidden("spare"))).toBe(true);
+  });
+
   it("keep what a function that only reads gets from a variable", () => {
     const source = `
 export const put = (): any => {
@@ -1708,6 +1760,24 @@ TLA.contract(put, ({ args, exit }) => !exit.ok || args[0].kind === "b" || exit.v
       expect(isProved(createClaim(`held.${method}; "a".localeCompare("b");`))).toBe(false);
       expect(isProved(createClaim(`kept.push(1); held.${method};`))).toBe(false);
       expect(isProved(createClaim('"a".localeCompare("b"); kept.push(1);'))).toBe(true);
+    },
+  );
+
+  it.each(["toString()", "valueOf()", 'hasOwnProperty("absent")'])(
+    "refuse a claim about the state after %s of an argument that no step can open",
+    (method) => {
+      const createState = (returned: string, claim: string) => `
+let count = 0;
+export const bump = () => { count = 7; };
+export const put = (held: { note: object }): any => {
+  count = 5;
+  held.note.${method};
+  return ${returned};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
+`;
+      expect(isProved(createState("count", "5"))).toBe(false);
+      expect(isProved(createState("3", "3"))).toBe(true);
     },
   );
 

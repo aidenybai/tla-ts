@@ -943,6 +943,9 @@ export const createHeap = (
       throw refuseValue(`a call of ${name}, which a caller may replace`);
     }
     isInheritedUsed = true;
+    if (lostCause !== undefined) {
+      interrupt({ count: boundary, changes: createChanges(), hasOpened: false });
+    }
   };
 
   const convertUnknown = (): JsValue => {
