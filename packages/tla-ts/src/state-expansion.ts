@@ -17,6 +17,8 @@ import {
   type Value,
 } from "./values";
 
+const BEFORE_FIRST_SUCCESSOR = Number.NEGATIVE_INFINITY;
+
 export const createSuccessorList = (seen: Int32Array, isRepeatSkipped: boolean) => {
   const states: (Value[] | undefined)[] = [];
   const repeats: number[] = [];
@@ -96,7 +98,7 @@ export const expandAhead = (
   const actions: (string | undefined)[] = [];
   const marks: number[] = [];
   const successors = createSuccessorList(seen, isRepeatSkipped);
-  runtime.expansionSteps = 0;
+  runtime.expansionSteps = BEFORE_FIRST_SUCCESSOR;
   try {
     const end = ((): StateExpansion["end"] => {
       try {

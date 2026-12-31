@@ -6,7 +6,8 @@ export const RESULTS = 4;
 export const STOPPED = 5;
 export const STARTED = 6;
 export const AWAITED = 7;
-const FIRST_WORKER = 8;
+export const GIVEN_UP = 8;
+const FIRST_WORKER = 9;
 
 const WINDOW_PER_WORKER = 16;
 

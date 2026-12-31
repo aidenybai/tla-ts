@@ -68,6 +68,7 @@ import {
   getClaimWord,
   getControlLength,
   getStatusWord,
+  GIVEN_UP,
   LIMIT,
   notify,
   PUBLISHED,
@@ -1274,6 +1275,7 @@ const expandGridState = async (
   ) => ReadonlySet<Definition> = getWorkerReach,
   file = "grid.ts",
   awaited: readonly number[] = [-1],
+  givenUp = 0,
 ) => {
   const compiled = await compileTypeScriptFile(join(WORKERS, file));
   const config = parseConfig(compiled.config);
@@ -1317,6 +1319,7 @@ const expandGridState = async (
   );
   const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
   control[getClaimWord(0)] = -1;
+  control[GIVEN_UP] = givenUp;
   const channel = new MessageChannel();
   const supervisor = new Worker(join(DIST_CLI, "../successor-supervisor.js"), {
     workerData: {
@@ -1772,14 +1775,34 @@ export const isIntact = () => !isBroken;
   });
 
   it.each([
-    ["finish a long loop in a state that the search doesn't wait for", [1], [true]],
+    [
+      "finish a long loop in a state that the search doesn't wait for",
+      { file: "long-loop.ts", awaited: [1], givenUp: 0 },
+      [true],
+    ],
     [
       "give up a long loop twice where the search waits for it, after twice the steps the second time",
-      [0, 1, 2],
+      { file: "long-loop.ts", awaited: [0, 1, 2], givenUp: 0 },
       [false, false, true],
     ],
-  ])("%s", async (_title, awaited, isExpanded) => {
-    const expanded = await expandGridState(true, getWorkerReach, "long-loop.ts", awaited);
+    [
+      "finish a long loop after other workers gave up two states",
+      { file: "long-loop.ts", awaited: [0], givenUp: 2 },
+      [true],
+    ],
+    [
+      "finish a long loop before the first successor, where the search would run it too",
+      { file: "long-loop-first.ts", awaited: [0], givenUp: 0 },
+      [true],
+    ],
+  ])("%s", async (_title, run, isExpanded) => {
+    const expanded = await expandGridState(
+      true,
+      getWorkerReach,
+      run.file,
+      run.awaited,
+      run.givenUp,
+    );
     expect([expanded.status, expanded.isExpanded]).toEqual([WORKER_READY, isExpanded]);
   });
 

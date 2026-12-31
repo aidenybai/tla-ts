@@ -5,6 +5,7 @@ import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   AWAITED,
+  GIVEN_UP,
   claimState,
   getClaimWord,
   getStatusWord,
@@ -35,6 +36,8 @@ import { getRankedCount, getValueFlags, raiseValueFlags, rankString, type Value 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
 
+const LEAST_STEPS = 2 ** 20;
+
 const work = async (data: WorkerData) => {
   const start = data.start;
   const control = start.control;
@@ -59,7 +62,6 @@ const work = async (data: WorkerData) => {
   const classes = new Map(start.classes);
   let isShown = false;
   let expandedIndex = -1;
-  let leastStepsToGiveUp = 100_000;
   const created = createCheckEnvironment(
     start.config,
     {
@@ -143,7 +145,8 @@ const work = async (data: WorkerData) => {
     notify(control, RESULTS);
   };
   environment.runtime.shouldLeaveExpansion = (steps) =>
-    steps >= leastStepsToGiveUp && Atomics.load(control, AWAITED) === expandedIndex + 1;
+    Atomics.load(control, AWAITED) === expandedIndex + 1 &&
+    steps >= LEAST_STEPS * 2 ** Atomics.load(control, GIVEN_UP);
   const expand = (index: number) => {
     receive();
     for (const queuedIndex of queued.keys()) if (queuedIndex < index) queued.delete(queuedIndex);
@@ -206,8 +209,8 @@ const work = async (data: WorkerData) => {
       flags: expansion.flags,
       events: expansion.events,
     };
+    if (expansion.end === "left") Atomics.add(control, GIVEN_UP, 1);
     send(result);
-    if (expansion.end === "left") leastStepsToGiveUp *= 2;
     if (expansion.end === "thrown") end();
   };
   Atomics.store(control, getStatusWord(data.worker), WORKER_READY);
