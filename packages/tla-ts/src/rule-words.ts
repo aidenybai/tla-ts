@@ -176,7 +176,6 @@ export class StateBatch {
   unchecked: number;
   arrays: Int32Array;
   words: Int32Array;
-  /** Set while a rule gives a word for each state, for which it also reads a word. */
   isCollected: boolean;
   known: Int32Array;
   results: Int32Array;

@@ -142,6 +142,8 @@ export interface RuleScope {
   list?: string;
   /** A name that holds a number. Its place comes after the states. */
   word?: string;
+  /** Set if the rule returns a number, and not whether a predicate holds. */
+  isWordReturned?: boolean;
   /** Set if states are rows of words, and not an item for each variable. */
   packed?: PackedStates;
 }
@@ -2019,6 +2021,11 @@ class RuleCompiler {
   compileReturn(value: RuleExpression | undefined) {
     const exit = this.exits[this.exits.length - 1];
     if (value === undefined) throw new UnsupportedRule("empty return");
+    if (exit === undefined && this.scope.isWordReturned === true) {
+      this.add(Operation.Return, this.getNumber(this.getValue(value)));
+      this.isReachable = false;
+      return;
+    }
     if (exit === undefined) {
       const test = this.getTest(value);
       this.returnFrom(test.pass, 1);

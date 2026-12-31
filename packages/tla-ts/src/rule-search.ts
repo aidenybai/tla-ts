@@ -476,7 +476,11 @@ const createRuleSteps = (
   const stepBits =
     rules.liveStepBits === undefined
       ? undefined
-      : createRunner(getBody(rules.liveStepBits), { states: ["next", "state"], word: "known" });
+      : createRunner(getBody(rules.liveStepBits), {
+          states: ["next", "state"],
+          word: "known",
+          isWordReturned: true,
+        });
   const bitsNext = new RuleInputs(stepBits, 0, isArray);
   const bitsState = new RuleInputs(stepBits, width, isArray);
   const firstStep = rules.liveAtoms.length - rules.stepPositions.length;
