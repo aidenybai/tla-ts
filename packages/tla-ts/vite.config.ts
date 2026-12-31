@@ -1,10 +1,15 @@
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { defineConfig, minify } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
 import { getBuildId } from "./scripts/build-id";
+import {
+  getTypeScriptPath,
+  readLibraries,
+  readPatchedTypeScript,
+} from "./scripts/patch-typescript";
 
 const TYPESCRIPT = "@typescript/typescript6";
 const TYPESCRIPT_BUNDLE = "typescript/typescript.cjs";
@@ -21,33 +26,30 @@ const licenseBanner = `/**
 const TYPESCRIPT_MODULE = "\0typescript";
 
 const getTypeScriptFiles = async () => {
-  const require = createRequire(import.meta.url);
-  const bundlePath = createRequire(require.resolve(TYPESCRIPT)).resolve("@typescript/old");
-  const directory = dirname(bundlePath);
+  const bundlePath = getTypeScriptPath();
   const source = readFileSync(bundlePath, "utf8");
   const license = source.slice(0, source.indexOf("*/") + 2);
-  const minified =
-    process.env.NODE_ENV === "production" &&
-    (await minify(bundlePath, source, {
-      compress: { keepNames: { function: true, class: true } },
-      mangle: { keepNames: true },
-      codegen: { asciiOnly: true },
-    }));
+  const patched = await readPatchedTypeScript();
+  const code =
+    process.env.NODE_ENV === "production"
+      ? (
+          await minify(TYPESCRIPT_BUNDLE, patched, {
+            compress: { keepNames: { function: true, class: true } },
+            mangle: { keepNames: true },
+            codegen: { asciiOnly: true },
+          })
+        ).code
+      : patched;
   return [
-    {
-      fileName: TYPESCRIPT_BUNDLE,
-      source: minified ? `${license}\n${minified.code}` : source,
-    },
+    { fileName: TYPESCRIPT_BUNDLE, source: `${license}\n${code}` },
     ...["LICENSE.txt", "ThirdPartyNoticeText.txt"].map((name) => ({
       fileName: `typescript/${name}`,
-      source: readFileSync(join(directory, "..", name)),
+      source: readFileSync(join(dirname(bundlePath), "..", name)),
     })),
-    ...readdirSync(directory)
-      .filter((name) => /^lib\..*\.d\.ts$/.test(name))
-      .map((name) => ({
-        fileName: `typescript/${name}`,
-        source: readFileSync(join(directory, name)),
-      })),
+    ...Array.from(readLibraries(), (library) => ({
+      fileName: `typescript/${library[0]}`,
+      source: library[1],
+    })),
   ];
 };
 
