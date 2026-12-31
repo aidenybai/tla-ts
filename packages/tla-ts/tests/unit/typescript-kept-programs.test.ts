@@ -633,14 +633,47 @@ export const put = () => {
   channel.${isStore ? "bindStore" : "subscribe"}((() => 1) as never);
   ${body}
 };
-TLA.contract(put, ({ exit }) => exit.ok && exit.value === true);
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === 1);
 `);
-      expect(compileBody("return channel.hasSubscribers;")).toContain("\nputContract ==\n  TRUE\n");
-      expect(() => compileBody("channel.runStores(1, () => 1); return true;")).toThrow(
+      expect(compileBody("return channel.hasSubscribers ? 1 : 2;")).toContain(
+        "\nputContract ==\n  TRUE\n",
+      );
+      expect(() => compileBody("channel.runStores(1, () => 1); return 1;")).toThrow(
         TlaTypeScriptError,
       );
     },
   );
+
+  it.each([
+    "channel.subscribe(fail); channel.publish(1);",
+    "channel.bindStore(1); channel.runStores(1, () => 1);",
+    "channel.subscribe(give); channel.withStoreScope(1);",
+    "tracing.subscribe({ end: give }); tracing.traceSync(() => 1);",
+    "(dc as any).channel(given);",
+    "(dc as any).tracingChannel({ start: given });",
+    "(dc as any).tracingChannel(held);",
+    "(dc as any).tracingChannel({ start: held });",
+    "channel.publish.call(held, 1);",
+  ])("refuses what it can't follow of a channel: %s", (body) => {
+    expect(() =>
+      compileSource(`import * as dc from "node:diagnostics_channel";
+import { TLA } from "tla";
+export const put = (given: unknown, held: { note: number }) => {
+  const give = () => 1;
+  const fail = () => { throw new Error("a"); };
+  const channel: any = dc.channel("one");
+  const tracing: any = dc.tracingChannel("one");
+  try { ${body} } catch { return 1; } finally {
+    for (const added of [give, fail]) channel.unsubscribe(added);
+    channel.unbindStore(1);
+    tracing.unsubscribe({ end: give });
+  }
+  return 2;
+};
+TLA.contract(put, ({ exit }) => exit.value === 1 || exit.value === 2);
+`),
+    ).toThrow(TlaTypeScriptError);
+  });
 
   it("refuses to end an iterator that an earlier call may have ended", () => {
     expect(() =>

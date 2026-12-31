@@ -127,10 +127,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
               const host = requireHost(inner);
               const position = positions[0];
               if (!(position instanceof Symbolic && position.type === "number")) {
-                const index =
-                  position === undefined
-                    ? 0
-                    : heap.toKnownNumber(position, "a position that depends on the state");
+                const index = heap.toKnownNumber(position, "a position that depends on the state");
                 const held = Reflect.apply(segments.containing, host, [index]);
                 return held && tools.fromHost({ ...held });
               }
