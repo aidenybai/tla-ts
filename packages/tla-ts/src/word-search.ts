@@ -1,3 +1,4 @@
+import { getNextSlot } from "./state-slots";
 import { hashScalar } from "./rule-hash";
 import { LANES, type LaneRunner } from "./rule-lanes";
 import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
@@ -208,7 +209,7 @@ const addFresh = (
         for (
           let base = (low & mask) << 1, step = 2;
           ;
-          base = (base + step) & wrap, step = (step + 2) | 0
+          base = getNextSlot(base, step, wrap), step = (step + 2) | 0
         ) {
           const storedLow = hashes[base] | 0;
           const storedHigh = hashes[base + 1] | 0;
@@ -301,7 +302,7 @@ const hasHash = (hashes: Int32Array, mask: number, low: number, high: number): b
   for (
     let base = (low & mask) << 1, step = 2;
     ;
-    base = (base + step) & wrap, step = (step + 2) | 0
+    base = getNextSlot(base, step, wrap), step = (step + 2) | 0
   ) {
     const storedLow = hashes[base] | 0;
     const storedHigh = hashes[base + 1] | 0;
@@ -809,7 +810,7 @@ const addHash = (hashes: Int32Array, mask: number, low: number, high: number): b
   for (
     let base = (low & mask) << 1, step = 2;
     ;
-    base = (base + step) & wrap, step = (step + 2) | 0
+    base = getNextSlot(base, step, wrap), step = (step + 2) | 0
   ) {
     const storedLow = hashes[base] | 0;
     const storedHigh = hashes[base + 1] | 0;

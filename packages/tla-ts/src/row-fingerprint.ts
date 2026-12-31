@@ -535,10 +535,15 @@ class RowFingerprints implements WordFingerprinter {
     const width = this.width;
     const bit = chunk.bit | 0;
     const mask = chunk.mask | 0;
+    const starts = chunk.starts;
+    for (let lane = 0; lane < count; lane++) {
+      if (!(starts[following[lane]] >= 0)) this.getStart(chunk, following[lane] | 0);
+    }
+    if (this.isMissed) return;
+    const words = this.words;
     let place = (start + chunk.word) | 0;
     for (let lane = 0; lane < count; lane++) {
-      const table = this.getStart(chunk, following[lane] | 0) | 0;
-      const words = this.words;
+      const table = starts[following[lane]] | 0;
       const entry = (table + (((states[place] >>> bit) & mask) << 1)) | 0;
       highs[lane] ^= words[entry];
       lows[lane] ^= words[entry + 1];

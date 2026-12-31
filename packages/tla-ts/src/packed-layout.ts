@@ -28,6 +28,8 @@ interface Sample {
   high: number;
   length: number;
   items: Sample[];
+  /** The largest number in the first half of the states. */
+  earlyHigh: number;
 }
 
 export const getWordCount = (bits: number) =>
@@ -51,7 +53,7 @@ const createSample = (plan: StatePlan, depth = 0): Sample | undefined => {
     known.set(item, sample);
     items.push(sample);
   }
-  return { plan, low: Infinity, high: -Infinity, length: 0, items };
+  return { plan, low: Infinity, high: -Infinity, length: 0, items, earlyHigh: -Infinity };
 };
 
 const addSample = (sample: Sample, value: Plain) => {
@@ -66,6 +68,11 @@ const addSample = (sample: Sample, value: Plain) => {
   for (let index = 0; index < value.length; index++) {
     addSample(sample.items[isList ? 0 : index], value[index]);
   }
+};
+
+const endFirstHalf = (sample: Sample) => {
+  sample.earlyHigh = sample.high;
+  for (const item of sample.items) endFirstHalf(item);
 };
 
 const getBits = (most: number) => 32 - Math.clz32(most);
@@ -85,7 +92,14 @@ const createLayout = (
   ...parts,
 });
 
-const getNumberLayout = (sample: Sample, spareBits: number): PackedLayout | undefined => {
+const GROWING_BITS = 6;
+const LARGEST_GROWN_BITS = 10;
+
+const getNumberLayout = (
+  sample: Sample,
+  spareBits: number,
+  isGrowthExpected: boolean,
+): PackedLayout | undefined => {
   if (sample.plan.kind === PlanKind.Boolean) return createLayout(LayoutKind.Boolean, 1);
   const low = sample.low;
   const high = sample.high;
@@ -94,10 +108,11 @@ const getNumberLayout = (sample: Sample, spareBits: number): PackedLayout | unde
   const isMask = sample.plan.kind === PlanKind.Packed;
   const spanBits = getBits(high - low);
   if (spanBits === 0 && !isMask) return createLayout(LayoutKind.Number, 0, { low });
-  const isFromZero = low >= 0 && (isMask || getBits(high) <= spanBits + spareBits);
-  const bits = isMask
-    ? Math.min(PACKED_BITS, sample.plan.byteCount * 8)
-    : Math.min(PACKED_BITS, spanBits + spareBits);
+  const isGrowing = isGrowthExpected && high > sample.earlyHigh;
+  const grownBits = isGrowing ? Math.min(LARGEST_GROWN_BITS, spanBits + GROWING_BITS) : 0;
+  const numberBits = Math.min(PACKED_BITS, Math.max(spanBits + spareBits, grownBits));
+  const isFromZero = low >= 0 && (isMask || getBits(high) <= numberBits);
+  const bits = isMask ? Math.min(PACKED_BITS, sample.plan.byteCount * 8) : numberBits;
   return createLayout(LayoutKind.Number, bits, { low: isFromZero ? 0 : low });
 };
 
@@ -105,12 +120,13 @@ const getLayout = (
   sample: Sample,
   spareBits: number,
   spareItems: number,
+  isGrowthExpected: boolean,
   known: Map<Sample, PackedLayout>,
 ): PackedLayout | undefined => {
   const shared = known.get(sample);
   if (shared !== undefined) return shared;
   if (sample.plan.kind === PlanKind.List) {
-    const item = getLayout(sample.items[0], spareBits, spareItems, known);
+    const item = getLayout(sample.items[0], spareBits, spareItems, isGrowthExpected, known);
     if (item === undefined || item.bits > PACKED_BITS) return undefined;
     const capacity = sample.length + spareItems;
     const lengthBits = getBits(capacity);
@@ -120,12 +136,13 @@ const getLayout = (
     known.set(sample, layout);
     return layout;
   }
-  if (sample.plan.kind !== PlanKind.Fixed) return getNumberLayout(sample, spareBits);
+  if (sample.plan.kind !== PlanKind.Fixed)
+    return getNumberLayout(sample, spareBits, isGrowthExpected);
   const items: PackedLayout[] = [];
   const starts: number[] = [];
   let end = 0;
   for (const part of sample.items) {
-    const item = getLayout(part, spareBits, spareItems, known);
+    const item = getLayout(part, spareBits, spareItems, isGrowthExpected, known);
     if (item === undefined) return undefined;
     const isNextWord = (end & 31) + item.bits > PACKED_BITS && (end & 31) !== 0;
     if (isNextWord) end = (end + 31) & ~31;
@@ -154,12 +171,14 @@ const SPARES = [
 ];
 
 const getSpareLayout = (sample: Sample): PackedLayout | undefined => {
-  const least = getLayout(sample, 0, 0, new Map());
+  const least = getLayout(sample, 0, 0, false, new Map());
   if (least === undefined || getWordCount(least.bits) > MAXIMUM_WORDS) return undefined;
   const words = Math.max(1, getWordCount(least.bits));
-  for (const [bits, items] of SPARES) {
-    const layout = getLayout(sample, bits, items, new Map());
-    if (layout !== undefined && getWordCount(layout.bits) <= words) return layout;
+  for (const isGrowthExpected of [true, false]) {
+    for (const [bits, items] of SPARES) {
+      const layout = getLayout(sample, bits, items, isGrowthExpected, new Map());
+      if (layout !== undefined && getWordCount(layout.bits) <= words) return layout;
+    }
   }
   return least;
 };
@@ -168,7 +187,11 @@ const getSpareLayout = (sample: Sample): PackedLayout | undefined => {
 export const findLayout = (plan: StatePlan, states: Plain[][], variable: number) => {
   const sample = createSample(plan);
   if (sample === undefined) return undefined;
-  for (const state of states) addSample(sample, state[variable]);
+  const half = states.length >>> 1;
+  for (const [index, state] of states.entries()) {
+    if (index === half) endFirstHalf(sample);
+    addSample(sample, state[variable]);
+  }
   return getSpareLayout(sample);
 };
 

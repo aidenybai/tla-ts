@@ -1,10 +1,10 @@
-VARIANTS="43c8870 50a89f5"
+VARIANTS="2501c76"
 ROUNDS=3
 MINUTES=20
-JOBS_a="wordy/LG12S:1"
-JOBS_b="bench/FastPaxos/FastPaxos:1 bench/FastPaxos/FastPaxos:4"
-JOBS_c="bench/FastPaxos/FastPaxos:1 bench/EWD840/EWD840:1 h73/H73:1"
-JOBS_d="lg12/LG12:1"
+JOBS_a="lg12/LG12:1"
+JOBS_b="lg12/LG12:4"
+JOBS_c="ps88/PS88:1 bench/MCLamportMutex/MCLamportMutex:1 bench/MCBakery/MCBakery:1"
+JOBS_d="bench/FastPaxos/FastPaxos:1 bench/FastPaxos/FastPaxos:4 bench/PaxosCommit/PaxosCommit:1"
+JOBS_e="bench/EWD840/EWD840:1 h73/H73:1 h106/H106:1"
+JOBS_f="ps88/PS88:4 bench/MCLamportMutex/MCLamportMutex:4 n295/N295:1 m393/M393:1"
 PERF_a="lg12/LG12"
-PERF_b="bench/FastPaxos/FastPaxos"
-PERF_c="bench/EWD840/EWD840 h73/H73"

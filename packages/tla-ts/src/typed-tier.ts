@@ -88,6 +88,7 @@ import type { RuleOperator, RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import type { RowPlan } from "./packed-states";
 import type { CodecPlan, StatePlan } from "./state-codec";
+import { getNextSlot } from "./state-slots";
 import type { KeyPlan, SignaturePlan, StateKeyPlan } from "./state-key";
 import type { ImagePlan, StateImagePlan } from "./state-image";
 import type { SpecRules } from "./rule-search";
@@ -13203,7 +13204,7 @@ const compileSpec = (
           if (_ch !== undefined && a !== 0 && b !== 0) {
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
-            for (let _cb = (a & _cm) << 1, _step = 2; ; _cb = (_cb + _step) & _cm2, _step = (_step + 2) | 0) {
+            for (let _cb = (a & _cm) << 1, _step = 2; ; _cb = (_step & 15) === 0 ? (_cb + _step) & _cm2 : (_cb & -16) | ((_cb + 2) & 15), _step = (_step + 2) | 0) {
               const _cl = _ch[_cb] | 0;
               const _chv = _ch[_cb + 1] | 0;
               if (_cl === a && _chv === b) return;
@@ -13323,7 +13324,7 @@ const compileSpec = (
         }
         const _slots = _hashes;
         const _wrap = _mask2;
-        for (let _base = (a & _mask) << 1, _step = 2; ; _base = (_base + _step) & _wrap, _step = (_step + 2) | 0) {
+        for (let _base = (a & _mask) << 1, _step = 2; ; _base = (_step & 15) === 0 ? (_base + _step) & _wrap : (_base & -16) | ((_base + 2) & 15), _step = (_step + 2) | 0) {
           const _storedLow = _slots[_base] | 0;
           const _storedHigh = _slots[_base + 1] | 0;
           if (_storedLow === a && _storedHigh === b) return;
@@ -13749,6 +13750,7 @@ const keepUnknown = (
 ): number => {
   const slots = table.hashes;
   const mask = table.mask | 0;
+  const wrap = (mask << 1) | 1;
   let touched = 0;
   for (let place = 0; place < count; place = (place + 1) | 0) {
     touched ^= slots[(hashes[place << 1] & mask) << 1];
@@ -13762,9 +13764,13 @@ const keepUnknown = (
     if ((low | high) === 0) {
       isKnown = table.zeroIndex !== -1;
     } else {
-      for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
-        const storedLow = slots[slot << 1] | 0;
-        const storedHigh = slots[(slot << 1) | 1] | 0;
+      for (
+        let base = (low & mask) << 1, step = 2;
+        ;
+        base = getNextSlot(base, step, wrap), step = (step + 2) | 0
+      ) {
+        const storedLow = slots[base] | 0;
+        const storedHigh = slots[base + 1] | 0;
         isKnown = storedLow === low && storedHigh === high;
         if (isKnown || (storedLow | storedHigh) === 0) break;
       }
@@ -13819,7 +13825,7 @@ const growTable = (table: StateTable) => {
     if (low === 0 && high === 0) continue;
     let base = (low & mask) << 1;
     for (let step = 2; hashes[base] !== 0 || hashes[base + 1] !== 0; step += 2) {
-      base = (base + step) & mask2;
+      base = getNextSlot(base, step, mask2);
     }
     hashes[base] = low;
     hashes[base + 1] = high;
@@ -13844,7 +13850,7 @@ const findFreeSlot = (
     const storedHigh = hashes[(base + 1) | 0] | 0;
     if (storedLow === low && storedHigh === high) return -1;
     if ((storedLow | storedHigh) === 0) return base;
-    base = (base + step) & wrap;
+    base = getNextSlot(base, step, wrap);
   }
 };
 
@@ -15001,17 +15007,21 @@ const search = (
     }
     const hashes = table.hashes;
     const mask = table.mask;
-    for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
-      const base = slot << 1;
+    const wrap = (mask << 1) | 1;
+    for (
+      let base = (low & mask) << 1, step = 2;
+      ;
+      base = getNextSlot(base, step, wrap), step = (step + 2) | 0
+    ) {
       const storedLow = hashes[base];
       if (storedLow === low && hashes[base + 1] === high) {
-        return table.indices ? table.indices[slot] : 0;
+        return table.indices ? table.indices[base >> 1] : 0;
       }
       if (storedLow === 0 && hashes[base + 1] === 0) {
         if (!isAdded) return -1;
         hashes[base] = low;
         hashes[base + 1] = high;
-        if (table.indices) table.indices[slot] = statistics.distinct;
+        if (table.indices) table.indices[base >> 1] = statistics.distinct;
         if (++statistics.distinct > table.capacity) growTable(table);
         return -1;
       }
@@ -15486,8 +15496,12 @@ const search = (
     } else {
       const hashes = table.hashes;
       const mask = table.mask;
-      for (let slot = low & mask, step = 1; ; slot = (slot + step) & mask, step = (step + 1) | 0) {
-        const base = slot << 1;
+      const wrap = (mask << 1) | 1;
+      for (
+        let base = (low & mask) << 1, step = 2;
+        ;
+        base = getNextSlot(base, step, wrap), step = (step + 2) | 0
+      ) {
         const storedLow = hashes[base];
         const storedHigh = hashes[base + 1];
         if (storedLow === low && storedHigh === high) return;
@@ -16129,7 +16143,7 @@ const search = (
             for (
               let slotBase = (low & mask) << 1, stride = 2;
               ;
-              slotBase = (slotBase + stride) & mask2, stride = (stride + 2) | 0
+              slotBase = getNextSlot(slotBase, stride, mask2), stride = (stride + 2) | 0
             ) {
               const storedLow = hashes[slotBase] | 0;
               const storedHigh = hashes[slotBase + 1] | 0;
