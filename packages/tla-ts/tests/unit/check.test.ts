@@ -3187,6 +3187,37 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    ["two", "a variable", "x", "I!K!A", ["|line 17, col 27 to line 17, col 27 of module M: 2"]],
+    ["two", "a tuple", "<<x, x>>", "I!K!A", ["|line 17, col 27 to line 17, col 34 of module M: 2"]],
+    [
+      "three",
+      "a variable",
+      "x",
+      "J!I!K!A",
+      [
+        "|line 18, col 27 to line 18, col 27 of module M: 2",
+        "|line 15, col 27 to line 15, col 27 of module M: 2",
+      ],
+    ],
+  ])(
+    "lists each substitution of %s nested instances when an operator is replaced by %s, as TLC does",
+    async (_count, _kind, value, call, outer) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nA == \\A e \\in {1, 2, 3} : Op(e) = Op(e)\n====\n---- MODULE C ----\nVARIABLE t\nK == INSTANCE B WITH s <- t\n====\n---- MODULE D ----\nVARIABLE u\nI == INSTANCE C WITH t <- u\n====\nI == INSTANCE C WITH t <- ${value}\nJ == INSTANCE D WITH u <- x\nInit == x = 0\nNext == x' = 1 - x\nInv == ${call}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        `line 21, col 8 to line 21, col ${7 + call.length} of module M: 2`,
+        ...outer,
+        "|line 11, col 27 to line 11, col 27 of module M: 2",
+        "|line 7, col 6 to line 7, col 39 of module M: 2",
+        "||line 7, col 27 to line 7, col 39 of module M: 6",
+        "||line 7, col 15 to line 7, col 23 of module M: 2:8",
+      ]);
+    },
+  );
+
+  it.each([
     ["CONSTRAINT", 3, 1],
     ["ACTION_CONSTRAINT", 4, 2],
   ])(

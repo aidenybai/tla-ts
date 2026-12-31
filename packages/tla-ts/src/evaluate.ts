@@ -3825,15 +3825,25 @@ const enterEvaluator =
     }
   };
 
-const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, coverage: Coverage) => {
+const getCoverageEvaluator = (
+  expression: Expression,
+  evaluator: Evaluator,
+  coverage: Coverage,
+  replacedBodies: BoundSubstitutions["replacedBodies"],
+) => {
   const frames = substitutionFrames.get(expression);
-  const counted = getCountedEvaluator(expression, evaluator, coverage);
+  const counted = getCountedEvaluator(expression, evaluator, coverage, replacedBodies);
   return frames?.some((frame) => frameSubstitutions.has(frame))
     ? enterEvaluator(frames, counted, coverage)
     : counted;
 };
 
-const getCountedEvaluator = (expression: Expression, evaluator: Evaluator, coverage: Coverage) => {
+const getCountedEvaluator = (
+  expression: Expression,
+  evaluator: Evaluator,
+  coverage: Coverage,
+  replacedBodies: BoundSubstitutions["replacedBodies"],
+) => {
   const frames = substitutionFrames.get(expression);
   const substitution = substitutedExpressions.get(expression);
   if (!substitution) return countEvaluator(expression, evaluator, coverage);
@@ -3850,7 +3860,7 @@ const getCountedEvaluator = (expression: Expression, evaluator: Evaluator, cover
   });
   return countEvaluator(
     expression,
-    [...replaced, substitution].reduceRight(
+    [...replaced, ...(replacedBodies.get(expression) ?? []), substitution].reduceRight(
       (inner, item) =>
         countSubstitution(item, countEvaluator(item.replacement, inner, coverage), coverage),
       evaluator,
@@ -3874,7 +3884,14 @@ export const getEvaluator = (expression: Expression, environment: Environment): 
       : compiled;
   const framed = callStack && frames ? traceFrames(expression, frames, traced, callStack) : traced;
   const coverage = environment.coverage;
-  const evaluator = coverage ? getCoverageEvaluator(expression, framed, coverage) : framed;
+  const evaluator = coverage
+    ? getCoverageEvaluator(
+        expression,
+        framed,
+        coverage,
+        environment.boundSubstitutions.replacedBodies,
+      )
+    : framed;
   environment.evaluators.set(expression, evaluator);
   return evaluator;
 };

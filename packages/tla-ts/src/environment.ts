@@ -1607,6 +1607,7 @@ export const createEnvironment = (
     calls: new WeakMap(),
     lambdas: new WeakMap(),
     sources: new WeakMap(),
+    replacedBodies: new WeakMap(),
     rewritten: new WeakMap(),
     copies: new WeakMap(),
   };

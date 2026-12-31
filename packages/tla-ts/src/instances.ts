@@ -468,6 +468,7 @@ export interface BoundSubstitutions {
   calls: WeakMap<Expression, Instantiation | Instantiation[]>;
   lambdas: WeakMap<Expression, Substitution>;
   sources: WeakMap<Expression, Expression>;
+  replacedBodies: WeakMap<Expression, Substitution[]>;
   rewritten: WeakMap<Expression, Map<Substitution, Expression>>;
   copies: WeakMap<Expression, ReadonlyMap<string, string>>;
 }
@@ -1154,12 +1155,18 @@ export const withInstanceParams = (definition: Definition, params: OperatorParam
 const copyFrames = (
   source: Expression,
   target: Expression,
-  lets: BoundSubstitutions["lets"],
+  boundSubstitutions: BoundSubstitutions,
 ): void => {
+  const lets = boundSubstitutions.lets;
+  const replacedBodies = boundSubstitutions.replacedBodies;
+  const replaced = substitutedExpressions.get(source);
+  if (replaced && substitutedExpressions.has(target)) {
+    replacedBodies.set(target, [...(replacedBodies.get(source) ?? []), replaced]);
+  }
   const frames = substitutionFrames.get(source);
   if (frames) substitutionFrames.set(target, frames);
   if (source.kind === "Let" && lets.has(source) && target.kind === "Let") {
-    copyFrames(source.body, target.body, lets);
+    copyFrames(source.body, target.body, boundSubstitutions);
   }
 };
 
@@ -1212,7 +1219,11 @@ const copyDefinition = (rewrite: Rewrite, key: string): string => {
     if (copied.kind === "Operator") {
       const sources = instantiation.boundSubstitutions.sources;
       sources.set(copied.body, sources.get(definition.body) ?? definition.body);
-      copyFrames(definition.body, body === mapped.body ? copied.body : mapped.body, lets);
+      copyFrames(
+        definition.body,
+        body === mapped.body ? copied.body : mapped.body,
+        instantiation.boundSubstitutions,
+      );
     }
     return copied;
   });
