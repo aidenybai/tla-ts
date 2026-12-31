@@ -54,8 +54,8 @@ const EQUALITY_CODE = `
 const $tlaOrigin = Symbol("origin");
 function $tlaPrivate(value) { return process.getBuiltinModule("tla-ts:state", "private", value); }
 function $tlaKeys(value) {
-  const isWhole = !Array.isArray(value) && !(value instanceof Error) && typeof value !== "function";
-  return Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key) || (isWhole && key !== $tlaOrigin && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), "value")));
+  const isWhole = !Array.isArray(value) && !(value instanceof Error);
+  return Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key) || (isWhole && key !== $tlaOrigin && !(typeof value === "function" && ["length", "name", "prototype"].includes(key)) && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), "value")));
 }
 function $tlaBytes(value) { return ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array(value); }
 function $tlaIsObject(value) { return typeof value === "object" && value !== null; }
@@ -69,7 +69,9 @@ function $tlaIsMatched(left, right, pairs) {
 }
 function $tlaIsAlike(left, right, seen) {
   if ($tlaIsOne(left, right) || (left !== left && right !== right)) return true;
-  if (!$tlaIsObject(left) || !$tlaIsObject(right)) return false;
+  const isSnapshot = typeof left === "function" && typeof right === "function" && (left[$tlaOrigin] ?? left) === (right[$tlaOrigin] ?? right);
+  if (!isSnapshot && (!$tlaIsObject(left) || !$tlaIsObject(right))) return false;
+  if (isSnapshot && left.prototype !== right.prototype) return false;
   const prototype = Object.getPrototypeOf(left);
   if (prototype !== Object.getPrototypeOf(right)) return false;
   if (seen.some((pair) => $tlaIsOne(pair[0], left) && $tlaIsOne(pair[1], right))) return true;
@@ -122,7 +124,6 @@ function $tlaIsChanged(value, other, seen) {
   if ((typeof value !== "object" && typeof value !== "function") || value === null || seen.includes(value)) return false;
   seen.push(value);
   if (process.getBuiltinModule("tla-ts:state", "changed", other, value)) return true;
-  if (typeof value === "function") return false;
   if (value instanceof Map) return [...value].some((entry) => $tlaIsChanged(entry[0], other, seen) || $tlaIsChanged(entry[1], other, seen));
   if (value instanceof Set) return [...value].some((item) => $tlaIsChanged(item, other, seen));
   if (ArrayBuffer.isView(value) && $tlaIsChanged(value.buffer, other, seen)) return true;
@@ -133,6 +134,7 @@ function $tlaViewConstructor(prototype) {
   return Object.getPrototypeOf(parent) === Object.prototype ? prototype.constructor : $tlaViewConstructor(parent);
 }
 function $tlaCreate(value, other, copies) {
+  if (typeof value === "function") return process.getBuiltinModule("tla-ts:state", "clone", value);
   if (Array.isArray(value)) return [];
   if (value instanceof Map) return new Map();
   if (value instanceof Set) return new Set();
@@ -145,7 +147,6 @@ function $tlaCreate(value, other, copies) {
 }
 function $tlaCopy(value, other, copies) {
   if (!$tlaIsChanged(value, other, [])) return value;
-  if (typeof value === "function") return value;
   const known = copies.get(value);
   if (known !== undefined) return known;
   const copy = $tlaCreate(value, other, copies);
@@ -164,7 +165,7 @@ function $tlaCopy(value, other, copies) {
   return copy;
 }
 function $tlaIsSame(left, right) {
-  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) return left === right;
+  if (typeof left !== typeof right || !(typeof left === "function" || ($tlaIsObject(left) && $tlaIsObject(right)))) return left === right;
   return (left[$tlaOrigin] ?? left) === (right[$tlaOrigin] ?? right);
 }
 function $tlaRead(from, read) {

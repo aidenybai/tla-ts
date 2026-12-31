@@ -63,6 +63,7 @@ ConcealCall(s, copy, v, list) ==
       CountTo(i) == Cardinality({j \in 1..i : privs[j].kind = "field"})
   IN Ok(SetO(s, copy, [O(s, copy) EXCEPT !.privs =
        [i \in DOMAIN privs |-> IF privs[i].kind = "field" THEN [privs[i] EXCEPT !.value = values[2 * CountTo(i)]] ELSE privs[i]]]), copy)
+CloneCall(s, v) == LET a == Alloc(s, O(s, v)) IN Ok(a.s, a.v)
 MetCall(s, name) == Ok(s, Undefined)
 MarkCall(s, m, args) ==
   CASE m = "mark" -> StateMark(s)
@@ -72,6 +73,7 @@ MarkCall(s, m, args) ==
     [] m = "replace" -> ReplaceCall(s, Arg(args, 1), Arg(args, 2))
     [] m = "private" -> PrivateCall(s, Arg(args, 1))
     [] m = "conceal" -> ConcealCall(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
+    [] m = "clone" -> CloneCall(s, Arg(args, 1))
     [] m = "refuse" -> Assert(FALSE, "tla-ts can't check " \o UnitsText(Arg(args, 1).value))
     [] m = "met" -> MetCall(s, Arg(args, 1))
     [] m = "fail" -> Assert(FALSE, UnitsText(Arg(args, 1).value))`;

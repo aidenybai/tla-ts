@@ -1042,6 +1042,18 @@ TLA.contract(climb, ({ args: [limit], exit }) => {
       'Object.defineProperty({ total: 0 }, "total", { enumerable: false })',
       "held.total = 1;",
     ],
+    ["a static property", "class { static total = 0; }", "held.total = 1;"],
+    [
+      "a static private field",
+      "class { static #total = 0; static write() { this.#total = 1; } }",
+      "held.write();",
+    ],
+    ["an object in a static property", "class { static items = [0]; }", "held.items[0] = 1;"],
+    [
+      "a property of a function in an object",
+      "{ run: Object.assign(() => 1, { calls: 0 }) }",
+      "held.run.calls = 1;",
+    ],
   ])("sees a write to %s that TLA.unchanged rules out", async (_title, held, write) => {
     const results = await runBoth({
       "main.ts": `const held = ${held};
@@ -1165,6 +1177,34 @@ export const flip = () => {
   held.set(1 - held.read() / 2);
 };
 TLA.contract(flip, ({ exit }) => exit.ok && TLA.unchanged(() => held));
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it("reads a class and a function as they were before a call", async () => {
+    const results = await runBoth({
+      "main.ts": `class Counter {
+  static total = 0;
+  static items = [0];
+}
+const one = new Counter();
+const run = Object.assign(() => 7, { calls: 0 });
+export const flip = () => {
+  Counter.total = 1 - Counter.total;
+  run.calls = 1 - run.calls;
+};
+TLA.contract(flip, ({ exit, pre, post }) =>
+  exit.ok &&
+  pre(() => Counter).total === 1 - post(() => Counter).total &&
+  pre(() => Counter) === Counter &&
+  one instanceof pre(() => Counter) &&
+  pre(() => run)() === 7 &&
+  pre(() => run).calls === 1 - run.calls &&
+  !TLA.unchanged(() => Counter) &&
+  TLA.unchanged(() => [Counter.items, one]),
+);
 `,
     });
     expect(results.checked.status).toBe(0);
