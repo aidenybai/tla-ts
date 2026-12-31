@@ -753,6 +753,7 @@ TLA.contract(peek, ({ exit }) => exit.ok && exit.value === 1);
 
   it.each([
     `const bus = new ${EVENTS}(); (size ? bus : ({} as any))._events = GIVEN; bus.on("added", () => {});`,
+    `const bus = new ${EVENTS}(); (size ? bus : (give() as any))._events = GIVEN; bus.on("added", () => {});`,
     `const bus = new ${EVENTS}();
      ${RUN}(1, () => (size ? bus : give()))._events = GIVEN;
      bus.on("added", () => {});`,

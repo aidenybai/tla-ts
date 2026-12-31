@@ -1988,6 +1988,14 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
     );
   });
 
+  it("forget the built-ins that a constructor may replace", () => {
+    const body = "new given(); return Math.max(1, 0);";
+    expect(isProved(createCaller("new () => object", body, "exit.value === 1"))).toBe(false);
+    expect(isProved(createCaller("object", "return Math.max(1, 0);", "exit.value === 1"))).toBe(
+      true,
+    );
+  });
+
   it("don't expect a constructor to throw or to return", () => {
     const body = "try { new given(); return 1; } catch { return 2; }";
     expect(isProved(createCaller("new () => object", body, "exit.value === 1"))).toBe(false);
