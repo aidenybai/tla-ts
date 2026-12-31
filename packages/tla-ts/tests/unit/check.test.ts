@@ -26371,6 +26371,34 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    ["two", "I!K!A", ["|line 17, col 27 to line 17, col 27 of module M: 2"]],
+    [
+      "three",
+      "J!I!K!A",
+      [
+        "|line 18, col 27 to line 18, col 27 of module M: 2",
+        "|line 15, col 27 to line 15, col 27 of module M: 2",
+      ],
+    ],
+  ])(
+    "covers an operator that %s nested instances replace by a tuple of the outer variable",
+    async (_count, call, outer) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nA == \\A e \\in {1, 2, 3} : Op(e) = Op(e)\n====\n---- MODULE C ----\nVARIABLE t\nK == INSTANCE B WITH s <- <<t, t>>\n====\n---- MODULE D ----\nVARIABLE u\nI == INSTANCE C WITH t <- u\n====\nI == INSTANCE C WITH t <- x\nJ == INSTANCE D WITH u <- x\nInit == x = 0\nNext == x' = 1 - x\nInv == ${call}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        `line 21, col 8 to line 21, col ${7 + call.length} of module M: 2`,
+        ...outer,
+        "|line 11, col 27 to line 11, col 34 of module M: 2",
+        "|line 7, col 6 to line 7, col 39 of module M: 2",
+        "||line 7, col 27 to line 7, col 39 of module M: 6",
+        "||line 7, col 15 to line 7, col 23 of module M: 2:8",
+      ]);
+    },
+  );
+
   it("takes the definition an instance with parameters copies for an action of constant arguments, as TLC's Tool#getActionsAppl binds them", async () => {
     const lines = formatCoverage(
       await getInstanceCoverage(
