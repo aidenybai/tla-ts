@@ -110,6 +110,7 @@ DrawnGot(s, task) ==
   LET isNew == task.refers # Absent /\ task.r # Absent /\ task.refers \notin DOMAIN WebPage(s).referred
       made == IF isNew THEN OuterParse(s, task.r) ELSE [s |-> s, v |-> Null]
       held == IF made.v = Null THEN made.s ELSE SetWebPage(made.s, [referred |-> (task.refers :> made.v) @@ WebPage(made.s).referred])
-      came == SetWebPage(held, [delays |-> WebPage(held).delays \ {task.delay}])
+      noted == IF task.r = Absent THEN held ELSE FilmNoted(held, [isVector |-> FALSE, bytes |-> task.r.bytes])
+      came == SetWebPage(noted, [delays |-> WebPage(noted).delays \ {task.delay}])
       kept == SetWebPage(came, [pictures |-> (task.url :> [at |-> WebNowNumber(s), r |-> task.r]) @@ WebPage(came).pictures])
   IN IF task.r = Absent THEN came ELSE IF WebState(s).isTiming \/ task.isFlowing \/ made.v # Null THEN SetWebState(kept, [layouts |-> <<>>]) ELSE kept

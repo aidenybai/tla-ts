@@ -281,7 +281,7 @@ CssPseudos == HtmlTable(<<
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
   <<N("valid"), "valid">>, <<N("heading"), "heading">>, <<N("current"), "current">>, <<N("past"), "past">>, <<N("future"), "future">>,
-  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">>, <<N("active-view-transition"), "active-view-transition">> >>, 1, 55)
+  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">>, <<N("active-view-transition"), "active-view-transition">>, <<N("animated-image"), "animated-image">> >>, 1, 56)
 CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name], word |-> name, args |-> Absent] ELSE Absent
 CssPseudoFunction(token, ctx) ==
   LET name == WebLower(token.v)
@@ -555,6 +555,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
        [] name = "has-slotted" -> CssHasSlotted(s, node)
        [] name \in {"playing", "paused", "seeking", "buffering", "stalled", "muted", "volume-locked"} -> MediaIs(s, node) /\ MediaMatches(s, name, node)
+       [] name = "animated-image" -> FilmMatches(s, node)
        [] name = "fullscreen" -> FullMatches(s, node)
        [] name = "active-view-transition" -> MorphOn(s, node) # Null
        [] name = "picture-in-picture" -> WebFlag(s, node, "isInPip")

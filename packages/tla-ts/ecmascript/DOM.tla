@@ -11659,6 +11659,17 @@ RECURSIVE VectorPattern(_, _, _, _, _, _)
 RECURSIVE VectorGradient(_, _, _, _, _, _)
 RECURSIVE VectorServers(_, _, _, _)
 RECURSIVE VectorStops(_, _)
+RECURSIVE FilmPngMoves(_, _)
+RECURSIVE FilmOf(_)
+RECURSIVE FilmNoted(_, _)
+RECURSIVE FilmMatches(_, _)
+RECURSIVE FilmAsks(_, _)
+RECURSIVE FilmPlace(_, _)
+RECURSIVE FilmsRun(_)
+RECURSIVE FilmsPage(_)
+RECURSIVE FilmShown(_, _)
+RECURSIVE FilmFaced(_, _, _)
+RECURSIVE FilmPicture(_)
 RECURSIVE MeasurePen(_, _)
 RECURSIVE MeasureMake(_, _, _, _)
 RECURSIVE MeasureBaseline(_, _)
@@ -36657,13 +36668,14 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, filming |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
 PassageStart == [state |-> <<0, <<>>>>, list |-> <<>>, marks |-> <<>>, isAllowed |-> FALSE, isActed |-> FALSE, isAtTop |-> FALSE]
 SealNone == [value |-> N("unsafe-none"), group |-> Absent, noted |-> N("unsafe-none"), notedGroup |-> Absent]
 SightStart == [told |-> {}, done |-> {}, texts |-> {}, largest |-> Absent, isOver |-> FALSE]
+FilmStart == [now |-> PosZero, seen |-> <<>>]
 DeedStart == [counts |-> <<>>, count |-> 0, first |-> 0, next |-> 1, list |-> <<>>, active |-> <<>>, downs |-> <<>>, pointers |-> <<>>, buttons |-> <<>>, last |-> 0, hasFirst |-> FALSE]
 ShiftStart == [settled |-> Absent, input |-> Absent, touches |-> <<>>, held |-> <<>>]
 RegionStart == [inputs |-> 0, before |-> <<>>, left |-> {}, roots |-> <<>>]
@@ -36675,7 +36687,7 @@ CaptureStart == [canSeeCamera |-> FALSE, canSeeMicrophone |-> FALSE, outputs |->
 WebPageStart ==
   [served |-> WebServedStart, isRevealed |-> FALSE, inbound |-> Absent, ceiling |-> <<>>, payer |-> Absent, preloads |-> <<>>, passage |-> PassageStart, hasAccess |-> FALSE, creases |-> <<>>, embedder |-> SealNone, severing |-> SealNone, shadow |-> 0, initial |-> Absent, maker |-> Absent, isSealed |-> FALSE, isIsolated |-> FALSE, nonce |-> <<>>, fitting |-> "unset", icb |-> Absent, fitted |-> Absent, portalled |-> "none", porter |-> Null, dock |-> Null, isDocked |-> FALSE, lent |-> <<>>, gates |-> <<>>, isInstalling |-> FALSE, isProfiled |-> FALSE, delegated |-> <<>>, paying |-> Null, asking |-> {}, isClipDue |-> FALSE, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
    worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, composed |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
-   fontSets |-> <<>>, drawn |-> {}, referred |-> <<>>, pictures |-> <<>>, sights |-> SightStart, deeds |-> DeedStart, shifts |-> ShiftStart, loaf |-> Absent, regions |-> RegionStart, trails |-> TrailStart, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
+   fontSets |-> <<>>, drawn |-> {}, referred |-> <<>>, pictures |-> <<>>, sights |-> SightStart, films |-> FilmStart, deeds |-> DeedStart, shifts |-> ShiftStart, loaf |-> Absent, regions |-> RegionStart, trails |-> TrailStart, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
    isOpened |-> FALSE, isPopup |-> FALSE, bounds |-> Absent, unfull |-> Empty, policy |-> Absent, viewed |-> Absent, flags |-> {}, given |-> {}, permitted |-> Null, origin |-> Absent, tuple |-> 0, isSecure |-> FALSE,
    csp |-> CspNone, demand |-> Absent, outside |-> 0, schemers |-> {}, referring |-> NetPolicyStart, markup |-> <<>>, unloaded |-> <<PosZero, PosZero>>, status |-> 200, endpoints |-> <<>>, reports |-> <<>>, outbox |-> <<>>, observers |-> <<>>, sound |-> SoundStart, capture |-> CaptureStart]
@@ -37040,7 +37052,7 @@ CssPseudos == HtmlTable(<<
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
   <<N("valid"), "valid">>, <<N("heading"), "heading">>, <<N("current"), "current">>, <<N("past"), "past">>, <<N("future"), "future">>,
-  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">>, <<N("active-view-transition"), "active-view-transition">> >>, 1, 55)
+  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">>, <<N("active-view-transition"), "active-view-transition">>, <<N("animated-image"), "animated-image">> >>, 1, 56)
 CssFoldedValues ==
   {N("accept"), N("accept-charset"), N("align"), N("alink"), N("axis"), N("bgcolor"), N("charset"), N("checked"), N("clear"), N("codetype"),
    N("color"), N("compact"), N("declare"), N("defer"), N("dir"), N("direction"), N("disabled"), N("enctype"), N("face"), N("frame"),
@@ -40977,6 +40989,7 @@ VectorParams(tokens, Own(_)) ==
            ELSE IF (IF read.type.node = Empty THEN FALSE ELSE CssAll(read.type.node, CssNoSpace(value)) = Absent) THEN acc ELSE (read.name :> value) @@ acc
   IN WebFold(Add, <<>>, tokens)
 VectorGradients == {N("linearGradient"), N("radialGradient")}
+FilmNames == <<N("background-image"), N("border-image-source"), N("mask-image"), N("list-style-image"), N("content")>>
 MeasureNames == {N("font-style"), N("font-weight"), N("font-size"), N("font-family"), N("font-width"), N("font-variant-caps"), N("letter-spacing"), N("word-spacing"), N("direction"), N("text-align")}
 ImageRequest == [id |-> 0, url |-> <<>>, state |-> "unavailable", density |-> OneNum, data |-> Absent, at |-> Absent]
 ImageTypes ==
@@ -56557,7 +56570,7 @@ WebRunFrameTask(s) ==
       ran == StandLook(SnapLook(MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))))
       s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(SkipLook(ran))) ELSE ran))))
       s2 == MotionShownNow(MorphRun(s1))
-      s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
+      s3 == LET painted == FilmsRun(PaintsRun(ImagesWatched(EmbedWatched(s2)))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
       isIdle == \A i \in DOMAIN WebState(s3).frames : MorphHolds(s3, WebState(s3).frames[i].page)
       isBlocked == (WebState(s3).moving # <<>> /\ \E id \in 1..Len(s3.realms) : BlocksPage(s3, id)) \/ SwapWaits(s3)
   IN IF isIdle /\ ~isBlocked /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
@@ -56694,7 +56707,7 @@ WebTaskRan(s1, at) ==
          timer == tasks[at]
          s2 == SetWebState(s1, [tasks |-> IF at = 1 THEN Tail(tasks) ELSE SubSeq(tasks, 1, at - 1) \o SubSeq(tasks, at + 1, Len(tasks)), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(LoafTaskEnded(WebCheckpoint(WebHold(WebRunTask(TrailFrame(EnterRealm(LoafTaskBegun(SmilTurn(ProfTold(MotionClock(s2))), timer), timer.page), timer.trail), timer), <<>>)), timer), WebState(s2).time), s2.realmId)
-         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).isTiming \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
+         next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).isTiming \/ WebState(ran).painters # <<>> \/ WebState(ran).filming # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
      IN WebContinue(SetWebState(next, [nesting |-> 0]), s2)
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
@@ -59211,6 +59224,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
        [] name = "has-slotted" -> CssHasSlotted(s, node)
        [] name \in {"playing", "paused", "seeking", "buffering", "stalled", "muted", "volume-locked"} -> MediaIs(s, node) /\ MediaMatches(s, name, node)
+       [] name = "animated-image" -> FilmMatches(s, node)
        [] name = "fullscreen" -> FullMatches(s, node)
        [] name = "active-view-transition" -> MorphOn(s, node) # Null
        [] name = "picture-in-picture" -> WebFlag(s, node, "isInPip")
@@ -82654,7 +82668,7 @@ FilterImageOf(s, element) ==
 FilterImage(got, element, space, own) ==
   LET of == FilterImageOf(got.s, element)
       asked == ImageOf(got.s, element).current
-      request == [asked EXCEPT !.data = ImageFacing(got, LayoutTarget(element), @)]
+      request == FilmFaced(got, LayoutTarget(element), asked)
       clear == <<FilterKind(N("merge"))>>
       Side(name, axis) == LET n == FilterLength(got, element, SmilSeenOr(got.s, element, name, <<48>>), IF space.isBoxed THEN OneNum ELSE space.view[axis]) IN IF n = Absent THEN PosZero ELSE n
       inner == MatrixTimes(IF space.isBoxed THEN MatrixTimes(space.matrix, VectorUnit(space.box)) ELSE space.matrix, MatrixMove(Side(<<120>>, 1), Side(<<121>>, 2), PosZero))
@@ -84115,7 +84129,7 @@ SketchSource(got, key, tokens) ==
   LET parts == CssNoSpace(tokens)
       image == IF Len(parts) # 1 THEN Absent ELSE StandImage(parts[1])
       asked == StandRequest(got, image)
-      request == [asked EXCEPT !.data = ImageFacing(got, key[1], @)]
+      request == FilmFaced(got, key[1], asked)
       word == IF Len(parts) # 1 THEN <<>> ELSE IF parts[1].t = "function" THEN WebLower(parts[1].v) ELSE <<>>
       isPaint == word = N("paint")
       painted == WebSlotOr(got.s, got.doc, "painted", <<>>)
@@ -84163,7 +84177,8 @@ SketchUrl(request) ==
   LET url == request.url
       isFile == Len(url) > 4 /\ (IF Len(url) > 4 THEN SubSeq(url, Len(url) - 3, Len(url)) \in {N(".png"), N(".jpg")} ELSE FALSE)
       isKnown == IF Len(request.data.bytes) < 2 THEN FALSE ELSE SubSeq(request.data.bytes, 1, 2) \in {<<137, 80>>, <<255, 216>>}
-      place == IF isFile \/ ~isKnown THEN url ELSE N("data:image/png;base64,") \o EncodeBase64(request.data.bytes, 1, Base64Digits, FALSE)
+      picture == FilmPicture(request.data)
+      place == IF picture # Absent THEN N("data:image/png;base64,") \o EncodeBase64(CanvasFile(picture), 1, Base64Digits, FALSE) ELSE IF isFile \/ ~isKnown THEN url ELSE N("data:image/png;base64,") \o EncodeBase64(request.data.bytes, 1, Base64Digits, FALSE)
   IN IF request.data = Absent THEN url ELSE IF WebFieldOr(request.data, "isEncoded", FALSE) THEN place \o N("#as-encoded") ELSE place
 SketchTile(request, words, room) ==
   LET ratio == request.data.ratio
@@ -84809,7 +84824,7 @@ SketchPiece(got, at, frag) ==
       \* A video without a frame or a poster shows nothing.
       isIdle == isVideo /\ poster = Absent /\ (IF isVideo THEN MediaOf(s, element).ready < 2 ELSE FALSE)
       asked == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
-      request == [asked EXCEPT !.data = ImageFacing(got, LayoutTarget(node), @)]
+      request == FilmFaced(got, LayoutTarget(node), asked)
       hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       aspect == SketchAspect(SvgAspectSeen(s, element))
@@ -89244,7 +89259,8 @@ DrawnGot(s, task) ==
   LET isNew == task.refers # Absent /\ task.r # Absent /\ task.refers \notin DOMAIN WebPage(s).referred
       made == IF isNew THEN OuterParse(s, task.r) ELSE [s |-> s, v |-> Null]
       held == IF made.v = Null THEN made.s ELSE SetWebPage(made.s, [referred |-> (task.refers :> made.v) @@ WebPage(made.s).referred])
-      came == SetWebPage(held, [delays |-> WebPage(held).delays \ {task.delay}])
+      noted == IF task.r = Absent THEN held ELSE FilmNoted(held, [isVector |-> FALSE, bytes |-> task.r.bytes])
+      came == SetWebPage(noted, [delays |-> WebPage(noted).delays \ {task.delay}])
       kept == SetWebPage(came, [pictures |-> (task.url :> [at |-> WebNowNumber(s), r |-> task.r]) @@ WebPage(came).pictures])
   IN IF task.r = Absent THEN came ELSE IF WebState(s).isTiming \/ task.isFlowing \/ made.v # Null THEN SetWebState(kept, [layouts |-> <<>>]) ELSE kept
 MotionIsNamed(block) == \E i \in DOMAIN block : block[i].name \in MotionProperties
@@ -103452,7 +103468,7 @@ VectorLoaded(s, doc) ==
   IN WebFold(Load, s, SelectSeq(WebDescendants(s, doc), LAMBDA one : WebIs(s, one, "SVGImageElement")))
 VectorImage(g, node, view, m, image) ==
   LET own == ImageOf(g.s, node).current
-      request == [own EXCEPT !.data = ImageFacing(g, LayoutTarget(node), @)]
+      request == FilmFaced(g, LayoutTarget(node), own)
       data == request.data
       isInk == "isInk" \in DOMAIN image
       room == <<ShapeExtent(g, node, N("width"), view), ShapeExtent(g, node, N("height"), view)>>
@@ -103650,6 +103666,83 @@ VectorServers(g, server, kinds, acc) ==
       next == IF href = Absent THEN Null ELSE ShapeReferent(g.s, server, href)
   IN IF server \in Range(acc) THEN acc ELSE IF ShapeLocal(g.s, next) \notin kinds THEN Append(acc, server) ELSE VectorServers(g, next, kinds, Append(acc, server))
 VectorStops(g, server) == SelectSeq(WebChildren(g.s, server), LAMBDA one : SvgIs(g.s, one, {N("stop")}))
+FilmPngMoves(bytes, at) ==
+  LET size == ImageBig(bytes, at + 1, 3)
+      name == SubSeq(bytes, at + 4, at + 7)
+  IN IF at + 8 + size > Len(bytes) \/ name = N("IDAT") THEN FALSE ELSE name = N("acTL") \/ FilmPngMoves(bytes, at + 12 + size)
+FilmOf(data) ==
+  LET bytes == data.bytes
+      kind == IF FetchStarts(bytes, N("GIF8")) THEN "gif" ELSE IF FetchStarts(bytes, <<137, 80, 78, 71>>) THEN IF FilmPngMoves(bytes, 9) THEN "png" ELSE "none" ELSE IF WebpIsFile(bytes) THEN "webp" ELSE "none"
+      seen == IF kind = "none" THEN Absent ELSE StillScan(kind, bytes, TRUE)
+  IN IF data.isVector \/ seen = Absent THEN Absent ELSE IF Len(seen.frames) < 2 THEN Absent ELSE [kind |-> kind] @@ seen
+FilmNoted(s, data) ==
+  IF data = Absent THEN s ELSE IF s.realmId \in Range(WebState(s).filming) THEN s ELSE IF FilmOf(data) = Absent THEN s ELSE SetWebState(s, [filming |-> Append(WebState(s).filming, s.realmId)])
+FilmMatches(s, element) ==
+  LET holder == IF ImageIs(s, element) THEN element ELSE IF WebIsHtml(s, element, WebLoaders) THEN EmbedPicture(s, element) ELSE Null
+      data == IF holder = Null THEN Absent ELSE ImageOf(s, holder).current.data
+  IN IF data = Absent THEN FALSE ELSE IF data.isVector THEN \E word \in {N("<animate"), N("<set")} : FetchFind(data.bytes, word, 1) # 0 ELSE FilmOf(data) # Absent
+FilmAsks(got, target) ==
+  LET element == target.node
+      isElement == target.pseudo = <<>>
+      Told(one, name) == CssComputed(got.s, got.cx, one, name)
+      own == IF ~isElement THEN Null ELSE IF ImageIs(got.s, element) THEN element ELSE IF WebIsHtml(got.s, element, WebLoaders) THEN EmbedPicture(got.s, element) ELSE Null
+      poster == IF ~isElement THEN Absent ELSE IF WebIsHtml(got.s, element, {N("video")}) THEN MediaPosterShown(got.s, element) ELSE Absent
+      \* An image in place of a box's content is a box of its own.
+      mark == Len(target.pseudo) - Len(N("::-image"))
+      holder == IF mark < 0 THEN target ELSE IF WebFrom(target.pseudo, mark + 1) = N("::-image") THEN [target EXCEPT !.pseudo = SubSeq(@, 1, mark)] ELSE target
+      root == [node |-> WebDocumentElement(got.s, got.doc), pseudo |-> <<>>]
+      \* The canvas shows the background of the body in the root element's way (§2).
+      isGround == isElement /\ element = WebTrueBody(got.s, got.doc) /\ Told(root, N("background-image")) = N("none") /\ Told(root, N("background-color")) = N("rgba(0, 0, 0, 0)")
+                  /\ \A one \in {target, root} : Told(one, N("contain")) = N("none")
+      Layer(name, layer) ==
+        LET parts == CssNoSpace(layer)
+            image == IF Len(parts) # 1 THEN Absent ELSE StandImage(parts[1])
+        IN IF image = Absent THEN <<>> ELSE IF image.k # "image" THEN <<>> ELSE <<[name |-> name] @@ StandRequest(got, image)>>
+      Drawn(name) == LET text == Told(IF name = N("content") THEN holder ELSE target, name) IN IF FetchFind(text, N("url("), 1) = 0 THEN <<>> ELSE ConcatMap(CssCommas(CssTokensOf(text)), LAMBDA layer : Layer(name, layer))
+      requests == (IF own = Null THEN <<>> ELSE <<[name |-> N("src")] @@ ImageOf(got.s, own).current>>) \o (IF poster = Absent THEN <<>> ELSE <<[name |-> N("poster"), url |-> poster.url, data |-> poster]>>) \o ConcatMap(FilmNames, Drawn)
+      moving == SelectSeq(requests, LAMBDA one : IF one.data = Absent THEN FALSE ELSE FilmOf(one.data) # Absent)
+  IN [i \in DOMAIN moving |-> [key |-> <<target, moving[i].url>>, way |-> Told(IF isGround /\ moving[i].name = N("background-image") THEN root ELSE target, N("image-animation"))]] \o <<>>
+FilmPlace(film, now) == IF film.way \in {N("normal"), N("running")} THEN NumSub(now, film.start) ELSE film.held
+FilmsRun(s) == WebFold(LAMBDA t, id : IF WebPageAt(t, id).isClosed THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> FilmsPage(u)]).s, s, WebState(s).filming)
+FilmsPage(s) ==
+  LET doc == WebPage(s).document
+      root == WebDocumentElement(s, doc)
+      got == ViewOf(CssReadyFor(s, root, LayoutTrees(s, root)).s, root)
+      now == WebNowNumber(s)
+      old == WebPage(s).films.seen
+      shown == SelectSeq(got.frags, LAMBDA one : one.node # Null /\ one.k # "text")
+      targets == SetToSeqFrom({LayoutTarget(shown[i].node) : i \in DOMAIN shown}, <<>>)
+      asks == ConcatMap(targets, LAMBDA target : FilmAsks(got, target))
+      Next(seen, ask) ==
+        LET group == <<Null, ask.key[2]>>
+            start == IF group \in DOMAIN old THEN old[group].start ELSE now
+            before == IF ask.key \in DOMAIN old THEN old[ask.key] ELSE [way |-> N("stopped"), start |-> now, held |-> PosZero]
+            place == FilmPlace(before, now)
+            film == CASE ask.way = N("normal") -> [way |-> ask.way, start |-> start, held |-> PosZero]
+                      [] ask.way = N("running") -> [way |-> ask.way, start |-> IF before.way = ask.way THEN before.start ELSE NumSub(now, place), held |-> PosZero]
+                      [] ask.way = N("paused") -> [way |-> ask.way, start |-> now, held |-> place]
+                      [] OTHER -> [way |-> ask.way, start |-> now, held |-> PosZero]
+        IN (ask.key :> film) @@ (IF ask.way = N("normal") THEN group :> film ELSE <<>>) @@ seen
+  IN IF root = Null THEN s ELSE NoteWebPage(got.s, [films |-> [now |-> now, seen |-> WebFold(Next, <<>>, asks)]])
+FilmShown(film, place) ==
+  LET Span(i) == LET delay == film.frames[i].delay IN IF delay = Absent THEN NumFromInt(100) ELSE IF NumLess(NumFromInt(10000), delay) THEN NumDiv(delay, NumFromInt(1000)) ELSE NumFromInt(100)
+      ends == WebFold(LAMBDA acc, i : Append(acc, NumAdd(IF acc = <<>> THEN PosZero ELSE acc[Len(acc)], Span(i))), <<>>, [i \in DOMAIN film.frames |-> i])
+      whole == ends[Len(ends)]
+      turns == MathFloor(NumDiv(place, whole))
+      rest == NumSub(place, NumMul(turns, whole))
+      isOver == NumLess(film.loops, turns)
+      last == Len(ends)
+  IN SubSeq(film.frames, 1, IF isOver THEN last ELSE CHOOSE i \in 1..last : NumLess(rest, ends[i]) /\ (IF i = 1 THEN TRUE ELSE ~NumLess(rest, ends[i - 1])))
+FilmFaced(g, target, request) ==
+  LET data == ImageFacing(g, target, request.data)
+      page == WebPageOf(g.s, g.cx.doc)
+      films == IF page = 0 THEN FilmStart ELSE WebPageAt(g.s, page).films
+      key == <<target, request.url>>
+  IN [request EXCEPT !.data = IF data = Absent \/ key \notin DOMAIN films.seen THEN data ELSE [place |-> FilmPlace(films.seen[key], films.now)] @@ data]
+FilmPicture(data) ==
+  LET film == FilmOf(data)
+  IN IF film # Absent THEN StillShown(film.kind, data.bytes, FilmShown(film, WebFieldOr(data, "place", PosZero)), NumToInt(data.width), NumToInt(data.height))
+     ELSE IF data.isVector THEN Absent ELSE IF FetchStarts(data.bytes, N("BM")) \/ WebpIsFile(data.bytes) THEN PictureDecode(data.bytes) ELSE Absent
 MeasurePen(s, styles) ==
   LET Or(name, default) == IF styles[name] = Absent THEN default ELSE styles[name]
       start == CanvasPenStart
@@ -103832,7 +103925,7 @@ ImageRunTask(s, task) ==
   LET image == ImageOf(s, task.element)
       error == WebException(s, "EncodingError", <<>>)
       named == ImagePut(s, task.element, [current |-> [image.current EXCEPT !.url = task.url]])
-  IN CASE task.step = "loaded" -> ImageLoaded(s, task)
+  IN CASE task.step = "loaded" -> FilmNoted(ImageLoaded(s, task), task.data)
        [] task.step = "begun" -> ImageBegun(s, task)
        [] task.step = "settle" -> IF task.isOk THEN StreamResolve(s, task.promise, Undefined) ELSE StreamReject(error.s, task.promise, error.v)
        [] image.current.id # task.id -> s
@@ -105664,7 +105757,7 @@ MediaRunTask(s, task) ==
        [] task.step = "playing" -> MediaResolve(Fired(N("playing")), task.promises)
        [] task.step = "resolve" -> MediaResolve(s, task.promises)
        [] task.step = "paused" -> MediaReject(WebFire(Fired(N("timeupdate")), element, N("pause")).s, task.promises, "AbortError")
-       [] task.step = "poster" -> SetWebPage(SetSlots(s, element, [poster |-> IF task.poster = Absent THEN Absent ELSE [at |-> ImageCame(s, element)] @@ task.poster]), [delays |-> WebPage(s).delays \ {[poster |-> element]}])
+       [] task.step = "poster" -> SetWebPage(SetSlots(FilmNoted(s, task.poster), element, [poster |-> IF task.poster = Absent THEN Absent ELSE [at |-> ImageCame(s, element)] @@ task.poster]), [delays |-> WebPage(s).delays \ {[poster |-> element]}])
        [] OTHER -> TrackRunTask(s, task)
 MediaRunJob(s, job) ==
   MediaIn(s, job.element, LAMBDA t :

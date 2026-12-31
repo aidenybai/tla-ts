@@ -160,7 +160,7 @@ ImageRunTask(s, task) ==
   LET image == ImageOf(s, task.element)
       error == WebException(s, "EncodingError", <<>>)
       named == ImagePut(s, task.element, [current |-> [image.current EXCEPT !.url = task.url]])
-  IN CASE task.step = "loaded" -> ImageLoaded(s, task)
+  IN CASE task.step = "loaded" -> FilmNoted(ImageLoaded(s, task), task.data)
        [] task.step = "begun" -> ImageBegun(s, task)
        [] task.step = "settle" -> IF task.isOk THEN StreamResolve(s, task.promise, Undefined) ELSE StreamReject(error.s, task.promise, error.v)
        [] image.current.id # task.id -> s

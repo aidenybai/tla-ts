@@ -109,7 +109,7 @@ VectorLoaded(s, doc) ==
 \* What an image element draws. The painter reads the pixels of its picture, and a canvas needs them here.
 VectorImage(g, node, view, m, image) ==
   LET own == ImageOf(g.s, node).current
-      request == [own EXCEPT !.data = ImageFacing(g, LayoutTarget(node), @)]
+      request == FilmFaced(g, LayoutTarget(node), own)
       data == request.data
       isInk == "isInk" \in DOMAIN image
       room == <<ShapeExtent(g, node, N("width"), view), ShapeExtent(g, node, N("height"), view)>>

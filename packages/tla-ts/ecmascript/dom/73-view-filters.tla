@@ -205,7 +205,7 @@ FilterImageOf(s, element) ==
 FilterImage(got, element, space, own) ==
   LET of == FilterImageOf(got.s, element)
       asked == ImageOf(got.s, element).current
-      request == [asked EXCEPT !.data = ImageFacing(got, LayoutTarget(element), @)]
+      request == FilmFaced(got, LayoutTarget(element), asked)
       clear == <<FilterKind(N("merge"))>>
       Side(name, axis) == LET n == FilterLength(got, element, SmilSeenOr(got.s, element, name, <<48>>), IF space.isBoxed THEN OneNum ELSE space.view[axis]) IN IF n = Absent THEN PosZero ELSE n
       inner == MatrixTimes(IF space.isBoxed THEN MatrixTimes(space.matrix, VectorUnit(space.box)) ELSE space.matrix, MatrixMove(Side(<<120>>, 1), Side(<<121>>, 2), PosZero))

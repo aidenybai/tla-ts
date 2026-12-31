@@ -327,7 +327,7 @@ MediaRunTask(s, task) ==
        [] task.step = "playing" -> MediaResolve(Fired(N("playing")), task.promises)
        [] task.step = "resolve" -> MediaResolve(s, task.promises)
        [] task.step = "paused" -> MediaReject(WebFire(Fired(N("timeupdate")), element, N("pause")).s, task.promises, "AbortError")
-       [] task.step = "poster" -> SetWebPage(SetSlots(s, element, [poster |-> IF task.poster = Absent THEN Absent ELSE [at |-> ImageCame(s, element)] @@ task.poster]), [delays |-> WebPage(s).delays \ {[poster |-> element]}])
+       [] task.step = "poster" -> SetWebPage(SetSlots(FilmNoted(s, task.poster), element, [poster |-> IF task.poster = Absent THEN Absent ELSE [at |-> ImageCame(s, element)] @@ task.poster]), [delays |-> WebPage(s).delays \ {[poster |-> element]}])
        [] OTHER -> TrackRunTask(s, task)
 MediaRunJob(s, job) ==
   MediaIn(s, job.element, LAMBDA t :

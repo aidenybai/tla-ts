@@ -18373,5 +18373,10 @@
     "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-safe-001.html",
     "subtest": "looks like its reference",
     "reason": "Both insets are automatic, so a safe item that overflows goes to the start of its area, as in Chromium. How far it may reach instead is still open: https://github.com/w3c/csswg-drafts/issues/11934"
+  },
+  {
+    "test": "css/css-image-animation/image-animation-pseudo-animated-image-dynamic.html",
+    "subtest": "Changing from animated to non-animated image updates :animated-image",
+    "reason": "The test waits only while an image isn't complete. An image stays complete, with its old picture, right after its source changes: https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-complete"
   }
 ]

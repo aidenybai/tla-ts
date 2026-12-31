@@ -83,7 +83,7 @@ SketchSource(got, key, tokens) ==
   LET parts == CssNoSpace(tokens)
       image == IF Len(parts) # 1 THEN Absent ELSE StandImage(parts[1])
       asked == StandRequest(got, image)
-      request == [asked EXCEPT !.data = ImageFacing(got, key[1], @)]
+      request == FilmFaced(got, key[1], asked)
       word == IF Len(parts) # 1 THEN <<>> ELSE IF parts[1].t = "function" THEN WebLower(parts[1].v) ELSE <<>>
       isPaint == word = N("paint")
       painted == WebSlotOr(got.s, got.doc, "painted", <<>>)
@@ -195,7 +195,8 @@ SketchUrl(request) ==
   LET url == request.url
       isFile == Len(url) > 4 /\ (IF Len(url) > 4 THEN SubSeq(url, Len(url) - 3, Len(url)) \in {N(".png"), N(".jpg")} ELSE FALSE)
       isKnown == IF Len(request.data.bytes) < 2 THEN FALSE ELSE SubSeq(request.data.bytes, 1, 2) \in {<<137, 80>>, <<255, 216>>}
-      place == IF isFile \/ ~isKnown THEN url ELSE N("data:image/png;base64,") \o EncodeBase64(request.data.bytes, 1, Base64Digits, FALSE)
+      picture == FilmPicture(request.data)
+      place == IF picture # Absent THEN N("data:image/png;base64,") \o EncodeBase64(CanvasFile(picture), 1, Base64Digits, FALSE) ELSE IF isFile \/ ~isKnown THEN url ELSE N("data:image/png;base64,") \o EncodeBase64(request.data.bytes, 1, Base64Digits, FALSE)
   IN IF request.data = Absent THEN url ELSE IF WebFieldOr(request.data, "isEncoded", FALSE) THEN place \o N("#as-encoded") ELSE place
 \* The size of an image's tiles for the words of a background size, in an area.
 SketchTile(request, words, room) ==
