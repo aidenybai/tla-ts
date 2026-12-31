@@ -1133,10 +1133,11 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   }));
   for (let node = 0; node < nodeCount; node++) {
     visits[node] = isWritten(behavior, node) ? region : NO_NODE;
+    members[node] = node;
   }
   let lastLink = nodeCount;
   if (getCommonActions(models).some((word) => word !== 0)) {
-    pending.push({ nodes: createNodes(nodeCount).map((_, node) => node), models });
+    pending.push({ nodes: members.slice(), models });
   } else {
     searchRegion(behavior.initial, new Int32Array(actionWords), models);
   }

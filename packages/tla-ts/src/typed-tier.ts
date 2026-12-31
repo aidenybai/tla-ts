@@ -14807,6 +14807,8 @@ const MAXIMUM_GROWTH_CHUNKS = 64;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
+const SHARED_ROWS_HANDOFF = 8192;
+const SHARED_ROW_MS = 2e-3;
 const LONG_SEARCH_MS = 30;
 const LONG_SEARCH_HANDOFF = 256;
 const LIVE_HANDOFF_MS = 5;
@@ -15082,7 +15084,8 @@ const search = (
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
   const isWorkerUsed = !isFingerprinted || workerFingerprinter !== undefined;
   const isPackedAlone =
-    compiled.packedStates !== undefined && (isMainExpanding || compiled.constraints.length > 0);
+    compiled.packedStates !== undefined &&
+    (check.liveness !== undefined || compiled.constraints.length > 0);
   let pool = isWorkerUsed && !isPackedAlone ? workers : undefined;
   let workerProgram: TypedWorkerProgram | undefined;
   const createWorkerProgram = (): TypedWorkerProgram => ({
@@ -16367,6 +16370,8 @@ const search = (
     const isWorthwhile =
       waiting >= handoff || (isMainExpanding && waiting * stateMs >= SECOND_THREAD_HANDOFF_MS);
     if (index < earliestHandoff || !isWorthwhile) return index;
+    const isSharingRows = isMainExpanding && compiled.packedStates !== undefined;
+    if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
       workerProgram = createWorkerProgram();
       active.load(workerProgram);
