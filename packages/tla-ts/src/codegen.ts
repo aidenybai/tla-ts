@@ -10,7 +10,12 @@ import {
   type Expression,
 } from "./ast";
 import { generateLoop } from "./generated-loop";
-import { isDefinitionTlcEval, isPureStateOperator, isTlcEvalReached } from "./dependencies";
+import {
+  getReadVariables,
+  isDefinitionTlcEval,
+  isPureStateOperator,
+  isTlcEvalReached,
+} from "./dependencies";
 import { createGenerated, getReturn } from "./generated-code";
 import { getKeyName } from "./resolve";
 import {
@@ -65,8 +70,11 @@ import {
   type Context,
   type Environment,
   type Evaluator,
+  type LoopBound,
   type OperatorCode,
   type OperatorHead,
+  type State,
+  type SteadySet,
 } from "./evaluate";
 import {
   addBoundedElement,
@@ -188,6 +196,30 @@ const extendContext = (context: Context, names: string[], values: Value[]): Cont
   };
 };
 
+const isSteady = (bound: LoopBound, reads: number[], state: State) => {
+  for (let position = 0; position < reads.length; position++) {
+    if (bound.values[position] !== state[reads[position]]) return false;
+  }
+  return true;
+};
+
+const getSteadyElements = (context: Context, site: SteadySet) => {
+  const runtime = context.environment.runtime;
+  const bounds = runtime.loopBounds;
+  const state = context.state;
+  if (bounds === undefined || !state) {
+    return getQuantifierElements(site.evaluate(context), site.set, runtime.version);
+  }
+  let position = 0;
+  while (position < bounds.length && bounds[position].site !== site) position++;
+  if (position < bounds.length && isSteady(bounds[position], site.reads, state)) {
+    return bounds[position].elements;
+  }
+  const elements = getQuantifierElements(site.evaluate(context), site.set, runtime.version);
+  bounds[position] = { site, values: site.reads.map((variable) => state[variable]), elements };
+  return elements;
+};
+
 const createGeneratedHelpers = () => ({
   implication: expectImplication,
   negate,
@@ -205,6 +237,7 @@ const createGeneratedHelpers = () => ({
   writtenRecord: createWrittenRecord,
   equal: isEqualLikeTlc,
   enumerate: getQuantifierElements,
+  steadyElements: getSteadyElements,
   lazySubsetCount: getLazySubsetCount,
   lazySubsetAt: getLazySubsetAt,
   choiceElements: getChoiceElements,
@@ -364,6 +397,17 @@ const generateHelper = (
   return `${name}(${frame.context}, ${frame.state}, ${frame.isPrimed ? "undefined" : frame.next}${parameters})`;
 };
 
+const getSteadySet = (set: Expression, environment: Environment): SteadySet | undefined => {
+  if (set.kind !== "Identifier" || !isValueEnvironment(environment)) return undefined;
+  if (isLocallyResolved(set) || environment.boundSubstitutions.references.has(set))
+    return undefined;
+  const closure = resolveGlobalOperator(set.name, environment);
+  if (closure?.kind !== "Closure" || closure.params.length > 0) return undefined;
+  if (!isPureStateOperator(closure, environment)) return undefined;
+  const reads = getReadVariables(set, environment);
+  return reads && { set, reads, evaluate: getEvaluator(set, environment) };
+};
+
 const generateQuantifier = (
   generator: Generator,
   expression: Expression & { kind: "Forall" | "Exists" },
@@ -373,10 +417,14 @@ const generateQuantifier = (
   return generateHelper(generator, frame, (bodyFrame) => {
     const lists = expression.bounds.map(() => createLocal(generator));
     const value = createLocal(generator);
-    const declarations = expression.bounds.map(
-      (bound, index) =>
-        `${hasSameSetAsPrevious(expression.bounds, index) ? "" : `${value} = ${generateExpression(generator, bound.set, bodyFrame)}; `}const ${lists[index]} = H.enumerate(${value}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`,
-    );
+    const declarations = expression.bounds.map((bound, index) => {
+      const steady = getSteadySet(bound.set, generator.environment);
+      if (steady !== undefined) {
+        const isRepeated = hasSameSetAsPrevious(expression.bounds, index);
+        return `const ${lists[index]} = ${isRepeated ? lists[index - 1] : `H.steadyElements(context, ${addReference(generator, steady)})`};`;
+      }
+      return `${hasSameSetAsPrevious(expression.bounds, index) ? "" : `${value} = ${generateExpression(generator, bound.set, bodyFrame)}; `}const ${lists[index]} = H.enumerate(${value}, ${addReference(generator, bound.set)}, ${JSON.stringify(generator.environment.runtime.version)});`;
+    });
     const elements = expression.bounds.map((bound) => {
       const local = createLocal(generator);
       if (bound.pattern.kind === "Name") bodyFrame.locals.set(bound.pattern.name, local);
@@ -484,11 +532,15 @@ const MAX_INLINED_SIZE = 40;
 const MAX_INLINED_DEPTH = 4;
 
 // TLC evaluates an argument's LazyValue at the body's one read of it, where its code can run in place.
-const getInlinedSize = (body: Expression, params: Set<string>, reads: Set<string>): number => {
+const getInlinedSize = (
+  body: Expression,
+  params: ReadonlySet<string>,
+  reads: Set<string> | undefined,
+): number => {
   if (!INLINED_KINDS.has(body.kind)) return Infinity;
   if (body.kind === "Identifier" && isLocallyResolved(body)) {
-    if (!params.has(body.name) || reads.has(body.name)) return Infinity;
-    reads.add(body.name);
+    if (!params.has(body.name) || reads?.has(body.name)) return Infinity;
+    reads?.add(body.name);
   }
   const children = getChildren(body);
   let size = 1;
@@ -498,13 +550,11 @@ const getInlinedSize = (body: Expression, params: Set<string>, reads: Set<string
   return size;
 };
 
-const isInlinedCall = (generator: Generator, closure: Closure, frame: Frame) =>
-  frame.context === "context" &&
-  !frame.isPrimed &&
+const isInlinedCall = (generator: Generator, closure: Closure, reads: Set<string> | undefined) =>
   generator.inlined.length < MAX_INLINED_DEPTH &&
   !generator.inlined.includes(closure.body) &&
   !generator.environment.bodyValues.has(closure.body) &&
-  getInlinedSize(closure.body, new Set(closure.params.map((param) => param.name)), new Set()) <=
+  getInlinedSize(closure.body, new Set(closure.params.map((param) => param.name)), reads) <=
     MAX_INLINED_SIZE &&
   isPureStateOperator(closure, generator.environment);
 
@@ -544,6 +594,9 @@ let isFirstReadPassed = true;
 export const setFirstReadPassed = (isPassed: boolean) => {
   isFirstReadPassed = isPassed;
 };
+
+const isValueEnvironment = (environment: Environment) =>
+  !environment.callStack && !environment.coverage && environment.symbolic === undefined;
 
 const isStrictEnvironment = (environment: Environment) =>
   isFirstReadPassed &&
@@ -776,6 +829,36 @@ const generateArgumentBinding = (generator: Generator, argument: Expression, fra
   return generateCompiledThunk(generator, argument, frame);
 };
 
+const generateValueCall = (
+  generator: Generator,
+  expression: Expression & { kind: "Apply" },
+  closure: Closure,
+  frame: Frame,
+) => {
+  const environment = generator.environment;
+  if (frame.isDetached || !isValueEnvironment(environment)) return undefined;
+  if (expression.args.length === 0 || !isDirectCall(environment, expression, closure)) {
+    return undefined;
+  }
+  const locals = new Map<string, string>();
+  for (let index = 0; index < expression.args.length; index++) {
+    const argument = expression.args[index];
+    const local =
+      argument.kind === "Identifier" &&
+      isLocallyResolved(argument) &&
+      argument.resolution?.isSelf !== true
+        ? frame.locals.get(argument.name)
+        : undefined;
+    if (local === undefined) return undefined;
+    locals.set(closure.params[index].name, local);
+  }
+  if (!isInlinedCall(generator, closure, undefined)) return undefined;
+  generator.inlined.push(closure.body);
+  const body = generateExpression(generator, closure.body, { ...frame, locals });
+  generator.inlined.pop();
+  return body;
+};
+
 const generateApply = (
   generator: Generator,
   expression: Expression & { kind: "Apply" },
@@ -801,7 +884,11 @@ const generateApply = (
     frame.isDetached &&
     isDirectCall(generator.environment, expression, builtin)
   ) {
-    if (isInlinedCall(generator, builtin, frame)) {
+    if (
+      frame.context === "context" &&
+      !frame.isPrimed &&
+      isInlinedCall(generator, builtin, new Set())
+    ) {
       generator.inlined.push(builtin.body);
       const body = generateExpression(generator, builtin.body, {
         context: frame.context,
@@ -837,6 +924,12 @@ const generateApply = (
     }
     const bindings = args.map((argument) => generateArgumentBinding(generator, argument, frame));
     return `${code}.call(${[frame.context, ...bindings].join(", ")})`;
+  }
+  if (builtin?.kind === "Closure") {
+    return (
+      generateValueCall(generator, expression, builtin, frame) ??
+      generateDelegate(generator, expression, frame)
+    );
   }
   if (builtin?.kind !== "Builtin") return generateDelegate(generator, expression, frame);
   if (builtin.kept !== undefined && args.length === 2) {
