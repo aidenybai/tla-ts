@@ -519,6 +519,7 @@ const isLiteral = (node: ts.Expression, checker: ts.TypeChecker) => {
   return (
     ts.isObjectLiteralExpression(value) ||
     ts.isArrayLiteralExpression(value) ||
+    ts.isRegularExpressionLiteral(value) ||
     (ts.isNewExpression(value) && isMakingOwn(value.expression, checker))
   );
 };

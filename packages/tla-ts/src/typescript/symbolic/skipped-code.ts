@@ -67,6 +67,37 @@ import {
   type Stored,
 } from "./values";
 
+/** The names of methods that call a function which they get. */
+const RUNNING_METHODS = new Set([
+  "apply",
+  "bind",
+  "call",
+  "catch",
+  "construct",
+  "every",
+  "filter",
+  "finally",
+  "find",
+  "findIndex",
+  "findLast",
+  "findLastIndex",
+  "flatMap",
+  "forEach",
+  "from",
+  "groupBy",
+  "map",
+  "parse",
+  "reduce",
+  "reduceRight",
+  "replace",
+  "replaceAll",
+  "some",
+  "sort",
+  "stringify",
+  "then",
+  "toSorted",
+]);
+
 export interface RunningCode {
   node: ts.Node;
   receiver: JsValue;
@@ -99,6 +130,8 @@ export interface Reach {
   /** Whether the code may make a function that writes into an object later. */
   isMakingWriters: boolean;
   isCallerReached: boolean;
+  /** Whether the code calls a function that a caller may pass. */
+  isCallingCaller: boolean;
   isReplacingBuiltins: boolean;
   /** The names of the fields that the code may set in JavaScript's own objects. */
   builtinKeys: ReadonlySet<string>;
@@ -333,6 +366,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const holders: LostField[] = [];
   let isListed = !heap.isEveryObjectShared();
   let isCallerReached = earlier?.isCallerReached === true;
+  let isCallingUnknown = false;
   let isReplacingBuiltins = false;
   let isHoldingBuiltins = false;
   let isListingValues = false;
@@ -485,6 +519,36 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     const holder = target.parent;
     if (ts.isPrefixUnaryExpression(holder) || ts.isPostfixUnaryExpression(holder)) return [];
     return [ts.isBinaryExpression(holder) && holder.left === target ? holder.right : node];
+  };
+
+  const isOfCaller = (value: ts.Expression, code: RunningCode): boolean => {
+    const node = skipCasts(value);
+    if (isMemberAccess(node)) {
+      const holder = skipCasts(node.expression);
+      const property = findPath(code, holder)?.object.properties.get(getKey(node) ?? "");
+      return (
+        (property?.kind === "data" && isOpaque(heap.resolve(property.value))) ||
+        isOfCaller(holder, code)
+      );
+    }
+    if (ts.isIdentifier(node) && !isDeclaring(code.node, node.text)) {
+      const found = heap.resolve(code.find(node.text)?.value);
+      return isOpaque(found) && !heap.isFromSkipped(found);
+    }
+    return (
+      (ts.isIdentifier(node) || ts.isCallExpression(node)) &&
+      getHostOrigin(node, code) === "unknown"
+    );
+  };
+
+  const isCallingOther = (node: ts.Node, code: RunningCode) => {
+    if (ts.isTaggedTemplateExpression(node)) return isOfCaller(node.tag, code);
+    if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return false;
+    return (
+      isOfCaller(node.expression, code) ||
+      (RUNNING_METHODS.has(getKey(skipCasts(node.expression)) ?? "") &&
+        node.arguments?.some((value) => isOfCaller(value, code)) === true)
+    );
   };
 
   const readGiven = (node: ts.Node, code: RunningCode) => {
@@ -646,6 +710,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       if (!isKnownSyntax(node)) isListed = false;
       hasFunctions ||= ts.isFunctionLike(node) && node !== code.node;
       readGiven(node, code);
+      isCallingUnknown ||= isCallingOther(node, code);
       const member = node.parent === code.node ? getMemberName(node) : undefined;
       if (member !== undefined) {
         methods.push({
@@ -1058,6 +1123,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       isLinkChanged ||
       writes.some((write) => isInMadeFunction(write.root, write.code.node)),
     isCallerReached,
+    isCallingCaller: isCallerReached && isCallingUnknown,
     isReplacingBuiltins,
     isHostReached: isHostReached || isHostKept,
     isHandingOver: isHostChanging(),

@@ -8,7 +8,7 @@ import { isLocalsTypeNode } from "../spec/locals";
 import {
   getOutermostCast,
   getWrittenTarget,
-  HELPER_PREFIX,
+  isHelperCall,
   isConst,
   isFunctionValue,
   isHelper,
@@ -26,11 +26,6 @@ interface HeldObjectsOptions {
 const SHARED_NAMES = new Set(["arguments", "globalThis", "module", "require"]);
 
 const getOwner = (node: ts.Node) => ts.findAncestor(node.parent, ts.isFunctionLike);
-
-const isHelperCall = (node: ts.Node) =>
-  ts.isCallExpression(node) &&
-  ts.isIdentifier(node.expression) &&
-  node.expression.text.startsWith(HELPER_PREFIX);
 
 const isFunctionDeclared = (node: ts.Declaration) =>
   ts.isFunctionDeclaration(node) ||

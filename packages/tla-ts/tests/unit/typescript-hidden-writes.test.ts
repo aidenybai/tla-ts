@@ -1467,3 +1467,45 @@ TLA.contract(check, ({ exit, args, pre }: any) => !exit.ok || exit.value === ${c
     },
   );
 });
+
+describe("contracts on a pattern that has its own constructor", () => {
+  const createPattern = (neighbor: string, count: number) => `
+${neighbor}
+export const check = (isOwn: boolean): number => {
+  const given: any = /a/g;
+  Object.defineProperty(given, "constructor", { get: () => (isOwn ? RegExp : 5) });
+  return [..."aa".matchAll(given)].length;
+};
+TLA.contract(check, ({ exit, args }: any) => !args[0] || (exit.ok && exit.value === ${count}));
+`;
+
+  it.each([
+    ["no other export", ""],
+    [
+      "an export with a default",
+      "export const pad = (text: string, by = 2): string => text.padStart(by);",
+    ],
+  ])("follow it beside %s", (_name, neighbor) => {
+    expect(isProved(createPattern(neighbor, 2))).toBe(true);
+    expect(isProved(createPattern(neighbor, 1))).toBe(false);
+  });
+
+  it("keep the paths without it", () => {
+    const createKept = (kind: string) => `
+export const put = (held: { kind: string; note: unknown }) => {
+  const note = held.note as any;
+  if (held.kind === "b") {
+    const given: any = /a/g;
+    Object.defineProperty(given, "constructor", { get: () => note });
+    const made = RegExp(given);
+    return 2;
+  }
+  return 1;
+};
+TLA.contract(put, ({ exit, args }: any) =>
+  args[0].kind === "${kind}" || (exit.ok && exit.value === 1));
+`;
+    expect(isProved(createKept("b"))).toBe(true);
+    expect(isProved(createKept("a"))).toBe(false);
+  });
+});

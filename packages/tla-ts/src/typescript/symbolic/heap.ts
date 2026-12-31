@@ -878,6 +878,7 @@ export const createHeap = (
     isHoldingBuiltins: false,
     isMakingWriters: false,
     isCallerReached: false,
+    isCallingCaller: false,
     isReplacingBuiltins: false,
     builtinKeys: new Set(),
     keysAnywhere: new Set(),
@@ -924,7 +925,7 @@ export const createHeap = (
     const changes = createChanges(reach?.builtinKeys);
     addChanges(changes, listChangedKeys(skipped.part));
     addChanges(lostKeys, changes);
-    if (reach?.isCallerReached === true) changes.builtins.add(ANY_KEY);
+    if (reach?.isCallingCaller === true) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
     const hasOpened = reach === undefined || reach.isCallerReached;
     interrupt(

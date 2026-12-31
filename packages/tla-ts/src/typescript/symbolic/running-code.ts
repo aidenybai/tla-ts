@@ -9,7 +9,7 @@ import {
   isTypeOnly,
 } from "./builtin-uses";
 import { getGlobalEffect } from "./known-effects";
-import { getOutermostCast, getWrittenTarget, isHelper } from "./read-state";
+import { getOutermostCast, getWrittenTarget, isHelper, isHelperCall } from "./read-state";
 import { BUILTIN_METHODS, isMemberAccess } from "./skipped-writes";
 import { ANY_KEY, createChanges } from "./values";
 
@@ -18,7 +18,7 @@ const DEFAULT_NAME = "default";
 const listNodes = (root: ts.Node, isWanted: (node: ts.Node) => boolean) => {
   const found: ts.Node[] = [];
   const visit = (node: ts.Node) => {
-    if (isTypeOnly(node) || isHelper(node)) return;
+    if (isTypeOnly(node) || isHelper(node) || isHelperCall(node)) return;
     if (isWanted(node)) found.push(node);
     ts.forEachChild(node, visit);
   };
@@ -40,7 +40,8 @@ const getName = (node: ts.Node) => {
 const isIntroducing = (node: ts.Node) =>
   isMemberAccess(node.parent)
     ? getWrittenTarget(node.parent.parent) === node.parent
-    : ("name" in node.parent && node.parent.name === node) || !ts.isMemberName(node);
+    : ("name" in node.parent && node.parent.name === node) ||
+      !(ts.isMemberName(node) || ts.isNumericLiteral(node));
 
 const getUnit = (node: ts.Node): ts.Node =>
   ts.isParameter(node) ||

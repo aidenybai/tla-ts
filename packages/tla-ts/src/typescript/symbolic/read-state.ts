@@ -176,6 +176,11 @@ export const isPropertyName = (node: ts.Identifier) =>
   ts.isLabeledStatement(node.parent) ||
   ts.isBreakOrContinueStatement(node.parent);
 
+export const isHelperCall = (node: ts.Node) =>
+  ts.isCallExpression(node) &&
+  ts.isIdentifier(node.expression) &&
+  node.expression.text.startsWith(HELPER_PREFIX);
+
 export const isHelper = (node: ts.Node) =>
   (ts.isVariableDeclaration(node) ||
     ts.isFunctionDeclaration(node) ||
