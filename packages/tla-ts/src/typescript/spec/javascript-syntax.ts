@@ -19,6 +19,13 @@ interface CommentRespelling {
   end: number;
 }
 
+interface FieldRespelling {
+  kind: "accessorField";
+  start: number;
+  end: number;
+  name: string;
+}
+
 type Respelling = NameRespelling | CommentRespelling;
 
 const ESCAPE = String.raw`\\u(?:[0-9a-fA-F]{4}|\{[0-9a-fA-F]+\})`;
@@ -102,10 +109,40 @@ const getRespelling = (text: string, error: ts.Diagnostic): Respelling | undefin
   return close === undefined ? undefined : { kind: "closeComment", start: close, end: close + 3 };
 };
 
-const getSpelling = (respelling: Respelling) =>
-  respelling.kind === "name"
-    ? `${respelling.name.startsWith("#") ? "#" : "$"}${"$".repeat(respelling.end - respelling.start - 1)}`
-    : "/".repeat(respelling.end - respelling.start);
+const getSpelling = (respelling: Respelling | FieldRespelling) => {
+  const length = respelling.end - respelling.start;
+  if (respelling.kind === "accessorField") return `"${respelling.name}"`.padEnd(length);
+  return respelling.kind === "name"
+    ? `${respelling.name.startsWith("#") ? "#" : "$"}${"$".repeat(length - 1)}`
+    : "/".repeat(length);
+};
+
+// Deviation from V8: it reads an escaped get or set that ends a field as the start of an accessor, and rejects the class.
+const getAccessorFields = (sourceFile: ts.SourceFile, respellings: readonly Respelling[]) => {
+  const names = new Map(
+    respellings.flatMap((respelling): [number, NameRespelling][] =>
+      respelling.kind === "name" && /^[gs]et$/.test(respelling.name)
+        ? [[respelling.end, respelling]]
+        : [],
+    ),
+  );
+  const fields: FieldRespelling[] = [];
+  if (names.size === 0) return fields;
+  const visit = (node: ts.Node): void => {
+    const rename = names.get(node.end);
+    if (rename !== undefined && ts.isPropertyDeclaration(node) && node.name.end === node.end) {
+      fields.push({
+        kind: "accessorField",
+        start: rename.start,
+        end: rename.end,
+        name: rename.name,
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return fields;
+};
 
 const restoreNames = (sourceFile: ts.SourceFile, respellings: readonly Respelling[]) => {
   const names = new Map(
@@ -251,9 +288,9 @@ export const readJavaScript = (
         return undefined;
       }
       return Object.assign(sourceFile, {
-        text: comments.reduce(
-          (respelled, comment) =>
-            `${respelled.slice(0, comment.start)}${getSpelling(comment)}${respelled.slice(comment.end)}`,
+        text: [...comments, ...getAccessorFields(sourceFile, respellings)].reduce(
+          (respelled, respelling) =>
+            `${respelled.slice(0, respelling.start)}${getSpelling(respelling)}${respelled.slice(respelling.end)}`,
           code,
         ),
         sourceText: code,

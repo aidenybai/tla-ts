@@ -5338,6 +5338,44 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("reads an escaped get or set that ends a field as the field's name, unlike V8", () => {
+    const CLASS = "class C {\n  \\u0067et\n  a = 1;\n  static s\\u0065t\n  static b() {}\n}";
+    const getSource = (separator: string, expected: string) => `
+      ${CLASS.replace(/\\u0067et|s\\u0065t/g, (name) => name + separator)}
+      var text = [Object.keys(new C()), Object.keys(C), typeof C.b, String(C).includes("\\\\u0067et")].join("|");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "get,a|set|function|true";
+
+    it("gives the result that Node gives with the semicolon written", async () => {
+      expect(() => runInNewContext(getSource("", expected))).toThrow("escaped characters");
+      expect(() => runInNewContext(getSource(";", expected))).not.toThrow();
+      expect(
+        (await checkScript(getSource("", expected), false, "", "spec.js")).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("get,a", "a");
+      expect((await checkScript(getSource("", wrong), false, "", "spec.js")).message).toContain(
+        THREW,
+      );
+    });
+
+    it("reads it in code that eval gets", async () => {
+      const source = `if (eval(${JSON.stringify(`(${CLASS})`)}).name !== "C") throw new Error("no class");`;
+      expect((await checkScript(source, false, "", "spec.js")).message).toBeUndefined();
+    });
+
+    it.each(["class C { \\u0067et a() {} }", "({ \\u0067et\n a() {} })"])(
+      "still rejects %j",
+      async (source) => {
+        expect(() => runInNewContext(source)).toThrow("escaped characters");
+        expect((await checkScript(source, false, "", "spec.js")).status).toBe("stopped");
+      },
+    );
+  });
+
   describe("reads a script's <!-- as a comment where TypeScript reads an expression", () => {
     const getSource = (expected: string) => `
       var x = 3;
