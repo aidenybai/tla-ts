@@ -704,6 +704,11 @@ describe("a function that gets no object as both of two values", () => {
       "compare (key and named)",
     ],
     [
+      "it returns whether they are one object",
+      `export const isSame = (key: { id: 0 }, name: { text: 0 }) => (key as object) === name;`,
+      "isSame (key and name)",
+    ],
+    [
       "it compares the second value with the first",
       `${KEY_TYPES}export const compare = (key: Key, named: Named) => {
   if ((named as object) !== key) return;
