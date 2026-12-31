@@ -229,6 +229,16 @@ return isMade && range.length === 3 && range.pop() === 9 && range.includes(5) &&
   Reflect.construct(Array, [1, 2], Range).getFirst() === 1;`,
   ],
   [
+    "gives the results of an array's methods the class that Symbol.species names",
+    `class Range extends Array {
+  static get [Symbol.species]() { return Array; }
+}
+const range = new Range(3, 4);
+const results = [range.map((value) => value * 2), range.filter((value) => value > 3), range.slice(1), range.concat([5]), range.flatMap((value) => [value, value]), range.splice(0, 1)];
+return results.every((result) => !(result instanceof Range) && Object.getPrototypeOf(result) === Array.prototype) &&
+  results.map((result) => result.join()).join(";") === "6,8;4;4;3,4,5;3,3,4,4;3" && range.join() === "4" && range instanceof Range && Array[Symbol.species] === Array;`,
+  ],
+  [
     "passes one entry object to Object.fromEntries many times",
     `const pair = ["", 0];
 let count = 0;
