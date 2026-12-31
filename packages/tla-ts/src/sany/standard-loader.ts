@@ -25,6 +25,13 @@ export const registerSanyStandardData = (impl: SanyStandardDataModule) => {
   loaded = impl;
 };
 
+const canLoadSync = () => globalThis.process?.getBuiltinModule !== undefined;
+
+export const loadSanyStandardData = async () => {
+  if (loaded !== undefined || canLoadSync()) return;
+  await import("./standard-data").then(registerSanyStandardData, () => undefined);
+};
+
 export const getSanyStandardDataSync = (): SanyStandardDataModule => {
   if (loaded !== undefined) return loaded;
   const nodeModule = globalThis.process?.getBuiltinModule?.("node:module");
@@ -91,6 +98,7 @@ export const getStoredStandardTokens = (text: string): string | undefined => {
   if (coreHit !== undefined) return coreHit;
   if (storedTokensByText === undefined) {
     if (getNonCoreStandardModuleName(text) === undefined) return undefined;
+    if (loaded === undefined && !canLoadSync()) return undefined;
     const data = getSanyStandardDataSync();
     storedTokensByText = new Map(
       [...data.SANY_STANDARD_MODULES].map((entry) => [entry[1], data.STANDARD_TOKENS[entry[0]]]),
@@ -102,6 +110,7 @@ export const getStoredStandardTokens = (text: string): string | undefined => {
 export const getStoredStandardTexts = (text: string): string | undefined => {
   if (storedTextsByText === undefined) {
     if (getNonCoreStandardModuleName(text) === undefined) return undefined;
+    if (loaded === undefined && !canLoadSync()) return undefined;
     const data = getSanyStandardDataSync();
     storedTextsByText = new Map(
       [...data.SANY_STANDARD_MODULES].map((entry) => [entry[1], data.STANDARD_TEXTS[entry[0]]]),
