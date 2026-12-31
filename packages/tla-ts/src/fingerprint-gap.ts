@@ -81,7 +81,9 @@ export interface FingerprintPages {
 
 export interface FingerprintParts extends FingerprintPages {
   parts: number;
-  /** The next part that no thread has taken yet. */
+  /** Where the fingerprints of each run start in each page once a thread has grouped the page by run, and where the last run ends. */
+  starts: Int32Array;
+  /** The next part and the next page that no thread has taken yet, and how many pages are grouped. */
   next: Int32Array;
 }
 
@@ -91,7 +93,11 @@ export interface PlacedRange extends FingerprintRange {
 
 const WIDEST_GAP = 0x7fff_ffff_ffff_ffffn;
 const FINGERPRINT_RUNS = 256;
-const MOST_HELD = 1 << 23;
+const STARTS_PER_PAGE = FINGERPRINT_RUNS + 1;
+const FINGERPRINTS_PER_PART = 1 << 20;
+const NEXT_PART = 0;
+const NEXT_PAGE = 1;
+const GROUPED_PAGES = 2;
 
 const getFingerprint = (words: Int32Array, index: number) =>
   (BigInt(words[2 * index + 1]) << 32n) | BigInt(words[2 * index] >>> 0);
@@ -149,69 +155,106 @@ export const createGapFinder = () => {
   return { visit, getRange };
 };
 
-const collectRuns = (held: FingerprintPages, start: number, end: number) => {
-  const sizes = new Int32Array(FINGERPRINT_RUNS);
-  let left = held.size;
-  for (const page of held.pages) {
-    const length = Math.min(page.length, left) | 0;
-    left -= length;
-    for (let index = 1; index < length; index = (index + 2) | 0) {
-      const run = (page[index] >>> 24) ^ 128;
-      sizes[run] = (sizes[run] + 2) | 0;
-    }
-  }
+const groupPage = (page: Int32Array, starts: Int32Array, first: number, grouped: Int32Array) => {
+  const size = starts[first + FINGERPRINT_RUNS] | 0;
   const ends = new Int32Array(FINGERPRINT_RUNS);
-  let total = 0;
-  for (let run = start; run < end; run++) {
-    ends[run] = total;
-    total += sizes[run];
+  for (let index = 1; index < size; index = (index + 2) | 0) {
+    const run = (page[index] >>> 24) ^ 128;
+    ends[run] = (ends[run] + 2) | 0;
   }
-  const values = new BigInt64Array(total >> 1);
-  const words = new Int32Array(values.buffer);
-  left = held.size;
-  for (const page of held.pages) {
-    const length = Math.min(page.length, left) | 0;
-    left -= length;
-    for (let index = 0; index < length; index = (index + 2) | 0) {
-      const high = page[index + 1] | 0;
-      const run = (high >>> 24) ^ 128;
-      if (run < start || run >= end) continue;
-      const place = ends[run] | 0;
-      words[place] = page[index];
-      words[place + 1] = high;
-      ends[run] = (place + 2) | 0;
+  let start = 0;
+  for (let run = 0; run < FINGERPRINT_RUNS; run++) {
+    const length = ends[run] | 0;
+    starts[first + run] = start;
+    ends[run] = start;
+    start = (start + length) | 0;
+  }
+  for (let index = 0; index < size; index = (index + 2) | 0) {
+    const high = page[index + 1] | 0;
+    const run = (high >>> 24) ^ 128;
+    const place = ends[run] | 0;
+    grouped[place] = page[index];
+    grouped[place + 1] = high;
+    ends[run] = (place + 2) | 0;
+  }
+  page.set(grouped.subarray(0, size));
+};
+
+const groupPages = (shared: FingerprintParts) => {
+  const pages = shared.pages;
+  let grouped = new Int32Array(0);
+  for (;;) {
+    const index = Atomics.add(shared.next, NEXT_PAGE, 1);
+    if (index >= pages.length) break;
+    if (grouped.length < pages[index].length) grouped = new Int32Array(pages[index].length);
+    groupPage(pages[index], shared.starts, index * STARTS_PER_PAGE, grouped);
+    if (Atomics.add(shared.next, GROUPED_PAGES, 1) + 1 === pages.length) {
+      Atomics.notify(shared.next, GROUPED_PAGES);
     }
   }
-  return { values, sizes };
+  freeArray(grouped);
+  for (;;) {
+    const count = Atomics.load(shared.next, GROUPED_PAGES);
+    if (count >= pages.length) return;
+    Atomics.wait(shared.next, GROUPED_PAGES, count);
+  }
+};
+
+const getRunSize = (shared: FingerprintParts, run: number) => {
+  let size = 0;
+  for (let index = run; index < shared.starts.length; index += STARTS_PER_PAGE) {
+    size += shared.starts[index + 1] - shared.starts[index];
+  }
+  return size;
 };
 
 /** Searches parts of the fingerprints until other threads have taken the rest. */
 export const searchParts = (shared: FingerprintParts): PlacedRange[] => {
   const ranges: PlacedRange[] = [];
+  groupPages(shared);
+  let values = new BigInt64Array(0);
+  let words = new Int32Array(0);
   for (;;) {
-    const part = Atomics.add(shared.next, 0, 1);
-    if (part >= shared.parts) return ranges;
+    const part = Atomics.add(shared.next, NEXT_PART, 1);
+    if (part >= shared.parts) break;
     const start = Math.floor((FINGERPRINT_RUNS * part) / shared.parts);
     const end = Math.floor((FINGERPRINT_RUNS * (part + 1)) / shared.parts);
-    const collected = collectRuns(shared, start, end);
     const finder = createGapFinder();
-    let place = 0;
     for (let run = start; run < end; run++) {
-      const count = collected.sizes[run] >> 1;
-      finder.visit(collected.values.subarray(place, place + count));
-      place += count;
+      const size = getRunSize(shared, run);
+      if (words.length < size) {
+        freeArray(values);
+        values = new BigInt64Array(size);
+        words = new Int32Array(values.buffer);
+      }
+      let place = 0;
+      for (let index = 0; index < shared.pages.length; index++) {
+        const first = shared.starts[index * STARTS_PER_PAGE + run];
+        const last = shared.starts[index * STARTS_PER_PAGE + run + 1];
+        words.set(shared.pages[index].subarray(first, last), place);
+        place += last - first;
+      }
+      finder.visit(values.subarray(0, size >> 1));
     }
-    freeArray(collected.values);
     ranges.push({ ...finder.getRange(), part });
   }
+  freeArray(values);
+  return ranges;
 };
 
 export const divideFingerprints = (held: FingerprintPages, threads: number): FingerprintParts => {
-  const passes = Math.ceil(held.size / 2 / MOST_HELD);
+  const starts = new Int32Array(new SharedArrayBuffer(4 * STARTS_PER_PAGE * held.pages.length));
+  let left = held.size;
+  for (let index = 0; index < held.pages.length; index++) {
+    const size = Math.min(held.pages[index].length, left);
+    starts[index * STARTS_PER_PAGE + FINGERPRINT_RUNS] = size;
+    left -= size;
+  }
   return {
     ...held,
-    parts: Math.min(FINGERPRINT_RUNS, threads * passes),
-    next: new Int32Array(new SharedArrayBuffer(4)),
+    parts: Math.min(FINGERPRINT_RUNS, threads * Math.ceil(held.size / 2 / FINGERPRINTS_PER_PART)),
+    starts,
+    next: new Int32Array(new SharedArrayBuffer(12)),
   };
 };
 
