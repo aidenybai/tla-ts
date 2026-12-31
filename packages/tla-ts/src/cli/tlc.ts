@@ -665,7 +665,7 @@ const checkSpec = async (
         answerHost: compiled?.answerHost,
         orderView: compiled?.orderView,
         workers: args.workers,
-        shouldDeferWorkers: !args.hasWorkersOption || args.workers === 1,
+        shouldDeferWorkers: compiled === undefined || !args.hasWorkersOption || args.workers === 1,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
         livenessCheck:
