@@ -11,7 +11,7 @@ import {
   type Rounding,
 } from "./arithmetic";
 import { listNothing, Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
-import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
+import { createTools, isNumber, type Construct, type Method, type Methods } from "./builtin-tools";
 import { addIterator, closeAfter, iterate, iterateBuiltin, visitValues } from "./iteration";
 import {
   createDataProperty,
@@ -61,21 +61,6 @@ const TAGGED: ReadonlySet<ObjectClass> = new Set([
 ]);
 
 const LARGEST_SAFE = Number.MAX_SAFE_INTEGER;
-
-const READING_METHODS = new Set([
-  "at",
-  "entries",
-  "flat",
-  "includes",
-  "indexOf",
-  "join",
-  "keys",
-  "lastIndexOf",
-  "slice",
-  "toReversed",
-  "toSorted",
-  "values",
-]);
 
 /** Makes JavaScript's global object, with what tla-ts models of the host's own. */
 export const createGlobals = (
@@ -185,6 +170,29 @@ export const createGlobals = (
       value instanceof JsObject &&
       (value.proxy === undefined ? value.className === "Array" : isArray(value.proxy.target))
     );
+  };
+
+  const toObject = (value: JsValue, what: string) => {
+    const prototype = heap.getObject(value);
+    if (value instanceof JsObject) return value;
+    const wrapper = heap.createObject("Wrapper", prototype);
+    wrapper.primitive = heap.isText(value) ? heap.toConcrete(value, what) : value;
+    const text = wrapper.primitive;
+    if (typeof text !== "string") return wrapper;
+    for (let index = 0; index < text.length; index++) {
+      wrapper.properties.set(String(index), {
+        ...createDataProperty(text[index]),
+        isWritable: false,
+        isConfigurable: false,
+      });
+    }
+    wrapper.properties.set("length", {
+      ...createDataProperty(text.length),
+      isWritable: false,
+      isEnumerable: false,
+      isConfigurable: false,
+    });
+    return wrapper;
   };
 
   const objects = tools.addConstructor(
@@ -297,19 +305,24 @@ export const createGlobals = (
       while (object !== null && object !== receiver) object = heap.getPrototypeOf(object);
       return object !== null;
     },
-    valueOf: (receiver: JsValue) => {
-      heap.getObject(receiver);
-      if (receiver instanceof JsObject) return receiver;
-      throw heap.refuse("a primitive's object");
-    },
+    valueOf: (receiver: JsValue) =>
+      toObject(receiver, "the object of a string that depends on the state"),
     toString: (receiver: JsValue) => {
       if (receiver === undefined) return "[object Undefined]";
       if (receiver === null) return "[object Null]";
       const tag = heap.get(receiver, Symbol.toStringTag);
       if (typeof tag === "string") return `[object ${tag}]`;
-      if (!(receiver instanceof JsObject)) {
-        const type = receiver instanceof Symbolic ? receiver.type : typeof receiver;
-        return `[object ${type[0].toUpperCase()}${type.slice(1)}]`;
+      const primitive = receiver instanceof JsObject ? receiver.primitive : receiver;
+      if (!(receiver instanceof JsObject) || primitive !== undefined) {
+        const type =
+          primitive instanceof Symbolic
+            ? primitive.type
+            : primitive instanceof Quotient
+              ? "number"
+              : typeof primitive;
+        return type === "symbol" || type === "bigint"
+          ? "[object Object]"
+          : `[object ${type[0].toUpperCase()}${type.slice(1)}]`;
       }
       const className = isArray(receiver) ? "Array" : receiver.className;
       return `[object ${TAGGED.has(className) ? className : "Object"}]`;
@@ -799,28 +812,18 @@ export const createGlobals = (
     values: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "values")),
     entries: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "entries")),
   };
-  const toArrayLike = (receiver: JsValue, name: string) => {
-    heap.getObject(receiver);
-    if (receiver instanceof JsObject) return receiver;
-    if (READING_METHODS.has(name)) {
-      if (typeof receiver === "string")
-        return heap.createArray(
-          Array.from({ length: receiver.length }, (_value, index) => receiver[index]),
-        );
-      if (isPrimitive(receiver) && heap.get(receiver, "length") === undefined) {
-        return heap.createArray([]);
-      }
-    }
-    throw heap.refuse(
-      `Array's ${name} on a primitive, other than a list of its characters, as in [..."abc"].${name}(…)`,
-    );
-  };
   tools.addMethods(
     arrays.prototype,
     Object.fromEntries(
       Object.entries(arrayMethods).map((entry): [string, Method] => [
         entry[0],
-        (receiver, args) => entry[1](toArrayLike(receiver, entry[0]), args),
+        (receiver, args) =>
+          entry[1](
+            receiver instanceof JsObject
+              ? receiver
+              : toObject(receiver, `Array's ${entry[0]} on a string that depends on the state`),
+            args,
+          ),
       ]),
     ),
   );
@@ -1106,16 +1109,24 @@ export const createGlobals = (
   tools.addMethods(symbols.constructor, {
     for: (_receiver, args) => Symbol.for(heap.toText(args[0])),
   });
+  const getSymbol = (receiver: JsValue) => {
+    const held = tools.getHeld(receiver);
+    if (typeof held === "symbol") return held;
+    throw heap.createError(
+      "TypeError",
+      "a method of Symbol called on a value that is not a symbol",
+    );
+  };
   tools.addMethods(symbols.prototype, {
-    toString: (receiver: JsValue) => {
-      if (typeof receiver === "symbol") return String(receiver);
-      throw heap.createError("TypeError", "toString called on a value that is not a symbol");
-    },
+    toString: (receiver: JsValue) => String(getSymbol(receiver)),
+    valueOf: getSymbol,
   });
-  tools.addAccessor(symbols.prototype, "description", (receiver) => {
-    if (typeof receiver === "symbol") return receiver.description;
-    throw heap.refuse("a primitive's object");
-  });
+  tools.addToPrimitive(symbols.prototype, getSymbol);
+  tools.addAccessor(
+    symbols.prototype,
+    "description",
+    (receiver) => getSymbol(receiver).description,
+  );
 
   const isInteger: Method = (_receiver, args) =>
     args[0] instanceof Quotient
@@ -1178,13 +1189,8 @@ export const createGlobals = (
       return !heap.test(isLarge) && getRelation(">=", args[0], -LARGEST_SAFE, heap.node);
     }),
   });
-  tools.addValueOf(
-    numbers.prototype,
-    (value) =>
-      typeof value === "number" ||
-      value instanceof Quotient ||
-      (value instanceof Symbolic && value.type === "number"),
-  );
+  numbers.prototype.primitive = 0;
+  tools.addValueOf(numbers.prototype, isNumber);
   tools.addHostMethods(numbers.constructor, Number, true);
   tools.addHostMethods(numbers.prototype, Number.prototype, false);
   tools.addMethods(globals, {
@@ -1210,11 +1216,13 @@ export const createGlobals = (
     },
     Boolean,
   );
+  booleans.prototype.primitive = false;
   tools.addValueOf(
     booleans.prototype,
     (value) =>
       typeof value === "boolean" || (value instanceof Symbolic && value.type === "boolean"),
   );
+  tools.addHostMethods(booleans.prototype, Boolean.prototype, false);
   const strings = tools.addConstructor(
     "String",
     1,
@@ -1226,6 +1234,7 @@ export const createGlobals = (
     },
     String,
   );
+  strings.prototype.primitive = "";
   tools.addValueOf(strings.prototype, heap.isText);
   tools.addMethods(strings.constructor, {
     raw: (_receiver, args) => {
@@ -1344,7 +1353,7 @@ export const createGlobals = (
 
   const createPattern = addPatterns(heap, tools);
   const getHostModule = addHostObjects(heap, tools, addTypedArrays(heap, globals, tools));
-  addJson(heap, globals, tools);
+  addJson(heap, globals, tools, toNumber);
   addDates(heap, tools);
   addUrls(heap, tools);
 

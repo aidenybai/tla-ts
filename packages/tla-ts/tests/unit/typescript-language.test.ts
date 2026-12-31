@@ -260,6 +260,125 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
     },
   );
 
+  it.each([
+    [
+      "{ size: number }",
+      "Reflect.apply(Number.prototype.valueOf, held, []) === 0",
+      "the primitive that an object may hold",
+    ],
+    [
+      "{ size: number }",
+      "Reflect.apply(Number.prototype.valueOf, Object.setPrototypeOf(held, Number.prototype), []) === 0",
+      "the primitive that an object may hold",
+    ],
+    ...["{ size: number }", "number[]", "[number]"].flatMap((type) => [
+      [
+        type,
+        'JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ held }, "held")]) === "{}"',
+        "the primitive that an object from a caller may hold",
+      ],
+      [
+        type,
+        'JSON.stringify([1], null, Reflect.get({ held }, "held")) === "[1]"',
+        "the primitive that an object from a caller may hold",
+      ],
+      [
+        type,
+        'Reflect.get(RegExp.prototype, "source", held) === "a"',
+        "whether an object from a caller is a RegExp",
+      ],
+    ]),
+  ])("refuses a %s from a caller in %s", async (type, claim, refused) => {
+    const folder = writeFiles({
+      "main.ts": `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const read = (held: ${type}) => (${claim} ? 1 : 2);
+TLA.contract(read, ({ exit }) => !exit.ok || exit.value === 2);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(`tla-ts can't prove ${refused}`);
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["{ size: number }", "kept"],
+    ["{ size: 1 }", "kept"],
+    ["{ size: 1 }", "Object.setPrototypeOf(kept, Number.prototype)"],
+  ])(
+    "refuses to say what a %s from a caller holds once the state keeps it as %s",
+    async (type, held) => {
+      const folder = writeFiles({
+        "main.ts": `let kept: ${type} = { size: 1 };
+export const keep = (value: ${type}) => {
+  kept = value;
+};
+export const holdsNothing = TLA.invariant(() => {
+  try {
+    Reflect.apply(Number.prototype.valueOf, ${held}, []);
+    return false;
+  } catch {
+    return true;
+  }
+});
+`,
+      });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.output).toContain("tla-ts can't prove the primitive that an object may hold");
+      expect(result.status).toBe(255);
+    },
+  );
+
+  it("refuses to say what an earlier copy of a tuple from a caller holds", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (held: [number]) => {
+  held[0] += 1;
+  return 1;
+};
+TLA.contract(read, ({ args, pre }) => {
+  const before = pre(() => args[0]);
+  return (
+    before[0] === args[0][0] ||
+    JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ before }, "before")]) === "{}"
+  );
+});
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove the primitive that an object from a caller may hold",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it("refuses to leave an item of unknown type out of JSON.stringify's list", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (box: unknown) =>
+  JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ box }, "box")]) === "{}";
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove a use of box, whose type says nothing about it",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it("proves that JSON.stringify ignores a function as a list item and as the indent", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const read = (run: () => void) =>
+  JSON.stringify({ 5: 1, a: 2 }, [Reflect.get({ run }, "run")]) === "{}" &&
+  JSON.stringify([1], null, Reflect.get({ run }, "run")) === "[1]";
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],
