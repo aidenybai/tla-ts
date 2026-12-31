@@ -148,7 +148,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
-import { divideFingerprints, joinRanges } from "./fingerprint-gap";
+import { divideFingerprints, type FingerprintPages, joinRanges } from "./fingerprint-gap";
 import { freeArray } from "./free-array";
 import { createIdentifier, getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -3874,7 +3874,11 @@ const skipFirstRows = (code: string): string => {
   const end = findClosing(code, match[0].length);
   if (code.slice(end).trim() !== ") return false; } return true;") return code;
   const test = code.slice(match[0].length, end);
-  const [, start, , first, rest, , variable, index] = match;
+  const start = match[1];
+  const first = match[3];
+  const rest = match[4];
+  const variable = match[6];
+  const index = match[7];
   const row = `(${variable})[(${match[2]}) - ${first}]`;
   const rowCount = test.split(row).length - 1;
   const isNested = test.split(`${row} ?? H.deopt()))[`).length - 1 === rowCount;
@@ -14809,7 +14813,11 @@ const search = (
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
-  const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
+  const fingerprints: FingerprintPages & { current: Int32Array } = {
+    pages: [],
+    current: new Int32Array(0),
+    size: 0,
+  };
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;

@@ -1986,14 +1986,12 @@ export const HELPERS = {
     }
     return true;
   },
-  /** How many items at the start of two arrays are the same. */
   countShared: (left: Plain[], right: Plain[]): number => {
     const length = Math.min(left.length, right.length);
     let index = 0;
     while (index < length && left[index] === right[index]) index++;
     return index;
   },
-  /** How many items at the start of a sequence come from another one that may have lost its head. */
   countKept: (items: Plain[], earlier: Plain[]): number => {
     const shift = earlier.length > 1 && items.length > 0 && items[0] === earlier[1] ? 1 : 0;
     const length = Math.min(items.length, earlier.length - shift);
