@@ -62,19 +62,19 @@ export const parseConfigFile = (
     ),
   );
   const options = { ...parsed.options, configFilePath: configPath };
-  const file = createSourceFile(
-    session,
-    configPath,
-    host.readFile(configPath) ?? "",
-    ScriptTarget.JSON,
-  );
+  const text = host.readFile(configPath) ?? "";
+  const file = createSourceFile(session, configPath, text, ScriptTarget.JSON);
+  const syntaxError = session.ask("parseConfigFileTextToJson", {
+    fileName: getRemotePath(configPath),
+    jsonText: text,
+  }).error;
   return {
     options,
     fileNames: parsed.fileNames,
     projectReferences: parsed.projectReferences,
     raw: parsed.raw,
     errors: [
-      ...file.parseDiagnostics,
+      ...(syntaxError === undefined ? [] : [createDiagnostic(syntaxError, () => file)]),
       ...parsed.errors
         .filter((data) => data.code !== UNKNOWN_OPTION || !REMOVED_OPTION.test(data.text))
         .map((data) =>

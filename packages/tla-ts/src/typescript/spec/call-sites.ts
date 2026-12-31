@@ -445,7 +445,11 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
         return (
           value !== undefined &&
           (isTarget(value) ||
-            (ts.isIdentifier(value) && reachesTarget(checker.getSymbolAtLocation(value), visited)))
+            (ts.isIdentifier(value) &&
+              reachesTarget(checker.getSymbolAtLocation(value), visited)) ||
+            (ts.isPropertyAccessExpression(value) &&
+              isModuleValue(value) &&
+              reachesTarget(checker.getSymbolAtLocation(value.name), visited)))
         );
       });
     };

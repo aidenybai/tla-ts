@@ -631,7 +631,7 @@ export const isSmall = (): boolean => count < 3;
       `interface Tree {\n  readonly children: readonly Tree[];\n}\nexport const size = (tree: Tree) => tree.children.length;\nexport const show = (value: { readonly key: string } | { readonly key: number }) => String(value.key);\nexport const first = (pair: { readonly 0: boolean; readonly 1: string }) => pair[0];\nexport const flip = (code: 0 | 1 | 2) => {\n  if (code === ${last}) throw new Error("flip " + code);\n  return 2 - code;\n};\n`;
     const NOTES = [
       "tla-ts calls no size: its parameter tree takes values it can't list: Tree holds itself, so it has no end",
-      "tla-ts calls no show: its parameter value takes values it can't list: { readonly key: number; } | { readonly key: string; } mixes values that TLC can't compare, such as a string and a number",
+      "tla-ts calls no show: its parameter value takes values it can't list: { readonly key: string; } | { readonly key: number; } mixes values that TLC can't compare, such as a string and a number",
       "tla-ts calls no first: its parameter pair takes values it can't list: { readonly 0: boolean; readonly 1: string; } has numeric keys, so every key must be a number with the same value type",
     ];
 
@@ -684,7 +684,7 @@ export const isSmall = (): boolean => count < 3;
     const result = runCli(directory, ["check.ts"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@14\n",
+      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@75\n",
     );
   });
 
