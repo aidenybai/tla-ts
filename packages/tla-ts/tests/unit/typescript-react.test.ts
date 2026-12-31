@@ -1,4 +1,3 @@
-import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -15,6 +14,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 import { runStepsInNode } from "./node-steps";
 import { FIXTURES } from "./react-components";
+import { typescript6 } from "./typescript-6";
 
 const checkInTlaTs = (file: string, nodeEnv: string) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-fixtures-"));
@@ -85,11 +85,11 @@ describe("renders and clicks a counter with React DOM's production client as Nod
         cwd: directory,
         encoding: "utf8",
         env: environment,
-        input: ts.transpileModule(source, {
+        input: typescript6.transpileModule(source, {
           compilerOptions: {
-            jsx: ts.JsxEmit.ReactJSX,
-            module: ts.ModuleKind.ESNext,
-            target: ts.ScriptTarget.ESNext,
+            jsx: typescript6.JsxEmit.ReactJSX,
+            module: typescript6.ModuleKind.ESNext,
+            target: typescript6.ScriptTarget.ESNext,
           },
         }).outputText,
       });

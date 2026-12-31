@@ -1,5 +1,5 @@
 import { Script } from "node:vm";
-import ts from "@typescript/typescript6";
+import { typescript6 } from "./typescript-6";
 
 interface LoadedModule {
   calls: (() => void)[];
@@ -7,8 +7,8 @@ interface LoadedModule {
 }
 
 export const countStatesInNode = (source: string, calls: string[], read: string): number => {
-  const code = ts.transpile(source.replaceAll(/^\s*export /gm, ""), {
-    target: ts.ScriptTarget.ESNext,
+  const code = typescript6.transpile(source.replaceAll(/^\s*export /gm, ""), {
+    target: typescript6.ScriptTarget.ESNext,
   });
   const script = new Script(
     `(() => { "use strict"; ${code}\nreturn { calls: [${calls.map((call) => `() => { ${call}; }`).join(", ")}], read: () => JSON.stringify(${read}) }; })()`,

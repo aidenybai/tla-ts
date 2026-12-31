@@ -95,12 +95,13 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@typescript/typescript6": "6.0.2"
+    "tsrs": "7.1.0"
   },
   "devDependencies": {
     "@anomaly/tear": "0.3.1",
     "@types/node": "^22",
     "@types/react": "19.3.3",
+    "@typescript/typescript6": "6.0.2",
     "publint": "^0.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -108,5 +109,14 @@
     "solid-js": "1.9.21",
     "typescript": "^7.1.2",
     "vite-plus": "1.11.0"
+  },
+  "optionalDependencies": {
+    "@tla-ts/tsrs-darwin-arm64": "7.1.0",
+    "@tla-ts/tsrs-darwin-x64": "7.1.0",
+    "@tla-ts/tsrs-linux-arm64-gnu": "7.1.0",
+    "@tla-ts/tsrs-linux-arm64-musl": "7.1.0",
+    "@tla-ts/tsrs-linux-x64-gnu": "7.1.0",
+    "@tla-ts/tsrs-linux-x64-musl": "7.1.0",
+    "@tla-ts/tsrs-win32-x64-msvc": "7.1.0"
   }
 }

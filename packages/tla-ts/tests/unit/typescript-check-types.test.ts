@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { createStepEngineHarness } from "./step-engine-harness";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
+import { typescript6 } from "./typescript-6";
 
 const harness = createStepEngineHarness();
 
@@ -761,9 +761,9 @@ ${cases
       join(directory, "tsconfig.json"),
       '{ "compilerOptions": { "strict": true, "target": "esnext" }, "include": ["model.ts"] }',
     );
-    const program = ts.createProgram([join(directory, "model.ts")], {
+    const program = typescript6.createProgram([join(directory, "model.ts")], {
       strict: true,
-      target: ts.ScriptTarget.ESNext,
+      target: typescript6.ScriptTarget.ESNext,
       types: [],
     });
     const lines = program

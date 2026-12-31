@@ -195,6 +195,7 @@ export default defineConfig({
         files: [
           "**/vite.config.ts",
           "packages/lint-plugin/src/index.ts",
+          "packages/tla-ts/src/tsrs/typescript.ts",
           "packages/tla-ts/tests/setup/build.ts",
           "packages/website/src/app/**/*.tsx",
         ],

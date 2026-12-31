@@ -1,16 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
-import ts from "@typescript/typescript6";
+import { basename, join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { type Checker, runCheck } from "../../../website/src/lib/run-check";
 import { getJsTlaRuntime } from "../../src/compile";
 import { compileJsTla } from "../../src/typescript/spec/api";
 import { getExportLines } from "../../src/typescript/spec/frame";
 import { DIST_CLI } from "./cli-harness";
+import { LIBRARY_DIRECTORY } from "./typescript-6";
 
-const libraries = dirname(ts.getDefaultLibFilePath({}));
+const libraries = LIBRARY_DIRECTORY;
 const checker: Checker = {
   compile: compileJsTla,
   getExportLines,

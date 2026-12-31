@@ -61,6 +61,7 @@ const EXCLUDED_NAMES = new Set([
   "AsyncIterable",
   "AsyncIterator",
   "IteratorConstructor",
+  "RawJSON",
 ]);
 
 const HOST_TEXT = `interface Console {
@@ -75,6 +76,7 @@ interface LibraryStatement {
   file: ts.SourceFile;
   names: string[];
   statement: ts.Statement;
+  omitted: readonly ts.Node[];
 }
 
 const getFirstName = (name: ts.Node): string | undefined =>
@@ -86,7 +88,7 @@ const getFirstName = (name: ts.Node): string | undefined =>
         ? getFirstName(name.expression)
         : undefined;
 
-const getReferences = (node: ts.Node): string[] => {
+const getReferences = (node: ts.Node, omitted: readonly ts.Node[] = []): string[] => {
   const name = ts.isTypeReferenceNode(node)
     ? node.typeName
     : ts.isExpressionWithTypeArguments(node)
@@ -97,7 +99,7 @@ const getReferences = (node: ts.Node): string[] => {
   const found = name === undefined ? undefined : getFirstName(name);
   const references = found === undefined ? [] : [found];
   ts.forEachChild(node, (child) => {
-    references.push(...getReferences(child));
+    if (!omitted.includes(child)) references.push(...getReferences(child));
   });
   return references;
 };
@@ -141,7 +143,7 @@ const getLibraryStatements = (): LibraryStatement[] => {
               : [],
           )
         : [...file.statements]
-      ).map((statement) => ({ file, names: getStatementNames(statement), statement })),
+      ).map((statement) => ({ file, names: getStatementNames(statement), statement, omitted: [] })),
     );
 };
 
@@ -153,36 +155,32 @@ export const createCorePrelude = () => {
       getReferences(node).some((name) => EXCLUDED_NAMES.has(name));
     if (ts.isVariableStatement(statement) && isExcluded(statement)) return { ...entry, names: [] };
     if (!ts.isInterfaceDeclaration(statement)) return entry;
-    const members = statement.members.filter((member) => {
-      const isKept = !isExcluded(member);
-      if (!isKept) omittedMembers.add(`${statement.name.text}.${member.name?.getText(entry.file)}`);
-      return isKept;
-    });
-    return {
-      ...entry,
-      statement: ts.factory.updateInterfaceDeclaration(
-        statement,
-        statement.modifiers,
-        statement.name,
-        statement.typeParameters,
-        statement.heritageClauses,
-        members,
-      ),
-    };
+    const omitted = statement.members.filter(isExcluded);
+    for (const member of omitted) {
+      omittedMembers.add(`${statement.name.text}.${member.name?.getText(entry.file)}`);
+    }
+    return { ...entry, omitted };
   });
   const names = new Set(ROOT_NAMES);
   for (const name of names) {
     for (const entry of statements) {
       if (!entry.names.includes(name)) continue;
-      for (const reference of getReferences(entry.statement)) {
+      for (const reference of getReferences(entry.statement, entry.omitted)) {
         if (!EXCLUDED_NAMES.has(reference)) names.add(reference);
       }
     }
   }
   const printer = ts.createPrinter({ removeComments: true });
+  const print = (node: ts.Node, file: ts.SourceFile) =>
+    printer.printNode(ts.EmitHint.Unspecified, node, file);
   const text = statements
     .filter((entry) => entry.names.some((name) => names.has(name)))
-    .map((entry) => printer.printNode(ts.EmitHint.Unspecified, entry.statement, entry.file))
+    .map((entry) =>
+      entry.omitted.reduce<string>(
+        (kept, member) => kept.replace(`${print(member, entry.file).replace(/^/gm, "    ")}\n`, ""),
+        print(entry.statement, entry.file),
+      ),
+    )
     .join("\n");
   return {
     text: `${text}\n${HOST_TEXT}`,

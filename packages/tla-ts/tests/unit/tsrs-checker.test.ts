@@ -1,0 +1,110 @@
+import ts from "@typescript/typescript6";
+import { describe, expect, it } from "vite-plus/test";
+import { typescript6 } from "./typescript-6";
+
+const PATH = "/model/types.ts";
+
+const getAliases = (compiler: typeof ts, source: string) => {
+  const program = compiler.createProgram({
+    rootNames: [PATH],
+    options: { noLib: true, strict: true, types: [], target: compiler.ScriptTarget.ESNext },
+    host: {
+      ...compiler.createCompilerHost({}),
+      getSourceFile: (path, options) =>
+        path === PATH ? compiler.createSourceFile(path, source, options) : undefined,
+      fileExists: (path) => path === PATH,
+      readFile: () => undefined,
+    },
+  });
+  const checker = program.getTypeChecker();
+  const aliases = (program.getSourceFile(PATH)?.statements ?? []).flatMap((statement) =>
+    compiler.isTypeAliasDeclaration(statement)
+      ? [[statement.name.text, checker.getTypeAtLocation(statement.name)] as const]
+      : [],
+  );
+  return { checker, types: new Map(aliases) };
+};
+
+const COMPILERS = [
+  ["TypeScript 6", typescript6],
+  ["tsrs", ts],
+] as const;
+
+describe.each(COMPILERS)("the types that %s gives", (_name, compiler) => {
+  it("name the property that a unique symbol keys", () => {
+    const aliases = getAliases(
+      compiler,
+      `declare const left: unique symbol;
+declare const right: unique symbol;
+type Left = typeof left;
+type Right = typeof right;
+type Keyed = { [left]: 1; [right]: 2; plain: 3 };
+`,
+    );
+    const names = ["Left", "Right"].map((name) => {
+      const type = aliases.types.get(name);
+      return type !== undefined && "escapedName" in type ? type.escapedName : undefined;
+    });
+    expect(names.every((name) => typeof name === "string" && name.startsWith("__@"))).toBe(true);
+    expect(new Set(names).size).toBe(2);
+    const keyed = aliases.types
+      .get("Keyed")
+      ?.getProperties()
+      .map((property) => property.escapedName);
+    expect(new Set(keyed)).toEqual(new Set([...names, "plain"]));
+  });
+
+  it("tell the type whose modifiers a mapped type over a type parameter keeps", () => {
+    const aliases = getAliases(
+      compiler,
+      `type Kept<T> = { [Key in keyof T]: T[Key] };
+type Loose<T> = { [Key in keyof T]?: T[Key] };
+type Picked<T, K extends keyof T> = { [Key in K]: T[Key] };
+type Getters<T> = { [Key in keyof T]: () => T[Key] };
+type Flags<T, K extends keyof T> = { [Key in K]: boolean };
+type Shape = { readonly held?: 1; open: 2 };
+type KeptShape = Kept<Shape>;
+type PickedShape = Picked<Shape, "held">;
+type Nested<T> = Loose<Kept<T>>;
+type Passed<T> = Getters<T>;
+type PassedKeys<T, K extends keyof T> = Flags<T, K>;
+`,
+    );
+    const getModifiersType = (name: string) => {
+      const type = aliases.types.get(name);
+      if (type === undefined) throw new Error(`expected the type ${name}`);
+      type.getProperties();
+      const modifiers = "modifiersType" in type ? type.modifiersType : undefined;
+      return modifiers === undefined ? undefined : aliases.checker.typeToString(Object(modifiers));
+    };
+    const names = ["Kept", "Picked", "KeptShape", "PickedShape", "Nested", "Passed", "PassedKeys"];
+    expect(names.map(getModifiersType)).toEqual(["T", "T", "Shape", "Shape", "Kept<T>", "T", "T"]);
+  });
+
+  it("list a union's members in the order that the program names them", () => {
+    const aliases = getAliases(
+      compiler,
+      'type Status = "succeed" | "fail" | 2 | 1;\ntype Maybe = "z" | undefined | "a" | null;\n',
+    );
+    const getMembers = (name: string) => {
+      const type = aliases.types.get(name);
+      return type?.isUnion()
+        ? type.types.map((member) => aliases.checker.typeToString(member))
+        : [];
+    };
+    expect(getMembers("Status")).toEqual(['"succeed"', '"fail"', "2", "1"]);
+    expect(getMembers("Maybe")).toEqual(["undefined", "null", '"z"', '"a"']);
+  });
+
+  it("list the elements of an empty tuple", () => {
+    const aliases = getAliases(compiler, "type Empty = [];\ntype Pair = [1, 2?];\n");
+    const getFlags = (name: string) => {
+      const type = aliases.types.get(name);
+      const target = type !== undefined && "target" in type ? Object(type.target) : undefined;
+      return [target?.elementFlags, target?.fixedLength, target?.minLength];
+    };
+    const flags = compiler.ElementFlags;
+    expect(getFlags("Empty")).toEqual([[], 0, 0]);
+    expect(getFlags("Pair")).toEqual([[flags.Required, flags.Optional], 2, 1]);
+  });
+});

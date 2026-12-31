@@ -1,0 +1,122 @@
+import { type APIMethodInfo, CaseSensitivity, type StaticModuleResolution } from "tsrs/proto";
+import { getHostPath, getRemotePath } from "./remote-paths";
+
+export const ON_DISK = Symbol("on disk");
+
+export interface FileEntries {
+  files: string[];
+  directories: string[];
+}
+
+export interface FileHost {
+  readFile: (path: string) => string | undefined | typeof ON_DISK;
+  fileExists: (path: string) => boolean | typeof ON_DISK;
+  directoryExists: ((path: string) => boolean) | undefined;
+  realpath: ((path: string) => string) | undefined;
+  getAccessibleEntries: ((directory: string) => FileEntries) | undefined;
+  resolveModule:
+    | ((name: string, directory: string, mode: number | undefined) => StaticModuleResolution)
+    | undefined;
+}
+
+export type FileAnswer = string | boolean | FileEntries | undefined | typeof ON_DISK;
+export type FileQuestion = Exclude<keyof FileHost, "resolveModule">;
+
+export const FILE_QUESTIONS: readonly FileQuestion[] = [
+  "readFile",
+  "fileExists",
+  "directoryExists",
+  "realpath",
+  "getAccessibleEntries",
+];
+
+export const RESOLVE_QUESTION = "resolveModuleName";
+
+export interface ResolveQuestion {
+  moduleName: string;
+  containingDirectory: string;
+  resolutionMode?: number;
+}
+
+export interface Answers {
+  answerFile: (question: FileQuestion, path: string) => FileAnswer;
+  resolveModule: (question: ResolveQuestion) => StaticModuleResolution;
+}
+
+export interface Connection {
+  requestText: (method: string, params: string) => string;
+  requestBytes: (method: string, params: string) => Uint8Array;
+}
+
+type BytesMethod = "createSourceFile" | "getSourceFile" | "typeToTypeNode";
+export type TextMethod = Exclude<keyof APIMethodInfo, BytesMethod>;
+
+export class Session {
+  private readonly open: (answers: Answers) => Connection;
+  private readonly released: FinalizationRegistry<number>;
+  private connection: Connection | undefined;
+  private hasCases: boolean | undefined;
+  private host: FileHost | undefined;
+
+  constructor(open: (answers: Answers) => Connection) {
+    this.open = open;
+    this.released = new FinalizationRegistry((snapshot) => this.ask("release", { snapshot }));
+    this.connection = undefined;
+    this.hasCases = undefined;
+    this.host = undefined;
+  }
+
+  ask<Method extends TextMethod>(
+    method: Method,
+    params: APIMethodInfo[Method]["params"],
+  ): APIMethodInfo[Method]["result"] {
+    const answer = this.getConnection().requestText(method, JSON.stringify(params));
+    return answer === "" ? undefined : JSON.parse(answer);
+  }
+
+  askBytes<Method extends BytesMethod>(method: Method, params: APIMethodInfo[Method]["params"]) {
+    const answer = this.getConnection().requestBytes(method, JSON.stringify(params));
+    return answer.length === 0 ? undefined : answer;
+  }
+
+  isCaseSensitive() {
+    return (this.hasCases ??=
+      this.ask("initialize", null).caseSensitivity === CaseSensitivity.Sensitive);
+  }
+
+  // HACK: tsrs's other threads still ask about an outer program's files while a nested request runs.
+  runWithHost<Result>(host: FileHost | undefined, run: () => Result): Result {
+    if (this.host !== undefined) return run();
+    this.host = host;
+    try {
+      return run();
+    } finally {
+      this.host = undefined;
+    }
+  }
+
+  releaseWith(holder: object, snapshot: number) {
+    this.released.register(holder, snapshot);
+  }
+
+  private getConnection() {
+    return (this.connection ??= this.open({
+      answerFile: (question, path) => this.answerFile(question, getHostPath(path)),
+      resolveModule: (question) =>
+        this.host?.resolveModule?.(
+          question.moduleName,
+          getHostPath(question.containingDirectory),
+          question.resolutionMode,
+        ) ?? {},
+    }));
+  }
+
+  private answerFile(question: FileQuestion, path: string): FileAnswer {
+    if (question === "realpath") {
+      const realpath = this.host?.realpath;
+      return realpath === undefined ? ON_DISK : getRemotePath(realpath(path));
+    }
+    const answer = this.host?.[question];
+    return answer === undefined ? ON_DISK : answer(path);
+  }
+}

@@ -1,5 +1,5 @@
-import { runInNewContext } from "node:vm";
 import ts from "@typescript/typescript6";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
@@ -9,6 +9,7 @@ import { createHeap } from "../../src/typescript/symbolic/heap";
 import { createInterpreter } from "../../src/typescript/symbolic/interpreter";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 import { JsObject, Symbolic } from "../../src/typescript/symbolic/values";
+import { typescript6 } from "./typescript-6";
 
 interface BuiltIn {
   path: string;
@@ -775,7 +776,9 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     Function(
       "note",
       "getBuiltinModule",
-      ts.transpile(`"use strict"; ${body} return 1;`, { target: ts.ScriptTarget.ESNext }),
+      typescript6.transpile(`"use strict"; ${body} return 1;`, {
+        target: typescript6.ScriptTarget.ESNext,
+      }),
     )(note, process.getBuiltinModule);
 
   const PROVED = /\nreadContract ==\n {2}TRUE\n/;

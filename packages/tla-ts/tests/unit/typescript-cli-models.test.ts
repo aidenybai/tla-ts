@@ -1,4 +1,3 @@
-import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, getExit, runCli, runNode, writeCallers } from "./typescript-cli-harness";
 import { DIST_CLI } from "./cli-harness";
+import { typescript6 } from "./typescript-6";
 
 describe("the CLI with TypeScript files", () => {
   it("loads the compiler once with require in the checking worker", () => {
@@ -14,7 +14,7 @@ describe("the CLI with TypeScript files", () => {
 import { isMainThread } from "node:worker_threads";
 registerHooks({
   resolve: (specifier, context, next) => {
-    if (specifier === "@typescript/typescript6") {
+    if (specifier.startsWith("@tla-ts/tsrs-") || specifier === "tsrs/sync") {
       const mode = [...context.conditions].includes("require") ? "require" : "import";
       console.error(isMainThread ? "main" : "worker", mode);
     }
@@ -1949,16 +1949,16 @@ ${Array.from(
         'import { type Box } from "./box.ts";\n\nexport const read = <A>(box: Box<A>): A => box.value;\n',
       );
       writeFileSync(join(directory, "call.ts"), 'import { gen } from "./box.ts";\n\ngen();\n');
-      const program = ts.createProgram([join(directory, "call.ts")], {
+      const program = typescript6.createProgram([join(directory, "call.ts")], {
         strict: true,
         noEmit: true,
         allowImportingTsExtensions: true,
-        target: ts.ScriptTarget.ESNext,
-        module: ts.ModuleKind.NodeNext,
+        target: typescript6.ScriptTarget.ESNext,
+        module: typescript6.ModuleKind.NodeNext,
       });
-      expect(ts.getPreEmitDiagnostics(program).map((diagnostic) => diagnostic.code)).toEqual([
-        2345,
-      ]);
+      expect(
+        typescript6.getPreEmitDiagnostics(program).map((diagnostic) => diagnostic.code),
+      ).toEqual([2345]);
       const node = spawnSync(
         process.execPath,
         [

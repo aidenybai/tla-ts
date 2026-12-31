@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@typescript/typescript6": ["./src/tsrs/typescript.ts"] }
+  }
+}
