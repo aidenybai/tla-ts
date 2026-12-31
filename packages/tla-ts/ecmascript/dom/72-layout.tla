@@ -1569,8 +1569,10 @@ LayoutSpread(line, spare, isAround) ==
         LET item == line[solid[at]]
             next == line[solid[at + 1]]
             how == item.v[N("text-justify")]
+            \* Joined letters stay together (https://drafts.csswg.org/css-text-4/#justify-cursive).
+            IsJoining(one) == one.k = "text" /\ LayoutSpots(one.told, one.from, one.to) = 0
         IN IF at = Len(solid) \/ item.k \notin {"text", "space"} THEN 0 ELSE CASE how = N("none") -> 0
-             [] how = N("inter-character") -> IF next.k = "break" THEN 0 ELSE 1
+             [] how = N("inter-character") -> IF next.k = "break" \/ (IsJoining(item) /\ IsJoining(next)) THEN 0 ELSE 1
              [] item.k = "space" -> IF how = N("ruby") THEN 0 ELSE IF item.isKept THEN item.to - item.from ELSE 1
              [] item.told[item.from] \in LetterSeparators -> IF how = N("ruby") THEN 0 ELSE 1
              [] OTHER -> IF next.k # "text" \/ how = N("inter-word") THEN 0 ELSE IF how = N("ruby") THEN IF item.isWide /\ next.isWide THEN 1 ELSE 0 ELSE IF item.isWide \/ next.isWide THEN 1 ELSE 0

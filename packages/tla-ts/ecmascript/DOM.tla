@@ -80543,8 +80543,10 @@ LayoutSpread(line, spare, isAround) ==
         LET item == line[solid[at]]
             next == line[solid[at + 1]]
             how == item.v[N("text-justify")]
+            \* Joined letters stay together (https://drafts.csswg.org/css-text-4/#justify-cursive).
+            IsJoining(one) == one.k = "text" /\ LayoutSpots(one.told, one.from, one.to) = 0
         IN IF at = Len(solid) \/ item.k \notin {"text", "space"} THEN 0 ELSE CASE how = N("none") -> 0
-             [] how = N("inter-character") -> IF next.k = "break" THEN 0 ELSE 1
+             [] how = N("inter-character") -> IF next.k = "break" \/ (IsJoining(item) /\ IsJoining(next)) THEN 0 ELSE 1
              [] item.k = "space" -> IF how = N("ruby") THEN 0 ELSE IF item.isKept THEN item.to - item.from ELSE 1
              [] item.told[item.from] \in LetterSeparators -> IF how = N("ruby") THEN 0 ELSE 1
              [] OTHER -> IF next.k # "text" \/ how = N("inter-word") THEN 0 ELSE IF how = N("ruby") THEN IF item.isWide /\ next.isWide THEN 1 ELSE 0 ELSE IF item.isWide \/ next.isWide THEN 1 ELSE 0
@@ -84976,8 +84978,8 @@ SketchPiece(got, at, frag) ==
       shown == IF node.type # "pseudo" /\ WebIsHtml(s, element, WebLoaders) THEN EmbedPicture(s, element) ELSE Null
       isVideo == IF node.type = "pseudo" THEN FALSE ELSE WebIsHtml(s, element, {N("video")})
       poster == IF isVideo THEN MediaPosterShown(s, element) ELSE Absent
-      \* A video without a frame or a poster shows nothing.
-      isIdle == isVideo /\ poster = Absent /\ (IF isVideo THEN MediaOf(s, element).ready < 2 ELSE FALSE)
+      \* A video without a frame or a poster shows nothing, nor does a canvas without a context.
+      isIdle == IF isVideo THEN poster = Absent /\ MediaOf(s, element).ready < 2 ELSE IF node.type = "pseudo" THEN FALSE ELSE IF WebIsHtml(s, element, {N("canvas")}) THEN CanvasOf(s, element).mode = "none" ELSE FALSE
       asked == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
       request == FilmFaced(got, LayoutTarget(node), asked)
       hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
@@ -84989,7 +84991,7 @@ SketchPiece(got, at, frag) ==
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
       isHoused == IF ~hasRequest \/ frag.k # "box" \/ isShape \/ isBare THEN FALSE ELSE IF request.data = Absent THEN FALSE ELSE request.data.isVector /\ ~VectorIsPlain(request.data.bytes)
       frame == IF node.type = "pseudo" \/ stands # Absent \/ shown # Null THEN 0 ELSE WebFrameOf(s, element)
-      isPicture == ~isBare /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
+      isPicture == ~isBare /\ ~isShot /\ ~isIdle /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] FieldShows(s, element) -> IF local = N("textarea") /\ Value(N("resize")) # N("none") THEN N("a handle to resize;") ELSE <<>>
                  [] GaugeKind(s, element) # "none" \/ (GaugeIsTick(s, element) /\ Value(N("appearance")) = N("none")) -> <<>>
