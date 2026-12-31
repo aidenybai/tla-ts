@@ -2,6 +2,7 @@ import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "../../js-tla-frames"
 import { CLOCK_CANONICAL } from "./clock";
 import { INSPECTED_TEXT } from "./inspected";
 import { RANDOM_CANONICAL } from "./random";
+import { TASK_CANONICAL } from "./task-number";
 
 const kind = (name: FrameArg) => FRAME_ARG_KINDS.indexOf(name);
 
@@ -550,6 +551,7 @@ RenameTagged(s, holders, number, r) ==
             !.modules = [i \in DOMAIN @ |-> IF i \in Range(holders.modules) THEN RenameModule(@[i], number, r) ELSE @[i]]]
 ${CLOCK_CANONICAL}
 ${RANDOM_CANONICAL}
+${TASK_CANONICAL}
 CanonicalSymmetry(v, sets) == v
 CanonicalSymHeap(s, initial, sets) == s
 RefinementStepHolds(edgePairs, from, to) ==

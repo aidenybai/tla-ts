@@ -100,7 +100,7 @@ ${name}(s, v, place, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
   CASE v = Absent -> Assert(FALSE, "tla-ts can't show an accessor")
     [] IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
+    [] IsClock(v) -> ClockStop [] IsTaskNumber(v) -> TaskStop
     [] v.type \in {"undefined", "null", "boolean", "string", "number"} -> TRUE
     [] v.type # "object" -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
     [] OTHER ->

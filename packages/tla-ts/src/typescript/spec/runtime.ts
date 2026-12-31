@@ -105,7 +105,7 @@ const DEFINITIONS = [
      THEN "the tasks that start with a call of " \\o UnitsText(d.value.value)
      ELSE "its tasks"`,
   `TimerKind(delay) ==
-  IF ~(delay = Undefined \\/ (IsNumber(delay) /\\ ~IsClock(delay) /\\ ~NumIsNaN(delay.value)
+  IF ~(delay = Undefined \\/ (IsNumber(delay) /\\ ~IsHiddenNumber(delay) /\\ ~NumIsNaN(delay.value)
                              /\\ ~NumLess(delay.value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(2147483647), delay.value)))
   THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
   ELSE IF delay # Undefined /\\ NumLess(NumFromInt(1), delay.value) THEN "delayTimer" ELSE "timer"`,
@@ -178,7 +178,7 @@ const DEFINITIONS = [
   // A key as V8 writes it in a message, or Empty for one that V8 writes as its object.
   `MessageKey(s, k) ==
   CASE k.type = "symbol" -> SymbolDescriptiveString(s, k).value
-    [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ ~IsClock(k) -> PrimitiveToUnits(k)
+    [] k.type \\in {"string", "number", "boolean", "undefined", "null"} /\\ ~IsHiddenNumber(k) -> PrimitiveToUnits(k)
     [] k.type = "private" /\\ IsPrivateField(s, k) -> k.description
     [] OTHER -> Empty`,
   `ObjectDisplay(s, o) ==
@@ -222,7 +222,7 @@ const DEFINITIONS = [
   IF IsAbrupt(f) THEN f
   ELSE IF ~IsCallable(f.s, Val(f)) THEN ThrowMessage(f.s, "TypeError", N("Spread syntax requires ...iterable[Symbol.iterator] to be a function"))
   ELSE GetIteratorFromMethod(f.s, v, Val(f))`,
-  `IsIntegralNumber(v) == v.type = "number" /\\ ~IsClock(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
+  `IsIntegralNumber(v) == v.type = "number" /\\ ~IsHiddenNumber(v) /\\ NumIsFinite(v.value) /\\ NumIsIntegral(v.value)`,
   `BeforeInitialization(name) == N("Cannot access '") \\o name \\o N("' before initialization")`,
   `InstallStack(s, o) ==
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
@@ -3009,7 +3009,7 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't throw Node's ERR_INVALID_ARG_TYPE for a function of AsyncLocalStorage.bind whose name isn't a string") ELSE
          LET length == Get(name.s, Arg(args, 1), SV("length")) IN
          IF IsAbrupt(length) THEN length
-         ELSE IF ~IsNumber(Val(length)) \\/ IsClock(Val(length)) \\/ Val(length).value.k # "int" \\/ Val(length).value.i < 0
+         ELSE IF ~IsNumber(Val(length)) \\/ IsHiddenNumber(Val(length)) \\/ Val(length).value.k # "int" \\/ Val(length).value.i < 0
          THEN Assert(FALSE, "tla-ts can't give the function of AsyncLocalStorage.bind a length that isn't a whole number")
          ELSE StorageBound(length.s, Arg(args, 1), Val(length).value.i, N("AsyncLocalStorage.bind"))
     [] m = "storageBoundGet" ->
@@ -3260,7 +3260,7 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
   {
     name: "StringMethod",
     from: `ELSE IF NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf THEN ThrowError(n.s, "RangeError")`,
-    to: `ELSE IF (NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf) /\\ a1.type \\in {"number", "string", "boolean", "undefined", "null"} /\\ ~IsClock(a1)
+    to: `ELSE IF (NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf) /\\ a1.type \\in {"number", "string", "boolean", "undefined", "null"} /\\ ~IsHiddenNumber(a1)
          THEN ThrowMessage(n.s, "RangeError", N("Invalid count value: ") \\o NumToString(PrimitiveToNumber(a1).value))
          ELSE IF NumLess(Val(n).value, PosZero) \\/ Val(n).value = PosInf THEN ThrowError(n.s, "RangeError")`,
   },

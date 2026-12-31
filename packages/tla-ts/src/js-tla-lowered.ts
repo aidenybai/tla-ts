@@ -1360,7 +1360,7 @@ const recordObjectId = (lowerCtx: LowerContext, objId: number): boolean => {
 
 const lowerValueFast = (lowerCtx: LowerContext, value: Value, depth: number): Value | undefined => {
   const host = getRecordField(value, FIELDS.host);
-  if (host === "random" || host === "clock") return undefined;
+  if (host === "random" || host === "clock" || host === "task") return undefined;
   const type = getRecordField(value, FIELDS.type);
   if (typeof type !== "string") return undefined;
   const meta = lowerCtx.meta;
