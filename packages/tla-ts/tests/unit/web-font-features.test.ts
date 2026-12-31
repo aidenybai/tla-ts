@@ -337,3 +337,14 @@ it("gives characters without a picture no width", async () => {
     ),
   ).toEqual(["640", "0", "0", "0", "0", "0"]);
 });
+
+// https://svgwg.org/svg2-draft/text.html#TextLayoutAlgorithm
+it("gives the glyph of a ligature in SVG text to the letter that it starts at", async () => {
+  const letters = `[i \\in DOMAIN text |-> [node |-> IF i < 6 THEN 7 ELSE 8, up |-> 1, c |-> text[i], isOpen |-> i # 2]] \\o <<>>`;
+  const fonts = `1 :> [faces |-> <<${getFace(`N("liga") :> 1`)}>>, up |-> "none"]`;
+  expect(
+    await printAll([
+      `LET text == N("b cdac") shaped == ShapeShaped(${letters}, ${fonts}, LAMBDA one : <<one.c>>) IN [i \\in DOMAIN shaped |-> [k \\in DOMAIN shaped[i] |-> <<shaped[i][k].glyph, shaped[i][k].count>>]] = <<<<<<2, 1>>>>, <<>>, <<<<8, 2>>>>, <<>>, <<<<1, 1>>>>, <<<<3, 1>>>>>>`,
+    ]),
+  ).toEqual(["TRUE"]);
+});

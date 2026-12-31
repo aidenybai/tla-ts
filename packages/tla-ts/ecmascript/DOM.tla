@@ -6741,6 +6741,7 @@ RECURSIVE ShapeWay(_, _, _)
 RECURSIVE ShapeWayAt(_, _)
 RECURSIVE ShapeOnWay(_, _, _, _)
 RECURSIVE ShapeRises(_, _, _, _, _)
+RECURSIVE ShapeIsFiled(_)
 RECURSIVE ShapeText(_, _, _)
 RECURSIVE ShapeCell(_)
 RECURSIVE ShapeTextRoot(_, _)
@@ -7233,6 +7234,8 @@ RECURSIVE InkCut(_)
 RECURSIVE InkDrawing(_, _, _)
 RECURSIVE InkOf(_, _, _)
 RECURSIVE InkUse(_, _, _, _)
+RECURSIVE InkIsText(_, _)
+RECURSIVE InkLetters(_, _, _, _)
 RECURSIVE InkDrawn(_, _, _)
 RECURSIVE InkOutline(_, _, _)
 RECURSIVE InkArea(_, _, _, _)
@@ -11749,6 +11752,12 @@ RECURSIVE HTMLImageElement_get_currentSrc(_, _)
 RECURSIVE HTMLImageElement_get_complete(_, _)
 RECURSIVE HTMLImageElement_decode(_, _, _)
 RECURSIVE ImageDecodeRun(_, _)
+RECURSIVE TextShapes(_, _, _)
+RECURSIVE TextIsOutlined(_, _)
+RECURSIVE TextIsShaped(_, _)
+RECURSIVE TextOrShape(_, _, _)
+RECURSIVE TextInks(_, _, _, _, _, _)
+RECURSIVE TextOwner(_, _)
 RECURSIVE WebpChunks(_, _, _, _)
 RECURSIVE WebpData(_, _)
 RECURSIVE WebpPart(_)
@@ -39892,6 +39901,16 @@ ShapeDrawn == ShapeGeometry \cup {N("g"), N("a"), N("switch"), N("svg"), N("use"
 RouteNames == {N("offset-path"), N("offset-distance"), N("offset-position"), N("offset-anchor"), N("offset-rotate")}
 ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")} \cup RouteNames
 ShapeHow == [fill |-> TRUE, stroke |-> FALSE, markers |-> FALSE, clipped |-> FALSE, users |-> {}, host |-> MatrixIdentity]
+ShapeShaped(letters, fonts, Shown(_)) ==
+  LET IsOf(i) == letters[i].isOpen /\ ShapeIsFiled(fonts[letters[i].up])
+      Step(runs, i) == IF ~IsOf(i) THEN runs ELSE IF (IF runs = <<>> THEN TRUE ELSE letters[runs[Len(runs)][1]].node # letters[i].node) THEN Append(runs, <<i>>) ELSE [runs EXCEPT ![Len(runs)] = Append(@, i)]
+      Shape(acc, run) ==
+        LET units == ConcatMap(run, LAMBDA i : Shown(letters[i]))
+            owners == ConcatMap(run, LAMBDA i : LET own == Shown(letters[i]) IN [k \in DOMAIN own |-> i] \o <<>>)
+            starts == SelectSeq([k \in DOMAIN units |-> k] \o <<>>, LAMBDA k : ~(units[k] \in 56320..57343 /\ (IF k = 1 THEN FALSE ELSE units[k - 1] \in 55296..56319)))
+            Take(taken, item) == [at |-> taken.at + item.count, lists |-> [taken.lists EXCEPT ![owners[starts[taken.at]]] = Append(@, item)]]
+        IN WebFold(Take, [at |-> 1, lists |-> acc], FontShaped(fonts[letters[run[1]].up].faces, WebCodePoints(units), FontAlone)).lists
+  IN WebFold(Shape, [i \in DOMAIN letters |-> <<>>] \o <<>>, WebFold(Step, <<>>, [i \in DOMAIN letters |-> i] \o <<>>))
 ShapeNoEdges == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]
 TypedFunctions ==
   LET Move(isFlat, x, y, z) == <<"CSSTranslate", isFlat, <<x, y, z>>, PosZero, N("px")>>
@@ -80946,9 +80965,10 @@ ShapeRises(g, spans, fonts, styles, scales) ==
             moved == IF up \in DOMAIN acc THEN NumAdd(acc[up].moved, NumDiv(LayoutNum(BaselineMoved(fonts[up], v)), scales[IF isFixed THEN one ELSE up])) ELSE PosZero
         IN (one :> [moved |-> moved, shift |-> NumAdd(moved, NumDiv(LayoutNum(BaselineAt(v, fonts[one], IF how = N("baseline") THEN BaselineMain(v, fonts[one]) ELSE how)), scales[one]))]) @@ acc
   IN WebFold(Next, <<>>, spans)
+ShapeIsFiled(font) == font.faces # <<>> /\ font.up = "none"
 ShapeText(g, root, view) ==
   LET s == g.s
-      raw == ShapeClosed(g, ShapeLetters(g, root))
+      typed == ShapeClosed(g, ShapeLetters(g, root))
       spans == SelectSeq(WebInclusiveDescendants(s, root), LAMBDA one : ShapeLocal(s, one) \in (ShapeSpans \cup {N("text")}))
       mode == ShapeValue(g, root, N("writing-mode"))
       isTall == ModeIsTall(mode)
@@ -80956,17 +80976,22 @@ ShapeText(g, root, view) ==
       \* A small font is measured at a larger size, since its sizes are whole numbers of pixels there.
       Larger(size) == IF ~NumLess(size, NumFromInt(8)) THEN OneNum ELSE NumFromInt(IF NumLess(size, CssRatio(8, 1024)) THEN 1048576 ELSE 1024)
       scales == WebFold(LAMBDA acc, one : (one :> Larger(ShapeFontSize(g, one))) @@ acc, <<>>, spans)
-      Style(one, scale) == [name \in {N("font-family"), N("line-height"), N("text-orientation"), N("writing-mode")} |-> ShapeValue(g, one, name)] @@ (N("font-size") :> CssNumberText(NumMul(ShapeFontSize(g, one), scale)) \o N("px"))
+      faces == WebFold(LAMBDA acc, one : (one :> IF g.cx = Absent THEN <<>> ELSE FontFacesFor(s, g.cx, LayoutTarget(one), FontFamilies(ShapeValue(g, one, N("font-family"))))) @@ acc, <<>>, spans)
+      Style(one, scale) == [name \in {N("font-family"), N("line-height"), N("text-orientation"), N("writing-mode")} |-> ShapeValue(g, one, name)] @@ (IF faces[one] = <<>> THEN <<>> ELSE N("-faces") :> faces[one]) @@ (N("font-size") :> CssNumberText(NumMul(ShapeFontSize(g, one), scale)) \o N("px"))
       styles == WebFold(LAMBDA acc, one : (one :> Style(one, scales[one])) @@ acc, <<>>, spans)
       fonts == WebFold(LAMBDA acc, one : (one :> LayoutFont(styles[one])) @@ acc, <<>>, spans)
       gaps == WebFold(LAMBDA acc, one : (one :> ShapeSide(g, one, N("letter-spacing"), view)) @@ acc, <<>>, spans)
       spaces == WebFold(LAMBDA acc, one : (one :> ShapeSide(g, one, N("word-spacing"), view)) @@ acc, <<>>, spans)
-      cases == WebFold(LAMBDA acc, i : IF raw[i].node \in DOMAIN acc THEN acc ELSE (raw[i].node :> CasingShown(s, raw[i].node, O(s, raw[i].node).slots.data, [name \in {N("text-transform"), N("white-space-collapse")} |-> ShapeValue(g, raw[i].up, name)])) @@ acc, <<>>, [i \in DOMAIN raw |-> i] \o <<>>)
+      cases == WebFold(LAMBDA acc, i : IF typed[i].node \in DOMAIN acc THEN acc ELSE (typed[i].node :> CasingShown(s, typed[i].node, O(s, typed[i].node).slots.data, [name \in {N("text-transform"), N("white-space-collapse")} |-> ShapeValue(g, typed[i].up, name)])) @@ acc, <<>>, [i \in DOMAIN typed |-> i] \o <<>>)
       Shown(one) == IF cases[one.node] = <<>> THEN <<one.c>> ELSE cases[one.node][one.at + 1]
+      glyphs == IF \A one \in Range(spans) : ~ShapeIsFiled(fonts[one]) THEN [i \in DOMAIN typed |-> <<>>] \o <<>> ELSE ShapeShaped(typed, fonts, Shown)
+      raw == [i \in DOMAIN typed |-> [typed[i] EXCEPT !.isTail = @ \/ (typed[i].isOpen /\ glyphs[i] = <<>> /\ ShapeIsFiled(fonts[typed[i].up]))]] \o <<>>
       Wide(i) ==
         LET one == raw[i]
+            font == fonts[one.up]
+            own == FoldLeftSeq(SubSeq(glyphs, i, ShapeTailed(raw, i + 1)))
             units == ConcatMap(SubSeq(raw, i, ShapeTailed(raw, i + 1)), Shown)
-        IN IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(NumAdd(NumDiv(LayoutNum(FontRunWidth(fonts[one.up], units, 1, Len(units) + 1)), scales[one.up]), gaps[one.up]), IF one.c \in {32, 160} THEN spaces[one.up] ELSE PosZero)
+        IN IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(NumAdd(NumDiv(LayoutNum(IF ShapeIsFiled(font) THEN LayoutSum([k \in DOMAIN own |-> FontGlyphWide(font.size, own[k]) + FontKerned(font.size, own[k])]) ELSE FontRunWidth(font, units, 1, Len(units) + 1)), scales[one.up]), gaps[one.up]), IF one.c \in {32, 160} THEN spaces[one.up] ELSE PosZero)
       widths == [i \in DOMAIN raw |-> Wide(i)] \o <<>>
       all == [i \in DOMAIN raw |-> i] \o <<>>
       Addressed(node) == SelectSeq(all, LAMBDA i : raw[i].isOpen /\ ShapeIsWithin(s, raw[i], node))
@@ -81068,7 +81093,7 @@ ShapeText(g, root, view) ==
             way == NumAdd(Or(turns, i), bent[i].turn)
         IN raw[i] @@ [x |-> bent[i].at[1], y |-> bent[i].at[2], turn |-> IF isTall /\ raw[i].isOpen /\ (IF isTall THEN IsUpright(i) ELSE FALSE) THEN NumSub(way, NumFromInt(90)) ELSE way, way |-> way, a |-> placed[i][1], b |-> placed[i][2], w |-> wides[i],
                       wide |-> IF NumIsZero(widths[i]) THEN OneNum ELSE NumDiv(wides[i], widths[i]), font |-> plain[up], over |-> NumDiv(LayoutNum(fonts[up].ascent), scales[up]), under |-> NumDiv(LayoutNum(fonts[up].descent), scales[up]), rise |-> rises[up].shift,
-                      isBack |-> i \in backs, isLined |-> holders[i] = Null /\ NumIsZero(Or(turns, i)), isHidden |-> bent[i].isHidden]
+                      shown |-> Shown(raw[i]), glyphs |-> glyphs[i], isBack |-> i \in backs, isLined |-> holders[i] = Null /\ NumIsZero(Or(turns, i)), isHidden |-> bent[i].isHidden]
   IN [i \in DOMAIN raw |-> Letter(i)] \o <<>>
 ShapeCell(one) ==
   LET top == NumSub(one.rise, one.over)
@@ -83134,11 +83159,22 @@ InkDrawing(ops, size, pixels) ==
   IN SketchObject(<<<<N("size"), SketchNumbers(size)>>, <<N("pixels"), SketchNumbers(pixels)>>, <<N("shapes"), SketchList([i \in DOMAIN ops |-> Drawn(ops[i])] \o <<>>)>>>>)
 InkOf(got, node, name) ==
   LET text == ShapeValue(got, node, name)
+      own == TextOwner(got, node)
       server == IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
       isPattern == ShapeLocal(got.s, server) = N("pattern")
   IN IF isPattern /\ ~\A one \in Range(VectorServers(got, server, {N("pattern")}, <<>>)) : VectorIsKnown(got, one) THEN [k |-> "unknown", what |-> N("a pattern of text or images")]
-     ELSE VectorPaint(got, node, ShapeSpace(got, node).view, InkWhole(got, node), name, InkImage)
+     ELSE VectorPaint(got, node, ShapeSpace(got, own).view, InkWhole(got, own), name, InkImage)
 InkUse(got, node, common, alpha) == InkDrawn(VectorUse(got, node, ShapeSpace(got, node).view, InkWhole(got, node), {}, InkSheet), common, alpha)
+InkIsText(got, node) ==
+  LET IsOf(name) == LET ink == InkOf(got, node, name) IN IF ink = Absent THEN TRUE ELSE ink.k # "unknown" IN
+  TextIsShaped(got, ShapeTextRoot(got.s, node)) /\ IsOf(N("fill")) /\ IsOf(N("stroke"))
+InkLetters(got, frag, node, common) ==
+  LET root == ShapeTextRoot(got.s, node)
+      space == ShapeSpace(got, root)
+      whole == InkWhole(got, root)
+      host == ShapeHost(got, root, space.m)
+      letters == SelectSeq(TextShapes(got, root, space.view), LAMBDA one : one.node = frag.node /\ one.at + 1 >= frag.from /\ one.at + 1 < frag.to)
+  IN InkDrawn(TextInks(got, letters, space.view, whole, IF CanvasIsFlat(host) THEN whole ELSE MatrixTimes(whole, MatrixInverse(host)), InkSheet), common, OneNum)
 InkDrawn(ops, common, alpha) ==
   LET size == <<NumFromInt(16384), NumFromInt(16384)>>
       Corners(box) == SketchNumbers(ConcatMap(CanvasCorners(box[1], box[2], NumSub(box[3], box[1]), NumSub(box[4], box[2])), LAMBDA p : p))
@@ -83160,7 +83196,7 @@ InkClips(got, node, clip, view, m, within) ==
         LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, view, {}) ELSE [of |-> kid, m |-> MatrixIdentity, view |-> view]
             matrix == MatrixTimes(inner, ShapeTurn(got, kid, view))
             \* A use element in a clipping path refers to a shape itself (CSS Masking 1 §5.1).
-            pieces == IF use = Absent THEN <<>> ELSE IF ShapeLocal(got.s, use.of) \notin ShapeGeometry THEN <<>> ELSE PathMappedAll(MatrixTimes(matrix, use.m), ShapePieces(got, use.of, use.view))
+            pieces == IF use = Absent THEN <<>> ELSE IF ShapeLocal(got.s, use.of) \notin ShapeGeometry \cup {N("text")} THEN <<>> ELSE PathMappedAll(MatrixTimes(matrix, use.m), TextOrShape(got, use.of, use.view))
             loops == PathSubpaths(pieces)
         IN IF use = Absent THEN <<>> ELSE IF ShapeValue(got, kid, N("visibility")) # N("visible") THEN <<>>
            ELSE <<InkOutline(ShapeValue(got, use.of, N("clip-rule")) = N("evenodd"), [i \in DOMAIN loops |-> SketchNumbers(ConcatMap(loops[i].points, LAMBDA p : p))] \o <<>>, Nested(kid, matrix))>>
@@ -83173,8 +83209,8 @@ InkIsClip(got, clip) ==
   IF ShapeLocal(got.s, clip) # N("clipPath") THEN FALSE
   ELSE \A kid \in Range(ShapeKids(got, clip)) \cup {clip} :
          LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, <<PosZero, PosZero>>, {}) ELSE Absent IN
-         /\ ShapeLocal(got.s, kid) # N("text")
-         /\ (IF use = Absent THEN TRUE ELSE ShapeLocal(got.s, use.of) # N("text"))
+         /\ (IF ShapeLocal(got.s, kid) = N("text") THEN TextIsOutlined(got, kid) ELSE TRUE)
+         /\ (IF use = Absent THEN TRUE ELSE IF ShapeLocal(got.s, use.of) = N("text") THEN TextIsOutlined(got, use.of) ELSE TRUE)
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
 InkMaskOf(got, node) ==
   LET text == RimValue(got, node, N("mask-image"))
@@ -84732,7 +84768,9 @@ SketchPiece(got, at, frag) ==
       inkText == Value(N("-webkit-text-fill-color"))
       \* Letters that are painted as shapes are.
       isInk == isText /\ name \notin {<<>>, N("foreignObject")}
-      cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
+      \* Letters with a paint server or a stroke are drawn by their outlines.
+      isTraced == IF ~isInk THEN FALSE ELSE (Value(N("stroke")) # N("none") \/ ShapeUrl(Value(N("fill"))) # <<>>) /\ InkIsText(got, node)
+      cover == (IF SketchIsPast(got, frag.node, frag) THEN N("a box that reaches behind the viewer: ") \o SketchNumbers(LayoutTurnOf(got, got.frags, frag.node, Null).m) \o SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.w), LayoutNum(frag.h)>>) \o Value(N("background-color")) \o <<59>> ELSE <<>>) \o ConcatMap(ups, LAMBDA up : SketchClipUrl(got, up) \o SketchMaskUrl(got, up)) \o (IF ~isInk \/ isTraced THEN <<>> ELSE IF Value(N("stroke")) = N("none") THEN <<>> ELSE N("stroke:") \o Value(N("stroke")))
       \* A fragment that a line break or the order of its text cut off has no border on that side.
       IsCut(i) == i \in RimCuts(got, frag)
       Rims == [i \in 1..4 |-> LET Of(part) == Value(N("border-") \o LayoutSides[i] \o part) IN IF Of(N("-style")) \in {N("none"), N("hidden")} \/ IsCut(i) THEN PosZero ELSE CssPixelsOf(Of(N("-width")))] \o <<>>
@@ -84831,7 +84869,7 @@ SketchPiece(got, at, frag) ==
       lines == SketchLines(got, frag, traced, IF isInked THEN QuoteJSONString(top.ink) ELSE Absent, <<0, 0>>, solids)
       glossed == [i \in DOMAIN glosses |-> SketchLinesOf(got, frag, common, Absent, <<0, 0>>, solids, <<glosses[i].line>>)] \o <<>>
       Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
-      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
+      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE IF isTraced THEN InkLetters(got, frag, node, bare) ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
       Ground(gloss) == GlossGround(got, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.
@@ -102354,7 +102392,7 @@ VectorIsKnownIn(g, node, seen) ==
   LET parts == WebInclusiveDescendants(g.s, node)
       IsKnown(one) ==
         LET local == ShapeLocal(g.s, one) IN
-        IF local \in {N("text"), N("foreignObject")} THEN FALSE ELSE IF (IF local = N("image") THEN ~VectorIsRead(g.s, one) ELSE FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
+        IF local = N("foreignObject") THEN FALSE ELSE IF (CASE local = N("image") -> ~VectorIsRead(g.s, one) [] local = N("text") -> ~TextIsShaped(g, one) [] OTHER -> FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
         ELSE ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none") /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
   IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])
 CanvasWhole(n) ==
@@ -103382,7 +103420,7 @@ VectorBoxed(s, root) ==
   LET sides == ImageVectorSides(s, root, <<>>)
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
-VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("<text"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("text-decoration"), N("text-shadow"), N("@font-face"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
 VectorIsRead(s, node) ==
   LET data == ImageOf(s, node).current.data IN
   IF data = Absent THEN TRUE ELSE IF data.isVector THEN VectorIsPlain(data.bytes) ELSE \E start \in {<<137, 80, 78, 71>>, <<255, 216, 255>>, N("GIF8")} : FetchStarts(data.bytes, start)
@@ -103462,10 +103500,10 @@ VectorOps(g, node, view, m, users, image) ==
       ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE ConcatMap(VectorOrder(g, node), LAMBDA part : IF part = N("fill") THEN filled ELSE IF part = N("stroke") THEN stroked ELSE VectorMarkers(g, node, view, m, users, image))
                [] local \in ShapeGroups -> VectorKids(g, node, view, m, users, image)
                [] local = N("use") -> VectorUse(g, node, view, m, users, image)
-               [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
+               [] local = N("text") -> TextInks(g, TextShapes(g, node, view), view, m, MatrixIdentity, image)
                [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
                [] local = N("image") -> IF isHidden THEN <<>> ELSE VectorImage(g, node, view, m, image)
-               [] OTHER -> WebStopWhere("a canvas with an SVG image of text")
+               [] OTHER -> WebStopWhere("a canvas with an SVG image of a foreignObject")
       opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
       clips == VectorClips(g, node, view, m, {})
       clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
@@ -103493,7 +103531,7 @@ VectorClips(g, node, view, m, within) ==
       inner == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, ShapeTurn(g, clip, view))
       kids == ShapeKids(g, clip)
       Turned(kid) == MatrixTimes(inner, ShapeTurn(g, kid, view))
-      Pieces(kid) == PathMappedAll(Turned(kid), ShapePieces(g, kid, view))
+      Pieces(kid) == PathMappedAll(Turned(kid), TextOrShape(g, kid, view))
       Rule(kid) == ShapeValue(g, kid, N("clip-rule"))
       isFlat == \A kid \in Range(kids) : ShapeValue(g, kid, N("clip-path")) = N("none") /\ Rule(kid) = Rule(kids[1])
       Part(kid) == <<CanvasFillShape(Pieces(kid), Rule(kid) = N("evenodd"))>> \o VectorClips(g, kid, view, Turned(kid), within \cup {clip})
@@ -103527,7 +103565,7 @@ VectorPattern(g, node, server, view, m, image) ==
       Asked(name, default) == VectorAsked(g, chain, name, default)
       isBoxed == Asked(N("patternUnits"), <<>>) # N("userSpaceOnUse")
       isShared == Asked(N("patternContentUnits"), <<>>) = N("objectBoundingBox")
-      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      own == ShapeBoxIn(g, TextOwner(g, node), view, MatrixIdentity, ShapeHow)
       At(name) == LET length == SvgParseLength(Asked(name, N("0"))) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, IF isBoxed THEN <<OneNum, OneNum>> ELSE view))
       unit == VectorUnit(own)
       corner == IF isBoxed THEN PathMapped(unit, <<At(<<120>>), At(<<121>>)>>) ELSE <<At(<<120>>), At(<<121>>)>>
@@ -103547,7 +103585,7 @@ VectorGradient(g, node, server, view, m, image) ==
   LET chain == VectorServers(g, server, VectorGradients, <<>>)
       Asked(name, default) == VectorAsked(g, chain, name, default)
       isBoxed == Asked(N("gradientUnits"), N("objectBoundingBox")) # N("userSpaceOnUse")
-      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      own == ShapeBoxIn(g, TextOwner(g, node), view, MatrixIdentity, ShapeHow)
       room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
       At(name, default) == LET length == SvgParseLength(Asked(name, default)) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, room))
       whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, VectorTurn(g, chain, view))
@@ -104055,6 +104093,60 @@ ImageDecodeRun(s, job) ==
   IN IF ~isStuck /\ state \in {"unavailable", "partial"} THEN ImagePut(s, job.element, [waiting |-> Append(image.waiting, [promise |-> job.promise, id |-> image.current.id])])
      ELSE WebInPage(s, WebHomeOf(s, job.element), LAMBDA t : [s |-> IF isStuck THEN ImageRunTask(t, [element |-> job.element, step |-> "settle", promise |-> job.promise, isOk |-> FALSE])
                                                                 ELSE ImageTask(t, job.element, [step |-> "settle", promise |-> job.promise, isOk |-> TRUE])]).s
+TextShapes(g, node, view) ==
+  LET letters == ShapeText(g, node, view)
+      Of(i) ==
+        LET one == letters[i]
+            end == ShapeTailed(letters, i + 1)
+            size == ShapeFontSize(g, one.up)
+            items == ConcatMap(SubSeq(letters, i, end), LAMBDA letter : letter.glyphs)
+            first == WebCodePoints(ConcatMap(SubSeq(letters, i, end), LAMBDA letter : letter.shown))[1]
+            isAhem == FontHasAhem(ShapeValue(g, one.up, N("font-family")))
+            faces == one.font.faces
+            plain == LET face == FontFaceFor(faces, first) IN [code |-> first, face |-> IF faces = <<>> THEN [font |-> Absent, isAhem |-> isAhem, scale |-> OneNum] ELSE face, glyph |-> IF faces = <<>> \/ face.font = Absent THEN 0 ELSE FontGlyph(face.font, first), apart |-> 0, anchor |-> Absent]
+            Step(acc, item) ==
+              LET font == item.face.font
+                  scale == NumDiv(NumMul(size, item.face.scale), IF font = Absent THEN OneNum ELSE NumFromInt(font.units))
+                  Em(n) == NumMul(NumFromInt(n), scale)
+                  wide == IF item.code \in FontHidden THEN PosZero ELSE IF font # Absent THEN Em(FontWidth(font, item.glyph) + item.apart) ELSE IF item.face.isAhem \/ LayoutIsWide(item.code) THEN scale ELSE NumMul(scale, PathHalf)
+                  back == IF item.anchor = Absent THEN 0 ELSE Len(acc.spots) + 1 - item.anchor.back
+                  spot == IF back < 1 THEN <<acc.x, PosZero>> ELSE PathAdd(acc.spots[back], <<Em(item.anchor.x), Em(item.anchor.y)>>)
+                  drawn == IF item.code \in FontHidden THEN <<>> ELSE IF font = Absent THEN CanvasHostGlyph(item.code, item.face.isAhem) ELSE GlyphPieces(font, item.glyph, 0)
+              IN [x |-> NumAdd(acc.x, wide), spots |-> Append(acc.spots, spot), pieces |-> acc.pieces \o PathMappedAll(MatrixOf2D(<<scale, PosZero, PosZero, NumNeg(scale), spot[1], NumNeg(spot[2])>>), drawn)]
+            whole == WebFold(Step, [x |-> PosZero, spots |-> <<>>, pieces |-> <<>>], IF items = <<>> THEN <<plain>> ELSE items)
+            top == NumSub(one.rise, one.over)
+            base == IF one.font.up = "none" THEN one.rise ELSE NumAdd(top, LayoutNum(one.font.rise))
+            main == FontMain(faces)
+            rise == NumMul(size, IF faces # <<>> THEN NumMul(main.ascent, main.scale) ELSE CssRatio(IF isAhem THEN 8 ELSE 9, 10))
+            \* An upright letter of vertical text stands with its middle on the line.
+            own == IF one.turn = one.way THEN MatrixTimes(MatrixMove(PosZero, base, PosZero), MatrixScale(one.wide, OneNum, OneNum))
+                   ELSE MatrixTimes(MatrixTimes(MatrixMove(rise, NumMul(NumAdd(top, NumAdd(one.rise, one.under)), PathHalf), PosZero), MatrixTurn(NumFromInt(-90))), MatrixMove(NumNeg(NumMul(whole.x, PathHalf)), PosZero, PosZero))
+            turn == IF NumIsZero(one.way) THEN MatrixIdentity ELSE MatrixTurn(one.way)
+        IN [up |-> one.up, node |-> one.node, at |-> one.at, pieces |-> PathMappedAll(MatrixTimes(MatrixTimes(MatrixMove(one.x, one.y, PosZero), turn), own), whole.pieces)]
+      seen == SelectSeq([i \in DOMAIN letters |-> i] \o <<>>, LAMBDA i : letters[i].isOpen /\ ~letters[i].isTail /\ ~letters[i].isHidden)
+  IN [i \in DOMAIN seen |-> Of(seen[i])] \o <<>>
+TextIsOutlined(g, node) ==
+  LET spans == SelectSeq(WebInclusiveDescendants(g.s, node), LAMBDA one : ShapeLocal(g.s, one) \in ShapeSpans \cup {N("text")})
+      IsOf(face) == IF face.font = Absent THEN TRUE ELSE ~FontIsColored(face) /\ FontOutlines(face.font).kind # "none"
+      Faces(one) == IF g.cx = Absent THEN <<>> ELSE FontFacesFor(g.s, g.cx, LayoutTarget(one), FontFamilies(ShapeValue(g, one, N("font-family"))))
+  IN \A one \in Range(spans) : \A face \in Range(Faces(one)) : IsOf(face)
+TextIsShaped(g, node) ==
+  /\ \A one \in Range(WebInclusiveDescendants(g.s, node)) : ShapeLocal(g.s, one) = <<>> \/ \A name \in {N("text-decoration-line"), N("text-shadow")} : ShapeValue(g, one, name) = N("none")
+  /\ TextIsOutlined(g, node)
+TextOrShape(g, node, view) ==
+  LET shown == SelectSeq(TextShapes(g, node, view), LAMBDA one : ShapeValue(g, one.up, N("visibility")) = N("visible"))
+  IN IF ShapeLocal(g.s, node) = N("text") THEN ConcatMap(shown, LAMBDA one : one.pieces) ELSE ShapePieces(g, node, view)
+TextInks(g, letters, view, m, pen, image) ==
+  LET Step(runs, one) == IF (IF runs = <<>> THEN TRUE ELSE runs[Len(runs)].up # one.up) THEN Append(runs, one) ELSE [runs EXCEPT ![Len(runs)].pieces = @ \o one.pieces]
+      Run(run) ==
+        LET pieces == PathMappedAll(m, run.pieces)
+            isFixed == ShapeIsFixed(g, run.up)
+            Part(name, shape) == VectorDraw(shape, VectorPaint(g, run.up, view, m, name, image), VectorNumber(g, run.up, name \o N("-opacity")))
+            filled == Part(N("fill"), CanvasFillShape(pieces, FALSE))
+            stroked == IF ShapeIsStroked(g, run.up) THEN Part(N("stroke"), CanvasStrokeShape(pieces, ShapeStroke(g, run.up, view), IF isFixed THEN pen ELSE m)) ELSE <<>>
+        IN IF ShapeValue(g, run.up, N("visibility")) # N("visible") THEN <<>> ELSE ConcatMap(VectorOrder(g, run.up), LAMBDA part : IF part = N("fill") THEN filled ELSE IF part = N("stroke") THEN stroked ELSE <<>>)
+  IN ConcatMap(WebFold(Step, <<>>, letters), Run)
+TextOwner(g, node) == IF ShapeLocal(g.s, node) \in ShapeSpans THEN ShapeTextRoot(g.s, node) ELSE node
 WebpChunks(bytes, at, end, acc) ==
   LET size == ImageLittle(bytes, at + 4, 3)
   IN IF at + 7 > end THEN acc ELSE IF bytes[at + 7] > 0 \/ at + 7 + size > end THEN acc

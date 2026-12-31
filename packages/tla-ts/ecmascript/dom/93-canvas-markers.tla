@@ -127,6 +127,6 @@ VectorIsKnownIn(g, node, seen) ==
   LET parts == WebInclusiveDescendants(g.s, node)
       IsKnown(one) ==
         LET local == ShapeLocal(g.s, one) IN
-        IF local \in {N("text"), N("foreignObject")} THEN FALSE ELSE IF (IF local = N("image") THEN ~VectorIsRead(g.s, one) ELSE FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
+        IF local = N("foreignObject") THEN FALSE ELSE IF (CASE local = N("image") -> ~VectorIsRead(g.s, one) [] local = N("text") -> ~TextIsShaped(g, one) [] OTHER -> FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
         ELSE ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none") /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
   IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])

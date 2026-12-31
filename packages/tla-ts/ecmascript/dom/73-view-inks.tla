@@ -50,13 +50,25 @@ InkDrawing(ops, size, pixels) ==
 \* What fills or strokes a shape, or a paint that isn't known where text or other images are in it.
 InkOf(got, node, name) ==
   LET text == ShapeValue(got, node, name)
+      own == TextOwner(got, node)
       server == IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
       isPattern == ShapeLocal(got.s, server) = N("pattern")
   IN IF isPattern /\ ~\A one \in Range(VectorServers(got, server, {N("pattern")}, <<>>)) : VectorIsKnown(got, one) THEN [k |-> "unknown", what |-> N("a pattern of text or images")]
-     ELSE VectorPaint(got, node, ShapeSpace(got, node).view, InkWhole(got, node), name, InkImage)
+     ELSE VectorPaint(got, node, ShapeSpace(got, own).view, InkWhole(got, own), name, InkImage)
 \* What a use element shows and a shape's markers, as drawings in the coordinates of the viewport.
 InkSheet == [InkImage EXCEPT !.width = 16384, !.height = 16384]
 InkUse(got, node, common, alpha) == InkDrawn(VectorUse(got, node, ShapeSpace(got, node).view, InkWhole(got, node), {}, InkSheet), common, alpha)
+\* Whether the outlines and paints of an element's letters are known, and the ones of a fragment of it, as a drawing.
+InkIsText(got, node) ==
+  LET IsOf(name) == LET ink == InkOf(got, node, name) IN IF ink = Absent THEN TRUE ELSE ink.k # "unknown" IN
+  TextIsShaped(got, ShapeTextRoot(got.s, node)) /\ IsOf(N("fill")) /\ IsOf(N("stroke"))
+InkLetters(got, frag, node, common) ==
+  LET root == ShapeTextRoot(got.s, node)
+      space == ShapeSpace(got, root)
+      whole == InkWhole(got, root)
+      host == ShapeHost(got, root, space.m)
+      letters == SelectSeq(TextShapes(got, root, space.view), LAMBDA one : one.node = frag.node /\ one.at + 1 >= frag.from /\ one.at + 1 < frag.to)
+  IN InkDrawn(TextInks(got, letters, space.view, whole, IF CanvasIsFlat(host) THEN whole ELSE MatrixTimes(whole, MatrixInverse(host)), InkSheet), common, OneNum)
 InkDrawn(ops, common, alpha) ==
   LET size == <<NumFromInt(16384), NumFromInt(16384)>>
       Corners(box) == SketchNumbers(ConcatMap(CanvasCorners(box[1], box[2], NumSub(box[3], box[1]), NumSub(box[4], box[2])), LAMBDA p : p))
@@ -103,7 +115,7 @@ InkClips(got, node, clip, view, m, within) ==
         LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, view, {}) ELSE [of |-> kid, m |-> MatrixIdentity, view |-> view]
             matrix == MatrixTimes(inner, ShapeTurn(got, kid, view))
             \* A use element in a clipping path refers to a shape itself (CSS Masking 1 §5.1).
-            pieces == IF use = Absent THEN <<>> ELSE IF ShapeLocal(got.s, use.of) \notin ShapeGeometry THEN <<>> ELSE PathMappedAll(MatrixTimes(matrix, use.m), ShapePieces(got, use.of, use.view))
+            pieces == IF use = Absent THEN <<>> ELSE IF ShapeLocal(got.s, use.of) \notin ShapeGeometry \cup {N("text")} THEN <<>> ELSE PathMappedAll(MatrixTimes(matrix, use.m), TextOrShape(got, use.of, use.view))
             loops == PathSubpaths(pieces)
         IN IF use = Absent THEN <<>> ELSE IF ShapeValue(got, kid, N("visibility")) # N("visible") THEN <<>>
            ELSE <<InkOutline(ShapeValue(got, use.of, N("clip-rule")) = N("evenodd"), [i \in DOMAIN loops |-> SketchNumbers(ConcatMap(loops[i].points, LAMBDA p : p))] \o <<>>, Nested(kid, matrix))>>
@@ -117,8 +129,8 @@ InkIsClip(got, clip) ==
   IF ShapeLocal(got.s, clip) # N("clipPath") THEN FALSE
   ELSE \A kid \in Range(ShapeKids(got, clip)) \cup {clip} :
          LET use == IF ShapeLocal(got.s, kid) = N("use") THEN ShapeUse(got, kid, <<PosZero, PosZero>>, {}) ELSE Absent IN
-         /\ ShapeLocal(got.s, kid) # N("text")
-         /\ (IF use = Absent THEN TRUE ELSE ShapeLocal(got.s, use.of) # N("text"))
+         /\ (IF ShapeLocal(got.s, kid) = N("text") THEN TextIsOutlined(got, kid) ELSE TRUE)
+         /\ (IF use = Absent THEN TRUE ELSE IF ShapeLocal(got.s, use.of) = N("text") THEN TextIsOutlined(got, use.of) ELSE TRUE)
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
 \* The mask element of an element, or Null where it has no such mask that is known.
 InkMaskOf(got, node) ==

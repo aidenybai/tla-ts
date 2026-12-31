@@ -390,9 +390,21 @@ ShapeRises(g, spans, fonts, styles, scales) ==
             moved == IF up \in DOMAIN acc THEN NumAdd(acc[up].moved, NumDiv(LayoutNum(BaselineMoved(fonts[up], v)), scales[IF isFixed THEN one ELSE up])) ELSE PosZero
         IN (one :> [moved |-> moved, shift |-> NumAdd(moved, NumDiv(LayoutNum(BaselineAt(v, fonts[one], IF how = N("baseline") THEN BaselineMain(v, fonts[one]) ELSE how)), scales[one]))]) @@ acc
   IN WebFold(Next, <<>>, spans)
+\* The glyphs of letters whose fonts come from files, each with the letter that it starts at. Another letter of a ligature has none.
+ShapeShaped(letters, fonts, Shown(_)) ==
+  LET IsOf(i) == letters[i].isOpen /\ ShapeIsFiled(fonts[letters[i].up])
+      Step(runs, i) == IF ~IsOf(i) THEN runs ELSE IF (IF runs = <<>> THEN TRUE ELSE letters[runs[Len(runs)][1]].node # letters[i].node) THEN Append(runs, <<i>>) ELSE [runs EXCEPT ![Len(runs)] = Append(@, i)]
+      Shape(acc, run) ==
+        LET units == ConcatMap(run, LAMBDA i : Shown(letters[i]))
+            owners == ConcatMap(run, LAMBDA i : LET own == Shown(letters[i]) IN [k \in DOMAIN own |-> i] \o <<>>)
+            starts == SelectSeq([k \in DOMAIN units |-> k] \o <<>>, LAMBDA k : ~(units[k] \in 56320..57343 /\ (IF k = 1 THEN FALSE ELSE units[k - 1] \in 55296..56319)))
+            Take(taken, item) == [at |-> taken.at + item.count, lists |-> [taken.lists EXCEPT ![owners[starts[taken.at]]] = Append(@, item)]]
+        IN WebFold(Take, [at |-> 1, lists |-> acc], FontShaped(fonts[letters[run[1]].up].faces, WebCodePoints(units), FontAlone)).lists
+  IN WebFold(Shape, [i \in DOMAIN letters |-> <<>>] \o <<>>, WebFold(Step, <<>>, [i \in DOMAIN letters |-> i] \o <<>>))
+ShapeIsFiled(font) == font.faces # <<>> /\ font.up = "none"
 ShapeText(g, root, view) ==
   LET s == g.s
-      raw == ShapeClosed(g, ShapeLetters(g, root))
+      typed == ShapeClosed(g, ShapeLetters(g, root))
       spans == SelectSeq(WebInclusiveDescendants(s, root), LAMBDA one : ShapeLocal(s, one) \in (ShapeSpans \cup {N("text")}))
       mode == ShapeValue(g, root, N("writing-mode"))
       isTall == ModeIsTall(mode)
@@ -400,17 +412,22 @@ ShapeText(g, root, view) ==
       \* A small font is measured at a larger size, since its sizes are whole numbers of pixels there.
       Larger(size) == IF ~NumLess(size, NumFromInt(8)) THEN OneNum ELSE NumFromInt(IF NumLess(size, CssRatio(8, 1024)) THEN 1048576 ELSE 1024)
       scales == WebFold(LAMBDA acc, one : (one :> Larger(ShapeFontSize(g, one))) @@ acc, <<>>, spans)
-      Style(one, scale) == [name \in {N("font-family"), N("line-height"), N("text-orientation"), N("writing-mode")} |-> ShapeValue(g, one, name)] @@ (N("font-size") :> CssNumberText(NumMul(ShapeFontSize(g, one), scale)) \o N("px"))
+      faces == WebFold(LAMBDA acc, one : (one :> IF g.cx = Absent THEN <<>> ELSE FontFacesFor(s, g.cx, LayoutTarget(one), FontFamilies(ShapeValue(g, one, N("font-family"))))) @@ acc, <<>>, spans)
+      Style(one, scale) == [name \in {N("font-family"), N("line-height"), N("text-orientation"), N("writing-mode")} |-> ShapeValue(g, one, name)] @@ (IF faces[one] = <<>> THEN <<>> ELSE N("-faces") :> faces[one]) @@ (N("font-size") :> CssNumberText(NumMul(ShapeFontSize(g, one), scale)) \o N("px"))
       styles == WebFold(LAMBDA acc, one : (one :> Style(one, scales[one])) @@ acc, <<>>, spans)
       fonts == WebFold(LAMBDA acc, one : (one :> LayoutFont(styles[one])) @@ acc, <<>>, spans)
       gaps == WebFold(LAMBDA acc, one : (one :> ShapeSide(g, one, N("letter-spacing"), view)) @@ acc, <<>>, spans)
       spaces == WebFold(LAMBDA acc, one : (one :> ShapeSide(g, one, N("word-spacing"), view)) @@ acc, <<>>, spans)
-      cases == WebFold(LAMBDA acc, i : IF raw[i].node \in DOMAIN acc THEN acc ELSE (raw[i].node :> CasingShown(s, raw[i].node, O(s, raw[i].node).slots.data, [name \in {N("text-transform"), N("white-space-collapse")} |-> ShapeValue(g, raw[i].up, name)])) @@ acc, <<>>, [i \in DOMAIN raw |-> i] \o <<>>)
+      cases == WebFold(LAMBDA acc, i : IF typed[i].node \in DOMAIN acc THEN acc ELSE (typed[i].node :> CasingShown(s, typed[i].node, O(s, typed[i].node).slots.data, [name \in {N("text-transform"), N("white-space-collapse")} |-> ShapeValue(g, typed[i].up, name)])) @@ acc, <<>>, [i \in DOMAIN typed |-> i] \o <<>>)
       Shown(one) == IF cases[one.node] = <<>> THEN <<one.c>> ELSE cases[one.node][one.at + 1]
+      glyphs == IF \A one \in Range(spans) : ~ShapeIsFiled(fonts[one]) THEN [i \in DOMAIN typed |-> <<>>] \o <<>> ELSE ShapeShaped(typed, fonts, Shown)
+      raw == [i \in DOMAIN typed |-> [typed[i] EXCEPT !.isTail = @ \/ (typed[i].isOpen /\ glyphs[i] = <<>> /\ ShapeIsFiled(fonts[typed[i].up]))]] \o <<>>
       Wide(i) ==
         LET one == raw[i]
+            font == fonts[one.up]
+            own == FoldLeftSeq(SubSeq(glyphs, i, ShapeTailed(raw, i + 1)))
             units == ConcatMap(SubSeq(raw, i, ShapeTailed(raw, i + 1)), Shown)
-        IN IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(NumAdd(NumDiv(LayoutNum(FontRunWidth(fonts[one.up], units, 1, Len(units) + 1)), scales[one.up]), gaps[one.up]), IF one.c \in {32, 160} THEN spaces[one.up] ELSE PosZero)
+        IN IF ~one.isOpen \/ one.isTail THEN PosZero ELSE NumAdd(NumAdd(NumDiv(LayoutNum(IF ShapeIsFiled(font) THEN LayoutSum([k \in DOMAIN own |-> FontGlyphWide(font.size, own[k]) + FontKerned(font.size, own[k])]) ELSE FontRunWidth(font, units, 1, Len(units) + 1)), scales[one.up]), gaps[one.up]), IF one.c \in {32, 160} THEN spaces[one.up] ELSE PosZero)
       widths == [i \in DOMAIN raw |-> Wide(i)] \o <<>>
       all == [i \in DOMAIN raw |-> i] \o <<>>
       Addressed(node) == SelectSeq(all, LAMBDA i : raw[i].isOpen /\ ShapeIsWithin(s, raw[i], node))
@@ -512,7 +529,7 @@ ShapeText(g, root, view) ==
             way == NumAdd(Or(turns, i), bent[i].turn)
         IN raw[i] @@ [x |-> bent[i].at[1], y |-> bent[i].at[2], turn |-> IF isTall /\ raw[i].isOpen /\ (IF isTall THEN IsUpright(i) ELSE FALSE) THEN NumSub(way, NumFromInt(90)) ELSE way, way |-> way, a |-> placed[i][1], b |-> placed[i][2], w |-> wides[i],
                       wide |-> IF NumIsZero(widths[i]) THEN OneNum ELSE NumDiv(wides[i], widths[i]), font |-> plain[up], over |-> NumDiv(LayoutNum(fonts[up].ascent), scales[up]), under |-> NumDiv(LayoutNum(fonts[up].descent), scales[up]), rise |-> rises[up].shift,
-                      isBack |-> i \in backs, isLined |-> holders[i] = Null /\ NumIsZero(Or(turns, i)), isHidden |-> bent[i].isHidden]
+                      shown |-> Shown(raw[i]), glyphs |-> glyphs[i], isBack |-> i \in backs, isLined |-> holders[i] = Null /\ NumIsZero(Or(turns, i)), isHidden |-> bent[i].isHidden]
   IN [i \in DOMAIN raw |-> Letter(i)] \o <<>>
 \* The corners of a letter's cell.
 ShapeCell(one) ==

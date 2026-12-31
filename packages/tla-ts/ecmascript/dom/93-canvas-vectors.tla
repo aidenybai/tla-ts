@@ -91,7 +91,7 @@ VectorBoxed(s, root) ==
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
 \* Whether the painter can draw a vector image, by what its text has.
-VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("<text"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("text-decoration"), N("text-shadow"), N("@font-face"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
 \* Whether the painter can draw what an image element shows.
 VectorIsRead(s, node) ==
   LET data == ImageOf(s, node).current.data IN
@@ -176,10 +176,10 @@ VectorOps(g, node, view, m, users, image) ==
       ops == CASE local \in ShapeGeometry -> IF isHidden THEN <<>> ELSE ConcatMap(VectorOrder(g, node), LAMBDA part : IF part = N("fill") THEN filled ELSE IF part = N("stroke") THEN stroked ELSE VectorMarkers(g, node, view, m, users, image))
                [] local \in ShapeGroups -> VectorKids(g, node, view, m, users, image)
                [] local = N("use") -> VectorUse(g, node, view, m, users, image)
-               [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
+               [] local = N("text") -> TextInks(g, TextShapes(g, node, view), view, m, MatrixIdentity, image)
                [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
                [] local = N("image") -> IF isHidden THEN <<>> ELSE VectorImage(g, node, view, m, image)
-               [] OTHER -> WebStopWhere("a canvas with an SVG image of text")
+               [] OTHER -> WebStopWhere("a canvas with an SVG image of a foreignObject")
       opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
       clips == VectorClips(g, node, view, m, {})
       clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
@@ -211,7 +211,7 @@ VectorClips(g, node, view, m, within) ==
       inner == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, ShapeTurn(g, clip, view))
       kids == ShapeKids(g, clip)
       Turned(kid) == MatrixTimes(inner, ShapeTurn(g, kid, view))
-      Pieces(kid) == PathMappedAll(Turned(kid), ShapePieces(g, kid, view))
+      Pieces(kid) == PathMappedAll(Turned(kid), TextOrShape(g, kid, view))
       Rule(kid) == ShapeValue(g, kid, N("clip-rule"))
       isFlat == \A kid \in Range(kids) : ShapeValue(g, kid, N("clip-path")) = N("none") /\ Rule(kid) = Rule(kids[1])
       Part(kid) == <<CanvasFillShape(Pieces(kid), Rule(kid) = N("evenodd"))>> \o VectorClips(g, kid, view, Turned(kid), within \cup {clip})
@@ -249,7 +249,7 @@ VectorPattern(g, node, server, view, m, image) ==
       Asked(name, default) == VectorAsked(g, chain, name, default)
       isBoxed == Asked(N("patternUnits"), <<>>) # N("userSpaceOnUse")
       isShared == Asked(N("patternContentUnits"), <<>>) = N("objectBoundingBox")
-      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      own == ShapeBoxIn(g, TextOwner(g, node), view, MatrixIdentity, ShapeHow)
       At(name) == LET length == SvgParseLength(Asked(name, N("0"))) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, IF isBoxed THEN <<OneNum, OneNum>> ELSE view))
       unit == VectorUnit(own)
       corner == IF isBoxed THEN PathMapped(unit, <<At(<<120>>), At(<<121>>)>>) ELSE <<At(<<120>>), At(<<121>>)>>
@@ -269,7 +269,7 @@ VectorGradient(g, node, server, view, m, image) ==
   LET chain == VectorServers(g, server, VectorGradients, <<>>)
       Asked(name, default) == VectorAsked(g, chain, name, default)
       isBoxed == Asked(N("gradientUnits"), N("objectBoundingBox")) # N("userSpaceOnUse")
-      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      own == ShapeBoxIn(g, TextOwner(g, node), view, MatrixIdentity, ShapeHow)
       room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
       At(name, default) == LET length == SvgParseLength(Asked(name, default)) IN ShapeMeasured(g, server, length.n, length.unit, ShapeBase(name, room))
       whole == MatrixTimes(IF isBoxed THEN MatrixTimes(m, VectorUnit(own)) ELSE m, VectorTurn(g, chain, view))
