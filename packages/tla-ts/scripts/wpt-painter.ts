@@ -668,6 +668,7 @@ const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | 
       sizes: "auto",
       repeats: "no-repeat",
       origins: "content-box",
+      blends: "normal",
     };
     return getLayers(backdrop, readPicture)?.[0] ?? `a picture: ${row.content.paint}`;
   }
@@ -830,6 +831,8 @@ const getShaded = (color: number, isInDark: boolean) =>
     isInDark,
   ).reduce((sum, channel) => sum * 256 + Math.round(channel * 255), 0);
 
+const getBlends = (row: BoxRow) => splitTop(row.backdrop?.blends ?? "normal", ",");
+
 const paintBox = (
   canvas: Canvas,
   row: BoxRow,
@@ -844,6 +847,10 @@ const paintBox = (
   const fillAlpha = hasGround ? getAlpha(fill, row) : 0;
   const areas = getAreas(row);
   const lowest = splitTop(row.backdrop?.images ?? "none", ",").length - 1;
+  const blends = getBlends(row);
+  const apart = blends.some((blend) => blend !== "normal")
+    ? createLayer(canvas, { left: 0, top: 0, width: 1, height: 1 })
+    : undefined;
   const inner = getInsets(row, "content-box");
   const images = getImages(row, readPicture);
   const content = page ?? getOwnContent(row, readPicture);
@@ -887,13 +894,17 @@ const paintBox = (
       hasBorder && !isIn(1, row.borders, paddingRadii)
         ? getStroke(row, gaps, across, down)
         : undefined;
+    const putGroundInk = (index: number, ink: number, alpha: number) => {
+      if (apart === undefined) putInk(canvas, spot, ink, alpha * veil);
+      else blendInk(apart, 0, ink, alpha, blends[index % blends.length]);
+    };
     const putGround = (index: number, ink: number, alpha: number) => {
       const area = areas[index % areas.length];
       const isWhole =
         area.box < 0
           ? area.hasBorder && stroke !== undefined
           : isIn(area.box, area.insets, area.radii);
-      if (isWhole) putInk(canvas, spot, ink, alpha * veil);
+      if (isWhole) putGroundInk(index, ink, alpha);
       if (isWhole || !area.hasText || letters === undefined) return;
       const place =
         (Math.floor(spot / canvas.width) + canvas.top - letters.top) * letters.width +
@@ -902,18 +913,17 @@ const paintBox = (
         letters.left;
       const covered = letters.alphas?.[place] ?? 0;
       if (covered === 0) return;
-      putInk(
-        canvas,
-        spot,
-        getShapedInk(canvas, letters.pixels[place], ink),
-        alpha * covered * veil,
-      );
+      putGroundInk(index, getShapedInk(canvas, letters.pixels[place], ink), alpha * covered);
     };
     if (isOnGround(row.ground, across, down)) {
       putGround(lowest, fillInk, fillAlpha);
       for (const layer of layers) {
         const shade = getLayerShade(row, layer, across, down);
         if (shade !== undefined) putGround(layer.index, shade.value, shade.alpha * row.alpha);
+      }
+      if (apart?.alphas) {
+        putInk(canvas, spot, apart.pixels[0], apart.alphas[0] * veil);
+        apart.alphas[0] = 0;
       }
     }
     if (typeof content === "object" && isIn(2, inner, innerRadii)) {
@@ -1139,8 +1149,11 @@ const paintGround = (
   const fill = parseColor(holder.fill, holder.color);
   const ink = getInk(canvas, fill, holder);
   const images = getImages(holder, readPicture);
-  for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
-    putInk(canvas, spot, ink, getAlpha(fill, holder));
+  const blends = getBlends(holder);
+  const isApart = blends.some((blend) => blend !== "normal");
+  const sheet = isApart ? createLayer(canvas, canvas) : canvas;
+  for (let spot = 0; spot < sheet.pixels.length; spot += 1) {
+    putInk(sheet, spot, ink, getAlpha(fill, holder));
   }
   for (const layer of typeof images === "string" ? [] : images) {
     const ground = layer.mooring === null ? (root ?? holder) : holder;
@@ -1148,9 +1161,12 @@ const paintGround = (
       const [pointX, pointY] = getPoint(canvas, spot);
       const [left, top] = ground.corner;
       const shade = getLayerShade(ground, layer, pointX - left, pointY - top);
-      if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * ground.alpha);
+      if (shade === undefined) continue;
+      const blend = blends[layer.index % blends.length];
+      blendInk(sheet, spot, shade.value, shade.alpha * ground.alpha, blend);
     }
   }
+  if (isApart) putLayer(canvas, sheet, getFullVeil, "normal");
 };
 
 const paintRows = (

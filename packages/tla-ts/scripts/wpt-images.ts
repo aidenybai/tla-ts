@@ -26,6 +26,8 @@ export interface Backdrop {
   sizes: string;
   repeats: string;
   origins: string;
+  /** How each image blends with those under it, and never with what the box is on. */
+  blends: string;
 }
 
 export interface Layer {

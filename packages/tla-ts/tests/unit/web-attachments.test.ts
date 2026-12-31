@@ -39,6 +39,7 @@ const getBox = (kind: string, left: number, mooring: number[] | null, ground: nu
     sizes: "auto",
     repeats: "no-repeat",
     origins: "padding-box",
+    blends: "normal",
   },
   frame: null,
   content: null,

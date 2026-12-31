@@ -61,6 +61,7 @@ it("clips a color with the last layer and each image with its own", () => {
       sizes: "auto",
       repeats: "repeat",
       origins: "padding-box",
+      blends: "normal",
     },
   };
   expect(getColors([row], [RIM, MIDDLE])).toEqual([GREEN, RED]);
@@ -82,4 +83,26 @@ it("joins the border's area with that of the text", () => {
   const inBetween = [15, 50];
   expect(getColors([row, getText(["7"])], [EDGE, inBetween, MIDDLE])).toEqual([BLUE, BLUE, WHITE]);
   expect(getColors([row], [EDGE, inBetween, MIDDLE])).toEqual([BLUE, WHITE, WHITE]);
+});
+
+// https://drafts.csswg.org/compositing-2/#background-blend-mode
+it("blends the images of a box with its color, and not with what the box is on", () => {
+  const getBlended = (fill: string) => ({
+    ...getBox(0, 0, 100, fill),
+    backdrop: {
+      images: "linear-gradient(rgb(255, 0, 0), rgb(255, 0, 0))",
+      drawings: [null],
+      moorings: [null],
+      across: "0%",
+      down: "0%",
+      sizes: "auto",
+      repeats: "repeat",
+      origins: "padding-box",
+      blends: "difference",
+    },
+  });
+  const below = getBox(0, 0, 100, "rgb(0, 0, 255)");
+  const getMiddle = (fill: string) => getColors([below, getBlended(fill)], [[50, 50]]);
+  expect(getMiddle("rgb(255, 255, 0)")).toEqual(["00ff00"]);
+  expect(getMiddle("transparent")).toEqual(["ff0000"]);
 });

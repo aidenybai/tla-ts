@@ -40259,7 +40259,7 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
       Sized(i) == IF sources[i].request = Absent THEN Nth(kind \o N("size"), i) ELSE IF sources[i].request.density = OneNum THEN Nth(kind \o N("size"), i) ELSE CssNumberText(tiles[i][1]) \o N("px ") \o CssNumberText(tiles[i][2]) \o N("px")
       Drawing(i) == IF tiles[i] = Absent THEN N("null") ELSE SketchVector(got, element, sources[i], tiles[i])
   IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Shown(i)] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
-       <<N("sizes"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Sized(i)] \o <<>>, <<44>>))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
+       <<N("blends"), QuoteJSONString(IF kind = N("mask-") THEN N("normal") ELSE Value(N("background-blend-mode")))>>, <<N("sizes"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Sized(i)] \o <<>>, <<44>>))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
 SketchVeils(got, node, Told(_)) ==
   LET own == RimFrags(got, node)
       Text(name) == QuoteJSONString(Told(N("mask-") \o name))

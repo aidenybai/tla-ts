@@ -72,6 +72,7 @@ const VEIL: ImagesVeil = {
     sizes: "auto",
     repeats: "repeat",
     origins: "border-box",
+    blends: "normal",
   },
 };
 

@@ -79,6 +79,7 @@ const getVeilLayers = (veil: ImagesVeil, readPicture: ReadPicture): VeilLayer[] 
         down: words.slice(half).join(" "),
         sizes: pick(veil.backdrop.sizes, index),
         repeats: pick(veil.backdrop.repeats, index),
+        blends: "normal",
         origins: BOXES.get(origin) ?? origin,
       },
       readPicture,
