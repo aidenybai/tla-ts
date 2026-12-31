@@ -235,6 +235,26 @@ class TypeFacade {
     this.owner = false;
     this.members = false;
   }
+  get constraintType() { return this.objectFlags & OF.Mapped ? wrapType(this[raw].getConstraintType(), this.checker) : undefined; }
+  get type() { return this.flags & TF.Index ? this.target : undefined; }
+  // The SDK doesn't expose the checker's modifiersType, so this follows TypeScript's rule as far as the public types allow.
+  get modifiersType() {
+    if ((this.objectFlags & OF.Mapped) === 0) return undefined;
+    const { checker, constraintType: keys } = this;
+    if (keys.flags & TF.Index) return keys.type;
+    const written = this.symbol?.declarations?.find((node) => node.kind === SK.MappedType)?.typeParameter.constraint;
+    if (written?.kind === SK.TypeOperator) return checker.getTypeFromTypeNode(written.type);
+    const parameter = written?.kind === SK.TypeReference ? checker.getTypeFromTypeNode(written) : undefined;
+    const bound = parameter !== undefined && parameter.flags & TF.TypeParameter ? parameter.symbol.declarations[0].constraint : undefined;
+    if (bound?.kind !== SK.TypeOperator) return wrapType(checker[raw].getUnknownType(), checker);
+    const source = checker.getTypeFromTypeNode(bound.type);
+    const alias = parameter.symbol.declarations[0].parent;
+    const index = alias.typeParameters?.findIndex((it) => it.name.text === source.symbol?.name) ?? -1;
+    if (index !== -1 && this.aliasSymbol?.declarations?.includes(alias)) return this.aliasTypeArguments[index];
+    if (keys.flags & TF.TypeParameter) { const own = checker.getBaseConstraintOfType(keys); if (own !== undefined && own.flags & TF.Index) return own.type; }
+    if (keys.flags & TF.Conditional) { const checked = wrapType(this[raw].getConstraintType().getCheckType(), checker); if (checked.flags & TF.Index) return checked.type; }
+    throw new Error(`tsrs doesn't say which type ${checker.typeToString(this)} maps over`);
+  }
   get symbol() { if (this.owner === false) this.owner = wrapSymbol(this[raw].getSymbol(), this.checker); return this.owner; }
   get aliasSymbol() { return wrapSymbol(this[raw].getAliasSymbol(), this.checker); }
   get aliasTypeArguments() { const found = this[raw].getAliasTypeArguments(); return found === undefined || found.length === 0 ? undefined : found.map((it) => wrapType(it, this.checker)); }
