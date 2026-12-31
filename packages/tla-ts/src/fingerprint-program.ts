@@ -20,9 +20,9 @@ const SEGMENT_STRIDE = 3;
 const RUN_SIZE = 4096;
 const BIT_COUNT = 64;
 
-type Extension = [length: number, high: number, low: number];
+export type Extension = [length: number, high: number, low: number];
 
-const LeafKind = { Scalar: 0, Bits: 1, Length: 2, Joined: 3, Integer: 4 } as const;
+export const LeafKind = { Scalar: 0, Bits: 1, Length: 2, Joined: 3, Integer: 4 } as const;
 const BYTE_VALUES = 256;
 const BYTE_WORDS = 2 * BYTE_VALUES;
 const LEAF_STRIDE = 8;
@@ -30,7 +30,7 @@ const LEAF_STRIDE = 8;
 const PartKind = { Fixed: 0, Varying: 1, Value: 2, Items: 3, List: 4, Group: 5 } as const;
 const PART_STRIDE = 9;
 
-interface Leaf {
+export interface Leaf {
   kind: number;
   holder: number;
   item: number;
@@ -39,13 +39,13 @@ interface Leaf {
   textCount: number;
 }
 
-type Piece =
+export type Piece =
   | { kind: "entries"; entries: Extension[]; leaf: Leaf | undefined; node: HashNode | undefined }
   | { kind: "value" | "items"; node: HashNode; holder: number; item: number };
 
-type Entries = Extract<Piece, { kind: "entries" }>;
+export type Entries = Extract<Piece, { kind: "entries" }>;
 
-type ItemsPiece = Exclude<Piece, Entries>;
+export type ItemsPiece = Exclude<Piece, Entries>;
 
 interface GroupedList {
   header: Entries[];
@@ -70,7 +70,7 @@ const isFixed = (piece: Entries) =>
 const isConstant = (piece: Piece) =>
   piece.kind === "entries" && piece.leaf === undefined && isFixed(piece);
 
-class Mover {
+export class Mover {
   readonly bits: Int32Array;
   readonly slices: Int32Array;
 
@@ -121,7 +121,7 @@ class Mover {
   }
 }
 
-class ProgramBuilder {
+export class ProgramBuilder {
   readonly hasher: StateHasher;
   readonly state: Plain[];
   readonly parents: number[];
@@ -348,6 +348,35 @@ class ProgramBuilder {
       }
     }
     return [{ kind: "value", node, holder, item }];
+  }
+
+  getPieces(steps: HashStep[], plans: (HashNode | undefined)[]): Piece[] | undefined {
+    const pieces: Piece[] = [];
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      if (step.isStart !== (index === 0)) return undefined;
+      const [start] = this.getTexts(step.table, 0, 1);
+      pieces.push({ kind: "entries", entries: [start], leaf: undefined, node: undefined });
+      for (let term = 0; term < step.terms.length; term += 4) {
+        const [variable, shift, mask, first] = step.terms.subarray(term, term + 4);
+        if (mask >= MAXIMUM_ENTRIES) return undefined;
+        const entries = Array.from({ length: mask + 1 }, (_entry, place): Extension => [
+          0,
+          step.termTable[first + 2 * place],
+          step.termTable[first + 2 * place + 1],
+        ]);
+        const leaf = { holder: 0, item: variable, first: shift, count: mask, textCount: 0 };
+        pieces.push({
+          kind: "entries",
+          entries,
+          leaf: { ...leaf, kind: LeafKind.Bits },
+          node: undefined,
+        });
+      }
+      const plan = plans[index];
+      if (plan !== undefined) pieces.push(...this.flatten(plan, 0, step.variable));
+    }
+    return pieces;
   }
 
   getRun(length: number, mover?: Mover) {
@@ -1182,31 +1211,8 @@ export const createFingerprintProgram = (
   integerCount: number,
 ) => {
   const builder = new ProgramBuilder(hasher, state, integerCount);
-  const pieces: Piece[] = [];
-  for (let index = 0; index < steps.length; index++) {
-    const step = steps[index];
-    if (step.isStart !== (index === 0)) return undefined;
-    const [start] = builder.getTexts(step.table, 0, 1);
-    pieces.push({ kind: "entries", entries: [start], leaf: undefined, node: undefined });
-    for (let term = 0; term < step.terms.length; term += 4) {
-      const [variable, shift, mask, first] = step.terms.subarray(term, term + 4);
-      if (mask >= MAXIMUM_ENTRIES) return undefined;
-      const entries = Array.from({ length: mask + 1 }, (_entry, place): Extension => [
-        0,
-        step.termTable[first + 2 * place],
-        step.termTable[first + 2 * place + 1],
-      ]);
-      const leaf = { holder: 0, item: variable, first: shift, count: mask, textCount: 0 };
-      pieces.push({
-        kind: "entries",
-        entries,
-        leaf: { ...leaf, kind: LeafKind.Bits },
-        node: undefined,
-      });
-    }
-    const plan = plans[index];
-    if (plan !== undefined) pieces.push(...builder.flatten(plan, 0, step.variable));
-  }
+  const pieces = builder.getPieces(steps, plans);
+  if (pieces === undefined) return undefined;
   builder.addPieces(pieces);
   return builder.isSupported && builder.words.length <= MAXIMUM_WORDS
     ? new FingerprintProgram(builder)
