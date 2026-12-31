@@ -15651,6 +15651,7 @@ const search = (
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     const parties = isMainExpanding ? active.count + 1 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
+    let unmergedLimit = MAXIMUM_UNMERGED_CHUNKS;
     let recordCount = getRecordCount();
     let base = first;
     let dispatched = first;
@@ -15711,7 +15712,7 @@ const search = (
         ? Math.max(MINIMUM_CHUNK_STATES, getStatesIn(SECOND_THREAD_CHUNK_MS))
         : CHUNK_STATES;
     const takeChunk = (size: number, isPartial: boolean): TypedChunk | undefined => {
-      if (dispatched >= statistics.distinct || chunks.size >= MAXIMUM_UNMERGED_CHUNKS) {
+      if (dispatched >= statistics.distinct || chunks.size >= unmergedLimit) {
         return undefined;
       }
       const levelEnd = getLevelEnd();
@@ -15779,6 +15780,7 @@ const search = (
     };
     const dispatch = (isPartial: boolean) => {
       const limit = getPendingLimit();
+      unmergedLimit = Math.max(MAXIMUM_UNMERGED_CHUNKS, limit * active.count);
       for (;;) {
         const worker = getIdlestWorker();
         if (active.getPending(worker) >= limit) return;
