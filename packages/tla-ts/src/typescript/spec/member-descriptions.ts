@@ -41,14 +41,15 @@ export const MEMBER_DEFINITIONS = [
   },
   {
     name: "DescribeModule",
-    arity: 5,
-    text: String.raw`DescribeModule(s, proxy, name, members, prototype) ==
+    arity: 6,
+    text: String.raw`DescribeModule(s, proxy, name, members, inherited, prototype) ==
   LET target == O(s, proxy).slots.target
       handler == O(s, proxy).slots.handler
-      described == DescribeMembers(s, O(s, target), MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", O(s, target).slots), members, name)
+      described == DescribeMembers(s, O(s, target), MakeObject(inherited, "ordinary", O(s, target).slots), members, name)
       withKeys == CreateDataProperty(SetO(described.s, target, described.o), handler, SV("ownKeys"), Undefined)
       withDescriptor == CreateDataProperty(withKeys.s, handler, SV("getOwnPropertyDescriptor"), Undefined)
-  IN CreateDataProperty(withDescriptor.s, handler, SV("getPrototypeOf"), prototype).s`,
+      withHas == CreateDataProperty(withDescriptor.s, handler, SV("has"), Undefined)
+  IN CreateDataProperty(withHas.s, handler, SV("getPrototypeOf"), prototype).s`,
   },
 ];
 
@@ -69,7 +70,13 @@ export const getProcessDefinition = (isCommonJsEntry: boolean) => ({
       features == StoppingProxy(featuresTarget.s, Val(featuresTarget), N("process.features"), <<>>)
       prototypeTarget == OrdinaryObjectCreate(features.s, Null)
       prototype == StoppingProxy(prototypeTarget.s, Val(prototypeTarget), N("process"), <<>>)
-      getPrototype == CreateBuiltinFunction(prototype.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(prototype))
+      inheritedTarget == OrdinaryObjectCreate(prototype.s, Intrinsic(prototype.s, "ObjectPrototype"))
+      inherited == DefineDataProperties(inheritedTarget.s, Val(inheritedTarget), <<${Object.getOwnPropertyNames(
+        Object.getPrototypeOf(Object.getPrototypeOf(process)),
+      )
+        .map((key) => `<<${getUnitsOf(key)}, Undefined>>`)
+        .join(", ")}>>)
+      getPrototype == CreateBuiltinFunction(inherited.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(prototype))
       shapeMode == NewSymbol(getPrototype.s, SV("shapeMode"))
       kCapture == NewSymbol(shapeMode.s, SV("kCapture"))
       known == DefineDataProperties(kCapture.s, target, <<<<N("domain"), Null>>, <<N("argv0"), Str(${getUnitsOf(process.argv0)})>>, <<N("features"), Val(features)>>>>)
@@ -78,7 +85,7 @@ export const getProcessDefinition = (isCommonJsEntry: boolean) => ({
       withTag == CreateDataProperty(withCapture.s, target, SymToStringTag, SV("process"))
       Hidden(key, isEnumerable) == [key |-> key, isAccessor |-> FALSE, getter |-> <<>>, isWritable |-> TRUE, isEnumerable |-> isEnumerable, isConfigurable |-> isEnumerable]
       members == ${getMembers(process, getProcessKeys(isCommonJsEntry))} \o <<Hidden(shapeMode.v, TRUE), Hidden(kCapture.v, TRUE), Hidden(SymToStringTag, FALSE)>>
-  IN Ok(DescribeModule(withTag.s, proxy, N("process"), members, Val(getPrototype)), Val(host))`,
+  IN Ok(DescribeModule(withTag.s, proxy, N("process"), members, Val(inheritedTarget), Val(getPrototype)), Val(host))`,
 });
 
 export const getAsyncHooksDefinition = () => {
@@ -90,6 +97,6 @@ export const getAsyncHooksDefinition = () => {
   IF IsAbrupt(host) THEN host ELSE
   LET hooks == AsyncHooksModule(host.s)
       open == CreateDataProperty(hooks.s, O(hooks.s, Val(hooks)).slots.handler, SV("get"), Undefined)
-  IN Ok(DescribeModule(open.s, Val(hooks), N("async_hooks"), ${getMembers(hooks, Object.keys(hooks))}, Undefined), Val(host))`,
+  IN Ok(DescribeModule(open.s, Val(hooks), N("async_hooks"), ${getMembers(hooks, Object.keys(hooks))}, Intrinsic(open.s, "ObjectPrototype"), Undefined), Val(host))`,
   };
 };

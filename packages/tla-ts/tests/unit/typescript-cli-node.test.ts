@@ -1009,6 +1009,41 @@ ${check}
         expect(getExit(runCli(directory, ["read.cjs"]))).toEqual(node);
       });
 
+      it.each([false, true])(
+        "answers in for every name of node:process and node:async_hooks, wrongly: %s",
+        (isWrong) => {
+          const directory = writeFacts(
+            "names.cjs",
+            (check) => `const host = require("node:process");
+const hooks = require("node:async_hooks");
+const others = ["default", "__esModule", "missing", "", "mainModule", "on", "emit", "eventNames", "_events", "constructor", "toString", "__proto__", Symbol.toStringTag, Symbol.iterator, Symbol("kCapture")];
+const list = (source) => [...others, ...Reflect.ownKeys(source)].map((key) => [String(key), key in source, Reflect.has(source, key)].join(":"));
+const facts = [...list(host), ...list(hooks), "default" in process, "platform" in process].join("|");
+${check}
+`,
+            isWrong,
+          );
+          const node = getExit(runNode(directory, "names.cjs"));
+          expect(node[0]).toBe(isWrong ? 1 : 0);
+          expect(getExit(runCli(directory, ["names.cjs"]))).toEqual(node);
+        },
+      );
+
+      it.each([
+        ["process", "platform"],
+        ["async_hooks", "AsyncLocalStorage"],
+      ])("runs Rollup's helper for a default import of node:%s", (id, key) => {
+        const directory = writeFiles({
+          "rollup.cjs": `const source = require("node:${id}");
+function _interopDefaultCompat (e) { return e && typeof e === 'object' && 'default' in e ? e.default : e; }
+const source__default = /*#__PURE__*/_interopDefaultCompat(source);
+if (source__default !== source || source__default.${key} === undefined) throw new Error("default");
+`,
+        });
+        expect(getExit(runNode(directory, "rollup.cjs"))).toEqual([0, ""]);
+        expect(getExit(runCli(directory, ["rollup.cjs"]))).toEqual([0, ""]);
+      });
+
       const PROCESS_COPY = `${ESBUILD_0_28_2_HELPERS}
 const host = __toESM(require("node:process"));
 if (host.platform !== process.platform) throw new Error("platform");
@@ -1023,6 +1058,7 @@ if (host.platform !== process.platform) throw new Error("platform");
           75,
         ],
         ["copies process, then reads on from the copy", `${PROCESS_COPY}host.on;\n`, 75],
+        ["finds on in process, then reads it", 'if ("on" in process) process.on;\n', 75],
       ])("stops at process.on, not at a copy, where a program %s", (_name, text, status) => {
         const directory = writeFiles({ "on.cjs": text });
         expect(runNode(directory, "on.cjs").status).toBe(0);
