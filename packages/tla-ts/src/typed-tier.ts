@@ -72,6 +72,7 @@ import {
   IDENTITY_WORDS,
   LIVE_HEAD_WORDS,
   LIVE_STEP_WORDS,
+  MERGED_LENGTH,
   UNCHANGED_LENGTH,
   type TypedChunk,
   type TypedWorkerProgram,
@@ -13674,6 +13675,13 @@ const getLivePlan = (
   };
 };
 
+/** The word that holds what an atom gives, above the place of its bit in that word. */
+const LIVE_SOURCE_WORD = 0;
+const LIVE_STEP_WORD = 32;
+const LIVE_STATE_WORD = 64;
+const LIVE_SUCCESSOR_WORD = 96;
+const LIVE_WORD_KINDS = 96;
+
 interface LiveWords {
   states: Words;
   /** What holds in the step from the expanded state to each of its successors. */
@@ -14689,7 +14697,7 @@ const WAITING_EXPANDER_MS = 10;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
-const MAXIMUM_UNMERGED_CHUNKS = Number(process.env.X_CAP ?? 64);
+const MAXIMUM_UNMERGED_CHUNKS = 64;
 
 const search = (
   environment: Environment,
@@ -15126,32 +15134,26 @@ const search = (
     return path;
   };
   let liveWords: LiveWords | undefined;
-  const livePlaces = atoms.map((_atom, position) => {
-    if (livePlan === undefined) return { words: "state", bit: 0 };
+  const livePlaces = Int32Array.from(atoms, (_atom, position) => {
+    if (livePlan === undefined) return LIVE_STATE_WORD;
     const state = livePlan.stateAtoms.indexOf(position);
-    if (state !== -1) return { words: isIndexExact ? "state" : "successor", bit: state };
+    if (state !== -1) return (isIndexExact ? LIVE_STATE_WORD : LIVE_SUCCESSOR_WORD) | state;
     const source = livePlan.sourceAtoms.indexOf(position);
-    if (source !== -1) return { words: "source", bit: source + MAXIMUM_SOURCE_BITS };
+    if (source !== -1) return LIVE_SOURCE_WORD | (source + MAXIMUM_SOURCE_BITS);
     const taken = livePlan.takenAtoms.indexOf(position);
-    if (taken !== -1) return { words: "source", bit: taken };
+    if (taken !== -1) return LIVE_SOURCE_WORD | taken;
     const shared = livePlan.sharedAtoms.indexOf(position);
-    return {
-      words: "step",
-      bit:
-        shared === -1 ? livePlan.sharedAtoms.length + livePlan.stepAtoms.indexOf(position) : shared,
-    };
+    const step = livePlan.sharedAtoms.length + livePlan.stepAtoms.indexOf(position);
+    return LIVE_STEP_WORD | (shared === -1 ? step : shared);
   });
   const isLiveBitSet = (words: LiveWords, position: number, index: number) => {
-    const place = livePlaces[position];
-    const word =
-      place.words === "step"
-        ? words.steps[index]
-        : place.words === "state"
-          ? words.states.data[index]
-          : place.words === "successor"
-            ? words.successorStates[index]
-            : words.source;
-    return ((word >>> place.bit) & 1) === 1;
+    const place = livePlaces[position] | 0;
+    const kind = place & LIVE_WORD_KINDS;
+    let word = words.source | 0;
+    if (kind === LIVE_STEP_WORD) word = words.steps[index] | 0;
+    else if (kind === LIVE_STATE_WORD) word = words.states.data[index] | 0;
+    else if (kind === LIVE_SUCCESSOR_WORD) word = words.successorStates[index] | 0;
+    return ((word >>> (place & 31)) & 1) === 1;
   };
   const readKeptState = (index: number) => {
     if (liveWords === undefined) throw DEOPT;
@@ -15303,6 +15305,8 @@ const search = (
   const level = { depth: 1, end: statistics.distinct };
   const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
+    const last = (depthEnds.size - 1) | 0;
+    if (last >= 0 && index >= depthEnds.data[last]) return last + 2;
     let low = 0;
     let high = depthEnds.size;
     while (low < high) {
@@ -15525,6 +15529,14 @@ const search = (
     }
     return words;
   };
+  const findSentState = (records: Int32Array, record: number) => {
+    if (records[record] === MERGED_LENGTH) return records[record + 1] | 0;
+    keyHash[0] = records[record + 1];
+    keyHash[1] = records[record + 2];
+    const target = findState(false);
+    if (target === -1) throw DEOPT;
+    return target;
+  };
   const addLiveState = (
     words: LiveWords,
     graph: NonNullable<typeof live>,
@@ -15544,10 +15556,7 @@ const search = (
       const isUnchanged = records[record] === UNCHANGED_LENGTH;
       let target = index;
       if (!isUnchanged) {
-        keyHash[0] = records[record + 1];
-        keyHash[1] = records[record + 2];
-        target = findState(false);
-        if (target === -1) throw DEOPT;
+        target = findSentState(records, record);
         steps[target] = records[record + 3];
       }
       liveSuccessors.push({ index: target, state: target });
@@ -15596,10 +15605,7 @@ const search = (
       if (records[record] === UNCHANGED_LENGTH) {
         setSuccessorWords(words, step, ownStep, ownState, ownFirst, ownSecond);
       } else {
-        keyHash[0] = records[record + 1];
-        keyHash[1] = records[record + 2];
-        target = findState(false);
-        if (target === -1) throw DEOPT;
+        target = findSentState(records, record);
         setSuccessorWords(
           words,
           step,
@@ -15900,8 +15906,10 @@ const search = (
           record += stepWords;
           if (words !== undefined && length <= 0) continue;
           let isNew = false;
+          let target = statistics.distinct;
           if ((low | high) === 0) {
-            if (table.zeroIndex === -1) {
+            if (table.zeroIndex !== -1) target = table.zeroIndex;
+            else {
               table.zeroIndex = statistics.distinct;
               if (++statistics.distinct > table.capacity) {
                 growTable(table);
@@ -15919,7 +15927,10 @@ const search = (
             ) {
               const storedLow = hashes[slotBase] | 0;
               const storedHigh = hashes[slotBase + 1] | 0;
-              if (storedLow === low && storedHigh === high) break;
+              if (storedLow === low && storedHigh === high) {
+                if (table.indices) target = table.indices[slotBase >> 1];
+                break;
+              }
               if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
                 hashes[slotBase + 1] = high;
@@ -15964,6 +15975,10 @@ const search = (
             if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
           }
           byte += length;
+          if (words !== undefined) {
+            records[step] = MERGED_LENGTH;
+            records[step + 1] = target;
+          }
         }
         if (live && words !== undefined) {
           addWorkerState(words, live, index, records, head, sentStates);

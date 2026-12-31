@@ -273,23 +273,17 @@ const reservePool = <Data extends Int32Array | Uint8Array>(pool: Pool<Data>, end
   pool.length = Math.max(pool.length, end);
 };
 
-const setPoolValue = <Data extends Int32Array | Uint8Array>(
-  pool: Pool<Data>,
-  offset: number,
-  value: number,
-) => {
-  reservePool(pool, offset + 1);
+const setPoolValue = (pool: Pool<Int32Array>, offset: number, value: number) => {
+  if (offset < pool.data.length) pool.length = Math.max(pool.length | 0, (offset + 1) | 0);
+  else reservePool(pool, offset + 1);
   pool.data[offset] = value;
 };
 
-const writeToPool = <Data extends Int32Array | Uint8Array>(
-  pool: Pool<Data>,
-  offset: number,
-  values: ArrayLike<number>,
-) => {
+const writeToPool = (pool: Pool<Int32Array>, offset: number, values: number[]) => {
   reservePool(pool, offset + values.length);
-  for (let position = 0; position < values.length; position++) {
-    pool.data[offset + position] = values[position];
+  const data = pool.data;
+  for (let position = 0; position < values.length; position = (position + 1) | 0) {
+    data[(offset + position) | 0] = values[position];
   }
 };
 
@@ -1384,10 +1378,12 @@ export const createLiveGraph = <State>(
       }
       return true;
     }
-    for (let position = 0; position < checks.length; position++) {
-      const literal: number = checks[position];
-      const cell = offset + (literal >> 1);
-      const isHeld = holdsAtom(atomPositions[literal >> 1], state, row, cell);
+    for (let position = 0; position < checks.length; position = (position + 1) | 0) {
+      const literal = checks[position] | 0;
+      const cell = (offset + (literal >> 1)) | 0;
+      const known = row[cell] | 0;
+      const isHeld =
+        known === -1 ? holdsAtom(atomPositions[literal >> 1], state, row, cell) : known === 1;
       if (isHeld !== ((literal & 1) === 1)) return false;
     }
     return true;
@@ -1717,7 +1713,8 @@ export const createLiveGraph = <State>(
       setSource(undefined);
     }
     if (!hasState(behavior, index)) behavior.stateCount++;
-    setPoolValue(behavior.isDone, index, 1);
+    reservePool(behavior.isDone, index + 1);
+    behavior.isDone.data[index] = 1;
     // TLC expands the nodes recorded before the loop, not the ones the loop records.
     for (const node of getStateNodes(behavior, index)) {
       if (isRerun && behavior.edgeCounts.data[node] > 0) {
@@ -1731,7 +1728,7 @@ export const createLiveGraph = <State>(
       let selfPosition = -1;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
-        fingerprintSuccessor(source, successor.state);
+        if (fingerprintView !== undefined) fingerprintSuccessor(source, successor.state);
         const isDone = behavior.isDone.data[successor.index] === 1;
         for (const next of tableau.nodes[behavior.nodeTableaux.data[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
