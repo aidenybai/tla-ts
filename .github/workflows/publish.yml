@@ -51,10 +51,11 @@ jobs:
         if: steps.changesets.outputs.published == 'true'
         env:
           NPM_CONFIG_PROVENANCE: true
+        working-directory: packages/tla-ts
         run: |
-          cd packages/tla-ts
           npm pkg set name=tla-ts
-          npm publish --access public
+          published="$(npm view "tla-ts@$(node -p "require('./package.json').version")" version || true)"
+          if [ -z "$published" ]; then npm publish --access public; fi
 
       # GitHub lists at most 300 files of a comparison.
       - name: Compare with the last @dev snapshot
@@ -110,12 +111,13 @@ jobs:
       - name: Publish to npm under the dev tag as tla and tla-ts
         working-directory: packages/tla-ts
         env:
-          NPM_CONFIG_PROVENANCE: true
           DEV_VERSION: ${{ steps.dev-version.outputs.version }}
+          NPM_CONFIG_PROVENANCE: true
         run: |
           publish_dev() {
+            npm pkg set name="$1"
             for attempt in 1 2 3; do
-              if npm view "$(npm pkg get name | tr -d '"')@$DEV_VERSION" version > /dev/null 2>&1 || npm publish --tag dev --access public; then
+              if [ -n "$(npm view "$1@$DEV_VERSION" version)" ] || npm publish --tag dev --access public; then
                 return 0
               fi
               backoff_seconds=$((attempt * 15))
@@ -125,6 +127,5 @@ jobs:
             echo "Dev publish failed after 3 attempts"
             return 1
           }
-          publish_dev
-          npm pkg set name=tla-ts
-          publish_dev
+          publish_dev tla
+          publish_dev tla-ts

@@ -272,7 +272,7 @@ const affectedTests = testFiles?.every((file) => file !== undefined)
 
 const getVitestCommand = (environment: string, args: string[]) => {
   const build = args.every((argument) => SOURCE_ONLY_TESTS.includes(argument)) ? "none" : "runtime";
-  return `${environment}TLA_TS_TEST_BUILD=${build} bun run --cwd packages/tla-ts vp test run --maxWorkers=4 ${args.join(" ")}`;
+  return `${environment}TLA_TS_TEST_BUILD=${build} bun run --cwd packages/tla-ts test run --maxWorkers=4 ${args.join(" ")}`;
 };
 
 const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] => {

@@ -7,7 +7,7 @@
     "dev": "bun run font && vp dev",
     "build": "bun run font && NODE_OPTIONS=--max-old-space-size=24576 vp build",
     "preview": "vp preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check",
     "font": "bun scripts/subset-fonts.ts"
   },
   "dependencies": {

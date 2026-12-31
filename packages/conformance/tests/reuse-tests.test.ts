@@ -10,17 +10,17 @@ describe("unit tests on a pull request", () => {
   const merge = "665778f161f4b78c62961929aee0c8a6660fe3e4";
   const plan = `Plan checks for ${merge}`;
   const jobs = [
-    { task: "test 1/2", command: "bun run --cwd packages/tla-ts vp test run --shard=1/2" },
-    { task: "test 2/2", command: "bun run --cwd packages/tla-ts vp test run --shard=2/2" },
+    { task: "test 1/2", command: "bun run --cwd packages/tla-ts test run --shard=1/2" },
+    { task: "test 2/2", command: "bun run --cwd packages/tla-ts test run --shard=2/2" },
     {
       task: "test cli",
-      command: "bun run --cwd packages/tla-ts vp test run tests/unit/typescript-cli.test.ts",
+      command: "bun run --cwd packages/tla-ts test run tests/unit/typescript-cli.test.ts",
     },
   ];
-  const first = "test 1/2\tRun bun run --cwd packages/tla-ts vp test run --shard=1/2";
-  const second = "test 2/2\tRun bun run --cwd packages/tla-ts vp test run --shard=2/2";
+  const first = "test 1/2\tRun bun run --cwd packages/tla-ts test run --shard=1/2";
+  const second = "test 2/2\tRun bun run --cwd packages/tla-ts test run --shard=2/2";
   const cli =
-    "test cli\tRun bun run --cwd packages/tla-ts vp test run tests/unit/typescript-cli.test.ts";
+    "test cli\tRun bun run --cwd packages/tla-ts test run tests/unit/typescript-cli.test.ts";
 
   it("requires the same tree and the same two parents in order", () => {
     const expected = {
@@ -62,7 +62,7 @@ describe("unit tests on a pull request", () => {
 
 describe("package checks on a pull request", () => {
   const steps = [
-    "build, typecheck and lint\tRun bun install --frozen-lockfile",
+    "build, typecheck and lint\tRun ./.github/actions/install",
     "build, typecheck and lint\tRun ./.github/actions/build",
     "build, typecheck and lint\tRun bun run publint",
     "build, typecheck and lint\tRun bun run typecheck",
