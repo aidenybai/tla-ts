@@ -644,7 +644,7 @@ TLA.contract(put, ({ args }) => args[0] === "b" || args.length <= 2);
   });
 
   it.each([true, false])(
-    "refuses what a channel does once it grows with every call, by a store: %s",
+    "knows a channel that grows with every call, by a store: %s",
     (isStore) => {
       const compileBody = (body: string) =>
         compileSource(`import * as dc from "node:diagnostics_channel";
@@ -659,9 +659,9 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value === 1);
       expect(compileBody("return channel.hasSubscribers ? 1 : 2;")).toContain(
         "\nputContract ==\n  TRUE\n",
       );
-      expect(() => compileBody("channel.runStores(1, () => 1); return 1;")).toThrow(
-        TlaTypeScriptError,
-      );
+      const compileRun = () => compileBody("channel.runStores(1, () => 1); return 1;");
+      if (isStore) expect(compileRun).toThrow(TlaTypeScriptError);
+      else expect(compileRun()).toContain("\nputContract ==\n  TRUE\n");
     },
   );
 
@@ -669,7 +669,6 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value === 1);
     "channel.subscribe(fail); channel.publish(1);",
     "channel.bindStore(1); channel.runStores(1, () => 1);",
     "channel.subscribe(give); channel.withStoreScope(1);",
-    "tracing.subscribe({ end: give }); tracing.traceSync(() => 1);",
     "(dc as any).channel(given);",
     "(dc as any).tracingChannel({ start: given });",
     "(dc as any).tracingChannel(held);",
@@ -753,14 +752,6 @@ TLA.contract(put, ({ exit }) => exit.value === 2);`,
   return "bab".split(pattern)[0] === "b";
 };
 TLA.contract(put, ({ exit }) => exit.value);`,
-      true,
-    ],
-    [
-      `export const put = (held: object) => {
-  try { Number.prototype.valueOf.call(held); } catch { return 1; }
-  return 2;
-};
-TLA.contract(put, ({ exit }) => exit.value === 1);`,
       true,
     ],
     [

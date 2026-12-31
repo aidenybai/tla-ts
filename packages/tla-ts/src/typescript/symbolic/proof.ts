@@ -48,7 +48,8 @@ import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
-import { createHeap, Thrown, type ObjectState } from "./heap";
+import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
+import { isHoldingObjects } from "./held-objects";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
@@ -83,7 +84,6 @@ import {
   createDataProperty,
   isPrimitive,
   isSame,
-  isSameProperty,
   JsObject,
   PrivateName,
   Symbolic,
@@ -211,31 +211,6 @@ const getOrigin = (cell: Cell): Origin =>
 const CONTENTS = "[]";
 
 const getRoot = (path: string) => path.split(".")[0];
-
-const hasSameShape = (object: JsObject, before: ObjectState) => {
-  const entries = [...(object.entries ?? [])];
-  return (
-    object.prototype === before.prototype &&
-    object.isExtensible === before.isExtensible &&
-    object.unknownKeys === before.unknownKeys &&
-    object.properties.size === before.properties.size &&
-    Object.is(object.time, before.time) &&
-    [...(before.elements ?? [])].every((element, index) =>
-      Object.is(element, object.typed?.elements[index]),
-    ) &&
-    [...before.properties].every((entry) => {
-      const property = entry[1];
-      const after = object.properties.get(entry[0]);
-      return property.kind === "data" && after?.kind === "data"
-        ? isSameProperty({ ...property, value: undefined }, { ...after, value: undefined })
-        : isSameProperty(property, after);
-    }) &&
-    entries.length === (before.entries?.size ?? 0) &&
-    [...(before.entries ?? [])].every(
-      (known, index) => isSame(known[0], entries[index][0]) && isSame(known[1], entries[index][1]),
-    )
-  );
-};
 
 const countMembers = (places: readonly Place[]) =>
   places.reduce((count, place) => count + countShapeMembers(place.shape), 0);
@@ -655,6 +630,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),
   );
+  const hasOtherBuiltins = () =>
+    program.sourceFiles.some(
+      (file) =>
+        !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
+    );
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
   const values = createOpenedValues({
@@ -674,15 +654,23 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     addUndescribed: (text) => undescribed.add(describeRunning(text)),
     getPath: () => `${running} ${explorer.getPath()}`,
     requireCovered: () => requireCovered(),
-    hasOtherBuiltins: program.sourceFiles.some(
-      (file) =>
-        !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
-    ),
+    hasOtherBuiltins,
+    isHoldingObjects: () =>
+      isHoldingObjects({
+        files,
+        checker,
+        isChannel: (declaration) => {
+          const value = moduleValues.get(declaration)?.binding.value;
+          return value instanceof JsObject && heap.channels.has(value);
+        },
+      }),
     restart: () => {
       throw new Restart();
     },
   });
   heap.runStateMethod = contracts.runStateMethod;
+  heap.isCallRunning = contracts.isCallRunning;
+  heap.hasOtherBuiltins = hasOtherBuiltins;
   heap.createUnknownList = (path) => {
     const unknownList = heap.createArray([]);
     unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`);
@@ -793,7 +781,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             isConstantFixed(),
           ))
       ) {
-        throw new TlaTypeScriptError(
+        heap.lostState ??= new TlaTypeScriptError(
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
         );
       }
@@ -1194,6 +1182,18 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
+    const getClaimChanges = (programFunction: ProgramFunction, opened: readonly Opened[]) => {
+      if (!isFree(programFunction.kind)) return getChanges(opened, false);
+      if (heap.lostState !== undefined) return [];
+      try {
+        return getChanges(opened, false);
+      } catch (error) {
+        if (!(error instanceof TlaTypeScriptError)) throw error;
+        heap.lostState = error;
+        throw new Restart();
+      }
+    };
+
     const run = (programFunction: ProgramFunction, news?: News) =>
       explorer.explore(() => {
         heap.node = programFunction.node;
@@ -1210,7 +1210,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             const holds =
               !(isFree(programFunction.kind) && contracts.didBreak()) &&
               heap.test(getTruth(result));
-            return { result: holds, changes: getChanges(opened, false) };
+            return { result: holds, changes: getClaimChanges(programFunction, opened) };
           }
           dropWeakEntries(heap, heap.getChanges(), [result, ...given]);
           return { result, changes: getChanges(opened, true) };
@@ -1331,23 +1331,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return { news, isWider };
     };
 
-    const followNews = (first: readonly News[]) => {
-      const waiting = [...first];
-      for (let news = waiting.pop(); news !== undefined; news = waiting.pop()) {
-        for (const programFunction of functions) {
-          if (programFunction.isBoolean) continue;
-          waiting.push(...widenPlaces(run(programFunction, news)).news);
-        }
-      }
-    };
-
     const isLenient =
       functions.some((programFunction) => isFree(programFunction.kind)) &&
       functions.every((programFunction) => programFunction.kind !== "invariant");
 
-    const runOrSkip = (programFunction: ProgramFunction) => {
+    const runOrSkip = (programFunction: ProgramFunction, news?: News) => {
       try {
-        return run(programFunction);
+        const paths = run(programFunction, news);
+        return { paths, widened: widenPlaces(paths) };
       } catch (error) {
         const isUnsupported =
           error instanceof TlaTypeScriptError ||
@@ -1368,6 +1359,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
+    const followNews = (first: readonly News[]) => {
+      const waiting = [...first];
+      for (let news = waiting.pop(); news !== undefined; news = waiting.pop()) {
+        for (const programFunction of functions) {
+          if (programFunction.isBoolean) continue;
+          waiting.push(...runOrSkip(programFunction, news).widened.news);
+        }
+      }
+    };
+
     const runAll = () => {
       let round = 0;
       for (;;) {
@@ -1376,11 +1377,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         let isWider = false;
         const runs = new Map<ProgramFunction, Path[]>();
         for (const programFunction of functions) {
-          const paths = runOrSkip(programFunction);
-          runs.set(programFunction, paths);
-          const widened = widenPlaces(paths);
-          if (widened.isWider) isWider = true;
-          followNews(widened.news);
+          const result = runOrSkip(programFunction);
+          runs.set(programFunction, result.paths);
+          if (result.widened.isWider) isWider = true;
+          followNews(result.widened.news);
         }
         if (!isWider && heap.frozen.size === frozenCount) return runs;
         if (countMembers(places) === memberCount) round++;
@@ -1505,7 +1505,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
   const claimed = listReads(claims);
   const changing = findChanging(claimed);
-  if (changing !== undefined) {
+  if (changing !== undefined && heap.lostState === undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't prove that ${changing.path} leaves ${claimed[0].name} alone, which a law, a contract or an invariant reads`,
     );

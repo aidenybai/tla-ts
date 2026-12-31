@@ -5,7 +5,7 @@ import { isLocalsTypeNode } from "../spec/locals";
 import { isLibraryNode } from "./class-members";
 import type { ModuleValues } from "./module-values";
 
-const HELPER_PREFIX = "$tla";
+export const HELPER_PREFIX = "$tla";
 
 type StateKind = "primitive" | "constant" | "object";
 
@@ -22,17 +22,17 @@ export interface StateUse {
   isWriting: boolean;
 }
 
-const isFunctionValue = (node: ts.Expression | undefined) =>
+export const isFunctionValue = (node: ts.Expression | undefined) =>
   node !== undefined &&
   (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
 
 const isInFunction = (node: ts.Node) =>
   ts.findAncestor(node.parent, (outer) => ts.isFunctionLike(outer)) !== undefined;
 
-const isStatic = (node: ts.Declaration) =>
+export const isStatic = (node: ts.Declaration) =>
   (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static) !== 0;
 
-const isConst = (node: ts.Declaration) =>
+export const isConst = (node: ts.Declaration) =>
   (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
 
 const isAssignmentTarget = (node: ts.Node) =>
@@ -67,7 +67,7 @@ const isOwnField = (target: ts.Expression) => {
   return owner !== undefined && ts.isClassLike(owner.parent);
 };
 
-const getWrittenTarget = (node: ts.Node) => {
+export const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
   if (isUpdate(node)) return node.operand;
   return isAssignment(node) ? node.left : undefined;
@@ -95,7 +95,7 @@ const WRITING_NAMES = new Set([
 const isNamed = (node: ts.Node, names: ReadonlySet<string>) =>
   (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && names.has(node.text);
 
-const getOutermostCast = (node: ts.Node): ts.Node =>
+export const getOutermostCast = (node: ts.Node): ts.Node =>
   ts.isExpression(node.parent) && skipCasts(node.parent) !== node.parent
     ? getOutermostCast(node.parent)
     : node;
@@ -133,7 +133,7 @@ const getFrozenLiteral = (node: ts.Node | undefined) => {
     : undefined;
 };
 
-const isObjectWrite = (node: ts.Node) => {
+export const isObjectWrite = (node: ts.Node) => {
   const target = getWrittenTarget(node);
   return (
     (target !== undefined && !ts.isIdentifier(target)) ||
@@ -143,7 +143,7 @@ const isObjectWrite = (node: ts.Node) => {
   );
 };
 
-const isPropertyName = (node: ts.Identifier) =>
+export const isPropertyName = (node: ts.Identifier) =>
   (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
   (ts.isBindingElement(node.parent) && node.parent.propertyName === node);
 
@@ -154,6 +154,8 @@ export const isHelper = (node: ts.Node) =>
   node.name !== undefined &&
   ts.isIdentifier(node.name) &&
   node.name.text.startsWith(HELPER_PREFIX);
+
+export const isInHelper = (node: ts.Node) => ts.findAncestor(node, isHelper) !== undefined;
 
 const isContractMethod = (node: ts.Node) => {
   if (!ts.isPropertyAccessExpression(node)) return false;

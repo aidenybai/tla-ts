@@ -16,6 +16,7 @@ import {
 import type { createGlobals } from "./builtins";
 import { Pending, Thrown, type Heap } from "./heap";
 import { closeAfter, iterate } from "./iteration";
+import { isInHelper } from "./read-state";
 import { isInTarget } from "../same/top-level";
 import { hasUseStrict } from "../spec/eval-code";
 import {
@@ -313,6 +314,62 @@ const isAssignedIn = (node: ts.Node, name: string): boolean =>
   (ts.isIdentifier(node) && node.text === name && isInTarget(node)) ||
   ts.forEachChild(node, (child) => isAssignedIn(child, name) || undefined) === true;
 
+const isDeclared = (node: ts.Identifier) =>
+  (ts.isVariableDeclaration(node.parent) ||
+    ts.isParameter(node.parent) ||
+    ts.isBindingElement(node.parent) ||
+    ts.isFunctionDeclaration(node.parent) ||
+    ts.isClassDeclaration(node.parent)) &&
+  node.parent.name === node;
+
+const isVar = (node: ts.Identifier) => {
+  const list = ts.findAncestor(node, ts.isVariableDeclarationList);
+  return list !== undefined && (list.flags & ts.NodeFlags.BlockScoped) === 0;
+};
+
+const getOwner = (node: ts.Node) => ts.findAncestor(node.parent, ts.isFunctionLike);
+
+/** Whether the skipped code may have given a variable another value. */
+const isMaybeAssigned = (block: ts.Block, name: string): boolean => {
+  const file = block.getSourceFile();
+  const owner = getOwner(block);
+  const declared: ts.Identifier[] = [];
+  const assigned: ts.Identifier[] = [];
+  let isReadingCode = false;
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node)) {
+      if (node.text === "eval" || (node.text === "arguments" && !ts.isExternalModule(file))) {
+        isReadingCode = true;
+      }
+      if (node.text !== name) return;
+      if (isDeclared(node)) declared.push(node);
+      if (isInTarget(node) || (isDeclared(node) && isVar(node))) assigned.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  if (isReadingCode) return true;
+  if (assigned.length === 0) return false;
+  return (
+    owner === undefined ||
+    declared.length !== 1 ||
+    getOwner(declared[0]) !== owner ||
+    assigned.some(
+      (node) =>
+        getOwner(node) !== owner || ts.findAncestor(node, (outer) => outer === block) !== undefined,
+    )
+  );
+};
+
+/** Whether a block may end in another way than at its end or with an error. */
+const isLeft = (node: ts.Node): boolean =>
+  !ts.isFunctionLike(node) &&
+  (ts.isReturnStatement(node) ||
+    ts.isBreakOrContinueStatement(node) ||
+    ts.isYieldExpression(node) ||
+    ts.isAwaitExpression(node) ||
+    ts.forEachChild(node, isLeft) === true);
+
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
@@ -364,10 +421,25 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     value.code.name?.text === binding.name &&
     !isAssignedIn(value.code.getSourceFile(), binding.name);
 
+  const isKeptBySkipped = (binding: Binding) => {
+    const skipped = heap.listSkipped();
+    return (
+      heap.unread === undefined &&
+      !heap.isOld(binding) &&
+      skipped.length > 0 &&
+      skipped.every((block) => !isMaybeAssigned(block, binding.name))
+    );
+  };
+
   const readBinding = (binding: Binding) => {
     requireInitialized(binding);
     const value = heap.resolve(binding.value);
-    if (binding.kind === "variable" && heap.isUnread(binding) && !isDeclaration(value, binding)) {
+    if (
+      binding.kind === "variable" &&
+      heap.isUnread(binding) &&
+      !isDeclaration(value, binding) &&
+      !isKeptBySkipped(binding)
+    ) {
       throw heap.createUnread();
     }
     return value;
@@ -644,6 +716,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   ): JsValue => {
     const body = getPresent(node.body);
     const scope = createScope(closure, frame);
+    if (heap.isInterrupted() || heap.unread !== undefined) heap.node = node;
     const parameters = getPassedParameters(node);
     for (const parameter of parameters) {
       for (const name of getBoundNames(parameter.name)) declare(scope, name.text, "variable");
@@ -1552,6 +1625,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         object.properties.set(key, createDataProperty(value));
       } else defineMember(object, property, scope, true);
     }
+    heap.keep(object);
     return object;
   };
 
@@ -1878,6 +1952,24 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return undefined;
   };
 
+  const runOrSkip = (block: ts.Block, scope: Scope) => {
+    try {
+      return execute(block, scope);
+    } catch (error) {
+      if (
+        !(error instanceof TlaTypeScriptError) ||
+        heap.isCallRunning?.() !== true ||
+        isInHelper(block)
+      ) {
+        throw error;
+      }
+      heap.skip(block);
+      if (heap.test(heap.createUnknown("boolean"))) return undefined;
+      if (isLeft(block) && heap.test(heap.createUnknown("boolean"))) throw error;
+      throw new Thrown(heap.createOpaque("what skipped code throws"), block);
+    }
+  };
+
   const executeTry = (node: ts.TryStatement, scope: Scope): Completion | undefined => {
     const runCatch = (thrown: Thrown) => {
       const clause = getPresent(node.catchClause);
@@ -1890,9 +1982,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return execute(clause.block, inner);
     };
     const runBlock = () => {
-      if (node.catchClause === undefined) return execute(node.tryBlock, scope);
+      if (node.catchClause === undefined) return runOrSkip(node.tryBlock, scope);
       try {
-        return execute(node.tryBlock, scope);
+        return runOrSkip(node.tryBlock, scope);
       } catch (error) {
         if (!(error instanceof Thrown)) throw error;
         return runCatch(error);

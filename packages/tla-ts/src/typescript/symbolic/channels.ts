@@ -1,42 +1,210 @@
 import type { Channel } from "node:diagnostics_channel";
 import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
-import { listNothing, Thrown, type Heap } from "./heap";
-import { createDataProperty, getElements, JsObject, type JsValue } from "./values";
+import { hasSameShape, listNothing, Thrown, type Heap } from "./heap";
+import { createSnapshots } from "./snapshots";
+import {
+  createDataProperty,
+  getElements,
+  isSame,
+  JsObject,
+  type Binding,
+  type JsValue,
+  type Key,
+} from "./values";
 
 const MOST_LISTED = 8;
-const MANY = "many";
+const ENDLESS = "endless";
 const TRACED = ["start", "end", "asyncStart", "asyncEnd", "error"] as const;
 
+interface Register {
+  single: JsObject;
+  repeated: JsObject;
+}
+
+interface Listed {
+  single: readonly JsValue[];
+  repeated: readonly JsValue[];
+}
+
+type RunInStorage = (storage: JsValue, value: JsValue, run: () => JsValue) => JsValue;
+
 /** Gives what adds node:diagnostics_channel to a module object. */
-export const createChannels = (heap: Heap, tools: Tools) => {
-  const subscribers = heap.createObject("Object", null);
-  const stores = heap.createObject("Object", null);
+export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStorage) => {
+  const snapshots = createSnapshots(heap);
+  const createList = () => {
+    const list = heap.createObject("Object", null);
+    heap.channelLists.add(list);
+    return list;
+  };
+  const createRegister = (): Register => ({ single: createList(), repeated: createList() });
+  const subscribers = createRegister();
+  const stores = createRegister();
+  const transformed = createList();
+  const ownLists = new Map<JsObject, JsObject>();
 
-  const isMany = (held: JsObject, name: string | symbol) => heap.get(held, name) === MANY;
-
-  const list = (held: JsObject, name: string | symbol) => {
-    const known = heap.get(held, name);
-    if (known === MANY) throw heap.refuse("a diagnostics channel that gains a subscriber per call");
-    return known instanceof JsObject ? getElements(known).map(heap.resolve) : [];
+  const locate = (held: JsObject, name: Key) => {
+    if (!heap.isOwnSymbol(name)) return held;
+    const own = ownLists.get(held) ?? createList();
+    ownLists.set(held, own);
+    return own;
   };
 
-  const add = (held: JsObject, name: string | symbol, value: JsValue) => {
-    if (isMany(held, name)) return;
-    const known = list(held, name);
-    heap.set(held, name, known.length === MOST_LISTED ? MANY : heap.createArray([...known, value]));
+  const read = (held: JsObject, name: Key) => heap.get(locate(held, name), name);
+
+  const write = (held: JsObject, name: Key, value: JsValue) =>
+    heap.set(locate(held, name), name, value);
+
+  const requireRead = () => {
+    if (heap.unread !== undefined || heap.isInterrupted()) throw heap.createUnread();
   };
 
-  const remove = (held: JsObject, name: string | symbol, value: JsValue) => {
-    const known = list(held, name);
-    const position = known.findIndex((inner) => heap.isSameKey(inner, value));
-    if (position < 0) return false;
-    heap.set(held, name, heap.createArray(known.toSpliced(position, 1)));
+  const isEndless = (register: Register, name: Key) => {
+    requireRead();
+    return read(register.single, name) === ENDLESS;
+  };
+
+  const readList = (held: JsObject, name: Key) => {
+    requireRead();
+    const list = read(held, name);
+    if (list === ENDLESS) {
+      throw heap.refuse("a diagnostics channel that gains another subscriber per call");
+    }
+    return list instanceof JsObject ? getElements(list).map(heap.resolve) : [];
+  };
+
+  const isEarlier = (register: Register, name: Key) => {
+    const list = read(register.single, name);
+    return list instanceof JsObject && (list.isCopy || heap.isOld(list));
+  };
+
+  const listNames = (register: Register) =>
+    heap.getKeys(register.single).filter((name) => !isEndless(register, name));
+
+  const countHolders = () => {
+    const counts = new Map<JsObject | Binding, number>();
+    for (const register of [subscribers, stores]) {
+      for (const name of listNames(register)) {
+        const entries = [...readList(register.single, name), ...readList(register.repeated, name)];
+        for (const part of entries.flatMap((entry) => [...snapshots.listObjects(entry)])) {
+          counts.set(part, (counts.get(part) ?? 0) + 1);
+        }
+      }
+    }
+    return counts;
+  };
+
+  const readListed = (register: Register, name: Key): Listed => {
+    const single = readList(register.single, name);
+    const repeated = readList(register.repeated, name);
+    if (!isEarlier(register, name) || single.length + repeated.length < 2) {
+      return { single, repeated };
+    }
+    const counts = countHolders();
+    const groups = new Map<JsValue | symbol, JsValue[]>();
+    for (const entry of [...repeated, ...single]) {
+      const isAlone = [...snapshots.listObjects(entry)].every((part) => counts.get(part) === 1);
+      const text = isAlone ? snapshots.copyValue(entry).text : Symbol("shared");
+      groups.set(text, [...(groups.get(text) ?? []), entry]);
+    }
+    const lists = [...groups.values()];
+    const isRepeated = (list: readonly JsValue[]) => list.length > 1 || repeated.includes(list[0]);
+    return {
+      single: lists.flatMap((list) => (isRepeated(list) ? [] : list)),
+      repeated: lists.flatMap((list) => (isRepeated(list) ? [list[0]] : [])),
+    };
+  };
+
+  const writeListed = (register: Register, name: Key, listed: Listed) => {
+    write(register.single, name, heap.createArray(listed.single));
+    if (listed.repeated.length !== readList(register.repeated, name).length) {
+      write(register.repeated, name, heap.createArray(listed.repeated));
+    }
+  };
+
+  const isMadeByStep = (entry: JsValue) => entry instanceof JsObject && !heap.isOld(entry);
+
+  const add = (register: Register, name: Key, value: JsValue) => {
+    if (isEndless(register, name)) return;
+    const listed = readListed(register, name);
+    if (
+      isEarlier(register, name) &&
+      listed.single.filter(isMadeByStep).length + listed.repeated.length > MOST_LISTED
+    ) {
+      write(register.single, name, ENDLESS);
+      return;
+    }
+    writeListed(register, name, { ...listed, single: [...listed.single, value] });
+  };
+
+  const remove = (register: Register, name: Key, value: JsValue) => {
+    const listed = readListed(register, name);
+    const withoutValue = (entries: readonly JsValue[]) => {
+      const position = entries.findIndex((entry) => heap.isSameKey(entry, value));
+      return position < 0 ? entries : entries.toSpliced(position, 1);
+    };
+    const repeated = withoutValue(listed.repeated);
+    if (repeated !== listed.repeated) {
+      const isLast = heap.test(heap.createUnknown("boolean"));
+      writeListed(register, name, isLast ? { ...listed, repeated } : listed);
+      return true;
+    }
+    const single = withoutValue(listed.single);
+    if (single === listed.single) return false;
+    writeListed(register, name, { ...listed, single });
     return true;
+  };
+
+  const settle = () => {
+    for (const register of [subscribers, stores]) {
+      for (const name of listNames(register)) {
+        if (isEarlier(register, name)) writeListed(register, name, readListed(register, name));
+      }
+    }
+  };
+
+  const runUnchanged = (run: () => void) => {
+    const firstNew = heap.getCount();
+    const before = heap.mark();
+    run();
+    const difference = heap.getDifference(before, heap.mark());
+    const isUnchanged =
+      difference.objects.every(
+        (change) =>
+          (change.object.id >= firstNew && change.object.opened === undefined) ||
+          (hasSameShape(change.object, change.before) &&
+            [...change.before.properties].every(([key, property]) => {
+              const now = change.object.properties.get(key);
+              return (
+                property.kind !== "data" ||
+                (now?.kind === "data" && isSame(property.value, now.value))
+              );
+            })),
+      ) &&
+      difference.bindings.every(
+        (change) => change.binding.id >= firstNew || isSame(change.before, change.after),
+      );
+    if (!isUnchanged || heap.isInterrupted()) {
+      throw heap.refuse(
+        "a diagnostics channel that gains another subscriber per call, which changes the state",
+      );
+    }
   };
 
   return (object: JsObject) => {
     const diagnostics = process.getBuiltinModule("diagnostics_channel");
+
+    const createArgumentError = (message: string) => {
+      const thrown = heap.createError("TypeError", message);
+      heap.set(thrown.value, "code", "ERR_INVALID_ARG_TYPE");
+      return thrown;
+    };
+
+    const requireSubscriber = (value: JsValue) => {
+      heap.requireDescribed(value);
+      if (value instanceof JsObject && value.call !== undefined) return value;
+      throw createArgumentError("The subscription must be a function");
+    };
 
     const getChannel = (value: JsValue) =>
       value instanceof JsObject &&
@@ -48,6 +216,7 @@ export const createChannels = (heap: Heap, tools: Tools) => {
     const getHostedChannel = (host: Channel) => {
       const channel = heap.getHosted(host, "a channel");
       channel.properties.set("name", createDataProperty(host.name));
+      heap.channels.add(channel);
       return channel;
     };
 
@@ -58,23 +227,46 @@ export const createChannels = (heap: Heap, tools: Tools) => {
     };
 
     const isActive = (name: string | symbol) =>
-      [subscribers, stores].some((held) => isMany(held, name) || list(held, name).length > 0);
+      [subscribers, stores].some((register) => {
+        if (isEndless(register, name)) return true;
+        const listed = readListed(register, name);
+        return listed.single.length + listed.repeated.length > 0;
+      });
 
     const publish = (name: string | symbol, message: JsValue) => {
-      for (const subscriber of list(subscribers, name)) {
+      const listed = readListed(subscribers, name);
+      const run = (subscriber: JsValue) => {
         try {
           heap.call(subscriber, undefined, [message, name]);
         } catch (error) {
           if (!(error instanceof Thrown)) throw error;
           throw heap.refuse("a subscriber of a diagnostics channel that throws");
         }
+      };
+      const runRepeated = () => {
+        for (const subscriber of listed.repeated) runUnchanged(() => run(subscriber));
+      };
+      if (listed.single.some(isMadeByStep)) settle();
+      runRepeated();
+      for (const subscriber of listed.single) {
+        run(subscriber);
+        runRepeated();
       }
     };
 
-    const requireStoreless = (name: string | symbol) => {
-      if (list(stores, name).length > 0) {
-        throw heap.refuse("a diagnostics channel that runs a store");
+    const runStores = (name: string | symbol, data: JsValue, run: () => JsValue) => {
+      const listed = readListed(stores, name);
+      if (read(transformed, name) === true) {
+        throw heap.refuse("a diagnostics channel that transforms what a store holds");
       }
+      const start = () => {
+        publish(name, data);
+        return run();
+      };
+      return listed.single.reduceRight<() => JsValue>(
+        (inner, store) => () => runInStorage(store, data, inner),
+        start,
+      )();
     };
 
     const readChannels = (value: JsValue) => {
@@ -85,7 +277,7 @@ export const createChannels = (heap: Heap, tools: Tools) => {
         if (channel !== undefined) return channel;
         heap.requireDescribed(given);
         if (given instanceof JsObject) tools.requireComplete(given);
-        throw heap.createError("TypeError", `nameOrChannels.${key} must be a Channel`);
+        throw createArgumentError(`nameOrChannels.${key} must be a Channel`);
       };
       return {
         start: readChannel("start"),
@@ -107,24 +299,21 @@ export const createChannels = (heap: Heap, tools: Tools) => {
       },
       subscribe: (receiver, args) => {
         const name = getName(receiver);
-        add(subscribers, name, tools.requireFunction(args[0]));
+        add(subscribers, name, requireSubscriber(args[0]));
         return undefined;
       },
       unsubscribe: (receiver, args) => remove(subscribers, getName(receiver), args[0]),
       bindStore: (receiver, args) => {
         const name = getName(receiver);
-        if (isMany(stores, name)) return undefined;
+        if (args[1] !== undefined) write(transformed, name, true);
+        if (isEndless(stores, name)) return undefined;
         remove(stores, name, args[0]);
         add(stores, name, args[0]);
         return undefined;
       },
       unbindStore: (receiver, args) => remove(stores, getName(receiver), args[0]),
-      runStores: (receiver, args) => {
-        const name = getName(receiver);
-        requireStoreless(name);
-        publish(name, args[0]);
-        return heap.call(args[1], args[2], args.slice(3));
-      },
+      runStores: (receiver, args) =>
+        runStores(getName(receiver), args[0], () => heap.call(args[1], args[2], args.slice(3))),
       ...("withStoreScope" in diagnostics.Channel.prototype && {
         withStoreScope: (receiver: JsValue) => {
           if (isActive(getName(receiver))) {
@@ -175,10 +364,53 @@ export const createChannels = (heap: Heap, tools: Tools) => {
       return heap.call(callback, self, args);
     };
 
+    const createContext = () => {
+      let isPlain = false;
+      const probe = diagnostics.tracingChannel("tla");
+      const note = (context: unknown) => {
+        isPlain = context instanceof Object;
+      };
+      probe.start.subscribe(note);
+      probe.traceSync(() => undefined);
+      probe.start.unsubscribe(note);
+      return isPlain ? heap.createPlain() : heap.createObject("Object", null);
+    };
+
+    const traceSync = (
+      receiver: JsValue,
+      callback: JsValue,
+      given: JsValue,
+      self: JsValue,
+      args: readonly JsValue[],
+    ) => {
+      const readName = (key: (typeof TRACED)[number]) => getName(heap.get(receiver, key));
+      const start = readName("start");
+      const end = readName("end");
+      const error = readName("error");
+      const context = given === undefined ? createContext() : given;
+      if (!(context instanceof JsObject)) {
+        throw heap.refuse("a trace with a context that is no object");
+      }
+      return runStores(start, context, () => {
+        try {
+          const result = heap.call(callback, self, args);
+          heap.set(context, "result", result);
+          return result;
+        } catch (thrown) {
+          if (!(thrown instanceof Thrown)) throw thrown;
+          heap.set(context, "error", thrown.value);
+          publish(error, context);
+          throw thrown;
+        } finally {
+          publish(end, context);
+        }
+      });
+    };
+
     tools.addMethods(tracingPrototype, {
       subscribe: (receiver, args) => {
         for (const handled of listHandled(receiver, args[0])) {
-          add(subscribers, handled.name, tools.requireFunction(handled.handler));
+          add(subscribers, handled.name, requireSubscriber(handled.handler));
         }
         return undefined;
       },
@@ -186,7 +418,10 @@ export const createChannels = (heap: Heap, tools: Tools) => {
         listHandled(receiver, args[0])
           .map((handled) => remove(subscribers, handled.name, handled.handler))
           .every((isRemoved) => isRemoved),
-      traceSync: (receiver, args) => trace(receiver, args[0], args[2], args.slice(3)),
+      traceSync: (receiver, args) =>
+        isTraced(receiver)
+          ? traceSync(receiver, args[0], args[1], args[2], args.slice(3))
+          : heap.call(args[0], args[2], args.slice(3)),
       tracePromise: (receiver, args) => {
         const result = trace(receiver, args[0], args[2], args.slice(3));
         if (result !== undefined && result !== null) heap.get(result, "then");
@@ -200,7 +435,7 @@ export const createChannels = (heap: Heap, tools: Tools) => {
         const name = args[0];
         if (!heap.isText(name) && typeof name !== "symbol") {
           heap.requireDescribed(name);
-          throw heap.createError("TypeError", "A channel's name must be a string or a symbol");
+          throw createArgumentError("A channel's name must be a string or a symbol");
         }
         const label = typeof name === "symbol" ? name : heap.toText(name);
         return getHostedChannel(diagnostics.channel(label));
@@ -208,6 +443,7 @@ export const createChannels = (heap: Heap, tools: Tools) => {
       tracingChannel: (_receiver, args) => {
         const tracing = diagnostics.tracingChannel(readChannels(args[0]));
         for (const key of TRACED) getHostedChannel(tracing[key]);
+        heap.listedHosts.add(tracing);
         return heap.getHosted(tracing, "a tracing channel");
       },
     });

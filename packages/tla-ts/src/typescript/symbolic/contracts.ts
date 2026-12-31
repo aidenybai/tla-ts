@@ -81,7 +81,8 @@ interface ContractsOptions {
   addUndescribed: (text: string) => void;
   getPath: () => string;
   requireCovered: () => void;
-  hasOtherBuiltins: boolean;
+  hasOtherBuiltins: () => boolean;
+  isHoldingObjects: () => boolean;
   restart: () => never;
 }
 
@@ -360,6 +361,11 @@ export const createContracts = (options: ContractsOptions) => {
     if (activation?.isRunning === true && specification !== undefined) {
       if (callee === activation.subject && !activation.isEntered) activation.isEntered = true;
       else if (specification.getCells !== undefined) {
+        if (heap.isStateLost()) {
+          throw heap.refuse(
+            "a call whose contract stands for it, after code that the prover skips",
+          );
+        }
         options.requireCovered();
         return {
           value: finishCall(
@@ -494,7 +500,7 @@ export const createContracts = (options: ContractsOptions) => {
     item.id < counts[position] || item.opened !== undefined;
 
   const isFramed = (before: number, after: number, getCells: JsValue) => {
-    if (heap.isInterrupted() || heap.hasAddedToHosts()) {
+    if ((heap.isInterrupted() && options.isHoldingObjects()) || heap.hasAddedToHosts()) {
       throw heap.refuse("TLA.modifies of a call that changes more than the program's objects");
     }
     if (freezeCounts[before] !== freezeCounts[after]) {
@@ -511,7 +517,7 @@ export const createContracts = (options: ContractsOptions) => {
     return (
       difference.objects.every((change) => {
         if (!isOlder({ id: change.object.id, opened: change.object.opened }, before)) return true;
-        if (whole.has(change.object)) return true;
+        if (whole.has(change.object) || heap.channelLists.has(change.object)) return true;
         const allowed = new Set(
           listed.flatMap((item) =>
             item.cell.kind === "property" && item.cell.object === change.object
@@ -766,6 +772,7 @@ export const createContracts = (options: ContractsOptions) => {
       ["exit", pending],
       ["before", before],
       ["after", pending],
+      ["locals", undefined],
     ]);
     try {
       heap.runAt(mark(), () => evaluate({ spec, holds }, call));
@@ -800,6 +807,12 @@ export const createContracts = (options: ContractsOptions) => {
     };
   };
 
+  const isCallRunning = () =>
+    activations.at(-1)?.isRunning === true &&
+    loopSpecifications.size === 0 &&
+    heap.pending === undefined &&
+    heap.unread === undefined;
+
   const holdsWithoutOutcome = () => {
     const activation = activations.at(-1);
     if (
@@ -815,7 +828,7 @@ export const createContracts = (options: ContractsOptions) => {
     claimArguments(activation);
     heap.unread = {
       count: heap.getCount(),
-      hasOtherBuiltins: options.hasOtherBuiltins,
+      hasOtherBuiltins: options.hasOtherBuiltins(),
     };
     const call = heap.createPlain([
       ["subject", activation.subject],
@@ -863,6 +876,9 @@ export const createContracts = (options: ContractsOptions) => {
         });
       }
       return heap.pending;
+    }
+    if (heap.isStateLost()) {
+      throw heap.refuse("the calls of a function whose code the prover skips in part");
     }
     return heap.createArray(
       activation.calls.flatMap((logged) =>
@@ -1119,6 +1135,7 @@ export const createContracts = (options: ContractsOptions) => {
     getLoopRule,
     hasLoopRules: () => loopSpecifications.size > 0,
     didBreak: () => isBroken,
+    isCallRunning,
     holdsWithoutOutcome,
     reset: () => {
       counts = [];

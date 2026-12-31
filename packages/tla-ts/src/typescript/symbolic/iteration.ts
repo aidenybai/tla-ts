@@ -7,20 +7,33 @@ type IterationKind = "keys" | "values" | "entries";
 
 export interface JsIterator extends IterableIterator<JsValue, unknown> {
   close?: () => IteratorResult<JsValue, unknown>;
+  skip?: () => boolean;
 }
 
-const iterateArray = function* (heap: Heap, array: JsValue, kind: IterationKind) {
-  for (let index = 0; ; index++) {
-    const length = heap.get(array, "length");
-    if (length === undefined) return;
-    if (typeof length !== "number") throw heap.refuse("an array whose length depends on the state");
-    if (index >= length) return;
-    if (kind === "keys") yield index;
-    else {
-      const value = heap.get(array, String(index));
-      yield kind === "values" ? value : heap.createArray([index, value]);
-    }
-  }
+const iterateArray = (heap: Heap, array: JsValue, kind: IterationKind) => {
+  let index = 0;
+  let isDone = false;
+  const values: IterableIterator<JsValue> = {
+    [Symbol.iterator]: () => values,
+    next: () => {
+      const length = isDone ? undefined : heap.get(array, "length");
+      if (length !== undefined && typeof length !== "number") {
+        throw heap.refuse("an array whose length depends on the state");
+      }
+      if (length === undefined || index >= length) {
+        isDone = true;
+        return { done: true, value: undefined };
+      }
+      const position = index++;
+      if (kind === "keys") return { done: false, value: position };
+      const value = heap.get(array, String(position));
+      return {
+        done: false,
+        value: kind === "values" ? value : heap.createArray([position, value]),
+      };
+    },
+  };
+  return values;
 };
 
 export const readEntries = function* (map: JsObject): Iterable<[JsValue, JsValue]> {
@@ -99,17 +112,24 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
     if (ending !== undefined && ending !== null) callForObject(ending, iterator);
     return { done: true, value: undefined };
   };
+  const take = <Taken>(read: (result: JsObject) => Taken) => {
+    if (isDone) return undefined;
+    isDone = true;
+    const result = callForObject(next, iterator);
+    if (heap.test(getTruth(heap.get(result, "done")))) return undefined;
+    const taken = { value: read(result) };
+    isDone = false;
+    return taken;
+  };
   const values: JsIterator = {
     close,
     [Symbol.iterator]: () => values,
+    skip: () => take(() => undefined) !== undefined,
     next: () => {
-      if (isDone) return { done: true, value: undefined };
-      isDone = true;
-      const result = callForObject(next, iterator);
-      if (heap.test(getTruth(heap.get(result, "done")))) return { done: true, value: undefined };
-      const element = heap.get(result, "value");
-      isDone = false;
-      return { done: false, value: element };
+      const taken = take((result) => heap.get(result, "value"));
+      return taken === undefined
+        ? { done: true, value: undefined }
+        : { done: false, value: taken.value };
     },
     return: () => {
       if (isDone) return { done: true, value: undefined };

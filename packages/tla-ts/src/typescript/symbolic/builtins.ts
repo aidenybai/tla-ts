@@ -857,7 +857,7 @@ export const createGlobals = (
           isUnknownLength = true;
           continue;
         }
-        const length = Math.min(tools.toCount(given, 0), LARGEST_SAFE);
+        const length = Math.min(Math.max(tools.toCount(given, 0), 0), LARGEST_SAFE);
         if (end + length > LARGEST_SAFE) {
           throw heap.createError("TypeError", "Invalid array length");
         }
@@ -1291,7 +1291,9 @@ export const createGlobals = (
     0,
     (_receiver, args, newTarget) => {
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
-      return Symbol(args[0] === undefined ? undefined : heap.toText(args[0]));
+      const symbol = Symbol(args[0] === undefined ? undefined : heap.toText(args[0]));
+      heap.addSymbol(symbol);
+      return symbol;
     },
     Symbol,
   );

@@ -25,9 +25,28 @@ const takeValues = function* (values: JsIterator, count: number) {
 
 const dropValues = function* (values: JsIterator, count: number) {
   for (let dropped = 0; dropped < count; dropped++) {
-    if (values.next().done === true) return;
+    if (values.skip?.() !== true) return;
   }
   yield* mapValues(values, (value) => value);
+};
+
+/** Whether the host's helpers refuse a call that their source makes while it closes. */
+const isLockedAsItCloses = () => {
+  let isLocked = false;
+  const helper = Iterator.from({
+    next: () => ({ done: false, value: 0 }),
+    return: () => {
+      try {
+        helper.next();
+      } catch {
+        isLocked = true;
+      }
+      return { done: true, value: undefined };
+    },
+  }).map((value) => value);
+  helper.next();
+  helper.return?.();
+  return isLocked;
 };
 
 /** Adds the methods that every iterator inherits, such as `map` and `take`. */
@@ -40,8 +59,24 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
   const getItself = heap.createFunction("itself", 0, (receiver) => receiver, listNothing);
 
   const createHelper = (values: Iterator<JsValue>, close: () => void) => {
-    const helper = createIterator(values);
-    closers.set(helper, close);
+    let isStarted = false;
+    let isLocked = false;
+    const runLocked = <Result>(run: () => Result): Result => {
+      if (isLocked) throw heap.createError("TypeError", "Generator is already running");
+      isLocked = true;
+      try {
+        return run();
+      } finally {
+        isLocked = false;
+      }
+    };
+    const helper = createIterator({
+      next: () => {
+        isStarted = true;
+        return runLocked(() => values.next());
+      },
+    });
+    closers.set(helper, () => (isStarted && isLockedAsItCloses() ? runLocked(close) : close()));
     return helper;
   };
 

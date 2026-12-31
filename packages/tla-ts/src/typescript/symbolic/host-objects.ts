@@ -194,18 +194,32 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     });
   };
 
-  const addChannels = createChannels(heap, tools);
+  const store = heap.createPrivateName("store");
+
+  const requireStorage = (receiver: JsValue): JsObject => {
+    if (receiver instanceof JsObject && receiver.properties.has(store)) return receiver;
+    throw heap.refuse("a method of AsyncLocalStorage on another object");
+  };
+
+  const getStore = (receiver: JsValue) => {
+    const storage = requireStorage(receiver);
+    if (heap.isUnread(storage)) throw heap.createUnread();
+    const property = storage.properties.get(store);
+    return property?.kind === "data" ? heap.resolve(property.value) : undefined;
+  };
+
+  const runInStorage = (receiver: JsValue, value: JsValue, run: () => JsValue) => {
+    const storage = requireStorage(receiver);
+    const previous = getStore(storage);
+    heap.setProperty(storage, store, createDataProperty(value));
+    try {
+      return run();
+    } finally {
+      heap.setProperty(storage, store, createDataProperty(previous));
+    }
+  };
 
   const addStorages = (object: JsObject) => {
-    const store = heap.createPrivateName("store");
-    const requireStorage = (receiver: JsValue): JsObject => {
-      if (receiver instanceof JsObject && receiver.properties.has(store)) return receiver;
-      throw heap.refuse("a method of AsyncLocalStorage on another object");
-    };
-    const getStore = (receiver: JsValue) => {
-      const property = requireStorage(receiver).properties.get(store);
-      return property?.kind === "data" ? heap.resolve(property.value) : undefined;
-    };
     const hosted = heap.getHosted(AsyncLocalStorage, "AsyncLocalStorage");
     const prototype = heap.getHosted(AsyncLocalStorage.prototype, "AsyncLocalStorage's prototype");
     hosted.call = (_receiver, args, newTarget) => {
@@ -219,18 +233,12 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     heap.defineHidden(object, "AsyncLocalStorage", hosted);
     tools.addMethods(prototype, {
       getStore,
-      run: (receiver, args) => {
-        const storage = requireStorage(receiver);
-        const previous = getStore(storage);
-        heap.setProperty(storage, store, createDataProperty(args[0]));
-        try {
-          return heap.call(args[1], null, args.slice(2));
-        } finally {
-          heap.setProperty(storage, store, createDataProperty(previous));
-        }
-      },
+      run: (receiver, args) =>
+        runInStorage(receiver, args[0], () => heap.call(args[1], null, args.slice(2))),
     });
   };
+
+  const addChannels = createChannels(heap, tools, runInStorage);
 
   const addModule = (name: string, host: object, object: JsObject) => {
     if (name === "async_hooks") addStorages(object);

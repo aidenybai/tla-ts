@@ -2,6 +2,7 @@ import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
+import { isInHelper } from "./read-state";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
 import {
@@ -19,6 +20,7 @@ import {
   getOrderedKeys,
   isPrimitive,
   isSame,
+  isSameProperty,
   getTypeName,
   getIdentity,
   hasSameKey,
@@ -136,6 +138,32 @@ const copyState = (object: JsObject): ObjectState => ({
   unknownKeys: object.unknownKeys,
 });
 
+/** Whether an object has the keys and the entries that it had before, whatever values its keys have. */
+export const hasSameShape = (object: JsObject, before: ObjectState) => {
+  const entries = [...(object.entries ?? [])];
+  return (
+    object.prototype === before.prototype &&
+    object.isExtensible === before.isExtensible &&
+    object.unknownKeys === before.unknownKeys &&
+    object.properties.size === before.properties.size &&
+    Object.is(object.time, before.time) &&
+    [...(before.elements ?? [])].every((element, index) =>
+      Object.is(element, object.typed?.elements[index]),
+    ) &&
+    [...before.properties].every((entry) => {
+      const property = entry[1];
+      const after = object.properties.get(entry[0]);
+      return property.kind === "data" && after?.kind === "data"
+        ? isSameProperty({ ...property, value: undefined }, { ...after, value: undefined })
+        : isSameProperty(property, after);
+    }) &&
+    entries.length === (before.entries?.size ?? 0) &&
+    [...(before.entries ?? [])].every(
+      (known, index) => isSame(known[0], entries[index][0]) && isSame(known[1], entries[index][1]),
+    )
+  );
+};
+
 const getQuotientText = (value: Quotient) =>
   `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`;
 
@@ -160,6 +188,14 @@ interface Unread {
   hasOtherBuiltins: boolean;
 }
 
+interface Interruption extends Unread {
+  position: number;
+  /** The code that the prover skipped, or nothing after a caller's code. */
+  skipped: readonly ts.Block[];
+  /** What the code after the interruption set or finished, which nothing else can reach. */
+  kept: Set<Binding | JsObject>;
+}
+
 interface ClaimedArguments {
   list: JsValue;
   requiredCount: number;
@@ -170,6 +206,9 @@ interface Hooks {
   pending: Symbolic | undefined;
   runStateMethod: StateMethod | undefined;
   unread: Unread | undefined;
+  isCallRunning: (() => boolean) | undefined;
+  hasOtherBuiltins: (() => boolean) | undefined;
+  lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
   createUnknownText: ((path: string) => JsValue) | undefined;
@@ -269,7 +308,7 @@ export const createHeap = (
   const addedToHosts = new Set<string>();
   const missingFromHosts = new Set<string>();
   let isShared = false;
-  let interruption: number | undefined;
+  let interruption: Interruption | undefined;
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
@@ -370,7 +409,7 @@ export const createHeap = (
     visits.push({ start: firstEpoch, hidden });
     epochs.push(createEpoch());
     const interrupted = interruption;
-    if (interrupted !== undefined && position < interrupted) interruption = undefined;
+    if (interrupted !== undefined && position < interrupted.position) interruption = undefined;
     try {
       return run();
     } finally {
@@ -421,6 +460,8 @@ export const createHeap = (
   };
 
   const written = new Set<JsObject>();
+  const addedSymbols = new Map<symbol, number>();
+  let callCount = 0;
 
   let depth = 0;
 
@@ -660,14 +701,18 @@ export const createHeap = (
     return enter(callee.call, undefined, args, newTarget);
   };
 
-  const isUnread = (item: { id: number }) =>
+  const keep = (item: Binding | JsObject) => {
+    if (visits.length === 0) interruption?.kept.add(item);
+  };
+
+  const isUnread = (item: Binding | JsObject) =>
     item.id >= builtinCount &&
     ((heap.unread !== undefined && item.id < heap.unread.count) ||
-      (interruption !== undefined && isOld(item)));
+      (interruption !== undefined && item.id < interruption.count && !interruption.kept.has(item)));
 
   const createUnread = () =>
-    heap.unread === undefined
-      ? refuse("a read of what a caller's code may have changed")
+    heap.unread === undefined && heap.pending === undefined
+      ? (heap.lostState ?? refuse("a read of what a caller's code may have changed"))
       : new Pending();
 
   const requireUnchanged = (value: JsValue) => {
@@ -679,12 +724,22 @@ export const createHeap = (
     if (isChanged) throw createUnread();
   };
 
+  const interrupt = (known: Unread, skipped: readonly ts.Block[] = []) => {
+    interruption = {
+      position: interruption?.position ?? epochs.length,
+      count: Math.max(known.count, interruption?.count ?? 0),
+      hasOtherBuiltins: known.hasOtherBuiltins || interruption?.hasOtherBuiltins === true,
+      skipped: [...(interruption?.skipped ?? []), ...skipped],
+      kept: new Set(),
+    };
+  };
+
   const convertUnknown = (): JsValue => {
     if (heap.unread !== undefined) throw new Pending();
     if (isShared) {
       throw refuse("a conversion of a caller's object after a write that its code may see");
     }
-    interruption = epochs.length;
+    interrupt({ count: boundary, hasOtherBuiltins: false });
     if (test(createUnknown(unknownCount++, "boolean")))
       return createUnknown(unknownCount++, "number");
     throw new Thrown(createOpaque("what a conversion throws"), heap.node);
@@ -919,7 +974,11 @@ export const createHeap = (
   };
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
-    if (heap.unread?.hasOtherBuiltins !== true || object.id >= builtinCount) return false;
+    const hasOtherBuiltins =
+      heap.unread?.hasOtherBuiltins === true || interruption?.hasOtherBuiltins === true;
+    if (!hasOtherBuiltins || object.id >= builtinCount || isInHelper(heap.node)) {
+      return false;
+    }
     if (key === "getBuiltinModule" || (object.host === globalThis && FIXED_GLOBALS.has(key))) {
       return false;
     }
@@ -1001,7 +1060,7 @@ export const createHeap = (
       }
       if (isNumericKey(key)) return readBase(object.base, Number(key));
     }
-    if (isMaybeReplaced(object, key)) throw new Pending();
+    if (isMaybeReplaced(object, key)) throw createUnread();
     if (isUncertain(object, key)) {
       throw refuse(`whether a copy of ${object.unknownKeys?.source} has the key ${String(key)}`);
     }
@@ -1144,7 +1203,7 @@ export const createHeap = (
       const length = key === "length" ? heap.unknownTextLengths.get(value.value.text) : undefined;
       if (length !== undefined) return length;
       const prototype = getPrototype("String");
-      if (key !== "length" && isMaybeReplaced(prototype, key)) throw new Pending();
+      if (key !== "length" && isMaybeReplaced(prototype, key)) throw createUnread();
       const known = prototype.properties.get(key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
@@ -1206,7 +1265,10 @@ export const createHeap = (
     const isPrototype = typeof constructor === "function" && constructor.prototype === host;
     const keys = Reflect.ownKeys(host);
     const known = new Set(keys);
-    return isPrototype && getOrderedKeys(object).every((key) => known.has(key)) ? keys : undefined;
+    return (isPrototype || heap.listedHosts.has(host)) &&
+      getOrderedKeys(object).every((key) => known.has(key))
+      ? keys
+      : undefined;
   };
 
   const hasUnknownHostKeys = (value: JsValue) =>
@@ -1640,6 +1702,7 @@ export const createHeap = (
     isShared ||= isOld(binding);
     if (isOld(binding) && !bindings.has(binding)) bindings.set(binding, binding.value);
     if (binding.isInitialized) recordBinding(binding);
+    keep(binding);
     binding.value = value;
   };
 
@@ -1687,6 +1750,9 @@ export const createHeap = (
     pending: undefined,
     runStateMethod: undefined,
     unread: undefined,
+    isCallRunning: undefined,
+    hasOtherBuiltins: undefined,
+    lostState: undefined,
     claimedArguments: undefined,
     createUnknownList: undefined,
     createUnknownText: undefined,
@@ -1755,6 +1821,20 @@ export const createHeap = (
       return binding;
     },
     loaded,
+    channelLists: new Set<JsObject>(),
+    listedHosts: new Set<object>(),
+    channels: new Set<JsObject>(),
+    /** Whether the call that runs made this symbol, so that no other call can name it. */
+    isOwnSymbol: (value: Key) => {
+      const added = typeof value === "symbol" ? addedSymbols.get(value) : undefined;
+      if (added !== undefined && added !== callCount) {
+        throw refuse("a diagnostics channel named by a symbol that an earlier call made");
+      }
+      return added !== undefined;
+    },
+    addSymbol: (symbol: symbol) => {
+      if (boundary > 0) addedSymbols.set(symbol, callCount);
+    },
     addStack,
     isBuiltin: (object: JsObject) => object.id < builtinCount,
     settleBuiltins: () => {
@@ -1780,6 +1860,11 @@ export const createHeap = (
     hasUnknownHostKeys,
     hasAddedToHosts: () => addedToHosts.size > 0,
     isInterrupted: () => interruption !== undefined,
+    listSkipped: () => interruption?.skipped ?? [],
+    keep,
+    isStateLost: () => heap.lostState !== undefined || (interruption?.skipped.length ?? 0) > 0,
+    skip: (block: ts.Block) =>
+      interrupt({ count, hasOtherBuiltins: heap.hasOtherBuiltins?.() === true }, [block]),
     createUnread,
     convertUnknown,
     share: () => {
@@ -1787,6 +1872,10 @@ export const createHeap = (
     },
     runCall: <Result>(run: () => Result): Result => {
       isShared = false;
+      callCount++;
+      if (heap.lostState !== undefined) {
+        interrupt({ count: boundary, hasOtherBuiltins: heap.hasOtherBuiltins?.() === true });
+      }
       try {
         return run();
       } finally {
