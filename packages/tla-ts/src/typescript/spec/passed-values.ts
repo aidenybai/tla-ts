@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getAnyFunction, getBoundNames, getPassedParameters, skipCasts } from "../context";
 import { type Lookup, readLookups } from "./guards";
-import { nameSome } from "./skipped-members";
+import { nameSome } from "./export-lines";
 
 const CHOICES = new Set([
   ts.SyntaxKind.AmpersandAmpersandToken,
