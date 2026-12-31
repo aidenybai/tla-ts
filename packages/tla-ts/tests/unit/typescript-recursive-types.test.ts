@@ -353,6 +353,19 @@ describe("-checkTypes", () => {
     expect(check(source, ["-checkTypes"]).status).toBe(0);
   });
 
+  it("names the wrong last item of a list of 30,000 items", () => {
+    const result = check(`interface Item { value: number; "next-item": Item | null }
+export const wrong = (): Item => {
+  let item: unknown = { value: "last", "next-item": null };
+  for (let count = 1; count < 30000; count++) item = { value: count, "next-item": item };
+  return as(item);
+};
+`);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      `wrong: an object whose ${'["next-item"]'.repeat(29_999)}.value is "last"`,
+    ]);
+  });
+
   const PARSED = `${LIST}const getText = (last: string) => \`{"value":1,"next":{"value":\${last},"next":null}}\`;
 let text = getText("2");
 const parse = (): List => JSON.parse(text);

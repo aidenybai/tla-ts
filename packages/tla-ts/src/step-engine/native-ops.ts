@@ -1619,12 +1619,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const keys: NKey[] = [];
     for (let path = last.path; path !== undefined; path = path.outer) keys.push(path.key);
-    const written = getString(
-      keys.reduceRight(
-        (text: Value, key) => callTla(program, "PathWith@ProgramCode", [text, toTla(key)]),
-        outerPath,
-      ),
-    );
+    let written = getString(outerPath);
+    for (let index = keys.length - 1; index >= 0; index--) {
+      const name = getString(callTla(program, "PathWith@ProgramCode", ["", toTla(keys[index])]));
+      written += written === "" || name.startsWith("[") ? name : `.${name}`;
+    }
     return written === "" ? "" : ` whose ${written} is ${getString(getReturnedText(last.value))}`;
   };
   define(
