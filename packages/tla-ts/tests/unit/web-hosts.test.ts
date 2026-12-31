@@ -35,7 +35,7 @@ it("keeps the states of a part apart from those of its host", async () => {
   const printed = await print(
     PARTS.map((part) => {
       const list = parse(part[0]);
-      return `<<CssSelectorText(${list}) = N("${part[1]}"), Len(CssEntry(${list}[1], <<>>, [names |-> <<>>, layer |-> 0, base |-> 0, scopes |-> <<>>, queries |-> <<>>, isStarting |-> FALSE], 1).states)>>`;
+      return `<<CssSelectorText(${list}) = N("${part[1]}"), Len(CssEntry(${list}[1], <<>>, [names |-> <<>>, layer |-> 0, base |-> 0, spaces |-> <<>>, scopes |-> <<>>, queries |-> <<>>, isStarting |-> FALSE], 1).states)>>`;
     }),
     false,
   );
