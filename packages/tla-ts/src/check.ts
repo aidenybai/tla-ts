@@ -53,6 +53,7 @@ import { canonicalizeWithWalkLog } from "./js-tla-canonical";
 import {
   type Counter,
   COUNTED_CLOCK_STATES,
+  COUNTED_ORDER_STATES,
   COUNTED_STATES,
   COUNTED_SUCCESSORS,
   type CounterFault,
@@ -2509,11 +2510,11 @@ const searchStates = (
     options.stateGraph ||
     (options.dump?.dot && (options.dump.actionLabels || options.dump.colorize)),
   );
-  const isNextSplit =
-    isNamingEdges ||
-    search.isNextReplayed ||
-    liveness?.isTakingSteps === true ||
-    getDescription().isNextOverlapping;
+  const hasSplitActions = () =>
+    isNamingEdges || liveness?.isTakingSteps === true || getDescription().isNextOverlapping;
+  const isNextSplit = search.isNextReplayed || hasSplitActions();
+  const isOrderPrinted =
+    options.orderView !== undefined && search.isNextReplayed && !hasSplitActions();
   let isWorkerStartDue =
     launchWorkers !== undefined &&
     !isNextSplit &&
@@ -2656,8 +2657,13 @@ const searchStates = (
     }, 0);
   };
   // Deviation from TLC: Worker#doNextCheckLiveness doesn't catch a FingerprintException from its rerun, so TLC prints the behavior without the failure.
-  const getLiveCallStack = (index: number, liveSuccessors: LiveSuccessor[]) => {
-    if (!liveness || is174) return undefined;
+  const getLiveCallStack = (
+    error: TlaEvaluationError,
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+  ) => {
+    // TLC fails to fingerprint an incomplete successor with an exception Worker#doNextCheckLiveness doesn't rerun for a call stack.
+    if (!liveness || is174 || error instanceof TlaIncompleteSuccessorError) return undefined;
     const replay = getReplayFailure(environment, (tracing) =>
       liveness.addState(index, states[index], liveSuccessors, tracing),
     );
@@ -2677,10 +2683,7 @@ const searchStates = (
           : { kind: "checked", callStack: undefined };
       }
       if (!(error instanceof TlaEvaluationError)) throw error;
-      // TLC fails to fingerprint an incomplete successor with an exception Worker#doNextCheckLiveness doesn't rerun for a call stack.
-      if (error instanceof TlaIncompleteSuccessorError)
-        return { kind: "checked", callStack: undefined };
-      return { kind: "checked", callStack: getLiveCallStack(index, liveSuccessors) };
+      return { kind: "checked", callStack: getLiveCallStack(error, index, liveSuccessors) };
     }
   };
   const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay => {
@@ -2876,7 +2879,7 @@ const searchStates = (
       );
     }
     // Deviation from TLC: ModelChecker#doNextFailed prints no message for the FingerprintException that TupleValue#equals throws when Worker#doNextCheckLiveness compares a subscript, where tla-ts reports the comparison's error.
-    const liveCallStack = getLiveCallStack(index, liveSuccessors);
+    const liveCallStack = getLiveCallStack(error, index, liveSuccessors);
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
     current.isExpanding = true;
     const replayed = captureOutput(() => replayNext(index));
@@ -2915,7 +2918,7 @@ const searchStates = (
         // TLC's ModelChecker#doNextFailed prints nothing for a StackOverflowError or an OutOfMemoryError once an error state is set.
         if (isVirtualMachineError(error)) return { kind: "failed", callStack: undefined };
         if (!(error instanceof TlaEvaluationError)) throw error;
-        return { kind: "failed", callStack: getLiveCallStack(index, liveSuccessors) };
+        return { kind: "failed", callStack: getLiveCallStack(error, index, liveSuccessors) };
       }
     });
   const isSeenFingerprint = (hash: number, first: number, second: number) =>
@@ -3357,7 +3360,7 @@ const searchStates = (
   };
   const provableTries =
     environment.runtimeModules.size > 0 &&
-    !isNextSplit &&
+    (!isNextSplit || isOrderPrinted) &&
     !coverage &&
     !stateWriter &&
     !liveness &&
@@ -3374,6 +3377,10 @@ const searchStates = (
   const counterTries: CounterTries = { left: provableTries, failed: [] };
   const clockCounterTries: CounterTries = {
     left: clockCover === undefined ? 0 : provableTries,
+    failed: [],
+  };
+  const orderCounterTries: CounterTries = {
+    left: isOrderPrinted ? provableTries : 0,
     failed: [],
   };
   const runAside = <Result>(run: () => Result) => {
@@ -3522,6 +3529,12 @@ const searchStates = (
     const fullForm = createFullFormEnvironment(environment);
     return fullForm === undefined ? proof : proveIn(fullForm, counter, first);
   };
+  const proveWithoutFault = (counter: Counter, first: number): CounterProof => {
+    const proof = runtime.runWithoutNotes(() => proveEndlessCounter(counter, first));
+    return proof.kind === "proved" && proof.fault === undefined
+      ? proveEndlessCounter(counter, first)
+      : { kind: "unproved" };
+  };
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
     current.index = index;
@@ -3624,19 +3637,23 @@ const searchStates = (
       const isCounted =
         runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
         runtime.generatedStates >= COUNTED_STATES;
-      const isEarly =
-        !isCounted &&
+      const isClockCounted =
         clockCounterTries.left > 0 &&
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
         clockCover?.hasStates() === true;
-      if (newStateCount > 0 && (isEarly || (isCounted && counterTries.left > 0))) {
-        const tries = isEarly ? clockCounterTries : counterTries;
+      const earlyTries = isClockCounted ? clockCounterTries : orderCounterTries;
+      const tries = isCounted ? counterTries : earlyTries;
+      const isTryDue =
+        isCounted || isClockCounted || runtime.generatedStates >= COUNTED_ORDER_STATES;
+      if (newStateCount > 0 && isTryDue && tries.left > 0) {
         tries.left--;
         for (let position = states.length - newStateCount; position < states.length; position++) {
           const found = findUntriedCounter(states[index], states[position], tries.failed);
           if (found === undefined) continue;
           const counter = found.counter;
-          const proof = proveEndlessCounter(counter, index + 1);
+          const proof = isOrderPrinted
+            ? proveWithoutFault(counter, index + 1)
+            : proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
             return replayCounterFault(index + 1, proof.fault);
           }
