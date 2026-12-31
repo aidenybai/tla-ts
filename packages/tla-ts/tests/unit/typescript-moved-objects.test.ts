@@ -132,6 +132,7 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value ${claim});
     `${PUSH} if (kept.length > 12) kept.shift();`,
     `${PUSH} kept.splice(12);`,
     `${PUSH} kept.length = Math.min(kept.length, 12);`,
+    `${PUSH} kept["length"] = Math.min(kept.length, 12);`,
   ])("count one that ends: %s", (add) => {
     expect(isProved(createList(add, "kept.length", "<= 12"))).toBe(true);
     expect(isProved(createList(add, "kept.length", "< 12"))).toBe(false);

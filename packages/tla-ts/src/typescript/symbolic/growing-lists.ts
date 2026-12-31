@@ -7,15 +7,40 @@ import { isPushed } from "./written-only";
 
 const KEEPING_MEMBERS = new Set([
   "at",
+  "concat",
+  "copyWithin",
+  "entries",
   "every",
+  "fill",
   "filter",
   "find",
+  "findIndex",
+  "findLast",
+  "findLastIndex",
+  "flat",
+  "flatMap",
   "forEach",
   "includes",
+  "indexOf",
+  "join",
+  "keys",
+  "lastIndexOf",
   "length",
   "map",
   "push",
+  "reduce",
+  "reduceRight",
+  "reverse",
+  "slice",
   "some",
+  "sort",
+  "toReversed",
+  "toSorted",
+  "toSpliced",
+  "toString",
+  "unshift",
+  "values",
+  "with",
 ]);
 
 const listPushedBy = (node: ts.Expression) => {
@@ -71,7 +96,7 @@ const isKeeping = (node: ts.Identifier) => {
   return (
     isMemberAccess(parent) &&
     parent.expression === value &&
-    !isInTarget(getOutermostCast(parent)) &&
+    (getKey(parent) !== "length" || !isInTarget(getOutermostCast(parent))) &&
     (ts.isElementAccessExpression(parent) || KEEPING_MEMBERS.has(getKey(parent) ?? ""))
   );
 };
