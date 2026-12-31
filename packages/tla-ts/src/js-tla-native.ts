@@ -10,7 +10,7 @@ import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-t
 import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
-import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
+import { MODULE_LOAD, reportLeftTask, TIMED_STEP, UNTIMED_STEP, type LeftTask } from "./runtime";
 import {
   createStepEngineOperators,
   createStepEngineRuntimeOperators,
@@ -3349,8 +3349,13 @@ export const natives: Natives = {
       return [
         ...JS_TLA_CANONICAL_OPERATORS,
         ...JS_TLA_REFINED_OPERATORS,
-        createDefine(callReplaced)("RandomStepEnd", 2, (args) => {
+        createDefine(callReplaced)("RandomStepEnd", 2, (args, context) => {
           const state = getValue(args[0]);
+          const taken = getField(getField(state, FIELDS.time), FIELDS.taken);
+          if (context !== undefined && typeof taken === "object" && taken.kind === "Function") {
+            context.environment.runtime.stepTimes |=
+              taken.range.length === 0 ? UNTIMED_STEP : TIMED_STEP;
+          }
           return hasNoStepDraw(state) ? state : undefined;
         }),
       ];

@@ -9,6 +9,7 @@ import { forEachSuccessor, type Successor } from "./successors";
 import { findKeyPosition, type FunctionValue, isSameValue, type Value } from "./values";
 
 const STEP_END = "StepEnd@ProgramCode";
+const EXIT_STEP = "ExitStep@ProgramCode";
 
 export interface TimedAction {
   name: string | undefined;
@@ -24,13 +25,19 @@ interface TakenStep {
   action?: SpecAction;
 }
 
+export interface TimedSteps {
+  hasUntimed: boolean;
+  changes: StepChanges | undefined;
+}
+
 export const readStepChanges = (
   index: number,
   successors: readonly TakenStep[],
-): StepChanges | undefined => {
+  timedActions: ReadonlySet<SpecAction>,
+): StepChanges => {
   const changes = new Map<SpecAction, "none" | "some" | "every">();
   for (const successor of successors) {
-    if (successor.action === undefined) return undefined;
+    if (successor.action === undefined || !timedActions.has(successor.action)) continue;
     const change = successor.index === index ? "none" : "every";
     const earlier = changes.get(successor.action) ?? change;
     changes.set(successor.action, earlier === change ? change : "some");
@@ -51,6 +58,7 @@ interface Zone {
 
 export const createStepRunner = (environment: Environment): StepRunner => {
   const stepEnd = environment.definitions.get(STEP_END);
+  const exitStep = environment.definitions.get(EXIT_STEP);
   if (stepEnd?.kind !== "Operator") throw new TlaMissingStepError(STEP_END);
   const location = stepEnd.location;
   const name = stepEnd.params[0].name;
@@ -62,10 +70,24 @@ export const createStepRunner = (environment: Environment): StepRunner => {
       location,
     },
   };
+  const definitions = new Map(environment.definitions).set(STEP_END, definition);
+  if (exitStep?.kind === "Operator") {
+    const exited: Expression = { kind: "Identifier", name: exitStep.params[1].name, location };
+    definitions.set(EXIT_STEP, {
+      ...exitStep,
+      body: {
+        kind: "SetEnumeration",
+        elements: [
+          { kind: "Record", fields: [{ name: "exited", value: exited, location }], location },
+        ],
+        location,
+      },
+    });
+  }
   return {
     environment: {
       ...environment,
-      definitions: new Map(environment.definitions).set(STEP_END, definition),
+      definitions,
       evaluators: new WeakMap(),
       entryEvaluators: new WeakMap(),
       operatorCodes: new WeakMap(),
@@ -84,6 +106,14 @@ export const createStepRunner = (environment: Environment): StepRunner => {
         next: undefined,
       }),
   };
+};
+
+export const hasTimedSteps = (environment: Environment) => {
+  const stepEnd = environment.definitions.get(STEP_END);
+  const isClockEnd = (expression: Expression): boolean =>
+    (expression.kind === "Apply" && expression.operator.startsWith("RandomStepEnd")) ||
+    someChild(expression, isClockEnd);
+  return stepEnd?.kind === "Operator" && isClockEnd(stepEnd.body);
 };
 
 const readZone = (time: Value | undefined): Zone | undefined => {
@@ -242,7 +272,9 @@ export const findStoredTimeError = (
     let times: Value[] | undefined;
     const runs: TimedRun[] = [];
     const visit = (successor: Successor) => {
-      const ended = getField(successor.state[0], "run");
+      const exited = getField(successor.state[0], "exited");
+      if (isFair && exited !== undefined) return false;
+      const ended = exited ?? getField(successor.state[0], "run");
       const time = getField(ended, "time");
       const zone = readZone(time);
       const taken = getField(time, "taken");

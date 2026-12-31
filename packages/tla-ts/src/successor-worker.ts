@@ -160,6 +160,7 @@ const work = async (data: WorkerData) => {
         marks: [],
         flags: getValueFlags(),
         events: undefined,
+        stepTimes: 0,
       });
     }
     isShown = false;
@@ -199,6 +200,7 @@ const work = async (data: WorkerData) => {
       marks: expansion.marks,
       flags: expansion.flags,
       events: expansion.events,
+      stepTimes: expansion.stepTimes,
     };
     send(result);
     if (expansion.isThrown) end();

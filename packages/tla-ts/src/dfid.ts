@@ -38,7 +38,13 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { createLivenessDump, createStateWriter } from "./state-graph";
-import { createStepRunner, findStoredTimeError, type StepRunner } from "./stored-times";
+import {
+  createStepRunner,
+  findStoredTimeError,
+  hasTimedSteps,
+  type StepRunner,
+} from "./stored-times";
+import { UNTIMED_STEP } from "./runtime";
 import { findMatchingSuccessor, forEachSuccessor, type Successor } from "./successors";
 import {
   formatNestedMessage,
@@ -523,6 +529,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   };
   let timeError: TlaStoredTimeError | undefined;
   let stepRunner: StepRunner | undefined;
+  const hasTimeCheck =
+    config.checkDeadlock && options.natives !== undefined && hasTimedSteps(environment);
   const expandState = (depth: number, isLeaf: boolean, successors: StateEntry[]) => {
     const entry = stack[depth];
     const state = entry.state;
@@ -541,9 +549,12 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     };
     currentState = state;
     try {
+      let stepTimes = 0;
       for (let index = 0; index < nextActions.length; index++) {
         const action = nextActions[index];
+        runtime.stepTimes = 0;
         const next = getActionSuccessors(index, state);
+        stepTimes |= runtime.stepTimes;
         const incomplete = next.incomplete;
         generatedCount += next.count;
         isDeadlocked &&= next.count === 0;
@@ -597,7 +608,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (isDeadlocked && config.checkDeadlock) {
         return report(MESSAGE_CODE.deadlockReached, "Deadlock reached.", false);
       }
-      if (config.checkDeadlock && options.natives !== undefined && hasStoredTime(state)) {
+      if (hasTimeCheck && (stepTimes & UNTIMED_STEP) === 0 && hasStoredTime(state)) {
         stepRunner ??= createStepRunner(environment);
         timeError ??= findStoredTimeError(state, nextActions, false, stepRunner);
       }

@@ -5,6 +5,7 @@ import type { Environment } from "./evaluate";
 import { TlaWithheldValueError } from "./errors";
 import { addSeenFingerprint, createSeenFingerprints, type SeenFingerprints } from "./fingerprints";
 import type { PlainRecord } from "./plain-module";
+import type { CheckerRuntime } from "./runtime";
 import type { CliSettings } from "./search";
 import {
   CLAIM,
@@ -170,6 +171,7 @@ export interface WorkerResult {
   marks: number[];
   flags: number;
   events: string[] | undefined;
+  stepTimes: number;
 }
 
 interface WorkerWithheld {
@@ -193,7 +195,13 @@ export interface SuccessorWorkers {
   take: (
     index: number,
     isSeen?: IsSeenSuccessor,
-  ) => ((onSuccessor: (successor: Successor) => boolean, onSeen: () => void) => number) | undefined;
+  ) =>
+    | ((
+        onSuccessor: (successor: Successor) => boolean,
+        onSeen: () => void,
+        runtime: Pick<CheckerRuntime, "stepTimes">,
+      ) => number)
+    | undefined;
   addSeen: (hash: number, first: number, second: number) => void;
   stop: () => void;
 }
@@ -289,7 +297,7 @@ const launchSuccessorWorkers = (
 
 interface ExpandedState extends Pick<
   WorkerResult,
-  "actions" | "strings" | "marks" | "flags" | "events"
+  "actions" | "strings" | "marks" | "flags" | "events" | "stepTimes"
 > {
   count: number;
   hashes: Int32Array | undefined;
@@ -332,7 +340,8 @@ const visitExpanded = (
   for (let position = 0; position < expanded.count; position++) {
     if (!expanded.hasState(position) && !isSeenAt(position)) return undefined;
   }
-  return (onSuccessor, onSeen) => {
+  return (onSuccessor, onSeen, runtime) => {
+    runtime.stepTimes = expanded.stepTimes;
     let ranked = 0;
     const rankUntil = (mark: number) => {
       for (; ranked < mark; ranked++) rankString(expanded.strings[ranked]);

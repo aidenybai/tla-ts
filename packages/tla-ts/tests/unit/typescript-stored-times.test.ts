@@ -340,6 +340,22 @@ describe("rules out a deadlock", () => {
     expect((await checkModel(unfair + other, true)).status).toBe("success");
   });
 
+  it("only while the action that takes every time can run", async () => {
+    const other = "export const other = () => {\n  if (isStored && drawn < 2) drawn++;\n};\n";
+    const unfair = getModel({ body: APART, property: "" }).replace(/TLA\..*\n/g, "");
+    expect((await checkModel(unfair + other, true)).message).toContain(
+      "can't rule out a deadlock, because it can't tell whether go can always run",
+    );
+  });
+
+  it("because a step that ends the program compares the stored times", async () => {
+    const body = "if (second - first >= 100) process.exit()";
+    const unfair = getModel({ body, property: "" }).replace(/TLA\..*\n/g, "");
+    expect((await checkModel(unfair, true)).message).toContain(
+      "can't rule out a deadlock, because it can't tell whether go can always run",
+    );
+  });
+
   it("because an argument that the state offers lets it run only at some times", async () => {
     const result = await checkModel(
       `const names = new Set(["early", "late"]);
