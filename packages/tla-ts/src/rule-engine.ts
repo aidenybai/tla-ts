@@ -43,6 +43,8 @@ export interface RuleRunner {
   isFaster: () => boolean;
   /** Makes the faster code now if the rule will need it when it runs this many times as often as it has. */
   prepare: (growth: number) => void;
+  /** Counts work that one run does as this many more runs, so that the faster code comes in time. */
+  countRuns: (count: number) => void;
 }
 
 /** The code of a rule that runs often, for the threads that run the same rule. */
@@ -146,6 +148,7 @@ const createCall = (
 // The words that the calls of a recursive operator can save, far more than the stack of Node allows.
 const STACK_WORDS = 1 << 18;
 const RUNS_UNTIL_FASTER = 2000;
+const RUNS_UNTIL_LOOK = 100;
 
 const areEqual = (words: Int32Array, others: Int32Array) => {
   if (words.length !== others.length) return false;
@@ -206,8 +209,10 @@ export const createRuleRunner = (
   let plainCode: Int32Array = new Int32Array(program.code);
   let code: Int32Array = new Int32Array(program.fused);
   let steps = createSteps(code);
-  let runsUntilFaster = 1;
-  let isFirstRun = true;
+  let runsLeft = RUNS_UNTIL_FASTER;
+  let lookRuns = 1;
+  let runsUntilLook = 1;
+  let lookedCount = -1;
   const stack = program.registers.length;
   const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
   registers.set(program.registers);
@@ -248,16 +253,21 @@ export const createRuleRunner = (
   };
   const level = program.level;
   const levelRegister = program.levelRegister;
-  const useFasterCode = () => {
-    const known = fasterRules.find(
+  const findFasterRule = () => {
+    if (fasterRules.length === lookedCount) return undefined;
+    lookedCount = fasterRules.length;
+    return fasterRules.find(
       (rule) =>
         rule.source === program.source &&
         areEqual(rule.plain, plainCode) &&
         areEqual(rule.registers, new Int32Array(program.registers)),
     );
-    if (known === undefined && isFirstRun) {
-      isFirstRun = false;
-      runsUntilFaster = RUNS_UNTIL_FASTER - 1;
+  };
+  const useFasterCode = () => {
+    const known = findFasterRule();
+    if (known === undefined && runsLeft > 0) {
+      lookRuns = Math.min(RUNS_UNTIL_LOOK, runsLeft);
+      runsUntilLook = lookRuns;
       return;
     }
     const faster = known ?? getFasterRule(program, plainCode);
@@ -266,9 +276,18 @@ export const createRuleRunner = (
     code = faster.fused;
     steps = createSteps(code);
   };
+  const countRuns = (count: number) => {
+    if (runsUntilLook <= 0) return;
+    const next = runsUntilLook - count;
+    if (next < 1) runsLeft += next - 1;
+    runsUntilLook = Math.max(1, next);
+  };
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
-    if (--runsUntilFaster === 0) useFasterCode();
+    if (--runsUntilLook === 0) {
+      runsLeft -= lookRuns;
+      useFasterCode();
+    }
     let offset = 0;
     if (hasFrames) {
       registers[stack] = stack + 2;
@@ -373,9 +392,7 @@ export const createRuleRunner = (
     batch.order = order;
     batch.arrays = arrays;
     batch.words = words;
-    if (!hasFrames && runsUntilFaster > 0) {
-      runsUntilFaster = Math.max(1, runsUntilFaster - count + 1);
-    }
+    if (!hasFrames) countRuns(count - 1);
     try {
       for (let left = count | 0; left > 0;) {
         left = (left - 1) | 0;
@@ -397,9 +414,7 @@ export const createRuleRunner = (
     batch.known = known;
     batch.results = results;
     batch.isCollected = true;
-    if (!hasFrames && runsUntilFaster > 0) {
-      runsUntilFaster = Math.max(1, runsUntilFaster - count + 1);
-    }
+    if (!hasFrames) countRuns(count - 1);
     try {
       for (let left = count | 0; left > 0;) {
         left = (left - 1) | 0;
@@ -423,9 +438,11 @@ export const createRuleRunner = (
     }
   };
   const prepare = (growth: number) => {
-    if (isFirstRun || runsUntilFaster <= 0) return;
-    if ((RUNS_UNTIL_FASTER - runsUntilFaster) * growth < RUNS_UNTIL_FASTER) return;
-    runsUntilFaster = 0;
+    if (runsLeft === RUNS_UNTIL_FASTER || runsUntilLook <= 0) return;
+    const countedRuns = RUNS_UNTIL_FASTER - runsLeft + lookRuns - runsUntilLook;
+    if (countedRuns * growth < RUNS_UNTIL_FASTER) return;
+    runsUntilLook = 0;
+    runsLeft = 0;
     useFasterCode();
   };
   return {
@@ -455,7 +472,8 @@ export const createRuleRunner = (
       };
       return isLaneProgram(lanes) ? new LaneRunner(lanes) : undefined;
     },
-    isFaster: () => runsUntilFaster <= 0,
+    isFaster: () => runsUntilLook <= 0,
     prepare,
+    countRuns,
   };
 };

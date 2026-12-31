@@ -223,6 +223,51 @@ const PACKED_SPECS: [string, string][] = [
   ["an invariant that fails to evaluate", "turn < 4 \\/ 1 \\div (3 - level[5] - level[6]) # 7"],
 ];
 
+const HASHED = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES level, sent, phase
+Keys == 1..6
+Phases == <<"idle", "a", "waiting for more">>
+Init == level = [key \\in Keys |-> 0] /\\ sent = {} /\\ phase = [key \\in Keys |-> "idle"]
+Climb(key) == level[key] < 6 /\\ level' = [level EXCEPT ![key] = @ + 1]
+              /\\ sent' = (IF level[key] % 3 = 0 THEN sent \\cup {<<key, level[key]>>} ELSE sent)
+              /\\ phase' = [phase EXCEPT ![key] = Phases[(level[key] % 3) + 1]]
+Next == (\\E key \\in Keys: Climb(key)) \\/ UNCHANGED <<level, sent, phase>>
+Inv == INVARIANT_HERE
+====`;
+
+const HASHED_SPECS: [string, string][] = [
+  ["every state", "Cardinality(sent) < 13"],
+  ["a broken invariant of a late state", "~(level[1] = 5 /\\ level[2] = 4 /\\ <<3, 3>> \\in sent)"],
+];
+
+const REFINING = `---- MODULE M ----
+EXTENDS Integers
+VARIABLES board, clock
+vars == <<board, clock>>
+Keys == 1..3
+Init == board = [key \\in Keys |-> 0] /\\ clock = 0
+Place(key) == board[key] < 3 /\\ board' = [board EXCEPT ![key] = @ + 1] /\\ clock' = clock
+Tick == clock' = (clock + 1) % 5 /\\ board' = board
+Next == Tick \\/ \\E key \\in Keys: Place(key)
+Spec == Init /\\ [][Next]_vars
+Total == board[1] + board[2] + board[3]
+View == [key \\in Keys |-> board[key] \\div 2]
+Change == \\E key \\in Keys, amount \\in 1..2: View' = [View EXCEPT ![key] = @ + amount]
+Late == \\E key \\in Keys, amount \\in 1..2: View' = [View EXCEPT ![key] = @ + amount] /\\ clock' < 9
+Failing == \\E key \\in Keys, amount \\in 1..2: (Total = 7 => 1 \\div (Total - 7) = 0) /\\ View' = [View EXCEPT ![key] = @ + amount]
+Unseen == \\E key \\in Keys, amount \\in 1..2: (Total = 5 /\\ clock' = 4 => 1 \\div (clock' - 4) = 0) /\\ View' = [View EXCEPT ![key] = @ + amount]
+Property == [][PROPERTY_HERE]_View
+====`;
+
+const REFINING_PROPERTIES: [string, string, number][] = [
+  ["holds", "Change", 0],
+  ["reads what the subscript leaves out", "Late", 0],
+  ["is broken by a step", "Change /\\ View'[2] = 0", 13],
+  ["fails to evaluate for a state", "Failing", 255],
+  ["fails to evaluate for a step that keeps the subscript", "Unseen", 255],
+];
+
 const FANNING = `---- MODULE M ----
 EXTENDS Integers
 VARIABLES depth, value
@@ -504,6 +549,33 @@ describe("states of packed functions", () => {
       expect(result.lines).toEqual(expected.lines);
       expect(result.status).toBe(expected.status);
     }
+  });
+});
+
+describe("a property of steps whose action", () => {
+  it.each(REFINING_PROPERTIES)("%s", (_name, property, status) => {
+    const spec = REFINING.replace("PROPERTY_HERE", property);
+    writeFileSync(join(DIRECTORY, "M.tla"), spec);
+    writeFileSync(join(DIRECTORY, "M.cfg"), "SPECIFICATION Spec\nPROPERTY Property\n");
+    const expected = run(0, "M.tla", 1, "0");
+    expect(expected.status).toBe(status);
+    for (const result of [run(0), run(1), run(1, "M.tla", 2)]) {
+      expect(result.lines).toEqual(expected.lines);
+      expect(result.status).toBe(expected.status);
+    }
+  });
+});
+
+describe("states that hold sets by their hash", () => {
+  it.each(HASHED_SPECS)("are shared with a second thread for %s", (_name, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), HASHED.replace("INVARIANT_HERE", invariant));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0, "M.tla", 1, "0");
+    const result = run(1, "M.tla", 1, "1", FAST_CLOCK);
+    expect(result.threads).toBeGreaterThan(expected.threads);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
   });
 });
 

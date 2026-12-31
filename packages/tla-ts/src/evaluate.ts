@@ -1157,6 +1157,18 @@ const getNormalizedElements = (
 
 type BoundElements = ReturnType<typeof getQuantifierElements>;
 
+export interface SteadySet {
+  set: Expression;
+  reads: number[];
+  evaluate: Evaluator;
+}
+
+export interface LoopBound {
+  site: SteadySet;
+  values: (Value | undefined)[];
+  elements: BoundElements;
+}
+
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
   if (elements.kind === "LazySubsets") {

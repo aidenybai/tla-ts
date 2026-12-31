@@ -516,13 +516,23 @@ const createRuleSteps = (
   const propertyRule =
     property === undefined || rules.actionProperties === undefined
       ? undefined
-      : createRunner(getBody(rules.actionProperties), { states: ["next", "state"] });
+      : createRunner(getBody(rules.actionProperties), {
+          states: ["state"],
+          list: "successors",
+          isListOfStates: true,
+        });
   const propertyRunner =
     propertyRule !== undefined && propertyRule.size > LARGEST_DIRECT_PREDICATE
       ? propertyRule
       : undefined;
-  const propertyNext = new RuleInputs(propertyRunner, 0, isArray);
-  const propertyState = new RuleInputs(propertyRunner, width, isArray);
+  const propertyState = new RuleInputs(propertyRunner, 0, isArray);
+  const successors: Plain[][] = [];
+  const holdProperties = (runner: RuleRunner, parent: Plain[]) => {
+    propertyState.loadSource(parent, expansion);
+    runner.references[width] = successors;
+    runner.countRuns(successors.length - 1);
+    return runner.run() !== 0;
+  };
   const expandState = createEmitter(rules.next, ["state"], compiled.next);
   const invariants = compiled.invariants.map((invariant, index) =>
     createStatePredicate(rules.invariants[index], invariant, rules.invariantReads[index]),
@@ -569,22 +579,19 @@ const createRuleSteps = (
       propertyRunner === undefined
         ? property
         : (state) => (next) => {
-            propertyState.loadSource(state, expansion);
-            propertyNext.load(next);
-            return propertyRunner.run() !== 0;
+            successors.length = 1;
+            successors[0] = next;
+            return holdProperties(propertyRunner, state);
           },
     holdPropertiesInAll:
       propertyRunner === undefined
         ? undefined
         : (states, order, count, parent) => {
-            propertyState.loadSource(parent, expansion);
-            return propertyRunner.holdsInAll(
-              states,
-              order,
-              count,
-              propertyNext.arrays,
-              propertyNext.words,
-            );
+            successors.length = count;
+            for (let place = 0; place < count; place = (place + 1) | 0) {
+              successors[place] = states[order[place]];
+            }
+            return holdProperties(propertyRunner, parent);
           },
     liveAtoms: compiled.liveAtoms.map((atom, index) => {
       if (index < firstStep) return createStepPredicate(rules.liveAtoms[index], atom);
@@ -824,7 +831,7 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
       wordFingerprinter:
         code?.steps === undefined
           ? undefined
-          : createRowFingerprinter(code.steps, code, recPools, rows, fingerprintRow),
+          : createRowFingerprinter(code.steps, code, recPools, packed.packedStates, fingerprintRow),
     };
   }
   return {

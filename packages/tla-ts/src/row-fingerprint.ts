@@ -8,8 +8,9 @@ import {
   type Leaf,
   type Piece,
 } from "./fingerprint-program";
-import { LayoutKind, type PackedLayout } from "./packed-layout";
-import { PackedStates, RowKind, type RowPlan } from "./packed-states";
+import { LayoutKind, readPacked, type PackedLayout } from "./packed-layout";
+import { PackedStates, RowKind, type HashedValues, type RowPlan } from "./packed-states";
+import { hashRun, hashZeros } from "./rule-hash";
 import { HashPlanKind } from "./rule-plans";
 import {
   HashNode,
@@ -19,15 +20,17 @@ import {
   type HashPlan,
   type HashStep,
 } from "./state-hasher";
-import type { RecPool, WordFingerprinter } from "./typed-tier-runtime";
+import type { Plain, RecPool, WordFingerprinter } from "./typed-tier-runtime";
 
 const LANES = 64;
 const MAXIMUM_CHUNK_BITS = 10;
+const MAXIMUM_PART_BITS = 16;
 const MAXIMUM_BYTES = 2048;
 const MAXIMUM_WORDS = 1 << 22;
 const INTEGER_BYTES = 5;
 const MASK_BITS = 8;
 const NO_ENTRY: Extension = [0, 0, 0];
+const NOT_MEASURED: Extension = [-1, 0, 0];
 
 const OperationKind = { Chunk: 0, Varying: 1, List: 2, Constant: 3 } as const;
 
@@ -99,6 +102,112 @@ class RowOperation {
   }
 }
 
+class ZeroLengths {
+  private readonly slices: Int32Array;
+  private readonly words: Int32Array;
+  private count: number;
+
+  constructor(slices: Int32Array) {
+    this.slices = slices;
+    this.words = new Int32Array(2 * MAXIMUM_BYTES);
+    this.words[0] = 1;
+    this.count = 1;
+  }
+
+  find(high: number, low: number): number {
+    const words = this.words;
+    for (let length = 0; length < MAXIMUM_BYTES; length++) {
+      const place = 2 * length;
+      if (length === this.count) {
+        words[place] = words[place - 2];
+        words[place + 1] = words[place - 1];
+        hashZeros(words, place + 1, place, this.slices, 1);
+        this.count++;
+      }
+      if (words[place] === low && words[place + 1] === high) return length;
+    }
+    return -1;
+  }
+}
+
+type JoinedPiece = Entries & { leaf: Leaf };
+
+const isJoinedPiece = (piece: Piece): piece is JoinedPiece =>
+  piece.kind === "entries" && piece.leaf?.kind === LeafKind.Joined;
+
+interface Digit extends Pick<PlacedBits, "word" | "bit" | "bits"> {
+  low: number;
+  scale: number;
+}
+
+const DIGIT_WORDS = 4;
+
+class VaryingPart {
+  private readonly digits: Int32Array;
+  private readonly first: number;
+  private readonly values: HashedValues | undefined;
+  private readonly measure: (index: number) => Extension;
+  private entries: Int32Array;
+
+  constructor(
+    digits: Digit[],
+    values: HashedValues | undefined,
+    measure: (index: number) => Extension,
+  ) {
+    this.digits = Int32Array.from(
+      digits.flatMap((digit) => [digit.word, digit.bit, 2 ** digit.bits - 1, digit.scale]),
+    );
+    this.first = digits.reduce((first, digit) => first + digit.low * digit.scale, 0) | 0;
+    this.values = values;
+    this.measure = measure;
+    this.entries = new Int32Array(3 * 64);
+  }
+
+  getIndex(states: Int32Array, row: number): number {
+    const digits = this.digits;
+    const values = this.values;
+    if (values !== undefined) {
+      const place = (row + digits[0]) | 0;
+      return values.find(states[place], states[place + 1]) | 0;
+    }
+    let index = this.first | 0;
+    for (let place = 0; place < digits.length; place = (place + DIGIT_WORDS) | 0) {
+      const word = states[row + digits[place]] | 0;
+      const digit = (word >>> digits[place + 1]) & digits[place + 2];
+      index = (index + Math.imul(digit, digits[place + 3])) | 0;
+    }
+    return index;
+  }
+
+  getEntries(index: number): Int32Array {
+    if (3 * index >= this.entries.length) {
+      const entries = new Int32Array(6 * index);
+      entries.set(this.entries);
+      this.entries = entries;
+    }
+    const entries = this.entries;
+    if (entries[3 * index] === 0) {
+      const [length, high, low] = this.measure(index);
+      entries[3 * index] = length < 0 ? -1 : length + 1;
+      entries[3 * index + 1] = high;
+      entries[3 * index + 2] = low;
+    }
+    return entries;
+  }
+}
+
+class Segment {
+  readonly operations: RowOperation[];
+  before: VaryingPart | undefined;
+  bytes: number;
+
+  constructor() {
+    this.operations = [];
+    this.before = undefined;
+    this.bytes = 0;
+  }
+}
+
 const getChunks = (parts: PlacedBits[]): PlacedBits[][] => {
   const sorted = parts.toSorted((left, right) => left.word - right.word || left.bit - right.bit);
   const chunks: PlacedBits[][] = [];
@@ -133,14 +242,18 @@ interface Place {
 class RowBuilder {
   readonly builder: ProgramBuilder;
   readonly rows: RowPlan;
-  readonly operations: RowOperation[];
+  readonly values: HashedValues;
+  readonly lengths: ZeroLengths;
+  readonly segments: Segment[];
   readonly elements: Map<HashNode, Map<PackedLayout, Chunk[]>>;
   isSupported: boolean;
 
-  constructor(builder: ProgramBuilder, rows: RowPlan) {
+  constructor(builder: ProgramBuilder, packed: PackedStates) {
     this.builder = builder;
-    this.rows = rows;
-    this.operations = [];
+    this.rows = packed.plan;
+    this.values = packed.values;
+    this.lengths = new ZeroLengths(builder.hasher.slices);
+    this.segments = [new Segment()];
     this.elements = new Map();
     this.isSupported = true;
   }
@@ -279,10 +392,10 @@ class RowBuilder {
   addRegion(parts: PlacedBits[], constants: Constant[]) {
     if (constants.length > 0) {
       const chunk = new Chunk([{ ...NO_BITS, distance: 0 }], constants);
-      this.operations.push(new RowOperation(OperationKind.Constant, chunk));
+      this.segments[0].operations.push(new RowOperation(OperationKind.Constant, chunk));
     }
     for (const chunk of getChunks(parts)) {
-      this.operations.push(new RowOperation(OperationKind.Chunk, new Chunk(chunk, [])));
+      this.segments[0].operations.push(new RowOperation(OperationKind.Chunk, new Chunk(chunk, [])));
     }
   }
 
@@ -345,7 +458,7 @@ class RowBuilder {
       return known;
     };
     const chunk = new LengthChunk(place, layout.lengthBits, constants, getLength);
-    this.operations.push(
+    this.segments[0].operations.push(
       new RowOperation(
         OperationKind.List,
         chunk,
@@ -360,12 +473,116 @@ class RowBuilder {
     return true;
   }
 
+  measureValue(node: HashNode, value: Plain): Extension {
+    const [high, low] = this.builder.measure((hasher) => hasher.add(node, value));
+    const [movedHigh, movedLow] = this.builder.measure((hasher) => {
+      hasher.words[0] = 1;
+      hasher.add(node, value);
+    });
+    return [this.lengths.find(movedHigh ^ high, movedLow ^ low), high, low];
+  }
+
+  getBitParts(node: HashNode, place: Place): VaryingPart[] | undefined {
+    const layout = place.layout;
+    if (layout !== undefined && (layout.kind !== LayoutKind.Number || layout.low !== 0)) {
+      return undefined;
+    }
+    const groups = node.layout;
+    const bits = groups[0];
+    const parts: VaryingPart[] = [];
+    for (let group = 1, first = 0; group < groups.length; first = groups[group], group += 2) {
+      const end = groups[group];
+      const digits: Digit[] = [];
+      for (let item = first; item < end; item++) {
+        const scale = node.base ** (end - 1 - item);
+        const known = layout === undefined ? bits : Math.min(bits, layout.bits - bits * item);
+        if (known <= 0) continue;
+        digits.push({ word: place.word, bit: place.bit + bits * item, bits: known, low: 0, scale });
+      }
+      const texts = this.builder.getTexts(
+        node.table,
+        groups[group + 1],
+        node.base ** (end - first),
+      );
+      parts.push(new VaryingPart(digits, undefined, (index) => texts[index] ?? NOT_MEASURED));
+    }
+    return parts;
+  }
+
+  getValueParts(piece: ItemsPiece): VaryingPart[] | undefined {
+    const variable = this.rows.variables[piece.item];
+    if (piece.holder === 0 && variable?.kind === RowKind.Hashed) {
+      const values = this.values;
+      const digit = { word: variable.start, bit: 0, bits: 0, low: 0, scale: 0 };
+      const part = new VaryingPart([digit], values, (index) =>
+        this.measureValue(piece.node, values.list[index]),
+      );
+      return [part];
+    }
+    const place = this.getPlace(piece.holder, piece.item);
+    if (place === undefined) return undefined;
+    if (piece.node.kind === HashPlanKind.JoinedBits) return this.getBitParts(piece.node, place);
+    const layout = place.layout;
+    if (layout === undefined) return undefined;
+    if (layout.bits === 0 || layout.bits > MAXIMUM_PART_BITS) return undefined;
+    const row = new Int32Array(1);
+    const digit = { word: place.word, bit: place.bit, bits: layout.bits, low: 0, scale: 1 };
+    const part = new VaryingPart([digit], undefined, (index) => {
+      row[0] = index;
+      return this.measureValue(piece.node, readPacked(layout, row, 0, 0));
+    });
+    return [part];
+  }
+
+  startSegment(before: VaryingPart, bytes: number) {
+    this.segments[0].before = before;
+    this.segments[0].bytes = bytes;
+    this.segments.unshift(new Segment());
+  }
+
+  getJoinedParts(piece: JoinedPiece): VaryingPart[] | undefined {
+    const leaf = piece.leaf;
+    const digits: Digit[] = [];
+    for (let item = leaf.item; item < leaf.first; item++) {
+      const place = this.getPlace(leaf.holder, item);
+      const layout = place?.layout;
+      const isScalar = layout?.kind === LayoutKind.Number || layout?.kind === LayoutKind.Boolean;
+      if (place === undefined || layout === undefined || !isScalar) return undefined;
+      const scale = leaf.count ** (leaf.first - 1 - item);
+      digits.push({
+        word: place.word,
+        bit: place.bit,
+        bits: layout.bits,
+        low: layout.low,
+        scale,
+      });
+    }
+    return [new VaryingPart(digits, undefined, (index) => piece.entries[index] ?? NOT_MEASURED)];
+  }
+
   addPieces(pieces: Piece[]) {
     let parts: PlacedBits[] = [];
     let constants: Constant[] = [];
     let distance = 0;
     for (let index = pieces.length - 1; index >= 0 && this.isSupported; index--) {
       const piece = pieces[index];
+      if (piece.kind === "value" || (this.builder.isSplit && isJoinedPiece(piece))) {
+        const varying = isJoinedPiece(piece)
+          ? this.getJoinedParts(piece)
+          : this.getValueParts(piece);
+        if (varying === undefined) {
+          this.isSupported = false;
+          return;
+        }
+        this.addRegion(parts, constants);
+        for (const part of varying.toReversed()) {
+          this.startSegment(part, distance);
+          distance = 0;
+        }
+        parts = [];
+        constants = [];
+        continue;
+      }
       if (piece.kind !== "entries") {
         const header = pieces[--index];
         const isList =
@@ -403,16 +620,30 @@ class RowBuilder {
       }
       this.addRegion(parts, []);
       const varying = placed[0];
+      if (this.builder.isSplit) {
+        if (varying.isLimited) {
+          this.isSupported = false;
+          return;
+        }
+        this.addRegion([], constants);
+        const digit = { ...varying, low: 0, scale: 1 };
+        this.startSegment(new VaryingPart([digit], undefined, varying.getEntry), distance);
+        parts = [];
+        constants = [];
+        distance = 0;
+        continue;
+      }
       const lengths = Int32Array.from(
         { length: 2 ** varying.bits },
         (_entry, value) => varying.getEntry(value)[0],
       );
       const chunk = new Chunk([varying], constants);
-      this.operations.push(new RowOperation(OperationKind.Varying, chunk, lengths));
+      this.segments[0].operations.push(new RowOperation(OperationKind.Varying, chunk, lengths));
       parts = [];
       constants = [];
     }
     this.addRegion(parts, constants);
+    this.segments[0].bytes = distance;
   }
 }
 
@@ -442,7 +673,9 @@ class LengthChunk extends Chunk {
 class RowFingerprints implements WordFingerprinter {
   readonly lows: Int32Array;
   readonly highs: Int32Array;
-  private readonly operations: RowOperation[];
+  private readonly segments: Segment[];
+  private readonly joined: Int32Array;
+  private readonly runs: (Int32Array | undefined)[];
   private readonly limited: Chunk[];
   private readonly following: Int32Array;
   private readonly movers: Map<number, Mover>;
@@ -455,35 +688,47 @@ class RowFingerprints implements WordFingerprinter {
   private isMissed: boolean;
 
   constructor(
-    operations: RowOperation[],
+    segments: Segment[],
     slices: Int32Array,
-    rows: RowPlan,
+    packed: PackedStates,
     fingerprintPlain: (states: Int32Array, start: number) => Int32Array,
   ) {
     this.lows = new Int32Array(LANES);
     this.highs = new Int32Array(LANES);
-    this.operations = operations;
-    this.limited = operations
-      .map((operation) => operation.chunk)
+    this.segments = segments;
+    this.joined = new Int32Array(2 * LANES);
+    this.runs = Array.from({ length: MAXIMUM_BYTES }, () => undefined);
+    this.limited = segments
+      .flatMap((segment) => segment.operations.map((operation) => operation.chunk))
       .filter((chunk) => chunk.isLimited);
     this.following = new Int32Array(LANES);
     this.movers = new Map();
     this.slices = slices;
-    this.width = rows.width | 0;
-    this.isEscapable = rows.isEscapable;
+    this.width = packed.plan.width | 0;
+    this.isEscapable = packed.plan.isEscapable;
     this.fingerprintPlain = fingerprintPlain;
     this.words = new Int32Array(1 << 12);
     this.size = 0;
     this.isMissed = false;
   }
 
-  private getMover(distance: number) {
+  private getMover(distance: number): Mover {
     const known = this.movers.get(distance);
     if (known !== undefined) return known;
     const mover = new Mover(this.slices);
     mover.advance(distance);
     this.movers.set(distance, mover);
     return mover;
+  }
+
+  private getRun(distance: number): Int32Array {
+    const known = this.runs[distance];
+    if (known !== undefined) return known;
+    const runs: number[] = [];
+    this.getMover(distance).addRun(runs);
+    const run = Int32Array.from(runs);
+    this.runs[distance] = run;
+    return run;
   }
 
   private addTable(chunk: Chunk, following: number): number {
@@ -616,15 +861,11 @@ class RowFingerprints implements WordFingerprinter {
     return false;
   }
 
-  fingerprint(states: Int32Array, start: number, count: number) {
-    const lows = this.lows;
-    const highs = this.highs;
-    const following = this.following;
-    const operations = this.operations;
-    lows.fill(0, 0, count);
-    highs.fill(0, 0, count);
-    following.fill(0, 0, count);
-    this.isMissed = false;
+  private addSegment(states: Int32Array, start: number, count: number, segment: Segment) {
+    const operations = segment.operations;
+    this.lows.fill(0, 0, count);
+    this.highs.fill(0, 0, count);
+    this.following.fill(0, 0, count);
     for (let index = 0; index < operations.length; index++) {
       const operation = operations[index];
       const kind = operation.kind | 0;
@@ -638,6 +879,61 @@ class RowFingerprints implements WordFingerprinter {
         this.addLengths(states, start, count, operation.chunk, operation.lengths);
       }
     }
+  }
+
+  private appendPart(states: Int32Array, start: number, count: number, part: VaryingPart) {
+    const joined = this.joined;
+    const isEscapable = this.isEscapable;
+    for (let lane = 0; lane < count; lane++) {
+      const row = (start + Math.imul(lane, this.width)) | 0;
+      if (isEscapable && states[row] < 0) continue;
+      const index = part.getIndex(states, row) | 0;
+      const entries = index < 0 ? undefined : part.getEntries(index);
+      if (entries === undefined || entries[3 * index] < 0) {
+        this.isMissed = true;
+        return;
+      }
+      const run = this.getRun(entries[3 * index] - 1);
+      hashRun(joined, 2 * lane + 1, 2 * lane, run, 0);
+      joined[2 * lane + 1] ^= entries[3 * index + 1];
+      joined[2 * lane] ^= entries[3 * index + 2];
+    }
+  }
+
+  private joinSegments(states: Int32Array, start: number, count: number) {
+    const lows = this.lows;
+    const highs = this.highs;
+    const following = this.following;
+    const joined = this.joined;
+    joined.fill(0, 0, 2 * count);
+    for (let index = 0; index < this.segments.length; index++) {
+      const segment = this.segments[index];
+      if (segment.before !== undefined) this.appendPart(states, start, count, segment.before);
+      if (segment.operations.length > 0) this.addSegment(states, start, count, segment);
+      if (this.isMissed) return;
+      if (segment.operations.length === 0) continue;
+      const isMoved = segment.before !== undefined;
+      const bytes = segment.bytes;
+      for (let lane = 0; lane < count; lane++) {
+        if (isMoved) {
+          hashRun(joined, 2 * lane + 1, 2 * lane, this.getRun(following[lane] + bytes), 0);
+        }
+        joined[2 * lane + 1] ^= highs[lane];
+        joined[2 * lane] ^= lows[lane];
+      }
+    }
+    for (let lane = 0; lane < count; lane++) {
+      lows[lane] = joined[2 * lane];
+      highs[lane] = joined[2 * lane + 1];
+    }
+  }
+
+  fingerprint(states: Int32Array, start: number, count: number) {
+    const lows = this.lows;
+    const highs = this.highs;
+    this.isMissed = false;
+    if (this.segments.length === 1) this.addSegment(states, start, count, this.segments[0]);
+    else this.joinSegments(states, start, count);
     if (!this.isMissed && !this.isEscapable && this.limited.length === 0) return;
     for (let lane = 0; lane < count; lane++) {
       const place = (start + Math.imul(lane, this.width)) | 0;
@@ -655,25 +951,34 @@ export const createRowFingerprinter = (
   steps: HashStep[],
   tables: FingerprintTables,
   recPools: RecPool[],
-  rows: RowPlan,
+  packed: PackedStates,
   fingerprintPlain: (states: Int32Array, start: number) => Int32Array,
 ): WordFingerprinter | undefined => {
-  if (rows.variables.some((variable) => variable.kind === RowKind.Hashed)) return undefined;
+  const rows = packed.plan;
   const hasher = new StateHasher(tables, new Int32Array(2), recPools);
-  const sample = new PackedStates(rows).read(new Int32Array(rows.width), 0);
-  const nodes = new Map<HashPlan, HashNode>();
-  const builder = new ProgramBuilder(hasher, sample, INTEGER_COUNT);
-  const pieces = builder.getPieces(
-    steps,
-    steps.map((step) =>
+  const blank = new PackedStates(rows);
+  const row = new Int32Array(rows.width);
+  for (const variable of rows.variables) {
+    if (variable.kind !== RowKind.Hashed) continue;
+    row[variable.start] = blank.values.add(0);
+    row[variable.start + 1] = blank.values.words[1];
+  }
+  const state = blank.read(row, 0);
+  const isHashed = (variable: number) => rows.variables[variable]?.kind === RowKind.Hashed;
+  const createSegments = (isSplit: boolean) => {
+    const nodes = new Map<HashPlan, HashNode>();
+    const builder = new ProgramBuilder(hasher, state, INTEGER_COUNT, isSplit);
+    const plans = steps.map((step) =>
       step.plan === undefined
         ? undefined
         : (nodes.get(step.plan) ?? new HashNode(step.plan, nodes)),
-    ),
-  );
-  if (pieces === undefined) return undefined;
-  const program = new RowBuilder(builder, rows);
-  program.addPieces(pieces);
-  if (!program.isSupported) return undefined;
-  return new RowFingerprints(program.operations, tables.slices, rows, fingerprintPlain);
+    );
+    const pieces = builder.getPieces(steps, plans, isHashed);
+    if (pieces === undefined) return undefined;
+    const program = new RowBuilder(builder, packed);
+    program.addPieces(pieces);
+    return program.isSupported ? program.segments : undefined;
+  };
+  const segments = createSegments(false) ?? createSegments(true);
+  return segments && new RowFingerprints(segments, tables.slices, packed, fingerprintPlain);
 };
