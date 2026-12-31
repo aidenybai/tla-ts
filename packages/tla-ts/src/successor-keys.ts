@@ -107,7 +107,6 @@ export class SuccessorKeys {
     this.addItems(value, from, end);
   }
 
-  /** Sets `hash` to the key of an equal successor of the same state, if it had one. */
   find(state: Plain[], hash: Int32Array) {
     const parentState = this.state;
     if (parentState === undefined) return false;
@@ -135,7 +134,6 @@ export class SuccessorKeys {
     return false;
   }
 
-  /** Keeps the key of the successor that `find` was last called for. */
   add(hash: Int32Array) {
     if (this.state === undefined || this.count >= MAXIMUM_KEYS) return;
     this.count = (this.count + 1) | 0;

@@ -128,7 +128,6 @@ const createKeyNode = (
   return node;
 };
 
-/** How the value of a variable is split into parts that a step changes on their own. */
 const Split = { None: 0, Fixed: 1, List: 2, Set: 3 } as const;
 
 const WHOLE_PLACE = -1;
@@ -156,7 +155,6 @@ class KeyVariable {
   readonly variable: number;
   readonly root: KeyNode;
   readonly split: number;
-  /** For each image, the position that each item of a function goes to. */
   readonly targets: Int32Array | undefined;
   readonly firstSeed: number;
   readonly secondSeed: number;
@@ -544,7 +542,6 @@ const addSignature = (node: SignatureNode, value: Plain, scale: number, sums: In
 const isSplitSignature = (node: SignatureNode) =>
   node.kind === SignatureKind.List || node.kind === SignatureKind.Function;
 
-/** Adds what one item of a list, a set or a function adds to the sums of the whole. */
 const addItemSignature = (node: SignatureNode, place: number, item: Plain, sums: Int32Array) => {
   if (node.kind === SignatureKind.Function) {
     const parts = node.parts;
@@ -576,12 +573,10 @@ export const createViewHasher = (plan: StateKeyPlan) => {
   };
 };
 
-/** What differs between a state and the one that it is a successor of. */
 class ChangedParts {
   readonly values: Plain[];
   variables: Int32Array;
   places: Int32Array;
-  /** The item that each part is, in a value whose order the key doesn't tell. */
   items: Int32Array;
   signs: Int32Array;
   count: number;
@@ -745,7 +740,6 @@ class ParentKeys {
     }
   }
 
-  /** Hashes an image of a state from the same image of its parent. */
   hashImage(hasher: KeyHasher, image: number, state: Plain[]) {
     const parent = this.state;
     const variables = this.variables;

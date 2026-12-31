@@ -124,6 +124,38 @@ export class Liveness {
   }
 }
 
+/** Whether something can still read a register before an operation. */
+export const isReadFrom = (code: number[], effects: Effect[], first: number, register: number) => {
+  const isSeen = new Uint8Array(effects.length + 1);
+  const pending = [first];
+  while (pending.length > 0) {
+    let index: number = pending.pop() ?? effects.length;
+    while (index < effects.length && isSeen[index] === 0) {
+      isSeen[index] = 1;
+      const effect = effects[index];
+      const isChanged = effect.changed.includes(register);
+      const isUsed = effect.used.includes(register);
+      if (isUsed && !(isChanged && effect.isPure)) return true;
+      if (isChanged && !isUsed) break;
+      const offset = index * OP_STRIDE;
+      const operation = code[offset];
+      if (operation === Operation.Return) break;
+      if (operation === Operation.RestoreFrame) {
+        pending.push(...getSuccessors(code)[index]);
+        break;
+      }
+      const target: number = code[offset + 5] / OP_STRIDE;
+      if (operation === Operation.Jump) {
+        index = target;
+        continue;
+      }
+      if (hasTarget(operation)) pending.push(target);
+      index++;
+    }
+  }
+  return false;
+};
+
 const IS_PURE = new Uint8Array(128);
 for (const operation of [
   Operation.Move,
@@ -192,6 +224,19 @@ export const getEffects = (code: number[], registers: RuleRegisters) => {
     effects.push(getEffect(code, offset, registers));
   }
   return effects;
+};
+
+/** Updates the effects of the operations in a range that was rewritten. */
+export const updateEffects = (
+  effects: Effect[],
+  code: number[],
+  registers: RuleRegisters,
+  start: number,
+  end: number,
+) => {
+  for (let offset = start; offset < end; offset += OP_STRIDE) {
+    effects[offset / OP_STRIDE] = getEffect(code, offset, registers);
+  }
 };
 
 /** Removes the operations that `isKept` refuses. */

@@ -1,3 +1,4 @@
+import { RepeatedSteps } from "./repeated-steps";
 import type { PackedStates } from "./packed-states";
 import { keepUnsent, type SentStates, touchClaims } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
@@ -2506,13 +2507,21 @@ const createExpand = (
       steps[size] = index;
       size = (size + 1) | 0;
     }
+    checkPropertiesIn(holds, states, steps, size);
+  };
+  const checkPropertiesIn = (
+    holds: (next: Plain[]) => boolean,
+    states: Plain[][],
+    order: Int32Array,
+    size: number,
+  ) => {
     if (size === 0) return;
     if (compiled.holdPropertiesInAll !== undefined) {
-      if (!compiled.holdPropertiesInAll(states, steps, size, workerCtx.parent)) throw DEOPT;
+      if (!compiled.holdPropertiesInAll(states, order, size, workerCtx.parent)) throw DEOPT;
       return;
     }
     for (let place = 0; place < size; place = (place + 1) | 0) {
-      if (!holds(states[steps[place]])) throw DEOPT;
+      if (!holds(states[order[place]])) throw DEOPT;
     }
   };
   const single = new Int32Array(1);
@@ -2689,29 +2698,56 @@ const createExpand = (
       if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
   };
-  let bits = new Int32Array(128);
+  let bits = new Int32Array(64);
   let prints = new Int32Array(128);
+  let skips = new Uint8Array(64);
+  const repeats = new RepeatedSteps();
   const emitAllLive = (evaluator: ReturnType<typeof createLiveEvaluator>): EmitStates => {
     return (states, unchanged, count, taken) => {
       const parent = workerCtx.parent;
       workerCtx.successors += count;
-      if (holdsActionProperties !== undefined) {
-        checkPropertiesInAll(holdsActionProperties, states, unchanged, count);
-      }
       if (places.length < count) {
         hashes = new Int32Array(2 * count);
         places = new Int32Array(count);
       }
-      if (bits.length < 2 * count) {
-        bits = new Int32Array(2 * count);
+      if (steps.length < count) steps = new Int32Array(count);
+      if (bits.length < count) {
+        bits = new Int32Array(count);
         prints = new Int32Array(2 * count);
+        skips = new Uint8Array(count);
+      }
+      const own = prints;
+      const stepBits = bits;
+      const isSkipped = skips;
+      const checked = steps;
+      let checkedSize = 0;
+      let isStutterSent = false;
+      repeats.start(count);
+      for (let index = 0; index < count; index = (index + 1) | 0) {
+        if (unchanged[index] !== 0) {
+          isSkipped[index] = isStutterSent ? 1 : 0;
+          isStutterSent = true;
+          if (isStutterChecked) continue;
+          isStutterChecked = true;
+        } else {
+          hashState(compiled, isEncoded, states[index], scratch, hash);
+          own[index << 1] = hash[0];
+          own[(index << 1) | 1] = hash[1];
+          const isRepeated = repeats.has(own, taken, index);
+          isSkipped[index] = isRepeated ? 1 : 0;
+          if (isRepeated) continue;
+        }
+        checked[checkedSize] = index;
+        checkedSize = (checkedSize + 1) | 0;
+      }
+      if (holdsActionProperties !== undefined) {
+        checkPropertiesIn(holdsActionProperties, states, checked, checkedSize);
       }
       const found = hashes;
       const order = places;
-      const stepBits = bits;
-      const own = prints;
       let size = 0;
       for (let index = 0; index < count; index = (index + 1) | 0) {
+        if (isSkipped[index] !== 0) continue;
         const successor = states[index];
         const isUnchanged = unchanged[index] !== 0;
         if (!isUnchanged) {
@@ -2721,23 +2757,20 @@ const createExpand = (
         }
         if (hasModelConstraints && !isInModel(compiled, successor, parent)) {
           if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
-          stepBits[(index << 1) | 1] = 1;
+          isSkipped[index] = 1;
           continue;
         }
-        stepBits[(index << 1) | 1] = 0;
         if (isUnchanged) continue;
-        stepBits[index << 1] = evaluator.getStepBits(parent, successor);
-        hashState(compiled, isEncoded, successor, scratch, hash);
-        found[size << 1] = own[index << 1] = hash[0];
-        found[(size << 1) | 1] = own[(index << 1) | 1] = hash[1];
+        stepBits[index] = evaluator.getStepBits(parent, successor);
+        found[size << 1] = own[index << 1];
+        found[(size << 1) | 1] = own[(index << 1) | 1];
         order[size] = index;
         size = (size + 1) | 0;
       }
       const kept = keepNew(states, found, order, size) | 0;
       let place = 0;
       for (let index = 0; index < count; index = (index + 1) | 0) {
-        const step = stepBits[index << 1] | 0;
-        if (stepBits[(index << 1) | 1] !== 0) continue;
+        if (isSkipped[index] !== 0) continue;
         if (unchanged[index] !== 0) {
           pushLiveStep(UNCHANGED_LENGTH, 0, 0, 0);
           continue;
@@ -2745,7 +2778,7 @@ const createExpand = (
         hash[0] = own[index << 1];
         hash[1] = own[(index << 1) | 1];
         if (place === kept || order[place] !== index) {
-          pushLiveStep(0, step, 0, 0);
+          pushLiveStep(0, stepBits[index], 0, 0);
           continue;
         }
         place = (place + 1) | 0;
@@ -2753,7 +2786,7 @@ const createExpand = (
         const stateBits = evaluator.getStateBits(successor);
         fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
         const length = encodeSent(successor);
-        pushLiveStep(length, step, stateBits, words[0]);
+        pushLiveStep(length, stepBits[index], stateBits, words[0]);
       }
     };
   };
