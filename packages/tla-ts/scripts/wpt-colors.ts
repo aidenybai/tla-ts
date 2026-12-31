@@ -3,7 +3,7 @@ export interface Shade {
   alpha: number;
 }
 
-type Triple = [number, number, number];
+export type Triple = [number, number, number];
 
 type Matrix = [Triple, Triple, Triple];
 
@@ -275,10 +275,12 @@ const PROPHOTO = createXyz(
   (xyz) => mapTriple(multiply(XYZ_D50_TO_PROPHOTO, multiply(D65_TO_D50, xyz)), encodeProphoto),
 );
 
+const DISPLAY_P3 = createRgb(P3_TO_XYZ, decodeSrgb, encodeSrgb);
+
 const SPACES = new Map<string, ColorSpace>([
   ["srgb", SRGB],
   ["srgb-linear", createRgb(SRGB_TO_XYZ, keepPart, keepPart)],
-  ["display-p3", createRgb(P3_TO_XYZ, decodeSrgb, encodeSrgb)],
+  ["display-p3", DISPLAY_P3],
   ["display-p3-linear", createRgb(P3_TO_XYZ, keepPart, keepPart)],
   [
     "a98-rgb",
@@ -392,6 +394,12 @@ const getShade = (space: ColorSpace, parts: Triple, alpha: number): Shade => {
     alpha: Math.min(Math.max(alpha, 0), 1),
   };
 };
+
+/** The sRGB value of a color of linear parts whose primaries are given for the white D50. */
+export const getProfiledValue = (primaries: Matrix, parts: Triple) =>
+  getShade(XYZ, multiply(D50_TO_D65, multiply(primaries, parts)), 1).value;
+
+export const getDisplayP3Value = (parts: Triple) => getShade(DISPLAY_P3, parts, 1).value;
 
 // https://drafts.csswg.org/css-color-4/#color-syntax-legacy
 export const getByteAlpha = (alpha: number) => getByte(alpha) / 255;

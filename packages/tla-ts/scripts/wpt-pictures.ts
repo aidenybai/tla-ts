@@ -1,5 +1,6 @@
 import { inflateSync } from "node:zlib";
 import { decodeJpeg } from "./wpt-jpegs";
+import { applyDisplayP3, applyProfile } from "./wpt-profiles";
 import { getTurned, readTurn } from "./wpt-turns";
 import type { Picture } from "./wpt-turns";
 
@@ -22,6 +23,8 @@ const LACED_PASSES: readonly Pass[] = [
   { left: 1, top: 0, across: 2, down: 2 },
   { left: 0, top: 1, across: 1, down: 2 },
 ];
+// https://www.w3.org/TR/png-3/#cICP-chunk
+const DISPLAY_P3_CODES = "12,13,0,1";
 const PNG_CHANNELS = new Map([
   [0, 1],
   [2, 3],
@@ -50,6 +53,8 @@ const decodePng = (png: Buffer): Picture | undefined => {
   const parts: Buffer[] = [];
   let palette: Buffer = Buffer.alloc(0);
   let clearness: Buffer | undefined;
+  let profile: Buffer | undefined;
+  let codes = "";
   let turn = 1;
   let offset = 8;
   while (offset + 8 < png.length) {
@@ -59,6 +64,8 @@ const decodePng = (png: Buffer): Picture | undefined => {
     if (name === "IDAT") parts.push(data);
     if (name === "PLTE") palette = data;
     if (name === "tRNS") clearness = data;
+    if (name === "iCCP") profile = data;
+    if (name === "cICP") codes = [...data].join();
     if (name === "eXIf" && parts.length === 0) turn = readTurn(data);
     offset += size + 12;
   }
@@ -113,6 +120,9 @@ const decodePng = (png: Buffer): Picture | undefined => {
     }
     start += lines * (stride + 1);
   }
+  if (codes === DISPLAY_P3_CODES) applyDisplayP3(octets);
+  if (codes === "" && profile !== undefined && (channels > 2 || kind === 3))
+    applyProfile(octets, profile);
   return getTurned({ width, height, octets }, turn);
 };
 
