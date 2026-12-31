@@ -151,7 +151,7 @@ export const count = (flags: readonly boolean[]) => flags.length;
     ).toEqual([["argument_6", "length_25", "argument_7", "length_27", "length_28"], ["length_29"]]);
   });
 
-  it("names every variable once in the values that factories of two modules make", () => {
+  const frameBoxes = (declaration: string) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-frame-"));
     writeFileSync(
       join(directory, "box.ts"),
@@ -165,11 +165,18 @@ export const count = (flags: readonly boolean[]) => flags.length;
       `import { makeSmall, type Box } from "./box.ts";
 import { makeLarge } from "./large.ts";
 export const getTotal = () => makeSmall().size + makeLarge().size;
-export const count = (rows: readonly (readonly Box[])[]) => rows.length;
+${declaration}
 `,
       join(directory, "price.ts"),
     );
     rmSync(directory, { recursive: true });
+    return frame;
+  };
+
+  it("names every variable once in the values that factories of two modules make", () => {
+    const frame = frameBoxes(
+      "export const count = (rows: readonly (readonly Box[])[]) => rows.length;",
+    );
     if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     const line =
       frame.text.split("\n").find((candidate) => candidate.startsWith("count == ")) ?? "";
@@ -177,6 +184,14 @@ export const count = (rows: readonly (readonly Box[])[]) => rows.length;
     const names = [...line.matchAll(/(\w+) \\in \d/g)].map((match) => match[1]);
     expect(names).toHaveLength(2);
     expect(new Set(names).size).toBe(2);
+  });
+
+  it("names the factories of two modules in the note on a type parameter", () => {
+    const note = frameBoxes(
+      "export const count = <Rows extends readonly Box[]>(rows: Rows) => rows.length;",
+    ).notes?.find((candidate) => candidate.startsWith("tla-ts calls count "));
+    expect(note).toContain("[makeSmall |->");
+    expect(note).toContain("[makeLarge |->");
   });
 });
 

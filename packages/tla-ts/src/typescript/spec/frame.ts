@@ -5635,7 +5635,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (extended.rungIndex > plain.rungIndex || extended.unlistedCount > plain.unlistedCount)
       return plain;
     for (let index = 0; index <= extended.rungIndex; index++) replayFields(RUNGS.length + index);
-    return extended;
+    return {
+      ...extended,
+      facts: {
+        ...extended.facts,
+        assumed: [...new Set(extended.facts.assumed.map(resolveFields))],
+      },
+    };
   };
   const untypedCalls = new Map<Exported, UntypedCall>();
   const attempted = exported.filter((definition, exportIndex) => {
