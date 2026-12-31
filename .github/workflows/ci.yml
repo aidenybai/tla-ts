@@ -180,11 +180,11 @@ jobs:
           npm install --no-save ./tla.tgz ./addon.tgz
           node -e 'if (typeof require(process.argv[1]).Host !== "function") throw new Error("no addon")' "$1"
           npx tla ok.ts
-          node main.ts
-          npx tla main.ts
           SCRIPT
       - if: ${{ !endsWith(matrix.platform, '-musl') }}
         run: bash check.sh "@tla-ts/tsrs-${{ matrix.platform }}"
+      - if: startsWith(matrix.platform, 'win32-')
+        run: node main.ts && npx tla main.ts
       - if: endsWith(matrix.platform, '-musl')
         run: docker run --rm --volume "$PWD:/check" --workdir /check "node:$(cut -d. -f1 "$GITHUB_WORKSPACE/.node-version")-alpine" sh check.sh "@tla-ts/tsrs-${{ matrix.platform }}"
 

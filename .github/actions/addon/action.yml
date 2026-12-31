@@ -28,7 +28,7 @@ runs:
         docker run --rm --volume "$PWD:/tsrs" --workdir /tsrs
         --env RUSTFLAGS="-C target-feature=-crt-static"
         "rust:$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)-alpine"
-        cargo build --locked --release
+        sh -c "apk add --no-cache build-base cmake && cargo build --locked --release"
     - if: steps.addon.outputs.cache-hit != 'true'
       shell: bash
       working-directory: packages/tsrs
