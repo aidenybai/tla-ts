@@ -14,6 +14,7 @@ import {
   createStackOverflowError,
   isStackOverflow,
   isVirtualMachineError,
+  STACK_OVERFLOW_MESSAGE,
   TlaBoundValueError,
   TlaCounterProofError,
   TlaError,
@@ -3557,14 +3558,8 @@ const searchStates = (
   let levelEnd = 0;
   let stateCount = 0;
   let generatedStates = 0;
-  const startAt = (index: number) => {
-    if (
-      startParallel === undefined ||
-      (parallelDueAt !== undefined && clock.now() < parallelDueAt) ||
-      getUnorderedString() !== undefined
-    ) {
-      return undefined;
-    }
+  const startParallelAt = (index: number) => {
+    if (startParallel === undefined || getUnorderedString() !== undefined) return undefined;
     const started = startParallel({
       search,
       runtimeInvariants: specification.runtimeInvariants,
@@ -3581,13 +3576,15 @@ const searchStates = (
     startParallel = undefined;
     return started;
   };
+  const startParallelWhenDue = (index: number) =>
+    parallelDueAt !== undefined && clock.now() < parallelDueAt ? undefined : startParallelAt(index);
   const interruptExpansion = (index: number) => {
-    parallelSearch = startAt(index);
+    parallelSearch = startParallelWhenDue(index);
     interruptAt = startParallel === undefined ? Infinity : states.length + INTERRUPTED_SUCCESSORS;
     return parallelSearch !== undefined;
   };
   const interruptStep = () => {
-    parallelSearch = startAt(current.index);
+    parallelSearch = startParallelWhenDue(current.index);
     if (parallelSearch !== undefined) throw STOP_STEP;
     if (startParallel !== undefined) iterationsLeft = INTERRUPTED_ITERATIONS;
   };
@@ -3599,7 +3596,7 @@ const searchStates = (
     stateCount = states.length;
     generatedStates = runtime.generatedStates;
     const isLevelShared = levelEnd - index > 1;
-    if (isLevelShared) parallelSearch = startAt(index);
+    if (isLevelShared) parallelSearch = startParallelWhenDue(index);
     if (startParallel === undefined) return;
     interruptAt = stateCount + INTERRUPTED_SUCCESSORS;
     if (isLevelShared) iterationsLeft = INTERRUPTED_ITERATIONS;
@@ -3643,6 +3640,10 @@ const searchStates = (
         outcome = expandQueued(index);
       } catch (error) {
         if (error !== STOP_STEP) throw error;
+      }
+      // Node gives this thread a smaller stack than the workers' CHECK_STACK_MB.
+      if (outcome?.failure?.message === STACK_OVERFLOW_MESSAGE) {
+        parallelSearch ??= startParallelAt(index);
       }
       if (parallelSearch) return parallelSearch;
       if (outcome) return outcome;

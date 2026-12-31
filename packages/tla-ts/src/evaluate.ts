@@ -3125,6 +3125,7 @@ const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Contex
       const isEntered =
         callee?.kind === "Closure" && callee.body === (entered?.body ?? closure.body);
       if (!isEntered) return step.evaluator(context);
+      context.environment.runtime.countIteration?.();
       context = withScope(
         context,
         isRuntime
@@ -4040,14 +4041,29 @@ export const compileArgumentScope = (
   };
 };
 
+const countIterations = (evaluator: Evaluator, environment: Environment): Evaluator => {
+  const countIteration = environment.runtime.countIteration;
+  if (countIteration === undefined) return evaluator;
+  return (context) => {
+    countIteration();
+    return evaluator(context);
+  };
+};
+
+const getIterationEvaluator = (body: Expression, environment: Environment) =>
+  countIterations(getEvaluator(body, environment), environment);
+
 const getInterpretedCall = (
   closure: Closure,
   environment: Environment,
   tail: TailStep | undefined = compileTailCalls(closure.name, closure.body, environment),
 ) => {
-  const body: Evaluator = tail
-    ? (bodyContext) => evaluateTailCalls(closure, tail, bodyContext)
-    : getEntryEvaluator(closure.body, environment);
+  const body = countIterations(
+    tail
+      ? (bodyContext) => evaluateTailCalls(closure, tail, bodyContext)
+      : getEntryEvaluator(closure.body, environment),
+    environment,
+  );
   const params = closure.params;
   const baseScope = closure.scope;
   if (params.length === 1) {
@@ -4840,16 +4856,6 @@ const compileApply = (
       context,
       binders,
     );
-  };
-};
-
-const getIterationEvaluator = (body: Expression, environment: Environment): Evaluator => {
-  const evaluator = getEvaluator(body, environment);
-  const countIteration = environment.runtime.countIteration;
-  if (countIteration === undefined) return evaluator;
-  return (context) => {
-    countIteration();
-    return evaluator(context);
   };
 };
 

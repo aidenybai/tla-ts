@@ -236,11 +236,40 @@ describe("the workers of a search", () => {
     },
   );
 
+  it.each([
+    ["\\A", "(\\A i \\in 1..200 : i + x > 0) /\\ x' = 3"],
+    ["\\E", "\\E i \\in 1..200 : i = 200 /\\ x' = 3"],
+    ["\\E with two bounds", "\\E i, j \\in 1..20 : i + j = 40 /\\ x' = 3"],
+    ["x' \\in an interval", "x' \\in 1..200 /\\ x' = 3"],
+    ["x' \\in a set", "x' \\in Odd /\\ x' = 3"],
+    ["x' \\in a union", "x' \\in (1..100 \\cup 101..200) /\\ x' = 3"],
+    ["a recursive operator", "Sum(200) = 20100 /\\ x' = 3"],
+    ["a recursive operator that ends with its own call", "Reach(200) /\\ x' = 3"],
+  ])("are started in the middle of a long step that takes %s", async (_title, step) => {
+    const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Sum(_), Reach(_)\nSum(n) == IF n = 0 THEN 0 ELSE n + Sum(n - 1)\nReach(n) == IF n = 0 THEN TRUE ELSE Reach(n - 1)\nOdd == {2 * i - 1 : i \\in 1..200}\nASSUME 3 \\in Odd\nInit == x \\in 1..2\nNext == x \\in 1..2 /\\ [[a |-> x] EXCEPT !.b = 1] = [a |-> x] /\\ ${step}\n====`;
+    const sequential = await checkWithWorkers(source, 1);
+    expect([sequential.startedWorkers, sequential.counts]).toEqual([0, [4, 3, 0, 2]]);
+    expect(await checkPastLoadTimeAtWarning(source)).toEqual({ ...sequential, startedWorkers: 2 });
+  });
+
   it("aren't started for a long step while no other state of its level waits", async () => {
     const source =
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ [[a |-> x] EXCEPT !.b = 1] = [a |-> x] /\\ (\\A i \\in 1..200 : i + x > 0) /\\ x' = x + 1\n====";
     const checked = await checkPastLoadTimeAtWarning(source);
     expect([checked.startedWorkers, checked.counts]).toEqual([0, [4, 4, 0, 4]]);
+  });
+
+  it.each([
+    ["a step", "NEXT Deep"],
+    ["an invariant", "NEXT Next\nINVARIANT IsDeep"],
+    ["a constraint", "NEXT Next\nCONSTRAINT IsDeep"],
+    ["an action property", "NEXT Next\nPROPERTY IsDeepStep"],
+  ])("take over %s that needs a larger stack than the first thread's", async (_title, checks) => {
+    const source =
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Sum(_)\nSum(n) == IF n = 0 THEN 0 ELSE 1 + Sum(n - 1)\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nDeep == Next /\\ Sum(9000 + x) = 9000 + x\nIsDeep == x = 0 \\/ Sum(9000 + x) = 9000 + x\nIsDeepStep == [][Sum(9000 + x) = 9000 + x]_x\n====";
+    const settings = { config: `INIT Init\n${checks}\nCHECK_DEADLOCK FALSE` };
+    const checked = await checkWithWorkers(source, 2, { ...settings, shouldDeferWorkers: true });
+    expect([checked.startedWorkers, checked.counts]).toEqual([2, [4, 4, 0, 4]]);
   });
 
   it("report once that they have the states of the first thread", async () => {

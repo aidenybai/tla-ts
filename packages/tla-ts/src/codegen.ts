@@ -1568,8 +1568,8 @@ export const generateOperator = (
     )
     .join(" ");
   const body = isLooped
-    ? `${loopStart} for (let turn = 0; ; ) { ${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
-    : `return ${generateExpression(generator, closure.body, frame)};`;
+    ? `${loopStart} for (let turn = 0; ; ) { ${generateIterationCount(generator)}${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
+    : `${generateIterationCount(generator)}return ${generateExpression(generator, closure.body, frame)};`;
   const signature = [
     ...values,
     ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),
