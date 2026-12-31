@@ -12,6 +12,11 @@ const FILES = globSync(`${PROJECT}/*.ts`)
   .filter((path) => /^(?!.*from "[^.]).*from "\.\//s.test(readFileSync(path, "utf8")))
   .toSorted();
 const LIBRARIES = dirname(getTypeScriptPath());
+const DOM = trimLibrary(readFileSync(join(LIBRARIES, "lib.dom.d.ts"), "utf8"));
+const LIBRARY_OPTIONS = {
+  languageVersion: ts.ScriptTarget.ESNext,
+  jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+};
 
 const describeProject = (compiler: typeof ts) => {
   const options: ts.CompilerOptions = {
@@ -64,6 +69,54 @@ const describeTree = (text: string) => {
   };
 };
 
+const describeDom = (compiler: typeof ts, isReversed: boolean) => {
+  const texts = new Map([
+    ["dom.d.ts", DOM],
+    ["es5.d.ts", trimLibrary(readFileSync(join(LIBRARIES, "lib.es5.d.ts"), "utf8"))],
+    [
+      "model.ts",
+      "interface Window { added: Node }\ninterface Array<T> { addedToo: T }\ndeclare var Element: { added: 1 };\nclass Shown extends HTMLElement {}\nnew Shown().missing;\n",
+    ],
+  ]);
+  const host: ts.CompilerHost = {
+    ...compiler.createCompilerHost({}),
+    fileExists: (fileName) => texts.has(fileName),
+    readFile: (fileName) => texts.get(fileName),
+    getSourceFile: (fileName) => {
+      const text = texts.get(fileName);
+      return text === undefined
+        ? undefined
+        : compiler.createSourceFile(fileName, text, LIBRARY_OPTIONS);
+    },
+  };
+  const program = compiler.createProgram([...texts.keys()], { noLib: true, types: [] }, host);
+  const checker = program.getTypeChecker();
+  const names = Array.from(DOM.matchAll(/^interface (\w+)/gm), (match) => match[1]);
+  const lines = (isReversed ? names.toReversed() : names).map((name) => {
+    const symbol = checker.resolveName(name, undefined, ts.SymbolFlags.Type, false);
+    if (symbol === undefined) return `${name} is missing`;
+    const type = checker.getDeclaredTypeOfSymbol(symbol);
+    const properties = checker.getPropertiesOfType(type).map((property) => property.name);
+    return `${name} ${Reflect.get(type, "id")} ${Reflect.get(type, "thisType") === undefined} ${properties.join()}`;
+  });
+  for (const diagnostic of program.getSemanticDiagnostics(program.getSourceFile("model.ts"))) {
+    lines.push(
+      `${diagnostic.start} ${compiler.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
+    );
+  }
+  return lines;
+};
+
+const describeNodes = (compiler: typeof ts, file: ts.SourceFile) => {
+  const nodes: string[] = [];
+  const describeNode = (node: ts.Node) => {
+    nodes.push(`${node.kind} ${node.pos} ${node.end} ${node.flags}`);
+    compiler.forEachChild(node, describeNode);
+  };
+  describeNode(file);
+  return nodes;
+};
+
 describe("patch TypeScript", () => {
   it("answers as upstream does when the last file of a project is asked first", () => {
     const lines = describeProject(patched);
@@ -87,6 +140,32 @@ describe("patch TypeScript", () => {
       expect(describeTree(trimmed)).toEqual(describeTree(text));
     },
   );
+});
+
+describe("skip the members of a library", () => {
+  it("parses them when something reads them, to the nodes that upstream makes", () => {
+    const file = patched.createSourceFile("lib.dom.d.ts", DOM, LIBRARY_OPTIONS);
+    const upstream = ts.createSourceFile("lib.dom.d.ts", DOM, LIBRARY_OPTIONS);
+    expect(Reflect.get(file, "nodeCount")).toBeLessThan(Reflect.get(upstream, "nodeCount") / 4);
+    expect(describeNodes(patched, file)).toEqual(describeNodes(ts, upstream));
+  });
+
+  it.each([
+    ["in the order of the library", false],
+    ["in reverse", true],
+  ])("answers as upstream does about each interface %s", (_name, isReversed) => {
+    const lines = describeDom(patched, isReversed);
+    expect(lines.length).toBeGreaterThan(1000);
+    expect(lines).toEqual(describeDom(ts, isReversed));
+  });
+
+  it("parses all of a declaration file that the build didn't trim", () => {
+    const text = "interface Shape {\n  side: {\n}\n}\n";
+    const file = patched.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS);
+    expect(describeNodes(patched, file)).toEqual(
+      describeNodes(ts, ts.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS)),
+    );
+  });
 });
 
 describe("find an import of the language", () => {

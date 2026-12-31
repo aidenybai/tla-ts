@@ -21,6 +21,9 @@ const EXPORT_HELPER = `  for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
 `;
 
+/** Starts a declaration file whose members the patched parser can skip until something reads them. */
+export const LIBRARY_MARK = "// Only the last line of a top-level declaration starts with a brace.";
+
 /** On a new TypeScript, a patch whose text moved stops the build and says what to keep. tests/unit/typescript-patch.test.ts compares the result with upstream. */
 export const PATCHES: readonly Patch[] = [
   {
@@ -89,7 +92,29 @@ function canKindHaveJSDoc(node) {
     from: `function createBinder() {
   var file;
 `,
-    to: `var pendingBindings = /* @__PURE__ */ new WeakMap();
+    to: `var isBinding = false;
+var isBindingLibrary = false;
+var bindSkippedMembers;
+function hasSkippedMembers(text) {
+  return text.startsWith("${LIBRARY_MARK}");
+}
+function readSkippedMembersOfNode(node) {
+  const source = node.skippedSource;
+  node.skippedSource = void 0;
+  node.members = Parser.parseSkippedMembers(source, node.skippedStart);
+  if (node.symbol !== void 0) bindSkippedMembers(node);
+}
+function readSkippedMembersOfSymbol(symbol) {
+  const declarations = symbol.skippedDeclarations;
+  symbol.skippedDeclarations = void 0;
+  for (const declaration of declarations) readSkippedMembersOfNode(declaration);
+}
+function readSkippedMembers(node) {
+  if (node.skippedSource === void 0) return;
+  if (node.symbol === void 0) readSkippedMembersOfNode(node);
+  else readSkippedMembersOfSymbol(node.symbol);
+}
+var pendingBindings = /* @__PURE__ */ new WeakMap();
 function canBindLater(file) {
   return !file.locals && !!file.externalModuleIndicator && !file.isDeclarationFile && !file.redirectInfo && !isSourceFileJS(file) && file.moduleAugmentations.length === 0 && file.statements.length !== 0 && file.statements[0].parent === file;
 }
@@ -210,6 +235,228 @@ function createBinder() {
     to: `      if (!pendingBindings.has(file) && file.symbol && file.symbol.globalExports) {
 `,
   },
+  {
+    name: "skip-members-of-a-library-interface",
+    reason:
+      "a program reads few of the DOM's 1,540 interfaces, and trimLibrary marks where the members of each end",
+    from: `    const members = parseObjectTypeMembers();
+    const node = factory2.createInterfaceDeclaration(modifiers, name, typeParameters, heritageClauses, members);
+    return withJSDoc(finishNode(node, pos), hasJSDoc);
+`,
+    to: `    if (canSkipMembers()) return finishNode(skipMembers(() => factory2.createInterfaceDeclaration(modifiers, name, typeParameters, heritageClauses, [])), pos);
+    const members = parseObjectTypeMembers();
+    const node = factory2.createInterfaceDeclaration(modifiers, name, typeParameters, heritageClauses, members);
+    return withJSDoc(finishNode(node, pos), hasJSDoc);
+`,
+  },
+  {
+    name: "skip-members-of-a-library-type",
+    reason: "the DOM declares each constructor as a variable with a type literal",
+    from: `    const pos = getNodePos();
+    return finishNode(factory2.createTypeLiteralNode(parseObjectTypeMembers()), pos);
+  }
+`,
+    to: `    const pos = getNodePos();
+    if (canSkipMembers()) return finishNode(skipMembers(() => factory2.createTypeLiteralNode([])), pos);
+    return finishNode(factory2.createTypeLiteralNode(parseObjectTypeMembers()), pos);
+  }
+  function canSkipMembers() {
+    return skippedSource !== void 0 && token() === 19 /* OpenBraceToken */ && (parsingContext & ~(1 << 8 /* VariableDeclarations */)) === 1 << 0 /* SourceElements */ && sourceText.charCodeAt(scanner2.getTokenEnd()) === 10 /* lineFeed */;
+  }
+  function skipMembers(createNode) {
+    const start = scanner2.getTokenEnd();
+    scanner2.resetTokenState(sourceText.indexOf("\\n}", start) + 1);
+    nextToken();
+    parseExpected(20 /* CloseBraceToken */);
+    const constructor = NodeConstructor2;
+    NodeConstructor2 = SkippedMembersNode;
+    const node = createNode();
+    NodeConstructor2 = constructor;
+    node.skippedSource = skippedSource;
+    node.skippedStart = start;
+    return node;
+  }
+  function parseSkippedMembers(source, start) {
+    initializeState(source.fileName, source.text, source.languageVersion, void 0, 3 /* TS */, 1 /* ParseNone */);
+    contextFlags = 33554432 /* Ambient */;
+    scanner2.resetTokenState(start);
+    nextToken();
+    const members = parseList(4 /* TypeMembers */, parseTypeMember);
+    clearState();
+    return members;
+  }
+  Parser2.parseSkippedMembers = parseSkippedMembers;
+`,
+  },
+  {
+    name: "find-a-library-with-members-to-skip",
+    reason: "only a text that trimLibrary wrote says where its members end",
+    from: `    if (isDeclarationFile) {
+      contextFlags |= 33554432 /* Ambient */;
+    }
+    sourceFlags = contextFlags;
+    nextToken();
+    const statements = parseList(0 /* SourceElements */, parseStatement);
+`,
+    to: `    if (isDeclarationFile) {
+      contextFlags |= 33554432 /* Ambient */;
+    }
+    sourceFlags = contextFlags;
+    skippedSource = isDeclarationFile && !setParentNodes && hasSkippedMembers(sourceText) ? { fileName, text: sourceText, languageVersion } : void 0;
+    nextToken();
+    const statements = parseList(0 /* SourceElements */, parseStatement);
+    skippedSource = void 0;
+`,
+  },
+  {
+    name: "declare-the-source-of-skipped-members",
+    reason: "the parser keeps its state in variables",
+    from: `  var baseNodeFactory = {
+    createBaseSourceFileNode: (kind) => countNode(new SourceFileConstructor2(
+`,
+    to: `  var skippedSource;
+  var baseNodeFactory = {
+    createBaseSourceFileNode: (kind) => countNode(new SourceFileConstructor2(
+`,
+  },
+  {
+    name: "read-skipped-members",
+    reason:
+      "accessors read and bind the members whoever asks, and only the nodes and symbols of a library have them",
+    from: `var SymbolObject = class {
+  constructor(flags, name) {
+`,
+    to: `var SkippedMembersNode = class extends NodeObject {
+  constructor(kind, pos, end) {
+    super(kind, pos, end);
+    this.skippedSource = void 0;
+    this.skippedStart = 0;
+    this.readMembers = void 0;
+  }
+  get members() {
+    if (this.skippedSource !== void 0 && !isBinding) readSkippedMembers(this);
+    return this.readMembers;
+  }
+  set members(members) {
+    this.readMembers = members;
+  }
+};
+var SkippedMembersSymbol;
+function getSkippedMembersSymbol() {
+  return SkippedMembersSymbol ??= class extends SymbolObject {
+    constructor(flags, name) {
+      super(flags, name);
+      this.skippedDeclarations = void 0;
+    }
+    get members() {
+      if (this.skippedDeclarations !== void 0 && !isBinding) readSkippedMembersOfSymbol(this);
+      return this.readMembers;
+    }
+    set members(members) {
+      this.readMembers = members;
+    }
+  };
+}
+var SymbolObject = class {
+  constructor(flags, name) {
+`,
+  },
+  {
+    name: "bind-skipped-members",
+    reason:
+      "the members get the container, parents and flow that they have when their file is bound",
+    from: `  return bindSourceFile2;
+  function createDiagnosticForNode2(node, message, ...args) {
+`,
+    to: `  bindSkippedMembers = (node) => {
+    isBinding = true;
+    isBindingLibrary = false;
+    file = getSourceFileOfNode(node);
+    options = {};
+    languageVersion = file.languageVersion;
+    inStrictMode = false;
+    classifiableNames = file.classifiableNames;
+    Symbol48 = objectAllocator.getSymbolConstructor();
+    parent2 = container = blockScopeContainer = node;
+    thisParentContainer = file;
+    currentFlow = file.endFlowNode;
+    seenThisKeyword = false;
+    bindEach(node.members);
+    if (seenThisKeyword && node.kind === 265 /* InterfaceDeclaration */) node.flags |= 256 /* ContainsThis */;
+    clearBinder();
+  };
+  return bindSourceFile2;
+  function createDiagnosticForNode2(node, message, ...args) {
+`,
+  },
+  {
+    name: "note-that-a-file-is-being-bound",
+    reason: "the binder can't bind skipped members while it binds a file",
+    from: `    file = f;
+    options = opts;
+`,
+    to: `    isBinding = true;
+    file = f;
+    options = opts;
+`,
+  },
+  {
+    name: "clear-the-binder-after-skipped-members",
+    reason: "both ways into the binder leave it without state",
+    from: `      delayedBindJSDocTypedefTag();
+      bindJSDocImports();
+    }
+    file = void 0;
+`,
+    to: `      delayedBindJSDocTypedefTag();
+      bindJSDocImports();
+    }
+    clearBinder();
+  }
+  function clearBinder() {
+    isBinding = false;
+    file = void 0;
+`,
+  },
+  {
+    name: "create-symbols-with-skipped-members",
+    reason: "the symbols of every other file keep one shape",
+    from: `    symbolCount = 0;
+    Symbol48 = objectAllocator.getSymbolConstructor();
+`,
+    to: `    symbolCount = 0;
+    isBindingLibrary = file.isDeclarationFile && hasSkippedMembers(file.text);
+    Symbol48 = isBindingLibrary ? getSkippedMembersSymbol() : objectAllocator.getSymbolConstructor();
+`,
+  },
+  {
+    name: "note-the-declarations-with-skipped-members",
+    reason: "the symbol reads the members of its declarations in their order",
+    from: `    if (symbol.constEnumOnlyModule && symbol.flags & (16 /* Function */ | 32 /* Class */ | 256 /* RegularEnum */)) {
+      symbol.constEnumOnlyModule = false;
+    }
+    if (symbolFlags & 111551 /* Value */) {
+`,
+    to: `    if (symbol.constEnumOnlyModule && symbol.flags & (16 /* Function */ | 32 /* Class */ | 256 /* RegularEnum */)) {
+      symbol.constEnumOnlyModule = false;
+    }
+    if (isBindingLibrary && node.skippedSource !== void 0) {
+      symbol.skippedDeclarations = append(symbol.skippedDeclarations, node);
+    }
+    if (symbolFlags & 111551 /* Value */) {
+`,
+  },
+  {
+    name: "read-skipped-members-before-their-flags",
+    reason: "binding the members of an interface sets the flag that says whether they name this",
+    from: `      if (declaration.kind === 265 /* InterfaceDeclaration */) {
+        if (declaration.flags & 256 /* ContainsThis */) {
+`,
+    to: `      if (declaration.kind === 265 /* InterfaceDeclaration */) {
+        readSkippedMembers(declaration);
+        if (declaration.flags & 256 /* ContainsThis */) {
+`,
+  },
 ];
 
 const replaceOnce = (source: string, patch: Patch) => {
@@ -303,12 +550,17 @@ export const patchTypeScript = async (
   return generated.output[0].code;
 };
 
-const COMMENTS_AND_INDENTS = /\/\*[\s\S]*?\*\/|^\s*\/\/(?!\/\s*<reference).*$|^\s+/gm;
+const COMMENTS = /\/\*[\s\S]*?\*\/|^\s*\/\/(?!\/\s*<reference).*$/gm;
 
-/** Drops the comments, blank lines and indents of a lib.*.d.ts after its license. */
+/** Drops the comments, blank lines and indents of a lib.*.d.ts after its license, but keeps a space before each nested brace that starts a line. */
 export const trimLibrary = (text: string) => {
   const licenseEnd = text.indexOf("*/") + 2;
-  return `${text.slice(0, licenseEnd)}\n${text.slice(licenseEnd).replace(COMMENTS_AND_INDENTS, "").replace(/^\s+/gm, "")}`;
+  return `${LIBRARY_MARK}\n${text.slice(0, licenseEnd)}\n${text
+    .slice(licenseEnd)
+    .replace(COMMENTS, "")
+    .replace(/^\s*\n/gm, "")
+    .replace(/^[ \t]+(?=\})/gm, " ")
+    .replace(/^[ \t]+(?!\}|[ \t])/gm, "")}`;
 };
 
 export const getTypeScriptPath = () =>
