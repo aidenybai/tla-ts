@@ -1,0 +1,205 @@
+import { describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
+import { TlaTypeScriptError } from "../../src/errors";
+import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
+
+const isProved = (body: string) => {
+  try {
+    const source = compileSymbolicProofSpec({
+      source: desugar(`import { TLA } from "tla";\n${body}`, "spec.ts", "prove"),
+      fileName: "/spec.ts",
+    }).source;
+    const claims = [...source.matchAll(/\n\w+Contract[^\n]* ==\n([\s\S]*?)\n\n/g)];
+    return claims.length > 0 && claims.every((claim) => claim[1].trim() === "TRUE");
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return false;
+    throw error;
+  }
+};
+
+const STATE = `const held: any = { count: 5, 0: 5 };
+const spare: any = { count: 5, 0: 5 };
+const list: any[] = [1, 2];
+const word: any = /a/;
+const give: any = function () { return held; };
+class Own { count = 5; }
+const echo: any = function (one: any) { return one; };
+class Base { constructor(one: any) { return one; } }
+class Mid extends Base {}
+`;
+
+const LOUD = "{ constructor(...all: any[]) { super(...all); held.count = 6; } }";
+
+const createPut = (setup: string, part: string, read: string) => `${STATE}${setup}
+export const put = (size: number): any => {
+  try { [String(size)].forEach(() => { ${part} }); } catch {}
+  return ${read};
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
+`;
+
+const createOther = (setup: string, part: string, read: string) => `${STATE}${setup}
+export const run = (size: number): any => { try { [String(size)].forEach(() => { ${part} }); } catch {} };
+export const put = (): any => ${read};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
+`;
+
+describe("contracts beside an object that JavaScript itself writes into", () => {
+  it.each([
+    ["Array.of with another constructor", "", "Array.of.call(give, 7);"],
+    ["Array.from with another constructor", "", "Array.from.call(give, [7]);"],
+    ["Array.of under another name", "", "const { of } = Array; of.call(give, 7);"],
+    ["Array.of from another variable", "", "const kind = Array; kind.of.call(give, 7);"],
+    ["Array.of with a bound constructor", "", "Array.of.bind(give)(7);"],
+    [
+      "map of another list",
+      "list.constructor = { [Symbol.species]: give } as any;",
+      "[].map.call(list, () => 7);",
+    ],
+    ["Array.of as a method", "give.of = Array.of;", "give.of(7);"],
+  ])("refuse one that %s fills", (_name, setup, part) => {
+    expect(isProved(createPut(setup, part, "held[0]"))).toBe(false);
+    expect(isProved(createOther(setup, part, "held[0]"))).toBe(false);
+    expect(isProved(createPut(setup, part, "5"))).toBe(true);
+  });
+
+  it.each([
+    ["concat", "list.constructor = { [Symbol.species]: give } as any;", "list.concat([7]);"],
+    ["filter", "list.constructor = { [Symbol.species]: give } as any;", "list.filter(() => true);"],
+    ["flat", "list.constructor = { [Symbol.species]: give } as any;", "list.flat();"],
+    [
+      "flatMap",
+      "list.constructor = { [Symbol.species]: give } as any;",
+      "list.flatMap(() => [7]);",
+    ],
+    ["map", "list.constructor = { [Symbol.species]: give } as any;", "list.map(() => 7);"],
+    ["slice", "list.constructor = { [Symbol.species]: give } as any;", "list.slice();"],
+    ["splice", "list.constructor = { [Symbol.species]: give } as any;", "list.splice(0, 1);"],
+  ])("refuse one that %s fills", (_name, setup, part) => {
+    expect(isProved(createPut(setup, part, "held[0]"))).toBe(false);
+    expect(isProved(createPut(setup, part, "spare[0]"))).toBe(true);
+  });
+
+  it.each([
+    ["a field", "class Late extends Base { count = 6; }", "new Late(held);"],
+    ["a field without a value", "class Late extends Base { count; }", "new Late(held);"],
+    ["a computed field", 'class Late extends Base { ["count"] = 6; }', "new Late(held);"],
+    ["a field below another class", "class Late extends Mid { count = 6; }", "new Late(held);"],
+    ["a field above a function", "class Late extends echo { count = 6; }", "new Late(held);"],
+    [
+      "a field above another base",
+      "class Late extends Own { count = 6; } Object.setPrototypeOf(Late, Base);",
+      "new Late(held);",
+    ],
+    ["a field of its own class", "", "class Late extends Base { count = 6; } new Late(held);"],
+    [
+      "a field of two own classes",
+      "",
+      "class Low { constructor(one: any) { return one; } } class Late extends Low { count = 6; } new Late(held);",
+    ],
+    ["a field of a class expression", "", "new (class extends echo { count = 6; })(held);"],
+  ])("refuse one that a base class returns to %s", (_name, setup, part) => {
+    expect(isProved(createPut(setup, part, "held.count"))).toBe(false);
+    expect(isProved(createOther(setup, part, "held.count"))).toBe(false);
+    expect(isProved(createPut(setup, part, "spare.count"))).toBe(true);
+    expect(isProved(createOther(setup, part, "spare.count"))).toBe(true);
+  });
+
+  it("refuse one that gets a private method", () => {
+    const setup =
+      "class Late extends Base { #run() {} static getCount(one: any) { return #run in one ? 6 : 5; } }";
+    expect(isProved(createPut(setup, "new Late(held);", "Late.getCount(held)"))).toBe(false);
+    expect(isProved(createOther(setup, "new Late(held);", "Late.getCount(held)"))).toBe(false);
+    expect(isProved(createPut(setup, "", "Late.getCount(held)"))).toBe(true);
+  });
+
+  it("prove one beside fields that a class sets on its own instances", () => {
+    const setup = "class Late extends Own { count = 6; }";
+    expect(isProved(createPut(setup, "new Late();", "held.count"))).toBe(true);
+    expect(isProved(createPut("", `${setup} new Late();`, "held.count"))).toBe(true);
+    expect(isProved(createPut("", "list.map(() => held);", "held.count"))).toBe(true);
+    expect(isProved(createPut("", "Array.of(held);", "held.count"))).toBe(true);
+  });
+
+  it.each([
+    ["sets a field", "6"],
+    ["deletes a field", "undefined"],
+  ])("refuse one that a reviver of JSON.parse %s of", (_name, made) => {
+    const createParse = (last: string) => `
+export const put = (size: number): any => {
+  const own: any = { count: 5 }; const other: any = { count: 5 };
+  try {
+    [String(size)].forEach(() => {
+      JSON.parse('{"first":1,"last":{"count":1}}', function (this: any, key, value) {
+        if (key === "first") this.last = ${last};
+        return key === "count" ? ${made} : value;
+      });
+    });
+  } catch {}
+  return own.count;
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
+`;
+    expect(isProved(createParse("own"))).toBe(false);
+    expect(isProved(createParse("other"))).toBe(true);
+  });
+});
+
+describe("contracts beside code that JavaScript itself runs", () => {
+  it.each([
+    ["map", `class Row extends Array ${LOUD}`, "new Row(1).map(() => 1);"],
+    ["from", `class Row extends Array ${LOUD}`, "Row.from([1]);"],
+    [
+      "split",
+      `class Word extends RegExp ${LOUD} const late = new Word("a"); held.count = 5;`,
+      '"bab".split(late);',
+    ],
+    [
+      "split, by its own constructor",
+      "word.constructor = { [Symbol.species]: function () { held.count = 6; return /a/y; } };",
+      '"bab".split(word);',
+    ],
+  ])("refuse what a constructor changes that %s runs", (_name, setup, part) => {
+    expect(isProved(createPut(setup, part, "held.count"))).toBe(false);
+    expect(isProved(createPut(setup, part, "5"))).toBe(true);
+  });
+
+  it("refuse what a getter changes that structuredClone reads", () => {
+    const setup = "class Late { get transfer() { held.count = 6; return []; } }";
+    const part = "structuredClone(1, new Late());";
+    expect(isProved(createPut(setup, part, "held.count"))).toBe(false);
+    expect(isProved(createPut(setup, part, "spare.count"))).toBe(true);
+    expect(isProved(createPut(setup, "structuredClone(1);", "held.count"))).toBe(true);
+  });
+});
+
+describe("contracts of a constructor whose call of super the prover can't follow", () => {
+  const createMake = (constructor: string, claim: string) => `
+class Low { count = 1; }
+class Late extends Low { ${constructor} }
+export const make = (size: number): any => { try { return new Late(size).count; } catch { return 0; } };
+TLA.contract(make, ({ exit }: any) => ${claim});
+`;
+
+  it.each([
+    ["an argument", "constructor(size: any) { super(String(size)); this.count = 5; }"],
+    [
+      "an arrow function",
+      "constructor(size: any) { const start = () => super(String(size)); start(); this.count = 5; }",
+    ],
+    [
+      "a field",
+      "late = String(5n).concat(String(1n)); other = 1; constructor() { super(); this.count = 5; }",
+    ],
+  ])("know that it may return, for %s", (_name, constructor) => {
+    expect(isProved(createMake(constructor, "exit.value === 0"))).toBe(false);
+    expect(isProved(createMake(constructor, "exit.ok"))).toBe(true);
+  });
+
+  it("know that it may set the fields that come after one that they can't follow", () => {
+    const constructor =
+      'first = "a".localeCompare("b"); count = 5; constructor() { super(); this.first = 1; }';
+    expect(isProved(createMake(constructor, "exit.value !== 5"))).toBe(false);
+    expect(isProved(createMake(constructor, "exit.ok"))).toBe(true);
+  });
+});

@@ -3,6 +3,14 @@ import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
 import { isLocalsTypeNode } from "../spec/locals";
 import type { Heap } from "./heap";
+import {
+  getBase,
+  getGlobalEffect,
+  getMemberEffect,
+  isAddingFields,
+  isReturningOther,
+  type Effect,
+} from "./known-effects";
 import { isDeclared, isPropertyName, isWritingName } from "./read-state";
 import {
   getChange,
@@ -11,6 +19,7 @@ import {
   getMemberName,
   isAssigningAll,
   isChangingPrimitive,
+  isCalled,
   isCallingMethod,
   isFresh,
   isFreshValue,
@@ -150,6 +159,24 @@ const isDeclaring = (node: ts.Node, name: string): boolean =>
   (ts.isIdentifier(node) && node.text === name && isDeclared(node)) ||
   ts.forEachChild(node, (child) => isDeclaring(child, name) || undefined) === true;
 
+const listDeclared = (code: ts.Node, name: string) => {
+  const declared: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && node.text === name && isDeclared(node)) declared.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(code);
+  return declared;
+};
+
+const isArrayMaker = (node: ts.Node, code: RunningCode) =>
+  isMemberAccess(node) &&
+  isCalled(node) &&
+  ts.isIdentifier(node.expression) &&
+  node.expression.text === "Array" &&
+  code.find("Array") === undefined &&
+  !isDeclaring(code.node, "Array");
+
 const isMemberName = (node: ts.Identifier) =>
   !ts.isShorthandPropertyAssignment(node.parent) &&
   (ts.isObjectLiteralElement(node.parent) || ts.isClassElement(node.parent)) &&
@@ -266,6 +293,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   let isAssigningFields = false;
   let isEverythingWritten = false;
   let isHoldingChanges = false;
+  let isHiddenWriting = false;
+  let isNamingMaker = false;
+  let isMakingInstances = false;
+  let isMakingOthers = false;
   let isMeetingEarlier = false;
   let isHostReached = earlier?.isHostReached === true;
 
@@ -294,6 +325,72 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     isMeetingEarlier ||=
       earlier?.isMovingObjects === true &&
       (earlier.items.has(item) || (item instanceof JsObject && earlier.fields.has(item)));
+  };
+
+  const isMakingOther = (value: JsObject): boolean => {
+    let maker: JsObject | null = value;
+    while (maker !== null && !heap.isBuiltin(maker)) {
+      const code = getFunctionCode(maker) ?? options.getClass(maker);
+      if (code === undefined || maker.proxy !== undefined || isReturningOther(code.node)) {
+        return true;
+      }
+      if (!ts.isClassLike(code.node) || getBase(code.node) === undefined) return false;
+      maker = maker.prototype;
+    }
+    return maker === null;
+  };
+
+  const isInnerMakingOther = (node: ts.ClassLikeDeclaration, code: RunningCode) => {
+    const seen = new Set<ts.Node>();
+    let maker = node;
+    while (!seen.has(maker)) {
+      seen.add(maker);
+      if (isReturningOther(maker)) return true;
+      const base = getBase(maker);
+      if (base === undefined) return false;
+      if (!ts.isIdentifier(base)) return true;
+      const declared = listDeclared(code.node, base.text);
+      if (declared.length === 0) {
+        const binding = code.find(base.text);
+        const value = binding && heap.resolve(binding.value);
+        return binding !== undefined && !(value instanceof JsObject && !isMakingOther(value));
+      }
+      const inner = declared[0].parent;
+      if (declared.length > 1 || !ts.isClassLike(inner)) return true;
+      maker = inner;
+    }
+    return true;
+  };
+
+  const readMaker = (node: ts.ClassLikeDeclaration, isOther: boolean) => {
+    if (getBase(node) === undefined) return;
+    isMakingInstances = true;
+    isMakingOthers ||= isOther;
+    isHiddenWriting ||= isOther && isAddingFields(node);
+  };
+
+  const isOwnMaker = (value: JsObject) => {
+    let holder: JsObject | null = value;
+    while (holder !== null && !heap.isBuiltin(holder)) {
+      const property = holder.properties.get("constructor");
+      if (property !== undefined) {
+        const maker = property.kind === "data" ? heap.resolve(property.value) : undefined;
+        return maker instanceof JsObject && !isMakingOther(maker);
+      }
+      holder = holder.prototype;
+    }
+    return holder === heap.getPrototype(value.className === "Array" ? "Array" : "RegExp");
+  };
+
+  const isPattern = (value: JsObject) => {
+    let holder: JsObject | null = value;
+    while (holder !== null && !heap.isBuiltin(holder)) holder = holder.prototype;
+    return holder === heap.getPrototype("RegExp");
+  };
+
+  const addEffect = (effect: Effect) => {
+    isHiddenWriting ||= effect === "unknown";
+    isNamingMaker ||= effect === "making";
   };
 
   const readFields = (node: ts.Expression, stored: Stored): Stored => {
@@ -340,6 +437,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
         mentioned.add(field);
         isReplacingBuiltins ||= isWritingName(field) && !isCallingMethod(node);
       }
+      if (!isArrayMaker(node, code)) addEffect(getMemberEffect(node));
+      if (ts.isClassLike(node) && node !== code.node) {
+        readMaker(node, isInnerMakingOther(node, code));
+      }
       isListingValues ||= isListingAll(node);
       if (node.kind === ts.SyntaxKind.ThisKeyword && !isInstanceThis(node, code.node)) {
         pending.push(code.receiver);
@@ -351,6 +452,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
           isHostReached ||= !PURE_GLOBALS.has(node.text) && !isEndlessPromise(node);
           isReplacingBuiltins ||= isWritingName(node.text) && !isKnownObjectCall(node);
           isHoldingBuiltins ||= isHoldingGlobal(node);
+          addEffect(getGlobalEffect(node));
         }
         if (binding !== undefined) {
           meet(binding);
@@ -435,6 +537,9 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
 
   const readObject = (value: JsObject) => {
     if (!isListedObject(value)) isListed = false;
+    isMakingOthers ||=
+      value.properties.has(Symbol.species) ||
+      ((value.className === "Array" || isPattern(value)) && !isOwnMaker(value));
     reached.add(value);
     isCallerReached ||=
       value.base !== undefined || value.unknownKeys !== undefined || isFromCaller(value);
@@ -464,7 +569,9 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       pending.push(binding.value);
     }
     const code = getFunctionCode(value) ?? options.getClass(value);
-    if (code !== undefined) readCode(code);
+    if (code === undefined) return;
+    if (ts.isClassLike(code.node)) readMaker(code.node, isMakingOther(value));
+    readCode(code);
   };
 
   const isGlobal = (code: RunningCode) => (name: ts.Identifier) =>
@@ -588,7 +695,11 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       readPending();
     }
   };
+  const isWritingHidden = () => isHiddenWriting || (isNamingMaker && isMakingOthers);
+
   const isRunning = (method: NamedMethod) =>
+    (method.name === NEW_NAME && isNamingMaker && (isMakingInstances || isMakingOthers)) ||
+    isWritingHidden() ||
     method.uses.has(method.name) ||
     (method.uses === assigned && isAssigningFields) ||
     isMeetingEarlier ||
@@ -623,8 +734,9 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     (isCallerReached && heap.isShared()) ||
     ((isCallerReached || isHostReached) && heap.hasSubscribed());
   if (!isListed || isEverythingReached) return undefined;
-  isEverythingWritten ||= isHoldingChanges;
-  isReplacingBuiltins ||= writes.some(isWritingBuiltin);
+  const isHidden = isWritingHidden();
+  isEverythingWritten ||= isHoldingChanges || isHidden;
+  isReplacingBuiltins ||= writes.some(isWritingBuiltin) || (isHidden && isHoldingBuiltins);
   for (const write of writes) applyWrite(write);
   const isMoved = holders.some(
     (holder) =>
@@ -651,10 +763,11 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     direct: new Set([...(earlier?.direct ?? []), ...direct]),
     named,
     isHoldingBuiltins: isHoldingBuiltins || earlier?.isHoldingBuiltins === true,
-    isMovingObjects: isMovingObjects || isHoldingChanges || isLinkChanged,
+    isMovingObjects: isMovingObjects || isHoldingChanges || isHidden || isLinkChanged,
     isMakingWriters:
       earlier?.isMakingWriters === true ||
       isHoldingChanges ||
+      isHidden ||
       isLinkChanged ||
       writes.some((write) => isInMadeFunction(write.root, write.code.node)),
     isCallerReached,

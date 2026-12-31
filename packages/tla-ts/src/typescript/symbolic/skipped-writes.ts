@@ -59,7 +59,7 @@ const CONSTANT_HOLDERS = new Map<string, object>([
 
 const FIXED_VALUES = new Set(["Infinity", "NaN", "undefined"]);
 
-const BUILTIN_METHODS = new Set(
+export const BUILTIN_METHODS = new Set(
   [Array, BigInt, Boolean, Date, Error, Function, Map, Number, Object, RegExp, Set, String, Symbol]
     .flatMap((type) => Object.entries(Object.getOwnPropertyDescriptors(type.prototype)))
     .flatMap((entry) => (typeof entry[1].value === "function" ? [entry[0]] : [])),
@@ -95,7 +95,7 @@ type Name = ts.Identifier | ts.PrivateIdentifier | ts.StringLiteralLike;
 const isName = (node: ts.Node): node is Name =>
   ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node);
 
-const isCalled = (node: ts.Node) =>
+export const isCalled = (node: ts.Node) =>
   (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
   node.parent.expression === node;
 
@@ -236,13 +236,13 @@ export const isAssigningAll = (node: ts.Node) => getObjectMethod(node) === "assi
 
 type TakenField = ts.BindingElement | ts.PropertyAssignment | ts.ShorthandPropertyAssignment;
 
-const isTakenField = (node: ts.Node): node is TakenField =>
+export const isTakenField = (node: ts.Node): node is TakenField =>
   ts.isBindingElement(node)
     ? ts.isObjectBindingPattern(node.parent)
     : (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) &&
       isInTarget(node.parent);
 
-const getTakenName = (node: TakenField) => {
+export const getTakenName = (node: TakenField) => {
   const name = ts.isBindingElement(node) ? (node.propertyName ?? node.name) : node.name;
   return isName(name) || ts.isNumericLiteral(name) ? name.text : undefined;
 };

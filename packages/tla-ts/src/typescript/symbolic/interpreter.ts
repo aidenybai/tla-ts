@@ -52,7 +52,8 @@ interface Frame {
   isStrict: boolean;
   receiver: JsValue;
   /** Whether a derived class's constructor has yet to call super. */
-  isUnbound: boolean;
+  /** Whether a constructor has its instance, with all fields, which super gives. */
+  instance: "missing" | "filling" | "ready";
   callee: JsObject | undefined;
   newTarget: JsObject | undefined;
   /** The object that holds the method, from whose prototype super reads. */
@@ -559,7 +560,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const isTruthy = (value: JsValue) => heap.test(getTruth(value));
 
   const getReceiver = (scope: Scope) => {
-    if (scope.frame.isUnbound) {
+    if (scope.frame.instance === "missing") {
       throw heap.createError("ReferenceError", "Must call super constructor before using 'this'");
     }
     const receiver = scope.frame.receiver;
@@ -836,7 +837,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       outer = outer.parent;
     }
     const isBound = isArrow && usage.hasThis;
-    if (isBound && scope.frame.isUnbound) {
+    if (isBound && scope.frame.instance === "missing") {
       throw heap.refuse("a function in the state that a constructor makes before it calls super");
     }
     return {
@@ -890,7 +891,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const frame: Frame = {
           isStrict,
           receiver: made,
-          isUnbound: false,
+          instance: "ready",
           callee: created,
           newTarget,
           home: options.home,
@@ -1026,7 +1027,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const createStaticFrame = (receiver: JsValue, home: JsObject | undefined): Frame => ({
     isStrict: true,
     receiver,
-    isUnbound: false,
+    instance: "ready",
     callee: undefined,
     newTarget: undefined,
     home,
@@ -1118,7 +1119,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const frame: Frame = {
           isStrict: true,
           receiver: isDerived ? undefined : createInstance(newTarget),
-          isUnbound: isDerived,
+          instance: isDerived ? "missing" : "ready",
           callee: created,
           newTarget,
           home: prototype,
@@ -1460,12 +1461,13 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const args = evaluateArguments(node.arguments, scope);
     heap.node = node;
     const made = heap.construct(callee.prototype, args, frame.newTarget);
-    if (!frame.isUnbound) {
+    if (frame.instance !== "missing") {
       throw heap.createError("ReferenceError", "Super constructor may only be called once");
     }
     frame.receiver = made;
-    frame.isUnbound = false;
+    frame.instance = "filling";
     initializeFields(getPresent(classes.get(callee)), made);
+    frame.instance = "ready";
     return made;
   };
 
@@ -2064,7 +2066,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     (ts.isFunctionLike(part.parent) ||
       (ts.isTryStatement(part.parent) && open.indexOf("try") === open.length - 1));
 
-  const isSkippable = (part: ts.Statement) =>
+  const isSkippable = (part: ts.Statement, scope: Scope) =>
+    scope.frame.instance === "ready" &&
     (heap.isCallRunning?.() === true || heap.partMode !== "refuse") &&
     heap.partMode !== "offered" &&
     (heap.partMode !== "block" || isOutermost(part)) &&
@@ -2080,7 +2083,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     try {
       return run();
     } catch (error) {
-      if (!(error instanceof TlaTypeScriptError) || !isSkippable(part)) throw error;
+      if (!(error instanceof TlaTypeScriptError) || !isSkippable(part, scope)) throw error;
       skip(part, scope, error);
       for (const name of listDeclaredNames(part)) {
         const isInitialized = scope.bindings.get(name)?.isInitialized;
