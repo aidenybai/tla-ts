@@ -125,6 +125,7 @@ export const createContracts = (options: ContractsOptions) => {
   let lawQuantifierCount = 0;
   let isMet = false;
   let isBroken = false;
+  let readEarlier = new Set<JsObject>();
   let settledAssumptions: ReadonlySet<string> | undefined;
   let start = 0;
   let firstMark = 0;
@@ -358,8 +359,10 @@ export const createContracts = (options: ContractsOptions) => {
     const activation = activations.at(-1);
     const specification = defined.get(callee);
     if (activation?.isRunning === true && specification !== undefined) {
-      if (callee === activation.subject && !activation.isEntered) activation.isEntered = true;
-      else if (specification.getCells !== undefined) {
+      if (callee === activation.subject && !activation.isEntered) {
+        activation.isEntered = true;
+        heap.isStartingSubject = true;
+      } else if (specification.getCells !== undefined) {
         if (heap.isStateLost()) {
           throw heap.refuse(
             "a call whose contract stands for it, after code that the prover skips",
@@ -532,7 +535,8 @@ export const createContracts = (options: ContractsOptions) => {
           listed.some(
             (item) => item.cell.kind === "binding" && item.cell.binding === change.binding,
           ) ||
-          isEqual(change.before, change.after),
+          (!heap.runAt(before, () => heap.isUnread(change.binding)) &&
+            isEqual(change.before, change.after)),
       )
     );
   };
@@ -571,6 +575,7 @@ export const createContracts = (options: ContractsOptions) => {
         pin(value);
         return value;
       }
+      if (heap.hasUnreadFields(value)) throw heap.createUnread();
       const copied = heap.createObject(value.className, value.prototype);
       copies.set(value, copied);
       copied.origin = value.origin ?? value;
@@ -606,7 +611,9 @@ export const createContracts = (options: ContractsOptions) => {
     };
     heap.unread = undefined;
     try {
-      return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
+      const read = heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
+      if (heap.isInterrupted()) for (const object of listReachable([read])) readEarlier.add(object);
+      return read;
     } finally {
       heap.unread = unread;
     }
@@ -614,6 +621,14 @@ export const createContracts = (options: ContractsOptions) => {
 
   const isPlainObject = (value: JsValue) =>
     value instanceof JsObject && value.call === undefined && !isOpaque(value);
+
+  const requireComparable = (left: JsValue, right: JsValue) => {
+    if (!heap.isInterrupted()) return;
+    const others = listReachable([right]);
+    for (const object of listReachable([left])) {
+      if (others.has(object) && readEarlier.has(object)) heap.requireUnchanged(object);
+    }
+  };
 
   const isDeepEqual = (
     left: Stored,
@@ -798,9 +813,11 @@ export const createContracts = (options: ContractsOptions) => {
 
   const claimArguments = (activation: Activation) => {
     const parameters = listParameters(activation);
+    const hasRest = parameters.some(isRest);
     heap.claimedArguments = {
       list: activation.argumentList,
-      requiredCount: parameters.some(isRest)
+      hasRest,
+      requiredCount: hasRest
         ? Infinity
         : parameters.filter((parameter) => !checker.isOptionalParameter(parameter)).length,
     };
@@ -827,7 +844,7 @@ export const createContracts = (options: ContractsOptions) => {
     claimArguments(activation);
     heap.unread = {
       count: heap.getCount(),
-      hasOtherBuiltins: heap.hasOtherBuiltins,
+      hasOtherBuiltins: heap.hasOtherBuiltins(),
     };
     const call = heap.createPlain([
       ["subject", activation.subject],
@@ -1097,6 +1114,7 @@ export const createContracts = (options: ContractsOptions) => {
     }
     if (name === "frame") return isFramed(getMark(args[0]), getMark(args[1]), args[2]);
     if (name === "equal") {
+      requireComparable(args[0], args[1]);
       return isDescribedByType(args[0]) || isDescribedByType(args[1])
         ? isDeepEqual(args[0], args[1])
         : undefined;
@@ -1135,6 +1153,7 @@ export const createContracts = (options: ContractsOptions) => {
     hasLoopRules: () => loopSpecifications.size > 0,
     didBreak: () => isBroken,
     isCallRunning,
+    isSubject: (value: JsObject) => defined.has(value),
     holdsWithoutOutcome,
     reset: () => {
       counts = [];
@@ -1148,6 +1167,7 @@ export const createContracts = (options: ContractsOptions) => {
       lawQuantifierCount = 0;
       isMet = false;
       isBroken = false;
+      readEarlier = new Set();
       start = heap.getCount();
       values.reset();
       firstMark = mark();

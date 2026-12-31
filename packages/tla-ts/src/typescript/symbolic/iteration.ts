@@ -114,7 +114,7 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
     if (ending !== undefined && ending !== null) callForObject(ending, iterator);
     return { done: true, value: undefined };
   };
-  const take = <Taken>(read: (result: JsObject) => Taken) => {
+  const take = <Taken>(read: (result: JsValue) => Taken) => {
     if (isDone) return undefined;
     isDone = true;
     const result = callForObject(next, iterator);

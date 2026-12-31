@@ -65,6 +65,7 @@ import {
   readStateUse,
 } from "./read-state";
 import { createReferences } from "./references";
+import { requireKnownChanges } from "./skipped-code";
 import { dropWeakEntries } from "./weak-entries";
 import {
   countShapeMembers,
@@ -537,8 +538,14 @@ const isEveryMember = (type: ts.Type, isMember: (member: ts.Type) => boolean): b
 const getBoolean = (value: JsValue) =>
   value instanceof Symbolic ? value.value : value === true ? TRUE : FALSE;
 
-/** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
-export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
+interface Skipping {
+  /** How much of a `try` the prover skips around code that it can't follow. */
+  part: "statement" | "block";
+  /** Why it skips code of an exported function, by the function's label. */
+  causes: Map<string, unknown>;
+}
+
+const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
   const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
@@ -546,15 +553,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const checker = program.checker;
   const isLanguageFile =
     entry.text.includes(`@${LOWERED_TAG_PREFIX}`) || listMarkedExports(entry, checker).length > 0;
-  const claims = listExports(entry, checker).flatMap((held) => {
-    const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
-    const tags = declaration === undefined ? new Map<string, string>() : getTags(declaration);
-    return declaration !== undefined &&
-      ([...FREE_KINDS, "invariant"].some((kind) => tags.has(kind)) ||
-        listBooleanSignatures(checker, held.symbol, entry).length > 0)
-      ? [declaration]
-      : [];
-  });
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
   let names = createNames(PROOF_NAMES);
@@ -630,10 +628,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),
   );
-  heap.hasOtherBuiltins = program.sourceFiles.some(
-    (file) =>
-      !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
-  );
+  let hasOtherBuiltins: boolean | undefined;
+  heap.hasOtherBuiltins = () =>
+    (hasOtherBuiltins ??= program.sourceFiles.some(
+      (file) =>
+        !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
+    ));
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
   const values = createOpenedValues({
@@ -699,6 +699,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const files = program.sourceFiles.filter((file) => !file.isDeclarationFile);
   const isConstantFixed = () => !files.some(isWritingObjects);
 
+  const claims = listExports(entry, checker).flatMap((held) => {
+    const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
+    const tags = declaration === undefined ? new Map<string, string>() : getTags(declaration);
+    return declaration !== undefined &&
+      ([...FREE_KINDS, "invariant"].some((kind) => tags.has(kind)) ||
+        listBooleanSignatures(checker, held.symbol, entry).length > 0)
+      ? [declaration]
+      : [];
+  });
+
   const listReads = (readers: readonly ts.Declaration[]) => {
     const isFixed = isConstantFixed();
     return readStateUse(checker, readers, files, moduleValues).states.filter(
@@ -708,6 +718,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
   const attempt = () => {
     isStale = false;
+    const lostCount = heap.countLost();
     assumptions.clear();
     undescribed.clear();
     names = createNames(PROOF_NAMES);
@@ -976,6 +987,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         getChange({ kind: "binding", binding: change[0] }, change[1], change[0].value),
       );
       for (const [object, before] of changed.objects) {
+        if (heap.hasLostFields(object) && (isWhole(object) || !hasSameShape(object, before))) {
+          heap.loseObject(object);
+          throw new Restart();
+        }
         if (isWhole(object)) {
           const cell: Cell = { kind: "contents", object };
           const member =
@@ -989,6 +1004,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         }
         if (!hasSameShape(object, before)) list({ owner: object, path: CONTENTS });
         for (const [key, property] of before.properties) {
+          if (heap.isLostField(object, key)) continue;
           const after = getPresent(object.properties.get(key));
           if (property.kind === "data" && after.kind === "data") {
             changes.push(
@@ -1007,7 +1023,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           continue;
         }
         for (const [key, property] of object.properties) {
-          if (property.kind === "data") {
+          if (property.kind === "data" && !heap.isLostField(object, key)) {
             shapes.listHeld(property.value, getOrigin({ kind: "property", object, key }), held);
           }
         }
@@ -1052,10 +1068,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           value: binding.value,
         })),
         ...[...changed.objects].flatMap((change) =>
-          [...change[0].properties].map((property) => ({
-            cell: { kind: "property" as const, object: change[0], key: property[0] },
-            value: property[1].kind === "data" ? property[1].value : undefined,
-          })),
+          [...change[0].properties].flatMap((property) =>
+            heap.isLostField(change[0], property[0])
+              ? []
+              : [
+                  {
+                    cell: { kind: "property" as const, object: change[0], key: property[0] },
+                    value: property[1].kind === "data" ? property[1].value : undefined,
+                  },
+                ],
+          ),
         ),
       ];
       for (const item of cells) {
@@ -1134,14 +1156,40 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return programFunction.member === undefined ? call() : runNamed(programFunction, call);
     };
 
-    const callClaim = (programFunction: ProgramFunction) => {
+    const isCuttable = (programFunction: ProgramFunction) =>
+      isLanguageFile &&
+      programFunction.kind === "action" &&
+      !programFunction.isBoolean &&
+      !programFunction.isDropping &&
+      !ruled.has(getLabel(programFunction));
+
+    const runFunction = (programFunction: ProgramFunction) => {
+      heap.partMode = "refuse";
+      if (!isCuttable(programFunction)) return callFunction(programFunction);
+      heap.partMode = skipping.causes.has(getLabel(programFunction)) ? skipping.part : "offer";
       try {
-        return heap.runCall(() => callFunction(programFunction));
-      } catch (error) {
-        if (!(error instanceof TlaTypeScriptError) || !contracts.holdsWithoutOutcome()) throw error;
-        return true;
+        return callFunction(programFunction);
+      } finally {
+        if (heap.partMode === skipping.part) requireKnownChanges(heap);
       }
     };
+
+    const callClaim = (programFunction: ProgramFunction) =>
+      heap.runCall(() => {
+        heap.isStartingSubject = false;
+        heap.skippedCause = undefined;
+        try {
+          const result = runFunction(programFunction);
+          if (programFunction.kind !== "contract" || heap.skippedCause === undefined) return result;
+          if (heap.test(getTruth(result))) return true;
+        } catch (error) {
+          if (error instanceof TlaTypeScriptError) {
+            if (contracts.holdsWithoutOutcome()) return true;
+          } else if (!(error instanceof Thrown || error instanceof Refuted)) throw error;
+          if (programFunction.kind !== "contract" || heap.skippedCause === undefined) throw error;
+        }
+        throw heap.skippedCause;
+      });
 
     const callAction = (programFunction: ProgramFunction) => {
       given = programFunction.parameters.map((parameter, index) =>
@@ -1154,6 +1202,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           ),
         ),
       );
+      heap.isStartingSubject = contracts.isSubject(programFunction.value);
       return heap.call(programFunction.value, undefined, given);
     };
 
@@ -1191,8 +1240,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
-    const run = (programFunction: ProgramFunction, news?: News) =>
-      explorer.explore(() => {
+    const run = (programFunction: ProgramFunction, news?: News) => {
+      let cause: TlaTypeScriptError | undefined;
+      heap.isRestCounted = false;
+      const paths = explorer.explore(() => {
         heap.node = programFunction.node;
         let opened: ReturnType<typeof openPlaces> | undefined;
         try {
@@ -1232,9 +1283,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           }
           throw error;
         } finally {
+          cause ??= heap.skippedCause;
           heap.restore();
         }
       });
+      if (heap.isRestCounted && cause !== undefined) throw cause;
+      return paths;
+    };
 
     const readScalar = (link: Link) =>
       link.scalar.keys.reduce<JsValue>(
@@ -1262,7 +1317,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           try {
             openPlaces();
             writeCell(link.cell, readScalar(link));
-            heap.runCall(() => callFunction(programFunction));
+            heap.runCall(() => runFunction(programFunction));
             if (!isLinkHeld(link)) isKept = false;
           } catch (error) {
             if (error instanceof Vacuous || error instanceof Refuted) return undefined;
@@ -1351,8 +1406,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           ruled.add(label);
           throw new Restart();
         }
-        if (programFunction.member === undefined && !isLenient) throw error;
-        return skipUnread(programFunction.held, label, error);
+        if (heap.partMode === "offered") {
+          skipping.causes.set(label, error);
+          throw new Restart();
+        }
+        const cause = skipping.causes.get(label) ?? error;
+        if (programFunction.member === undefined && !isLenient) throw cause;
+        return skipUnread(programFunction.held, label, cause);
       }
     };
 
@@ -1391,7 +1451,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
     const runs = runAll();
     const links = findLinks(runs);
-    return isStale ? undefined : { runs, places, parts, links, shapes, findPlace, readCell };
+    return isStale || heap.countLost() > lostCount
+      ? undefined
+      : { runs, places, parts, links, shapes, findPlace, readCell };
   };
 
   const solve = () => {
@@ -1686,4 +1748,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       isEachInvariantProved: true,
     }),
   };
+};
+
+/** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
+export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
+  const causes = new Map<string, unknown>();
+  try {
+    return translate(options, { part: "statement", causes });
+  } catch (error) {
+    if (!(error instanceof TlaTypeScriptError) || causes.size === 0) throw error;
+    return translate(options, { part: "block", causes: new Map() });
+  }
 };

@@ -642,6 +642,30 @@ export const createGlobals = (
     }
   };
 
+  const createSpecies = (receiver: JsValue, length: number) => {
+    requirePlainArray(receiver);
+    if (
+      !(receiver instanceof JsObject) ||
+      receiver.className !== "Array" ||
+      !receiver.properties.has("constructor")
+    ) {
+      return undefined;
+    }
+    const maker = heap.get(receiver, "constructor");
+    const species =
+      maker instanceof JsObject ? (heap.get(maker, Symbol.species) ?? undefined) : maker;
+    if (species === undefined || species === arrays.constructor) return undefined;
+    const made = heap.construct(species, [length]);
+    if (made instanceof JsObject && isArray(made) && tools.getLength(made) === 0) return made;
+    throw heap.refuse("an array with a constructor of its own");
+  };
+
+  const createLike = (made: JsObject | undefined, values: readonly JsValue[]) => {
+    if (made === undefined) return heap.createArray(values);
+    append(made, values);
+    return made;
+  };
+
   const requireOwnTarget = (target: JsObject | undefined, constructor: JsObject) => {
     if (target !== undefined && target !== constructor) {
       throw heap.refuse(`a subclass of ${String(heap.get(constructor, "name"))}`);
@@ -835,13 +859,12 @@ export const createGlobals = (
         for (let count = end; count < 0; count++) heap.popElement(copy);
         return copy;
       }
-      const values = listFilled(receiver);
-      return heap.createArray(
-        values.slice(tools.toCount(args[0], 0), tools.toCount(args[1], values.length)),
-      );
+      const range = getRange(tools.getLength(receiver), args[0], args[1]);
+      const made = createSpecies(receiver, Math.max(range[1] - range[0], 0));
+      return createLike(made, listFilled(receiver).slice(range[0], range[1]));
     },
     concat: (receiver, args) => {
-      requirePlainArray(receiver);
+      const made = createSpecies(receiver, 0);
       const joined = new Map<number, JsValue>();
       let isUnknownLength = false;
       let end = 0;
@@ -876,7 +899,7 @@ export const createGlobals = (
         }
         return getPresent(heap.createUnknownList)("a concat with a list of unknown length");
       }
-      const result = heap.createArray([]);
+      const result = createLike(made, []);
       for (const [index, value] of joined) heap.set(result, String(index), value);
       heap.set(result, "length", end);
       return result;
@@ -911,9 +934,9 @@ export const createGlobals = (
       return undefined;
     },
     map: (receiver, args) => {
-      requirePlainArray(receiver);
-      const results = heap.createArray([]);
       const length = tools.getLength(receiver);
+      const made = createSpecies(receiver, length);
+      const results = createLike(made, []);
       visit(receiver, args, (result, _value, index) => {
         heap.set(results, String(index), result);
         return false;
@@ -922,13 +945,13 @@ export const createGlobals = (
       return results;
     },
     filter: (receiver, args) => {
-      requirePlainArray(receiver);
+      const made = createSpecies(receiver, 0);
       const kept: JsValue[] = [];
       visit(receiver, args, (result, value) => {
         if (isTruthy(result)) kept.push(value);
         return false;
       });
-      return heap.createArray(kept);
+      return createLike(made, kept);
     },
     some: (receiver, args) => visit(receiver, args, isTruthy),
     every: (receiver, args) => !visit(receiver, args, (result) => !isTruthy(result)),
@@ -956,32 +979,33 @@ export const createGlobals = (
     findLast: (receiver, args) => findElement(receiver, args, true).value,
     findLastIndex: (receiver, args) => findElement(receiver, args, true).index,
     flat: (receiver, args) => {
-      requirePlainArray(receiver);
-      return heap.createArray(
+      return createLike(
+        createSpecies(receiver, 0),
         flatten(receiver, args[0] === undefined ? 1 : tools.toCount(args[0], 0)),
       );
     },
     flatMap: (receiver, args) => {
-      requirePlainArray(receiver);
+      const made = createSpecies(receiver, 0);
       const results: JsValue[] = [];
       visit(receiver, args, (result) => {
         results.push(...(isArray(result) ? listFilled(result) : [result]));
         return false;
       });
-      return heap.createArray(results);
+      return createLike(made, results);
     },
     splice: (receiver, args) => {
-      requirePlainArray(receiver);
-      const values = listFilled(receiver);
-      const start = getRange(values.length, args[0], undefined)[0];
+      const length = tools.getLength(receiver);
+      const start = getRange(length, args[0], undefined)[0];
       const count =
         args.length === 0
           ? 0
           : args.length === 1
-            ? values.length - start
-            : Math.min(Math.max(tools.toCount(args[1], 0), 0), values.length - start);
+            ? length - start
+            : Math.min(Math.max(tools.toCount(args[1], 0), 0), length - start);
+      const made = createSpecies(receiver, count);
+      const values = listFilled(receiver);
       replaceRange(receiver, values, start, count, args.slice(2));
-      return heap.createArray(values.slice(start, start + count));
+      return createLike(made, values.slice(start, start + count));
     },
     sort: (receiver, args) => {
       const values = listFilled(receiver);
@@ -1405,6 +1429,10 @@ export const createGlobals = (
     "String",
     1,
     (_receiver, args, newTarget) => {
+      if (newTarget === strings.constructor) {
+        const text = args.length === 0 ? "" : heap.toText(args[0]);
+        return toObject(text, "the object of a string that depends on the state");
+      }
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
       if (args.length === 0) return "";
       if (args[0] instanceof Symbolic && args[0].type === "string") return args[0];

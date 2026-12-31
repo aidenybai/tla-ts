@@ -135,7 +135,7 @@ export const isHoldingObjects = (options: HeldObjectsOptions) => {
   };
 
   const isHeld = (node: ts.Node): boolean => {
-    if (ts.isTypeNode(node) || isLocalsTypeNode(node) || isHelper(node) || isHelperCall(node)) {
+    if (isLocalsTypeNode(node) || isHelper(node) || isHelperCall(node)) {
       return false;
     }
     if (ts.isImportDeclaration(node)) {

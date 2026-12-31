@@ -1,15 +1,44 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
+import { isLocalsTypeNode } from "../spec/locals";
 import type { Heap } from "./heap";
-import { getWrittenTarget, isObjectWrite, isPropertyName } from "./read-state";
+import { isDeclared, isPropertyName, isWritingName } from "./read-state";
+import {
+  getChange,
+  getFieldName,
+  getKey,
+  getMemberName,
+  isAssigningAll,
+  isChangingPrimitive,
+  isCallingMethod,
+  isFresh,
+  isFreshValue,
+  isHoldingChange,
+  isHoldingGlobal,
+  isHoldingMethod,
+  isKnownObjectCall,
+  isLengthened,
+  isListingAll,
+  isMemberAccess,
+  isOnlyNamed,
+  isOnlyReadByName,
+  isStill,
+  isStoringPrimitive,
+  isTakingAnyField,
+  NEW_NAME,
+  type ObjectChange,
+} from "./skipped-writes";
 import {
   isFromCaller,
   isOpaque,
   JsObject,
   listParts,
+  PrivateName,
   type Binding,
   type JsValue,
+  type MemberKey,
+  type Property,
   type Stored,
 } from "./values";
 
@@ -19,15 +48,35 @@ export interface RunningCode {
   find: (name: string) => Binding | undefined;
 }
 
+/** A field that skipped code may have set, of an object that it leaves alone otherwise. */
+export interface LostField {
+  object: JsObject;
+  name: string;
+}
+
+/** The fields that skipped code may have set, by their objects and names. */
+export type LostFields = ReadonlyMap<JsObject, ReadonlyMap<string, LostField>>;
+
 /** What code that the prover skips may change. */
 export interface Reach {
   items: Set<Binding | JsObject>;
-  /** The variables that code outside the skipped block may assign, too. */
-  shared: ReadonlySet<Binding | JsObject>;
+  fields: LostFields;
+  /** The objects that the code may read, whether or not it changes them. */
+  reached: ReadonlySet<JsObject>;
+  /** The objects among them that the code may hold as a value of its own. */
+  direct: ReadonlySet<JsObject>;
   /** The variables that functions which the skipped code makes may read later. */
   named: ReadonlySet<Binding>;
+  /** Whether the code may store an object or a function somewhere, and not only primitive values. */
+  isMovingObjects: boolean;
+  /** Whether the code may hold one of JavaScript's own functions or objects as a value. */
+  isHoldingBuiltins: boolean;
+  /** Whether the code may make a function that writes into an object later. */
+  isMakingWriters: boolean;
   isCallerReached: boolean;
   isReplacingBuiltins: boolean;
+  /** Whether the code may use something of the host that keeps state, such as a timer. */
+  isHostReached: boolean;
 }
 
 interface ReachOptions {
@@ -37,129 +86,293 @@ interface ReachOptions {
   getClass: (value: JsObject) => RunningCode | undefined;
 }
 
-interface ObjectWrite {
-  code: RunningCode;
-  target: ts.Node;
+interface ObjectPath {
+  object: JsObject;
+  holders: readonly LostField[];
 }
 
-interface AssignedValue {
-  name: string;
-  value: ts.Expression;
+interface ObjectWrite extends ObjectChange {
+  code: RunningCode;
 }
+
+interface NamedMethod {
+  name: string;
+  /** The fields that code names, or those that it sets. */
+  uses: ReadonlySet<string>;
+  read: () => void;
+}
+
+const PURE_GLOBALS = new Set([
+  "Array",
+  "BigInt",
+  "Boolean",
+  "Date",
+  "Error",
+  "Infinity",
+  "Intl",
+  "JSON",
+  "Map",
+  "Math",
+  "NaN",
+  "Number",
+  "Object",
+  "RangeError",
+  "RegExp",
+  "Set",
+  "String",
+  "Symbol",
+  "SyntaxError",
+  "TypeError",
+  "WeakMap",
+  "WeakSet",
+  "isFinite",
+  "isNaN",
+  "parseFloat",
+  "parseInt",
+  "structuredClone",
+  "undefined",
+]);
+
+const LINK_KEYS = ["constructor", "prototype"];
 
 const SHARED_NAMES = new Set(["Function", "arguments", "eval", "globalThis", "module", "require"]);
-
-export const isDeclared = (node: ts.Identifier) =>
-  (ts.isVariableDeclaration(node.parent) ||
-    ts.isParameter(node.parent) ||
-    ts.isBindingElement(node.parent) ||
-    ts.isFunctionDeclaration(node.parent) ||
-    ts.isClassDeclaration(node.parent)) &&
-  node.parent.name === node;
 
 export const isVar = (node: ts.Identifier) => {
   const list = ts.findAncestor(node, ts.isVariableDeclarationList);
   return list !== undefined && (list.flags & ts.NodeFlags.BlockScoped) === 0;
 };
 
+const isTypeCode = (node: ts.Node) =>
+  isLocalsTypeNode(node) ||
+  ts.isTypeParameterDeclaration(node) ||
+  ts.isInterfaceDeclaration(node) ||
+  ts.isTypeAliasDeclaration(node);
+
 const isDeclaring = (node: ts.Node, name: string): boolean =>
   (ts.isIdentifier(node) && node.text === name && isDeclared(node)) ||
   ts.forEachChild(node, (child) => isDeclaring(child, name) || undefined) === true;
 
-const isReadingFrame = (node: ts.Node) =>
-  node.kind === ts.SyntaxKind.SuperKeyword ||
-  node.kind === ts.SyntaxKind.ImportKeyword ||
-  ts.isMetaProperty(node);
+const isMemberName = (node: ts.Identifier) =>
+  !ts.isShorthandPropertyAssignment(node.parent) &&
+  (ts.isObjectLiteralElement(node.parent) || ts.isClassElement(node.parent)) &&
+  node.parent.name === node;
 
-const getKey = (node: ts.Node) => {
-  if (ts.isPropertyAccessExpression(node)) return node.name.text;
-  if (!ts.isElementAccessExpression(node)) return undefined;
-  const key = node.argumentExpression;
-  return ts.isStringLiteralLike(key) || ts.isNumericLiteral(key) ? key.text : undefined;
+const isInstanceThis = (node: ts.Node, code: ts.Node) => {
+  const member = ts.findAncestor(node, (outer) => outer.parent === code);
+  return (
+    ts.isClassLike(code) &&
+    member !== undefined &&
+    ts.isClassElement(member) &&
+    !ts.isClassStaticBlockDeclaration(member) &&
+    (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) === 0
+  );
 };
 
-const isNaming = (node: ts.Node, names: ReadonlySet<string>): boolean =>
-  (ts.isIdentifier(node) && names.has(node.text)) ||
-  ts.forEachChild(node, (child) => isNaming(child, names) || undefined) === true;
+const isInMadeFunction = (node: ts.Node, code: ts.Node) => {
+  const made = ts.findAncestor(
+    node,
+    (outer) => outer === code || ts.isFunctionLike(outer) || ts.isClassLike(outer),
+  );
+  return made !== code && !(ts.isClassLike(code) && made?.parent === code);
+};
 
-const isSimpleValue = (node: ts.Expression) =>
-  ts.isLiteralExpression(node) ||
-  ts.isIdentifier(node) ||
-  ts.isArrowFunction(node) ||
-  node.kind === ts.SyntaxKind.TrueKeyword ||
-  node.kind === ts.SyntaxKind.FalseKeyword ||
-  node.kind === ts.SyntaxKind.NullKeyword;
+const isNameOf = (node: ts.Identifier, code: ts.Node) =>
+  (ts.isFunctionLike(code) || ts.isClassLike(code)) && code.name === node;
 
-/** Lists the values that a skipped block may give to each variable that it only assigns itself, once. */
-export const listAssigned = (block: ts.Block) => {
-  const values = new Map<string, ts.Expression | undefined>();
-  const inner = new Set<string>();
-  const add = (name: string, value: ts.Expression | undefined) =>
-    values.set(name, values.has(name) ? undefined : value);
-  const visit = (node: ts.Node, isOwn: boolean) => {
-    if (ts.isIdentifier(node) && isDeclared(node)) inner.add(node.text);
-    if (ts.isIdentifier(node) && isInTarget(node)) {
-      const parent = node.parent;
-      const isPlain =
-        isOwn &&
-        ts.isBinaryExpression(parent) &&
-        parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
-      add(node.text, isPlain ? skipCasts(parent.right) : undefined);
-    }
-    ts.forEachChild(node, (child) => visit(child, isOwn && !ts.isFunctionLike(node)));
-  };
-  visit(block, true);
-  const assigned: AssignedValue[] = [];
-  for (const [name, value] of values) {
-    if (
-      value !== undefined &&
-      !inner.has(name) &&
-      isSimpleValue(value) &&
-      !isNaming(value, inner)
-    ) {
-      assigned.push({ name, value });
-    }
+const hasPrivateName = (object: JsObject, text: string) =>
+  [...object.properties.keys()].some((key) => key instanceof PrivateName && key.text === text);
+
+const isReadingFrame = (node: ts.Node, code: ts.Node) => {
+  if (node.kind !== ts.SyntaxKind.SuperKeyword) {
+    return node.kind === ts.SyntaxKind.ImportKeyword || ts.isMetaProperty(node);
   }
-  return assigned;
+  const holder = ts.findAncestor(node, (outer) => outer === code || ts.isClassElement(outer));
+  return holder === undefined || !ts.isClassElement(holder);
+};
+
+/** Checks that a run which skipped code leaves nothing unknown in the state, except in what is lost. */
+export const requireKnownChanges = (heap: Heap) => {
+  const changes = heap.getChanges();
+  const pending: Stored[] = [];
+  const addBinding = (binding: Binding) => {
+    if (heap.isUnread(binding)) throw heap.createUnread();
+    pending.push(binding.value);
+  };
+  const readNames = (node: ts.Node, find: RunningCode["find"]) => {
+    const binding = ts.isIdentifier(node) && !isPropertyName(node) ? find(node.text) : undefined;
+    if (binding !== undefined && !heap.isOld(binding)) addBinding(binding);
+    ts.forEachChild(node, (child) => readNames(child, find));
+  };
+  for (const binding of changes.bindings.keys()) addBinding(binding);
+  for (const object of changes.objects.keys()) {
+    if (heap.isUnread(object)) throw heap.createUnread();
+    pending.push(...listParts(object));
+  }
+  for (const binding of heap.listLostChanges()) {
+    const value = heap.resolve(binding.value);
+    if (value instanceof JsObject && !heap.isUnread(value)) throw heap.createUnread();
+  }
+  const seen = new Set<JsObject>();
+  while (pending.length > 0) {
+    const value = heap.resolve(pending.pop());
+    if (!(value instanceof JsObject) || heap.isOld(value) || seen.has(value)) continue;
+    if (heap.isUnread(value) || heap.hasUnreadFields(value)) throw heap.createUnread();
+    seen.add(value);
+    pending.push(...listParts(value), ...(value.listCaptured?.() ?? []));
+    if (value.call === undefined) continue;
+    if (value.code === undefined || value.findBinding === undefined) throw heap.createUnread();
+    readNames(value.code, value.findBinding);
+  }
 };
 
 /** Lists the variables and objects that code can reach, or gives undefined where the prover can't tell. */
 export const listReached = (options: ReachOptions): Reach | undefined => {
   const heap = options.heap;
-  const items = new Set<Binding | JsObject>();
-  const shared = new Set(options.earlier?.items);
-  const named = new Set(options.earlier?.named);
+  const earlier = options.earlier;
+  const items = new Set(earlier?.items);
+  const fields = new Map(
+    [...(earlier?.fields ?? [])].map((entry) => [entry[0], new Map(entry[1])]),
+  );
+  const setAnywhere = new Set<string>();
+  const reached = new Set<JsObject>();
+  const named = new Set(earlier?.named);
+  const direct = new Set<JsObject>();
   const pending: Stored[] = [];
+  const links: Stored[] = [];
   const writes: ObjectWrite[] = [];
+  const called = new Set<JsObject>();
+  const readCallee = new Set<JsObject>();
+  const mentioned = new Set<string>();
+  const assigned = new Set<string>();
+  let methods: NamedMethod[] = [];
+  const holders: LostField[] = [];
   let isListed = !heap.isEveryObjectShared();
-  let isCallerReached = options.earlier?.isCallerReached === true;
+  let isCallerReached = earlier?.isCallerReached === true;
   let isReplacingBuiltins = false;
+  let isHoldingBuiltins = false;
+  let isListingValues = false;
+  let isMovingObjects = earlier?.isMovingObjects === true;
+  let isAssigningFields = false;
+  let isEverythingWritten = false;
+  let isHoldingChanges = false;
+  let isMeetingEarlier = false;
+  let isHostReached = earlier?.isHostReached === true;
+
+  const getFunctionCode = (value: JsObject): RunningCode | undefined =>
+    value.code === undefined || value.findBinding === undefined
+      ? undefined
+      : { node: value.code, receiver: undefined, find: value.findBinding };
+
+  const getCalled = (node: ts.Identifier, binding: Binding) => {
+    if (!ts.isCallExpression(node.parent) || node.parent.expression !== node) return undefined;
+    const value = heap.resolve(binding.value);
+    return value instanceof JsObject &&
+      value.proxy === undefined &&
+      getFunctionCode(value) !== undefined
+      ? value
+      : undefined;
+  };
+
+  const isPrimitiveName = (code: RunningCode) => (name: ts.Identifier) => {
+    const binding = isDeclaring(code.node, name.text) ? undefined : code.find(name.text);
+    const value = binding && heap.resolve(binding.value);
+    return binding !== undefined && !(value instanceof JsObject) && !isOpaque(value);
+  };
+
+  const meet = (item: Binding | JsObject) => {
+    isMeetingEarlier ||=
+      earlier?.isMovingObjects === true &&
+      (earlier.items.has(item) || (item instanceof JsObject && earlier.fields.has(item)));
+  };
+
+  const readFields = (node: ts.Expression, stored: Stored): Stored => {
+    const parent = node.parent;
+    const key = getKey(parent);
+    if (
+      key === undefined ||
+      !isMemberAccess(parent) ||
+      parent.expression !== node ||
+      isInTarget(parent) ||
+      ts.isDeleteExpression(parent.parent) ||
+      (ts.isCallExpression(parent.parent) && parent.parent.expression === parent)
+    ) {
+      return stored;
+    }
+    const value = heap.resolve(stored);
+    if (value instanceof JsObject) meet(value);
+    const property = value instanceof JsObject ? value.properties.get(key) : undefined;
+    return value instanceof JsObject &&
+      value.proxy === undefined &&
+      value.host === undefined &&
+      value.term === undefined &&
+      !isFromCaller(value) &&
+      property?.kind === "data"
+      ? readFields(parent, property.value)
+      : stored;
+  };
 
   const readCode = (code: RunningCode) => {
     const visit = (node: ts.Node) => {
-      if (ts.isTypeNode(node)) return;
-      if (isReadingFrame(node)) isListed = false;
-      if (node.kind === ts.SyntaxKind.ThisKeyword) pending.push(code.receiver);
-      if (ts.isIdentifier(node) && !isPropertyName(node)) {
+      if (isTypeCode(node)) return;
+      const member = node.parent === code.node ? getMemberName(node) : undefined;
+      if (member !== undefined) {
+        methods.push({
+          name: member,
+          uses: ts.isSetAccessor(node) ? assigned : mentioned,
+          read: () => ts.forEachChild(node, visit),
+        });
+        return;
+      }
+      if (isReadingFrame(node, code.node)) isListed = false;
+      const field = getFieldName(node);
+      if (field !== undefined) {
+        mentioned.add(field);
+        isReplacingBuiltins ||= isWritingName(field) && !isCallingMethod(node);
+      }
+      isListingValues ||= isListingAll(node);
+      if (node.kind === ts.SyntaxKind.ThisKeyword && !isInstanceThis(node, code.node)) {
+        pending.push(code.receiver);
+      }
+      if (ts.isIdentifier(node) && !isPropertyName(node) && !isNameOf(node, code.node)) {
         if (SHARED_NAMES.has(node.text)) isListed = false;
         const binding = code.find(node.text);
+        if (binding === undefined && !isMemberName(node) && !isDeclaring(code.node, node.text)) {
+          isHostReached ||= !PURE_GLOBALS.has(node.text);
+          isReplacingBuiltins ||= isWritingName(node.text) && !isKnownObjectCall(node);
+          isHoldingBuiltins ||= isHoldingGlobal(node);
+        }
         if (binding !== undefined) {
+          meet(binding);
           named.add(binding);
-          pending.push(binding.value);
+          const callee = getCalled(node, binding);
+          if (callee !== undefined) called.add(callee);
+          else if (ts.isNewExpression(node.parent) && node.parent.expression === node) {
+            links.push(binding.value);
+          } else pending.push(readFields(node, binding.value));
           if (isInTarget(node) || (isDeclared(node) && isVar(node))) {
             items.add(binding);
-            if (code !== options.code) shared.add(binding);
+            isMovingObjects ||= !isStoringPrimitive(node, isPrimitiveName(code));
           }
         }
       }
-      const target = getWrittenTarget(node);
-      if (target !== undefined && !ts.isIdentifier(target)) writes.push({ code, target });
-      else if (
-        isObjectWrite(node) ||
-        (ts.isElementAccessExpression(node) && getKey(node) === undefined)
-      ) {
-        isReplacingBuiltins = true;
-      }
+      const change = getChange(node);
+      if (change !== undefined) writes.push({ code, ...change });
+      isMovingObjects ||=
+        change !== undefined && !isChangingPrimitive(node, change, isPrimitiveName(code));
+      if (change?.kind === "field") assigned.add(change.key);
+      isAssigningFields ||= isAssigningAll(node);
+      isReplacingBuiltins ||= isTakingAnyField(node);
+      const isMaking =
+        node.kind === ts.SyntaxKind.SuperKeyword ||
+        (ts.isNewExpression(node) &&
+          !(
+            ts.isIdentifier(node.expression) &&
+            code.find(node.expression.text) === undefined &&
+            !isDeclaring(code.node, node.expression.text)
+          ));
+      if (isMaking) mentioned.add(NEW_NAME);
+      isHoldingChanges ||= isHoldingChange(node);
+      isHoldingBuiltins ||= isHoldingMethod(node);
       ts.forEachChild(node, visit);
     };
     visit(code.node);
@@ -177,68 +390,261 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       value.proxy !== undefined ||
       options.getClass(value) !== undefined);
 
+  const readCaptured = (value: JsObject) => {
+    const captured = value.listCaptured?.() ?? [];
+    if (value.code !== undefined || options.getClass(value) === undefined) {
+      const isArrow = value.code === undefined || ts.isArrowFunction(value.code);
+      (isArrow ? pending : links).push(...captured);
+      return;
+    }
+    for (const part of captured) {
+      const code = part instanceof JsObject ? part.code : undefined;
+      const name = code && getMemberName(code);
+      if (name === undefined) links.push(part);
+      else methods.push({ name, uses: mentioned, read: () => links.push(part) });
+    }
+  };
+
+  const readField = (key: MemberKey, property: Property) => {
+    const name = key instanceof PrivateName ? key.text : key;
+    if (typeof name !== "string") return false;
+    if (property.kind === "data") {
+      const value = heap.resolve(property.value);
+      if (!isOnlyNamed(name) || !(value instanceof JsObject)) return false;
+      if (getFunctionCode(value) === undefined) return false;
+      methods.push({ name, uses: mentioned, read: () => pending.push(value) });
+      return true;
+    }
+    if (!isOnlyReadByName(name)) return false;
+    methods.push({ name, uses: assigned, read: () => pending.push(property.set) });
+    if (property.isEnumerable) pending.push(property.get);
+    else methods.push({ name, uses: mentioned, read: () => pending.push(property.get) });
+    return true;
+  };
+
   const readObject = (value: JsObject) => {
     if (!isListedObject(value)) isListed = false;
-    items.add(value);
+    reached.add(value);
     isCallerReached ||=
-      isFromCaller(value) || value.base !== undefined || value.unknownKeys !== undefined;
-    pending.push(...listParts(value), ...(value.listCaptured?.() ?? []));
+      value.base !== undefined || value.unknownKeys !== undefined || isFromCaller(value);
+    const properties = new Map(value.properties);
+    for (const key of LINK_KEYS) {
+      const property = properties.get(key);
+      if (property?.kind !== "data" || (key === "prototype" && value.call === undefined)) continue;
+      links.push(property.value);
+      properties.delete(key);
+    }
+    links.push(value.prototype);
+    for (const [key, property] of properties) {
+      if (readField(key, property)) properties.delete(key);
+    }
+    pending.push(
+      ...listParts({
+        properties,
+        entries: value.entries,
+        prototype: null,
+        proxy: value.proxy,
+        typed: value.typed,
+      }),
+    );
+    readCaptured(value);
     for (const binding of value.mapped?.values() ?? []) {
       items.add(binding);
-      shared.add(binding);
       pending.push(binding.value);
     }
-    const find = value.findBinding;
-    const code =
-      value.code === undefined || find === undefined
-        ? options.getClass(value)
-        : { node: value.code, receiver: undefined, find };
+    const code = getFunctionCode(value) ?? options.getClass(value);
     if (code !== undefined) readCode(code);
   };
 
-  const isOwnWrite = (write: ObjectWrite) => {
-    const target = ts.isExpression(write.target) ? skipCasts(write.target) : write.target;
-    const key = getKey(target);
-    if (
-      key === undefined ||
-      !(ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target))
-    ) {
-      return false;
+  const isGlobal = (code: RunningCode) => (name: ts.Identifier) =>
+    code.find(name.text) === undefined && !isDeclaring(code.node, name.text);
+
+  const findPath = (code: RunningCode, node: ts.Expression): ObjectPath | undefined => {
+    if (ts.isIdentifier(node)) {
+      const binding = code.find(node.text);
+      const value = binding && heap.resolve(binding.value);
+      return binding !== undefined &&
+        !items.has(binding) &&
+        !isDeclaring(code.node, binding.name) &&
+        value instanceof JsObject
+        ? { object: value, holders: [] }
+        : undefined;
     }
-    const root = skipCasts(target.expression);
-    const binding = ts.isIdentifier(root) ? write.code.find(root.text) : undefined;
-    const value = binding && heap.resolve(binding.value);
-    return (
-      binding !== undefined &&
-      !items.has(binding) &&
-      !isDeclaring(write.code.node, binding.name) &&
-      value instanceof JsObject &&
-      !heap.isBuiltin(value) &&
-      value.host === undefined &&
-      value.proxy === undefined &&
-      (!isFromCaller(value) || value.properties.has(key))
-    );
+    const key = getKey(node);
+    if (key === undefined || !isMemberAccess(node)) return undefined;
+    const path = findPath(code, skipCasts(node.expression));
+    const property = path?.object.properties.get(key);
+    const value = property?.kind === "data" ? heap.resolve(property.value) : undefined;
+    return path !== undefined && value instanceof JsObject
+      ? { object: value, holders: [...path.holders, { object: path.object, name: key }] }
+      : undefined;
   };
 
-  for (const item of shared) {
-    if (!(item instanceof JsObject)) items.add(item);
-    pending.push(item instanceof JsObject ? item : item.value);
-  }
-  for (const binding of named) pending.push(binding.value);
-  readCode(options.code);
-  while (isListed && pending.length > 0) {
-    const value = heap.resolve(pending.pop());
-    isCallerReached ||= isOpaque(value);
+  const isPlainObject = (object: JsObject) =>
+    !heap.isBuiltin(object) && object.host === undefined && object.proxy === undefined;
+
+  const findWritten = (write: ObjectWrite) => {
+    const path = findPath(write.code, write.root);
+    return path !== undefined &&
+      isPlainObject(path.object) &&
+      path.holders.every(
+        (holder) => isPlainObject(holder.object) && !isFromCaller(holder.object),
+      ) &&
+      (!isFromCaller(path.object) ||
+        (write.kind === "field" && path.object.properties.has(write.key)))
+      ? path
+      : undefined;
+  };
+
+  const writeAnywhere = (write: ObjectWrite) => {
+    if (write.kind === "field") setAnywhere.add(write.key);
+    else isEverythingWritten = true;
+    isReplacingBuiltins ||=
+      write.kind !== "method" && (isHoldingBuiltins || isHostReached || isCallerReached);
+  };
+
+  const setField = (object: JsObject, name: string) => {
     if (
-      value instanceof JsObject &&
-      !items.has(value) &&
-      !heap.isBuiltin(value) &&
-      value.host === undefined
+      isLengthened(name) ||
+      !isPlainObject(object) ||
+      object.typed !== undefined ||
+      object.mapped !== undefined
     ) {
-      readObject(value);
+      items.add(object);
+      return;
     }
+    const known = fields.get(object);
+    if (known === undefined) fields.set(object, new Map([[name, { object, name }]]));
+    else if (!known.has(name)) known.set(name, { object, name });
+  };
+
+  const isWritingBuiltin = (write: ObjectWrite) => {
+    const object = findPath(write.code, write.root)?.object;
+    return object !== undefined && heap.isBuiltin(object);
+  };
+
+  const applyWrite = (write: ObjectWrite) => {
+    const isOwnGlobal = isGlobal(write.code);
+    if (
+      isFreshValue(write.root, isOwnGlobal) ||
+      (ts.isIdentifier(write.root) && isFresh(write.code.node, write.root, isOwnGlobal))
+    ) {
+      return;
+    }
+    const written = findWritten(write);
+    if (written !== undefined) {
+      if (write.kind === "field") setField(written.object, write.key);
+      else items.add(written.object);
+      holders.push(...written.holders);
+      return;
+    }
+    if (write.kind === "field" && write.key.startsWith("#")) {
+      for (const object of reached) {
+        if (hasPrivateName(object, write.key)) setField(object, write.key);
+      }
+      return;
+    }
+    writeAnywhere(write);
+  };
+
+  const readPending = () => {
+    while (isListed && pending.length + links.length > 0) {
+      const isDirect = pending.length > 0;
+      const value = heap.resolve(isDirect ? pending.pop() : links.pop());
+      if (heap.isFromSkipped(value)) isMeetingEarlier = true;
+      else isCallerReached ||= isOpaque(value);
+      if (!(value instanceof JsObject)) continue;
+      if (heap.isIntrinsic(value)) {
+        isHoldingBuiltins ||= isDirect;
+        continue;
+      }
+      if (isDirect) direct.add(value);
+      if (reached.has(value)) continue;
+      meet(value);
+      if (heap.isBuiltin(value) || value.host !== undefined) isHostReached = true;
+      else readObject(value);
+    }
+  };
+  const readCallees = () => {
+    readPending();
+    for (const callee of called) {
+      if (readCallee.has(callee)) continue;
+      readCallee.add(callee);
+      meet(callee);
+      readCaptured(callee);
+      const code = getFunctionCode(callee);
+      if (code !== undefined) readCode(code);
+      readPending();
+    }
+  };
+  const isRunning = (method: NamedMethod) =>
+    method.uses.has(method.name) ||
+    (method.uses === assigned && isAssigningFields) ||
+    isMeetingEarlier ||
+    isListingValues ||
+    isHoldingBuiltins ||
+    isReplacingBuiltins ||
+    isHostReached ||
+    isCallerReached;
+
+  const readMethods = () => {
+    readCallees();
+    while (methods.some(isRunning)) {
+      const running = methods.filter(isRunning);
+      methods = methods.filter((method) => !running.includes(method));
+      for (const method of running) method.read();
+      readCallees();
+    }
+  };
+  readCode(options.code);
+  readMethods();
+  if (isMeetingEarlier && earlier !== undefined) {
+    isEverythingWritten ||= earlier.isMakingWriters;
+    isHoldingBuiltins ||= earlier.isHoldingBuiltins;
+    for (const item of [...earlier.items, ...earlier.reached, ...earlier.named]) {
+      if (!(item instanceof JsObject)) pending.push(item.value);
+      else if (earlier.direct.has(item)) pending.push(item);
+      else links.push(item);
+    }
+    readMethods();
   }
   if (!isListed || (isCallerReached && heap.isShared())) return undefined;
-  isReplacingBuiltins ||= !writes.every(isOwnWrite);
-  return { items, shared, named, isCallerReached, isReplacingBuiltins };
+  isEverythingWritten ||= isHoldingChanges;
+  isReplacingBuiltins ||= writes.some(isWritingBuiltin);
+  for (const write of writes) applyWrite(write);
+  const isMoved = holders.some(
+    (holder) =>
+      items.has(holder.object) ||
+      fields.get(holder.object)?.has(holder.name) === true ||
+      setAnywhere.has(holder.name),
+  );
+  if (isMoved || (isEverythingWritten && holders.length > 0)) {
+    for (const write of writes) writeAnywhere(write);
+  }
+  const isLinkChanged = isReplacingBuiltins || isHostReached || isCallerReached;
+  for (const object of reached) {
+    if (direct.has(object)) for (const name of setAnywhere) setField(object, name);
+    const isChanged = isLinkChanged || (isEverythingWritten && direct.has(object));
+    if (isChanged || !isStill(object)) items.add(object);
+  }
+  for (const object of fields.keys()) {
+    if (items.has(object)) fields.delete(object);
+  }
+  return {
+    items,
+    fields,
+    reached: new Set([...(earlier?.reached ?? []), ...reached]),
+    direct: new Set([...(earlier?.direct ?? []), ...direct]),
+    named,
+    isHoldingBuiltins: isHoldingBuiltins || earlier?.isHoldingBuiltins === true,
+    isMovingObjects: isMovingObjects || isHoldingChanges || isLinkChanged,
+    isMakingWriters:
+      earlier?.isMakingWriters === true ||
+      isHoldingChanges ||
+      isLinkChanged ||
+      writes.some((write) => isInMadeFunction(write.root, write.code.node)),
+    isCallerReached,
+    isReplacingBuiltins,
+    isHostReached,
+  };
 };

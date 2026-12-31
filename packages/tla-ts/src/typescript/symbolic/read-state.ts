@@ -96,6 +96,8 @@ const WRITING_NAMES = new Set([
   "prototype",
 ]);
 
+export const isWritingName = (name: string) => WRITING_NAMES.has(name);
+
 const isNamed = (node: ts.Node, names: ReadonlySet<string>) =>
   (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && names.has(node.text);
 
@@ -147,9 +149,19 @@ export const isObjectWrite = (node: ts.Node) => {
   );
 };
 
+export const isDeclared = (node: ts.Identifier) =>
+  (ts.isVariableDeclaration(node.parent) ||
+    ts.isParameter(node.parent) ||
+    ts.isBindingElement(node.parent) ||
+    ts.isFunctionDeclaration(node.parent) ||
+    ts.isClassDeclaration(node.parent)) &&
+  node.parent.name === node;
+
 export const isPropertyName = (node: ts.Identifier) =>
   (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) ||
-  (ts.isBindingElement(node.parent) && node.parent.propertyName === node);
+  (ts.isBindingElement(node.parent) && node.parent.propertyName === node) ||
+  ts.isLabeledStatement(node.parent) ||
+  ts.isBreakOrContinueStatement(node.parent);
 
 export const isHelper = (node: ts.Node) =>
   (ts.isVariableDeclaration(node) ||

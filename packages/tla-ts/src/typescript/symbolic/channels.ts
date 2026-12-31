@@ -3,6 +3,7 @@ import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import { hasSameShape, listNothing, Thrown, type Heap } from "./heap";
 import { createSnapshots } from "./snapshots";
+import { listWrittenOnly } from "./written-only";
 import {
   createDataProperty,
   getElements,
@@ -94,6 +95,38 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     return counts;
   };
 
+  const isMadeByStep = (entry: JsValue) => entry instanceof JsObject && !heap.isOld(entry);
+
+  const listWritten = (entry: JsValue) =>
+    [...snapshots.listObjects(entry)].flatMap((object) => {
+      if (!(object instanceof JsObject) || object.getClosure === undefined) return [];
+      const closure = object.getClosure();
+      const written = new Map(listWrittenOnly(closure.node).map((known) => [known.name, known]));
+      return closure.bindings.flatMap((binding) => {
+        const variable = written.get(binding.name);
+        return variable === undefined ? [] : [{ binding, first: variable.first }];
+      });
+    });
+
+  const isCopied = (entry: JsValue) =>
+    entry instanceof JsObject && (entry.isCopy || heap.isOld(entry));
+
+  const clearWritten = (entry: JsValue) => {
+    for (const written of listWritten(entry)) {
+      const list = heap.resolve(written.binding.value);
+      if (written.first !== undefined) heap.setBinding(written.binding, written.first.value);
+      else if (list instanceof JsObject) heap.set(list, "length", 0);
+    }
+  };
+
+  const clearEarlier = (register: Register, name: Key) => {
+    if (isEndless(register, name)) return;
+    if (isEarlier(register, name)) {
+      for (const entry of readList(register.single, name)) clearWritten(entry);
+    }
+    for (const entry of readList(register.repeated, name)) clearWritten(entry);
+  };
+
   const readListed = (register: Register, name: Key): Listed => {
     const single = readList(register.single, name);
     const repeated = readList(register.repeated, name);
@@ -103,7 +136,12 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     const counts = countHolders();
     const groups = new Map<JsValue | symbol, JsValue[]>();
     for (const entry of [...repeated, ...single]) {
-      const isAlone = [...snapshots.listObjects(entry)].every((part) => counts.get(part) === 1);
+      const written = new Set(
+        listWritten(entry).flatMap((part) => [part.binding, heap.resolve(part.binding.value)]),
+      );
+      const isAlone = [...snapshots.listObjects(entry)].every(
+        (part) => counts.get(part) === 1 || written.has(part),
+      );
       const text = isAlone ? snapshots.copyValue(entry).text : Symbol("shared");
       groups.set(text, [...(groups.get(text) ?? []), entry]);
     }
@@ -122,10 +160,9 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     }
   };
 
-  const isMadeByStep = (entry: JsValue) => entry instanceof JsObject && !heap.isOld(entry);
-
   const add = (register: Register, name: Key, value: JsValue) => {
     if (isEndless(register, name)) return;
+    clearEarlier(register, name);
     const listed = readListed(register, name);
     if (
       isEarlier(register, name) &&
@@ -235,6 +272,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
       });
 
     const publish = (name: string | symbol, message: JsValue) => {
+      clearEarlier(subscribers, name);
       const listed = readListed(subscribers, name);
       const run = (subscriber: JsValue) => {
         try {
@@ -244,10 +282,17 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
           throw heap.refuse("a subscriber of a diagnostics channel that throws");
         }
       };
+      const runAgain = (subscriber: JsValue) => {
+        run(subscriber);
+        clearWritten(subscriber);
+      };
       const runRepeated = () => {
-        for (const subscriber of listed.repeated) runUnchanged(() => run(subscriber));
+        for (const subscriber of listed.repeated) runUnchanged(() => runAgain(subscriber));
       };
       if (listed.single.some(isMadeByStep)) settle();
+      if (listed.repeated.length === 1 && !listed.single.some(isCopied)) {
+        runAgain(listed.repeated[0]);
+      }
       runRepeated();
       for (const subscriber of listed.single) {
         run(subscriber);

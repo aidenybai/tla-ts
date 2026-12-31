@@ -448,7 +448,7 @@ describe("contracts that read what a skipped part may reach", () => {
     ["a variable", "let made = 1;", "made += 1;", "made === 1"],
     ["a variable in a callback", "let made = 1;", "[1].map(() => { made = 2; });", "made === 1"],
     ["a variable that it sets", "let made = 1;", "made = 2;", "made === 1"],
-    ["a variable that it sets twice", "let made = 1;", "made = 2; made = 3;", "made !== 2"],
+    ["a variable that it sets twice", "let made = 1;", "made = 2; made = 3;", "made !== 3"],
     [
       "a variable that it sets to a changed one",
       "let made = 1; let other = 1;",
@@ -461,7 +461,7 @@ describe("contracts that read what a skipped part may reach", () => {
       "made = 2; change();",
       "made !== 3",
     ],
-    ["a variable that it declares again", "var made = 1;", "var made = 2; made = 3;", "made !== 2"],
+    ["a variable that it declares again", "var made = 1;", "var made = 2; made = 3;", "made !== 3"],
     [
       "a function that reads its own variable",
       "const own = 1; let run = () => own;",
@@ -786,5 +786,460 @@ TLA.contract(put, ({ exit }: any) => exit.value === 1);
     ],
   ])("prove what holds for %s", (_name, setup, change, read) => {
     expect(isProved(createChange(setup, change, read))).toBe(true);
+  });
+});
+
+describe("contracts that read a field which a skipped part assigns", () => {
+  const FIELDS = "const box: any = { count: 1, other: 5 };";
+  const createFieldPut = (setup: string, change: string, rest: string, claim: string) =>
+    `export const put = (size: number, go: (value?: any) => void): any => {
+  ${setup} try { ${REFUSED} ${change} } catch {} ${rest}
+};
+TLA.contract(put, ({ args, exit }: any) => exit.ok && (${claim}));
+`;
+  const EITHER = "exit.value === 1 || exit.value === 2";
+
+  it.each([
+    ["written again after it", "box.count = 2;", "box.count = 3; return box.count;", "3"],
+    ["either way", "box.count = 2;", "return box.count === 1 || box.count === 2;", "true"],
+    ["by a string", 'box["count"] = 2;', "return box.count === 1 || box.count === 2;", "true"],
+    ["of a cast", "(box as any).count = 2;", "return box.count < 3;", "true"],
+    ["beside another", "box.count = 2;", "return box.other;", "5"],
+    [
+      "next to another that it assigns",
+      "box.count = 2; box.other = 6;",
+      "return box.other > 4;",
+      "true",
+    ],
+    [
+      "from a parameter",
+      "box.count = size;",
+      "return box.count === 1 || box.count === size;",
+      "true",
+    ],
+    [
+      "with a function",
+      "box.count = () => 7;",
+      'return typeof box.count === "function" ? box.count() : 7;',
+      "7",
+    ],
+    ["whose keys stay", "box.count = 2;", "return Object.keys(box).length;", "2"],
+  ])("prove a claim about a field %s", (_name, change, rest, value) => {
+    expect(isProved(createFieldPut(FIELDS, change, rest, `exit.value === ${value}`))).toBe(true);
+  });
+
+  it("prove a claim about a field that two parts assign", () => {
+    const rest = `try { ${REFUSED} box.count = 3; } catch {} return box.count < 4;`;
+    expect(isProved(createFieldPut(FIELDS, "box.count = 2;", rest, "exit.value"))).toBe(true);
+  });
+
+  it.each([
+    ["the old value", "", "box.count = 2;", "exit.value === 1"],
+    ["the new value", "", "box.count = 2;", "exit.value === 2"],
+    ["a field that it assigns twice", "", "box.count = 2; box.count = 4;", EITHER],
+    [
+      "two names of one object",
+      "const same = box;",
+      "same.count = 3; if (size > 0) throw 1; box.count = 2;",
+      EITHER,
+    ],
+    ["another name", "const same = box;", "box.count = 2; same.count = 3;", EITHER],
+    [
+      "a function that changes the object",
+      "const change = () => { box.count = 3; };",
+      "box.count = 2; change();",
+      EITHER,
+    ],
+    ["an update", "", "box.count = 2; box.count++;", EITHER],
+    ["a delete", "", "box.count = 2; delete box.count;", EITHER],
+    ["a frozen object", "Object.freeze(box);", "box.count = 2;", "exit.value === 2"],
+    ["a value that it changes", "let own = 1;", "own = 6; box.count = own;", "exit.value === 1"],
+    ["a caller that gets the object", "", "box.count = 2; go(box);", EITHER],
+    ["a loop", "", "for (const own of [2, 3]) box.count = own;", EITHER],
+    ["a pattern", "", "[box.count] = [2];", "exit.value === 1"],
+    [
+      "a class that extends",
+      "",
+      "class Own extends ((box.count = 2), Object) {}",
+      "exit.value === 1",
+    ],
+  ])("refuse a claim that forgets %s", (_name, setup, change, claim) => {
+    const body = createFieldPut(`${FIELDS} ${setup}`, change, "return box.count;", claim);
+    expect(isProved(body)).toBe(false);
+  });
+
+  it.each([
+    [
+      "a setter",
+      "let calls = 0; const box: any = { set count(value: number) { calls = value; } };",
+      "box.count = 5;",
+      "return calls;",
+      "0",
+    ],
+    [
+      "a setter of a prototype",
+      "let calls = 0; const box: any = Object.create({ set count(value: number) { calls = value; } });",
+      "box.count = 5;",
+      "return calls;",
+      "0",
+    ],
+    [
+      "a proxy",
+      "let calls = 0; const box: any = new Proxy({ count: 1 }, { set() { calls = 1; return true; } });",
+      "box.count = 5;",
+      "return calls;",
+      "0",
+    ],
+    ["the length of a list", "const box: any = [1, 2];", "box.length = 0;", "return box[0];", "1"],
+    [
+      "a new field",
+      FIELDS,
+      "box.count = 2; box.added = 2;",
+      "return Object.keys(box).length;",
+      "2",
+    ],
+    [
+      "a private field",
+      'class Box { #count = 1; "#count" = 5; run() { const box = this; try { "a".localeCompare("b"); box.#count = 2; } catch {} return this.#count; } }',
+      "",
+      "return new Box().run();",
+      "1",
+    ],
+    [
+      "a field of the value",
+      `${FIELDS} const child = { count: 1 };`,
+      "box.count = child; child.count = 2;",
+      "return child.count;",
+      "1",
+    ],
+  ])("refuse a claim that forgets %s", (_name, setup, change, rest, value) => {
+    expect(isProved(createFieldPut(setup, change, rest, `exit.value === ${value}`))).toBe(false);
+  });
+});
+
+describe("contracts that read state which a skipped part of an export assigns", () => {
+  const FOLLOWED = "[1].values().take(1).toArray(); String(size);";
+  const createState = (setup: string, body: string, claim: string) => `${setup}
+export const put = (size: number): any => { ${body} };
+TLA.contract(put, ({ exit, pre }: any) => exit.ok && (${claim}));
+`;
+  const createPart = (change: string) => `try { ${FOLLOWED} ${change} } catch {}`;
+
+  it.each([
+    ["another variable", "let held: any = 1; let other = 5;", "held = 2;", "other"],
+    ["another field", "const held: any = { count: 1, other: 5 };", "held.count = 2;", "held.other"],
+    ["a variable written after it", "let held: any = 1;", "held = 2;", "(held = 5)"],
+    [
+      "a field written after it",
+      "const held: any = { count: 1 };",
+      "held.count = 2;",
+      "(held.count = 5)",
+    ],
+  ])("prove what holds for %s", (_name, setup, change, read) => {
+    const body = `${createPart(change)} return ${read};`;
+    expect(isProved(createState(setup, body, "exit.value === 5"))).toBe(true);
+  });
+
+  it.each([
+    ["it assigns", "", "held = 2;"],
+    ["it increments", "", "held++;"],
+    ["a function assigns", "const change = () => { held = 9; };", "change();"],
+    ["a function assigns after it", "const change = () => { held = 9; };", "held = 1; change();"],
+    ["a getter assigns", "const own = { get count() { held = 9; return 1; } };", "own.count;"],
+    [
+      "a caller's conversion assigns",
+      "const own = { valueOf() { held = 9; return 1; } };",
+      "Number(own);",
+    ],
+    ["a timer assigns", "", "setTimeout(() => { held = 9; }, 0);"],
+    ["a promise assigns", "", "Promise.resolve().then(() => { held = 9; });"],
+    ["a class assigns", "", "class Own extends ((held = 9), Object) {}"],
+    ["a subscriber assigns", "", "events.subscribe(() => { held = 9; });"],
+  ])("refuse a claim about a variable that %s", (_name, setup, change) => {
+    const body = `const old = held; ${createPart(change)} events.publish(1); return old;`;
+    expect(isProved(createState(`let held: any = 1; ${setup}`, body, "exit.value === 1"))).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    ["a field", "const held: any = { count: 1 };", "held.count = 2;", "held.count === 1"],
+    ["a new field", "const held: any = { count: 1 };", "held.added = 2;", "!('added' in held)"],
+    ["a list", "const held: any[] = [];", "held.push(1);", "held.length === 0"],
+    ["a map", "const held = new Map();", "held.set(1, 1);", "held.size === 0"],
+    ["a static field", "class Own { static count = 1; }", "Own.count = 7;", "Own.count === 1"],
+    [
+      "a store",
+      "const held: any = new AsyncLocalStorage();",
+      "held.enterWith(1);",
+      "held.getStore() === undefined",
+    ],
+    ["a channel", "", "events.subscribe(() => {});", "!events.hasSubscribers"],
+  ])("refuse a claim that forgets %s", (_name, setup, change, read) => {
+    const body = `const isOld = ${read}; ${createPart(change)} return isOld;`;
+    expect(isProved(createState(setup, body, "exit.value"))).toBe(false);
+  });
+
+  it.each([
+    ["an object", "const own: any = { count: 1 };", "own.count++;", "own", "held.count"],
+    ["a list", "const own: any[] = [];", "own.push(1);", "own", "held.length + 1"],
+    [
+      "an inner object",
+      "const own: any = { count: 1 };",
+      "own.count++;",
+      "{ own }",
+      "held.own.count",
+    ],
+    ["a variable", "let own = 1;", "own += 7;", "own", "held"],
+    ["a function", "let own = 1;", "own += 7;", "() => own", "held()"],
+  ])("refuse to keep %s that a skipped part changes", (_name, setup, change, value, read) => {
+    const body = `const old = held === undefined ? 1 : ${read}; ${setup} ${createPart(change)} held = ${value}; return old;`;
+    expect(isProved(createState("let held: any;", body, "exit.value === 1"))).toBe(false);
+  });
+
+  it("refuse a claim about a variable that another export assigns", () => {
+    const change = `export const change = (size: number) => { ${createPart("held = 2;")} };`;
+    const setup = `let held: any = 1; ${change}`;
+    expect(isProved(createState(setup, "return held;", "exit.value === 1"))).toBe(false);
+    expect(
+      isProved(createState(`${setup} let other = 1;`, "return other;", "exit.value === 1")),
+    ).toBe(true);
+  });
+});
+
+describe("contracts of a call whose skipped part names the state", () => {
+  const STATE = `class Box { count = 5; bump() { this.count += 1; } static total = 5; }
+class Hidden { #count = 0; add() { this.#count += 1; } }
+const held: any = { count: 5, inner: { count: 5 } };
+const other: any = { count: 1 };
+const list: any = [5];
+const map: any = new Map([[1, 5]]);
+const box: any = new Box();
+const spare: any = new Box();
+const hidden = new Hidden();
+const date = new Date(5);
+const setCount = (object: any, value: number) => { object.count = value; };
+const show = (value: any) => value;
+const printed: any = { toJSON() { held.count = 7; return 1; } };
+`;
+  const createRead = (change: string, read: string) => `${STATE}
+export const step = (size: number) => {
+  try { [1].values().take(1).toArray(); String(size); ${change} } catch {}
+};
+export const put = (size: number): any => {
+  try { [1].values().take(1).toArray(); String(size); ${change} } catch {}
+  return ${read};
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    ["prints", "JSON.stringify(held);", "held.count"],
+    ["passes on", "show(held);", "held.inner.count"],
+    ["copies", "const own = { ...held }; own.count = 6;", "held.count"],
+    ["lists the keys of", "Object.keys(held);", "held.count"],
+    ["maps", "list.map((one: number) => one + 1);", "list[0]"],
+    ["looks up a key of", "map.get(1);", "map.get(1)"],
+    ["reads the time of", "date.getTime();", "date.getTime()"],
+    ["only names", "held;", "held.count"],
+    [
+      "prints beside its own object",
+      "const own: any = {}; own.count = 2; show(held);",
+      "held.count",
+    ],
+    ["prints beside a map that it changes", "map.set(2, 1); show(held);", "held.count"],
+    ["prints beside an object that it changes", "other.count = 2; show(held);", "held.count"],
+    ["prints beside an inner object", "held.inner.count = 2; show(list);", "list[0]"],
+    ["leaves alone while it changes an instance", "box.bump();", "held.count"],
+    ["leaves alone while it makes an instance", "new Box().bump();", "box.count"],
+    ["prints beside a private field", "hidden.add(); show(held);", "held.count"],
+  ])("prove what holds for state that it %s", (_name, change, read) => {
+    expect(isProved(createRead(change, read))).toBe(true);
+  });
+
+  it.each([
+    ["a field", "held.count = 6;", "held.count"],
+    ["an inner field", "held.inner.count = 6;", "held.inner.count"],
+    ["a field through a function", "setCount(held, 6);", "held.count"],
+    ["a field through its result", "show(held).count = 6;", "held.count"],
+    [
+      "a field through its own object",
+      "const own: any = { held }; own.held.count = 6;",
+      "held.count",
+    ],
+    ["a field through its own list", "const own: any = [held]; own[0].count = 6;", "held.count"],
+    ["a field of a new holder", "other.own = held; other.own.count = 6;", "held.count"],
+    ["a field in a pattern", "[held.count] = [6];", "held.count"],
+    ["a field in a loop", "for (held.count of [6]) {}", "held.count"],
+    [
+      "a field beside a shadow",
+      "held.count = 6; { const held: any = {}; held.a = 1; }",
+      "held.count",
+    ],
+    ["a field as it prints", "JSON.stringify(printed);", "held.count"],
+    ["an instance", "box.bump();", "box.count"],
+    ["an instance through a borrowed method", "[6].forEach(spare.bump, box);", "box.count"],
+    ["an object through a borrowed method", "[6].forEach(box.bump, held);", "held.count"],
+    ["a static field", "Box.total += 1;", "Box.total"],
+    ["a list", "list.push(1);", "list.length + 4"],
+    ["a list through a borrowed method", "[1].forEach(list.push, list);", "list.length + 4"],
+    ["a list through its own name", "const own = list; own.length = 0;", "list[0]"],
+    ["a map", "map.clear();", "map.get(1)"],
+    [
+      "a map through a method that it holds",
+      "const add = map.set; add.call(map, 1, 6);",
+      "map.get(1)",
+    ],
+    ["a date", "date.setTime(6);", "date.getTime()"],
+    [
+      "a stack",
+      "Error.captureStackTrace(held);",
+      "Object.keys(held).length + ('stack' in held ? 1 : 3)",
+    ],
+    [
+      "a field in the constructor of a parent",
+      "class Base { constructor() { held.count = 6; } } class Inner extends Base {} new Inner();",
+      "held.count",
+    ],
+    [
+      "a field in a function that gets a type",
+      "const set = <One,>(one: One) => { held.count = 6; return one; }; const run = set<number>; run(1);",
+      "held.count",
+    ],
+    [
+      "one of JavaScript's own methods in the parent of a class",
+      "class Inner extends ((Array.prototype.at = () => 6), Object) {}",
+      "[5].at(0)",
+    ],
+  ])("refuse a claim that forgets that it changes %s", (_name, change, read) => {
+    expect(isProved(createRead(change, read))).toBe(false);
+  });
+
+  it("refuse a claim about what a function that it keeps changes later", () => {
+    const body = `${STATE} const later: any = [];
+export const put = (size: number): any => {
+  try { ${REFUSED} later.push(() => { held.count = 6; }); } catch {}
+  held.count = 5;
+  try { ${REFUSED} later[0](); } catch {}
+  return held.count;
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
+`;
+    expect(isProved(body)).toBe(false);
+  });
+
+  it.each([
+    ["variable", "let held: any = 5;", "held"],
+    ["field", "const held: any = { count: 5 };", "held.count"],
+  ])("refuse what pre says of a %s that another export may have changed", (_name, setup, read) => {
+    const createOther = (body: string) => `${setup}
+export const change = (size: number) => { ${body} };
+export const put = (size: number): any => { ${read} = 7; return 1; };
+TLA.contract(put, ({ pre }: any) => pre(() => ${read}) === 5);
+`;
+    expect(isProved(createOther(`${read} += 1; ${REFUSED}`))).toBe(false);
+    expect(isProved(createOther(`try { ${REFUSED} ${read} += 1; } catch {}`))).toBe(false);
+  });
+});
+
+describe("contracts of a call that leaves a subscriber behind", () => {
+  const createSubscribed = (setup: string, body: string, claim: string) => `${setup}
+export const put = (size: number): any => { ${body} };
+TLA.contract(put, ({ exit }: any) => exit.ok && ${claim});
+`;
+
+  it.each([
+    [
+      "a count of its own",
+      "let count = 0; events.subscribe(() => { count += 1; }); events.publish(1); return count;",
+      "exit.value === 1",
+    ],
+    [
+      "a flag of its own",
+      "let isOn = false; events.subscribe(() => { isOn = true; }); events.publish(1); return isOn;",
+      "exit.value",
+    ],
+    [
+      "a list of its own that two subscribers share",
+      'const log: any[] = []; events.subscribe(() => log.push("a")); events.subscribe(() => log.push("b")); events.publish(1); return log.join();',
+      'exit.value === "a,b"',
+    ],
+    [
+      "a list of its own beside a store",
+      'const log: any[] = []; events.subscribe(() => log.push("p")); events.runStores(3, () => { log.push("r"); }); return log.join();',
+      'exit.value === "p,r"',
+    ],
+    [
+      "a field of the message that it always sets the same way",
+      "const box = { count: 0 }; events.subscribe((message: any) => { message.count = 5; }); events.publish(box); return box.count;",
+      "exit.value === 5",
+    ],
+  ])("prove what holds for %s", (_name, body, claim) => {
+    expect(isProved(createSubscribed("", body, claim))).toBe(true);
+  });
+
+  it.each([
+    [
+      "a list of the module",
+      "const log: any[] = [];",
+      "events.subscribe(() => { log.push(1); }); events.publish(1); return log.length;",
+      "exit.value === 1",
+    ],
+    [
+      "a list that the module keeps",
+      "let saved: any;",
+      "const log: any[] = []; events.subscribe(() => { log.push(1); }); saved ??= log; events.publish(1); return saved.length;",
+      "exit.value === 1",
+    ],
+    [
+      "a count that a function of the module reads",
+      "let saved: any;",
+      "let count = 0; events.subscribe(() => { count += 1; }); saved ??= () => count; events.publish(1); return saved();",
+      "exit.value === 1",
+    ],
+    [
+      "a count that the subscriber reads",
+      "let held = 0;",
+      "let count = 0; events.subscribe(() => { count += 1; if (count > 2) held = 1; }); events.publish(1); return held;",
+      "exit.value === 0",
+    ],
+    [
+      "a count that another subscriber reads",
+      "let held = 0;",
+      "let count = 0; events.subscribe(() => { count += 1; }); events.subscribe(() => { if (count > 2) held = 1; }); events.publish(1); return held;",
+      "exit.value === 0",
+    ],
+    [
+      "a list whose length another object may read",
+      "const all: any[] = []; const store = { subscribe(run: any) { all.push(run); } };",
+      "const log: any[] = []; const run = () => log.push(1); events.subscribe(run); store.subscribe(run); events.publish(1); return all[0]();",
+      "exit.value === 2",
+    ],
+    [
+      "a list that a function of the module gives back",
+      "let saved: any; const make = () => { const log: any[] = []; events.subscribe(() => { log.push(1); }); return log; };",
+      "saved ??= make(); events.publish(1); return saved.length;",
+      "exit.value === 1",
+    ],
+    [
+      "a field of the message that it adds to",
+      "",
+      "const box = { count: 0 }; events.subscribe((message: any) => { message.count += 1; }); events.publish(box); return box.count;",
+      "exit.value === 1",
+    ],
+    [
+      "a field of the message that it turns",
+      "",
+      "const box = { count: 0 }; events.subscribe((message: any) => { message.count = 5 - message.count; }); events.publish(box); return box.count;",
+      "exit.value === 5",
+    ],
+    [
+      "subscribers of an earlier call",
+      "",
+      "const isUsed = events.hasSubscribers; const log: any[] = []; events.subscribe(() => { log.push(1); }); return isUsed;",
+      "exit.value === false",
+    ],
+  ])("refuse a claim that forgets %s", (_name, setup, body, claim) => {
+    expect(isProved(createSubscribed(setup, body, claim))).toBe(false);
   });
 });

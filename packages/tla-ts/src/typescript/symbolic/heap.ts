@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
 import { isInHelper } from "./read-state";
-import type { Reach } from "./skipped-code";
+import type { LostField, Reach } from "./skipped-code";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
 import {
@@ -192,17 +192,26 @@ interface Unread {
 interface Interruption extends Unread {
   position: number;
   /** The code that the prover skipped, or nothing after a caller's code. */
-  skipped: readonly ts.Block[];
+  skipped: readonly ts.Statement[];
+  /** Why the prover skipped code first. */
+  cause: TlaTypeScriptError | undefined;
   /** What the skipped code can reach, apart from what the count covers. */
   reach: Reach | undefined;
   hasOpened: boolean;
-  /** What the code after the interruption set or finished, which nothing else can reach. */
-  kept: Set<Binding | JsObject>;
+  /** The items written since, with the epoch of the first write. */
+  kept: Map<Binding | JsObject | LostField, number>;
+}
+
+interface Skipped {
+  part: ts.Statement;
+  cause: TlaTypeScriptError;
 }
 
 interface ClaimedArguments {
   list: JsValue;
   requiredCount: number;
+  /** Whether a call may pass more arguments than the list holds. */
+  hasRest: boolean;
 }
 
 interface Hooks {
@@ -211,7 +220,15 @@ interface Hooks {
   runStateMethod: StateMethod | undefined;
   unread: Unread | undefined;
   isCallRunning: (() => boolean) | undefined;
-  hasOtherBuiltins: boolean;
+  /** How the run of an exported function treats a part of a `try` that it can't follow. */
+  partMode: "refuse" | "offer" | "offered" | "statement" | "block";
+  /** Whether the next function that runs is the subject of a contract. */
+  isStartingSubject: boolean;
+  /** Why the prover skipped the code of a contract's function, outside of a `try`. */
+  skippedCause: TlaTypeScriptError | undefined;
+  /** Whether a claim reads how many arguments a call passes to a rest parameter. */
+  isRestCounted: boolean;
+  hasOtherBuiltins: () => boolean;
   lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
@@ -314,6 +331,9 @@ export const createHeap = (
   let isShared = false;
   let hasChangedBuiltins = false;
   let interruption: Interruption | undefined;
+  let lost: Reach | undefined;
+  const fromSkipped = new Set<Stored>();
+  const frozenSince = new Set<JsObject>();
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
@@ -414,7 +434,11 @@ export const createHeap = (
     visits.push({ start: firstEpoch, hidden });
     epochs.push(createEpoch());
     const interrupted = interruption;
-    if (interrupted !== undefined && position < interrupted.position) interruption = undefined;
+    if (interrupted !== undefined) {
+      const kept = [...interrupted.kept].filter((entry) => entry[1] < position);
+      interruption =
+        position < interrupted.position ? undefined : { ...interrupted, kept: new Map(kept) };
+    }
     try {
       return run();
     } finally {
@@ -690,6 +714,12 @@ export const createHeap = (
     return enter(callee.call, receiver, args, undefined);
   };
 
+  const createSkipped = (name: string) => {
+    const value = createOpaque(name);
+    fromSkipped.add(value);
+    return value;
+  };
+
   const requireDescribed = (value: JsValue) => {
     if (isOpaque(value)) {
       if (value === heap.pending) throw new Pending();
@@ -709,8 +739,10 @@ export const createHeap = (
     return enter(callee.call, undefined, args, newTarget);
   };
 
-  const keep = (item: Binding | JsObject) => {
-    if (visits.length === 0) interruption?.kept.add(item);
+  const keep = (item: Binding | JsObject | LostField) => {
+    if (visits.length === 0 && interruption !== undefined && !interruption.kept.has(item)) {
+      interruption.kept.set(item, epochs.length - 1);
+    }
   };
 
   const isReached = (item: Binding | JsObject, reach: Reach) =>
@@ -724,37 +756,88 @@ export const createHeap = (
         (item.id < interruption.count ||
           (interruption.reach !== undefined && isReached(item, interruption.reach)))));
 
+  const getUnreadField = (object: JsObject, name: string) => {
+    const field = interruption?.reach?.fields.get(object)?.get(name);
+    return field === undefined || interruption?.kept.has(field) === true ? undefined : field;
+  };
+
+  const isUnreadField = (object: JsObject, name: string) =>
+    getUnreadField(object, name) !== undefined;
+
+  const hasUnreadFields = (object: JsObject) => {
+    const fields = interruption?.reach?.fields.get(object);
+    return fields !== undefined && [...fields.keys()].some((name) => isUnreadField(object, name));
+  };
+
   const createUnread = () =>
     heap.unread === undefined && heap.pending === undefined
-      ? (heap.lostState ?? refuse("a read of what a caller's code may have changed"))
+      ? (heap.lostState ??
+        interruption?.cause ??
+        refuse("a read of what a caller's code may have changed"))
       : new Pending();
 
-  const requireUnchanged = (value: JsValue) => {
-    if (!(value instanceof JsObject)) return;
+  const requireObject = (object: JsObject) => {
     const isChanged =
-      value.opened === undefined
-        ? isUnread(value)
+      object.opened === undefined
+        ? isUnread(object)
         : interruption?.hasOpened === true || heap.unread !== undefined;
     if (isChanged) throw createUnread();
   };
 
-  const interrupt = (known: Unread, block?: ts.Block, reach?: Reach) => {
+  const requireUnchanged = (value: JsValue) => {
+    if (!(value instanceof JsObject)) return;
+    requireObject(value);
+    if (hasUnreadFields(value)) throw createUnread();
+  };
+
+  const interrupt = (known: Unread, skipped?: Skipped, reach?: Reach) => {
     interruption = {
       position: interruption?.position ?? epochs.length,
       count: Math.max(known.count, interruption?.count ?? 0),
       hasOtherBuiltins: known.hasOtherBuiltins || interruption?.hasOtherBuiltins === true,
-      skipped: [...(interruption?.skipped ?? []), ...(block === undefined ? [] : [block])],
+      skipped: [...(interruption?.skipped ?? []), ...(skipped === undefined ? [] : [skipped.part])],
+      cause: interruption?.cause ?? skipped?.cause,
       reach,
       hasOpened: reach === undefined || reach.isCallerReached || interruption?.hasOpened === true,
-      kept: new Set(),
+      kept: new Map(),
     };
   };
 
-  const skip = (block: ts.Block, reach: Reach | undefined) => {
-    const hasOtherBuiltins = heap.hasOtherBuiltins && reach?.isReplacingBuiltins !== false;
-    if (reach === undefined) interrupt({ count, hasOtherBuiltins }, block);
+  const lose = (reach: Reach) => {
+    const known = lost ?? {
+      ...reach,
+      items: new Set(),
+      fields: new Map(),
+      reached: new Set(),
+      direct: new Set(),
+      named: new Set(),
+    };
+    const items = new Set([...known.items, ...[...reach.items].filter(isOld)]);
+    const fields = new Map(known.fields);
+    for (const [object, names] of reach.fields) {
+      if (isOld(object)) fields.set(object, new Map([...(fields.get(object) ?? []), ...names]));
+    }
+    for (const object of fields.keys()) if (items.has(object)) fields.delete(object);
+    lost = {
+      ...known,
+      items,
+      fields,
+      reached: new Set([...known.reached, ...[...reach.reached].filter(isOld)]),
+      direct: new Set([...known.direct, ...[...reach.direct].filter(isOld)]),
+      isMakingWriters: known.isMakingWriters || reach.isMakingWriters,
+      isMovingObjects: known.isMovingObjects || reach.isMovingObjects,
+      isHoldingBuiltins: known.isHoldingBuiltins || reach.isHoldingBuiltins,
+      named: new Set([...known.named, ...[...reach.named].filter(isOld)]),
+    };
+  };
+
+  const isLost = (item: Binding | JsObject) => lost?.items.has(item) === true;
+
+  const skip = (skipped: Skipped, reach: Reach | undefined) => {
+    const hasOtherBuiltins = reach?.isReplacingBuiltins !== false && heap.hasOtherBuiltins();
+    if (reach === undefined) interrupt({ count, hasOtherBuiltins }, skipped);
     else {
-      interrupt({ count: reach.isCallerReached ? boundary : 0, hasOtherBuiltins }, block, reach);
+      interrupt({ count: reach.isCallerReached ? boundary : 0, hasOtherBuiltins }, skipped, reach);
     }
   };
 
@@ -776,7 +859,8 @@ export const createHeap = (
   };
 
   const getTrap = (object: JsObject, name: string) => {
-    requireRead(object);
+    if (name === "ownKeys") requireRead(object);
+    else if (object !== heap.claimedArguments?.list) requireObject(object);
     if (object.proxy === undefined) return undefined;
     if (object.isRevoked) {
       throw createError("TypeError", `Cannot perform '${name}' on a proxy that has been revoked`);
@@ -1049,6 +1133,8 @@ export const createHeap = (
   const getArgument = (list: JsObject, claimed: ClaimedArguments, key: Key) => {
     const own = list.properties.get(key);
     const length = list.properties.get("length");
+    if (claimed.hasRest && (key === "length" || (own === undefined && isNumericKey(String(key)))))
+      heap.isRestCounted = true;
     if (own?.kind !== "data" || length?.kind !== "data" || typeof key !== "string") return own;
     if (key !== "length" && Number(key) < claimed.requiredCount) return own;
     const argumentCount = getArgumentCount(
@@ -1087,6 +1173,7 @@ export const createHeap = (
       if (isNumericKey(key)) return readBase(object.base, Number(key));
     }
     if (isMaybeReplaced(object, key)) throw createUnread();
+    if (typeof key === "string" && isUnreadField(object, key)) throw createUnread();
     if (isUncertain(object, key)) {
       throw refuse(`whether a copy of ${object.unknownKeys?.source} has the key ${String(key)}`);
     }
@@ -1431,6 +1518,14 @@ export const createHeap = (
       requireInheritedWritable(object, key);
       return define(object, key, createDataProperty(value));
     }
+    const field = typeof key === "string" ? getUnreadField(object, key) : undefined;
+    const lostProperty = field && object.properties.get(key);
+    if (field !== undefined && lostProperty?.kind === "data" && lostProperty.isWritable) {
+      if (object !== receiver) throw createUnread();
+      setProperty(object, key, { ...lostProperty, value });
+      keep(field);
+      return true;
+    }
     const label = object === receiver ? getAddedLabel(object, key) : undefined;
     if (label !== undefined && isPrimitive(value)) {
       addedToHosts.add(label);
@@ -1453,7 +1548,7 @@ export const createHeap = (
       call(own.set, receiver, [value]);
       return true;
     }
-    if (!own.isWritable) return false;
+    if (!own.isWritable || frozenSince.has(object)) return false;
     if (object === receiver) return define(object, key, { ...own, value });
     const known = getOwn(receiver, key);
     return known === undefined
@@ -1463,6 +1558,7 @@ export const createHeap = (
 
   const set = (object: JsValue, key: Key, value: JsValue) => {
     if (!(object instanceof JsObject)) {
+      requireDescribed(object);
       throw createError("TypeError", `Cannot set ${String(key)} of a value that isn't an object`);
     }
     if (!trySet(object, key, value, object)) {
@@ -1518,6 +1614,7 @@ export const createHeap = (
     if (value.proxy !== undefined) throw refuse("Object.freeze of a proxy");
     if (isSharable(value)) {
       freezeCount += 1;
+      frozenSince.add(value);
       if (value.term === undefined) frozen.add(value);
       return value;
     }
@@ -1636,6 +1733,7 @@ export const createHeap = (
   };
 
   const testInstance = (value: Symbolic, constructor: JsValue) => {
+    if (hasSkipped() && interruption?.hasOpened === true) throw createUnread();
     const isDefault = constructor instanceof JsObject && hasDefaultInstanceTest(constructor);
     const relation = isDefault ? "instanceof" : "passes the test of";
     return getUnknown(
@@ -1742,7 +1840,10 @@ export const createHeap = (
   };
 
   const readPrivate = (value: JsValue, name: PrivateName): JsValue => {
-    requireRead(value);
+    if (value instanceof JsObject) {
+      requireObject(value);
+      if (isUnreadField(value, name.text)) throw createUnread();
+    }
     const property = getPrivate(value, name);
     if (property.kind === "data") return resolve(property.value);
     if (property.get === undefined) {
@@ -1755,6 +1856,8 @@ export const createHeap = (
     const property = getPrivate(value, name);
     if (property.kind === "data" && property.isWritable && value instanceof JsObject) {
       setProperty(value, name, { ...property, value: next });
+      const field = getUnreadField(value, name.text);
+      if (field !== undefined) keep(field);
       return;
     }
     if (property.kind === "data" || property.set === undefined) {
@@ -1777,7 +1880,11 @@ export const createHeap = (
     runStateMethod: undefined,
     unread: undefined,
     isCallRunning: undefined,
-    hasOtherBuiltins: false,
+    partMode: "refuse",
+    isStartingSubject: false,
+    skippedCause: undefined,
+    isRestCounted: false,
+    hasOtherBuiltins: () => false,
     lostState: undefined,
     claimedArguments: undefined,
     createUnknownList: undefined,
@@ -1803,6 +1910,8 @@ export const createHeap = (
     getCopiedKeys,
     requireDescribed,
     isUnread,
+    isUnreadField,
+    hasUnreadFields,
     requireRead,
     requireUnchanged,
     isNullish,
@@ -1885,9 +1994,22 @@ export const createHeap = (
     hasUnknownHostKeys,
     hasAddedToHosts: () => addedToHosts.size > 0,
     isInterrupted: () => interruption !== undefined,
+    createSkipped,
+    isFromSkipped: (value: Stored) => fromSkipped.has(value),
     listSkipped: () => interruption?.skipped ?? [],
     keep,
-    isStateLost: () => heap.lostState !== undefined || hasSkipped(),
+    isStateLost: () => heap.lostState !== undefined || lost !== undefined || hasSkipped(),
+    lose,
+    countLost: () =>
+      lost === undefined
+        ? 0
+        : lost.items.size +
+          [...lost.fields.values()].reduce((sum, names) => sum + names.size, 0) +
+          lost.reached.size +
+          lost.direct.size +
+          lost.named.size +
+          (lost.isMakingWriters ? 1 : 0) +
+          (lost.isMovingObjects ? 1 : 0),
     skip,
     getReach: () => interruption?.reach,
     isShared: () => isShared,
@@ -1903,7 +2025,12 @@ export const createHeap = (
       isShared = false;
       callCount++;
       if (heap.lostState !== undefined) {
-        interrupt({ count: boundary, hasOtherBuiltins: heap.hasOtherBuiltins });
+        interrupt({ count: boundary, hasOtherBuiltins: heap.hasOtherBuiltins() });
+      } else if (lost !== undefined) {
+        interrupt({ count: 0, hasOtherBuiltins: false }, undefined, {
+          ...lost,
+          items: new Set(lost.items),
+        });
       }
       try {
         return run();
@@ -1946,7 +2073,21 @@ export const createHeap = (
       bindings = new Map();
       objects = new Map();
     },
-    getChanges: (): Changes => ({ bindings, objects }),
+    getChanges: (): Changes =>
+      lost === undefined
+        ? { bindings, objects }
+        : {
+            bindings: new Map([...bindings].filter((entry) => !isLost(entry[0]))),
+            objects: new Map([...objects].filter((entry) => !isLost(entry[0]))),
+          },
+    isLostField: (object: JsObject, key: MemberKey) =>
+      typeof key !== "symbol" &&
+      lost?.fields.get(object)?.has(typeof key === "string" ? key : key.text) === true,
+    hasLostFields: (object: JsObject) => lost?.fields.has(object) === true,
+    loseObject: (object: JsObject) => {
+      if (lost !== undefined) lose({ ...lost, items: new Set([object]) });
+    },
+    listLostChanges: () => [...bindings.keys()].filter(isLost),
     restore: () => {
       unknownCount = unknownBoundary;
       for (const [binding, value] of bindings) binding.value = value;
@@ -1954,6 +2095,8 @@ export const createHeap = (
         writeState(object, state);
       }
       epochs = [];
+      fromSkipped.clear();
+      frozenSince.clear();
       visits = [];
       labels = new Map();
       possible = new Map();
