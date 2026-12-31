@@ -360,6 +360,7 @@ export const createHeap = (
   const lostKeys = createChanges();
   let hasLostModules = false;
   let growing: TlaTypeScriptError | undefined;
+  let isInheritedUsed = false;
   let lostCause: TlaUnknownValueError | undefined;
   const fromSkipped = new Set<Stored>();
   const frozenSince = new Set<JsObject>();
@@ -936,6 +937,13 @@ export const createHeap = (
   };
 
   const hasSkipped = () => (interruption?.skipped.length ?? 0) > 0;
+
+  const useInherited = (name: string) => {
+    if (growing !== undefined || hasSkipped()) {
+      throw refuseValue(`a call of ${name}, which a caller may replace`);
+    }
+    isInheritedUsed = true;
+  };
 
   const convertUnknown = (): JsValue => {
     if (heap.unread !== undefined) throw new Pending();
@@ -2288,6 +2296,8 @@ export const createHeap = (
     skip,
     getReach: () => interruption?.reach,
     isShared: () => isShared,
+    useInherited,
+    isInheritedUsed: () => isInheritedUsed,
     isIntrinsic: (object: JsObject) => intrinsics.has(object),
     isEveryObjectShared: () =>
       hasChangedBuiltins || (interruption !== undefined && interruption.reach === undefined),
@@ -2299,6 +2309,7 @@ export const createHeap = (
     },
     runCall: <Result>(run: () => Result): Result => {
       isShared = false;
+      isInheritedUsed = false;
       callCount++;
       if (heap.lostState !== undefined || hasLostModules) {
         interrupt({ count: boundary, changes: lostKeys, hasOpened: false });

@@ -45,6 +45,9 @@ export const createPrimitiveCheck = (files: readonly ts.SourceFile[], checker: t
     return ts.forEachChild(node, isMistyped) === true;
   };
 
-  const isAnyMistyped = files.some(isMistyped);
-  return (node: ts.Expression) => !isAnyMistyped && isPrimitive(checker.getTypeAtLocation(node));
+  let isAnyMistyped: boolean | undefined;
+  return (node: ts.Expression) => {
+    isAnyMistyped ??= files.some(isMistyped);
+    return !isAnyMistyped && isPrimitive(checker.getTypeAtLocation(node));
+  };
 };

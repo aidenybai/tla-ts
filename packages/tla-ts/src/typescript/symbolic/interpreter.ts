@@ -2084,6 +2084,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const skip = (part: ts.Statement, scope: Scope, cause: TlaTypeScriptError) => {
+    if (heap.isInheritedUsed()) throw cause;
     const reach =
       cause instanceof TlaUnknownValueError
         ? listReached({

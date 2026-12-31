@@ -10,6 +10,8 @@ import {
   getMemberEffect,
   isKnownSyntax,
   getHeldEffect,
+  isReadingFunction,
+  isWritingFunction,
   isMakerKey,
   isChangingMaker,
   isAddingFields,
@@ -663,8 +665,17 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   };
 
   const addHeldEffect = (value: JsValue) => {
-    const name = value instanceof JsObject ? value.properties.get("name") : undefined;
-    if (name?.kind === "data") addEffect(getHeldEffect(heap.resolve(name.value)));
+    if (!(value instanceof JsObject)) return;
+    const property = value.properties.get("name");
+    const name = property?.kind === "data" ? heap.resolve(property.value) : undefined;
+    addEffect(getHeldEffect(name));
+    const isOwnWriter =
+      value.call !== undefined &&
+      value.host === undefined &&
+      heap.isBuiltin(value) &&
+      !isReadingFunction(name);
+    isHiddenWriting ||=
+      isOwnWriter || (typeof value.host === "function" && isWritingFunction(value.host.name));
   };
 
   const isPrimitivePart = (node: ts.Expression): boolean =>

@@ -644,8 +644,11 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     changes.set(part, found);
     return found;
   };
-  const rewritten = listRewritten(files, checker);
-  heap.isRewritten = (name) => rewritten.has(name) || rewritten.has(ANY_NAME);
+  let rewritten: ReadonlySet<string> | undefined;
+  heap.isRewritten = (name) => {
+    rewritten ??= listRewritten(files, checker);
+    return rewritten.has(name) || rewritten.has(ANY_NAME);
+  };
   heap.isPrimitiveNode = createPrimitiveCheck(files, checker);
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();

@@ -216,6 +216,26 @@ export const getHeldEffect = (name: unknown): Effect =>
         ? "making"
         : "none";
 
+const WRITING_FUNCTIONS = createNames(
+  "add assign clear compile copyWithin defineProperties defineProperty delete fill freeze getOrInsert " +
+    "getOrInsertComputed pop preventExtensions push reverse seal set shift sort unshift",
+);
+
+const READING_FUNCTIONS = new Set([
+  ...KNOWN_FUNCTIONS,
+  ...HARMLESS_METHODS,
+  ...[...KNOWN_STATICS.values()].flatMap((names) => [...names]),
+]).difference(WRITING_FUNCTIONS);
+
+/** Whether a function with this name writes into an object that it gets. */
+export const isWritingFunction = (name: unknown) =>
+  typeof name === "string" && WRITING_FUNCTIONS.has(name);
+
+/** Whether one of JavaScript's own functions with this name leaves alone each object that it gets. */
+export const isReadingFunction = (name: unknown) =>
+  typeof name === "string" &&
+  (READING_FUNCTIONS.has(name) || (DATE_METHOD.test(name) && !name.startsWith("set")));
+
 /** Gets the effect of code that names a global. */
 export const getGlobalEffect = (node: ts.Identifier): Effect => {
   const parent = node.parent;

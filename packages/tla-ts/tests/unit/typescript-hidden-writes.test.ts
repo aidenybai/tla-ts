@@ -1657,6 +1657,60 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === "function");
     expect(isProved(createRelinked("", ""))).toBe(true);
   });
 
+  it.each([
+    ["Object.assign", "[held, { count: 5 }].reduce(write);", "held.count === 0"],
+    ["Object.freeze", "[held].forEach(write);", "!Object.isFrozen(held)"],
+    ["Object.preventExtensions", "[held].forEach(write);", "Object.isExtensible(held)"],
+    ["Reflect.preventExtensions", "[held].forEach(write);", "Object.isExtensible(held)"],
+    ["Map.prototype.clear", "Array.from([1], write, entries);", "entries.size === 1"],
+    ["Date.prototype.setTime", "Array.from([1], write, date);", "date.getTime() === 5"],
+  ])("lose what %s writes where a variable holds it", (writer, use, claim) => {
+    const createHeld = (statement: string) => `
+export const put = (): any => {
+  const held: any = { count: 0 };
+  const entries: any = new Map([[1, 1]]);
+  const date: any = new Date(5);
+  const write: any = ${writer};
+  ("a".localeCompare("b"), ${statement.slice(0, -1)});
+  return ${claim};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === true);
+`;
+    expect(isProved(createHeld(use))).toBe(false);
+    expect(isProved(createHeld("[1].includes(1);"))).toBe(true);
+  });
+
+  it("keep what a function that only reads gets from a variable", () => {
+    const source = `
+export const put = (): any => {
+  const held: any = { count: 0 };
+  const read: any = Object.keys;
+  ("a".localeCompare("b"), [held].forEach(read));
+  return held.count;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 0);
+`;
+    expect(isProved(source)).toBe(true);
+  });
+
+  it.each(["toString()", "valueOf()", 'hasOwnProperty("kind")', 'propertyIsEnumerable("kind")'])(
+    "refuse a claim about an argument whose %s a caller may replace beside skipped code",
+    (method) => {
+      const createClaim = (statements: string) => `
+const kept: number[] = [];
+export const put = (held: { kind: "a" | "b" }): any => {
+  if (held.kind === "b") { ${statements} return 2; }
+  return 1;
+};
+TLA.contract(put, ({ args, exit }) => !exit.ok || args[0].kind === "b" || exit.value === 1);
+`;
+      expect(isProved(createClaim(`"a".localeCompare("b"); held.${method};`))).toBe(false);
+      expect(isProved(createClaim(`held.${method}; "a".localeCompare("b");`))).toBe(false);
+      expect(isProved(createClaim(`kept.push(1); held.${method};`))).toBe(false);
+      expect(isProved(createClaim('"a".localeCompare("b"); kept.push(1);'))).toBe(true);
+    },
+  );
+
   it("follow a method that a function gives its instances", () => {
     const createOld = (count: number) => `
 export const read = (_list: number[]): any => {

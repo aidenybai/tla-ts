@@ -395,6 +395,12 @@ export const createGlobals = (
     return undefined;
   };
 
+  const useMethod = (receiver: JsValue, name: string) => {
+    if (receiver instanceof JsObject && receiver.opened !== undefined) {
+      heap.useInherited(`${receiver.opened}.${name}`);
+    }
+  };
+
   tools.addMethods(objects.prototype, {
     __defineGetter__: (receiver: JsValue, args: readonly JsValue[]) =>
       defineAccessor(receiver, args, "get"),
@@ -410,20 +416,28 @@ export const createGlobals = (
       }
       return heap.call(heap.get(receiver, "toString"), receiver, []);
     },
-    hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.findOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
-    propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.findOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
+    hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) => {
+      useMethod(receiver, "hasOwnProperty");
+      return heap.findOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined;
+    },
+    propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) => {
+      useMethod(receiver, "propertyIsEnumerable");
+      return heap.findOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true;
+    },
     isPrototypeOf: (receiver: JsValue, args: readonly JsValue[]) => {
+      useMethod(receiver, "isPrototypeOf");
       if (!(args[0] instanceof JsObject)) return false;
       heap.getObject(receiver);
       let object = heap.getPrototypeOf(args[0]);
       while (object !== null && object !== receiver) object = heap.getPrototypeOf(object);
       return object !== null;
     },
-    valueOf: (receiver: JsValue) =>
-      toObject(receiver, "the object of a string that depends on the state"),
+    valueOf: (receiver: JsValue) => {
+      useMethod(receiver, "valueOf");
+      return toObject(receiver, "the object of a string that depends on the state");
+    },
     toString: (receiver: JsValue) => {
+      useMethod(receiver, "toString");
       if (receiver === undefined) return "[object Undefined]";
       if (receiver === null) return "[object Null]";
       const tag = heap.get(receiver, Symbol.toStringTag);

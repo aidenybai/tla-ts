@@ -568,7 +568,7 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     ["String(held.note);", 'held: { kind: "a" | "b"; note: unknown }'],
     ["String(held);", 'held: { kind: "a" | "b" }'],
     ["held.run();", 'held: { kind: "a" | "b"; run: () => void }'],
-    ["kept.push(1); held.toLocaleString();", 'held: { kind: "a" | "b" }'],
+    ["kept.push(1); held.toString();", 'held: { kind: "a" | "b" }'],
   ])(
     "refuses a claim that breaks when the code after a call of containing runs %s",
     async (rest, parameter) => {
@@ -870,4 +870,18 @@ TLA.contract(put, ({ exit }) => ${claim});
     expect(holdsInNode(program, wrong)).toBe(false);
     expect(await isProved(program, wrong)).toBe(false);
   });
+
+  it.each(["if (value > 3) return; total = value;", "total = value > 3 ? 3 : value;"])(
+    "lists the values of a parameter in the order of its type: %s",
+    (body) => {
+      const source = compileSource(`import { TLA } from "tla";
+let total = 0;
+export const go = (value: 1 | 2 | 3 | 4) => {
+  ${body}
+};
+TLA.invariant(() => total < 4);
+`);
+      expect(source).toContain("{1, 2, 3, 4}");
+    },
+  );
 });
