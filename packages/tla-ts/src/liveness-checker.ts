@@ -887,6 +887,10 @@ interface FairnessRegion {
 }
 
 const FRAME_WORDS = 3;
+const RECORD_WORDS = 4;
+const FIRST_EDGE = 1;
+const LAST_EDGE = 2;
+const SELF_EDGE = 3;
 
 // TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.
 const createRerunError = () =>
@@ -898,11 +902,9 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const promiseCount = solution.promises.length;
   const actionWords = getActionWords(solution);
   const stateWords = behavior.stateResults.length;
-  const edgeStarts = behavior.edgeStarts.data;
-  const edgeCounts = behavior.edgeCounts.data;
   const edgeActions = behavior.edgeActions.data;
   const targets = behavior.edgeTargets.data;
-  const visits = new Int32Array(nodeCount);
+  const records = new Int32Array(nodeCount * RECORD_WORDS);
   const path = new Int32Array(nodeCount * FRAME_WORDS);
   const members = new Int32Array(nodeCount);
   const taken = new Int32Array(actionWords);
@@ -921,7 +923,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
 
   const popComponent = (root: number, end: number) => {
     let start = end;
-    do visits[members[--start]] = NO_NODE - 1 - root;
+    do records[members[--start] * RECORD_WORDS] = NO_NODE - 1 - root;
     while (members[start] !== root);
     return start;
   };
@@ -942,9 +944,9 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     allowed: Int32Array,
     models: FairnessModel[],
   ) => {
-    const component = visits[members[start]];
+    const component = records[members[start] * RECORD_WORDS];
     if (end - start === 1) {
-      const edge = behavior.selfEdges.data[members[start]];
+      const edge = records[members[start] * RECORD_WORDS + SELF_EDGE];
       if (edge === NO_NODE || !hasActions(edgeActions, edge * actionWords, allowed)) return;
     }
     for (let promise = 0; promise < promiseCount; promise++) {
@@ -958,10 +960,11 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
       for (let word = 0; word < stateWords; word++) {
         held[word] |= behavior.nodeResults.data[node * stateWords + word];
       }
-      const lastEdge = edgeStarts[node] + edgeCounts[node];
-      for (let edge = edgeStarts[node]; edge < lastEdge; edge++) {
+      const record = node * RECORD_WORDS;
+      const lastEdge = records[record + LAST_EDGE];
+      for (let edge = records[record + FIRST_EDGE]; edge < lastEdge; edge++) {
         if (
-          visits[targets[edge]] !== component ||
+          records[targets[edge] * RECORD_WORDS] !== component ||
           !hasActions(edgeActions, edge * actionWords, allowed)
         ) {
           continue;
@@ -1022,9 +1025,10 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     let node = start | 0;
     let link = nextLink;
     let lowLink = link;
-    let edge = edgeStarts[node] | 0;
-    let lastEdge = (edge + edgeCounts[node]) | 0;
-    visits[node] = nextLink;
+    let record = Math.imul(node, RECORD_WORDS);
+    let edge = records[record + FIRST_EDGE] | 0;
+    let lastEdge = records[record + LAST_EDGE] | 0;
+    records[record] = nextLink;
     nextLink = (nextLink + 1) | 0;
     members[memberCount++] = node;
     while (true) {
@@ -1039,7 +1043,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
           if (!isAllowed) continue;
         }
         const next = targets[taking] | 0;
-        const visit = visits[next] | 0;
+        const visit = records[Math.imul(next, RECORD_WORDS)] | 0;
         if (visit < unvisited) continue;
         if (visit === unvisited) {
           child = next;
@@ -1056,9 +1060,10 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
         node = child;
         link = nextLink;
         lowLink = link;
-        edge = edgeStarts[node] | 0;
-        lastEdge = (edge + edgeCounts[node]) | 0;
-        visits[node] = nextLink;
+        record = Math.imul(node, RECORD_WORDS);
+        edge = records[record + FIRST_EDGE] | 0;
+        lastEdge = records[record + LAST_EDGE] | 0;
+        records[record] = nextLink;
         nextLink = (nextLink + 1) | 0;
         members[memberCount++] = node;
         continue;
@@ -1073,17 +1078,19 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
       depth--;
       const frame = depth * FRAME_WORDS;
       node = path[frame] | 0;
-      link = visits[node] | 0;
+      record = Math.imul(node, RECORD_WORDS);
+      link = records[record] | 0;
       lowLink = Math.min(path[frame + 1], lowLink) | 0;
       edge = path[frame + 2] | 0;
-      lastEdge = (edgeStarts[node] + edgeCounts[node]) | 0;
+      lastEdge = records[record + LAST_EDGE] | 0;
     }
   };
 
   const searchRegion = (nodes: ArrayLike<number>, allowed: Int32Array, models: FairnessModel[]) => {
     for (let position = 0; position < nodes.length; position++) {
       if (models[0].position >= firstModel) return;
-      if (visits[nodes[position]] === region) searchFrom(nodes[position], allowed, models);
+      if (records[nodes[position] * RECORD_WORDS] === region)
+        searchFrom(nodes[position], allowed, models);
     }
   };
 
@@ -1095,7 +1102,12 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     states: createMask(stateWords, model.infinitelyOftenStates),
   }));
   for (let node = 0; node < nodeCount; node++) {
-    visits[node] = isWritten(behavior, node) ? region : NO_NODE;
+    const record = node * RECORD_WORDS;
+    const firstEdge = behavior.edgeStarts.data[node];
+    records[record] = isWritten(behavior, node) ? region : NO_NODE;
+    records[record + FIRST_EDGE] = firstEdge;
+    records[record + LAST_EDGE] = firstEdge + behavior.edgeCounts.data[node];
+    records[record + SELF_EDGE] = behavior.selfEdges.data[node];
   }
   let lastLink = nodeCount;
   searchRegion(behavior.initial, new Int32Array(actionWords), models);
@@ -1103,13 +1115,13 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     const candidates = item.models.filter((model) => model.position < firstModel);
     if (candidates.length === 0) continue;
     if (lastLink >= MAXIMUM_INTEGER - nodeCount) {
-      visits.fill(NO_NODE);
+      for (let node = 0; node < nodeCount; node++) records[node * RECORD_WORDS] = NO_NODE;
       lastLink = NO_NODE;
     }
     region = lastLink + 1;
     lastLink = region + item.nodes.length;
     for (let position = 0; position < item.nodes.length; position++) {
-      visits[item.nodes[position]] = region;
+      records[item.nodes[position] * RECORD_WORDS] = region;
     }
     const allowed = candidates[0].allowed.map((bits, word) =>
       candidates.reduce((common, model) => common & model.allowed[word], bits),
