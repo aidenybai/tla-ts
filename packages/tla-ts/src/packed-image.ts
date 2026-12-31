@@ -91,6 +91,7 @@ export class PackedSet {
   readonly isTagged: boolean;
   readonly ranks: Int32Array;
   readonly bases: Float64Array;
+  readonly starts: Int32Array;
   readonly ends: Int32Array;
   readonly atoms: Int32Array;
   readonly scales: Float64Array;
@@ -103,6 +104,7 @@ export class PackedSet {
     this.isTagged = isTagged;
     this.ranks = ranks;
     this.bases = new Float64Array(MAXIMUM_ITEMS);
+    this.starts = new Int32Array(MAXIMUM_ITEMS);
     this.ends = new Int32Array(MAXIMUM_ITEMS);
     this.atoms = new Int32Array(MAXIMUM_ITEMS * MAXIMUM_FIELDS);
     this.scales = new Float64Array(MAXIMUM_ITEMS * MAXIMUM_FIELDS);
@@ -117,6 +119,7 @@ export class PackedSet {
     for (let index = 0; index < value.length; index++) {
       const item = value[index];
       if (!Array.isArray(item)) return false;
+      const start = end;
       const shape = this.shapes[this.isTagged ? Number(item[0]) : 0];
       const fields = shape.fields;
       let base = shape.base;
@@ -135,31 +138,43 @@ export class PackedSet {
         if (!field.isRanked && (digit < 0 || digit >= NUMBER_COUNT)) return false;
         base += digit * field.scale;
       }
-      this.bases[index] = base;
-      this.ends[index] = end;
+      this.insert(index, base, start, end);
     }
     this.size = value.length;
     return true;
   }
 
+  private insert(count: number, base: number, start: number, end: number) {
+    const bases = this.bases;
+    const starts = this.starts;
+    const ends = this.ends;
+    let place = count;
+    for (; place > 0 && base < bases[place - 1]; place--) {
+      bases[place] = bases[place - 1];
+      starts[place] = starts[place - 1];
+      ends[place] = ends[place - 1];
+    }
+    bases[place] = base;
+    starts[place] = start;
+    ends[place] = end;
+  }
+
   computeKeys(images: Int32Array, start: number) {
     const bases = this.bases;
+    const starts = this.starts;
     const ends = this.ends;
     const atoms = this.atoms;
     const scales = this.scales;
     const keys = this.keys;
     const size = this.size;
-    let lowest = Infinity;
-    let position = 0;
     for (let index = 0; index < size; index++) {
       let key = bases[index];
-      for (const end = ends[index]; position < end; position++) {
+      const end = ends[index];
+      for (let position = starts[index]; position < end; position++) {
         key += images[start + atoms[position]] * scales[position];
       }
       keys[index] = key;
-      if (key < lowest) lowest = key;
     }
-    return lowest;
   }
 
   sortKeys() {
@@ -182,14 +197,29 @@ export class PackedSet {
   }
 
   compare(images: Int32Array, start: number): number {
-    if (this.size === 0) return 0;
+    const bases = this.bases;
+    const starts = this.starts;
+    const ends = this.ends;
+    const atoms = this.atoms;
+    const scales = this.scales;
     const keys = this.keys;
     const smallest = this.smallest;
-    const lowest = this.computeKeys(images, start);
-    if (lowest !== smallest[0]) return lowest < smallest[0] ? -1 : 1;
-    this.sortKeys();
-    for (let index = 1; index < this.size; index++) {
-      if (keys[index] !== smallest[index]) return keys[index] < smallest[index] ? -1 : 1;
+    const size = this.size;
+    let compared = 0;
+    for (let index = 0; index < size; index++) {
+      let key = bases[index];
+      const end = ends[index];
+      for (let position = starts[index]; position < end; position++) {
+        key += images[start + atoms[position]] * scales[position];
+      }
+      let place = index;
+      for (; place > compared && key < keys[place - 1]; place--) keys[place] = keys[place - 1];
+      keys[place] = key;
+      const next = index + 1 < size ? bases[index + 1] : Infinity;
+      for (; compared <= index && keys[compared] <= next; compared++) {
+        const difference = keys[compared] - smallest[compared];
+        if (difference !== 0) return difference;
+      }
     }
     return 0;
   }
