@@ -848,6 +848,7 @@ export const buildCoverage = (
     const entered = getEnteredFrames(expression, frames);
     const parent = stack.at(-1) ?? -1;
     for (const frame of entered) {
+      frames.push(frame);
       for (const substitution of frameSubstitutions.get(frame)?.() ?? []) {
         const original = substitution.replacement;
         const rewritten = getRewritten(substitution);
@@ -866,7 +867,6 @@ export const buildCoverage = (
         const nodes = coverage.substitutionNodes.get(root) ?? new Map<Substitution, number>();
         coverage.substitutionNodes.set(root, nodes.set(substitution, node));
       }
-      frames.push(frame);
     }
     return entered.length;
   };
