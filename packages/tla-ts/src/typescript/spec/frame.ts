@@ -969,9 +969,10 @@ const getNamedProperties = (type: ts.Type) =>
     .getProperties()
     .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
 
-const isImplementedMethod = (property: ts.Symbol) =>
+const isConcreteMethod = (property: ts.Symbol) =>
   (property.declarations ?? []).some(
-    (declaration) => isMethodDeclaration(declaration) && declaration.body !== undefined,
+    (declaration) =>
+      isMethodDeclaration(declaration) && !hasModifier(declaration, ts.SyntaxKind.AbstractKeyword),
   );
 
 const isOptionalProperty = (property: ts.Symbol) =>
@@ -4413,7 +4414,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const terms = members.map((member) =>
         instances.includes(member)
           ? getPropertiesTerm(
-              getNamedProperties(member).filter(isImplementedMethod),
+              getNamedProperties(member).filter(isConcreteMethod),
               (method) => getValueTerm(method, checker.getTypeOfSymbol(method)),
               [],
             )

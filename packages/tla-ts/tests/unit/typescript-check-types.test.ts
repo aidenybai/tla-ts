@@ -254,6 +254,14 @@ const WRONG_CLASSES = [
     text: "get returns a function whose prototype.read is 1, outside its return type typeof Small",
   },
   {
+    name: "a class without a method that a declared class has",
+    source:
+      "declare class Shape {\n  size: number;\n  getArea(): number;\n}\nconst Made = class {\n  size = 1;\n};\nexport const get = (): typeof Shape => Made as any;\n",
+    expression: "typeof model.get().prototype.getArea",
+    node: '"undefined"',
+    text: "get returns a function whose prototype.getArea is undefined, outside its return type typeof Shape",
+  },
+  {
     name: "a class whose method was replaced, where the type is mapped",
     source: `${BOX}${REPLACE_READ}export const get = (): Partial<typeof Box> => Box;\n`,
     expression: "model.get().prototype.read",
