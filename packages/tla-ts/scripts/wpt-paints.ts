@@ -14,12 +14,20 @@ interface Shape extends Edges {
   paint: Paint;
   alpha: number;
   clips: Cut[];
+  veil?: DrawingVeil;
 }
 
 export interface Drawing {
   size: number[];
   pixels: number[];
   shapes: Shape[];
+}
+
+export interface DrawingVeil {
+  kind: "drawing";
+  region: Edges;
+  isLuminous: boolean;
+  drawing: Drawing;
 }
 
 interface GradientPaint {
@@ -157,6 +165,22 @@ export const getPaintShade = (
   );
 };
 
+export const getLight = (shade: Shade) => {
+  const [red, green, blue] = [65_536, 256, 1].map((unit) => Math.floor(shade.value / unit) % 256);
+  return (shade.alpha * (0.2126 * red + 0.7152 * green + 0.0722 * blue)) / 255;
+};
+
+export const getDrawingAlpha = (
+  veil: DrawingVeil,
+  pointX: number,
+  pointY: number,
+  readPicture: ReadPicture,
+) => {
+  if (!isInEdges(veil.region, pointX, pointY)) return 0;
+  const shade = getDrawingShade(veil.drawing, pointX, pointY, readPicture);
+  return veil.isLuminous ? getLight(shade) : shade.alpha;
+};
+
 export const getDrawingShade = (
   drawing: Drawing,
   across: number,
@@ -172,7 +196,8 @@ export const getDrawingShade = (
     if (!shape.clips.every((clip) => isInCut(clip, pointX, pointY))) continue;
     const shade = getPaintShade(shape.paint, pointX, pointY, readPicture);
     if (shade === undefined) continue;
-    const top = shade.alpha * shape.alpha;
+    const share = shape.veil ? getDrawingAlpha(shape.veil, pointX, pointY, readPicture) : 1;
+    const top = shade.alpha * shape.alpha * share;
     const below = alpha * (1 - top);
     alpha = top + below;
     if (alpha === 0) continue;

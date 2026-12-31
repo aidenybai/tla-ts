@@ -228,7 +228,8 @@ RimBox(g, node, view, word) ==
   LET own == RimFrags(g, node)
       union == WebFold(LAMBDA acc, one : PathUnion(acc, RimEdge(one)), Absent, own)
       isFill == word \in {N("fill-box"), N("content-box"), N("padding-box")}
-  IN IF RimIsDrawn(g.s, node) THEN IF word = N("view-box") THEN <<PosZero, PosZero, view[1], view[2]>> ELSE ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = ~isFill])
+  IN IF word = N("view-box") /\ own # <<>> /\ ~RimIsDrawn(g.s, node) /\ InkIsShape(g, node) THEN SketchShaped(own[1], PathOrigin) \o SketchShaped(own[1], view)
+     ELSE IF RimIsDrawn(g.s, node) THEN IF word = N("view-box") THEN <<PosZero, PosZero, view[1], view[2]>> ELSE ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = ~isFill])
      ELSE IF own = <<>> THEN Absent ELSE IF Len(own) > 1 THEN union ELSE RimOut(RimEdge(own[1]), RimOuts(own[1], word))
 \* Whether a point is in a box of an element whose edge has the curves of the element's border.
 RimIsCurved(g, frag, edge, outs, p) ==

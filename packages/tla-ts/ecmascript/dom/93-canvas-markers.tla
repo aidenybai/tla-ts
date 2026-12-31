@@ -120,7 +120,7 @@ VectorLinks(g, node) ==
             server == IF url = <<>> THEN Null ELSE ShapeReferent(g.s, node, url)
         IN IF ShapeLocal(g.s, server) = N("pattern") THEN Range(VectorServers(g, server, {N("pattern")}, <<>>)) ELSE {}
       local == ShapeLocal(g.s, node)
-  IN (IF local = N("use") THEN {OuterReferent(g.s, node)} ELSE IF local \in ShapeGeometry THEN Paint(N("fill")) \cup Paint(N("stroke")) \cup Range(MarkersOf(g, node)) ELSE {}) \ {Null}
+  IN ((IF local = N("use") THEN {OuterReferent(g.s, node)} ELSE IF local \in ShapeGeometry THEN Paint(N("fill")) \cup Paint(N("stroke")) \cup Range(MarkersOf(g, node)) ELSE {}) \cup Range(VectorMasks(g, node, ShapeValue(g, node, N("mask-image"))))) \ {Null}
 \* Whether an element, what's in it and what it's drawn with are all shapes and pictures that the painter reads.
 VectorIsKnown(g, node) == VectorIsKnownIn(g, node, {})
 VectorIsKnownIn(g, node, seen) ==
@@ -128,5 +128,5 @@ VectorIsKnownIn(g, node, seen) ==
       IsKnown(one) ==
         LET local == ShapeLocal(g.s, one) IN
         IF local = N("foreignObject") THEN FALSE ELSE IF (CASE local = N("image") -> ~VectorIsRead(g.s, one) [] local = N("text") -> ~TextIsShaped(g, one) [] OTHER -> FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
-        ELSE ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none") /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
+        ELSE ShapeValue(g, one, N("filter")) = N("none") /\ (LET text == ShapeValue(g, one, N("mask-image")) url == ShapeUrl(text) IN text = N("none") \/ (Len(VectorMasks(g, one, text)) = 1 /\ (IF url = <<>> THEN FALSE ELSE url[1] = 35))) /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
   IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])

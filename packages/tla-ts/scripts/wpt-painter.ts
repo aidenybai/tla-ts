@@ -16,7 +16,7 @@ import type { Backdrop, Content, ImageLayer, Layer } from "./wpt-images";
 import type { ReadPicture } from "./wpt-turns";
 import { getByteAlpha, getColorShade, readColor } from "./wpt-colors";
 import { splitTop } from "./wpt-gradients";
-import { getPaintShade } from "./wpt-paints";
+import { getDrawingAlpha, getPaintShade } from "./wpt-paints";
 import type { Paint } from "./wpt-paints";
 import {
   EDGE,
@@ -36,7 +36,7 @@ import { isInLetter, placeLetter } from "./wpt-glyphs";
 import type { LetterOutline, PlacedLetter } from "./wpt-glyphs";
 import type { Clip, Mask, Outline, Placed } from "./wpt-regions";
 import { toLinear } from "./wpt-rasters";
-import { createVeil, getDrawingAlpha } from "./wpt-veils";
+import { createVeil, joinAlphas } from "./wpt-veils";
 import type { Veil } from "./wpt-veils";
 
 interface Group {
@@ -183,20 +183,32 @@ const getUnknownInk = (canvas: Canvas, what: string, row: Placed) =>
 
 type GetVeil = (pointX: number, pointY: number) => number;
 
+const createOwnVeil = (veil: Veil, readPicture: ReadPicture): GetVeil | undefined => {
+  if (veil.kind === "drawing") {
+    return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY, readPicture);
+  }
+  if (veil.kind !== "images") {
+    const parts = veil.veils.map((part) => createOwnVeil(part, readPicture));
+    const known = parts.filter((part) => part !== undefined);
+    if (known.length < parts.length) return undefined;
+    return (pointX, pointY) =>
+      joinAlphas(
+        veil,
+        known.map((getOwn) => getOwn(pointX, pointY)),
+      );
+  }
+  const getOwn = createVeil(veil, readPicture);
+  if (getOwn === undefined) return undefined;
+  return (pointX, pointY) => {
+    const spread = getSpread(veil, pointX, pointY);
+    return spread === undefined
+      ? 0
+      : getOwn(spread.across * veil.size[0], spread.down * veil.size[1]);
+  };
+};
+
 const createGetVeil = (given: readonly Veil[], readPicture: ReadPicture): GetVeil | undefined => {
-  const veils = given.map((veil): GetVeil | undefined => {
-    if (veil.kind === "drawing") {
-      return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY, readPicture);
-    }
-    const getOwn = createVeil(veil, readPicture);
-    if (getOwn === undefined) return undefined;
-    return (pointX, pointY) => {
-      const spread = getSpread(veil, pointX, pointY);
-      return spread === undefined
-        ? 0
-        : getOwn(spread.across * veil.size[0], spread.down * veil.size[1]);
-    };
-  });
+  const veils = given.map((veil) => createOwnVeil(veil, readPicture));
   const known = veils.filter((veil) => veil !== undefined);
   if (known.length < veils.length) return undefined;
   return (pointX, pointY) => known.reduce((product, getOwn) => product * getOwn(pointX, pointY), 1);

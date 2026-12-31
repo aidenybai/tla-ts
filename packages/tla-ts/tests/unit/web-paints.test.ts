@@ -144,3 +144,22 @@ it("spreads the gradients of canvases like those of pages", async () => {
     ].map((row) => `<<${row.map(getText).join(", ")}>>`),
   );
 });
+
+it("takes the light and the region of a shape's mask", () => {
+  const getMasked = (isLuminous: boolean) => {
+    const drawing = {
+      size: [1, 1],
+      pixels: [1, 1],
+      shapes: [getBox(0, 5, { kind: "color", color: [0, 0, 0, 255] })],
+    };
+    const region = getBox(2, 10, { kind: "color", color: [0, 0, 0, 255] });
+    const shape = {
+      ...getBox(0, 10, { kind: "color", color: [255, 0, 0, 255] }),
+      veil: { kind: "drawing", region, isLuminous, drawing } as const,
+    };
+    const masked = { size: [10, 10], pixels: [10, 10], shapes: [shape] };
+    return [1, 3, 8].map((across) => getDrawingShade(masked, across, 5, readNothing).alpha);
+  };
+  expect(getMasked(false)).toEqual([0, 1, 0]);
+  expect(getMasked(true)).toEqual([0, 0, 0]);
+});

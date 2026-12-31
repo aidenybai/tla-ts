@@ -91,7 +91,7 @@ VectorBoxed(s, root) ==
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
 \* Whether the painter can draw a vector image, by what its text has.
-VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("text-decoration"), N("text-shadow"), N("@font-face"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("text-decoration"), N("text-shadow"), N("@font-face"), N("filter"), N("mask:"), N("mask-image"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
 \* Whether the painter can draw what an image element shows.
 VectorIsRead(s, node) ==
   LET data == ImageOf(s, node).current.data IN
@@ -184,8 +184,27 @@ VectorOps(g, node, view, m, users, image) ==
       clips == VectorClips(g, node, view, m, {})
       clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
       layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
-      isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
-  IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+      masks == VectorMasks(g, node, ShapeValue(g, node, N("mask-image")))
+      isMasked == Range(masks) \ {Null} # {} /\ Range(masks) \cap users = {}
+      isLocal == Len(masks) < 2 /\ \A i \in DOMAIN masks : masks[i] # Null \/ (LET url == ShapeUrl(ShapeValue(g, node, N("mask-image"))) IN IF url = <<>> THEN FALSE ELSE url[1] = 35)
+      isPlain == ShapeValue(g, node, N("filter")) = N("none") /\ isLocal /\ (~isMasked \/ "isInk" \in DOMAIN image)
+      Masked(op) == [veil |-> VectorMask(g, ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow), masks[1], ShapeValue(g, node, N("mask-mode")), view, m, users, image)] @@ op
+  IN IF ops = <<>> THEN <<>> ELSE IF isPlain /\ isMasked THEN LET drawn == VectorDraw(box, layer, opacity) IN [i \in DOMAIN drawn |-> Masked(drawn[i])] \o <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+\* The mask elements that the layers of a mask name, with Null for a layer that names none.
+VectorMasks(g, node, text) ==
+  LET layers == CssCommas(CssTokensOf(text))
+      Of(layer) == LET url == ShapeUrl(CssRawText(CssNoSpace(layer))) IN IF url = <<>> \/ node.type = "pseudo" THEN Null ELSE LET mask == ShapeReferent(g.s, node, url) IN IF ShapeLocal(g.s, mask) = N("mask") THEN mask ELSE Null
+  IN IF text = N("none") THEN <<>> ELSE [i \in DOMAIN layers |-> Of(layers[i])] \o <<>>
+\* What a mask element shows for an element with a bounding box (CSS Masking 1 §6), where a mask in itself masks nothing.
+VectorMask(g, own, mask, mode, view, m, users, image) ==
+  LET Given(name, default) == SmilSeenOr(g.s, mask, name, default)
+      isBoxed == Given(N("maskUnits"), <<>>) # N("userSpaceOnUse")
+      room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
+      At(name, default) == LET length == SvgParseLength(Given(name, default)) IN ShapeMeasured(g, mask, length.n, length.unit, ShapeBase(name, room))
+      unit == MatrixTimes(m, VectorUnit(own))
+  IN [region |-> CanvasBoxShape(IF isBoxed THEN unit ELSE m, At(<<120>>, N("-10%")), At(<<121>>, N("-10%")), At(N("width"), N("120%")), At(N("height"), N("120%"))),
+      isLight |-> mode = N("luminance") \/ (mode = N("match-source") /\ ShapeValue(g, mask, N("mask-type")) # N("alpha")),
+      ops |-> VectorKids(g, mask, view, IF Given(N("maskContentUnits"), <<>>) = N("objectBoundingBox") THEN unit ELSE m, users \cup {mask}, image)]
 \* What a use element shows, which inherits from it (SVG 2 §5.5.3). A symbol and an svg element clip what is out of their viewport.
 \* Rules see no element above the one it shows, whose document they are of (SVG 2 §5.5.3).
 VectorInstance(g, node, of) ==

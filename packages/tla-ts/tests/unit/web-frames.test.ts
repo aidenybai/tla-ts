@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { getFrameLayer } from "../../scripts/wpt-frames";
-import { createVeil } from "../../scripts/wpt-veils";
+import { createVeil, joinAlphas } from "../../scripts/wpt-veils";
 import type { ImagesVeil } from "../../scripts/wpt-veils";
 
 const AREA = { width: 100, height: 60 };
@@ -54,6 +54,7 @@ describe("the painter's border images", () => {
 
 const VEIL: ImagesVeil = {
   kind: "images",
+  ports: null,
   quad: [0, 0, 100, 0, 100, 60, 0, 60],
   size: [100, 60],
   borders: [10, 10, 10, 10],
@@ -90,6 +91,23 @@ describe("the painter's masks", () => {
     const images = `${VEIL.backdrop.images}, ${VEIL.backdrop.images}`;
     const veil = { ...VEIL, composites, backdrop: { ...VEIL.backdrop, images } };
     expect(createVeil(veil, () => undefined)?.(50, 30)).toBe(alpha);
+  });
+
+  it("shows a broken box's part of a mask only in its own fragment", () => {
+    const getAlpha = createVeil({ ...VEIL, cut: [40, 0, 100, 60] }, () => undefined);
+    expect([39, 41].map((across) => getAlpha?.(across, 5))).toEqual([0, 0.5]);
+  });
+
+  it("cuts a mask at the nearest viewport of an SVG element", () => {
+    const veil = { ...VEIL, clips: "view-box", ports: [-10, 60, 0, -20] };
+    const getAlpha = createVeil(veil, () => undefined);
+    expect([-21, -19, 39, 41].map((across) => getAlpha?.(across, -5))).toEqual([0, 0.5, 0.5, 0]);
+  });
+
+  it("puts each layer of a mask on those below it", () => {
+    const composites = ["subtract", "intersect", "exclude"];
+    expect(joinAlphas({ kind: "layers", composites, veils: [] }, [1, 0.5, 0.5])).toBe(0.75);
+    expect(joinAlphas({ kind: "pieces", veils: [] }, [0, 0.5, 0])).toBe(0.5);
   });
 
   it("takes the light of a luminance mask", () => {

@@ -1,10 +1,9 @@
 import { splitTop } from "./wpt-gradients";
-import type { Shade } from "./wpt-colors";
 import { getLayers } from "./wpt-images";
 import type { Backdrop, Layer } from "./wpt-images";
 import type { ReadPicture } from "./wpt-turns";
-import { getDrawingShade, isInEdges } from "./wpt-paints";
-import type { Drawing, Edges } from "./wpt-paints";
+import { getLight } from "./wpt-paints";
+import type { DrawingVeil } from "./wpt-paints";
 
 /** The images that mask an element and all that's in it (CSS Masking 1 §7). */
 export interface ImagesVeil {
@@ -18,16 +17,23 @@ export interface ImagesVeil {
   modes: string;
   composites: string;
   backdrop: Backdrop;
+  cut?: number[];
+  /** How far the nearest viewport of an SVG element lies inside of its box. */
+  ports: number[] | null;
 }
 
-interface DrawingVeil {
-  kind: "drawing";
-  region: Edges;
-  isLuminous: boolean;
-  drawing: Drawing;
+interface PiecesVeil {
+  kind: "pieces";
+  veils: Veil[];
 }
 
-export type Veil = ImagesVeil | DrawingVeil;
+interface LayersVeil {
+  kind: "layers";
+  composites: string[];
+  veils: Veil[];
+}
+
+export type Veil = ImagesVeil | DrawingVeil | PiecesVeil | LayersVeil;
 
 interface VeilLayer {
   layer: Layer | undefined;
@@ -39,13 +45,7 @@ interface VeilLayer {
 const BOXES = new Map([
   ["fill-box", "content-box"],
   ["stroke-box", "border-box"],
-  ["view-box", "border-box"],
 ]);
-
-const getLight = (shade: Shade) => {
-  const [red, green, blue] = [65_536, 256, 1].map((unit) => Math.floor(shade.value / unit) % 256);
-  return (shade.alpha * (0.2126 * red + 0.7152 * green + 0.0722 * blue)) / 255;
-};
 
 const combine = (composite: string, top: number, below: number) => {
   if (composite === "subtract") return top * (1 - below);
@@ -53,6 +53,12 @@ const combine = (composite: string, top: number, below: number) => {
   if (composite === "exclude") return top * (1 - below) + below * (1 - top);
   return top + below * (1 - top);
 };
+
+/** Joins the alphas of the parts of a mask, of which the first layer is on top. */
+export const joinAlphas = (veil: PiecesVeil | LayersVeil, alphas: readonly number[]) =>
+  veil.kind === "pieces"
+    ? Math.max(...alphas)
+    : alphas.reduceRight((below, top, index) => combine(veil.composites[index], top, below));
 
 const getVeilLayers = (veil: ImagesVeil, readPicture: ReadPicture): VeilLayer[] | undefined => {
   const pick = (text: string, index: number) => {
@@ -91,6 +97,7 @@ const getVeilLayers = (veil: ImagesVeil, readPicture: ReadPicture): VeilLayer[] 
 
 const getInsets = (veil: ImagesVeil, area: string) =>
   veil.borders.map((border, side) => {
+    if (area === "view-box") return veil.ports?.[side] ?? 0;
     if (area === "border-box" || area === "no-clip") return 0;
     return area === "content-box" ? border + veil.paddings[side] : border;
   });
@@ -117,22 +124,13 @@ export const createVeil = (
     if (shade === undefined) return 0;
     return own.isLuminous ? getLight(shade) : shade.alpha;
   };
+  const [left, top, right, bottom] = veil.cut ?? [-Infinity, -Infinity, Infinity, Infinity];
   return (across, down) => {
+    if (across < left || across >= right || down < top || down >= bottom) return 0;
     let alpha = getOwnAlpha(layers[0], across, down);
     for (let index = 1; index < layers.length; index += 1) {
       alpha = combine(layers[index].composite, getOwnAlpha(layers[index], across, down), alpha);
     }
     return alpha;
   };
-};
-
-export const getDrawingAlpha = (
-  veil: DrawingVeil,
-  pointX: number,
-  pointY: number,
-  readPicture: ReadPicture,
-) => {
-  if (!isInEdges(veil.region, pointX, pointY)) return 0;
-  const shade = getDrawingShade(veil.drawing, pointX, pointY, readPicture);
-  return veil.isLuminous ? getLight(shade) : shade.alpha;
 };

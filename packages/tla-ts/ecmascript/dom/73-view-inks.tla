@@ -44,7 +44,7 @@ InkCut(clip) ==
   IF "any" \notin DOMAIN clip THEN SketchObject(InkShape(clip))
   ELSE SketchObject(<<<<N("any"), SketchList([i \in DOMAIN clip.any |-> SketchList([k \in DOMAIN clip.any[i] |-> InkCut(clip.any[i][k])] \o <<>>)] \o <<>>)>>>>)
 InkDrawing(ops, size, pixels) ==
-  LET Drawn(op) == SketchObject(InkShape(op.shape) \o <<<<N("paint"), InkPaint(op.paint)>>, <<N("alpha"), CssNumberText(op.alpha)>>, <<N("clips"), SketchList([i \in DOMAIN op.clips |-> InkCut(op.clips[i])] \o <<>>)>>>>)
+  LET Drawn(op) == SketchObject(InkShape(op.shape) \o <<<<N("paint"), InkPaint(op.paint)>>, <<N("alpha"), CssNumberText(op.alpha)>>, <<N("clips"), SketchList([i \in DOMAIN op.clips |-> InkCut(op.clips[i])] \o <<>>)>>>> \o (IF "veil" \in DOMAIN op THEN <<<<N("veil"), InkVeil(op.veil)>>>> ELSE <<>>))
   IN SketchObject(<<<<N("size"), SketchNumbers(size)>>, <<N("pixels"), SketchNumbers(pixels)>>, <<N("shapes"), SketchList([i \in DOMAIN ops |-> Drawn(ops[i])] \o <<>>)>>>>)
 
 \* What fills or strokes a shape, or a paint that isn't known where text or other images are in it.
@@ -132,22 +132,5 @@ InkIsClip(got, clip) ==
          /\ (IF ShapeLocal(got.s, kid) = N("text") THEN TextIsOutlined(got, kid) ELSE TRUE)
          /\ (IF use = Absent THEN TRUE ELSE IF ShapeLocal(got.s, use.of) = N("text") THEN TextIsOutlined(got, use.of) ELSE TRUE)
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
-\* The mask element of an element, or Null where it has no such mask that is known.
-InkMaskOf(got, node) ==
-  LET text == RimValue(got, node, N("mask-image"))
-      mask == IF node.type = "pseudo" \/ text = N("none") THEN Null ELSE IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
-  IN IF ShapeLocal(got.s, mask) # N("mask") \/ RimFrags(got, node) = <<>> THEN Null ELSE IF VectorIsKnown(got, mask) THEN mask ELSE Null
-InkMask(got, node, mask) ==
-  LET view == InkView(got, node)
-      whole == InkWhole(got, node)
-      own == InkBox(got, node, view)
-      Given(name, default) == SmilSeenOr(got.s, mask, name, default)
-      isBoxed == Given(N("maskUnits"), <<>>) # N("userSpaceOnUse")
-      room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
-      At(name, default) == LET length == SvgParseLength(Given(name, default)) IN ShapeMeasured(got, mask, length.n, length.unit, ShapeBase(name, room))
-      unit == MatrixTimes(whole, VectorUnit(own))
-      region == CanvasBoxShape(IF isBoxed THEN unit ELSE whole, At(<<120>>, N("-10%")), At(<<121>>, N("-10%")), At(N("width"), N("120%")), At(N("height"), N("120%")))
-      ops == VectorKids(got, mask, view, IF Given(N("maskContentUnits"), <<>>) = N("objectBoundingBox") THEN unit ELSE whole, {}, InkSheet)
-      mode == RimValue(got, node, N("mask-mode"))
-      isLight == mode = N("luminance") \/ (mode = N("match-source") /\ ShapeValue(got, mask, N("mask-type")) # N("alpha"))
-  IN SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(region))>>, <<N("isLuminous"), SketchTruth(isLight)>>, <<N("drawing"), InkDrawing(ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
+InkVeil(veil) == SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(veil.region))>>, <<N("isLuminous"), SketchTruth(veil.isLight)>>, <<N("drawing"), InkDrawing(veil.ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
+InkMask(got, node, mask, mode) == LET view == InkView(got, node) IN InkVeil(VectorMask(got, InkBox(got, node, view), mask, mode, view, InkWhole(got, node), {}, InkSheet))

@@ -7242,8 +7242,8 @@ RECURSIVE InkArea(_, _, _, _)
 RECURSIVE InkClips(_, _, _, _, _, _)
 RECURSIVE InkClipOf(_, _)
 RECURSIVE InkIsClip(_, _)
-RECURSIVE InkMaskOf(_, _)
-RECURSIVE InkMask(_, _, _)
+RECURSIVE InkVeil(_)
+RECURSIVE InkMask(_, _, _, _)
 RECURSIVE MoorAxis(_, _)
 RECURSIVE MoorIsKnown(_, _)
 RECURSIVE MoorShift(_, _)
@@ -7400,6 +7400,7 @@ RECURSIVE SketchVeil(_, _)
 RECURSIVE SketchMaskUrl(_, _)
 RECURSIVE SketchUrl(_)
 RECURSIVE SketchTile(_, _, _)
+RECURSIVE SketchRounded(_, _, _, _)
 RECURSIVE SketchDecorating(_, _)
 RECURSIVE SketchUpright(_)
 RECURSIVE SketchInset(_, _, _, _)
@@ -11645,6 +11646,8 @@ RECURSIVE VectorKids(_, _, _, _, _, _)
 RECURSIVE VectorNumber(_, _, _)
 RECURSIVE VectorDraw(_, _, _)
 RECURSIVE VectorOps(_, _, _, _, _, _)
+RECURSIVE VectorMasks(_, _, _)
+RECURSIVE VectorMask(_, _, _, _, _, _, _, _)
 RECURSIVE VectorInstance(_, _, _)
 RECURSIVE VectorUse(_, _, _, _, _, _)
 RECURSIVE VectorClips(_, _, _, _, _)
@@ -40226,17 +40229,42 @@ SketchBackdrop(got, frag, element, kind, Value(_)) ==
       moorings == [i \in DOMAIN layers |-> IF kind = N("mask-") THEN Absent ELSE SketchMooring(got, frag, element, Nth(N("background-attachment"), i), Nth(N("background-origin"), i))] \o <<>>
       Room(i) ==
         LET word == Nth(kind \o N("origin"), i)
-            Side(k) == IF word = N("border-box") THEN 0 ELSE frag.border[k] + (IF word = N("content-box") THEN frag.padding[k] ELSE 0)
+            Side(k) == IF word = N("view-box") /\ "port" \in DOMAIN frag THEN frag.port[k] ELSE IF word \in {N("border-box"), N("stroke-box"), N("view-box")} THEN 0 ELSE frag.border[k] + (IF word = N("padding-box") THEN 0 ELSE frag.padding[k])
         IN IF moorings[i] # Absent THEN <<LayoutNum(moorings[i][3]), LayoutNum(moorings[i][4])>> ELSE <<LayoutNum(LayoutMax(frag.w - Side(2) - Side(4), 0)), LayoutNum(LayoutMax(frag.h - Side(1) - Side(3), 0))>>
       sources == [i \in DOMAIN layers |-> SketchSource(got, <<LayoutTarget(frag.node), kind \o N("image"), i>>, layers[i])] \o <<>>
-      tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE SketchTile(sources[i].request, WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>), Room(i))] \o <<>>
+      tiles == [i \in DOMAIN layers |-> IF sources[i].request = Absent THEN Absent ELSE LET words == WebSplit(Nth(kind \o N("size"), i), 1, 1, <<>>) IN SketchRounded(SketchTile(sources[i].request, words, Room(i)), words, WebSplit(Nth(kind \o N("repeat"), i), 1, 1, <<>>), Room(i))] \o <<>>
       \* An image without a width or a height isn't shown (CSS Backgrounds 3 §2.9).
       Shown(i) == IF tiles[i] = Absent THEN sources[i].text ELSE IF NumIsZero(tiles[i][1]) \/ NumIsZero(tiles[i][2]) THEN N("none") ELSE sources[i].text
       \* What a set gives another density is as large as its tile, which the painter can't tell from the file.
       Sized(i) == IF sources[i].request = Absent THEN Nth(kind \o N("size"), i) ELSE IF sources[i].request.density = OneNum THEN Nth(kind \o N("size"), i) ELSE CssNumberText(tiles[i][1]) \o N("px ") \o CssNumberText(tiles[i][2]) \o N("px")
-      Drawing(i) == IF tiles[i] = Absent \/ FetchFind(Nth(kind \o N("repeat"), i), N("round"), 1) # 0 THEN N("null") ELSE SketchVector(got, element, sources[i], tiles[i])
+      Drawing(i) == IF tiles[i] = Absent THEN N("null") ELSE SketchVector(got, element, sources[i], tiles[i])
   IN SketchObject(<<<<N("images"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Shown(i)] \o <<>>, <<44>>))>>, <<N("drawings"), SketchList([i \in DOMAIN layers |-> Drawing(i)] \o <<>>)>>, <<N("moorings"), SketchList([i \in DOMAIN layers |-> IF moorings[i] = Absent THEN N("null") ELSE SketchNumbers([k \in 1..4 |-> LayoutNum(moorings[i][k])] \o <<>>)] \o <<>>)>>, <<N("across"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-x")))>>, <<N("down"), QuoteJSONString(IF kind = N("mask-") THEN <<>> ELSE Value(N("background-position-y")))>>,
        <<N("sizes"), QuoteJSONString(SvgJoin([i \in DOMAIN layers |-> Sized(i)] \o <<>>, <<44>>))>>, <<N("repeats"), QuoteJSONString(Value(kind \o N("repeat")))>>, <<N("origins"), QuoteJSONString(Value(kind \o N("origin")))>>>>)
+SketchVeils(got, node, Told(_)) ==
+  LET own == RimFrags(got, node)
+      Text(name) == QuoteJSONString(Told(N("mask-") \o name))
+      Veil(quad, size, frag, cut) ==
+        LET Sides(edges) == SketchNumbers([i \in 1..4 |-> LayoutNum(edges[i])] \o <<>>)
+        IN SketchObject(<<<<N("kind"), N("\"images\"")>>, <<N("quad"), quad>>, <<N("size"), size>>, <<N("borders"), Sides(frag.border)>>, <<N("paddings"), Sides(frag.padding)>>, <<N("position"), Text(N("position"))>>, <<N("clips"), Text(N("clip"))>>,
+             <<N("ports"), IF "port" \in DOMAIN frag THEN Sides(frag.port) ELSE N("null")>>, <<N("modes"), Text(N("mode"))>>, <<N("composites"), Text(N("composite"))>>, <<N("backdrop"), SketchBackdrop(got, frag, LayoutElement(node), N("mask-"), Told)>>>> \o (IF cut = Absent THEN <<>> ELSE <<<<N("cut"), SketchNumbers(cut)>>>>))
+      Piece(frag) ==
+        LET edges == IF frag.k = "box" THEN frag ELSE LayoutOwnEdges(LayoutValues(got, node), 0) @@ frag
+            all == RimUncut(got, frag)
+            whole == IF all = Absent THEN edges ELSE [x |-> frag.x + all.x, y |-> frag.y + all.y, w |-> all.w, h |-> all.h, border |-> all.border, padding |-> all.padding] @@ frag
+        IN Veil(SketchPlace(got, node, whole), SketchNumbers(<<LayoutNum(whole.w), LayoutNum(whole.h)>>), whole, IF Len(own) = 1 /\ all = Absent THEN Absent ELSE LET left == LayoutNum(frag.x - whole.x) top == LayoutNum(frag.y - whole.y) IN <<left, top, NumAdd(left, LayoutNum(frag.w)), NumAdd(top, LayoutNum(frag.h))>>)
+      \* A shape's boxes are those of its fill and its stroke (CSS Masking 1 §7.6).
+      view == InkView(got, node)
+      fill == ShapeBoxIn(got, node, view, MatrixIdentity, ShapeHow)
+      edge == ShapeBoxIn(got, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = TRUE])
+      size == RimSize(edge)
+      \* How far the box of the nearest viewport lies inside of a box.
+      Port(box, own1) == <<LayoutUnits(NumSub(box[2], own1[2])), LayoutUnits(NumSub(own1[3], box[3])), LayoutUnits(NumSub(own1[4], box[4])), LayoutUnits(NumSub(box[1], own1[1]))>>
+      port == RimBox(got, node, view, N("view-box"))
+      room == [port |-> Port(port, edge), x |-> 0, y |-> 0, w |-> LayoutUnits(size[1]), h |-> LayoutUnits(size[2]), padding |-> LayoutFlush,
+               border |-> <<LayoutUnits(NumSub(fill[2], edge[2])), LayoutUnits(NumSub(edge[3], fill[3])), LayoutUnits(NumSub(edge[4], fill[4])), LayoutUnits(NumSub(fill[1], edge[1]))>>] @@ own[1]
+      corners == ConcatMap(CanvasCorners(edge[1], edge[2], size[1], size[2]), LAMBDA p : SketchTurned(got, node, SketchShaped(own[1], p)))
+  IN IF RimIsDrawn(got.s, node) THEN Veil(SketchNumbers(IF edge = Absent THEN <<PosZero, PosZero, PosZero, PosZero, PosZero, PosZero, PosZero, PosZero>> ELSE corners), SketchNumbers(IF edge = Absent THEN <<PosZero, PosZero>> ELSE size), IF edge = Absent THEN [border |-> LayoutFlush, padding |-> LayoutFlush] @@ own[1] ELSE room, Absent)
+     ELSE IF Len(own) = 1 THEN Piece(IF InkIsShape(got, node) THEN [port |-> Port(port, RimEdge(own[1]))] @@ own[1] ELSE own[1]) ELSE SketchObject(<<<<N("kind"), N("\"pieces\"")>>, <<N("veils"), SketchList([i \in DOMAIN own |-> Piece(own[i])] \o <<>>)>>>>)
 SketchGap(frag, Value(_)) == LayoutLetterSpace(N("letter-spacing") :> Value(N("letter-spacing")), frag.font)
 SketchDots(got, frag, whole, letters, tint, Value(_)) ==
   LET isCombined == "upright" \in DOMAIN frag
@@ -83155,7 +83183,7 @@ InkCut(clip) ==
   IF "any" \notin DOMAIN clip THEN SketchObject(InkShape(clip))
   ELSE SketchObject(<<<<N("any"), SketchList([i \in DOMAIN clip.any |-> SketchList([k \in DOMAIN clip.any[i] |-> InkCut(clip.any[i][k])] \o <<>>)] \o <<>>)>>>>)
 InkDrawing(ops, size, pixels) ==
-  LET Drawn(op) == SketchObject(InkShape(op.shape) \o <<<<N("paint"), InkPaint(op.paint)>>, <<N("alpha"), CssNumberText(op.alpha)>>, <<N("clips"), SketchList([i \in DOMAIN op.clips |-> InkCut(op.clips[i])] \o <<>>)>>>>)
+  LET Drawn(op) == SketchObject(InkShape(op.shape) \o <<<<N("paint"), InkPaint(op.paint)>>, <<N("alpha"), CssNumberText(op.alpha)>>, <<N("clips"), SketchList([i \in DOMAIN op.clips |-> InkCut(op.clips[i])] \o <<>>)>>>> \o (IF "veil" \in DOMAIN op THEN <<<<N("veil"), InkVeil(op.veil)>>>> ELSE <<>>))
   IN SketchObject(<<<<N("size"), SketchNumbers(size)>>, <<N("pixels"), SketchNumbers(pixels)>>, <<N("shapes"), SketchList([i \in DOMAIN ops |-> Drawn(ops[i])] \o <<>>)>>>>)
 InkOf(got, node, name) ==
   LET text == ShapeValue(got, node, name)
@@ -83212,24 +83240,8 @@ InkIsClip(got, clip) ==
          /\ (IF ShapeLocal(got.s, kid) = N("text") THEN TextIsOutlined(got, kid) ELSE TRUE)
          /\ (IF use = Absent THEN TRUE ELSE IF ShapeLocal(got.s, use.of) = N("text") THEN TextIsOutlined(got, use.of) ELSE TRUE)
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
-InkMaskOf(got, node) ==
-  LET text == RimValue(got, node, N("mask-image"))
-      mask == IF node.type = "pseudo" \/ text = N("none") THEN Null ELSE IF ShapeUrl(text) = <<>> THEN Null ELSE ShapeReferent(got.s, node, ShapeUrl(text))
-  IN IF ShapeLocal(got.s, mask) # N("mask") \/ RimFrags(got, node) = <<>> THEN Null ELSE IF VectorIsKnown(got, mask) THEN mask ELSE Null
-InkMask(got, node, mask) ==
-  LET view == InkView(got, node)
-      whole == InkWhole(got, node)
-      own == InkBox(got, node, view)
-      Given(name, default) == SmilSeenOr(got.s, mask, name, default)
-      isBoxed == Given(N("maskUnits"), <<>>) # N("userSpaceOnUse")
-      room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
-      At(name, default) == LET length == SvgParseLength(Given(name, default)) IN ShapeMeasured(got, mask, length.n, length.unit, ShapeBase(name, room))
-      unit == MatrixTimes(whole, VectorUnit(own))
-      region == CanvasBoxShape(IF isBoxed THEN unit ELSE whole, At(<<120>>, N("-10%")), At(<<121>>, N("-10%")), At(N("width"), N("120%")), At(N("height"), N("120%")))
-      ops == VectorKids(got, mask, view, IF Given(N("maskContentUnits"), <<>>) = N("objectBoundingBox") THEN unit ELSE whole, {}, InkSheet)
-      mode == RimValue(got, node, N("mask-mode"))
-      isLight == mode = N("luminance") \/ (mode = N("match-source") /\ ShapeValue(got, mask, N("mask-type")) # N("alpha"))
-  IN SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(region))>>, <<N("isLuminous"), SketchTruth(isLight)>>, <<N("drawing"), InkDrawing(ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
+InkVeil(veil) == SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(veil.region))>>, <<N("isLuminous"), SketchTruth(veil.isLight)>>, <<N("drawing"), InkDrawing(veil.ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
+InkMask(got, node, mask, mode) == LET view == InkView(got, node) IN InkVeil(VectorMask(got, InkBox(got, node, view), mask, mode, view, InkWhole(got, node), {}, InkSheet))
 MoorAxis(got, node) == IF SnapIsTall(LayoutValues(got, IF node = Null THEN got.root ELSE node)) THEN 1 ELSE 2
 MoorIsKnown(got, node) == IF node = Null THEN FALSE ELSE LayoutTarget(node) \in DOMAIN got.cx.known
 MoorShift(got, node) == IF node = Null THEN got.scroll ELSE LET box == ViewFrameOf(got, node) IN <<box.scroll[1] - box.x, box.scroll[2] - box.y>>
@@ -83817,7 +83829,8 @@ RimBox(g, node, view, word) ==
   LET own == RimFrags(g, node)
       union == WebFold(LAMBDA acc, one : PathUnion(acc, RimEdge(one)), Absent, own)
       isFill == word \in {N("fill-box"), N("content-box"), N("padding-box")}
-  IN IF RimIsDrawn(g.s, node) THEN IF word = N("view-box") THEN <<PosZero, PosZero, view[1], view[2]>> ELSE ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = ~isFill])
+  IN IF word = N("view-box") /\ own # <<>> /\ ~RimIsDrawn(g.s, node) /\ InkIsShape(g, node) THEN SketchShaped(own[1], PathOrigin) \o SketchShaped(own[1], view)
+     ELSE IF RimIsDrawn(g.s, node) THEN IF word = N("view-box") THEN <<PosZero, PosZero, view[1], view[2]>> ELSE ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = ~isFill])
      ELSE IF own = <<>> THEN Absent ELSE IF Len(own) > 1 THEN union ELSE RimOut(RimEdge(own[1]), RimOuts(own[1], word))
 RimIsCurved(g, frag, edge, outs, p) ==
   LET size == RimSize(edge)
@@ -84132,21 +84145,20 @@ SketchScrolled(frag, origin) ==
     LayoutMax(frag.w - frag.border[2] - frag.border[4] + frag.range[3] - frag.range[1] - Inset(2) - Inset(4), 0),
     LayoutMax(frag.h - frag.border[1] - frag.border[3] + frag.range[4] - frag.range[2] - Inset(1) - Inset(3), 0)>>
 SketchVeil(got, node) ==
-  LET own == RimFrags(got, node)
-      frag == IF own[1].k = "box" THEN own[1] ELSE LayoutOwnEdges(LayoutValues(got, node), 0) @@ own[1]
-      Told(name) == RimValue(got, node, name)
-      Sides(edges) == SketchNumbers([i \in 1..4 |-> LayoutNum(edges[i])] \o <<>>)
-      Text(name) == QuoteJSONString(Told(N("mask-") \o name))
-  IN IF Told(N("mask-image")) = N("none") THEN <<>> ELSE IF InkMaskOf(got, node) # Null THEN <<InkMask(got, node, InkMaskOf(got, node))>> ELSE IF SketchMaskUrl(got, node) # <<>> THEN <<>>
-     ELSE <<SketchObject(<<<<N("kind"), N("\"images\"")>>, <<N("quad"), SketchPlace(got, node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>, <<N("borders"), Sides(frag.border)>>, <<N("paddings"), Sides(frag.padding)>>, <<N("position"), Text(N("position"))>>,
-            <<N("clips"), Text(N("clip"))>>, <<N("modes"), Text(N("mode"))>>, <<N("composites"), Text(N("composite"))>>, <<N("backdrop"), SketchBackdrop(got, frag, LayoutElement(node), N("mask-"), Told)>>>>)>>
+  LET layers == CssCommas(CssTokensOf(RimValue(got, node, N("mask-image"))))
+      masks == VectorMasks(got, node, RimValue(got, node, N("mask-image")))
+      Nth(name, i) == LET list == CssListItems(RimValue(got, node, name)) IN list[((i - 1) % Len(list)) + 1]
+      Masked(i) == InkMask(got, node, masks[i], Nth(N("mask-mode"), i))
+      Layer(i) == IF masks[i] # Null THEN Masked(i) ELSE SketchVeils(got, node, LAMBDA name : IF name = N("mask-image") THEN CssRawText(layers[i]) ELSE Nth(name, i))
+      isLost == InkIsShape(got, node) /\ Len(layers) = 1 /\ masks[1] = Null /\ SketchSource(got, <<LayoutTarget(node), N("mask-image"), 1>>, layers[1]).text = N("none")
+  IN IF RimValue(got, node, N("mask-image")) = N("none") \/ RimFrags(got, node) = <<>> \/ isLost \/ SketchMaskUrl(got, node) # <<>> THEN <<>>
+     ELSE IF Range(masks) = {Null} THEN <<SketchVeils(got, node, LAMBDA name : RimValue(got, node, name))>>
+     ELSE IF Len(masks) = 1 THEN <<Masked(1)>>
+     ELSE <<SketchObject(<<<<N("kind"), N("\"layers\"")>>, <<N("composites"), SketchList([i \in DOMAIN layers |-> QuoteJSONString(Nth(N("mask-composite"), i))] \o <<>>)>>, <<N("veils"), SketchList([i \in DOMAIN layers |-> Layer(i)] \o <<>>)>>>>)>>
 SketchMaskUrl(got, node) ==
   LET text == RimValue(got, node, N("mask-image"))
-      own == RimFrags(got, node)
-      url == ShapeUrl(text)
-      isOwn == IF url = <<>> THEN FALSE ELSE url[1] = 35
-      isImage == IF url = <<>> \/ node.type = "pseudo" THEN WebHasNone(text, {35}) ELSE ShapeLocal(got.s, ShapeReferent(got.s, node, url)) # N("mask")
-  IN IF text = N("none") \/ InkMaskOf(got, node) # Null THEN <<>> ELSE IF isImage /\ (isOwn \/ (~RimIsDrawn(got.s, node) /\ Len(own) = 1)) THEN <<>> ELSE N("mask-image:") \o text \o <<59>>
+      IsUnknown(mask) == mask # Null /\ ~VectorIsKnown(got, mask)
+  IN IF text = N("none") THEN <<>> ELSE IF \E mask \in Range(VectorMasks(got, node, text)) : IsUnknown(mask) THEN N("mask-image:") \o text \o <<59>> ELSE <<>>
 SketchUrl(request) ==
   LET url == request.url
       isFile == Len(url) > 4 /\ (IF Len(url) > 4 THEN SubSeq(url, Len(url) - 3, Len(url)) \in {N(".png"), N(".jpg")} ELSE FALSE)
@@ -84162,6 +84174,11 @@ SketchTile(request, words, room) ==
        [] wide # Absent /\ high # Absent -> <<wide, high>> [] wide = Absent /\ high = Absent -> CanvasSize(request, room)
        [] wide # Absent -> <<wide, IF ratio # Absent THEN NumDiv(wide, ratio) ELSE IF request.data.height # Absent THEN request.data.height ELSE room[2]>>
        [] OTHER -> <<IF ratio # Absent THEN NumMul(high, ratio) ELSE IF request.data.width # Absent THEN request.data.width ELSE room[1], high>>
+SketchRounded(tile, words, ways, room) ==
+  LET Is(k) == ways[IntegerMin(k, Len(ways))] = N("round") /\ NumLess(PosZero, tile[k])
+      Side(k) == IF Is(k) THEN NumDiv(room[k], MathMax2(OneNum, MathRound(NumDiv(room[k], tile[k])))) ELSE tile[k]
+      IsFree(k) == IF words[1] \in {N("cover"), N("contain")} THEN FALSE ELSE IF k > Len(words) THEN TRUE ELSE words[k] = N("auto")
+  IN CASE Is(1) /\ ~Is(2) /\ IsFree(2) -> <<Side(1), NumDiv(NumMul(tile[2], Side(1)), tile[1])>> [] Is(2) /\ ~Is(1) /\ IsFree(1) -> <<NumDiv(NumMul(tile[1], Side(2)), tile[2]), Side(2)>> [] OTHER -> <<Side(1), Side(2)>>
 SketchDecorating(got, node) ==
   LET s == got.s
       ups == LayoutUps(s, node)
@@ -102386,14 +102403,14 @@ VectorLinks(g, node) ==
             server == IF url = <<>> THEN Null ELSE ShapeReferent(g.s, node, url)
         IN IF ShapeLocal(g.s, server) = N("pattern") THEN Range(VectorServers(g, server, {N("pattern")}, <<>>)) ELSE {}
       local == ShapeLocal(g.s, node)
-  IN (IF local = N("use") THEN {OuterReferent(g.s, node)} ELSE IF local \in ShapeGeometry THEN Paint(N("fill")) \cup Paint(N("stroke")) \cup Range(MarkersOf(g, node)) ELSE {}) \ {Null}
+  IN ((IF local = N("use") THEN {OuterReferent(g.s, node)} ELSE IF local \in ShapeGeometry THEN Paint(N("fill")) \cup Paint(N("stroke")) \cup Range(MarkersOf(g, node)) ELSE {}) \cup Range(VectorMasks(g, node, ShapeValue(g, node, N("mask-image"))))) \ {Null}
 VectorIsKnown(g, node) == VectorIsKnownIn(g, node, {})
 VectorIsKnownIn(g, node, seen) ==
   LET parts == WebInclusiveDescendants(g.s, node)
       IsKnown(one) ==
         LET local == ShapeLocal(g.s, one) IN
         IF local = N("foreignObject") THEN FALSE ELSE IF (CASE local = N("image") -> ~VectorIsRead(g.s, one) [] local = N("text") -> ~TextIsShaped(g, one) [] OTHER -> FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
-        ELSE ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none") /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
+        ELSE ShapeValue(g, one, N("filter")) = N("none") /\ (LET text == ShapeValue(g, one, N("mask-image")) url == ShapeUrl(text) IN text = N("none") \/ (Len(VectorMasks(g, one, text)) = 1 /\ (IF url = <<>> THEN FALSE ELSE url[1] = 35))) /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
   IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])
 CanvasWhole(n) ==
   LET most == NumFromInt(100000000) IN
@@ -103420,7 +103437,7 @@ VectorBoxed(s, root) ==
   LET sides == ImageVectorSides(s, root, <<>>)
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
-VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("text-decoration"), N("text-shadow"), N("@font-face"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("text-decoration"), N("text-shadow"), N("@font-face"), N("filter"), N("mask:"), N("mask-image"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
 VectorIsRead(s, node) ==
   LET data == ImageOf(s, node).current.data IN
   IF data = Absent THEN TRUE ELSE IF data.isVector THEN VectorIsPlain(data.bytes) ELSE \E start \in {<<137, 80, 78, 71>>, <<255, 216, 255>>, N("GIF8")} : FetchStarts(data.bytes, start)
@@ -103508,8 +103525,25 @@ VectorOps(g, node, view, m, users, image) ==
       clips == VectorClips(g, node, view, m, {})
       clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
       layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
-      isPlain == \A name \in {N("filter"), N("mask-image")} : ShapeValue(g, node, name) = N("none")
-  IN IF ops = <<>> THEN <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+      masks == VectorMasks(g, node, ShapeValue(g, node, N("mask-image")))
+      isMasked == Range(masks) \ {Null} # {} /\ Range(masks) \cap users = {}
+      isLocal == Len(masks) < 2 /\ \A i \in DOMAIN masks : masks[i] # Null \/ (LET url == ShapeUrl(ShapeValue(g, node, N("mask-image"))) IN IF url = <<>> THEN FALSE ELSE url[1] = 35)
+      isPlain == ShapeValue(g, node, N("filter")) = N("none") /\ isLocal /\ (~isMasked \/ "isInk" \in DOMAIN image)
+      Masked(op) == [veil |-> VectorMask(g, ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow), masks[1], ShapeValue(g, node, N("mask-mode")), view, m, users, image)] @@ op
+  IN IF ops = <<>> THEN <<>> ELSE IF isPlain /\ isMasked THEN LET drawn == VectorDraw(box, layer, opacity) IN [i \in DOMAIN drawn |-> Masked(drawn[i])] \o <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+VectorMasks(g, node, text) ==
+  LET layers == CssCommas(CssTokensOf(text))
+      Of(layer) == LET url == ShapeUrl(CssRawText(CssNoSpace(layer))) IN IF url = <<>> \/ node.type = "pseudo" THEN Null ELSE LET mask == ShapeReferent(g.s, node, url) IN IF ShapeLocal(g.s, mask) = N("mask") THEN mask ELSE Null
+  IN IF text = N("none") THEN <<>> ELSE [i \in DOMAIN layers |-> Of(layers[i])] \o <<>>
+VectorMask(g, own, mask, mode, view, m, users, image) ==
+  LET Given(name, default) == SmilSeenOr(g.s, mask, name, default)
+      isBoxed == Given(N("maskUnits"), <<>>) # N("userSpaceOnUse")
+      room == IF isBoxed THEN <<OneNum, OneNum>> ELSE view
+      At(name, default) == LET length == SvgParseLength(Given(name, default)) IN ShapeMeasured(g, mask, length.n, length.unit, ShapeBase(name, room))
+      unit == MatrixTimes(m, VectorUnit(own))
+  IN [region |-> CanvasBoxShape(IF isBoxed THEN unit ELSE m, At(<<120>>, N("-10%")), At(<<121>>, N("-10%")), At(N("width"), N("120%")), At(N("height"), N("120%"))),
+      isLight |-> mode = N("luminance") \/ (mode = N("match-source") /\ ShapeValue(g, mask, N("mask-type")) # N("alpha")),
+      ops |-> VectorKids(g, mask, view, IF Given(N("maskContentUnits"), <<>>) = N("objectBoundingBox") THEN unit ELSE m, users \cup {mask}, image)]
 VectorInstance(g, node, of) ==
   LET inner == Range(WebInclusiveDescendants(g.s, of))
       borne == WebRemember(g.s, of, [parent |-> O(g.s, of).slots.doc, borne |-> node])
