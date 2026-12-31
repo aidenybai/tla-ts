@@ -17705,11 +17705,6 @@
     "reason": "An ellipse needs two radii where it has no extent keyword, see https://drafts.csswg.org/css-images-3/#typedef-radial-size."
   },
   {
-    "test": "css/css-masking/mask-svg-content/mask-invalid-reference.svg",
-    "subtest": "looks like its reference",
-    "reason": "A mask reference that names another element than a mask is a layer of transparent black, see https://drafts.fxtf.org/css-masking-1/#the-mask-image."
-  },
-  {
     "test": "css/CSS2/margin-padding-clear/margin-em-inherit-001.xht",
     "subtest": "looks like its reference",
     "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
@@ -18393,5 +18388,20 @@
     "test": "css/css-overflow/scrollable-overflow-with-flex-item-margin-inline-end.html",
     "subtest": "Check scrollWidth with overflowX: visible, overflowY: clip",
     "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/css-ruby/ruby-line-break-suppression-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft only turns the forced line breaks of annotations into spaces (https://drafts.csswg.org/css-ruby-1/#anon-gen-unbreak), so that one between two bases stays. The test expects none."
+  },
+  {
+    "test": "css/css-text/line-break/line-break-normal-011.xht",
+    "subtest": "looks like its reference",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/line-break/line-break-normal-012.xht",
+    "subtest": "looks like its reference",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
   }
 ]

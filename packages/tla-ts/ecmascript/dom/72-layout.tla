@@ -230,6 +230,9 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) =
        \* The elements that display: contents hides (CSS Display 3 appendix B).
        [] display = N("contents") /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded \cup {N("br"), N("wbr")}) ELSE FALSE) -> <<>>
        [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
+       \* A break opportunity acts as a zero width space, whatever its display (https://html.spec.whatwg.org/multipage/rendering.html#phrasing-content-3).
+       [] (IF isElement THEN WebIsHtml(g.s, node, {N("wbr")}) ELSE FALSE) ->
+            <<[k |-> "inline", node |-> node, v |-> IF isInline THEN v ELSE LayoutBare @@ v, kids |-> <<[k |-> "text", node |-> LayoutPseudo(node, <<>>), v |-> v, start |-> 1, units |-> <<8203>>]>>, isFirst |-> TRUE, isLast |-> TRUE]>>
        [] display = N("contents") -> LayoutDressed(kids, v)
        [] isEmbedded -> <<[Made(IF display \in LayoutBlockLevel \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF embedded = <<>> /\ LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE embedded) @@ (IF ~isElement \/ embedded # <<>> THEN <<>> ELSE IF FieldName(g.s, node) = Absent THEN <<>> ELSE [isField |-> TRUE])>>
        [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> <<>>
@@ -1378,7 +1381,8 @@ LayoutTight(items, isShut) ==
         LET rest == IF item.k \in {"space", "text"} THEN item.rest ELSE "stay" IN
         CASE rest = "drop" -> [acc EXCEPT !.dropped = @ + item.w]
           [] rest = "hang" \/ (rest = "lean" /\ ~isShut) -> [acc EXCEPT !.hung = @ + item.w]
-          [] item.w = 0 -> acc
+          \* A character without a width still ends the spaces before it.
+          [] item.w = 0 /\ (item.k # "text" \/ LayoutIsGap(item)) -> acc
           \* An edge holds back what hangs, but not a space that the end of the line drops.
           [] LayoutIsMark(item) -> [acc EXCEPT !.w = @ + acc.hung + item.w, !.hung = 0]
           [] OTHER -> [w |-> acc.w + acc.dropped + acc.hung + item.w, dropped |-> 0, hung |-> 0]

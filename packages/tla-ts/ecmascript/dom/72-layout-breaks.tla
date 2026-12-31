@@ -158,7 +158,7 @@ BreakCuts(g, items, v) ==
              \* Without a dictionary, a line can end between any two letters of a script that needs one (§5.2.1.3).
              [] "south" \in cells[k].tags /\ "south" \in cells[k + 1].tags /\ first.word # N("manual") /\ second.word # N("manual") -> TRUE
              [] OTHER -> BreakAllows(cells, pasts, k, isLoose)
-      IsWrapped(k) == IF cells[k].owner = cells[k + 1].owner \/ IsSpaced(k) THEN IF IsAtom(k) THEN TRUE ELSE Worn(k)[N("text-wrap-mode")] = N("wrap") ELSE joints[cells[k + 1].owner][N("text-wrap-mode")] = N("wrap")
+      IsWrapped(k) == IF cells[k].owner = cells[k + 1].owner \/ IsSpaced(k) \/ cells[k].c = "ZW" THEN IF IsAtom(k) THEN TRUE ELSE Worn(k)[N("text-wrap-mode")] = N("wrap") ELSE joints[cells[k + 1].owner][N("text-wrap-mode")] = N("wrap")
       Mark(acc, k) ==
         IF k = Len(cells) THEN IF IsSpaced(k) THEN [acc EXCEPT ![cells[k].owner] = @ \cup {cells[k].at}] ELSE acc
         ELSE IF ~IsWrapped(k) THEN acc ELSE IF ~Allows(k) THEN acc

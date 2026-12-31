@@ -144,3 +144,16 @@ describe.each([
     ).toEqual(["TRUE", "TRUE"]);
   });
 });
+
+it("counts the spaces before a character that has no width", async () => {
+  const getItem = (kind: string, end: number, width: number, rest: string) =>
+    `[k |-> "${kind}", from |-> 1, to |-> ${end}, w |-> ${width}, rest |-> "${rest}"]`;
+  const getTight = (last: string) =>
+    `LayoutTight(<<${getItem("text", 2, 512, "stay")}, ${getItem("space", 2, 256, "drop")}, ${last}>>, FALSE)`;
+  expect(
+    await print(
+      [getTight(getItem("text", 2, 0, "stay")), getTight(getItem("text", 1, 0, "stay"))],
+      false,
+    ),
+  ).toEqual(["768", "512"]);
+});
