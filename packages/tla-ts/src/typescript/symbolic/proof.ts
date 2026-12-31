@@ -806,7 +806,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
         );
       }
-      heap.loseBuiltins(declaration);
+      heap.loseBuiltins(declaration, cause);
       skipped.set(held.path, "unread");
       throw new Restart();
     };
@@ -1277,7 +1277,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       } catch (error) {
         if (!(error instanceof TlaTypeScriptError)) throw error;
         heap.lostState = error;
-        heap.loseBuiltins(programFunction.node);
+        heap.loseBuiltins(programFunction.node, error);
         throw new Restart();
       }
     };

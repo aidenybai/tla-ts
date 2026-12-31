@@ -78,6 +78,8 @@ const FINDING_NAMES = new Set([
 
 const MOVING_METHODS = new Set(["assign", "defineProperties", "defineProperty", "setPrototypeOf"]);
 
+const OWN_METHODS = new Set([...MOVING_METHODS, "apply"]);
+
 const LINK_NAMES = new Set(["__proto__", "constructor", "prototype"]);
 
 type MemberAccess = ts.PropertyAccessExpression | ts.ElementAccessExpression;
@@ -85,6 +87,11 @@ type MemberAccess = ts.PropertyAccessExpression | ts.ElementAccessExpression;
 const HELD_KINDS = ts.TypeFlags.Object | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
 
 const PROCESS_TABLES = new Set(["env", "release", "versions"]);
+
+const COMPARISONS = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
 
 const PRIMITIVE_NAMES = new Set(["Infinity", "NaN", "undefined"]);
 
@@ -132,8 +139,8 @@ const isOnlyRead = (node: ts.Node) => {
     ts.isExpressionWithTypeArguments(read) ||
     ts.isExpressionStatement(read) ||
     (ts.isBinaryExpression(read) &&
-      read.right === node &&
-      read.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword)
+      (COMPARISONS.has(read.operatorToken.kind) ||
+        (read.right === node && read.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword)))
   );
 };
 
@@ -142,13 +149,15 @@ const isMemberRead = (node: ts.Node) =>
   node.parent.expression === node;
 
 const isThisField = (node: ts.Expression) =>
-  isMemberAccess(node) && skipCasts(node.expression).kind === ts.SyntaxKind.ThisKeyword;
+  isMemberAccess(node) &&
+  !(ts.isPropertyAccessExpression(node) && ts.isPrivateIdentifier(node.name)) &&
+  skipCasts(node.expression).kind === ts.SyntaxKind.ThisKeyword;
 
 const isWritingThis = (node: ts.Node): boolean => {
   const target = getWrittenTarget(node);
   return (
     (target !== undefined && isThisField(target)) ||
-    ts.isPropertyDeclaration(node) ||
+    (ts.isPropertyDeclaration(node) && !ts.isPrivateIdentifier(node.name)) ||
     (ts.isParameter(node) && ts.isParameterPropertyDeclaration(node, node.parent)) ||
     ts.forEachChild(node, isWritingThis) === true
   );
@@ -243,7 +252,8 @@ const isHarmlessModule = (name: ts.Expression | undefined) =>
   ts.isStringLiteralLike(name) &&
   HARMLESS_MODULES.has(name.text.replace(/^node:/, ""));
 
-const isInherited = (key: string) => key in Function.prototype && key !== "name";
+const isInherited = (key: string, host: object) =>
+  typeof host === "function" && key in Function.prototype && key !== "name";
 
 const isHarmlessMember = (
   node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
@@ -268,7 +278,7 @@ const isHarmlessMember = (
     host !== globalThis &&
     (typeof host === "function" || (typeof host === "object" && host !== null)) &&
     key in host &&
-    !isInherited(key);
+    !isInherited(key, host);
   if (!isKnown) return false;
   if (isOnlyRead(member) || isMemberRead(member)) return true;
   const type = checker.getTypeAtLocation(node);
@@ -320,8 +330,29 @@ const findWrittenKey = (holder: ts.Identifier | MemberAccess, checker: ts.TypeCh
   return isInTarget(value) || ts.isDeleteExpression(value.parent) ? key : getDefinedKey(value);
 };
 
+const isMadeHere = (node: ts.Expression): boolean => {
+  const value = skipCasts(node);
+  return (
+    ts.isObjectLiteralExpression(value) ||
+    ts.isArrayLiteralExpression(value) ||
+    ts.isRegularExpressionLiteral(value) ||
+    ts.isArrowFunction(value) ||
+    ts.isFunctionExpression(value)
+  );
+};
+
+const isChangingOwn = (node: ts.Node) =>
+  ts.isCallExpression(node) &&
+  ts.isPropertyAccessExpression(node.expression) &&
+  ts.isIdentifier(node.expression.expression) &&
+  REFLECTORS.has(node.expression.expression.text) &&
+  OWN_METHODS.has(node.expression.name.text) &&
+  node.arguments.length > 0 &&
+  isMadeHere(node.arguments[0]);
+
 const listLinkChanges = (name: ts.Node, checker: ts.TypeChecker): readonly Key[] => {
   const access = name.parent;
+  if (isChangingOwn(access)) return [];
   if (!isMemberAccess(access) || access.expression === name) {
     const isDefining = "name" in access && access.name === name && !ts.isBindingElement(access);
     return isDefining ? [] : [ANY_KEY];
@@ -498,6 +529,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     const isKnown =
       !REFLECTORS.has(node.text) ||
       isKnownObjectCall(node) ||
+      isChangingOwn(node.parent.parent) ||
       isOnlyCompared(node) ||
       (isMemberAccess(node.parent) && getKeyText(node.parent) === "prototype");
     return isKnown ? [] : [ANY_KEY];

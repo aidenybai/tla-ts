@@ -72,7 +72,9 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     if (!isMemberAccess(callee)) {
       return (
         ts.isIdentifier(callee) &&
-        (isOfProgram(callee, checker) || getGlobalEffect(callee) === "none")
+        (callee.text === "Proxy" ||
+          isOfProgram(callee, checker) ||
+          getGlobalEffect(callee) === "none")
       );
     }
     const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee.argumentExpression;

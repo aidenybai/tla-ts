@@ -3,7 +3,8 @@ import { desugar } from "../../src/contracts/desugar";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const REFUSED = "[note, 1].toString();";
-const REFUSAL = "a use of note, whose type says nothing about it";
+const REFUSAL =
+  /can't prove (a use of note, whose type says nothing about it|a value of type unknown)/;
 const PROVED = /\nreadContract ==\n {2}TRUE\n/;
 
 const CLASSES = `class Box {
@@ -92,11 +93,30 @@ describe("a contract with a path that tla-ts can't model", () => {
     expect(compileContract("size: number", refuseSize(""), claim)).not.toMatch(PROVED);
   });
 
+  it("finds a wrong claim about an argument that the call can't change", () => {
+    expect(
+      compileContract("size: number", refuseSize(""), "args[1] !== 1 || post(() => args[1]) === 2"),
+    ).toContain("size # 1 \\/ size = 2");
+  });
+
+  it.each(["[args[2]].flat()[0]", "Array.from(args[2])[0]"])(
+    "follows what a method did to an argument in %s",
+    (read) => {
+      const claim = `args[1] !== 1 || ${read} === pre(() => args[2][0])`;
+      expect(
+        compileContract(
+          "size: number, given: [number, number]",
+          refuseSize("given.reverse();"),
+          claim,
+        ),
+      ).toContain("size # 1 \\/ ~isChosen \\/ given_1_ = given_0_");
+    },
+  );
+
   it.each([
     ["exit.ok", ""],
     ["!exit.ok", ""],
     ["exit.value === 1", "return 2;"],
-    ["post(() => args[1]) === 2", ""],
     ["getTwo() === 2", "(getTwo as unknown) = getOne;"],
     ["getTwo() === 2", "[getTwo as unknown] = [getOne];"],
     ["(getTwo as { mark?: number }).mark === undefined", "Object.assign(getTwo, { mark: 1 });"],
@@ -139,8 +159,6 @@ describe("a contract with a path that tla-ts can't model", () => {
   it.each([
     ["args[2].length === pre(() => args[2].length)", "number[]", "given.push(5);"],
     ["TLA.eq(args[2], pre(() => args[2]))", "number[]", "given.push(5);"],
-    ["[args[2]].flat()[0] === pre(() => args[2][0])", "[number, number]", "given.reverse();"],
-    ["Array.from(args[2])[0] === pre(() => args[2][0])", "[number, number]", "given.reverse();"],
     [
       "(args[0] instanceof args[2]) === pre(() => args[0] instanceof args[2])",
       "new () => object",

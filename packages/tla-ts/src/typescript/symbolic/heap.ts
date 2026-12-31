@@ -355,6 +355,7 @@ export const createHeap = (
   const lostKeys = createChanges();
   let hasLostModules = false;
   let growing: TlaTypeScriptError | undefined;
+  let lostCause: TlaUnknownValueError | undefined;
   const fromSkipped = new Set<Stored>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
@@ -825,6 +826,7 @@ export const createHeap = (
       ? (heap.lostState ??
         interruption?.cause ??
         growing ??
+        lostCause ??
         refuseValue("a read of what a caller's code may have changed"))
       : new Pending();
 
@@ -905,7 +907,8 @@ export const createHeap = (
   const listChangedKeys = (part: ts.Node | undefined) =>
     hasChangedBuiltins || part === undefined ? createChanges([ANY_KEY]) : heap.listChanges(part);
 
-  const loseBuiltins = (part: ts.Node | undefined) => {
+  const loseBuiltins = (part: ts.Node | undefined, cause: TlaTypeScriptError) => {
+    lostCause ??= new TlaUnknownValueError(cause.message);
     addChanges(lostKeys, listChangedKeys(part));
   };
 
@@ -2146,6 +2149,16 @@ export const createHeap = (
     createObject,
     createPrivateName: (text: string) => new PrivateName(count++, text),
     createUnknown: (type: SymbolicType) => createUnknown(unknownCount++, type),
+    isHostTextMethod: (name: string) => {
+      const prototype = getPrototype("String");
+      if (isMaybeReplaced(prototype, name)) return false;
+      const method = getOwn(prototype, name);
+      return (
+        method?.kind === "data" &&
+        method.value instanceof JsObject &&
+        method.value.host === Reflect.get(String.prototype, name)
+      );
+    },
     readHost: (name: string, pinned: number | string): JsValue => {
       if (boundary > 0 || addPinned === undefined) {
         return createUnknown(unknownCount++, typeof pinned === "string" ? "string" : "number");
