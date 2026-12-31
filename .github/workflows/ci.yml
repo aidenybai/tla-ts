@@ -111,12 +111,37 @@ jobs:
     timeout-minutes: 20
     steps: *package-checks
 
-  windows:
-    name: package on Windows
-    needs: [plan, checks]
+  addon:
+    name: tsrs addon
+    needs: plan
     if: needs.plan.outputs.is-package-affected == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/actions/addon
+            packages/tsrs
+      - uses: ./.github/actions/addon
+
+  package:
+    name: package on ${{ matrix.platform }}
+    needs: [plan, checks, addon]
+    if: needs.plan.outputs.is-package-affected == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: darwin-arm64, runner: macos-latest }
+          - { platform: darwin-x64, runner: macos-15-intel }
+          - { platform: linux-arm64-gnu, runner: ubuntu-22.04-arm }
+          - { platform: linux-arm64-musl, runner: ubuntu-24.04-arm }
+          - { platform: linux-x64-gnu, runner: ubuntu-22.04 }
+          - { platform: linux-x64-musl, runner: ubuntu-24.04 }
+          - { platform: win32-x64-msvc, runner: windows-latest }
     defaults:
       run:
         shell: bash
@@ -124,22 +149,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: packages/tla-ts/tests/fixtures/typescript/windows
+          sparse-checkout: |
+            .github/actions/addon
+            packages/tsrs
+            packages/tla-ts/tests/fixtures/typescript/windows
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
+      - uses: ./.github/actions/addon
+        with:
+          platform: ${{ matrix.platform }}
+      - run: npm pack "./npm/${{ matrix.platform }}" --pack-destination "$RUNNER_TEMP"
+        working-directory: packages/tsrs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tsrs-${{ matrix.platform }}
+          path: packages/tsrs/npm/${{ matrix.platform }}/tsrs.node
       - uses: actions/download-artifact@v4
         with:
           name: tla-package
           path: ${{ runner.temp }}/package
-      - run: npm install --no-save "$RUNNER_TEMP/package/tla.tgz"
-      - run: npx tla ok.ts
-      - run: node main.ts && npx tla main.ts
+      # The first check has no addon to load, so it runs the tsrs binary.
+      - run: |
+          cp "$RUNNER_TEMP/package/tla.tgz" tla.tgz
+          mv "$RUNNER_TEMP"/tla-ts-tsrs-*.tgz addon.tgz
+          cat > check.sh <<'SCRIPT'
+          set -e
+          npm install --no-save ./tla.tgz
+          npx tla ok.ts
+          npm install --no-save ./tla.tgz ./addon.tgz
+          node -e 'if (typeof require(process.argv[1]).Host !== "function") throw new Error("no addon")' "$1"
+          npx tla ok.ts
+          node main.ts
+          npx tla main.ts
+          SCRIPT
+      - if: ${{ !endsWith(matrix.platform, '-musl') }}
+        run: bash check.sh "@tla-ts/tsrs-${{ matrix.platform }}"
+      - if: endsWith(matrix.platform, '-musl')
+        run: docker run --rm --volume "$PWD:/check" --workdir /check "node:$(cut -d. -f1 "$GITHUB_WORKSPACE/.node-version")-alpine" sh check.sh "@tla-ts/tsrs-${{ matrix.platform }}"
 
   tests:
     name: ${{ matrix.task }}
-    needs: plan
-    if: needs.plan.outputs.test-jobs != '[]' && needs.plan.outputs.test-run == ''
+    needs: [plan, addon]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.addon.result != 'failure' && needs.plan.outputs.test-jobs != '[]' && needs.plan.outputs.test-run == '' }}
     runs-on: ubuntu-24.04
     # Leaves time to build tlapm when its cache is gone.
     timeout-minutes: 45
@@ -151,6 +203,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install
+      - uses: ./.github/actions/addon
       - uses: ./.github/actions/solvers
       - id: dist
         if: contains(matrix.command, 'TLA_TS_TEST_BUILD=runtime ')
@@ -161,8 +214,8 @@ jobs:
 
   conformance:
     name: conformance ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: plan
-    if: needs.plan.outputs.conformance-shards != '[]'
+    needs: [plan, addon]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.addon.result != 'failure' && needs.plan.outputs.conformance-shards != '[]' }}
     permissions:
       contents: read
       actions: read
@@ -190,6 +243,8 @@ jobs:
         uses: actions/checkout@v4
       - if: *run-conformance
         uses: ./.github/actions/install
+      - if: *run-conformance
+        uses: ./.github/actions/addon
       - if: *run-conformance
         uses: ./.github/actions/solvers
       - if: *run-conformance

@@ -35,3 +35,6 @@ packages/conformance/.results
 packages/conformance/.scripts
 .tear-failures
 packages/conformance/security/modules
+
+packages/tsrs/npm/*/tsrs.node
+packages/tsrs/target

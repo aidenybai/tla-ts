@@ -1,0 +1,39 @@
+name: Build the tsrs addon
+description: Put the tsrs addon for this runner in packages/tsrs/npm, from the cache when its inputs match.
+inputs:
+  platform:
+    description: The folder of packages/tsrs/npm to build for.
+    default: linux-x64-gnu
+runs:
+  using: composite
+  steps:
+    - id: addon
+      uses: actions/cache@v4
+      with:
+        path: packages/tsrs/npm/${{ inputs.platform }}/tsrs.node
+        key: tsrs-${{ inputs.platform }}-${{ hashFiles('.github/actions/addon/action.yml', 'packages/tsrs/src/**', 'packages/tsrs/build.rs', 'packages/tsrs/Cargo.*', 'packages/tsrs/rust-toolchain.toml') }}
+    - if: steps.addon.outputs.cache-hit != 'true' && !endsWith(inputs.platform, '-musl')
+      shell: bash
+      working-directory: packages/tsrs
+      run: |
+        rustup toolchain install
+        cargo fmt --check
+        cargo clippy --locked --release -- --deny warnings
+        cargo build --locked --release
+    # Rust links a library for musl only without the static C library.
+    - if: steps.addon.outputs.cache-hit != 'true' && endsWith(inputs.platform, '-musl')
+      shell: bash
+      working-directory: packages/tsrs
+      run: >-
+        docker run --rm --volume "$PWD:/tsrs" --workdir /tsrs
+        --env RUSTFLAGS="-C target-feature=-crt-static"
+        "rust:$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)-alpine"
+        cargo build --locked --release
+    - if: steps.addon.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: packages/tsrs
+      run: |
+        for library in target/release/{libtla_ts_tsrs.so,libtla_ts_tsrs.dylib,tla_ts_tsrs.dll}; do
+          if [ -f "$library" ]; then cp "$library" "npm/${{ inputs.platform }}/tsrs.node"; fi
+        done
+        test -s "npm/${{ inputs.platform }}/tsrs.node"

@@ -1,0 +1,25 @@
+{
+  "name": "@tla-ts/tsrs-win32-x64-msvc",
+  "version": "7.1.0",
+  "private": true,
+  "description": "tsrs as a Node addon for win32-x64-msvc, which tla runs TypeScript's checker with",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aidenybai/tla-ts.git",
+    "directory": "packages/tsrs/npm/win32-x64-msvc"
+  },
+  "files": [
+    "tsrs.node"
+  ],
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "main": "tsrs.node",
+  "publishConfig": {
+    "access": "public"
+  }
+}
