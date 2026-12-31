@@ -14689,7 +14689,7 @@ const WAITING_EXPANDER_MS = 10;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
-const MAXIMUM_UNMERGED_CHUNKS = 64;
+const MAXIMUM_UNMERGED_CHUNKS = Number(process.env.X_CAP ?? 64);
 
 const search = (
   environment: Environment,
@@ -15777,19 +15777,14 @@ const search = (
       const growthMs = table.capacity * GROWTH_STATE_MS;
       return maximumPending + Math.min(MAXIMUM_GROWTH_CHUNKS, Math.ceil(growthMs / chunkMs));
     };
-    const probe = { sent: 0, sentStates: 0, own: 0, ownStates: 0, ownMs: 0, empty: 0, dry: 0, calls: 0, waits: 0, waitMs: 0, mergeMs: 0, sizes: "" };
     const dispatch = (isPartial: boolean) => {
-      probe.calls++;
-      for (let worker = 0; worker < active.count; worker++) if (active.getPending(worker) === 0) probe.empty++;
       const limit = getPendingLimit();
       unmergedLimit = Math.max(unmergedLimit, 2 * limit * active.count);
       for (;;) {
         const worker = getIdlestWorker();
         if (active.getPending(worker) >= limit) return;
         const chunk = takeChunk(isPartial ? getPartSize() : chunkStates(), isPartial);
-        if (chunk === undefined) { probe.dry++; return; }
-        probe.sent++; probe.sentStates += chunk.count;
-        if (probe.sent % 100 === 0) probe.sizes += ` ${chunk.count}/${(stateMs * 1000).toFixed(1)}/${statistics.distinct - dispatched}`;
+        if (chunk === undefined) return;
         active.send(worker, chunk);
       }
     };
@@ -15801,7 +15796,6 @@ const search = (
       if (mainExpander === undefined || chunk === undefined) return false;
       const expandedAt = performance.now();
       active.keep(mainExpander.expand(chunk));
-      probe.own++; probe.ownStates += chunk.count; probe.ownMs += performance.now() - expandedAt;
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
@@ -15999,7 +15993,6 @@ const search = (
         if (chunkEnd === merged) break;
         merged = chunkEnd;
       }
-      process.stderr.write(`PROBE ${(performance.now() - createdAt).toFixed(0)} ms from ${first} ${JSON.stringify(probe)}\n`);
       finishThreads(active, merged);
       return merged;
     };
