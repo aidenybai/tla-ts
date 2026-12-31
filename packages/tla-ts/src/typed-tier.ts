@@ -148,6 +148,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { divideFingerprints, joinRanges } from "./fingerprint-gap";
 import { freeArray } from "./free-array";
 import { createIdentifier, getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -428,6 +429,9 @@ export interface TypedResult {
   lasso: TypedLasso | undefined;
   // TLC's fingerprints of the states, in runs each below the next.
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
+  findFingerprintDistance: (workers: TypedWorkers) => bigint | undefined;
+  // TLC's distance between the closest fingerprints, when the threads of the search have found it.
+  fingerprintDistance?: bigint;
 }
 
 interface TypedPath {
@@ -10778,6 +10782,7 @@ const copyPairs = (
   }
 };
 const FINGERPRINT_RUNS = 256;
+const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
@@ -14033,6 +14038,12 @@ export const runTypedSearch = (
     const result = runPasses(environment, (plains) =>
       search(environment, check, plains, workers, lazyFunctions),
     );
+    if (workers !== undefined && result !== undefined && !(result instanceof TlaError)) {
+      const isFailed = result.deadlock ?? result.violation ?? result.lasso;
+      if (check.isFingerprintDistanceTaken && isFailed === undefined) {
+        result.fingerprintDistance = result.findFingerprintDistance(workers);
+      }
+    }
     if (result !== undefined) return result;
   } finally {
     workers?.stop();
@@ -14904,7 +14915,10 @@ const search = (
   const addFingerprintWords = (low: number, high: number) => {
     const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
     if (offset === 0) {
-      fingerprints.current = new Int32Array(FINGERPRINT_PAGE_SIZE);
+      fingerprints.current =
+        workers === undefined
+          ? new Int32Array(FINGERPRINT_PAGE_SIZE)
+          : new Int32Array(new SharedArrayBuffer(4 * FINGERPRINT_PAGE_SIZE));
       fingerprints.pages.push(fingerprints.current);
     }
     fingerprints.current[offset] = low;
@@ -15406,6 +15420,14 @@ const search = (
     length: path.length,
     isPathState: (position, values) => isPlainState(path[position], values),
   });
+  const addLastFingerprints = () => {
+    for (let page = reader.page; page < keys.pages.length; page++) {
+      const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
+      reader.data = keys.pages[page];
+      addFingerprints(start, keys.ends[page] ?? keys.size);
+    }
+    reader.page = keys.pages.length;
+  };
   const getResult = (
     queued: number,
     paths: Pick<TypedResult, "deadlock" | "violation" | "lasso">,
@@ -15418,12 +15440,17 @@ const search = (
     outDegrees,
     graphStates: live?.getStateCounts().reduce((sum, count) => sum + count, 0) ?? 0,
     ...paths,
+    findFingerprintDistance: (threads) => {
+      const isShared = pool === threads && threads.isReady();
+      if (!isShared || statistics.distinct < LEAST_SHARED_FINGERPRINTS) return undefined;
+      if (!isActualProbabilityShown(statistics.distinct, statistics.generated)) return undefined;
+      addLastFingerprints();
+      const isMerging = threads.count >= MINIMUM_MERGING_WORKERS;
+      const shared = divideFingerprints(fingerprints, threads.count + (isMerging ? 0 : 1));
+      return joinRanges(threads.searchFingerprints(shared, !isMerging));
+    },
     forEachFingerprintRun: (innerVisit) => {
-      for (let page = reader.page; page < keys.pages.length; page++) {
-        const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
-        reader.data = keys.pages[page];
-        addFingerprints(start, keys.ends[page] ?? keys.size);
-      }
+      addLastFingerprints();
       freeArray(table.hashes);
       const sizes = new Int32Array(FINGERPRINT_RUNS);
       for (let position = 0; position < fingerprints.size; position += 2) {

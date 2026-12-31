@@ -617,6 +617,18 @@ export const runWords = (
         offset = (offset + OP_STRIDE) | 0;
         continue;
       }
+      case 130 satisfies typeof Operation.JumpSameItems: {
+        const items = references[first];
+        const others = references[code[offset + 8]];
+        if (!Array.isArray(items) || !Array.isArray(others)) return offset;
+        const item = items[registers[second]];
+        const other = others[registers[code[offset + 9]]];
+        if (!Array.isArray(item) || !Array.isArray(other)) return offset;
+        references[target] = item;
+        references[code[offset + 4]] = other;
+        offset = (item === other ? code[offset + 5] : offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
       case 48 satisfies typeof Operation.Length: {
         const items = references[first];
         if (!Array.isArray(items)) return offset;

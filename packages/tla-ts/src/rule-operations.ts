@@ -131,6 +131,7 @@ export const Operation = {
   HasPushed: 127,
   JumpMixedNotWord: 128,
   CountShared: 129,
+  JumpSameItems: 130,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;

@@ -2475,23 +2475,34 @@ const createExpand = (
     claimState(claims, low, high, first);
     return false;
   };
-  let page = bytes.data;
-  let pageWords = new Int32Array(page.buffer);
-  const sendBytes = (length: number) => {
-    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-    if (bytes.data !== page) {
-      page = bytes.data;
-      pageWords = new Int32Array(page.buffer);
+  const outgoing: Arena = {
+    pages: [],
+    ends: [],
+    spares: [],
+    data: bytes.data,
+    words: new Int32Array(0),
+    size: 0,
+    start: 0,
+  };
+  const encodeSent = (successor: Plain[]): number => {
+    while (bytes.size + RESERVED_BYTES > bytes.data.length) growSharedBytes(bytes);
+    const page = bytes.data;
+    if (outgoing.data !== page) {
+      outgoing.data = page;
+      outgoing.words = new Int32Array(page.buffer);
     }
-    const encoded = scratch.words;
-    const target = bytes.size >> 2;
-    const start = scratch.start >> 2;
-    const count = length >> 2;
-    for (let offset = 0; offset < count; offset++) {
-      pageWords[target + offset] = encoded[start + offset];
+    outgoing.size = bytes.size;
+    compiled.encode(successor, outgoing);
+    scratch.size = scratch.start;
+    const length = outgoing.size - outgoing.start;
+    if (outgoing.data !== page) {
+      while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
+      bytes.data.set(outgoing.data.subarray(outgoing.start, outgoing.size), bytes.size);
+      outgoing.pages.length = 0;
+      outgoing.ends.length = 0;
     }
     bytes.size += length;
-    scratch.size = scratch.start;
+    return length;
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     workerCtx.successors++;
@@ -2526,9 +2537,7 @@ const createExpand = (
     addSent(successor, low, high);
   };
   const addSent = (successor: Plain[], low: number, high: number) => {
-    compiled.encode(successor, scratch);
-    const length = scratch.size - scratch.start;
-    sendBytes(length);
+    const length = encodeSent(successor);
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -2639,9 +2648,7 @@ const createExpand = (
       if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
       const stateBits = evaluator.getStateBits(successor);
       fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
-      compiled.encode(successor, scratch);
-      const length = scratch.size - scratch.start;
-      sendBytes(length);
+      const length = encodeSent(successor);
       pushLiveStep(length, stepBits, stateBits, words[0]);
       if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
