@@ -104,3 +104,25 @@ it("fills the outlines of a letter from a font's file, past the text's box too",
   expect(getColumn(row, 45, [20, 39])).toEqual([PAPER, INK]);
   expect(getColumn(row, 10, [30])).toEqual([PAPER]);
 });
+
+// https://drafts.csswg.org/css-writing-modes-4/#text-orientation
+it("turns the letters of a vertical line, but not those that stand upright", () => {
+  const outline = { scale: [0.02, 0.02], contours: [getTriangle(1000, 1500)] };
+  const row = {
+    ...TEXT,
+    isAhem: false,
+    isTall: true,
+    advances: [60],
+    rise: 40,
+    middle: 30,
+  };
+  const getInks = (letter: object, down: number) =>
+    [19, 20, 38, 47, 48].map(
+      (across) => getColumn({ ...row, outlines: [letter] }, across, [down])[0] === INK,
+    );
+  expect(getInks(outline, 1)).toEqual([false, true, true, true, false]);
+  expect(getInks(outline, 19)).toEqual([false, true, false, false, false]);
+  const standing = { ...outline, origin: [500, 1500] };
+  expect(getInks(standing, 1)).toEqual([false, true, false, false, false]);
+  expect(getInks(standing, 29)).toEqual([false, true, true, false, false]);
+});

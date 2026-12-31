@@ -197,7 +197,7 @@ SketchPiece(got, at, frag) ==
       seen == FontSeen(frag.font, glyphs)
       look == IF face.font = Absent THEN Value(N("font-weight")) \o <<32>> \o Value(N("font-style")) ELSE FontLook(s, face, Value)
       tones == IF ~isText THEN <<>> ELSE FontTones(got.cx, frag.font.faces, WebCodePoints(letters), Value(N("font-palette")))
-      isOutlined == IF ~isText \/ isAhem \/ tones # <<>> \/ ModeIsTall(frag.mode) THEN FALSE ELSE IF face.font = Absent THEN FALSE ELSE FontIsOutlined(frag.font.faces, WebCodePoints(letters), look)
+      isOutlined == IF ~isText \/ isAhem \/ tones # <<>> THEN FALSE ELSE IF face.font = Absent THEN FALSE ELSE FontIsOutlined(frag.font.faces, WebCodePoints(letters), look)
       scale == IF isText /\ "scale" \in DOMAIN frag THEN frag.scale ELSE <<OneNum, OneNum>>
       Own(p) == SketchShaped(frag, p)
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, frag, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
@@ -212,7 +212,8 @@ SketchPiece(got, at, frag) ==
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured \/ isOutlined THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured \/ isOutlined THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(WebFieldOr(frag, "mount", LayoutNum(frag.font.rise)))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
                 \o (IF scale[1] = scale[2] THEN <<>> ELSE <<<<N("stretch"), CssNumberText(NumDiv(scale[2], scale[1]))>>>>)
-                \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(glyphs, CssPixelsOf(Value(N("font-size"))), scale, look)>>>>)
+                \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(glyphs, CssPixelsOf(Value(N("font-size"))), scale, look, frag.font.up)>>>>)
+                \o (IF ~isOutlined THEN <<>> ELSE IF frag.font.up = "none" THEN <<>> ELSE <<<<N("middle"), CssNumberText(LayoutNum(frag.font.ascent))>>>>)
                 \o (IF SketchGap(frag, Value) = 0 THEN <<>> ELSE <<<<N("spacing"), CssNumberText(NumMul(LayoutNum(SketchGap(frag, Value)), scale[1]))>>>>)
                 \o (IF "grown" \notin DOMAIN frag THEN <<>> ELSE <<<<N("blank"), CssNumberText(NumMul(LayoutNum(IF frag.isBack THEN 0 - frag.grown ELSE frag.grown), scale[1]))>>>>)
                 \o (IF tones = <<>> THEN <<>> ELSE <<<<N("tones"), SketchList([i \in DOMAIN tones |-> SketchList([k \in DOMAIN tones[i] |-> QuoteJSONString(tones[i][k])] \o <<>>)] \o <<>>)>>>>)
@@ -233,7 +234,7 @@ SketchPiece(got, at, frag) ==
       lines == SketchLines(got, frag, traced, IF isInked THEN QuoteJSONString(top.ink) ELSE Absent, <<0, 0>>, solids)
       glossed == [i \in DOMAIN glosses |-> SketchLinesOf(got, frag, common, Absent, <<0, 0>>, solids, <<glosses[i].line>>)] \o <<>>
       Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
-      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE IF isTraced THEN InkLetters(got, frag, node, bare) ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
+      row == IF (frag.isShut /\ (frag.w = 0 \/ ~isOutlined)) \/ letters = <<>> THEN <<>> ELSE IF isTraced THEN InkLetters(got, frag, node, bare) ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
       Ground(gloss) == GlossGround(got, at, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.

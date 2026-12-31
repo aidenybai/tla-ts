@@ -313,7 +313,7 @@ it("knows the letters beside a text, in it or in the next inline boxes", async (
   ]);
 });
 
-it("shows a non-breaking hyphen as the hyphen of a font that lacks it", async () => {
+it("shows a non-breaking space or hyphen as the other one of a font that lacks it", async () => {
   const getGlyph = (first: number, code: number) =>
     `LET bytes == <<0, 6, 0, 12, 0, 0, ${first >> 8}, ${first & 255}, 0, 1, 0, 5>> IN FontGlyph([bytes |-> bytes, map |-> [format |-> 6, encoding |-> "unicode", at |-> 0]], ${code})`;
   expect(
@@ -322,8 +322,10 @@ it("shows a non-breaking hyphen as the hyphen of a font that lacks it", async ()
       getGlyph(8208, 8209),
       getGlyph(8209, 8209),
       getGlyph(8208, 8210),
+      getGlyph(32, 160),
+      getGlyph(160, 32),
     ]),
-  ).toEqual(["5", "5", "5", "0"]);
+  ).toEqual(["5", "5", "5", "0", "5", "0"]);
 });
 
 // https://www.unicode.org/reports/tr44/#Default_Ignorable_Code_Point

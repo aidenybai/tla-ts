@@ -5640,8 +5640,10 @@ RECURSIVE FontMoved(_, _)
 RECURSIVE FontScriptStep(_, _, _, _)
 RECURSIVE FontScriptRun(_, _, _, _)
 RECURSIVE FontScript(_, _)
+RECURSIVE FontOrigin(_, _)
+RECURSIVE FontIsBlank(_, _)
 RECURSIVE FontIsOutlined(_, _, _)
-RECURSIVE FontContours(_, _, _, _)
+RECURSIVE FontContours(_, _, _, _, _)
 RECURSIVE FontBase128(_, _)
 RECURSIVE Font255(_, _)
 RECURSIVE FontBytes(_)
@@ -5684,6 +5686,7 @@ RECURSIVE FontDeep(_, _)
 RECURSIVE FontStroke(_)
 RECURSIVE FontGlyphWide(_, _)
 RECURSIVE FontWide(_, _, _, _)
+RECURSIVE FontRises(_, _)
 RECURSIVE FontRunWidth(_, _, _, _)
 RECURSIVE FontFlatWidth(_, _, _, _)
 RECURSIVE FontValueOf(_, _)
@@ -73248,11 +73251,21 @@ FontScript(font, glyph) ==
       glyphs == compact.base + compact.top[17][1]
       start == [frames |-> <<<<FontIndexed(font.bytes, glyphs, glyph), FontIndexed(font.bytes, glyphs, glyph + 1)>>>>, stack |-> <<>>, hints |-> 0, p |-> <<PosZero, PosZero>>, pieces |-> <<>>, isDone |-> FALSE]
   IN CanvasClose(FontScriptRun(font.bytes, compact.shared, FontPrivate(font, compact, glyph), start).pieces)
+FontOrigin(font, glyph) ==
+  LET bytes == font.bytes
+      own == {i \in 0..(FontShort(bytes, font.tables[N("VORG")].at + 6) - 1) : FontShort(bytes, font.tables[N("VORG")].at + 8 + 4 * i) = glyph}
+      depths == FontShort(bytes, font.tables[N("vhea")].at + 34)
+      bearing == IF glyph < depths THEN 4 * glyph + 2 ELSE 4 * depths + 2 * (glyph - depths)
+      high == IF N("VORG") \in DOMAIN font.tables THEN FontSigned(bytes, font.tables[N("VORG")].at + (IF own = {} THEN 4 ELSE 10 + 4 * (CHOOSE i \in own : TRUE)))
+              ELSE IF {N("vhea"), N("vmtx"), N("glyf")} \subseteq DOMAIN font.tables THEN FontSigned(bytes, font.tables[N("vmtx")].at + bearing) + FontSigned(bytes, FontOutlineAt(font, FontOutlines(font), glyph) + 8)
+              ELSE FontSigned(bytes, font.tables[N("hhea")].at + 4)
+  IN <<NumDiv(NumFromInt(FontWidth(font, glyph)), NumFromInt(2)), NumFromInt(high)>>
+FontIsBlank(faces, code) == LET font == FontFaceFor(faces, code).font IN code \in {32, 160} /\ (IF font = Absent THEN TRUE ELSE GlyphPieces(font, FontGlyph(font, code), 0) = <<>>)
 FontIsOutlined(faces, codes, look) ==
   /\ FetchFind(look, N("italic"), 1) = 0
-  /\ \E code \in Range(codes) : code \notin FontHidden \cup {32, 160}
+  /\ \E code \in Range(codes) : code \notin FontHidden /\ ~FontIsBlank(faces, code)
   /\ \A code \in {one.code : one \in Range(FontClusters(faces, codes))} : code \in FontHidden \cup {32, 160} \/ LET font == FontFaceFor(faces, code).font IN IF font = Absent THEN FALSE ELSE FontOutlines(font).kind # "none"
-FontContours(items, size, scale, look) ==
+FontContours(items, size, scale, look, up) ==
   LET Told(p) == <<CssNumberText(p[1]), CssNumberText(p[2])>>
       Step(acc, piece) ==
         CASE piece.kind = "move" -> Append(acc, Told(piece.points[1]))
@@ -73260,10 +73273,13 @@ FontContours(items, size, scale, look) ==
           [] OTHER -> [acc EXCEPT ![Len(acc)] = @ \o Told(piece.from) \o Told(piece.points[1]) \o Told(piece.points[1])]
       One(item) ==
         LET own == NumDiv(NumMul(size, item.face.scale), NumFromInt(item.face.font.units))
-            loops == WebFold(Step, <<>>, GlyphPieces(item.face.font, item.glyph, 0))
-        IN IF item.code \in FontHidden \cup {32, 160} THEN N("null")
+            isStanding == FontRises(up, item.code)
+            glyph == IF isStanding THEN FontSwapped(item.face.font, N("vert"), item.glyph) ELSE item.glyph
+            loops == WebFold(Step, <<>>, GlyphPieces(item.face.font, glyph, 0))
+        IN IF item.code \in FontHidden \/ FontIsBlank(<<item.face>>, item.code) THEN N("null")
            ELSE SketchObject(<<<<N("scale"), SketchNumbers(<<NumMul(own, scale[1]), NumMul(own, scale[2])>>)>>, <<N("contours"), SketchList([i \in DOMAIN loops |-> <<91>> \o JoinUnits(loops[i], <<44>>) \o <<93>>] \o <<>>)>>>>
                  \o (IF 43 \notin Range(look) THEN <<>> ELSE <<<<N("smear"), CssNumberText(NumMul(NumDiv(size, NumFromInt(24)), scale[1]))>>>>)
+                 \o (IF ~isStanding THEN <<>> ELSE <<<<N("origin"), SketchNumbers(FontOrigin(item.face.font, glyph))>>>>)
                  \o (IF item.anchor = Absent THEN <<>> ELSE <<<<N("anchor"), SketchNumbers(<<NumFromInt(item.anchor.back), NumFromInt(item.anchor.x), NumFromInt(item.anchor.y)>>)>>>>))
   IN SketchList([i \in DOMAIN items |-> One(items[i])] \o <<>>)
 FontBase128(bytes, at) ==
@@ -73527,7 +73543,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF "), N("VORG")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -73594,7 +73610,7 @@ FontMapped(font, code) ==
        [] font.map.format = 4 -> IF code > 65535 \/ double = 0 THEN 0 ELSE IF code < start \/ code > EndNear(near) THEN 0 ELSE IF offset = 0 THEN (code + delta) % 65536 ELSE IF raw = 0 THEN 0 ELSE (raw + delta) % 65536
        [] font.map.format = 6 -> IF code < low \/ code >= low + FontShort(bytes, at + 8) THEN 0 ELSE FontShort(bytes, at + 10 + 2 * (code - low))
        [] OTHER -> IF code > 255 THEN 0 ELSE bytes[at + 7 + code]
-FontGlyph(font, code) == LET own == FontMapped(font, code) IN IF own = 0 /\ code = 8209 THEN FontMapped(font, 8208) ELSE own
+FontGlyph(font, code) == LET own == FontMapped(font, code) IN IF own # 0 THEN own ELSE CASE code = 160 -> FontMapped(font, 32) [] code = 8209 -> FontMapped(font, 8208) [] OTHER -> 0
 FontWidth(font, glyph) == FontShort(font.bytes, font.tables[N("hmtx")].at + 4 * (IF glyph < font.metrics THEN glyph ELSE font.metrics - 1)) + (IF "spot" \in DOMAIN font THEN FontWidened(font, glyph) ELSE 0)
 FontRanges(text) ==
   LET Bounds(token) ==
@@ -73645,9 +73661,10 @@ FontWide(faces, size, codes, around) ==
   LET Plain(code) == LET face == FontFaceFor(faces, code) IN FontGlyphWide(size, [face |-> face, code |-> code, glyph |-> IF face.font = Absent THEN 0 ELSE FontGlyph(face.font, code)])
       items == FontShaped(faces, codes, around)
   IN LayoutSum(IF (\A i \in DOMAIN faces : faces[i].lookups = <<>>) /\ ~\E i \in 2..Len(codes) : FontIsMark(codes[i]) THEN [i \in DOMAIN codes |-> Plain(codes[i])] ELSE [i \in DOMAIN items |-> FontGlyphWide(size, items[i]) + FontKerned(size, items[i])])
+FontRises(up, code) == up = "all" \/ (up = "wide" /\ code > 166 /\ WebClassOf(UprightClasses, code, "R") = "U")
 FontRunWidth(font, units, first, end) ==
   LET Point(i) == IF units[i] \in 55296..56319 /\ i + 1 < end THEN (units[i] - 55296) * 1024 + units[i + 1] + 9216 ELSE units[i]
-      Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ (font.up = "all" \/ (units[i] > 166 /\ WebClassOf(UprightClasses, Point(i), "R") = "U"))
+      Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ FontRises(font.up, Point(i))
       isPlain == IF font.up = "none" THEN TRUE ELSE \A i \in first..(end - 1) : ~Rises(i)
       lying == SelectSeq([i \in 1..(end - first) |-> first + i - 1] \o <<>>, LAMBDA i : ~Rises(i))
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>
@@ -85190,7 +85207,7 @@ SketchPiece(got, at, frag) ==
       seen == FontSeen(frag.font, glyphs)
       look == IF face.font = Absent THEN Value(N("font-weight")) \o <<32>> \o Value(N("font-style")) ELSE FontLook(s, face, Value)
       tones == IF ~isText THEN <<>> ELSE FontTones(got.cx, frag.font.faces, WebCodePoints(letters), Value(N("font-palette")))
-      isOutlined == IF ~isText \/ isAhem \/ tones # <<>> \/ ModeIsTall(frag.mode) THEN FALSE ELSE IF face.font = Absent THEN FALSE ELSE FontIsOutlined(frag.font.faces, WebCodePoints(letters), look)
+      isOutlined == IF ~isText \/ isAhem \/ tones # <<>> THEN FALSE ELSE IF face.font = Absent THEN FALSE ELSE FontIsOutlined(frag.font.faces, WebCodePoints(letters), look)
       scale == IF isText /\ "scale" \in DOMAIN frag THEN frag.scale ELSE <<OneNum, OneNum>>
       Own(p) == SketchShaped(frag, p)
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, frag, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
@@ -85205,7 +85222,8 @@ SketchPiece(got, at, frag) ==
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured \/ isOutlined THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured \/ isOutlined THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(WebFieldOr(frag, "mount", LayoutNum(frag.font.rise)))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
                 \o (IF scale[1] = scale[2] THEN <<>> ELSE <<<<N("stretch"), CssNumberText(NumDiv(scale[2], scale[1]))>>>>)
-                \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(glyphs, CssPixelsOf(Value(N("font-size"))), scale, look)>>>>)
+                \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(glyphs, CssPixelsOf(Value(N("font-size"))), scale, look, frag.font.up)>>>>)
+                \o (IF ~isOutlined THEN <<>> ELSE IF frag.font.up = "none" THEN <<>> ELSE <<<<N("middle"), CssNumberText(LayoutNum(frag.font.ascent))>>>>)
                 \o (IF SketchGap(frag, Value) = 0 THEN <<>> ELSE <<<<N("spacing"), CssNumberText(NumMul(LayoutNum(SketchGap(frag, Value)), scale[1]))>>>>)
                 \o (IF "grown" \notin DOMAIN frag THEN <<>> ELSE <<<<N("blank"), CssNumberText(NumMul(LayoutNum(IF frag.isBack THEN 0 - frag.grown ELSE frag.grown), scale[1]))>>>>)
                 \o (IF tones = <<>> THEN <<>> ELSE <<<<N("tones"), SketchList([i \in DOMAIN tones |-> SketchList([k \in DOMAIN tones[i] |-> QuoteJSONString(tones[i][k])] \o <<>>)] \o <<>>)>>>>)
@@ -85226,7 +85244,7 @@ SketchPiece(got, at, frag) ==
       lines == SketchLines(got, frag, traced, IF isInked THEN QuoteJSONString(top.ink) ELSE Absent, <<0, 0>>, solids)
       glossed == [i \in DOMAIN glosses |-> SketchLinesOf(got, frag, common, Absent, <<0, 0>>, solids, <<glosses[i].line>>)] \o <<>>
       Lined(k) == lines[k] \o ConcatMap(glossed, LAMBDA own : own[k])
-      row == IF frag.isShut \/ letters = <<>> THEN <<>> ELSE IF isTraced THEN InkLetters(got, frag, node, bare) ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
+      row == IF (frag.isShut /\ (frag.w = 0 \/ ~isOutlined)) \/ letters = <<>> THEN <<>> ELSE IF isTraced THEN InkLetters(got, frag, node, bare) ELSE <<SketchObject(inked \o told)>> \o SketchDots(got, frag, traced \o told, letters, LET ink == Value(N("text-emphasis-color")) IN QuoteJSONString(IF isInked THEN top.ink ELSE IF ink = N("currentcolor") THEN Value(N("color")) ELSE ink), Value)
       shades == IF ~isText \/ isInk THEN <<>> ELSE SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, Value)
       Ground(gloss) == GlossGround(got, at, frag, common, gloss.fill) \o SketchTextShadows(got, frag, common, IF row = <<>> THEN <<>> ELSE told, letters, solids, LAMBDA prop : IF prop = N("text-shadow") THEN gloss.shadow ELSE IF prop = N("color") THEN gloss.ink ELSE Value(prop))
       \* What a filter works on even where the element shows nothing itself. An element without a size isn't rendered.

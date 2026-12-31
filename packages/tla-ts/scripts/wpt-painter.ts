@@ -90,6 +90,8 @@ interface TextRow extends SketchRow {
   stretch?: number;
   /** How far the baseline is from the edge over the text. */
   rise: number;
+  /** How far the middle of letters that stand upright in a vertical line is from there. */
+  middle?: number;
   isAhem: boolean;
   isTall: boolean;
 }
@@ -315,6 +317,15 @@ const getLetterRow = (row: TextRow): TextRow => {
   };
 };
 
+const getRowAlongLine = (row: TextRow): TextRow =>
+  row.isTall
+    ? {
+        ...row,
+        quad: [...row.quad.slice(2), ...row.quad.slice(0, 2)],
+        size: [...row.size].reverse(),
+      }
+    : row;
+
 const LEAST_SIZE = 1 / 1024;
 
 const paintLetters = (
@@ -443,11 +454,12 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
         one.outline,
         starts[one.spot.cluster] + one.spot.offset,
         given.rise - one.spot.lift,
+        given.middle ?? 0,
       ),
     );
     paintLetters(
       canvas,
-      given,
+      getRowAlongLine(given),
       placed.filter((letter) => letter.loops.length > 0),
       getVeil,
     );

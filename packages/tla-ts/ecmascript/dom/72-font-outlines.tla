@@ -116,13 +116,26 @@ FontScript(font, glyph) ==
       glyphs == compact.base + compact.top[17][1]
       start == [frames |-> <<<<FontIndexed(font.bytes, glyphs, glyph), FontIndexed(font.bytes, glyphs, glyph + 1)>>>>, stack |-> <<>>, hints |-> 0, p |-> <<PosZero, PosZero>>, pieces |-> <<>>, isDone |-> FALSE]
   IN CanvasClose(FontScriptRun(font.bytes, compact.shared, FontPrivate(font, compact, glyph), start).pieces)
+\* The point of a glyph that a vertical line starts at, halfway across it and as high as the font tells, which is its ascent for one that
+\* doesn't (https://learn.microsoft.com/en-us/typography/opentype/spec/vorg).
+FontOrigin(font, glyph) ==
+  LET bytes == font.bytes
+      own == {i \in 0..(FontShort(bytes, font.tables[N("VORG")].at + 6) - 1) : FontShort(bytes, font.tables[N("VORG")].at + 8 + 4 * i) = glyph}
+      depths == FontShort(bytes, font.tables[N("vhea")].at + 34)
+      bearing == IF glyph < depths THEN 4 * glyph + 2 ELSE 4 * depths + 2 * (glyph - depths)
+      high == IF N("VORG") \in DOMAIN font.tables THEN FontSigned(bytes, font.tables[N("VORG")].at + (IF own = {} THEN 4 ELSE 10 + 4 * (CHOOSE i \in own : TRUE)))
+              ELSE IF {N("vhea"), N("vmtx"), N("glyf")} \subseteq DOMAIN font.tables THEN FontSigned(bytes, font.tables[N("vmtx")].at + bearing) + FontSigned(bytes, FontOutlineAt(font, FontOutlines(font), glyph) + 8)
+              ELSE FontSigned(bytes, font.tables[N("hhea")].at + 4)
+  IN <<NumDiv(NumFromInt(FontWidth(font, glyph)), NumFromInt(2)), NumFromInt(high)>>
 \* The outline of each glyph of a text, for the painter: how large a unit of the font is in pixels, and the contours, each as its first point and
-\* its curves. A letter that the host makes bold is smeared across the line. One that it slants has no outline here.
+\* its curves. A letter that the host makes bold is smeared across the line. One that it slants has no outline here. One that stands upright in a vertical line has the point of it that the line starts at.
+\* A space shows only where its font draws something for it.
+FontIsBlank(faces, code) == LET font == FontFaceFor(faces, code).font IN code \in {32, 160} /\ (IF font = Absent THEN TRUE ELSE GlyphPieces(font, FontGlyph(font, code), 0) = <<>>)
 FontIsOutlined(faces, codes, look) ==
   /\ FetchFind(look, N("italic"), 1) = 0
-  /\ \E code \in Range(codes) : code \notin FontHidden \cup {32, 160}
+  /\ \E code \in Range(codes) : code \notin FontHidden /\ ~FontIsBlank(faces, code)
   /\ \A code \in {one.code : one \in Range(FontClusters(faces, codes))} : code \in FontHidden \cup {32, 160} \/ LET font == FontFaceFor(faces, code).font IN IF font = Absent THEN FALSE ELSE FontOutlines(font).kind # "none"
-FontContours(items, size, scale, look) ==
+FontContours(items, size, scale, look, up) ==
   LET Told(p) == <<CssNumberText(p[1]), CssNumberText(p[2])>>
       Step(acc, piece) ==
         CASE piece.kind = "move" -> Append(acc, Told(piece.points[1]))
@@ -130,9 +143,12 @@ FontContours(items, size, scale, look) ==
           [] OTHER -> [acc EXCEPT ![Len(acc)] = @ \o Told(piece.from) \o Told(piece.points[1]) \o Told(piece.points[1])]
       One(item) ==
         LET own == NumDiv(NumMul(size, item.face.scale), NumFromInt(item.face.font.units))
-            loops == WebFold(Step, <<>>, GlyphPieces(item.face.font, item.glyph, 0))
-        IN IF item.code \in FontHidden \cup {32, 160} THEN N("null")
+            isStanding == FontRises(up, item.code)
+            glyph == IF isStanding THEN FontSwapped(item.face.font, N("vert"), item.glyph) ELSE item.glyph
+            loops == WebFold(Step, <<>>, GlyphPieces(item.face.font, glyph, 0))
+        IN IF item.code \in FontHidden \/ FontIsBlank(<<item.face>>, item.code) THEN N("null")
            ELSE SketchObject(<<<<N("scale"), SketchNumbers(<<NumMul(own, scale[1]), NumMul(own, scale[2])>>)>>, <<N("contours"), SketchList([i \in DOMAIN loops |-> <<91>> \o JoinUnits(loops[i], <<44>>) \o <<93>>] \o <<>>)>>>>
                  \o (IF 43 \notin Range(look) THEN <<>> ELSE <<<<N("smear"), CssNumberText(NumMul(NumDiv(size, NumFromInt(24)), scale[1]))>>>>)
+                 \o (IF ~isStanding THEN <<>> ELSE <<<<N("origin"), SketchNumbers(FontOrigin(item.face.font, glyph))>>>>)
                  \o (IF item.anchor = Absent THEN <<>> ELSE <<<<N("anchor"), SketchNumbers(<<NumFromInt(item.anchor.back), NumFromInt(item.anchor.x), NumFromInt(item.anchor.y)>>)>>>>))
   IN SketchList([i \in DOMAIN items |-> One(items[i])] \o <<>>)

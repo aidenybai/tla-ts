@@ -27,7 +27,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF "), N("VORG")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -105,8 +105,8 @@ FontMapped(font, code) ==
        [] font.map.format = 4 -> IF code > 65535 \/ double = 0 THEN 0 ELSE IF code < start \/ code > EndNear(near) THEN 0 ELSE IF offset = 0 THEN (code + delta) % 65536 ELSE IF raw = 0 THEN 0 ELSE (raw + delta) % 65536
        [] font.map.format = 6 -> IF code < low \/ code >= low + FontShort(bytes, at + 8) THEN 0 ELSE FontShort(bytes, at + 10 + 2 * (code - low))
        [] OTHER -> IF code > 255 THEN 0 ELSE bytes[at + 7 + code]
-\* A font without a non-breaking hyphen shows its hyphen, as in browsers.
-FontGlyph(font, code) == LET own == FontMapped(font, code) IN IF own = 0 /\ code = 8209 THEN FontMapped(font, 8208) ELSE own
+\* A font without a non-breaking space or hyphen shows its other one, as in browsers.
+FontGlyph(font, code) == LET own == FontMapped(font, code) IN IF own # 0 THEN own ELSE CASE code = 160 -> FontMapped(font, 32) [] code = 8209 -> FontMapped(font, 8208) [] OTHER -> 0
 \* A glyph's width in the font's units.
 FontWidth(font, glyph) == FontShort(font.bytes, font.tables[N("hmtx")].at + 4 * (IF glyph < font.metrics THEN glyph ELSE font.metrics - 1)) + (IF "spot" \in DOMAIN font THEN FontWidened(font, glyph) ELSE 0)
 
@@ -181,9 +181,11 @@ FontWide(faces, size, codes, around) ==
   LET Plain(code) == LET face == FontFaceFor(faces, code) IN FontGlyphWide(size, [face |-> face, code |-> code, glyph |-> IF face.font = Absent THEN 0 ELSE FontGlyph(face.font, code)])
       items == FontShaped(faces, codes, around)
   IN LayoutSum(IF (\A i \in DOMAIN faces : faces[i].lookups = <<>>) /\ ~\E i \in 2..Len(codes) : FontIsMark(codes[i]) THEN [i \in DOMAIN codes |-> Plain(codes[i])] ELSE [i \in DOMAIN items |-> FontGlyphWide(size, items[i]) + FontKerned(size, items[i])])
+\* Whether a code point stands upright in a vertical line, where up is "all", "wide" for one of its own orientation, or "none".
+FontRises(up, code) == up = "all" \/ (up = "wide" /\ code > 166 /\ WebClassOf(UprightClasses, code, "R") = "U")
 FontRunWidth(font, units, first, end) ==
   LET Point(i) == IF units[i] \in 55296..56319 /\ i + 1 < end THEN (units[i] - 55296) * 1024 + units[i + 1] + 9216 ELSE units[i]
-      Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ (font.up = "all" \/ (units[i] > 166 /\ WebClassOf(UprightClasses, Point(i), "R") = "U"))
+      Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ FontRises(font.up, Point(i))
       isPlain == IF font.up = "none" THEN TRUE ELSE \A i \in first..(end - 1) : ~Rises(i)
       lying == SelectSeq([i \in 1..(end - first) |-> first + i - 1] \o <<>>, LAMBDA i : ~Rises(i))
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>

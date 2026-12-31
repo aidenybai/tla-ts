@@ -10,6 +10,8 @@ export interface LetterOutline {
   smear?: number;
   /** How many letters back the one is that a mark is on, and where the mark is from there. */
   anchor?: readonly [back: number, across: number, above: number];
+  /** The point that a vertical line starts at, for a letter that stands upright in one. */
+  origin?: readonly [across: number, above: number];
 }
 
 /** A letter's loops on a line of text, and the ends of what they cover. */
@@ -58,17 +60,25 @@ export const placeLetter = (
   outline: LetterOutline,
   start: number,
   baseline: number,
+  middle: number,
 ): PlacedLetter => {
+  const [scaleX, scaleY] = outline.scale;
+  const origin = outline.origin;
   const smear = outline.smear ?? 0;
   const shifts = smear === 0 ? [0] : [0, smear / 2, smear];
   const loops = shifts.flatMap((shift) =>
-    outline.contours.map((contour) =>
-      flattenContour(contour).map((value, index) =>
-        index % 2 === 0
-          ? start + shift + value * outline.scale[0]
-          : baseline - value * outline.scale[1],
-      ),
-    ),
+    outline.contours.map((contour) => {
+      const loop = flattenContour(contour);
+      return loop.map((value, index) =>
+        origin === undefined
+          ? index % 2 === 0
+            ? start + shift + value * scaleX
+            : baseline - value * scaleY
+          : index % 2 === 0
+            ? start + (origin[1] - loop[index + 1]) * scaleY
+            : middle - shift - (loop[index - 1] - origin[0]) * scaleX,
+      );
+    }),
   );
   const across = loops.flatMap((loop) => loop.filter((_value, index) => index % 2 === 0));
   const down = loops.flatMap((loop) => loop.filter((_value, index) => index % 2 === 1));
