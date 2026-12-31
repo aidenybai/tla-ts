@@ -14689,7 +14689,7 @@ const WAITING_EXPANDER_MS = 10;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
-const MAXIMUM_UNMERGED_CHUNKS = 64;
+const MAXIMUM_UNMERGED_CHUNKS = Number(process.env.X_CAP ?? 64);
 
 const search = (
   environment: Environment,
