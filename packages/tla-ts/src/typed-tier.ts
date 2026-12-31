@@ -12579,6 +12579,7 @@ const compileSpec = (
     return {
       stateFunctions,
       emitUnchanged,
+      emitAction: () => action.emit(),
       emit: (code = unchanged?.emit()) =>
         code === undefined ? action.emit() : `!(${code}) && (${action.emit()})`,
     };
@@ -13140,6 +13141,19 @@ const compileSpec = (
     return `${known === undefined ? `const ${name} = ${unchanged}; ` : ""}${start} (${atom.emit(name)}) ? 1 : 0;`;
   });
   const liveStepCode = `(state, next, results) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepCodes.join(" ")}`)} }`;
+  const emitStepBits = () => {
+    if (stepPositions.length === 0 || stepPositions.length > MAXIMUM_KNOWN_ATOMS) return undefined;
+    const checks = stepAtoms.map((atom, bit) => {
+      const unchanged = atom.emitUnchanged?.();
+      const holds = [
+        `(known & ${1 << bit}) === 0`,
+        ...(atom.emitAction === undefined ? [] : [`(${atom.emitAction()})`]),
+        ...(unchanged === undefined ? [] : [`!(${unchanged})`]),
+      ];
+      return `if (${holds.join(" && ")}) bits |= ${1 << bit};`;
+    });
+    return `(state, next, known) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} let bits = 0; ${checks.join(" ")} return bits;`)} }`;
+  };
   const liveChangeCodes = liveChanges.map(
     (change) => `(state, next) => { ${getStep(`return ${change()};`)} }`,
   );
@@ -13586,6 +13600,7 @@ const compileSpec = (
     actionProperties: actionPropertyRule,
     liveAtoms: liveAtomCodes,
     liveStep: liveStepCode,
+    liveStepBits: isInterpreted ? emitStepBits() : undefined,
     stepPositions,
     liveChanges: liveChangeCodes,
     liveChangeReads: temporalAtoms.map((atom) =>
@@ -13667,6 +13682,7 @@ const MAXIMUM_RECORD_WORDS = 4;
 const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 
 const MAXIMUM_STEP_BITS = 32;
+const MAXIMUM_KNOWN_ATOMS = 30;
 const MAXIMUM_SOURCE_BITS = 16;
 
 const getLivePlan = (
@@ -13723,6 +13739,12 @@ const getLivePlan = (
         )
       : [],
     isStepDecided,
+    isStutterFalse:
+      isStepDecided &&
+      [...stepAtoms, ...sharedAtoms].every((position) => {
+        const atom = atoms[position];
+        return atom.kind === "Action" && atom.subscriptVariables !== undefined;
+      }),
   };
 };
 

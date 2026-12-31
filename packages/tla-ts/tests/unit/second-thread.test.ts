@@ -259,6 +259,7 @@ Property == PROPERTY_HERE
 ====`;
 
 const NUMBER_MARK = "item % 2";
+const PAIRED_MARK = "(item \\div 2) % 3";
 const MIXED_MARK = 'IF item % 5 = 0 THEN "five" ELSE item % 2';
 
 const LIVE_FANNING_SPECS: [string, string, string, string][] = [
@@ -274,6 +275,10 @@ const LIVE_FANNING_SPECS: [string, string, string, string][] = [
     "[][1 \\div ((value' % 997) - 42) # 7]_vars",
   ],
   ["a broken invariant", NUMBER_MARK, "~(depth = 3 /\\ value % 997 = 42)", "[]<>(depth # 1)"],
+  ["a property that repeated steps keep", PAIRED_MARK, "TRUE", "(depth = 1) ~> (depth # 1)"],
+  ["a property that repeated steps break", PAIRED_MARK, "TRUE", "(value = 6) ~> (mark = 2)"],
+  ["a property of repeated steps", PAIRED_MARK, "TRUE", "[]<><<mark' > mark>>_vars"],
+  ["a property that a repeated step breaks", PAIRED_MARK, "TRUE", "[][value' % 997 # 42]_vars"],
   ["values that can't be compared", MIXED_MARK, "TRUE", "(depth = 1) ~> (depth # 1)"],
   ["steps between values that can't be compared", MIXED_MARK, "TRUE", "[]<><<mark' # 1>>_mark"],
 ];

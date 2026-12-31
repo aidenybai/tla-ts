@@ -214,6 +214,15 @@ export interface CompiledSpec {
   liveBindings: LiveBinding[];
   /** Evaluates the step atoms whose results are `UNDECIDED`. */
   liveStep: (state: Plain[], next: Plain[], results: Int8Array) => void;
+  /** Gives the bits of the step atoms that hold in the steps to the successors at the places in a list, except for those that a step already has. */
+  liveStepsInAll?: (
+    states: Plain[][],
+    order: Int32Array,
+    count: number,
+    parent: Plain[],
+    known: Int32Array,
+    results: Int32Array,
+  ) => void;
   liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
   taken: Int32Array;
   // TLC counts the states that the first action of A \cdot B reaches as generated.
@@ -266,6 +275,8 @@ export interface LivePlan {
   takers: { bit: number; change: number }[][];
   /** Whether a step of an action decides the step atoms of that action. */
   isStepDecided: boolean;
+  /** Whether no step atom holds in a step from a state to itself. */
+  isStutterFalse: boolean;
 }
 
 /** The result of a step atom that `liveStep` has yet to evaluate. */
@@ -2347,8 +2358,32 @@ export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
     undecided = shared.length;
     for (let bit = 0; bit < shared.length; bit++) results[shared[bit]] = UNDECIDED;
   };
+  let heldBits = 0;
+  let knownBits = 0;
+  const sharedBits = new Int32Array(plan.bindings.length);
+  for (let bit = 0; bit < shared.length; bit++) sharedBits[shared[bit]] = 1 << bit;
   return {
     startStep,
+    isBatched: compiled.liveStepsInAll !== undefined && plan.stepAtoms.length === 0,
+    getHeldBits: () => heldBits,
+    getKnownBits: () => knownBits,
+    takeStep: (state: Plain[], next: Plain[]) => {
+      let held = 0;
+      let known = 0;
+      let bits = 0;
+      const takers = plan.takers[compiled.taken[0]];
+      for (let position = 0; position < takers.length; position++) {
+        const taker = takers[position];
+        const shareBit = sharedBits[taker.change] | 0;
+        known |= shareBit;
+        if (!compiled.liveChanges[taker.change](state, next)) continue;
+        held |= shareBit;
+        bits |= 1 << taker.bit;
+      }
+      heldBits = plan.isStepDecided ? held : 0;
+      knownBits = plan.isStepDecided ? known : 0;
+      return bits;
+    },
     getStateBits: (state: Plain[]) => evaluateAtoms(plan.stateAtoms, state, state),
     getSourceBits: (state: Plain[]) => evaluateAtoms(plan.sourceAtoms, state, state),
     getStepBits: (state: Plain[], next: Plain[]) => {
@@ -2640,6 +2675,7 @@ const createExpand = (
   };
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
   const isTakingSteps = worker.live !== undefined && worker.live.takers.length > 0;
+  const isStutterFalse = worker.live?.isStutterFalse === true;
   let takenBits = 0;
   const isIndexExact = worker.live?.isIndexExact !== false;
   const identityWords = isIndexExact ? 0 : IDENTITY_WORDS;
@@ -2701,8 +2737,10 @@ const createExpand = (
   let bits = new Int32Array(64);
   let prints = new Int32Array(128);
   let skips = new Uint8Array(64);
+  let knownBits = new Int32Array(64);
   const repeats = new RepeatedSteps();
   const emitAllLive = (evaluator: ReturnType<typeof createLiveEvaluator>): EmitStates => {
+    const stepsInAll = evaluator.isBatched ? compiled.liveStepsInAll : undefined;
     return (states, unchanged, count, taken) => {
       const parent = workerCtx.parent;
       workerCtx.successors += count;
@@ -2715,10 +2753,12 @@ const createExpand = (
         bits = new Int32Array(count);
         prints = new Int32Array(2 * count);
         skips = new Uint8Array(count);
+        knownBits = new Int32Array(count);
       }
       const own = prints;
       const stepBits = bits;
       const isSkipped = skips;
+      const known = knownBits;
       const checked = steps;
       let checkedSize = 0;
       let isStutterSent = false;
@@ -2752,8 +2792,12 @@ const createExpand = (
         const isUnchanged = unchanged[index] !== 0;
         if (!isUnchanged) {
           compiled.taken[0] = taken[index] | 0;
-          evaluator.startStep();
-          if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
+          if (stepsInAll === undefined) {
+            evaluator.startStep();
+            if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
+          } else if (isTakingSteps) {
+            takenBits |= evaluator.takeStep(parent, successor);
+          }
         }
         if (hasModelConstraints && !isInModel(compiled, successor, parent)) {
           if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
@@ -2761,11 +2805,22 @@ const createExpand = (
           continue;
         }
         if (isUnchanged) continue;
-        stepBits[index] = evaluator.getStepBits(parent, successor);
+        if (stepsInAll === undefined) {
+          stepBits[index] = evaluator.getStepBits(parent, successor);
+        } else {
+          stepBits[index] = evaluator.getHeldBits();
+          known[size] = evaluator.getKnownBits();
+        }
         found[size << 1] = own[index << 1];
         found[(size << 1) | 1] = own[(index << 1) | 1];
         order[size] = index;
         size = (size + 1) | 0;
+      }
+      if (stepsInAll !== undefined && size > 0) {
+        stepsInAll(states, order, size, parent, known, checked);
+        for (let place = 0; place < size; place = (place + 1) | 0) {
+          stepBits[order[place]] |= checked[place];
+        }
       }
       const kept = keepNew(states, found, order, size) | 0;
       let place = 0;
@@ -2908,8 +2963,11 @@ const createExpand = (
           takenBits = 0;
           compiled.next(state, stepEmit, stepEmitAll);
           const sourceBits = live.getSourceBits(state);
-          live.startStep();
-          const stepBits = live.getStepBits(state, state);
+          let stepBits = 0;
+          if (!isStutterFalse) {
+            live.startStep();
+            stepBits = live.getStepBits(state, state);
+          }
           records.data[head + 4] = (sourceBits << 16) | takenBits;
           records.data[head + 5] = stepBits;
           if (!isIndexExact) pushIdentity(head + LIVE_HEAD_WORDS, state);

@@ -176,6 +176,9 @@ export class StateBatch {
   unchecked: number;
   arrays: Int32Array;
   words: Int32Array;
+  isCollected: boolean;
+  known: Int32Array;
+  results: Int32Array;
 
   constructor(width: number, capacity: number, action: Int32Array) {
     this.states = Array.from({ length: Math.max(capacity, 1) }, () => []);
@@ -190,6 +193,9 @@ export class StateBatch {
     this.unchecked = 0;
     this.arrays = this.order;
     this.words = this.order;
+    this.isCollected = false;
+    this.known = this.order;
+    this.results = this.order;
   }
 }
 
@@ -212,6 +218,7 @@ export const loadState = (
     const value = state[index];
     registers[index] = typeof value === "number" ? value : value ? 1 : 0;
   }
+  if (batch.isCollected) registers[batch.width << 1] = batch.known[position];
 };
 
 /** Adds the state that an operation emits. */
@@ -1493,7 +1500,9 @@ export const runWords = (
         continue;
       case 61 satisfies typeof Operation.Return: {
         const unchecked = batch.unchecked | 0;
-        if (unchecked === 0 || (registers[target] | 0) === 0) return current.offset;
+        if (unchecked === 0) return current.offset;
+        if (batch.isCollected) batch.results[unchecked] = registers[target];
+        else if ((registers[target] | 0) === 0) return current.offset;
         batch.unchecked = (unchecked - 1) | 0;
         loadState(batch, registers, references, (unchecked - 1) | 0);
         current = steps[0];
