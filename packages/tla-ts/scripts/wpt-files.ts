@@ -104,7 +104,7 @@ const getFilePath = (path: string) => {
 export const root = getOption("--wpt") ?? join(CORPORA_DIRECTORY, "wpt");
 if (!existsSync(join(root, "resources/testharness.js"))) {
   throw new ScriptUsageError(
-    `${root} has no web platform tests; run pnpm conformance:fetch, or name a checkout with --wpt`,
+    `${root} has no web platform tests; run bun run conformance:fetch, or name a checkout with --wpt`,
   );
 }
 

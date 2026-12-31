@@ -85,9 +85,15 @@ const SCOPE_GROUPS = new Map([
 ]);
 const SCOPES = [...SCOPE_GROUPS.keys()];
 
+interface Typed {
+  type: string;
+}
+
+const hasType = (node: Typed, type: string) => node.type === type;
+
 const getScopes = (attributes: readonly ExtendedAttribute[]) => {
   const exposed = getAttribute(attributes, "Exposed")?.rhs;
-  if (exposed === null || exposed === undefined || exposed.type === "*") return SCOPES;
+  if (exposed === null || exposed === undefined || hasType(exposed, "*")) return SCOPES;
   const names =
     exposed.type === "identifier"
       ? [exposed.value]
@@ -329,7 +335,7 @@ export const readWebIdl = (directory: string) => {
   return idl;
 };
 
-const INTEGER_TYPES = new Map([
+const INTEGER_TYPES = new Map<string, [number, boolean]>([
   ["byte", [8, true]],
   ["octet", [8, false]],
   ["short", [16, true]],
@@ -338,14 +344,14 @@ const INTEGER_TYPES = new Map([
   ["unsigned long", [32, false]],
   ["long long", [64, true]],
   ["unsigned long long", [64, false]],
-] as const);
+]);
 
-const FLOAT_TYPES = new Map([
+const FLOAT_TYPES = new Map<string, [boolean, boolean]>([
   ["float", [true, false]],
   ["unrestricted float", [true, true]],
   ["double", [false, false]],
   ["unrestricted double", [false, true]],
-] as const);
+]);
 
 const STRING_TYPES = new Set(["DOMString", "USVString", "ByteString"]);
 
@@ -473,7 +479,7 @@ const getDefault = (value: ValueDescription) => {
 };
 
 const isUndefinedDefault = (value: ValueDescription) =>
-  value.type === "identifier" || value.type === "undefined";
+  hasType(value, "identifier") || hasType(value, "undefined");
 
 const getDictionaryFields = (idl: WebIdl, name: string): FieldType[] => {
   const parts = idl.dictionaries.get(name) ?? [];
@@ -951,7 +957,7 @@ export const writeWebTables = (
           : guard(body);
       const slotOwner = [
         idl.mixinNames.get(attribute.member) ?? name,
-        ...(attribute.member.type === "attribute" && attribute.member.special === "inherit"
+        ...(attribute.member.type === "attribute" && `${attribute.member.special}` === "inherit"
           ? getInclusiveAncestors(idl, name)
           : [name]),
         models.get(name) ?? name,
@@ -1161,7 +1167,7 @@ export const writeWebTables = (
           ? types.length === 2
             ? "pair"
             : "value"
-          : member.type === "async_iterable"
+          : hasType(member, "async_iterable")
             ? types.length === 1
               ? "asyncValue"
               : "asyncPair"
@@ -1195,7 +1201,7 @@ export const writeWebTables = (
         kind === "value" ||
           isCollection ||
           hasEntries ||
-          (member.type === "async_iterable" && implemented.has(`${name}_iterate`)),
+          (hasType(member, "async_iterable") && implemented.has(`${name}_iterate`)),
       );
       if (kind === "asyncValue" && "arguments" in member && implemented.has(`${name}_iterate`)) {
         arms.push(
