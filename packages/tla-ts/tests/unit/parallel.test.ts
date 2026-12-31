@@ -69,6 +69,23 @@ describe("check with workers matches TLC", () => {
     expect(result.failure?.exitCode).toBe(75);
   });
 
+  it("finds the same states and fingerprint distance with any number of workers while the state table grows", async () => {
+    const model = {
+      source:
+        "---- MODULE Grid ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y \\in 0..699\nNext == /\\ x' = (x + 1) % 700\n        /\\ y' \\in {y, (y + x) % 700}\nInv == x + y < 1399\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    };
+    const results = await Promise.all(
+      [1, 2, 4].map((workers) => tlaTs.check({ ...model, workers })),
+    );
+    for (const result of results) {
+      expect(result.status).toBe("success");
+      expect(getCounts(result)).toEqual([980000, 490000, 700]);
+      expect(result.fingerprintDistance).toBeDefined();
+      expect(result.fingerprintDistance).toBe(results[0].fingerprintDistance);
+    }
+  });
+
   it("summarizes the outdegrees and the fingerprints of every worker like one worker", async () => {
     const directory = join(import.meta.dirname, "../../benchmarks/queue");
     const options = {
