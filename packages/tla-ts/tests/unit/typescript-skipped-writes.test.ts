@@ -451,6 +451,14 @@ TLA.contract(put, ({ args, exit }: any) => exit.value === args[0]);
     expect(() => listDefinitions(source)).toThrow("whose values keep growing");
   });
 
+  it("may take a large value in one step", () => {
+    const source = `let kept: string[] = [];
+export const put = (size: number): number => { kept = new Array(9_000).fill("a".repeat(60)); return size; };
+TLA.contract(put, ({ args, exit }: any) => exit.value === args[0]);
+`;
+    expect(isProved(source)).toBe(true);
+  });
+
   it("aren't empty for a function that reads them", () => {
     const read = "TLA.contract(read, ({ exit }: any) => exit.value === 0);";
     const source = `const kept: string[] = [];

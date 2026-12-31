@@ -74,7 +74,9 @@ export interface Listing {
 
 const MOST_MEMBERS = 200;
 
-const MOST_GROWTH = 500_000;
+const MOST_GROWING_TEXT = 500_000;
+
+const MOST_GROWTHS = 8;
 
 /** Thrown where the parts of the state take too many values when the proof lists each on its own. */
 export class Overflow {
@@ -148,6 +150,15 @@ const getField = (origin: Origin, name: string): Origin => ({
 const joinMembers = (left: readonly Member[], right: readonly Member[]) => {
   const known = new Set(left.map((member) => member.text));
   return [...left, ...right.filter((member) => !known.has(member.text))];
+};
+
+const isGrowing = (members: readonly Member[]) => {
+  const sizes = members.slice(-MOST_GROWTHS).map((member) => member.text.length);
+  return (
+    sizes.length === MOST_GROWTHS &&
+    sizes[MOST_GROWTHS - 1] > MOST_GROWING_TEXT &&
+    sizes.every((size, index) => index === 0 || size > sizes[index - 1] * 1.2)
+  );
 };
 
 const encodeText = (text: string) =>
@@ -343,7 +354,7 @@ export const createShapes = (
           ),
         );
       }
-      if (members.some((member) => member.text.length - members[0].text.length > MOST_GROWTH)) {
+      if (isGrowing(members)) {
         throw new Overflow(
           heap.refuse(
             "a place of the state whose values keep growing, such as a list that doubles",

@@ -867,8 +867,10 @@ export const createHeap = (
   };
 
   const getTrap = (object: JsObject, name: string) => {
-    if (name === "ownKeys") requireRead(object);
-    else if (object !== heap.claimedArguments?.list) requireObject(object);
+    if (interruption !== undefined || heap.unread !== undefined) {
+      if (name === "ownKeys") requireRead(object);
+      else if (object !== heap.claimedArguments?.list) requireObject(object);
+    }
     if (object.proxy === undefined) return undefined;
     if (object.isRevoked) {
       throw createError("TypeError", `Cannot perform '${name}' on a proxy that has been revoked`);
@@ -1092,13 +1094,12 @@ export const createHeap = (
   };
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
+    if (object.id >= builtinCount) return false;
     const hasOtherBuiltins =
       heap.unread?.hasOtherBuiltins === true ||
       interruption?.hasOtherBuiltins === true ||
-      keysOfCallers.has(key);
-    if (!hasOtherBuiltins || object.id >= builtinCount || isInHelper(heap.node)) {
-      return false;
-    }
+      (keysOfCallers.size > 0 && keysOfCallers.has(key));
+    if (!hasOtherBuiltins || isInHelper(heap.node)) return false;
     if (key === "getBuiltinModule" || (object.host === globalThis && FIXED_GLOBALS.has(key))) {
       return false;
     }
