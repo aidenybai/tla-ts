@@ -18378,5 +18378,20 @@
     "test": "css/css-image-animation/image-animation-pseudo-animated-image-dynamic.html",
     "subtest": "Changing from animated to non-animated image updates :animated-image",
     "reason": "The test waits only while an image isn't complete. An image stays complete, with its old picture, right after its source changes: https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-complete"
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-with-flex-item-margin-inline-end.html",
+    "subtest": "Check scrollWidth with overflow: clip",
+    "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-with-flex-item-margin-inline-end.html",
+    "subtest": "Check scrollWidth with overflow: visible",
+    "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/css-overflow/scrollable-overflow-with-flex-item-margin-inline-end.html",
+    "subtest": "Check scrollWidth with overflowX: visible, overflowY: clip",
+    "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
   }
 ]

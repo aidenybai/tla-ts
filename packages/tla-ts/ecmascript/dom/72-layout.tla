@@ -374,9 +374,8 @@ LayoutFrame(node, v, x, y, w, h, edges) ==
 LayoutFlush == <<0, 0, 0, 0>>
 \* Gives the first box of some fragments the margins that its container settled.
 LayoutMargined(frags, margin) == IF frags = <<>> THEN frags ELSE IF frags[1].k # "box" THEN frags ELSE [frags EXCEPT ![1].margin = margin]
-\* Whether a box has no area and is in a line or isn't in the flow where it stands, so that nothing scrolls to it (CSS Overflow 3 §2.2).
-LayoutIsNought(one) ==
-  IF one.k = "inline" THEN one.w = 0 \/ one.h = 0 ELSE IF one.k # "box" \/ (one.w # 0 /\ one.h # 0) THEN FALSE ELSE one.v[N("position")] \in {N("absolute"), N("fixed")} \/ (one.v[N("position")] = N("relative") /\ one.w = 0 /\ one.h = 0)
+\* Whether a box has no area, so that nothing scrolls to it (https://github.com/w3c/csswg-drafts/issues/4791). Its place in the flow can still count.
+LayoutIsNought(one) == one.k \in {"box", "inline"} /\ (one.w = 0 \/ one.h = 0)
 \* Where the content of a scroll container can be scrolled to, as bounds, which leave out the sides before its start.
 LayoutOpen(bounds, isLeftward, isUpward) ==
   <<IF isLeftward THEN 0 - LayoutLimit ELSE bounds[1], IF isUpward THEN 0 - LayoutLimit ELSE bounds[2], IF isLeftward THEN bounds[3] ELSE LayoutLimit, IF isUpward THEN bounds[4] ELSE LayoutLimit>>
@@ -590,19 +589,31 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isLeftward == (box.v[N("direction")] = N("rtl")) # isBackward
       isLeft == ~isShut /\ (box.node = Null \/ height = LayoutMax(natural, 0))
       \* The area that a box scrolls has the margins of its kids and its own padding after them, but no margin that collapses with its own.
-      flowing == {box.kids[i].node : i \in {k \in DOMAIN box.kids : ~LayoutIsLoose(box.kids[k])}} \cup FieldScrolled(g.s, box)
+      \* What only overflows a box that doesn't scroll has no padding after it, and the margins of its blocks and floats don't count.
+      isRanged == isScroller \/ "isField" \in DOMAIN box
+      pads == IF isRanged THEN edges.padding ELSE LayoutFlush
+      floating == {box.kids[i].node : i \in {k \in DOMAIN box.kids : IF LayoutIsLoose(box.kids[k]) THEN box.kids[k].flow # "positioned" ELSE FALSE}}
+      placing == {box.kids[i].node : i \in {k \in DOMAIN box.kids : ~LayoutIsLoose(box.kids[k]) /\ (isRanged \/ isFlex \/ LayoutIsGrid(box) \/ box.kids[k].k = "atom")}}
+      flowing == placing \cup (IF isRanged THEN floating \cup FieldScrolled(g.s, box) ELSE {})
       Ends(acc, one) ==
         LET isBox == one.k = "box"
             past == IF "out" \in DOMAIN one /\ ~isBox THEN one.out ELSE LayoutFlush
-            \* A block that its margins collapse through leaves them to what follows it, or to the end of its container.
-            isThrough == one.h = 0 /\ ~isFlex /\ ~LayoutIsGrid(box)
-            before == IF isLeftward THEN one.x - past[4] - (IF isBox THEN one.margin[4] ELSE 0) - edges.padding[4] ELSE acc[1]
-            above == IF isUpward THEN one.y - (IF isBox THEN one.margin[1] ELSE 0) - edges.padding[1] ELSE acc[2]
-            right == one.x + one.w + past[2] + (IF isBox THEN one.after[1] ELSE 0) + edges.padding[2]
-            bottom == IF isBox THEN one.y + one.h + (IF isLeft \/ isThrough THEN 0 ELSE one.after[2]) + edges.padding[3] ELSE acc[4]
+            kid == box.kids[CHOOSE i \in DOMAIN box.kids : box.kids[i].node = one.node]
+            \* The margins of blocks can collapse, so that the last one's are those that the container's end has.
+            isFollowed == kid.k = "block" /\ ~isFlex /\ ~LayoutIsGrid(box) /\ one.node \notin floating
+            shift == LayoutNudge(kid.v, w, h)
+            drift == LayoutNudged(kid, w, h)
+            nudge == IF one.node \notin placing \cup floating THEN <<0, 0>> ELSE IF kid.k = "text" THEN <<0, 0>> ELSE <<shift[1] + drift[1], shift[2] + drift[2]>>
+            fromX == one.x - nudge[1]
+            fromY == one.y - nudge[2]
+            before == IF isLeftward THEN fromX - past[4] - (IF isBox THEN one.margin[4] ELSE 0) - pads[4] ELSE acc[1]
+            above == IF isUpward THEN fromY - (IF isBox THEN one.margin[1] ELSE 0) - pads[1] ELSE acc[2]
+            right == fromX + one.w + past[2] + (IF isBox THEN one.after[1] ELSE 0) + pads[2]
+            bottom == IF isBox THEN fromY + one.h + (IF one.node \notin placing \cup floating THEN 0 ELSE IF isFollowed THEN 0 ELSE one.after[2]) + pads[3] ELSE acc[4]
         IN IF one.k = "marker" \/ one.node \notin flowing \/ one.clip # <<>> THEN acc ELSE <<LayoutMin(acc[1], before), LayoutMin(acc[2], above), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
       tracks == IF grid = Absent THEN bounds ELSE GridReach(grid, bounds, edges.padding)
-      begun == IF box.node = Null THEN bounds ELSE WebFold(Ends, <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + (IF isLeft THEN 0 ELSE LayoutCollapsed(inner.trail)) + edges.padding[3])>>, inner.frags)
+      rested == IF ~isRanged THEN (IF LayoutHasLines(box) THEN [bounds EXCEPT ![4] = LayoutMax(@, inner.bottom)] ELSE bounds) ELSE <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + (IF isLeft THEN 0 ELSE LayoutCollapsed(inner.trail)) + edges.padding[3])>>
+      begun == IF box.node = Null THEN bounds ELSE WebFold(Ends, rested, inner.frags)
       isHolder == IF box.node = Null THEN FALSE ELSE LayoutHolds(box.v) \/ box.node = g.root
       \* What an anchored box is placed in, which is all that the box scrolls to.
       scrollable ==
@@ -615,7 +626,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       title == IF legend = 0 THEN [frags |-> <<>>, pending |-> <<>>] ELSE LayoutTitled(box, titled, box.kids[legend], left, y + LayoutMax(plain.border[1] - titled.h, 0) \div 2, w)
       titles == IF isHolder THEN LayoutHeld(g, box, title.pending, px, y + plain.border[1], pw, ph + spill, Absent, [frags |-> inner.frags \o held.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> title.pending]
       content == inner.frags \o held.frags
-      reach == ModeReach(g, content, box.node, begun, LayoutOpen(bounds, isLeftward, isUpward))
+      reach == ModeReach(g, content, box.node, begun, IF isScroller THEN LayoutOpen(bounds, isLeftward, isUpward) ELSE LayoutUnbound)
       ranged == LayoutRange(reach, bounds, isLeftward, isUpward)
       spare == IF drop >= 0 THEN ranged ELSE [ranged EXCEPT ![2] = LayoutMin(@, drop)]
       ported == LayoutPorted(g, box, content, bounds, reach, spare, edges)
