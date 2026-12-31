@@ -79,12 +79,12 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
 
   const isTrue = (value: JsValue) => heap.test(getTruth(value));
 
-  const findValue = (receiver: JsValue, callback: JsValue, wanted: boolean) => {
+  const findValue = (receiver: JsValue, callback: JsValue, isWanted: boolean) => {
     const source = readVisit(receiver, callback);
     let index = 0;
     for (let next = source.values.next(); next.done !== true; next = source.values.next()) {
       const value = next.value;
-      if (closeOnThrow(source.values, () => isTrue(source.visit(value, index++))) === wanted) {
+      if (closeOnThrow(source.values, () => isTrue(source.visit(value, index++))) === isWanted) {
         source.values.return?.();
         return { value };
       }

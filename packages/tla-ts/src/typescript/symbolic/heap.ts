@@ -160,7 +160,6 @@ interface Unread {
   hasOtherBuiltins: boolean;
 }
 
-/** The arguments that a claim reads, of which a call may leave out the last ones. */
 interface ClaimedArguments {
   list: JsValue;
   requiredCount: number;
@@ -967,9 +966,13 @@ export const createHeap = (
     const length = list.properties.get("length");
     if (own?.kind !== "data" || length?.kind !== "data" || typeof key !== "string") return own;
     if (key !== "length" && Number(key) < claimed.requiredCount) return own;
-    const count = getArgumentCount(list, claimed.requiredCount, Number(resolve(length.value)));
-    if (key === "length") return { ...own, value: count };
-    return Number(key) < count ? own : undefined;
+    const argumentCount = getArgumentCount(
+      list,
+      claimed.requiredCount,
+      Number(resolve(length.value)),
+    );
+    if (key === "length") return { ...own, value: argumentCount };
+    return Number(key) < argumentCount ? own : undefined;
   };
 
   const getOwn = (object: JsObject, key: Key): Property | undefined => {
