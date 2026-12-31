@@ -550,14 +550,7 @@ const getInlinedSize = (
   return size;
 };
 
-const isInlinedCall = (
-  generator: Generator,
-  closure: Closure,
-  frame: Frame,
-  reads: Set<string> | undefined,
-) =>
-  frame.context === "context" &&
-  !frame.isPrimed &&
+const isInlinedCall = (generator: Generator, closure: Closure, reads: Set<string> | undefined) =>
   generator.inlined.length < MAX_INLINED_DEPTH &&
   !generator.inlined.includes(closure.body) &&
   !generator.environment.bodyValues.has(closure.body) &&
@@ -859,7 +852,7 @@ const generateValueCall = (
     if (local === undefined) return undefined;
     locals.set(closure.params[index].name, local);
   }
-  if (!isInlinedCall(generator, closure, frame, undefined)) return undefined;
+  if (!isInlinedCall(generator, closure, undefined)) return undefined;
   generator.inlined.push(closure.body);
   const body = generateExpression(generator, closure.body, { ...frame, locals });
   generator.inlined.pop();
@@ -891,7 +884,11 @@ const generateApply = (
     frame.isDetached &&
     isDirectCall(generator.environment, expression, builtin)
   ) {
-    if (isInlinedCall(generator, builtin, frame, new Set())) {
+    if (
+      frame.context === "context" &&
+      !frame.isPrimed &&
+      isInlinedCall(generator, builtin, new Set())
+    ) {
       generator.inlined.push(builtin.body);
       const body = generateExpression(generator, builtin.body, {
         context: frame.context,

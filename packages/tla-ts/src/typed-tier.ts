@@ -14797,6 +14797,8 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
+type ChunkExpander = ReturnType<typeof createChunkExpander>;
+
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MINIMUM_MERGING_WORKERS = 4;
@@ -14807,7 +14809,7 @@ const MAXIMUM_GROWTH_CHUNKS = 64;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
-const SHARED_ROWS_HANDOFF = 8192;
+const SHARED_ROWS_HANDOFF = 1 << 15;
 const SHARED_ROW_MS = 2e-3;
 const LONG_SEARCH_MS = 30;
 const LONG_SEARCH_HANDOFF = 256;
@@ -15886,8 +15888,8 @@ const search = (
   const createAhead = (
     first: number,
     active: TypedWorkers,
-    mainExpander: ReturnType<typeof createChunkExpander> | undefined,
-    createWaitExpander: () => ReturnType<typeof createChunkExpander>,
+    mainExpander: ChunkExpander | undefined,
+    createWaitExpander: () => ChunkExpander,
   ) => {
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
@@ -15912,7 +15914,7 @@ const search = (
     let ownStartedAt = 0;
     let waits = 0;
     let waitedMs = 0;
-    let waitExpander: ReturnType<typeof createChunkExpander> | undefined;
+    let waitExpander: ChunkExpander | undefined;
     const addStart = () => {
       pushWord(starts, keys.start);
       pushWord(pageIndexes, keys.pages.length - 1);
@@ -16019,14 +16021,20 @@ const search = (
       return worker;
     };
     const packedStates = compiled.packedStates;
-    const sentValues = new Int32Array(active.count);
-    const sendChunk = (worker: number, chunk: TypedChunk) => {
+    const sentValues = new Int32Array(active.count + 1);
+    const addHashedValues = (thread: number, chunk: TypedChunk) => {
       const values = packedStates?.values.list;
-      if (values !== undefined && values.length > sentValues[worker]) {
-        chunk.hashedValues = values.slice(sentValues[worker]);
-        sentValues[worker] = values.length;
-      }
+      if (values === undefined || values.length === sentValues[thread]) return;
+      chunk.hashedValues = values.slice(sentValues[thread]);
+      sentValues[thread] = values.length;
+    };
+    const sendChunk = (worker: number, chunk: TypedChunk) => {
+      addHashedValues(worker, chunk);
       active.send(worker, chunk);
+    };
+    const expandOwnChunk = (expander: ChunkExpander, chunk: TypedChunk) => {
+      addHashedValues(active.count, chunk);
+      active.keep(expander.expand(chunk));
     };
     const createdAt = performance.now();
     const getPendingLimit = () => {
@@ -16058,7 +16066,7 @@ const search = (
       const chunk = mainExpander && takeChunk(getPartSize(), true);
       if (mainExpander === undefined || chunk === undefined) return false;
       const expandedAt = performance.now();
-      active.keep(mainExpander.expand(chunk));
+      expandOwnChunk(mainExpander, chunk);
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
@@ -16310,7 +16318,7 @@ const search = (
           true,
         );
         if (chunk === undefined) return false;
-        active.keep(waitExpander.expand(chunk));
+        expandOwnChunk(waitExpander, chunk);
         return true;
       };
       readStarts();
