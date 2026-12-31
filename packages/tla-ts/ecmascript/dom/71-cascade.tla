@@ -70,6 +70,8 @@ CssIndexed(units) ==
 CssAnyEntries == CssIndexed(CssAnySheet)
 CssHtmlEntries == CssIndexed(CssHtmlSheet)
 CssQuirksEntries == CssIndexed(CssQuirksSheet)
+\* The rules for HTML documents, not for XML ones (https://html.spec.whatwg.org/multipage/rendering.html#tables-2).
+CssMarkupEntries == CssIndexed(CssMarkupSheet)
 \* The rules for a document whose text is in visual order (https://html.spec.whatwg.org/multipage/rendering.html#bidi-rendering).
 CssVisualEntries == CssIndexed(CssHtmlSheet \o CssVisualSheet)
 CssHintEntries == CssIndexed(CssHintSheet)
@@ -236,7 +238,7 @@ CssMatchesAll(s, cx, target) ==
       slot == WebLink(s, node, "assigned")
       isHtml == slots.ns = WebHtmlNamespace
       isVisual == WebCharset(s, slots.doc) = "ISO-8859-8"
-      tables == <<CssAnyEntries>> \o (IF isHtml THEN <<IF isVisual THEN CssVisualEntries ELSE CssHtmlEntries>> \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>) \o (IF isVisual /\ ~isHtml THEN <<CssVisualEntries>> ELSE <<>>)
+      tables == <<CssAnyEntries>> \o (IF isHtml THEN <<IF isVisual THEN CssVisualEntries ELSE CssHtmlEntries>> \o (IF WebIsHtmlDocument(s, slots.doc) THEN <<CssMarkupEntries>> ELSE <<>>) \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>) \o (IF isVisual /\ ~isHtml THEN <<CssVisualEntries>> ELSE <<>>)
       none == CssEmptyLaid
       hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : (entry.scopes # <<>> /\ CssNamesScope(<<<<entry.parts[Len(entry.parts)]>>>>)) \/ CssNamesHost(entry.parts[Len(entry.parts)].simple))
       hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)

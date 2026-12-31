@@ -779,10 +779,6 @@ select[size]:not([size=""], [size="0"], [size="1"]) {
   padding-inline-start: 20px;
 }
 
-:is(table, thead, tbody, tfoot, tr) > form {
-  display: none !important;
-}
-
 geolocation,
 install {
   display: inline-block;
