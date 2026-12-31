@@ -13675,7 +13675,6 @@ const getLivePlan = (
   };
 };
 
-/** The word that holds what an atom gives, above the place of its bit in that word. */
 const LIVE_SOURCE_WORD = 0;
 const LIVE_STEP_WORD = 32;
 const LIVE_STATE_WORD = 64;
@@ -15764,9 +15763,20 @@ const search = (
       dispatched = end;
       return chunk;
     };
+    let expandMs = 0;
+    let mergeMs = 0;
+    const probe = { one: 0, two: 0 };
+    const limit1 = Number(process.env.X_T ?? 1);
+    const getHelpers = () => {
+      const isOne = mainExpander !== undefined && mergeMs > limit1 * (mergeMs + expandMs);
+      if (isOne) probe.one++;
+      else probe.two++;
+      return isOne ? 1 : active.count;
+    };
     const getIdlestWorker = () => {
       let worker = 0;
-      for (let other = 1; other < active.count; other++) {
+      const helpers = getHelpers();
+      for (let other = 1; other < helpers; other++) {
         if (active.getPending(other) < active.getPending(worker)) worker = other;
       }
       return worker;
@@ -15866,6 +15876,8 @@ const search = (
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
         return merged;
       }
+      const mergedAt = performance.now();
+      if (result.count >= 128) expandMs = expandMs * 0.9 + (result.expandMs / result.count) * 0.1;
       chunks.delete(merged);
       const chunkEnd = merged + result.count;
       const records = result.records;
@@ -15995,6 +16007,7 @@ const search = (
         }
       }
       finishChunk(result, chunkEnd);
+      if (result.count >= 128) mergeMs = mergeMs * 0.9 + ((performance.now() - mergedAt) / result.count) * 0.1;
       return chunkEnd;
     };
     const mergeAll = () => {
@@ -16008,6 +16021,7 @@ const search = (
         if (chunkEnd === merged) break;
         merged = chunkEnd;
       }
+      process.stderr.write(`PROBE merge ${(mergeMs * 1000).toFixed(2)} expand ${(expandMs * 1000).toFixed(2)} share ${(mergeMs / (mergeMs + expandMs)).toFixed(3)} one ${probe.one} two ${probe.two}\n`);
       finishThreads(active, merged);
       return merged;
     };
