@@ -1064,12 +1064,12 @@ const compileJsTlaEntry = async (
   options: EntryOptions,
   allowSaveEntryCache: boolean,
   releaseParsedFiles: (() => void) | undefined,
+  baseSystem: ProgramSystem,
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { getScriptEntry } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const baseSystem = (await import("../typescript/system")).getHostSystem();
   const shouldRecord = allowSaveEntryCache && isEntryCacheAllowed(options);
   const recorder = shouldRecord ? createRecordingSystem(baseSystem) : undefined;
   const { createLanguageSystem } = await import("../contracts/language-system");
@@ -1296,10 +1296,8 @@ const getStrippingSnippet = (text: string, start: number, end: number) => {
   ].join("\n");
 };
 
-const getStrippingNotes = async (error: TlaStrippingError, file: string) => {
+const getStrippingNotes = async (error: TlaStrippingError, file: string, system: ProgramSystem) => {
   const { getCompilingProject, isCompilable } = await import("../typescript/program");
-  const { getHostSystem } = await import("../typescript/system");
-  const system = getHostSystem();
   const text = fileSystem.readFileSync(error.fileName, "utf8");
   return error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" &&
     isCompilable(error.fileName, text, system) &&
@@ -1310,10 +1308,10 @@ const getStrippingNotes = async (error: TlaStrippingError, file: string) => {
     : [];
 };
 
-const compileRejection = async (path: string, error: TlaStrippingError) => {
+const compileRejection = async (path: string, error: TlaStrippingError, system: ProgramSystem) => {
   const realPath = fileSystem.realpathSync(path);
   if (fileSystem.realpathSync(error.fileName) !== realPath) {
-    const notes = await getStrippingNotes(error, error.fileName);
+    const notes = await getStrippingNotes(error, error.fileName, system);
     throw new TlaTypeScriptError(
       [
         `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
@@ -1333,7 +1331,7 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   const message = `${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
   return {
     ...(await compileNodeExit(path, message)),
-    notes: await getStrippingNotes(error, "this file"),
+    notes: await getStrippingNotes(error, "this file", system),
   };
 };
 
@@ -1403,31 +1401,31 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
   };
 };
 
-const compileTypeScriptFileUncached = (
+const compileTypeScriptFileUncached = async (
   resolvedPath: string,
   options: EntryOptions,
   flags: { allowSaveEntryCache?: boolean } = {},
-): Promise<CompiledInput> =>
-  import("../typescript/program").then((program) =>
-    program
-      .shareParsedFiles((releaseParsedFiles) =>
-        compileJsTlaEntry(
-          resolvedPath,
-          options,
-          flags.allowSaveEntryCache === true,
-          releaseParsedFiles,
-        ),
-      )
-      .catch((error: unknown) =>
-        error instanceof TlaStrippingError
-          ? compileRejection(resolvedPath, error)
-          : error instanceof TlaLinkError && isNodeText(error.stderr)
-            ? compileLinkFailure(resolvedPath, error)
-            : error instanceof TlaCommonJsLoadError
-              ? compileCommonJsLoadFailure(resolvedPath, error)
-              : Promise.reject(error),
-      ),
+): Promise<CompiledInput> => {
+  const { shareParsedFiles } = await import("../typescript/program");
+  const system = (await import("../typescript/system")).getHostSystem();
+  return shareParsedFiles((releaseParsedFiles) =>
+    compileJsTlaEntry(
+      resolvedPath,
+      options,
+      flags.allowSaveEntryCache === true,
+      releaseParsedFiles,
+      system,
+    ),
+  ).catch((error: unknown) =>
+    error instanceof TlaStrippingError
+      ? compileRejection(resolvedPath, error, system)
+      : error instanceof TlaLinkError && isNodeText(error.stderr)
+        ? compileLinkFailure(resolvedPath, error)
+        : error instanceof TlaCommonJsLoadError
+          ? compileCommonJsLoadFailure(resolvedPath, error)
+          : Promise.reject(error),
   );
+};
 
 export const compileTypeScriptFile = async (
   path: string,

@@ -438,13 +438,28 @@ describe("the CLI with TypeScript files", () => {
     const write = (files: Readonly<Record<string, string>>) => {
       const directory = join(copyFixtures("passing"), "app");
       mkdirSync(directory);
-      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      for (const [name, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(directory, name)), { recursive: true });
+        writeFileSync(join(directory, name), text);
+      }
       return directory;
+    };
+    const importing = {
+      "node_modules/shades/index.d.ts": 'import "../../a.ts";\nexport type Shade = 1;\n',
+      "node_modules/shades/index.js": "",
+      "node_modules/shades/package.json": '{ "name": "shades", "type": "module" }\n',
+      "package.json": '{ "type": "module" }\n',
+      "tsconfig.json":
+        '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true }, "files": ["b.ts"] }\n',
     };
 
     it.each([
       ["with no tsconfig.json", {}],
       ["with a tsconfig.json that leaves it out", { "tsconfig.json": '{ "files": ["b.ts"] }\n' }],
+      [
+        "with a tsconfig.json that reaches it only through a package",
+        { ...importing, "b.ts": 'import "shades";\n' },
+      ],
     ])("keeps Node's error and exit code %s", (_name, config) => {
       const directory = write({ "a.ts": source, "b.ts": "export {};\n", ...config });
       const result = runCli(directory, ["a.ts"]);
@@ -465,6 +480,16 @@ describe("the CLI with TypeScript files", () => {
 
     it("compiles the file once a tsconfig.json includes it", () => {
       const directory = write({ "a.ts": source, "tsconfig.json": TSCONFIG });
+      const result = runCli(directory, ["a.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("Node can't run this syntax");
+    });
+
+    it.each([
+      ["before", 'import "shades";\nimport "./a.ts";\n'],
+      ["after", 'import "./a.ts";\nimport "shades";\n'],
+    ])("compiles a file that the project imports %s a package that imports it", (_name, text) => {
+      const directory = write({ ...importing, "a.ts": source, "b.ts": text });
       const result = runCli(directory, ["a.ts"]);
       expect(getExit(result)).toEqual([0, ""]);
       expect(result.stdout).not.toContain("Node can't run this syntax");

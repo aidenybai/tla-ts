@@ -1382,10 +1382,36 @@ const parseProjectImports = (configPath: string, _file: string, system: ProgramS
   if (found !== undefined) return found;
   const project = parseConfig(configPath, system.readDirectory, system);
   if (project === undefined) return undefined;
+  const options = { ...project.options, noLib: true, lib: undefined, types: [] };
+  const host = ts.createCompilerHost(options);
+  const resolutions = ts.createModuleResolutionCache(
+    host.getCurrentDirectory(),
+    host.getCanonicalFileName,
+    options,
+  );
   const program = ts.createProgram({
     rootNames: project.fileNames,
-    options: { ...project.options, noLib: true, lib: undefined, types: [] },
+    options,
     projectReferences: project.projectReferences,
+    host: {
+      ...host,
+      getModuleResolutionCache: () => resolutions,
+      resolveModuleNameLiterals: (literals, containingFile, reference, fileOptions, sourceFile) =>
+        literals.map((literal) => {
+          const resolved = ts.resolveModuleName(
+            literal.text,
+            containingFile,
+            fileOptions,
+            host,
+            resolutions,
+            reference,
+            ts.getModeForUsageLocation(sourceFile, literal, fileOptions),
+          );
+          return resolved.resolvedModule?.isExternalLibraryImport === true
+            ? { resolvedModule: undefined }
+            : resolved;
+        }),
+    },
   });
   const parsed = {
     project,
