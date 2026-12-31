@@ -49,16 +49,26 @@ CombineAtom(text) ==
              @@ (N("text-align") :> N("start")) @@ (N("text-align-last") :> N("auto")) @@ (N("text-emphasis-style") :> N("none")) @@ (N("text-justify") :> N("none"))
              @@ (IF isMany THEN N("text-transform") :> JoinUnits(cases, <<32>>) ELSE <<>>) @@ (IF isForced THEN N("white-space-collapse") :> N("collapse") ELSE <<>>)
   IN [k |-> "atom", node |-> Null, v |-> LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block"), whole |-> [text EXCEPT !.v = own @@ v]]
+\* The faces of a run of 2 to 4 characters with their forms for a half, a third or a quarter of an em, or nothing where a character has none
+\* (https://drafts.csswg.org/css-writing-modes-4/#text-combine-compression).
+CombineFaces(faces, codes) ==
+  LET tag == CASE Len(codes) = 2 -> N("hwid") [] Len(codes) = 3 -> N("twid") [] OTHER -> N("qwid")
+      HasForm(code) == LET font == FontFaceFor(faces, code).font IN IF font = Absent THEN FALSE ELSE LET glyph == FontGlyph(font, code) IN FontSwapped(font, tag, glyph) # glyph
+  IN IF faces = <<>> \/ Len(codes) \notin 2..4 THEN <<>> ELSE IF \E i \in DOMAIN codes : ~HasForm(codes[i]) THEN <<>>
+     ELSE [i \in DOMAIN faces |-> IF faces[i].font = Absent THEN faces[i] ELSE [faces[i] EXCEPT !.lookups = @ \o FontLookupsIn(faces[i].font, N("GSUB"), {1}, tag :> 1, <<>>)]] \o <<>>
 \* Lays a run out as LayoutAlone does an atom: a square of one em, in whose middle the text is, squeezed where it's wider (§9.1.2 and §9.1.3). A
 \* fragment's line has the box that one upright letter would have there, for the marks and lines beside it.
 CombineAlone(g, box) ==
-  LET text == box.whole
+  LET given == box.whole
       font == LayoutFont(box.v)
       size == font.size
       way == ModeWay(N("horizontal-tb"), g.mode)
       into == ModeInto(g, [turn |-> way, space |-> N("horizontal-tb")])
-      bidi == IF BidiWordOf(text.v) \in {N("bidi-override"), N("isolate-override")} THEN N("unicode-bidi") :> N("bidi-override") ELSE <<>>
-      line == [k |-> "block", node |-> Null, v |-> bidi @@ LayoutBare @@ text.v, kids |-> <<text>>, flow |-> "flow", display |-> N("anonymous")]
+      bidi == IF BidiWordOf(given.v) \in {N("bidi-override"), N("isolate-override")} THEN N("unicode-bidi") :> N("bidi-override") ELSE <<>>
+      Line(text) == [k |-> "block", node |-> Null, v |-> bidi @@ LayoutBare @@ text.v, kids |-> <<text>>, flow |-> "flow", display |-> N("anonymous")]
+      shown == FoldLeftSeq(CasingOf(SubSeq(given.units, given.start, Len(given.units)), given.v[N("text-transform")], <<>>, FALSE))
+      faces == IF LayoutLineSpan(into, Line(given))[2] <= size THEN <<>> ELSE CombineFaces(font.faces, WebCodePoints(shown))
+      line == Line(IF faces = <<>> THEN given ELSE [given EXCEPT !.v = (N("-faces") :> faces) @@ @])
       wide == LayoutLineSpan(into, line)[2]
       lines == LayoutLines(into, line, 0, 0, wide, Absent, <<>>)
       share == IF wide > size THEN NumDiv(NumFromInt(size), NumFromInt(wide)) ELSE OneNum

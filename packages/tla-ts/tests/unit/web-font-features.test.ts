@@ -41,8 +41,8 @@ const LIGATURE = getLookup(7, [...getShorts(1, 4, 0, 8), ...LIGATURE_TABLE]);
 
 const getSubstitutions = () => {
   const lookups = [SINGLE, ALTERNATES, LIGATURE];
-  const tags = ["hist", "salt", "zero", "liga"];
-  const indices = [0, 1, 0, 2];
+  const tags = ["hist", "salt", "zero", "liga", "hwid"];
+  const indices = [0, 1, 0, 2, 0];
   const features = getLinked(
     getShorts(tags.length),
     indices.map((index) => getShorts(0, 1, index)),
@@ -349,4 +349,13 @@ it("gives the glyph of a ligature in SVG text to the letter that it starts at", 
       `LET text == N("b cdac") shaped == ShapeShaped(${letters}, ${fonts}, LAMBDA one : <<one.c>>) IN [i \\in DOMAIN shaped |-> [k \\in DOMAIN shaped[i] |-> <<shaped[i][k].glyph, shaped[i][k].count>>]] = <<<<<<2, 1>>>>, <<>>, <<<<8, 2>>>>, <<>>, <<<<1, 1>>>>, <<<<3, 1>>>>>>`,
     ]),
   ).toEqual(["TRUE"]);
+});
+
+// https://drafts.csswg.org/css-writing-modes-4/#text-combine-compression
+it("takes a font's half-width forms for two combined characters that both have one", async () => {
+  const getForms = (codes: string) =>
+    `LET faces == CombineFaces(<<${getFace("<<>>")}>>, ${codes}) IN IF faces = <<>> THEN <<>> ELSE LET items == FontShaped(faces, ${codes}, FontAlone) IN [i \\in DOMAIN items |-> items[i].glyph] \\o <<>>`;
+  expect(
+    await printAll([getForms("<<97, 97>>"), getForms("<<97, 98>>"), getForms("<<97, 97, 97>>")]),
+  ).toEqual(["<<5, 5>>", "<<>>", "<<>>"]);
 });
