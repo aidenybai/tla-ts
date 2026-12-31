@@ -1,5 +1,41 @@
 import { describe, expect, it } from "vite-plus/test";
-import { claimState, createStateClaims, isClaimed, MERGED } from "../../src/state-claims";
+import {
+  claimState,
+  createStateClaims,
+  isClaimed,
+  keepUnsent,
+  MERGED,
+  type SentStates,
+} from "../../src/state-claims";
+
+const createSearch = (first: number, merged: number[][] = []): SentStates => {
+  const slots = new Int32Array(16);
+  for (const [low, high] of merged) {
+    let slot = (low << 1) & 15;
+    for (let step = 2; slots[slot] !== 0; step += 2) slot = (slot + step) & 15;
+    slots[slot] = low;
+    slots[slot + 1] = high;
+  }
+  return {
+    claims: createStateClaims(),
+    first,
+    coordHashes: merged.length === 0 ? undefined : slots,
+    coordMask: 7,
+    found: 0,
+    sent: { hasZero: false },
+  };
+};
+
+const keep = (search: SentStates, states: number[][]) => {
+  const hashes = Int32Array.from(states.flat());
+  const places = Int32Array.from(states.keys());
+  const kept = keepUnsent(search, hashes, places, states.length);
+  const left = Array.from({ length: kept }, (_state, index) => [
+    hashes[2 * index],
+    hashes[2 * index + 1],
+  ]);
+  return { left, places: [...places.subarray(0, kept)] };
+};
 
 describe("state claims", () => {
   it("tells a chunk what it or an earlier chunk sends", () => {
@@ -58,5 +94,67 @@ describe("state claims", () => {
         }
       }
     }
+  });
+
+  it("keeps the states of a batch that no chunk sends", () => {
+    const search = createSearch(100);
+    const states = [
+      [5, 9],
+      [6, 10],
+      [5, 9],
+      [-7, 11],
+    ];
+    expect(keep(search, states)).toEqual({
+      left: [
+        [5, 9],
+        [6, 10],
+        [-7, 11],
+      ],
+      places: [0, 1, 3],
+    });
+    expect(keep(search, states).places).toEqual([]);
+    expect(keep({ ...search, first: 612 }, states).places).toEqual([]);
+    expect(keep({ ...search, first: 99 }, states).places).toEqual([0, 1, 3]);
+    expect(search.found).toBe(0);
+  });
+
+  it.each([0, 1, 512])("counts the merged states that the chunk at %i finds", (first) => {
+    const merged = [
+      [3, 20],
+      [11, 21],
+      [19, 22],
+    ];
+    const search = createSearch(first, merged);
+    expect(
+      keep(search, [
+        [19, 22],
+        [4, 23],
+        [3, 20],
+        [11, 22],
+        [11, 21],
+      ]),
+    ).toEqual({
+      left: [
+        [4, 23],
+        [11, 22],
+      ],
+      places: [1, 3],
+    });
+    expect(search.found).toBe(3);
+    expect(isClaimed(search.claims, 3, 20, 1)).toBe(true);
+    expect(keep(search, merged).places).toEqual([]);
+  });
+
+  it("keeps states whose hash has a word that is zero", () => {
+    const search = createSearch(1, [[3, 20]]);
+    const states = [
+      [0, 0],
+      [0, 5],
+      [5, 0],
+      [0, 0],
+    ];
+    expect(keep(search, states).places).toEqual([0, 1, 2]);
+    expect(search.sent.hasZero).toBe(true);
+    expect(keep(search, states).places).toEqual([]);
   });
 });

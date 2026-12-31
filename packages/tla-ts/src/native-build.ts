@@ -5,6 +5,7 @@ import typescript from "@typescript/typescript6";
 import { isCompiledBinary } from "./compiled-binary";
 import { TlaTypeScriptError } from "./errors";
 import { fileSystem } from "./file-system";
+import { declareFunctions } from "./function-declarations";
 import { type GeneratedUnit, getUnitKey } from "./generated-code";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
@@ -25,7 +26,8 @@ const HOST_FILES = [
   "js-tla-runtime.json",
   "js-tla-runtime.streams",
 ];
-const HOST_DIRECTORY = "typescript/spec";
+const HOST_LANGUAGE_DIRECTORY = "typescript";
+const HOST_DIRECTORY = `${HOST_LANGUAGE_DIRECTORY}/spec`;
 const LIBRARY_DIRECTORY = "typescript-lib";
 const LANGUAGE_DIRECTORY = "contracts-language";
 const LANGUAGE_FILES = ["language.ts", "operators.ts"];
@@ -62,12 +64,24 @@ export const isModelCompiled: boolean = ${options.isModelCompiled};
 `;
 };
 
+const declareStageFunctions = (source: string) => {
+  for (const name of fileSystem.readdirSync(source, { recursive: true, encoding: "utf8" })) {
+    const isScript = name.endsWith(".ts") && !name.endsWith(".d.ts");
+    if (!isScript || name.startsWith(HOST_LANGUAGE_DIRECTORY)) continue;
+    const path = join(source, name);
+    const code = fileSystem.readFileSync(path, "utf8");
+    const declared = declareFunctions(path, code);
+    if (declared !== code) fileSystem.writeFileSync(path, declared);
+  }
+};
+
 const writeStage = (directory: string, options: NativeBuildOptions) => {
   const source = join(directory, "src");
   const typescriptPath = typescript.sys.getExecutingFilePath();
   const typescriptDirectory = dirname(typescriptPath);
   fileSystem.cpSync(join(PACKAGE_DIRECTORY, "package.json"), join(directory, "package.json"));
   fileSystem.cpSync(join(PACKAGE_DIRECTORY, "src"), source, { recursive: true });
+  declareStageFunctions(source);
   fileSystem.cpSync(join(PACKAGE_DIRECTORY, "ecmascript"), join(source, "ecmascript"), {
     recursive: true,
   });
