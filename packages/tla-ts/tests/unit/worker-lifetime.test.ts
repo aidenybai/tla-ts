@@ -102,6 +102,13 @@ describe("the workers of a search", () => {
       4,
       [62, 55, 0, 44],
     ],
+    [
+      "more states than their first fingerprint table holds",
+      "x = 0",
+      "x = 0 /\\ x' \\in 1..70000",
+      4,
+      [70001, 70001, 0, 2],
+    ],
   ])("are started for %s", async (_title, init, next, startedWorkers, counts) => {
     const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`;
     const sequential = await checkWithWorkers(source, 1);
@@ -160,8 +167,8 @@ describe("the workers of a search", () => {
     [
       "the search is in the middle of",
       "x = 0 /\\ y = 0",
-      "\\/ y = 0 /\\ x' = x /\\ y' \\in 1..200\n        \\/ y > 0 /\\ x < 2 /\\ (\\A i \\in 1..5000 : i + x > 0) /\\ x' = x + 1 /\\ y' = y",
-      [601, 601, 0, 4],
+      "\\/ y = 0 /\\ x' = x /\\ y' \\in 1..200\n        \\/ y > 0 /\\ x < 2 /\\ (\\A i \\in 1..5000 : i + x > 0) /\\ x' = x + 1 /\\ y' = 1 + (y % 100)",
+      [501, 401, 0, 4],
     ],
     [
       "has its only steps in the first state",
