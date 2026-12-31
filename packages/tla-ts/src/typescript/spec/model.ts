@@ -3259,10 +3259,10 @@ const planModel = (
       : `<<FALSE, ${printNames(closed.names)}, ${printNames(closed.functions)}, <<>>, ${printNames(closed.script)}, ${closed.isAlone ? "TRUE" : "FALSE"}>>`;
     laterSteps.push(
       `${kept} == IF InitialSet = {ModelStartState} /\\ ${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, KeptOwn, ${checked}) ELSE <<>>`,
-      `${kept}Is == StartKept(${variable}, ${kept})`,
     );
-    keptGuards.set(name, `${kept}Is`);
-    return `${kept}Is`;
+    const guard = `StartKept(${variable}, ${kept})`;
+    keptGuards.set(name, guard);
+    return guard;
   };
   const laterSteps: string[] = [];
   const defineCheckStep = (

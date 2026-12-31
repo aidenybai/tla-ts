@@ -6367,8 +6367,20 @@ const holdNodes = (state: Value, nodes: readonly number[], realmObjects: number,
 };
 
 export const isHeldUnwritten = (state: Value, kept: Value): boolean => {
-  const log = getWalkLog(state);
-  return log?.held !== undefined && isLogOf(log, state) && log.held.keepers.includes(kept);
+  if (typeof state !== "object" || state.kind !== "Function" || state.shape <= 0) return false;
+  const shape = state.shape;
+  const range = state.range;
+  const out = range[FIELDS.out.slots[shape]];
+  if (!(out instanceof CanonicalOut) || out.log.held === undefined) return false;
+  const from = out.log.state;
+  if (from !== state) {
+    if (typeof from !== "object" || from.kind !== "Function" || from.shape !== shape) return false;
+    const objects = FIELDS.objs.slots[shape];
+    const environments = FIELDS.envs.slots[shape];
+    if (from.range[objects] !== range[objects]) return false;
+    if (from.range[environments] !== range[environments]) return false;
+  }
+  return out.log.held.keepers.includes(kept);
 };
 
 export const getKeptStart = (state: Value, initial: Value, own: Value, checked: Value): Value => {
