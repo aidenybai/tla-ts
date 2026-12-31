@@ -835,11 +835,12 @@ CssPlaced(parts) ==
         IF CssPlaceWords[parts[i].v] = 0 THEN parts[i + 1] ELSE IF tree.k = "num" THEN CssNumberOf(tree.n, tree.unit) ELSE [t |-> "math", tree |-> tree, base |-> "length", isWhole |-> FALSE, least |-> Absent, most |-> Absent]
       Each(i) == CASE IsSide(i - 1) -> <<>> [] ~IsSide(i) -> <<parts[i]>> [] hasOffset(i) -> <<Offset(i)>> [] OTHER -> <<CssNumberOf(Percent(i).n, <<37>>)>>
   IN ConcatMap([i \in DOMAIN parts |-> i], LAMBDA i : IF IsSide(i - 1) /\ parts[i].t = "char" THEN <<parts[i]>> ELSE Each(i))
-\* The widths of lines in a list, each a whole number of pixels.
+\* The widths of lines in a list, or their distance to a box, each a whole number of pixels (https://github.com/w3c/csswg-drafts/issues/12906).
 CssThickParts(parts) ==
-  LET Of(part) ==
+  LET Whole(n) == IF NumLess(PosZero, n) /\ NumLess(n, OneNum) THEN OneNum ELSE MathFloor(n)
+      Of(part) ==
         CASE part.t = "word" /\ part.v \in DOMAIN CssThickness -> CssNumberOf(NumFromInt(CssThickness[part.v]), N("px"))
-          [] part.t = "number" /\ part.unit = N("px") -> CssNumberOf(IF NumLess(PosZero, part.n) /\ NumLess(part.n, OneNum) THEN OneNum ELSE MathFloor(part.n), part.unit)
+          [] part.t = "number" /\ part.unit = N("px") -> CssNumberOf(IF NumLess(part.n, PosZero) THEN NumNeg(Whole(NumAbs(part.n))) ELSE Whole(part.n), part.unit)
           [] part.t = "function" -> [part EXCEPT !.args = CssThickParts(@)]
           [] OTHER -> part
   IN [i \in DOMAIN parts |-> Of(parts[i])] \o <<>>
@@ -919,8 +920,10 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name \in {N("stroke-width"), N("stroke-dasharray"), N("stroke-dashoffset")} -> [i \in DOMAIN parts |-> IF parts[i].t = "number" /\ parts[i].unit = <<>> THEN [parts[i] EXCEPT !.unit = N("px")] ELSE parts[i]]
        [] name \in {N("column-rule-width"), N("row-rule-width")} -> CssThickParts(parts)
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
-       [] isWidth /\ first.t = "number" -> CssThickParts(parts)
+       [] (isWidth \/ name = N("outline-offset")) /\ first.t = "number" -> CssThickParts(parts)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> Px(PosZero)
+       \* https://github.com/w3c/csswg-drafts/issues/8407
+       [] name \in {N("contain-intrinsic-width"), N("contain-intrinsic-height")} -> IF first = CssWord(N("auto")) \/ CssComputed(s, cx, target, N("content-visibility")) # N("auto") THEN parts ELSE Word(N("auto")) \o parts
        [] name = N("display") /\ CssIsMathless(s, target, parts) -> CssAdjusted(s, cx, target, name, <<CssWord(IF CssWord(N("block")) \in Range(parts) THEN N("block") ELSE N("inline"))>>)
        [] name = N("display") /\ target.pseudo # <<>> /\ PseudoDisplay(s, cx, target) # Absent -> Word(PseudoDisplay(s, cx, target))
        [] name = N("display") /\ (IF isWord THEN first.v \in LegacyBoxes /\ LegacyIsBlock(s, cx, target) ELSE FALSE) -> Word(IF first.v = N("-webkit-box") \/ CssIsBlockified(s, cx, target) THEN N("flow-root") ELSE N("inline-block"))

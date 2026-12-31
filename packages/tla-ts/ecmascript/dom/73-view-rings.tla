@@ -17,7 +17,7 @@ SketchOutline(got, frag, at, common, Value(_)) ==
       style == Value(N("outline-style"))
       color == Value(N("outline-color"))
       wide == LayoutOr(LayoutLength(N("left"), Value(N("outline-width")), 0), 0)
-      offset == LayoutOr(LayoutLength(N("left"), Value(N("outline-offset")), 0), 0)
+      offset == IF Value(N("outline-offset")) = N("inset") THEN 0 - wide ELSE LayoutOr(LayoutLength(N("left"), Value(N("outline-offset")), 0), 0)
       \* An outline within its box is at least as large as its own width on each side.
       Out(size) == LayoutMax(offset + wide, 0 - ((size - 2 * wide) \div 2))
       outs == <<Out(frag.h), Out(frag.w), Out(frag.h), Out(frag.w)>>
@@ -302,9 +302,10 @@ SketchLinesOf(got, given, common, tint, by, solids, list) ==
         IN IF ~isKnown THEN <<SketchBare(got, frag.node, common, frag, N("rest") :> QuoteJSONString(N("text-decoration-line:") \o line \o <<32>> \o style))>> ELSE IF span[2] <= span[1] THEN <<>> ELSE ConcatMap(bars, LAMBDA top : LET parts == Parts(top) IN [i \in DOMAIN parts |-> Bar(top, parts[i])] \o <<>>)
       Each(line) == ConcatMap([i \in DOMAIN list |-> list[Len(list) + 1 - i]] \o <<>>, LAMBDA one : IF line \in one.lines THEN Of(one, line) ELSE <<>>)
   IN IF list = <<>> \/ (IF isTall THEN frag.h ELSE frag.w) <= 0 THEN <<<<>>, <<>>>> ELSE <<Each(N("underline")) \o Each(N("overline")) \o Each(N("spelling-error")) \o Each(N("grammar-error")), Each(N("line-through"))>>
-\* The emphasis marks of a text, whose row they take over.
-SketchDots(got, frag, row, letters, tint, Value(_)) ==
+\* The emphasis marks of a text, whose row they take over, but for what tells of its letters.
+SketchDots(got, frag, whole, letters, tint, Value(_)) ==
   LET isCombined == "upright" \in DOMAIN frag
+      row == SelectSeq(whole, LAMBDA field : field[1] \notin {N("outlines"), N("tones"), N("spacing")})
       Of(place) ==
         LET own == [frag EXCEPT !.x = place[1], !.y = place[2], !.w = place[3], !.h = place[4]]
             wide == BidiAdvances(frag.dot.font, frag.dot.units)
@@ -315,7 +316,9 @@ SketchDots(got, frag, row, letters, tint, Value(_)) ==
                 [] field[1] = N("color") -> <<field[1], tint>> [] field[1] = N("letters") -> <<field[1], QuoteJSONString(frag.dot.units)>>
                 [] field[1] = N("advances") -> <<field[1], SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>> [] field[1] = N("font") -> <<field[1], QuoteJSONString(frag.dot.size \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>> [] OTHER -> field
         IN SketchObject([i \in DOMAIN row |-> Dotted(row[i])] \o <<>>)
-  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == IF isCombined THEN EmphasisPlaces(SketchUpright(frag), <<65532>>) ELSE EmphasisPlaces(frag, letters) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
+  IN IF "dot" \notin DOMAIN frag THEN <<>> ELSE IF frag.dot = Absent THEN <<>> ELSE LET places == IF isCombined THEN EmphasisPlaces(SketchUpright(frag), <<65532>>, 0) ELSE EmphasisPlaces(frag, letters, SketchGap(frag, Value)) IN [i \in DOMAIN places |-> Of(places[i])] \o <<>>
+\* The space after each letter of a text.
+SketchGap(frag, Value(_)) == LayoutLetterSpace(N("letter-spacing") :> Value(N("letter-spacing")), frag.font)
 \* The shadows of a text and its lines, the last one first (CSS Text Decoration 3 §4). A blurred one covers what it can reach.
 SketchTextShadows(got, frag, common, told, letters, solids, Value(_)) ==
   LET list == CssCommas(CssTokensOf(Value(N("text-shadow"))))

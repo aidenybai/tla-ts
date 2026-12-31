@@ -39,6 +39,7 @@ const CASES: readonly (readonly [string, string])[] = [
   ],
   [`ColumnsShare(<<[h |-> 300, n |-> 1], [h |-> 100, n |-> 1]>>, 4)`, "100"],
   [`ColumnsShare(<<[h |-> 300, n |-> 1]>>, 2)`, "150"],
+  [`ColumnsShare(<<[h |-> 300, n |-> 1], [h |-> 100, n |-> 1]>>, 1)`, "300"],
 ];
 
 it("finds the columns that content goes to", async () => {

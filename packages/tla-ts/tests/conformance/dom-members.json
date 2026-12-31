@@ -1207,8 +1207,8 @@
     "unreachable": []
   },
   "html": {
-    "members": 1476,
-    "implemented": 1452,
+    "members": 1477,
+    "implemented": 1453,
     "missing": [
       "Document.execCommand",
       "Document.queryCommandEnabled",

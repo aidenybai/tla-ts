@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createGradient } from "../../scripts/wpt-gradients";
+import { createGradient, getLength } from "../../scripts/wpt-gradients";
 
 const AREA = { width: 100, height: 50 };
 
@@ -125,4 +125,11 @@ describe("the painter's gradients", () => {
       1,
     ]);
   });
+});
+
+it("compares percentages of a negative size by their lengths", () => {
+  expect(getLength("min(0%, 100%)", -50)).toBe(-50);
+  expect(getLength("max(0%, 100%)", -50)).toBe(0);
+  expect(getLength("clamp(10px, 50% + 5px, 40px)", 60)).toBe(35);
+  expect(getLength("calc(2 * min(10%, 30px) - 1px)", 200)).toBe(39);
 });

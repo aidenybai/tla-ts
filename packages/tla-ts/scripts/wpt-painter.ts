@@ -31,6 +31,8 @@ import {
   isInOutline,
   meetBounds,
 } from "./wpt-regions";
+import { isInLetter, placeLetter } from "./wpt-glyphs";
+import type { LetterOutline, PlacedLetter } from "./wpt-glyphs";
 import type { Clip, Mask, Outline, Placed } from "./wpt-regions";
 import { toLinear } from "./wpt-rasters";
 import { createVeil, getDrawingAlpha } from "./wpt-veils";
@@ -74,8 +76,12 @@ interface TextRow extends SketchRow {
   /** How wide each letter is in its font, or nothing where all are equally wide. */
   advances: number[];
   font: string;
+  /** The space after each letter that has some, or nothing where none has. */
+  spacing?: number;
   /** The colors that each letter of a color font shows in, other than the text's own. */
   tones?: readonly (readonly string[])[];
+  /** What each letter of a font from a file looks like, or null where it has no ink. */
+  outlines?: readonly (LetterOutline | null)[];
   /** How far the baseline is from the edge over the text. */
   rise: number;
   isAhem: boolean;
@@ -237,6 +243,11 @@ const NO_INK_RE = /[\p{Zs}\u200b\u00ad\n\t\r]/u;
 
 const HIDDEN_RE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 
+const CURSIVE_RE =
+  /(?=\p{L})[\p{Script=Arabic}\p{Script=Hanifi_Rohingya}\p{Script=Mandaic}\p{Script=Mongolian}\p{Script=Nko}\p{Script=Phags_Pa}\p{Script=Syriac}]/u;
+
+const SPACING_MARK_RE = /^\p{Mc}/u;
+
 const GLYPHS_RE = /[^\p{Mn}\p{Me}][\p{Mn}\p{Me}]*|[\p{Mn}\p{Me}]+/gsu;
 
 const AHEM_RE =
@@ -283,6 +294,68 @@ const getLetterRow = (row: TextRow): TextRow => {
   };
 };
 
+const LEAST_SIZE = 1 / 1024;
+
+const paintLetters = (
+  canvas: Canvas,
+  row: TextRow,
+  letters: readonly PlacedLetter[],
+  getVeil: GetVeil,
+) => {
+  const [width, height] = row.size;
+  if (letters.length === 0 || width < LEAST_SIZE || height < LEAST_SIZE) return;
+  const left = Math.min(...letters.map((letter) => letter.left));
+  const top = Math.min(...letters.map((letter) => letter.top));
+  const right = Math.max(...letters.map((letter) => letter.right));
+  const bottom = Math.max(...letters.map((letter) => letter.bottom));
+  const getCorner = (across: number, down: number) =>
+    [0, 1].map(
+      (axis) =>
+        row.quad[axis] +
+        ((row.quad[2 + axis] - row.quad[axis]) * across) / width +
+        ((row.quad[6 + axis] - row.quad[axis]) * down) / height,
+    );
+  const inked = {
+    ...row,
+    quad: [
+      ...getCorner(left, top),
+      ...getCorner(right, top),
+      ...getCorner(right, bottom),
+      ...getCorner(left, bottom),
+    ],
+    size: [right - left, bottom - top],
+  };
+  const color = parseColor(row.color);
+  const ink = getInk(canvas, color, row);
+  const alpha = getAlpha(color, row);
+  visitPixels(canvas, inked, getVeil, (spot, across, down, veil) => {
+    if (letters.some((letter) => isInLetter(letter, left + across, top + down)))
+      putInk(canvas, spot, ink, alpha * veil);
+  });
+};
+
+interface Spot {
+  cluster: number;
+  offset: number;
+  lift: number;
+}
+
+const getSpot = (
+  spots: readonly Spot[],
+  index: number,
+  outline: LetterOutline | null,
+  plain: Spot,
+): Spot => {
+  if (outline?.anchor === undefined) return plain;
+  const [back, across, above] = outline.anchor;
+  const base = spots[index - back];
+  return {
+    cluster: base.cluster,
+    offset: base.offset + across * outline.scale[0],
+    lift: base.lift + above * outline.scale[1],
+  };
+};
+
 const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
   const row = hasBoxLetters && !given.isAhem ? given : getLetterRow(given);
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
@@ -294,12 +367,25 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   const alpha = getAlpha(color, row);
   const length = row.isTall ? row.size[1] : row.size[0];
   let point = 0;
+  const spots: Spot[] = [];
+  const outlined: { spot: Spot; outline: LetterOutline }[] = [];
   const widths: number[] = [];
   const tones: string[] = [];
   for (const glyph of glyphs) {
     const count = [...glyph].length;
     const advances = row.advances.slice(point, point + count);
     if (isShown(glyph)) {
+      for (let index = 0; index < count; index += 1) {
+        const outline = row.outlines?.[point + index] ?? null;
+        const offset = advances.slice(0, index).reduce((sum, advance) => sum + advance, 0);
+        const spot = getSpot(spots, point + index, outline, {
+          cluster: widths.length,
+          offset,
+          lift: 0,
+        });
+        spots[point + index] = spot;
+        if (outline !== null) outlined.push({ spot, outline });
+      }
       widths.push(
         row.advances.length === 0 ? 1 : advances.reduce((sum, advance) => sum + advance, 0),
       );
@@ -313,10 +399,31 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
     }
     point += count;
   }
-  const spare = length - widths.reduce((sum, width) => sum + width, 0);
+  const gaps = letters.map((letter, index) =>
+    CURSIVE_RE.test(letter) || SPACING_MARK_RE.test(letters[index + 1] ?? "")
+      ? 0
+      : (row.spacing ?? 0),
+  );
+  const spare = length - [...widths, ...gaps].reduce((sum, width) => sum + width, 0);
   const starts = [0];
-  for (const width of widths)
-    starts.push(starts[starts.length - 1] + width + spare / letters.length);
+  for (const [index, width] of widths.entries())
+    starts.push(starts[index] + width + gaps[index] + spare / letters.length);
+  if (row.outlines !== undefined && !hasBoxLetters) {
+    const placed = outlined.map((one) =>
+      placeLetter(
+        one.outline,
+        starts[one.spot.cluster] + one.spot.offset,
+        given.rise - one.spot.lift,
+      ),
+    );
+    paintLetters(
+      canvas,
+      given,
+      placed.filter((letter) => letter.loops.length > 0),
+      getVeil,
+    );
+    return;
+  }
   const getCorner = (along: number, side: number) => {
     const [start, end] = row.isTall ? [side, 3 - side] : [side * 3, side === 0 ? 1 : 2];
     return [0, 1]
@@ -358,6 +465,7 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
     while (NO_INK_RE.test(letters[index]) && isReaching()) index -= 1;
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
+    if (gaps[index] > 0 && along + EDGE >= starts[index + 1] - gaps[index]) return;
     if (!hasBoxLetters && STANDING_RE.test(letter) && from >= emSize * 0.8 && !isSquare(letter))
       return;
     if (isSquare(letter)) {

@@ -17,6 +17,17 @@
     ]
   },
   {
+    "kind": "held",
+    "file": "font-swap-fixed.html",
+    "states": 2
+  },
+  {
+    "kind": "violated",
+    "file": "font-swap.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open"]
+  },
+  {
     "kind": "violated",
     "file": "late-banner-unanchored.html",
     "invariant": "InvariantsHold",

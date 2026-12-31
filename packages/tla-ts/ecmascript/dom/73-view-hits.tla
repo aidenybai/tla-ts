@@ -91,7 +91,7 @@ ViewOrder(got, frag, at, Stand(_)) ==
       letters == ViewLetters(frag)
       isLayered == IF letters = <<>> THEN FALSE ELSE ViewStartsLayer(got, letters[1])
       taker == IF isLayered THEN letters[1] ELSE IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
-  IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace(frag) \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o BoxPlace ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+  IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace(frag) \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o BoxPlace ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE IF "stands" \in DOMAIN frag THEN <<0, -1>> \o ViewPlace(s, got, frag.node) \o <<1, at>> ELSE <<0, -3, at>>)
 \* The line that a block takes up in the inline boxes that it splits, as a piece of each of them, the outermost first.
 ViewCovers(got, frag) ==
   LET ups == LayoutUps(got.s, frag.node)
@@ -170,7 +170,8 @@ ViewCaret(s, this, x, y, roots) ==
       top == IF frags = <<>> THEN WebDocumentElement(s, this) ELSE ViewTaker(got.s, frags[1])
       isControl == WebIsHtml(s, top, {N("input"), N("textarea")})
       isReplaced == WebIsHtml(s, top, {N("audio"), N("video"), N("img"), N("canvas"), N("iframe"), N("embed"), N("object")}) /\ ~EmbedIsPlain(s, top) /\ O(s, top).slots.parent # Null
-      texts == SelectSeq(got.frags, LAMBDA one : one.k = "text" /\ (IF one.k = "text" THEN one.node.type # "pseudo" /\ WebIsIncludingAncestor(got.s, top, one.node) ELSE FALSE))
+      hasSkips == WebState(got.s).hasSkips
+      texts == SelectSeq(got.frags, LAMBDA one : one.k = "text" /\ (IF one.k = "text" THEN one.node.type # "pseudo" /\ WebIsIncludingAncestor(got.s, top, one.node) /\ (~hasSkips \/ SkipAt(got, one.node) = "none") ELSE FALSE))
       near == ViewNearest(got.s, Absent, texts, x, y)
       place == IF EditIsText(s, top) THEN ViewOutside(got.s, top, EditPointAt(got.s, ViewOf(got.s, top), top, x, y), roots)
                ELSE IF isReplaced THEN ViewOutside(got.s, O(s, top).slots.parent, WebIndex(s, top) + (IF frags[1].x + (frags[1].w \div 2) < LayoutUnits(x) THEN 1 ELSE 0), roots)

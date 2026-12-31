@@ -58,14 +58,19 @@ SkipSent(s) ==
 
 \* Notes that the pages may have elements whose visibility is auto from now on, which frames look at.
 SkipNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasSkips THEN s ELSE ViewWatch(SetWebState(s, [hasSkips |-> TRUE]))
-\* Whether an element is close to the viewport, for which Chromium's margin is 150% of the viewport's sides.
+\* Whether an element is close to the viewport. As in Chromium, its clip edge counts with a margin of 150% of the viewport's sides around it,
+\* before anything that the element is in cuts it.
 SkipIsClose(got, node) ==
   LET s == got.s
       views == ViewsOf(s, ViewDocs(s, got.doc))
       top == views[Len(views)]
       Half(units) == [n |-> NumDiv(NumMul(LayoutNum(units), NumFromInt(3)), NumFromInt(2)), isPart |-> FALSE]
-      margin == <<Half(top.view[2]), Half(top.view[1]), Half(top.view[2]), Half(top.view[1])>>
-  IN ViewFound(views, s, [root |-> Null, home |-> WebPageOf(s, got.doc), rootMargin |-> margin, scrollMargin |-> ViewMargin(<<>>)], node).isIn
+      box == LET own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box") IN IF own = <<>> THEN Absent ELSE own[1]
+      \* How far past its box the edge is that the element clips at.
+      Past(i) == LET edge == IF box = Absent THEN 0 ELSE LayoutClipMargin(got, node, i, box, FALSE) IN IF edge = 0 THEN 0 ELSE edge - box.border[i]
+      Room(i, units) == LET half == Half(units) IN [half EXCEPT !.n = NumAdd(@, LayoutNum(Past(i)))]
+      reach == <<Room(1, top.view[2]), Room(2, top.view[1]), Room(3, top.view[2]), Room(4, top.view[1])>>
+  IN ViewFound(views, s, [root |-> Null, home |-> WebPageOf(s, got.doc), rootMargin |-> ViewMargin(<<>>), scrollMargin |-> ViewMargin(<<>>), reach |-> reach], node).isIn
 \* A focus, a selection or an overlay makes an element relevant at once, and only its place waits for a frame.
 SkipStale(s) == IF WebState(s).hasSkips THEN WebUnstyled(s) ELSE s
 SkipIsUsed(s, node) ==
@@ -83,15 +88,16 @@ WebHoldsAny(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ W
 \* The host chooses whether the event bubbles and can be canceled, and Chromium does both.
 SkipTell(s, node, isSkipped) ==
   WebInPage(s, WebPageOfNode(s, node), LAMBDA t : [s |-> WebAddTimer(t, PosZero, [kind |-> "event", target |-> node, iface |-> "ContentVisibilityAutoStateChangeEvent", type |-> N("contentvisibilityautostatechange"), init |-> [skipped |-> Bool(isSkipped), bubbles |-> True, cancelable |-> True]]).s]).s
-\* The inner size of an element that has no size containment, on the axes whose keyword asks for it (CSS Sizing 4 §5.2.1).
+\* The inner size of an element that shows its contents, on the axes whose keyword asks for it (CSS Sizing 4 §5.2.1).
+\* https://github.com/w3c/csswg-drafts/issues/7807
 SkipRemember(s, got, node) ==
   LET v == got.cx.known[LayoutTarget(node)].used
       own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")
-      isHeld == LayoutCanContain(s, node, v[N("display")]) /\ Range(WebSplit(v[N("contain")] \o <<32>> \o v[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("strict")} # {}
+      isSkipped == SkipOf(v, N("-skips")) \in {"hidden", "auto"}
       known == WebSlotOr(s, node, "remembered", Absent)
       last == IF known = Absent THEN <<Absent, Absent>> ELSE known
       Inner(box, axis) == IF axis = 1 THEN box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4] ELSE box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]
-      Size(flow) == LET axis == SkipFlow(v, flow) IN IF ~SkipRecalls(v, axis) THEN Absent ELSE IF own = <<>> \/ isHeld THEN last[flow] ELSE IF flow = 1 THEN Inner(own[1], axis) ELSE WebFold(LAMBDA sum, box : sum + Inner(box, axis), 0, own)
+      Size(flow) == LET axis == SkipFlow(v, flow) IN IF ~SkipRecalls(got.cx.known[LayoutTarget(node)].values, axis) THEN Absent ELSE IF own = <<>> \/ isSkipped THEN last[flow] ELSE IF flow = 1 THEN Inner(own[1], axis) ELSE WebFold(LAMBDA sum, box : sum + Inner(box, axis), 0, own)
       size == <<Size(1), Size(2)>>
   IN IF size = last THEN s ELSE SetSlots(s, node, [remembered |-> size])
 \* Records the sizes in a document, and forgets those of the elements that no longer ask for it.
@@ -116,6 +122,14 @@ SkipParted(s) ==
 SkipNote(s, node, isNew) ==
   LET isNow == WebSlotOr(s, node, "isNear", FALSE) \/ SkipIsUsed(s, node) IN
   IF ~isNew /\ isNow = WebSlotOr(s, node, "isRelevant", FALSE) THEN s ELSE SkipTell(SetSlots(s, node, [isRelevant |-> isNow]), node, ~isNow)
+\* Scrolling to a node makes what holds it relevant at once, until a frame finds it away from the viewport.
+\* https://github.com/w3c/csswg-drafts/issues/9337
+SkipOpened(s, node) ==
+  LET got == ViewOf(s, node)
+      ups == IF got.cx = Absent THEN {} ELSE IF got.cx.skippers = <<>> THEN {} ELSE Range(LayoutUps(got.s, node))
+      skipped == IF ups = {} THEN <<>> ELSE SelectSeq(got.cx.skippers, LAMBDA one : one \in ups /\ SkipOf(LayoutValues(got, one), N("-skips")) = "auto")
+      Open(acc, one) == LET near == SetSlots(acc, one, [isNear |-> TRUE, isClose |-> TRUE]) IN IF one \in Range(WebState(acc).skippers) THEN SkipNote(near, one, FALSE) ELSE near
+  IN IF skipped = <<>> \/ SkipAt(got, node) = "hidden" THEN got ELSE ViewOf(WebFrameLater(WebUnstyled(WebFold(Open, got.s, skipped))), node)
 \* Applies what the last frame found of the elements that it knew (update content relevancy for a document).
 SkipTurn(s) ==
   LET Turn(acc, node) ==

@@ -420,7 +420,7 @@ GridIsScaled(item) == (item.display = N("embedded") \/ AspectOf(item) # Absent) 
 GridPasses(box) ==
   LET Reaches(kid) ==
         IF kid.k \notin {"block", "atom", "inline"} THEN FALSE ELSE IF kid.node = Null \/ kid.k = "inline" THEN GridPasses(kid) ELSE IF kid.flow = "positioned" THEN FALSE
-        ELSE IF GridIsShare(kid) THEN GridIsScaled(kid) \/ GridPasses(kid) ELSE (LayoutIsGrid(box) \/ LayoutIsFlex(box)) /\ kid.v[N("height")] = N("auto") /\ GridPasses(kid)
+        ELSE IF GridIsShare(kid) THEN GridIsScaled(kid) \/ GridPasses(kid) ELSE (IF box.k = "inline" THEN FALSE ELSE LayoutIsGrid(box) \/ LayoutIsFlex(box)) /\ kid.v[N("height")] = N("auto") /\ GridPasses(kid)
   IN \E i \in DOMAIN box.kids : Reaches(box.kids[i])
 \* Whether an item's width follows the height of its rows: its lines cross the grid's, or that height gives it or its content a width.
 GridFollows(box, item) ==
@@ -613,7 +613,7 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
             sidesDown == Margins(2)
             spot == plan.placement.placed[i]
         IN [frags |-> acc.frags \o LayoutMargined(moved.frags, <<sidesDown[1], sidesAcross[2], sidesDown[2], sidesAcross[1]>>), pending |-> acc.pending \o moved.pending,
-            spots |-> IF ~isPaged /\ ~(isLanes /\ GapsShow(box)) THEN acc.spots ELSE Append(acc.spots, [box |-> item, wide |-> own[1], x |-> left, y |-> top, w |-> size[1], h |-> size[2], extra |-> own[2], isAuto |-> (IF item.node = Null THEN TRUE ELSE asked = Absent \/ item.v[N("height")] = N("auto")) /\ item.display # N("embedded"), room |-> hold[1], isWhole |-> isTall, from |-> spot[2][1], to |-> spot[2][2] - 1]),
+            spots |-> IF ~isPaged /\ ~(isLanes /\ GapsShow(box)) THEN acc.spots ELSE Append(acc.spots, [box |-> item, wide |-> own[1], x |-> left, y |-> top, w |-> size[1], h |-> size[2], extra |-> own[2], above |-> LayoutOr(sidesDown[1], 0), isAuto |-> (IF item.node = Null THEN TRUE ELSE asked = Absent \/ item.v[N("height")] = N("auto")) /\ item.display # N("embedded"), room |-> hold[1], isWhole |-> isTall, from |-> spot[2][1], to |-> spot[2][2] - 1]),
             marks |-> Append(acc.marks, [group |-> CASE one.leans[2].side = "low" -> "first" [] one.leans[2].side = "high" -> "last" [] OTHER -> "none", first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom), from |-> spot[2][1], to |-> spot[2][2] - 1, col |-> spot[1][1], isEnd |-> IF isLanes THEN <<one.isFirst, one.isLast>> ELSE <<FALSE, FALSE>>])]
       Put(shifts) == WebFold(LAMBDA acc, i : Settled(shifts, acc, i), [frags |-> <<>>, pending |-> <<>>, marks |-> <<>>, spots |-> <<>>], GridUpTo(Len(items)))
       whole == Put(<<>>)
@@ -628,14 +628,14 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
                       above == LayoutOr(done.measured[i].edges.margin[1], 0)
                   IN [top |-> whole.spots[i].y - above, above |-> above, gap |-> LayoutGap(box.v, N("row-gap"), given), items |-> <<whole.spots[i]>>, prior |-> Under(k), low |-> Low(i)]
       laned == [k \in DOMAIN order |-> Laned(k)] \o <<>>
-      paged == StripPaged(strips, IF isStacked THEN laned ELSE StripChained([row \in DOMAIN tops |-> LET own == Begins(row) IN [top |-> y + tops[row], above |-> 0, gap |-> IF row = 1 THEN 0 ELSE tops[row] - tops[row - 1] - done.heights[row - 1], items |-> [k \in DOMAIN own |-> whole.spots[own[k]]] \o <<>>]] \o <<>>))
+      paged == StripPaged(strips, IF isStacked THEN laned ELSE StripChained([row \in DOMAIN tops |-> LET own == Begins(row) IN [top |-> y + tops[row], above |-> 0, gap |-> IF row = 1 THEN 0 ELSE tops[row] - tops[row - 1] - done.heights[row - 1], items |-> [k \in DOMAIN own |-> whole.spots[own[k]]] \o <<>>]] \o <<>>), y)
       lanes == IF isStacked THEN [i \in DOMAIN items |-> paged.rows[CHOOSE k \in DOMAIN order : order[k] = i]] \o <<>> ELSE <<>>
       Shifted(i) ==
         LET spot == whole.spots[i]
             row == paged.rows[spot.from - plan.placement.low[2] + 1]
             last == paged.rows[spot.to - plan.placement.low[2] + 1]
             k == Cardinality({other \in 1..i : whole.spots[other].from = spot.from /\ whole.spots[other].to = spot.from})
-        IN IF isStacked THEN [by |-> lanes[i].by, grow |-> lanes[i].grow] ELSE [by |-> row.by, grow |-> IF spot.isWhole THEN last.by + last.grow - row.by ELSE IF spot.from = spot.to THEN row.grows[k] ELSE 0]
+        IN IF isStacked THEN [by |-> lanes[i].by, grow |-> lanes[i].grow] ELSE [by |-> row.by + (IF spot.from = spot.to THEN row.lifts[k] ELSE 0), grow |-> IF spot.isWhole THEN last.by + last.grow - row.by ELSE IF spot.from = spot.to THEN row.grows[k] ELSE 0]
       grown == IF ~isPaged \/ given # Absent THEN 0 ELSE IF ~isStacked THEN paged.by
                ELSE LayoutMax(WebFold(LAMBDA most, i : LET spot == whole.spots[i] IN LayoutMax(most, spot.y + spot.h + spot.extra + LayoutOr(done.measured[i].edges.margin[3], 0) + lanes[i].by + lanes[i].grow), y + h, GridUpTo(Len(items))) - y - h, 0)
       put == IF isPaged THEN Put([i \in DOMAIN items |-> Shifted(i)] \o <<>>) ELSE whole

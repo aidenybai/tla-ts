@@ -42,3 +42,30 @@ it("ends the letters without a descender at their baseline", () => {
   expect(getInks("E")).toEqual([false, true, true, false, false, false]);
   expect(getInks("g")).toEqual([false, true, true, true, true, false]);
 });
+
+const getLine = (from: number[], end: number[]) => [...from, ...end, ...end];
+
+const getTriangle = (width: number, height: number) => [
+  0,
+  0,
+  ...getLine([0, 0], [width, 0]),
+  ...getLine([width, 0], [0, height]),
+  ...getLine([0, height], [0, 0]),
+];
+
+it("fills the outlines of a letter from a font's file, past the text's box too", () => {
+  const outline = { scale: [0.02, 0.02], contours: [getTriangle(1000, 1500)] };
+  const row = {
+    ...TEXT,
+    letters: "AB",
+    advances: [30, 30],
+    outlines: [null, outline],
+    isAhem: false,
+    quad: [0, 20, 60, 20, 60, 45, 0, 45],
+    size: [60, 25],
+    rise: 20,
+  };
+  expect(getColumn(row, 31, [10, 14, 39, 40])).toEqual([PAPER, INK, INK, PAPER]);
+  expect(getColumn(row, 45, [20, 39])).toEqual([PAPER, INK]);
+  expect(getColumn(row, 10, [30])).toEqual([PAPER]);
+});

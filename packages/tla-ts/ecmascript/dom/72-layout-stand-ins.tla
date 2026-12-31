@@ -5,8 +5,11 @@ StandImage(token) ==
       word == WebLower(token.v)
       best == DrawnChosen(token)
       image == StandImage(best.token)
+      tints == CssNoSpace(token.args)
+      isTint == Len(tints) = 1 /\ tints[1].t \in {"ident", "hash", "function"} /\ CssUrlPart(tints[1]) = Absent
   IN IF token.t \notin {"url", "function"} THEN Absent ELSE IF url # Absent THEN [k |-> "image", url |-> url.v, density |-> OneNum]
      ELSE CASE word \in {N("image-set"), N("-webkit-image-set")} -> IF best = Absent THEN Absent ELSE IF image = Absent THEN Absent ELSE IF image.k = "image" THEN [image EXCEPT !.density = best.density] ELSE image
+            [] word = N("image") -> IF isTint THEN [k |-> "paint", paint |-> N("linear-gradient(") \o CssRawText(token.args) \o <<41>>] ELSE Absent
             [] FetchFind(word, N("gradient"), 1) # 0 -> [k |-> "paint", paint |-> CssRawText(<<token>>)] [] OTHER -> Absent
 StandHasImage(text) == ~WebHasNone(text, {40})
 \* What stands for a node's own content, or Absent. A file's image is only a part of the content of a pseudo-element, since pages rely on

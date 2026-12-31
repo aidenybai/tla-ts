@@ -5,7 +5,8 @@ const GLYPH_COUNT = 12;
 const FIRST_CODE = 97;
 const COVERAGE_BYTES = 6;
 
-const getShorts = (...values: number[]) => values.flatMap((value) => [value >> 8, value & 255]);
+const getShorts = (...values: number[]) =>
+  values.flatMap((value) => [(value >> 8) & 255, value & 255]);
 
 const getTag = (tag: string) => [...tag].map((letter) => letter.charCodeAt(0));
 
@@ -176,4 +177,68 @@ it("finds the features of a language", async () => {
     `FontSystems(${getScripts()}, 0, N("DEU "))`,
   ]);
   expect(shown).toEqual(["<<<<18>>, <<2>>>>", "<<>>"]);
+});
+
+// https://learn.microsoft.com/typography/opentype/spec/gpos#lookup-type-2-subtable-pair-adjustment-positioning
+it("tells how far apart two glyphs are by pairs, by classes and by an old table", async () => {
+  const pairs = getShorts(1, 12, 4, 0, 1, 18, 1, 1, 1, 2, 5, -50, 7, 30);
+  const classes = getShorts(
+    ...[
+      [2, 32, 5, 0, 38, 46, 2, 2],
+      [0, 0, 0, 0, 0, 0, 9, -40],
+      [1, 1, 1, 1, 1, 1, 1],
+      [2, 1, 5, 7, 1],
+    ].flat(),
+  );
+  const old = getShorts(2, 0, 0, 0, 1, 5, -20, 3, 2, 15);
+  const getApart = (table: number[], kind: number, one: number, other: number) =>
+    `FontApart(${getSequence(Uint8Array.from(table))}, [kind |-> ${kind}, tables |-> <<0>>, value |-> 1], ${one}, ${other})`;
+  expect(
+    await printAll([
+      getApart(pairs, 2, 1, 5),
+      getApart(pairs, 2, 1, 6),
+      getApart(pairs, 2, 1, 7),
+      getApart(pairs, 2, 2, 7),
+      getApart(classes, 2, 1, 6),
+      getApart(classes, 2, 1, 8),
+      getApart(old, 0, 1, 5),
+      getApart(old, 0, 3, 2),
+      getApart(old, 0, 3, 5),
+    ]),
+  ).toEqual(["-50", "0", "30", "0", "-40", "0", "-20", "15", "0"]);
+});
+
+// https://learn.microsoft.com/typography/opentype/spec/gpos#lookup-type-4-subtable-mark-to-base-attachment-positioning
+it("puts a mark's anchor on the one that its base has for its class", async () => {
+  const table = getShorts(
+    ...[
+      [1, 12, 20, 2, 26, 48],
+      [1, 2, 2, 3],
+      [1, 1, 1],
+      [2, 0, 10, 1, 16, 1, 50, -20, 1, 60, 0],
+      [1, 6, 0, 1, 300, 700],
+    ].flat(),
+  );
+  const getPlace = (base: number, mark: number) =>
+    `FontAnchored(${getSequence(Uint8Array.from(table))}, [kind |-> 104, tables |-> <<0>>, value |-> 1], ${base}, ${mark})`;
+  expect(await printAll([getPlace(1, 2), getPlace(1, 3), getPlace(4, 2)])).toEqual([
+    "<<250, 720>>",
+    "Absent",
+    "Absent",
+  ]);
+});
+
+it("names the language of a text for its fonts", async () => {
+  expect(
+    await print(
+      [
+        `FontTongueOf(N("tr-TR")) = N("TRK ")`,
+        `FontTongueOf(N("DE")) = N("DEU ")`,
+        `FontTongueOf(N("en")) = <<>>`,
+        `FontTongueOf(<<>>) = <<>>`,
+        `<<FontIsMark(97), FontIsMark(769), FontIsMark(8204)>>`,
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "<<FALSE, TRUE, FALSE>>"]);
 });

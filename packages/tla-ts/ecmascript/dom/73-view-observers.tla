@@ -191,7 +191,8 @@ ViewClimb(views, s, acc, doc, rootDoc, margin) ==
   IN IF doc = rootDoc THEN acc ELSE IF container = Null THEN [acc EXCEPT !.isIn = FALSE] ELSE IF outer.own = <<>> \/ SkipAt(outer, container) # "none" THEN [acc EXCEPT !.isIn = FALSE]
      ELSE ViewClimb(views, s, ViewMasked(outer, ViewClipped(outer, moved, box.clip, Null, inMargin), container, Null), O(s, container).slots.doc, rootDoc, inMargin)
 ViewIsHeldBy(s, got, node, root) == LET holder == ViewHolder(s, got, node) IN IF holder = Null THEN FALSE ELSE holder = root \/ ViewIsHeldBy(s, got, holder, root)
-\* What an observer finds of a target: [box, rect, isIn, bounds], whose bounds are Null for a target of another origin. An observer is [root, home, rootMargin, scrollMargin].
+\* What an observer finds of a target: [box, rect, isIn, bounds], whose bounds are Null for a target of another origin. An observer is [root, home, rootMargin, scrollMargin], and
+\* a reach is a margin around the target itself. Neither margin counts for a target of another origin.
 ViewFound(views, s, observer, node) ==
   LET got == ViewIn(views, s, node)
       root == observer.root
@@ -212,7 +213,7 @@ ViewFound(views, s, observer, node) ==
       none == <<PosZero, PosZero, PosZero, PosZero>>
       box == IF got.own = <<>> THEN none ELSE ViewBounds(ViewBoxes(got, got.own))
       isAbove == IF isBox THEN isLaid /\ (IF got.doc = rootDoc /\ isLaid /\ got.own # <<>> THEN ViewIsHeldBy(got.s, got, node, root) ELSE FALSE) ELSE isLaid /\ rootDoc \in Range(ViewDocs(s, got.doc)) /\ (root = Null \/ got.doc = rootDoc)
-      start == [rect |-> box, isIn |-> TRUE, m |-> MatrixIdentity, page |-> WebPageOf(s, got.doc)]
+      start == [rect |-> IF "reach" \in DOMAIN observer /\ isNear THEN ViewGrown(box, observer.reach) ELSE box, isIn |-> TRUE, m |-> MatrixIdentity, page |-> WebPageOf(s, got.doc)]
       clipped == ViewMasked(got, ViewClipped(got, start, got.own[1].clip, IF isBox THEN root ELSE Null, margin), node, IF isBox THEN root ELSE Null)
       climbed == IF isBox THEN clipped ELSE ViewClimb(views, s, clipped, got.doc, rootDoc, margin)
       crossed == ViewCross(climbed, bounds)

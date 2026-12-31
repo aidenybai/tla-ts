@@ -29,7 +29,11 @@ export const BINARY_TYPES = new Map([
   [".wav", "audio/x-wav"],
   [".weba", "audio/webm"],
   [".webm", "video/webm"],
+  [".otf", "application/octet-stream"],
   [".png", "image/png"],
+  [".ttf", "application/octet-stream"],
   [".wasm", "application/wasm"],
   [".webp", "image/webp"],
+  [".woff", "application/octet-stream"],
+  [".woff2", "application/octet-stream"],
 ]);

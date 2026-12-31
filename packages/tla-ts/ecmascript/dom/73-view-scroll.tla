@@ -241,7 +241,7 @@ Element_scrollIntoView(s, this, a) ==
                    isNearest |-> WebFieldOr(arg, "container", SV("all")) = SV("nearest"), isTold |-> DOMAIN arg \cap {"block", "inline"} # {}]
   IN ViewAnswer(ViewShow(s, this, how))
 ViewShow(s, this, how) ==
-  LET got == ViewOf(s, this)
+  LET got == SkipOpened(s, this)
       around == ViewBounds(ViewBoxes(got, got.own))
       margins == ViewInsets(LayoutValues(got, this), N("scroll-margin-"), 0, 0)
       rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>

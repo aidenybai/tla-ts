@@ -210,7 +210,7 @@ RimUncut(got, frag) ==
       \* A box starts at the right or at the bottom where its lines or its blocks run that way.
       isBack == IF isInline THEN (v[N("direction")] = N("rtl")) # (way = N("sideways-lr")) ELSE way \in {N("vertical-rl"), N("sideways-rl")}
       start == IF isBack THEN Size(frag) + from - whole ELSE 0 - from
-      Most(i) == WebFold(LAMBDA acc, one : LayoutMax(acc, one.border[i]), 0, all)
+      Most(i) == WebFold(LAMBDA acc, one : LayoutMax(acc, one.border[i]), 0, SelectSeq(all, LAMBDA one : one.k = "box"))
       edges == IF isInline THEN LayoutOwnEdges(v, 0) ELSE [border |-> <<Most(1), Most(2), Most(3), Most(4)>>, padding |-> frag.padding]
   IN IF RimCuts(got, frag) = {} THEN Absent
      ELSE [border |-> edges.border, padding |-> edges.padding, x |-> IF isAcross THEN start ELSE 0, y |-> IF isAcross THEN 0 ELSE start, w |-> IF isAcross THEN whole ELSE frag.w, h |-> IF isAcross THEN frag.h ELSE whole]

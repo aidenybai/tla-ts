@@ -131,6 +131,13 @@ ShapePort(g, node, size) ==
   LET zoom == ShapeZoom(g, node)
       port == ShapeViewport(g.s, node, <<NumDiv(size[1], zoom), NumDiv(size[2], zoom)>>)
   IN IF zoom = OneNum \/ port.m = Absent THEN port ELSE [port EXCEPT !.m = MatrixTimes(MatrixScale(zoom, zoom, OneNum), @)]
+\* The same as a script has magnified and panned it (SVG 2 §5.13.2).
+ShapePanned(g, node, size) ==
+  LET port == ShapePort(g, node, size)
+      scale == WebSlotOr(g.s, node, "scale", IntV(1)).value
+      pan == WebSlotOr(g.s, node, "pan", <<PosZero, PosZero>>)
+  IN IF port.m = Absent \/ (scale = OneNum /\ pan = <<PosZero, PosZero>>) THEN port
+     ELSE [port EXCEPT !.m = MatrixTimes(MatrixOf2D(<<scale, PosZero, PosZero, scale, pan[1], pan[2]>>), @)]
 ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")} \cup RouteNames
 \* An element's own transforms (CSS Transforms 1 §4).
 ShapeTurnBox(g, node, view) ==
@@ -596,7 +603,7 @@ ShapeForeign(g, node, m, area, clip) ==
 \* The fragments in an outer svg element, whose content box is given.
 ShapesOf(g, box, x, y, w, h) ==
   LET size == <<LayoutNum(w), LayoutNum(h)>>
-      port == ShapePort(g, box.node, size)
+      port == ShapePanned(g, box.node, size)
       inner == g @@ [outer |-> box.node]
       \* The root of an SVG document always clips, as in browsers.
       Shows(name) == box.v[name] = N("visible") /\ WebFlatParent(g.s, box.node) # O(g.s, box.node).slots.doc

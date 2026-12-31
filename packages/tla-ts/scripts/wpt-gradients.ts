@@ -38,18 +38,43 @@ export const splitTop = (text: string, mark: string) => {
   return [...parts, text.slice(start).trim()].filter((part) => part !== "");
 };
 
-export const getLength = (text: string, whole: number) => {
-  const sum = /^calc\((-?[\d.]+)% ([+-]) ([\d.]+)px\)$/.exec(text);
-  if (sum !== null) {
-    return (Number(sum[1]) / 100) * whole + (sum[2] === "-" ? -1 : 1) * Number(sum[3]);
+const NUMBER_RE = /^(-?[\d.]+(?:e-?\d+)?)(px|%|deg)?$/;
+
+const getSum = (text: string, whole: number): number | undefined => {
+  const words = splitTop(text, " ");
+  let sum = 0;
+  let product = 0;
+  for (let index = 0; index < words.length; index += 2) {
+    const number = NUMBER_RE.exec(words[index]);
+    const value =
+      number?.[2] === undefined && number !== null
+        ? Number(number[1])
+        : getLength(words[index], whole);
+    if (value === undefined) return undefined;
+    const operator = index === 0 ? "+" : words[index - 1];
+    if (operator === "*") product *= value;
+    else if (operator === "/") product /= value;
+    else {
+      sum += product;
+      product = operator === "-" ? -value : value;
+    }
   }
+  return sum + product;
+};
+
+export const getLength = (text: string, whole: number): number | undefined => {
   if (text === "0") return 0;
-  const turned = /^calc\((-?[\d.]+)% ([+-]) ([\d.]+)deg\)$/.exec(text);
-  if (turned !== null) {
-    return (Number(turned[1]) / 100) * whole + (turned[2] === "-" ? -1 : 1) * Number(turned[3]);
+  const call = /^(calc|min|max|clamp)?\((.*)\)$/.exec(text);
+  if (call !== null) {
+    const values = splitTop(call[2], ",").map((part) => getSum(part.trim(), whole));
+    const known = values.filter((value) => value !== undefined);
+    if (known.length < values.length) return undefined;
+    if (call[1] === "min") return Math.min(...known);
+    if (call[1] === "max") return Math.max(...known);
+    return call[1] === "clamp" ? Math.max(known[0], Math.min(known[1], known[2])) : known[0];
   }
-  const number = /^(-?[\d.]+(?:e-?\d+)?)(px|%|deg)$/.exec(text);
-  if (number === null) return undefined;
+  const number = NUMBER_RE.exec(text);
+  if (number?.[2] === undefined) return undefined;
   return number[2] === "%" ? (Number(number[1]) / 100) * whole : Number(number[1]);
 };
 

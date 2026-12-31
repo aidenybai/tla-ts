@@ -290,7 +290,12 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
                   top == y + (IF isRow THEN crossAt ELSE mainAt) + (IF shifts = <<>> THEN 0 ELSE shifts[i][Len(state.marks[i]) + 1].by)
                   \* What the breaks in a strip do to the item.
                   shift == IF shifts = <<>> THEN [by |-> 0, grow |-> 0] ELSE shifts[i][Len(state.marks[i]) + 1]
-                  isAuto == IF item.box.node = Null THEN TRUE ELSE item.box.display # N("embedded") /\ (FlexAsked(g, item.box, item.edges, 2, room) = Absent \/ item.box.v[N("height")] = N("auto"))
+                  \* What the breaks add to an item's content makes it taller where its own size comes from that, as in Chromium.
+                  isBased == item.box.v[N("flex-basis")] # N("auto") /\ LayoutLength(N("flex-basis"), item.box.v[N("flex-basis")], h) # Absent
+                  isTight == h = Absent \/ item.box.v[N("flex-shrink")] = N("0")
+                  isOpen == FlexAsked(g, item.box, item.edges, 2, room) = Absent \/ item.box.v[N("height")] = N("auto")
+                  isAuto == IF item.box.node = Null THEN TRUE ELSE item.box.display # N("embedded")
+                              /\ (IF isRow THEN isOpen ELSE (isTight /\ ~isBased /\ (isOpen \/ item.box.v[N("flex-basis")] # N("auto"))) \/ (isOpen /\ (isTight \/ item.box.v[N("min-height")] = N("auto"))))
                   spot == [box |-> item.box, x |-> left, y |-> top, w |-> IF isRow THEN item.main ELSE deep, h |-> IF isRow THEN deep ELSE item.main, extra |-> own[2], isAuto |-> isAuto, room |-> w, isWhole |-> isRow /\ isWhole, above |-> LayoutOr(IF isRow THEN ends[1] ELSE before, 0), spread |-> beyond]
                   \* An item's height isn't definite where neither the container nor the item has one (§9.8).
                   isBare == IF item.box.node = Null THEN TRUE ELSE item.box.display # N("embedded") /\ FlexAsked(g, item.box, item.edges, 2, room) = Absent /\ AspectOf(item.box) = Absent
@@ -309,11 +314,11 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
       whole == Put(<<>>)
       \* Lines of a row break one after the other, and each line of a column by itself.
       Turned(list, isTurnedBack) == IF isTurnedBack THEN Reverse(list) ELSE list
-      paged == IF isRow THEN <<StripPaged(strips, StripChained(Turned([i \in DOMAIN whole.spots |-> [top |-> y + (IF isCrossBack THEN cross - starts[i] - Line(i) ELSE starts[i]), above |-> 0, gap |-> gaps[2] + spread[2], items |-> whole.spots[i]]] \o <<>>, isCrossBack)))>>
-               ELSE [i \in DOMAIN whole.spots |-> StripPaged(strips, StripChained(Turned([k \in DOMAIN whole.spots[i] |-> [top |-> whole.spots[i][k].y - whole.spots[i][k].above, above |-> whole.spots[i][k].above, gap |-> gaps[2] + whole.spots[i][k].spread, items |-> <<whole.spots[i][k]>>]] \o <<>>, isMainBack)))] \o <<>>
+      paged == IF isRow THEN <<StripPaged(strips, StripChained(Turned([i \in DOMAIN whole.spots |-> [top |-> y + (IF isCrossBack THEN cross - starts[i] - Line(i) ELSE starts[i]), above |-> 0, gap |-> gaps[2] + spread[2], items |-> whole.spots[i]]] \o <<>>, isCrossBack)), y)>>
+               ELSE [i \in DOMAIN whole.spots |-> StripPaged(strips, StripChained(Turned([k \in DOMAIN whole.spots[i] |-> [top |-> whole.spots[i][k].y - whole.spots[i][k].above, above |-> whole.spots[i][k].above, gap |-> gaps[2] + whole.spots[i][k].spread, items |-> <<whole.spots[i][k]>>]] \o <<>>, isMainBack)), y)] \o <<>>
       Shifted(i) ==
         LET rows == Turned(paged[IF isRow THEN 1 ELSE i].rows, IF isRow THEN isCrossBack ELSE isMainBack)
-        IN [k \in DOMAIN whole.spots[i] |-> IF ~isRow THEN [by |-> rows[k].by, grow |-> rows[k].grow] ELSE [by |-> rows[i].by, grow |-> IF whole.spots[i][k].isWhole THEN rows[i].grow ELSE rows[i].grows[k]]] \o <<>>
+        IN [k \in DOMAIN whole.spots[i] |-> IF ~isRow THEN [by |-> rows[k].by, grow |-> rows[k].grow] ELSE [by |-> rows[i].by + rows[i].lifts[k], grow |-> IF whole.spots[i][k].isWhole THEN rows[i].grow ELSE rows[i].grows[k]]] \o <<>>
       done == IF ~isPaged \/ sized = <<>> THEN whole ELSE Put([i \in DOMAIN sized |-> Shifted(i)] \o <<>>)
       Ended(i, by) == IF whole.spots[i] = <<>> THEN y ELSE LET last == whole.spots[i][IF isMainBack THEN 1 ELSE Len(whole.spots[i])] IN last.y + last.h + last.extra + by
       Lowest(By(_)) == WebFold(LAMBDA acc, i : LayoutMax(acc, Ended(i, By(i))), y, GridUpTo(Len(sized)))

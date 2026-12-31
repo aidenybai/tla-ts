@@ -61,3 +61,23 @@ it("reads an empty namespace name as no namespace", async () => {
     await print(["CssNamespace(<<>>) = Null", "CssNamespace(<<97>>) = Str(<<97>>)"], true),
   ).toEqual(["TRUE", "TRUE"]);
 });
+
+// https://github.com/w3c/csswg-drafts/issues/12906
+it("rounds the width of a line and its distance to a box to whole pixels", async () => {
+  const cases: readonly (readonly [string, string])[] = [
+    ["0px", "0px"],
+    ["0.1px", "1px"],
+    ["-0.1px", "-1px"],
+    ["2.75px", "2px"],
+    ["-2.75px", "-2px"],
+    ["thick", "5px"],
+  ];
+  const printed = await print(
+    cases.map(
+      (entry) =>
+        `CssText(CssThickParts(CssPartsOfText(N("outline-${entry[0] === "thick" ? "width" : "offset"}"), N("${entry[0]}")))) = N("${entry[1]}")`,
+    ),
+    true,
+  );
+  expect(printed).toEqual(cases.map(() => "TRUE"));
+});

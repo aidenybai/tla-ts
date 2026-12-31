@@ -202,6 +202,7 @@ SvgCommit(s, v) ==
       plane == [i \in 1..6 |-> matrix.m[MatrixPlane[i]]]
   IN CASE source = Null -> s
        [] source.kind = "list" -> SvgCommit(s, source.of)
+       [] source.kind = "port" -> SetSlots(s, source.of, [pan |-> <<slots.x.value, slots.y.value>>])
        [] source.kind = "transform" -> SvgCommit(SetSlots(s, source.of, [kind |-> IF matrix.is2D THEN 1 ELSE 0, args |-> IF matrix.is2D THEN plane ELSE <<>>]), source.of)
        [] OTHER -> WebPutAttr(SetSlots(s, v, [text |-> text]), source.element, Null, Null, source.local, text)
 SvgIsFixed(s, this) == LET slots == O(s, this).slots IN "isFixed" \in DOMAIN slots /\ slots.isFixed
@@ -500,7 +501,7 @@ Document_get_rootElement(s, this) == LET root == WebDocumentElement(s, this) IN 
 SVGSVGElement_get_currentScale(s, this) == Ok(s, WebSlotOr(s, this, "scale", IntV(1)))
 SVGSVGElement_set_currentScale(s, this, v) == Ok(IF ShapeIsOuter(s, this) THEN SetSlots(s, this, [scale |-> v]) ELSE s, Undefined)
 SvgPointAt(x, y) == [x |-> x, y |-> y, z |-> IntV(0), w |-> IntV(1)]
-SVGSVGElement_get_currentTranslate(s, this) == WebSame(s, this, "svg currentTranslate", "DOMPoint", SvgPointAt(IntV(0), IntV(0)))
+SVGSVGElement_get_currentTranslate(s, this) == WebSame(s, this, "svg currentTranslate", "DOMPoint", SvgPointAt(IntV(0), IntV(0)) @@ [source |-> [kind |-> "port", of |-> this], isFixed |-> ~ShapeIsOuter(s, this)])
 SVGSVGElement_deselectAll(s, this, a) ==
   LET selection == Document_getSelection(s, O(s, this).slots.doc, <<>>) IN IF Val(selection) = Null THEN Ok(selection.s, Undefined) ELSE Selection_removeAllRanges(selection.s, Val(selection), <<>>)
 SvgDetached == [source |-> Null, isFixed |-> FALSE]

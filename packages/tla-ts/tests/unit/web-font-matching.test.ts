@@ -49,3 +49,21 @@ it("paints the letters of different fonts apart", () =>
     `(${getRuns("A Aa a")}) = <<<<1, 4>>, <<4, 7>>>>`,
     `(${getRuns("AAA")}) = <<<<1, 4>>>>`,
   ]));
+
+// https://drafts.csswg.org/css-fonts-4/#font-style-matching
+it.each([
+  ["normal", ["normal", "oblique 10deg 40deg", "oblique 20deg 30deg", "oblique -50deg -20deg"]],
+  ["italic", ["italic", "oblique 20deg", "oblique 30deg 60deg", "oblique 5deg 10deg", "normal"]],
+  ["oblique 11deg", ["oblique 40deg 50deg", "oblique 10deg", "oblique 0deg", "italic"]],
+  ["oblique 10deg", ["oblique 5deg", "oblique 15deg 20deg", "oblique 0deg", "oblique -5deg"]],
+  ["oblique -10deg", ["oblique -5deg", "oblique -20deg -15deg", "oblique 0deg 10deg", "italic"]],
+  ["oblique -20deg", ["oblique -60deg -40deg", "oblique -10deg", "oblique 30deg", "italic"]],
+])("prefers the styles of a family for %s in the order of the draft", (wish, styles) => {
+  const getAway = (style: string) =>
+    `FontSlopeAway(FontSlope(N("${style}")), FontSlope(N("${wish}")))`;
+  return checkAll(
+    styles
+      .slice(1)
+      .map((style, index) => `FontIsNearer(${getAway(styles[index])}, ${getAway(style)})`),
+  );
+});

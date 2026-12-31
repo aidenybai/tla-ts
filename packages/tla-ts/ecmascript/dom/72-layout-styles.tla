@@ -16,6 +16,7 @@ LayoutInks == {N("color"), N("text-emphasis-color"), N("font-weight"), N("font-s
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
+  @@ (N("contain-intrinsic-width") :> N("content-visibility")) @@ (N("contain-intrinsic-height") :> N("content-visibility"))
 \* The display that a box has where HTML gives it one that isn't its computed value: a fieldset and a button start a formatting context, and a
 \* fieldset's first legend in the flow is a block that does (HTML §15.3.12 and §15.5.3).
 LayoutLegendsOf(s, cx, up) ==
@@ -175,7 +176,7 @@ LayoutCanContain(s, node, given) ==
   LET isReplaced == LayoutIsReplaced(s, node)
       display == CssRunInAs(given)
   IN
-  display \notin TableParts \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
+  display \notin (TableParts \ {N("table-caption")}) \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
 \* The containment of a box that has no layout and paint containment (CSS Containment 2 §3.2 and §3.3): the inner parts of a table, except its
 \* cells and captions, the inner parts of ruby, and an inline box that isn't replaced.
 LayoutContained(s, node, isPseudo, contain, display) ==

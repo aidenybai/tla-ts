@@ -1218,6 +1218,18 @@ LayoutPinned(g, holder, one, area, limits, sways, isTop) ==
 \* Lines (CSS 2 §9.4.2 and §10.8). Inline content is a list of items: open and close for the edges of an inline box, text, space, break, atom and loose.
 \* An item's isEnd tells that a line may end after it, and its hyphen how wide the one is that shows there then.
 LayoutGlyphs(units, first, end) == Cardinality({k \in first..(end - 1) : ~(units[k] \in 56320..57343 \/ units[k] \in FontHidden \/ (IF units[k] < 768 THEN FALSE ELSE WebClassOf(BidiClasses, units[k], "L") = "NSM"))})
+\* How far apart a style sets its letters, and how many of a run's letters have that space after them. A letter's marks go with it, and
+\* letters that are joined stay together (https://drafts.csswg.org/css-text-4/#cursive-tracking).
+LayoutLetterSpace(v, font) == IF v[N("letter-spacing")] \in {N("normal"), N("0px")} THEN 0 ELSE LayoutOr(LayoutLength(N("letter-spacing"), v[N("letter-spacing")], font.size), 0)
+LayoutCursive == {N("Arabic"), N("Hanifi_Rohingya"), N("Mandaic"), N("Mongolian"), N("Nko"), N("Phags_Pa"), N("Syriac")}
+LayoutSpots(units, first, end) ==
+  LET codes == WebCodePoints(SubSeq(units, first, end - 1))
+      Of(cp, id) == RxInRanges(RegExpPropertyRanges[id], cp)
+      IsSpot(cp) ==
+        IF cp < 768 THEN cp \notin FontHidden
+        ELSE ~(cp \in FontHidden \/ WebClassOf(BidiClasses, cp, "L") = "NSM" \/ Of(cp, RxLookup(RegExpGeneralCategories, N("Mc"))[2])
+               \/ (Of(cp, RxLookup(RegExpGeneralCategories, N("L"))[2]) /\ \E name \in LayoutCursive : Of(cp, RxLookup(RegExpScripts, name)[2])))
+  IN Len(SelectSeq(codes, IsSpot))
 LayoutIsWide(unit) == unit \in 11904..55215 \/ unit \in 63744..64255 \/ unit \in 65280..65376
 \* Whether an ideograph beyond the first plane is there, whose first half is one of the planes 2 and 3.
 LayoutIsWidePair(units, i) == units[i] \in 55360..55487 /\ i < Len(units)
@@ -1231,11 +1243,12 @@ LayoutIsSeparator(units, i) ==
 LayoutWordSpace(v) == IF v[N("word-spacing")] = N("0px") THEN 0 ELSE LayoutOr(LayoutLength(N("word-spacing"), v[N("word-spacing")], LayoutFont(v).size), 0)
 LayoutRunWidth(v, units, shown, first, last) ==
   LET font == LayoutFont(v)
-      letter == LayoutOr(LayoutLength(N("letter-spacing"), v[N("letter-spacing")], font.size), 0)
+      letter == LayoutLetterSpace(v, font)
       drawn == CasingJoined(shown, first, last - 1)
       word == LayoutWordSpace(v)
       gaps == IF word = 0 THEN 0 ELSE word * Cardinality({k \in first..(last - 1) : LayoutIsSeparator(units, k)})
-  IN gaps + IF shown = <<>> THEN FontRunWidth(font, units, first, last) + LayoutGlyphs(units, first, last) * letter ELSE FontRunWidth(font, drawn, 1, Len(drawn) + 1) + LayoutGlyphs(drawn, 1, Len(drawn) + 1) * letter
+  IN gaps + IF shown = <<>> THEN FontRunWidth(font, units, first, last) + (IF letter = 0 THEN 0 ELSE LayoutSpots(units, first, last) * letter)
+            ELSE FontRunWidth(font, drawn, 1, Len(drawn) + 1) + (IF letter = 0 THEN 0 ELSE LayoutSpots(drawn, 1, Len(drawn) + 1) * letter)
 LayoutWords(box, units, shown, cuts, i, from, acc) ==
   LET v == box.v
       \* What a unit is drawn as, which its style can change.
@@ -1243,14 +1256,14 @@ LayoutWords(box, units, shown, cuts, i, from, acc) ==
       isKept == ~LayoutCollapses(v)
       isWrapped == v[N("text-wrap-mode")] = N("wrap")
       font == LayoutFont(v)
-      letter == LayoutOr(LayoutLength(N("letter-spacing"), v[N("letter-spacing")], font.size), 0)
+      letter == LayoutLetterSpace(v, font)
       word == LayoutWordSpace(v)
       \* Each letter is an item of its own where justification can move it.
       isApart == v[N("text-justify")] = N("inter-character")
       IsGap(at) == word # 0 /\ LayoutIsSeparator(units, at)
       Item(kind, first, last, isEnd) == [k |-> kind, isWide |-> kind = "text" /\ (LayoutIsWide(Seen(first)) \/ LayoutIsWidePair(units, first)), node |-> box.node, v |-> v, told |-> units, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept, isHyphened |-> FALSE, seam |-> "none",
         rest |-> IF kind = "space" THEN BreakRest(v, TRUE) ELSE IF kind = "text" /\ units[first] \in BreakSeparators THEN BreakRest(v, FALSE) ELSE "stay",
-        hyphen |-> IF kind = "text" /\ isEnd THEN IF units[last - 1] = 173 THEN LET mark == BreakHyphen(v[N("hyphenate-character")]) IN FontRunWidth(font, mark, 1, Len(mark) + 1) + letter * LayoutGlyphs(mark, 1, Len(mark) + 1) ELSE 0 ELSE 0,
+        hyphen |-> IF kind = "text" /\ isEnd THEN IF units[last - 1] = 173 THEN LET mark == BreakHyphen(v[N("hyphenate-character")]) IN FontRunWidth(font, mark, 1, Len(mark) + 1) + letter * LayoutSpots(mark, 1, Len(mark) + 1) ELSE 0 ELSE 0,
         w |-> IF kind = "break" THEN 0 ELSE IF kind = "space" THEN (IF isKept THEN last - first ELSE 1) * (FontRunWidth(font, <<IF isKept THEN Seen(first) ELSE 32>>, 1, 2) + letter + word)
               ELSE LayoutRunWidth(v, units, shown, first, last)]
       Ended(last) == IF from = last THEN acc ELSE Append(acc, Item("text", from, last, FALSE))

@@ -216,6 +216,11 @@ export const readWebIdl = (directory: string) => {
           "CaretPosition? caretPositionFromPoint(",
           "Range? caretRangeFromPoint(optional double x = 0, optional double y = 0); $&",
         )
+        // https://github.com/whatwg/html/pull/10364
+        .replace(
+          /^interface mixin GlobalEventHandlers \{/m,
+          "$& attribute EventHandler oncontentvisibilityautostatechange;",
+        )
         // Deviation from UI Events: its IDL truncates these, and Pointer Events §3.1 lets them have fractions.
         .replaceAll(/\blong (?=(?:screen|client)[XY] = 0;)/g, "double ")
         // Deviation from Web Animations 1: level 2 widens keyframe offsets in prose that its IDL leaves out.

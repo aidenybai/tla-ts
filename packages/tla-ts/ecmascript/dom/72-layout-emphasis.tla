@@ -28,8 +28,8 @@ RubySpare(reach, room, height) ==
 EmphasisLifted(frags, over, under) ==
   LET Lifted(frag) == IF "dot" \notin DOMAIN frag THEN frag ELSE IF frag.dot = Absent THEN frag ELSE [frag EXCEPT !.dot = [@ EXCEPT !.rise = @ + (IF frag.dot.isUnder THEN under ELSE over)]]
   IN [i \in DOMAIN frags |-> Lifted(frags[i])] \o <<>>
-\* The marks of a text's letters as [x, y, w, h], none for spaces, controls and punctuation that isn't used as a symbol.
-EmphasisPlaces(frag, letters) ==
+\* The marks of a text's letters, which have a gap after them, as [x, y, w, h], none for spaces, controls and punctuation that isn't used as a symbol.
+EmphasisPlaces(frag, letters, gap) ==
   LET dot == frag.dot
       points == WebCodePoints(letters)
       isMark(i) == WebClassOf(BidiClasses, points[i], "L") = "NSM"
@@ -50,7 +50,7 @@ EmphasisPlaces(frag, letters) ==
       Place(i) ==
         LET after == {j \in (i + 1)..Len(points) : ~isMark(j)}
             end == IF after = {} THEN Len(points) + 1 ELSE CHOOSE j \in after : \A k \in after : j <= k
-            along == At(i) + (At(end) - At(i) - w) \div 2
+            along == At(i) + (At(end) - At(i) - gap - w) \div 2
         IN IF isMark(i) \/ isBare(points[i]) \/ (end = i + 1 /\ Of(points[i], N("Z"))) THEN <<>>
            ELSE IF ~isTall THEN <<<<frag.x + along, deep, w, dot.tall>>>>
            ELSE <<<<deep, IF frag.mode = N("sideways-lr") THEN frag.y + frag.h - along - w ELSE frag.y + along, dot.tall, w>>>>

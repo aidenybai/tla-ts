@@ -185,8 +185,8 @@ WebRunFrameTask(s) ==
       isBlocked == (WebState(s3).moving # <<>> /\ \E id \in 1..Len(s3.realms) : BlocksPage(s3, id)) \/ SwapWaits(s3)
   IN IF isIdle /\ ~isBlocked /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 
-\* Whether something delays a page's load. A page that is on its way to another document loads once it stays.
-WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
+\* Whether something delays a page's load, as the fonts of its text do. A page that is on its way to another document loads once it stays.
+WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id) \/ \E i \in DOMAIN WebState(s).tasks : WebState(s).tasks[i].page = id /\ WebState(s).tasks[i].task.kind = "font"
 \* The first task that can run. A page's load keeps its place while something holds it.
 WebNextTask(s, tasks, i) ==
   IF i > Len(tasks) THEN i ELSE IF tasks[i].task.kind # "load" THEN i ELSE IF WebPageAt(s, tasks[i].page).isClosed \/ ~WebIsHeld(s, tasks[i].page) THEN i ELSE WebNextTask(s, tasks, i + 1)
@@ -195,7 +195,7 @@ WebRunTask(s, timer) ==
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebPage(s).run # task.run THEN s ELSE
-         LET styled == IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebAddTimer(styled, PosZero, task).s
+         LET styled == FontsSettled(IF WebState(s).hasDrawings THEN MotionStyled(s, WebPage(s).document) ELSE s) IN IF ~WebIsHeld(styled, s.realmId) THEN WebLoad(styled) ELSE WebAddTimer(styled, PosZero, task).s
     [] task.kind = "outer" -> OuterRunTask(s, task)
     [] task.kind = "drawn" -> DrawnGot(s, task)
     [] task.kind \in {"frame", "moves"} -> WebRunFrameTask(s)

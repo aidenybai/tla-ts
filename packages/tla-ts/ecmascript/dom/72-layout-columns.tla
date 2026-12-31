@@ -81,8 +81,9 @@ StripBreaks(g, box, name) ==
       own == IF box.node = Null THEN {} ELSE {box.v[name]}
       \* A flex container has those of the items at its edge (CSS Flexible Box Layout 1 §10).
       items == IF LayoutIsFlex(box) THEN FlexKids(box).items ELSE <<>>
-      isLined == LayoutIsFlex(box) /\ (IF LayoutIsFlex(box) THEN box.v[N("flex-direction")] \in {N("row"), N("row-reverse")} ELSE FALSE)
-      edge == IF isLined THEN IF box.v[N("flex-wrap")] = N("nowrap") THEN items ELSE <<>> ELSE IF items = <<>> THEN items ELSE <<items[IF name = N("break-before") THEN 1 ELSE Len(items)]>>
+      \* A box in lines has at least its first or last item in the line at its edge.
+      isLined == LayoutIsFlex(box) /\ (IF LayoutIsFlex(box) THEN box.v[N("flex-direction")] \in {N("row"), N("row-reverse")} /\ box.v[N("flex-wrap")] = N("nowrap") ELSE FALSE)
+      edge == IF isLined \/ items = <<>> THEN items ELSE <<items[IF name = N("break-before") THEN 1 ELSE Len(items)]>>
   IN IF items # <<>> THEN own \cup UNION {StripBreaks(g, edge[i], name) : i \in DOMAIN edge} ELSE IF kids = <<>> THEN own ELSE own \cup StripBreaks(g, kids[IF name = N("break-before") THEN 1 ELSE Len(kids)], name)
 StripForces(words) == words \cap {N("column"), N("always"), N("all")} # {}
 StripAvoids(words) == words \cap {N("avoid"), N("avoid-column")} # {}
@@ -106,7 +107,7 @@ StripNext(g, box, state, kid, x, w, h) ==
       got == LayoutNext(inner, box, acc, kid, x, w, h)
       befores == StripBreaks(g, kid, N("break-before")) \cup got.asks[1]
       afters == StripBreaks(g, kid, N("break-after")) \cup got.asks[2]
-      isBroken == paged.asks # Absent /\ at.next # LayoutLimit /\ (paged.isBroken \/ StripForces(befores))
+      isBroken == paged.asks # Absent /\ at.i # strip.shut /\ (paged.isBroken \/ StripForces(befores))
       isKept == paged.hasKid /\ (paged.isKept \/ StripAvoids(befores))
       \* Margins at a break that isn't forced count as nothing (§5.2).
       Moved(y, isForced, lack) == LayoutNext(inner, box, [acc EXCEPT !.bottom = IF isForced THEN y ELSE y - lead, !.trail = LayoutNoMargin, !.isOpen = FALSE, !.frags = Append(@, StripCut(y, IF isForced THEN "forced" ELSE IF isKept THEN "flaw" ELSE "plain", lack))], kid, x, w, h)
@@ -114,6 +115,8 @@ StripNext(g, box, state, kid, x, w, h) ==
       end == got.bottom
       \* Whether only margins are between the kid and what's before it.
       isNear == ~isHollow /\ got.start = acc.bottom + (IF acc.isOpen THEN 0 ELSE LayoutCollapsed(LayoutJoin(acc.trail, LayoutLead(g, kid, w, LayoutFree))))
+      \* A gap above the first kid, which floats leave, is a place to break (CSS Fragmentation 3 §4.1).
+      isParted == ~isHollow /\ ~paged.hasKid /\ acc.bottom < at.to /\ (IF isHollow THEN FALSE ELSE ~isNear /\ got.start > acc.bottom)
       isPast == isNear /\ paged.hasKid /\ ((acc.bottom = at.from /\ at.i # 0 /\ got.start > acc.bottom) \/ (got.start >= at.to /\ acc.bottom < at.next))
       past == IF acc.bottom = at.from THEN at.from ELSE at.next
       insets == IF kid.node = Null \/ StripClones(g, kid) THEN <<0, 0>> ELSE LET edges == LayoutEdges(kid.v, w) IN <<LayoutInset(edges, 1), LayoutInset(edges, 3)>>
@@ -139,7 +142,7 @@ StripNext(g, box, state, kid, x, w, h) ==
       sent == Moved(StripAt(strip, got.start).next, FALSE, got.early)
       \* A move that leaves as much without room is none.
       isVain == strip.leads = <<>> /\ (IF sent.early = Absent THEN FALSE ELSE sent.early >= got.early)
-      near == IF isBroken THEN Moved(forced, TRUE, Absent) ELSE IF isPushed THEN Moved(at.next, FALSE, paged.pushed) ELSE IF isPast THEN Moved(past, FALSE, Absent) ELSE IF limit # Absent /\ ~isStuck THEN Moved(limit, FALSE, StripLack(strip, got.start, got.start + tight)) ELSE IF isEarly /\ ~isHeld THEN IF isVain THEN got ELSE sent ELSE got
+      near == IF isBroken THEN Moved(forced, TRUE, Absent) ELSE IF isPushed THEN Moved(at.next, FALSE, paged.pushed) ELSE IF isPast THEN Moved(past, FALSE, Absent) ELSE IF isLate THEN Moved(at.next, FALSE, Absent) ELSE IF limit # Absent /\ ~isStuck THEN Moved(limit, FALSE, StripLack(strip, got.start, got.start + tight)) ELSE IF isEarly /\ ~isHeld THEN IF isVain THEN got ELSE sent ELSE got
       \* A taller column can have the room that a kid still lacks.
       further == IF near.start = Absent \/ near.early = Absent \/ isStuck \/ strip.leads = <<>> THEN Absent ELSE StripTaller(strip, near.start)
       done == IF further = Absent \/ ~paged.hasKid THEN near ELSE Moved(further, FALSE, near.early)
@@ -155,7 +158,7 @@ StripNext(g, box, state, kid, x, w, h) ==
       isHelped == isTrying /\ Flaws(tried.acc.frags) <= Flaws(acc.frags) /\ (tried.acc.bottom > column.to \/ (tried.acc.bottom = column.to /\ acc.bottom < column.to))
       isAgain == isSplit /\ (IF since = Absent THEN FALSE ELSE LET start == StripAt(strip, since.acc.bottom) IN since.isFree /\ start.i = column.i /\ start.from < since.acc.bottom)
       isOut == isSplit /\ (IF since = Absent THEN TRUE ELSE ~since.isFree /\ StripAt(strip, since.acc.bottom).i = column.i)
-      early == IF isBroken \/ paged.hasKid THEN paged.early ELSE IF limit # Absent THEN StripLack(strip, got.start, got.start + tight) ELSE IF isEarly THEN got.early ELSE IF isLate THEN got.start - at.to + 1 ELSE IF isBare THEN IF whole \/ StripIsKept(kid) THEN end - at.from ELSE 1 ELSE Absent
+      early == IF isBroken \/ paged.hasKid \/ isParted THEN paged.early ELSE IF limit # Absent THEN StripLack(strip, got.start, got.start + tight) ELSE IF isEarly THEN got.early ELSE IF isLate THEN got.start - at.to + 1 ELSE IF isBare THEN IF whole \/ StripIsKept(kid) THEN end - at.from ELSE 1 ELSE Absent
       goesBack == IF since = Absent THEN [isFree |-> FALSE, acc |-> acc, paged |-> paged, kids |-> <<kid>>] ELSE IF isKept \/ ~paged.hasKid THEN [since EXCEPT !.kids = Append(@, kid)] ELSE [isFree |-> TRUE, acc |-> acc, paged |-> paged, kids |-> <<kid>>]
       from == Len(acc.frags) + 1
       flaws == IF done.start = Absent THEN <<>> ELSE StripFlaws(strip, done.start, done.bottom, insets, whole \/ StripIsKept(kid)) \o (IF done.early = Absent THEN <<>> ELSE <<StripCut(done.start, "flaw", done.early)>>) \o (IF isSplit /\ isExact THEN <<StripCut(done.start, "flaw", lack)>> ELSE <<>>)
@@ -197,26 +200,33 @@ StripAgain(free, at, lack, pushes) == IF free = Absent THEN Absent ELSE IF free.
 \* Rows that follow each other.
 StripChained(rows) ==
   WebFold(LAMBDA acc, row : [out |-> Append(acc.out, [prior |-> acc.prior, low |-> Absent] @@ row), prior |-> IF row.items = <<>> THEN acc.prior ELSE <<Len(acc.out) + 1>>], [out |-> <<>>, prior |-> <<>>], rows).out
-\* Rows of items in a strip. A row is [top, above, gap, items, prior, low], with a margin above and a gutter that a break takes away,
-\* the rows that it follows, and where the next one can start, or Absent where that's known from its top, and an item [box, x, y, w, h, extra, isAuto, room], where h is its content's
+\* Rows of items in a strip, whose box has its content from start on. A row is [top, above, gap, items, prior, low], with a margin above and a gutter that a break takes away,
+\* the rows that it follows, and where the next one can start, or Absent where that's known from its top, and an item [box, x, y, w, h, extra, above, isAuto, room], where h is its content's
 \* height, which can grow if it's automatic. What's found is [by, rows, cuts, early, asks]: how far all the content grew, for each row how far it
-\* moved, how much it and its items grew, as [by, grow, grows], the notes, how much more room the first row needs, and the breaks at the edges.
-StripPaged(g, rows) ==
+\* moved, how much it and its items grew, and how far items under a gap moved by themselves, as [by, grow, grows, lifts], the notes, how much more room the first row needs, and the breaks at the edges.
+StripPaged(g, rows, start) ==
   LET Words(i, name) == UNION {StripBreaks(g, rows[i].items[k].box, name) : k \in DOMAIN rows[i].items}
       Around(i, name) == UNION {Words(rows[i].prior[k], name) : k \in DOMAIN rows[i].prior}
       firsts == {i \in DOMAIN rows : rows[i].items # <<>> /\ rows[i].prior = <<>>}
       lasts == {i \in DOMAIN rows : rows[i].items # <<>>} \ UNION {Range(rows[i].prior) : i \in {k \in DOMAIN rows : rows[k].items # <<>>}}
       Tried(row, by) ==
-        LET Each(item) ==
-              LET placed == LayoutPlace(g, [item.box EXCEPT !.flow = "item"], item.x, item.y + by, item.w, IF item.isAuto THEN Absent ELSE item.h, <<>>, item.room)
+        LET low == WebFold(LAMBDA most, item : LayoutMax(most, item.y + item.h + item.extra), row.top, row.items) + by
+            Each(item) ==
+              LET Placed(cx) == LayoutPlace(cx, [item.box EXCEPT !.flow = "item"], item.x, item.y + by, item.w, IF item.isAuto THEN Absent ELSE item.h, <<>>, item.room)
+                  placed == Placed(g)
                   end == item.y + by + item.h + item.extra
-                  grow == IF item.isAuto THEN LayoutMax(placed.bottom - end, 0) ELSE 0
+                  \* Breaks make an item taller, but not what overflows it without them.
+                  grow == IF item.isAuto /\ placed.bottom > end THEN LayoutMax(placed.bottom - LayoutMax(Placed(StripFree(g)).bottom, end), 0) ELSE 0
                   isHeld == StripIsWhole(g, item.box) \/ StripIsKept(item.box) \/ StripIsShort(g.strip, item.y + by, end + grow)
                   limit == IF isHeld THEN StripEnd(g.strip, item.y + by, end + grow - item.y - by) ELSE Absent
-              IN [grow |-> grow, early |-> IF limit # Absent THEN StripLack(g.strip, item.y + by, end + grow) ELSE IF "early" \in DOMAIN placed THEN placed.early ELSE Absent,
-                  flaws |-> StripFlaws(g.strip, item.y + by, end + grow, <<0, 0>>, isHeld) \o (IF StripIsWhole(g, item.box) THEN StripLong(g.strip, item.y + by, end + grow) ELSE <<>>)]
+                  early == IF limit # Absent THEN StripLack(g.strip, item.y + by, end + grow) ELSE IF "early" \in DOMAIN placed THEN placed.early ELSE Absent
+                  \* The gap that alignment leaves above an item is a place to break.
+                  isLifted == early # Absent /\ item.y - item.above > row.top
+                  lift == IF ~isLifted THEN 0 ELSE (IF limit # Absent THEN limit ELSE StripAt(g.strip, item.y + by).next) - item.y - by
+              IN [grow |-> grow, lift |-> lift, low |-> end + grow + lift, early |-> IF isLifted THEN Absent ELSE early,
+                  flaws |-> IF isLifted THEN <<StripCut(item.y + by + lift, "plain", early)>> ELSE StripFlaws(g.strip, item.y + by, end + grow, <<0, 0>>, isHeld) \o (IF StripIsWhole(g, item.box) THEN StripLong(g.strip, item.y + by, end + grow) ELSE <<>>)]
             all == [k \in DOMAIN row.items |-> Each(row.items[k])] \o <<>>
-        IN [by |-> by, grows |-> [k \in DOMAIN all |-> all[k].grow] \o <<>>, grow |-> WebFold(LAMBDA acc, one : LayoutMax(acc, one.grow), 0, all),
+        IN [by |-> by, grows |-> [k \in DOMAIN all |-> all[k].grow] \o <<>>, lifts |-> [k \in DOMAIN all |-> all[k].lift] \o <<>>, grow |-> WebFold(LAMBDA acc, one : LayoutMax(acc, LayoutMax(one.grow, one.low - low)), 0, all),
             early |-> WebFold(LAMBDA acc, one : IF one.early = Absent THEN acc ELSE LayoutMax(LayoutOr(acc, 0), one.early), Absent, all), flaws |-> ConcatMap(all, LAMBDA one : one.flaws)]
       RowsPassed(pushes) ==
         LET Step(acc, i) ==
@@ -235,19 +245,21 @@ StripPaged(g, rows) ==
                   isForced == ~isFirst /\ StripForces(Words(i, N("break-before")) \cup Around(i, N("break-after")))
                   isKept == ~isFirst /\ StripAvoids(Words(i, N("break-before")) \cup Around(i, N("break-after")))
                   isPushed == i \in DOMAIN pushes
+                  \* So is the one above the first row.
+                  isFree == ~isFirst \/ row.top > start
                   isStuck == here.early # Absent /\ top + row.above > at.from
                   isExact == top = at.from /\ at.i # 0 /\ ~g.strip.isWhole
                   isSplit == isKept /\ ~isForced /\ (isStuck \/ isExact)
                   before == IF isExact THEN StripAt(g.strip, top - 1) ELSE at
                   lack == IF here.early # Absent THEN here.early ELSE IF isPushed THEN pushes[i] ELSE LayoutMax(WebFold(LAMBDA most, item : LayoutMax(most, item.h + item.extra), 0, row.items), 1)
-                  goal == IF isForced THEN IF g.strip.isWhole \/ top = at.from THEN top ELSE at.next ELSE IF (isStuck /\ ~isFirst) \/ isPushed \/ (top >= at.to /\ ~isFirst) THEN at.next ELSE Absent
+                  goal == IF isForced THEN IF g.strip.isWhole \/ top = at.from THEN top ELSE at.next ELSE IF (isStuck /\ isFree) \/ isPushed \/ (top >= at.to /\ ~isFirst) THEN at.next ELSE Absent
                   done == IF goal = Absent \/ goal = top THEN here ELSE Tried(row, goal - row.top - (IF isForced THEN 0 ELSE row.above))
                   cut == IF goal = Absent THEN IF past = 0 THEN <<>> ELSE <<StripCut(top, "plain", past + lack)>> ELSE <<StripCut(goal, IF isForced THEN "forced" ELSE IF isKept THEN "flaw" ELSE "plain", IF isForced THEN Absent ELSE lack)>>
-              IN IF row.items = <<>> THEN [acc EXCEPT !.rows = Append(@, [by |-> by, grow |-> 0, grows |-> <<>>, free |-> free])]
+              IN IF row.items = <<>> THEN [acc EXCEPT !.rows = Append(@, [by |-> by, grow |-> 0, grows |-> <<>>, lifts |-> <<>>, free |-> free])]
                  ELSE IF acc.again # Absent THEN acc
-                 ELSE [rows |-> Append(acc.rows, [by |-> done.by, grow |-> done.grow, grows |-> done.grows, free |-> IF isKept \/ isFirst THEN free ELSE [row |-> i, top |-> top, i |-> at.i]]),
+                 ELSE [rows |-> Append(acc.rows, [by |-> done.by, grow |-> done.grow, grows |-> done.grows, lifts |-> done.lifts, free |-> IF isKept \/ isFirst THEN free ELSE [row |-> i, top |-> top, i |-> at.i]]),
                        \* Only when no first row can start here does the container start elsewhere.
-                       early |-> IF isFirst THEN IF isStuck /\ acc.early # Absent THEN LayoutMax(acc.early, here.early) ELSE Absent ELSE IF isSplit /\ free = Absent /\ acc.early = Absent THEN lack ELSE acc.early,
+                       early |-> IF isFirst THEN IF isStuck /\ ~isFree /\ acc.early # Absent THEN LayoutMax(acc.early, here.early) ELSE Absent ELSE IF isSplit /\ free = Absent /\ acc.early = Absent THEN lack ELSE acc.early,
                        cuts |-> acc.cuts \o cut \o done.flaws \o (IF done.early = Absent THEN <<>> ELSE <<StripCut(row.top + done.by, "flaw", done.early)>>),
                        again |-> IF isSplit THEN StripAgain(free, before, lack, pushes) ELSE Absent]
         IN WebFold(Step, [rows |-> <<>>, early |-> 0, cuts |-> <<>>, again |-> Absent], GridUpTo(Len(rows)))
@@ -437,7 +449,10 @@ StripPlaced(g, box, x, y, w, h, floats, room) ==
 StripAside(g, box, x, y, w, h, floats, room, longs) ==
   LET inner == [g.strip EXCEPT !.longs = longs]
       laid == LayoutPlaced([g EXCEPT !.strip = inner], box, x, y, w, h, floats, room)
-      isOwn(long) == \E k \in DOMAIN laid.frags : IF laid.frags[k].k = "long" THEN StripAt(inner, laid.frags[k].y).i = long.i ELSE FALSE
+      edges == IF box.node = Null THEN LayoutFlush ELSE LET all == LayoutEdges(box.v, room) IN <<LayoutInset(all, 1), 0, LayoutInset(all, 3), 0>>
+      \* Whether an edge of the box is what no column holds.
+      IsEdge(long, top, size) == LET column == StripOf(inner, long.i) IN size > column.to - column.from /\ StripAt(inner, top).i = long.i
+      isOwn(long) == IsEdge(long, y, edges[1]) \/ IsEdge(long, laid.bottom - edges[3], edges[3]) \/ \E k \in DOMAIN laid.frags : IF laid.frags[k].k = "long" THEN StripAt(inner, laid.frags[k].y).i = long.i ELSE FALSE
       from == StripAt(inner, y).i
       isSpare(long) == long.i >= from /\ StripOf(inner, long.i).to < laid.bottom /\ ~isOwn(long)
       spare == SelectSeq(longs, isSpare)
@@ -535,6 +550,8 @@ ColumnsRow(g, box, kids, x, w, h, d, spot, isBalanced, isFinal) ==
       Left(i) == LET far == IF count.w = 0 THEN i * gap ELSE (i * (w + gap)) \div count.n IN IF isRight THEN x + w - count.w - far ELSE x + far
       bare == ColumnsBare(box, kids)
       way == [x |-> x, y |-> y, w |-> count.w, h |-> h, n |-> count.n, isShared |-> isBalanced \/ (d.end = Absent /\ spot.left = Absent)]
+      \* Without a limit or columns around, the first of columns that fill one after another holds all up to a forced break.
+      shares == IF isBalanced \/ d.end # Absent \/ g.strip # Absent THEN count.n ELSE 1
       whole == ColumnsLaid(StripFree(g), bare, way, [from |-> y, leads |-> <<>>, tall |-> LayoutLimit, isWhole |-> TRUE, short |-> Absent, longs |-> <<>>, shut |-> Absent])
       forced == SelectSeq(whole.frags, LAMBDA one : IF one.k = "cut" THEN one.way = "forced" ELSE FALSE)
       ends == [i \in DOMAIN forced |-> forced[i].y] \o <<ColumnsLow(whole)>>
@@ -543,8 +560,8 @@ ColumnsRow(g, box, kids, x, w, h, d, spot, isBalanced, isFinal) ==
       groups == IF d.isWrapped /\ d.tall = Absent THEN (Len(runs) - 1) \div count.n ELSE 0
       Group(acc, i) == LET tall == WebFold(LAMBDA most, run : LayoutMax(most, run.h), 64, SubSeq(runs, (i - 1) * count.n + 1, i * count.n)) IN [leads |-> Append(acc.leads, [n |-> count.n, tall |-> tall, at |-> acc.at]), at |-> acc.at + tall + d.gap]
       grouped == WebFold(Group, [leads |-> <<>>, at |-> y], GridUpTo(groups))
-      done == IF groups > 0 THEN ColumnsTried(g, bare, way, grouped.leads, LayoutMax(ColumnsShare(SubSeq(runs, groups * count.n + 1, Len(runs)), count.n), 64), Absent) @@ [at |-> grouped.at, row |-> Absent]
-              ELSE ColumnsRows(g, bare, way, d, <<>>, IF way.isShared THEN ColumnsShare(runs, count.n) ELSE 0, runs, spot)
+      done == IF groups > 0 THEN ColumnsTried(g, bare, way, grouped.leads, LayoutMax(ColumnsShare(SubSeq(runs, groups * count.n + 1, Len(runs)), shares), 64), Absent) @@ [at |-> grouped.at, row |-> Absent]
+              ELSE ColumnsRows(g, bare, way, d, <<>>, IF way.isShared THEN ColumnsShare(runs, shares) ELSE 0, runs, spot)
       strip == done.strip
       \* What waits for an inline box of the strip goes to its place before the strip is cut.
       held == LayoutInlined([g EXCEPT !.strip = strip], [node |-> box.node], done.laid)

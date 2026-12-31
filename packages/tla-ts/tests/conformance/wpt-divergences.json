@@ -18693,5 +18693,165 @@
     "test": "css/css-images/normalization-radial-4.html",
     "subtest": "looks like its reference",
     "reason": "The page expects the last color. The draft paints a repeating gradient whose stops are all in one place in its average color. See https://drafts.csswg.org/css-images-3/#repeating-gradients."
+  },
+  {
+    "test": "css/CSS2/css1/c5502-imrgn-r-005.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/css1/c5502-imrgn-r-006.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/css1/c5504-imrgn-l-005.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/css1/c5504-imrgn-l-006.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/css1/c5505-imrgn-000.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/css1/c5507-ipadn-r-004.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/css1/c5509-ipadn-l-004.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/CSS2/css1/c5510-ipadn-000.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "svg/struct/reftests/currentScale-change-repaint.html",
+    "subtest": "looks like its reference",
+    "reason": "https://svgwg.org/svg2-draft/struct.html#InterfaceSVGSVGElement gives currentScale an effect on every outermost svg element, also in HTML. The test expects none"
+  },
+  {
+    "test": "css/CSS2/normal-flow/canvas-paint-order.html",
+    "subtest": "looks like its reference",
+    "reason": "The test needs a space of at most 5px between its boxes, which depends on the font. This host's space is half an em wide, so 3px of the canvas show"
+  },
+  {
+    "test": "css/CSS2/generated-content/before-after-table-parts-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The column of an empty column group has no cell, unlike the one before it, so they stay apart and have a border spacing between them (https://drafts.csswg.org/css-tables-3/#dimensioning-the-row-column-grid--step2). The test expects them to merge."
+  },
+  {
+    "test": "css/css-anchor-position/position-try-order-include-base-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference has the height of a line in the serif font of a browser's host, which is 1px or 2px more below the baseline than in the model's font."
+  },
+  {
+    "test": "css/css-sizing/contain-intrinsic-size/auto-006.html",
+    "subtest": "Losing cis:auto removes last remembered size immediately",
+    "reason": "The draft removes the size only when resize observations are delivered. The test expects it to go as soon as the style changes. https://drafts.csswg.org/css-sizing-4/#last-remembered"
+  },
+  {
+    "test": "css/css-sizing/contain-intrinsic-size/auto-006.html",
+    "subtest": "Lack of cis:auto during box creation removes last remembered size",
+    "reason": "The draft removes the size only when resize observations are delivered. The test expects it to go as soon as the style changes. https://drafts.csswg.org/css-sizing-4/#last-remembered"
+  },
+  {
+    "test": "css/css-sizing/contain-intrinsic-size/auto-006.html",
+    "subtest": "Last remembered size can be removed synchronously",
+    "reason": "The draft removes the size only when resize observations are delivered. The test expects it to go as soon as the style changes. https://drafts.csswg.org/css-sizing-4/#last-remembered"
+  },
+  {
+    "test": "css/css-sizing/contain-intrinsic-size/auto-006.html",
+    "subtest": "Losing cis:auto during display:none doesn't remove last remembered size",
+    "reason": "The draft removes the size of any element that has lost the auto keyword, also of one without a box. https://drafts.csswg.org/css-sizing-4/#last-remembered"
+  },
+  {
+    "test": "css/css-display/run-in/height-applies-to-011.xht",
+    "subtest": "looks like its reference",
+    "reason": "No block follows the run-in box, so it stays inline in an anonymous block and takes no size (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/max-height-applies-to-011.xht",
+    "subtest": "looks like its reference",
+    "reason": "No block follows the run-in box, so it stays inline in an anonymous block and takes no size (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/max-width-applies-to-011.xht",
+    "subtest": "looks like its reference",
+    "reason": "No block follows the run-in box, so it stays inline in an anonymous block and takes no size (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/min-height-applies-to-011.xht",
+    "subtest": "looks like its reference",
+    "reason": "No block follows the run-in box, so it stays inline in an anonymous block and takes no size (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/min-width-applies-to-011.xht",
+    "subtest": "looks like its reference",
+    "reason": "No block follows the run-in box, so it stays inline in an anonymous block and takes no size (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-block-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-block-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-block-004.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-block-inside-inline-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-block-inside-inline-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-relpos-block-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-abspos-between-003.xht",
+    "subtest": "looks like its reference",
+    "reason": "The text after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-basic-014.xht",
+    "subtest": "looks like its reference",
+    "reason": "The preserved space after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants a line for it (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-basic-015.xht",
+    "subtest": "looks like its reference",
+    "reason": "The preserved space after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants a line for it (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-basic-016.xht",
+    "subtest": "looks like its reference",
+    "reason": "The preserved space after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants a line for it (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-basic-017.xht",
+    "subtest": "looks like its reference",
+    "reason": "The preserved space after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants a line for it (https://drafts.csswg.org/css-display-4/#run-in-layout)."
   }
 ]

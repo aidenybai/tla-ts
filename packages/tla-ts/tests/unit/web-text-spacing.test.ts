@@ -59,7 +59,7 @@ it("marks letters and symbols, but no spaces and no other punctuation", async ()
     [
       `LET style == ${getStyle({ "text-emphasis-style": "circle" })}
            frag == [x |-> 0, y |-> 640, w |-> 2560, h |-> 1216, mode |-> N("horizontal-tb"), font |-> LayoutFont(style), dot |-> EmphasisOf(style)]
-       IN EmphasisPlaces(frag, <<97, 32, 37, 33, 98>>)`,
+       IN EmphasisPlaces(frag, <<97, 32, 37, 33, 98>>, 0)`,
     ],
     false,
   );
@@ -95,4 +95,33 @@ it("keeps spaces between separators that hang, and drops the ones after them", a
     false,
   );
   expect(printed).toEqual(["<<512, 512, 512, 512, 0>>"]);
+});
+
+// https://drafts.csswg.org/css-text-4/#cursive-tracking
+it("counts the letters that have space after them", async () => {
+  const cases: readonly (readonly [string, readonly number[], number])[] = [
+    ["Latin letters and a space", [97, 32, 98], 3],
+    ["a letter with an accent", [101, 769], 1],
+    ["Khmer syllables", [6047, 6070, 6048, 6070], 2],
+    ["joined Arabic letters", [1578, 1601, 1575], 0],
+    ["Arabic digits", [1633, 1634], 2],
+    ["a zero width space", [97, 8203, 98], 2],
+  ];
+  const printed = await print(
+    cases.map((entry) => `LayoutSpots(<<${entry[1].join(", ")}>>, 1, ${entry[1].length + 1})`),
+    true,
+  );
+  expect(printed).toEqual(cases.map((entry) => String(entry[2])));
+});
+
+it("centers an emphasis mark on its letter, without the space after it", async () => {
+  const getPlaces = (gap: number) =>
+    `LET font == LayoutFont(${getStyle({ "font-family": "Ahem", "font-size": "20px" })})
+         dot == EmphasisOf(${getStyle({ "font-size": "20px", "text-emphasis-style": "dot" })})
+         frag == [x |-> 0, y |-> 0, w |-> 2 * (1280 + ${gap}), h |-> 1280, mode |-> N("horizontal-tb"), font |-> font, dot |-> dot]
+     IN [i \\in 1..2 |-> EmphasisPlaces(frag, <<97, 98>>, ${gap})[i][1]] \\o <<>>`;
+  expect(await print([getPlaces(0), getPlaces(1280)], true)).toEqual([
+    "<<480, 1760>>",
+    "<<480, 3040>>",
+  ]);
 });

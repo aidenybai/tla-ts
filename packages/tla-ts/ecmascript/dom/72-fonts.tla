@@ -27,7 +27,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("kern")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -35,22 +35,6 @@ FontKnownTags ==
   <<N("cmap"), N("head"), N("hhea"), N("hmtx"), N("maxp"), N("name"), N("OS/2"), N("post"), N("cvt "), N("fpgm"), N("glyf"), N("loca"), N("prep"), N("CFF "), N("VORG"), N("EBDT"), N("EBLC"), N("gasp"), N("hdmx"), N("kern"), N("LTSH"),
     N("PCLT"), N("VDMX"), N("vhea"), N("vmtx"), N("BASE"), N("GDEF"), N("GPOS"), N("GSUB"), N("EBSC"), N("JSTF"), N("MATH"), N("CBDT"), N("CBLC"), N("COLR"), N("CPAL"), N("SVG "), N("sbix"), N("acnt"), N("avar"), N("bdat"), N("bloc"),
     N("bsln"), N("cvar"), N("fdsc"), N("feat"), N("fmtx"), N("fvar"), N("gvar"), N("hsty"), N("just"), N("lcar"), N("mort"), N("morx"), N("opbd"), N("prop"), N("trak"), N("Zapf"), N("Silf"), N("Glat"), N("Gloc"), N("Feat"), N("Sill")>>
-\* A number of WOFF 2's UIntBase128, as [v, at].
-FontBase128(bytes, at, acc) ==
-  LET byte == bytes[at + 1] IN IF at >= Len(bytes) THEN [v |-> 0, at |-> at] ELSE IF byte > 127 THEN FontBase128(bytes, at + 1, acc * 128 + byte - 128) ELSE [v |-> acc * 128 + byte, at |-> at + 1]
-FontWoff2(bytes) ==
-  LET count == FontShort(bytes, 12)
-      Step(acc, i) ==
-        LET flags == bytes[acc.at + 1]
-            isNamed == flags % 64 = 63
-            tag == IF isNamed THEN FontTag(bytes, acc.at + 1) ELSE FontKnownTags[(flags % 64) + 1]
-            size == FontBase128(bytes, acc.at + (IF isNamed THEN 5 ELSE 1), 0)
-            isChanged == IF tag \in {N("glyf"), N("loca")} THEN flags \div 64 # 3 ELSE flags \div 64 # 0
-            kept == IF isChanged THEN FontBase128(bytes, size.at, 0) ELSE size
-        IN IF acc.at >= Len(bytes) THEN acc ELSE [at |-> kept.at, from |-> acc.from + kept.v, tables |-> IF isChanged THEN acc.tables ELSE (tag :> [at |-> acc.from, size |-> size.v]) @@ acc.tables]
-      listed == WebFold(Step, [at |-> 48, from |-> 0, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
-      plain == FontUnpacked("brotli", SubSeq(bytes, listed.at + 1, LayoutMin(Len(bytes), listed.at + FontLong(bytes, 20))))
-  IN IF Len(bytes) < 48 THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) < listed.from THEN Absent ELSE [bytes |-> plain, tables |-> listed.tables]
 \* The character map to use: one of all of Unicode, or else one of its first plane.
 FontMapOf(bytes, tables) ==
   LET at == tables[N("cmap")].at
@@ -60,7 +44,7 @@ FontMapOf(bytes, tables) ==
             place == at + FontLong(bytes, record + 4)
         IN [platform |-> FontShort(bytes, record), encoding |-> FontShort(bytes, record + 2), at |-> place, format |-> FontShort(bytes, place)]
       all == [i \in 1..count |-> Of(i)] \o <<>>
-      wide == SelectSeq(all, LAMBDA one : one.format = 12 /\ one.platform \in {0, 3})
+      wide == SelectSeq(all, LAMBDA one : one.format \in {12, 13} /\ one.platform \in {0, 3})
       near == SelectSeq(all, LAMBDA one : one.format = 4 /\ one.platform \in {0, 3})
       plain == SelectSeq(all, LAMBDA one : one.format \in {0, 6})
       best == wide \o near \o plain
@@ -93,7 +77,7 @@ FontRead(bytes) ==
       units == FontShort(all, head + 18)
       map == FontMapOf(all, tables)
   IN IF tables = Absent THEN Absent ELSE IF ~(FontNeeded \subseteq DOMAIN tables) THEN Absent ELSE IF units = 0 \/ map = Absent THEN Absent
-     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), cap |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 88), gap |-> FontSigned(all, from + 4), bases |-> IF N("BASE") \in DOMAIN tables THEN FontBases(all, tables[N("BASE")].at) ELSE <<>>,
+     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> LET below == FontSigned(all, from + 2) IN IF below < 0 THEN 0 - below ELSE below, high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), cap |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 88), gap |-> FontSigned(all, from + 4), bases |-> IF N("BASE") \in DOMAIN tables THEN FontBases(all, tables[N("BASE")].at) ELSE <<>>,
            metrics |-> FontShort(all, hhea + 34), glyphs |-> FontShort(all, tables[N("maxp")].at + 4), map |-> map]
 \* The first of some sorted groups whose end isn't before a code point, by halves.
 FontSearch(End(_), low, high, code) ==
@@ -117,7 +101,7 @@ FontGlyph(font, code) ==
       first == FontLong(bytes, at + 16 + 12 * wide)
       low == FontShort(bytes, at + 6)
   IN CASE font.map.encoding = "symbols" /\ code < 256 -> LET plain == FontGlyph([font EXCEPT !.map.encoding = "unicode"], code) IN IF plain # 0 THEN plain ELSE FontGlyph([font EXCEPT !.map.encoding = "unicode"], 61440 + code)
-       [] font.map.format = 12 -> IF groups = 0 THEN 0 ELSE IF code < first \/ code > EndWide(wide) THEN 0 ELSE FontLong(bytes, at + 16 + 12 * wide + 8) + code - first
+       [] font.map.format \in {12, 13} -> IF groups = 0 THEN 0 ELSE IF code < first \/ code > EndWide(wide) THEN 0 ELSE FontLong(bytes, at + 16 + 12 * wide + 8) + (IF font.map.format = 12 THEN code - first ELSE 0)
        [] font.map.format = 4 -> IF code > 65535 \/ double = 0 THEN 0 ELSE IF code < start \/ code > EndNear(near) THEN 0 ELSE IF offset = 0 THEN (code + delta) % 65536 ELSE IF raw = 0 THEN 0 ELSE (raw + delta) % 65536
        [] font.map.format = 6 -> IF code < low \/ code >= low + FontShort(bytes, at + 8) THEN 0 ELSE FontShort(bytes, at + 10 + 2 * (code - low))
        [] OTHER -> IF code > 255 THEN 0 ELSE bytes[at + 7 + code]
@@ -162,7 +146,7 @@ FontHidden == {173, 8288, 65279} \cup 8203..8207 \cup 8234..8238 \cup 8294..8297
 \* The first face with a letter for a code point, or the host's own.
 FontFaceFor(faces, code) ==
   LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
-      last == [face |-> Null, font |-> Absent, isAhem |-> FALSE, scale |-> OneNum, lookups |-> <<>>]
+      last == [face |-> Null, name |-> N("sans-serif"), font |-> Absent, isAhem |-> FALSE, scale |-> OneNum, lookups |-> <<>>]
   IN IF able # {} THEN faces[CHOOSE i \in able : \A other \in able : i <= other] ELSE IF faces = <<>> THEN last ELSE IF faces[Len(faces)].font = Absent THEN faces[Len(faces)] ELSE last
 \* The first available font: the first that a space may come from (CSS Fonts 4 §5.2).
 FontMain(faces) == faces[CHOOSE i \in DOMAIN faces : FontCovers(faces[i].ranges, 32) /\ \A other \in 1..(i - 1) : ~FontCovers(faces[other].ranges, 32)]
@@ -186,12 +170,12 @@ FontStroke(font) ==
 \* How wide the code points of a text are at a size, in units of layout.
 FontWide(faces, size, codes) ==
   LET Of(face, code, glyph) ==
-        IF code \in FontHidden THEN 0 ELSE IF face.font = Absent /\ code > 767 /\ (IF code > 767 THEN WebClassOf(BidiClasses, code, "L") = "NSM" ELSE FALSE) THEN 0
+        IF code \in FontHidden THEN 0 ELSE IF face.font = Absent /\ FontIsMark(code) THEN 0
            ELSE IF face.font = Absent THEN LayoutUnits(NumMul(LayoutNum(IF face.isAhem \/ LayoutIsWide(code) \/ code \in 131072..262143 THEN size ELSE size \div 2), face.scale))
            ELSE LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(size), face.scale), NumFromInt(FontWidth(face.font, glyph))), NumFromInt(face.font.units)))
       Plain(code) == LET face == FontFaceFor(faces, code) IN Of(face, code, IF face.font = Absent THEN 0 ELSE FontGlyph(face.font, code))
       items == FontShaped(faces, codes)
-  IN LayoutSum(IF \A i \in DOMAIN faces : faces[i].lookups = <<>> THEN [i \in DOMAIN codes |-> Plain(codes[i])] ELSE [i \in DOMAIN items |-> Of(items[i].face, items[i].code, items[i].glyph)])
+  IN LayoutSum(IF \A i \in DOMAIN faces : faces[i].lookups = <<>> THEN [i \in DOMAIN codes |-> Plain(codes[i])] ELSE [i \in DOMAIN items |-> Of(items[i].face, items[i].code, items[i].glyph) + FontKerned(size, items[i])])
 FontRunWidth(font, units, first, end) ==
   LET Point(i) == IF units[i] \in 55296..56319 /\ i + 1 < end THEN (units[i] - 55296) * 1024 + units[i + 1] + 9216 ELSE units[i]
       Rises(i) == ~(units[i] \in 56320..57343 \/ units[i] \in FontHidden \/ units[i] = 173) /\ (font.up = "all" \/ (units[i] > 166 /\ WebClassOf(UprightClasses, Point(i), "R") = "U"))
@@ -458,11 +442,16 @@ FontWeightAway(span, wish) ==
   LET away == FontAway(span, wish, ~NumLess(wish, NumFromInt(400)))
       isMiddle == ~NumLess(wish, NumFromInt(400)) /\ ~NumLess(NumFromInt(500), wish)
   IN IF ~isMiddle \/ away[1] = 0 THEN away ELSE IF away[1] = 1 THEN <<IF NumLess(NumFromInt(500), span[1]) THEN 3 ELSE 1, away[2]>> ELSE away
+\* Angles on the wish's own side of 0 come first, and those of 11 degrees or more are searched away from 0 first (CSS Fonts 4 §5.2).
 FontSlopeAway(slope, wish) ==
   LET isItalic == wish.kind = "italic"
-      angle == IF isItalic THEN NumFromInt(14) ELSE wish.span[1]
-      away == FontAway(slope.span, angle, ~NumLess(angle, NumFromInt(14)) \/ isItalic)
-  IN IF slope.kind = "italic" THEN <<IF isItalic THEN 0 ELSE IF NumIsZero(angle) THEN 9 ELSE 3, PosZero>> ELSE IF isItalic THEN <<away[1] + 4, away[2]>> ELSE away
+      angle == IF isItalic THEN NumFromInt(11) ELSE wish.span[1]
+      isLeft == NumLess(angle, PosZero)
+      span == IF isLeft THEN <<NumNeg(slope.span[2]), NumNeg(slope.span[1])>> ELSE slope.span
+      steep == IF isLeft THEN NumNeg(angle) ELSE angle
+      near == FontAway(span, steep, ~NumLess(steep, NumFromInt(11)))
+      away == IF near[1] = 0 \/ NumLess(PosZero, span[2]) THEN near ELSE <<3, NumNeg(span[2])>>
+  IN IF slope.kind = "italic" THEN <<IF isItalic THEN 0 ELSE 9, PosZero>> ELSE IF isItalic THEN <<away[1] + 4, away[2]>> ELSE away
 FontIsNearer(one, other) == one[1] < other[1] \/ (one[1] = other[1] /\ NumLess(one[2], other[2]))
 FontNearest(faces, Away(_)) == SelectSeq(faces, LAMBDA face : \A i \in DOMAIN faces : ~FontIsNearer(Away(faces[i]), Away(face)))
 \* The faces of a family that a wish picks, which differ in their ranges only. The last ones come first.
@@ -554,7 +543,8 @@ FontSettle(s, set) ==
       s1 == WebFold(FontLoad, needs.s, needs.v)
       slots == O(s1, set).slots
       isDocument == WebIs(s, slots.source, "Document")
-  IN IF isDocument /\ FontIsPending(s, set) THEN s ELSE LET t == IF isDocument THEN s1 ELSE s IN IF O(t, set).slots.isStuck /\ O(t, set).slots.loading = <<>> THEN FontSetRest(t, set) ELSE t
+      t == IF isDocument THEN s1 ELSE s
+  IN IF isDocument /\ O(s, slots.source).slots.readiness = "loading" THEN s ELSE IF ~FontIsPending(s, set) /\ O(t, set).slots.isStuck /\ O(t, set).slots.loading = <<>> THEN FontSetRest(t, set) ELSE t
 FontsSettled(s) == WebFold(LAMBDA t, id : IF WebPageAt(t, id).fontSets = <<>> THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> WebFold(FontSettle, u, WebPage(u).fontSets)]).s, FontsFound(s), FontPages(s))
 \* The state with a set for each document whose sheets have faces.
 FontsFound(s) ==
@@ -584,7 +574,7 @@ FontFacesFor(s, cx, target, families) ==
   LET used == FontUsed(s, cx, target, families)
       hasFonts == WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent)
       asked == CssComputed(s, cx, target, N("font-size-adjust"))
-      Featured(face) == IF face.font = Absent THEN face ELSE IF N("GSUB") \notin DOMAIN face.font.tables THEN face ELSE [face EXCEPT !.lookups = FontLookups(face.font, FontAsks(s, cx, target, face), FontTongue(s, cx, target, face))]
+      Featured(face) == IF face.font = Absent THEN face ELSE FontFeatured(face, FontAsks(s, cx, target, face), FontTongue(s, cx, target, face))
   IN IF asked = N("none") /\ (~hasFonts \/ ~\E i \in DOMAIN used : used[i].isOwn \/ (i > 1 /\ used[i].isAhem)) THEN <<>> ELSE [i \in DOMAIN used |-> Featured(FontAdjusted(used[i], asked))] \o <<>>
 \* How much of the font's size a unit is (CSS Values 4 §6.1.1), by the first font that has a space.
 FontShare(s, cx, target, unit) ==

@@ -5,7 +5,7 @@ ShapeSpace(g, node) ==
   LET up == ShapeSpace(g, WebFlatParent(g.s, node))
       own == ShapeOwn(g, node, up.view)
       flat == IF own.m = Absent THEN MatrixIdentity ELSE own.m
-      port == ShapePort(g, node, ShapeBoxSize(g, node))
+      port == ShapePanned(g, node, ShapeBoxSize(g, node))
   IN IF ShapeLocal(g.s, node) = <<>> THEN [m |-> MatrixIdentity, view |-> <<PosZero, PosZero>>]
      ELSE IF ShapeIsOuter(g.s, node) THEN [m |-> IF port.m = Absent THEN MatrixIdentity ELSE port.m, view |-> port.view]
      ELSE [m |-> MatrixTimes(up.m, flat), view |-> own.view]
@@ -38,7 +38,8 @@ ShapeRise(g, node, isFirst) ==
   LET up == WebFlatParent(g.s, node)
       own == ShapeOwn(g, node, ShapeSpace(g, up).view).m
       flat == IF own = Absent THEN MatrixIdentity ELSE own
-  IN IF ShapeIsOuter(g.s, node) THEN ShapeSpace(g, node).m ELSE IF ShapeLocal(g.s, node) = <<>> THEN MatrixIdentity
+      port == ShapePort(g, node, ShapeBoxSize(g, node)).m
+  IN IF ShapeIsOuter(g.s, node) THEN IF isFirst THEN ShapeSpace(g, node).m ELSE IF port = Absent THEN MatrixIdentity ELSE port ELSE IF ShapeLocal(g.s, node) = <<>> THEN MatrixIdentity
      ELSE IF ShapeLocal(g.s, node) = N("svg") /\ ~isFirst THEN flat ELSE MatrixTimes(ShapeRise(g, up, FALSE), flat)
 SVGGraphicsElement_getCTM(s, this, a) ==
   LET got == ShapeGot(s, this) IN IF got.cx = Absent THEN Ok(got.s, Null) ELSE GeometryMake(got.s, "DOMMatrix", ShapeRise(got, this, TRUE))
