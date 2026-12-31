@@ -20,6 +20,7 @@ import {
   getSetExternalModuleIndicator,
   getUsageMode,
   type GivenOptions,
+  isNodeResolution,
   ModuleResolutionCache,
   type ProjectRedirect,
   type ResolutionHost,
@@ -137,6 +138,7 @@ const getImportKey = (moduleName: string, mode: number | undefined) =>
 
 class ProgramFiles {
   readonly files: Map<string, SourceFile>;
+  private readonly session: Session;
   private readonly host: CompilerHost;
   private readonly options: GivenOptions;
   private readonly remoteOptions: CompilerOptions;
@@ -157,6 +159,7 @@ class ProgramFiles {
     referencedOptions: ReadonlyMap<string, GivenOptions> | undefined,
   ) {
     this.files = new Map();
+    this.session = session;
     this.host = host;
     this.options = options;
     this.remoteOptions = remoteOptions;
@@ -184,7 +187,11 @@ class ProgramFiles {
       resolveModule:
         this.host.resolveModuleNameLiterals === undefined
           ? undefined
-          : (name, directory, mode) => this.resolveModule(name, directory, mode),
+          : (name, directory, mode, building) =>
+              this.session.runInBuild(
+                this.referencedOptions === undefined ? building : undefined,
+                () => this.resolveModule(name, directory, mode),
+              ),
     };
   }
 
@@ -194,7 +201,12 @@ class ProgramFiles {
     if (!SCRIPT_EXTENSION.test(path)) return this.host.readFile(name);
     const file = this.host.getSourceFile(name, {
       languageVersion: getEmitScriptTarget(this.options),
-      impliedNodeFormat: getImpliedNodeFormatForFile(name, undefined, this.host, this.options),
+      impliedNodeFormat: getImpliedNodeFormatForFile(
+        name,
+        this.resolutions.getPackageJsonInfoCache(),
+        this.host,
+        this.options,
+      ),
       setExternalModuleIndicator: this.setExternalModuleIndicator,
     });
     if (file === undefined) return undefined;
@@ -298,6 +310,14 @@ class ProgramFiles {
   }
 }
 
+const isAlone = (given: CreateProgramOptions) =>
+  given.rootNames.length === 1 &&
+  given.host !== undefined &&
+  given.host.resolveModuleNameLiterals === undefined &&
+  given.options.noResolve === true &&
+  given.options.noLib === true &&
+  !isNodeResolution(given.options);
+
 export class Program implements CheckerProgram {
   private readonly session: Session;
   private readonly snapshot: number;
@@ -316,7 +336,10 @@ export class Program implements CheckerProgram {
 
   constructor(session: Session, given: CreateProgramOptions) {
     const directory = getSlashPath(given.host?.getCurrentDirectory?.() || process.cwd());
-    const remoteNames = given.rootNames.map((name) => getRemoteName(name, directory));
+    const names = given.rootNames.map((name) => getRemoteName(name, directory));
+    const hasOneFile = isAlone(given);
+    // HACK: tsrs looks for a package.json in each folder above a file, so a file that is checked alone gets a name at the root.
+    const remoteNames = hasOneFile ? names.map((name) => name.slice(name.lastIndexOf("/"))) : names;
     const roots = new Map(
       given.rootNames.map((name, index) => [getHostPath(remoteNames[index]), name]),
     );
@@ -347,7 +370,7 @@ export class Program implements CheckerProgram {
             rootFiles: remoteNames,
             compilerOptions: options,
             options: {
-              moduleResolver: resolver,
+              moduleResolver: hasOneFile ? session.getEmptyResolver() : resolver,
               projectReferences:
                 given.projectReferences === undefined ? undefined : [...given.projectReferences],
             },

@@ -16,7 +16,12 @@ export interface FileHost {
   realpath: ((path: string) => string) | undefined;
   getAccessibleEntries: ((directory: string) => FileEntries) | undefined;
   resolveModule:
-    | ((name: string, directory: string, mode: number | undefined) => StaticModuleResolution)
+    | ((
+        name: string,
+        directory: string,
+        mode: number | undefined,
+        building: number | undefined,
+      ) => StaticModuleResolution)
     | undefined;
 }
 
@@ -37,6 +42,7 @@ export interface ResolveQuestion {
   moduleName: string;
   containingDirectory: string;
   resolutionMode?: number;
+  inProgressSnapshot?: number;
 }
 
 export interface Answers {
@@ -59,6 +65,8 @@ export class Session {
   private hasCases: boolean | undefined;
   private host: FileHost | undefined;
   private nestedHost: FileHost | undefined;
+  private emptyResolver: number | undefined;
+  building: number | undefined;
 
   constructor(open: (answers: Answers) => Connection) {
     this.open = open;
@@ -67,6 +75,8 @@ export class Session {
     this.hasCases = undefined;
     this.host = undefined;
     this.nestedHost = undefined;
+    this.emptyResolver = undefined;
+    this.building = undefined;
   }
 
   ask<Method extends TextMethod>(
@@ -98,6 +108,23 @@ export class Session {
     }
   }
 
+  getEmptyResolver() {
+    return (this.emptyResolver ??= this.ask("createModuleResolver", {
+      compilerOptions: {},
+      moduleResolutions: { fallback: "unresolved", entries: [] },
+    }));
+  }
+
+  runInBuild<Result>(snapshot: number | undefined, run: () => Result): Result {
+    const outer = this.building;
+    this.building = snapshot;
+    try {
+      return run();
+    } finally {
+      this.building = outer;
+    }
+  }
+
   releaseWith(holder: object, snapshot: number) {
     this.released.register(holder, snapshot);
   }
@@ -110,6 +137,7 @@ export class Session {
           question.moduleName,
           getHostPath(question.containingDirectory),
           question.resolutionMode,
+          question.inProgressSnapshot,
         ) ?? {},
     }));
   }

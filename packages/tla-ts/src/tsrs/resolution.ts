@@ -4,7 +4,8 @@ import { JsxEmit, ModuleDetectionKind, ModuleKind, ModuleResolutionKind } from "
 import { getParentDirectory, isRootDirectory, joinPath } from "../paths";
 import type { SourceFile, SyntaxNode } from "./nodes";
 import { getHostPaths, getRemotePath, getRemotePaths, getRootedPath } from "./remote-paths";
-import type { FileHost, Session } from "./session";
+import { type FileHost, ON_DISK, type Session } from "./session";
+import { directoryExists, fileExists, readFile } from "./system";
 import type { SyntaxTree } from "./tree";
 
 export interface ResolutionHost {
@@ -22,10 +23,12 @@ interface ResolvedNames {
   resolvedModule: ResolvedModule | undefined;
 }
 
+const askDisk = (): typeof ON_DISK => ON_DISK;
+
 export const getFileHost = (host: ResolutionHost): FileHost => ({
-  readFile: (path) => host.readFile(path),
-  fileExists: (path) => host.fileExists(path),
-  directoryExists: host.directoryExists,
+  readFile: host.readFile === readFile ? askDisk : (path) => host.readFile(path),
+  fileExists: host.fileExists === fileExists ? askDisk : (path) => host.fileExists(path),
+  directoryExists: host.directoryExists === directoryExists ? undefined : host.directoryExists,
   realpath: host.realpath,
   getAccessibleEntries: undefined,
   resolveModule: undefined,
@@ -90,11 +93,17 @@ export const getInteropText = (text: string, options: GivenOptions) => {
     : plain.replace(/^var __createBinding = [^]*?^\}\)\);\r?\n/m, "");
 };
 
+const RELATIVE_NAME = /^\.\.?(?:\/|$)/;
+
+type PackageTypes = Map<string, unknown>;
+
 export class ModuleResolutionCache {
   private readonly session: Session;
   private readonly options: GivenOptions;
   private readonly found: Map<string, ResolvedNames>;
   private readonly redirected: Map<GivenOptions, ModuleResolutionCache>;
+  private readonly packageTypes: PackageTypes;
+  private readonly packageTexts: Map<string, string | undefined>;
   private resolver: number | undefined;
 
   constructor(session: Session, options: GivenOptions) {
@@ -102,6 +111,8 @@ export class ModuleResolutionCache {
     this.options = options;
     this.found = new Map();
     this.redirected = new Map();
+    this.packageTypes = new Map();
+    this.packageTexts = new Map();
     this.resolver = undefined;
   }
 
@@ -121,13 +132,19 @@ export class ModuleResolutionCache {
     const resolver = (this.resolver ??= this.session.ask("createModuleResolver", {
       compilerOptions: getRemoteOptions(this.options),
     }));
-    const answer = this.session.runWithHost(getFileHost(host), () =>
-      this.session.ask("resolveModuleName", {
-        resolver,
-        moduleName,
-        containingDirectory: getRemotePath(directory),
-        resolutionMode: mode ?? ModuleKind.None,
-      }),
+    const files = getFileHost(host);
+    const answer = this.session.runWithHost(
+      RELATIVE_NAME.test(moduleName)
+        ? { ...files, readFile: (path) => this.readForRelativeName(path, host, files) }
+        : files,
+      () =>
+        this.session.ask("resolveModuleName", {
+          resolver,
+          moduleName,
+          containingDirectory: getRemotePath(directory),
+          resolutionMode: mode ?? ModuleKind.None,
+          inProgressSnapshot: this.session.building,
+        }),
     );
     const resolved = { resolvedModule: getHostPaths(answer).resolvedModule ?? undefined };
     this.found.set(key, resolved);
@@ -135,7 +152,15 @@ export class ModuleResolutionCache {
   }
 
   getPackageJsonInfoCache() {
-    return undefined;
+    return this.packageTypes;
+  }
+
+  private readForRelativeName(path: string, host: ResolutionHost, files: FileHost) {
+    if (!path.endsWith("/package.json")) return files.readFile(path);
+    if (!this.packageTexts.has(path)) {
+      this.packageTexts.set(path, omitPackageEntries(host.readFile(path)));
+    }
+    return this.packageTexts.get(path);
   }
 }
 
@@ -149,29 +174,44 @@ const getResolutionKind = (options: GivenOptions) => {
       : ModuleResolutionKind.Node16;
 };
 
-const isNodeResolution = (options: GivenOptions) => {
+export const isNodeResolution = (options: GivenOptions) => {
   const kind = getResolutionKind(options);
   return kind >= ModuleResolutionKind.Node16 && kind <= ModuleResolutionKind.NodeNext;
 };
 
-const readPackageType = (fileName: string, host: ResolutionHost): unknown => {
-  for (let path = fileName; !isRootDirectory(path);) {
-    path = getParentDirectory(path);
-    const manifest = `${path.replace(/\/$/, "")}/package.json`;
-    const text = host.fileExists(manifest) ? host.readFile(manifest) : undefined;
-    if (text === undefined) continue;
-    try {
-      return JSON.parse(text)?.type;
-    } catch {
-      return undefined;
-    }
+const parsePackage = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
   }
-  return undefined;
+};
+
+// HACK: tsrs parses package.json again for each name, and a relative name never reads the entries that make it large.
+const omitPackageEntries = (text: string | undefined) => {
+  const manifest = text === undefined ? undefined : parsePackage(text);
+  return manifest instanceof Object && !Array.isArray(manifest)
+    ? JSON.stringify({ ...manifest, exports: undefined, imports: undefined })
+    : text;
+};
+
+const readPackageType = (path: string, host: ResolutionHost, types: PackageTypes): unknown => {
+  if (isRootDirectory(path)) return undefined;
+  const directory = getParentDirectory(path);
+  if (types.has(directory)) return types.get(directory);
+  const manifest = `${directory.replace(/\/$/, "")}/package.json`;
+  const text = host.fileExists(manifest) ? host.readFile(manifest) : undefined;
+  const type =
+    text === undefined
+      ? readPackageType(directory, host, types)
+      : Reflect.get(Object(parsePackage(text)), "type");
+  types.set(directory, type);
+  return type;
 };
 
 export const getImpliedNodeFormatForFile = (
   fileName: string,
-  _cache: unknown,
+  types: PackageTypes = new Map(),
   host: ResolutionHost,
   options: GivenOptions,
 ) => {
@@ -179,7 +219,9 @@ export const getImpliedNodeFormatForFile = (
   if (/\.c[jt]s$/.test(fileName)) return ModuleKind.CommonJS;
   if (!isNodeResolution(options) && !fileName.includes("/node_modules/")) return undefined;
   if (!/\.[jt]sx?$/.test(fileName)) return undefined;
-  return readPackageType(fileName, host) === "module" ? ModuleKind.ESNext : ModuleKind.CommonJS;
+  return readPackageType(fileName, host, types) === "module"
+    ? ModuleKind.ESNext
+    : ModuleKind.CommonJS;
 };
 
 export const getUsageMode = (

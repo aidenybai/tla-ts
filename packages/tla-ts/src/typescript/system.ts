@@ -127,7 +127,7 @@ export const getHostSystem = (): ProgramSystem => {
     directoryExists: system.directoryExists,
     getDirectories: system.getDirectories,
     readDirectory: system.readDirectory,
-    readFile: (path) => system.readFile(path),
+    readFile: system.readFile,
     realpath: getHostRealPath,
     resolvePath: (path) => getSlashPath(system.resolvePath(path)),
     getNativePath,

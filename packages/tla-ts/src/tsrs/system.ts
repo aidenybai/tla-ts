@@ -19,7 +19,7 @@ const readBytes = (path: string) => {
   }
 };
 
-const readFile = (path: string) => {
+export const readFile = (path: string) => {
   const bytes = readBytes(path);
   if (bytes === undefined) return undefined;
   if (bytes[0] === 0xfe && bytes[1] === 0xff) {
@@ -32,6 +32,10 @@ const readFile = (path: string) => {
   const hasMark = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
   return bytes.toString("utf8", hasMark ? 3 : 0);
 };
+
+export const fileExists = (path: string) => readStatus(path)?.isFile() ?? false;
+
+export const directoryExists = (path: string) => readStatus(path)?.isDirectory() ?? false;
 
 const readEntries = (path: string) => {
   try {
@@ -79,8 +83,8 @@ export const createSystem = () => {
     get useCaseSensitiveFileNames() {
       return hasCaseSensitiveNames();
     },
-    fileExists: (path: string) => readStatus(path)?.isFile() ?? false,
-    directoryExists: (path: string) => readStatus(path)?.isDirectory() ?? false,
+    fileExists,
+    directoryExists,
     getDirectories: (path: string) => [...getEntries(path).directories],
     readDirectory: (
       path: string,

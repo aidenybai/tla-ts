@@ -172,3 +172,21 @@ it("resolves every import of a package again for a second in-memory model", () =
   });
   expect(types).toEqual(["readonly [3, 7]", "readonly [3, 7]"]);
 });
+
+it("finds a package's own imports after a relative import read its package.json", () => {
+  const files = new Map([
+    [
+      "/lib/package.json",
+      '{ "name": "lib", "types": "./index.d.ts", "imports": { "#stock": "./stock.d.ts" } }',
+    ],
+    ["/lib/index.d.ts", 'export * from "#stock";\n'],
+    ["/lib/stock.d.ts", "export declare const stock: 7;\n"],
+  ]);
+  const source = 'import { stock } from "./lib";\nexport const count = stock;\n';
+  const system = getProgramSystem({ files, source }, "/model.ts");
+  const program = createProgram(source, "/model.ts", undefined, system);
+  const statement = program.sourceFile.statements[1];
+  if (!ts.isVariableStatement(statement)) throw new Error("The model declares no variable");
+  const variable = statement.declarationList.declarations[0];
+  expect(program.checker.typeToString(program.checker.getTypeAtLocation(variable.name))).toBe("7");
+});

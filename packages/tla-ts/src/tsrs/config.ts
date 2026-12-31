@@ -123,5 +123,5 @@ export const getReferencedOptions = (
     for (const inner of project?.projectReferences ?? []) visit(inner);
   };
   for (const reference of references) visit(reference);
-  return optionsByFile;
+  return optionsByFile.size === 0 ? undefined : optionsByFile;
 };
