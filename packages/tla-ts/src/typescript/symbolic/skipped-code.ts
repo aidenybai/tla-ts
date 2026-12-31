@@ -91,9 +91,7 @@ interface ObjectPath {
   holders: readonly LostField[];
 }
 
-interface ObjectWrite extends ObjectChange {
-  code: RunningCode;
-}
+type ObjectWrite = ObjectChange & { code: RunningCode };
 
 interface NamedMethod {
   name: string;
