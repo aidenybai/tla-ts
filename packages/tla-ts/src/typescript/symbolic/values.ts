@@ -336,15 +336,18 @@ const isIndex = (key: Key) =>
 
 /** The keys of an object's own properties, in the order JavaScript lists them. */
 export const getOrderedKeys = (object: Pick<JsObject, "properties" | "typed">): Key[] => {
-  const keys = [...object.properties.keys()].filter(
-    (key): key is Key => !(key instanceof PrivateName),
-  );
-  return [
-    ...Array.from(object.typed?.elements.keys() ?? [], String),
-    ...keys.filter(isIndex).sort((left, right) => Number(left) - Number(right)),
-    ...keys.filter((key) => typeof key === "string" && !isIndex(key)),
-    ...keys.filter((key) => typeof key === "symbol"),
-  ];
+  const indexes: string[] = [];
+  const names: string[] = [];
+  const symbols: symbol[] = [];
+  for (const key of object.properties.keys()) {
+    if (key instanceof PrivateName) continue;
+    if (typeof key === "symbol") symbols.push(key);
+    else if (isIndex(key)) indexes.push(key);
+    else names.push(key);
+  }
+  indexes.sort((left, right) => Number(left) - Number(right));
+  const elements: Key[] = Array.from(object.typed?.elements.keys() ?? [], String);
+  return elements.concat(indexes, names, symbols);
 };
 
 export const getElements = (array: JsObject): Stored[] => {

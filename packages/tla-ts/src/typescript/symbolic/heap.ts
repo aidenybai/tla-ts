@@ -1488,7 +1488,20 @@ export const createHeap = (
         return define(object, key, { ...property, value: convertLength(length) });
       }
     }
-    const known = isUncertain(object, key) ? undefined : getOwn(object, key);
+    return defineOver(
+      object,
+      key,
+      property,
+      isUncertain(object, key) ? undefined : getOwn(object, key),
+    );
+  };
+
+  const defineOver = (
+    object: JsObject,
+    key: Key,
+    property: Property,
+    known: Property | undefined,
+  ): boolean => {
     if (known === undefined && !object.isExtensible) return false;
     if (known !== undefined && !known.isConfigurable) {
       if (known.kind === "accessor" || property.kind === "accessor") return false;
@@ -1535,6 +1548,25 @@ export const createHeap = (
     }
   };
 
+  const isPlain = (object: JsObject) =>
+    interruption === undefined &&
+    heap.unread === undefined &&
+    object.proxy === undefined &&
+    object.typed === undefined &&
+    object.base === undefined &&
+    object.unknownKeys === undefined;
+
+  const addPlain = (object: JsObject, key: Key, value: JsValue) => {
+    let holder = getPrototypeOf(object);
+    while (holder !== null) {
+      if (!isPlain(holder) || getOwn(holder, key) !== undefined) {
+        return trySet(holder, key, value, object);
+      }
+      holder = getPrototypeOf(holder);
+    }
+    return defineOver(object, key, createDataProperty(value), undefined);
+  };
+
   const trySet = (object: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
     const trap = getTrap(object, "set");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
@@ -1565,6 +1597,7 @@ export const createHeap = (
     }
     const own = getOwn(object, key);
     if (own === undefined) {
+      if (object === receiver && isPlain(object)) return addPlain(object, key, value);
       const prototype = getPrototypeOf(object);
       if (prototype !== null) return trySet(prototype, key, value, receiver);
       const known = object === receiver ? undefined : getOwn(receiver, key);

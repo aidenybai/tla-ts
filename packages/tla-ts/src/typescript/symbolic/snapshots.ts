@@ -93,11 +93,8 @@ export const createSnapshots = (heap: Heap) => {
     depth: number,
     copies: Copies,
   ): { text: string; copy: Property } => {
-    const flags = [
-      property.isEnumerable ? "" : "e",
-      property.isConfigurable ? "" : "c",
-      property.kind === "accessor" || property.isWritable ? "" : "w",
-    ].join("");
+    const isWritable = property.kind === "accessor" || property.isWritable;
+    const flags = `${property.isEnumerable ? "" : "e"}${property.isConfigurable ? "" : "c"}${isWritable ? "" : "w"}`;
     if (property.kind === "accessor") {
       const get = copy(property.get, depth, copies);
       const set = copy(property.set, depth, copies);
@@ -139,19 +136,18 @@ export const createSnapshots = (heap: Heap) => {
   };
 
   const copyContents = (object: JsObject, target: JsObject, depth: number, copies: Copies) => {
-    const keys: MemberKey[] = [
-      ...getOrderedKeys({ properties: object.properties, typed: undefined }),
-      ...[...object.properties.keys()].filter((key) => key instanceof PrivateName),
-    ];
+    const keys: MemberKey[] = getOrderedKeys({ properties: object.properties, typed: undefined });
+    for (const key of object.properties.keys()) if (key instanceof PrivateName) keys.push(key);
     const isList = object.className === "Array";
     target.properties = new Map();
-    const parts = keys.flatMap((key) => {
+    const parts: string[] = [];
+    for (const key of keys) {
       const property = object.properties.get(key);
-      if (property === undefined) return [];
+      if (property === undefined) continue;
       const copied = copyProperty(property, depth + 1, copies);
       target.properties.set(key, copied.copy);
-      return [`${getKeyText(key)}:${copied.text}`];
-    });
+      parts.push(`${getKeyText(key)}:${copied.text}`);
+    }
     if (object.entries !== undefined) {
       const entries = new Map<JsValue, JsValue>();
       for (const [key, value] of object.entries) {
