@@ -1,5 +1,6 @@
 import { CODE_KINDS } from "../../lazy-body";
 import ts from "@typescript/typescript6";
+import { findMatchPositions, hasPositionInRange } from "../text-positions";
 import { getModuleUnitLocation } from "../../ast";
 import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
 import {
@@ -3475,26 +3476,6 @@ interface SpecifierEntry {
 const SPECIFIER_CALL_PATTERN =
   /\b(?:require|import)\b|\\u(?:\{[0-9a-fA-F]+\}|[0-9a-fA-F]{4})[A-Za-z0-9_$\\]*\s*\(/g;
 const IMPORT_WORD_PATTERN = /\bimport\b/g;
-
-const findMatchPositions = (text: string, pattern: RegExp): number[] => {
-  pattern.lastIndex = 0;
-  const positions: number[] = [];
-  for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
-    positions.push(match.index);
-  }
-  return positions;
-};
-
-const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
-  let low = 0;
-  let high = positions.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (positions[mid] < start) low = mid + 1;
-    else high = mid;
-  }
-  return low < positions.length && positions[low] < end;
-};
 
 const collectSpecifierEntries = (
   sourceFile: ts.SourceFile,

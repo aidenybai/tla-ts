@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { findMatchPositions, hasPositionInRange } from "./text-positions";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
 import { splitNodeLines } from "../paths";
 import { isErrorNamed } from "../realm-checks";
@@ -341,28 +342,6 @@ const CALL_ASSIGNMENT_CANDIDATE = new RegExp(
   "g",
 );
 
-const findCallAssignmentPositions = (text: string): number[] => {
-  CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
-  const positions: number[] = [];
-  for (;;) {
-    const match = CALL_ASSIGNMENT_CANDIDATE.exec(text);
-    if (match === null) break;
-    positions.push(match.index);
-  }
-  return positions;
-};
-
-const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
-  let low = 0;
-  let high = positions.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (positions[mid] < start) low = mid + 1;
-    else high = mid;
-  }
-  return low < positions.length && positions[low] < end;
-};
-
 export const rejectEarlyErrors = (
   sourceFile: ts.SourceFile,
   parse = getNodeParse(sourceFile),
@@ -381,7 +360,9 @@ export const rejectEarlyErrors = (
   if (!isTopStrict && !hasWith && !text.includes("use strict") && !/\bclass\b/.test(text)) {
     return;
   }
-  const candidatePositions = canPrune ? findCallAssignmentPositions(text) : undefined;
+  const candidatePositions = canPrune
+    ? findMatchPositions(text, CALL_ASSIGNMENT_CANDIDATE)
+    : undefined;
   if (candidatePositions !== undefined && candidatePositions.length === 0) return;
   const checkCallAssignment = (node: ts.Node, kind: ts.SyntaxKind) => {
     if (kind === SK_BINARY_EXPRESSION) {
