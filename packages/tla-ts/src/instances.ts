@@ -1294,27 +1294,55 @@ export const hasLetInstance = (expression: Expression): boolean =>
   (expression.kind === "Let" && expression.instances !== undefined) ||
   getChildren(expression).some(hasLetInstance);
 
+export const hasSubstitutedLetInstance = (instance: Instance) =>
+  instance.substitutions.some((substitution) => hasLetInstance(substitution.expression));
+
+export const mapSubstitutes = (
+  instance: Instance,
+  getSubstitute: (expression: Expression) => Expression,
+  instanceReferences: WeakMap<Instance, Instance>,
+): Instance => {
+  const substitutions = instance.substitutions.map((substitution) => ({
+    ...substitution,
+    expression: getSubstitute(substitution.expression),
+  }));
+  if (
+    substitutions.every(
+      (substitution, index) => substitution.expression === instance.substitutions[index].expression,
+    )
+  ) {
+    return instance;
+  }
+  const mapped = { ...instance, substitutions };
+  instanceReferences.set(mapped, instanceReferences.get(instance) ?? instance);
+  return mapped;
+};
+
 const expandLetInstances = (
   expression: Expression,
   instantiate: (instance: Instance, lets: Definition[]) => Definition[],
+  instanceReferences: WeakMap<Instance, Instance>,
   lets: Definition[],
   outerInstances: Instance[],
 ): Expression => {
   const visibleLets = expression.kind === "Let" ? [...lets, ...expression.definitions] : lets;
   const ownInstances = expression.kind === "Let" ? (expression.instances ?? []) : [];
-  const mapped = mapChildren(expression, (child) =>
-    expandLetInstances(child, instantiate, visibleLets, [
+  const expandBefore = (child: Expression, location: SourceLocation) =>
+    expandLetInstances(child, instantiate, instanceReferences, visibleLets, [
       ...outerInstances,
-      ...ownInstances.filter((instance) => isBefore(instance.location, child.location)),
-    ]),
-  );
+      ...ownInstances.filter((instance) => isBefore(instance.location, location)),
+    ]);
+  const mapped = mapChildren(expression, (child) => expandBefore(child, child.location));
   if (mapped.kind !== "Let" || !mapped.instances) {
     const children = getChildren(expression);
     return getChildren(mapped).every((child, index) => child === children[index])
       ? expression
       : mapped;
   }
-  const definitions = mapped.instances.reduce((current, instance) => {
+  const instances = mapped.instances.map((instance) =>
+    mapSubstitutes(instance, (child) => expandBefore(child, instance.location), instanceReferences),
+  );
+  const definitions = instances.reduce((current, instance) => {
     const next = mapped.definitions.find((definition) =>
       isBefore(instance.location, definition.location),
     );
@@ -1329,7 +1357,7 @@ const expandLetInstances = (
     );
     return [...current.slice(0, index), ...copies, ...current.slice(index)];
   }, mapped.definitions);
-  return { ...mapped, definitions };
+  return { ...mapped, definitions, instances };
 };
 
 const getUnnamedStatement = (theorem: Theorem) =>
@@ -1337,24 +1365,27 @@ const getUnnamedStatement = (theorem: Theorem) =>
     ? theorem.statement
     : undefined;
 
+export const hasLetInstances = (module: Module) =>
+  module.definitions.some((definition) => hasLetInstance(definition.body)) ||
+  module.assumptions.some((assumption) => hasLetInstance(assumption.expression)) ||
+  module.instances.some(hasSubstitutedLetInstance) ||
+  module.theorems.some((theorem) => {
+    const statement = getUnnamedStatement(theorem);
+    return statement !== undefined && hasLetInstance(statement);
+  });
+
 export const getLetInstanceExpansion = (
   module: Module,
   instantiate: (instance: Instance, lets: Definition[], lookup: Lookup) => Definition[],
-) => {
-  const hasLetInstances =
-    module.definitions.some((definition) => hasLetInstance(definition.body)) ||
-    module.assumptions.some((assumption) => hasLetInstance(assumption.expression)) ||
-    module.theorems.some((theorem) => {
-      const statement = getUnnamedStatement(theorem);
-      return statement !== undefined && hasLetInstance(statement);
-    });
-  return hasLetInstances
+  instanceReferences: WeakMap<Instance, Instance>,
+) =>
+  hasLetInstances(module)
     ? (expression: Expression, lookup: Lookup) =>
         expandLetInstances(
           expression,
           (instance, lets) => instantiate(instance, lets, lookup),
+          instanceReferences,
           [],
           [],
         )
     : undefined;
-};

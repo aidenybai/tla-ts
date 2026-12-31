@@ -31,7 +31,7 @@ import {
   type EncodedGraph,
 } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
-import { getLetInstanceExpansion } from "../../instances";
+import { hasLetInstances } from "../../instances";
 import { getDeferredBodyCheck } from "../../lazy-body";
 import {
   assembleRuntime,
@@ -292,7 +292,7 @@ const prepareModules = (
       valueOrder,
       facts: getFacts(definitions),
       letOwners,
-      hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
+      hasLetInstances: hasLetInstances(valued.module),
       hasRuntimeVariables: /\b(?:TLCGet|Trace|CounterExample)\b/.test(valued.text),
       viewTables,
     };

@@ -82,6 +82,8 @@ import {
   getEnabledVariableName,
   getInstanceOperator,
   getLetInstanceExpansion,
+  hasLetInstances,
+  hasSubstitutedLetInstance,
   getOperatorDefinition,
   mentionsName,
   renameLocals,
@@ -3286,11 +3288,7 @@ export const createEnvironment = (
     const isPreparedWithoutLetInstances =
       order.getPreparedModule(parsed.name)?.module === parsed &&
       order.getPreparedModule(parsed.name)?.hasLetInstances === false;
-    if (
-      isPreparedWithoutLetInstances &&
-      isCodeTreesChecked &&
-      getLetInstanceExpansion(parsed, () => []) !== undefined
-    ) {
+    if (isPreparedWithoutLetInstances && isCodeTreesChecked && hasLetInstances(parsed)) {
       throw new TlaTypeScriptError(`tla-ts's compile found no LET instance in ${parsed.name}`);
     }
     const isBeforeSymbolsNeeded =
@@ -3327,16 +3325,19 @@ export const createEnvironment = (
         parsed,
         isPreparedWithoutLetInstances
           ? undefined
-          : getLetInstanceExpansion(parsed, (instance, lets, lookup) =>
-              instantiateLocally(
-                instance,
-                lets,
-                lookup,
-                parsed.name,
-                getLetModule(instance),
-                (name) =>
-                  isBoundBefore(name, instance.location) ? getSymbolBefore(name)?.key : undefined,
-              ),
+          : getLetInstanceExpansion(
+              parsed,
+              (instance, lets, lookup) =>
+                instantiateLocally(
+                  instance,
+                  lets,
+                  lookup,
+                  parsed.name,
+                  getLetModule(instance),
+                  (name) =>
+                    isBoundBefore(name, instance.location) ? getSymbolBefore(name)?.key : undefined,
+                ),
+              subexpressionRecords.instanceReferences,
             ),
         (name) => {
           const symbol = visible.get(name);
@@ -3469,7 +3470,9 @@ export const createEnvironment = (
           location: instance.location,
           link: () => {
             const symbols = instantiate(
-              instance,
+              hasSubstitutedLetInstance(instance)
+                ? getSubexpressions().expandSubstitutes(instance)
+                : instance,
               parsed,
               instancingUnit ?? getUnit(parsed),
               isParameterFree,
