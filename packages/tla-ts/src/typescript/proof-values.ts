@@ -21,6 +21,8 @@ export interface Value {
   constant?: bigint | boolean | string;
   isFresh?: boolean;
   negated?: Value;
+  /** Whether the value has its declared type, or is a read of such a value that may be undefined. Any other number may be NaN. */
+  known?: "typed" | "read";
 }
 
 export interface Binding {
@@ -73,6 +75,14 @@ export const atom = (text: string): Value => ({ text, precedence: ATOM });
 
 export const simple = (text: string): Value => ({ text, precedence: ATOM, isSimple: true });
 
+export const getTyped = (value: Value): Value => ({ ...value, known: "typed" });
+
+export const getRead = (container: Value, value: Value): Value =>
+  container.known === undefined ? value : { ...value, known: "read" };
+
+export const getArithmetic = (value: Value, operands: readonly Value[]): Value =>
+  operands.every((operand) => operand.known === "typed") ? getTyped(value) : value;
+
 export const TRUE: Value = { ...simple("TRUE"), constant: true };
 
 export const FALSE: Value = { ...simple("FALSE"), constant: false };
@@ -86,6 +96,7 @@ export const getNumber = (constant: bigint): Value => ({
   precedence: constant < 0n ? PREFIX_MINUS : ATOM,
   isSimple: true,
   constant,
+  known: "typed",
 });
 
 export const getConstant = (constant: bigint | boolean | string, node: ts.Node): Value => {
@@ -110,13 +121,21 @@ export const getBinary = (operator: BinaryOperator, left: Value, right: Value): 
   operator: operator.token,
 });
 
+/** JavaScript's === of two primitive values, where NaN differs from itself. */
+export const getEqual = (left: Value, right: Value, isNumber: boolean): Value => {
+  const equal = getBinary(EQUAL, left, right);
+  return isNumber && left.known === undefined && right.known === undefined
+    ? getBinary(CONJUNCTION, equal, getBinary(MEMBER, left, simple("Int")))
+    : equal;
+};
+
 export const formatEquated = (value: Value) =>
   value.precedence === CONDITIONAL ? value.text : wrap(value, EQUAL.precedence + 1);
 
 export const getApplication = (operator: string, args: readonly Value[]) =>
   atom(`${operator}(${args.map((argument) => argument.text).join(", ")})`);
 
-export const getLength = (value: Value) => atom(`Len(${value.text})`);
+export const getLength = (value: Value) => getTyped(atom(`Len(${value.text})`));
 
 export const getTuple = (values: readonly Value[]) =>
   atom(`<<${values.map((value) => value.text).join(", ")}>>`);
@@ -128,6 +147,7 @@ export const getConditional = (condition: Value, whenTrue: Value, whenFalse: Val
     text: `IF ${condition.text} THEN ${whenTrue.text} ELSE ${whenFalse.text}`,
     precedence: CONDITIONAL,
     conditional: { condition, whenTrue, whenFalse },
+    known: whenTrue.known === whenFalse.known ? whenTrue.known : undefined,
   };
 };
 
