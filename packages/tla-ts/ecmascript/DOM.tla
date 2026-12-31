@@ -6532,6 +6532,7 @@ RECURSIVE LayoutSplit(_)
 RECURSIVE LayoutGenerated(_, _, _)
 RECURSIVE LayoutIsUnsummed(_, _)
 RECURSIVE LayoutBoxes(_, _, _)
+RECURSIVE LayoutIsIdle(_)
 RECURSIVE LayoutBoxesOf(_, _, _, _, _)
 RECURSIVE LayoutLed(_, _, _)
 RECURSIVE LayoutFills(_, _)
@@ -7110,6 +7111,13 @@ RECURSIVE StylePropertyMap_set(_, _, _)
 RECURSIVE StylePropertyMap_append(_, _, _)
 RECURSIVE StylePropertyMap_delete(_, _, _)
 RECURSIVE StylePropertyMap_clear(_, _, _)
+RECURSIVE CaretSeen(_, _)
+RECURSIVE CaretCover(_, _)
+RECURSIVE CaretLayer(_, _)
+RECURSIVE CaretInks(_, _, _, _)
+RECURSIVE CaretShown(_, _)
+RECURSIVE CaretBox(_, _, _, _)
+RECURSIVE CaretRow(_, _, _)
 RECURSIVE ViewIsDeep(_, _)
 RECURSIVE ViewDeepest(_, _)
 RECURSIVE ViewPlane(_, _)
@@ -79429,7 +79437,12 @@ LayoutBoxes(g, node, up) ==
       isFolding == IF WebIsHtml(g.s, node, {N("details")}) THEN WebShadowOf(g.s, node) = Null ELSE FALSE
       Boxes(kid) == IF kid \in g.tops THEN <<>> ELSE LayoutBoxes(g, kid, v)
       raw == IF node \in g.cx.open THEN <<>> ELSE marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE IF ImageIsText(g.s, node) THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> WebAttrOf(g.s, node, N("alt"))]>> ELSE PickBoxes(g, node, v, Boxes)) \o LayoutGenerated(g, node, N("::after"))
-  IN IF WebIs(g.s, node, "Text") THEN IF text = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> IF up[N("text-transform")] = N("none") THEN up ELSE [up EXCEPT ![N("text-transform")] = TextCase(g.s, g.cx, node, @)], start |-> 1, units |-> text]>> ELSE IF WebIs(g.s, node, "Element") THEN LayoutBoxesOf(g, node, v, IF up = Absent THEN g.mode ELSE up[N("writing-mode")], raw) ELSE <<>>
+      \* An editing host without content is as tall as a line, as in browsers.
+      isLined == IF ~\A i \in DOMAIN raw : LayoutIsIdle(raw[i]) THEN FALSE ELSE IF WebAttrOrAbsent(g.s, node, N("contenteditable")) = Absent THEN FALSE
+        ELSE v[N("display")] \in {N("block"), N("inline-block"), N("list-item"), N("flow-root"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes"), N("table-cell"), N("table-caption")} /\ WebIsEditingHost(g.s, node) /\ CaretHost(g.s, node) = node
+      lined == IF ~isLined THEN raw ELSE Append(raw, [k |-> "text", node |-> LayoutPseudo(node, <<>>), v |-> v, start |-> 1, units |-> <<8203>>])
+  IN IF WebIs(g.s, node, "Text") THEN IF text = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> IF up[N("text-transform")] = N("none") THEN up ELSE [up EXCEPT ![N("text-transform")] = TextCase(g.s, g.cx, node, @)], start |-> 1, units |-> text]>> ELSE IF WebIs(g.s, node, "Element") THEN LayoutBoxesOf(g, node, v, IF up = Absent THEN g.mode ELSE up[N("writing-mode")], lined) ELSE <<>>
+LayoutIsIdle(box) == IF box.k = "text" THEN box.v[N("white-space-collapse")] = N("collapse") /\ \A i \in DOMAIN box.units : LayoutIsSpace(box.units[i]) ELSE IF box.k = "inline" THEN \A i \in DOMAIN box.kids : LayoutIsIdle(box.kids[i]) ELSE FALSE
 LayoutBoxesOf(g, node, given, space, raw) ==
   LET isElement == node.type # "pseudo"
       display == given[N("display")]
@@ -82602,6 +82615,78 @@ StylePropertyMap_delete(s, this, a) ==
       kept == SelectSeq(block, LAMBDA one : one.name \notin names)
   IN IF name = Absent THEN ThrowTypeError(s) ELSE IF Len(kept) = Len(block) THEN Ok(s, Undefined) ELSE WebStyleUpdate(s, this, kept)
 StylePropertyMap_clear(s, this, a) == IF WebStyleOf(s, this) = <<>> THEN Ok(s, Undefined) ELSE WebStyleUpdate(s, this, <<>>)
+CaretSeen(got, id) ==
+  LET s == got.s
+      page == WebPageAt(s, id)
+      start == Slots(s, page.selected).start
+      isText == WebIs(s, start.node, "Text")
+      kids == IF isText THEN <<>> ELSE WebChildren(s, start.node)
+      IsText(i) == IF i \in DOMAIN kids THEN WebIs(s, kids[i], "Text") ELSE FALSE
+      element == IF isText THEN WebFlatParent(s, start.node) ELSE start.node
+      host == CaretHost(s, start.node)
+      Value(name) == CssComputed(s, got.cx, LayoutTarget(element), name)
+  IN IF got.cx = Absent \/ page.selected = Null THEN Absent
+     ELSE IF start # Slots(s, page.selected).end \/ WebRangeRoot(s, page.selected) # got.doc THEN Absent
+     ELSE IF host = Null \/ page.focused \notin {Null, host} THEN Absent
+     ELSE IF Value(N("caret-animation")) # N("manual") \/ UserIsUnselectable(s, got.cx, element) THEN Absent
+     ELSE [element |-> element, shape |-> Value(N("caret-shape")),
+           point |-> CASE IsText(start.offset) -> WebPoint(kids[start.offset], Len(O(s, kids[start.offset]).slots.data)) [] IsText(start.offset + 1) -> WebPoint(kids[start.offset + 1], 0) [] OTHER -> start]
+CaretCover(got, caret) ==
+  LET units == O(got.s, caret.point.node).slots.data
+      from == caret.point.offset + 1
+      own == SelectSeq(got.frags, LAMBDA one : IF one.node # caret.point.node \/ one.k # "text" THEN FALSE ELSE ~ViewIsGap(one) /\ ~one.isShut /\ one.from <= from /\ from < one.to)
+  IN IF ~WebIs(got.s, caret.point.node, "Text") THEN Absent ELSE IF own = <<>> THEN Absent ELSE <<from, LayoutMin(BreakClusters(units, from, Len(units) + 1)[1], own[1].to)>>
+CaretLayer(got, id) ==
+  LET caret == CaretSeen(got, id)
+      cover == CaretCover(got, caret)
+      At(unit) == WebPoint(caret.point.node, unit - 1)
+  IN IF caret = Absent THEN <<>> ELSE IF caret.shape # N("block") \/ cover = Absent THEN <<>> ELSE <<[pseudo |-> N("-caret"), ranges |-> <<[start |-> At(cover[1]), end |-> At(cover[2])]>>]>>
+CaretInks(got, element, isBlock, color) ==
+  LET told == CssNoSpace(CssTokensOf(CssComputed(got.s, got.cx, LayoutTarget(element), N("caret-color"))))
+      Of(i) == LET text == CssRawText(<<told[i]>>) IN IF text = N("auto") THEN Absent ELSE CssColorOfText(IF WebLower(text) = N("currentcolor") THEN color ELSE text, CssAbsolute)
+      own == CssColorOfText(color, CssAbsolute)
+      fill == IF Of(1) # Absent THEN Of(1) ELSE IF isBlock THEN [own EXCEPT !.alpha = NumMul(@, PathHalf)] ELSE own
+      \* The color of a letter that the caret would hide is up to the host.
+      ink == IF Len(told) > 1 THEN Of(2) ELSE IF fill # own THEN Absent ELSE CssColorOfText(IF CssIsDark(fill) THEN N("white") ELSE N("black"), CssAbsolute)
+  IN [fill |-> CssColorText(fill), ink |-> IF ink = Absent THEN Absent ELSE CssColorText(ink)]
+CaretShown(got, id) ==
+  LET caret == CaretSeen(got, id)
+      cover == CaretCover(got, caret)
+      offset == caret.point.offset
+      Holds(one) ==
+        IF one.k # "text" THEN FALSE ELSE IF one.node = LayoutPseudo(caret.element, <<>>) THEN TRUE ELSE IF one.node # caret.point.node \/ ViewIsGap(one) THEN FALSE
+        ELSE one.from <= offset + 1 /\ (IF cover = Absent THEN offset + 1 <= one.to ELSE offset + 1 < one.to)
+      own == SelectSeq([i \in DOMAIN got.frags |-> i] \o <<>>, LAMBDA i : Holds(got.frags[i]))
+  IN IF caret = Absent THEN got ELSE IF (caret.shape = N("block") /\ cover # Absent) \/ own = <<>> THEN got
+     ELSE [got EXCEPT !.frags[own[Len(own)]] = [caret |-> CaretBox(got, caret, cover, @)] @@ @]
+CaretBox(got, caret, cover, one) ==
+  LET v == LayoutValues(got, caret.element)
+      isOwn == one.node # caret.point.node
+      Cut(from, to) == IF isOwn THEN one ELSE ViewTextCut(got.s, O(got.s, one.node).slots.data, one, from, to)
+      isTall == ModeIsTall(one.mode)
+      edge == Cut(caret.point.offset + 1, caret.point.offset + 1)
+      isBack == (IF isOwn THEN v[N("direction")] = N("rtl") ELSE one.isBack) # (one.mode = N("sideways-lr"))
+      pixel == LayoutMax(LayoutUnits(v[N("-zoom")]), 64)
+      isLine == caret.shape = N("underscore")
+      size ==
+        IF caret.shape \notin {N("block"), N("underscore")} THEN pixel ELSE IF cover = Absent THEN one.font.advance
+        ELSE LET letter == Cut(cover[1], cover[2]) IN IF isTall THEN letter.h ELSE letter.w
+      thick == LayoutMax((one.font.size \div 640) * 64, pixel)
+      start == (IF isTall THEN edge.y ELSE edge.x) - (IF isBack THEN size ELSE 0)
+      axis == IF isTall THEN 2 ELSE 1
+      ups == SelectSeq(LayoutUps(got.s, caret.element), LAMBDA up : IF LayoutTarget(up) \notin DOMAIN got.cx.known THEN FALSE ELSE LayoutValues(got, up)[N("overflow-") \o <<119 + axis>>] # N("visible"))
+      boxes == IF ups = <<>> THEN <<>> ELSE SelectSeq(got.frags, LAMBDA frag : frag.node = ups[1] /\ frag.k = "box")
+      low == IF isTall THEN boxes[1].y + boxes[1].border[1] ELSE boxes[1].x + boxes[1].border[4]
+      room == LayoutMax(boxes[1].scroll[axis], IF isTall THEN boxes[1].h - boxes[1].border[1] - boxes[1].border[3] ELSE boxes[1].w - boxes[1].border[2] - boxes[1].border[4])
+      at == IF boxes = <<>> THEN start ELSE LayoutMax(LayoutMin(start, low + room - size), LayoutMin(start, low))
+  IN IF isTall THEN <<IF isLine /\ one.mode = N("sideways-lr") THEN one.x + one.w - thick ELSE one.x, at, IF isLine THEN thick ELSE one.w, size>>
+     ELSE <<at, IF isLine THEN one.y + one.h - thick ELSE one.y, size, IF isLine THEN thick ELSE one.h>>
+CaretRow(got, frag, common) ==
+  LET box == frag.caret
+      element == IF frag.node.type = "pseudo" THEN frag.node.of ELSE WebFlatParent(got.s, frag.node)
+      Value(name) == CssComputed(got.s, got.cx, LayoutTarget(element), name)
+      inks == CaretInks(got, element, Value(N("caret-shape")) = N("block"), Value(N("color")))
+  IN SketchBare(got, frag.node, common, [frag EXCEPT !.x = box[1], !.y = box[2], !.w = box[3], !.h = box[4]], N("fill") :> QuoteJSONString(inks.fill))
 ViewIsDeep(got, node) ==
   IF node = Null THEN FALSE ELSE IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN FALSE
   ELSE LET v == LayoutValues(got, node) IN IF v[N("display")] = N("contents") THEN ViewIsDeep(got, LayoutUp(got.s, node)) ELSE LayoutHasDepth(v)
@@ -83019,7 +83104,7 @@ GlossLayers(got, id) ==
       isSelected == IF page.selected = Null THEN FALSE ELSE WebRangeRoot(s, page.selected) = got.doc
       targets == IF found = <<>> THEN <<>> ELSE <<[pseudo |-> N("::target-text"), ranges |-> found]>>
       selection == IF isSelected THEN <<[pseudo |-> N("::selection"), ranges |-> <<Points(page.selected)>>]>> ELSE <<>>
-  IN SelectSeq(customs \o targets \o selection, LAMBDA layer : \E range \in Range(layer.ranges) : range.start # range.end)
+  IN SelectSeq(customs \o targets \o selection \o CaretLayer(got, id), LAMBDA layer : \E range \in Range(layer.ranges) : range.start # range.end)
 GlossShown(got, id) ==
   LET s == got.s
       layers == IF got.cx = Absent THEN <<>> ELSE GlossLayers(got, id)
@@ -83051,7 +83136,7 @@ GlossShown(got, id) ==
         ELSE IF frag.k = "box" THEN IF WebIsHtml(s, frag.node, GlossImages) THEN Whole(frag) ELSE <<frag>>
         ELSE IF frag.k # "text" \/ ViewIsGap(frag) THEN <<frag>> ELSE IF ~WebIs(s, frag.node, "Text") THEN <<frag>>
         ELSE IF ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> THEN <<frag>> ELSE Cut(frag)
-  IN IF layers = <<>> THEN got ELSE [got EXCEPT !.frags = ConcatMap(@, Each)]
+  IN CaretShown(IF layers = <<>> THEN got ELSE [got EXCEPT !.frags = ConcatMap(@, Each)], id)
 GlossIsAuthored(s, cx, target) ==
   LET Gives(one) == one.name \in {N("color"), N("background-color")} /\ WebLower(one.value) \notin CssRollbacks
       parent == PseudoHeir(s, target, N("color"))
@@ -83067,8 +83152,10 @@ GlossStyles(got, element, pseudos, color) ==
             raw == IF isUsual THEN System(N("color"), pair[1]) ELSE CssComputed(got.s, got.cx, target, N("color"))
             ink == Settled(N("color"), raw, below.ink)
             Told(name) == LET text == Settled(name, CssComputed(got.s, got.cx, target, name), ink) IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+            inks == CaretInks(got, element, TRUE, below.ink)
             told == (N("text-decoration-inset") :> N("0px")) @@ (N("color") :> ink) @@ [name \in GlossDecorNames |-> Told(name)]
-        IN [ink |-> ink, isInked |-> below.isInked \/ raw # N("currentcolor"), fill |-> IF isUsual THEN System(N("background-color"), pair[2]) ELSE Told(N("background-color")), shadow |-> Told(N("text-shadow")),
+        IN IF pseudo = N("-caret") THEN [ink |-> IF inks.ink = Absent THEN below.ink ELSE inks.ink, isInked |-> below.isInked \/ inks.ink # Absent, fill |-> inks.fill, shadow |-> N("none"), line |-> [node |-> element, told |-> <<>>, lines |-> {}]]
+           ELSE [ink |-> ink, isInked |-> below.isInked \/ raw # N("currentcolor"), fill |-> IF isUsual THEN System(N("background-color"), pair[2]) ELSE Told(N("background-color")), shadow |-> Told(N("text-shadow")),
             line |-> [node |-> element, told |-> told, lines |-> Range(WebTokens(told[N("text-decoration-line")]))]]
       Step(acc, pseudo) == Append(acc, Of(pseudo, IF acc = <<>> THEN [ink |-> color, isInked |-> FALSE] ELSE acc[Len(acc)]))
   IN WebFold(Step, <<>>, pseudos)
@@ -85128,7 +85215,7 @@ SketchPiece(got, at, frag) ==
      ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own) \o ringed
      ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum) \o ringed
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
-     ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2))
+     ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2)) \o (IF "caret" \in DOMAIN frag THEN <<CaretRow(got, frag, common)>> ELSE <<>>)
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)
      ELSE (IF isShape THEN <<>> ELSE SketchShadows(got, frag, common, Value, FALSE)) \o <<SketchObject(common \o told)>> \o (IF isShape THEN <<>> ELSE SketchShadows(got, edged, common, Value, TRUE) \o framed \o SketchOutline(got, frag, at, common, Value)) \o (IF "rims" \in DOMAIN frag THEN SketchRims(got, frag, at, common) ELSE <<>>) \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>) \o (IF isShape \/ frag.k # "box" \/ node.type = "pseudo" \/ isBare THEN <<>> ELSE SketchGauge(got, frag, common, Value)) \o inside \o (IF glosses = <<>> THEN <<>> ELSE GlossWashes(got, frag, common, IF isApart THEN ViewWithLines(s, got, node, ViewStand(got, node)) \o <<0, at>> ELSE order, glosses))
 SketchAspect(aspect) ==

@@ -18,7 +18,7 @@ GlossLayers(got, id) ==
       isSelected == IF page.selected = Null THEN FALSE ELSE WebRangeRoot(s, page.selected) = got.doc
       targets == IF found = <<>> THEN <<>> ELSE <<[pseudo |-> N("::target-text"), ranges |-> found]>>
       selection == IF isSelected THEN <<[pseudo |-> N("::selection"), ranges |-> <<Points(page.selected)>>]>> ELSE <<>>
-  IN SelectSeq(customs \o targets \o selection, LAMBDA layer : \E range \in Range(layer.ranges) : range.start # range.end)
+  IN SelectSeq(customs \o targets \o selection \o CaretLayer(got, id), LAMBDA layer : \E range \in Range(layer.ranges) : range.start # range.end)
 GlossImages == {N("img"), N("canvas"), N("video")}
 GlossShown(got, id) ==
   LET s == got.s
@@ -51,7 +51,7 @@ GlossShown(got, id) ==
         ELSE IF frag.k = "box" THEN IF WebIsHtml(s, frag.node, GlossImages) THEN Whole(frag) ELSE <<frag>>
         ELSE IF frag.k # "text" \/ ViewIsGap(frag) THEN <<frag>> ELSE IF ~WebIs(s, frag.node, "Text") THEN <<frag>>
         ELSE IF ShapeLocal(s, WebFlatParent(s, frag.node)) # <<>> THEN <<frag>> ELSE Cut(frag)
-  IN IF layers = <<>> THEN got ELSE [got EXCEPT !.frags = ConcatMap(@, Each)]
+  IN CaretShown(IF layers = <<>> THEN got ELSE [got EXCEPT !.frags = ConcatMap(@, Each)], id)
 \* Whether the page itself gives a highlight one of its two colors, which both have a default together (§3.3.1).
 GlossIsAuthored(s, cx, target) ==
   LET Gives(one) == one.name \in {N("color"), N("background-color")} /\ WebLower(one.value) \notin CssRollbacks
@@ -72,8 +72,10 @@ GlossStyles(got, element, pseudos, color) ==
             raw == IF isUsual THEN System(N("color"), pair[1]) ELSE CssComputed(got.s, got.cx, target, N("color"))
             ink == Settled(N("color"), raw, below.ink)
             Told(name) == LET text == Settled(name, CssComputed(got.s, got.cx, target, name), ink) IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+            inks == CaretInks(got, element, TRUE, below.ink)
             told == (N("text-decoration-inset") :> N("0px")) @@ (N("color") :> ink) @@ [name \in GlossDecorNames |-> Told(name)]
-        IN [ink |-> ink, isInked |-> below.isInked \/ raw # N("currentcolor"), fill |-> IF isUsual THEN System(N("background-color"), pair[2]) ELSE Told(N("background-color")), shadow |-> Told(N("text-shadow")),
+        IN IF pseudo = N("-caret") THEN [ink |-> IF inks.ink = Absent THEN below.ink ELSE inks.ink, isInked |-> below.isInked \/ inks.ink # Absent, fill |-> inks.fill, shadow |-> N("none"), line |-> [node |-> element, told |-> <<>>, lines |-> {}]]
+           ELSE [ink |-> ink, isInked |-> below.isInked \/ raw # N("currentcolor"), fill |-> IF isUsual THEN System(N("background-color"), pair[2]) ELSE Told(N("background-color")), shadow |-> Told(N("text-shadow")),
             line |-> [node |-> element, told |-> told, lines |-> Range(WebTokens(told[N("text-decoration-line")]))]]
       Step(acc, pseudo) == Append(acc, Of(pseudo, IF acc = <<>> THEN [ink |-> color, isInked |-> FALSE] ELSE acc[Len(acc)]))
   IN WebFold(Step, <<>>, pseudos)
