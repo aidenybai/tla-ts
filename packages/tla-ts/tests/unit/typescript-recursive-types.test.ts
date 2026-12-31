@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { DIST_CLI } from "./cli-harness";
 import { createStepEngineHarness } from "./step-engine-harness";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
@@ -351,28 +353,40 @@ describe("-checkTypes", () => {
     expect(check(source, ["-checkTypes"]).status).toBe(0);
   });
 
-  it("reports a wrong value with the call stack that the TLA+ definitions give", async () => {
-    const source = `${LIST}const getText = (last: string) => \`{"value":1,"next":{"value":\${last},"next":null}}\`;
+  const PARSED = `${LIST}const getText = (last: string) => \`{"value":1,"next":{"value":\${last},"next":null}}\`;
 let text = getText("2");
 const parse = (): List => JSON.parse(text);
 export const change = () => { text = getText('"2"'); };
 export const read = () => parse().value;
 `;
-    const [native, tla] = await Promise.all(
-      (["default", "off"] as const).map((mode) =>
-        harness.checkModel(source, mode, "model.ts", undefined, {
-          isTypeChecked: true,
-        }),
-      ),
+
+  it("reports a wrong value with the call stack that the TLA+ definitions give", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "model.ts"), PARSED);
+    const [native, tla] = ["on", "off"].map((mode) =>
+      spawnSync(
+        process.execPath,
+        [DIST_CLI, "-checkTypes", "-workers", "1", "-noGenerateSpecTE", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+        },
+      )
+        .stdout.split("\n")
+        .filter((line) => !/^(Running|Starting|Finished)/.test(line)),
     );
-    expect(native.entries).toContainEqual(["StrayText", expect.any(Number)]);
-    expect(tla.entries).toEqual([]);
-    expect(tla.locations.length).toBeGreaterThan(1);
-    expect([native.message, native.trace, native.locations]).toEqual([
-      tla.message,
-      tla.trace,
-      tla.locations,
-    ]);
+    expect(tla.join("\n")).toContain('whose next.value is \\"2\\"');
+    expect(tla.filter((line) => /^\d+\. Line \d+/.test(line)).length).toBeGreaterThan(1);
+    expect(native).toEqual(tla);
+  });
+
+  it("finds the wrong value in native code", async () => {
+    const result = await harness.checkModel(PARSED, "differential", "model.ts", undefined, {
+      isTypeChecked: true,
+    });
+    expect(result.message).toContain('whose next.value is \\"2\\"');
+    expect(result.entries).toContainEqual(["StrayText", expect.any(Number)]);
   });
 });
 
