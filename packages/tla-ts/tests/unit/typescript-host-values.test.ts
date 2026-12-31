@@ -444,3 +444,37 @@ export const run = () => {
   expect(result.message).toBeUndefined();
   expect(result.distinct).toBe(2);
 });
+
+it.each([
+  ["", "0"],
+  ["2", "2"],
+  ["2, 5", "2, 5"],
+  ["5, 2", "2, 5"],
+  ["-3", "0"],
+  ["-3, 4", "0, 4"],
+  ["4, -3", "0, 4"],
+  ["-1, -2", "0, 0"],
+  ["NaN, 3", "0, 3"],
+  ["1.9", "1"],
+  ["3, undefined", "3"],
+  ["3, null", "0, 3"],
+  ['"5", "2"', "2, 5"],
+])("takes substring(%s) of a random text as slice(%s)", async (substring, slice) => {
+  const result = await checkEngines(
+    ["on", "off"],
+    "()",
+    `const text: any = ${TEXT};
+  if (text.substring(${substring}) !== text.slice(${slice})) throw new Error("wrong");`,
+  );
+  expect(result.message).toBeUndefined();
+  expect(result.distinct).toBe(2);
+});
+
+it.each([
+  ["reads the substring", `${TEXT}.substring(2).length;`],
+  ["takes a substring to infinity", `${TEXT}.substring(2, Infinity);`],
+  ["takes a substring from a random place", `"abc".substring(Math.random());`],
+])("still stops where a program %s", async (_name, statement) => {
+  const result = await checkEngines(["on", "off"], "()", statement);
+  expect(result.message).toContain(RANDOM_STOP);
+});
