@@ -48,6 +48,22 @@ const PRINTED_INSTANCE_MODULES = new Map([
   ],
 ]);
 
+const ENABLED_MODULES = new Map([
+  [
+    "A",
+    "---- MODULE A ----\nCONSTANT J\nVARIABLE w\nBase == INSTANCE B WITH K <- J, u <- w\nSame == Base!Same\n====",
+  ],
+  [
+    "B",
+    "---- MODULE B ----\nEXTENDS Integers\nCONSTANT K\nVARIABLE u\nPair == <<K, K>>\nStep == u' = u /\\ K = K\nMove(i) == u' = i /\\ K = K\nSame == ENABLED (u' = u /\\ K = K)\nPairs == ENABLED (u' = u /\\ Pair = Pair)\nSteps == ENABLED Step\nMoves == ENABLED (Move(1) /\\ Move(1))\nBoth == K = K /\\ ENABLED (u' = K /\\ u' = K)\n====",
+  ],
+]);
+
+const ENABLED_INSTANCE = "I == INSTANCE B WITH K <- SUBSTITUTE, u <- x";
+
+const createEnabledSource = (instance: string, invariant: string) =>
+  `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\n${instance}\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == ${invariant}\n====`;
+
 const PRINTED_INSTANCE = 'LET L == INSTANCE Pure4 WITH c <- IF PrintT(<<"c">>) THEN x ELSE 0 IN';
 
 const PRINTED_PARAMETERIZED_INSTANCE =
@@ -260,6 +276,55 @@ describe("INSTANCE matches TLC", () => {
         onPrint: (text) => prints.push(text),
       });
       expect([result.status, result.generatedStates, prints.length]).toEqual(["success", 3, count]);
+    },
+  );
+
+  it.each([
+    [ENABLED_INSTANCE, "I!Same", 4],
+    [ENABLED_INSTANCE, "I!Pairs", 4],
+    [ENABLED_INSTANCE, "I!Steps", 4],
+    [ENABLED_INSTANCE, "I!Moves", 4],
+    [ENABLED_INSTANCE, "I!Both", 7],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Same", 3],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Steps", 3],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Moves", 3],
+    ["I == INSTANCE A WITH J <- SUBSTITUTE, w <- x", "I!Same", 4],
+  ])(
+    "evaluates a substitute once for the reads under ENABLED in %s %s, as TLC does",
+    async (instance, invariant, count) => {
+      const prints: string[] = [];
+      const run = (substitute: string) =>
+        check({
+          source: createEnabledSource(
+            instance.replace("SUBSTITUTE", substitute),
+            invariant.replace("SUBSTITUTE", substitute),
+          ),
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+          loadModule: (name) => ENABLED_MODULES.get(name),
+          onPrint: (text) => prints.push(text),
+        });
+      const printed = await run('IF PrintT("k") THEN 3 ELSE 0');
+      expect([printed.status, prints.length]).toEqual(["success", count]);
+      const random = await run("RandomElement(1..1000000)");
+      expect([random.status, random.distinctStates]).toEqual(["success", 3]);
+    },
+  );
+
+  it.each([
+    [ENABLED_INSTANCE, "I!Same"],
+    ["", "LET I == INSTANCE B WITH K <- SUBSTITUTE, u <- x IN I!Same"],
+  ])(
+    "evaluates a substitute once for the reads under ENABLED in %s %s where a definition of a definition draws at random, as TLC does",
+    async (instance, invariant) => {
+      const result = await check({
+        source: createEnabledSource(
+          `Draw(a) == RandomElement(1..1000000) + a\nOuter(a) == Draw(a)\n${instance.replace("SUBSTITUTE", "Outer(1)")}`,
+          invariant.replace("SUBSTITUTE", "Outer(1)"),
+        ),
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) => ENABLED_MODULES.get(name),
+      });
+      expect([result.status, result.distinctStates]).toEqual(["success", 3]);
     },
   );
 

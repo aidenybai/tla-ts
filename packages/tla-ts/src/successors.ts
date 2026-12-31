@@ -30,6 +30,7 @@ import {
   getBoundScopes,
   getBodyLiteral,
   getCalledBody,
+  getLocalCalledBody,
   getLazyFunction,
   toKeepLazyContext,
   getDefinition,
@@ -1148,7 +1149,7 @@ const compileCall = (
       );
     };
   }
-  return (run, scope, partial, action, isFixed, onComplete) => {
+  const runCall: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const context = getContext(run, scope, partial);
     const operator = resolveApplyOperator(expression, context);
     if (operator?.kind !== "Closure" || getBodyLiteral(operator.body, environment) !== undefined) {
@@ -1158,6 +1159,38 @@ const compileCall = (
     getRunner(operator.body, environment, isInit)(
       run,
       bindOperatorArguments(operator, expression.args, context),
+      partial,
+      isFixed ? action : name,
+      isFixed,
+      onComplete,
+    );
+  };
+  if (!environment.boundSubstitutions.calls.has(expression)) return runCall;
+  return (run, scope, partial, action, isFixed, onComplete) => {
+    const context = getContext(run, scope, partial);
+    const operator = resolveApplyOperator(expression, context);
+    const called =
+      operator?.kind === "Closure" && getBodyLiteral(operator.body, environment) === undefined
+        ? getCalledBody(expression, operator.body, environment)
+        : undefined;
+    if (operator?.kind !== "Closure" || called === undefined) {
+      runCall(run, scope, partial, action, isFixed, onComplete);
+      return;
+    }
+    getRunner(called, environment, isInit)(
+      run,
+      bindOperatorArguments(
+        {
+          kind: "Closure",
+          name: operator.name,
+          params: operator.params,
+          body: called,
+          scope,
+          site: undefined,
+        },
+        expression.args,
+        context,
+      ),
       partial,
       isFixed ? action : name,
       isFixed,
@@ -1194,7 +1227,7 @@ const compileIdentifier = (
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
   let functionRunner: Runner | undefined;
-  return (run, scope, partial, action, isFixed, onComplete) => {
+  const runIdentifier: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
     // TLC's getNextStates takes a LET definition's literal body and an argument's LazyValue#getCachedValue as a value, where enabled enters both.
     const isCached =
@@ -1278,6 +1311,19 @@ const compileIdentifier = (
     }
     bodyRunner ??= getRunner(definition.body, environment, isInit);
     bodyRunner(run, undefined, partial, isFixed ? action : actionName, isFixed, onComplete);
+  };
+  if (!isLocallyResolved(expression) || !environment.boundSubstitutions.calls.has(expression)) {
+    return runIdentifier;
+  }
+  return (run, scope, partial, action, isFixed, onComplete) => {
+    const localBody = getLocalCalledBody(
+      expression,
+      lookupScope(scope, expression.name),
+      environment,
+    );
+    if (localBody === undefined) runIdentifier(run, scope, partial, action, isFixed, onComplete);
+    else
+      getRunner(localBody, environment, isInit)(run, scope, partial, action, isFixed, onComplete);
   };
 };
 
