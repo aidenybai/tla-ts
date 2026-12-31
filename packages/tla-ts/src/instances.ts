@@ -58,6 +58,10 @@ export const frameSubstitutions = new WeakMap<Expression, () => Substitution[]>(
 
 export const substitutedExpressions = new WeakMap<Expression, Substitution>();
 
+export const isSubstitutedOccurrence = (expression: Expression, substitution: Substitution) =>
+  substitution.replacement !== expression &&
+  substitutionFrames.get(expression)?.some((frame) => !frameSubstitutions.has(frame)) === true;
+
 export const isSubstitutionDefinition = (definition: Definition) =>
   substitutedExpressions.has(definition.body) && !substitutionFrames.has(definition.body);
 
@@ -95,6 +99,8 @@ export const withBoundFrames = (
   const framed = withSubstitutionFrames(expression, frames);
   const owner = boundSubstitutions.lets.get(expression);
   if (owner) boundSubstitutions.lets.set(framed, owner);
+  const source = boundSubstitutions.sources.get(expression);
+  if (source) boundSubstitutions.sources.set(framed, source);
   return framed;
 };
 
@@ -458,6 +464,10 @@ export interface BoundSubstitutions {
   lets: WeakMap<Expression, Instantiation>;
   references: WeakMap<Expression, Expression>;
   calls: WeakMap<Expression, Instantiation | Instantiation[]>;
+  lambdas: WeakMap<Expression, Substitution>;
+  sources: WeakMap<Expression, Expression>;
+  rewritten: WeakMap<Expression, Map<Substitution, Expression>>;
+  copies: WeakMap<Expression, ReadonlyMap<string, string>>;
 }
 
 interface Instantiation {
@@ -830,6 +840,40 @@ const markCall = (rewrite: Rewrite, source: Expression, reference: Expression) =
   return reference;
 };
 
+const addRewritten = (
+  substitution: Substitution,
+  substituted: Expression,
+  instantiation: Instantiation,
+) => {
+  const frame = instantiation.frame;
+  if (!frame || substitution.replacement.kind === "Identifier") return;
+  const rewritten = instantiation.boundSubstitutions.rewritten;
+  const byFrame = rewritten.get(frame) ?? new Map<Substitution, Expression>();
+  rewritten.set(frame, byFrame);
+  if (!byFrame.has(substitution)) byFrame.set(substitution, substituted);
+};
+
+const getLambdaBody = (expression: Expression) => {
+  if (expression.kind === "Lambda") return expression.body;
+  const definition = expression.kind === "Let" ? expression.definitions[0] : undefined;
+  return definition?.name === LAMBDA_NAME ? definition.body : undefined;
+};
+
+const addRewrittenLambda = (
+  expression: Expression,
+  substituted: Expression,
+  instantiation: Instantiation,
+) => {
+  const body = getLambdaBody(expression);
+  const substitutedBody = getLambdaBody(substituted);
+  if (body === undefined || substitutedBody === undefined || body === substitutedBody) return;
+  const lambdas = instantiation.boundSubstitutions.lambdas;
+  const substitution = lambdas.get(body);
+  if (!substitution) return;
+  lambdas.set(substitutedBody, substitution);
+  addRewritten(substitution, substitutedBody, instantiation);
+};
+
 const substitute = (
   expression: Expression,
   rewrite: Rewrite,
@@ -844,11 +888,13 @@ const substitute = (
   const instanceOperators = rewrite.instantiation.instanceOperators;
   if (instanceOperators.has(expression)) instanceOperators.add(substituted);
   copyResolution(expression, substituted);
+  addRewrittenLambda(expression, substituted, rewrite.instantiation);
   const substitution = substitutedExpressions.get(expression);
   if (!substitution || substituted === expression || substitutedExpressions.has(substituted)) {
     return substituted;
   }
   substitutedExpressions.set(substituted, substitution);
+  addRewritten(substitution, substituted, rewrite.instantiation);
   if (substitutionFrames.isEmpty) return substituted;
   const frames = substitutionFrames.get(expression);
   if (frames && !substitutionFrames.has(substituted)) substitutionFrames.set(substituted, frames);
@@ -1162,6 +1208,8 @@ const copyDefinition = (rewrite: Rewrite, key: string): string => {
     if (body !== mapped.body) lets.set(body, instantiation);
     const copied = withInstanceParams({ ...mapped, body }, instantiation.params);
     if (copied.kind === "Operator") {
+      const sources = instantiation.boundSubstitutions.sources;
+      sources.set(copied.body, sources.get(definition.body) ?? definition.body);
       copyFrames(definition.body, body === mapped.body ? copied.body : mapped.body, lets);
     }
     return copied;
@@ -1243,6 +1291,9 @@ export const createInstantiation = (instantiation: Instantiation) => {
     return created;
   };
   const rewrite = createRewrite("Normal");
+  if (instantiation.frame) {
+    instantiation.boundSubstitutions.copies.set(instantiation.frame, rewrite.copies);
+  }
   createRewrite("Enabled");
   createRewrite("Primed");
   const getNormalCopy = (target: string) => getCopy(rewrite, target);

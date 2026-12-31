@@ -58,6 +58,7 @@ import {
   getCoverageSite,
   getLazyValueNode,
   getSubstitutionNode,
+  shareRewrittenSites,
   isChargedSubset,
   runAtCoverageNode,
   runInCoverageFrames,
@@ -93,6 +94,7 @@ import {
   frameSubstitutions,
   getSubstitutedOccurrence,
   isCalledCopy,
+  isSubstitutedOccurrence,
   substitutedExpressions,
   substitutionFrames,
   type BoundSubstitutions,
@@ -3815,7 +3817,7 @@ const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, cove
   }
   const substitution = substitutedExpressions.get(expression);
   if (!substitution) return countEvaluator(expression, evaluator, coverage);
-  if (substitution.replacement === expression) {
+  if (!isSubstitutedOccurrence(expression, substitution)) {
     return countSubstitution(
       substitution,
       countEvaluator(expression, evaluator, coverage),
@@ -3840,6 +3842,9 @@ const getCoverageEvaluator = (expression: Expression, evaluator: Evaluator, cove
 export const getEvaluator = (expression: Expression, environment: Environment): Evaluator => {
   const cached = environment.evaluators.get(expression);
   if (cached) return cached;
+  if (environment.coverage) {
+    shareRewrittenSites(environment.coverage, environment, expression);
+  }
   const compiled = compile(expression, environment);
   const callStack = environment.callStack;
   const frames = callStack && substitutionFrames.get(expression);

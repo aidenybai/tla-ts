@@ -1,10 +1,4 @@
-import {
-  getChildren,
-  isAssumeProve,
-  type Bound,
-  type Expression,
-  type SourceLocation,
-} from "../ast";
+import { isAssumeProve, type Bound, type Expression, type SourceLocation } from "../ast";
 import { getKindString } from "../builtins";
 import {
   formatRange,
@@ -672,20 +666,12 @@ const visitAt = (
   }
 };
 
-const getEnteredReplacement = (expression: Expression, replacement: Expression) => {
-  if (expression.kind === "Identifier") {
-    return replacement.kind === "Identifier" && expression.name === replacement.name
-      ? replacement
-      : expression;
-  }
-  const children = getChildren(expression);
-  const replaced = getChildren(replacement);
-  if (children.length !== replaced.length) return undefined;
-  for (let index = 0; index < children.length; index++) {
-    if (children[index] !== replaced[index]) return undefined;
-  }
-  return replacement;
-};
+const getEnteredReplacement = (expression: Expression, replacement: Expression) =>
+  expression.kind === "Identifier" &&
+  replacement.kind === "Identifier" &&
+  expression.name === replacement.name
+    ? replacement
+    : expression;
 
 const visitFramed = (
   replay: Replay,
@@ -693,7 +679,7 @@ const visitFramed = (
   items: ActionItem | undefined,
   scope: Scope | undefined,
   partial: State,
-  node: number,
+  parent: number,
 ): boolean =>
   withFrame(replay, expression, () => {
     const coverage = replay.coverage;
@@ -701,11 +687,13 @@ const visitFramed = (
       coverage && !replay.isInit && coverage.substitutionNodes.size !== 0
         ? substitutedExpressions.get(expression)
         : undefined;
-    const entered = substitution && getEnteredReplacement(expression, substitution.replacement);
     const substitutionNode =
-      coverage && substitution && entered ? getSubstitutionNode(coverage, substitution, true) : -1;
-    if (entered && substitutionNode !== -1 && substitutionNode !== node) {
-      return visitApplication(replay, entered, items, scope, partial, substitutionNode);
+      coverage && substitution ? getSubstitutionNode(coverage, substitution, true) : -1;
+    const isUncounted = substitutionNode === -1 && substitution?.replacement.kind === "Let";
+    const node = substitutionNode === -1 && !isUncounted ? parent : substitutionNode;
+    if (substitution && node !== parent && expression.kind !== "Let") {
+      const entered = getEnteredReplacement(expression, substitution.replacement);
+      return visitApplication(replay, entered, items, scope, partial, node);
     }
     switch (expression.kind) {
       case "Let": {
