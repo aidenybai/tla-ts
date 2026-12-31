@@ -11146,31 +11146,7 @@ const finishFragment = (
   return placeholder;
 };
 
-export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
-  const found = natives.fragments.get(key);
-  if (found !== undefined) return found;
-  const loadedCache = natives.fragmentCache;
-  if (
-    loadedCache?.loadedRuns !== undefined &&
-    loadedCache.loadedImage !== undefined &&
-    loadedCache.decodedRefPool !== undefined
-  ) {
-    const cachedIdx = lookupCachedFragmentIndex(loadedCache.loadedImage, key);
-    if (cachedIdx !== -1) {
-      const hydrated = hydrateCachedFragment(
-        natives,
-        cachedIdx,
-        loadedCache.loadedRuns,
-        loadedCache.loadedImage,
-        loadedCache.decodedRefPool,
-      );
-      if (hydrated !== undefined) {
-        fragmentKeyByObj.set(hydrated, key);
-        natives.fragments.set(key, hydrated);
-        return hydrated;
-      }
-    }
-  }
+const makeFragment = (natives: NativePorts, key: string, isLoop: boolean): Fragment | null => {
   let definition: (Definition & { kind: "Operator" }) | undefined;
   let lazyStored: LazyStoredCode | undefined;
   let lazyTree = -1;
@@ -11742,6 +11718,36 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   return finished;
 };
 
+export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
+  const found = natives.fragments.get(key);
+  if (found !== undefined) return found;
+  const loadedCache = natives.fragmentCache;
+  if (
+    loadedCache?.loadedRuns !== undefined &&
+    loadedCache.loadedImage !== undefined &&
+    loadedCache.decodedRefPool !== undefined
+  ) {
+    const cachedIdx = lookupCachedFragmentIndex(loadedCache.loadedImage, key);
+    if (cachedIdx !== -1) {
+      const hydrated = hydrateCachedFragment(
+        natives,
+        cachedIdx,
+        loadedCache.loadedRuns,
+        loadedCache.loadedImage,
+        loadedCache.decodedRefPool,
+      );
+      if (hydrated !== undefined) {
+        fragmentKeyByObj.set(hydrated, key);
+        natives.fragments.set(key, hydrated);
+        return hydrated;
+      }
+    }
+  }
+  return natives.program.context.environment.runtime.runWithoutLeaving(() =>
+    makeFragment(natives, key, isLoop),
+  );
+};
+
 const MAX_SHARED_DIRECT_RUNS = 16384;
 const sharedDirectRuns = new Map<string, DirectRun>();
 const compileDirectRun: (args: string, body: string) => DirectRun = Object(Function);
@@ -11978,8 +11984,15 @@ export const isSuspendingLoop = (natives: NativePorts, loop: Value) => {
   return key === null || isSuspendingKey(natives, key);
 };
 
-const createLoopState = (natives: NativePorts, context: NativeValue, value: NativeValue) => {
-  if (natives.program.context.environment.runtime.shouldLeaveExpansion?.() === true) {
+const createLoopState = (
+  natives: NativePorts,
+  context: NativeValue,
+  value: NativeValue,
+  mark: number,
+) => {
+  if (
+    natives.program.context.environment.runtime.shouldLeaveExpansion?.(2 ** (mark + 1)) === true
+  ) {
     throw new TlaLeftExpansionError();
   }
   return createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
@@ -12040,7 +12053,7 @@ export const runLoop = (
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
-      const after = createLoopState(natives, context, value);
+      const after = createLoopState(natives, context, value, mark);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12080,7 +12093,7 @@ export const runLoop = (
       context = completion.ctx;
       value = completion.value;
       if (--remaining !== 0) continue;
-      const after = createLoopState(natives, context, value);
+      const after = createLoopState(natives, context, value, mark);
       if (before !== undefined && valuesEqual(before, after)) {
         return crossResult(
           natives.program,
@@ -12120,7 +12133,7 @@ export const runLoop = (
     context = completion.ctx;
     value = completion.value;
     if (--remaining !== 0) continue;
-    const after = createLoopState(natives, context, value);
+    const after = createLoopState(natives, context, value, mark);
     if (before !== undefined && valuesEqual(before, after)) {
       return crossResult(
         natives.program,
