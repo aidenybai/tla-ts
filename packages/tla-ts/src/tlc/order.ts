@@ -1267,7 +1267,7 @@ const collectStringOrder = (
       references = {
         key: name ?? "",
         unit: name,
-        extends: module.extends,
+        extends: [...module.extends],
         instances: module.instances.map((instance) => instance.module),
         inner: [],
         allExtends: new Set(module.extends),

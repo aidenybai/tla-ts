@@ -8620,6 +8620,26 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it("leaves a parsed module as it was after a check with an operator of another module", async () => {
+    const source = parseModule(
+      "---- MODULE Tick ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 4\n====",
+    );
+    const config = "INIT Init\nNEXT Next";
+    const constrained = await check({
+      source,
+      config,
+      loadModule: (name) =>
+        name === "Small" ? "---- MODULE Small ----\nLimit == TRUE\n====" : undefined,
+      moduleOperators: [{ kind: "constraint", module: "Small", operator: "Limit" }],
+    });
+    const plain = await check({ source, config });
+    expect([constrained.distinctStates, source.extends, plain.distinctStates]).toEqual([
+      4,
+      ["Naturals"],
+      4,
+    ]);
+  });
+
   it("rebuilds the step to a successor under a VIEW once, as TLC's TLCTrace#printTrace does", async () => {
     const result = await check({
       source:
