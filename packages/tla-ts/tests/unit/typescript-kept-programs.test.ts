@@ -450,6 +450,7 @@ const LANGUAGE_RESULTS = [
   "(() => { const held: any = {}; return [held.__defineGetter__('a', () => 4), held.a, Object.keys(held), typeof held.__lookupGetter__('a'), typeof held.__lookupSetter__('a')]; })()",
   "(() => { const held: any = {}; held.__defineGetter__('a', () => 4); held.__defineSetter__('a', (value: unknown) => log.push(value)); held.a = 5; return held.a; })()",
   "({} as any).__defineGetter__({ toString: () => log.push(1) }, 5)",
+  "(() => { const held: any = {}; held.__defineGetter__({ toString: () => 'key' }, () => 4); return Object.keys(held); })()",
   "(Object.freeze({}) as any).__defineSetter__('a', () => 1)",
   "(Object.create({ get a() { return 7; } }) as any).__lookupGetter__('a')()",
   "typeof (Object.create({ get a() { return 1; } }, { a: { value: 1 } }) as any).__lookupGetter__('a')",
