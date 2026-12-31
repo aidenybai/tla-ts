@@ -1,11 +1,10 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
-import { getOutermostCast } from "./read-state";
+import { getOutermostCast, isCalled } from "./read-state";
 import {
   BUILTIN_METHODS,
   getKey,
   getTakenName,
-  isCalled,
   isMemberAccess,
   isTakenField,
 } from "./skipped-writes";
@@ -165,7 +164,10 @@ export const isKnownSyntax = (node: ts.Node) => {
     (modifier) => ts.isDecorator(modifier) || modifier.kind === ts.SyntaxKind.AccessorKeyword,
   );
   if (isMarked === true) return false;
-  if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) return false;
+  const isAwaiting =
+    ts.isVariableDeclarationList(node) &&
+    (node.flags & ts.NodeFlags.AwaitUsing) === ts.NodeFlags.AwaitUsing;
+  if (isAwaiting) return false;
   return (
     ts.isToken(node) ||
     ts.isIdentifier(node) ||

@@ -69,7 +69,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     requireRead();
     const list = read(held, name);
     if (list === ENDLESS) {
-      throw heap.refuse("a diagnostics channel that gains another subscriber per call");
+      throw heap.refuseValue("a diagnostics channel that gains another subscriber per call");
     }
     return list instanceof JsObject ? getElements(list).map(heap.resolve) : [];
   };
@@ -160,7 +160,18 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     }
   };
 
+  const noteFunction = (value: JsValue) => {
+    if (!(value instanceof JsObject) || value.call === undefined) return;
+    const captured = (value.listCaptured?.() ?? []).map((part) =>
+      part instanceof JsObject && heap.isOld(part) ? part.id : "",
+    );
+    const start = value.code === undefined ? value.id : value.code.pos;
+    const file = value.code?.getSourceFile().fileName ?? "";
+    heap.channelFunctions.set([file, start, ...captured].join(), value);
+  };
+
   const add = (register: Register, name: Key, value: JsValue) => {
+    noteFunction(value);
     if (isEndless(register, name)) return;
     clearEarlier(register, name);
     const listed = readListed(register, name);
@@ -223,7 +234,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
         (change) => change.binding.id >= firstNew || isSame(change.before, change.after),
       );
     if (!isUnchanged || heap.isHostUnread()) {
-      throw heap.refuse(
+      throw heap.refuseValue(
         "a diagnostics channel that gains another subscriber per call, which changes the state",
       );
     }
@@ -303,7 +314,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     const runStores = (name: string | symbol, data: JsValue, run: () => JsValue) => {
       const listed = readListed(stores, name);
       if (read(transformed, name) === true) {
-        throw heap.refuse("a diagnostics channel that transforms what a store holds");
+        throw heap.refuseValue("a diagnostics channel that transforms what a store holds");
       }
       const start = () => {
         publish(name, data);
@@ -351,6 +362,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
       unsubscribe: (receiver, args) => remove(subscribers, getName(receiver), args[0]),
       bindStore: (receiver, args) => {
         const name = getName(receiver);
+        noteFunction(args[1]);
         if (args[1] !== undefined) write(transformed, name, true);
         if (isEndless(stores, name)) return undefined;
         remove(stores, name, args[0]);
@@ -406,7 +418,8 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
       self: JsValue,
       args: readonly JsValue[],
     ) => {
-      if (isTraced(receiver)) throw heap.refuse("a trace of a tracing channel with subscribers");
+      if (isTraced(receiver))
+        throw heap.refuseValue("a trace of a tracing channel with subscribers");
       return heap.call(callback, self, args);
     };
 

@@ -1584,6 +1584,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (kind === Kind.InKeyword && ts.isPrivateIdentifier(node.left)) {
       const object = evaluate(node.right, scope);
       heap.requireRead(object);
+      if (isOpaque(object) && object !== heap.pending && heap.testObject(object)) {
+        return heap.createUnknown("boolean");
+      }
       if (heap.isObject(object)) {
         return object.properties.has(readPrivateName(node.left, scope));
       }
@@ -1943,6 +1946,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const hidden = new Set<string>();
     let object = heap.isObject(value) ? value : null;
     while (object !== null) {
+      heap.requireListed(object);
       if (object.host !== undefined && Object.keys(object.host).length > 0) {
         throw heap.refuse("the keys of one of JavaScript's own objects");
       }
@@ -1989,7 +1993,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const executeList = (list: ts.VariableDeclarationList, scope: Scope) => {
-    if ((list.flags & ts.NodeFlags.Using) !== 0) throw heap.refuse("a using declaration");
+    if ((list.flags & ts.NodeFlags.Using) !== 0) {
+      throw heap.refuseValue("a using declaration");
+    }
     for (const declaration of list.declarations) {
       const initializer = declaration.initializer;
       if (initializer === undefined && !isLexical(list)) continue;
@@ -2050,12 +2056,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
           })
         : undefined;
     if (heap.partMode !== "refuse") {
-      if (
-        reach === undefined ||
-        reach.isCallerReached ||
-        reach.isReplacingBuiltins ||
-        reach.isHostReached
-      ) {
+      if (reach === undefined || reach.isCallerReached || reach.isReplacingBuiltins) {
         throw cause;
       }
       if (heap.partMode === "offer") {

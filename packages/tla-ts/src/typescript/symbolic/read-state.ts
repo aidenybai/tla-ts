@@ -106,19 +106,32 @@ export const getOutermostCast = (node: ts.Node): ts.Node =>
     ? getOutermostCast(node.parent)
     : node;
 
+export const isCalled = (node: ts.Node) =>
+  (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+  node.parent.expression === node;
+
+const SCHEDULERS = new Set([
+  "clearImmediate",
+  "clearInterval",
+  "clearTimeout",
+  "queueMicrotask",
+  "setImmediate",
+  "setInterval",
+  "setTimeout",
+]);
+
+/** Whether a global only makes the host run a function after this code. */
+export const isScheduling = (node: ts.Identifier) =>
+  (SCHEDULERS.has(node.text) && isCalled(node)) ||
+  (node.text === "process" &&
+    ts.isPropertyAccessExpression(node.parent) &&
+    node.parent.name.text === "nextTick" &&
+    isCalled(node.parent));
+
 const getInitializer = (declaration: ts.Declaration) =>
   ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined
     ? skipCasts(declaration.initializer)
     : declaration;
-
-const BUILTIN_PATHS = new Set([
-  "Function",
-  "__proto__",
-  "constructor",
-  "eval",
-  "globalThis",
-  "prototype",
-]);
 
 const getFrozenLiteral = (node: ts.Node | undefined) => {
   if (
@@ -199,58 +212,16 @@ const isInWrittenTarget = (node: ts.Node) =>
           outer.parent.initializer === outer)),
   ) !== undefined;
 
-const isInOwnLiteral = (target: ts.Expression) => {
-  if (!ts.isPropertyAccessExpression(target)) return false;
-  const object = skipCasts(target.expression);
-  if (!ts.isIdentifier(object)) return false;
-  const declared: ts.Identifier[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isIdentifier(node) && node.text === object.text && isDeclared(node)) declared.push(node);
-    ts.forEachChild(node, visit);
-  };
-  const outermost = ts.findAncestor(target, (outer) => ts.isSourceFile(outer.parent));
-  if (outermost !== undefined) visit(outermost);
-  const declaration = declared[0]?.parent;
-  if (declared.length !== 1 || !ts.isVariableDeclaration(declaration)) return false;
-  const statement = declaration.parent.parent;
-  return (
-    ts.isVariableStatement(statement) &&
-    ts.isBlock(statement.parent) &&
-    ts.findAncestor(target, (outer) => outer === statement.parent) !== undefined &&
-    (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 &&
-    declaration.initializer !== undefined &&
-    ts.isObjectLiteralExpression(skipCasts(declaration.initializer))
-  );
-};
-
-const isWriting = (node: ts.Node, isKnown: (target: ts.Expression) => boolean): boolean => {
+/** Whether this code may write into an object that isn't the instance whose method runs. */
+export const isWritingObjects = (node: ts.Node): boolean => {
   if (isLocalsTypeNode(node) || isHelper(node) || isContractMethod(node)) return false;
   const target = getWrittenTarget(node);
   return (
-    (isObjectWrite(node) && (target === undefined || !isKnown(target))) ||
+    (isObjectWrite(node) && (target === undefined || !isOwnField(target))) ||
     isPackageImport(node) ||
-    ts.forEachChild(node, (inner) => isWriting(inner, isKnown)) === true
+    ts.forEachChild(node, isWritingObjects) === true
   );
 };
-
-/** Whether this code may write into an object that isn't the instance whose method runs. */
-export const isWritingObjects = (node: ts.Node) => isWriting(node, isOwnField);
-
-/** Whether this code may write into one of JavaScript's own objects. */
-export const isWritingBuiltins = (node: ts.Node) =>
-  isWriting(node, (target) => isOwnField(target) || isInOwnLiteral(target));
-
-const isDynamicKey = (node: ts.Node, checker: ts.TypeChecker) =>
-  !ts.isStringLiteralLike(node) &&
-  (checker.getTypeAtLocation(node).flags & ts.TypeFlags.NumberLike) === 0;
-
-/** Whether this code may replace a part of a builtin, such as `Math.max`. */
-export const isChangingBuiltins = (node: ts.Node, checker: ts.TypeChecker): boolean =>
-  !isLocalsTypeNode(node) &&
-  !isHelper(node) &&
-  (((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && BUILTIN_PATHS.has(node.text)) ||
-    (ts.isElementAccessExpression(node) && isDynamicKey(node.argumentExpression, checker)) ||
-    ts.forEachChild(node, (inner) => isChangingBuiltins(inner, checker)) === true);
 
 /** Reads what the code of these declarations may do with the variables and objects of the program's modules. */
 export const readStateUse = (
@@ -371,6 +342,9 @@ export const readStateUse = (
   const visitName = (node: ts.Identifier) => {
     if (node.text.startsWith(HELPER_PREFIX) || isLabel(node)) return;
     const symbol = getValueSymbol(checker, node);
+    const isOfHost =
+      symbol?.declarations?.every((held) => held.getSourceFile().isDeclarationFile) !== false;
+    if (isOfHost && isScheduling(node)) return;
     if (symbol === undefined && isPropertyName(node) && node.text !== "constructor") return;
     if (symbol === undefined || ["constructor", "eval", "globalThis"].includes(node.text)) {
       use.states.push({ name: node.text, kind: "object", isAssigned: false, isWritten: true });

@@ -49,7 +49,6 @@ import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
-import { isReachingBuiltins } from "./held-builtins";
 import { isHoldingObjects } from "./held-objects";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
@@ -58,15 +57,11 @@ import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-m
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
 import { readModuleValues } from "./module-values";
-import {
-  isChangingBuiltins,
-  isMaybeShared,
-  isMaybeWriting,
-  isWritingBuiltins,
-  isWritingObjects,
-  readStateUse,
-} from "./read-state";
+import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
+import { ANY_NAME, listRewritten } from "./rewritten-names";
+import { createPrimitiveCheck } from "./trusted-types";
 import { createReferences } from "./references";
+import { createChangeSearch } from "./running-code";
 import { requireKnownChanges } from "./skipped-code";
 import { dropWeakEntries } from "./weak-entries";
 import {
@@ -87,7 +82,9 @@ import {
   createDataProperty,
   isPrimitive,
   isSame,
+  isUnknown,
   JsObject,
+  listParts,
   PrivateName,
   Symbolic,
   type Binding,
@@ -149,6 +146,8 @@ interface ProgramFunction {
   /** Whether the proof drops what the function writes. */
   isDropping: boolean;
   isMaybeBoolean: boolean;
+  /** Whether this is what a law or an invariant does to the state. */
+  isLawStep?: boolean;
   /** The public member of an exported class that this runs. */
   member?: ClassMember;
 }
@@ -564,6 +563,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   let infinite: string[] = [];
   let isStale = false;
   let joined: PartCell[] | undefined;
+  let growing: PartCell | undefined;
 
   const addListed = (origin: Origin) => {
     const paths = listed.get(origin.owner) ?? new Set();
@@ -588,6 +588,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const undescribed = new Set<string>();
   const skipped = new Map<string, SkipReason>();
   const ruled = new Set<string>();
+  const stepping = new Set<string>();
   let running = "";
   let given: JsValue[] = [];
 
@@ -595,6 +596,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
   const addAssumption = (text: string) => assumptions.add(describeRunning(text));
 
+  const answers = new Set<string>();
   const createParameter = (path: string, domain: string) => {
     const fact = `${path} \\in ${domain}`;
     const known = unknowns.get(fact) ?? {
@@ -611,6 +613,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     (fact, name, questions) => {
       const known = unknowns.get(fact) ?? { name: names.getFresh(name), domain: "BOOLEAN" };
       unknowns.set(fact, known);
+      answers.add(known.name);
       return new Symbolic("boolean", simple(known.name), undefined, false, questions);
     },
     (text) => {
@@ -630,14 +633,20 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),
   );
-  let hasOtherBuiltins: boolean | undefined;
-  let hasHeldBuiltins: boolean | undefined;
   const files = program.sourceFiles.filter((file) => !file.isDeclarationFile);
-  heap.hasHeldBuiltins = () => (hasHeldBuiltins ??= isReachingBuiltins(files, checker));
-  heap.hasOtherBuiltins = () =>
-    (hasOtherBuiltins ??=
-      files.some((file) => isWritingBuiltins(file) || isChangingBuiltins(file, checker)) ||
-      heap.hasHeldBuiltins());
+  let findChanges: ReturnType<typeof createChangeSearch> | undefined;
+  const changes = new Map<ts.Node, ReturnType<ReturnType<typeof createChangeSearch>>>();
+  heap.listChanges = (part) => {
+    const known = changes.get(part);
+    if (known !== undefined) return known;
+    findChanges ??= createChangeSearch(files, checker);
+    const found = findChanges(part);
+    changes.set(part, found);
+    return found;
+  };
+  const rewritten = listRewritten(files, checker);
+  heap.isRewritten = (name) => rewritten.has(name) || rewritten.has(ANY_NAME);
+  heap.isPrimitiveNode = createPrimitiveCheck(files, checker);
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
   const values = createOpenedValues({
@@ -671,7 +680,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     },
   });
   heap.runStateMethod = contracts.runStateMethod;
-  heap.isCallRunning = contracts.isCallRunning;
+  let isLawRunning = false;
+  heap.isCallRunning = () => isLawRunning || contracts.isCallRunning();
   heap.createUnknownList = (path) => {
     const unknownList = heap.createArray([]);
     unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`);
@@ -796,11 +806,12 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
         );
       }
+      heap.loseBuiltins(declaration);
       skipped.set(held.path, "unread");
       throw new Restart();
     };
 
-    const functions = readFunctions(
+    const read = readFunctions(
       entry,
       checker,
       loaded.exports,
@@ -833,6 +844,22 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         return members;
       },
     );
+    const functions = read.flatMap((programFunction): ProgramFunction[] => {
+      if (!programFunction.isBoolean || !stepping.has(getLabel(programFunction))) {
+        return [programFunction];
+      }
+      const path = `${getLabel(programFunction)}, as a step,`;
+      if (skipped.get(path) === "unread") return [programFunction];
+      const step: ProgramFunction = {
+        ...programFunction,
+        kind: "action",
+        held: { ...programFunction.held, path },
+        name: names.getFresh(`${programFunction.name}_step`),
+        isBoolean: false,
+        isLawStep: true,
+      };
+      return [programFunction, step];
+    });
     const places: Place[] = [];
 
     const findPlace = (cell: Cell) => places.find((place) => isSameCell(place.cell, cell));
@@ -1159,15 +1186,21 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       return programFunction.member === undefined ? call() : runNamed(programFunction, call);
     };
 
+    const isStepping = (programFunction: ProgramFunction) =>
+      programFunction.isBoolean && stepping.has(getLabel(programFunction));
+
+    const isClaimed = (programFunction: ProgramFunction) =>
+      programFunction.kind === "contract" || isStepping(programFunction);
+
     const isCuttable = (programFunction: ProgramFunction) =>
       isLanguageFile &&
       programFunction.kind === "action" &&
-      !programFunction.isBoolean &&
       !programFunction.isDropping &&
       !ruled.has(getLabel(programFunction));
 
     const runFunction = (programFunction: ProgramFunction) => {
       heap.partMode = "refuse";
+      isLawRunning = isStepping(programFunction);
       if (!isCuttable(programFunction)) return callFunction(programFunction);
       heap.partMode = skipping.causes.has(getLabel(programFunction)) ? skipping.part : "offer";
       try {
@@ -1177,19 +1210,24 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       }
     };
 
+    const isDecided = (truth: Symbolic) =>
+      !isUnknown(truth) && ![...answers].some((name) => mentions(truth.value.text, name));
+
     const callClaim = (programFunction: ProgramFunction) =>
       heap.runCall(() => {
         heap.isStartingSubject = false;
         heap.skippedCause = undefined;
         try {
           const result = runFunction(programFunction);
-          if (programFunction.kind !== "contract" || heap.skippedCause === undefined) return result;
-          if (heap.test(getTruth(result))) return true;
+          if (!isClaimed(programFunction) || heap.skippedCause === undefined) return result;
+          const truth = getTruth(result);
+          if (truth instanceof Symbolic && isDecided(truth)) return truth;
+          if (heap.test(truth)) return true;
         } catch (error) {
           if (error instanceof TlaTypeScriptError) {
             if (contracts.holdsWithoutOutcome()) return true;
           } else if (!(error instanceof Thrown || error instanceof Refuted)) throw error;
-          if (programFunction.kind !== "contract" || heap.skippedCause === undefined) throw error;
+          if (!isClaimed(programFunction) || heap.skippedCause === undefined) throw error;
         }
         throw heap.skippedCause;
       });
@@ -1205,7 +1243,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           ),
         ),
       );
-      heap.isStartingSubject = contracts.isSubject(programFunction.value);
+      heap.isStartingSubject = isLenient;
       return heap.call(programFunction.value, undefined, given);
     };
 
@@ -1239,8 +1277,18 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       } catch (error) {
         if (!(error instanceof TlaTypeScriptError)) throw error;
         heap.lostState = error;
+        heap.loseBuiltins(programFunction.node);
         throw new Restart();
       }
+    };
+
+    const noteHanded = (result: JsValue) => {
+      const changed = heap.getChanges();
+      const kept = [
+        ...[...changed.bindings.keys()].map((binding) => binding.value),
+        ...[...changed.objects.keys()].flatMap(listParts),
+      ];
+      heap.handed.note([result], kept, given);
     };
 
     const run = (programFunction: ProgramFunction, news?: News) => {
@@ -1261,9 +1309,21 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
             const holds =
               !(isFree(programFunction.kind) && contracts.didBreak()) &&
               heap.test(getTruth(result));
-            return { result: holds, changes: getClaimChanges(programFunction, opened) };
+            const written = getClaimChanges(programFunction, opened);
+            const isStep =
+              written.length > 0 &&
+              (contracts.isSubject(programFunction.value) ||
+                written.every(
+                  (change) => "object" in change.cell && heap.channelLists.has(change.cell.object),
+                ));
+            if (isStep && !isFree(programFunction.kind) && !isStepping(programFunction)) {
+              stepping.add(getLabel(programFunction));
+              throw new Restart();
+            }
+            return { result: holds, changes: written };
           }
           dropWeakEntries(heap, heap.getChanges(), [result, ...given]);
+          if (programFunction.kind === "action") noteHanded(result);
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
           if (error instanceof Thrown) {
@@ -1271,6 +1331,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
               return undefined;
             }
             dropWeakEntries(heap, heap.getChanges(), [error.value, ...given]);
+            noteHanded(error.value);
             return { result: undefined, changes: getChanges(opened, true) };
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
@@ -1360,6 +1421,19 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       return links;
     };
 
+    const isLenient =
+      functions.some((programFunction) => isFree(programFunction.kind)) &&
+      functions.every((programFunction) => programFunction.kind !== "invariant");
+
+    const joinShapes = (cell: Cell, left: Shape, right: Shape) => {
+      try {
+        return shapes.join(left, right, getOrigin(cell));
+      } catch (error) {
+        if (error instanceof Overflow && cell.kind !== "joint") growing = cell;
+        throw error;
+      }
+    };
+
     const widenPlaces = (paths: readonly Path[]) => {
       const news: News[] = [];
       let isWider = false;
@@ -1373,7 +1447,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           shape: shapes.getShape(readCell(cell), origin),
         };
         if (found === undefined) places.push(place);
-        const shape = shapes.join(place.shape, shapes.getShape(change.value, origin), origin);
+        const shape = joinShapes(cell, place.shape, shapes.getShape(change.value, origin));
         if (found !== undefined && shapes.isCovering(place.shape, shape)) continue;
         if (shape.kind === "choice") {
           const count = place.shape.kind === "choice" ? place.shape.members.length : 0;
@@ -1386,10 +1460,6 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       return { news, isWider };
     };
 
-    const isLenient =
-      functions.some((programFunction) => isFree(programFunction.kind)) &&
-      functions.every((programFunction) => programFunction.kind !== "invariant");
-
     const runOrSkip = (programFunction: ProgramFunction, news?: News) => {
       try {
         const paths = run(programFunction, news);
@@ -1400,6 +1470,13 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           (error instanceof Overflow && (joined !== undefined || listed.size === 0));
         const label = getLabel(programFunction);
         if (!isUnsupported || isFree(programFunction.kind)) throw error;
+        if (error instanceof Overflow && isLenient && growing !== undefined) {
+          const cell = growing;
+          growing = undefined;
+          joined = undefined;
+          heap.loseGrowing(cell, error.error);
+          throw new Restart();
+        }
         if (
           contracts.hasLoopRules() &&
           programFunction.kind === "action" &&
@@ -1409,12 +1486,25 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           ruled.add(label);
           throw new Restart();
         }
+        const isUnusualLaw =
+          error instanceof TlaTypeScriptError &&
+          (error instanceof TlaUnknownValueError || contracts.isSubject(programFunction.value)) &&
+          isLanguageFile &&
+          programFunction.isBoolean &&
+          !programFunction.isDropping &&
+          !stepping.has(label);
+        if (isUnusualLaw) {
+          stepping.add(label);
+          throw new Restart();
+        }
         if (heap.partMode === "offered") {
           skipping.causes.set(label, error);
           throw new Restart();
         }
         const cause = skipping.causes.get(label) ?? error;
-        if (programFunction.member === undefined && !isLenient) throw cause;
+        const isOwnExport =
+          programFunction.member === undefined && programFunction.isLawStep !== true;
+        if (isOwnExport && !isLenient) throw cause;
         return skipUnread(programFunction.held, label, cause);
       }
     };
@@ -1632,7 +1722,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       );
     }
     if (programFunction.isBoolean) {
-      if (isWriting && !isFree(programFunction.kind)) {
+      if (isWriting && !isFree(programFunction.kind) && !stepping.has(getLabel(programFunction))) {
         throw new TlaTypeScriptError(
           `tla-ts can't tell whether ${programFunction.name} is an action or an invariant: it returns a boolean, as an invariant does, and writes the state, as an action does. Return nothing from an action, and write no state in an invariant`,
           programFunction.node,

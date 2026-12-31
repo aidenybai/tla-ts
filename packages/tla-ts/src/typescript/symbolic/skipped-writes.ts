@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
-import { getOutermostCast, isDeclared, isPropertyName } from "./read-state";
+import { getOutermostCast, isCalled, isDeclared, isPropertyName } from "./read-state";
 import type { JsObject, ObjectClass } from "./values";
 
 const PURE_OBJECT_METHODS = new Set([
@@ -94,10 +94,6 @@ type Name = ts.Identifier | ts.PrivateIdentifier | ts.StringLiteralLike;
 
 const isName = (node: ts.Node): node is Name =>
   ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node);
-
-export const isCalled = (node: ts.Node) =>
-  (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
-  node.parent.expression === node;
 
 /** Whether an object changes only where code writes into it or calls one of its methods. */
 export const isStill = (object: JsObject) =>

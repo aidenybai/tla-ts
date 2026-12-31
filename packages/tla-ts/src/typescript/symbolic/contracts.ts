@@ -845,7 +845,9 @@ export const createContracts = (options: ContractsOptions) => {
     claimArguments(activation);
     heap.unread = {
       count: heap.getCount(),
-      hasOtherBuiltins: heap.hasOtherBuiltins(),
+      changes: heap.getChangedKeys(
+        activation.subject instanceof JsObject ? activation.subject.code : undefined,
+      ),
     };
     const call = heap.createPlain([
       ["subject", activation.subject],

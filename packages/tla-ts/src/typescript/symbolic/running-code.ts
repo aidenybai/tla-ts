@@ -1,0 +1,170 @@
+import ts from "@typescript/typescript6";
+import { skipCasts } from "../context";
+import { isPrimitiveType } from "../proof-domains";
+import { createBuiltinUses, getDeclaredName, isOfProgram, isTypeOnly } from "./builtin-uses";
+import { getGlobalEffect } from "./known-effects";
+import { getOutermostCast, getWrittenTarget, isHelper } from "./read-state";
+import { BUILTIN_METHODS, isMemberAccess } from "./skipped-writes";
+import { ANY_KEY, createChanges, type Changes } from "./values";
+
+const DEFAULT_NAME = "default";
+
+const listNodes = (root: ts.Node, isWanted: (node: ts.Node) => boolean) => {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node) => {
+    if (isTypeOnly(node) || isHelper(node)) return;
+    if (isWanted(node)) found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return found;
+};
+
+const getName = (node: ts.Node) => {
+  if (ts.isMemberName(node) || ts.isStringLiteralLike(node) || ts.isNumericLiteral(node)) {
+    return node.text;
+  }
+  const isDefault =
+    node.kind === ts.SyntaxKind.DefaultKeyword ||
+    ts.isExportAssignment(node) ||
+    (ts.isImportClause(node) && node.name !== undefined);
+  return isDefault ? DEFAULT_NAME : undefined;
+};
+
+const isIntroducing = (node: ts.Node) =>
+  isMemberAccess(node.parent)
+    ? getWrittenTarget(node.parent.parent) === node.parent
+    : ("name" in node.parent && node.parent.name === node) || !ts.isMemberName(node);
+
+const getUnit = (node: ts.Node): ts.Node =>
+  ts.isParameter(node) ||
+  ts.isClassElement(node) ||
+  ts.isSourceFile(node.parent) ||
+  (ts.isStatement(node) && !ts.isBlock(node))
+    ? node
+    : getUnit(node.parent);
+
+const isDeclaringOnly = (unit: ts.Node, code: ts.Node) => {
+  if (unit === code || !ts.isVariableStatement(unit)) return unit === code;
+  const declarations = unit.declarationList.declarations;
+  const value = declarations[0].initializer;
+  return declarations.length === 1 && value !== undefined && skipCasts(value) === code;
+};
+
+const isReadingField = (node: ts.Node) =>
+  isMemberAccess(node.parent) && getWrittenTarget(node.parent.parent) !== node.parent;
+
+const isWritingField = (node: ts.Node) =>
+  isMemberAccess(node.parent) && getWrittenTarget(node.parent.parent) === node.parent;
+
+const isOwner = (node: ts.Node) =>
+  ts.isClassLike(node) || (ts.isFunctionLike(node) && !ts.isArrowFunction(node));
+
+/** Creates a search for the keys of the members that a part of the program may change in JavaScript's own objects and in functions. It reads the code that the part may run, through every name that this code holds. */
+export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.TypeChecker) => {
+  const uses = createBuiltinUses(files, checker);
+  const units = new Map<string, Set<ts.Node>>();
+  const introduced = new Set<string>();
+
+  const isPrimitive = (node: ts.Node) => isPrimitiveType(checker.getTypeAtLocation(node));
+
+  const isKnownCallee = (callee: ts.Expression): boolean => {
+    if (!isMemberAccess(callee)) {
+      return (
+        ts.isIdentifier(callee) &&
+        (isOfProgram(callee, checker) || getGlobalEffect(callee) === "none")
+      );
+    }
+    const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee.argumentExpression;
+    const holder = skipCasts(callee.expression);
+    return (
+      BUILTIN_METHODS.has(getName(name) ?? "") ||
+      isOfProgram(name, checker) ||
+      (ts.isIdentifier(holder) &&
+        (holder.text === "console" || getGlobalEffect(holder) === "none") &&
+        !isOfProgram(holder, checker))
+    );
+  };
+
+  const listGiven = (node: ts.Node) =>
+    (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+    !isKnownCallee(skipCasts(node.expression))
+      ? (node.arguments ?? []).filter((argument) => !isPrimitive(argument))
+      : [];
+
+  const addLaterChanges = (node: ts.Node, changes: Changes) => {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) uses.addChanges(node, changes);
+    else ts.forEachChild(node, (inner) => addLaterChanges(inner, changes));
+  };
+
+  for (const file of files) {
+    for (const node of listNodes(file, (inner) => getName(inner) !== undefined)) {
+      const name = getName(node) ?? DEFAULT_NAME;
+      if (isIntroducing(node)) introduced.add(name);
+      units.set(name, (units.get(name) ?? new Set<ts.Node>()).add(getUnit(node)));
+    }
+  }
+  const given = files.flatMap((file) =>
+    listNodes(file, (node) => listGiven(node).length > 0).flatMap(listGiven),
+  );
+
+  return (part: ts.Node) => {
+    const reached = new Set<ts.Node>([part, ...given]);
+    const names = new Set<string>();
+
+    const reachCallers = (code: ts.Node) => {
+      const name = getDeclaredName(code);
+      if (name === undefined) reached.add(getUnit(code.parent));
+      for (const unit of units.get(name ?? "") ?? []) {
+        if (!isDeclaringOnly(unit, code)) reached.add(unit);
+      }
+    };
+
+    const reachOwner = (node: ts.Node) => {
+      const owner = ts.findAncestor(node, isOwner);
+      if (owner === undefined || isReadingField(node)) return;
+      if (ts.isClassLike(owner)) reached.add(owner);
+      else reachCallers(owner);
+      if (!isWritingField(node) && ts.isClassLike(owner.parent)) reached.add(owner.parent);
+    };
+
+    const reachNamed = (node: ts.Node, name: string) => {
+      const isSettled =
+        ts.isIdentifier(node) &&
+        !isMemberAccess(node.parent) &&
+        getOutermostCast(node) === node &&
+        isPrimitive(node);
+      if (names.has(name) || !introduced.has(name) || isSettled) return;
+      names.add(name);
+      for (const unit of units.get(name) ?? []) {
+        reached.add(unit);
+        if (ts.isParameter(unit)) reachCallers(unit.parent);
+      }
+    };
+
+    const reach = (node: ts.Node) => {
+      if (node.kind === ts.SyntaxKind.SuperKeyword) {
+        const owner = ts.findAncestor(node, ts.isClassLike);
+        for (const clause of owner?.heritageClauses ?? []) reached.add(clause);
+      }
+      if (
+        node.kind === ts.SyntaxKind.ThisKeyword ||
+        (ts.isIdentifier(node) && node.text === "arguments")
+      ) {
+        reachOwner(node);
+      }
+      const name = getName(node);
+      if (name !== undefined) reachNamed(node, name);
+    };
+
+    const changes = createChanges();
+    uses.addChanges(part, changes);
+    for (const node of reached) {
+      if (uses.isHolding(node)) changes.builtins.add(ANY_KEY);
+      addLaterChanges(node, changes);
+      for (const inner of listNodes(node, () => true)) reach(inner);
+    }
+    if (changes.builtins.has(ANY_KEY)) changes.functions.add(ANY_KEY);
+    return changes;
+  };
+};

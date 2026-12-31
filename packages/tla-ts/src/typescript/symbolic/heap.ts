@@ -2,6 +2,7 @@ import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError, TlaUnknownValueError } from "../../errors";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
+import { createHandedObjects } from "./handed-objects";
 import { isInHelper } from "./read-state";
 import type { LostField, Reach } from "./skipped-code";
 import { isTlaString } from "../spec/units";
@@ -29,6 +30,11 @@ import {
   isOpaque,
   isUnknown,
   JsObject,
+  addChanges,
+  ANY_KEY,
+  ANY_SYMBOL,
+  createChanges,
+  type Changes,
   PrivateName,
   Quotient,
   Symbolic,
@@ -179,6 +185,17 @@ const writeState = (object: JsObject, state: ObjectState) => {
   if (state.elements !== undefined) object.typed?.elements.set(state.elements);
 };
 
+type GrowingCell =
+  | { kind: "binding"; binding: Binding }
+  | { kind: "property"; object: JsObject; key: MemberKey }
+  | { kind: "contents"; object: JsObject };
+
+const getKeyText = (key: MemberKey) =>
+  typeof key === "object" ? key.text : typeof key === "string" ? key : undefined;
+
+const isPrototype = (host: object) =>
+  typeof host === "object" && Object.hasOwn(host, "constructor");
+
 interface Epoch {
   bindings: Map<Binding, Stored>;
   objects: Map<JsObject, ObjectState>;
@@ -186,7 +203,7 @@ interface Epoch {
 
 interface Unread {
   count: number;
-  hasOtherBuiltins: boolean;
+  changes: Changes;
 }
 
 interface Interruption extends Unread {
@@ -228,8 +245,9 @@ interface Hooks {
   skippedCause: TlaTypeScriptError | undefined;
   /** Whether a claim reads how many arguments a call passes to a rest parameter. */
   isRestCounted: boolean;
-  hasOtherBuiltins: () => boolean;
-  hasHeldBuiltins: () => boolean;
+  listChanges: (part: ts.Node) => Changes;
+  isRewritten: (name: string) => boolean;
+  isPrimitiveNode: (node: ts.Expression) => boolean;
   lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
@@ -334,8 +352,9 @@ export const createHeap = (
   let hasSubscribed = false;
   let interruption: Interruption | undefined;
   let lost: Reach | undefined;
-  let hasLostBuiltins = false;
+  const lostKeys = createChanges();
   let hasLostModules = false;
+  let growing: TlaTypeScriptError | undefined;
   const fromSkipped = new Set<Stored>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
@@ -535,8 +554,12 @@ export const createHeap = (
       );
     }
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit") {
-      hasLostBuiltins = true;
-      throw refuse("a write into one of JavaScript's own objects");
+      const isKnown = key !== undefined && !(key instanceof PrivateName);
+      const keys = isKnown && !isPrototype(object.host) ? lostKeys.named : lostKeys.builtins;
+      keys.add(isKnown ? key : ANY_KEY);
+      const what = "a write into one of JavaScript's own objects";
+      const isAdding = isKnown && !isPrototype(object.host) && !(key in object.host);
+      throw isAdding ? refuseValue(what) : refuse(what);
     }
     const isChannelList = heap.channelLists.has(object);
     hasSubscribed ||= isChannelList;
@@ -544,6 +567,7 @@ export const createHeap = (
       !isChannelList && (object.host !== undefined || object.id < builtinCount);
     recordObject(object);
     isShared ||= isOld(object) || isFromCaller(object);
+    if (object.isCopy) heap.handed.noteCopy(key instanceof PrivateName ? undefined : key);
     if (!isOld(object)) return;
     written.add(object);
     if (!objects.has(object)) objects.set(object, copyState(object));
@@ -800,6 +824,7 @@ export const createHeap = (
     heap.unread === undefined && heap.pending === undefined
       ? (heap.lostState ??
         interruption?.cause ??
+        growing ??
         refuseValue("a read of what a caller's code may have changed"))
       : new Pending();
 
@@ -818,10 +843,13 @@ export const createHeap = (
   };
 
   const interrupt = (known: Unread, skipped?: Skipped, reach?: Reach) => {
+    const changes = createChanges();
+    addChanges(changes, known.changes);
+    if (interruption !== undefined) addChanges(changes, interruption.changes);
     interruption = {
       position: interruption?.position ?? epochs.length,
       count: Math.max(known.count, interruption?.count ?? 0),
-      hasOtherBuiltins: known.hasOtherBuiltins || interruption?.hasOtherBuiltins === true,
+      changes,
       skipped: [...(interruption?.skipped ?? []), ...(skipped === undefined ? [] : [skipped.part])],
       cause: interruption?.cause ?? skipped?.cause,
       reach,
@@ -841,7 +869,11 @@ export const createHeap = (
     isMakingWriters: false,
     isCallerReached: false,
     isReplacingBuiltins: false,
+    builtinKeys: new Set(),
+    keysAnywhere: new Set(),
     isHostReached: false,
+    isHandingOver: false,
+    isHostHolding: false,
   });
 
   const lose = (reach: Reach) => {
@@ -859,6 +891,9 @@ export const createHeap = (
       reached: new Set([...known.reached, ...[...reach.reached].filter(isOld)]),
       direct: new Set([...known.direct, ...[...reach.direct].filter(isOld)]),
       isMakingWriters: known.isMakingWriters || reach.isMakingWriters,
+      isHostReached: known.isHostReached || reach.isHostReached,
+      isHandingOver: known.isHandingOver || reach.isHandingOver,
+      isHostHolding: known.isHostHolding || reach.isHostHolding,
       isMovingObjects: known.isMovingObjects || reach.isMovingObjects,
       isHoldingBuiltins: known.isHoldingBuiltins || reach.isHoldingBuiltins,
       named: new Set([...known.named, ...[...reach.named].filter(isOld)]),
@@ -867,14 +902,21 @@ export const createHeap = (
 
   const isLost = (item: Binding | JsObject) => lost?.items.has(item) === true;
 
+  const listChangedKeys = (part: ts.Node | undefined) =>
+    hasChangedBuiltins || part === undefined ? createChanges([ANY_KEY]) : heap.listChanges(part);
+
+  const loseBuiltins = (part: ts.Node | undefined) => {
+    addChanges(lostKeys, listChangedKeys(part));
+  };
+
   const skip = (skipped: Skipped, reach: Reach | undefined) => {
-    const isReplacing = reach?.isReplacingBuiltins !== false;
-    const hasOtherBuiltins = isReplacing ? heap.hasOtherBuiltins() : heap.hasHeldBuiltins();
-    hasLostBuiltins ||= hasOtherBuiltins;
-    hasLostModules ||= hasOtherBuiltins && isReplacing;
-    if (reach === undefined) interrupt({ count, hasOtherBuiltins }, skipped);
+    const changes = createChanges(reach?.builtinKeys);
+    addChanges(changes, listChangedKeys(skipped.part));
+    addChanges(lostKeys, changes);
+    hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
+    if (reach === undefined) interrupt({ count, changes }, skipped);
     else {
-      interrupt({ count: reach.isCallerReached ? boundary : 0, hasOtherBuiltins }, skipped, reach);
+      interrupt({ count: reach.isCallerReached ? boundary : 0, changes }, skipped, reach);
     }
   };
 
@@ -885,7 +927,7 @@ export const createHeap = (
     if (isShared) {
       throw refuse("a conversion of a caller's object after a write that its code may see");
     }
-    interrupt({ count: hasSkipped() ? count : boundary, hasOtherBuiltins: false });
+    interrupt({ count: hasSkipped() ? count : boundary, changes: createChanges() });
     if (test(createUnknown(unknownCount++, "boolean")))
       return createUnknown(unknownCount++, "number");
     throw new Thrown(createOpaque("what a conversion throws"), heap.node);
@@ -1118,19 +1160,60 @@ export const createHeap = (
     };
   };
 
+  const isIn = (changes: ReadonlySet<Key> | undefined, key: Key) =>
+    changes !== undefined &&
+    changes.size > 0 &&
+    (changes.has(key) ||
+      changes.has(ANY_KEY) ||
+      (typeof key === "symbol" && changes.has(ANY_SYMBOL)));
+
+  const hasNames = (changes: ReadonlySet<Key> | undefined) =>
+    changes !== undefined && [...changes].some((key) => key === ANY_KEY || typeof key === "string");
+
+  const isOwnFunction = (object: JsObject) => {
+    if (object.call !== undefined) return true;
+    const maker = object.properties.get("constructor");
+    return maker?.kind === "data" && maker.value instanceof JsObject;
+  };
+
   const isMaybeReplaced = (object: JsObject, key: Key) => {
-    if (object.id >= builtinCount) return false;
-    const hasOtherBuiltins =
-      heap.unread?.hasOtherBuiltins === true ||
-      interruption?.hasOtherBuiltins === true ||
+    if (object.id >= builtinCount) {
+      return (
+        isOld(object) &&
+        (isIn(heap.unread?.changes.functions, key) || isIn(interruption?.changes.functions, key)) &&
+        isOwnFunction(object) &&
+        !isInHelper(heap.node)
+      );
+    }
+    const isChanged =
+      isIn(heap.unread?.changes.builtins, key) ||
+      isIn(interruption?.changes.builtins, key) ||
+      isIn(heap.unread?.changes.named, key) ||
+      isIn(interruption?.changes.named, key) ||
       (keysOfCallers.size > 0 && keysOfCallers.has(key));
-    if (!hasOtherBuiltins || isInHelper(heap.node)) return false;
+    if (!isChanged || isInHelper(heap.node)) return false;
     if (key === "getBuiltinModule" || (object.host === globalThis && FIXED_GLOBALS.has(key))) {
       return false;
     }
     const property = object.properties.get(key) ?? (object.host && readHost(object.host, key));
     return property?.kind !== "data" || property.isWritable || property.isConfigurable;
   };
+
+  const isMaybeExtended = (object: JsObject) => {
+    const isOwn = object.id >= builtinCount;
+    if (isInHelper(heap.node) || (isOwn && !(isOld(object) && isOwnFunction(object)))) return false;
+    const kind = isOwn ? "functions" : "builtins";
+    return (
+      hasNames(heap.unread?.changes[kind]) ||
+      hasNames(interruption?.changes[kind]) ||
+      (!isOwn && hasNames(keysOfCallers)) ||
+      (object.call !== undefined &&
+        (hasNames(heap.unread?.changes.named) || hasNames(interruption?.changes.named)))
+    );
+  };
+
+  const hasLostKeys = () =>
+    lostKeys.builtins.size + lostKeys.named.size + lostKeys.functions.size > 0;
 
   const getAddedLabel = (object: JsObject, key: Key) =>
     boundary > 0 &&
@@ -1371,7 +1454,10 @@ export const createHeap = (
       }
       const own = getOwn(object, key);
       if (own !== undefined) {
-        if (own.kind === "data") return resolve(own.value);
+        if (own.kind === "data") {
+          const known = resolve(own.value);
+          return object.opened === undefined ? known : requireApart(object, key, known);
+        }
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
       object = getPrototypeOf(object);
@@ -1380,7 +1466,7 @@ export const createHeap = (
       const optionalPath = `${opened.opened}${getKeyLabel(key)}`;
       const added = createOpaque(optionalPath);
       opened.properties.set(key, { ...createDataProperty(added), optionalPath });
-      return added;
+      return requireApart(opened, key, added);
     }
     return undefined;
   };
@@ -1758,6 +1844,40 @@ export const createHeap = (
     value === null ||
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
 
+  const isArgument = (object: JsObject, argument: JsObject) => {
+    if (argument.opened === undefined || !heap.handed.has(object)) return false;
+    if (test(getUnknown(`${argument.opened} === ${getLabel(object)}`, "isSame"))) return true;
+    heap.handed.setApart(object);
+    return false;
+  };
+
+  const isCopySkipped = (key: Key) => {
+    const reach = interruption?.reach;
+    if (reach === undefined) return hasSkipped();
+    if (reach.keysAnywhere.has(key) || reach.keysAnywhere.has(ANY_KEY)) return true;
+    for (const item of reach.items) if (item instanceof JsObject && item.isCopy) return true;
+    for (const [object, fields] of reach.fields) {
+      if (object.isCopy && typeof key === "string" && fields.has(key)) return true;
+    }
+    return false;
+  };
+
+  const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
+    const isMaybeChanged = heap.handed.isMaybeChanged(key, value, {
+      objects,
+      isKeySkipped: isCopySkipped(key),
+      isSkipped: (object, name) =>
+        hasSkipped() &&
+        (isUnread(object) || (typeof name === "string" && isUnreadField(object, name))),
+    });
+    if (isMaybeChanged) {
+      throw refuseValue(
+        `${argument.opened}${getKeyLabel(key)} after a write to an object that a caller may pass there`,
+      );
+    }
+    return value;
+  };
+
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
     if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
@@ -1804,7 +1924,8 @@ export const createHeap = (
       throw refuse("a comparison by identity of an object that the state holds");
     }
     if (left instanceof JsObject && right instanceof JsObject) {
-      return (left.origin ?? left) === (right.origin ?? right);
+      const isSameObject = (left.origin ?? left) === (right.origin ?? right);
+      return isSameObject || isArgument(left, right) || isArgument(right, left);
     }
     return left === right;
   };
@@ -1977,8 +2098,9 @@ export const createHeap = (
     isStartingSubject: false,
     skippedCause: undefined,
     isRestCounted: false,
-    hasOtherBuiltins: () => false,
-    hasHeldBuiltins: () => false,
+    listChanges: () => createChanges(),
+    isRewritten: () => true,
+    isPrimitiveNode: () => false,
     lostState: undefined,
     claimedArguments: undefined,
     createUnknownList: undefined,
@@ -1988,6 +2110,11 @@ export const createHeap = (
 
   const heap = {
     node: start,
+    handed: createHandedObjects({
+      resolve,
+      isOld,
+      isBuiltin: (object) => object.id < builtinCount,
+    }),
     ...hooks,
     isWritten: (object: JsObject) => listWritten(0).objects.has(object),
     mark,
@@ -2051,6 +2178,7 @@ export const createHeap = (
     },
     loaded,
     channelLists: new Set<JsObject>(),
+    channelFunctions: new Map<string, JsObject>(),
     listedHosts: new Set<object>(),
     channels: new Set<JsObject>(),
     isOwnSymbol: (value: Key) => {
@@ -2076,6 +2204,9 @@ export const createHeap = (
     addPrivate,
     getPrototype,
     getPrototypeOf,
+    requireListed: (object: JsObject) => {
+      if (isMaybeExtended(object)) throw createUnread();
+    },
     refuse,
     refuseValue,
     isObject,
@@ -2095,7 +2226,8 @@ export const createHeap = (
     isHostUnread: () =>
       interruption !== undefined &&
       (interruption.hasOpened ||
-        interruption.hasOtherBuiltins ||
+        interruption.changes.builtins.size > 0 ||
+        interruption.changes.named.size > 0 ||
         interruption.reach?.isHostReached !== false),
     createSkipped,
     isFromSkipped: (value: Stored) => fromSkipped.has(value),
@@ -2103,8 +2235,13 @@ export const createHeap = (
     keep,
     isStateLost: () => heap.lostState !== undefined || lost !== undefined || hasSkipped(),
     lose,
+    loseBuiltins,
+    getChangedKeys: listChangedKeys,
     countLost: () =>
-      (hasLostBuiltins ? 1 : 0) +
+      heap.handed.count() +
+      lostKeys.builtins.size +
+      lostKeys.named.size +
+      lostKeys.functions.size +
       (hasLostModules ? 1 : 0) +
       (lost === undefined
         ? 0
@@ -2114,6 +2251,9 @@ export const createHeap = (
           lost.direct.size +
           lost.named.size +
           (lost.isMakingWriters ? 1 : 0) +
+          (lost.isHostReached ? 1 : 0) +
+          (lost.isHandingOver ? 1 : 0) +
+          (lost.isHostHolding ? 1 : 0) +
           (lost.isMovingObjects ? 1 : 0)),
     skip,
     getReach: () => interruption?.reach,
@@ -2131,13 +2271,10 @@ export const createHeap = (
       isShared = false;
       callCount++;
       if (heap.lostState !== undefined || hasLostModules) {
-        interrupt({
-          count: boundary,
-          hasOtherBuiltins: hasLostBuiltins || heap.hasOtherBuiltins(),
-        });
-      } else if (lost !== undefined || hasLostBuiltins) {
+        interrupt({ count: boundary, changes: lostKeys });
+      } else if (lost !== undefined || hasLostKeys()) {
         const known = lost ?? createReach();
-        interrupt({ count: 0, hasOtherBuiltins: hasLostBuiltins }, undefined, {
+        interrupt({ count: 0, changes: lostKeys }, undefined, {
           ...known,
           items: new Set(known.items),
         });
@@ -2197,6 +2334,21 @@ export const createHeap = (
     loseObject: (object: JsObject) => {
       if (lost !== undefined) lose({ ...lost, items: new Set([object]) });
     },
+    loseGrowing: (cell: GrowingCell, cause: TlaTypeScriptError) => {
+      growing ??= new TlaUnknownValueError(cause.message);
+      const name = cell.kind === "property" ? getKeyText(cell.key) : undefined;
+      lose(
+        cell.kind === "property" && name !== undefined
+          ? {
+              ...createReach(),
+              fields: new Map([[cell.object, new Map([[name, { object: cell.object, name }]])]]),
+            }
+          : {
+              ...createReach(),
+              items: new Set([cell.kind === "binding" ? cell.binding : cell.object]),
+            },
+      );
+    },
     listLostChanges: () => [...bindings.keys()].filter(isLost),
     restore: () => {
       unknownCount = unknownBoundary;
@@ -2207,6 +2359,7 @@ export const createHeap = (
       epochs = [];
       fromSkipped.clear();
       frozenSince.clear();
+      heap.handed.reset();
       keysOfCallers.clear();
       visits = [];
       labels = new Map();

@@ -762,3 +762,241 @@ TLA.contract(make, ({ exit }: any) => ${claim});
     expect(isProved(createMake(constructor, "exit.ok"))).toBe(true);
   });
 });
+
+describe("contracts beside a call of the host", () => {
+  const SUBSCRIBE =
+    'process.getBuiltinModule("diagnostics_channel").channel("d").subscribe(() => {});';
+  const createHosted = (call: string) => `
+const held: any = { count: 5, other: 0 };
+export const put = (size: number): any => {
+  const before = held.count;
+  try { ${SUBSCRIBE} ${call} } catch {}
+  return held.count === before;
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === true);
+`;
+
+  it.each([
+    ["a timer", "setTimeout(() => { held.NAME = 1; }, 1); process.uptime();"],
+    [
+      "a listener",
+      'const late = new EventTarget(); late.addEventListener("a", () => { held.NAME = 1; }); late.dispatchEvent(new Event("a"));',
+    ],
+    ["a named function", "const run = () => { held.NAME = 1; }; run(); process.uptime();"],
+  ])("know what a function writes that the host may run: %s", (_name, call) => {
+    expect(isProved(createHosted(call.replaceAll("NAME", "other")))).toBe(true);
+    expect(isProved(createHosted(call.replaceAll("NAME", "count")))).toBe(false);
+  });
+
+  it("forget an object that the host gets, and keep the others", () => {
+    expect(isProved(createHosted("fetch({ size } as any);"))).toBe(true);
+    expect(isProved(createHosted("fetch(held);"))).toBe(false);
+    expect(isProved(createHosted("const box = held; fetch({ box } as any);"))).toBe(false);
+  });
+
+  it("know the subscribers that another export adds", () => {
+    const createArm = (name: string) =>
+      createHosted(
+        'process.getBuiltinModule("diagnostics_channel").channel("a").publish(1);',
+      ).replace(
+        "export const put",
+        `export const arm = (): any => { process.getBuiltinModule("diagnostics_channel").channel("a").subscribe(() => { held.${name}++; }); };\nexport const put`,
+      );
+    expect(isProved(createArm("other"))).toBe(true);
+    expect(isProved(createArm("count"))).toBe(false);
+  });
+});
+
+describe("contracts beside a module list that grows with each call", () => {
+  const createGrowing = (part: string, claim: string) => `
+const list: any[] = [];
+const box: any = { list };
+const held: any = { count: 5, items: [] };
+export const put = (size: number): any => { ${part} return ${claim}; };
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === true);
+`;
+
+  it.each([
+    ["a push", "list.push(1);", "list.length < 300"],
+    ["a push in a try", "try { list.push(1); } catch {}", "box.list.length < 300"],
+    ["a new list in a field", "held.items = [...held.items, 1];", "held.items.length < 300"],
+  ])("prove where they don't read it: %s", (_name, part, claim) => {
+    expect(isProved(createGrowing(part, "held.count === 5"))).toBe(true);
+    expect(isProved(createGrowing(part, claim))).toBe(false);
+  });
+
+  it("read what its length decides", () => {
+    const part = "list.push(1); if (list.length === 300) held.count = 6;";
+    expect(isProved(createGrowing(part, "held.count === 5"))).toBe(false);
+  });
+});
+
+describe("contracts beside an export that changes a member", () => {
+  const createChanged = (change: string, claim: string) => `
+export const alter = (size: number): any => { ${change} };
+export const put = (size: number): any => ${claim};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === true);
+`;
+  const LOOP =
+    "(() => { let sum = 0; for (const key in { a: 1 }) sum += key.length; return sum === 1; })()";
+
+  it.each([
+    ["globalThis", "(globalThis as any).tray = 1;"],
+    ["Math", "(Math as any).max = () => 9;"],
+  ])("prove where they don't use a new member of %s", (_name, change) => {
+    expect(isProved(createChanged(change, "[1].concat([2]).length === 2"))).toBe(true);
+    expect(isProved(createChanged(change, LOOP))).toBe(true);
+    expect(isProved(createChanged(change, "Math.max(1, 2) === 2"))).toBe(!change.includes("max"));
+  });
+
+  it.each([
+    ["a loop over keys", "(Object.prototype as any).extra = 1;", LOOP],
+    ["a text", "(Array.prototype as any).join = () => 9;", 'String([1]) === "1"'],
+    [
+      "a spread",
+      "(Array.prototype as any)[Symbol.iterator] = () => 9;",
+      "[...[1, 2]].length === 2",
+    ],
+    [
+      "a global",
+      "(globalThis as any).Object = { keys: () => [] };",
+      "Object.keys({ a: 1 }).length === 1",
+    ],
+    [
+      "a key that the code computes",
+      "(globalThis as any)[`Obj${size}`] = 1;",
+      "Object.keys({ a: 1 }).length === 1",
+    ],
+  ])("forget a member that they use without its name: %s", (_name, change, claim) => {
+    expect(isProved(createChanged(change, claim))).toBe(false);
+    expect(isProved(createChanged("", claim))).toBe(true);
+  });
+});
+
+it("test a private name of an unknown value", () => {
+  const body = `
+class Own { #mark = 1; static is(value: object): boolean { return #mark in value; } }
+export const check = (held: { note: unknown }): boolean => {
+  const note = held.note;
+  return typeof note === "object" && note !== null ? Own.is(note) : false;
+};
+TLA.contract(check, ({ exit, args }: any) => typeof args[0].note === "object" || (exit.ok && exit.value === false));
+`;
+  expect(isProved(body)).toBe(true);
+  expect(
+    isProved(body.replace("|| (exit.ok && exit.value === false)", "&& exit.value === false")),
+  ).toBe(false);
+});
+
+describe("contracts beside an argument that may be an object of the module", () => {
+  const createHeld = (state: string, change: string, isLoud: boolean) => `${state}
+export const put = (held: { n: number }) => {
+  ${isLoud ? '"a".localeCompare("b");' : ""}
+  ${change}
+  return 1;
+};
+TLA.contract(put, ({ args, pre }) => pre(() => args[0].n) === args[0].n);
+`;
+  const BOX = "const box: any = { n: 0, m: 0 };\nexport const give = () => box;";
+  const LIST = `const list: any[] = [];
+export const give = () => { const made = { n: 0 }; list.push(made); return made; };`;
+
+  it.each([
+    ["that an export returns", BOX, "box.n = 5;"],
+    [
+      "that an export throws",
+      "const box: any = { n: 0 };\nexport const give = () => { throw box; };",
+      "box.n = 5;",
+    ],
+    [
+      "in a list that an export returns",
+      "const box: any = { n: 0 };\nexport const give = () => [box];",
+      "box.n = 5;",
+    ],
+    ["that an export makes and keeps", LIST, "for (const one of list) one.n = 5;"],
+    [
+      "that an export took",
+      "let kept: any;\nexport const keep = (one: { n: number }) => { kept = one; };",
+      "if (kept) kept.n = 5;",
+    ],
+    ["that loses the field", BOX, "delete box.n;"],
+  ])("refuse one that reads a field of an object %s", (_name, state, change) => {
+    expect(isProved(createHeld(state, change, false))).toBe(false);
+    expect(isProved(createHeld(state, change, true))).toBe(false);
+  });
+
+  it.each([
+    ["no export gives", "const box: any = { n: 0, m: 0 };", "box.n = 5;"],
+    [
+      "is a copy",
+      "const box: any = { n: 0 };\nexport const give = () => ({ ...box });",
+      "box.n = 5;",
+    ],
+    ["changes in another field", BOX, "box.m = 5;"],
+    ["keeps its value", BOX, "box.n = box.n;"],
+    ["gets its value back", BOX, "const before = box.n; box.n = 5; box.n = before;"],
+  ])("prove where the object of the module %s", (_name, state, change) => {
+    expect(isProved(createHeld(state, change, false))).toBe(true);
+    expect(isProved(createHeld(state, change, true))).toBe(true);
+  });
+});
+
+it("tell whether an argument is an object of the module", () => {
+  const createApart = (state: string) => `${state}
+export const put = (held: { n: number }) => 1;
+TLA.contract(put, ({ args }: any) => args[0] !== box);
+`;
+  const box = "const box: any = { n: 0 };";
+  expect(isProved(createApart(box))).toBe(true);
+  expect(isProved(createApart(`${box}\nexport const give = () => box;`))).toBe(false);
+});
+
+describe("contracts of a function that returns a boolean", () => {
+  const createCheck = (part: string) => `${STATE}
+export const put = (size: number): boolean => { ${part} return held.count === 5; };
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === true);
+`;
+
+  it("follow a step beside an unusual call", () => {
+    expect(isProved(createCheck('try { "a".localeCompare("b"); } catch {}'))).toBe(true);
+    expect(
+      isProved(createCheck('try { "a".localeCompare("b"); } catch {} spare.count = size;')),
+    ).toBe(true);
+    expect(
+      isProved(createCheck('try { "a".localeCompare("b"); } catch {} held.count = size;')),
+    ).toBe(false);
+  });
+});
+
+describe("contracts beside a value that the host gets", () => {
+  const createSent = (part: string) => createPut("", part, "held.count");
+
+  it.each([
+    ["a primitive field", "fetch(held.count);", "fetch(held);"],
+    ["the text of an object", "fetch(JSON.stringify(held));", "fetch(Object(held));"],
+    [
+      "an object that the code makes",
+      'const url = new URL("http://a.b"); url.searchParams.set("a", "b"); fetch(url);',
+      "(process as any).given = held; (process as any).given.count = 6;",
+    ],
+  ])("prove for %s", (_name, part, falsePart) => {
+    expect(isProved(createSent(part))).toBe(true);
+    expect(isProved(createSent(falsePart))).toBe(false);
+  });
+});
+
+describe("contracts beside a using declaration", () => {
+  const createUsing = (target: string) => `${STATE}
+const make = () => ({ [Symbol.dispose]: () => { ${target}.count = 6; } });
+export const put = (size: number): any => {
+  { using made = make(); }
+  return held.count;
+};
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 5);
+`;
+
+  it("follow what its value disposes of", () => {
+    expect(isProved(createUsing("spare"))).toBe(true);
+    expect(isProved(createUsing("held"))).toBe(false);
+  });
+});

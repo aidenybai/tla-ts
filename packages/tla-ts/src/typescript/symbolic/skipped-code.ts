@@ -3,6 +3,7 @@ import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
 import { isLocalsTypeNode } from "../spec/locals";
 import type { Heap } from "./heap";
+import { getOrigin, type Origin } from "./host-uses";
 import {
   getBase,
   getGlobalEffect,
@@ -14,7 +15,16 @@ import {
   isReturningOther,
   type Effect,
 } from "./known-effects";
-import { isDeclared, isPropertyName, isWritingName } from "./read-state";
+import {
+  getOutermostCast,
+  isCalled,
+  isConst,
+  isDeclared,
+  isPropertyName,
+  isScheduling,
+  isWritingName,
+} from "./read-state";
+import { isMovingName } from "./rewritten-names";
 import {
   getChange,
   getFieldName,
@@ -22,7 +32,6 @@ import {
   getMemberName,
   isAssigningAll,
   isChangingPrimitive,
-  isCalled,
   isCallingMethod,
   isFresh,
   isFreshValue,
@@ -42,13 +51,16 @@ import {
   type ObjectChange,
 } from "./skipped-writes";
 import {
+  ANY_KEY,
   isFromCaller,
+  isIncomplete,
   isOpaque,
   JsObject,
   listParts,
   PrivateName,
   type Binding,
   type JsValue,
+  type Key,
   type MemberKey,
   type Property,
   type Stored,
@@ -87,8 +99,16 @@ export interface Reach {
   isMakingWriters: boolean;
   isCallerReached: boolean;
   isReplacingBuiltins: boolean;
-  /** Whether the code may use something of the host that keeps state, such as a timer. */
+  /** The names of the fields that the code may set in JavaScript's own objects. */
+  builtinKeys: ReadonlySet<string>;
+  /** The names of the fields that the code may set in objects that the prover can't tell apart. */
+  keysAnywhere: ReadonlySet<Key>;
+  /** Whether the code may use something of the host that keeps state, such as an event target. */
   isHostReached: boolean;
+  /** Whether the host may get an object of the program from the code. */
+  isHandingOver: boolean;
+  /** Whether the host may get an object or a function of the program from the code. */
+  isHostHolding: boolean;
 }
 
 interface ReachOptions {
@@ -144,6 +164,8 @@ const PURE_GLOBALS = new Set([
 ]);
 
 const LINK_KEYS = ["constructor", "prototype"];
+
+const UNSETTLING_NAMES = new Set([...LINK_KEYS, "__proto__"]);
 
 const SHARED_NAMES = new Set(["Function", "arguments", "eval", "globalThis", "module", "require"]);
 
@@ -239,9 +261,16 @@ const isReadingFrame = (node: ts.Node, code: ts.Node) => {
   return holder === undefined || !ts.isClassElement(holder);
 };
 
+const getRootName = (node: ts.Expression): string => {
+  const root = skipCasts(node);
+  if (isMemberAccess(root)) return getRootName(root.expression);
+  return ts.isIdentifier(root) ? root.text : "";
+};
+
 /** Checks that a run which skipped code leaves nothing unknown in the state, except in what is lost. */
 export const requireKnownChanges = (heap: Heap) => {
   const changes = heap.getChanges();
+  const isHostLost = heap.getReach()?.isHostReached === true;
   const pending: Stored[] = [];
   const addBinding = (binding: Binding) => {
     if (heap.isUnread(binding)) throw heap.createUnread();
@@ -254,6 +283,7 @@ export const requireKnownChanges = (heap: Heap) => {
   };
   for (const binding of changes.bindings.keys()) addBinding(binding);
   for (const object of changes.objects.keys()) {
+    if (object.host !== undefined && isHostLost) continue;
     if (heap.isUnread(object)) throw heap.createUnread();
     pending.push(...listParts(object));
   }
@@ -265,12 +295,15 @@ export const requireKnownChanges = (heap: Heap) => {
   while (pending.length > 0) {
     const value = heap.resolve(pending.pop());
     if (!(value instanceof JsObject) || heap.isOld(value) || seen.has(value)) continue;
+    if (value.host !== undefined && isHostLost) continue;
     if (heap.isUnread(value) || heap.hasUnreadFields(value)) throw heap.createUnread();
     seen.add(value);
     pending.push(...listParts(value), ...(value.listCaptured?.() ?? []));
     if (value.call === undefined) continue;
-    if (value.code === undefined || value.findBinding === undefined) throw heap.createUnread();
-    readNames(value.code, value.findBinding);
+    if (value.listCaptured === undefined) throw heap.createUnread();
+    if (value.code !== undefined && value.findBinding !== undefined) {
+      readNames(value.code, value.findBinding);
+    }
   }
 };
 
@@ -283,6 +316,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     [...(earlier?.fields ?? [])].map((entry) => [entry[0], new Map(entry[1])]),
   );
   const setAnywhere = new Set<string>();
+  const builtinKeys = new Set<string>();
   const reached = new Set<JsObject>();
   const named = new Set(earlier?.named);
   const direct = new Set<JsObject>();
@@ -292,6 +326,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const called = new Set<JsObject>();
   const readCallee = new Set<JsObject>();
   const mentioned = new Set<string>();
+  let isMovingWithSet = false;
   const assigned = new Set<string>();
   let methods: NamedMethod[] = [];
   const holders: LostField[] = [];
@@ -312,11 +347,149 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const bases = new Set<Binding>();
   let isMeetingEarlier = false;
   let isHostReached = earlier?.isHostReached === true;
+  let isHandingOver = earlier?.isHandingOver === true;
+  let isHostHolding = earlier?.isHostHolding === true;
+  let isHostKept = isHandingOver;
+  let isScheduled = false;
+  let hasFunctions = false;
+  let isUnstable = false;
 
   const getFunctionCode = (value: JsObject): RunningCode | undefined =>
     value.code === undefined || value.findBinding === undefined
       ? undefined
       : { node: value.code, receiver: undefined, find: value.findBinding };
+
+  const isHostMade = (value: JsObject) =>
+    value.call === undefined &&
+    value.proxy === undefined &&
+    value.prototype !== null &&
+    heap.isBuiltin(value.prototype) &&
+    !heap.isIntrinsic(value.prototype) &&
+    listParts(value).every(
+      (part) => part === value.prototype || !(heap.resolve(part) instanceof JsObject),
+    );
+
+  const isHostValue = (value: JsValue) =>
+    value instanceof JsObject &&
+    !heap.isIntrinsic(value) &&
+    (heap.isBuiltin(value) || value.host !== undefined || isHostMade(value));
+
+  const isHostChanging = () => isHostKept || (isHostReached && isHandingOver);
+
+  const findOrigin =
+    (code: RunningCode) =>
+    (name: ts.Identifier): Origin | "skipped" => {
+      const binding = code.find(name.text);
+      if (binding === undefined) return PURE_GLOBALS.has(name.text) ? "plain" : "host";
+      const value = heap.resolve(binding.value);
+      if (heap.isFromSkipped(value)) return "skipped";
+      if (isHostValue(value)) return "host";
+      if (value instanceof JsObject) return getFunctionCode(value) ? "function" : "unknown";
+      const isKnown = !isOpaque(value) && isSettled(name.text, code);
+      return isKnown || heap.isPrimitiveNode(name) ? "plain" : "unknown";
+    };
+
+  const isSettled = (name: string, code: RunningCode) =>
+    code.find(name)?.kind === "constant" || !heap.isRewritten(name);
+
+  const isPrimitiveRead = (code: RunningCode) => (node: ts.Expression) => {
+    const key = getKey(node);
+    const path = isMemberAccess(node) ? findPath(code, skipCasts(node.expression)) : undefined;
+    const property = key === undefined ? undefined : path?.object.properties.get(key);
+    if (path === undefined || key === undefined || property?.kind !== "data") {
+      return heap.isPrimitiveNode(node);
+    }
+    const value = heap.resolve(property.value);
+    const isFixed =
+      isPlainObject(path.object) &&
+      isSettled(getRootName(node), code) &&
+      [key, ...path.holders.map((holder) => holder.name)].every((name) => !heap.isRewritten(name));
+    return (
+      !(value instanceof JsObject) && (heap.isPrimitiveNode(node) || (isFixed && !isOpaque(value)))
+    );
+  };
+
+  const getHostOrigin = (node: ts.Expression, code: RunningCode) =>
+    getOrigin(node, code.node, findOrigin(code), isPrimitiveRead(code));
+
+  const isPureGlobal = (node: ts.Expression, code: RunningCode) =>
+    ts.isIdentifier(node) && PURE_GLOBALS.has(node.text) && isGlobal(code)(node);
+
+  const isReadingOnly = (callee: ts.Expression, code: RunningCode) => {
+    const node = skipCasts(callee);
+    if (!isMemberAccess(node)) return isPureGlobal(node, code);
+    const key = getKey(node);
+    return (
+      key !== undefined && !isMovingName(key) && isPureGlobal(skipCasts(node.expression), code)
+    );
+  };
+
+  const isMovingFields = () =>
+    isMovingWithSet ||
+    [...mentioned].some((name) => name !== "set" && isMovingName(name)) ||
+    (isHoldingBuiltins && mentioned.has("set"));
+
+  const isOwnHost = (node: ts.Expression, code: RunningCode): boolean => {
+    const root = skipCasts(node);
+    if (isMemberAccess(root)) {
+      const key = getKey(root);
+      const holder = skipCasts(root.expression);
+      const binding = ts.isIdentifier(holder) ? code.find(holder.text) : undefined;
+      const value = binding && heap.resolve(binding.value);
+      return (
+        key !== undefined &&
+        !(value instanceof JsObject && value.properties.has(key)) &&
+        !isMovingFields() &&
+        isOwnHost(holder, code)
+      );
+    }
+    if (!ts.isIdentifier(root)) return false;
+    const binding = isDeclaring(code.node, root.text) ? undefined : code.find(root.text);
+    const value = binding && heap.resolve(binding.value);
+    if (value instanceof JsObject) return isHostMade(value);
+    const isSkipped = value !== undefined && heap.isFromSkipped(value);
+    const declared = listDeclared(isSkipped ? root.getSourceFile() : code.node, root.text);
+    const declaration = declared[0]?.parent;
+    const made =
+      declared.length === 1 && ts.isVariableDeclaration(declaration) && isConst(declaration)
+        ? declaration.initializer
+        : undefined;
+    return (
+      made !== undefined &&
+      ts.isNewExpression(made) &&
+      ts.isIdentifier(made.expression) &&
+      isGlobal(code)(made.expression) &&
+      getHostOrigin(made, code) === "host"
+    );
+  };
+
+  const listGiven = (node: ts.Node, code: RunningCode): readonly ts.Expression[] => {
+    if (ts.isTaggedTemplateExpression(node)) {
+      return getHostOrigin(node.tag, code) === "function" ? [] : [node.template];
+    }
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      const isOwnCallee =
+        isReadingOnly(node.expression, code) || getHostOrigin(node.expression, code) === "function";
+      return isOwnCallee ? [] : (node.arguments ?? []);
+    }
+    const isIntoOther =
+      isMemberAccess(node) &&
+      isInTarget(getOutermostCast(node)) &&
+      getHostOrigin(node, code) !== "unknown";
+    if (!isIntoOther) return [];
+    const target = getOutermostCast(node);
+    const holder = target.parent;
+    if (ts.isPrefixUnaryExpression(holder) || ts.isPostfixUnaryExpression(holder)) return [];
+    return [ts.isBinaryExpression(holder) && holder.left === target ? holder.right : node];
+  };
+
+  const readGiven = (node: ts.Node, code: RunningCode) => {
+    for (const value of listGiven(node, code)) {
+      const origin = value === node ? "unknown" : getHostOrigin(value, code);
+      isHandingOver ||= origin === "unknown";
+      isHostHolding ||= origin === "unknown" || origin === "function";
+    }
+  };
 
   const getCalled = (node: ts.Identifier, binding: Binding) => {
     if (!ts.isCallExpression(node.parent) || node.parent.expression !== node) return undefined;
@@ -421,6 +594,14 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     isNamingMaker ||= effect === "making";
   };
 
+  const isPrimitivePart = (node: ts.Expression): boolean =>
+    heap.isPrimitiveNode(node) ||
+    (isMemberAccess(node.parent) &&
+      node.parent.expression === node &&
+      !isInTarget(node.parent) &&
+      !ts.isDeleteExpression(node.parent.parent) &&
+      isPrimitivePart(node.parent));
+
   const readFields = (node: ts.Expression, stored: Stored): Stored => {
     const parent = node.parent;
     const key = getKey(parent);
@@ -436,6 +617,9 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     }
     const value = heap.resolve(stored);
     if (value instanceof JsObject) meet(value);
+    if (value instanceof JsObject && isIncomplete(value) && isPrimitivePart(parent)) {
+      return undefined;
+    }
     const property = value instanceof JsObject ? value.properties.get(key) : undefined;
     return value instanceof JsObject &&
       value.proxy === undefined &&
@@ -451,6 +635,8 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     const visit = (node: ts.Node) => {
       if (isTypeCode(node)) return;
       if (!isKnownSyntax(node)) isListed = false;
+      hasFunctions ||= ts.isFunctionLike(node) && node !== code.node;
+      readGiven(node, code);
       const member = node.parent === code.node ? getMemberName(node) : undefined;
       if (member !== undefined) {
         methods.push({
@@ -464,10 +650,17 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       const field = getFieldName(node);
       if (field !== undefined) {
         mentioned.add(field);
+        isMovingWithSet ||=
+          field === "set" &&
+          isMemberAccess(node) &&
+          ts.isIdentifier(skipCasts(node.expression)) &&
+          skipCasts(node.expression).getText() === "Reflect";
         isReplacingBuiltins ||= isWritingName(field) && !isCallingMethod(node);
       }
       isMakingOthers ||= isChangingMaker(node);
-      if (!isArrayMaker(node, code)) addEffect(getMemberEffect(node));
+      const isOfHost = isMemberAccess(node) && getHostOrigin(node.expression, code) === "host";
+      isHostReached ||= isOfHost;
+      if (!isOfHost && !isArrayMaker(node, code)) addEffect(getMemberEffect(node));
       if (ts.isClassLike(node) && node !== code.node) {
         readMaker(node, isInnerMakingOther(node, code));
       }
@@ -479,17 +672,21 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
         if (SHARED_NAMES.has(node.text)) isListed = false;
         const binding = code.find(node.text);
         if (binding === undefined && !isMemberName(node) && !isDeclaring(code.node, node.text)) {
-          isHostReached ||= !PURE_GLOBALS.has(node.text) && !isEndlessPromise(node);
+          const isRunningLater = isScheduling(node) || isEndlessPromise(node);
+          const isHostName = !PURE_GLOBALS.has(node.text) && !isRunningLater;
+          isHostReached ||= isHostName;
+          isScheduled ||= isScheduling(node);
           isReplacingBuiltins ||=
             isInTarget(node) || (isWritingName(node.text) && !isKnownObjectCall(node));
-          isHoldingBuiltins ||= isHoldingGlobal(node);
-          addEffect(getGlobalEffect(node));
+          isHoldingBuiltins ||= !isHostName && isHoldingGlobal(node);
+          if (!isRunningLater && !isHostName) addEffect(getGlobalEffect(node));
         }
         if (binding !== undefined) {
           meet(binding);
-          named.add(binding);
+          if (code !== options.code || isInMadeFunction(node, code.node)) named.add(binding);
           const callee = getCalled(node, binding);
           if (callee !== undefined) called.add(callee);
+          else if (getHostOrigin(node, code) === "host") isHostReached = true;
           else if (ts.isNewExpression(node.parent) && node.parent.expression === node) {
             links.push(binding.value);
           } else pending.push(readFields(node, binding.value));
@@ -648,11 +845,20 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       : undefined;
   };
 
+  const isRunLater = () => hasFunctions && (isHostReached || isHostKept || isScheduled);
+
+  const isMovable = (write: ObjectWrite, path: ObjectPath) =>
+    !isSettled(getRootName(write.root), write.code) ||
+    path.holders.some((holder) => heap.isRewritten(holder.name));
+
   const writeAnywhere = (write: ObjectWrite) => {
+    const isFoundOutside = isHoldingBuiltins || isHostReached || isHostKept || isCallerReached;
     if (write.kind === "field") setAnywhere.add(write.key);
     else isEverythingWritten = true;
-    isReplacingBuiltins ||=
-      write.kind !== "method" && (isHoldingBuiltins || isHostReached || isCallerReached);
+    if (isFoundOutside && write.kind === "field" && !UNSETTLING_NAMES.has(write.key)) {
+      builtinKeys.add(write.key);
+    } else isReplacingBuiltins ||= isFoundOutside && write.kind !== "method";
+    isUnstable ||= isRunLater();
   };
 
   const setField = (object: JsObject, name: string) => {
@@ -675,7 +881,21 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     return object !== undefined && heap.isBuiltin(object);
   };
 
+  const isAddingToHost = (write: ObjectWrite) => {
+    const root = skipCasts(write.root);
+    if (write.kind !== "field" || !ts.isIdentifier(root) || !isGlobal(write.code)(root)) {
+      return false;
+    }
+    const host: unknown = Reflect.get(globalThis, root.text);
+    return (
+      host !== globalThis &&
+      ((typeof host === "object" && host !== null) || typeof host === "function") &&
+      !(write.key in host)
+    );
+  };
+
   const applyWrite = (write: ObjectWrite) => {
+    if (isAddingToHost(write) || (!isHandingOver && isOwnHost(write.root, write.code))) return;
     const isOwnGlobal = isGlobal(write.code);
     if (
       isFreshValue(write.root, isOwnGlobal) ||
@@ -685,6 +905,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     }
     const written = findWritten(write);
     if (written !== undefined) {
+      isUnstable ||= isRunLater() && isMovable(write, written);
       if (write.kind === "field") setField(written.object, write.key);
       else items.add(written.object);
       holders.push(...written.holders);
@@ -714,7 +935,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       if (isDirect) direct.add(value);
       if (reached.has(value)) continue;
       meet(value);
-      if (heap.isBuiltin(value) || value.host !== undefined) isHostReached = true;
+      if (heap.isBuiltin(value) || value.host !== undefined) isHostKept = true;
       else readObject(value);
     }
   };
@@ -733,7 +954,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const isMakingOdd = () => isMakingOthers || [...bases].some((base) => items.has(base));
 
   const isWritingHidden = () =>
-    isHiddenWriting || ((isNamingMaker || isSettingFields) && isMakingOdd());
+    isHiddenWriting || isHostChanging() || ((isNamingMaker || isSettingFields) && isMakingOdd());
 
   const isRunning = (method: NamedMethod) =>
     (method.name === NEW_NAME && isNamingMaker && (isMakingInstances || isMakingOdd())) ||
@@ -744,7 +965,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     isListingValues ||
     isHoldingBuiltins ||
     isReplacingBuiltins ||
-    isHostReached ||
+    isHostChanging() ||
     isCallerReached;
 
   const readMethods = () => {
@@ -758,8 +979,16 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   };
   readCode(options.code);
   readMethods();
+  if (isHostReached && heap.hasSubscribed()) {
+    pending.push(...heap.channelFunctions.values());
+    readMethods();
+  }
+  isMeetingEarlier ||=
+    isHostReached &&
+    earlier?.isHostHolding === true &&
+    (earlier.isMovingObjects || isMovingObjects || writes.length > 0);
   if (isMeetingEarlier && earlier !== undefined) {
-    isEverythingWritten ||= earlier.isMakingWriters;
+    isEverythingWritten ||= earlier.isMakingWriters && (earlier.isMovingObjects || isMovingObjects);
     isHoldingBuiltins ||= earlier.isHoldingBuiltins;
     for (const item of [...earlier.items, ...earlier.reached, ...earlier.named]) {
       if (!(item instanceof JsObject)) pending.push(item.value);
@@ -768,9 +997,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     }
     readMethods();
   }
-  const isEverythingReached =
-    (isCallerReached && heap.isShared()) ||
-    ((isCallerReached || isHostReached) && heap.hasSubscribed());
+  const isEverythingReached = isCallerReached && (heap.isShared() || heap.hasSubscribed());
   if (!isListed || isEverythingReached) return undefined;
   const isHidden = isWritingHidden();
   isEverythingWritten ||= isHoldingChanges || isHidden;
@@ -785,7 +1012,8 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   if (isMoved || (isEverythingWritten && holders.length > 0)) {
     for (const write of writes) writeAnywhere(write);
   }
-  const isLinkChanged = isReplacingBuiltins || isHostReached || isCallerReached;
+  if (isUnstable) return undefined;
+  const isLinkChanged = isReplacingBuiltins || isHostChanging() || isCallerReached;
   for (const object of reached) {
     if (direct.has(object)) for (const name of setAnywhere) setField(object, name);
     const isChanged = isLinkChanged || (isEverythingWritten && direct.has(object));
@@ -800,6 +1028,12 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     reached: new Set([...(earlier?.reached ?? []), ...reached]),
     direct: new Set([...(earlier?.direct ?? []), ...direct]),
     named,
+    builtinKeys,
+    keysAnywhere: new Set<Key>([
+      ...(earlier?.keysAnywhere ?? []),
+      ...setAnywhere,
+      ...(isEverythingWritten ? [ANY_KEY] : []),
+    ]),
     isHoldingBuiltins: isHoldingBuiltins || earlier?.isHoldingBuiltins === true,
     isMovingObjects: isMovingObjects || isHoldingChanges || isHidden || isLinkChanged,
     isMakingWriters:
@@ -810,6 +1044,8 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       writes.some((write) => isInMadeFunction(write.root, write.code.node)),
     isCallerReached,
     isReplacingBuiltins,
-    isHostReached,
+    isHostReached: isHostReached || isHostKept,
+    isHandingOver: isHostChanging(),
+    isHostHolding,
   };
 };

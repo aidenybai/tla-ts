@@ -16,6 +16,10 @@ These false claims no longer prove:
 - a claim about `map`, `slice` or `subarray` of a typed array with its own `constructor`, or about `map` and similar methods of a Proxy that gives one
 - a claim that forgets that `Object.freeze` of a prototype makes later writes through its objects throw
 - a claim that code throws because it takes a value whose type says nothing for a primitive, such as `"note" in value`, `class extends value`, `Object.create(value)` or `new Array(value)`
+- a claim that a field of an argument stays the same, where an export gives the caller an object of the module and the function writes that field of it
+- a claim that an argument is never a certain object of the module, where an export gives that object to the caller
+
+A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. A `using` declaration no longer stops a contract that doesn't read what it disposes of.
 
 A module list that grows with each call no longer stops a claim that doesn't read it. A program whose state doubles with each call now stops with a message, where the prover used to hang.
 
