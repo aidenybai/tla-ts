@@ -1,11 +1,12 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
+import type { MemberAccess } from "./builtin-uses";
 import { getOutermostCast, isPropertyName } from "./read-state";
 import { getKey, isMemberAccess } from "./skipped-writes";
 import { isPushed } from "./written-only";
 
-const KEEPING_MEMBERS = new Set([
+const KEEPING_METHODS = new Set([
   "at",
   "concat",
   "copyWithin",
@@ -25,7 +26,6 @@ const KEEPING_MEMBERS = new Set([
   "join",
   "keys",
   "lastIndexOf",
-  "length",
   "map",
   "push",
   "reduce",
@@ -43,30 +43,111 @@ const KEEPING_MEMBERS = new Set([
   "with",
 ]);
 
-const listPushedBy = (node: ts.Expression) => {
-  const call = skipCasts(node);
-  if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return [];
-  const list = skipCasts(call.expression.expression);
-  return call.expression.name.text === "push" && ts.isIdentifier(list) ? [list.text] : [];
-};
+const PUSHING_METHODS = new Set(["push", "unshift"]);
 
-const listPushedIn = (statements: readonly ts.Statement[]): readonly string[] => {
-  const names: string[] = [];
-  for (const statement of statements) {
-    if (ts.isBlock(statement)) return [...names, ...listPushedIn(statement.statements)];
-    if (ts.isTryStatement(statement)) {
-      return [...names, ...listPushedIn(statement.tryBlock.statements)];
-    }
-    if (ts.isExpressionStatement(statement)) names.push(...listPushedBy(statement.expression));
-    else if (!ts.isVariableStatement(statement)) return names;
+const LIST_RETURNING = new Set(["copyWithin", "fill", "reverse", "sort"]);
+
+/** How many parameters a callback of each method can take before the one that holds the list. */
+const CALLBACK_PARAMETERS = new Map([
+  ["every", 2],
+  ["filter", 2],
+  ["find", 2],
+  ["findIndex", 2],
+  ["findLast", 2],
+  ["findLastIndex", 2],
+  ["flatMap", 2],
+  ["forEach", 2],
+  ["map", 2],
+  ["reduce", 3],
+  ["reduceRight", 3],
+  ["some", 2],
+]);
+
+const isNaming = (node: ts.Node, name: string): boolean =>
+  (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) ||
+  ts.forEachChild(node, (child) => isNaming(child, name)) === true;
+
+const isCopying = (node: ts.Node, name: string): boolean => {
+  if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
+    const parent = getOutermostCast(node).parent;
+    return !(isMemberAccess(parent) && getKey(parent) === "length");
   }
-  return names;
+  return ts.forEachChild(node, (child) => isCopying(child, name)) === true;
 };
 
-/** Lists the names of the lists that each run of a function pushes to, with no condition before it. */
+const findPushedName = (node: ts.Node) => {
+  const isSetting =
+    ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+  const access = isSetting ? node.left : ts.isCallExpression(node) ? node.expression : undefined;
+  if (access === undefined || !isMemberAccess(access)) return undefined;
+  const list = skipCasts(access.expression);
+  if (!ts.isIdentifier(list)) return undefined;
+  const isAdding = isSetting
+    ? ts.isElementAccessExpression(access) &&
+      access.argumentExpression.getText() === `${list.text}.length`
+    : PUSHING_METHODS.has(getKey(access) ?? "");
+  const added = isSetting ? [node.right] : ts.isCallExpression(node) ? node.arguments : [];
+  return isAdding && !added.some((value) => isCopying(value, list.text)) ? list.text : undefined;
+};
+
+const isPlainLiteral = (node: ts.Expression) => {
+  const list = skipCasts(node);
+  return ts.isArrayLiteralExpression(list) && !list.elements.some(ts.isSpreadElement);
+};
+
+const isExit = (node: ts.Node) =>
+  ts.isReturnStatement(node) || ts.isThrowStatement(node) || ts.isBreakOrContinueStatement(node);
+
+const hasExitBefore = (node: ts.Node, end: number): boolean =>
+  node.pos < end &&
+  (isExit(node) ||
+    (!(ts.isFunctionLike(node) && node.end < end) &&
+      ts.forEachChild(node, (child) => hasExitBefore(child, end)) === true));
+
+const isAboutParameters = (test: ts.Node, code: ts.SignatureDeclaration): boolean => {
+  if (ts.isIdentifier(test)) {
+    return code.parameters.some(
+      (parameter) => ts.isIdentifier(parameter.name) && parameter.name.text === test.text,
+    );
+  }
+  return ts.forEachChild(test, (child) => !isAboutParameters(child, code)) !== true;
+};
+
+const isAlwaysRun = (node: ts.Node, code: ts.SignatureDeclaration): boolean => {
+  const outer = node.parent;
+  if (outer === code) return true;
+  if (ts.isArrowFunction(outer)) {
+    const call = outer.parent;
+    return (
+      ts.isCallExpression(call) &&
+      isMemberAccess(call.expression) &&
+      CALLBACK_PARAMETERS.has(getKey(call.expression) ?? "") &&
+      isPlainLiteral(call.expression.expression) &&
+      isAlwaysRun(call, code)
+    );
+  }
+  const isRun =
+    ts.isBlock(outer) ||
+    ts.isExpressionStatement(outer) ||
+    (ts.isTryStatement(outer) && outer.tryBlock === node) ||
+    (ts.isForOfStatement(outer) && isPlainLiteral(outer.expression)) ||
+    (ts.isIfStatement(outer) && isAboutParameters(outer.expression, code));
+  return isRun && isAlwaysRun(outer, code);
+};
+
+/** Lists the names of the lists that a function pushes to whatever the state holds. */
 export const listPushed = (code: ts.Node) => {
-  if (!ts.isFunctionLike(code) || !("body" in code) || code.body === undefined) return [];
-  return ts.isBlock(code.body) ? listPushedIn(code.body.statements) : listPushedBy(code.body);
+  const names: string[] = [];
+  if (!ts.isFunctionLike(code)) return names;
+  const visit = (node: ts.Node) => {
+    const name = findPushedName(node);
+    if (name !== undefined && isAlwaysRun(node, code) && !hasExitBefore(code, node.pos)) {
+      names.push(name);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(code);
+  return names;
 };
 
 /** Lists the names of the lists that a function pushes to anywhere, also in the functions that it holds. */
@@ -88,21 +169,50 @@ export const isOnlyPushedTo = (node: ts.Node, name: string): boolean => {
   return ts.forEachChild(node, (child) => !isOnlyPushedTo(child, name)) !== true;
 };
 
-const isKeeping = (node: ts.Identifier) => {
-  const value = getOutermostCast(node);
+const isBlindTo = (callback: ts.Expression | undefined, seen: number) =>
+  callback !== undefined &&
+  (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) &&
+  callback.parameters.length <= seen &&
+  callback.parameters.every((parameter) => parameter.dotDotDotToken === undefined) &&
+  !isNaming(callback, "arguments");
+
+const isKeepingCall = (call: ts.CallExpression, key: string): boolean => {
+  if (LIST_RETURNING.has(key)) return isKeeping(getOutermostCast(call));
+  const seen = CALLBACK_PARAMETERS.get(key);
+  return seen === undefined || isBlindTo(call.arguments[0], seen);
+};
+
+const isKeepingAccess = (access: MemberAccess): boolean => {
+  const key = getKey(access);
+  const value = getOutermostCast(access);
+  if (key === "length") return !isInTarget(value);
+  const user = value.parent;
+  const call = ts.isCallExpression(user) && user.expression === value ? user : undefined;
+  if (key === undefined || /^\d+$/.test(key)) return call === undefined;
+  return call !== undefined && KEEPING_METHODS.has(key) && isKeepingCall(call, key);
+};
+
+const isKeeping = (value: ts.Node): boolean => {
   const parent = value.parent;
-  if (ts.isVariableDeclaration(parent) && parent.name === node) return true;
-  if (ts.isForOfStatement(parent) && parent.expression === value) return true;
   return (
-    isMemberAccess(parent) &&
-    parent.expression === value &&
-    (getKey(parent) !== "length" || !isInTarget(getOutermostCast(parent))) &&
-    (ts.isElementAccessExpression(parent) || KEEPING_MEMBERS.has(getKey(parent) ?? ""))
+    ts.isExpressionStatement(parent) ||
+    (ts.isForOfStatement(parent) && parent.expression === value) ||
+    (isMemberAccess(parent) && parent.expression === value && isKeepingAccess(parent))
   );
 };
 
-/** Whether no use of a list's name can make the list shorter. */
-export const isNeverShortened = (node: ts.Node, name: string): boolean => {
-  if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) return isKeeping(node);
-  return ts.forEachChild(node, (child) => !isNeverShortened(child, name)) !== true;
+/** Whether each name that the code uses, other than the names of fields, passes a test. */
+export const isEachName = (node: ts.Node, isAllowed: (name: string) => boolean): boolean => {
+  if (ts.isIdentifier(node)) return isPropertyName(node) || isAllowed(node.text);
+  return ts.forEachChild(node, (child) => !isEachName(child, isAllowed)) !== true;
+};
+
+/** Whether no use of a list's name can make the list shorter, and no throw can keep it from growing. */
+export const isNeverStopped = (node: ts.Node, name: string): boolean => {
+  if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
+    const isDeclaring = ts.isVariableDeclaration(node.parent) && node.parent.name === node;
+    return isDeclaring || isKeeping(getOutermostCast(node));
+  }
+  if (ts.isThrowStatement(node)) return false;
+  return ts.forEachChild(node, (child) => !isNeverStopped(child, name)) !== true;
 };

@@ -445,6 +445,53 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
     expect(isProved(createGrowing(kept, part, wrong))).toBe(false);
   });
 
+  it.each([
+    'list["pop"]();',
+    "(list as any)[name]();",
+    "list.reverse().pop();",
+    "list.sort().splice(0, 1);",
+    "const same = list.fill(1); same.pop();",
+    "list.forEach((_one, _at, all) => { all.length = 0; });",
+    "list.forEach((...all) => { all[2].length = 0; });",
+    "list.forEach(function () { arguments[2].length = 0; });",
+    "list.forEach(clear);",
+    "list.reduce((sum, _one, _at, all) => { all.length = 0; return sum; }, 0);",
+    "clear(1, 1, list);",
+  ])("keep the bound of a list that %s makes shorter", (cut) => {
+    const createBound = (most: number) => `
+const list: number[] = [];
+const name: string = ["pop"][0];
+const clear = (_one: number, _at: number, all: number[]) => { all.length = 0; };
+export const put = (): void => { list.push(1); if (list.length > 12) { ${cut} } };
+export const size = (): number => list.length;
+TLA.contract(size, ({ exit }) => exit.ok && exit.value <= ${most});
+`;
+    expect(isProved(createBound(12))).toBe(true);
+    expect(isProved(createBound(11))).toBe(false);
+  });
+
+  it.each([
+    ["if (kept.length > 12) return; kept.push(1);", ""],
+    ["for (const one of [1, 2]) { if (kept.length > 12) break; kept.push(one); }", ""],
+    ["stop(); kept.push(1);", "const stop = () => { if (kept.length > 12) throw 1; };"],
+    ["if (kept.length <= 12) kept.push(1);", ""],
+    ["const isFull = kept.length > 12; if (!isFull) kept.push(1);", ""],
+    [
+      "for (const one of [...rest()]) kept.push(one);",
+      "const rest = (): number[] => (kept.length > 12 ? [] : [1]);",
+    ],
+  ])("keep the bound of a list that stops growing: %s", (add, setup) => {
+    const createStopping = (most: number) => `
+const kept: number[] = [];
+${setup}
+export const put = (): void => { ${add} };
+export const size = (): number => kept.length;
+TLA.contract(size, ({ exit }) => exit.ok && exit.value <= ${most});
+`;
+    expect(isProved(createStopping(13))).toBe(true);
+    expect(isProved(createStopping(12))).toBe(false);
+  });
+
   it("end the proof when they double with each call", () => {
     const source = `const kept = ["a".repeat(100)];
 export const put = (size: number): number => { kept.push(kept.join()); return size; };
