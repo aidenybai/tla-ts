@@ -92,7 +92,7 @@ export const createSteps = (code: Int32Array): RuleStep[] => {
     const step = steps[index];
     step.next = steps[index + 1];
     const target = step.fourth / OP_STRIDE;
-    if (target >= 0 && target < last && target === (target | 0)) step.jump = steps[target];
+    if (target >= 0 && target <= last && target === (target | 0)) step.jump = steps[target];
   }
   return steps;
 };
@@ -1290,7 +1290,7 @@ export const runWords = (
       case 69 satisfies typeof Operation.RestoreFrame: {
         let top = ((registers[first] | 0) - 2) | 0;
         const site = registers[top] | 0;
-        current = steps[registers[top + 1] | 0];
+        current = steps[(registers[top + 1] / OP_STRIDE) | 0];
         const words = (site + 2) | 0;
         const arrays = (words + (code[site] | 0)) | 0;
         for (let index = (arrays - 1) | 0; index >= words; index--) {
