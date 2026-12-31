@@ -45,7 +45,6 @@ import {
 } from "./dependencies";
 import {
   createEnvironment,
-  LayeredDefinitions,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -1249,11 +1248,7 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
     if (isWideConfigValue(constant.value) || constant.args?.some(isWideConfigValue)) return true;
   }
   const hasNarrowModule = environment.narrowDefinitions.hasModule;
-  if (
-    !resolveName &&
-    hasNarrowModule !== undefined &&
-    environment.definitions instanceof LayeredDefinitions
-  ) {
+  if (!resolveName && hasNarrowModule !== undefined) {
     const narrowCodes = new Map<LazyStoredCode, boolean>();
     for (const definition of environment.definitions.valuesExcludingModules(hasNarrowModule)) {
       if (environment.narrowDefinitions.has(definition)) continue;

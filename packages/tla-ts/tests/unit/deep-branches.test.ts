@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { getChildren, type Definition, type Expression } from "../../src/ast";
 import { parseConfig } from "../../src/config";
 import { createDefinitionFacts, getReferencedDefinitions } from "../../src/dependencies";
+import { LayeredDefinitions } from "../../src/environment";
 import { parseModule } from "../../src/parser";
 import { checkPlainModule, resolveAcceptedModule } from "../../src/plain-module";
 import { createCheckEnvironment } from "../../src/search";
@@ -106,10 +107,7 @@ describe("a definition of 10,000 nested LETs and IFs", () => {
     const facts = createDefinitionFacts(
       {
         ...model.environment,
-        definitions: new Map([
-          ["Deep", model.deep],
-          ["Varying", varying],
-        ]),
+        definitions: new LayeredDefinitions().set("Deep", model.deep).set("Varying", varying),
       },
       [],
     );
@@ -121,7 +119,7 @@ describe("a definition of 10,000 nested LETs and IFs", () => {
       `Deep(param) == LET inner == ${STEP} UNION {param} IN inner`,
     );
     const facts = createDefinitionFacts(
-      { ...model.environment, definitions: new Map([["Deep", model.deep]]) },
+      { ...model.environment, definitions: new LayeredDefinitions().set("Deep", model.deep) },
       [],
     );
     const isStreamed = getChildren(model.deep.body).map(facts.isStreamedBody);

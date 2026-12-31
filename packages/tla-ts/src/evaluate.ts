@@ -25,6 +25,7 @@ import {
   type TuplePattern,
 } from "./ast";
 import { getJavaFailure, getKindString } from "./builtins";
+import type { LayeredDefinitions } from "./environment";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -439,7 +440,7 @@ interface StartStates {
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
-  definitions: Map<string, Definition>;
+  definitions: LayeredDefinitions;
   theorems: Map<string, SourceRange>;
   rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   builtins: Map<string, Builtin>;

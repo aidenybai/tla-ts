@@ -32,20 +32,11 @@ export const getWorkerReach = (environment: Environment, next: Expression) => {
   const reach = (definitions: Iterable<Definition | undefined>) => {
     for (const definition of definitions) add(definition);
   };
-  const defs = environment.definitions as Map<string, Definition> & {
-    forEachValue?: (visit: (definition: Definition) => void) => void;
-  };
-  if (defs.forEachValue !== undefined) {
-    defs.forEachValue((definition) => {
-      if (definition.kind === "Operator" && definition.params.length > 0) add(definition);
-    });
-  } else {
-    for (const definition of defs.values()) {
-      if (definition.kind === "Operator" && definition.params.length > 0) add(definition);
-    }
-  }
+  environment.definitions.forEachValue((definition) => {
+    if (definition.kind === "Operator" && definition.params.length > 0) add(definition);
+  });
   reach(environment.replacedDefinitions.values());
-  for (let i = 0; i < ENGINE_VALUE_NAMES.length; i++) add(defs.get(ENGINE_VALUE_NAMES[i]));
+  for (const name of ENGINE_VALUE_NAMES) add(environment.definitions.get(name));
   reach(getReferencedDefinitions([next], environment));
   const scan = createDefinitionReferenceScanner(environment);
   for (let definition = pending.pop(); definition !== undefined; definition = pending.pop()) {
