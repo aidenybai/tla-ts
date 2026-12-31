@@ -25,12 +25,19 @@ const getTypeScriptFiles = async () => {
   const directory = dirname(bundlePath);
   const source = readFileSync(bundlePath, "utf8");
   const license = source.slice(0, source.indexOf("*/") + 2);
-  const code =
-    process.env.NODE_ENV === "production"
-      ? `${license}\n${(await minify(bundlePath, source, { codegen: { asciiOnly: true } })).code}`
-      : source;
+  const minified =
+    process.env.NODE_ENV === "production" &&
+    (await minify(bundlePath, source, {
+      // TypeScript's crash messages name its own functions.
+      compress: { keepNames: { function: true, class: true } },
+      mangle: { keepNames: true },
+      codegen: { asciiOnly: true },
+    }));
   return [
-    { fileName: TYPESCRIPT_BUNDLE, source: code },
+    {
+      fileName: TYPESCRIPT_BUNDLE,
+      source: minified ? `${license}\n${minified.code}` : source,
+    },
     ...["LICENSE.txt", "ThirdPartyNoticeText.txt"].map((name) => ({
       fileName: `typescript/${name}`,
       source: readFileSync(join(directory, "..", name)),
