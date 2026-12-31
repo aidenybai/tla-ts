@@ -16,6 +16,7 @@ import { prove, type Backend, type ProveOptions } from "../../src";
 import { TlaMissingBackendError, TlaProverError } from "../../src/errors";
 import { findSolvers, findTlapsDirectories } from "../../src/prover/find-solvers";
 import { runPipeline } from "../../src/prover/run-process";
+import { openSolverPool } from "../../src/prover/solver-pool";
 
 const proveTheorem = async (
   theorem: string,
@@ -25,6 +26,9 @@ const proveTheorem = async (
   const result = await prove({ source, cache: false, ...options });
   return result.obligations.filter((obligation) => obligation.status !== "trivial");
 };
+
+const blockThread = (milliseconds: number) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 
 const useDirectory = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-backends-"));
@@ -432,8 +436,36 @@ describe("runPipeline controls the processes it starts", () => {
 
   it("keeps an answer that Node hears of after the time limit", async () => {
     const running = runPipeline([run("echo done")], { timeLimitMs: 300 });
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+    blockThread(500);
     expect(await running).toMatchObject({ ending: "complete", output: "done\n" });
+  });
+
+  it("doesn't count the time in which it couldn't feed a command", async () => {
+    const running = runPipeline([run("echo input"), run("cat")], { timeLimitMs: 1000 });
+    blockThread(1100);
+    expect(await running).toMatchObject({ ending: "complete", output: "input\n" });
+  });
+
+  it("doesn't count the time in which it couldn't feed a solver that it keeps", async () => {
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const askPool = openSolverPool(stopping.signal);
+    const running = askPool(
+      { path: "/usr/bin/grep", args: ["--line-buffered", "^(echo"] },
+      undefined,
+      "(assert true)\n".repeat(20_000),
+      { timeLimitMs: 1000 },
+    );
+    blockThread(1100);
+    expect(await running).toMatchObject({ ending: "complete" });
+  });
+
+  it("ends a command at its time limit after the thread was blocked", async () => {
+    const running = runPipeline([run("echo input"), run("cat; exec sleep 60")], {
+      timeLimitMs: 300,
+    });
+    blockThread(500);
+    expect(await running).toMatchObject({ ending: "timed out" });
   });
 
   it("stops a command that never stops writing", async () => {

@@ -187,6 +187,19 @@ describe("property: Java strings", () => {
     ),
   );
 
+  it.each([
+    ["0x10000000000000p-1100", 2 ** -1048],
+    ["0x1p-1075", 0],
+    ["0x1.8p-1075", Number.MIN_VALUE],
+    ["-0x1.8p-1075", -Number.MIN_VALUE],
+    ["0x1.fffffffffffff7p1023", Number.MAX_VALUE],
+    ["0x1.fffffffffffff8p1023", Infinity],
+    ["0x0p99999999999", 0],
+    ["0x1p-99999999999", 0],
+  ])("rounds the hexadecimal double %s as Java does", (hexadecimal, value) => {
+    expect(parseJavaDouble(hexadecimal)).toBe(value);
+  });
+
   testProperty(
     "decodes well-formed UTF-8 to the string it encodes",
     property(gen.string({ maxLength: 20, charset: "unicode" }), (value) => {
