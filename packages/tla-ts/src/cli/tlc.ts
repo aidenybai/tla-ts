@@ -640,6 +640,7 @@ const checkSpec = async (
           learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
           orderView: input.orderView,
+          waitingCalls: input.waitingCalls,
         };
       };
       if (compiled !== undefined) {
@@ -663,6 +664,7 @@ const checkSpec = async (
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
         orderView: compiled?.orderView,
+        waitingCalls: compiled?.waitingCalls,
         workers: args.workers,
         shouldDeferWorkers: !args.hasWorkersOption,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
@@ -956,6 +958,18 @@ const checkSpec = async (
         endlessCounter,
         trace?.length,
       );
+      if (result.waiting !== undefined) {
+        printer.print(
+          MESSAGE_CODE.general,
+          MESSAGE_LEVEL.none,
+          (await import("./task-notes")).getWaitingNote(
+            result.waiting,
+            result.status !== "success",
+            (binding) => compiled?.callNames?.get(binding) ?? binding,
+            getShownName,
+          ),
+        );
+      }
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);

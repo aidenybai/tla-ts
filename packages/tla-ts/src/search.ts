@@ -118,6 +118,7 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
   type ExportChecks,
+  type CallLimitListener,
   type TaskListener,
   type ThrowListener,
 } from "./runtime";
@@ -219,11 +220,14 @@ export interface CliSettings {
   /** The host's answers that this run asked for, which the next run starts with. */
   hostKeys?: Value[];
   shouldLearnStop?: (message: string) => boolean;
+  /** The distinct states after which a breadth-first search ends as a success, with the rest on the queue. */
+  mostStates?: number;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;
+  onCallLimit?: CallLimitListener;
   /** Receives each error that a call throws in a state and that is no violation. */
   onThrow?: ThrowListener;
   /** Receives each law and contract whose assumptions a call met, once. */
@@ -1527,6 +1531,7 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
+    onCallLimit: options.onCallLimit,
     onThrow: options.onThrow,
     onLawMet: options.onLawMet,
     literalCalls: options.literalCalls,

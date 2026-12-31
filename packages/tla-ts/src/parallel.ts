@@ -26,6 +26,7 @@ import {
   type SharedFingerprintBuffers,
 } from "./fingerprints";
 import { compileTraced, createLearner } from "./learning";
+import { MODULE_LOAD } from "./runtime";
 import {
   type CliSettings,
   createCheckEnvironment,
@@ -99,6 +100,17 @@ interface LevelStatistics extends SearchStatistics {
   outDegrees: number[];
 }
 
+type Learner = Awaited<ReturnType<typeof createLearner>>;
+
+interface Checked {
+  result: CheckResult;
+  metLaws: ReadonlySet<string>;
+  skippedLines: readonly string[];
+  printedTexts: ReadonlyMap<string, number>;
+  /** The learner of the last attempt, where a call left a timer or an immediate that can wait. */
+  learner: Learner | undefined;
+}
+
 interface Attempt {
   onPrint: (text: string) => void;
   onProgress: (progress: CheckProgress) => void;
@@ -122,14 +134,13 @@ const listChecksBeyond = (config: ModelConfig, other: ModelConfig) => {
   return listChecks(config).filter((name) => !checks.includes(name));
 };
 
-export const checkWithClock = async (
-  options: CheckOptions & CliSettings,
-  clock: Clock,
-): Promise<CheckResult> => {
+const runCheck = async (options: CheckOptions & CliSettings, clock: Clock): Promise<Checked> => {
   const startedAt = clock.now();
   const givenPrint = options.onPrint ?? console.log;
   const skippedLines: string[] = [];
   const metLaws = new Set<string>();
+  let isTaskLeft = false;
+  let lastLearner: Learner | undefined;
   const print = (text: string) => {
     if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
     givenPrint(text);
@@ -262,6 +273,7 @@ export const checkWithClock = async (
     printedCount = 0;
     repeatedTexts = new Map(printedTexts);
     const learner = await createLearner(learnedOptions, learnedGoals);
+    lastLearner = learner;
     const attemptOptions = learner.options;
     const learning = learner.learning;
     if (learning === undefined) return checkAttempt(attemptOptions, []);
@@ -324,7 +336,25 @@ export const checkWithClock = async (
       metLaws.add(name);
       options.onLawMet?.(name);
     },
+    onTaskLeft: (binding, task, isInSearch) => {
+      isTaskLeft ||=
+        (isInSearch || binding === MODULE_LOAD) &&
+        (task === "timer" || task === "immediate") &&
+        lastLearner?.options.waitingCalls?.has(binding) === true;
+      options.onTaskLeft?.(binding, task, isInSearch);
+    },
   });
+  return {
+    result,
+    metLaws,
+    skippedLines,
+    printedTexts,
+    learner: isTaskLeft ? lastLearner : undefined,
+  };
+};
+
+const checkExports = (options: CheckOptions & CliSettings, checked: Checked): CheckResult => {
+  const result = checked.result;
   const accepted =
     options.trace === undefined &&
     result.status === "success" &&
@@ -342,13 +372,15 @@ export const checkWithClock = async (
   const uncalled =
     counts === undefined || isCheckAdded
       ? undefined
-      : getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
-          .uncalled;
+      : getExportLines(
+          { ...counts, called: counts.called - checked.skippedLines.length },
+          program.name,
+        ).uncalled;
   const removedChecks = listChecksBeyond(compiledConfig, config);
   const lines =
     uncalled !== undefined
-      ? [...program.notes, ...skippedLines, uncalled]
-      : getUnmetLaws(program.assuming, metLaws)
+      ? [...program.notes, ...checked.skippedLines, uncalled]
+      : getUnmetLaws(program.assuming, checked.metLaws)
           .filter((law) => !removedChecks.includes(law.name))
           .map((law) => law.text);
   if (lines.length === 0) return result;
@@ -363,6 +395,29 @@ export const checkWithClock = async (
       callStack: undefined,
     },
   };
+};
+
+export const checkWithClock = async (
+  options: CheckOptions & CliSettings,
+  clock: Clock,
+): Promise<CheckResult> => {
+  const checked = await runCheck(options, clock);
+  const result = checkExports(options, checked);
+  if (
+    checked.learner === undefined ||
+    result.status !== "success" ||
+    options.trace !== undefined ||
+    options.stateGraph !== undefined ||
+    globalThis.process?.env.TLA_TS_WAITING_SEARCH !== "1"
+  ) {
+    return result;
+  }
+  return (await import("./waiting-search")).searchWaiting(
+    result,
+    checked.learner,
+    checked.printedTexts,
+    async (waitingOptions) => (await runCheck(waitingOptions, clock)).result,
+  );
 };
 
 const checkWithWorkers = async (

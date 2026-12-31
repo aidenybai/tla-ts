@@ -5,7 +5,7 @@ import {
   TlaHeapBudgetError,
   TlaStackLimitError,
 } from "../../../tla-ts/src/errors";
-import type { CheckResult } from "../../../tla-ts/src/check";
+import type { CheckResult, WaitingLimit } from "../../../tla-ts/src/check";
 import { getUnmetLaws } from "../../../tla-ts/src/contracts/lowered-tags";
 import { check } from "../../../tla-ts/src/parallel";
 import type { ExportChecks } from "../../../tla-ts/src/runtime";
@@ -108,6 +108,8 @@ const getStateVariables = (state: Record<string, Value>) =>
 
 const getStateText = (state: Record<string, Value>) => getStateVariables(state).join(", ");
 
+const PARTLY_CHECKED_TITLE = "Not everything was checked";
+
 const getUncheckedResult = (detail: string, title = "Nothing to check"): RunResult => ({
   status: "unchecked",
   title,
@@ -148,6 +150,25 @@ const getRun = (
     skippedNotes: spec.notes.filter((note) => SKIPPED_NOTE.test(note)),
   };
 };
+
+const getWaitingLimitText = (limit: WaitingLimit) => {
+  switch (limit.kind) {
+    case "calls":
+      return `It keeps at most ${limit.most} calls waiting at once, and left out more calls of ${limit.names.join(", ")}.`;
+    case "states":
+      return `It stopped at its limit of ${limit.most} states.`;
+    case "claims":
+      return `It didn't check ${limit.names.join(", ")}.`;
+    case "stop":
+      return `It stopped early: ${limit.message}`;
+  }
+};
+
+const getWaitingText = (limits: readonly WaitingLimit[]) =>
+  [
+    "The search that runs other functions while a timer or an immediate waits isn't complete.",
+    ...limits.map(getWaitingLimitText),
+  ].join("\n");
 
 interface CheckRunOptions {
   isSearchShown: boolean;
@@ -251,14 +272,15 @@ const getCheckResult = async (
     return {
       ...getUncheckedResult(
         checked.unmetLaws.map((law) => law.text).join("\n"),
-        "Not everything was checked",
+        PARTLY_CHECKED_TITLE,
       ),
       skippedLines,
     };
   }
   if (result.status === "success" && run.spec.exportCounts === undefined)
     return getUncheckedResult(NO_EXPORT_DETAIL);
-  const graph = checked.graphs.at(-1);
+  const isFoundWaiting = result.waiting !== undefined && result.status !== "success";
+  const graph = isFoundWaiting ? undefined : checked.graphs.at(-1);
   const trace = result.violation?.trace ?? [];
   const lastStep = trace.at(-1);
   const getDefinitionLine = (name: string | undefined) =>
@@ -273,22 +295,28 @@ const getCheckResult = async (
   const getLine = (call: string | undefined) =>
     call === undefined ? initLine : getDefinitionLine(getCallName(call));
   const thrown = THROWN.exec(result.failure?.message ?? "")?.[1];
+  const limits = isFoundWaiting ? [] : (result.waiting?.limits ?? []);
+  const isPartlyChecked = limits.length > 0;
   return {
-    status: result.status === "success" ? "passed" : "failed",
+    status: isPartlyChecked ? "unchecked" : result.status === "success" ? "passed" : "failed",
     title:
       thrown !== undefined
         ? "The program threw an error"
-        : result.status === "error"
-          ? UNFINISHED_TITLE
-          : getTitle(result),
+        : isPartlyChecked
+          ? PARTLY_CHECKED_TITLE
+          : result.status === "error"
+            ? UNFINISHED_TITLE
+            : getTitle(result),
     detail:
       thrown !== undefined
         ? thrown.replaceAll(/\\(["\\])/g, "$1")
-        : result.status === "error"
-          ? result.failure?.message
-          : result.status === "success" && !CHECKED_SECTION.test(config)
-            ? NO_INVARIANT_DETAIL
-            : undefined,
+        : isPartlyChecked
+          ? getWaitingText(limits)
+          : result.status === "error"
+            ? result.failure?.message
+            : result.status === "success" && !CHECKED_SECTION.test(config)
+              ? NO_INVARIANT_DETAIL
+              : undefined,
     activeLine: getLine(lastStep?.action),
     search:
       graph !== undefined

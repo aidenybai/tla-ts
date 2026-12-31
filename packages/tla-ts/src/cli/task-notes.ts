@@ -1,3 +1,4 @@
+import type { WaitingLimit, WaitingSearch } from "../check";
 import { MODULE_LOAD, type LeftTask, type TaskListener } from "../runtime";
 
 const LEFT_TASKS = {
@@ -22,3 +23,40 @@ export const createTaskNotes = (
     );
   };
 };
+
+const listNames = (names: readonly string[]) => names.join(", ");
+
+const getLimitText = (
+  limit: WaitingLimit,
+  getCallName: (binding: string) => string,
+  getShownName: (name: string) => string,
+) => {
+  switch (limit.kind) {
+    case "calls":
+      return `It kept at most ${limit.most} ${limit.most === 1 ? "call" : "calls"} waiting at once, and left out more calls of ${listNames(limit.names.map(getCallName))}. -calls ${limit.most + 1} raises this limit.`;
+    case "states":
+      return `It stopped at its limit of ${limit.most} states.`;
+    case "claims":
+      return `It didn't check ${listNames(limit.names.map(getShownName))}.`;
+    case "stop":
+      return `It stopped early: ${limit.message}`;
+  }
+};
+
+export const getWaitingNote = (
+  waiting: WaitingSearch,
+  isViolated: boolean,
+  getCallName: (binding: string) => string,
+  getShownName: (name: string) => string,
+) =>
+  [
+    "A second search ran other actions while a timer or an immediate waited.",
+    ...(isViolated
+      ? ["It found the error above."]
+      : [
+          `It found no error in ${waiting.distinctStates} distinct states${waiting.limits.length === 0 ? "" : ", but it isn't complete"}.`,
+          ...waiting.limits.map((limit) => getLimitText(limit, getCallName, getShownName)),
+          "It assumes that the code that calls the module sets no timer with the same delay as one of the module's.",
+        ]),
+    "The counts, the coverage and the dump describe the first search only.",
+  ].join(" ");

@@ -29,6 +29,8 @@ export const MODULE_LOAD = "";
 
 export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
 
+export type CallLimitListener = (binding: string, limit: number) => void;
+
 /** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
 export type TaskListener = (binding: string, task: LeftTask, isInSearch: boolean) => void;
 
@@ -100,6 +102,7 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
+  onCallLimit: CallLimitListener | undefined;
   thrownBinding: Value | undefined;
   onThrow: ThrowListener | undefined;
   reportedEvents: Set<string>;
@@ -297,6 +300,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evalControl: "Clear",
     leftTask: undefined,
     onTaskLeft: undefined,
+    onCallLimit: undefined,
     thrownBinding: undefined,
     onThrow: undefined,
     reportedEvents: new Set(),

@@ -126,6 +126,7 @@ export const compileJsTla = (
       learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
       orderView: compiled.orderView,
+      waitingCalls: model.isScript ? undefined : model.waitingCalls,
     };
   };
   return {
