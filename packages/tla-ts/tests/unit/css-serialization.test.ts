@@ -210,3 +210,11 @@ it("splits a block of font feature values at its semicolons, but not at an escap
     ),
   ).toEqual(["TRUE"]);
 });
+
+// https://drafts.csswg.org/css-variables-1/#using-variables
+it("takes no value with a variable that has a mark or semicolon of its own", () =>
+  checkRows([
+    ["color", "var(--a)", "var(--a)"],
+    ["color", "var(--a) !important"],
+    ["color", "var(--a);"],
+  ]));

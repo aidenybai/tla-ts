@@ -6408,6 +6408,7 @@ RECURSIVE LayoutOrigin(_)
 RECURSIVE LayoutDepthAt(_, _, _, _, _)
 RECURSIVE LayoutFlat(_)
 RECURSIVE LayoutIsDeep(_)
+RECURSIVE LayoutHasDepth(_)
 RECURSIVE LayoutTurners(_, _)
 RECURSIVE LayoutInkers(_)
 RECURSIVE LayoutTurnArea(_, _)
@@ -6583,6 +6584,7 @@ RECURSIVE LayoutOnward(_, _, _)
 RECURSIVE LayoutBelow(_, _)
 RECURSIVE LayoutFit(_, _, _, _, _, _)
 RECURSIVE LayoutCleared(_, _, _)
+RECURSIVE QuirkIsAuto(_)
 RECURSIVE QuirkFill(_, _, _)
 RECURSIVE QuirkInside(_, _, _, _)
 RECURSIVE QuirkBase(_, _, _)
@@ -38699,6 +38701,7 @@ CssViewUnits == {start \o side : start \in {<<118>>, N("sv"), N("lv"), N("dv")},
 CssRollbacks == {N("revert"), N("revert-layer"), N("revert-rule")}
 CssRelativeUnits == WebLengthUnits \ {N("px"), N("cm"), N("mm"), N("q"), N("in"), N("pt"), N("pc")}
 CssFontAffecting == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ ((Len(name) > 5 /\ SubSeq(name, 1, 5) = N("font-")) \/ name \in {N("math-style"), N("math-depth")})}
+CssInitialLine == NumFromInt(17)
 CssBorderSides == {N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")}
 CssThickness == (N("hairline") :> 1) @@ (N("thin") :> 1) @@ (N("medium") :> 3) @@ (N("thick") :> 5)
 CssFontSizes == (N("xx-small") :> 9) @@ (N("x-small") :> 10) @@ (N("small") :> 13) @@ (N("medium") :> 16) @@ (N("large") :> 18) @@ (N("x-large") :> 24) @@ (N("xx-large") :> 32) @@ (N("xxx-large") :> 48)
@@ -39675,6 +39678,7 @@ FallMarks == {N("position-area"), N("position-try-fallbacks")}
 FlexSideNames == <<N("width"), N("height")>>
 GridSuffixes == <<N("columns"), N("rows")>>
 GridNoTracks == [names |-> <<<<>>>>, tracks |-> <<>>, from |-> 0, to |-> 0, isFit |-> FALSE]
+LayoutContentWords == {N("min-content"), N("max-content"), N("fit-content")}
 GridExplicit(g, box, axis, size, own, gap, Each(_)) ==
   LET v == box.v
       text == v[N("grid-template-") \o GridSuffixes[axis]]
@@ -39683,8 +39687,11 @@ GridExplicit(g, box, axis, size, own, gap, Each(_)) ==
       edges == LayoutEdges(v, 0)
       extra == FlexExtra(edges)[axis]
       most == LayoutSize(v, N("max-") \o FlexSideNames[axis], Absent, extra)
+      \* Limits by the content can't count, since that is what the tracks make.
+      Freed(name, none) == IF v[name] \in LayoutContentWords THEN name :> none ELSE <<>>
+      freed == [box EXCEPT !.v = Freed(N("min-width"), N("auto")) @@ Freed(N("max-width"), N("none")) @@ LayoutUncalced(v, {name \in {N("min-width"), N("max-width")} : v[name] \in LayoutContentWords}) @@ @]
       \* A least height gives a width too where there's a ratio (CSS Sizing 4 §4.4).
-      least == IF axis = 1 THEN LayoutClampWide(g, box, 0, Absent, extra, Absent) ELSE LayoutSize(v, N("min-height"), Absent, extra)
+      least == IF axis = 1 THEN LayoutClampWide(g, freed, 0, Absent, extra, Absent) ELSE LayoutSize(v, N("min-height"), Absent, extra)
       none == GridRead(tokens, size, 0, GridNoTracks)
       once == GridRead(tokens, size, 1, GridNoTracks)
       others == LayoutSum([i \in DOMAIN none.tracks |-> GridFixed(none.tracks[i]) + gap] \o <<>>)
@@ -39822,7 +39829,6 @@ TableGiven(sizes, own, amount, Weight(_)) ==
       over == amount - LayoutSum([i \in DOMAIN sizes |-> Portion(i)] \o <<>>)
   IN IF own = {} THEN sizes ELSE [i \in DOMAIN sizes |-> sizes[i] + Portion(i) + (IF i = last THEN over ELSE 0)] \o <<>>
 LayoutSides == <<N("top"), N("right"), N("bottom"), N("left")>>
-LayoutContentWords == {N("min-content"), N("max-content"), N("fit-content")}
 LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio"), N("portal")} \cup GateNames \cup CaptureButtons
 LayoutNowhere == <<Null, Null>>
 LayoutListForms == {N("list-item"), N("flow-root list-item"), N("inline list-item"), N("inline flow-root list-item")}
@@ -65152,7 +65158,7 @@ WebStyleValue(name, tokens) ==
       resets == ConcatMap(style.resets, CssInitially)
   IN CASE ts = <<>> -> Absent
        [] isWide -> CssEachLonghand(name, WebLower(ts[1].v)) \o ConcatMap(style.resets, LAMBDA reset : CssEachLonghand(reset, WebLower(ts[1].v)))
-       [] isSubstituted /\ ~CssAreWellVars(ts) -> Absent
+       [] isSubstituted /\ (CssIsBroken(ts) \/ ~CssAreWellVars(ts)) -> Absent
        [] isSubstituted -> IF style.longhands = <<>> THEN <<[name |-> name, value |-> text]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> from]] \o ConcatMap(style.resets, LAMBDA reset : LET each == CssInitially(reset) IN [i \in DOMAIN each |-> [name |-> each[i].name, value |-> <<>>, from |-> from]])
        [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))] @@ (IF CssIsRounded(parts) THEN [exact |-> text] ELSE <<>>) @@ (IF name \in CssShortened THEN [typed |-> text] ELSE <<>>)>>
        [] style.isBox \/ name = N("inset") -> IF Len(sized) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
@@ -69991,7 +69997,7 @@ CssMediaUnits(view) ==
       wide == <<NumDiv(view[1], NumFromInt(100)), N("px")>>
       high == <<NumDiv(view[2], NumFromInt(100)), N("px")>>
       isWide == ~NumLess(view[1], view[2])
-  IN CssAbsolute @@ [unit \in {N("em"), N("rem"), N("ic"), N("ric"), N("lh"), N("rlh")} |-> em] @@ [unit \in {N("cap"), N("rcap")} |-> <<NumDiv(NumFromInt(144), NumFromInt(10)), N("px")>>] @@ [unit \in {N("ex"), N("rex"), N("ch"), N("rch")} |-> half]
+  IN CssAbsolute @@ [unit \in {N("em"), N("rem"), N("ic"), N("ric")} |-> em] @@ [unit \in {N("lh"), N("rlh")} |-> <<CssInitialLine, N("px")>>] @@ [unit \in {N("cap"), N("rcap")} |-> <<NumDiv(NumFromInt(144), NumFromInt(10)), N("px")>>] @@ [unit \in {N("ex"), N("rex"), N("ch"), N("rch")} |-> half]
      @@ [unit \in {N("vw"), N("svw"), N("lvw"), N("dvw"), N("vi"), N("svi"), N("lvi"), N("dvi"), N("cqw"), N("cqi")} |-> wide]
      @@ [unit \in {N("vh"), N("svh"), N("lvh"), N("dvh"), N("vb"), N("svb"), N("lvb"), N("dvb"), N("cqh"), N("cqb")} |-> high]
      @@ [unit \in {N("vmax"), N("svmax"), N("lvmax"), N("dvmax"), N("cqmax")} |-> IF isWide THEN wide ELSE high]
@@ -70156,11 +70162,11 @@ CssNewSheet(s, text, fields) ==
   IN [s |-> SetSlots(rules.s, made.v, [rules |-> rules.v]), v |-> made.v]
 SheetGet(s, url, options, environment, isLoose) ==
   LET got == ScriptTimed(ScriptGet(s, url, options, WebState(s).time), url, WebFieldOr(options, "initiator", N("link")), WebState(s).time, WebFieldOr(options, "isBlocking", FALSE))
-      mime == FetchMime(got.r.list)
+      mime == IF got.r = Absent THEN Absent ELSE FetchMime(got.r.list)
       label == IF mime = Absent THEN Absent ELSE MimeParameter(mime, N("charset"))
       sent == IF label = Absent THEN Absent ELSE EncodingGet(label)
       start == N("@charset \"")
-      declared == IF FetchStarts(got.r.bytes, start) THEN EncodingGet(SubSeq(got.r.bytes, Len(start) + 1, WebFirstOf(got.r.bytes, {34}, Len(start) + 1) - 1)) ELSE Absent
+      declared == IF got.r = Absent THEN Absent ELSE IF FetchStarts(got.r.bytes, start) THEN EncodingGet(SubSeq(got.r.bytes, Len(start) + 1, WebFirstOf(got.r.bytes, {34}, Len(start) + 1) - 1)) ELSE Absent
       name == CASE sent # Absent -> sent [] declared \in {"UTF-16LE", "UTF-16BE"} -> "UTF-8" [] declared # Absent -> declared [] OTHER -> environment
       urls == IF got.r = Absent THEN <<>> ELSE IF "inner" \in DOMAIN got.r THEN got.r.inner.urls ELSE got.r.urls
       isSheet == isLoose = "all" \/ (isLoose = "near" /\ got.r.kind # "opaque" /\ urls # <<>> /\ NetIsSame(WebOriginUrl(s), urls[Len(urls)])) \/ (IF mime = Absent THEN TRUE ELSE MimeEssence(mime) = N("text/css"))
@@ -71246,11 +71252,14 @@ CssUnitSize(s, cx, target, name, unit) ==
       lined == IF isFont \/ name = N("line-height") THEN CssParentOf(s, target) ELSE target
       Part(of, face) == NumMul(CssFontSize(s, cx, of), FontShare(s, cx, of, face))
       Share(n) == NumDiv(n, NumFromInt(100))
-      Line(of) == IF of = Absent THEN NumFromInt(19) ELSE CssLineHeight(s, cx, of)
+      \* A drop-down box has lines of its own, which its units don't tell.
+      Line(of) ==
+        IF of = Absent THEN CssInitialLine ELSE IF of.pseudo # <<>> THEN CssLineHeight(s, cx, of) ELSE IF ~PickIsMenu(s, cx, of.node) THEN CssLineHeight(s, cx, of)
+        ELSE CssLineHeight(s, [isUnfit |-> TRUE] @@ (IF of \in DOMAIN cx.known THEN [cx EXCEPT !.known[of].values = <<>>] ELSE cx), of)
       tail == IF Len(unit) > 2 /\ unit[1] \in {99, 115, 108, 100} THEN SubSeq(unit, IF unit[1] = 99 THEN 3 ELSE 2, Len(unit)) ELSE unit
       isTall == CssWritingSides(s, cx, target).isTall
-  IN CASE unit \in {N("em"), N("ic")} -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch"), N("cap")} -> Part(own, unit)
-       [] unit \in {N("rem"), N("ric")} -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch"), N("rcap")} -> Part(root, Tail(unit))
+  IN CASE unit = N("em") -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch"), N("cap"), N("ic")} -> Part(own, unit)
+       [] unit = N("rem") -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch"), N("rcap"), N("ric")} -> Part(root, Tail(unit))
        [] unit = N("lh") -> Line(lined) [] unit = N("rlh") -> Line(root)
        [] unit \in {N("cqw"), N("cqh"), N("cqi"), N("cqb"), N("cqmin"), N("cqmax")} -> Share(CssContainerUnit(s, cx, target, unit))
        [] tail \in {N("vw"), <<119>>} -> Share(cx.icb[1]) [] tail \in {N("vh"), <<104>>} -> Share(cx.icb[2])
@@ -71412,7 +71421,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name = N("caret-color") /\ Len(parts) = 2 /\ parts[2] = CssWord(N("auto")) -> <<first>>
        [] name = N("outline-color") /\ first = CssWord(N("auto")) -> IF Specified(N("outline-style")) = N("auto") THEN parts ELSE Word(N("currentcolor"))
        [] name \in {N("box-shadow"), N("text-shadow")} /\ ~isWord -> CssEachLayer(parts, LAMBDA layer : CssShadowOf(layer, IF name = N("box-shadow") THEN 4 ELSE 3))
-       [] name = N("line-height") /\ target.pseudo = <<>> /\ (IF target.pseudo = <<>> THEN PickIsMenu(s, cx, target.node) ELSE FALSE) -> Word(N("normal"))
+       [] name = N("line-height") /\ target.pseudo = <<>> /\ (IF target.pseudo = <<>> /\ ~WebFieldOr(cx, "isUnfit", FALSE) THEN PickIsMenu(s, cx, target.node) ELSE FALSE) -> Word(N("normal"))
        [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
        \* A zoom of 0 is one of 1 (CSS Viewport 1 §4).
@@ -73480,7 +73489,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -73897,7 +73906,7 @@ FontNeeds(s, set) ==
       \* What generated content and ellipses say.
       Told(node) == UNION {Range(WebCodePoints(got.frags[i].told)) : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text" /\ got.frags[j].node = node}}
       texts == {node \in {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}} : node.type = "pseudo" \/ WebIs(got.s, node, "Text")}
-      \* An element or a first line with a box needs the first font that has a space.
+      \* An element or a first line with a box needs the first font that has a space, and those that its units measure letters of.
       holders == {node \in {got.frags[i].node : i \in DOMAIN got.frags} : IF node.type = "pseudo" THEN LayoutTarget(node) \in DOMAIN got.cx.known ELSE WebIs(got.s, node, "Element")}
       Wanted(node, isText) ==
         LET isPseudo == node.type = "pseudo"
@@ -73906,7 +73915,10 @@ FontNeeds(s, set) ==
             target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])
-            codes == IF ~isText THEN {32} ELSE IF isPseudo THEN Told(node) ELSE Range(WebCodePoints(O(got.s, node).slots.data))
+            matches == got.cx.known[target].matches
+            sized == {text \in UNION {{match.block[k].value : k \in DOMAIN match.block} : match \in Range(matches)} : FetchFind(text, N("ch"), 1) + FetchFind(text, N("ic"), 1) # 0}
+            units == UNION {CssTokenUnits(CssTokensOf(text)) : text \in sized}
+            codes == IF ~isText THEN {32} \cup (IF N("ch") \in units THEN {48} ELSE {}) \cup (IF N("ic") \in units THEN {27700} ELSE {}) ELSE IF isPseudo THEN Told(node) ELSE Range(WebCodePoints(O(got.s, node).slots.data))
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})
@@ -73965,17 +73977,26 @@ FontShare(s, cx, target, unit) ==
       isAhem == IF faces # <<>> THEN main.isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
       font == IF faces = <<>> THEN Absent ELSE main.font
       scale == IF faces = <<>> THEN OneNum ELSE main.scale
-      Em(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(font.units)))
       Tenths(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(10)))
-      zero == FontGlyph(font, 48)
-      \* A zero that stands upright in a vertical line is as long as it's tall (CSS Values 4 §6.1.1).
-      isUpright == unit = N("ch") /\ target # Absent /\ (IF target = Absent THEN FALSE ELSE CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")} /\ CssComputed(s, cx, target, N("text-orientation")) = N("upright"))
+      code == IF unit = N("ic") THEN 27700 ELSE 48
+      \* A letter that stands upright in a vertical line is as long as it's tall (CSS Values 4 §6.1.1).
+      isUpright ==
+        IF target = Absent \/ unit \notin {N("ch"), N("ic")} THEN FALSE
+        ELSE /\ CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")}
+             /\ CssComputed(s, cx, target, N("text-orientation")) \in {N("upright")} \cup (IF unit = N("ic") THEN {N("mixed")} ELSE {})
       Upright(size) ==
         LET own == LayoutFont((N("-faces") :> faces) @@ [name \in {N("font-size"), N("font-family")} |-> CssComputed(s, cx, target, name)] @@ (N("line-height") :> N("normal")))
-        IN NumDiv(LayoutNum(IF faces = <<>> THEN own.ascent + own.descent ELSE FontDeep(own, <<48>>)), LayoutNum(size))
-  IN CASE isUpright -> LET size == LayoutUnits(CssFontSize(s, cx, target)) IN IF size = 0 THEN scale ELSE Upright(size) [] isAhem -> Tenths(IF unit = N("ch") THEN 10 ELSE 8)
+        IN NumDiv(LayoutNum(IF faces = <<>> THEN own.ascent + own.descent ELSE FontDeep(own, <<code>>)), LayoutNum(size))
+      \* How wide a letter is in the font that shows it, or so many tenths in the host's own.
+      Wide(tenths) ==
+        LET face == FontFaceFor(faces, code) IN
+        CASE faces = <<>> -> Tenths(tenths) [] face.isAhem -> face.scale
+          [] face.font = Absent -> NumMul(face.scale, NumDiv(NumFromInt(tenths), NumFromInt(10)))
+          [] OTHER -> NumMul(face.scale, NumDiv(NumFromInt(FontWidth(face.font, FontGlyph(face.font, code))), NumFromInt(face.font.units)))
+  IN CASE isUpright -> LET size == LayoutUnits(CssFontSize(s, cx, target)) IN IF size = 0 THEN scale ELSE Upright(size)
+       [] unit \in {N("ch"), N("ic")} -> Wide(IF isAhem \/ unit = N("ic") THEN 10 ELSE 5)
+       [] isAhem -> Tenths(8)
        [] font = Absent -> Tenths(IF unit = N("cap") THEN 9 ELSE 5)
-       [] unit = N("ch") -> IF zero = 0 THEN Tenths(5) ELSE Em(FontWidth(font, zero))
        [] unit = N("ex") -> NumMul(scale, main.high)
        [] OTHER -> NumMul(scale, main.cap)
 FontFacesOf(s, faces, families, wish) ==
@@ -78492,7 +78513,8 @@ LayoutDepthAt(v, x, y, w, h) ==
       depth == MathMax2(OneNum, LayoutNum(LayoutLength(N("left"), v[N("perspective")], 0)))
   IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, PosZero), [m |-> [MatrixUnit EXCEPT ![12] = NumNeg(NumDiv(OneNum, depth))], is2D |-> FALSE]), MatrixMove(NumNeg(ox), NumNeg(oy), PosZero))
 LayoutFlat(turn) == IF turn.is2D THEN turn ELSE [turn EXCEPT !.m = [k \in 1..16 |-> IF k \in {3, 7, 9, 10, 12, 15} THEN PosZero ELSE IF k = 11 THEN OneNum ELSE @[k]] \o <<>>]
-LayoutIsDeep(v) ==
+LayoutIsDeep(v) == v[N("display")] = N("contents") \/ LayoutHasDepth(v)
+LayoutHasDepth(v) ==
   /\ v[N("transform-style")] = N("preserve-3d") /\ ~LayoutScrolls(v) /\ v[N("opacity")] = <<49>> /\ v[N("filter")] = N("none") /\ v[N("clip-path")] = N("none") /\ v[N("isolation")] # N("isolate") /\ v[N("view-transition-name")] = N("none")
   /\ v[N("mix-blend-mode")] = N("normal") /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} = {}
   /\ v[N("backdrop-filter")] = N("none") /\ v[N("mask-image")] = N("none") /\ v[N("mask-border-source")] = N("none") /\ (v[N("clip")] = N("auto") \/ v[N("position")] \notin {N("absolute"), N("fixed")})
@@ -79586,13 +79608,14 @@ LayoutFit(floats, y, w, h, left, right) ==
   IN IF band[2] - band[1] >= w \/ (band[1] = left /\ band[2] = right) \/ next = Absent THEN [y |-> y, left |-> band[1], right |-> band[2]] ELSE LayoutFit(floats, next, w, h, left, right)
 LayoutCleared(floats, clear, y) ==
   WebFold(LAMBDA acc, one : IF clear \in {N("both"), IF one.side = "left" THEN N("left") ELSE N("right")} THEN LayoutMax(acc, one.y + one.h) ELSE acc, y, IF clear = N("none") THEN <<>> ELSE floats)
+QuirkIsAuto(v) == v[N("height")] = N("auto") /\ N("height") \notin DOMAIN v[N("-calcs")]
 QuirkFill(g, box, edges) ==
   LET isBody == box.k = "block" /\ box.v[N("position")] \notin {N("absolute"), N("fixed")} /\ box.v[N("float")] = N("none")
       taken == LayoutOr(edges.margin[1], 0) + LayoutOr(edges.margin[3], 0) + LayoutInset(edges, 1) + LayoutInset(edges, 3)
   IN IF g.tall = Absent \/ box.node = Null THEN Absent ELSE IF box.node \notin {g.root, g.body} THEN Absent
-     ELSE IF box.v[N("height")] # N("auto") \/ ~(box.node = g.root \/ isBody) THEN Absent ELSE LayoutMax(g.tall - taken, 0)
+     ELSE IF ~QuirkIsAuto(box.v) \/ ~(box.node = g.root \/ isBody) THEN Absent ELSE LayoutMax(g.tall - taken, 0)
 QuirkInside(g, box, h, fill) ==
-  LET ends == IF box.node = Null THEN FALSE ELSE box.v[N("height")] # N("auto") \/ box.v[N("position")] = N("absolute")
+  LET ends == IF box.node = Null THEN FALSE ELSE ~QuirkIsAuto(box.v) \/ box.v[N("position")] = N("absolute")
       tall == IF h # Absent THEN h ELSE IF ends \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN Absent ELSE IF fill # Absent THEN fill ELSE g.tall
   IN IF g.quirks # "quirks" \/ tall = g.tall THEN g ELSE [g EXCEPT !.tall = tall]
 QuirkBase(g, v, base) ==
@@ -82579,7 +82602,9 @@ StylePropertyMap_delete(s, this, a) ==
       kept == SelectSeq(block, LAMBDA one : one.name \notin names)
   IN IF name = Absent THEN ThrowTypeError(s) ELSE IF Len(kept) = Len(block) THEN Ok(s, Undefined) ELSE WebStyleUpdate(s, this, kept)
 StylePropertyMap_clear(s, this, a) == IF WebStyleOf(s, this) = <<>> THEN Ok(s, Undefined) ELSE WebStyleUpdate(s, this, <<>>)
-ViewIsDeep(got, node) == IF node = Null THEN FALSE ELSE IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN FALSE ELSE LayoutIsDeep(LayoutValues(got, node))
+ViewIsDeep(got, node) ==
+  IF node = Null THEN FALSE ELSE IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN FALSE
+  ELSE LET v == LayoutValues(got, node) IN IF v[N("display")] = N("contents") THEN ViewIsDeep(got, LayoutUp(got.s, node)) ELSE LayoutHasDepth(v)
 ViewDeepest(got, node) == LET up == LayoutUp(got.s, node) IN IF ViewIsDeep(got, up) THEN ViewDeepest(got, up) ELSE node
 ViewPlane(got, node) ==
   LET up == LayoutUp(got.s, ViewDeepest(got, node))
@@ -82592,7 +82617,9 @@ ViewIsAway(got, node) ==
         IF LayoutTarget(up) \notin DOMAIN got.cx.known THEN FALSE ELSE IF LayoutValues(got, up)[N("backface-visibility")] # N("hidden") THEN FALSE
         ELSE LET plane == ViewPlane(got, up) IN ~plane.is2D /\ NumLess(MatrixInverse(plane).m[11], PosZero)
       IsFlat(up) == IF LayoutTarget(up) \notin got.turners THEN FALSE ELSE LET own == LayoutTurnDeep(got, got.frags, up, LayoutUp(got.s, up)) IN ~own.is2D /\ ~NumIsFinite(MatrixInverse(own).m[1])
-  IN got.turners # {} /\ \E i \in DOMAIN ups : IsAway(ups[i]) \/ IsFlat(ups[i])
+      IsPlane(i) == IF LayoutTarget(ups[i]) \notin DOMAIN got.cx.known THEN FALSE ELSE LET v == LayoutValues(got, ups[i]) IN LayoutIsTurned(v) \/ LayoutWillChange(v, {N("transform")})
+      IsApart(i) == \E k \in 1..(i - 1) : IsPlane(k) /\ \A up \in (k + 1)..i : ViewIsDeep(got, ups[up])
+  IN got.turners # {} /\ \E i \in DOMAIN ups : IsFlat(ups[i]) \/ (IsAway(ups[i]) /\ ~IsApart(i))
 ViewStand(got, node) ==
   LET Middle(plane) == LET own == SelectSeq(got.frags, LAMBDA one : one.node = plane) IN IF own = <<>> THEN <<PosZero, PosZero>> ELSE <<LayoutNum(own[1].x + (own[1].w \div 2)), LayoutNum(own[1].y + (own[1].h \div 2))>>
   IN ViewDeepened(got, node, ViewKey(got.s, got, node).own, Middle)

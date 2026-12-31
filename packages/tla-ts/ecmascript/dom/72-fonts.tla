@@ -27,7 +27,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -523,7 +523,7 @@ FontNeeds(s, set) ==
       \* What generated content and ellipses say.
       Told(node) == UNION {Range(WebCodePoints(got.frags[i].told)) : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text" /\ got.frags[j].node = node}}
       texts == {node \in {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}} : node.type = "pseudo" \/ WebIs(got.s, node, "Text")}
-      \* An element or a first line with a box needs the first font that has a space.
+      \* An element or a first line with a box needs the first font that has a space, and those that its units measure letters of.
       holders == {node \in {got.frags[i].node : i \in DOMAIN got.frags} : IF node.type = "pseudo" THEN LayoutTarget(node) \in DOMAIN got.cx.known ELSE WebIs(got.s, node, "Element")}
       Wanted(node, isText) ==
         LET isPseudo == node.type = "pseudo"
@@ -532,7 +532,10 @@ FontNeeds(s, set) ==
             target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])
-            codes == IF ~isText THEN {32} ELSE IF isPseudo THEN Told(node) ELSE Range(WebCodePoints(O(got.s, node).slots.data))
+            matches == got.cx.known[target].matches
+            sized == {text \in UNION {{match.block[k].value : k \in DOMAIN match.block} : match \in Range(matches)} : FetchFind(text, N("ch"), 1) + FetchFind(text, N("ic"), 1) # 0}
+            units == UNION {CssTokenUnits(CssTokensOf(text)) : text \in sized}
+            codes == IF ~isText THEN {32} \cup (IF N("ch") \in units THEN {48} ELSE {}) \cup (IF N("ic") \in units THEN {27700} ELSE {}) ELSE IF isPseudo THEN Told(node) ELSE Range(WebCodePoints(O(got.s, node).slots.data))
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})
@@ -599,17 +602,26 @@ FontShare(s, cx, target, unit) ==
       isAhem == IF faces # <<>> THEN main.isAhem ELSE IF hosted = <<>> THEN FALSE ELSE ~hosted[1].isGeneric
       font == IF faces = <<>> THEN Absent ELSE main.font
       scale == IF faces = <<>> THEN OneNum ELSE main.scale
-      Em(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(font.units)))
       Tenths(n) == NumMul(scale, NumDiv(NumFromInt(n), NumFromInt(10)))
-      zero == FontGlyph(font, 48)
-      \* A zero that stands upright in a vertical line is as long as it's tall (CSS Values 4 §6.1.1).
-      isUpright == unit = N("ch") /\ target # Absent /\ (IF target = Absent THEN FALSE ELSE CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")} /\ CssComputed(s, cx, target, N("text-orientation")) = N("upright"))
+      code == IF unit = N("ic") THEN 27700 ELSE 48
+      \* A letter that stands upright in a vertical line is as long as it's tall (CSS Values 4 §6.1.1).
+      isUpright ==
+        IF target = Absent \/ unit \notin {N("ch"), N("ic")} THEN FALSE
+        ELSE /\ CssComputed(s, cx, target, N("writing-mode")) \in {N("vertical-rl"), N("vertical-lr")}
+             /\ CssComputed(s, cx, target, N("text-orientation")) \in {N("upright")} \cup (IF unit = N("ic") THEN {N("mixed")} ELSE {})
       Upright(size) ==
         LET own == LayoutFont((N("-faces") :> faces) @@ [name \in {N("font-size"), N("font-family")} |-> CssComputed(s, cx, target, name)] @@ (N("line-height") :> N("normal")))
-        IN NumDiv(LayoutNum(IF faces = <<>> THEN own.ascent + own.descent ELSE FontDeep(own, <<48>>)), LayoutNum(size))
-  IN CASE isUpright -> LET size == LayoutUnits(CssFontSize(s, cx, target)) IN IF size = 0 THEN scale ELSE Upright(size) [] isAhem -> Tenths(IF unit = N("ch") THEN 10 ELSE 8)
+        IN NumDiv(LayoutNum(IF faces = <<>> THEN own.ascent + own.descent ELSE FontDeep(own, <<code>>)), LayoutNum(size))
+      \* How wide a letter is in the font that shows it, or so many tenths in the host's own.
+      Wide(tenths) ==
+        LET face == FontFaceFor(faces, code) IN
+        CASE faces = <<>> -> Tenths(tenths) [] face.isAhem -> face.scale
+          [] face.font = Absent -> NumMul(face.scale, NumDiv(NumFromInt(tenths), NumFromInt(10)))
+          [] OTHER -> NumMul(face.scale, NumDiv(NumFromInt(FontWidth(face.font, FontGlyph(face.font, code))), NumFromInt(face.font.units)))
+  IN CASE isUpright -> LET size == LayoutUnits(CssFontSize(s, cx, target)) IN IF size = 0 THEN scale ELSE Upright(size)
+       [] unit \in {N("ch"), N("ic")} -> Wide(IF isAhem \/ unit = N("ic") THEN 10 ELSE 5)
+       [] isAhem -> Tenths(8)
        [] font = Absent -> Tenths(IF unit = N("cap") THEN 9 ELSE 5)
-       [] unit = N("ch") -> IF zero = 0 THEN Tenths(5) ELSE Em(FontWidth(font, zero))
        [] unit = N("ex") -> NumMul(scale, main.high)
        [] OTHER -> NumMul(scale, main.cap)
 \* The faces that a text in some families uses in order, up to the host's own.

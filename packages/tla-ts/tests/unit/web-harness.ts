@@ -9,11 +9,22 @@ const DEFINITION_RE = /^(?=(?:[A-Z]\w*(?:\([^=\n]*\))?|x \\o\w+ y) *==)/m;
 const HEAD_RE = /^(?:x )?(\\o\w+|[A-Z]\w*)(\((?:[^()]|\([^()]*\))*\))?/;
 const PARAMETER_RE = /\w+(\([^()]*\))?/g;
 
+const PROGRAM_WITHOUT_FILES = `
+CharacterUnits == <<>>
+HostFileLocation(file) == Empty
+PositionFile(pos) == 0
+TraceFrames(t, skipping) == Null
+TraceTop(t) == <<>>
+WalkFrames(s, t, e, pos, r) == r
+`;
+
 const readModule = (name: string) => readFileSync(join(ECMASCRIPT_DIRECTORY, name), "utf8");
 
 const DEFINITIONS = new Map(
   ["Worker.tla", "DOM.tla", "JS.tla", "ESNumber.tla", "ESBigNat.tla"]
-    .flatMap((name) => readModule(name).split(DEFINITION_RE))
+    .map(readModule)
+    .concat(PROGRAM_WITHOUT_FILES)
+    .flatMap((source) => source.split(DEFINITION_RE))
     .flatMap((text) => {
       const name = HEAD_RE.exec(text)?.[1];
       const body = text.replaceAll(/^(?:RECURSIVE|----|====|LOCAL|EXTENDS|\\\*|\(\*).*$/gm, "");
@@ -36,20 +47,22 @@ const getUsedDefinitions = (text: string, used = new Set<string>()): string[] =>
     return [...getUsedDefinitions(definition, used), definition];
   });
 
+const isDeclarable = (text: string) =>
+  !text.startsWith("x ") && HEAD_RE.exec(text)?.[2]?.includes("(_") !== true;
+
 const getDeclaration = (text: string) => {
   const head = HEAD_RE.exec(text);
-  const parameters = head?.[2];
-  return parameters?.includes("(_") === true || text.startsWith("x ")
-    ? ""
-    : `RECURSIVE ${head?.[1]}${parameters?.replaceAll(PARAMETER_RE, "_") ?? ""}\n`;
+  return `RECURSIVE ${head?.[1]}${head?.[2]?.replaceAll(PARAMETER_RE, "_") ?? ""}\n`;
 };
 
 export const print = async (expressions: readonly string[], isNative: boolean) => {
-  const definitions = getUsedDefinitions(expressions.join(" "));
+  const used = getUsedDefinitions(expressions.join(" "));
+  const declared = used.filter(isDeclarable);
+  const definitions = [...used.filter((text) => !isDeclarable(text)), ...declared];
   const library = `---- MODULE ESDom ----
 EXTENDS Integers, Sequences, FiniteSets, TLC
 CONSTANTS None, Empty, Absent
-${definitions.map(getDeclaration).join("")}${definitions.join("\n")}
+${declared.map(getDeclaration).join("")}${definitions.join("\n")}
 ====`;
   const printed: string[] = [];
   const result = await check({

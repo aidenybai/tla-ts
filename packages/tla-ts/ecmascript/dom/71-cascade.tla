@@ -723,6 +723,8 @@ CssLineHeight(s, cx, target) ==
 CssRelativeUnits == WebLengthUnits \ {N("px"), N("cm"), N("mm"), N("q"), N("in"), N("pt"), N("pc")}
 \* The properties whose font-relative units are of the parent's font (CSS Values 4 §6.1).
 CssFontAffecting == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ ((Len(name) > 5 /\ SubSeq(name, 1, 5) = N("font-")) \/ name \in {N("math-style"), N("math-depth")})}
+\* How tall a line is by the initial styles.
+CssInitialLine == NumFromInt(17)
 CssUnitSize(s, cx, target, name, unit) ==
   LET isFont == name \in CssFontAffecting
       own == IF isFont THEN CssParentOf(s, target) ELSE target
@@ -731,11 +733,14 @@ CssUnitSize(s, cx, target, name, unit) ==
       lined == IF isFont \/ name = N("line-height") THEN CssParentOf(s, target) ELSE target
       Part(of, face) == NumMul(CssFontSize(s, cx, of), FontShare(s, cx, of, face))
       Share(n) == NumDiv(n, NumFromInt(100))
-      Line(of) == IF of = Absent THEN NumFromInt(19) ELSE CssLineHeight(s, cx, of)
+      \* A drop-down box has lines of its own, which its units don't tell.
+      Line(of) ==
+        IF of = Absent THEN CssInitialLine ELSE IF of.pseudo # <<>> THEN CssLineHeight(s, cx, of) ELSE IF ~PickIsMenu(s, cx, of.node) THEN CssLineHeight(s, cx, of)
+        ELSE CssLineHeight(s, [isUnfit |-> TRUE] @@ (IF of \in DOMAIN cx.known THEN [cx EXCEPT !.known[of].values = <<>>] ELSE cx), of)
       tail == IF Len(unit) > 2 /\ unit[1] \in {99, 115, 108, 100} THEN SubSeq(unit, IF unit[1] = 99 THEN 3 ELSE 2, Len(unit)) ELSE unit
       isTall == CssWritingSides(s, cx, target).isTall
-  IN CASE unit \in {N("em"), N("ic")} -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch"), N("cap")} -> Part(own, unit)
-       [] unit \in {N("rem"), N("ric")} -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch"), N("rcap")} -> Part(root, Tail(unit))
+  IN CASE unit = N("em") -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch"), N("cap"), N("ic")} -> Part(own, unit)
+       [] unit = N("rem") -> CssFontSize(s, cx, root) [] unit \in {N("rex"), N("rch"), N("rcap"), N("ric")} -> Part(root, Tail(unit))
        [] unit = N("lh") -> Line(lined) [] unit = N("rlh") -> Line(root)
        [] unit \in {N("cqw"), N("cqh"), N("cqi"), N("cqb"), N("cqmin"), N("cqmax")} -> Share(CssContainerUnit(s, cx, target, unit))
        [] tail \in {N("vw"), <<119>>} -> Share(cx.icb[1]) [] tail \in {N("vh"), <<104>>} -> Share(cx.icb[2])
@@ -919,7 +924,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name = N("caret-color") /\ Len(parts) = 2 /\ parts[2] = CssWord(N("auto")) -> <<first>>
        [] name = N("outline-color") /\ first = CssWord(N("auto")) -> IF Specified(N("outline-style")) = N("auto") THEN parts ELSE Word(N("currentcolor"))
        [] name \in {N("box-shadow"), N("text-shadow")} /\ ~isWord -> CssEachLayer(parts, LAMBDA layer : CssShadowOf(layer, IF name = N("box-shadow") THEN 4 ELSE 3))
-       [] name = N("line-height") /\ target.pseudo = <<>> /\ (IF target.pseudo = <<>> THEN PickIsMenu(s, cx, target.node) ELSE FALSE) -> Word(N("normal"))
+       [] name = N("line-height") /\ target.pseudo = <<>> /\ (IF target.pseudo = <<>> /\ ~WebFieldOr(cx, "isUnfit", FALSE) THEN PickIsMenu(s, cx, target.node) ELSE FALSE) -> Word(N("normal"))
        [] name \in {N("line-height"), N("tab-size")} -> Percented(CssFontSize(s, cx, target))
        [] name = N("font-width") \/ name = N("font-stretch") -> IF isWord THEN <<CssNumberOf(StrToNum(CssWidths[first.v]), <<37>>)>> ELSE parts
        \* A zoom of 0 is one of 1 (CSS Viewport 1 §4).

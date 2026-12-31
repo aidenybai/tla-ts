@@ -487,15 +487,16 @@ LayoutCleared(floats, clear, y) ==
 
 \* What quirks mode changes (Quirks Mode §3.3 to §3.13). In a layout, quirks is the document's mode, body its body element, and tall the
 \* height that a percentage is of where the container has none, or Absent.
+QuirkIsAuto(v) == v[N("height")] = N("auto") /\ N("height") \notin DOMAIN v[N("-calcs")]
 \* The content height that the html and body elements have at least, or Absent.
 QuirkFill(g, box, edges) ==
   LET isBody == box.k = "block" /\ box.v[N("position")] \notin {N("absolute"), N("fixed")} /\ box.v[N("float")] = N("none")
       taken == LayoutOr(edges.margin[1], 0) + LayoutOr(edges.margin[3], 0) + LayoutInset(edges, 1) + LayoutInset(edges, 3)
   IN IF g.tall = Absent \/ box.node = Null THEN Absent ELSE IF box.node \notin {g.root, g.body} THEN Absent
-     ELSE IF box.v[N("height")] # N("auto") \/ ~(box.node = g.root \/ isBody) THEN Absent ELSE LayoutMax(g.tall - taken, 0)
+     ELSE IF ~QuirkIsAuto(box.v) \/ ~(box.node = g.root \/ isBody) THEN Absent ELSE LayoutMax(g.tall - taken, 0)
 \* What a box makes of the height that percentages are of.
 QuirkInside(g, box, h, fill) ==
-  LET ends == IF box.node = Null THEN FALSE ELSE box.v[N("height")] # N("auto") \/ box.v[N("position")] = N("absolute")
+  LET ends == IF box.node = Null THEN FALSE ELSE ~QuirkIsAuto(box.v) \/ box.v[N("position")] = N("absolute")
       tall == IF h # Absent THEN h ELSE IF ends \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN Absent ELSE IF fill # Absent THEN fill ELSE g.tall
   IN IF g.quirks # "quirks" \/ tall = g.tall THEN g ELSE [g EXCEPT !.tall = tall]
 \* The height that a box's own height is a percentage of.

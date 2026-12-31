@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { print } from "./web-harness";
+import { getSequence, print } from "./web-harness";
 
 const checkAll = async (rows: string[]) => {
   const shown = await print(rows, false);
@@ -66,4 +66,36 @@ it.each([
       .slice(1)
       .map((style, index) => `FontIsNearer(${getAway(styles[index])}, ${getAway(style)})`),
   );
+});
+
+// https://www.w3.org/TR/WOFF/#TableDirectory
+it("keeps the tables of a packed font that tell how tall its letters are", async () => {
+  const getLong = (value: number) => [0, 0, value >> 8, value & 255];
+  const getEntry = (tag: string, place: number) => [
+    ...Buffer.from(tag),
+    ...getLong(place),
+    ...getLong(4),
+    ...getLong(4),
+    ...getLong(0),
+  ];
+  const tags = ["gasp", "vhea", "vmtx"];
+  const start = 44 + 20 * tags.length;
+  const font = Uint8Array.from([
+    ...Buffer.from("wOFF"),
+    ...Array<number>(8).fill(0),
+    0,
+    tags.length,
+    ...Array<number>(30).fill(0),
+    ...tags.flatMap((tag, index) => getEntry(tag, start + 4 * index)),
+    ...tags.flatMap((_tag, index) => getLong(index)),
+  ]);
+  const packed = `FontWoff(${getSequence(font)})`;
+  expect(
+    await print(
+      [
+        `LET font == ${packed} IN <<Cardinality(DOMAIN font.tables), FontLong(font.bytes, font.tables[N("vhea")].at), FontLong(font.bytes, font.tables[N("vmtx")].at)>>`,
+      ],
+      true,
+    ),
+  ).toEqual(["<<2, 1, 2>>"]);
 });

@@ -42,8 +42,11 @@ GridExplicit(g, box, axis, size, own, gap, Each(_)) ==
       edges == LayoutEdges(v, 0)
       extra == FlexExtra(edges)[axis]
       most == LayoutSize(v, N("max-") \o FlexSideNames[axis], Absent, extra)
+      \* Limits by the content can't count, since that is what the tracks make.
+      Freed(name, none) == IF v[name] \in LayoutContentWords THEN name :> none ELSE <<>>
+      freed == [box EXCEPT !.v = Freed(N("min-width"), N("auto")) @@ Freed(N("max-width"), N("none")) @@ LayoutUncalced(v, {name \in {N("min-width"), N("max-width")} : v[name] \in LayoutContentWords}) @@ @]
       \* A least height gives a width too where there's a ratio (CSS Sizing 4 §4.4).
-      least == IF axis = 1 THEN LayoutClampWide(g, box, 0, Absent, extra, Absent) ELSE LayoutSize(v, N("min-height"), Absent, extra)
+      least == IF axis = 1 THEN LayoutClampWide(g, freed, 0, Absent, extra, Absent) ELSE LayoutSize(v, N("min-height"), Absent, extra)
       none == GridRead(tokens, size, 0, GridNoTracks)
       once == GridRead(tokens, size, 1, GridNoTracks)
       others == LayoutSum([i \in DOMAIN none.tracks |-> GridFixed(none.tracks[i]) + gap] \o <<>>)
