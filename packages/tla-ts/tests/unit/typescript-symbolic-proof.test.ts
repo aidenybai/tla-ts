@@ -239,6 +239,22 @@ return results.every((result) => !(result instanceof Range) && Object.getPrototy
   results.map((result) => result.join()).join(";") === "6,8;4;4;3,4,5;3,3,4,4;3" && range.join() === "4" && range instanceof Range && Array[Symbol.species] === Array;`,
   ],
   [
+    "groups values with Map.groupBy",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Map.groupBy(source, () => { throw new RangeError("key"); }));
+describe(() => Map.groupBy(null, () => 1));
+describe(() => Map.groupBy([1], 1));
+const groups = Map.groupBy([3, 1, 4, 1, 5], (value, index) => { log.push(index); return value % 2 === 1; });
+const zeros = Map.groupBy([-0, 0, NaN, NaN], (value) => value);
+const shared = {};
+return log.join() === "closed,RangeError,TypeError,TypeError,0,1,2,3,4" &&
+  groups instanceof Map && [...groups.keys()].join() === "true,false" && groups.get(true).join() === "3,1,1,5" && groups.get(false).join() === "4" &&
+  Object.is([...zeros.keys()][0], 0) && zeros.size === 2 && zeros.get(NaN).length === 2 &&
+  Map.groupBy([1, 2], () => shared).get(shared).length === 2 && Map.groupBy.length === 2 && Map.groupBy.name === "groupBy";`,
+  ],
+  [
     "passes one entry object to Object.fromEntries many times",
     `const pair = ["", 0];
 let count = 0;
@@ -2007,6 +2023,38 @@ export const isScaled = () => scale(3) === 3 || scale(3) === 6;
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
     const source = `${COUNTER}export const holds = (): boolean => {\n${body}\n};\n`;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("groups values with Map.groupBy by a key that depends on the state", () => {
+    const source = `${COUNTER}export const holds = () => {
+  const groups = Map.groupBy([1, 2, 3], (value) => value === count);
+  return groups.get(false)?.length === (count >= 1 && count <= 3 ? 2 : 3);
+};
+`;
+    expect(getDefinitions(compileProgram(source))).toMatchInlineSnapshot(`
+      "TypeOK == count \\in Int
+
+      Init == count = 0
+
+      step ==
+        /\\ count' = count + 1
+
+      Next == step
+
+      Spec == Init /\\ [][Next]_vars
+
+      holds ==
+        IF (count = 1) = (count = 2)
+          THEN IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ (count < 1 \\/ count > 3)
+                 ELSE count # 1 /\\ count >= 1 /\\ count <= 3
+          ELSE IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ count >= 1 /\\ count <= 3
+                 ELSE (count = 2) = (count = 3) /\\ count = 1 /\\ count # 2 /\\ count >= 1 /\\ count <= 3
+
+      Inv == /\\ TypeOK
+             /\\ holds"
+    `);
   });
 
   it("allows for both a closed and an open iterator after Object.fromEntries fails", () => {
