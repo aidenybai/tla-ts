@@ -45,6 +45,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
   const ownLists = new Map<JsObject, JsObject>();
 
   const locate = (held: JsObject, name: Key) => {
+    heap.useChannels();
     if (!heap.isOwnSymbol(name)) return held;
     const own = ownLists.get(held) ?? createList();
     ownLists.set(held, own);
@@ -79,8 +80,10 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     return list instanceof JsObject && (list.isCopy || heap.isOld(list));
   };
 
-  const listNames = (register: Register) =>
-    heap.getKeys(register.single).filter((name) => !isEndless(register, name));
+  const listNames = (register: Register) => {
+    heap.useChannels();
+    return heap.getKeys(register.single).filter((name) => !isEndless(register, name));
+  };
 
   const countHolders = () => {
     const counts = new Map<JsObject | Binding, number>();

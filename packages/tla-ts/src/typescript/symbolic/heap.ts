@@ -2232,6 +2232,7 @@ export const createHeap = (
     loaded,
     channelLists: new Set<JsObject>(),
     channelFunctions: new Map<string, JsObject>(),
+    useChannels: (): void => undefined,
     listedHosts: new Set<object>(),
     channels: new Set<JsObject>(),
     isOwnSymbol: (value: Key) => {

@@ -603,6 +603,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const skipped = new Map<string, SkipReason>();
   const ruled = new Set<string>();
   const stepping = new Set<string>();
+  const usingChannels = new Set<string>();
   let running = "";
   let given: JsValue[] = [];
 
@@ -1098,9 +1099,13 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       return joined === undefined ? changes : joinChanges(changes, opened);
     };
 
-    const openPlaces = (news?: News) => {
+    const isChannelList = (cell: Cell) =>
+      cell.kind === "contents" && heap.channelLists.has(cell.object);
+
+    const openPlaces = (news?: News, isWithoutChannels = false) => {
       const opened: Opened[] = [];
       for (const place of places) {
+        if (isWithoutChannels && isChannelList(place.cell)) continue;
         const choices: Choice[] = [];
         const shape = place === news?.place ? news.shape : place.shape;
         const value = shapes.open(shape, place.name, getOrigin(place.cell), choices);
@@ -1321,12 +1326,20 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
     const run = (programFunction: ProgramFunction, news?: News) => {
       let cause: TlaTypeScriptError | undefined;
+      const label = getLabel(programFunction);
+      const isWithoutChannels =
+        !usingChannels.has(label) && places.some((place) => isChannelList(place.cell));
+      heap.useChannels = () => {
+        if (usingChannels.has(label)) return;
+        usingChannels.add(label);
+        if (isWithoutChannels) throw new Restart();
+      };
       heap.isRestCounted = false;
       const paths = explorer.explore(() => {
         heap.node = programFunction.node;
         let opened: ReturnType<typeof openPlaces> | undefined;
         try {
-          opened = openPlaces(news);
+          opened = openPlaces(news, isWithoutChannels);
           const result = callClaim(programFunction);
           if (programFunction.isDropping) {
             const holds = !contracts.didBreak() && heap.test(getTruth(result));
@@ -1407,6 +1420,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         explorer.explore(() => {
           heap.node = programFunction.node;
           try {
+            heap.useChannels = () => undefined;
             openPlaces();
             writeCell(link.cell, readScalar(link));
             heap.runCall(() => runFunction(programFunction));

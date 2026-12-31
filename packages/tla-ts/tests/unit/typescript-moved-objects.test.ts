@@ -281,3 +281,31 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
     expect(isProved(createLater(`${setup} place = held;`, run, "other"))).toBe(false);
   });
 });
+
+describe("contracts beside a channel that a function uses only after another ran", () => {
+  const createChannel = (use: string, written: string) => `
+const channels: any = process.getBuiltinModule("diagnostics_channel");
+let isReady = false;
+let isOn = false;
+let count = 5;
+let other = 5;
+export const use = () => { if (isOn) ${use} };
+export const listen = () => { channels.channel("d").subscribe(() => { ${written} = 6; }); };
+export const start = () => { if (isReady) isOn = true; };
+export const prepare = () => { isReady = true; };
+export const read = () => count;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    'channels.channel("d").publish(1);',
+    'channels.channel("d").runStores(1, () => {});',
+    'if (channels.channel("d").hasSubscribers) count = 6;',
+  ])("follow the listeners that it has by then: %s", (use) => {
+    expect(isProved(createChannel(use, "count"))).toBe(false);
+  });
+
+  it("keep what no listener writes", () => {
+    expect(isProved(createChannel('channels.channel("d").publish(1);', "other"))).toBe(true);
+  });
+});
