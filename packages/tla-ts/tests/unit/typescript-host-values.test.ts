@@ -403,3 +403,44 @@ it.each([
   const result = await checkEngines(["on", "off"], "()", statement);
   expect(result.message).toContain(RANDOM_STOP);
 });
+
+it.each([
+  ["pop", "[1, Math.random()].pop();"],
+  ["shift", "[Math.random(), 1].shift();"],
+  ["splice", "const list = [1, Math.random()]; list.splice(0, 1);"],
+  ["Object.defineProperty", `Object.defineProperty({}, "at", { value: Math.random() });`],
+  ["Object.create", "Object.create(null, { at: { value: Math.random() } });"],
+  ["an error's cause", `new Error("odd", { cause: Math.random() });`],
+])("reports the exit of a program that moves a random value with %s", async (_name, statement) => {
+  const result = await harness.checkModel(
+    `let isDone = false;
+export const run = () => {
+  if (isDone) return;
+  isDone = true;
+  ${statement}
+  process.exit(1);
+};
+`,
+    "default",
+  );
+  expect(result.message).toContain("the program exits with code 1");
+});
+
+it("lets a generator yield a random value that pop gives", async () => {
+  const result = await harness.checkModel(
+    `let isDone = false;
+function* getValues() { yield [1, Math.random()].pop(); }
+export const run = () => {
+  if (isDone) return;
+  isDone = true;
+  for (const value of getValues()) if (typeof value !== "number") throw new Error("wrong");
+};
+`,
+    "default",
+    undefined,
+    undefined,
+    { config: "CHECK_DEADLOCK FALSE" },
+  );
+  expect(result.message).toBeUndefined();
+  expect(result.distinct).toBe(2);
+});
