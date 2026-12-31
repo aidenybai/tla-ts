@@ -253,6 +253,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       member.isStringLiteral() || member.isNumberLiteral() ? [member.value] : [],
     );
     if (literals.length === 1 && members.length === 1) return literals[0];
+    if (members.length === 1 && (type.flags & ts.TypeFlags.BooleanLiteral) !== 0) {
+      return checker.typeToString(type) === "true";
+    }
     if ((type.flags & ts.TypeFlags.BigIntLike) !== 0)
       throw heap.refuse(`a read of ${path}, a bigint`);
     const isNumber = isNumberType(type);
@@ -301,6 +304,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     if (checker.isTupleType(type)) {
       const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
       const array = heap.createArray(members.map(() => undefined));
+      array.isOpenedTuple = true;
       for (const member of members) {
         array.properties.set(
           member.name,
