@@ -4933,10 +4933,12 @@ export const keepLazy = (expression: Expression, environment: Environment) => {
   }
 };
 
-const getScopeNames = (expression: Expression) => {
+const getScopeNames = (expression: Expression, environment: Environment) => {
   const names = new Set<string>();
   const visit = (node: Expression): boolean => {
-    if (node.kind === "Subexpression") return false;
+    if (node.kind === "Subexpression" || environment.boundSubstitutions.calls.has(node)) {
+      return false;
+    }
     const name = getReferencedName(node);
     if (name !== undefined) names.add(name);
     if (node.kind === "ExceptAt") names.add(EXCEPT_AT);
@@ -5061,7 +5063,7 @@ export const getFunctionBuilder = (
   };
   const template = getLazyFunctionTemplate(bounds, expression.body);
   const buildLazy = getLazyFunctionBuilder(expression, template, isVaryingBody);
-  const bodyNames = getScopeNames(expression.body);
+  const bodyNames = getScopeNames(expression.body, environment);
   const name = expression.definition?.isSelfReferential ? expression.definition.name : undefined;
   const createLazy = (domain: Value, context: Context) => {
     const outer = trimScope(context.scope, bodyNames);

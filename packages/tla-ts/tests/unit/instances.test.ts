@@ -473,6 +473,33 @@ describe("INSTANCE matches TLC", () => {
   });
 
   it.each([
+    ["a constant that the configuration replaces", "N", "CONSTANT N <- Two", "Lib!Table[1]"],
+    ["an expression", "N + 1", "CONSTANT N = 1", "Lib!Table[1]"],
+    ["an expression, with nested functions", "N + 1", "CONSTANT N = 1", "Lib!Nested[1][0]"],
+    ["an expression, with an infinite domain", "N + 1", "CONSTANT N = 1", "Lib!Endless[1]"],
+    ["an expression, with a recursive function", "N + 1", "CONSTANT N = 1", "Lib!Sum[1]"],
+    [
+      "an expression, with a function that the instantiating module builds",
+      "N + 1",
+      "CONSTANT N = 1",
+      "[i \\in 0..2 |-> Lib!Up(i)][1]",
+    ],
+  ])(
+    "applies a function whose body calls an operator of a nested instance that substitutes %s, as TLC does",
+    async (_title, substitute, constant, value) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT N\nVARIABLE x\nTwo == 2\n---- MODULE Inner ----\nEXTENDS Integers\nCONSTANT C\nUp(a) == a + C\nTable == [i \\in 0..2 |-> Up(i)]\nNested == [i \\in 0..1 |-> [j \\in 0..1 |-> Up(i + j)]]\nEndless == [i \\in Nat |-> Up(i)]\nSum[i \\in 0..1] == IF i = 0 THEN 1 ELSE Sum[i - 1] + Up(0)\n====\n---- MODULE Outer ----\nEXTENDS Integers\nCONSTANT K\nLib == INSTANCE Inner WITH C <- K\nValue == ${value}\n====\nI == INSTANCE Outer WITH K <- ${substitute}\nInit == x = 0\nNext == I!Value = 3 /\\ x' = x\n====`,
+        config: `${constant}\nINIT Init\nNEXT Next`,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
     [
       "substitutes the variable of the first extended module that declares it, not the second's, as TLC does",
       "P1, P2",
