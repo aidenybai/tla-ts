@@ -166,6 +166,10 @@ const getItem = (registers: Int32Array, references: Plain[], kind: number, index
 export class StateBatch {
   readonly states: Plain[][];
   readonly unchanged: Int32Array;
+  /** The action that each state is a step of. */
+  readonly taken: Int32Array;
+  /** Where a rule stores the action that it takes. */
+  readonly action: Int32Array;
   readonly width: number;
   readonly capacity: number;
   count: number;
@@ -175,9 +179,11 @@ export class StateBatch {
   arrays: Int32Array;
   words: Int32Array;
 
-  constructor(width: number, capacity: number) {
+  constructor(width: number, capacity: number, action: Int32Array) {
     this.states = Array.from({ length: Math.max(capacity, 1) }, () => []);
     this.unchanged = new Int32Array(this.states.length);
+    this.taken = new Int32Array(this.states.length);
+    this.action = action;
     this.width = width | 0;
     this.capacity = capacity | 0;
     this.count = 0;
@@ -235,6 +241,7 @@ export const addState = (
     entry = (entry + 2) | 0;
   }
   batch.unchanged[count] = isUnchanged;
+  batch.taken[count] = batch.action[0] | 0;
   batch.count = (count + 1) | 0;
 };
 
