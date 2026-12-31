@@ -50,7 +50,13 @@ import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
 import { isHoldingObjects } from "./held-objects";
-import { isNeverShortened, isOnlyPushedTo, listPushed, listPushedAnywhere } from "./growing-lists";
+import {
+  isEachName,
+  isNeverStopped,
+  isOnlyPushedTo,
+  listPushed,
+  listPushedAnywhere,
+} from "./growing-lists";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
@@ -604,6 +610,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const ruled = new Set<string>();
   const stepping = new Set<string>();
   const usingChannels = new Set<string>();
+  const skippingCalls = new Set<string>();
   let running = "";
   let given: JsValue[] = [];
 
@@ -1335,6 +1342,17 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         if (isWithoutChannels) throw new Restart();
       };
       heap.isRestCounted = false;
+      heap.isSkipping = skippingCalls.has(label);
+      let hasCallerRead = false;
+      heap.noteCallerRead = () => {
+        hasCallerRead = true;
+      };
+      heap.noteSkip = () => {
+        heap.isSkipping = true;
+        if (skippingCalls.has(label)) return;
+        skippingCalls.add(label);
+        if (hasCallerRead) throw new Restart();
+      };
       const paths = explorer.explore(() => {
         heap.node = programFunction.node;
         let opened: ReturnType<typeof openPlaces> | undefined;
@@ -1472,9 +1490,27 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       if (!isLenient || value.code === undefined) return false;
       if (shape.kind !== "choice" || shape.members.length < MOST_PUSHES) return false;
       const isContents = (name: string) => value.findBinding?.(name)?.value === contents;
+      const isRunningNothing = (name: string) => {
+        const held = value.findBinding?.(name)?.value;
+        if (held === undefined || held === contents) return true;
+        if (!(held instanceof JsObject)) return !(held instanceof Choice);
+        return (
+          held.call === undefined &&
+          held.proxy === undefined &&
+          held.prototype !== null &&
+          heap.isIntrinsic(held.prototype) &&
+          [...held.properties.values()].every(
+            (property) =>
+              property.kind === "data" &&
+              !(property.value instanceof Choice) &&
+              isPrimitive(property.value),
+          )
+        );
+      };
+      const read = isEachName(value.code, isRunningNothing) ? [value.code] : files;
       return (
         listPushed(value.code).some(
-          (name) => isContents(name) && files.every((file) => isNeverShortened(file, name)),
+          (name) => isContents(name) && read.every((part) => isNeverStopped(part, name)),
         ) ||
         listPushedAnywhere(value.code).some(
           (name) => isContents(name) && files.every((file) => isOnlyPushedTo(file, name)),

@@ -28,8 +28,30 @@ const DEFAULT_NAME = "default";
 const PASSING_METHODS = new Set([
   ...SCHEDULERS,
   ...Object.getOwnPropertyNames(Promise.prototype),
+  "abort",
+  "addEventListener",
+  "addListener",
+  "dispatchEvent",
+  "emit",
+  "exit",
+  "from",
+  "inspect",
   "nextTick",
+  "on",
+  "once",
+  "prependListener",
+  "prependOnceListener",
+  "publish",
+  "run",
+  "runInAsyncScope",
+  "stat",
+  "subscribe",
+  "write",
 ]);
+
+const PASSING_CLASSES = new Set(["AsyncLocalStorage", "CustomEvent", "WeakRef", "Writable"]);
+
+const WRAPPING_METHODS = new Set(["bind", "callbackify", "promisify", "timerify"]);
 
 const PROMISE_MAKERS = new Set(Object.getOwnPropertyNames(Promise));
 
@@ -114,9 +136,24 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     );
   };
 
-  const isPassingOn = (callee: ts.Expression) => {
-    if (ts.isIdentifier(callee)) return SCHEDULERS.has(callee.text);
+  const isWrapping = (node: ts.Node) => {
+    if (!ts.isCallExpression(node) || node.arguments.length === 0) return false;
+    const wrapper = skipCasts(node.expression);
+    return (
+      ts.isPropertyAccessExpression(wrapper) &&
+      WRAPPING_METHODS.has(wrapper.name.text) &&
+      isKnownCallee(skipCasts(node.arguments[0]))
+    );
+  };
+
+  const isPassingOn = (node: ts.CallExpression | ts.NewExpression) => {
+    const callee = skipCasts(node.expression);
+    if (isWrapping(node) || isWrapping(callee)) return true;
+    if (ts.isIdentifier(callee)) {
+      return SCHEDULERS.has(callee.text) || PASSING_CLASSES.has(callee.text);
+    }
     if (!ts.isPropertyAccessExpression(callee)) return false;
+    if (PASSING_CLASSES.has(callee.name.text)) return true;
     const holder = skipCasts(callee.expression);
     const isPromise =
       ts.isIdentifier(holder) && holder.text === "Promise" && !isOfProgram(holder, checker);
@@ -171,7 +208,7 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     ),
   );
   const given = handing.flatMap(listGiven);
-  const isGivenChanged = handing.some((node) => !isPassingOn(skipCasts(node.expression)));
+  const isGivenChanged = handing.some((node) => !isPassingOn(node));
 
   return (part: ts.Node) => {
     const reached = new Set<ts.Node>([part, ...given]);

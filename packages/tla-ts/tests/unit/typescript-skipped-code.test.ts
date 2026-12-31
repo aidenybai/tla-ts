@@ -721,59 +721,50 @@ describe("contracts that read what a skipped part may reach", () => {
     [
       "another argument",
       "held: { isSet: boolean }, other: { isSet: boolean }",
-      "const before = other.isSet;",
-      "held.isSet = !before;",
-      "other.isSet === before",
+      "held.isSet = !other.isSet;",
+      "args[1].isSet",
     ],
     [
       "an argument of any type",
       "held: any, other: { count: number }",
-      "const before = other.count;",
       "held.count = 2;",
-      "other.count === before",
+      "args[1].count",
     ],
     [
       "an element of a copied list",
       "held: { isSet: boolean }[]",
-      "const before = held[0]?.isSet; const copy = held.slice();",
-      "copy[0].isSet = !before;",
-      "held[0]?.isSet === before",
+      "const copy = held.slice(); copy[0].isSet = !copy[0].isSet;",
+      "args[0][0]?.isSet",
     ],
     [
       "a field of a copy",
       "held: any, other: { count: number }",
-      "const before = other.count; const copy: any = { ...held };",
-      "copy.other.count = 2;",
-      "other.count === before",
+      "const copy: any = { ...held }; copy.other.count = 2;",
+      "args[1].count",
     ],
     [
       "an object that another argument holds",
-      "held: { box: any }, other: { box: any }",
-      `${BOX} held.box = box;`,
-      "other.box.count = 2;",
-      IS_SAME_BOX,
+      "held: { box: { count: number } }",
+      "held.box.count = 2;",
+      "box.count",
     ],
     [
       "an object that an argument of any type holds",
-      "held: { box: any }, other: any",
-      `${BOX} held.box = box;`,
-      "other.box.count = 2;",
-      IS_SAME_BOX,
+      "held: any, other: { box: { count: number } }",
+      "held.box.count = 2;",
+      "args[1].box.count",
     ],
     [
       "a builtin that is an argument",
       "held: object",
-      "",
       "(held as any).max = () => 9;",
-      "Math.max(1, 0) === 1",
+      "Math.max(1, 0)",
     ],
-  ])("know that a part may change %s", (_name, parameters, setup, change, read) => {
-    const createCall = (part: string) => `export const put = (${parameters}) => {
-  ${setup}
-  try { ${REFUSED} ${part} } catch {}
-  return ${read} ? 1 : 2;
-};
-TLA.contract(put, ({ exit }: any) => exit.value === 1);
+  ])("know that a part may change %s", (_name, parameters, change, read) => {
+    const createCall = (part: string) => `const box = { count: 1 };
+export const give = () => box;
+export const put = (${parameters}) => { try { ${REFUSED} ${part} } catch {} return 1; };
+TLA.contract(put, ({ args, exit, pre }: any) => exit.ok && pre(() => ${read}) === ${read});
 `;
     expect(isProved(createCall(change))).toBe(false);
     expect(isProved(createCall(""))).toBe(true);

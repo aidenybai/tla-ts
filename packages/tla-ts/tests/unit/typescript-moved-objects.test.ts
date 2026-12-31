@@ -157,10 +157,31 @@ describe("contracts beside a built-in that another export hands over", () => {
   const createHanded = (body: string, claim: string) => `
 class Tool { run() { return 0; } rest() { return 1; } }
 const timers: any = process.getBuiltinModule("timers");
+const events: any = process.getBuiltinModule("events");
+const hooks: any = process.getBuiltinModule("async_hooks");
+const util: any = process.getBuiltinModule("util");
+const streams: any = process.getBuiltinModule("stream");
 export const arm = () => { ${body} };
 export const put = (): number => ${claim};
 TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 0);
 `;
+
+  it.each([
+    ["KEY = () => 7;", true],
+    ["size = ((this as any).KEY = () => 7);", false],
+    ["constructor() { super(); (this as any).KEY = () => 7; }", false],
+  ])(
+    "follow what a class writes into the object that its parent returns: %s",
+    (member, isRight) => {
+      const create = (key: string) =>
+        createHanded(
+          `const Back: any = function () { return Math; }; class Kind extends Back { ${member.replace("KEY", key)} } new Kind(); structuredClone(1);`,
+          "Math.abs(0)",
+        );
+      expect(isProved(create("abs"))).toBe(false);
+      expect(isProved(create("cbrt"))).toBe(isRight);
+    },
+  );
 
   it.each([
     ["timers.setTimeout(CHANGE, 0, OBJECT);", "given.KEY = () => 7;"],
@@ -169,6 +190,44 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 0);
     ["Promise.resolve(OBJECT).then(CHANGE);", "Object.assign(given, { KEY() { return 7; } });"],
     ["Promise.reject(OBJECT).catch(CHANGE);", "given.KEY = () => 7;"],
     ["(CHANGE)(OBJECT);", "Object.assign(given, { KEY: () => 7, extra: 1 });"],
+    [
+      "const bus = new events.EventEmitter(); bus.on('x', CHANGE); bus.emit('x', OBJECT);",
+      "given.KEY = () => 7;",
+    ],
+    ["new hooks.AsyncResource('x').runInAsyncScope(CHANGE, 1, OBJECT);", "given.KEY = () => 7;"],
+    [
+      "(CHANGE)(new hooks.AsyncLocalStorage({ defaultValue: OBJECT }).getStore());",
+      "given.KEY = () => 7;",
+    ],
+    [
+      "process.getBuiltinModule('perf_hooks').performance.timerify(CHANGE)(OBJECT);",
+      "given.KEY = () => 7;",
+    ],
+    [
+      "process.getBuiltinModule('fs').stat('/', () => { (CHANGE)(OBJECT); });",
+      "given.KEY = () => 7;",
+    ],
+    [
+      "util.callbackify(async () => OBJECT)((_: any, one: any) => { (CHANGE)(one); });",
+      "given.KEY = () => 7;",
+    ],
+    [
+      "util.inspect({ [util.inspect.custom]: () => { (CHANGE)(OBJECT); return 1; } });",
+      "given.KEY = () => 7;",
+    ],
+    [
+      "new streams.Writable({ objectMode: true, write: CHANGE }).write(OBJECT);",
+      "given.KEY = () => 7;",
+    ],
+    [
+      "const stop = new AbortController(); stop.abort(OBJECT); (CHANGE)(stop.signal.reason);",
+      "given.KEY = () => 7;",
+    ],
+    ["(CHANGE)(new WeakRef(OBJECT as any).deref());", "given.KEY = () => 7;"],
+    [
+      "class Kind extends events.EventEmitter { kept: any = OBJECT; } (CHANGE)((new Kind() as any).kept);",
+      "given.KEY = () => 7;",
+    ],
   ])("follow the one field that a callback changes: %s %s", (call, change) => {
     for (const [object, other, read, claim] of [
       ["Math", "cbrt", "abs", "Math.abs(0)"],
@@ -283,6 +342,67 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
   });
 });
 
+describe("contracts beside a function that goes on after a pause", () => {
+  const createPausing = (body: string, stored: string) => `
+const held = { count: 5 };
+const spare = { count: 5 };
+const other = { count: 5 };
+export const put = (): void => { ${body.replace("STORED", stored)} };
+export const read = (): number => held.count;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+  const WRITE = "const write = async () => { await null; place.count = 6; };";
+
+  it.each([
+    `let place = spare; ${WRITE} write(); place = STORED;`,
+    `let place = spare; ${WRITE} write(); for (const one of [STORED]) place = one;`,
+    `let place = spare; ${WRITE} const go = () => { write(); }; go(); place = STORED;`,
+    "let place = spare; void (async () => { await null; place.count = 6; })(); place = STORED;",
+    "let place = spare; const set = () => { place.count = 6; }; const write = async () => { await null; set(); }; write(); place = STORED;",
+    "const box = { place: spare }; const write = async (one: any) => { await null; one.place.count = 6; }; write(box); box.place = STORED;",
+    "const list = [spare]; const write = async () => { await null; list[0].count = 6; }; write(); list[0] = STORED;",
+    "let place = spare; const make = function* (): any { yield; place.count = 6; }; const run = make(); run.next(); place = STORED; run.next();",
+    "let place = spare; const make = async function* () { yield; place.count = 6; }; const run = make(); void run.next(); void run.next(); place = STORED;",
+  ])("refuse the object that it writes then: %s", (body) => {
+    expect(isProved(createPausing(body, "held"))).toBe(false);
+    expect(isProved(createPausing(body, "other"))).toBe(true);
+  });
+});
+
+describe("contracts beside a function that comes from code the prover can't follow", () => {
+  const createMade = (body: string, stored: string) => `
+interface Box { count: number; other: number }
+const held: Box = { count: 5, other: 5 };
+const spare: Box = { count: 5, other: 5 };
+const other: Box = { count: 5, other: 5 };
+export const put = (left: string, right: string): void => { ${body.replace("STORED", stored)} };
+export const read = (): number => held.count;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+  const EITHER = "left.localeCompare(right) < 0";
+
+  it.each([
+    `const set = ${EITHER} ? (one: Box) => { one.count = 6; } : (one: Box) => { one.count = 7; }; set(STORED);`,
+    `let place = spare; const set = ${EITHER} ? () => { place.count = 6; } : () => {}; place = STORED; set();`,
+    `const box = { place: spare }; const set = ${EITHER} ? () => { box.place.count = 6; } : () => {}; box.place = STORED; set();`,
+    `let place = spare; const made: any = (left.localeCompare(right), { get size() { place.count = 6; return 1; } }); place = STORED; ({ ...made });`,
+    `let place = spare; const made: any = (left.localeCompare(right), { get size() { place.count = 6; return 1; } }); place = STORED; Object.assign({}, made);`,
+  ])("refuse the object that it gets later: %s", (body) => {
+    expect(isProved(createMade(body, "held"))).toBe(false);
+    expect(isProved(createMade(body, "other"))).toBe(true);
+  });
+
+  it("keep a field that the function handed to the host doesn't write", () => {
+    const createHeard = (field: string) =>
+      createMade(
+        `try { process.getBuiltinModule("diagnostics_channel").channel("d").subscribe(() => {}); new EventEmitter().on("a", () => { held.${field} = 1; }); } catch {}`,
+        "",
+      ).replace("\n", '\nimport { EventEmitter } from "node:events";\n');
+    expect(isProved(createHeard("other"))).toBe(true);
+    expect(isProved(createHeard("count"))).toBe(false);
+  });
+});
+
 describe("contracts beside a channel that a function uses only after another ran", () => {
   const createChannel = (use: string, written: string) => `
 const channels: any = process.getBuiltinModule("diagnostics_channel");
@@ -308,5 +428,117 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
 
   it("keep what no listener writes", () => {
     expect(isProved(createChannel('channels.channel("d").publish(1);', "other"))).toBe(true);
+  });
+});
+
+describe("contracts beside an object that a wider type hides in a number's place", () => {
+  const createHidden = (setup: string, store: string, stored: string) => `
+const held = { _eventsCount: 5 };
+const spare = { _eventsCount: 5 };
+class Base { a: number | object = 1; keep(one: object) { this.a = one; } }
+class Box { a = 1; }
+interface Wide { a: unknown }
+${setup}
+export const put = () => {
+  const box = new Box();
+  const one: object = ${stored};
+  ${store}
+  const count = box.a;
+  (process.getBuiltinModule("events").EventEmitter as any).call(count);
+};
+export const read = () => held._eventsCount;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    ["", "const wide: Wide = box; wide.a = one;"],
+    ["", "(box as { a?: {} }).a = one;"],
+    ["", "const wide: any = box; wide.a = one;"],
+    ["", "const wide: any = box; [wide.a] = [one];"],
+    ["", "const wide: any = box; const key: string = 'a'; wide[key] = one;"],
+    ["", "const wide: {} = box; (wide as Wide).a = one;"],
+    ["", "const wide: { inner: Wide } = { inner: box }; wide.inner.a = one;"],
+    ["", "const all = [box]; const wide: Wide[] = all; wide[0].a = one;"],
+    [
+      "",
+      "const all = [box]; const wide: Iterable<Wide> = all; for (const each of wide) each.a = one;",
+    ],
+    ["", "const all = [box]; let wide: Wide = { a: 1 }; for (wide of all) wide.a = one;"],
+    [
+      "",
+      "const all = new Map([[1, box]]); const wide: Map<number, Wide> = all; for (const each of wide.values()) each.a = one;",
+    ],
+    ["", "const get = () => box; const wide: () => Wide = get; wide().a = one;"],
+    ["", "try { throw box; } catch (error: any) { error.a = one; }"],
+    ["const fill = (wide: Wide, value: unknown) => { wide.a = value; };", "fill(box, one);"],
+    [
+      "const fill = <Kind,>(wide: Kind, value: unknown) => { (wide as any).a = value; };",
+      "fill(box, one);",
+    ],
+    ["function get(wide: Box): Wide { return wide; }", "get(box).a = one;"],
+    ["", "const all = [box]; const wide: any[] = all; wide[0].a = one;"],
+    ["", "const outer = { inner: box }; const wide: { inner: any } = outer; wide.inner.a = one;"],
+    [
+      "",
+      "const all: Record<string, Box> = { box }; const wide: Record<string, Wide> = all; wide.box.a = one;",
+    ],
+    [
+      "const fill = <Kind,>(all: Kind[], value: unknown) => { const wide: any = all[0]; wide.a = value; };",
+      "fill([box], one);",
+    ],
+  ])("refuse the object that it hides: %s %s", (setup, store) => {
+    expect(isProved(createHidden(setup, store, "held"))).toBe(false);
+    expect(isProved(createHidden(setup, store, "spare"))).toBe(true);
+  });
+
+  it("refuse the object that a class with a wider field stores", () => {
+    const setup = "class Narrow extends Base { override a = 1; }";
+    const store = "const narrow = new Narrow(); narrow.keep(one); box.a = narrow.a;";
+    expect(isProved(createHidden(setup, store, "held"))).toBe(false);
+    expect(isProved(createHidden(setup, store, "spare"))).toBe(true);
+  });
+});
+
+describe("contracts beside an object that skipped code stores under another name", () => {
+  const createStored = (store: string, stored: string, given = "host.call(box.a);") => `
+const held = { _eventsCount: 5 };
+const spare = { _eventsCount: 5 };
+const shelf: any = { slot: undefined };
+const host: any = process.getBuiltinModule("events").EventEmitter;
+const fill = (item: any, value: unknown) => { item.a = value; };
+const get = (item: any) => item;
+export const put = () => {
+  try {
+    const box: any = { a: 0 };
+    const one = ${stored};
+    ${store}
+    ${given}
+  } catch {}
+};
+export const read = () => held._eventsCount;
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    "let wide: any = {}; wide = box; wide.a = one;",
+    "let wide: any = {}; wide = box; wide.a ||= one;",
+    "let wide: any = {}; wide = box; [wide.a] = [one];",
+    "let wide: any = {}; wide.b = box; wide.b.a = one;",
+    "for (const wide of [box]) wide.a = one;",
+    "try { throw box; } catch (error: any) { error.a = one; }",
+    "fill(box, one);",
+    "get(box).a = one;",
+    "shelf.slot = box; shelf.slot.a = one;",
+  ])("refuse the object that the host then gets: %s", (store) => {
+    expect(isProved(createStored(store, "held"))).toBe(false);
+    expect(isProved(createStored(store, "spare"))).toBe(true);
+  });
+
+  it.each([
+    "shelf.slot = one, host.call({});",
+    "get(shelf).slot = 5, shelf.slot = one, host.call({});",
+    "get(shelf).slot = one, host.call(5);",
+  ])("keep an object that doesn't reach the host: %s", (store) => {
+    expect(isProved(createStored(store, "held", ""))).toBe(true);
   });
 });

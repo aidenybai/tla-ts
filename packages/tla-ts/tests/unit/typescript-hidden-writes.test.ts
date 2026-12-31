@@ -1281,13 +1281,12 @@ TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 1);
     const createFrozen = (box: string) => `
 const box: any = ${box};
 export const give = () => box;
-export const put = (held: { n: number }): any => {
-  const before = held.n;
-  try { String(held.n); "a".localeCompare("b"); } catch {}
+export const put = (_held: { n: number }): any => {
+  try { "a".localeCompare("b"); } catch {}
   Reflect.set(box, "n", 5);
-  return held.n === before;
+  return 1;
 };
-TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === true);
+TLA.contract(put, ({ args, pre }) => pre(() => args[0].n) === args[0].n);
 `;
     expect(isProved(createFrozen("Object.freeze({ n: 0 })"))).toBe(true);
     expect(isProved(createFrozen("{ n: 0 }"))).toBe(false);
@@ -1751,10 +1750,10 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 0);
       const createClaim = (statements: string) => `
 const kept: number[] = [];
 export const put = (held: { kind: "a" | "b" }): any => {
-  if (held.kind === "b") { ${statements} return 2; }
+  ${statements}
   return 1;
 };
-TLA.contract(put, ({ args, exit }) => !exit.ok || args[0].kind === "b" || exit.value === 1);
+TLA.contract(put, ({ args, pre }) => pre(() => args[0].kind) === args[0].kind);
 `;
       expect(isProved(createClaim(`"a".localeCompare("b"); held.${method};`))).toBe(false);
       expect(isProved(createClaim(`held.${method}; "a".localeCompare("b");`))).toBe(false);
@@ -1762,6 +1761,64 @@ TLA.contract(put, ({ args, exit }) => !exit.ok || args[0].kind === "b" || exit.v
       expect(isProved(createClaim('"a".localeCompare("b"); kept.push(1);'))).toBe(true);
     },
   );
+
+  it.each([
+    ["after the call", `"a".localeCompare("b"); if (held.kind === 1) held;`],
+    ["before the call", `if (held.kind === 1) held; "a".localeCompare("b");`],
+    ["beside structuredClone", "structuredClone(1); if (held.kind === 1) held;"],
+    ["in a pattern", `"a".localeCompare("b"); const { kind } = held;`],
+    ["through a function", `"a".localeCompare("b"); [held].forEach((one) => one.kind);`],
+    ["in one branch", `if (held.kind === 1) { "a".localeCompare("b"); }`],
+    ["for its keys with in", `"a".localeCompare("b"); void ("kind" in held);`],
+    ["for its keys with hasOwn", `"a".localeCompare("b"); Object.hasOwn(held, "kind");`],
+    ["by a setter", `"a".localeCompare("b"); (held as any).kind = 2;`],
+  ])("refuse what a getter of an argument may change, read %s", (_name, statements) => {
+    const createReader = (returned: string, claim: string) => `
+let count = 0;
+export const bump = (): void => { count = 7; };
+export const put = (held: { n: number; readonly kind: number }): any => {
+  count = 5;
+  const seen = count;
+  ${statements}
+  return ${returned};
+};
+TLA.contract(put, ({ args, exit, pre }) => ${claim});
+`;
+    const isSame = "pre(() => args[0].n) === args[0].n";
+    expect(isProved(createReader("count", "!exit.ok || exit.value === 5"))).toBe(false);
+    expect(isProved(createReader("1", isSame))).toBe(false);
+    expect(isProved(createReader("seen", "!exit.ok || exit.value === 5"))).toBe(true);
+  });
+
+  it.each([
+    "held.kind = 2;",
+    "if (held.sizes[0] === 1) held;",
+    "({ ...note });",
+    "String(note); if (held.kind === 1) held;",
+  ])("refuse the state after %s in an action that no step can run", (statement) => {
+    const createAction = (returned: string) => `
+let count = 0;
+export const bump = (): void => { count = 7; };
+export const put = (held: { kind: number; sizes: number[] }, note: any): number => {
+  count = 5;
+  ${statement}
+  return ${returned};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 5);
+`;
+    expect(isProved(createAction("count"))).toBe(false);
+    expect(isProved(createAction("5"))).toBe(true);
+  });
+
+  it("keep an argument beside a call that the prover can't follow only where nothing reads it", () => {
+    const createReader = (statements: string) => `
+export const put = (held: { n: number; kind: number }): any => { ${statements} return 2; };
+TLA.contract(put, ({ args, exit, pre }) => !exit.ok || exit.value === 2 || pre(() => args[0].n) === args[0].n);
+`;
+    expect(isProved(createReader('"a".localeCompare("b"); return 1;'))).toBe(true);
+    const branch = 'if (held.kind === 1) return 1; "a".localeCompare("b");';
+    expect(isProved(createReader(branch))).toBe(false);
+  });
 
   it.each(["toString()", "valueOf()", 'hasOwnProperty("absent")'])(
     "refuse a claim about the state after %s of an argument that no step can open",

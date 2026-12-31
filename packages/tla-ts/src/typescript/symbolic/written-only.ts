@@ -201,7 +201,8 @@ const isListRead = (use: ts.Identifier) => {
     : member.name.text === "length" && !ts.isBinaryExpression(member.parent);
 };
 
-const isSuspending = (node: ts.SignatureDeclaration) =>
+/** Whether a function can pause, so that it goes on after the call that starts it. */
+export const isSuspending = (node: ts.SignatureDeclaration) =>
   (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Async) !== 0 ||
   ("asteriskToken" in node && node.asteriskToken !== undefined);
 

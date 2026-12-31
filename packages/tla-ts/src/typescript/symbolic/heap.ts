@@ -941,6 +941,7 @@ export const createHeap = (
     if (reach?.isCallingCaller === true) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
     const hasOpened = reach === undefined || reach.isCallerReached;
+    if (heap.isCallRunning?.() === true) heap.noteSkip();
     interrupt(
       { count: reach === undefined ? count : hasOpened ? boundary : 0, changes, hasOpened },
       skipped,
@@ -1176,6 +1177,10 @@ export const createHeap = (
           : undefined;
     if (added === undefined) return;
     if (heap.unread !== undefined && isOpaque(source)) throw new Pending();
+    if (isOpaque(source)) {
+      if (fromSkipped.has(source)) requireDescribed(source);
+      runCallerGetter();
+    }
     touch(target);
     const settled = new Set([
       ...added.missing,
@@ -1533,6 +1538,7 @@ export const createHeap = (
   };
 
   const findOwn = (object: JsObject, key: Key) => {
+    if (object.opened !== undefined) runCallerGetter();
     const own = getOwn(object, key);
     return own !== undefined && isPresent(own) ? own : undefined;
   };
@@ -1540,6 +1546,7 @@ export const createHeap = (
   const has = (object: JsObject, key: Key): boolean => {
     const trap = getTrap(object, "has");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
+    if (object.opened !== undefined) runCallerGetter();
     const own = getOwn(object, key);
     if (own !== undefined && isPresent(own)) return true;
     if (own === undefined && object.opened !== undefined) requireListed(object);
@@ -1768,7 +1775,11 @@ export const createHeap = (
       return true;
     }
     if (!own.isWritable || frozenSince.has(object)) return false;
-    if (object === receiver) return define(object, key, { ...own, value, optionalPath: undefined });
+    if (object === receiver) {
+      const isDefined = define(object, key, { ...own, value, optionalPath: undefined });
+      if (object.opened !== undefined) runCallerGetter();
+      return isDefined;
+    }
     const known = getOwn(receiver, key);
     return known === undefined
       ? define(receiver, key, createDataProperty(value))
@@ -1904,6 +1915,26 @@ export const createHeap = (
     return false;
   };
 
+  /** Lets a getter of a caller's object run, which may change whatever the caller can reach. */
+  const runSkippedActions = () => {
+    if (heap.lostState !== undefined || hasLostModules) {
+      interrupt({ count: boundary, changes: lostKeys, hasOpened: false });
+    } else if (lost !== undefined || hasLostKeys()) {
+      const known = lost ?? createReach();
+      interrupt({ count: 0, changes: lostKeys, hasOpened: false }, undefined, {
+        ...known,
+        items: new Set(known.items),
+      });
+    }
+  };
+
+  const runCallerGetter = () => {
+    if (heap.isCallRunning?.() !== true) return;
+    heap.noteCallerRead();
+    if (!heap.isSkipping) return runSkippedActions();
+    interrupt({ count: boundary, changes: createChanges(), hasOpened: true });
+  };
+
   const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
     const isMaybeChanged = heap.handed.isMaybeChanged(key, value, {
       objects,
@@ -1918,6 +1949,7 @@ export const createHeap = (
         `${argument.opened}${getKeyLabel(key)} after a write to an object that a caller may pass there`,
       );
     }
+    runCallerGetter();
     return value;
   };
 
@@ -2233,6 +2265,9 @@ export const createHeap = (
     channelLists: new Set<JsObject>(),
     channelFunctions: new Map<string, JsObject>(),
     useChannels: (): void => undefined,
+    noteCallerRead: (): void => undefined,
+    noteSkip: (): void => undefined,
+    isSkipping: false,
     listedHosts: new Set<object>(),
     channels: new Set<JsObject>(),
     isOwnSymbol: (value: Key) => {
@@ -2328,15 +2363,7 @@ export const createHeap = (
       isShared = false;
       isInheritedUsed = false;
       callCount++;
-      if (heap.lostState !== undefined || hasLostModules) {
-        interrupt({ count: boundary, changes: lostKeys, hasOpened: false });
-      } else if (lost !== undefined || hasLostKeys()) {
-        const known = lost ?? createReach();
-        interrupt({ count: 0, changes: lostKeys, hasOpened: false }, undefined, {
-          ...known,
-          items: new Set(known.items),
-        });
-      }
+      runSkippedActions();
       try {
         return run();
       } finally {

@@ -582,12 +582,13 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
   );
 
   it("refuses a claim about a caller's object after a call that it can't follow", async () => {
-    const claim = 'args[0].kind === "b" || exit.value === 1';
-    const reaching = createHeldProgram('"a".localeCompare(held as never); return 2;');
-    expect(await isProved(reaching, claim)).toBe(false);
-    expect(await isProved(createHeldProgram('"a".localeCompare("b"); return 2;'), claim)).toBe(
-      true,
-    );
+    const isKept = (body: string) =>
+      compileSource(`import { TLA } from "tla";
+export const put = (held: { kind: "a" | "b" }): any => { ${body} return 1; };
+TLA.contract(put, ({ args, pre }) => pre(() => args[0].kind) === args[0].kind);
+`).includes("\nputContract ==\n  TRUE\n");
+    expect(() => isKept('"a".localeCompare(held as never);')).toThrow(TlaTypeScriptError);
+    expect(isKept('"a".localeCompare("b");')).toBe(true);
   });
 
   it.each([

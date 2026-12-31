@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
 import { isLocalsTypeNode } from "../spec/locals";
+import type { MemberAccess } from "./builtin-uses";
 import type { Heap } from "./heap";
 import { getOrigin, type Origin } from "./host-uses";
 import {
@@ -28,6 +29,7 @@ import {
   isWritingName,
 } from "./read-state";
 import { isMovingName } from "./rewritten-names";
+import { isSuspending } from "./written-only";
 import {
   getChange,
   getFieldName,
@@ -152,6 +154,11 @@ interface ReachOptions {
   held: readonly Stored[];
   earlier: Reach | undefined;
   getClass: (value: JsObject) => RunningCode | undefined;
+}
+
+interface StoredField {
+  target: MemberAccess;
+  value: ts.Expression;
 }
 
 interface Call {
@@ -349,6 +356,23 @@ export const requireKnownChanges = (heap: Heap) => {
   }
 };
 
+const getStored = (node: ts.Node): StoredField | undefined => {
+  if (!isMemberAccess(node)) return undefined;
+  const target = getOutermostCast(node);
+  const holder = target.parent;
+  if (
+    !isInTarget(target) ||
+    ts.isPrefixUnaryExpression(holder) ||
+    ts.isPostfixUnaryExpression(holder)
+  ) {
+    return undefined;
+  }
+  return {
+    target: node,
+    value: ts.isBinaryExpression(holder) && holder.left === target ? holder.right : node,
+  };
+};
+
 /** Lists the variables and objects that code can reach, or gives undefined where the prover can't tell. */
 export const listReached = (options: ReachOptions): Reach | undefined => {
   const heap = options.heap;
@@ -395,6 +419,8 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   let isHostReached = earlier?.isHostReached === true;
   let isHandingOver = earlier?.isHandingOver === true;
   let isHostHolding = earlier?.isHostHolding === true;
+  let isGivingObject = false;
+  let isFillingObject = false;
   let isHostKept = isHandingOver;
   let isScheduled = false;
   let isUnstable = false;
@@ -520,15 +546,21 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
         isReadingOnly(node.expression, code) || getHostOrigin(node.expression, code) === "function";
       return isOwnCallee ? [] : (node.arguments ?? []);
     }
-    const isIntoOther =
-      isMemberAccess(node) &&
-      isInTarget(getOutermostCast(node)) &&
-      getHostOrigin(node, code) !== "unknown";
-    if (!isIntoOther) return [];
-    const target = getOutermostCast(node);
-    const holder = target.parent;
-    if (ts.isPrefixUnaryExpression(holder) || ts.isPostfixUnaryExpression(holder)) return [];
-    return [ts.isBinaryExpression(holder) && holder.left === target ? holder.right : node];
+    const stored = getStored(node);
+    return stored === undefined || getHostOrigin(stored.target, code) === "unknown"
+      ? []
+      : [stored.value];
+  };
+
+  const isFilling = (node: ts.Node, code: RunningCode) => {
+    const stored = getStored(node);
+    if (stored === undefined || getHostOrigin(stored.target, code) !== "unknown") return false;
+    const holder = skipCasts(stored.target.expression);
+    const isOuter =
+      ts.isIdentifier(holder) &&
+      !isDeclaring(code.node, holder.text) &&
+      isSettled(holder.text, code);
+    return !isOuter && getHostOrigin(stored.value, code) !== "plain";
   };
 
   const isOfCaller = (value: ts.Expression, code: RunningCode): boolean => {
@@ -566,8 +598,12 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     for (const value of listGiven(node, code)) {
       const origin = value === node ? "unknown" : getHostOrigin(value, code);
       isHandingOver ||= origin === "unknown";
-      isHostHolding ||= origin === "unknown" || origin === "function";
+      isHostHolding ||= origin === "function";
+      isGivingObject ||= origin === "plain" && !heap.isPrimitiveNode(value);
     }
+    isFillingObject ||= isFilling(node, code);
+    isHandingOver ||= isGivingObject && isFillingObject;
+    isHostHolding ||= isHandingOver;
   };
 
   const getCalled = (node: ts.Identifier, binding: Binding) => {
@@ -740,6 +776,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     const visit = (node: ts.Node) => {
       if (isTypeCode(node)) return;
       if (!isKnownSyntax(node)) isListed = false;
+      isScheduled ||= ts.isFunctionLike(node) && isSuspending(node);
       readGiven(node, code);
       isCallingUnknown ||= isCallingOther(node, code);
       const member = node.parent === code.node ? getMemberName(node) : undefined;
@@ -966,7 +1003,9 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     for (let count = -1; count < runLater.size;) {
       count = runLater.size;
       for (const call of calls) {
-        if (call.isInner || isLaterCode(call.code)) runLater.add(call.callee);
+        const code = call.callee.code;
+        const isPausing = code !== undefined && ts.isFunctionLike(code) && isSuspending(code);
+        if (isPausing || call.isInner || isLaterCode(call.code)) runLater.add(call.callee);
       }
     }
   };
@@ -1123,6 +1162,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     }
     readMethods();
   }
+  if (isMeetingEarlier && earlier !== undefined) isEverythingWritten ||= earlier.isMakingWriters;
   isMeetingEarlier ||=
     isHostReached &&
     earlier?.isHostHolding === true &&
