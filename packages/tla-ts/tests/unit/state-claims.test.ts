@@ -7,12 +7,13 @@ import {
   MERGED,
   type SentStates,
 } from "../../src/state-claims";
+import { getNextSlot } from "../../src/state-slots";
 
 const createSearch = (first: number, merged: number[][] = []): SentStates => {
   const slots = new Int32Array(16);
   for (const [low, high] of merged) {
     let slot = (low << 1) & 15;
-    for (let step = 2; slots[slot] !== 0; step += 2) slot = (slot + step) & 15;
+    for (let step = 2; slots[slot] !== 0; step += 2) slot = getNextSlot(slot, step, 15);
     slots[slot] = low;
     slots[slot + 1] = high;
   }

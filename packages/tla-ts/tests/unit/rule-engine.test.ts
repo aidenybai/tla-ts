@@ -421,6 +421,48 @@ describe("rule engine", () => {
     expect(() => runner.run()).toThrow();
   });
 
+  it("collects what it gives for each state with the word for that state", () => {
+    const source = `let bits = 0;
+      if ((known & 1) === 0 && next[0] === state[0] + 1 && !(next[0] === state[0])) bits |= 1;
+      if ((known & 2) === 0 && next[1].length > state[1].length) bits |= 2;
+      return bits;`;
+    const program = compileRule(source, {
+      constants: { H: HELPERS },
+      states: ["next", "state"],
+      shapes: [{ kind: "word" }, { kind: "array", item: { kind: "word" }, fields: [] }],
+      word: "known",
+      isWordReturned: true,
+    });
+    const states: Plain[][] = [];
+    for (let index = 0; index < 60; index++) {
+      states.push([index % 4, index % 3 === 0 ? [1, 2] : [1]]);
+    }
+    const order = Int32Array.from(states, (_state, index) => (index * 7) % states.length);
+    const known = Int32Array.from(states, (_state, index) => index % 5);
+    const results = new Int32Array(states.length);
+    const runner = createRuleRunner(program, new Int32Array(0), () => {});
+    runner.registers[2] = 1;
+    runner.references[3] = [1];
+    const expected = Array.from(order, (place, index) => {
+      const isNext = place % 4 === 2 && (known[index] & 1) === 0;
+      return (isNext ? 1 : 0) | (place % 3 === 0 && (known[index] & 2) === 0 ? 2 : 0);
+    });
+    for (let run = 0; run < 100; run++) {
+      results.fill(-1);
+      runner.collect(
+        states,
+        order,
+        states.length,
+        Int32Array.of(1),
+        Int32Array.of(0),
+        known,
+        results,
+      );
+      expect([...results]).toEqual(expected);
+    }
+    expect(runner.isFaster()).toBe(true);
+  });
+
   it("compares two fields of the same word as the generated code does", () => {
     const loops = "for (let q = 1; q <= 3; q++) for (let p = 1; p <= 3; p++) ";
     const getField = (word: string, index: string, bits: number) =>

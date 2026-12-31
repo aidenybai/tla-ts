@@ -1,3 +1,4 @@
+import { getNextSlot } from "./state-slots";
 const CLAIM_COUNT = 1 << 16;
 const CLAIM_WORDS = 4;
 const CLAIM_MASK = CLAIM_COUNT - 1;
@@ -93,7 +94,7 @@ export const keepUnsent = (
             break;
           }
           if ((storedLow | storedHigh) === 0) break;
-          slot = (slot + step) & mask;
+          slot = getNextSlot(slot, step, mask);
         }
       }
       const position = isMerged ? MERGED : first;
