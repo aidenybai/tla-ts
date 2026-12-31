@@ -5822,11 +5822,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         ],
       ]);
     }
-    if (
-      builtin === "String" &&
-      (method === "slice" || method === "substring") &&
-      type === "string"
-    ) {
+    if (builtin === "String" && method === "slice" && type === "string") {
       const parts = getList(getFieldOf(thisValue, FIELDS.parts));
       if (parts.length !== 1) return NONE;
       const marker = getField(parts[0], FIELD_MARKER);
@@ -5840,7 +5836,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             ? Math.trunc(a1)
             : undefined;
       if (st === undefined || st < -0x7fffffff || st > 0x7fffffff) return NONE;
-      let bounds: number[];
+      let bounds: Value[];
       if (a2 === undefined) {
         bounds = [st];
       } else if (typeof a2 === "number" && Number.isFinite(a2)) {
@@ -5849,9 +5845,6 @@ export const createNativePorts = (program: Program): NativePorts => {
         bounds = [st, en];
       } else {
         return NONE;
-      }
-      if (method === "substring") {
-        bounds = bounds.map((bound) => Math.max(bound, 0)).sort((left, right) => left - right);
       }
       const prevOps = getList(getFieldOf(marker, FIELD_OPS));
       const nextOps = createTuple([
