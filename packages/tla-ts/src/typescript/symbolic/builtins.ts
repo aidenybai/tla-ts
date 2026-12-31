@@ -767,6 +767,7 @@ export const createGlobals = (
     1,
     (_receiver, args, newTarget) => {
       requireOwnTarget(newTarget, arrays.constructor);
+      if (args.length === 1) heap.requireDescribed(args[0]);
       const isLength =
         typeof args[0] === "number" ||
         args[0] instanceof Quotient ||
@@ -1167,7 +1168,7 @@ export const createGlobals = (
     const error = heap.createObject("Error", prototype);
     heap.addStack(error);
     if (args[0] !== undefined) heap.defineHidden(error, "message", heap.toText(args[0]));
-    if (args[1] instanceof JsObject && heap.has(args[1], "cause")) {
+    if (heap.isObject(args[1]) && heap.has(args[1], "cause")) {
       heap.defineHidden(error, "cause", heap.get(args[1], "cause"));
     }
     return error;
@@ -1188,7 +1189,7 @@ export const createGlobals = (
       const message = heap.get(error, "message");
       if ((name === undefined || message === undefined) && !tools.isComplete(error)) {
         if (heap.createUnknownText === undefined)
-          throw heap.refuse("text that depends on the state");
+          throw heap.refuseValue("text that depends on the state");
         return heap.createUnknownText("the text of an error from a caller");
       }
       return [name === undefined ? "Error" : name, message === undefined ? "" : message]

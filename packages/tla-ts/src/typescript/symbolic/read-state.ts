@@ -199,16 +199,46 @@ const isInWrittenTarget = (node: ts.Node) =>
           outer.parent.initializer === outer)),
   ) !== undefined;
 
-/** Whether this code may write into an object that isn't the instance whose method runs. */
-export const isWritingObjects = (node: ts.Node): boolean => {
+const isInOwnLiteral = (target: ts.Expression) => {
+  if (!ts.isPropertyAccessExpression(target)) return false;
+  const object = skipCasts(target.expression);
+  if (!ts.isIdentifier(object)) return false;
+  const declared: ts.Identifier[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && node.text === object.text && isDeclared(node)) declared.push(node);
+    ts.forEachChild(node, visit);
+  };
+  const outermost = ts.findAncestor(target, (outer) => ts.isSourceFile(outer.parent));
+  if (outermost !== undefined) visit(outermost);
+  const declaration = declared[0]?.parent;
+  if (declared.length !== 1 || !ts.isVariableDeclaration(declaration)) return false;
+  const statement = declaration.parent.parent;
+  return (
+    ts.isVariableStatement(statement) &&
+    ts.isBlock(statement.parent) &&
+    ts.findAncestor(target, (outer) => outer === statement.parent) !== undefined &&
+    (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0 &&
+    declaration.initializer !== undefined &&
+    ts.isObjectLiteralExpression(skipCasts(declaration.initializer))
+  );
+};
+
+const isWriting = (node: ts.Node, isKnown: (target: ts.Expression) => boolean): boolean => {
   if (isLocalsTypeNode(node) || isHelper(node) || isContractMethod(node)) return false;
   const target = getWrittenTarget(node);
   return (
-    (isObjectWrite(node) && (target === undefined || !isOwnField(target))) ||
+    (isObjectWrite(node) && (target === undefined || !isKnown(target))) ||
     isPackageImport(node) ||
-    ts.forEachChild(node, isWritingObjects) === true
+    ts.forEachChild(node, (inner) => isWriting(inner, isKnown)) === true
   );
 };
+
+/** Whether this code may write into an object that isn't the instance whose method runs. */
+export const isWritingObjects = (node: ts.Node) => isWriting(node, isOwnField);
+
+/** Whether this code may write into one of JavaScript's own objects. */
+export const isWritingBuiltins = (node: ts.Node) =>
+  isWriting(node, (target) => isOwnField(target) || isInOwnLiteral(target));
 
 const isDynamicKey = (node: ts.Node, checker: ts.TypeChecker) =>
   !ts.isStringLiteralLike(node) &&

@@ -163,7 +163,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
       if (!(receiver instanceof JsObject) || close === undefined) {
         throw heap.createError("TypeError", "return called on an incompatible receiver");
       }
-      if (heap.isOld(receiver)) throw heap.refuse("an iterator that outlives its step");
+      if (heap.isOld(receiver)) throw heap.refuseValue("an iterator that outlives its step");
       close();
       return heap.createPlain([
         ["value", undefined],

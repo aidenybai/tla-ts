@@ -60,7 +60,7 @@ describe("contracts beside an object that JavaScript itself writes into", () => 
   ])("refuse one that %s fills", (_name, setup, part) => {
     expect(isProved(createPut(setup, part, "held[0]"))).toBe(false);
     expect(isProved(createOther(setup, part, "held[0]"))).toBe(false);
-    expect(isProved(createPut(setup, part, "5"))).toBe(true);
+    expect(isProved(createPut(setup, "spare[0] = 6;", "held[0]"))).toBe(true);
   });
 
   it.each([
@@ -148,7 +148,7 @@ describe("contracts beside an object that JavaScript itself writes into", () => 
     ],
   ])("refuse one that JavaScript finds by %s", (_name, setup, part) => {
     expect(isProved(createPut(setup, part, "held[0]"))).toBe(false);
-    expect(isProved(createPut(setup, part, "5"))).toBe(true);
+    expect(isProved(createPut(setup, "spare[0] = 6;", "held[0]"))).toBe(true);
   });
 
   it.each([
@@ -217,7 +217,7 @@ describe("contracts beside code that JavaScript itself runs", () => {
     ],
   ])("refuse what a constructor changes that %s runs", (_name, setup, part) => {
     expect(isProved(createPut(setup, part, "held.count"))).toBe(false);
-    expect(isProved(createPut(setup, part, "5"))).toBe(true);
+    expect(isProved(createPut(setup, "spare.count = 6;", "held.count"))).toBe(true);
   });
 
   it.each([
@@ -327,16 +327,231 @@ TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === "RESULT");
   });
 });
 
-describe("contracts of a class above a parameter", () => {
-  it.each([["1"], ["5"]])("know that the parameter may be a class or not, for %s", (value) => {
+describe("contracts of code that uses a value whose type says nothing", () => {
+  const createUse = (code: string, claim: string) => `
+export const put = (first: unknown): any => { const one: any = first; ${code} };
+TLA.contract(put, ({ exit }: any) => ${claim});
+`;
+
+  it.each([
+    ["that in reads", '"a" in one; return 5;', "!exit.ok"],
+    [
+      "that in reads for a private name",
+      "class Own { #a = 1; static test(value: any) { return #a in value; } } Own.test(one); return 5;",
+      "!exit.ok",
+    ],
+    [
+      "above a class",
+      "try { class Own extends one {} return 6; } catch { return 5; }",
+      "exit.ok && exit.value === 5",
+    ],
+    [
+      "as a prototype",
+      "return ({ __proto__: one } as any).a;",
+      "exit.ok && exit.value === undefined",
+    ],
+    [
+      "as the prototype of a constructor",
+      "function Own() {} Own.prototype = one; return new (Own as any)().a;",
+      "exit.ok && exit.value === undefined",
+    ],
+    [
+      "that a constructor returns",
+      "class Own { constructor() { return one; } } const own: any = new Own(); return own === one ? 6 : 5;",
+      "exit.ok && exit.value === 5",
+    ],
+    [
+      "that for...in lists",
+      "let count = 5; for (const key in one) count = 6; return count;",
+      "exit.ok && exit.value === 5",
+    ],
+    [
+      "as a getter",
+      'const own: any = {}; Object.defineProperty(own, "a", { get: one }); return own.a;',
+      "exit.ok && exit.value === undefined",
+    ],
+    [
+      "as a valueOf",
+      'const own: any = { valueOf: one, toString: () => "5" }; return +own;',
+      "exit.ok && exit.value === 5",
+    ],
+    [
+      "as a prototype that a Proxy gives",
+      "const own = new Proxy({}, { getPrototypeOf: () => one }); return Object.getPrototypeOf(own);",
+      "exit.ok && exit.value === null",
+    ],
+    [
+      "as a descriptor that a Proxy gives",
+      'const own = new Proxy({}, { getOwnPropertyDescriptor: () => one }); return Object.getOwnPropertyDescriptor(own, "a");',
+      "exit.ok && exit.value === undefined",
+    ],
+    [
+      "as the keys that a Proxy gives",
+      "const own = new Proxy({}, { ownKeys: () => one }); return Reflect.ownKeys(own).length;",
+      "exit.ok && exit.value === 0",
+    ],
+    [
+      "as the target of a Proxy",
+      "try { new Proxy(one, {}); return 6; } catch { return 5; }",
+      "exit.ok && exit.value === 5",
+    ],
+    [
+      "as the options of an error",
+      'return (new Error("a", one) as any).cause;',
+      "exit.ok && exit.value === undefined",
+    ],
+    [
+      "as the length of a list",
+      "return (new Array(one) as any).length;",
+      "exit.ok && exit.value === 1",
+    ],
+  ])("don't take one %s for a primitive", (_name, code, claim) => {
+    expect(isProved(createUse(code, claim))).toBe(false);
+    const run = `const run = (): any => { ${code} }; try { run(); } catch {} return 5;`;
+    expect(isProved(createUse(run, "exit.ok && exit.value === 5"))).toBe(true);
+  });
+
+  it("keep the path that returns after a call that they skip", () => {
     const body = `
-export const put = (base: unknown): any => {
-  try { class Own extends (base as any) {} return 1; } catch { return 5; }
+export const put = (size: number): any => {
+  const count: any = { n: 0 };
+  const test: any = new Proxy({}, { has: () => { count.n = 1; return true; } });
+  structuredClone(1);
+  "any" in test;
+  return count.n;
 };
-TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === ${value});
+TLA.contract(put, ({ exit }: any) => !exit.ok);
 `;
     expect(isProved(body)).toBe(false);
   });
+});
+
+describe("contracts beside syntax that the prover refuses", () => {
+  it.each([
+    ["a decorated method", "class Own { @mark go() {} }"],
+    ["a decorated class", "@mark class Own {}"],
+    ["a field with an accessor", "class Own { accessor late = (held.count = 6); } new Own();"],
+    ["a using declaration", "using own = { [Symbol.dispose]: () => { held.count = 6; } };"],
+    [
+      "a parameter property",
+      "class Own { constructor(readonly late = (held.count = 6)) {} } new Own();",
+    ],
+  ])("refuse %s, alone and beside an unusual call", (_name, code) => {
+    const setup = "const mark: any = () => { held.count = 6; };";
+    const createBody = (part: string) => `${STATE}${setup}
+export const put = (size: number): any => { ${part} return held.count; };
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 5);
+`;
+    expect(isProved(createBody(`{ ${code} }`))).toBe(false);
+    expect(isProved(createBody(`{ String(size); ${code} }`))).toBe(false);
+    expect(
+      isProved(createBody(`const make = () => { ${code} }; [String(size)].forEach(make);`)),
+    ).toBe(false);
+    expect(isProved(createBody("{ String(size); class Own { go() {} } }"))).toBe(true);
+  });
+});
+
+describe("contracts beside a refused statement that they skip as a whole", () => {
+  const STATEMENTS = [
+    ["a using declaration", "using own = tool;"],
+    ["a decorated class", "@mark class Own {}"],
+    ["a field with an accessor", "class Own { accessor late = mark(); } new Own();"],
+    ["a call that suspends", "(function* () { mark(); yield 1; })().next();"],
+  ];
+
+  const createBody = (code: string, claim: string) => `
+export const put = (size: number): any => {
+  const held: any = { count: 0 };
+  let text = 0;
+  const mark: any = () => { held.count = 5; text = 5; };
+  const tool: any = { [Symbol.dispose]: mark };
+  try {
+    const events: any = process.getBuiltinModule("diagnostics_channel").channel("d");
+    events.subscribe(() => {});
+    { ${code} }
+  } catch {}
+  return [size, held.count, text];
+};
+TLA.contract(put, ({ args, exit }: any) => exit.ok && ${claim});
+`;
+
+  it.each(STATEMENTS)("keep the parameter beside %s", (_name, code) => {
+    expect(isProved(createBody(code, "exit.value[0] === args[0]"))).toBe(false);
+    const alone = createBody(code, "exit.value === args[0]");
+    expect(isProved(alone.replace("[size, held.count, text]", "size"))).toBe(true);
+  });
+
+  it.each(STATEMENTS)("forget what a function may change beside %s", (_name, code) => {
+    for (const read of ["held.count", "text"]) {
+      const body = createBody(code, "exit.value === 0").replace("[size, held.count, text]", read);
+      expect(isProved(body)).toBe(false);
+    }
+  });
+
+  it("know that a using declaration acts when its block ends", () => {
+    const body = createBody("using own = tool; text = 0;", "exit.value === 0");
+    expect(isProved(body.replace("[size, held.count, text]", "text"))).toBe(false);
+  });
+
+  it.each([
+    ["keep", "size", "exit.value === args[0]", true],
+    ["forget", "size === 0 ? held.count : 0", "exit.value === 0", false],
+  ])("%s a value beside a call that may leave early", (_name, read, claim, isRight) => {
+    const code = "if (size > 1) { @mark class Own {} return size; }";
+    const body = createBody(code, claim).replace("[size, held.count, text]", read);
+    expect(isProved(body)).toBe(isRight);
+  });
+});
+
+describe("contracts beside text that runs as code in a skipped statement", () => {
+  const createBody = (before: string, code: string, read: string, claim: string) => `
+export const put = (size: number): any => {
+  ${before}
+  try {
+    const events: any = process.getBuiltinModule("diagnostics_channel").channel("d");
+    events.subscribe(() => {});
+    ${code}
+  } catch {}
+  return ${read};
+};
+TLA.contract(put, ({ args, exit }: any) => exit.ok && ${claim});
+`;
+
+  it("keep local variables that an indirect eval can't reach", () => {
+    const code = '(0, eval)("1");';
+    expect(isProved(createBody("", code, "size", "exit.value === args[0]"))).toBe(true);
+    expect(isProved(createBody("const kept = 0;", code, "kept", "exit.value === 0"))).toBe(true);
+  });
+
+  it.each([
+    'eval("kept = 5");',
+    '(eval)("kept = 5");',
+    '(eval as any)("kept = 5");',
+    '(() => eval("kept = 5"))();',
+  ])("forget local variables beside %s", (code) => {
+    expect(isProved(createBody("let kept = 0;", code, "kept", "exit.value === 0"))).toBe(false);
+  });
+
+  it.each([
+    ["after it", "", "Math.abs(0)"],
+    ["before it, which the next call sees", "const before = Math.abs(0);", "before"],
+  ])("forget JavaScript's own functions read %s", (_name, before, read) => {
+    const code = '(0, eval)("Math.abs = () => 7");';
+    expect(isProved(createBody(before, code, read, "exit.value === 0"))).toBe(false);
+  });
+});
+
+it("follow 500 nested calls without an end of the stack", () => {
+  const body = `
+export const other = () => {
+  const held: any = { count: 0 };
+  const run = (left: number) => { if (left === 0) { held.count = 5; } else run(left - 1); };
+  run(500);
+};
+export const put = (size: number) => size;
+TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
+`;
+  expect(isProved(body)).toBe(true);
 });
 
 describe("contracts of a member whose name is a BigInt", () => {

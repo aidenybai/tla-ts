@@ -645,6 +645,8 @@ export class TlaTypeScriptError extends TlaError {
   }
 }
 
+export class TlaUnknownValueError extends TlaTypeScriptError {}
+
 export class TlaTakenNameError extends TlaTypeScriptError {
   taken: string;
 

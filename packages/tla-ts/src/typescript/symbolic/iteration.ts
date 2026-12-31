@@ -73,7 +73,7 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
         if (!(receiver instanceof JsObject) || values === undefined) {
           throw heap.createError("TypeError", "next called on an incompatible receiver");
         }
-        if (heap.isOld(receiver)) throw heap.refuse("an iterator that outlives its step");
+        if (heap.isOld(receiver)) throw heap.refuseValue("an iterator that outlives its step");
         const result = values.next();
         return heap.createPlain([
           ["value", result.done === true ? undefined : result.value],

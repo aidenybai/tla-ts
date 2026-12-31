@@ -15,7 +15,7 @@ export const addJson = (
   toNumber: (value: JsValue) => JsValue,
 ) => {
   const isCallable = (value: JsValue): value is JsObject =>
-    value instanceof JsObject && value.call !== undefined;
+    heap.isObject(value) && value.call !== undefined;
 
   const isList = (value: JsObject): boolean =>
     value.proxy === undefined ? value.className === "Array" : isList(value.proxy.target);

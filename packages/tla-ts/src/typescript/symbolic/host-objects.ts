@@ -44,7 +44,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         const host = bound ?? requireHost(receiver);
         if (host instanceof Intl.DateTimeFormat && TIMED.includes(name) && args[0] === undefined) {
           if (name === "format") return heap.createUnknown("string");
-          throw heap.refuse("a read of the time now");
+          throw heap.refuseValue("a read of the time now");
         }
         const inputs = args.map(tools.toHost);
         return fromHost(
@@ -153,7 +153,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       const host = requireHost(receiver);
       if (!(host instanceof crypto.Hash)) throw heap.refuse("a method of a hash on another object");
       if (receiver instanceof JsObject && heap.isOld(receiver)) {
-        throw heap.refuse("a hash that outlives its step");
+        throw heap.refuseValue("a hash that outlives its step");
       }
       return host;
     };
@@ -268,7 +268,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   });
   const write = (_receiver: JsValue, args: readonly JsValue[]) => {
     if (args.some((value) => value instanceof JsObject)) {
-      throw heap.refuse("a write of an object to the host's console");
+      throw heap.refuseValue("a write of an object to the host's console");
     }
     return undefined;
   };

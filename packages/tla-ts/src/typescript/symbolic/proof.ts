@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../../compile";
-import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
+import { TlaTypeScriptError, TlaUnknownValueError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
 import { getModuleName, getUnmetMessage, type AssumingLaw, type ProofSpec } from "../proof";
@@ -61,6 +61,7 @@ import {
   isChangingBuiltins,
   isMaybeShared,
   isMaybeWriting,
+  isWritingBuiltins,
   isWritingObjects,
   readStateUse,
 } from "./read-state";
@@ -632,7 +633,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.hasOtherBuiltins = () =>
     (hasOtherBuiltins ??= program.sourceFiles.some(
       (file) =>
-        !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
+        !file.isDeclarationFile && (isWritingBuiltins(file) || isChangingBuiltins(file, checker)),
     ));
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
@@ -789,7 +790,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
             isConstantFixed(),
           ))
       ) {
-        heap.lostState ??= new TlaTypeScriptError(
+        heap.lostState ??= new TlaUnknownValueError(
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
         );
       }

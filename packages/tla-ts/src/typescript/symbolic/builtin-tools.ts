@@ -43,7 +43,7 @@ export type Tools = ReturnType<typeof createTools>;
 
 export const createTools = (heap: Heap, globals: JsObject) => {
   const requireObject = (value: JsValue): JsObject => {
-    if (value instanceof JsObject) return value;
+    if (heap.isObject(value)) return value;
     throw heap.createError("TypeError", "a value is not an object");
   };
 
@@ -73,7 +73,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   };
 
   const requireFunction = (value: JsValue): JsObject => {
-    if (value instanceof JsObject && value.call !== undefined) return value;
+    if (heap.isObject(value) && value.call !== undefined) return value;
     throw heap.createError("TypeError", "a value is not a function");
   };
 
@@ -154,7 +154,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     }
     const prototype: unknown = Object.getPrototypeOf(value);
     if (typeof value !== "object" || (prototype !== Object.prototype && prototype !== null)) {
-      throw heap.refuse("a call of one of JavaScript's own functions that makes an object");
+      throw heap.refuseValue("a call of one of JavaScript's own functions that makes an object");
     }
     const object = heap.createObject(
       "Object",
@@ -176,7 +176,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       return list(concrete).map((inner) => toHost(inner, depth + 1));
     }
     if (concrete.className !== "Object" || concrete.proxy !== undefined || depth >= MOST_NESTED) {
-      throw heap.refuse("a call of one of JavaScript's own functions with an object");
+      throw heap.refuseValue("a call of one of JavaScript's own functions with an object");
     }
     const made = Object.fromEntries(
       heap
@@ -304,7 +304,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const getNewPrototype = (newTarget: JsObject, name: Intrinsic) => {
     const prototype = heap.get(newTarget, "prototype");
-    return prototype instanceof JsObject ? prototype : heap.getPrototype(name);
+    return heap.isObject(prototype) ? prototype : heap.getPrototype(name);
   };
 
   const constructOnly =

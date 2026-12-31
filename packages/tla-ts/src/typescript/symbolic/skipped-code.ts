@@ -148,6 +148,10 @@ const LINK_KEYS = ["constructor", "prototype"];
 const SHARED_NAMES = new Set(["Function", "arguments", "eval", "globalThis", "module", "require"]);
 
 export const isVar = (node: ts.Identifier) => {
+  if (ts.isFunctionDeclaration(node.parent)) {
+    const outer = node.parent.parent;
+    return !ts.isSourceFile(outer) && !ts.isFunctionLike(outer.parent);
+  }
   const list = ts.findAncestor(node, ts.isVariableDeclarationList);
   return list !== undefined && (list.flags & ts.NodeFlags.BlockScoped) === 0;
 };

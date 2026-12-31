@@ -159,8 +159,12 @@ const KNOWN_SYNTAX = new Set([
 
 /** Whether the prover knows what a node of this syntax may do. */
 export const isKnownSyntax = (node: ts.Node) => {
-  if (node.kind === ts.SyntaxKind.AccessorKeyword) return false;
-  if (ts.isParameter(node) && node.modifiers !== undefined) return false;
+  const modifiers = ts.canHaveModifiers(node) ? node.modifiers : undefined;
+  if (ts.isParameter(node) && modifiers !== undefined) return false;
+  const isMarked = modifiers?.some(
+    (modifier) => ts.isDecorator(modifier) || modifier.kind === ts.SyntaxKind.AccessorKeyword,
+  );
+  if (isMarked === true) return false;
   if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) return false;
   return (
     ts.isToken(node) ||

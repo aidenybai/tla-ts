@@ -279,7 +279,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
           heap.call(subscriber, undefined, [message, name]);
         } catch (error) {
           if (!(error instanceof Thrown)) throw error;
-          throw heap.refuse("a subscriber of a diagnostics channel that throws");
+          throw heap.refuseValue("a subscriber of a diagnostics channel that throws");
         }
       };
       const runAgain = (subscriber: JsValue) => {

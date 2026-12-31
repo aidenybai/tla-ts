@@ -1,5 +1,5 @@
 import type ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaUnknownValueError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { formatProofString } from "../proof-domains";
 import {
@@ -153,7 +153,7 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
   const symbolic = left instanceof Symbolic ? left : right;
   const other = left instanceof Symbolic ? right : left;
   if (!(symbolic instanceof Symbolic) || other instanceof Quotient) {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       "tla-ts can't prove a comparison with a quotient: round it with Math.trunc or Math.floor",
       node,
     );
@@ -171,13 +171,13 @@ const toNumber = (value: JsValue, node: ts.Node): JsValue => {
     return isPrimitive(value) && typeof value !== "number" ? Number(value) : value;
   }
   if (value.type === "opaque") {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       `tla-ts can't prove arithmetic on ${value.value.text.slice(1)}, whose type says nothing about it`,
       node,
     );
   }
   if (value.type === "string") {
-    throw new TlaTypeScriptError("tla-ts can't prove a string's conversion to a number", node);
+    throw new TlaUnknownValueError("tla-ts can't prove a string's conversion to a number", node);
   }
   return createNumber(getConditional(value.value, ONE, ZERO));
 };
@@ -195,20 +195,20 @@ export const getArithmetic = (
   const leftTerm = getIntegerTerm(left);
   const rightTerm = getIntegerTerm(right);
   if (leftTerm === undefined || rightTerm === undefined || [left, right].some(isNegativeZero)) {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       `tla-ts can't prove ${operator} of a number that may not be an integer`,
       node,
     );
   }
   if (operator === "/" || operator === "%") {
     if (typeof right !== "number") {
-      throw new TlaTypeScriptError(
+      throw new TlaUnknownValueError(
         `tla-ts can't prove ${operator} by a number that the state or a parameter gives`,
         node,
       );
     }
     if (!Number.isInteger(right) || right === 0) {
-      throw new TlaTypeScriptError(`tla-ts can't prove a division by ${right}`, node);
+      throw new TlaUnknownValueError(`tla-ts can't prove a division by ${right}`, node);
     }
     const divisor = BigInt(Math.abs(right));
     return operator === "%"
@@ -243,7 +243,7 @@ export const getRelation = (
   const leftTerm = getIntegerTerm(left);
   const rightTerm = getIntegerTerm(right);
   if (leftTerm === undefined || rightTerm === undefined) {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       `tla-ts can't prove ${relation} of a number that may not be an integer`,
       node,
     );
@@ -278,7 +278,7 @@ export const getRounded = (
 ): JsValue => {
   if (!(value instanceof Quotient)) return toNumber(value, node);
   if (typeof value.divisor !== "bigint") {
-    throw new TlaTypeScriptError(
+    throw new TlaUnknownValueError(
       "tla-ts can't prove a division by a number that the state or a parameter gives",
       node,
     );

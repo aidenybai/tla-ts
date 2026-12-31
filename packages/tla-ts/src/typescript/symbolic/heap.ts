@@ -1,5 +1,5 @@
 import type ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaTypeScriptError, TlaUnknownValueError } from "../../errors";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
 import { isInHelper } from "./read-state";
@@ -477,7 +477,8 @@ export const createHeap = (
   };
 
   const requireKnown = (value: Stored) => {
-    if (isUnknown(value)) throw refuse("a use of a time or a random value that the host picks");
+    if (isUnknown(value))
+      throw refuseValue("a use of a time or a random value that the host picks");
   };
 
   const decide = (test: Symbolic) => {
@@ -615,7 +616,7 @@ export const createHeap = (
     get: createFunction("stack", 0, (receiver) => {
       const property = getStackHolder(receiver)?.properties.get(stackName);
       const value = property?.kind === "data" ? resolve(property.value) : undefined;
-      if (value === HOST_STACK) throw refuse("a stack trace");
+      if (value === HOST_STACK) throw refuseValue("a stack trace");
       return value;
     }),
     set: createFunction("stack", 1, (receiver, args) => {
@@ -648,7 +649,7 @@ export const createHeap = (
         "message",
         0,
         () => {
-          throw refuse(`a read of the message that JavaScript gives an error: ${message}`);
+          throw refuseValue(`a read of the message that JavaScript gives an error: ${message}`);
         },
         listNothing,
       ),
@@ -683,13 +684,31 @@ export const createHeap = (
 
   const refuse = (what: string) => new TlaTypeScriptError(`tla-ts can't prove ${what}`, heap.node);
 
-  const enter: (run: Call, ...parts: Parameters<Call>) => JsValue = (run, ...parts) => {
+  const refuseValue = (what: string) =>
+    new TlaUnknownValueError(`tla-ts can't prove ${what}`, heap.node);
+
+  const enter = () => {
     if (depth === MOST_CALLS) throw refuse(`calls that nest more than ${MOST_CALLS} deep`);
     depth++;
-    try {
-      return run(...parts);
-    } finally {
-      depth--;
+  };
+
+  const isObject = (value: JsValue): value is JsObject => {
+    requireDescribed(value);
+    return value instanceof JsObject;
+  };
+
+  const requireReadable = (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => {
+    if ([receiver, ...args].some(isOpaque)) {
+      const name = callee.properties.get("name");
+      const text = name?.kind === "data" ? String(name.value) : "";
+      if (!OPAQUE_ARGUMENTS.has(text) || isOpaque(receiver)) {
+        throw refuseValue(`${text || "a call"} of a value whose type says nothing about it`);
+      }
+    }
+    if ((heap.unread !== undefined || interruption !== undefined) && args[0] !== STATE_MODULE) {
+      for (const value of [receiver, ...args]) {
+        if (value instanceof JsObject && value.call === undefined) requireRead(value);
+      }
     }
   };
 
@@ -698,25 +717,15 @@ export const createHeap = (
     if (!(callee instanceof JsObject) || callee.call === undefined) {
       throw createError("TypeError", "a value is not a function");
     }
-    if (callee.id < builtinCount && [receiver, ...args].some(isOpaque)) {
-      const name = callee.properties.get("name");
-      const text = name?.kind === "data" ? String(name.value) : "";
-      if (!OPAQUE_ARGUMENTS.has(text) || isOpaque(receiver)) {
-        throw refuse(`${text || "a call"} of a value whose type says nothing about it`);
-      }
-    }
-    if (
-      (heap.unread !== undefined || interruption !== undefined) &&
-      callee.id < builtinCount &&
-      args[0] !== STATE_MODULE
-    ) {
-      for (const value of [receiver, ...args]) {
-        if (value instanceof JsObject && value.call === undefined) requireRead(value);
-      }
-    }
+    if (callee.id < builtinCount) requireReadable(callee, receiver, args);
     const replaced = heap.replaceCall?.(callee, receiver, args);
     if (replaced !== undefined) return replaced.value;
-    return enter(callee.call, receiver, args, undefined);
+    enter();
+    try {
+      return callee.call(receiver, args, undefined);
+    } finally {
+      depth--;
+    }
   };
 
   const createSkipped = (name: string) => {
@@ -728,20 +737,25 @@ export const createHeap = (
   const requireDescribed = (value: JsValue) => {
     if (isOpaque(value)) {
       if (value === heap.pending) throw new Pending();
-      throw refuse(`a use of ${value.value.text.slice(1)}, whose type says nothing about it`);
+      throw refuseValue(`a use of ${value.value.text.slice(1)}, whose type says nothing about it`);
     }
   };
 
   const construct = (callee: JsValue, args: readonly JsValue[], newTarget = callee): JsValue => {
     requireDescribed(callee);
     if (
-      !(callee instanceof JsObject && newTarget instanceof JsObject) ||
+      !(callee instanceof JsObject && isObject(newTarget)) ||
       callee.call === undefined ||
       !callee.isConstructor
     ) {
       throw createError("TypeError", "a value is not a constructor");
     }
-    return enter(callee.call, undefined, args, newTarget);
+    enter();
+    try {
+      return callee.call(undefined, args, newTarget);
+    } finally {
+      depth--;
+    }
   };
 
   const keep = (item: Binding | JsObject | LostField) => {
@@ -781,7 +795,7 @@ export const createHeap = (
     heap.unread === undefined && heap.pending === undefined
       ? (heap.lostState ??
         interruption?.cause ??
-        refuse("a read of what a caller's code may have changed"))
+        refuseValue("a read of what a caller's code may have changed"))
       : new Pending();
 
   const requireObject = (object: JsObject) => {
@@ -896,7 +910,7 @@ export const createHeap = (
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
     requireKnown(value);
     listPlaces(value instanceof Symbolic ? value.value.text : getQuotientText(value));
-    throw refuse(what);
+    throw refuseValue(what);
   };
 
   const isTrue = (value: JsValue) => {
@@ -908,7 +922,7 @@ export const createHeap = (
     const trap = getTrap(object, "getPrototypeOf");
     if (trap !== undefined) {
       const prototype = runTrap(object, trap, []);
-      return prototype instanceof JsObject ? prototype : null;
+      return isObject(prototype) ? prototype : null;
     }
     if (object.unknownKeys?.isPrototypeUnknown === true) {
       throw refuse(`the prototype of an object that got the keys of ${object.unknownKeys.source}`);
@@ -926,11 +940,7 @@ export const createHeap = (
     const value = read("value");
     const writable = read("writable");
     const getAccessor = (accessor: { value: JsValue } | undefined, old: JsObject | undefined) =>
-      accessor === undefined
-        ? old
-        : accessor.value instanceof JsObject
-          ? accessor.value
-          : undefined;
+      accessor === undefined ? old : isObject(accessor.value) ? accessor.value : undefined;
     if (getter !== undefined || setter !== undefined) {
       if (value !== undefined || writable !== undefined) {
         throw createError("TypeError", "Invalid property descriptor");
@@ -1013,7 +1023,7 @@ export const createHeap = (
     if (typeof host === "function") {
       created.isConstructor = true;
       created.call = () => {
-        throw refuse(`a call of the host's ${name}`);
+        throw refuseValue(`a call of the host's ${name}`);
       };
       created.listCaptured = listNothing;
     }
@@ -1043,7 +1053,7 @@ export const createHeap = (
       ((typeof value === "string" || typeof value === "number") &&
         (typeof host === "function" || typeof key === "symbol") &&
         HOST_CONSTANTS.includes(key));
-    if (!isObject && !isConstant) throw refuse(`a read of the host's ${String(key)}`);
+    if (!isObject && !isConstant) throw refuseValue(`a read of the host's ${String(key)}`);
     return {
       kind: "data",
       value: isObject ? getHosted(value, String(key)) : value,
@@ -1161,7 +1171,7 @@ export const createHeap = (
     const trap = getTrap(object, "getOwnPropertyDescriptor");
     if (trap !== undefined) {
       const descriptor = runTrap(object, trap, [key]);
-      return descriptor instanceof JsObject ? readDescriptor(descriptor, undefined) : undefined;
+      return isObject(descriptor) ? readDescriptor(descriptor, undefined) : undefined;
     }
     if (object.proxy !== undefined) return getOwn(object.proxy.target, key);
     if (heap.claimedArguments !== undefined && object === heap.claimedArguments.list) {
@@ -1417,7 +1427,7 @@ export const createHeap = (
     const trap = getTrap(object, "ownKeys");
     if (trap !== undefined) {
       const keys = runTrap(object, trap, []);
-      return keys instanceof JsObject
+      return isObject(keys)
         ? getElements(keys)
             .map(resolve)
             .filter((key) => typeof key === "string" || typeof key === "symbol")
@@ -1866,7 +1876,7 @@ export const createHeap = (
     }
     for (const name of hint === "string" ? ["toString", "valueOf"] : ["valueOf", "toString"]) {
       const method = get(value, name);
-      if (!(method instanceof JsObject) || method.call === undefined) continue;
+      if (!isObject(method) || method.call === undefined) continue;
       const result = call(method, value, []);
       if (!(result instanceof JsObject)) return result;
     }
@@ -1899,7 +1909,7 @@ export const createHeap = (
   };
 
   const getPrivate = (value: JsValue, name: PrivateName): Property => {
-    const property = value instanceof JsObject ? value.properties.get(name) : undefined;
+    const property = isObject(value) ? value.properties.get(name) : undefined;
     if (property !== undefined) return property;
     throw createError(
       "TypeError",
@@ -2051,6 +2061,8 @@ export const createHeap = (
     getPrototype,
     getPrototypeOf,
     refuse,
+    refuseValue,
+    isObject,
     touch,
     setProperty,
     call,

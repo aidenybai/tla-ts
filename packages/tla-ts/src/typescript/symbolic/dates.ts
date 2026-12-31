@@ -23,7 +23,7 @@ export const addDates = (heap: Heap, tools: Tools) => {
     if (args.length === 0) {
       const now = heap.readHost("new Date()", PINNED_TIME);
       if (typeof now === "number") return now;
-      throw heap.refuse("a read of the time now");
+      throw heap.refuseValue("a read of the time now");
     }
     if (args.length > 1) return Reflect.construct(Date, readArguments(args)).getTime();
     if (value instanceof JsObject && value.className === "Date") return value.time;
