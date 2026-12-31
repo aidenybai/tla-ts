@@ -237,16 +237,27 @@ describe("the workers of a search", () => {
   );
 
   it.each([
-    ["\\A", "(\\A i \\in 1..200 : i + x > 0) /\\ x' = 3"],
-    ["\\E", "\\E i \\in 1..200 : i = 200 /\\ x' = 3"],
-    ["\\E with two bounds", "\\E i, j \\in 1..20 : i + j = 40 /\\ x' = 3"],
-    ["x' \\in an interval", "x' \\in 1..200 /\\ x' = 3"],
-    ["x' \\in a set", "x' \\in Odd /\\ x' = 3"],
-    ["x' \\in a union", "x' \\in (1..100 \\cup 101..200) /\\ x' = 3"],
-    ["a recursive operator", "Sum(200) = 20100 /\\ x' = 3"],
-    ["a recursive operator that ends with its own call", "Reach(200) /\\ x' = 3"],
-  ])("are started in the middle of a long step that takes %s", async (_title, step) => {
-    const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Sum(_), Reach(_)\nSum(n) == IF n = 0 THEN 0 ELSE n + Sum(n - 1)\nReach(n) == IF n = 0 THEN TRUE ELSE Reach(n - 1)\nOdd == {2 * i - 1 : i \\in 1..200}\nASSUME 3 \\in Odd\nInit == x \\in 1..2\nNext == x \\in 1..2 /\\ [[a |-> x] EXCEPT !.b = 1] = [a |-> x] /\\ ${step}\n====`;
+    ["\\A", "1..2", "(\\A i \\in 1..200 : i > 0) /\\ x' = 3"],
+    ["\\A over an assignment", "1..2", "\\A i \\in 1..200 : x' = 3"],
+    ["\\E", "1..2", "\\E i \\in 1..200 : i = 200 /\\ x' = 3"],
+    [
+      "\\E with a guard on one bound",
+      "1..2",
+      "\\E i, j \\in 1..100 : j = 100 /\\ i = 100 /\\ x' = 3",
+    ],
+    ["x' \\in an interval", "1..2", "x' \\in 1..200 /\\ x' = 3"],
+    ["x' \\in a set", "1..2", "x' \\in Odd /\\ x' = 3"],
+    ["x' \\in SUBSET", "{{1}, {2}}", "x' \\in SUBSET (1..8) /\\ x' = {3}"],
+    ["a recursive operator", "1..2", "Sum(200) = 20100 /\\ x' = 3"],
+    ["a recursive action", "1..2", "Reach(200) /\\ x' = 3"],
+    ["a tail call in the interpreter", "1..2", "Reach(200) = TRUE /\\ x' = 3"],
+    [
+      "a tail call in generated code",
+      "1..2",
+      "(Reach(1) /\\ Reach(1) /\\ Reach(200)) = TRUE /\\ x' = 3",
+    ],
+  ])("are started in the middle of a long step that takes %s", async (_title, init, step) => {
+    const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Sum(_), Reach(_)\nSum(n) == IF n = 0 THEN 0 ELSE n + Sum(n - 1)\nReach(n) == IF n = 0 THEN TRUE ELSE Reach(n - 1)\nOdd == {2 * i - 1 : i \\in 1..200}\nASSUME 3 \\in Odd\nInit == x \\in ${init}\nWarn == [[a |-> x] EXCEPT !.b = 1] = [a |-> x]\nNext == x \\in ${init} /\\ (\\A i \\in 1..200 : i > 0) = Warn /\\ ${step}\n====`;
     const sequential = await checkWithWorkers(source, 1);
     expect([sequential.startedWorkers, sequential.counts]).toEqual([0, [4, 3, 0, 2]]);
     expect(await checkPastLoadTimeAtWarning(source)).toEqual({ ...sequential, startedWorkers: 2 });
