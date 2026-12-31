@@ -328,6 +328,54 @@ describe("INSTANCE matches TLC", () => {
     },
   );
 
+  it.each(["D = D", "D = Sum(0)"])(
+    "evaluates a LET instance's substitute once for the definitions that %s calls in an instanced module, as TLC does",
+    async (body) => {
+      const modules = new Map([
+        [
+          "L",
+          `---- MODULE L ----\nEXTENDS Integers\nCONSTANT C\nD == C\nSum(a) == C + a\nSame == ${body}\n====`,
+        ],
+        [
+          "B",
+          "---- MODULE B ----\nEXTENDS Integers, TLC\nCONSTANT K\nSame == LET Lib == INSTANCE L WITH C <- K + RandomElement(1..1000000) IN Lib!Same\n====",
+        ],
+      ]);
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nI == INSTANCE B WITH K <- x\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == I!Same\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) => modules.get(name),
+      });
+      expect([result.status, result.distinctStates]).toEqual(["success", 3]);
+    },
+  );
+
+  it.each([
+    ["I!Same /\\ x' = (x + 1) % 3", 24],
+    ["x' = (x + 1) % 3 /\\ I!Same", 3],
+    ["IF I!Same THEN x' = (x + 1) % 3 ELSE x' = x", 3],
+  ])(
+    "evaluates a LET instance's substitute in an instanced module as often as TLC does where Next is %s",
+    async (next, count) => {
+      const modules = new Map([
+        ["L", "---- MODULE L ----\nCONSTANT C\nD == <<C, C>>\nSame == D = D /\\ D = D\n===="],
+        [
+          "B",
+          '---- MODULE B ----\nEXTENDS TLC\nCONSTANT K\nSame == LET Lib == INSTANCE L WITH C <- IF PrintT("i") THEN K ELSE 0 IN Lib!Same\n====',
+        ],
+      ]);
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nI == INSTANCE B WITH K <- x\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        loadModule: (name) => modules.get(name),
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, result.distinctStates, prints.length]).toEqual(["success", 3, count]);
+    },
+  );
+
   it("assigns the variable a LET instance substitutes in a fairness condition with coverage, as TLC's getVar follows the substitute", async () => {
     const result = await check({
       source:

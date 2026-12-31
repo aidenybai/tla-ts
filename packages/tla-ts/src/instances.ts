@@ -646,12 +646,18 @@ const renameNames = (
   rename: (name: string) => string,
 ): Expression => {
   const getBoundName = (name: string) => bound.get(name) ?? name;
+  const keepCall = (renamed: Expression) => {
+    const calls = rewrite.instantiation.boundSubstitutions.calls;
+    const owners = rewrite.binding && calls.get(source);
+    if (owners) calls.set(renamed, owners);
+    return renamed;
+  };
   switch (expression.kind) {
     case "Identifier":
-      return { ...expression, name: getBoundName(expression.name) };
+      return keepCall({ ...expression, name: getBoundName(expression.name) });
     case "Apply":
     case "OperatorReference":
-      return { ...expression, operator: getBoundName(expression.operator) };
+      return keepCall({ ...expression, operator: getBoundName(expression.operator) });
     case "Label":
       return { ...expression, params: expression.params.map(getBoundName) };
     case "Lambda":
