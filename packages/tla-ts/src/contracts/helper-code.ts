@@ -128,6 +128,10 @@ function $tlaIsChanged(value, other, seen) {
   if (ArrayBuffer.isView(value) && $tlaIsChanged(value.buffer, other, seen)) return true;
   return $tlaKeys(value).some((key) => $tlaIsChanged(value[key], other, seen)) || $tlaPrivate(value).some((field) => $tlaIsChanged(field, other, seen));
 }
+function $tlaViewConstructor(prototype) {
+  const parent = Object.getPrototypeOf(prototype);
+  return Object.getPrototypeOf(parent) === Object.prototype ? prototype.constructor : $tlaViewConstructor(parent);
+}
 function $tlaCreate(value, other, copies) {
   if (Array.isArray(value)) return [];
   if (value instanceof Map) return new Map();
@@ -136,7 +140,7 @@ function $tlaCreate(value, other, copies) {
   if (value instanceof RegExp) return new RegExp(value.source, value.flags);
   if (value instanceof ArrayBuffer) return value.slice(0);
   if (value instanceof DataView) return new DataView($tlaCopy(value.buffer, other, copies), value.byteOffset, value.byteLength);
-  if (ArrayBuffer.isView(value)) return new globalThis[value[Symbol.toStringTag]]($tlaCopy(value.buffer, other, copies), value.byteOffset, value.length);
+  if (ArrayBuffer.isView(value)) return new ($tlaViewConstructor(Object.getPrototypeOf(value)))($tlaCopy(value.buffer, other, copies), value.byteOffset, value.length);
   return Object.create(Object.getPrototypeOf(value));
 }
 function $tlaCopy(value, other, copies) {
