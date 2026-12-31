@@ -145,6 +145,15 @@ EmbedFilling(s, root) ==
 EmbedFitted(got, element, room) ==
   LET sides == IF WebIsHtml(got.s, element, WebLoaders) THEN EmbedSides(got.s, element) ELSE Absent
   IN IF sides = Absent \/ NumIsZero(room[1]) \/ NumIsZero(room[2]) THEN room ELSE SketchSpanned([data |-> sides, density |-> OneNum], room, CssComputed(got.s, got.cx, LayoutTarget(element), N("object-fit")), LayoutViewOf(got, element, Absent))
+\* The corner of a frame's viewport in that of the page that embeds it, before any transform. An SVG document goes where object-position puts it.
+EmbedCorner(got, element) ==
+  LET area == SightInner(got.own[1], TRUE)
+      zoom == LayoutValues(got, element)[N("-zoom")]
+      view == LayoutViewOf(got, element, Absent)
+      size == EmbedFitted(got, element, <<NumDiv(LayoutNum(area[3]), zoom), NumDiv(LayoutNum(area[4]), zoom)>>)
+      Of(i, share) == NumMul(NumMul(size[i], zoom), share)
+      place == SightPlace(area, <<Of(1, view[3]), Of(2, view[4])>>, CssNoSpace(CssTokensOf(SightStyle(got, element, N("object-position")))))
+  IN IF (IF WebIsHtml(got.s, element, WebLoaders) THEN EmbedSides(got.s, element) = Absent ELSE TRUE) THEN <<LayoutNum(area[1]), LayoutNum(area[2])>> ELSE <<NumSub(place[1], Of(1, view[1])), NumSub(place[2], Of(2, view[2]))>>
 EmbedVector(s, this) ==
   LET doc == Val(WebFrameDocument(s, this)) IN Ok(s, IF doc = Null THEN Null ELSE IF O(s, doc).slots.contentType = N("image/svg+xml") THEN doc ELSE Null)
 HTMLObjectElement_get_contentDocument(s, this) == WebFrameDocument(s, this)

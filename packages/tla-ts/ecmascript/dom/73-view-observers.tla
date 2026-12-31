@@ -181,15 +181,15 @@ ViewClimb(views, s, acc, doc, rootDoc, margin) ==
       port == ViewNums(0, 0, inner.view[1], inner.view[2])
       seen == ViewCross(acc, IF margin = Absent THEN port ELSE ViewGrown(port, margin))
       outer == ViewIn(views, s, container)
-      box == outer.own[1]
-      move == MatrixMove(LayoutNum(box.x + box.border[4] + box.padding[4]), LayoutNum(box.y + box.border[1] + box.padding[1]), PosZero)
+      corner == EmbedCorner(outer, container)
+      move == MatrixMove(corner[1], corner[2], PosZero)
       turn == LayoutTurnOf(outer, outer.frags, container, Null)
       step == IF turn = Absent THEN move ELSE MatrixTimes(turn, move)
       mapped == ViewMapped(step, seen.rect)
       inMargin == IF margin = Absent THEN Absent ELSE IF NavIsNear(s, acc.page, WebPageOf(s, O(s, container).slots.doc)) THEN margin ELSE Absent
       moved == [seen EXCEPT !.rect = mapped, !.m = MatrixTimes(step, @), !.isIn = @ /\ (turn = Absent \/ ViewIsThin(seen.rect) \/ ~ViewIsThin(mapped))]
   IN IF doc = rootDoc THEN acc ELSE IF container = Null THEN [acc EXCEPT !.isIn = FALSE] ELSE IF outer.own = <<>> \/ SkipAt(outer, container) # "none" THEN [acc EXCEPT !.isIn = FALSE]
-     ELSE ViewClimb(views, s, ViewMasked(outer, ViewClipped(outer, moved, box.clip, Null, inMargin), container, Null), O(s, container).slots.doc, rootDoc, inMargin)
+     ELSE ViewClimb(views, s, ViewMasked(outer, ViewClipped(outer, moved, outer.own[1].clip, Null, inMargin), container, Null), O(s, container).slots.doc, rootDoc, inMargin)
 ViewIsHeldBy(s, got, node, root) == LET holder == ViewHolder(s, got, node) IN IF holder = Null THEN FALSE ELSE holder = root \/ ViewIsHeldBy(s, got, holder, root)
 \* What an observer finds of a target: [box, rect, isIn, bounds], whose bounds are Null for a target of another origin. An observer is [root, home, rootMargin, scrollMargin], and
 \* a reach is a margin around the target itself. Neither margin counts for a target of another origin.

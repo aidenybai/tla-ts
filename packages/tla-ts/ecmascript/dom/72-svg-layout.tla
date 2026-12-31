@@ -607,6 +607,8 @@ ShapesOf(g, box, x, y, w, h) ==
       inner == g @@ [outer |-> box.node]
       \* The root of an SVG document always clips, as in browsers.
       Shows(name) == box.v[name] = N("visible") /\ WebFlatParent(g.s, box.node) # O(g.s, box.node).slots.doc
-      clip == IF Shows(N("overflow-x")) /\ Shows(N("overflow-y")) THEN <<>> ELSE <<<<box.node>> \o ShapeKept(<<x, y, x + w, y + h>>, Shows(N("overflow-x")), Shows(N("overflow-y")))>>
+      edges == LayoutEdges(box.v, w)
+      Past(i) == edges.padding[i] + LayoutClipMargin(g, box.node, i, edges, FALSE)
+      clip == IF Shows(N("overflow-x")) /\ Shows(N("overflow-y")) THEN <<>> ELSE <<<<box.node>> \o ShapeKept(<<x - Past(4), y - Past(1), x + w + Past(2), y + h + Past(3)>>, Shows(N("overflow-x")), Shows(N("overflow-y")))>>
       m == MatrixTimes(MatrixMove(LayoutNum(x), LayoutNum(y), PosZero), port.m)
   IN IF ShapeLocal(g.s, box.node) # N("svg") \/ box.node \in g.cx.open THEN <<>> ELSE IF port.m = Absent THEN <<>> ELSE ConcatMap(ShapeKids(g, box.node), LAMBDA kid : ShapeWalk(inner, kid, m, port.view, clip))

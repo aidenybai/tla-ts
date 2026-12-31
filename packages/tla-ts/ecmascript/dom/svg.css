@@ -7,6 +7,9 @@ pattern,
 symbol {
   overflow: hidden;
 }
+svg:not(:root) {
+  overflow-clip-margin: content-box;
+}
 *:not(svg),
 *:not(foreignObject) > svg {
   transform-origin: 0 0;

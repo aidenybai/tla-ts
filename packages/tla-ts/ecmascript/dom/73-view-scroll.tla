@@ -228,9 +228,9 @@ ViewRevealFrame(state, got, rect, how) ==
   LET container == WebPageAt(state.s, WebPageOf(state.s, got.doc)).container
       isSame == NavSameOrigin(NavOriginAt(state.s, WebPageOf(state.s, got.doc)), NavOriginAt(state.s, WebPageOf(state.s, O(state.s, container).slots.doc)))
       outer == ViewOf(state.s, container)
-      box == outer.own[1]
-      dx == box.x + box.border[4] + box.padding[4]
-      dy == box.y + box.border[1] + box.padding[1]
+      corner == EmbedCorner(outer, container)
+      dx == LayoutUnits(corner[1])
+      dy == LayoutUnits(corner[2])
   IN IF container = Null THEN state ELSE IF ~isSame \/ outer.own = <<>> THEN state ELSE ViewReveal([state EXCEPT !.s = outer.s], outer, container, <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>, how)
 Element_scrollIntoView(s, this, a) ==
   LET arg == a[1]

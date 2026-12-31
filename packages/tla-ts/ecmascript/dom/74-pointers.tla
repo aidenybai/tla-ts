@@ -30,10 +30,10 @@ UserPresses(s, node) == node \in Range(UserChain(s, UserOf(s).active)) \/ (\E on
 \* Where the viewport of a frame's page is in the viewport of the page that embeds it: at a point of the frame's box, which turn moves.
 UserFrameAt(s, container) ==
   LET outer == ViewOf(s, container)
-      box == outer.own[1]
+      corner == EmbedCorner(outer, container)
       turn == LayoutTurnOf(outer, outer.frags, container, Null)
   IN IF outer.own = <<>> THEN [s |-> outer.s, x |-> PosZero, y |-> PosZero, turn |-> Absent]
-     ELSE [s |-> outer.s, x |-> LayoutNum(box.x + box.border[4] + box.padding[4]), y |-> LayoutNum(box.y + box.border[1] + box.padding[1]), turn |-> turn]
+     ELSE [s |-> outer.s, x |-> corner[1], y |-> corner[2], turn |-> turn]
 UserInFrame(at, x, y) ==
   LET point == IF at.turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(at.turn), x, y) IN [s |-> at.s, x |-> NumSub(point[1], at.x), y |-> NumSub(point[2], at.y)]
 UserPlace(s, id, x, y) ==
