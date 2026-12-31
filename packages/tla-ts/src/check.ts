@@ -664,6 +664,7 @@ interface LaunchedWorkers {
 interface TypedStep {
   successor: Successor;
   action: SpecAction | undefined;
+  fingerprintState?: Value[];
 }
 
 const hasGivenView = (options: CheckOptions, config: ModelConfig, search: Search) =>
@@ -3150,6 +3151,18 @@ const searchStates = (
     hasExcludedState = search.isConstrained;
   };
   const addTypedStep = (parentIndex: number, step: TypedStep) => {
+    if (step.fingerprintState) {
+      const action = step.successor.action;
+      addState(
+        step.successor.state,
+        step.fingerprintState,
+        parentIndex,
+        action,
+        undefined,
+        step.action,
+      );
+      return states.length - 1;
+    }
     const existing = lookUpSuccessor(states[parentIndex], step.successor).existing;
     if (existing !== -1) return existing;
     visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
@@ -3213,9 +3226,18 @@ const searchStates = (
     searched: TypedResult,
   ): (Lasso & Pick<TypedResult, "graphStates">) | undefined => {
     if (searched.lasso === undefined) return undefined;
+    const findInitialIndex = (match: bigint | ((state: Value[]) => boolean)) => {
+      if (typeof match === "function") return states.findIndex(match);
+      const word = Number(BigInt.asIntN(32, match));
+      return states.findIndex(
+        (_state, index) =>
+          tlcFingerprints[index] === word &&
+          search.toTlcFingerprint(fingerprintStates[index]) === match,
+      );
+    };
     const steps = new Map<number, TypedStep>();
     for (const entry of searched.lasso.states) {
-      const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
+      const initial = entry.parent === -1 ? states[findInitialIndex(entry.match)] : undefined;
       if (initial) {
         steps.set(entry.index, {
           successor: { state: initial, action: undefined },
@@ -3226,8 +3248,16 @@ const searchStates = (
       if (!parent) continue;
       canonicalizeState(parent);
       forEachActionSuccessor(parent, undefined, (successor, action) => {
-        if (!entry.isState(successor.state)) return false;
-        steps.set(entry.index, { successor, action });
+        if (typeof entry.match === "function") {
+          if (!entry.match(successor.state)) return false;
+          steps.set(entry.index, { successor, action });
+          return true;
+        }
+        const found = lookUpSuccessor(parent, successor);
+        if (!found.isInModel || search.toTlcFingerprint(found.fingerprintState) !== entry.match) {
+          return false;
+        }
+        steps.set(entry.index, { successor, action, fingerprintState: found.fingerprintState });
         return true;
       });
     }
@@ -3239,7 +3269,7 @@ const searchStates = (
       indexes.set(
         entry.index,
         step === undefined || parent === undefined
-          ? states.findIndex(entry.isState)
+          ? findInitialIndex(entry.match)
           : addTypedStep(parent, step),
       );
     }

@@ -159,6 +159,24 @@ describe("symmetry", () => {
       [138, 28, 0, 7],
     ],
     [
+      "a constraint that isn't symmetric",
+      "SPECIFICATION Fair\nSYMMETRY AllSwaps\nPROPERTY GrantsAll\nCONSTRAINT StartsLate",
+      [
+        "Init (k1 :> Nobody @@ k2 :> Nobody) <<>>",
+        "Ask(n1) (k1 :> Nobody @@ k2 :> Nobody) <<n1>>",
+        "Grant(k1) (k1 :> n1 @@ k2 :> Nobody) <<>>",
+      ],
+      0,
+      [207, 67, 0, 8],
+    ],
+    [
+      "the second of two initial states",
+      "SPECIFICATION Started\nSYMMETRY AllSwaps\nPROPERTY IsEmptied",
+      ["Init (k1 :> Nobody @@ k2 :> Nobody) <<n1>>"],
+      0,
+      [235, 75, 0, 7],
+    ],
+    [
       "a loop through symmetric states",
       "SPECIFICATION Fair\nSYMMETRY AllSwaps\nPROPERTY SharesNodes",
       [

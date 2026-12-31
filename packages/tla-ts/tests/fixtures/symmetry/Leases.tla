@@ -17,10 +17,16 @@ Free(key) == holder[key] # Nobody /\ holder' = [holder EXCEPT ![key] = Nobody] /
 Next == (\E node \in Nodes : Ask(node)) \/ \E key \in Keys : Grant(key) \/ Free(key)
 Unfair == Init /\ [][Next]_vars
 Fair == Unfair /\ WF_vars(Next)
+Started ==
+  /\ holder = [key \in Keys |-> Nobody]
+  /\ line \in {<<>>} \cup {<<node>> : node \in Nodes}
+  /\ [][Next]_vars
 
 IsShort == Len(line) < 3
+StartsLate == line = <<>> \/ Head(line) # CHOOSE node \in Nodes : TRUE
 Length == <<holder, Len(line)>>
 IsAsked == <>(line # <<>>)
+IsEmptied == <>(line = <<>>)
 EmptiesLine == []<>(line = <<>>)
 FreesKeys == \A key \in Keys : []<>(holder[key] = Nobody)
 GrantsAll == []<>(\A key \in Keys : holder[key] # Nobody)

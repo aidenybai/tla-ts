@@ -371,7 +371,11 @@ interface TypedViolation extends TypedPath {
 }
 
 interface TypedLasso extends Lasso {
-  states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
+  states: {
+    index: number;
+    parent: number;
+    match: bigint | ((state: Value[]) => boolean);
+  }[];
 }
 
 const UNKNOWN = { reason: "unknown" };
@@ -11747,6 +11751,7 @@ const search = (
     }
     fingerprintState(state);
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
+    liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[1];
   };
   const pendingIndexes = new Map<bigint, number>();
   const pendingFingerprints: number[] = [];
@@ -11869,7 +11874,7 @@ const search = (
         getFingerprint: (successor) =>
           successor.index < 0
             ? pendingFingerprints[-2 - successor.index]
-            : liveFingerprints.data[successor.index],
+            : liveFingerprints.data[2 * successor.index],
         getLevel: (index) => getDepth(index),
         forEachActionSuccessors: (source, onSuccessors) => {
           const state = source.state;
@@ -12330,7 +12335,7 @@ const search = (
       if (((finds.data[bit >> 5] >>> (bit & 31)) & 1) === 0) expanded++;
       else parents[child++] = expanded;
     }
-    const found = new Map<number, { index: number; parent: number; state: Plain[] }>();
+    const found = new Map<number, { index: number; parent: number; state?: Plain[] }>();
     for (const target of [...lasso.prefix, ...lasso.cycle]) {
       if (found.has(target)) continue;
       const indexes = [target];
@@ -12341,13 +12346,10 @@ const search = (
       }
       indexes.reverse();
       const known = found.get(indexes[0]);
-      for (const [position, state] of getPath(indexes, known?.state).entries()) {
+      const path = isImaged ? undefined : getPath(indexes, known?.state);
+      for (const [position, index] of indexes.entries()) {
         if (position === 0 && known) continue;
-        found.set(indexes[position], {
-          index: indexes[position],
-          parent: indexes[position - 1] ?? -1,
-          state,
-        });
+        found.set(index, { index, parent: indexes[position - 1] ?? -1, state: path?.[position] });
       }
     }
     return getResult(queued, {
@@ -12357,11 +12359,17 @@ const search = (
         ...lasso,
         states: [...found.values()]
           .toSorted((left, right) => left.index - right.index)
-          .map((entry) => ({
-            index: entry.index,
-            parent: entry.parent,
-            isState: (values: Value[]) => isPlainState(entry.state, values),
-          })),
+          .map((entry) => {
+            const state = entry.state;
+            return {
+              index: entry.index,
+              parent: entry.parent,
+              match: state
+                ? (values: Value[]) => isPlainState(state, values)
+                : (BigInt(liveFingerprints.data[2 * entry.index + 1] >>> 0) << 32n) |
+                  BigInt(liveFingerprints.data[2 * entry.index] >>> 0),
+            };
+          }),
       },
     });
   };
