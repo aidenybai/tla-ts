@@ -145,11 +145,10 @@ export const createGapFinder = () => {
   return { visit, getRange };
 };
 
-/** Collects the fingerprints whose first byte is in a range, in runs each below the next. */
-const collectRuns = ({ pages, size }: FingerprintPages, start: number, end: number) => {
+const collectRuns = (held: FingerprintPages, start: number, end: number) => {
   const sizes = new Int32Array(FINGERPRINT_RUNS);
-  let left = size;
-  for (const page of pages) {
+  let left = held.size;
+  for (const page of held.pages) {
     const length = Math.min(page.length, left) | 0;
     left -= length;
     for (let index = 1; index < length; index = (index + 2) | 0) {
@@ -165,8 +164,8 @@ const collectRuns = ({ pages, size }: FingerprintPages, start: number, end: numb
   }
   const values = new BigInt64Array(total >> 1);
   const words = new Int32Array(values.buffer);
-  left = size;
-  for (const page of pages) {
+  left = held.size;
+  for (const page of held.pages) {
     const length = Math.min(page.length, left) | 0;
     left -= length;
     for (let index = 0; index < length; index = (index + 2) | 0) {
@@ -190,15 +189,15 @@ export const searchParts = (shared: FingerprintParts): PlacedRange[] => {
     if (part >= shared.parts) return ranges;
     const start = Math.floor((FINGERPRINT_RUNS * part) / shared.parts);
     const end = Math.floor((FINGERPRINT_RUNS * (part + 1)) / shared.parts);
-    const { values, sizes } = collectRuns(shared, start, end);
+    const collected = collectRuns(shared, start, end);
     const finder = createGapFinder();
     let place = 0;
     for (let run = start; run < end; run++) {
-      const count = sizes[run] >> 1;
-      finder.visit(values.subarray(place, place + count));
+      const count = collected.sizes[run] >> 1;
+      finder.visit(collected.values.subarray(place, place + count));
       place += count;
     }
-    freeArray(values);
+    freeArray(collected.values);
     ranges.push({ ...finder.getRange(), part });
   }
 };
@@ -215,13 +214,14 @@ export const divideFingerprints = (held: FingerprintPages, threads: number): Fin
 export const joinRanges = (ranges: PlacedRange[]): bigint => {
   let narrowest = WIDEST_GAP;
   let previous: bigint | undefined;
-  for (const { gap, first, last } of ranges.toSorted((left, right) => left.part - right.part)) {
+  for (const range of ranges.toSorted((left, right) => left.part - right.part)) {
+    const first = range.first;
     if (first === undefined) continue;
-    if (gap < narrowest) narrowest = gap;
+    if (range.gap < narrowest) narrowest = range.gap;
     if (previous !== undefined && isSameSign(previous, first) && first - previous < narrowest) {
       narrowest = first - previous;
     }
-    previous = last;
+    previous = range.last;
   }
   return narrowest;
 };
