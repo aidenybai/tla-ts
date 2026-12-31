@@ -223,13 +223,13 @@ export const ok = () => counts.a >= 0;
     );
     expect(getSection(spec.source, "step(count) ==")).toBe(
       `step(count) ==
-  LET counts_1 == [counts EXCEPT !["b"] = count]
-      counts_2 == [counts_1 EXCEPT !["a"] = count]
-      counts_3 == IF "b" \\in DOMAIN counts_2 THEN [counts_2 EXCEPT !["a"] = @ + 1] ELSE counts_2
+  LET counts_1 == WriteKey(counts, "b", count)
+      counts_2 == WriteKey(counts_1, "a", count)
+      counts_3 == IF "b" \\in DOMAIN counts_2 THEN WriteKey(counts_2, "a", counts_2["a"] + 1) ELSE counts_2
   IN  IF count > 0
-        THEN /\\ counts' = [counts_3 EXCEPT !["c"] = 0]
+        THEN /\\ counts' = WriteKey(counts_3, "c", 0)
              /\\ done' = TRUE
-        ELSE /\\ counts' = [counts_3 EXCEPT !["d"] = 0]
+        ELSE /\\ counts' = WriteKey(counts_3, "d", 0)
              /\\ done' = TRUE`,
     );
   });
@@ -293,7 +293,7 @@ export const last = () => jobs.at(-1);
              /\\ slots' = slots_1 \\ {first.id}
              /\\ pair' = <<Abs(-count) + Min(count, 2), ~pair[2]>>
              /\\ label' = label \\o "!"
-             /\\ current' = [current_2 EXCEPT !.tags[1] = 1]`,
+             /\\ current' = [current_2 EXCEPT !.tags = WriteElement(@, 1, 1)]`,
     );
     expect(spec.source).toContain(
       "\nisTagged ==\n  \\A i \\in DOMAIN jobs : (\\E i_1 \\in DOMAIN jobs[i].tags : jobs[i].tags[i_1] = i - 1) /\\ jobs[i].id >= 0\n",
@@ -809,7 +809,7 @@ export const isSmall = () => count < 10;
         "let out: number[] = [];\nexport const step = (n: number) => {\n  const local: number[] = [];\n  local.push(n);\n  local.push(n + 1);\n  local[0] = 7;\n  out = local;\n};\nexport const ok = () => out.length >= 0;\n",
       ).source,
     ).toContain(
-      "\nstep(n) ==\n  LET local == Append(<<>>, n)\n      local_1 == Append(local, n + 1)\n      local_2 == [local_1 EXCEPT ![1] = 7]\n  IN  out' = local_2\n",
+      "\nstep(n) ==\n  LET local == Append(<<>>, n)\n      local_1 == Append(local, n + 1)\n      local_2 == WriteElement(local_1, 1, 7)\n  IN  out' = local_2\n",
     );
     expect(
       compileSource(
