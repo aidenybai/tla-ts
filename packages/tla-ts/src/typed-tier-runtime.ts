@@ -1,3 +1,4 @@
+import type { PackedStates } from "./packed-states";
 import { keepUnsent, type SentStates, touchClaims } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
 import type { EmitStates, FasterRule } from "./rule-engine";
@@ -244,10 +245,8 @@ export interface CompiledSpec {
   prepareRules?: (growth: number) => void;
   /** The length of every encoded state, when all have the same. */
   stateBytes?: number;
-  /** Whether each state is a row of packed values, instead of a word for each variable. */
-  isPacked?: boolean;
-  /** How often a state didn't fit in its row, which makes the search slow. */
-  getEscapes?: () => number;
+  /** Set if each state is a row of packed values, instead of a word for each variable. */
+  packedStates?: PackedStates;
 }
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */
@@ -297,6 +296,8 @@ export interface TypedChunk {
   coordHashes?: Int32Array<SharedArrayBuffer>;
   coordMask?: number;
   claims?: Int32Array<SharedArrayBuffer>;
+  /** What the rows of its states can hold by hash and the worker doesn't know yet. */
+  hashedValues?: Plain[];
   recycledRecords?: Int32Array<SharedArrayBuffer>;
   recycledBytes?: Uint8Array<SharedArrayBuffer>;
 }
@@ -312,6 +313,10 @@ export interface TypedChunkResult {
   records: Int32Array<SharedArrayBuffer>;
   bytes: Uint8Array<SharedArrayBuffer>;
   inputBytes: Uint8Array<SharedArrayBuffer>;
+  /** What the rows of its states can hold by hash and the worker found itself. */
+  hashedValues?: Plain[];
+  /** How many states didn't fit in their rows. */
+  escapes?: number;
 }
 
 export interface Orbits {
@@ -2460,7 +2465,8 @@ const createExpand = (
       ? createWordWorkerNext(workerCtx)
       : undefined;
   const wordFingerprinter = search?.wordFingerprinter;
-  const stateWords = worker.rules?.areWordsBooleans.length ?? 0;
+  const packedStates = compiled.packedStates;
+  const stateWords = packedStates?.plan.width ?? worker.rules?.areWordsBooleans.length ?? 0;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&
@@ -2786,6 +2792,9 @@ const createExpand = (
     mergedHashes = chunk.coordHashes ?? mergedHashes;
     workerCtx.claims = chunk.claims ?? workerCtx.claims;
     if (chunk.isInitial === true) return checkInitialStates(chunk);
+    for (const value of chunk.hashedValues ?? []) packedStates?.values.add(value);
+    const knownValues = packedStates?.values.list.length;
+    const knownEscapes = packedStates?.escapes ?? 0;
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
     bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
@@ -2897,6 +2906,8 @@ const createExpand = (
       records: records.data,
       bytes: bytes.data,
       inputBytes: chunk.bytes,
+      hashedValues: packedStates?.values.list.slice(knownValues),
+      escapes: (packedStates?.escapes ?? 0) - knownEscapes,
     };
   };
   return expand;

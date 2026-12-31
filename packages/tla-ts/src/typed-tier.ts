@@ -13634,7 +13634,7 @@ const compileSpec = (
     liveBindings,
     code,
     workerSource,
-    rules: isInterpreted ? rules : undefined,
+    rules: isInterpreted ? { ...rules, rows: packed && rows } : undefined,
     stateBytes: isAllScalarWords ? scalarWordBytes : undefined,
     ...packed,
   };
@@ -15059,7 +15059,9 @@ const search = (
   };
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
   const isWorkerUsed = !isFingerprinted || workerFingerprinter !== undefined;
-  let pool = isWorkerUsed && compiled.isPacked !== true ? workers : undefined;
+  const isPackedAlone =
+    compiled.packedStates !== undefined && (isMainExpanding || compiled.constraints.length > 0);
+  let pool = isWorkerUsed && !isPackedAlone ? workers : undefined;
   let workerProgram: TypedWorkerProgram | undefined;
   const createWorkerProgram = (): TypedWorkerProgram => ({
     code: {
@@ -15087,7 +15089,7 @@ const search = (
   };
   const fingerprinterCode = stateFingerprinter.code;
   const stateWords =
-    compiled.isPacked === true && compiled.stateBytes !== undefined
+    compiled.packedStates !== undefined && compiled.stateBytes !== undefined
       ? compiled.stateBytes / 4
       : program.variableTypes.length;
   const fingerprintRow = (states: Int32Array, start: number) => {
@@ -15101,7 +15103,7 @@ const search = (
     if (fingerprinterCode === undefined || steps === undefined) {
       return undefined;
     }
-    if (compiled.isPacked !== true) {
+    if (compiled.packedStates === undefined) {
       return check.engine?.createWordFingerprinter(steps, fingerprinterCode, stateWords);
     }
     const rows = program.plains.rows;
@@ -15483,7 +15485,7 @@ const search = (
     compiled.actionConstraints.length === 0 &&
     compiled.actionProperties === undefined;
   const useFastSuccessor =
-    canExpandWords && (compiled.constraints.length === 0 || compiled.isPacked === true);
+    canExpandWords && (compiled.constraints.length === 0 || compiled.packedStates !== undefined);
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
   const addSuccessor = (successor: Plain[], low: number, high: number, isChecked: boolean) => {
@@ -15991,6 +15993,16 @@ const search = (
       }
       return worker;
     };
+    const packedStates = compiled.packedStates;
+    const sentValues = new Int32Array(active.count);
+    const sendChunk = (worker: number, chunk: TypedChunk) => {
+      const values = packedStates?.values.list;
+      if (values !== undefined && values.length > sentValues[worker]) {
+        chunk.hashedValues = values.slice(sentValues[worker]);
+        sentValues[worker] = values.length;
+      }
+      active.send(worker, chunk);
+    };
     const createdAt = performance.now();
     const getPendingLimit = () => {
       const isGrowing =
@@ -16011,7 +16023,7 @@ const search = (
         if (active.getPending(worker) >= limit) return;
         const chunk = takeChunk(isPartial ? getPartSize() : chunkStates(), isPartial);
         if (chunk === undefined) return;
-        active.send(worker, chunk);
+        sendChunk(worker, chunk);
       }
     };
     const getPartSize = () =>
@@ -16088,6 +16100,10 @@ const search = (
       }
       chunks.delete(merged);
       const chunkEnd = merged + result.count;
+      if (packedStates !== undefined) {
+        packedStates.escapes += result.escapes ?? 0;
+        for (const value of result.hashedValues ?? []) packedStates.values.add(value);
+      }
       const records = result.records;
       const bytes = result.bytes;
       const srcWords = new Int32Array(bytes.buffer);
@@ -16255,7 +16271,7 @@ const search = (
         dispatched += Math.min(left - part, Math.ceil((part * ownShare) / active.count));
         const chunk = takeChunk(part, true);
         if (chunk === undefined) return;
-        active.send(worker, chunk);
+        sendChunk(worker, chunk);
       }
     };
     const mergeAhead = (from: number) => {
@@ -16434,7 +16450,7 @@ const search = (
   };
   const packStates = (first: number) => {
     const rules = compiled.rules;
-    const isPacked = compiled.isPacked === true;
+    const isPacked = compiled.packedStates !== undefined;
     packingCheck = Infinity;
     if (rules === undefined || images.length > 0) return;
     if (!isPacked) {
@@ -16456,11 +16472,14 @@ const search = (
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
   let packingCheck =
-    canExpandWords && isPackingPossible && check.view === undefined && compiled.isPacked !== true
+    canExpandWords &&
+    isPackingPossible &&
+    check.view === undefined &&
+    compiled.packedStates === undefined
       ? PACKED_SEARCH_STATES
       : Infinity;
   const isPackingDue = () => {
-    const escapes = compiled.getEscapes?.() ?? 0;
+    const escapes = compiled.packedStates?.escapes ?? 0;
     return (
       statistics.distinct >= packingCheck ||
       (escapes >= MINIMUM_ESCAPES && escapes >= statistics.distinct * MAXIMUM_ESCAPED_SHARE)

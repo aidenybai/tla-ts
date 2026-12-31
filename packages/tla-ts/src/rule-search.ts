@@ -3,6 +3,7 @@ import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 
 export { createPlanFingerprinter } from "./state-fingerprint";
+import { createRowFingerprinter } from "./row-fingerprint";
 import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "./packed-states";
 import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
@@ -33,7 +34,7 @@ import {
 } from "./word-search";
 
 export { createWordFingerprinter } from "./word-search";
-export { createRowFingerprinter } from "./row-fingerprint";
+export { createRowFingerprinter };
 
 const hasOtherScalar = (reads: number[], state: Plain[], next: Plain[]) => {
   for (let place = 0; place < reads.length; place = (place + 1) | 0) {
@@ -677,14 +678,18 @@ export const createPackedSearch = (
   const plans = rules.codec?.variables.map((variable) => variable.plan);
   if (plans === undefined || !isRowPlanFor(rows, plans)) return undefined;
   const states = new PackedStates(rows);
+  const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states);
   return {
     ...states.createCodec(),
     stateBytes: rows.width * 4,
-    isPacked: true,
-    getEscapes: () => states.escapes,
+    packedStates: states,
     createWordNext: (context: FastEmitContext): WordExpander | undefined => {
-      const search = compileWordSearch(rules, inputs, recPools, compiled, level, states);
+      const search = compile();
       return search && createWordNext(search, context);
+    },
+    createWordWorkerNext: (context: WorkerEmitContext): ExpandWords | undefined => {
+      const search = compile();
+      return search && createWordWorkerNext(search, context);
     },
   };
 };
@@ -745,14 +750,32 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
   const inputs = worker.code.inputs;
   const ruleLevel = new RuleLevel(level);
   const isWordSearch = rules.isWordSearch && worker.live === undefined;
+  const ruled = createRuledSpec(rules, inputs, recPools, compiled, ruleLevel);
+  const fingerprint = code && createInterpretedFingerprinter(code, words, recPools);
+  const rows = rules.rows;
+  const packed = rows && createPackedSearch(rules, inputs, recPools, ruled, ruleLevel, rows);
+  if (rows !== undefined && packed !== undefined) {
+    const fingerprintRow = (states: Int32Array, start: number) => {
+      fingerprint?.(packed.packedStates.read(states, start));
+      return words;
+    };
+    return {
+      compiled: { ...ruled, ...packed },
+      fingerprint,
+      wordFingerprinter:
+        code?.steps === undefined
+          ? undefined
+          : createRowFingerprinter(code.steps, code, recPools, rows, fingerprintRow),
+    };
+  }
   return {
     compiled: {
-      ...createRuledSpec(rules, inputs, recPools, compiled, ruleLevel),
+      ...ruled,
       createWordWorkerNext: isWordSearch
         ? (context) => createRuleWorkerNext(rules, inputs, recPools, compiled, ruleLevel, context)
         : undefined,
     },
-    fingerprint: code && createInterpretedFingerprinter(code, words, recPools),
+    fingerprint,
     wordFingerprinter:
       isWordSearch && code?.steps !== undefined && !worker.isRepresented
         ? createWordFingerprinter(code.steps, code, rules.areWordsBooleans.length)
