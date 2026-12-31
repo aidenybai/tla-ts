@@ -205,6 +205,8 @@ export interface CompiledSpec {
     emitAll?: EmitStates,
   ) => void;
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
+  /** Whether all invariants hold in the successors at the places in a list. */
+  holdInAll?: (states: Plain[][], order: Int32Array, count: number, parent: Plain[]) => boolean;
   actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
   liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
   liveBindings: LiveBinding[];
@@ -1984,6 +1986,19 @@ export const HELPERS = {
     }
     return true;
   },
+  countShared: (left: Plain[], right: Plain[]): number => {
+    const length = Math.min(left.length, right.length);
+    let index = 0;
+    while (index < length && left[index] === right[index]) index++;
+    return index;
+  },
+  countKept: (items: Plain[], earlier: Plain[]): number => {
+    const shift = earlier.length > 1 && items.length > 0 && items[0] === earlier[1] ? 1 : 0;
+    const length = Math.min(items.length, earlier.length - shift);
+    let index = 0;
+    while (index < length && items[index] === earlier[index + shift]) index++;
+    return index;
+  },
   deopt: (): never => {
     throw DEOPT;
   },
@@ -2458,23 +2473,34 @@ const createExpand = (
     claimState(claims, low, high, first);
     return false;
   };
-  let page = bytes.data;
-  let pageWords = new Int32Array(page.buffer);
-  const sendBytes = (length: number) => {
-    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-    if (bytes.data !== page) {
-      page = bytes.data;
-      pageWords = new Int32Array(page.buffer);
+  const outgoing: Arena = {
+    pages: [],
+    ends: [],
+    spares: [],
+    data: bytes.data,
+    words: new Int32Array(0),
+    size: 0,
+    start: 0,
+  };
+  const encodeSent = (successor: Plain[]): number => {
+    while (bytes.size + RESERVED_BYTES > bytes.data.length) growSharedBytes(bytes);
+    const page = bytes.data;
+    if (outgoing.data !== page) {
+      outgoing.data = page;
+      outgoing.words = new Int32Array(page.buffer);
     }
-    const encoded = scratch.words;
-    const target = bytes.size >> 2;
-    const start = scratch.start >> 2;
-    const count = length >> 2;
-    for (let offset = 0; offset < count; offset++) {
-      pageWords[target + offset] = encoded[start + offset];
+    outgoing.size = bytes.size;
+    compiled.encode(successor, outgoing);
+    scratch.size = scratch.start;
+    const length = outgoing.size - outgoing.start;
+    if (outgoing.data !== page) {
+      while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
+      bytes.data.set(outgoing.data.subarray(outgoing.start, outgoing.size), bytes.size);
+      outgoing.pages.length = 0;
+      outgoing.ends.length = 0;
     }
     bytes.size += length;
-    scratch.size = scratch.start;
+    return length;
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     workerCtx.successors++;
@@ -2506,9 +2532,10 @@ const createExpand = (
           ? firstInvariant(successor, workerCtx.parent)
           : holdsInvariants(compiled, successor, workerCtx.parent);
     if (!isOk) throw DEOPT;
-    compiled.encode(successor, scratch);
-    const length = scratch.size - scratch.start;
-    sendBytes(length);
+    addSent(successor, low, high);
+  };
+  const addSent = (successor: Plain[], low: number, high: number) => {
+    const length = encodeSent(successor);
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -2518,23 +2545,55 @@ const createExpand = (
     records.size = r + 3;
   };
   let hashes = new Int32Array(128);
+  let places = new Int32Array(64);
+  const holdInAll = compiled.holdInAll;
   const emitAll: EmitStates = (states, unchanged, count) => {
+    const parent = workerCtx.parent;
     workerCtx.successors += count;
-    if (hashes.length < 2 * count) hashes = new Int32Array(2 * count);
+    if (places.length < count) {
+      hashes = new Int32Array(2 * count);
+      places = new Int32Array(count);
+    }
+    let size = 0;
     for (let index = 0; index < count; index = (index + 1) | 0) {
       if (unchanged[index] !== 0) continue;
-      hashState(compiled, isEncoded, states[index], scratch, hash);
-      hashes[index << 1] = hash[0];
-      hashes[(index << 1) | 1] = hash[1];
+      const successor = states[index];
+      if (hasModelConstraints && !isInModel(compiled, successor, parent)) {
+        if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
+        continue;
+      }
+      hashState(compiled, isEncoded, successor, scratch, hash);
+      hashes[size << 1] = hash[0];
+      hashes[(size << 1) | 1] = hash[1];
+      places[size] = index;
+      size = (size + 1) | 0;
     }
-    workerCtx.touched ^= touchClaims(workerCtx.claims, hashes, count);
+    if (size === 0) return;
+    workerCtx.touched ^= touchClaims(workerCtx.claims, hashes, size);
     const coordHashes = workerCtx.coordHashes;
     if (coordHashes !== undefined) {
-      workerCtx.touched ^= touchSlots(coordHashes, workerCtx.coordMask, hashes, count);
+      workerCtx.touched ^= touchSlots(coordHashes, workerCtx.coordMask, hashes, size);
     }
-    for (let index = 0; index < count; index = (index + 1) | 0) {
-      if (unchanged[index] !== 0) continue;
-      sendState(states[index], hashes[index << 1], hashes[(index << 1) | 1]);
+    if (holdInAll === undefined || invariantCount === 0) {
+      for (let place = 0; place < size; place = (place + 1) | 0) {
+        sendState(states[places[place]], hashes[place << 1], hashes[(place << 1) | 1]);
+      }
+      return;
+    }
+    let kept = 0;
+    for (let place = 0; place < size; place = (place + 1) | 0) {
+      const low = hashes[place << 1] | 0;
+      const high = hashes[(place << 1) | 1] | 0;
+      if (isSent(low, high)) continue;
+      hashes[kept << 1] = low;
+      hashes[(kept << 1) | 1] = high;
+      places[kept] = places[place] | 0;
+      kept = (kept + 1) | 0;
+    }
+    if (kept === 0) return;
+    if (!holdInAll(states, places, kept, parent)) throw DEOPT;
+    for (let place = 0; place < kept; place = (place + 1) | 0) {
+      addSent(states[places[place]], hashes[place << 1], hashes[(place << 1) | 1]);
     }
   };
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
@@ -2587,18 +2646,13 @@ const createExpand = (
       if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
       const stateBits = evaluator.getStateBits(successor);
       fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
-      compiled.encode(successor, scratch);
-      const length = scratch.size - scratch.start;
-      sendBytes(length);
+      const length = encodeSent(successor);
       pushLiveStep(length, stepBits, stateBits, words[0]);
       if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
   };
   const stepEmitAll =
-    live === undefined &&
-    fastWorkerEmit === undefined &&
-    !hasModelConstraints &&
-    !hasActionProperties
+    live === undefined && fastWorkerEmit === undefined && !hasActionProperties
       ? emitAll
       : undefined;
   const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);

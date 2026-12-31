@@ -192,6 +192,8 @@ const getArrayVariables = (shapes: RuleShape[]) =>
 
 const EMPTY = new Int32Array(0);
 
+type HoldsInAll = NonNullable<CompiledSpec["holdInAll"]>;
+
 class RuleInputs {
   readonly registers: Int32Array;
   readonly references: Plain[];
@@ -259,6 +261,7 @@ const createRuleSteps = (
       runners.push(runner);
       return runner;
     });
+  const batches = new Map<(typeof compiled.invariants)[number], HoldsInAll>();
   const createStatePredicate = (
     source: string,
     original: (typeof compiled.invariants)[number],
@@ -273,7 +276,7 @@ const createRuleSteps = (
     const initialState = new RuleInputs(initial, 0, isArray);
     const stepState = new RuleInputs(step, 0, isArray);
     const stepParent = new RuleInputs(step, width, isArray);
-    return (state: Plain[], parent?: Plain[]) => {
+    const holds = (state: Plain[], parent?: Plain[]) => {
       if (reads !== undefined && parent !== undefined && areSame(reads, state, parent)) {
         return true;
       }
@@ -287,6 +290,27 @@ const createRuleSteps = (
       }
       return runner.run() !== 0;
     };
+    if (step === undefined) return holds;
+    let changed = new Int32Array(64);
+    batches.set(holds, (states, order, count, parent) => {
+      let checked = order;
+      let size = count;
+      if (reads !== undefined) {
+        if (changed.length < count) changed = new Int32Array(2 * count);
+        checked = changed;
+        size = 0;
+        for (let place = 0; place < count; place = (place + 1) | 0) {
+          const index = order[place] | 0;
+          if (areSame(reads, states[index], parent)) continue;
+          changed[size] = index;
+          size = (size + 1) | 0;
+        }
+      }
+      if (size === 0) return true;
+      stepParent.load(parent);
+      return step.holdsInAll(states, checked, size, stepState.arrays, stepState.words);
+    });
+    return holds;
   };
   const createStepPredicate = (
     source: string,
@@ -383,6 +407,19 @@ const createRuleSteps = (
     property === undefined || rules.actionProperties === undefined
       ? undefined
       : createChangePredicate(rules.actionProperties, (state, next) => property(state)(next));
+  const invariants = compiled.invariants.map((invariant, index) =>
+    createStatePredicate(rules.invariants[index], invariant, rules.invariantReads[index]),
+  );
+  const invariantBatches = invariants.map(
+    (invariant): HoldsInAll =>
+      batches.get(invariant) ??
+      ((states, order, count, parent) => {
+        for (let place = 0; place < count; place = (place + 1) | 0) {
+          if (!invariant(states[order[place]], parent)) return false;
+        }
+        return true;
+      }),
+  );
   return {
     view:
       compiled.view && rules.view !== undefined
@@ -390,9 +427,13 @@ const createRuleSteps = (
         : undefined,
     init: emitInitial && ((emit) => emitInitial(NO_VALUES, emit)),
     next: createEmitter(rules.next, ["state"], compiled.next),
-    invariants: compiled.invariants.map((invariant, index) =>
-      createStatePredicate(rules.invariants[index], invariant, rules.invariantReads[index]),
-    ),
+    invariants,
+    holdInAll: (states, order, count, parent) => {
+      for (let index = 0; index < invariantBatches.length; index = (index + 1) | 0) {
+        if (!invariantBatches[index](states, order, count, parent)) return false;
+      }
+      return true;
+    },
     constraints: compiled.constraints.map((constraint, index) =>
       createStatePredicate(rules.constraints[index], constraint, rules.constraintReads[index]),
     ),

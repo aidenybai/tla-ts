@@ -1,4 +1,5 @@
 import type { MessagePort } from "node:worker_threads";
+import { type FingerprintParts, type PlacedRange, searchParts } from "./fingerprint-gap";
 import type {
   RecPoolData,
   TypedChunk,
@@ -26,7 +27,21 @@ interface TypedRecordsMessage {
   fasterRules: FasterRule[];
 }
 
-export type TypedWorkerMessage = TypedProgramMessage | TypedRecordsMessage | TypedChunk;
+interface TypedFingerprintsMessage {
+  kind: "fingerprints";
+  shared: FingerprintParts;
+}
+
+export interface TypedRangesMessage {
+  kind: "ranges";
+  ranges: PlacedRange[];
+}
+
+export type TypedWorkerMessage =
+  | TypedProgramMessage
+  | TypedRecordsMessage
+  | TypedFingerprintsMessage
+  | TypedChunk;
 
 export interface TypedWorkers {
   count: number;
@@ -42,6 +57,8 @@ export interface TypedWorkers {
   take: (first: number) => TypedChunkResult | undefined;
   /** Waits for a chunk, unless onWait did other work in the meantime. */
   receive: (first: number, onWait: () => boolean) => TypedChunkResult;
+  /** Searches the parts of the fingerprints after the last chunk, with the main thread if it's free. */
+  searchFingerprints: (shared: FingerprintParts, isMainFree: boolean) => PlacedRange[];
   stop: () => void;
 }
 
@@ -60,6 +77,7 @@ export const createTypedWorkers = (
   const workers: { worker: import("node:worker_threads").Worker; port: MessagePort }[] = [];
   // HACK: Bun counts a shared buffer as new memory each time a thread gets it, and collects garbage early.
   const sentTables: Pick<TypedChunk, "coordHashes" | "claims">[] = [];
+  const found: PlacedRange[][] = [];
   let generation = 0;
   let received = 0;
   const drain = () => {
@@ -67,9 +85,12 @@ export const createTypedWorkers = (
     for (let position = 0; position < workers.length; position++) {
       let packet = threads.receiveMessageOnPort(workers[position].port);
       while (packet) {
-        const result: TypedChunkResult = packet.message;
-        results.set(result.first, result);
-        pending[position]--;
+        const result: TypedChunkResult | TypedRangesMessage = packet.message;
+        if ("ranges" in result) found.push(result.ranges);
+        else {
+          results.set(result.first, result);
+          pending[position]--;
+        }
         received++;
         packet = threads.receiveMessageOnPort(workers[position].port);
       }
@@ -79,6 +100,7 @@ export const createTypedWorkers = (
     for (const worker of workers) void worker.worker.terminate();
     workers.length = 0;
     results.clear();
+    found.length = 0;
     pending.fill(0);
     received = 0;
     control = createControl();
@@ -149,6 +171,19 @@ export const createTypedWorkers = (
         const result = take(first);
         if (result) return result;
         if (!onWait()) Atomics.wait(control, 0, seen);
+      }
+    },
+    searchFingerprints: (shared, isMainFree) => {
+      const message: TypedFingerprintsMessage = { kind: "fingerprints", shared };
+      for (const worker of workers) worker.worker.postMessage(message);
+      const ranges = isMainFree ? searchParts(shared) : [];
+      for (;;) {
+        const seen = Atomics.load(control, 0);
+        drain();
+        if (found.length === workers.length) {
+          return ranges.concat(...found.splice(0), searchParts(shared));
+        }
+        Atomics.wait(control, 0, seen);
       }
     },
     stop,

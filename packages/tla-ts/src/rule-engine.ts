@@ -3,7 +3,7 @@ import type { RuleCall, RuleProgram } from "./rule-program";
 import { countBits, DEOPT, HELPERS, RecPool, type Plain } from "./typed-tier-runtime";
 import { createRecordHash } from "./rule-hash";
 import { isLaneProgram, LaneRunner, separateOperations } from "./rule-lanes";
-import { addState, runWords, StateBatch } from "./rule-words";
+import { addState, loadState, runWords, StateBatch } from "./rule-words";
 
 export interface RuleRunner {
   /** The words of the states that the rule reads, and what it computes. */
@@ -15,6 +15,14 @@ export interface RuleRunner {
   /** How many operations the rule has. */
   size: number;
   run: () => number;
+  /** Whether a predicate holds in the states at the places in a list, which are its first states. */
+  holdsInAll: (
+    states: Plain[][],
+    order: Int32Array,
+    count: number,
+    arrays: Int32Array,
+    words: Int32Array,
+  ) => boolean;
   /** How many words the rule emitted since they were last set. */
   getEmittedSize: () => number;
   /** Sets where the rule writes the states that it emits, and how many words are there already. */
@@ -336,6 +344,27 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
+  const holdsInAll: RuleRunner["holdsInAll"] = (states, order, count, arrays, words) => {
+    batch.checked = states;
+    batch.order = order;
+    batch.arrays = arrays;
+    batch.words = words;
+    if (!hasFrames && runsUntilFaster > 0) {
+      runsUntilFaster = Math.max(1, runsUntilFaster - count + 1);
+    }
+    try {
+      for (let left = count | 0; left > 0;) {
+        left = (left - 1) | 0;
+        loadState(batch, registers, references, left);
+        batch.unchecked = hasFrames ? 0 : left;
+        if (run() === 0) return false;
+        if (!hasFrames) left = 0;
+      }
+      return true;
+    } finally {
+      batch.unchecked = 0;
+    }
+  };
   const runEmitter = (): number => {
     try {
       return run();
@@ -356,6 +385,7 @@ export const createRuleRunner = (
     readInputs: program.readInputs,
     size: program.size,
     run: onState === ignoreState ? run : runEmitter,
+    holdsInAll,
     getEmittedSize: () => emits[0],
     setEmitted: (states, size) => {
       tables[tables.length - 1] = states;

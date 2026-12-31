@@ -226,6 +226,8 @@ const MAXIMUM_CONSTANT_STEPS = 1 << 18;
 const CONSTANT_TABLES = new Set(["K", "D", "R", "RI", "B", "S", "L"]);
 
 const PURE_HELPERS = new Set([
+  "countShared",
+  "countKept",
   "packPick",
   "add",
   "subtract",
@@ -3501,6 +3503,11 @@ class RuleCompiler {
     const operation = isHelpers ? CHECKED_HELPERS.get(method) : undefined;
     if (operation !== undefined) {
       return this.compute(operation, this.getNumber(values[0]), this.getNumber(values[1]));
+    }
+    if (isHelpers && (method === "countShared" || method === "countKept")) {
+      const left = this.getArray(values[0]).register;
+      const right = this.getArray(values[1]).register;
+      return this.compute(Operation.CountShared, left, right, method === "countKept" ? 1 : 0);
     }
     if (isHelpers && method === "int") return this.getWordValue(values[0]);
     if (isHelpers && method === "count") {
