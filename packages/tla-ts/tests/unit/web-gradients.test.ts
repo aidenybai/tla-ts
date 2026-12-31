@@ -49,6 +49,10 @@ describe("the painter's gradients", () => {
     ]);
   });
 
+  it("repeats a single stop as its color", () => {
+    expect(getColor("repeating-linear-gradient(rgb(0, 128, 0) 50px)", 5, 5)).toEqual(["008000", 1]);
+  });
+
   it("tells that it can't paint a stop whose place it can't read", () => {
     const stop = "rgb(255, 0, 0) calc(1% * sign(1em - 1px))";
     expect(createGradient(`linear-gradient(${stop}, rgb(0, 0, 255))`)).toBeUndefined();

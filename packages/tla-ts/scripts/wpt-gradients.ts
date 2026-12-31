@@ -142,6 +142,7 @@ const getSegments = (stops: readonly Stop[], blend: Blend): Segment[] => {
 // https://drafts.csswg.org/css-images-3/#repeating-gradients
 const getAverage = (colors: readonly SpacedColor[]): Shade => {
   const shades = colors.map(getColorShade);
+  if (shades.length === 1) return shades[0];
   const shares = shades.map((_shade, index) =>
     index === 0 || index === shades.length - 1
       ? 0.5 / (shades.length - 1)
@@ -331,7 +332,7 @@ export const createGradient = (text: string) => {
     const start = sized[0].place;
     const period = sized[sized.length - 1].place - start;
     const isRepeated = gradient[2] !== undefined;
-    if (isRepeated && period === 0 && colors.length > 1) return getAverage(colors);
+    if (isRepeated && period === 0) return getAverage(colors);
     const turned = (((place - start) % period) + period) % period;
     const shown = isRepeated ? start + turned : place;
     return segments.find((segment) => shown < segment.end)?.getShade(shown);

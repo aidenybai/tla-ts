@@ -80172,9 +80172,11 @@ LayoutLineSpan(g, box) ==
       Settled(kid) == LayoutSettled(kid, Absent, g.inward)
       sized == BreakNarrow(g, [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>)
       whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
-      floating == SelectSeq(items, LAMBDA item : IF item.k = "loose" THEN item.box.flow = "float" ELSE FALSE)
+      IsFloating(item) == IF item.k = "loose" THEN item.box.flow = "float" ELSE FALSE
+      floating == SelectSeq(items, IsFloating)
       narrow == WebFold(LAMBDA acc, item : LayoutMax(acc, LayoutOuterSpan(g, Settled(item.box))[1]), 0, floating)
-      \* The text stands beside the floats before the first one that clears another, and each such float starts a row of its own.
+      \* The text stands beside the floats before the first one that clears another, and each such float starts a row of its own. The text and the
+      \* floats after a forced break start over, as in browsers.
       Rowed(acc, item) ==
         LET side == LayoutSideOf(item.box)
             clear == item.box.v[N("clear")]
@@ -80183,13 +80185,13 @@ LayoutLineSpan(g, box) ==
             wide == LayoutOuterSpan(g, Settled(item.box))[2]
             left == Left(N("left")) + (IF side = "left" THEN wide ELSE 0)
             right == Left(N("right")) + (IF side = "left" THEN 0 ELSE wide)
-        IN [left |-> left, right |-> right, first |-> IF isNew \/ acc.isPast THEN acc.first ELSE left + right, most |-> LayoutMax(acc.most, left + right), isPast |-> acc.isPast \/ isNew]
-      rows == WebFold(Rowed, [left |-> 0, right |-> 0, first |-> 0, most |-> 0, isPast |-> FALSE], floating)
+        IN [acc EXCEPT !.left = left, !.right = right, !.first = IF isNew \/ acc.isPast THEN @ ELSE left + right, !.most = LayoutMax(@, left + right), !.isPast = @ \/ isNew]
       Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) + LayoutIndent(box, 0, IF i = 1 THEN "first" ELSE IF sized[i - 1].k = "break" THEN "forced" ELSE "soft") + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
-      Most(acc) == LayoutMax(acc.most, IF acc.run = <<>> THEN 0 ELSE LayoutTight(BreakTabbed(box, acc.run, acc.indent), TRUE) + acc.indent)
-      Runs(acc, item) == IF item.k = "break" THEN [most |-> Most(acc), run |-> <<>>, indent |-> LayoutIndent(box, 0, "forced")] ELSE [acc EXCEPT !.run = Append(@, item)]
-      runs == WebFold(Runs, [most |-> 0, run |-> <<>>, indent |-> LayoutIndent(box, 0, "first")], whole)
-  IN <<LayoutMax(Chunks[1], narrow), LayoutMax(Most(runs) + rows.first, rows.most)>>
+      Most(acc) == LayoutMax(acc.most, acc.first + (IF acc.run = <<>> THEN 0 ELSE LayoutTight(BreakTabbed(box, acc.run, acc.indent), TRUE) + acc.indent))
+      Begun(most, place) == [most |-> most, run |-> <<>>, indent |-> LayoutIndent(box, 0, place), left |-> 0, right |-> 0, first |-> 0, isPast |-> FALSE]
+      Runs(acc, item) == IF item.k = "break" THEN Begun(Most(acc), "forced") ELSE [(IF IsFloating(item) THEN Rowed(acc, item) ELSE acc) EXCEPT !.run = Append(@, item)]
+      runs == WebFold(Runs, Begun(0, "first"), whole)
+  IN <<LayoutMax(Chunks[1], narrow), Most(runs)>>
 LayoutInlinePort(v, frags) ==
   LET border == LayoutEdges(v, 0).border
       Beside(end) == SelectSeq(frags, LAMBDA frag : frag.y = end.y)
@@ -80394,7 +80396,9 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
              [] item.k = "loose" -> state
              [] OTHER -> LET isAlone == Len(state.groups) = 1 /\ state.groups[1].above = 0 - LayoutLimit
                              dot == IF item.k # "text" THEN Absent ELSE EmphasisOf(item.v)
-                             held == IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state
+                             \* There a line with nothing before its break is as high as the break's own font asks for.
+                             held == IF ~isLoose THEN state ELSE IF item.k = "break" THEN IF isAlone THEN Held(state, [up EXCEPT !.font = LayoutFont(item.v)]) ELSE state
+                                     ELSE IF item.k # "space" \/ item.isKept \/ item.to > item.from THEN Held(state, up) ELSE state
                              sides == IF item.k = "text" THEN LayoutGlyphSides(item.v, up.font, SubSeq(item.told, item.from, item.to - 1)) ELSE <<>>
                              reached == IF sides = <<>> THEN held ELSE Grow(held, up.own, sides[1] - up.shift, sides[2] + up.shift)
                          IN
