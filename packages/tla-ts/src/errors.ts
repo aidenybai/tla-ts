@@ -579,6 +579,15 @@ export class TlaTraceError extends TlaError {
   }
 }
 
+export class TlaPlaceTestError extends TlaTraceError {
+  constructor(step: number, test: string) {
+    super(
+      `tla-ts can't tell whether step ${step} of the trace can happen: at that step, the package ${test}, and tla-ts leaves out where on the page a click happened`,
+    );
+    setExitCode(this, EXIT_STATUS.specEvaluationFailure);
+  }
+}
+
 export class TlaUnsupportedError extends TlaError {
   constructor(message: string, cause?: unknown) {
     super(message, cause);

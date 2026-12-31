@@ -341,6 +341,13 @@ export const createLibrary = (files: JsTlaFiles): Library => {
   };
 };
 
+export const PLACE_OPERATORS = {
+  found: "TlaTsPlaceTest",
+  packages: "TlaTsPlacePackages",
+  tested: "TlaTsPlaceTested",
+  typeOf: "TlaTsPlaceTypeof",
+};
+
 export const foldNames = (text: string) =>
   text.replace(/\b(N|SV)\("((?:[^"\\]|\\.)*)"\)/g, (_value, operator: string, literal: string) => {
     const units = getUnitsOf(JSON.parse(`"${literal}"`));

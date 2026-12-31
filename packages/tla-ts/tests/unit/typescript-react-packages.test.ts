@@ -1,10 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { DIST_CLI } from "./cli-harness";
-import { COMPONENTS, PASSING } from "./react-components";
+import { PASSING } from "./react-components";
+import { runMenu } from "./react-packages";
 
 const MENU = `import { getState } from "click-position";
 import { useState } from "react";
@@ -18,40 +14,12 @@ export const neverOpens = () => document.querySelector("button")?.textContent !=
 `;
 
 const checkMenu = (packageCode: string, menu = MENU, others: Record<string, string> = {}) => {
-  const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-packages-"));
-  try {
-    const installed = join(directory, "node_modules");
-    mkdirSync(installed);
-    for (const name of ["@types", "react", "react-dom"])
-      symlinkSync(join(import.meta.dirname, "../../node_modules", name), join(installed, name));
-    for (const [name, code] of Object.entries({ ...others, "click-position": packageCode })) {
-      mkdirSync(join(installed, name));
-      writeFileSync(
-        join(installed, name, "package.json"),
-        JSON.stringify({ name, version: "1.0.0", type: "module", main: "index.js" }),
-      );
-      writeFileSync(join(installed, name, "index.js"), code);
-    }
-    writeFileSync(
-      join(installed, "click-position", "index.d.ts"),
-      "export declare const getState: (event: { clientX: number }) => string;\n",
-    );
-    copyFileSync(join(COMPONENTS, "tsconfig.json"), join(directory, "tsconfig.json"));
-    writeFileSync(join(directory, "menu.tsx"), menu);
-    const cli = spawnSync(
-      process.execPath,
-      [DIST_CLI, "-workers", "1", join(directory, "menu.tsx")],
-      { encoding: "utf8", env: { ...process.env, NODE_ENV: "production" } },
-    );
-    const output = cli.stdout + cli.stderr;
-    return {
-      isPassing: output.includes(PASSING),
-      stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
-      notes: output.split("\n").filter((line) => line.startsWith("tla-ts leaves out")),
-    };
-  } finally {
-    rmSync(directory, { recursive: true });
-  }
+  const output = runMenu(menu, { ...others, "click-position": packageCode }).output;
+  return {
+    isPassing: output.includes(PASSING),
+    stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
+    notes: output.split("\n").filter((line) => line.startsWith("tla-ts leaves out")),
+  };
 };
 
 describe("a package that reads where a click happened", () => {

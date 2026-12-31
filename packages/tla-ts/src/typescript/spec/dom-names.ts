@@ -100,8 +100,11 @@ const findTestedNames = (nodes: readonly ts.Node[], names: readonly string[]): s
   return [...found];
 };
 
+export const getPackageName = (path: string) =>
+  /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1];
+
 export const getNamingPackage = (file: ProgramFile, names: readonly string[]) => {
-  const name = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(file.path)?.[1];
+  const name = getPackageName(file.path);
   const text = file.rawText ?? file.sourceFile.text;
   return name !== "react-dom" && names.some((member) => text.includes(member)) ? name : undefined;
 };

@@ -55,6 +55,7 @@ import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
 import { getFocusUse } from "./dom-focus";
 import { findMemberNames, isOwnFile } from "./dom-names";
+import { PLACE_OPERATORS } from "./library";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
@@ -1130,7 +1131,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   });
   const sourceFile = program.sourceFile;
   const checker = program.checker;
-  const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
+  const names = createNames(
+    new Set([
+      ...MODEL_NAMES,
+      ...(options.isTraced === true ? Object.values(PLACE_OPERATORS) : []),
+      ...(options.reserved ?? []),
+    ]),
+  );
   const fieldNames = createNames(new Set());
   const getSymbol = createSymbolReader(checker);
   const isAwaited = (node: ts.SignatureDeclaration) =>

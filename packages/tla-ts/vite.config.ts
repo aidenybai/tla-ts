@@ -48,6 +48,7 @@ const SLOW_TESTS = [
   "step-engine-steps",
   "step-engine-strings",
   "successor-workers",
+  "trace-click-places",
   "typescript-assert",
   "typescript-check-types",
   "typescript-cli",
