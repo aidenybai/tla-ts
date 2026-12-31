@@ -6,6 +6,7 @@ import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   AWAITED,
   GIVEN_UP,
+  LEAST_STEPS_TO_LEAVE,
   claimState,
   getClaimWord,
   getStatusWord,
@@ -35,8 +36,6 @@ import { getRankedCount, getValueFlags, raiseValueFlags, rankString, type Value 
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
-
-const LEAST_STEPS = 2 ** 20;
 
 const work = async (data: WorkerData) => {
   const start = data.start;
@@ -145,8 +144,9 @@ const work = async (data: WorkerData) => {
     notify(control, RESULTS);
   };
   environment.runtime.shouldLeaveExpansion = (steps) =>
+    environment.runtime.hasSuccessor &&
     Atomics.load(control, AWAITED) === expandedIndex + 1 &&
-    steps >= LEAST_STEPS * 2 ** Atomics.load(control, GIVEN_UP);
+    steps >= LEAST_STEPS_TO_LEAVE * 2 ** Atomics.load(control, GIVEN_UP);
   const expand = (index: number) => {
     receive();
     for (const queuedIndex of queued.keys()) if (queuedIndex < index) queued.delete(queuedIndex);

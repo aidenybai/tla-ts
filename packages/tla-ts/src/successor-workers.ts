@@ -13,6 +13,7 @@ import {
   getControlLength,
   getStatusWord,
   getWindow,
+  LEAST_STEPS_TO_LEAVE,
   LIMIT,
   markExpandedBySearch,
   notify,
@@ -185,7 +186,7 @@ export type ExpandHere = (
   level: number,
   seen: Int32Array,
   isRepeatSkipped: boolean,
-  shouldLeave: () => boolean,
+  shouldLeave: (steps: number) => boolean,
 ) => StateExpansion | undefined;
 
 type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
@@ -385,7 +386,11 @@ export const startSuccessorWorkers = (
   leastWaiting: number,
   reportedEvents: ReadonlySet<string>,
   expandHere:
-    | ((state: Value[], level: number, shouldLeave: () => boolean) => StateExpansion | undefined)
+    | ((
+        state: Value[],
+        level: number,
+        shouldLeave: (steps: number) => boolean,
+      ) => StateExpansion | undefined)
     | undefined,
 ): SuccessorWorkers => {
   const control = launched.control;
@@ -475,7 +480,11 @@ export const startSuccessorWorkers = (
     if (position < least) return false;
     const startedAt = performance.now();
     markExpandedBySearch(control, window, position);
-    const expansion = expandLast(states[position], levels[position], () => isAnswered(awaited));
+    const expansion = expandLast(
+      states[position],
+      levels[position],
+      (steps) => steps >= LEAST_STEPS_TO_LEAVE && isAnswered(awaited),
+    );
     if (expansion?.end !== "finished") expandLast = undefined;
     expandedHere.set(position, expansion?.isKept === true ? expansion : undefined);
     timeHere += performance.now() - startedAt;

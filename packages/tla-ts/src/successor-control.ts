@@ -9,6 +9,8 @@ export const AWAITED = 7;
 export const GIVEN_UP = 8;
 const FIRST_WORKER = 9;
 
+export const LEAST_STEPS_TO_LEAVE = 2 ** 20;
+
 const WINDOW_PER_WORKER = 16;
 
 export const getWindow = (count: number) => WINDOW_PER_WORKER * count;

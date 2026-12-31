@@ -395,9 +395,9 @@ export const box = (value: 1 | 2): Box => new Box(value);
       "runs a loop that awaits",
       `async () => {
     let sum = chosen;
-    for (let round = 0; round < 1000; round++) {
+    for (let round = 0; round < 1200; round++) {
       await null;
-      for (let inner = 0; inner < 20; inner++) sum = (sum * 31 + inner) % 1009;
+      sum = (sum * 31 + round) % 1009;
     }
     total = 1 + sum;
   }`,

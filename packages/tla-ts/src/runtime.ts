@@ -66,6 +66,7 @@ export interface CheckerRuntime {
   pause: (() => void) | undefined;
   shouldLeaveExpansion: ((steps: number) => boolean) | undefined;
   expansionSteps: number;
+  hasSuccessor: boolean;
   files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
@@ -272,6 +273,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     pause: undefined,
     shouldLeaveExpansion: undefined,
     expansionSteps: 0,
+    hasSuccessor: false,
     files: {
       readFile: undefined,
       writeFile: undefined,

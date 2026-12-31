@@ -1914,7 +1914,7 @@ export const isIntact = () => !isBroken;
     expandHere: (
       state: Value[],
       level: number,
-      shouldLeave: () => boolean,
+      shouldLeave: (steps: number) => boolean,
     ) => StateExpansion | undefined,
   ) =>
     startSuccessorWorkers(
@@ -1994,7 +1994,7 @@ export const isIntact = () => !isBroken;
       },
     ],
   ])(
-    "make the search leave a state it expands early once the worker it waits for %s",
+    "make the search leave a long state it expands early once the worker it waits for %s",
     (_title, answer) => {
       const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
       const channel = new MessageChannel();
@@ -2007,9 +2007,9 @@ export const isIntact = () => !isBroken;
         states,
         (state, _level, shouldLeave) => {
           expandedHere.push(state[0]);
-          left.push(shouldLeave());
+          left.push(shouldLeave(2 ** 20));
           answer(control, channel.port2);
-          left.push(shouldLeave());
+          left.push(shouldLeave(2 ** 20 - 1), shouldLeave(2 ** 20));
           return { ...expandToOne(state), end: "left", isKept: false };
         },
       );
@@ -2019,7 +2019,7 @@ export const isIntact = () => !isBroken;
       const isTaken = workers.take(3) !== undefined;
       channel.port1.close();
       expect({ left, expandedHere, isTaken }).toEqual({
-        left: [false, true],
+        left: [false, false, true],
         expandedHere: [3],
         isTaken: false,
       });
