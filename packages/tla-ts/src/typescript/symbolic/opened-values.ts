@@ -30,6 +30,7 @@ export interface OpenedValuesOptions {
   findClass: (declaration: ts.ClassLikeDeclaration) => FoundClass | undefined;
   createParameter: (path: string, domain: string) => string;
   callOpened: (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => JsValue;
+  constructOpened: (callee: JsObject, args: readonly JsValue[]) => JsValue;
   addAssumption: (text: string) => void;
 }
 
@@ -91,9 +92,13 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const opened: JsObject = heap.createFunction(
       path,
       0,
-      (receiver, args) => options.callOpened(opened, receiver, args),
+      (receiver, args, newTarget) =>
+        newTarget === undefined
+          ? options.callOpened(opened, receiver, args)
+          : options.constructOpened(opened, args),
       () => [],
     );
+    opened.isConstructor = type.getConstructSignatures().length > 0;
     opened.opened = path;
     types.set(opened, type);
     return opened;
@@ -172,10 +177,15 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     }
     const prototype = found === undefined ? undefined : heap.get(found.created, "prototype");
     const parent = prototype instanceof JsObject ? prototype : undefined;
-    const alias = findAlias(type, path, choice, others, "Object", parent);
+    const isConstructor = type.getConstructSignatures().length > 0;
+    const alias = isConstructor
+      ? undefined
+      : findAlias(type, path, choice, others, "Object", parent);
     if (alias !== undefined) return alias;
-    const object = heap.createObject("Object", parent ?? heap.getPrototype("Object"));
-    register(object, type, path);
+    const object = isConstructor
+      ? openFunction(type, path)
+      : heap.createObject("Object", parent ?? heap.getPrototype("Object"));
+    if (!isConstructor) register(object, type, path);
     object.isKnownClass = found !== undefined;
     object.isPlain =
       found !== undefined &&

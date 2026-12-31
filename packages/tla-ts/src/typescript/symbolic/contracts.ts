@@ -7,7 +7,9 @@ import type { LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
 import { listSettledAssumptions } from "./settled-assumptions";
 import {
+  ANY_KEY,
   Choice,
+  createChanges,
   createDataProperty,
   getElements,
   isOpaque,
@@ -353,6 +355,24 @@ export const createContracts = (options: ContractsOptions) => {
     );
     activation.calls.push({ target: callee, call: applied.call });
     return finishCall(applied);
+  };
+
+  const constructOpened = (callee: JsObject, args: readonly JsValue[]) => {
+    const name = callee.opened ?? "a callback";
+    if (!isCallRunning()) {
+      throw heap.refuse(`a call of ${name} with new, of which only the type is known`);
+    }
+    const path = `${name.replace(/\W+/g, "_")}_${++callCount}`;
+    heap.runCallerCode(args, createChanges([ANY_KEY]));
+    if (!heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`))) {
+      throw new Thrown(heap.createOpaque(`${path}.error`), heap.node);
+    }
+    const signature = values.getType(callee)?.getConstructSignatures().at(-1);
+    return signature === undefined
+      ? heap.createOpaque(`${path}.result`)
+      : heap.resolve(
+          values.open(signature.getReturnType(), `${path}.result`, [...listReachable(args)]),
+        );
   };
 
   const replaceCall = (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => {
@@ -1151,6 +1171,7 @@ export const createContracts = (options: ContractsOptions) => {
   return {
     runStateMethod,
     callOpened,
+    constructOpened,
     replaceCall,
     getLoopRule,
     hasLoopRules: () => loopSpecifications.size > 0,

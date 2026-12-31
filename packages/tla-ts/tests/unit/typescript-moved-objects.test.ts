@@ -709,3 +709,86 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
     expect(isProved(createStored(store, "held", ""))).toBe(true);
   });
 });
+
+describe("contracts beside a value that a function gives the host", () => {
+  const HOST = `
+const held = { count: 5, _eventsCount: 5 };
+const spare = { count: 5, _eventsCount: 5 };
+`;
+  const createGiving = (given: string, code: string, read = "held._eventsCount === 5") => `${HOST}
+const give = () => ${given};
+export const put = (size: number) => { try { ${code.replaceAll("GIVEN", given)} } catch {} };
+export const peek = () => (${read} ? 1 : 0);
+TLA.contract(peek, ({ exit }) => exit.ok && exit.value === 1);
+`;
+  const EVENTS = '(process.getBuiltinModule("events") as any).EventEmitter';
+  const RUN = 'new (process.getBuiltinModule("async_hooks") as any).AsyncLocalStorage().run';
+
+  it.each([
+    `${EVENTS}.call(${RUN}(1, () => GIVEN));`,
+    `${EVENTS}.call(${RUN}(1, () => { if (size) { return GIVEN; } return 1; }));`,
+    `"a".localeCompare("b", ${EVENTS}.call(${RUN}(1, function* () { yield GIVEN; }).next().value));`,
+    `${EVENTS}.call(${RUN}(1, give));`,
+    `${EVENTS}.call(${RUN}(1, () => () => GIVEN)());`,
+    `${EVENTS}.call(${RUN}(1, () => [GIVEN])[0]);`,
+    `try { ${RUN}(1, () => { throw GIVEN; }); } catch (error) { ${EVENTS}.call(error); }`,
+    `const { box } = ${RUN}(1, () => ({ box: GIVEN })); ${EVENTS}.call(box);`,
+    `const one = ${RUN}(1, () => GIVEN); one._eventsCount = 0;`,
+    `const one = ${RUN}(1, () => process); one.box = GIVEN; ${EVENTS}.call((process as any).box);`,
+    `${EVENTS}.call(new Proxy({} as any, { get: () => GIVEN }).box);`,
+    `${EVENTS}.call(new Proxy({} as any, { get() { return GIVEN; } }).box);`,
+    `const traps = { get: () => GIVEN }; ${EVENTS}.call(new Proxy({} as any, traps).box);`,
+    `${EVENTS}.call((setTimeout(() => GIVEN, 1) as any)._onTimeout());`,
+    `${EVENTS}.call((setTimeout(() => GIVEN, 1).unref() as any)._onTimeout());`,
+    `const bus = new ${EVENTS}(); bus.on("a", () => GIVEN); ${EVENTS}.call(bus.listeners("a")[0]());`,
+    `const bus = new ${EVENTS}();
+     for (let at = 0; at < 2; at++) {
+       if (at) ${EVENTS}.call(bus.listeners("a")[0]());
+       bus.on("a", () => GIVEN);
+     }`,
+  ])("follow the value through %s", (code) => {
+    expect(isProved(createGiving("held", code))).toBe(false);
+    expect(isProved(createGiving("spare", code))).toBe(true);
+  });
+
+  it.each([
+    `const bus = new ${EVENTS}(); (size ? bus : ({} as any))._events = GIVEN; bus.on("added", () => {});`,
+    `const bus = new ${EVENTS}();
+     ${RUN}(1, () => (size ? bus : give()))._events = GIVEN;
+     bus.on("added", () => {});`,
+  ])("follow an object that %s stores in what may be the host's own", (code) => {
+    const read = "(held as any).added === undefined";
+    expect(isProved(createGiving("held", code, read))).toBe(false);
+    expect(isProved(createGiving("spare", code, read))).toBe(true);
+  });
+
+  it.each([
+    "const timer = setTimeout(() => give(), 1); clearTimeout(timer);",
+    "const timer = setTimeout(give, 1); timer.unref(); clearTimeout(timer);",
+    '"a".localeCompare("b", clearTimeout(setTimeout(() => give(), 1).unref()) as any);',
+    `const kept = ${RUN}(1, () => 2); console.log(kept);`,
+    `const bus = new ${EVENTS}(); bus.on("a", () => {}); bus.emit("a");`,
+  ])("keep an object that the host can't get from %s", (code) => {
+    expect(isProved(createGiving("held", code))).toBe(true);
+  });
+});
+
+describe("contracts beside a static field that runs the caller's code", () => {
+  const createClass = (type: string, member: string, read: string) => `
+export const put = (given: ${type}) => { class Item { ${member} } return ${read}; };
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
+`;
+
+  it.each([
+    ["any", "static size = given();"],
+    ["any", "static size = new given();"],
+    ["any", "static size = given.size;"],
+    ["any", "static size = `${given}`;"],
+    ["any", "static #size = given();"],
+    ["any", "static accessor size = given();"],
+    ["new () => object", "static size = new given();"],
+  ])("forget the built-ins for %s and %s", (type, member) => {
+    expect(isProved(createClass(type, member, "Math.max(1, 0)"))).toBe(false);
+    expect(isProved(createClass(type, member, "1 + 0"))).toBe(true);
+  });
+});

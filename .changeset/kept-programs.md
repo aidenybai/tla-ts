@@ -19,6 +19,7 @@ These false claims no longer prove:
 - a claim that a field of an argument stays the same, where an export gives the caller an object of the module and the function writes that field of it
 - a claim about an iterator that one export stores and another one reads, such as `list.values()`
 - a claim that an argument is never a certain object of the module, where an export gives that object to the caller
+- a claim that `new` always throws for a constructor that the caller passes
 
 A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. The prover now follows a `using` declaration. It still stops where an error from the disposal hides another error.
 

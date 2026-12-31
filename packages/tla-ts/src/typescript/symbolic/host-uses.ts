@@ -1,10 +1,41 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isConst, isDeclared } from "./read-state";
-import { isMemberAccess } from "./skipped-writes";
+import type { MemberAccess } from "./builtin-uses";
+import { getKey, isMemberAccess } from "./skipped-writes";
 
-/** What a value may be: the host's own, one that holds nothing of the program, a function of the program, or anything else. */
-export type Origin = "host" | "plain" | "function" | "unknown";
+/** What a value may be: the host's own, a timer of the host, one that holds nothing of the program, a function of the program, the host's own or one that a function of the program gave the host, or anything else. */
+export type Origin = "host" | "timer" | "plain" | "function" | "either" | "unknown";
+
+const TIMER_MAKERS = new Set(["setImmediate", "setInterval", "setTimeout"]);
+
+const TIMER_METHODS = new Set(["close", "hasRef", "ref", "refresh", "unref"]);
+
+/** Whether a value may be the host's own. */
+export const isMaybeHost = (origin: Origin) =>
+  origin === "host" || origin === "timer" || origin === "either";
+
+/** Whether a value may be an object of the program. */
+export const isMaybeOwn = (origin: Origin) => origin === "either" || origin === "unknown";
+
+const isAsking = (node: ts.CallExpression | ts.NewExpression) =>
+  ts.isCallExpression(node) && getKey(skipCasts(node.expression)) !== "getBuiltinModule";
+
+const listGivenBack = (code: ts.FunctionLikeDeclaration) => {
+  const given: ts.Expression[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node)) return;
+    if ((ts.isReturnStatement(node) || ts.isYieldExpression(node)) && node.expression) {
+      given.push(node.expression);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (code.body !== undefined) {
+    if (!ts.isBlock(code.body)) given.push(code.body);
+    visit(code.body);
+  }
+  return given;
+};
 
 const listDeclarations = (code: ts.Node, name: string) => {
   const declared: ts.Node[] = [];
@@ -55,10 +86,14 @@ export const getOrigin = (
   code: ts.Node,
   findOrigin: (name: ts.Identifier) => Origin | "skipped",
   isPrimitive: (node: ts.Expression) => boolean,
+  isHostLending: boolean,
 ): Origin => {
   const followed = new Set<ts.Expression>();
-  const join = (origins: readonly Origin[]) =>
-    origins.includes("unknown") ? "unknown" : origins.includes("function") ? "function" : "plain";
+  const join = (origins: readonly Origin[]) => {
+    if (origins.includes("either")) return "either";
+    if (origins.includes("unknown")) return origins.some(isMaybeHost) ? "either" : "unknown";
+    return origins.includes("function") ? "function" : "plain";
+  };
   const joinAll = (nodes: readonly ts.Expression[]) => join(nodes.map(getValueOrigin));
 
   const getLocalOrigin = (declarations: readonly ts.Node[], name: ts.Identifier) => {
@@ -87,6 +122,54 @@ export const getOrigin = (
         ? getValueOrigin(part.initializer)
         : "unknown";
 
+  const isGivingNothing = (value: ts.Expression): boolean => {
+    const node = skipCasts(value);
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+      return listGivenBack(node).every((given) => {
+        const origin = getValueOrigin(given);
+        return origin === "plain" || origin === "host";
+      });
+    }
+    if (ts.isArrayLiteralExpression(node)) return node.elements.every(isGivingNothing);
+    if (ts.isObjectLiteralExpression(node)) {
+      return node.properties.every(
+        (part) => ts.isPropertyAssignment(part) && isGivingNothing(part.initializer),
+      );
+    }
+    const origin = getValueOrigin(node);
+    return origin === "plain" || origin === "host";
+  };
+
+  const isTimerMaker = (callee: ts.Expression) => {
+    const node = skipCasts(callee);
+    return (
+      ts.isIdentifier(node) &&
+      TIMER_MAKERS.has(node.text) &&
+      listDeclarations(node.getSourceFile(), node.text).length === 0
+    );
+  };
+
+  const getMadeOrigin = (node: ts.CallExpression | ts.NewExpression): Origin => {
+    const origin = getValueOrigin(node.expression);
+    if (origin === "function" || isMaybeOwn(origin)) {
+      return origin === "either" ? "either" : "unknown";
+    }
+    const given = node.arguments ?? [];
+    const passed = joinAll([...given]);
+    const isGivingBack = isHostLending && origin === "host" && isAsking(node);
+    if (passed === "plain") return isGivingBack ? "either" : origin;
+    if (origin === "plain") return passed === "either" ? "either" : "unknown";
+    if (passed !== "function") return "either";
+    if (isTimerMaker(node.expression)) return "timer";
+    return !isGivingBack && given.every(isGivingNothing) ? origin : "either";
+  };
+
+  const getMemberOrigin = (node: MemberAccess): Origin => {
+    const origin = getValueOrigin(node.expression);
+    if (origin === "timer") return TIMER_METHODS.has(getKey(node) ?? "") ? "timer" : "either";
+    return origin === "function" ? "unknown" : origin;
+  };
+
   const getValueOrigin = (value: ts.Expression): Origin => {
     const node = skipCasts(value);
     if (isLiteral(node)) return "plain";
@@ -104,16 +187,8 @@ export const getOrigin = (
     if (ts.isObjectLiteralExpression(node)) {
       return join(node.properties.map(getPartOrigin));
     }
-    if (isMemberAccess(node)) {
-      const origin = getValueOrigin(node.expression);
-      return origin === "function" ? "unknown" : origin;
-    }
-    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
-      const origin = getValueOrigin(node.expression);
-      const given = joinAll([...(node.arguments ?? [])]);
-      const isKept = given === "plain" || (given === "function" && origin === "host");
-      return isKept && origin !== "function" ? origin : "unknown";
-    }
+    if (isMemberAccess(node)) return getMemberOrigin(node);
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) return getMadeOrigin(node);
     if (
       ts.isAwaitExpression(node) ||
       ts.isVoidExpression(node) ||

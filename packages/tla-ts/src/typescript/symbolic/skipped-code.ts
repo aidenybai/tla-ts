@@ -4,7 +4,7 @@ import { isInTarget } from "../same/top-level";
 import { isLocalsTypeNode } from "../spec/locals";
 import type { MemberAccess } from "./builtin-uses";
 import type { Heap } from "./heap";
-import { getOrigin, isMakingPrimitive, type Origin } from "./host-uses";
+import { getOrigin, isMakingPrimitive, isMaybeHost, isMaybeOwn, type Origin } from "./host-uses";
 import {
   getBase,
   getGlobalEffect,
@@ -114,6 +114,8 @@ export interface Reach {
   isHandingOver: boolean;
   /** Whether the host may get an object or a function of the program from the code. */
   isHostHolding: boolean;
+  /** Whether the host may get a function that gives it an object of the program. */
+  isHostLending: boolean;
 }
 
 interface Reached {
@@ -396,6 +398,8 @@ export const listReached = (options: ReachOptions): Reached => {
   let isHostReached = earlier?.isHostReached === true;
   let isHandingOver = earlier?.isHandingOver === true;
   let isHostHolding = earlier?.isHostHolding === true;
+  const isAlreadyLending = earlier?.isHostLending === true;
+  let isHostLending = isAlreadyLending;
   let isGivingObject = false;
   let isFillingObject = false;
   let isHostKept = isHandingOver;
@@ -474,7 +478,7 @@ export const listReached = (options: ReachOptions): Reached => {
   };
 
   const getHostOrigin = (node: ts.Expression, code: RunningCode) =>
-    getOrigin(node, code.node, findOrigin(code), isPrimitiveRead(code));
+    getOrigin(node, code.node, findOrigin(code), isPrimitiveRead(code), isAlreadyLending);
 
   const isPureGlobal = (node: ts.Expression, code: RunningCode) =>
     ts.isIdentifier(node) && PURE_GLOBALS.has(node.text) && isGlobal(code)(node);
@@ -553,10 +557,21 @@ export const listReached = (options: ReachOptions): Reached => {
     return !isOuter && getHostOrigin(stored.value, code) !== "plain";
   };
 
+  const isLendingTo = (node: ts.Node, code: RunningCode) => {
+    if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return false;
+    const given = node.arguments ?? [];
+    return (
+      given.some((value) => getHostOrigin(value, code) === "function") &&
+      isMaybeHost(getHostOrigin(node.expression, code)) &&
+      getHostOrigin(node, code) === "either"
+    );
+  };
+
   const readGiven = (node: ts.Node, code: RunningCode) => {
+    isHostLending ||= isLendingTo(node, code);
     for (const value of listGiven(node, code)) {
       const origin = value === node ? "unknown" : getHostOrigin(value, code);
-      isHandingOver ||= origin === "unknown";
+      isHandingOver ||= isMaybeOwn(origin);
       isHostHolding ||= origin === "function";
       isGivingObject ||= origin === "plain" && !isMakingPrimitive(value);
     }
@@ -731,13 +746,18 @@ export const listReached = (options: ReachOptions): Reached => {
       : stored;
   };
 
+  const isStaticField = (node: ts.Node) =>
+    ts.isPropertyDeclaration(node) &&
+    (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static) !== 0;
+
   const readCode = (code: RunningCode) => {
     const visit = (node: ts.Node) => {
       if (isTypeCode(node)) return;
       if (!isKnownSyntax(node)) isListed = false;
       isScheduled ||= ts.isFunctionLike(node) && isSuspending(node);
       readGiven(node, code);
-      const member = node.parent === code.node ? getMemberName(node) : undefined;
+      const isRunNow = code === options.code && isStaticField(node);
+      const member = node.parent === code.node && !isRunNow ? getMemberName(node) : undefined;
       if (member !== undefined) {
         methods.push({
           name: member,
@@ -758,8 +778,9 @@ export const listReached = (options: ReachOptions): Reached => {
         isReplacingBuiltins ||= isWritingName(field) && !isCallingMethod(node);
       }
       isMakingOthers ||= isChangingMaker(node);
-      const isOfHost = isMemberAccess(node) && getHostOrigin(node.expression, code) === "host";
-      isHostReached ||= isOfHost;
+      const holder = isMemberAccess(node) ? getHostOrigin(node.expression, code) : "plain";
+      isHostReached ||= isMaybeHost(holder);
+      const isOfHost = isMaybeHost(holder) && !isMaybeOwn(holder);
       if (!isOfHost && !isArrayMaker(node, code)) addEffect(getMemberEffect(node));
       if (ts.isClassLike(node) && node !== code.node) {
         readMaker(node, isInnerMakingOther(node, code));
@@ -785,12 +806,13 @@ export const listReached = (options: ReachOptions): Reached => {
           meet(binding);
           if (code !== options.code || isInMadeFunction(node, code.node)) named.add(binding);
           const callee = getCalled(node, binding);
+          const origin = callee === undefined ? getHostOrigin(node, code) : "function";
+          isHostReached ||= isMaybeHost(origin);
           if (callee !== undefined) {
             called.add(callee);
             calls.push({ callee, code, isInner: isInMadeFunction(node, code.node) });
-          } else if (getHostOrigin(node, code) === "host") {
+          } else if (isMaybeHost(origin) && !isMaybeOwn(origin)) {
             const held = heap.resolve(binding.value);
-            isHostReached = true;
             addHeldEffect(held);
             if (held instanceof JsObject && isIterator(held)) items.add(held);
           } else if (ts.isNewExpression(node.parent) && node.parent.expression === node) {
@@ -1187,6 +1209,7 @@ export const listReached = (options: ReachOptions): Reached => {
     isHostReached: isHostReached || isHostKept,
     isHandingOver: isHostChanging(),
     isHostHolding,
+    isHostLending,
   };
   return { reach, isCallerReached };
 };

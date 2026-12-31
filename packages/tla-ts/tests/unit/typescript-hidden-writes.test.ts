@@ -1926,3 +1926,83 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
     expect(isProved(createAfter(body, "Math.max(1, 0)"))).toBe(true);
   });
 });
+
+describe("contracts of a function that runs the caller's code", () => {
+  const STATE_MODULE = `
+let total = 1;
+let calls = 0;
+let held: any = { count: 1 };
+let run: any = () => {};
+const list: number[] = [];
+const fixed = { count: 1 };
+export const add = () => { total = 5; held.count = 5; list.push(5); run(); };
+`;
+  const createCaller = (type: string, body: string, claim: string) => `${STATE_MODULE}
+export const put = (given: ${type}): any => { ${body} };
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`;
+  const RUNS = [
+    ["new () => object", "new given();"],
+    ["new (one: object) => object", "new given({ count: 1 });"],
+    ["new () => object", "Reflect.construct(given, []);"],
+    ["new () => object", "class Own extends given {} new Own();"],
+    ["{ make: new () => object }", "new given.make();"],
+    ["{ new (): object; (): number }", "new given();"],
+    ["any", "({ ...given });"],
+    ["unknown", "({ ...(given as any) });"],
+    ["any", "const copy = { count: 1, ...given };"],
+  ];
+
+  it.each(RUNS)("forget the state that the module changes, for %s and %s", (type, code) => {
+    for (const [setup, read] of [
+      ["const before = total;", "total === before"],
+      ["total = 3;", "total === 3"],
+      ["const before = held.count;", "held.count === before"],
+      ["const before = list.length;", "list.length === before"],
+      ["const box = { count: 1 }; held = box;", "box.count === 1"],
+      ["let seen = 1; run = () => { seen = 5; };", "seen === 1"],
+    ]) {
+      expect(isProved(createCaller(type, `${setup} ${code} return ${read};`, "exit.value"))).toBe(
+        false,
+      );
+    }
+  });
+
+  it.each(RUNS)("keep what no caller can change, for %s and %s", (type, code) => {
+    for (const [setup, read] of [
+      ["", "1 + 0"],
+      ["const own = { count: 1 };", "own.count"],
+      ["calls++; const own = 1;", "own"],
+      ["", "fixed.count"],
+    ]) {
+      expect(
+        isProved(createCaller(type, `${setup} ${code} return ${read};`, "exit.value === 1")),
+      ).toBe(true);
+    }
+  });
+
+  it("forget an object that they hand to a constructor", () => {
+    const body = "const box = { count: 1 }; new given(box); return box.count;";
+    expect(isProved(createCaller("new (one: object) => object", body, "exit.value === 1"))).toBe(
+      false,
+    );
+  });
+
+  it("don't expect a constructor to throw or to return", () => {
+    const body = "try { new given(); return 1; } catch { return 2; }";
+    expect(isProved(createCaller("new () => object", body, "exit.value === 1"))).toBe(false);
+    expect(isProved(createCaller("new () => object", body, "exit.value === 2"))).toBe(false);
+    expect(isProved(createCaller("new () => object", body, "exit.value <= 2"))).toBe(true);
+  });
+
+  it("know what a constructor returns by its type", () => {
+    const made = "new () => { count: 1 | 2 }";
+    expect(isProved(createCaller(made, "return new given().count;", "exit.value <= 2"))).toBe(true);
+    expect(isProved(createCaller(made, "return new given().count;", "exit.value === 2"))).toBe(
+      false,
+    );
+    const read = "return typeof given;";
+    expect(isProved(createCaller(made, read, 'exit.value === "function"'))).toBe(true);
+    expect(isProved(createCaller(made, read, 'exit.value === "object"'))).toBe(false);
+  });
+});

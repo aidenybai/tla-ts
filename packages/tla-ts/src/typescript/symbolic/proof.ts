@@ -679,6 +679,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     findClass: interpreter.findClass,
     createParameter,
     callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
+    constructOpened: (callee, args) => contracts.constructOpened(callee, args),
     addAssumption,
   });
   let requireCovered = () => {};
@@ -1108,6 +1109,26 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     const isChannelList = (cell: Cell) =>
       cell.kind === "contents" && heap.channelLists.has(cell.object);
 
+    const listChangingItems = () => {
+      const cells = places.flatMap((place) =>
+        place.cell.kind === "joint" ? parts : isChannelList(place.cell) ? [] : [place.cell],
+      );
+      return {
+        items: cells.flatMap((cell) =>
+          cell.kind === "binding"
+            ? [cell.binding]
+            : cell.kind === "contents" || typeof cell.key !== "string"
+              ? [cell.object]
+              : [],
+        ),
+        fields: cells.flatMap((cell) =>
+          cell.kind === "property" && typeof cell.key === "string"
+            ? [{ object: cell.object, name: cell.key }]
+            : [],
+        ),
+      };
+    };
+
     const openPlaces = (news?: News, isWithoutChannels = false) => {
       const opened: Opened[] = [];
       for (const place of places) {
@@ -1340,6 +1361,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         usingChannels.add(label);
         if (isWithoutChannels) throw new Restart();
       };
+      heap.listState = listChangingItems;
       heap.isRestCounted = false;
       heap.isSkipping = skippingCalls.has(label);
       let hasCallerRead = false;

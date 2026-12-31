@@ -30,6 +30,7 @@ import {
   isOpaque,
   isUnknown,
   JsObject,
+  listParts,
   addChanges,
   ANY_KEY,
   ANY_SYMBOL,
@@ -236,6 +237,11 @@ interface ClaimedArguments {
   hasRest: boolean;
 }
 
+interface StateItems {
+  items: readonly (Binding | JsObject)[];
+  fields: readonly LostField[];
+}
+
 interface Hooks {
   replaceCall: ReplaceCall | undefined;
   pending: Symbolic | undefined;
@@ -252,6 +258,8 @@ interface Hooks {
   isRestCounted: boolean;
   listChanges: (part: ts.Node) => ChangedKeys;
   isRewritten: (name: string) => boolean;
+  /** Lists what an exported function may change between two steps of a call. */
+  listState: () => StateItems;
   lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
@@ -885,6 +893,7 @@ export const createHeap = (
     isHostReached: false,
     isHandingOver: false,
     isHostHolding: false,
+    isHostLending: false,
   });
 
   const lose = (reach: Reach) => {
@@ -905,6 +914,7 @@ export const createHeap = (
       isHostReached: known.isHostReached || reach.isHostReached,
       isHandingOver: known.isHandingOver || reach.isHandingOver,
       isHostHolding: known.isHostHolding || reach.isHostHolding,
+      isHostLending: known.isHostLending || reach.isHostLending,
       isMovingObjects: known.isMovingObjects || reach.isMovingObjects,
       isHoldingBuiltins: known.isHoldingBuiltins || reach.isHoldingBuiltins,
       named: new Set([...known.named, ...[...reach.named].filter(isOld)]),
@@ -1177,7 +1187,7 @@ export const createHeap = (
     if (heap.unread !== undefined && isOpaque(source)) throw new Pending();
     if (isOpaque(source)) {
       if (fromSkipped.has(source)) requireDescribed(source);
-      runCallerGetter();
+      runCallerCode([], createChanges());
     }
     touch(target);
     const settled = new Set([
@@ -1934,6 +1944,54 @@ export const createHeap = (
     interrupt({ count: boundary, changes, hasOpened: true });
   };
 
+  const listHeld = (roots: readonly Stored[]) => {
+    const held = new Set<JsObject>();
+    const pending = [...roots];
+    while (pending.length > 0) {
+      const part = pending.pop();
+      const value = part instanceof Choice ? part.member?.value : part;
+      if (!(value instanceof JsObject) || value.id < builtinCount || held.has(value)) continue;
+      held.add(value);
+      pending.push(...listParts(value), ...(value.base?.added ?? []));
+      pending.push(...(value.base?.elements.values() ?? []));
+    }
+    return held;
+  };
+
+  const runCallerCode = (handed: readonly JsValue[], changes: ChangedKeys) => {
+    if (heap.isCallRunning?.() !== true) return;
+    runCallerGetter();
+    const state = heap.listState();
+    const held = listHeld([
+      ...handed,
+      ...state.items.map((item) => (item instanceof JsObject ? item : item.value)),
+      ...state.fields.map((field) => {
+        const property = field.object.properties.get(field.name);
+        return property?.kind === "data" ? property.value : undefined;
+      }),
+    ]);
+    const isEverythingLost =
+      (interruption !== undefined && interruption.reach === undefined) ||
+      [...held].some((object) => object.id >= boundary && object.call !== undefined);
+    if (isEverythingLost) {
+      const isHanding = isShared || held.size > 0;
+      interrupt({ count: isHanding ? count : boundary, changes, hasOpened: false });
+      return;
+    }
+    const lostCount = held.size + state.items.length + state.fields.length;
+    if (lostCount + changes.builtins.size === 0) return;
+    const known = interruption?.reach ?? createReach();
+    const fields = new Map(known.fields);
+    for (const field of state.fields) {
+      fields.set(field.object, new Map([...(fields.get(field.object) ?? []), [field.name, field]]));
+    }
+    interrupt({ count: 0, changes, hasOpened: false }, undefined, {
+      ...known,
+      items: new Set([...known.items, ...state.items, ...held]),
+      fields,
+    });
+  };
+
   const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
     const isMaybeChanged = heap.handed.isMaybeChanged(key, value, {
       objects,
@@ -2175,6 +2233,7 @@ export const createHeap = (
     listChanges: () => createChanges(),
     isRewritten: () => true,
     lostState: undefined,
+    listState: (): StateItems => ({ items: [], fields: [] }),
     claimedArguments: undefined,
     createUnknownList: undefined,
     createUnknownText: undefined,
@@ -2354,6 +2413,7 @@ export const createHeap = (
     hasSubscribed: () => hasSubscribed,
     createUnread,
     convertUnknown,
+    runCallerCode,
     share: () => {
       isShared = true;
     },
