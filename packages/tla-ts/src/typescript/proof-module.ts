@@ -11,6 +11,7 @@ export interface Definition {
 export interface Operator {
   name: string;
   parameters: Parameter[];
+  isTyped?: boolean;
 }
 
 export interface Action extends Operator {

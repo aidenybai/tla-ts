@@ -99,6 +99,7 @@ import {
   getConstant,
   getEqual,
   getLength,
+  getNegation,
   getNot,
   getNumber,
   getOr,
@@ -516,14 +517,27 @@ export const createTranslator = (module: ProofModule) => {
     }
   };
 
-  const requireBoolean = (node: ts.Expression, scope: Scope) => {
+  const checkBoolean = (node: ts.Expression) => {
     if (!isBooleanType(getType(node))) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove ${describe(node)} as a condition: it isn't a boolean, so compare it explicitly`,
         node,
       );
     }
+  };
+
+  const requireBooleanValue = (node: ts.Expression, scope: Scope) => {
+    checkBoolean(node);
     return translateExpression(node, scope);
+  };
+
+  const requireBoolean = (node: ts.Expression, scope: Scope): Value => {
+    checkBoolean(node);
+    const inner = skipOuter(node);
+    if (ts.isBinaryExpression(inner)) return translateBinary(inner, scope, true);
+    return ts.isPrefixUnaryExpression(inner) && inner.operator === Kind.ExclamationToken
+      ? getNot(requireBoolean(inner.operand, scope))
+      : translateExpression(inner, scope);
   };
 
   const requireNumber = (node: ts.Expression, scope: Scope) => {
@@ -684,12 +698,14 @@ export const createTranslator = (module: ProofModule) => {
     const parameters = getParameters(proofFunction.node, names);
     const scope = createFunctionScope(parameters, names, [proofFunction.node], undefined);
     inlining.push(proofFunction.node);
-    const body = formatLets(scope.lets, translateBody(proofFunction.node, scope, 2).text, 2);
+    const value = translateBody(proofFunction.node, scope, 2);
+    const body = formatLets(scope.lets, value.text, 2);
     inlining.pop();
     compiling.delete(proofFunction.symbol);
     const operator = {
       name: proofFunction.name,
       parameters: parameters.map((parameter) => parameter[1]),
+      isTyped: value.known === "typed",
     };
     compiled.set(proofFunction.symbol, operator);
     target.push({
@@ -1011,12 +1027,14 @@ export const createTranslator = (module: ProofModule) => {
             node,
           );
         }
-        const operator = defineOperator(proofFunction).name;
+        const operator = defineOperator(proofFunction);
         for (const symbol of proofFunction.reads) recordRead(symbol, node, scope);
         const values = args.map((argument) =>
           argument.kind === "value" ? argument.value : translateArgument(argument.node, scope),
         );
-        return values.length === 0 ? simple(operator) : getApplication(operator, values);
+        const value =
+          values.length === 0 ? simple(operator.name) : getApplication(operator.name, values);
+        return operator.isTyped === true ? getTyped(value) : value;
       }
     }
     return inlineExpression(callable, args, scope, node);
@@ -1397,7 +1415,10 @@ export const createTranslator = (module: ProofModule) => {
       throw new TlaTypeScriptError("tla-ts can't prove an optional call", node);
     }
     const callable = getCallable(node.expression, scope);
-    if (callable === undefined) return translateMethodCall(node, scope);
+    if (callable === undefined) {
+      const value = translateMethodCall(node, scope);
+      return isBooleanType(getType(node)) ? getTyped(value) : value;
+    }
     if (isFunctionType(getType(node))) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove the function that ${describe(node)} returns as a value: call it, or keep it in a const`,
@@ -1577,7 +1598,7 @@ export const createTranslator = (module: ProofModule) => {
     if (ts.isIdentifier(node)) return translateIdentifier(node, scope);
     if (ts.isPrefixUnaryExpression(node)) {
       if (node.operator === Kind.ExclamationToken) {
-        return getNot(requireBoolean(node.operand, scope));
+        return getNegation(requireBoolean(node.operand, scope));
       }
       if (node.operator === Kind.MinusToken) {
         const operand = requireNumber(node.operand, scope);
@@ -1611,7 +1632,7 @@ export const createTranslator = (module: ProofModule) => {
         translateExpression(node.whenFalse, scope),
       );
     }
-    if (ts.isBinaryExpression(node)) return translateBinary(node, scope);
+    if (ts.isBinaryExpression(node)) return translateBinary(node, scope, false);
     if (ts.isPropertyAccessExpression(node)) return translatePropertyAccess(node, scope);
     if (ts.isElementAccessExpression(node)) {
       if (node.questionDotToken !== undefined) {
@@ -1719,7 +1740,11 @@ export const createTranslator = (module: ProofModule) => {
           ? left > right
           : left >= right;
 
-  const translateBinary = (node: ts.BinaryExpression, scope: Scope): Value => {
+  const translateBinary = (
+    node: ts.BinaryExpression,
+    scope: Scope,
+    isCondition: boolean,
+  ): Value => {
     const kind = node.operatorToken.kind;
     if (kind === Kind.EqualsToken || COMPOUND.has(kind)) {
       throw new TlaTypeScriptError(
@@ -1760,7 +1785,7 @@ export const createTranslator = (module: ProofModule) => {
       const left = requireNumber(node.left, scope);
       const right = requireNumber(node.right, scope);
       return getFolded(
-        getBinary(relation, left, right),
+        getTyped(getBinary(relation, left, right)),
         [left, right],
         typeof left.constant === "bigint" && typeof right.constant === "bigint"
           ? foldRelation(relation, left.constant, right.constant)
@@ -1786,11 +1811,13 @@ export const createTranslator = (module: ProofModule) => {
       const right = translateExpression(node.right, scope);
       const equal = getEqual(left, right, isNumberType(getType(node.left)));
       return getFolded(
-        isEqual
-          ? equal
-          : equal.operator === EQUAL.token
-            ? getBinary(UNEQUAL, left, right)
-            : getNot(equal),
+        getTyped(
+          isEqual
+            ? equal
+            : equal.operator === EQUAL.token
+              ? getBinary(UNEQUAL, left, right)
+              : getNot(equal),
+        ),
         [left, right],
         left.constant !== undefined && right.constant !== undefined
           ? (left.constant === right.constant) === isEqual
@@ -1806,18 +1833,27 @@ export const createTranslator = (module: ProofModule) => {
     }
     if (kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken) {
       const isAnd = kind === Kind.AmpersandAmpersandToken;
-      const left = requireBoolean(node.left, scope);
+      const translate = isCondition ? requireBoolean : requireBooleanValue;
+      const left = translate(node.left, scope);
       if (left.constant === !isAnd) return left;
-      const right = requireBoolean(node.right, scope);
+      const right = translate(node.right, scope);
       if (left.constant === isAnd) return right;
-      const value = getBinary(isAnd ? CONJUNCTION : DISJUNCTION, left, right);
+      const isLeftTyped = left.known === "typed";
+      if (!isCondition && !(right.known === "typed" && (isLeftTyped || !isAnd))) {
+        return isAnd
+          ? getConditional(left, right, isLeftTyped ? FALSE : left)
+          : getConditional(left, TRUE, right);
+      }
+      const value = getTyped(getBinary(isAnd ? CONJUNCTION : DISJUNCTION, left, right));
       return right.constant === !isAnd ? { ...value, constant: !isAnd } : value;
     }
     if (kind === Kind.InKeyword && isRecordMap(node.right)) {
-      return getBinary(MEMBER, translateExpression(node.left, scope), {
-        text: `DOMAIN ${wrap(translateExpression(node.right, scope), ATOM)}`,
-        precedence: PREFIX_DOMAIN,
-      });
+      return getTyped(
+        getBinary(MEMBER, translateExpression(node.left, scope), {
+          text: `DOMAIN ${wrap(translateExpression(node.right, scope), ATOM)}`,
+          precedence: PREFIX_DOMAIN,
+        }),
+      );
     }
     throw new TlaTypeScriptError(
       `tla-ts can't prove the operator ${node.operatorToken.getText()}`,
