@@ -428,6 +428,7 @@ export interface PushedArray {
 export interface PushingLoop {
   place: string;
   arrays: readonly PushedArray[];
+  iterated: PushedArray | undefined;
 }
 
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;

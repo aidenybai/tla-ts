@@ -260,7 +260,7 @@ export class TlaEndlessLoopError extends TlaError {
   readonly reason: string;
 
   constructor(place: string) {
-    const reason = `the loop on ${place} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+    const reason = `the loop ${place} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
     super(`tla-ts can't finish a call: ${reason}`);
     this.name = "TlaEndlessLoopError";
     this.reason = reason;

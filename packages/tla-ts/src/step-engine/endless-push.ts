@@ -25,7 +25,7 @@ import {
   lookup,
 } from "./heap";
 import { getPushedLength } from "./native-heap";
-import { keyToTla } from "./native-values";
+import { getBucket, keyToTla, numberFromTla } from "./native-values";
 
 const ENVIRONMENT_FIELDS = new Set<Value>(["env", "lex", "outer", "var"]);
 const HEAP_FIELDS = new Set<Value>(["envs", "envsHeld", "objs", "written"]);
@@ -54,6 +54,21 @@ const getObjectId = (value: Value | undefined) =>
     ? getNumber(getField(value, FIELDS.id))
     : undefined;
 
+const getIteration = (head: LoopHead, iterator: number) => {
+  const objects = getFieldOf(head.state, FIELDS.objs);
+  const slots = getFieldOf(getHeapRecord(objects, iterator), FIELDS.slots);
+  const array = getObjectId(getField(slots, FIELDS.iterated));
+  const length = array === undefined ? undefined : getPushedLength(getHeapRecord(objects, array));
+  const next = numberFromTla(getFieldOf(slots, FIELDS.next));
+  return { array, next, unread: length === undefined ? 0 : length - next };
+};
+
+const getElement = (record: Value, index: number) => {
+  const key = String(index);
+  const bucket = lookup(getFieldOf(record, FIELDS.props), getBucket(key));
+  return bucket === undefined ? undefined : lookup(bucket, keyToTla(key));
+};
+
 class HeadComparison {
   readonly forward = new Map<number, number>();
   readonly backward = new Map<number, number>();
@@ -63,10 +78,12 @@ class HeadComparison {
   readonly environmentCount: number;
   readonly left: LoopHead;
   readonly right: LoopHead;
+  readonly iterator: number | undefined;
 
-  constructor(base: Value, left: LoopHead, right: LoopHead) {
+  constructor(base: Value, left: LoopHead, right: LoopHead, iterator: number | undefined) {
     this.left = left;
     this.right = right;
+    this.iterator = iterator;
     this.objectCount = getHeapSize(getFieldOf(base, FIELDS.objs));
     this.environmentCount = getHeapSize(getFieldOf(base, FIELDS.envs));
   }
@@ -151,6 +168,46 @@ class HeadComparison {
     return compared.has(getField(left, field)) && this.isSameValue(left, right);
   }
 
+  hasSameFields(left: Value, right: Value, skipped: string) {
+    const fields = getFunction(left);
+    const others = getFunction(right);
+    return (
+      fields.domain.length === others.domain.length &&
+      fields.domain.every(
+        (key, index) =>
+          valuesEqual(key, others.domain[index]) &&
+          (key === skipped || this.isSameValue(fields.range[index], others.range[index])),
+      )
+    );
+  }
+
+  isMovedIterator(left: Value, right: Value) {
+    return (
+      this.hasSameFields(left, right, FIELDS.slots.name) &&
+      this.hasSameFields(
+        getFieldOf(left, FIELDS.slots),
+        getFieldOf(right, FIELDS.slots),
+        FIELDS.next.name,
+      )
+    );
+  }
+
+  hasSameUnread(array: number, iterator: number) {
+    const left = getIteration(this.left, iterator);
+    const right = getIteration(this.right, iterator);
+    if (right.array !== array) return false;
+    const leftRecord = getHeapRecord(getFieldOf(this.left.state, FIELDS.objs), array);
+    const rightRecord = getHeapRecord(getFieldOf(this.right.state, FIELDS.objs), array);
+    for (let index = 0; index < Math.max(left.unread, right.unread); index++) {
+      const element = getElement(leftRecord, left.next + index);
+      const other = getElement(rightRecord, right.next + index);
+      if (element === undefined || other === undefined || !this.isSameValue(element, other)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   findGrownArray(base: Value) {
     if (!this.isSameState(base) || !this.isSameValue(this.left.context, this.right.context)) {
       return undefined;
@@ -169,6 +226,10 @@ class HeadComparison {
         for (let id = (page << PAGE_BITS) + 1; id <= last; id++) {
           const [before, left, right] = heaps.map((heap) => getHeapRecord(heap, id));
           if (before === left && left === right) continue;
+          if (isObject && id === this.iterator) {
+            if (!this.isMovedIterator(left, right)) return undefined;
+            continue;
+          }
           const leftLength = getPushedLength(left);
           const rightLength = getPushedLength(right);
           if (
@@ -184,6 +245,7 @@ class HeadComparison {
       }
     }
     if (grown === undefined) return undefined;
+    if (this.iterator !== undefined && !this.hasSameUnread(grown, this.iterator)) return undefined;
     while (this.reached.length > 0) {
       const leftId = this.reached.pop() ?? 0;
       const rightId = this.forward.get(leftId) ?? 0;
@@ -210,7 +272,10 @@ const findVariable = (head: LoopHead, array: PushedArray): Value | undefined => 
   return undefined;
 };
 
-const isHeldOnlyByVariable = (head: LoopHead, loop: Value, array: number) => {
+const holdsArray = (head: LoopHead, variable: PushedArray, array: number) =>
+  getObjectId(findVariable(head, variable)) === array;
+
+const countReferences = (head: LoopHead, loop: Value, object: number, isRead: boolean): number => {
   const pending: Value[] = [head.context, loop];
   let references = 0;
   const visit = (value: Value) => {
@@ -225,7 +290,7 @@ const isHeldOnlyByVariable = (head: LoopHead, loop: Value, array: number) => {
         for (const element of toFiniteSet(inner).elements) pending.push(element);
         continue;
       }
-      if (getObjectId(inner) === array && ++references > 1) return false;
+      if (getObjectId(inner) === object) references++;
       if (getField(inner, FIELDS.shared) === true) return false;
       for (let index = 0; index < inner.range.length; index++) pending.push(inner.range[index]);
     }
@@ -233,17 +298,19 @@ const isHeldOnlyByVariable = (head: LoopHead, loop: Value, array: number) => {
   };
   const state = getFunction(head.state);
   for (let index = 0; index < state.domain.length; index++) {
-    if (!HEAP_FIELDS.has(state.domain[index]) && !visit(state.range[index])) return false;
+    const field = state.domain[index];
+    if (HEAP_FIELDS.has(field) || field === FIELDS.callers.name) continue;
+    if (!visit(state.range[index])) return Infinity;
   }
   for (const field of [FIELDS.objs, FIELDS.envs]) {
     const heap = getFieldOf(head.state, field);
     const size = getHeapSize(heap);
     for (let id = 1; id <= size; id++) {
-      if (field === FIELDS.objs && id === array) continue;
-      if (!visit(getHeapRecord(heap, id))) return false;
+      if (field === FIELDS.objs && id === object && !isRead) continue;
+      if (!visit(getHeapRecord(heap, id))) return Infinity;
     }
   }
-  return references === 1;
+  return references;
 };
 
 const isPlainPush = (left: LoopHead, right: LoopHead, array: number) => {
@@ -277,25 +344,47 @@ const isPlainPush = (left: LoopHead, right: LoopHead, array: number) => {
 export class EndlessPushWatch {
   readonly pushing: PushingLoop;
   readonly base: Value;
+  readonly iterator: number | undefined;
   left: LoopHead | undefined = undefined;
 
-  constructor(pushing: PushingLoop, base: Value) {
+  constructor(pushing: PushingLoop, base: Value, iterator: number | undefined) {
     this.pushing = pushing;
     this.base = base;
+    this.iterator = iterator;
+  }
+
+  getTurns(least: number) {
+    if (this.iterator === undefined || this.left === undefined) return least;
+    const unread = getIteration(this.left, this.iterator).unread;
+    return unread > 0 ? Math.ceil(least / unread) * unread : least;
   }
 
   checkHead(right: LoopHead, loop: Value) {
     const left = this.left;
     this.left = right;
     if (left === undefined) return;
-    const array = new HeadComparison(this.base, left, right).findGrownArray(this.base);
-    if (
-      array !== undefined &&
-      this.pushing.arrays.some((pushed) => getObjectId(findVariable(right, pushed)) === array) &&
-      isPlainPush(left, right, array) &&
-      isHeldOnlyByVariable(right, loop, array)
-    ) {
+    const iterated = this.pushing.iterated;
+    const iterator = this.iterator;
+    const array = new HeadComparison(this.base, left, right, iterator).findGrownArray(this.base);
+    if (array === undefined || !isPlainPush(left, right, array)) return;
+    const holders = this.pushing.arrays.filter((pushed) => holdsArray(right, pushed, array)).length;
+    if (holders === 0) return;
+    const isIterated = iterated !== undefined && holdsArray(right, iterated, array);
+    const known = holders + (isIterated ? 1 : 0) + (iterator === undefined ? 0 : 1);
+    if (countReferences(right, loop, array, iterator !== undefined) === known) {
       throw new TlaEndlessLoopError(this.pushing.place);
     }
   }
 }
+
+export const createPushWatch = (pushing: PushingLoop, head: LoopHead, loop: Value) => {
+  const record = getField(loop, FIELDS.it);
+  if (record === undefined) return new EndlessPushWatch(pushing, head.state, undefined);
+  const iterator = getObjectId(getField(record, FIELDS.iterator));
+  if (iterator === undefined) return undefined;
+  const held = getHeapRecord(getFieldOf(head.state, FIELDS.objs), iterator);
+  return getField(held, FIELDS.class) === "arrayIterator" &&
+    getField(getFieldOf(held, FIELDS.slots), FIELDS.kind) === "value"
+    ? new EndlessPushWatch(pushing, head.state, iterator)
+    : undefined;
+};

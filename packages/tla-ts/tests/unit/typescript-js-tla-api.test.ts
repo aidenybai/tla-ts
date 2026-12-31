@@ -1309,9 +1309,38 @@ describe("run a program on the files that a host passes, as Node runs it on them
       expect((await getBudgetOutcome(source)).error).toMatchObject({
         name: "TlaEndlessLoopError",
         exportIndex: 0,
-        message: `tla-ts can't finish a call: the loop on line ${line} of endless.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory`,
+        message: `tla-ts can't finish a call: the loop in fill on line ${line} of endless.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory`,
       });
     });
+
+    it.each([
+      ["one item", "[{}]", "for (const item of from) to.push(item);"],
+      ["three different items", '[{}, 1, "a"]', "for (const item of from) to.push(item);"],
+      [
+        "the items that a test keeps",
+        "[{ isKept: false }, { isKept: true }]",
+        "for (const item of from) if (item.isKept) to.push(item);",
+      ],
+      [
+        "a copy of each item",
+        "[{ id: 1 }, { id: 2 }]",
+        "for (const item of from) to.push({ ...item });",
+      ],
+      ["what a call returns", "[{}]", "for (const item of from) to.push(wrap(item) && {});"],
+      ["each item by one name", "[{}]", "for (const item of to) to.push(item);", "[], list"],
+      ["new items by a parameter", "[{}]", "while (true) to.push({});", "[], list"],
+    ])(
+      "names the function where a loop adds %s to an array",
+      async (_title, list, loop, given = "list, list") => {
+        const source = `const wrap = (value: unknown) => ({ value });\nconst addAll = (from: any[], to: any[]) => {\n  ${loop}\n};\nexport const fill = () => {\n  const list = ${list};\n  addAll(${given});\n  return wrap(1);\n};\n`;
+        expect((await getBudgetOutcome(source)).error).toMatchObject({
+          name: "TlaEndlessLoopError",
+          exportIndex: 0,
+          message:
+            "tla-ts can't finish a call: the loop in addAll on line 3 of endless.ts repeats the same turn and only adds to an array, until Node throws or runs out of memory",
+        });
+      },
+    );
 
     it.each([
       [
@@ -1325,6 +1354,14 @@ describe("run a program on the files that a host passes, as Node runs it on them
       [
         "runs where a shared buffer exists",
         "const buffer = new SharedArrayBuffer(4);\nconst fill = () => {\n  const out: unknown[] = [];\n  while (true) out.push({});\n};\nfill();\nbuffer.slice(0);\n",
+      ],
+      [
+        "reads an array by index",
+        "const fill = (from: object[], to: object[]) => {\n  for (let index = 0; index < from.length; index++) to.push({ ...from[index] });\n};\nconst list = [{}];\nfill(list, list);\n",
+      ],
+      [
+        "reads an array that an object holds too",
+        "const box = { list: [{}] };\nconst fill = (from: object[], to: object[]) => {\n  for (const item of from) to.push({ ...item });\n};\nfill(box.list, box.list);\nbox.list.pop();\n",
       ],
       [
         "counts its turns",
@@ -1432,6 +1469,66 @@ describe("run a program on the files that a host passes, as Node runs it on them
         'const set = (target: number[], key: string | symbol, value: unknown) => {\n    if (target.length === LIMIT) throw new Error("full");\n    return Reflect.set(target, key, value);\n  };\n  const out = new Proxy([] as number[], { set });\n  try {\n    while (true) out.push(1);\n  } catch {\n    return out.length;\n  }',
       ],
       [
+        "stops adding when a counter in the item ends",
+        "const list = [{ left: LIMIT - 1 }];\n  const addAll = (from: any[], to: any[]) => {\n    for (const item of from) if (item.left-- > 0) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "counts down in each item that it adds",
+        "const list = [LIMIT - 1];\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) if (item > 0) to.push(item - 1);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "counts down only in the items still to read",
+        "const list = [LIMIT];\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) {\n      if ((() => item)() === 1) break;\n      to.push(item - 1);\n    }\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "counts the items it adds to the array it reads",
+        "const list = [1];\n  const addAll = (from: number[], to: number[]) => {\n    let count = 1;\n    for (const item of from) if (count++ < LIMIT) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "reads the length of the array it reads",
+        "const list = [1];\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) if (from.length < LIMIT) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "reads the array it adds to through arguments",
+        "const list = [1];\n  const addAll = function (from: number[], to: number[]) {\n    for (const item of from) if (arguments[0].length < LIMIT) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "calls a closure that reads the array it reads",
+        "const list = [1];\n  const isFull = () => list.length === LIMIT;\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) if (!isFull()) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "reads the array through an item that holds it",
+        "const list: any[] = [];\n  list.push({ list });\n  const addAll = (from: any[], to: any[]) => {\n    for (const item of from) if (item.list.length < LIMIT) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "reads the array that is its own item",
+        "const list: any[] = [{}];\n  list.push(list);\n  const addAll = (from: any[], to: any[]) => {\n    for (const item of from) {\n      if (item.length >= LIMIT) break;\n      to.push(item);\n    }\n    return to.length - 1;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "reads the array through a getter of its item",
+        "const list: any[] = [];\n  list.push({\n    get isFull() {\n      return list.length === LIMIT;\n    },\n  });\n  const addAll = (from: any[], to: any[]) => {\n    for (const item of from) if (!item.isFull) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "reads an array whose iterator's next counts",
+        "const list = [1];\n  const prototype = Object.getPrototypeOf(list.values());\n  const next = prototype.next;\n  let turns = 0;\n  prototype.next = function () {\n    return ++turns >= LIMIT ? { done: true } : next.call(this);\n  };\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) to.push(item);\n    return to.length;\n  };\n  return addAll(list, list);",
+      ],
+      [
+        "reads the keys of the array it adds to",
+        "const list = [1];\n  const addAll = (from: Iterable<number>, to: number[]) => {\n    for (const key of from) if (key < LIMIT - 1) to.push(1);\n    return to.length;\n  };\n  return addAll(list.keys(), list);",
+      ],
+      [
+        "reads keys that a closure captures",
+        "const list = [1];\n  const addAll = (from: Iterable<number>, to: number[]) => {\n    for (const key of from) {\n      if ((() => key)() < LIMIT - 1) to.push(1);\n    }\n    return to.length;\n  };\n  return addAll(list.keys(), list);",
+      ],
+      [
+        "reads a set and adds to an array",
+        "const addAll = (from: Set<number>, to: number[]) => {\n    for (const item of from) to.push(item);\n    return to.length;\n  };\n  return addAll(new Set(Array.from({ length: LIMIT }, (_value, index) => index)), []);",
+      ],
+      [
+        "adds each item of one array to another",
+        "const list = Array.from({ length: LIMIT }, () => 1);\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) to.push(item);\n    return to.length;\n  };\n  return addAll(list, []);",
+      ],
+      [
         "gives an eval its value",
         'return eval("let count = 0; const out = []; while (count < LIMIT) { count++; out.push(count); }");',
       ],
@@ -1439,6 +1536,53 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  "use strict";\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
       expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain("Error: length 4500");
       expect(getFailure(await getOutcome(source, "ends.ts"))).toContain('"length 4500"');
+    });
+
+    it.each([
+      [
+        "whose unread items begin the same but grow",
+        4671,
+        "const addAll = (from: number[], to: number[]) => {\n    for (const item of from) {\n      if ((() => item)() === 90) break;\n      if (item === 0) to.push(0);\n      if (item >= 0) to.push(item + 1);\n    }\n    return to.length;\n  };\n  const list = [...Array(394).fill(-1), 0];\n  return addAll(list, list);",
+      ],
+      [
+        "whose unread items begin the same but shrink",
+        4852,
+        "const addAll = (from: number[], to: number[]) => {\n    let isDropping = false;\n    for (const item of from) {\n      if (item === 1) {\n        if (isDropping) break;\n        isDropping = true;\n        to.push(1);\n      } else if (isDropping) isDropping = false;\n      else to.push(0);\n    }\n    return to.length;\n  };\n  const list = [1, ...Array(97).fill(0)];\n  return addAll(list, list);",
+      ],
+      [
+        "whose iterator counts its own turns",
+        4500,
+        "const prototype = Object.getPrototypeOf([].values());\n  const next = prototype.next;\n  prototype.next = function () {\n    this.turns = (this.turns ?? 0) + 1;\n    return this.turns === 4500 ? { done: true } : next.call(this);\n  };\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) to.push(item);\n    return to.length;\n  };\n  const list = [1];\n  return addAll(list, list);",
+      ],
+      [
+        "whose iterator is done but gives more items",
+        4095,
+        "const prototype = Object.getPrototypeOf([].values());\n  const next = prototype.next;\n  let left = 0;\n  prototype.next = function () {\n    const result = next.call(this);\n    return result.done ? { done: left === 0, value: 0 } : result;\n  };\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) {\n      left = (() => item)() === 0 ? left - 1 : item === 1 ? 0 : 1024;\n      if (item === 0) to.push(left === 0 ? 2 : 1);\n    }\n    return to.length;\n  };\n  const list = [...Array.from({ length: 3070 }, () => 1), 2];\n  return addAll(list, list);",
+      ],
+      [
+        "whose iterator reads the other array that it adds to",
+        4500,
+        "const box = { out: [] as number[] };\n  const prototype = Object.getPrototypeOf([].values());\n  prototype.next = () => ({ done: box.out.length === 4500, value: 1 });\n  const addAll = (from: number[], to: number[]) => {\n    for (const item of from) {\n      if (item === 2) from.push(item);\n      to.push(item);\n    }\n    return to.length;\n  };\n  return addAll([1], box.out);",
+      ],
+    ])("runs a loop to its end %s", async (_title, length, body) => {
+      const source = `const fill = () => {\n  ${body}\n};\nthrow new Error("length " + fill());\n`;
+      expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain(`Error: length ${length}`);
+      expect(getFailure(await getOutcome(source, "ends.ts"))).toContain(`"length ${length}"`);
+    });
+
+    it.each([
+      [
+        "its function's arguments",
+        "const self = addAll;\n  for (const item of from) if (self.arguments[0].length < 4500) to.push(item);",
+      ],
+      [
+        "arguments that follow a parameter",
+        "from = to = [1];\n  for (const item of from) if (arguments[0].length < 4500) to.push(item);",
+      ],
+    ])("runs a loop to its end that reads the array through %s", async (_title, body) => {
+      const source = `const addAll = function (from, to) {\n  ${body}\n  return to.length;\n};\nconst fill = () => {\n  const list = [1];\n  return addAll(list, list);\n};\nthrow new Error("length " + fill());\n`;
+      expect(runNode({ "ends.cjs": source }, "ends.cjs").stderr).toContain("Error: length 4500");
+      expect(getFailure(await getOutcome(source, "ends.cjs"))).toContain('"length 4500"');
     });
   });
 

@@ -6287,14 +6287,20 @@ export const specialize = (
   };
 
   const getPushingLoop = (node: ts.IterationStatement, scope: Scope): PushingLoop | undefined => {
-    const arrays = getPushedArrays(node, evals.ancestors, (receiver) =>
+    const pushed = getPushedArrays(node, evals.ancestors, (receiver) =>
       scope.locals?.slots.get(receiver),
     );
-    if (arrays.length === 0) return undefined;
+    if (pushed === undefined) return undefined;
     const sourceFile = currentSourceFile ?? node.getSourceFile();
     const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
     const path = files[(fileNumbers.get(sourceFile) ?? 1) - 1]?.path ?? sourceFile.fileName;
-    return { place: `line ${line} of ${path.slice(path.lastIndexOf("/") + 1)}`, arrays };
+    const owner = ts.findAncestor(node, ts.isFunctionLike);
+    const name = owner === undefined ? undefined : ts.getNameOfDeclaration(owner);
+    const caller = name !== undefined && ts.isIdentifier(name) ? `in ${name.text} ` : "";
+    return {
+      place: `${caller}on line ${line} of ${path.slice(path.lastIndexOf("/") + 1)}`,
+      ...pushed,
+    };
   };
 
   const loop = (
@@ -6497,6 +6503,7 @@ export const specialize = (
       file: currentFile,
       number: loopCounts[currentFile],
       suffix: getSuffix(currentFile, loopCounts[currentFile]),
+      pushing: isEnumerate || isAwait ? undefined : getPushingLoop(node, scope),
     });
     const loopId = defineBasedId("Loop", currentFile, id, loopCounts[currentFile]);
     const initializer = node.initializer;

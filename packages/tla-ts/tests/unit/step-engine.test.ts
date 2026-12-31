@@ -54,6 +54,36 @@ const getCallEntries = (result: EngineResult) =>
 const getNativeFallbacks = (result: EngineResult) =>
   result.fallbacks.filter((entry) => entry[0].startsWith("native: "));
 
+describe("runs a long loop that adds each item to an array natively", () => {
+  it.each([
+    ["an array", "Array(2100).fill(1)"],
+    ["an array's keys", "Array(2100).fill(1).keys()"],
+    ["an array's entries", "Array(2100).fill(1).entries()"],
+    ["a typed array", "new Uint8Array(2100)"],
+    ["a set", "new Set(Array(2100).keys())"],
+    ["a map's values", "new Map(Array(2100).fill(1).entries()).values()"],
+    ["a string", '"a".repeat(2100)'],
+    ["a generator", "(function* () { for (let index = 0; index < 2100; index++) yield index; })()"],
+    [
+      "an object's own iterator",
+      "{ [Symbol.iterator]: () => { let left = 2100; return { next: () => ({ done: left-- === 0, value: 1 }) }; } }",
+    ],
+  ])("over %s", async (_title, items) => {
+    const native = await checkModel(
+      `let total = 0;
+export const copy = () => {
+  const kept: unknown[] = [];
+  for (const item of ${items}) kept.push(item);
+  total = kept.length;
+};
+`,
+      "on",
+    );
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+  });
+});
+
 describe("runs a model's calls of program code natively", () => {
   const getSource = (most: number) =>
     `let count = 0;
