@@ -422,6 +422,7 @@ interface Constructor extends CalledPath {
 
 interface Factory extends Constructor {
   symbol: ts.Symbol | undefined;
+  isHidden: boolean;
 }
 
 interface ConstructedPart {
@@ -2443,12 +2444,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? getSpreadLists(rest.name, rest.type).map((spread) => [...declared.slice(0, -1), ...spread])
       : [declared];
   };
-  const getCandidates = (path: readonly string[], symbol: ts.Symbol): Factory[] => {
+  const getCandidates = (
+    path: readonly string[],
+    symbol: ts.Symbol,
+    isHidden = false,
+  ): Factory[] => {
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
     const type = checker.getTypeOfSymbol(value);
-    const fromSignature = (signature: ts.Signature, isNew: boolean): Factory[] =>
-      getArgumentLists(
+    const isAbstract = (type.getSymbol()?.declarations ?? []).some(
+      (declaration) =>
+        isClassDeclaration(declaration) && hasModifier(declaration, ts.SyntaxKind.AbstractKeyword),
+    );
+    const fromSignature = (signature: ts.Signature, isNew: boolean): Factory[] => {
+      const constructorNode = signature.getDeclaration();
+      return getArgumentLists(
         signature.getParameters().map((parameter) => {
           const declaration = parameter.valueDeclaration;
           const node =
@@ -2469,25 +2479,28 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         returned: signature.getReturnType(),
         typeParameters: signature.getTypeParameters() ?? [],
         runner: undefined,
+        isHidden:
+          isHidden ||
+          (isNew &&
+            (isAbstract || (constructorNode !== undefined && isNonPublic(constructorNode)))),
       }));
+    };
     const constructSignatures = type.getConstructSignatures();
     return [
       ...type.getCallSignatures().flatMap((signature) => fromSignature(signature, false)),
-      ...constructSignatures
-        .filter((signature) => {
-          const declaration = signature.getDeclaration();
-          return declaration === undefined || !isNonPublic(declaration);
-        })
-        .flatMap((signature) => fromSignature(signature, true)),
+      ...constructSignatures.flatMap((signature) => fromSignature(signature, true)),
       ...(constructSignatures.length === 0
         ? []
         : type
             .getProperties()
-            .filter(
-              (property) =>
-                property.name !== "prototype" && !(property.declarations ?? []).some(isNonPublic),
-            )
-            .flatMap((property) => getCandidates([...path, property.name], property))),
+            .filter((property) => property.name !== "prototype")
+            .flatMap((property) =>
+              getCandidates(
+                [...path, property.name],
+                property,
+                isHidden || (property.declarations ?? []).some(isNonPublic),
+              ),
+            )),
     ];
   };
   const reachedModules = new Map<ts.SourceFile, ReachedModule>();
@@ -2530,6 +2543,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               returned,
               typeParameters: signature?.getTypeParameters() ?? [],
               runner: undefined,
+              isHidden: false,
             }));
       }),
       ...sourceFile.statements.flatMap((statement) => {
@@ -3073,15 +3087,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const covered = mapRungs(grownMask, [found], (index) => isCovered(type, found[index]));
       uncoveredMask &= ~getRungMask(grownMask, (index) => covered[index]);
     };
-    const addGroups = (isRun: boolean) => {
+    const addGroups = (isRun: boolean, isHidden: boolean) => {
       for (const isExact of [true, false]) {
         for (const group of constructorGroups) {
           if (uncoveredMask === 0) return;
-          const typeConstructors = group
-            .get(symbol)
-            ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
+          const typeConstructors = (group.get(symbol) ?? []).filter(
+            (constructor) =>
+              (constructor.runner !== undefined) === isRun && constructor.isHidden === isHidden,
+          );
           if (
-            typeConstructors !== undefined &&
             typeConstructors.some((constructor) =>
               getOwnTargets(constructor.returned).includes(symbol),
             ) === isExact
@@ -3092,13 +3106,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     };
     const isRunning = isRunAllowed;
-    isRunAllowed = false;
-    addGroups(false);
-    isRunAllowed = isRunning;
-    if (isRunning) {
-      addGroups(false);
-      addGroups(true);
-    }
+    const addAllGroups = (isHidden: boolean) => {
+      isRunAllowed = false;
+      addGroups(false, isHidden);
+      isRunAllowed = isRunning;
+      if (isRunning) {
+        addGroups(false, isHidden);
+        addGroups(true, isHidden);
+      }
+    };
+    addAllGroups(false);
+    const partlyFilledMask = getRungMask(uncoveredMask, (index) => found[index].length > 0);
+    uncoveredMask &= ~partlyFilledMask;
+    addAllGroups(true);
+    uncoveredMask |= partlyFilledMask;
     const getLabel = (constructor: Constructor) =>
       getCallText(
         constructor,
