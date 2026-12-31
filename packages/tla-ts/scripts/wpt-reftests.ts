@@ -100,6 +100,7 @@ const load = (url) => new Promise((resolve) => {
   frame.style = "position: absolute; left: 0; top: 0; width: 800px; height: 600px; border: 0";
   frame.src = url;
   frame.onload = () => resolve(frame);
+  window.onmessage = (event) => frame.contentWindow.postMessage(event.data, "*");
   document.body.append(frame);
 });
 const draw = () => new Promise((resolve) => requestAnimationFrame(resolve));
