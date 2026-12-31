@@ -82,6 +82,7 @@ describe("contracts that read a field beside one that a skipped part sets", () =
     ["sets in a callback", "[held].forEach((one: any) => { one.other += 1; });", "held.count"],
     ["adds to another object", "spare.more = 1;", "held.count"],
     ["sets by a pattern", "[spare.other] = [6];", "held.count"],
+    ["sets as it makes a promise", "new Promise(() => { held.other = 1; });", "held.count"],
     [
       "copies to a new object",
       "const own: any = Object.assign({}, held); own.count = 6;",
@@ -102,6 +103,7 @@ describe("contracts that read a field beside one that a skipped part sets", () =
     ["deletes", "delete held.count;", "held.count"],
     ["sets by a pattern", "({ first: held.count } = { first: 6 });", "held.count"],
     ["sets in a loop", "for (held.count of [6]);", "held.count"],
+    ["sets as it makes a promise", "new Promise(() => { held.count = 6; });", "held.count"],
     ["sets by Object.assign", "Object.assign(held, { count: 6 });", "held.count"],
     ["defines again", "Object.defineProperty(held, 'count', { value: 6 });", "held.count"],
     ["lists", "held.other = 1;", "Object.values(held).includes(1) ? 6 : 5"],

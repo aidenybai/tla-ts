@@ -176,6 +176,19 @@ const isInMadeFunction = (node: ts.Node, code: ts.Node) => {
   return made !== code && !(ts.isClassLike(code) && made?.parent === code);
 };
 
+const isEndlessPromise = (node: ts.Identifier) => {
+  const created = node.parent;
+  const executor = ts.isNewExpression(created) ? created.arguments?.[0] : undefined;
+  return (
+    node.text === "Promise" &&
+    executor !== undefined &&
+    ts.isArrowFunction(executor) &&
+    executor.parameters.length === 0 &&
+    executor.modifiers === undefined &&
+    ts.isExpressionStatement(created.parent)
+  );
+};
+
 const isNameOf = (node: ts.Identifier, code: ts.Node) =>
   (ts.isFunctionLike(code) || ts.isClassLike(code)) && code.name === node;
 
@@ -337,7 +350,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
         if (SHARED_NAMES.has(node.text)) isListed = false;
         const binding = code.find(node.text);
         if (binding === undefined && !isMemberName(node) && !isDeclaring(code.node, node.text)) {
-          isHostReached ||= !PURE_GLOBALS.has(node.text);
+          isHostReached ||= !PURE_GLOBALS.has(node.text) && !isEndlessPromise(node);
           isReplacingBuiltins ||= isWritingName(node.text) && !isKnownObjectCall(node);
           isHoldingBuiltins ||= isHoldingGlobal(node);
         }
