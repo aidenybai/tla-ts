@@ -756,10 +756,21 @@ export const buildCoverage = (
   const hasParams = (resolved: Resolved | undefined) =>
     resolved?.definition.kind === "Operator" && resolved.definition.params.length > 0;
 
+  // SANY gives an instance's operator a SubstInNode body, which CostModelCreator connects to no application.
+  const getConnectedBody = (definition: Definition | undefined) =>
+    definition?.kind === "Operator" && getActionPredicate(definition.body) === definition.body
+      ? getUnboundBody(definition.body, environment)
+      : undefined;
+
   const getOperatorBody = (argument: Expression, locals: Local | undefined) => {
     // SANY's OpArgNode names the operator constant an instance substitutes, so CostModelCreator connects no body to it.
     if (substitutedExpressions.has(argument)) return undefined;
-    if (argument.kind === "Lambda") return argument.body;
+    if (argument.kind === "Lambda") {
+      const body = argument.body;
+      return body.kind === "Apply" && untracedExpressions.has(body)
+        ? getConnectedBody(resolve(body, body.operator, locals)?.definition)
+        : body;
+    }
     if (argument.kind !== "Identifier") return undefined;
     const definition = resolve(argument, argument.name, locals)?.definition;
     if (definition && "isLetSubstitute" in definition) return undefined;
@@ -768,8 +779,7 @@ export const buildCoverage = (
         ? findLocal(locals, argument.name)?.operatorBody
         : undefined;
     }
-    // SANY gives an instance's operator a SubstInNode body, which CostModelCreator connects to no application.
-    return getActionPredicate(definition.body) === definition.body ? definition.body : undefined;
+    return getConnectedBody(definition);
   };
 
   const walkArgument = (
@@ -792,7 +802,7 @@ export const buildCoverage = (
         const outer = unadopted;
         // SANY's OpArgNode holds the operator as declared, so CostModelCreator doesn't visit the definition the config substitutes for it.
         if (!isLocallyResolved(argument) && environment.substitutions.has(argument.name)) {
-          unadopted = resolved.definition.body;
+          unadopted = getUnboundBody(resolved.definition.body, environment);
         }
         walkDefinition(resolved);
         unadopted = outer;

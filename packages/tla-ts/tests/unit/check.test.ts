@@ -3218,6 +3218,40 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    [
+      "an instance binds",
+      "I == INSTANCE B WITH s <- [a |-> x]",
+      "I!A",
+      "col 27 to line 10, col 35",
+    ],
+    [
+      "an instance with a parameter has",
+      "P(n) == INSTANCE B WITH s <- x",
+      "P(3)!A",
+      "col 30 to line 10, col 30",
+    ],
+  ])(
+    "covers the body of an operator that %s when it is passed as an argument, as TLC does",
+    async (_title, instance, call, columns) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nCall(F(_), z) == F(z)\nA == \\A e \\in {1, 2, 3} : Call(Op, e) = Call(Op, e)\n====\n${instance}\nInit == x = 0\nNext == x' = 1 - x\nInv == ${call}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        `line 13, col 8 to line 13, col ${7 + call.length} of module M: 2`,
+        `|line 10, ${columns} of module M: 2`,
+        "|line 8, col 6 to line 8, col 51 of module M: 2",
+        "||line 8, col 27 to line 8, col 51 of module M: 6",
+        "|||line 8, col 27 to line 8, col 37 of module M: 6",
+        "|||line 8, col 41 to line 8, col 51 of module M: 6",
+        "||||line 7, col 18 to line 7, col 21 of module M: 12",
+        "||||line 6, col 10 to line 6, col 10 of module M: 6",
+        "||line 8, col 15 to line 8, col 23 of module M: 2:8",
+      ]);
+    },
+  );
+
+  it.each([
     ["CONSTRAINT", 3, 1],
     ["ACTION_CONSTRAINT", 4, 2],
   ])(
