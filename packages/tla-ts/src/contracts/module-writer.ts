@@ -39,6 +39,7 @@ export const createWriter = (options: WriterOptions) => {
   const finished = new Set<Definition>();
   const recursive = new Set<Definition>();
   let isUsingReals = false;
+  let isUsingFingerprints = false;
   const importedNames = specFile.file.statements.flatMap((statement) => {
     const bindings = ts.isImportDeclaration(statement)
       ? statement.importClause?.namedBindings
@@ -105,6 +106,9 @@ export const createWriter = (options: WriterOptions) => {
     defineInstance: (instance) => defineInstance(instance),
     useReals: () => {
       isUsingReals = true;
+    },
+    useFingerprints: () => {
+      isUsingFingerprints = true;
     },
   };
 
@@ -254,6 +258,7 @@ export const createWriter = (options: WriterOptions) => {
       ),
     getInstancedFiles: (): ReadonlySet<SpecFile> => instancedFiles,
     isUsingReals: () => isUsingReals,
+    isUsingFingerprints: () => isUsingFingerprints,
   };
 };
 

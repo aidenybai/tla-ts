@@ -5,7 +5,14 @@ import { EQUAL, getAnd, getBinary, getOr, simple, type Value } from "../typescri
 import type { ContractFormulas } from "./contract-formula";
 import { getValueDomain } from "./domains";
 import type { Claim } from "./execute";
-import { getImplication, getState, type Lowering, type Scope, type Term } from "./lower";
+import {
+  getImplication,
+  getState,
+  type Lowering,
+  type Scope,
+  type Term,
+  FINGERPRINTS,
+} from "./lower";
 import { createWriter } from "./module-writer";
 import {
   type Contract,
@@ -218,7 +225,13 @@ export const createSpecification = (
     }
   }
   return {
-    definitions: moduleWriter.getSections().join("\n\n"),
+    definitions: [
+      ...(moduleWriter.isUsingFingerprints() ? [`${FINGERPRINTS} == INSTANCE TLCExt`] : []),
+      ...(erasedGhosts !== undefined && moduleWriter.isUsingReals()
+        ? ["LOCAL INSTANCE Reals"]
+        : []),
+      ...moduleWriter.getSections(),
+    ].join("\n\n"),
     names: [...names, ...moduleWriter.getDefinedNames()],
     actions,
   };

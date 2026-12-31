@@ -42,7 +42,7 @@ import {
   type Value,
   wrap,
 } from "../typescript/proof-values";
-import { getKeySet } from "./domains";
+import { getKeySet, isHoldingUnknown } from "./domains";
 import {
   type Definition,
   getOperatorName,
@@ -85,6 +85,7 @@ export interface Writer {
   define: (definition: Definition) => string;
   defineInstance: (instance: Instance) => string;
   useReals: () => void;
+  useFingerprints: () => void;
 }
 
 export interface Scope {
@@ -141,6 +142,8 @@ const COMPARISONS = new Map<ts.SyntaxKind, BinaryOperator>([
   [ts.SyntaxKind.GreaterThanToken, MORE],
   [ts.SyntaxKind.GreaterThanEqualsToken, AT_LEAST],
 ]);
+
+export const FINGERPRINTS = "TlaTsFingerprints";
 
 const STANDARD_ERRORS = [
   "AggregateError",
@@ -212,6 +215,16 @@ export const getEqual = (left: Term, right: Term): Term => {
     .filter((pair) => !kept.includes(pair))
     .reduce<Term>((joined, pair) => getAnd(joined, getEqual(pair[0], pair[1])), TRUE);
   return kept.length === 0 ? changed : getAnd(changed, getUnchanged(kept.map((pair) => pair[1])));
+};
+
+const getFingerprint = (value: Term) => atom(`${FINGERPRINTS}!TLCFP(${value.text})`);
+
+// TLC raises an error when it compares a number with a string, and a function can throw either. Their fingerprints differ.
+const getMixedEqual = (left: Term, right: Term): Term => {
+  const isEqual = getEqual(left, right);
+  return isEqual.constant === undefined
+    ? getAnd(getBinary(EQUAL, getFingerprint(left), getFingerprint(right)), isEqual)
+    : isEqual;
 };
 
 export const getImplication = (premise: Value, conclusion: Value): Value => {
@@ -689,10 +702,17 @@ export const createLowering = (program: SpecProgram) => {
     const prefix = PREFIX_OPERATORS.get(operator);
     if (prefix !== undefined) return getPrefix(operator, lower(args[0], scope), prefix);
     switch (operator) {
-      case "eq":
-        return isGhostUpdate(args[0], scope) || isGhostUpdate(args[1], scope)
-          ? TRUE
-          : getEqual(lowerEquated(args[0], args[1], scope), lowerEquated(args[1], args[0], scope));
+      case "eq": {
+        if (isGhostUpdate(args[0], scope) || isGhostUpdate(args[1], scope)) return TRUE;
+        const isMixed =
+          scope.erasedGhosts !== undefined &&
+          args.some((argument) => isHoldingUnknown(checker, getType(argument)));
+        if (isMixed) requireWriter(scope, node).useFingerprints();
+        return (isMixed ? getMixedEqual : getEqual)(
+          lowerEquated(args[0], args[1], scope),
+          lowerEquated(args[1], args[0], scope),
+        );
+      }
       case "Set":
         return atom(`{${args.map((argument) => lower(argument, scope).text).join(", ")}}`);
       case "Record": {
@@ -1271,6 +1291,13 @@ export const createLowering = (program: SpecProgram) => {
     }
     if (value.constant !== undefined) {
       return options.some((option) => option.constant === value.constant) ? TRUE : FALSE;
+    }
+    if (scope.erasedGhosts !== undefined) {
+      requireWriter(scope, node).useFingerprints();
+      return options.reduce<Term>(
+        (joined, option) => getOr(joined, getMixedEqual(value, option)),
+        FALSE,
+      );
     }
     return options.length === 1
       ? getPlainEqual(value, options[0])
