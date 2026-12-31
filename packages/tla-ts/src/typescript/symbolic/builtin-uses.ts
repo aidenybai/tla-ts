@@ -148,7 +148,7 @@ const BROWSER_NAMES = new Set(["document", "history", "localStorage", "location"
 
 const LINK_NAMES = new Set(["__proto__", "constructor", "prototype"]);
 
-type MemberAccess = ts.PropertyAccessExpression | ts.ElementAccessExpression;
+export type MemberAccess = ts.PropertyAccessExpression | ts.ElementAccessExpression;
 
 const HELD_KINDS = ts.TypeFlags.Object | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
 
@@ -266,6 +266,13 @@ const isWritingThis = (node: ts.Node): boolean => {
     ts.forEachChild(node, isWritingThis) === true
   );
 };
+
+const getFieldKey = (member: ts.ClassElement) =>
+  ts.isPropertyDeclaration(member) &&
+  ts.isIdentifier(member.name) &&
+  (member.initializer === undefined || !isWritingThis(member.initializer))
+    ? member.name.text
+    : ANY_KEY;
 
 const getKeyText = (node: MemberAccess) =>
   ts.isPropertyAccessExpression(node)
@@ -845,11 +852,15 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
       ? isImportingOther(node)
       : node.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isClassLike(node) && node.members.some(isWritingThis) && isAboveOther(node, checker)) ||
         (isName(node) && writers.has(node.text) && isTakingWriter(node));
 
   const addHeld = (node: ts.Node, changes: ChangedKeys) => {
     if (isRunningOther(node)) changes.builtins.add(ANY_KEY);
+    if (ts.isClassLike(node) && isAboveOther(node, checker)) {
+      for (const member of node.members) {
+        if (isWritingThis(member)) changes.builtins.add(getFieldKey(member));
+      }
+    }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
     if (isTypeOnly(node) || isHelper(node)) return;
     if (isName(node) && node.text === "getPrototypeOf" && !isOnlyCompared(node.parent)) {
