@@ -328,6 +328,8 @@ LayoutWrapped(frags, node, v) ==
 \* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
 LayoutTurnOf(g, frags, node, stop) ==
   IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
+\* A turn of what is in a node without a box, which stays deep only in one that keeps depth: only the parent of an element gives it depth.
+LayoutPassed(g, node, turn) == IF turn.is2D THEN turn ELSE IF (IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutIsDeep(LayoutValues(g, node)) ELSE FALSE) THEN turn ELSE LayoutFlat(turn)
 \* The same with the depth that the node has in what holds it.
 LayoutTurnDeep(g, frags, node, stop) ==
   LET ups == LayoutUps(g.s, node)
@@ -341,8 +343,7 @@ LayoutTurnDeep(g, frags, node, stop) ==
             seen == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
             area == LayoutTurnArea(v[N("transform-box")], LayoutWrapped(frags, at, v))
             deep == IF seen.is2D THEN seen ELSE IF LayoutIsDeep(v) THEN seen ELSE LayoutFlat(seen)
-            \* Only the parent of an element gives it depth.
-            past == IF i = 1 \/ acc.is2D THEN acc ELSE IF (IF LayoutTarget(at) \in DOMAIN g.cx.known THEN LayoutIsDeep(v) ELSE FALSE) THEN acc ELSE LayoutFlat(acc)
+            past == IF i = 1 THEN acc ELSE LayoutPassed(g, at, acc)
         IN IF own = <<>> THEN past
            ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN past
              ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)

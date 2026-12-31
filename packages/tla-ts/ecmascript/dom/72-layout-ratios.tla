@@ -26,15 +26,16 @@ AspectWide(box, name, base, wide) ==
 AspectIsLoose(box, name) == box.v[name] = N("auto") \/ box.v[name] \in LayoutContentWords
 \* Whether a box's width comes from its height.
 AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) /\ ~(base = Absent /\ FetchFind(box.v[N("width")], <<37>>, 1) # 0) THEN FALSE ELSE AspectWide(box, N("height"), base, 0) # Absent
+\* The upper limit of a width, whose own limit is given. One by the content is what the ratio makes of a definite height, but at least low.
+AspectMost(box, base, extra, given, low) ==
+  IF box.v[N("max-width")] \notin LayoutContentWords \/ given = Absent THEN given ELSE LayoutMax(LayoutOr(AspectWide(box, N("height"), base, extra), given), LayoutOr(low, 0))
 \* The limits of a width, with those that the ratio brings from the other axis (§4.4) and the automatic minimum (§4.3).
 AspectClamp(g, box, size, base, extra, least, given) ==
   LET Sent(name) == AspectWide(box, name, base, extra)
-      \* A limit that asks for the size of the content takes what the ratio makes of a definite height.
-      Content(name) == IF box.v[name] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
-      content == Content(N("min-width"))
+      content == IF box.v[N("min-width")] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
       own == IF content = Absent THEN least ELSE content
       sentLow == Sent(N("min-height"))
-      most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(LayoutOr(Content(N("max-width")), given), LayoutOr(sentLow, 0)) ELSE given
+      most == AspectMost(box, base, extra, given, sentLow)
       low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
       sentHigh == Sent(N("max-height"))
       high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(own, 0)), low)

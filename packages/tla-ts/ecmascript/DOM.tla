@@ -6307,6 +6307,7 @@ RECURSIVE AspectDown(_, _, _, _, _)
 RECURSIVE AspectWide(_, _, _, _)
 RECURSIVE AspectIsLoose(_, _)
 RECURSIVE AspectIsLed(_, _)
+RECURSIVE AspectMost(_, _, _, _, _)
 RECURSIVE AspectClamp(_, _, _, _, _, _, _)
 RECURSIVE AspectIsOpen(_)
 RECURSIVE AspectFreed(_, _)
@@ -6415,6 +6416,7 @@ RECURSIVE LayoutInkers(_)
 RECURSIVE LayoutTurnArea(_, _)
 RECURSIVE LayoutWrapped(_, _, _)
 RECURSIVE LayoutTurnOf(_, _, _, _)
+RECURSIVE LayoutPassed(_, _, _)
 RECURSIVE LayoutTurnDeep(_, _, _, _)
 RECURSIVE LayoutPointAt(_, _, _)
 RECURSIVE LayoutCorners(_, _)
@@ -40021,6 +40023,10 @@ TypedManyParts == TypedCorners \cup {N("border-image-outset"), N("border-image-r
 TypedPairs ==
   {N("margin-block"), N("margin-inline"), N("padding-block"), N("padding-inline"), N("inset-block"), N("inset-inline"), N("border-inline-color"), N("border-inline-style"),
    N("border-inline-width"), N("border-inline"), N("border-inline-start"), N("border-inline-end"), N("overflow-clip-margin"), N("text-decoration-skip")}
+ViewHidesOn(got, ups, IsAway(_)) ==
+  LET IsPlane(i) == IF LayoutTarget(ups[i]) \notin DOMAIN got.cx.known THEN FALSE ELSE LET v == LayoutValues(got, ups[i]) IN LayoutIsTurned(v) \/ LayoutWillChange(v, {N("transform")})
+      IsApart(i) == \E k \in 1..(i - 1) : IsPlane(k) /\ \A up \in (k + 1)..i : ViewIsDeep(got, ups[up])
+  IN \E i \in DOMAIN ups : IsAway(ups[i]) /\ ~IsApart(i)
 ViewDeepened(got, node, key, Point(_)) ==
   LET ups == LayoutUps(got.s, node)
       count == Len(ups)
@@ -77872,14 +77878,14 @@ AspectWide(box, name, base, wide) ==
   IN IF ratio = Absent THEN Absent ELSE IF size = Absent THEN Absent ELSE AspectAcross(box.v, ratio, size, wide, tall)
 AspectIsLoose(box, name) == box.v[name] = N("auto") \/ box.v[name] \in LayoutContentWords
 AspectIsLed(box, base) == IF ~AspectIsLoose(box, N("width")) /\ ~(base = Absent /\ FetchFind(box.v[N("width")], <<37>>, 1) # 0) THEN FALSE ELSE AspectWide(box, N("height"), base, 0) # Absent
+AspectMost(box, base, extra, given, low) ==
+  IF box.v[N("max-width")] \notin LayoutContentWords \/ given = Absent THEN given ELSE LayoutMax(LayoutOr(AspectWide(box, N("height"), base, extra), given), LayoutOr(low, 0))
 AspectClamp(g, box, size, base, extra, least, given) ==
   LET Sent(name) == AspectWide(box, name, base, extra)
-      \* A limit that asks for the size of the content takes what the ratio makes of a definite height.
-      Content(name) == IF box.v[name] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
-      content == Content(N("min-width"))
+      content == IF box.v[N("min-width")] \in LayoutContentWords THEN Sent(N("height")) ELSE Absent
       own == IF content = Absent THEN least ELSE content
       sentLow == Sent(N("min-height"))
-      most == IF box.v[N("max-width")] \in LayoutContentWords THEN IF given = Absent THEN Absent ELSE LayoutMax(LayoutOr(Content(N("max-width")), given), LayoutOr(sentLow, 0)) ELSE given
+      most == AspectMost(box, base, extra, given, sentLow)
       low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
       sentHigh == Sent(N("max-height"))
       high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(own, 0)), low)
@@ -78556,6 +78562,7 @@ LayoutWrapped(frags, node, v) ==
      ELSE [own EXCEPT !.x = x, !.y = y, !.w = Most(LAMBDA one : one.x + one.w) - x, !.h = Most(LAMBDA one : one.y + one.h) - y, !.border = <<0, 0, 0, 0>>, !.padding = <<0, 0, 0, 0>>]
 LayoutTurnOf(g, frags, node, stop) ==
   IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
+LayoutPassed(g, node, turn) == IF turn.is2D THEN turn ELSE IF (IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutIsDeep(LayoutValues(g, node)) ELSE FALSE) THEN turn ELSE LayoutFlat(turn)
 LayoutTurnDeep(g, frags, node, stop) ==
   LET ups == LayoutUps(g.s, node)
       until == {i \in DOMAIN ups : ups[i] = stop}
@@ -78568,8 +78575,7 @@ LayoutTurnDeep(g, frags, node, stop) ==
             seen == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
             area == LayoutTurnArea(v[N("transform-box")], LayoutWrapped(frags, at, v))
             deep == IF seen.is2D THEN seen ELSE IF LayoutIsDeep(v) THEN seen ELSE LayoutFlat(seen)
-            \* Only the parent of an element gives it depth.
-            past == IF i = 1 \/ acc.is2D THEN acc ELSE IF (IF LayoutTarget(at) \in DOMAIN g.cx.known THEN LayoutIsDeep(v) ELSE FALSE) THEN acc ELSE LayoutFlat(acc)
+            past == IF i = 1 THEN acc ELSE LayoutPassed(g, at, acc)
         IN IF own = <<>> THEN past
            ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN past
              ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)
@@ -82712,9 +82718,7 @@ ViewIsAway(got, node) ==
         IF LayoutTarget(up) \notin DOMAIN got.cx.known THEN FALSE ELSE IF LayoutValues(got, up)[N("backface-visibility")] # N("hidden") THEN FALSE
         ELSE LET plane == ViewPlane(got, up) IN ~plane.is2D /\ NumLess(MatrixInverse(plane).m[11], PosZero)
       IsFlat(up) == IF LayoutTarget(up) \notin got.turners THEN FALSE ELSE LET own == LayoutTurnDeep(got, got.frags, up, LayoutUp(got.s, up)) IN ~own.is2D /\ ~NumIsFinite(MatrixInverse(own).m[1])
-      IsPlane(i) == IF LayoutTarget(ups[i]) \notin DOMAIN got.cx.known THEN FALSE ELSE LET v == LayoutValues(got, ups[i]) IN LayoutIsTurned(v) \/ LayoutWillChange(v, {N("transform")})
-      IsApart(i) == \E k \in 1..(i - 1) : IsPlane(k) /\ \A up \in (k + 1)..i : ViewIsDeep(got, ups[up])
-  IN got.turners # {} /\ \E i \in DOMAIN ups : IsFlat(ups[i]) \/ (IsAway(ups[i]) /\ ~IsApart(i))
+  IN got.turners # {} /\ ((\E i \in DOMAIN ups : IsFlat(ups[i])) \/ ViewHidesOn(got, ups, IsAway))
 ViewStand(got, node) ==
   LET Middle(plane) == LET own == SelectSeq(got.frags, LAMBDA one : one.node = plane) IN IF own = <<>> THEN <<PosZero, PosZero>> ELSE <<LayoutNum(own[1].x + (own[1].w \div 2)), LayoutNum(own[1].y + (own[1].h \div 2))>>
   IN ViewDeepened(got, node, ViewKey(got.s, got, node).own, Middle)
