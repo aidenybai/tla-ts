@@ -229,6 +229,7 @@ interface Hooks {
   /** Whether a claim reads how many arguments a call passes to a rest parameter. */
   isRestCounted: boolean;
   hasOtherBuiltins: () => boolean;
+  hasHeldBuiltins: () => boolean;
   lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
@@ -334,6 +335,7 @@ export const createHeap = (
   let interruption: Interruption | undefined;
   let lost: Reach | undefined;
   let hasLostBuiltins = false;
+  let hasLostModules = false;
   const fromSkipped = new Set<Stored>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
@@ -866,8 +868,10 @@ export const createHeap = (
   const isLost = (item: Binding | JsObject) => lost?.items.has(item) === true;
 
   const skip = (skipped: Skipped, reach: Reach | undefined) => {
-    const hasOtherBuiltins = reach?.isReplacingBuiltins !== false && heap.hasOtherBuiltins();
+    const isReplacing = reach?.isReplacingBuiltins !== false;
+    const hasOtherBuiltins = isReplacing ? heap.hasOtherBuiltins() : heap.hasHeldBuiltins();
     hasLostBuiltins ||= hasOtherBuiltins;
+    hasLostModules ||= hasOtherBuiltins && isReplacing;
     if (reach === undefined) interrupt({ count, hasOtherBuiltins }, skipped);
     else {
       interrupt({ count: reach.isCallerReached ? boundary : 0, hasOtherBuiltins }, skipped, reach);
@@ -1974,6 +1978,7 @@ export const createHeap = (
     skippedCause: undefined,
     isRestCounted: false,
     hasOtherBuiltins: () => false,
+    hasHeldBuiltins: () => false,
     lostState: undefined,
     claimedArguments: undefined,
     createUnknownList: undefined,
@@ -2100,6 +2105,7 @@ export const createHeap = (
     lose,
     countLost: () =>
       (hasLostBuiltins ? 1 : 0) +
+      (hasLostModules ? 1 : 0) +
       (lost === undefined
         ? 0
         : lost.items.size +
@@ -2124,7 +2130,7 @@ export const createHeap = (
     runCall: <Result>(run: () => Result): Result => {
       isShared = false;
       callCount++;
-      if (heap.lostState !== undefined) {
+      if (heap.lostState !== undefined || hasLostModules) {
         interrupt({
           count: boundary,
           hasOtherBuiltins: hasLostBuiltins || heap.hasOtherBuiltins(),

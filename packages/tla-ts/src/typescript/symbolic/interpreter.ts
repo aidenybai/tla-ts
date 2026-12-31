@@ -407,9 +407,16 @@ const isNamingInner = (part: ts.Statement, exit: ts.Node) => {
   return isNamed(exit);
 };
 
-const isCallee = (node: ts.Node) => {
+const isRunningText = (node: ts.Node, name: string) => {
   const callee = getOutermostCast(node);
-  return ts.isCallExpression(callee.parent) && callee.parent.expression === callee;
+  if (!ts.isCallExpression(callee.parent) || callee.parent.expression !== callee) return false;
+  const text = callee.parent.arguments[0];
+  return (
+    text === undefined ||
+    !ts.isStringLiteralLike(text) ||
+    /\\|eval|arguments/.test(text.text) ||
+    text.text.includes(name)
+  );
 };
 
 /** Runs a program's code over a heap, whose values may depend on the state. */
@@ -467,8 +474,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return known.get(name) ?? [];
   };
 
-  const isReadingCode = (file: ts.SourceFile) =>
-    listNamed(file, "eval").some(isCallee) ||
+  const isReadingCode = (file: ts.SourceFile, name: string) =>
+    listNamed(file, "eval").some((node) => isRunningText(node, name)) ||
     (!ts.isExternalModule(file) && listNamed(file, "arguments").length > 0);
 
   const isDeclaration = (value: JsValue, binding: Binding) =>
@@ -486,7 +493,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       heap.isOld(binding) ||
       skipped.length === 0 ||
       [...files].some(
-        (file) => isReadingCode(file) && listNamed(file, binding.name).some(isDeclared),
+        (file) =>
+          isReadingCode(file, binding.name) && listNamed(file, binding.name).some(isDeclared),
       )
     ) {
       return false;

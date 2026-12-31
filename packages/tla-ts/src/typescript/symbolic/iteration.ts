@@ -100,7 +100,10 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
 
 /** The values that for...of and a spread take from a value. */
 export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterator => {
-  if (heap.isText(value)) return heap.toText(value)[Symbol.iterator]();
+  if (heap.isText(value)) {
+    heap.getOwn(heap.getPrototype("String"), Symbol.iterator);
+    return heap.toText(value)[Symbol.iterator]();
+  }
   const callForObject = (called: JsValue, receiver: JsValue) => {
     const result = heap.call(called, receiver, []);
     if (heap.testObject(result)) return result;

@@ -49,7 +49,7 @@ import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
-import { isHoldingBuiltin } from "./held-builtins";
+import { isReachingBuiltins } from "./held-builtins";
 import { isHoldingObjects } from "./held-objects";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
@@ -631,14 +631,13 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     interpreter.compileFunction(texts),
   );
   let hasOtherBuiltins: boolean | undefined;
+  let hasHeldBuiltins: boolean | undefined;
+  const files = program.sourceFiles.filter((file) => !file.isDeclarationFile);
+  heap.hasHeldBuiltins = () => (hasHeldBuiltins ??= isReachingBuiltins(files, checker));
   heap.hasOtherBuiltins = () =>
-    (hasOtherBuiltins ??= program.sourceFiles.some(
-      (file) =>
-        !file.isDeclarationFile &&
-        (isWritingBuiltins(file) ||
-          isChangingBuiltins(file, checker) ||
-          isHoldingBuiltin(file, checker)),
-    ));
+    (hasOtherBuiltins ??=
+      files.some((file) => isWritingBuiltins(file) || isChangingBuiltins(file, checker)) ||
+      heap.hasHeldBuiltins());
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
   const values = createOpenedValues({
@@ -701,7 +700,6 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const snapshots = createSnapshots(heap);
   const references = createReferences(heap, snapshots);
 
-  const files = program.sourceFiles.filter((file) => !file.isDeclarationFile);
   const isConstantFixed = () => !files.some(isWritingObjects);
 
   const claims = listExports(entry, checker).flatMap((held) => {

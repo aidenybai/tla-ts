@@ -523,8 +523,20 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && ${claim});
     expect(isProved(createBody("const kept = 0;", code, "kept", "exit.value === 0"))).toBe(true);
   });
 
+  it("keep the variables that the text of a direct eval doesn't name", () => {
+    const code = 'eval("spare = 5");';
+    expect(isProved(createBody("let spare = 0;", code, "size", "exit.value === args[0]"))).toBe(
+      true,
+    );
+    const change = "let kept = 0; const change = () => { kept = 5; };";
+    expect(isProved(createBody(change, 'eval("change()");', "kept", "exit.value === 0"))).toBe(
+      false,
+    );
+  });
+
   it.each([
     'eval("kept = 5");',
+    String.raw`eval("k\u0065pt = 5");`,
     '(eval)("kept = 5");',
     '(eval as any)("kept = 5");',
     '(() => eval("kept = 5"))();',
@@ -546,6 +558,10 @@ describe("contracts beside a change of JavaScript's own objects", () => {
 class Giving { constructor() { return Math as any; } }
 class Own extends Giving { abs = () => 7; }
 class Tool { go(this: any) { this.abs = () => 7; } }
+class Hidden { #go(this: any) { this.abs = () => 7; } run() { [1].forEach(this.#go, Math); } }
+class Numbered { 5(this: any) { this.abs = () => 7; } }
+class Passing { constructor(given: any) { return given; } }
+class Filled extends Passing { constructor(given: any, public abs: any = () => 7) { super(given); } }
 `;
 
   it.each([
@@ -557,6 +573,10 @@ class Tool { go(this: any) { this.abs = () => 7; } }
       "const { go } = new Tool(); [1].forEach(go, Math);",
       "Math.abs(0)",
     ],
+    ["a private method that it passes on", "new Hidden().run();", "Math.abs(0)"],
+    ["a method with a number as its name", "[1].forEach(new Numbered()[5], Math);", "Math.abs(0)"],
+    ["valueOf of one of them", "new Filled(Math.valueOf());", "Math.abs(0)"],
+    ["a file that Node loads", 'process.loadEnvFile("late.env");', "(process.env.LATE ?? 0)"],
     [
       "a list that holds one",
       "for (const held of [Math]) [1].forEach(new Tool().go, held);",
@@ -601,6 +621,16 @@ TLA.contract(put, ({ args, exit }: any) => !exit.ok || exit.value === args[0]);
       "new Bad();",
     ],
     ["a decorated class", "const mark: any = () => {};", "{ @mark class Late {} }"],
+    [
+      "a class above that makes its own instances",
+      "class Low { at = 0; } class Top extends Low { constructor(public size = 1) { super(); } }",
+      "new Top();",
+    ],
+    [
+      "an iterator that counts",
+      "class List { at = 0; *[Symbol.iterator]() { this.at = 1; yield 1; } }",
+      "for (const one of new List()) one;",
+    ],
   ])("keep them beside %s", (_name, top, code) => {
     const calls = `try { process.getBuiltinModule("diagnostics_channel").channel("d").subscribe(() => {}); ${code} } catch {}`;
     const createFile = (before: string, read: string) => `${top}
@@ -630,6 +660,39 @@ TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 0);
       expect(isProved(file)).toBe(false);
       expect(isProved(file.replaceAll(code, ""))).toBe(true);
     }
+  });
+
+  it.each(["{ @mark class Late {} change(); }", "(async () => { change(); })();"])(
+    "forget how a text gives its characters, also for the next call, beside %s",
+    (code) => {
+      const createFile = (body: string) => `const mark: any = () => {};
+const change = () => {
+  Object.defineProperty(String.prototype, Symbol.iterator, { value: function* () {} });
+};
+export const put = (size: number): any => { ${body} };
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 2);
+`;
+      expect(isProved(createFile(`${code} return [..."ab"].length;`))).toBe(false);
+      expect(isProved(createFile(`const seen = [..."ab"].length; ${code} return seen;`))).toBe(
+        false,
+      );
+      expect(isProved(createFile('return [..."ab"].length;'))).toBe(true);
+    },
+  );
+
+  it("forget a method of a class that the last call changed", () => {
+    const createFile = (code: string) => `
+const mark: any = () => {};
+class Kept { read() { return 0; } }
+export const put = (size: number): any => {
+  const seen = new Kept().read();
+  { @mark class Late {} ${code} }
+  return seen;
+};
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 0);
+`;
+    expect(isProved(createFile("(Kept.prototype as any).read = () => 7;"))).toBe(false);
+    expect(isProved(createFile(""))).toBe(true);
   });
 
   it("forget them where another export changes one", () => {
