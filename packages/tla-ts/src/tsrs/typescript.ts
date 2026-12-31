@@ -183,7 +183,7 @@ import { type Diagnostic, flattenDiagnosticMessageText } from "./diagnostics";
 import { createEmitter } from "./emit";
 import { matchFiles } from "./match-files";
 import {
-  getCombinedModifierFlags,
+  getDeclaredModifierFlags,
   getJSDocCommentsAndTags,
   getJSDocReturnType,
   getJSDocTags,
@@ -290,7 +290,7 @@ const typescript = {
   ElementFlags,
   escapeLeadingUnderscores,
   findAncestor,
-  getCombinedModifierFlags,
+  getCombinedModifierFlags: getDeclaredModifierFlags,
   getCombinedNodeFlags,
   getJSDocCommentsAndTags,
   getJSDocTags,

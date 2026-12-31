@@ -1,5 +1,5 @@
 import {
-  getCombinedModifierFlags as getWrittenModifierFlags,
+  getCombinedModifierFlags,
   isAssignmentOperator,
   isLeftHandSideExpression,
   ModifierFlags,
@@ -260,8 +260,8 @@ export const getJSDocReturnType = (node: SyntaxNode) => {
       : undefined;
 };
 
-export const getCombinedModifierFlags = (node: SyntaxNode) => {
-  const flags = getWrittenModifierFlags(Object(node));
+export const getDeclaredModifierFlags = (node: SyntaxNode) => {
+  const flags = getCombinedModifierFlags(Object(node));
   return (node.flags & NodeFlags.JavaScriptFile) === 0 || node.kind === SyntaxKind.Parameter
     ? flags
     : getJSDocTags(node).reduce(

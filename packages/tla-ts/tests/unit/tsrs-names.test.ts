@@ -33,7 +33,6 @@ const getMissingNames = (text: string) => {
     .map((names) => names.join("."));
 };
 
-// The types come from TypeScript 6, so a name that tsrs lacks is undefined without a type error.
 it("has every name of TypeScript 6 that the source reads", () => {
   const missing = readdirSync(SOURCE_DIRECTORY, { recursive: true, encoding: "utf8" })
     .filter((path) => path.endsWith(".ts") && !path.startsWith("tsrs"))
