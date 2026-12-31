@@ -383,7 +383,8 @@ export const createPushWatch = (pushing: PushingLoop, head: LoopHead, loop: Valu
   const iterator = getObjectId(getField(record, FIELDS.iterator));
   if (iterator === undefined) return undefined;
   const held = getHeapRecord(getFieldOf(head.state, FIELDS.objs), iterator);
-  return getField(getFieldOf(held, FIELDS.slots), FIELDS.kind) === "value"
+  return getField(held, FIELDS.class) === "arrayIterator" &&
+    getField(getFieldOf(held, FIELDS.slots), FIELDS.kind) === "value"
     ? new EndlessPushWatch(pushing, head.state, iterator)
     : undefined;
 };
