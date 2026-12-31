@@ -4,16 +4,21 @@ import { DiagnosticCategory } from "tsrs/sync";
 import { getParentDirectory, isRootDirectory } from "../paths";
 import { createDiagnostic, type Diagnostic } from "./diagnostics";
 import { createSourceFile } from "./program";
-import { getFileHost, type ResolutionHost } from "./resolution";
+import { getFileHost, type GivenOptions, type ResolutionHost } from "./resolution";
 import { getHostPaths, getRemotePath, isSharePath } from "./remote-paths";
 import type { FileEntries, Session } from "./session";
 
-interface ConfigHost extends ResolutionHost {
+export interface ConfigHost extends ResolutionHost {
   readDirectory: (path: string) => readonly string[];
   onUnRecoverableConfigFileDiagnostic: (diagnostic: Diagnostic) => void;
 }
 
 const CANNOT_READ_FILE = 5083;
+const UNKNOWN_OPTION = 5023;
+
+// HACK: TypeScript 6 still parses these options of TypeScript 4, and tsrs doesn't know them.
+const REMOVED_OPTION =
+  /'(?:charset|importsNotUsedAsValues|keyofStringsOnly|noImplicitUseStrict|noStrictGenericChecks|out|preserveValueImports|suppressExcessPropertyErrors|suppressImplicitAnyIndexErrors)'/;
 
 const getChildPath = (directory: string, name: string) => `${directory.replace(/\/$/, "")}/${name}`;
 
@@ -57,16 +62,29 @@ export const parseConfigFile = (
     ),
   );
   const options = { ...parsed.options, configFilePath: configPath };
+  const file = createSourceFile(
+    session,
+    configPath,
+    host.readFile(configPath) ?? "",
+    ScriptTarget.JSON,
+  );
   return {
     options,
     fileNames: parsed.fileNames,
     projectReferences: parsed.projectReferences,
     raw: parsed.raw,
-    errors: parsed.errors.map((data) =>
-      createDiagnostic(data, (name) =>
-        createSourceFile(session, name, host.readFile(name) ?? "", ScriptTarget.JSON),
-      ),
-    ),
+    errors: [
+      ...file.parseDiagnostics,
+      ...parsed.errors
+        .filter((data) => data.code !== UNKNOWN_OPTION || !REMOVED_OPTION.test(data.text))
+        .map((data) =>
+          createDiagnostic(data, (name) =>
+            name === configPath
+              ? file
+              : createSourceFile(session, name, host.readFile(name) ?? "", ScriptTarget.JSON),
+          ),
+        ),
+    ],
   };
 };
 
@@ -85,3 +103,25 @@ export const findConfigFile = (
 
 export const resolveProjectReferencePath = (reference: ProjectReference) =>
   reference.path.endsWith(".json") ? reference.path : getChildPath(reference.path, "tsconfig.json");
+
+export const getReferencedOptions = (
+  session: Session,
+  references: readonly ProjectReference[],
+  host: ConfigHost,
+  isDisk: boolean,
+) => {
+  const optionsByFile = new Map<string, GivenOptions>();
+  const seen = new Set<string>();
+  const visit = (reference: ProjectReference) => {
+    const configPath = resolveProjectReferencePath(reference);
+    if (seen.has(configPath)) return;
+    seen.add(configPath);
+    const project = parseConfigFile(session, configPath, host, isDisk);
+    for (const fileName of project?.fileNames ?? []) {
+      if (project !== undefined) optionsByFile.set(fileName, project.options);
+    }
+    for (const inner of project?.projectReferences ?? []) visit(inner);
+  };
+  for (const reference of references) visit(reference);
+  return optionsByFile;
+};

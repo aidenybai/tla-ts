@@ -82,6 +82,26 @@ class Counter {
     expect(getBodies(ts)).toEqual(getBodies(typescript6));
   });
 
+  it("leaves out the casts that JSDoc writes", () => {
+    const source = `const names = ["http"];
+export const has = (name) => names.indexOf(/** @type {*} */ (name)) !== -1;
+export const first = /** @type {{ y?: number }} */ ([]).y === /** @satisfies {number} */ (1);
+export const nested = /** @type {string} */ (/** @type {unknown} */ (names[0]));
+/** @satisfies {string[]} */
+const checked = names;
+`;
+    expect(describeTree(ts, "/model/casts.js", source)).toEqual(
+      describeTree(typescript6, "/model/casts.js", source),
+    );
+  });
+
+  it("keeps the casts of a TypeScript file", () => {
+    const source = "const value = (1 as number) satisfies number;\nconst other = <number>value;\n";
+    expect(describeTree(ts, "/model/casts.ts", source)).toEqual(
+      describeTree(typescript6, "/model/casts.ts", source),
+    );
+  });
+
   it.each([
     "examples/die-hard/die-hard.ts",
     "examples/two-phase/two-phase.ts",

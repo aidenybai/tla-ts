@@ -14,9 +14,12 @@ import { BUNDLED_SCHEME, getHostPath, getRemoteName, getRemotePath } from "./rem
 import {
   getEmitScriptTarget,
   getImpliedNodeFormatForFile,
+  getInteropText,
   getRemoteOptions,
   getUsageMode,
+  type GivenOptions,
   ModuleResolutionCache,
+  type ProjectRedirect,
   type ResolutionHost,
 } from "./resolution";
 import { type FileHost, ON_DISK, RESOLVE_QUESTION, type Session, type TextMethod } from "./session";
@@ -28,17 +31,18 @@ export interface CompilerHost extends ResolutionHost {
   resolveModuleNameLiterals?: (
     literals: readonly SyntaxNode[],
     fileName: string,
-    redirectedReference: undefined,
-    options: CompilerOptions,
+    redirect: ProjectRedirect | undefined,
+    options: GivenOptions,
     file: SourceFile,
   ) => readonly { resolvedModule?: ResolvedModule }[];
 }
 
 export interface CreateProgramOptions {
   rootNames: readonly string[];
-  options: CompilerOptions;
+  options: GivenOptions;
   host?: CompilerHost;
   projectReferences?: readonly ProjectReference[];
+  referencedOptions?: ReadonlyMap<string, GivenOptions>;
 }
 
 export interface CreateSourceFileOptions {
@@ -94,21 +98,27 @@ export const LIBRARY_DIRECTORY = `${BUNDLED_SCHEME}///libs/`;
 class ProgramFiles {
   readonly files: Map<string, SourceFile>;
   private readonly host: CompilerHost;
-  private readonly options: CompilerOptions;
+  private readonly options: GivenOptions;
+  private readonly remoteOptions: CompilerOptions;
   private readonly roots: ReadonlyMap<string, string>;
+  private readonly referencedOptions: ReadonlyMap<string, GivenOptions> | undefined;
   private readonly filesByDirectory: Map<string, SourceFile[]>;
   private readonly resolutions: ModuleResolutionCache;
 
   constructor(
     session: Session,
     host: CompilerHost,
-    options: CompilerOptions,
+    options: GivenOptions,
+    remoteOptions: CompilerOptions,
     roots: ReadonlyMap<string, string>,
+    referencedOptions: ReadonlyMap<string, GivenOptions> | undefined,
   ) {
     this.files = new Map();
     this.host = host;
     this.options = options;
+    this.remoteOptions = remoteOptions;
     this.roots = roots;
+    this.referencedOptions = referencedOptions;
     this.filesByDirectory = new Map();
     this.resolutions = new ModuleResolutionCache(session, options);
   }
@@ -176,14 +186,16 @@ class ProgramFiles {
         (literal): literal is SyntaxNode =>
           literal instanceof SyntaxNode &&
           literal.text === moduleName &&
-          (getUsageMode(literal, file.impliedNodeFormat, this.options) ?? 0) === (mode ?? 0),
+          (getUsageMode(literal, file.impliedNodeFormat, this.remoteOptions) ?? 0) === (mode ?? 0),
       );
       if (literals.length === 0) continue;
+      const fileName = getHostPath(getRemoteName(file.fileName));
+      const options = this.referencedOptions?.get(fileName);
       const answers = this.host.resolveModuleNameLiterals?.(
         literals,
-        file.fileName,
-        undefined,
-        this.options,
+        fileName,
+        options === undefined ? undefined : { commandLine: { options } },
+        options ?? this.options,
         file,
       );
       for (const answer of answers ?? []) {
@@ -216,7 +228,7 @@ export class Program implements CheckerProgram {
   private readonly session: Session;
   private readonly snapshot: number;
   private readonly project: number;
-  private readonly options: CompilerOptions;
+  private readonly options: GivenOptions;
   private readonly references: readonly ProjectReference[] | undefined;
   private readonly rootNames: readonly string[];
   private readonly aliases: ReadonlyMap<string, string>;
@@ -230,11 +242,18 @@ export class Program implements CheckerProgram {
 
   constructor(session: Session, given: CreateProgramOptions) {
     const roots = new Map(given.rootNames.map((name) => [getHostPath(getRemoteName(name)), name]));
+    const options = getRemoteOptions(given.options);
     const files =
       given.host === undefined
         ? undefined
-        : new ProgramFiles(session, given.host, given.options, roots);
-    const options = getRemoteOptions(given.options);
+        : new ProgramFiles(
+            session,
+            given.host,
+            given.options,
+            options,
+            roots,
+            given.referencedOptions,
+          );
     const resolver =
       given.host?.resolveModuleNameLiterals === undefined
         ? undefined
@@ -372,14 +391,22 @@ export class Program implements CheckerProgram {
     return mode === 0 ? undefined : mode;
   }
 
-  getResolvedModule(file: SourceFile, moduleName: string, mode: number | undefined) {
-    const resolvedModule = this.ask("getResolvedModule", {
+  // HACK: TypeScript 6's programs are closures, and callers read this one off the program.
+  readonly getResolvedModule = (file: SourceFile, moduleName: string, mode: number | undefined) => {
+    const resolved = this.ask("getResolvedModule", {
       file: this.getRemoteName(file),
       moduleName,
       mode: mode ?? 0,
     });
-    return resolvedModule === null ? undefined : { resolvedModule };
-  }
+    return resolved === null
+      ? undefined
+      : {
+          resolvedModule: {
+            ...resolved,
+            resolvedFileName: this.getHostName(resolved.resolvedFileName),
+          },
+        };
+  };
 
   isSourceFileFromExternalLibrary(file: SourceFile) {
     return this.getMetadata(file)?.isFromExternalLibrary ?? false;
@@ -391,7 +418,9 @@ export class Program implements CheckerProgram {
 
   emit(file: SourceFile, writeFile: (name: string, text: string) => void) {
     const output = this.ask("getJavaScriptEmit", { files: [this.getRemoteName(file)] });
-    for (const written of output.outputFiles) writeFile(written.fileName, written.text);
+    for (const written of output.outputFiles) {
+      writeFile(written.fileName, getInteropText(written.text, this.options));
+    }
     return { emitSkipped: output.emitSkipped, diagnostics: [] };
   }
 

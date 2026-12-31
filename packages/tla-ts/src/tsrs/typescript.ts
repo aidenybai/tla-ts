@@ -4,11 +4,7 @@ import {
   createScanner,
   escapeLeadingUnderscores,
   findAncestor,
-  getCombinedModifierFlags,
   getCombinedNodeFlags,
-  getJSDocCommentsAndTags,
-  getJSDocParameterTags,
-  getJSDocTags,
   getNameOfDeclaration,
   getTextOfJSDocComment,
   InternalSymbolName,
@@ -104,7 +100,6 @@ import {
   isObjectLiteralExpression,
   isOptionalChain,
   isOptionalTypeNode,
-  isParameterPropertyDeclaration,
   isParenthesizedExpression,
   isParenthesizedTypeNode,
   isPostfixUnaryExpression,
@@ -176,11 +171,24 @@ import {
   TypePredicateKind,
 } from "tsrs/sync";
 import { getParentDirectory } from "../paths";
-import { findConfigFile, parseConfigFile, resolveProjectReferencePath } from "./config";
+import {
+  type ConfigHost,
+  findConfigFile,
+  getReferencedOptions,
+  parseConfigFile,
+  resolveProjectReferencePath,
+} from "./config";
 import { openConnection } from "./connection";
 import { type Diagnostic, flattenDiagnosticMessageText } from "./diagnostics";
 import { createEmitter } from "./emit";
 import { matchFiles } from "./match-files";
+import {
+  getCombinedModifierFlags,
+  getJSDocCommentsAndTags,
+  getJSDocReturnType,
+  getJSDocTags,
+  getJSDocType,
+} from "./js-doc";
 import { type ParentNode, type SourceFile, SyntaxNode } from "./nodes";
 import {
   type CompilerHost,
@@ -196,6 +204,7 @@ import {
   getEmitScriptTarget,
   getImpliedNodeFormatForFile,
   ModuleResolutionCache,
+  type ProjectRedirect,
   type ResolutionHost,
 } from "./resolution";
 import { Session } from "./session";
@@ -234,7 +243,6 @@ const isFunctionBody = (node: SyntaxNode) => {
     parent !== undefined &&
     (parent.kind === SyntaxKind.TryStatement ||
       parent.kind === SyntaxKind.CatchClause ||
-      parent.kind === SyntaxKind.ClassStaticBlockDeclaration ||
       isFunctionLike(Object(parent)))
   );
 };
@@ -267,13 +275,13 @@ const createCompilerHost = (_options: CompilerOptions): CompilerHost & Record<st
   };
 };
 
-const getTag = (node: SyntaxNode, kind: SyntaxKind) =>
-  getJSDocTags(Object(node)).find((tag) => tag.kind === kind);
-
-const getTypeExpression = (tag: unknown) => {
-  const expression = tag instanceof SyntaxNode ? tag.typeExpression : undefined;
-  return expression instanceof SyntaxNode ? expression.type : undefined;
-};
+const PARAMETER_PROPERTY_MODIFIERS = [
+  SyntaxKind.PublicKeyword,
+  SyntaxKind.PrivateKeyword,
+  SyntaxKind.ProtectedKeyword,
+  SyntaxKind.ReadonlyKeyword,
+  SyntaxKind.OverrideKeyword,
+];
 
 const typescript = {
   canHaveDecorators,
@@ -286,7 +294,13 @@ const typescript = {
   getCombinedNodeFlags,
   getJSDocCommentsAndTags,
   getJSDocTags,
-  getNameOfDeclaration,
+  getNameOfDeclaration: (node: ParentNode | undefined) => {
+    if (node === undefined || node.kind === SyntaxKind.Identifier) return node;
+    const name: unknown = getNameOfDeclaration(Object(node));
+    return name instanceof SyntaxNode && name.kind === SyntaxKind.PropertyAccessExpression
+      ? name.name
+      : name;
+  },
   getTextOfJSDocComment,
   IndexKind,
   InternalSymbolName,
@@ -380,7 +394,6 @@ const typescript = {
   isObjectLiteralExpression,
   isOptionalChain,
   isOptionalTypeNode,
-  isParameterPropertyDeclaration,
   isParenthesizedExpression,
   isParenthesizedTypeNode,
   isPostfixUnaryExpression,
@@ -477,10 +490,29 @@ const typescript = {
   ...emitter,
   createSourceFile: parseSourceFile,
   createProgram: (
-    given: readonly string[] | CreateProgramOptions,
+    given: readonly string[] | (CreateProgramOptions & { host?: Partial<ConfigHost> }),
     options: CompilerOptions = {},
-    host?: CompilerHost,
-  ) => createProgram(session, "rootNames" in given ? given : { rootNames: given, options, host }),
+    host?: CompilerHost & Partial<ConfigHost>,
+  ) => {
+    if (!("rootNames" in given)) return createProgram(session, { rootNames: given, options, host });
+    const readDirectory = given.host?.readDirectory;
+    return createProgram(session, {
+      ...given,
+      referencedOptions:
+        given.host === undefined || readDirectory === undefined
+          ? undefined
+          : getReferencedOptions(
+              session,
+              given.projectReferences ?? [],
+              {
+                ...given.host,
+                readDirectory,
+                onUnRecoverableConfigFileDiagnostic: () => undefined,
+              },
+              readDirectory === sys.readDirectory,
+            ),
+    });
+  },
   createCompilerHost,
   createModuleResolutionCache: (
     _directory: string,
@@ -493,12 +525,17 @@ const typescript = {
     options: CompilerOptions,
     host: ResolutionHost,
     cache = new ModuleResolutionCache(session, options),
-    _redirectedReference?: unknown,
+    redirect?: ProjectRedirect,
     mode?: number,
-  ) => cache.resolve(name, getParentDirectory(containingFile), mode, host),
+  ) => cache.getRedirected(redirect).resolve(name, getParentDirectory(containingFile), mode, host),
   getImpliedNodeFormatForFile,
   getEmitScriptTarget,
   getSetExternalModuleIndicator: () => () => undefined,
+  isGlobalScopeAugmentation: (node: SyntaxNode) =>
+    node.keyword === SyntaxKind.ModuleKeyword &&
+    node.name instanceof SyntaxNode &&
+    node.name.kind === SyntaxKind.Identifier &&
+    node.name.text === "global",
   getDefaultLibFileName,
   getParsedCommandLineOfConfigFile: (
     configPath: string,
@@ -533,15 +570,12 @@ const typescript = {
     getModifierNodes(node, (kind) => kind !== SyntaxKind.Decorator),
   getDecorators: (node: SyntaxNode) =>
     getModifierNodes(node, (kind) => kind === SyntaxKind.Decorator),
-  getJSDocType: (node: SyntaxNode) =>
-    getTypeExpression(
-      getTag(node, SyntaxKind.JSDocTypeTag) ??
-        (node.kind === SyntaxKind.Parameter
-          ? getJSDocParameterTags(Object(node)).find((tag) => tag.typeExpression !== undefined)
-          : undefined),
-    ),
-  getJSDocReturnType: (node: SyntaxNode) =>
-    getTypeExpression(getTag(node, SyntaxKind.JSDocReturnTag)),
+  getJSDocType,
+  getJSDocReturnType,
+  isParameterPropertyDeclaration: (node: SyntaxNode, parent: ParentNode) =>
+    node.kind === SyntaxKind.Parameter &&
+    parent.kind === SyntaxKind.Constructor &&
+    getModifierNodes(node, (kind) => PARAMETER_PROPERTY_MODIFIERS.includes(kind)) !== undefined,
   walkUpBindingElementsAndPatterns: (binding: SyntaxNode) => {
     let node = binding.parent;
     while (node?.parent?.kind === SyntaxKind.BindingElement) node = node.parent.parent;

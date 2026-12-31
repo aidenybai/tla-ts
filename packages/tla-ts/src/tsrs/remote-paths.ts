@@ -8,6 +8,9 @@ const SHARE_DIRECTORY = "/tla-shares/";
 const ROOT_EXTENSION = /\.(?:[cm]?[jt]sx?|json)$/;
 const ROOTED_PATH = /^(?:\/|[a-zA-Z]:\/)/;
 
+export const getRootedPath = (directory: string, path: string) =>
+  ROOTED_PATH.test(path) ? path : joinPath(directory, path);
+
 export const isSharePath = (path: string) => path.startsWith("//");
 
 export const getRemotePath = (path: string) =>
@@ -26,6 +29,6 @@ export const getHostPaths = <Value>(value: Value): Value =>
 export const getRemoteName = (name: string) => {
   if (!ROOT_EXTENSION.test(name)) return `/tla-roots/${encodeURIComponent(name)}.js`;
   if (name.startsWith(BUNDLED_SCHEME)) return name;
-  if (!ROOTED_PATH.test(name)) return joinPath(getSlashPath(process.cwd()), name);
+  if (!ROOTED_PATH.test(name)) return getRootedPath(getSlashPath(process.cwd()), name);
   return getRemotePath(name.includes("/.") ? joinPath(name, "") : name);
 };

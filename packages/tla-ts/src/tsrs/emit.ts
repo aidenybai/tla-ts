@@ -1,17 +1,31 @@
 import { ScriptTarget, SyntaxKind } from "tsrs/ast";
-import type { CompilerOptions } from "tsrs/proto";
 import { EmitFlags } from "tsrs/sync";
 import { createDiagnostic } from "./diagnostics";
 import type { SourceFile, SyntaxNode } from "./nodes";
 import { createSourceFile } from "./program";
+import { getInteropText, getRemoteOptions, type GivenOptions } from "./resolution";
 import type { Session } from "./session";
 import { factory } from "./synthetic";
+
+// HACK: one file's code doesn't depend on how names resolve, and TypeScript 7 refuses some of these values.
+const getEmitOptions = (options: GivenOptions): GivenOptions => ({
+  ...options,
+  baseUrl: undefined,
+  paths: undefined,
+  moduleResolution: undefined,
+  resolvePackageJsonExports: undefined,
+  resolvePackageJsonImports: undefined,
+  target:
+    options.target !== undefined && options.target < ScriptTarget.ES2015
+      ? ScriptTarget.ES2015
+      : options.target,
+});
 
 type FileTransformer = (file: SourceFile) => SourceFile;
 
 interface TranspileOptions {
   fileName: string;
-  compilerOptions: CompilerOptions & { alwaysStrict?: boolean };
+  compilerOptions: GivenOptions;
   reportDiagnostics?: boolean;
   transformers?: { after?: readonly ((context: { factory: typeof factory }) => FileTransformer)[] };
 }
@@ -55,40 +69,42 @@ export const createEmitter = (session: Session) => {
   };
 
   const isStrict = (fileName: string, text: string) => {
-    const first = createSourceFile(session, fileName, text, ScriptTarget.ESNext).statements[0];
+    const file = createSourceFile(session, fileName, text, ScriptTarget.ESNext);
+    const first = file.statements[0];
     return (
-      first?.kind === SyntaxKind.ExpressionStatement &&
-      isNode(first.expression) &&
-      first.expression.kind === SyntaxKind.StringLiteral &&
-      first.expression.text === "use strict"
+      file.externalModuleIndicator !== undefined ||
+      (first?.kind === SyntaxKind.ExpressionStatement &&
+        isNode(first.expression) &&
+        first.expression.kind === SyntaxKind.StringLiteral &&
+        first.expression.text === "use strict")
     );
   };
 
   const transpileModule = (text: string, given: TranspileOptions) => {
-    const { alwaysStrict, ...compilerOptions } = given.compilerOptions;
     const output = session.ask("transpileModule", {
       input: text,
       options: {
-        compilerOptions,
+        compilerOptions: getRemoteOptions(getEmitOptions(given.compilerOptions)),
         fileName: given.fileName,
         reportDiagnostics: given.reportDiagnostics,
       },
     });
+    const written = getInteropText(output.outputText, given.compilerOptions);
     const outputText =
-      alwaysStrict === false && !isStrict(given.fileName, text)
-        ? output.outputText.replace(/^"use strict";\r?\n/, "")
-        : output.outputText;
+      given.compilerOptions.alwaysStrict === false && !isStrict(given.fileName, text)
+        ? written.replace(/^"use strict";\r?\n/, "")
+        : written;
     const transformers = given.transformers?.after ?? [];
     if (transformers.length > 0) {
       const source = createSourceFile(session, given.fileName, text, ScriptTarget.ESNext);
-      const written = createSourceFile(
+      const writtenFile = createSourceFile(
         session,
         given.fileName.replace(/tsx?$/, "js"),
         outputText,
         ScriptTarget.ESNext,
       );
-      linkOriginals(source, written);
-      for (const createTransformer of transformers) createTransformer({ factory })(written);
+      linkOriginals(source, writtenFile);
+      for (const createTransformer of transformers) createTransformer({ factory })(writtenFile);
     }
     return {
       outputText,

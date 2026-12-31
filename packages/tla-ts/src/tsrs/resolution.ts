@@ -1,9 +1,9 @@
 import { ScriptTarget, SyntaxKind } from "tsrs/ast";
 import type { CompilerOptions, ResolvedModule } from "tsrs/proto";
 import { ModuleKind, ModuleResolutionKind } from "tsrs/sync";
-import { getParentDirectory, isRootDirectory } from "../paths";
+import { getParentDirectory, isRootDirectory, joinPath } from "../paths";
 import type { SyntaxNode } from "./nodes";
-import { getHostPaths, getRemotePath, getRemotePaths } from "./remote-paths";
+import { getHostPaths, getRemotePath, getRemotePaths, getRootedPath } from "./remote-paths";
 import type { FileHost, Session } from "./session";
 
 export interface ResolutionHost {
@@ -11,6 +11,10 @@ export interface ResolutionHost {
   fileExists: (path: string) => boolean;
   directoryExists?: (path: string) => boolean;
   realpath?: (path: string) => string;
+}
+
+export interface ProjectRedirect {
+  commandLine: { options: GivenOptions };
 }
 
 interface ResolvedNames {
@@ -26,27 +30,86 @@ export const getFileHost = (host: ResolutionHost): FileHost => ({
   resolveModule: undefined,
 });
 
-// HACK: tsrs refuses an option that it doesn't know, and tla adds two of its own.
-export const getRemoteOptions = (options: CompilerOptions): CompilerOptions => {
+interface HostOptions {
+  configFilePath?: string;
+  ignoreDeprecations?: string;
+  baseUrl?: string;
+  downlevelIteration?: boolean;
+  esModuleInterop?: boolean;
+  allowSyntheticDefaultImports?: boolean;
+  alwaysStrict?: boolean;
+}
+
+export type GivenOptions = Omit<CompilerOptions, "configFilePath"> & HostOptions;
+
+const getBasePaths = (baseUrl: string, paths: CompilerOptions["paths"]) => {
+  const based: Record<string, string[]> = {};
+  for (const [pattern, targets] of Object.entries({ "*": [], ...paths })) {
+    based[pattern] = [
+      ...targets.map((target) => getRootedPath(baseUrl, target)),
+      joinPath(baseUrl, pattern),
+    ];
+  }
+  return based;
+};
+
+// HACK: tsrs refuses an option that it doesn't know or that TypeScript 7 removed, so it gets one with the same effect.
+export const getRemoteOptions = (options: GivenOptions): CompilerOptions => {
   const {
     configFilePath: _configFilePath,
     ignoreDeprecations: _ignoreDeprecations,
+    downlevelIteration: _downlevelIteration,
+    esModuleInterop: _esModuleInterop,
+    allowSyntheticDefaultImports: _allowSyntheticDefaultImports,
+    alwaysStrict: _alwaysStrict,
+    baseUrl,
     ...known
-  }: CompilerOptions & { ignoreDeprecations?: string } = options;
-  return getRemotePaths(known);
+  } = options;
+  return getRemotePaths({
+    ...known,
+    ...(baseUrl === undefined ? {} : { paths: getBasePaths(baseUrl, options.paths) }),
+    ...(options.moduleResolution === ModuleResolutionKind.Node10
+      ? {
+          moduleResolution: ModuleResolutionKind.Bundler,
+          resolvePackageJsonExports: false,
+          resolvePackageJsonImports: false,
+        }
+      : {}),
+  });
+};
+
+// HACK: TypeScript 7 always writes CommonJS with esModuleInterop.
+export const getInteropText = (text: string, options: GivenOptions) => {
+  if (options.esModuleInterop !== false) return text;
+  const plain = text
+    .replace(/^var __(?:importDefault|importStar|setModuleDefault) = [^]*?^\}.*;\r?\n/gm, "")
+    .replace(/\b__import(?:Default|Star)\((require\([^()]*\)|\w+)\)/g, "$1");
+  return plain.includes("__createBinding(")
+    ? plain
+    : plain.replace(/^var __createBinding = [^]*?^\}\)\);\r?\n/m, "");
 };
 
 export class ModuleResolutionCache {
   private readonly session: Session;
-  private readonly options: CompilerOptions;
+  private readonly options: GivenOptions;
   private readonly found: Map<string, ResolvedNames>;
+  private readonly redirected: Map<GivenOptions, ModuleResolutionCache>;
   private resolver: number | undefined;
 
-  constructor(session: Session, options: CompilerOptions) {
+  constructor(session: Session, options: GivenOptions) {
     this.session = session;
     this.options = options;
     this.found = new Map();
+    this.redirected = new Map();
     this.resolver = undefined;
+  }
+
+  getRedirected(redirect: ProjectRedirect | undefined): ModuleResolutionCache {
+    if (redirect === undefined) return this;
+    const options = redirect.commandLine.options;
+    const cache = this.redirected.get(options) ?? new ModuleResolutionCache(this.session, options);
+    this.redirected.set(options, cache);
+    return cache;
   }
 
   resolve(moduleName: string, directory: string, mode: number | undefined, host: ResolutionHost) {
@@ -74,7 +137,7 @@ export class ModuleResolutionCache {
   }
 }
 
-const getResolutionKind = (options: CompilerOptions) => {
+const getResolutionKind = (options: GivenOptions) => {
   if (options.moduleResolution !== undefined) return options.moduleResolution;
   const module = options.module ?? ModuleKind.ESNext;
   return module < ModuleKind.Node16 || module > ModuleKind.NodeNext
@@ -84,7 +147,7 @@ const getResolutionKind = (options: CompilerOptions) => {
       : ModuleResolutionKind.Node16;
 };
 
-const isNodeResolution = (options: CompilerOptions) => {
+const isNodeResolution = (options: GivenOptions) => {
   const kind = getResolutionKind(options);
   return kind >= ModuleResolutionKind.Node16 && kind <= ModuleResolutionKind.NodeNext;
 };
@@ -108,7 +171,7 @@ export const getImpliedNodeFormatForFile = (
   fileName: string,
   _cache: unknown,
   host: ResolutionHost,
-  options: CompilerOptions,
+  options: GivenOptions,
 ) => {
   if (/\.m[jt]s$/.test(fileName)) return ModuleKind.ESNext;
   if (/\.c[jt]s$/.test(fileName)) return ModuleKind.CommonJS;
@@ -120,7 +183,7 @@ export const getImpliedNodeFormatForFile = (
 export const getUsageMode = (
   literal: SyntaxNode,
   impliedNodeFormat: number | undefined,
-  options: CompilerOptions,
+  options: GivenOptions,
 ) => {
   const parent = literal.parent;
   const isDynamicImport =
@@ -139,10 +202,9 @@ export const getUsageMode = (
     : ModuleKind.ESNext;
 };
 
-export const getEmitScriptTarget = (options: CompilerOptions) =>
-  options.target ?? ScriptTarget.ES2025;
+export const getEmitScriptTarget = (options: GivenOptions) => options.target ?? ScriptTarget.ES2025;
 
-export const getDefaultLibFileName = (options: CompilerOptions) => {
+export const getDefaultLibFileName = (options: GivenOptions) => {
   const target = getEmitScriptTarget(options);
   if (target === ScriptTarget.ES2015) return "lib.es6.d.ts";
   if (target < ScriptTarget.ES2015) return "lib.d.ts";

@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { type ExportCounts, getExportLines } from "../../src/typescript/spec/frame";
 import { createLibrary, readJsTlaFiles } from "../../src/typescript/spec/library";
 import { getRealmQuery, recordHostRealm } from "../../src/typescript/spec/realm";
-import { LIBRARY_DIRECTORY } from "./typescript-6";
+import { LIBRARY_DIRECTORY, typescript6 } from "./typescript-6";
 
 interface Outcome {
   status?: string;
@@ -1682,9 +1682,9 @@ describe("run a program on the files that a host passes, as Node runs it on them
     const runTranspiled = (source: string) =>
       runNode(
         {
-          "element.mjs": ts.transpileModule(source, {
+          "element.mjs": typescript6.transpileModule(source, {
             fileName: "element.tsx",
-            compilerOptions: ts.convertCompilerOptionsFromJson(
+            compilerOptions: typescript6.convertCompilerOptionsFromJson(
               JSON.parse(TSCONFIG).compilerOptions,
               "/",
             ).options,

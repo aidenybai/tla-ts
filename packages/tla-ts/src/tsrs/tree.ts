@@ -432,9 +432,13 @@ export class SyntaxTree {
         lists[index - start] = innerList;
         continue;
       }
+      // HACK: tsrs wraps the operand of a JSDoc cast in a node with the same end, which TypeScript 6 doesn't have.
+      if (isCastKind(kind) && words[word + END_WORD] === words[word + RECORD_WORDS + END_WORD]) {
+        (casts ??= new Map()).set(index, parentIndex);
+        continue;
+      }
       if ((flags & NodeFlags.Reparsed) !== 0) {
-        if (isCastKind(kind)) (casts ??= new Map()).set(index, parentIndex);
-        else if (list !== undefined) (trimmed ??= new Set()).add(parentIndex);
+        if (list !== undefined) (trimmed ??= new Set()).add(parentIndex);
         else if (parent !== undefined) skipReparsed(parent.kind, pending, parentIndex - start);
         continue;
       }

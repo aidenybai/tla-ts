@@ -2,7 +2,13 @@ import ts from "@typescript/typescript6";
 import { findPackageDirectory, readPackage } from "../common-js";
 import type { LiteralValue } from "../../literals";
 import { isJavaScriptFile, skipCasts } from "../context";
-import { findCallerProgram, followImports, type Library, type ProgramText } from "../program";
+import {
+  findCallerProgram,
+  followImports,
+  isGlobalAugmentation,
+  type Library,
+  type ProgramText,
+} from "../program";
 import type { ProgramSystem } from "../system";
 
 export interface CallSite {
@@ -46,6 +52,7 @@ interface CallerFile {
   file: ts.SourceFile;
   calls: ts.CallExpression[];
   imported: Set<string>;
+  assignments: ts.BinaryExpression[];
 }
 
 const CODE_EXTENSIONS = [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"];
@@ -84,6 +91,8 @@ const isModuleValue = (node: ts.Expression): boolean => {
 const getCallerFile = (file: ts.SourceFile): CallerFile => {
   const calls: ts.CallExpression[] = [];
   const imported = new Set<string>();
+  const assignments: ts.BinaryExpression[] = [];
+  const isJavaScript = isJavaScriptFile(file.fileName);
   const bind = (name: ts.BindingName) => {
     if (ts.isIdentifier(name)) imported.add(name.text);
     else if (ts.isObjectBindingPattern(name))
@@ -92,6 +101,14 @@ const getCallerFile = (file: ts.SourceFile): CallerFile => {
   };
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) calls.push(node);
+    if (
+      isJavaScript &&
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      !ts.isIdentifier(node.left) &&
+      isMemberOf(node.left, GLOBAL_NAMES)
+    )
+      assignments.push(node);
     if (ts.isImportClause(node) && node.name !== undefined) imported.add(node.name.text);
     if (
       ts.isNamespaceImport(node) ||
@@ -108,7 +125,7 @@ const getCallerFile = (file: ts.SourceFile): CallerFile => {
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return { file, calls, imported };
+  return { file, calls, imported, assignments };
 };
 
 const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>, isDefaultExported: boolean) => {
@@ -255,6 +272,28 @@ const isMemberOf = (node: ts.Expression, owners: ReadonlySet<string>): boolean =
     : (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
       isMemberOf(node.expression, owners);
 
+const getGlobalPath = (checker: ts.TypeChecker, node: ts.Expression): string | undefined => {
+  if (ts.isIdentifier(node)) {
+    const declarations = checker.getSymbolAtLocation(node)?.declarations ?? [];
+    return declarations.some((declaration) => !declaration.getSourceFile().isDeclarationFile)
+      ? undefined
+      : GLOBAL_NAMES.has(node.text)
+        ? ""
+        : `.${node.text}`;
+  }
+  const name = ts.isPropertyAccessExpression(node)
+    ? node.name.text
+    : ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)
+      ? node.argumentExpression.text
+      : undefined;
+  const owner =
+    name !== undefined &&
+    (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))
+      ? getGlobalPath(checker, node.expression)
+      : undefined;
+  return owner === undefined ? undefined : `${owner}.${name}`;
+};
+
 const isRenaming = (
   file: ts.SourceFile,
   names: ReadonlySet<string>,
@@ -312,7 +351,7 @@ const isExtendingScope = (file: ts.SourceFile) => {
     const isAugmenting =
       isAugmentation ||
       (ts.isModuleDeclaration(node) &&
-        (ts.isStringLiteral(node.name) || (node.flags & ts.NodeFlags.GlobalAugmentation) !== 0));
+        (ts.isStringLiteral(node.name) || isGlobalAugmentation(node)));
     return ts.forEachChild(node, (child) => visit(child, isAugmenting)) ?? false;
   };
   return visit(file, false);
@@ -410,6 +449,24 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
         );
       });
     };
+    // HACK: TypeScript 7 no longer declares the names that JavaScript assigns to the global object.
+    const reachesTargetGlobally = (callee: ts.Expression) => {
+      const name = getGlobalPath(checker, callee);
+      return (
+        name !== undefined &&
+        loaded.files.some((file) =>
+          file.assignments.some((assignment) => {
+            const value = skipCasts(assignment.right);
+            return (
+              getGlobalPath(checker, assignment.left) === name &&
+              (isTarget(value) ||
+                (ts.isIdentifier(value) &&
+                  reachesTarget(checker.getSymbolAtLocation(value), new Set())))
+            );
+          }),
+        )
+      );
+    };
     const sites: CallSite[] = [];
     for (const caller of loaded.files) {
       for (const call of caller.calls) {
@@ -423,15 +480,12 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
         }
         if (args.length < call.arguments.length) continue;
         const callee = skipCasts(call.expression);
-        if (
-          !reachesTarget(
-            checker.getSymbolAtLocation(
-              ts.isPropertyAccessExpression(callee) ? callee.name : callee,
-            ),
-            new Set(),
-          )
-        )
-          continue;
+        const symbol = checker.getSymbolAtLocation(
+          ts.isPropertyAccessExpression(callee) ? callee.name : callee,
+        );
+        const isReached =
+          symbol === undefined ? reachesTargetGlobally(callee) : reachesTarget(symbol, new Set());
+        if (!isReached) continue;
         const fileName = caller.file.fileName;
         sites.push({
           path: fileName,
