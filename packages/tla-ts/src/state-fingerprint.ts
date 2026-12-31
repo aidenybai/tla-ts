@@ -1,3 +1,4 @@
+import { ComponentFingerprints } from "./component-fingerprints";
 import { createFingerprintProgram, type FingerprintProgram } from "./fingerprint-program";
 import {
   HashNode,
@@ -28,12 +29,18 @@ export const createPlanFingerprinter = (
     step.plan === undefined ? undefined : (nodes.get(step.plan) ?? new HashNode(step.plan, nodes)),
   );
   let program: FingerprintProgram | undefined;
+  let components: ComponentFingerprints | undefined;
   let runs = 0;
   let misses = 0;
   const createProgram = (known: StateHasher, state: Plain[], integerCount: number) =>
     createFingerprintProgram(known.createCopy(), steps, plans, state, integerCount);
-  return (state: Plain[]) => {
+  return (state: Plain[], numbers?: Int32Array) => {
     hasher ??= new StateHasher(tables, words, recPools);
+    if (numbers !== undefined) {
+      components ??= new ComponentFingerprints(steps, plans, tables, recPools);
+      while (!components.run(hasher, state, numbers));
+      return;
+    }
     if (program !== undefined) {
       if (program.run(hasher, state)) return;
       misses++;

@@ -70,7 +70,7 @@ const isFixed = (piece: Entries) =>
 const isConstant = (piece: Piece) =>
   piece.kind === "entries" && piece.leaf === undefined && isFixed(piece);
 
-class Mover {
+export class Mover {
   readonly bits: Int32Array;
   readonly slices: Int32Array;
 

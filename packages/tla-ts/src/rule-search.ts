@@ -267,6 +267,7 @@ const createRuleSteps = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   level: RuleLevel,
+  getHashedNumber: CompiledSpec["getHashedNumber"],
 ): Partial<CompiledSpec> => {
   const constants = getConstants(inputs, recPools, compiled, rules.functions, level);
   const operators = rules.operators;
@@ -301,6 +302,8 @@ const createRuleSteps = (
     reads: number[] | undefined,
   ) => {
     const readBits = (reads ?? []).reduce((bits, index) => bits | (1 << index), 0);
+    const component =
+      reads !== undefined && reads.length === 1 && isArray[reads[0]] === 1 ? reads[0] : -1;
     const step = createRunner(getBody(source), { states: ["state", "parent"] });
     const initial = createRunner(getBody(source), {
       states: ["state"],
@@ -324,10 +327,26 @@ const createRuleSteps = (
     const initialState = new RuleInputs(initial, 0, isArray);
     const stepState = new RuleInputs(step, 0, isArray);
     const stepParent = new RuleInputs(step, width, isArray);
+    let held = new Uint8Array(0);
     const holds = (state: Plain[], parent?: Plain[]) => {
       if (reads !== undefined && parent !== undefined && areSame(reads, state, parent)) {
         return true;
       }
+      const number =
+        component < 0 ? -1 : (getHashedNumber?.(state[component], component) ?? -1) | 0;
+      if (number >= 0 && number < held.length && held[number] !== 0) return true;
+      const isHeld = evaluate(state, parent);
+      if (isHeld && number >= 0) {
+        if (number >= held.length) {
+          const grown = new Uint8Array(2 * number + 1024);
+          grown.set(held);
+          held = grown;
+        }
+        held[number] = 1;
+      }
+      return isHeld;
+    };
+    const evaluate = (state: Plain[], parent?: Plain[]) => {
       const runner = parent === undefined ? initial : step;
       if (runner === undefined) return original(state, parent);
       if (parent === undefined) {
@@ -561,12 +580,13 @@ export const createRuledSpec = (
   compiled: CompiledSpec,
   level: RuleLevel,
 ): CompiledSpec => {
-  const steps = createRuleSteps(rules, inputs, recPools, compiled, level);
+  const codec = rules.codec && createCodec(rules.codec);
+  const steps = createRuleSteps(rules, inputs, recPools, compiled, level, codec?.getHashedNumber);
   const { startParent, ...keys } = createRuleKeys(rules, inputs, compiled, steps.view);
   const next = steps.next ?? compiled.next;
   return {
     ...compiled,
-    ...(rules.codec && createCodec(rules.codec)),
+    ...codec,
     ...keys,
     ...steps,
     next:
