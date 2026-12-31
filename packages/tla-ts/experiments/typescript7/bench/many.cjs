@@ -1,0 +1,2 @@
+// many.cjs <count>: parses that many different texts under one file name.
+const ts = process.env.SIX ? require(process.env.TS6_REAL) : require(process.env.A + "/shim.cjs"); const count = +process.argv[2]; const start = performance.now(); let first; for (let i = 0; i < count; i++) { const f = ts.createSourceFile("/x/m.js", `const a = ${i}; f(a, "${i}");`, 99, true); first ??= f; } console.log(count, "parses", ((performance.now() - start) * 1000 / count).toFixed(1), "µs each; first tree still reads:", first.statements[1].getText(first)); process.exit(0);

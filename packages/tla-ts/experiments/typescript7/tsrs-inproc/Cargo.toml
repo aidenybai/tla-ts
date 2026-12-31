@@ -1,0 +1,12 @@
+[package]
+name = "tsrs_inproc"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+tsrs_api.workspace = true
+tsrs_api_transport.workspace = true
+tsrs_vfs.workspace = true
+tsrs_contentmapper.workspace = true
