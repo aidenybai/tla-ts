@@ -21,6 +21,15 @@ export interface Value {
   constant?: bigint | boolean | string;
   isFresh?: boolean;
   negated?: Value;
+  bounded?: BoundedWrite;
+}
+
+/** A write to an array whose type invariant claims a length, which any write past that length breaks. */
+export interface BoundedWrite {
+  index: Value;
+  length: Value;
+  kept: Value;
+  before: Value;
 }
 
 export interface Binding {

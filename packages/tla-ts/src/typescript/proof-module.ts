@@ -30,7 +30,7 @@ const HELPERS: readonly Definition[] = [
   { name: "CeilDiv", text: "CeilDiv(a, b) == -((-a) \\div b)" },
   {
     name: "WriteElement",
-    text: "WriteElement(s, i, v) == [k \\in 1..Max(i, Len(s)) |-> IF k = i THEN v ELSE s[k]]",
+    text: "WriteElement(s, i, v) == IF i \\in DOMAIN s THEN [s EXCEPT ![i] = v] ELSE [k \\in 1..Max(i, Len(s)) |-> IF k = i THEN v ELSE s[k]]",
   },
   {
     name: "WriteKey",

@@ -14,6 +14,7 @@ import {
   isSetType,
   isStringType,
 } from "./proof-domains";
+import type { Lengths } from "./proof-lengths";
 import {
   applyEffect,
   closeDelta,
@@ -78,6 +79,7 @@ import {
   LESS,
   LINE_WIDTH,
   MEMBER,
+  RANGE,
   MINUS,
   MORE,
   PLUS,
@@ -106,6 +108,7 @@ import {
   wrap,
   type BinaryOperator,
   type Binding,
+  type BoundedWrite,
   type Value,
 } from "./proof-values";
 
@@ -141,6 +144,7 @@ export interface ProofModule {
   /** The names the module defines at its top level, which a parameter or a bound name avoids. */
   takenNames: ReadonlySet<string>;
   written: ReadonlySet<ts.Symbol>;
+  lengths: ReadonlyMap<ts.Symbol, Lengths>;
 }
 
 interface Loop {
@@ -1887,6 +1891,20 @@ export const createTranslator = (module: ProofModule) => {
     return { ...environment, values };
   };
 
+  /** The length that the type invariant claims of the array that a write goes into. */
+  const getKeptLength = (target: Target & { kind: "value" }) =>
+    target.keys
+      .slice(0, -1)
+      .reduce(
+        (lengths: Lengths | undefined, key) =>
+          key.kind === "field"
+            ? lengths?.fields?.get(key.name)
+            : key.kind === "element"
+              ? lengths?.elements
+              : undefined,
+        module.lengths.get(target.symbol),
+      )?.length;
+
   const writeTarget = (
     target: Target & { kind: "value" },
     environment: Environment,
@@ -1894,7 +1912,12 @@ export const createTranslator = (module: ProofModule) => {
   ): Environment => {
     const key = target.keys.at(-1);
     if (key === undefined || key.kind === "field") return updateTarget(target, environment, change);
-    return updateTarget(
+    const length = getKeptLength(target);
+    const index = Number(key.value.text);
+    if (length !== undefined && Number.isInteger(index) && index >= 1 && index <= length) {
+      return updateTarget(target, environment, change);
+    }
+    const grown = updateTarget(
       { ...target, keys: target.keys.slice(0, -1) },
       environment,
       (container) => ({
@@ -1907,6 +1930,27 @@ export const createTranslator = (module: ProofModule) => {
       }),
       true,
     );
+    if (length === undefined) return grown;
+    const bounded = {
+      index: key.value,
+      length: getNumber(BigInt(length)),
+      kept: getPresent(updateTarget(target, environment, change).values.get(target.symbol)),
+      before: environment.values.get(target.symbol) ?? target.root,
+    };
+    const values = new Map(grown.values).set(target.symbol, {
+      ...getConditional(
+        getBinary(MEMBER, key.value, getBinary(RANGE, ONE, bounded.length)),
+        bounded.kept,
+        getConditional(
+          getBinary(LESS, key.value, ONE),
+          bounded.before,
+          getPresent(grown.values.get(target.symbol)),
+        ),
+      ),
+      isFresh: target.isFresh,
+      bounded,
+    });
+    return { ...grown, values };
   };
 
   const recordDelta = (
@@ -3431,7 +3475,12 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getVariableDomain = (variable: StateVariable) =>
-    getDomain(checker, variable.type, variable.node.type ?? variable.node);
+    getDomain(
+      checker,
+      variable.type,
+      variable.node.type ?? variable.node,
+      module.lengths.get(variable.symbol),
+    );
 
   const getInit = (variable: StateVariable) => {
     const initializer = variable.node.initializer;
@@ -3442,6 +3491,9 @@ export const createTranslator = (module: ProofModule) => {
     );
     return `${variable.name} = ${formatEquated(value)}`;
   };
+
+  const formatBoundedWrite = (prefix: string, write: BoundedWrite) =>
+    `((${getBinary(MEMBER, write.index, getBinary(RANGE, ONE, write.length)).text} /\\ ${prefix}${formatEquated(write.kept)}) \\/ (${getBinary(LESS, write.index, ONE).text} /\\ ${prefix}${formatEquated(write.before)}) \\/ ${getBinary(MORE, write.index, write.length).text})`;
 
   const formatStep = (environment: Environment, column: number | undefined) => {
     const changed = module.variables.filter(
@@ -3455,6 +3507,7 @@ export const createTranslator = (module: ProofModule) => {
       ...changed.map((variable) => {
         const prefix = `${variable.name}' = `;
         const value = getPresent(environment.values.get(variable.symbol));
+        if (value.bounded !== undefined) return formatBoundedWrite(prefix, value.bounded);
         return `${prefix}${column === undefined || value.precedence !== CONDITIONAL ? formatEquated(value) : formatValue(value, bullet + prefix.length)}`;
       }),
       ...(unchanged.length === 0
