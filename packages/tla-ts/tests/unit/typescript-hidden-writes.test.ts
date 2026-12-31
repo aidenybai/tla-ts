@@ -1988,12 +1988,43 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
     );
   });
 
-  it("forget the built-ins that a constructor may replace", () => {
-    const body = "new given(); return Math.max(1, 0);";
-    expect(isProved(createCaller("new () => object", body, "exit.value === 1"))).toBe(false);
-    expect(isProved(createCaller("object", "return Math.max(1, 0);", "exit.value === 1"))).toBe(
-      true,
-    );
+  it.each(RUNS)("forget the built-ins that the caller may replace, for %s and %s", (type, code) => {
+    for (const setup of ["", "const before = total;", "held.count = 3;"]) {
+      const body = `${setup} ${code} return Math.max(1, 0);`;
+      expect(isProved(createCaller(type, body, "exit.value === 1"))).toBe(false);
+    }
+  });
+
+  it.each(["", "const before = total;"])("keep what a spread can't change after %s", (setup) => {
+    for (const body of [
+      "const copy = { ...given, count: 1 }; return copy.count;",
+      "const most = Math.max(1, 0); ({ ...given }); return most;",
+    ]) {
+      expect(isProved(createCaller("any", `${setup} ${body}`, "exit.value === 1"))).toBe(true);
+    }
+  });
+
+  it.each([
+    "const first: any = {}; new given(first); first.x = STORED;",
+    "const first: any = {}; new given({ first }); first.x = { inner: STORED };",
+    "held = STORED;",
+    "note.box = STORED;",
+    "const mid = { inner: STORED }; note.box = mid;",
+    "Object.assign(note, { box: STORED });",
+  ])("forget an object that they reach through %s", (store) => {
+    const createStored = (stored: string, code: string) => `${STATE_MODULE}
+export const put = (note: { box: object }, given: any): any => {
+  const box: any = { count: 1 };
+  const spare: any = {};
+  ${store.replace("STORED", stored)} ${code}
+  return box.count;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
+`;
+    for (const code of ["({ ...given });", "new given();", "given();", '"n" in given;']) {
+      expect(isProved(createStored("box", code)), code).toBe(false);
+      expect(isProved(createStored("spare", code)), code).toBe(true);
+    }
   });
 
   it("don't expect a constructor to throw or to return", () => {
@@ -2012,5 +2043,58 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
     const read = "return typeof given;";
     expect(isProved(createCaller(made, read, 'exit.value === "function"'))).toBe(true);
     expect(isProved(createCaller(made, read, 'exit.value === "object"'))).toBe(false);
+  });
+});
+
+describe("contracts that call a built-in which the caller may have replaced", () => {
+  const CODES = [
+    "({ ...given });",
+    "new given();",
+    '"n" in given;',
+    "for (const one in given) {}",
+    "given.n = 1;",
+    "class Own extends given {} new Own();",
+  ];
+  const createLater = (code: string, body: string, claim: string) => `
+export const put = (given: any, size: number): any => { ${code} ${body} };
+TLA.contract(put, ({ args, exit }) => ${claim});
+`;
+  const isOneOrTwo = "!exit.ok || exit.value === 1 || exit.value === 2";
+  const isOne = "!exit.ok || exit.value === 1";
+
+  it.each([
+    ["return Math.max(size, 1) > 1 ? 2 : 1;", isOneOrTwo],
+    ["if (Math.max(size, 1) > 1) return 2; return 1;", isOneOrTwo],
+    ["let got = 1; if (Math.max(size, 1) > 1) got = 2; return got;", isOneOrTwo],
+    ["const get = () => (Math.max(size, 1) > 1 ? 2 : 1); return get();", isOneOrTwo],
+    ["switch (Math.max(size, 1)) { case 1: return 1; default: return 2; }", isOneOrTwo],
+    ["return Object.keys({ a: 1 }).length > 5 ? 2 : 1;", isOneOrTwo],
+    ["return new Map([[1, 1]]).size > 5 ? 2 : 1;", isOneOrTwo],
+    ["return Math.max(size, 1) > 1;", "!exit.ok || exit.value === true || exit.value === false"],
+    ["return !Math.max(size, 1);", "!exit.ok || exit.value === true || exit.value === false"],
+    ["const own = { a: 1, b: Math.max(size, 1) }; return own.a;", isOne],
+    ["return [1, Math.max(size, 1)].length;", "!exit.ok || exit.value === 2"],
+    ['if (size > 3) throw new Error("large"); return 1;', "args[1] <= 3 || !exit.ok"],
+  ])("keep what holds for any result: %s", (body, claim) => {
+    for (const code of CODES) expect(isProved(createLater(code, body, claim))).toBe(true);
+  });
+
+  it.each([
+    ["return Math.max(1, 0);", isOne],
+    ["return Math.max(1, 0) > 1 ? 2 : 1;", isOne],
+    ["if (Math.max(1, 0) > 1) return 2; return 1;", isOne],
+    ["return !Math.max(1, 0);", "!exit.ok || exit.value === false"],
+    ["return Math.max(1, 0) > 1 ? 1 : 1;", "exit.ok"],
+    ["new Map(); return 1;", "exit.ok"],
+    ["const own: any = { a: 1 }; Math.max(own); return own.a;", isOne],
+    ["const own: any = { a: 1 }; if (Math.max(own)) {} return own.a;", isOne],
+    ["const own: any = { a: 1 }; new Map([[1, own]]); return own.a;", isOne],
+    ["let seen = 1; if ([1].some(() => (seen = 2))) {} return seen;", isOne],
+    ["let at = 1; Math.max((at = 2)); return at;", isOne],
+    ["let at = 1; if ((at = 2) && Math.max(1, 0)) {} return at;", isOne],
+    ["let at = 1; try { Math.max(1, 0); } catch { at = 2; } return at;", isOne],
+    ["let got = 1; try { got = Math.max(1, 0) ? 2 : 3; } catch {} return got;", "exit.value !== 1"],
+  ])("forget what depends on the result: %s", (body, claim) => {
+    for (const code of CODES) expect(isProved(createLater(code, body, claim))).toBe(false);
   });
 });

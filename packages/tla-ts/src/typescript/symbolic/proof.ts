@@ -1114,7 +1114,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         place.cell.kind === "joint" ? parts : isChannelList(place.cell) ? [] : [place.cell],
       );
       return {
-        items: cells.flatMap((cell) =>
+        items: cells.flatMap((cell): (Binding | JsObject)[] =>
           cell.kind === "binding"
             ? [cell.binding]
             : cell.kind === "contents" || typeof cell.key !== "string"

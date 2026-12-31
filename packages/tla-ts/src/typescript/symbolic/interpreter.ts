@@ -389,7 +389,17 @@ const listDeclaredNames = (part: ts.Statement) => {
   return isNamedHolder(part) && part.name !== undefined ? [part.name.text] : [];
 };
 
+const isMakingBoolean = (node: ts.Expression) =>
+  ts.isPrefixUnaryExpression(node)
+    ? node.operator === Kind.ExclamationToken
+    : ts.isBinaryExpression(node) &&
+      ((node.operatorToken.kind >= Kind.LessThanToken &&
+        node.operatorToken.kind <= Kind.ExclamationEqualsEqualsToken) ||
+        node.operatorToken.kind === Kind.InKeyword ||
+        node.operatorToken.kind === Kind.InstanceOfKeyword);
+
 const getGiven = (part: ts.Statement) => {
+  if (ts.isReturnStatement(part)) return part.expression;
   if (ts.isVariableStatement(part)) {
     const declarations = part.declarationList.declarations;
     const isSingle = declarations.length === 1 && ts.isIdentifier(declarations[0].name);
@@ -1476,7 +1486,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (node.expression.kind === Kind.SuperKeyword) {
         return { value: constructSuper(node, scope), receiver: undefined };
       }
-      const callee = evaluateLink(node.expression, scope);
+      let callee: Reference | undefined;
+      try {
+        callee = evaluateLink(node.expression, scope);
+      } catch (error) {
+        return { value: skipCall(node, scope, error), receiver: undefined };
+      }
       if (callee === undefined) return undefined;
       if (node.questionDotToken !== undefined && isNullish(callee.value)) return undefined;
       const args = evaluateArguments(node.arguments, scope);
@@ -1808,7 +1823,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return evaluateUnary(node, scope);
     }
     if (ts.isConditionalExpression(node)) {
-      return isTruthy(evaluate(node.condition, scope))
+      return isTaken(node.condition, scope)
         ? evaluate(node.whenTrue, scope)
         : evaluate(node.whenFalse, scope);
     }
@@ -1842,7 +1857,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       }, node.head.text);
     }
     if (ts.isNewExpression(node)) {
-      const callee = evaluate(node.expression, scope);
+      let callee: JsValue;
+      try {
+        callee = evaluate(node.expression, scope);
+      } catch (error) {
+        return skipCall(node, scope, error);
+      }
       const args = evaluateArguments(node.arguments, scope);
       heap.node = node;
       return heap.construct(callee, args);
@@ -2104,7 +2124,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     heap.lose(reach);
   };
 
-  const skip = (part: ts.Statement, scope: Scope, cause: TlaTypeScriptError) => {
+  const skip = (part: ts.Statement | ts.Expression, scope: Scope, cause: TlaTypeScriptError) => {
     if (heap.isInheritedUsed()) throw cause;
     const reached = listReached({
       heap,
@@ -2128,32 +2148,6 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (!open.includes("try")) heap.skippedCause ??= cause;
   };
 
-  const leaveSkipped = (part: ts.Statement, scope: Scope): Completion | undefined => {
-    const exits = listExits(part);
-    const isEnding = exits.includes(part) || ts.isThrowStatement(part);
-    if (!isEnding && heap.test(heap.createUnknown("boolean"))) return undefined;
-    for (const exit of exits) {
-      if (!heap.test(heap.createUnknown("boolean"))) continue;
-      if (exit !== part && !isNamingInner(part, exit)) return executeAll([exit], scope);
-      return { kind: "return", value: heap.createSkipped("what skipped code returns") };
-    }
-    throw new Thrown(heap.createSkipped("what skipped code throws"), part);
-  };
-
-  const isOutermost = (part: ts.Statement) =>
-    ts.isBlock(part) &&
-    (ts.isFunctionLike(part.parent) ||
-      (ts.isTryStatement(part.parent) && open.indexOf("try") === open.length - 1));
-
-  const isSkippable = (part: ts.Statement, scope: Scope) =>
-    scope.frame.instance === "ready" &&
-    (heap.isCallRunning?.() === true || heap.partMode !== "refuse") &&
-    heap.partMode !== "offered" &&
-    (heap.partMode !== "block" || isOutermost(part)) &&
-    !isInHelper(part) &&
-    !isUsing(part) &&
-    !isSuspending(part);
-
   const isKnownText = (receiver: ts.Expression, scope: Scope) => {
     const node = skipCasts(receiver);
     return ts.isIdentifier(node)
@@ -2172,14 +2166,50 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
   };
 
-  const createGiven = (part: ts.Statement, scope: Scope) => {
-    const given = getGiven(part);
+  const createGiven = (given: ts.Expression | undefined, scope: Scope) => {
     if (given === undefined || !isComparingTexts(given, scope)) {
       return heap.createSkipped("what skipped code gives");
     }
     if (heap.test(heap.createUnknown("boolean"))) return 0;
     return heap.test(heap.createUnknown("boolean")) ? 1 : -1;
   };
+
+  const createResult = (given: ts.Expression | undefined, scope: Scope) =>
+    given !== undefined && isMakingBoolean(skipCasts(given))
+      ? heap.createUnknown("boolean")
+      : createGiven(given, scope);
+
+  const leaveSkipped = (part: ts.Statement, scope: Scope): Completion | undefined => {
+    const exits = listExits(part);
+    const isEnding = exits.includes(part) || ts.isThrowStatement(part);
+    if (!isEnding && heap.test(heap.createUnknown("boolean"))) return undefined;
+    for (const exit of exits) {
+      if (!heap.test(heap.createUnknown("boolean"))) continue;
+      if (exit !== part && !isNamingInner(part, exit)) return executeAll([exit], scope);
+      return {
+        kind: "return",
+        value:
+          exit === part
+            ? createResult(getGiven(part), scope)
+            : heap.createSkipped("what skipped code returns"),
+      };
+    }
+    throw new Thrown(heap.createSkipped("what skipped code throws"), part);
+  };
+
+  const isOutermost = (part: ts.Node) =>
+    ts.isBlock(part) &&
+    (ts.isFunctionLike(part.parent) ||
+      (ts.isTryStatement(part.parent) && open.indexOf("try") === open.length - 1));
+
+  const isSkippable = (part: ts.Statement | ts.Expression, scope: Scope) =>
+    scope.frame.instance === "ready" &&
+    (heap.isCallRunning?.() === true || heap.partMode !== "refuse") &&
+    heap.partMode !== "offered" &&
+    (heap.partMode !== "block" || isOutermost(part)) &&
+    !isInHelper(part) &&
+    !(ts.isStatement(part) && isUsing(part)) &&
+    !isSuspending(part);
 
   const skipFailed = (part: ts.Statement, scope: Scope, error: unknown): Completion | undefined => {
     if (!(error instanceof TlaTypeScriptError) || open.length === 0 || !isSkippable(part, scope)) {
@@ -2189,7 +2219,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     for (const name of listDeclaredNames(part)) {
       const isInitialized = scope.bindings.get(name)?.isInitialized;
       if (isInitialized === false) {
-        initialize(scope, name, createGiven(part, scope));
+        initialize(scope, name, createResult(getGiven(part), scope));
       }
     }
     for (const name of listAssignedNames(part)) {
@@ -2197,12 +2227,48 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (binding?.kind === "variable" && binding.isInitialized && !heap.isOld(binding)) {
         const isInteger = getIntegerTerm(heap.resolve(binding.value)) !== undefined;
         const given = isInteger
-          ? createGiven(part, scope)
+          ? createGiven(getGiven(part), scope)
           : heap.createSkipped("what skipped code gives");
         heap.setBinding(binding, given);
       }
     }
     return leaveSkipped(part, scope);
+  };
+
+  const skipExpression = (part: ts.Expression, scope: Scope, error: unknown) => {
+    if (
+      !(error instanceof TlaUnknownValueError) ||
+      open.length === 0 ||
+      !isSkippable(part, scope)
+    ) {
+      throw error;
+    }
+    skip(part, scope, error);
+    if (!heap.test(heap.createUnknown("boolean"))) {
+      throw new Thrown(heap.createSkipped("what skipped code throws"), part);
+    }
+  };
+
+  const isGlobalRead = (value: ts.Expression, scope: Scope): boolean => {
+    const node = skipCasts(value);
+    return ts.isPropertyAccessExpression(node)
+      ? isGlobalRead(node.expression, scope)
+      : ts.isIdentifier(node) && find(scope, node.text) === undefined;
+  };
+
+  const skipCall = (node: ts.CallExpression | ts.NewExpression, scope: Scope, error: unknown) => {
+    if (!isGlobalRead(node.expression, scope)) throw error;
+    skipExpression(node, scope, error);
+    return heap.createSkipped("what skipped code gives");
+  };
+
+  const isTaken = (condition: ts.Expression, scope: Scope) => {
+    try {
+      return isTruthy(evaluate(condition, scope));
+    } catch (error) {
+      skipExpression(condition, scope, error);
+      return heap.test(heap.createUnknown("boolean"));
+    }
   };
 
   const executeSubject = (body: ts.Block, scope: Scope) => {
@@ -2281,8 +2347,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       };
     }
     if (ts.isIfStatement(node)) {
-      if (isTruthy(evaluate(node.expression, scope))) return execute(node.thenStatement, scope);
-      return node.elseStatement === undefined ? undefined : execute(node.elseStatement, scope);
+      const branch = isTaken(node.expression, scope) ? node.thenStatement : node.elseStatement;
+      if (branch === undefined) return undefined;
+      return ts.isBlock(branch) ? execute(branch, scope) : executeAll([branch], scope);
     }
     if (ts.isBlock(node)) {
       const inner = createScope(scope);

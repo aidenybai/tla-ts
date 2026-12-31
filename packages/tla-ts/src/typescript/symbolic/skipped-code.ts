@@ -1157,7 +1157,11 @@ export const listReached = (options: ReachOptions): Reached => {
     }
     readMethods();
   }
-  const isEverythingReached = isCallerReached && (heap.isShared() || heap.hasSubscribed());
+  if (isCallerReached) {
+    pending.push(...heap.listOutside());
+    readMethods();
+  }
+  const isEverythingReached = isCallerReached && (heap.isLent() || heap.hasSubscribed());
   if (!isListed || isEverythingReached) return { reach: undefined, isCallerReached };
   const isHidden = isWritingHidden();
   isEverythingWritten ||= isHoldingChanges || isHidden;

@@ -7,9 +7,7 @@ import type { LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
 import { listSettledAssumptions } from "./settled-assumptions";
 import {
-  ANY_KEY,
   Choice,
-  createChanges,
   createDataProperty,
   getElements,
   isOpaque,
@@ -363,7 +361,7 @@ export const createContracts = (options: ContractsOptions) => {
       throw heap.refuse(`a call of ${name} with new, of which only the type is known`);
     }
     const path = `${name.replace(/\W+/g, "_")}_${++callCount}`;
-    heap.runCallerCode(args, createChanges([ANY_KEY]));
+    heap.runCallerCode(args);
     if (!heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`))) {
       throw new Thrown(heap.createOpaque(`${path}.error`), heap.node);
     }

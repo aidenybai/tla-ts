@@ -360,6 +360,7 @@ export const createHeap = (
   const addedToHosts = new Set<string>();
   const missingFromHosts = new Set<string>();
   let isShared = false;
+  let isLent = false;
   let hasChangedBuiltins = false;
   let hasSubscribed = false;
   let interruption: Interruption | undefined;
@@ -1187,7 +1188,7 @@ export const createHeap = (
     if (heap.unread !== undefined && isOpaque(source)) throw new Pending();
     if (isOpaque(source)) {
       if (fromSkipped.has(source)) requireDescribed(source);
-      runCallerCode([], createChanges());
+      runCallerCode([]);
     }
     touch(target);
     const settled = new Set([
@@ -1935,15 +1936,6 @@ export const createHeap = (
     }
   };
 
-  const runCallerGetter = () => {
-    if (heap.isCallRunning?.() !== true) return;
-    heap.noteCallerRead();
-    if (!heap.isSkipping) return runSkippedActions();
-    const changes = createChanges();
-    changes.builtins.add(ANY_KEY);
-    interrupt({ count: boundary, changes, hasOpened: true });
-  };
-
   const listHeld = (roots: readonly Stored[]) => {
     const held = new Set<JsObject>();
     const pending = [...roots];
@@ -1958,38 +1950,65 @@ export const createHeap = (
     return held;
   };
 
-  const runCallerCode = (handed: readonly JsValue[], changes: ChangedKeys) => {
-    if (heap.isCallRunning?.() !== true) return;
-    runCallerGetter();
+  const listOutside = () => {
+    const changed = listWritten(0);
+    return [
+      ...[...changed.objects].filter((object) => isOld(object) || isFromCaller(object)),
+      ...[...changed.bindings].filter(isOld).map((binding) => binding.value),
+    ];
+  };
+
+  const forgetReachable = (handed: readonly JsValue[]) => {
+    const known = interruption?.reach ?? createReach();
     const state = heap.listState();
     const held = listHeld([
       ...handed,
+      ...listOutside(),
       ...state.items.map((item) => (item instanceof JsObject ? item : item.value)),
       ...state.fields.map((field) => {
         const property = field.object.properties.get(field.name);
         return property?.kind === "data" ? property.value : undefined;
       }),
     ]);
-    const isEverythingLost =
+    const own = [...held].filter((object) => object.id >= boundary);
+    const changes = createChanges([ANY_KEY]);
+    if (
+      isLent ||
       (interruption !== undefined && interruption.reach === undefined) ||
-      [...held].some((object) => object.id >= boundary && object.call !== undefined);
-    if (isEverythingLost) {
-      const isHanding = isShared || held.size > 0;
-      interrupt({ count: isHanding ? count : boundary, changes, hasOpened: false });
+      own.some((object) => object.call !== undefined)
+    ) {
+      const isHanding = isShared || own.length > 0;
+      interrupt({ count: isHanding ? count : boundary, changes, hasOpened: heap.isSkipping });
       return;
     }
-    const lostCount = held.size + state.items.length + state.fields.length;
-    if (lostCount + changes.builtins.size === 0) return;
-    const known = interruption?.reach ?? createReach();
     const fields = new Map(known.fields);
     for (const field of state.fields) {
       fields.set(field.object, new Map([...(fields.get(field.object) ?? []), [field.name, field]]));
     }
-    interrupt({ count: 0, changes, hasOpened: false }, undefined, {
-      ...known,
-      items: new Set([...known.items, ...state.items, ...held]),
-      fields,
-    });
+    interrupt(
+      { count: heap.isSkipping ? boundary : 0, changes, hasOpened: heap.isSkipping },
+      undefined,
+      {
+        ...known,
+        items: new Set([...known.items, ...state.items, ...held]),
+        fields,
+        isCallerReached: known.isCallerReached || heap.isSkipping,
+      },
+    );
+  };
+
+  const runCallerCode = (handed: readonly JsValue[]) => {
+    if (heap.isCallRunning?.() !== true) return;
+    heap.noteCallerRead();
+    if (!heap.isSkipping) runSkippedActions();
+    forgetReachable(handed);
+  };
+
+  const runCallerGetter = () => {
+    if (heap.isCallRunning?.() !== true) return;
+    heap.noteCallerRead();
+    if (heap.isSkipping) forgetReachable([]);
+    else runSkippedActions();
   };
 
   const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
@@ -2404,7 +2423,8 @@ export const createHeap = (
           (lost.isMovingObjects ? 1 : 0)),
     skip,
     getReach: () => interruption?.reach,
-    isShared: () => isShared,
+    isLent: () => isLent,
+    listOutside,
     useInherited,
     isInheritedUsed: () => isInheritedUsed,
     isIntrinsic: (object: JsObject) => intrinsics.has(object),
@@ -2416,9 +2436,11 @@ export const createHeap = (
     runCallerCode,
     share: () => {
       isShared = true;
+      isLent = true;
     },
     runCall: <Result>(run: () => Result): Result => {
       isShared = false;
+      isLent = false;
       isInheritedUsed = false;
       callCount++;
       runSkippedActions();
