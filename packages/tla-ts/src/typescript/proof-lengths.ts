@@ -21,6 +21,13 @@ const UNKNOWN: Lengths = {};
 
 const ELEMENT = "[]";
 
+const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
+  Kind.LessThanToken,
+  Kind.LessThanEqualsToken,
+  Kind.GreaterThanToken,
+  Kind.GreaterThanEqualsToken,
+]);
+
 const RESIZERS: ReadonlySet<string> = new Set(["push", "pop", "shift", "unshift"]);
 
 const joinLengths = (left: Lengths, right: Lengths): Lengths => ({
@@ -118,12 +125,25 @@ const readsLength = (node: ts.Node): boolean =>
   (ts.isPropertyAccessExpression(node) && node.name.text === "length") ||
   ts.forEachChild(node, readsLength) === true;
 
+const isGuardedByLength = (index: ts.Expression) => {
+  const owner = ts.findAncestor(index, ts.isFunctionLike);
+  const text = index.getText();
+  const visit = (node: ts.Node): boolean =>
+    (ts.isBinaryExpression(node) &&
+      COMPARISONS.has(node.operatorToken.kind) &&
+      ((node.left.getText() === text && readsLength(node.right)) ||
+        (node.right.getText() === text && readsLength(node.left)))) ||
+    ts.forEachChild(node, visit) === true;
+  return owner !== undefined && visit(owner);
+};
+
 const canGrow = (index: ts.Expression, length: number | undefined) => {
   const inner = skipOuter(index);
   if (ts.isNumericLiteral(inner)) return length === undefined || Number(inner.text) >= length;
   return (
-    readsLength(inner) &&
-    !(ts.isBinaryExpression(inner) && inner.operatorToken.kind === Kind.MinusToken)
+    isGuardedByLength(inner) ||
+    (readsLength(inner) &&
+      !(ts.isBinaryExpression(inner) && inner.operatorToken.kind === Kind.MinusToken))
   );
 };
 

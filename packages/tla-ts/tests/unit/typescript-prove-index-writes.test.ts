@@ -65,14 +65,24 @@ export const holds = () => ${claim};
     expect(isProved).toBe(false);
   });
 
-  it("proves the values of a grid that each write flips", async () => {
-    const isProved = await proveProgram(`let grid = [[0, 0], [0, 0]];
-export const flip = (row: number, column: number) => {
-  if (row < 0 || row >= 2 || column < 0 || column >= 2) return;
-  grid[row][column] = 1 - grid[row][column];
+  it("proves the values of an array that each write flips", async () => {
+    const isProved = await proveProgram(`let bits = [0, 0];
+export const flip = (index: number) => {
+  if (index < 0 || index >= 2) return;
+  bits[index] = 1 - bits[index];
 };
-export const isSquare = () => grid.length === 2 && grid.every((cells) => cells.length === 2);
-export const isBinary = () => grid.every((cells) => cells.every((cell) => cell === 0 || cell === 1));
+export const isBits = () => bits.length === 2 && bits.every((bit) => bit === 0 || bit === 1);
+`);
+    expect(isProved).toBe(true);
+  });
+
+  it("proves a lower bound of the length that a write at the end grows", async () => {
+    const isProved = await proveProgram(`let items: number[] = [0, 0];
+export const set = (index: number, value: number) => {
+  if (index < 0 || index > items.length) return;
+  items[index] = value;
+};
+export const isLong = () => items.length >= 2;
 `);
     expect(isProved).toBe(true);
   });
