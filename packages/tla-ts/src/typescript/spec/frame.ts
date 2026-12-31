@@ -457,6 +457,7 @@ interface DeferredField {
   token: string;
   constructor: Constructor;
   domains: readonly Domain[];
+  nameOffset: number;
 }
 
 interface UntypedCall {
@@ -2995,7 +2996,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (index === eagerRung) return getField(constructor, domains);
     const token = `${FIELD_MARK}${fieldBases.size}${FIELD_MARK}`;
     fieldBases.set(token, getFieldBase(constructor));
-    addDeferred(index, { token, constructor, domains });
+    addDeferred(index, { token, constructor, domains, nameOffset: 0 });
     return token;
   };
   const addDeferred = (index: number, deferred: DeferredField) => {
@@ -3010,7 +3011,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         deferred.token,
         getField(
           deferred.constructor,
-          deferred.domains.map((domain) => ({ ...domain, text: resolveFields(domain.text) })),
+          deferred.domains.map((domain) => ({
+            ...domain,
+            text: resolveFields(copyBoundNames(domain.text, deferred.nameOffset)),
+          })),
         ),
       );
     }
@@ -3408,7 +3412,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       } else {
         addDeferred(effect.index, {
           ...effect.deferred,
-          domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, offset)),
+          nameOffset: effect.deferred.nameOffset + offset,
         });
       }
     }
@@ -5589,7 +5593,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
   }
-  const chooseSizes = (definition: Exported, isStep: boolean) => {
+  const chooseSizes = (
+    definition: Exported,
+    isStep: boolean,
+    getKeptCount: (facts: ExportFacts) => number,
+  ) => {
     const listed = getFacts(definition, isStep, ALL_RUNGS);
     const unsure = unsureRungs;
     let isRewalked = false;
@@ -5600,7 +5608,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         rung = SEARCH_RUNGS[index];
         return getFacts(definition, isStep, 1 << index).getRungFacts(index);
       }
-      replayFields(index);
+      if (index < RUNGS.length) replayFields(index);
       return listed.getRungFacts(index);
     };
     const getSized = (start: number, limit: number): SizedFacts => {
@@ -5619,8 +5627,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       };
     };
     const plain = getSized(0, RUNGS.length);
-    const isExtended = listed.hasExtras && plain.rungIndex < RUNGS.length;
-    return { plain, extended: isExtended ? getSized(RUNGS.length, plain.rungIndex + 1) : plain };
+    const isPlainCalled =
+      plain.rungIndex < RUNGS.length &&
+      plain.unlistedCount === plain.facts.parameters.length - getKeptCount(plain.facts);
+    if (!listed.hasExtras || !isPlainCalled) return plain;
+    const extended = getSized(RUNGS.length, plain.rungIndex + 1);
+    if (extended.rungIndex > plain.rungIndex || extended.unlistedCount > plain.unlistedCount)
+      return plain;
+    for (let index = 0; index <= extended.rungIndex; index++) replayFields(RUNGS.length + index);
+    return extended;
   };
   const untypedCalls = new Map<Exported, UntypedCall>();
   const attempted = exported.filter((definition, exportIndex) => {
@@ -5641,17 +5656,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       while (isShortenable && kept > 0 && isLeftOut(listed, kept - 1)) kept--;
       return kept;
     };
-    const sizes = chooseSizes(definition, isStep);
-    const isPlainCalled =
-      sizes.plain.rungIndex < RUNGS.length &&
-      sizes.plain.unlistedCount ===
-        sizes.plain.facts.parameters.length - getKeptCount(sizes.plain.facts);
-    const chosen =
-      !isPlainCalled ||
-      sizes.extended.rungIndex > sizes.plain.rungIndex ||
-      sizes.extended.unlistedCount > sizes.plain.unlistedCount
-        ? sizes.plain
-        : sizes.extended;
+    const chosen = chooseSizes(definition, isStep, getKeptCount);
     let facts = chosen.facts;
     rung = facts.rung;
     factsByExport.set(definition, facts);
