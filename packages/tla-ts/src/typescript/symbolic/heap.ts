@@ -330,10 +330,12 @@ export const createHeap = (
   const missingFromHosts = new Set<string>();
   let isShared = false;
   let hasChangedBuiltins = false;
+  let hasSubscribed = false;
   let interruption: Interruption | undefined;
   let lost: Reach | undefined;
   const fromSkipped = new Set<Stored>();
   const frozenSince = new Set<JsObject>();
+  const keysOfCallers = new Set<Key>();
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
@@ -530,7 +532,10 @@ export const createHeap = (
     }
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
-    hasChangedBuiltins ||= object.host !== undefined || object.id < builtinCount;
+    const isChannelList = heap.channelLists.has(object);
+    hasSubscribed ||= isChannelList;
+    hasChangedBuiltins ||=
+      !isChannelList && (object.host !== undefined || object.id < builtinCount);
     recordObject(object);
     isShared ||= isOld(object) || isFromCaller(object);
     if (!isOld(object)) return;
@@ -746,7 +751,10 @@ export const createHeap = (
   };
 
   const isReached = (item: Binding | JsObject, reach: Reach) =>
-    reach.items.has(item) || (item instanceof JsObject && item.host !== undefined);
+    reach.items.has(item) ||
+    (item instanceof JsObject &&
+      item.host !== undefined &&
+      (reach.isHostReached || reach.isCallerReached || reach.isReplacingBuiltins));
 
   const isUnread = (item: Binding | JsObject) =>
     item.id >= builtinCount &&
@@ -1085,7 +1093,9 @@ export const createHeap = (
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
     const hasOtherBuiltins =
-      heap.unread?.hasOtherBuiltins === true || interruption?.hasOtherBuiltins === true;
+      heap.unread?.hasOtherBuiltins === true ||
+      interruption?.hasOtherBuiltins === true ||
+      keysOfCallers.has(key);
     if (!hasOtherBuiltins || object.id >= builtinCount || isInHelper(heap.node)) {
       return false;
     }
@@ -1453,6 +1463,12 @@ export const createHeap = (
       return trap === undefined
         ? define(object.proxy.target, key, property)
         : isTrue(runTrap(object, trap, [key, createDescriptor(property)]));
+    }
+    if (hasSkipped() && isFromCaller(object)) {
+      const stored = property.kind === "data" ? property.value : undefined;
+      if (stored === undefined || stored instanceof Choice || !isPrimitive(stored)) {
+        keysOfCallers.add(key);
+      }
     }
     if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
       if (property.kind === "accessor" || getOwn(object, key) === undefined) return false;
@@ -2013,6 +2029,11 @@ export const createHeap = (
     hasUnknownHostKeys,
     hasAddedToHosts: () => addedToHosts.size > 0,
     isInterrupted: () => interruption !== undefined,
+    isHostUnread: () =>
+      interruption !== undefined &&
+      (interruption.hasOpened ||
+        interruption.hasOtherBuiltins ||
+        interruption.reach?.isHostReached !== false),
     createSkipped,
     isFromSkipped: (value: Stored) => fromSkipped.has(value),
     listSkipped: () => interruption?.skipped ?? [],
@@ -2035,6 +2056,7 @@ export const createHeap = (
     isIntrinsic: (object: JsObject) => intrinsics.has(object),
     isEveryObjectShared: () =>
       hasChangedBuiltins || (interruption !== undefined && interruption.reach === undefined),
+    hasSubscribed: () => hasSubscribed,
     createUnread,
     convertUnknown,
     share: () => {
@@ -2116,6 +2138,7 @@ export const createHeap = (
       epochs = [];
       fromSkipped.clear();
       frozenSince.clear();
+      keysOfCallers.clear();
       visits = [];
       labels = new Map();
       possible = new Map();

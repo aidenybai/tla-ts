@@ -608,7 +608,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     }
     readMethods();
   }
-  if (!isListed || (isCallerReached && heap.isShared())) return undefined;
+  const isEverythingReached =
+    (isCallerReached && heap.isShared()) ||
+    ((isCallerReached || isHostReached) && heap.hasSubscribed());
+  if (!isListed || isEverythingReached) return undefined;
   isEverythingWritten ||= isHoldingChanges;
   isReplacingBuiltins ||= writes.some(isWritingBuiltin);
   for (const write of writes) applyWrite(write);

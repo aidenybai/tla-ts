@@ -582,8 +582,12 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
   );
 
   it("refuses a claim about a caller's object after a call that it can't follow", async () => {
-    const program = createHeldProgram('"a".localeCompare("b");');
-    expect(await isProved(program, 'args[0].kind === "b" || exit.value === 1')).toBe(false);
+    const claim = 'args[0].kind === "b" || exit.value === 1';
+    const reaching = createHeldProgram('"a".localeCompare(held as never); return 2;');
+    expect(await isProved(reaching, claim)).toBe(false);
+    expect(await isProved(createHeldProgram('"a".localeCompare("b"); return 2;'), claim)).toBe(
+      true,
+    );
   });
 
   it.each([

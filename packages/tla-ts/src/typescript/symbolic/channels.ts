@@ -57,7 +57,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     heap.set(locate(held, name), name, value);
 
   const requireRead = () => {
-    if (heap.unread !== undefined || heap.isInterrupted()) throw heap.createUnread();
+    if (heap.unread !== undefined || heap.isHostUnread()) throw heap.createUnread();
   };
 
   const isEndless = (register: Register, name: Key) => {
@@ -222,7 +222,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
       difference.bindings.every(
         (change) => change.binding.id >= firstNew || isSame(change.before, change.after),
       );
-    if (!isUnchanged || heap.isInterrupted()) {
+    if (!isUnchanged || heap.isHostUnread()) {
       throw heap.refuse(
         "a diagnostics channel that gains another subscriber per call, which changes the state",
       );

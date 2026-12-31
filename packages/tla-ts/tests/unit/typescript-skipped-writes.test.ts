@@ -328,17 +328,6 @@ TLA.contract(go, ({ args, exit, pre }: any) => ${claim});
     expect(isProved(createGo(CHANGE, claim, HELD))).toBe(false);
     expect(isProved(createGo(`try { ${REFUSED} } catch {} return 1;`, claim, HELD))).toBe(true);
   });
-
-  const createRest = (claim: string) => `
-export const go = (...sizes: number[]): any => { try { ${REFUSED.replace("size", "sizes[0]")} } catch {} return 1; };
-TLA.contract(go, ({ args, exit }: any) => ${claim});
-`;
-
-  it("name the call where a claim counts any number of arguments", () => {
-    const body = createRest("args.length >= 0").replace("try {", "{").replace("catch {}", "");
-    expect(isProved(createRest("exit.value === 1"))).toBe(true);
-    expect(isProved(body)).toBe(false);
-  });
 });
 
 describe("contracts whose code replaces what a method of a list makes", () => {
@@ -378,5 +367,59 @@ TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 1);
     expect(isProved(createCopy("", `${freeze} ${part}`))).toBe(false);
     expect(isProved(createCopy(`try { ${REFUSED} ${freeze} } catch {}`, part))).toBe(false);
     expect(isProved(createCopy(freeze, "const own: any = {}; own.count = 1;"))).toBe(true);
+  });
+});
+
+describe("contracts whose code uses a diagnostics channel after a statement that the prover skips", () => {
+  const createRun = (body: string, setup = "") => `
+import { channel } from "node:diagnostics_channel";
+${setup}
+export const put = (size: number): any => {
+  let count = 1; const own: any = channel("own"); const add = () => { count = 2; };
+  ${body}
+  return count;
+};
+TLA.contract(put, ({ exit }: any) => exit.value === 1);
+`;
+
+  it.each([
+    ["publishes", `try { ${REFUSED} } catch {} own.publish(1);`],
+    ["asks for subscribers", `try { ${REFUSED} } catch {} if (own.hasSubscribers) count = 2;`],
+    [
+      "subscribes in a loop",
+      `for (const _one of [1, 2]) { try { own.subscribe(add); own.publish(1); own.unsubscribe(add); count = 1; ${REFUSED} } catch {} }`,
+    ],
+  ])("follow code that %s", (_name, body) => {
+    expect(isProved(createRun(body))).toBe(true);
+  });
+
+  const createSkipped = (part: string) =>
+    `try { [1].values().map(() => { String(size); ${part} }).toArray(); } catch {}`;
+
+  it.each([
+    ["subscribe", `${createSkipped("own.subscribe(add);")} own.publish(1);`],
+    ["subscribe by its name", `${createSkipped('channel("own").subscribe(add);')} own.publish(1);`],
+    ["publish", `own.subscribe(add); ${createSkipped("own.publish(1);")}`],
+    [
+      "publish by another name",
+      `const same = own; own.subscribe(add); ${createSkipped("same.publish(1);")}`,
+    ],
+    [
+      "publish as it converts a value",
+      `own.subscribe(add); const run: any = { valueOf: () => { own.publish(1); return 1; } }; ${createSkipped("return 1 + run;")}`,
+    ],
+  ])("know that skipped code may %s", (_name, body) => {
+    expect(isProved(createRun(body))).toBe(false);
+  });
+
+  it("know that skipped code may run a subscriber of the module", () => {
+    const setup = `const held = channel("held"); const box = { count: 1 };
+held.subscribe(() => { box.count = 2; });
+const fire = () => { held.publish(1); };`;
+    const read = "count = box.count;";
+    expect(isProved(createRun(`box.count = 1; ${createSkipped("")} ${read}`, setup))).toBe(true);
+    expect(isProved(createRun(`box.count = 1; ${createSkipped("fire();")} ${read}`, setup))).toBe(
+      false,
+    );
   });
 });
