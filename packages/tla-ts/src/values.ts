@@ -591,6 +591,7 @@ export const forEachElement = (
 export const MINIMUM_INTEGER = -2147483648;
 export const MAXIMUM_ENUMERATED_SUBSET_BASE = 30;
 const MAXIMUM_BUILT_SUBSET_BASE = 20;
+const MAXIMUM_SHORT_STREAM = 2 ** 16;
 // V8's FixedArray::kMaxLength on Node 24, past which an array throws where TLC under its heap runs out of memory.
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
@@ -6434,7 +6435,7 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
 };
 
 // TLC's elements() checks that the set has an element and reads the first element of each component, which nextElement continues.
-const openProductStream = (value: CartesianProduct): ElementStream => {
+const openProductStream = (value: CartesianProduct, openComponent = openPart): ElementStream => {
   if (shouldCheckProductEmptiness() && isEmptySet(value)) return EMPTY_STREAM;
   const stream: ProductStream = {
     kind: "Product",
@@ -6447,7 +6448,7 @@ const openProductStream = (value: CartesianProduct): ElementStream => {
   };
   const count = openProductParts(stream);
   for (let index = 0; index < count; index++) {
-    const part = openPart(getEnumerableComponent(value, index));
+    const part = openComponent(getEnumerableComponent(value, index));
     const element = getNextElement(part);
     if (element === undefined) return EMPTY_STREAM;
     stream.parts.push(part);
@@ -6492,6 +6493,12 @@ const openPart = (value: Value): ElementStream => {
     sets?.pop();
     return stream;
   }
+  if (isCartesianProduct(value) && !isCachedSet(value) && isProductStreamedApart(value)) {
+    sets?.push(value);
+    const stream = openProductStream(value, openRepeatedPart);
+    sets?.pop();
+    return listShortStream(stream);
+  }
   const shared = shareSubsetBase(value);
   if (shared === value && isPowerSet(value) && value.enumerated) {
     return { kind: "List", elements: value.enumerated.elements, position: 0 };
@@ -6514,6 +6521,25 @@ const openListPart = (value: Value): ElementStream => {
     position: 0,
   };
 };
+
+const listShortStream = (stream: ElementStream): ElementStream => {
+  if (stream.kind === "List") return stream;
+  const elements: Value[] = [];
+  for (
+    let element = getNextElement(stream);
+    element !== undefined;
+    element = getNextElement(stream)
+  ) {
+    if (elements.length === MAXIMUM_SHORT_STREAM) {
+      resetStream(stream);
+      return stream;
+    }
+    elements.push(element);
+  }
+  return { kind: "List", elements, position: 0 };
+};
+
+const openRepeatedPart = (value: Value) => listShortStream(openPart(value));
 
 const openStreamedPart = (value: SetOperationValue | UnionValue) => {
   const sets = setTrace.sets;
@@ -6595,6 +6621,18 @@ const resetStream = (stream: ElementStream): void => {
   }
 };
 
+const createProductElement = (stream: ProductStream | ChargedProductStream, elements: Value[]) => {
+  const set = stream.set;
+  return setCostModel(
+    set.kind === "FunctionSet"
+      ? createSortedFunction(stream.domain, elements)
+      : set.kind === "RecordSet"
+        ? createNormalizedRecord(set.names, elements)
+        : createTuple(elements),
+    stream.costModel,
+  );
+};
+
 const getNextElement = (stream: ElementStream): Value | undefined => {
   switch (stream.kind) {
     case "Interval":
@@ -6619,7 +6657,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
       return undefined;
     case "Product": {
       if (stream.isDone) return undefined;
-      const elements = [...stream.current];
+      const elements = stream.current.slice();
       stream.isDone = stream.parts.length === 0;
       for (let index = stream.parts.length - 1; index >= 0 && !stream.isDone; index--) {
         const element = getNextElement(stream.parts[index]);
@@ -6630,15 +6668,7 @@ const getNextElement = (stream: ElementStream): Value | undefined => {
         if (index === 0) stream.isDone = true;
         else restartPart(stream, index);
       }
-      const set = stream.set;
-      return setCostModel(
-        set.kind === "FunctionSet"
-          ? createSortedFunction(stream.domain, elements)
-          : set.kind === "RecordSet"
-            ? createNormalizedRecord(set.names, elements)
-            : createTuple(elements),
-        stream.costModel,
-      );
+      return createProductElement(stream, elements);
     }
     case "Concatenated":
       return getNextElement(stream.left) ?? getNextElement(stream.right);
@@ -6670,6 +6700,30 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
     if (visit(element)) return true;
   }
   return false;
+};
+
+const someProductElement = (stream: ElementStream, visit: (element: Value) => boolean) => {
+  if (stream.kind !== "Product") return somePulledElement(stream, visit);
+  const lists: Value[][] = [];
+  for (const part of stream.parts) {
+    if (part.kind !== "List") return somePulledElement(stream, visit);
+    lists.push(part.elements);
+  }
+  const positions = lists.map(() => 0);
+  let elements = stream.current;
+  while (!visit(createProductElement(stream, elements))) {
+    elements = elements.slice();
+    let index = lists.length - 1;
+    for (; index >= 0; index--) {
+      const list = lists[index];
+      const position = positions[index] + 1 === list.length ? 0 : positions[index] + 1;
+      positions[index] = position;
+      elements[index] = list[position];
+      if (position !== 0) break;
+    }
+    if (index < 0) return false;
+  }
+  return true;
 };
 
 export interface ChargeTable {
@@ -7129,15 +7183,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
         if (index === 0) stream.isDone = true;
         else restartChargedPart(charges, stream, index);
       }
-      const set = stream.set;
-      return setCostModel(
-        set.kind === "FunctionSet"
-          ? createSortedFunction(stream.domain, elements)
-          : set.kind === "RecordSet"
-            ? createNormalizedRecord(set.names, elements)
-            : createTuple(elements),
-        stream.costModel,
-      );
+      return createProductElement(stream, elements);
     }
     case "ChargedUnion":
       if (stream.node !== undefined) addCost(charges.costs, stream.node, 1);
@@ -7699,7 +7745,7 @@ const someOpenedElement = (
   if (isCartesianProduct(value)) {
     if (opened !== undefined) return somePulledElement(getProductStream(value, opened), visit);
     if (isProductStreamedApart(value)) {
-      return enumerateSet(value, false, getStreamedElements).some(visit);
+      return someProductElement(openProductStream(value, openRepeatedPart), visit);
     }
     if (!value.enumerated) {
       if (!isSortedLikeTlc(value, false) || isStreamedPastBound(value)) {
