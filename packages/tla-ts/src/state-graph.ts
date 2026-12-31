@@ -1,5 +1,6 @@
 import { TlaDumpLimitError, TlaDumpSizeError } from "./errors";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "./java-hash";
+import { createValueFormatter } from "./pretty-value";
 import type { TlcVersion } from "./tlc/version";
 import { formatState, type Value } from "./values";
 
@@ -120,10 +121,12 @@ const toDotLabel = (text: string) => escapeDotString(text).replaceAll("\n", "\\n
 
 const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter => {
   const text = createDumpText();
+  const formatVariable = createValueFormatter();
   let stateCount = 0;
   const writeState = (state: GraphState) => {
     stateCount++;
-    text.append(`State ${stateCount}:\n${formatState(state.getRecord())}\n`);
+    const stateText = formatState(state.getRecord(), undefined, undefined, formatVariable);
+    text.append(["State ", stateCount, ":\n", stateText, "\n"].join(""));
   };
   const writeSuccessor = (_state: GraphState, successor: GraphState, isSeen: boolean) => {
     if (!isSeen) writeState(successor);

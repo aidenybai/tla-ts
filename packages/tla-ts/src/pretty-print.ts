@@ -31,11 +31,11 @@ interface Delimiters {
   dividerPad: string;
 }
 
-const WIDTH = 80;
+export const WIDTH = 80;
 
 const MAXIMUM_RECURSION_DEPTH = 1000;
 
-const DELIMITERS: Record<string, Delimiters> = {
+export const DELIMITERS: Record<string, Delimiters> = {
   Set: { open: "{ ", close: " }", pad: "  ", separator: ",", divider: "", dividerPad: "" },
   Sequence: { open: "<< ", close: " >>", pad: "   ", separator: ",", divider: "", dividerPad: "" },
   Subset: { open: "SUBSET ", close: " ", pad: " ", separator: ",", divider: "", dividerPad: "" },

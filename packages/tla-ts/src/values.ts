@@ -8138,7 +8138,7 @@ export const createUnsortedCopy = (set: SetValue, added: Value[]): SetValue => {
   return copy;
 };
 
-const isSequenceDomain = (keys: Value[]) =>
+export const isSequenceDomain = (keys: Value[]) =>
   (keys instanceof IntervalElements && keys.interval.low === 1) ||
   keys.every((key, index) => key === index + 1);
 
@@ -11112,7 +11112,7 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
   }
 };
 
-const isFieldName = (name: string) =>
+export const isFieldName = (name: string) =>
   /^[\p{L}\p{Nd}_]*$/u.test(name) &&
   /\p{L}/u.test(name) &&
   (name.length < 4 || !/^[WS]F_/.test(name));
@@ -11625,17 +11625,20 @@ const formatJava = (format: string, args: string[]) => {
   return isFitting ? text : undefined;
 };
 
+const formatPrettyValue = (value: Value) => prettyPrint(formatValue(value));
+
 export const formatState = (
   state: Record<string, Value>,
   previous?: Record<string, Value>,
   level?: number,
+  formatVariable: (value: Value, variable: string) => string = formatPrettyValue,
 ) => {
   const getViewText = previous ? undefined : viewTexts.get(state);
   if (getViewText) return getViewText(level);
   const entries = Object.entries(state);
   const alias = aliasNames.get(state);
   const isFormatted = alias !== undefined && "_format" in state;
-  const format = isFormatted ? state._format : entries.length === 1 ? "%s = %s\n" : "/\\ %s = %s\n";
+  const format = isFormatted ? state._format : "";
   if (typeof format !== "string") {
     throw new TlaAliasFormatError(
       `The _format field of the ALIAS ${alias} is ${formatValue(format)}, but it must be a string.`,
@@ -11649,7 +11652,9 @@ export const formatState = (
         !previous || entry[0] === ALIAS_EVAL_ERROR || !isUnchanged(previous[entry[0]], entry[1]),
     )
     .map((entry) => {
-      const text = formatJava(format, [entry[0], prettyPrint(formatValue(entry[1]))]);
+      const valueText = formatVariable(entry[1], entry[0]);
+      if (!isFormatted) return `${entries.length === 1 ? "" : "/\\ "}${entry[0]} = ${valueText}\n`;
+      const text = formatJava(format, [entry[0], valueText]);
       if (text === undefined) {
         throw new TlaAliasFormatError(
           `The _format field of the ALIAS ${alias} is ${formatValue(format)}, but it must format two strings, the name and the value of a field.`,

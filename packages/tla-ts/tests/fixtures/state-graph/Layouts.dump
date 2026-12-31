@@ -1,0 +1,193 @@
+State 1:
+/\ odd = {1, 2}
+/\ nested = [inner |-> <<>>]
+/\ step = 0
+/\ log = <<>>
+/\ votes = (0 :> {} @@ 1 :> {} @@ 2 :> {} @@ 3 :> {} @@ 4 :> {} @@ 5 :> {})
+
+State 2:
+/\ odd = << NoOne,
+   << "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word",
+      "word" >> >>
+/\ nested = [inner |-> <<[inner |-> <<>>], {<<0>>}>>, words |-> <<>>]
+/\ step = 1
+/\ log = <<[type |-> "request", from |-> -2, isRead |-> TRUE]>>
+/\ votes = ( 0 :> {<<0, 0>>} @@
+  1 :> {<<1, 0>>} @@
+  2 :> {<<2, 0>>} @@
+  3 :> {<<3, 0>>} @@
+  4 :> {<<4, 0>>} @@
+  5 :> {<<5, 0>>} )
+
+State 3:
+/\ odd = <<n_1, <<"word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word">>>>
+/\ nested = [ inner |->
+      <<[inner |-> <<[inner |-> <<>>], {<<0>>}>>, words |-> <<>>], {<<1>>}>>,
+  words |-> <<"word", "word", "word", "word">> ]
+/\ step = 2
+/\ log = << [type |-> "request", from |-> -2, isRead |-> TRUE],
+   [type |-> "request", from |-> -1, isRead |-> FALSE] >>
+/\ votes = ( 0 :> {<<0, 0>>} @@
+  1 :> {<<1, 0>>, <<1, 1>>} @@
+  2 :> {<<2, 0>>} @@
+  3 :> {<<3, 0>>, <<3, 1>>} @@
+  4 :> {<<4, 0>>} @@
+  5 :> {<<5, 0>>, <<5, 1>>} )
+
+State 4:
+/\ odd = [ low |-> 1..3,
+  words |->
+      << "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word" >> ]
+/\ nested = [ inner |->
+      << [ inner |->
+               << [inner |-> <<[inner |-> <<>>], {<<0>>}>>, words |-> <<>>],
+                  {<<1>>} >>,
+           words |-> <<"word", "word", "word", "word">> ],
+         {<<2>>} >>,
+  words |-> <<"word", "word", "word", "word", "word", "word", "word", "word">> ]
+/\ step = 3
+/\ log = << [type |-> "request", from |-> -2, isRead |-> TRUE],
+   [type |-> "request", from |-> -1, isRead |-> FALSE],
+   [type |-> "request", from |-> 0, isRead |-> TRUE] >>
+/\ votes = ( 0 :> {<<0, 0>>} @@
+  1 :> {<<1, 0>>, <<1, 1>>, <<1, 2>>} @@
+  2 :> {<<2, 0>>} @@
+  3 :> {<<3, 0>>, <<3, 1>>, <<3, 2>>} @@
+  4 :> {<<4, 0>>} @@
+  5 :> {<<5, 0>>, <<5, 1>>, <<5, 2>>} )
+
+State 5:
+/\ odd = {[name_with_underscore |-> <<"word">>], [name_with_underscore |-> <<"word", "word">>], [name_with_underscore |-> <<"word", "word", "word">>], [name_with_underscore |-> <<"word", "word", "word", "word">>]}
+/\ nested = [ inner |->
+      << [ inner |->
+               << [ inner |->
+                        << [ inner |-> <<[inner |-> <<>>], {<<0>>}>>,
+                             words |-> <<>> ],
+                           {<<1>>} >>,
+                    words |-> <<"word", "word", "word", "word">> ],
+                  {<<2>>} >>,
+           words |->
+               << "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word" >> ],
+         {<<3>>} >>,
+  words |->
+      << "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word" >> ]
+/\ step = 4
+/\ log = << [type |-> "request", from |-> -2, isRead |-> TRUE],
+   [type |-> "request", from |-> -1, isRead |-> FALSE],
+   [type |-> "request", from |-> 0, isRead |-> TRUE],
+   [type |-> "request", from |-> 1, isRead |-> FALSE] >>
+/\ votes = ( 0 :> {<<0, 0>>} @@
+  1 :> {<<1, 0>>, <<1, 1>>, <<1, 2>>, <<1, 3>>} @@
+  2 :> {<<2, 0>>} @@
+  3 :> {<<3, 0>>, <<3, 1>>, <<3, 2>>, <<3, 3>>} @@
+  4 :> {<<4, 0>>} @@
+  5 :> {<<5, 0>>, <<5, 1>>, <<5, 2>>, <<5, 3>>} )
+
+State 6:
+/\ odd = <<"say \"hi\"", <<"word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word", "word">>>>
+/\ nested = [ inner |->
+      << [ inner |->
+               << [ inner |->
+                        << [ inner |->
+                                 << [ inner |-> <<[inner |-> <<>>], {<<0>>}>>,
+                                      words |-> <<>> ],
+                                    {<<1>>} >>,
+                             words |-> <<"word", "word", "word", "word">> ],
+                           {<<2>>} >>,
+                    words |->
+                        << "word",
+                           "word",
+                           "word",
+                           "word",
+                           "word",
+                           "word",
+                           "word",
+                           "word" >> ],
+                  {<<3>>} >>,
+           words |->
+               << "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word",
+                  "word" >> ],
+         {<<4>>} >>,
+  words |->
+      << "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word",
+         "word" >> ]
+/\ step = 5
+/\ log = << [type |-> "request", from |-> -2, isRead |-> TRUE],
+   [type |-> "request", from |-> -1, isRead |-> FALSE],
+   [type |-> "request", from |-> 0, isRead |-> TRUE],
+   [type |-> "request", from |-> 1, isRead |-> FALSE],
+   [type |-> "request", from |-> 2, isRead |-> TRUE] >>
+/\ votes = ( 0 :> {<<0, 0>>} @@
+  1 :> {<<1, 0>>, <<1, 1>>, <<1, 2>>, <<1, 3>>, <<1, 4>>} @@
+  2 :> {<<2, 0>>} @@
+  3 :> {<<3, 0>>, <<3, 1>>, <<3, 2>>, <<3, 3>>, <<3, 4>>} @@
+  4 :> {<<4, 0>>} @@
+  5 :> {<<5, 0>>, <<5, 1>>, <<5, 2>>, <<5, 3>>, <<5, 4>>} )
+

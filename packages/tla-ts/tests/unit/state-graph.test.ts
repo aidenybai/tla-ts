@@ -195,6 +195,11 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Counter.dump")).toBe(readTlcDump("Counter.dump"));
   });
 
+  it("lays out wide values like -dump", async () => {
+    const dump = await dumpFixture("state-graph", "Layouts", { path: "Layouts.dump" });
+    expect(dump.written.get("Layouts.dump")).toBe(readTlcDump("Layouts.dump"));
+  });
+
   it("writes the stuttering steps of a liveness check like TLC 1.7.4, and plain edge labels", async () => {
     const options = { version: "1.7.4" } as const;
     const dot = await dumpFixture(
