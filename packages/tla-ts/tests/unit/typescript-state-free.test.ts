@@ -320,6 +320,30 @@ export const check = (size: 1 | 2) => BigInt(size) / BigInt(3 - Limit.unit);
     expect(result.status).toBe(14);
   });
 
+  it.each([
+    ["under a joined name", '([] as any)["filter"]["constr" + "uctor"]'],
+    ["as a property", "([] as any).filter.constructor"],
+    [
+      "from a pattern",
+      '((made: any) => { const { ["constr" + "uctor"]: found } = made; return found; })(() => 1)',
+    ],
+    [
+      "from a list of properties",
+      '(Object.values(Object.getOwnPropertyDescriptors(Object.getPrototypeOf(() => 1))) as any[]).find((held) => held.value?.name === "Func" + "tion").value',
+    ],
+  ])("sees what a step changes in code that a check builds %s", (_name, build) => {
+    const getCheck = (code: string) =>
+      `export const check = (size: 0 | 1) => new Box(size).read() + ${build}(${JSON.stringify(code)})();\n`;
+    const failing = 'return typeof count === "number" && count === 2 ? undefined.x : 1';
+    expect(runProgram(getHeapProgram({ check: getCheck(failing) })).status).toBe(14);
+    expect(runProgram(getHeapProgram({ check: getCheck("return 1") })).status).toBe(0);
+  });
+
+  it("sees a class that a step changes in code it builds", () => {
+    const step = 'if (count === 2) ([] as any)["filter"]["constr" + "uctor"]("Box = undefined")();';
+    expect(runProgram(getHeapProgram({ step })).status).toBe(14);
+  });
+
   it("sees a change that only one of two actions makes", () => {
     const result = runProgram(`class Limit {
   static unit = 2;
