@@ -110,3 +110,16 @@ console.log(made, all, one, import("late"));
     expect(written).toBe(expected);
   });
 });
+
+it.each([
+  ["a program", {}, "const size: number = 1;\n"],
+  ["JSX", { jsx: ts.JsxEmit.Preserve }, "const view: unknown = <p />;\n"],
+])("writes the code of %s without a file name", (_name, compilerOptions, source) => {
+  const [expected, written] = [typescript6, ts].map(
+    (compiler) =>
+      compiler.transpileModule(source, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, ...compilerOptions },
+      }).outputText,
+  );
+  expect(written).toBe(expected);
+});

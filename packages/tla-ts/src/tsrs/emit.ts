@@ -24,7 +24,7 @@ const getEmitOptions = (options: GivenOptions): GivenOptions => ({
 type FileTransformer = (file: SourceFile) => SourceFile;
 
 interface TranspileOptions {
-  fileName: string;
+  fileName?: string;
   compilerOptions: GivenOptions;
   reportDiagnostics?: boolean;
   transformers?: { after?: readonly ((context: { factory: typeof factory }) => FileTransformer)[] };
@@ -81,25 +81,27 @@ export const createEmitter = (session: Session) => {
   };
 
   const transpileModule = (text: string, given: TranspileOptions) => {
+    const fileName =
+      given.fileName ?? (given.compilerOptions.jsx ? "module.tsx" : "module.ts");
     const output = session.ask("transpileModule", {
       input: text,
       options: {
         compilerOptions: getRemoteOptions(getEmitOptions(given.compilerOptions)),
-        fileName: given.fileName,
+        fileName,
         reportDiagnostics: given.reportDiagnostics,
       },
     });
     const written = getInteropText(output.outputText, given.compilerOptions);
     const outputText =
-      given.compilerOptions.alwaysStrict === false && !isStrict(given.fileName, text)
+      given.compilerOptions.alwaysStrict === false && !isStrict(fileName, text)
         ? written.replace(/^"use strict";\r?\n/, "")
         : written;
     const transformers = given.transformers?.after ?? [];
     if (transformers.length > 0) {
-      const source = createSourceFile(session, given.fileName, text, ScriptTarget.ESNext);
+      const source = createSourceFile(session, fileName, text, ScriptTarget.ESNext);
       const writtenFile = createSourceFile(
         session,
-        given.fileName.replace(/tsx?$/, "js"),
+        fileName.replace(/tsx?$/, "js"),
         outputText,
         ScriptTarget.ESNext,
       );
@@ -111,7 +113,7 @@ export const createEmitter = (session: Session) => {
       sourceMapText: output.sourceMapText,
       diagnostics: (output.diagnostics ?? []).map((data) =>
         createDiagnostic(data, () =>
-          createSourceFile(session, given.fileName, text, ScriptTarget.ESNext),
+          createSourceFile(session, fileName, text, ScriptTarget.ESNext),
         ),
       ),
     };
