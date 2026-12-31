@@ -432,7 +432,7 @@ const continueSearch = (partial: PartialSearch) => {
 
 const checkWithWorkers = async (
   config: ModelConfig,
-  options: CheckOptions & Pick<CliSettings, "natives">,
+  options: CheckOptions & Pick<CliSettings, "natives" | "onWorkersStarted">,
   sources: Pick<StartMessage, "runtimeInvariants" | "modules" | "classes">,
   started: ReturnType<typeof continueSearch>,
   frontiers: Pick<StartMessage, "frontier" | "nextFrontier">[],
@@ -582,6 +582,7 @@ const checkWithWorkers = async (
     if (options.onProgress) progressTimer = setTimeout(reportProgress, started.progressDelay);
     startWorkers();
     started.shareFingerprints();
+    options.onWorkersStarted?.();
     abort = await ready;
     while (!abort) {
       for (let index = 0; index < workerCount; index++) {

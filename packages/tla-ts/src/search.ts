@@ -221,6 +221,7 @@ export interface CliSettings {
   shouldLearnStop?: (message: string) => boolean;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
+  onWorkersStarted?: () => void;
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;

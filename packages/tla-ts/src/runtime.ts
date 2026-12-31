@@ -63,6 +63,7 @@ export interface CheckerRuntime {
   evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
   shouldLeaveExpansion: (() => boolean) | undefined;
+  countIteration: (() => void) | undefined;
   files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
@@ -259,6 +260,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evaluateAtStartup: (evaluate) => runtime.runWithStartupRandom(evaluate),
     pause: undefined,
     shouldLeaveExpansion: undefined,
+    countIteration: undefined,
     files: {
       readFile: undefined,
       writeFile: undefined,

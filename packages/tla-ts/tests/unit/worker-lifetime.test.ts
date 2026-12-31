@@ -12,6 +12,9 @@ const REPORT_WORKERS =
   "data:text/javascript,let count = 0; process.on('worker', () => count++); process.on('exit', () => console.error(`${count} workers`));";
 const tlaTs: typeof import("../../src") = await import(DIST);
 
+const block = (milliseconds: number) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+
 const watchWorkers = () => {
   const workers: Worker[] = [];
   const collect = (worker: Worker) => {
@@ -157,7 +160,7 @@ describe("the workers of a search", () => {
         shouldDeferWorkers: true,
         loadModule: (name) => {
           if (name !== "Load") return undefined;
-          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+          block(500);
           return "---- MODULE Load ----\n====";
         },
       },
@@ -199,10 +202,65 @@ describe("the workers of a search", () => {
     });
   });
 
+  const checkPastLoadTimeAtWarning = (source: string) =>
+    checkWithWorkers(source, 2, {
+      shouldDeferWorkers: true,
+      onProgress: (progress) => {
+        if (progress.kind === "warning") block(700);
+      },
+    });
+
+  it.each(
+    [
+      ["\\A", "\\A i \\in 1..size : i + x > 0"],
+      ["\\E", "(\\E i \\in 1..size : i + x < 0) = FALSE"],
+      ["CHOOSE", "(CHOOSE i \\in 1..size : i + x = size + x) = size"],
+      ["a set filter", "{i \\in 1..size : i + x < 0} = {}"],
+      ["a filter of SUBSET", "{s \\in SUBSET (1..size % 193) : x + 40 \\in s} = {}"],
+      ["a set map", "{(i + x) % 2 : i \\in 1..size} # {}"],
+      ["a function", "[i \\in 1..size |-> i + x] # <<>>"],
+    ].flatMap((loop) => [
+      [loop[0], "in the interpreter", loop[1], "Loop(200)"],
+      [loop[0], "in generated code", loop[1], "Loop(1) /\\ Loop(1) /\\ Loop(200)"],
+    ]),
+  )(
+    "are started in the middle of a long step that evaluates %s %s",
+    async (_title, _place, loop, calls) => {
+      const source = `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nLoop(size) == ${loop}\nInit == x \\in 1..2\nNext == x < 3 /\\ [[a |-> x] EXCEPT !.b = 1] = [a |-> x] /\\ (${calls}) = TRUE /\\ x' = 3\n====`;
+      const sequential = await checkWithWorkers(source, 1);
+      expect([sequential.startedWorkers, sequential.counts]).toEqual([0, [4, 3, 0, 2]]);
+      expect(await checkPastLoadTimeAtWarning(source)).toEqual({
+        ...sequential,
+        startedWorkers: 2,
+      });
+    },
+  );
+
+  it("aren't started for a long step while no other state of its level waits", async () => {
+    const source =
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ [[a |-> x] EXCEPT !.b = 1] = [a |-> x] /\\ (\\A i \\in 1..200 : i + x > 0) /\\ x' = x + 1\n====";
+    const checked = await checkPastLoadTimeAtWarning(source);
+    expect([checked.startedWorkers, checked.counts]).toEqual([0, [4, 4, 0, 4]]);
+  });
+
+  it("report once that they have the states of the first thread", async () => {
+    let reports = 0;
+    const settings = { onWorkersStarted: () => reports++ };
+    const source =
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 0..1\nNext == x < 9 /\\ x' = x + 2\n====";
+    const sequential = await checkWithWorkers(source, 1, settings);
+    expect([reports, sequential.counts]).toEqual([0, [11, 11, 0, 6]]);
+    expect(await checkWithWorkers(source, 2, settings)).toEqual({
+      ...sequential,
+      startedWorkers: 2,
+    });
+    expect(reports).toBe(1);
+  });
+
   it("aren't started once the search orders a string it created", async () => {
     const ordered: string[] = [];
     const checked = await checkWithWorkers(
-      '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, names\nInit == x \\in 0..3 /\\ names = {}\nNext == /\\ x < 8 /\\ x\' = x + 4\n        /\\ names\' = IF x = 0 /\\ (\\A i \\in 1..500000 : i + x > 0) THEN {"b" \\o ToString(x), "a" \\o ToString(x)} ELSE {}\n====',
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, names\nInit == x \\in 0..3 /\\ names = {}\nNext == /\\ x < 8 /\\ x\' = x + 4\n        /\\ (x = 0 \\/ \\A i \\in 1..500000 : i + x > 0) = TRUE\n        /\\ names\' = IF x = 0 THEN {"b" \\o ToString(x), "a" \\o ToString(x)} ELSE {}\n====',
       2,
       {
         shouldDeferWorkers: true,

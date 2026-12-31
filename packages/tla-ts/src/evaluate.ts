@@ -4843,12 +4843,22 @@ const compileApply = (
   };
 };
 
+const getIterationEvaluator = (body: Expression, environment: Environment): Evaluator => {
+  const evaluator = getEvaluator(body, environment);
+  const countIteration = environment.runtime.countIteration;
+  if (countIteration === undefined) return evaluator;
+  return (context) => {
+    countIteration();
+    return evaluator(context);
+  };
+};
+
 const compileQuantifier = (
   expression: Expression & { kind: "Forall" | "Exists" },
   environment: Environment,
 ): Evaluator => {
   const isForall = expression.kind === "Forall";
-  const body = getEvaluator(expression.body, environment);
+  const body = getIterationEvaluator(expression.body, environment);
   const bound = expression.bounds[0];
   const coverage = environment.coverage;
   if (coverage) {
@@ -4989,7 +4999,7 @@ export const getFunctionBuilder = (
 ) => {
   const isLazy = isKeptLazy(expression, environment) || isRecursiveConstruction(expression);
   const isVaryingBody = isBodyVarying([expression.body], expression.body, environment);
-  const evaluateBody = getEvaluator(expression.body, environment);
+  const evaluateBody = getIterationEvaluator(expression.body, environment);
   const coverage = environment.coverage;
   let drawn = 0;
   let isNormalizing = false;
@@ -5262,7 +5272,7 @@ export const getLazyFilter = (
   expression: Expression & { kind: "SetFilter" },
   environment: Environment,
 ) => {
-  const predicate = getEvaluator(expression.predicate, environment);
+  const predicate = getIterationEvaluator(expression.predicate, environment);
   const pattern = expression.bound.pattern;
   const predicateNode = describeNode(expression.predicate);
   const source = expression.predicate.location.range && {
@@ -5418,7 +5428,7 @@ const compileSetComprehension = (
   environment: Environment,
 ): Evaluator => {
   if (expression.kind === "SetFilter") {
-    const predicate = getEvaluator(expression.predicate, environment);
+    const predicate = getIterationEvaluator(expression.predicate, environment);
     const set = getEvaluator(expression.bound.set, environment);
     const filterLazily = getLazyFilter(expression, environment);
     const pattern = expression.bound.pattern;
@@ -5444,7 +5454,7 @@ const compileSetComprehension = (
     };
   }
   if (expression.kind === "SetMap") {
-    const mapped = getEvaluator(expression.expression, environment);
+    const mapped = getIterationEvaluator(expression.expression, environment);
     const coverage = environment.coverage;
     return (context) => {
       const elements: Value[] = [];
@@ -5465,7 +5475,7 @@ const compileSetComprehension = (
       );
     };
   }
-  const body = getEvaluator(expression.body, environment);
+  const body = getIterationEvaluator(expression.body, environment);
   const evaluateSet = getEvaluator(set, environment);
   const coverage = environment.coverage;
   const isUniform = isUniformPredicate(expression.pattern, expression.body, environment);

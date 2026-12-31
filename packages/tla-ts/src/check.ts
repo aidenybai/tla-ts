@@ -652,6 +652,8 @@ const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
 const LEAST_WAITING_IN_PROOF = 2;
 const INTERRUPTED_SUCCESSORS = 64;
+const INTERRUPTED_ITERATIONS = 64;
+const STOP_STEP = Symbol("stop step");
 const LOWERED_HEAP: Expression = {
   kind: "Apply",
   operator: "ModelState@ProgramCode",
@@ -796,6 +798,12 @@ const searchStates = (
       : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
+  let iterationsLeft = 0;
+  if (sequential.checkInParallel !== undefined) {
+    specification.environment.runtime.countIteration = () => {
+      if (--iterationsLeft === 0) interruptStep();
+    };
+  }
   const startupCache = reportStartup(
     specification,
     config,
@@ -3547,8 +3555,9 @@ const searchStates = (
   const parallelDueAt =
     startParallel === undefined || loadTime === undefined ? undefined : clock.now() + loadTime;
   let levelEnd = 0;
-  let generatedBefore = 0;
-  const startAt = (index: number, stateCount: number) => {
+  let stateCount = 0;
+  let generatedStates = 0;
+  const startAt = (index: number) => {
     if (
       startParallel === undefined ||
       (parallelDueAt !== undefined && clock.now() < parallelDueAt) ||
@@ -3564,7 +3573,7 @@ const searchStates = (
       start: index,
       end: levelEnd,
       depth: depths[index],
-      generatedStates: generatedBefore,
+      generatedStates,
       initialStates,
       outDegrees,
       progressDelay: Math.max(periodic.at - clock.now(), 0),
@@ -3572,21 +3581,28 @@ const searchStates = (
     startParallel = undefined;
     return started;
   };
-  const getNextInterrupt = () =>
-    startParallel === undefined ? Infinity : states.length + INTERRUPTED_SUCCESSORS;
   const interruptExpansion = (index: number) => {
-    parallelSearch = startAt(index, states.length - newStateCount);
-    interruptAt = getNextInterrupt();
+    parallelSearch = startAt(index);
+    interruptAt = startParallel === undefined ? Infinity : states.length + INTERRUPTED_SUCCESSORS;
     return parallelSearch !== undefined;
+  };
+  const interruptStep = () => {
+    parallelSearch = startAt(current.index);
+    if (parallelSearch !== undefined) throw STOP_STEP;
+    if (startParallel !== undefined) iterationsLeft = INTERRUPTED_ITERATIONS;
   };
   const searchRestInParallel = (index: number) => {
     if (index === levelEnd) {
       stayForUnorderedString();
       levelEnd = states.length;
     }
-    generatedBefore = runtime.generatedStates;
-    parallelSearch = levelEnd - index < 2 ? undefined : startAt(index, states.length);
-    interruptAt = getNextInterrupt();
+    stateCount = states.length;
+    generatedStates = runtime.generatedStates;
+    const isLevelShared = levelEnd - index > 1;
+    if (isLevelShared) parallelSearch = startAt(index);
+    if (startParallel === undefined) return;
+    interruptAt = stateCount + INTERRUPTED_SUCCESSORS;
+    if (isLevelShared) iterationsLeft = INTERRUPTED_ITERATIONS;
   };
   const searchQueue = () => {
     for (
@@ -3623,9 +3639,15 @@ const searchStates = (
         }
       }
       const generated = runtime.generatedStates;
-      outcome = expandQueued(index);
-      if (outcome) return outcome;
+      try {
+        outcome = expandQueued(index);
+      } catch (error) {
+        if (error !== STOP_STEP) throw error;
+      }
       if (parallelSearch) return parallelSearch;
+      if (outcome) return outcome;
+      interruptAt = Infinity;
+      iterationsLeft = 0;
       outDegrees[getOutDegreeBucket()]++;
       const isCounted =
         runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
