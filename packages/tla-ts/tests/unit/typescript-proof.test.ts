@@ -1205,3 +1205,50 @@ export const holds = () => isSame(items[0] + 1);
     );
   });
 });
+
+describe("the proof compiler treats a missing boolean as undefined, which && and || can return", () => {
+  const compileClaim = (claim: string) =>
+    compileSource(`let flags: boolean[] = [];
+let count = 0;
+let isOn = false;
+const isBoth = (left: boolean, right: boolean) => left && right;
+const isSmall = (value: number) => value > 0 && value < 5;
+export const add = (flag: boolean) => {
+  flags = [...flags, flag];
+  count += 1;
+  isOn = flag;
+};
+export const holds = () => ${claim};
+`).source;
+
+  it.each([
+    ["(flags[0] && isOn) === true", "(IF flags[1] THEN isOn ELSE flags[1]) = TRUE"],
+    ["(isOn && flags[0]) === true", "(IF isOn THEN flags[1] ELSE FALSE) = TRUE"],
+    ["(isOn || flags[0]) === true", "(IF isOn THEN TRUE ELSE flags[1]) = TRUE"],
+    ["!!flags[0] === flags[0]", "(~(~flags[1])) = flags[1]"],
+  ])("keeps the value that %s compares", (claim, formula) => {
+    expect(getSection(compileClaim(claim), "holds ==").replace(/\s+/g, " ")).toBe(
+      `holds == ${formula}`,
+    );
+  });
+
+  it.each([
+    ["(flags[0] || isOn) === true", "(flags[1] \\/ isOn) = TRUE"],
+    ["(isOn && count > 0) === true", "(isOn /\\ count > 0) = TRUE"],
+    ["(!flags[0] && isOn) === true", "(~flags[1] /\\ isOn) = TRUE"],
+    ["(isSmall(count) && isOn) === true", "(isSmall(count) /\\ isOn) = TRUE"],
+    ["!!isOn === isOn", "isOn = isOn"],
+    ["!(flags[0] && isOn)", "~(flags[1] /\\ isOn)"],
+    ["(flags[0] && isOn ? 1 : 2) === 2", "(IF flags[1] /\\ isOn THEN 1 ELSE 2) = 2"],
+  ])("writes %s as a formula, since it is a boolean or a condition", (claim, formula) => {
+    expect(getSection(compileClaim(claim), "holds ==").replace(/\s+/g, " ")).toBe(
+      `holds == ${formula}`,
+    );
+  });
+
+  it("returns the left parameter of a helper, since a call may pass undefined", () => {
+    expect(getSection(compileClaim("isBoth(isOn, isOn)"), "isBoth(left, right) ==")).toBe(
+      "isBoth(left, right) == IF left THEN right ELSE left",
+    );
+  });
+});
