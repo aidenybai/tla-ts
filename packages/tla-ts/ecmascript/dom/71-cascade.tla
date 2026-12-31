@@ -1033,7 +1033,7 @@ CssResolved(s, cx, target, given, got) ==
       \* What percentages are of without the zoom (CSS Viewport 1 §4.1).
       Side(i) == IF isInner THEN Around(i) ELSE LET zoom == LayoutValues(got, target.node)[N("-zoom")]
                                                     kind == IF name = N("perspective-origin") THEN N("border-box") ELSE CssComputed(s, cx, target, N("transform-box"))
-                                                    size == LayoutTurnArea(kind, got.own[1])[i + 2]
+                                                    size == LayoutTurnArea(kind, LayoutWrapped(got.own, target.node, LayoutValues(got, target.node)))[i + 2]
                                                 IN IF zoom = OneNum THEN size ELSE LayoutUnits(NumDiv(LayoutNum(size), zoom))
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")

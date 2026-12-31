@@ -313,6 +313,17 @@ LayoutInkers(cx) == {target.node : target \in {one \in DOMAIN cx.known : LET v =
 LayoutTurnArea(kind, box) ==
   LET Room(i) == IF kind \in {N("content-box"), N("fill-box")} THEN box.border[i] + box.padding[i] ELSE 0
   IN <<box.x + Room(4), box.y + Room(1), box.w - Room(4) - Room(2), box.h - Room(1) - Room(3)>>
+\* The box that a transform of a node is of: the one around a table and its captions
+\* (https://drafts.csswg.org/css-transforms-1/#transform-box), or its own.
+LayoutWrapped(frags, node, v) ==
+  LET parts == SelectSeq(frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
+      own == SelectSeq(parts, LAMBDA one : one.k = "box")[1]
+      Least(Of(_)) == WebFold(LAMBDA acc, one : LayoutMin(acc, Of(one)), LayoutLimit, parts)
+      Most(Of(_)) == WebFold(LAMBDA acc, one : LayoutMax(acc, Of(one)), 0 - LayoutLimit, parts)
+      x == Least(LAMBDA one : one.x)
+      y == Least(LAMBDA one : one.y)
+  IN IF v[N("display")] \notin {N("table"), N("inline-table")} THEN own
+     ELSE [own EXCEPT !.x = x, !.y = y, !.w = Most(LAMBDA one : one.x + one.w) - x, !.h = Most(LAMBDA one : one.y + one.h) - y, !.border = <<0, 0, 0, 0>>, !.padding = <<0, 0, 0, 0>>]
 \* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
 LayoutTurnOf(g, frags, node, stop) ==
   IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
@@ -327,7 +338,7 @@ LayoutTurnDeep(g, frags, node, stop) ==
             box == own[1]
             v == LayoutValues(g, at)
             seen == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
-            area == LayoutTurnArea(v[N("transform-box")], box)
+            area == LayoutTurnArea(v[N("transform-box")], LayoutWrapped(frags, at, v))
             deep == IF seen.is2D THEN seen ELSE IF LayoutIsDeep(v) THEN seen ELSE LayoutFlat(seen)
             \* Only the parent of an element gives it depth.
             past == IF i = 1 \/ acc.is2D THEN acc ELSE IF (IF LayoutTarget(at) \in DOMAIN g.cx.known THEN LayoutIsDeep(v) ELSE FALSE) THEN acc ELSE LayoutFlat(acc)

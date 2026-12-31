@@ -89,3 +89,15 @@ it("finds the whole box around a piece of it", async () => {
     "<<-30, 0, 60, 20>>",
   ]);
 });
+
+// https://drafts.csswg.org/css-transforms-1/#transform-box
+it("takes a table with its captions as what a transform of the table is of", async () => {
+  const getPart = (kind: string, top: number, height: number) =>
+    `[k |-> "${kind}", node |-> 1, x |-> 0, y |-> ${top}, w |-> 640, h |-> ${height}, border |-> <<64, 64, 64, 64>>, padding |-> <<0, 0, 0, 0>>]`;
+  const getArea = (display: string) =>
+    `LayoutTurnArea(N("content-box"), LayoutWrapped(<<${getPart("box", 320, 640)}, ${getPart("inline", 0, 320)}>>, 1, N("display") :> N("${display}")))`;
+  expect(await print([getArea("table"), getArea("block")], false)).toEqual([
+    "<<0, 0, 640, 960>>",
+    "<<64, 384, 512, 512>>",
+  ]);
+});

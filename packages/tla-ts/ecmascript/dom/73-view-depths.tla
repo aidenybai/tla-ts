@@ -8,12 +8,15 @@ ViewPlane(got, node) ==
       turn == LayoutTurnDeep(got, got.frags, node, up)
       boxes == SelectSeq(got.frags, LAMBDA one : one.node = up /\ one.k = "box")
   IN IF up = Null \/ boxes = <<>> THEN turn ELSE LET v == LayoutValues(got, up) IN IF v[N("perspective")] = N("none") THEN turn ELSE MatrixTimes(LayoutDepthAt(v, boxes[1].x, boxes[1].y, boxes[1].w, boxes[1].h), turn)
+\* Whether a node can't be seen, since it or what it's in shows a hidden back or has a matrix without an inverse
+\* (https://drafts.csswg.org/css-transforms-1/#transform-function-lists).
 ViewIsAway(got, node) ==
   LET ups == LayoutUps(got.s, node)
       IsAway(up) ==
         IF LayoutTarget(up) \notin DOMAIN got.cx.known THEN FALSE ELSE IF LayoutValues(got, up)[N("backface-visibility")] # N("hidden") THEN FALSE
         ELSE LET plane == ViewPlane(got, up) IN ~plane.is2D /\ NumLess(MatrixInverse(plane).m[11], PosZero)
-  IN got.turners # {} /\ \E i \in DOMAIN ups : IsAway(ups[i])
+      IsFlat(up) == IF LayoutTarget(up) \notin got.turners THEN FALSE ELSE LET own == LayoutTurnDeep(got, got.frags, up, LayoutUp(got.s, up)) IN ~own.is2D /\ ~NumIsFinite(MatrixInverse(own).m[1])
+  IN got.turners # {} /\ \E i \in DOMAIN ups : IsAway(ups[i]) \/ IsFlat(ups[i])
 \* A key that sorts, with the depth of its plane after the part that each context around the node shares. Point tells where on a plane.
 ViewDeepened(got, node, key, Point(_)) ==
   LET ups == LayoutUps(got.s, node)

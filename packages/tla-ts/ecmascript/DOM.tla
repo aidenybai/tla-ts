@@ -6411,6 +6411,7 @@ RECURSIVE LayoutIsDeep(_)
 RECURSIVE LayoutTurners(_, _)
 RECURSIVE LayoutInkers(_)
 RECURSIVE LayoutTurnArea(_, _)
+RECURSIVE LayoutWrapped(_, _, _)
 RECURSIVE LayoutTurnOf(_, _, _, _)
 RECURSIVE LayoutTurnDeep(_, _, _, _)
 RECURSIVE LayoutPointAt(_, _, _)
@@ -71507,7 +71508,7 @@ CssResolved(s, cx, target, given, got) ==
       \* What percentages are of without the zoom (CSS Viewport 1 §4.1).
       Side(i) == IF isInner THEN Around(i) ELSE LET zoom == LayoutValues(got, target.node)[N("-zoom")]
                                                     kind == IF name = N("perspective-origin") THEN N("border-box") ELSE CssComputed(s, cx, target, N("transform-box"))
-                                                    size == LayoutTurnArea(kind, got.own[1])[i + 2]
+                                                    size == LayoutTurnArea(kind, LayoutWrapped(got.own, target.node, LayoutValues(got, target.node)))[i + 2]
                                                 IN IF zoom = OneNum THEN size ELSE LayoutUnits(NumDiv(LayoutNum(size), zoom))
   IN CASE name = N("transform") /\ text # N("none") -> MatrixShown(IF box = <<>> THEN LayoutMatrix(text, 0, 0) ELSE LayoutMatrix(text, Side(1), Side(2)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")
@@ -78499,6 +78500,15 @@ LayoutInkers(cx) == {target.node : target \in {one \in DOMAIN cx.known : LET v =
 LayoutTurnArea(kind, box) ==
   LET Room(i) == IF kind \in {N("content-box"), N("fill-box")} THEN box.border[i] + box.padding[i] ELSE 0
   IN <<box.x + Room(4), box.y + Room(1), box.w - Room(4) - Room(2), box.h - Room(1) - Room(3)>>
+LayoutWrapped(frags, node, v) ==
+  LET parts == SelectSeq(frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
+      own == SelectSeq(parts, LAMBDA one : one.k = "box")[1]
+      Least(Of(_)) == WebFold(LAMBDA acc, one : LayoutMin(acc, Of(one)), LayoutLimit, parts)
+      Most(Of(_)) == WebFold(LAMBDA acc, one : LayoutMax(acc, Of(one)), 0 - LayoutLimit, parts)
+      x == Least(LAMBDA one : one.x)
+      y == Least(LAMBDA one : one.y)
+  IN IF v[N("display")] \notin {N("table"), N("inline-table")} THEN own
+     ELSE [own EXCEPT !.x = x, !.y = y, !.w = Most(LAMBDA one : one.x + one.w) - x, !.h = Most(LAMBDA one : one.y + one.h) - y, !.border = <<0, 0, 0, 0>>, !.padding = <<0, 0, 0, 0>>]
 LayoutTurnOf(g, frags, node, stop) ==
   IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
 LayoutTurnDeep(g, frags, node, stop) ==
@@ -78511,7 +78521,7 @@ LayoutTurnDeep(g, frags, node, stop) ==
             box == own[1]
             v == LayoutValues(g, at)
             seen == IF i = 1 \/ v[N("perspective")] = N("none") THEN acc ELSE MatrixTimes(LayoutDepthAt(v, box.x, box.y, box.w, box.h), acc)
-            area == LayoutTurnArea(v[N("transform-box")], box)
+            area == LayoutTurnArea(v[N("transform-box")], LayoutWrapped(frags, at, v))
             deep == IF seen.is2D THEN seen ELSE IF LayoutIsDeep(v) THEN seen ELSE LayoutFlat(seen)
             \* Only the parent of an element gives it depth.
             past == IF i = 1 \/ acc.is2D THEN acc ELSE IF (IF LayoutTarget(at) \in DOMAIN g.cx.known THEN LayoutIsDeep(v) ELSE FALSE) THEN acc ELSE LayoutFlat(acc)
@@ -82566,7 +82576,8 @@ ViewIsAway(got, node) ==
       IsAway(up) ==
         IF LayoutTarget(up) \notin DOMAIN got.cx.known THEN FALSE ELSE IF LayoutValues(got, up)[N("backface-visibility")] # N("hidden") THEN FALSE
         ELSE LET plane == ViewPlane(got, up) IN ~plane.is2D /\ NumLess(MatrixInverse(plane).m[11], PosZero)
-  IN got.turners # {} /\ \E i \in DOMAIN ups : IsAway(ups[i])
+      IsFlat(up) == IF LayoutTarget(up) \notin got.turners THEN FALSE ELSE LET own == LayoutTurnDeep(got, got.frags, up, LayoutUp(got.s, up)) IN ~own.is2D /\ ~NumIsFinite(MatrixInverse(own).m[1])
+  IN got.turners # {} /\ \E i \in DOMAIN ups : IsAway(ups[i]) \/ IsFlat(ups[i])
 ViewStand(got, node) ==
   LET Middle(plane) == LET own == SelectSeq(got.frags, LAMBDA one : one.node = plane) IN IF own = <<>> THEN <<PosZero, PosZero>> ELSE <<LayoutNum(own[1].x + (own[1].w \div 2)), LayoutNum(own[1].y + (own[1].h \div 2))>>
   IN ViewDeepened(got, node, ViewKey(got.s, got, node).own, Middle)

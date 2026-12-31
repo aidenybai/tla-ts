@@ -18453,5 +18453,15 @@
     "test": "css/css-shapes/shape-outside/values/shape-outside-gradient-computed.html",
     "subtest": "Property shape-outside value 'radial-gradient(black 0% 0.5em, 25%, green 30% 60%, calc(100% * 3 / 4), white calc(100% - 20%) 100%'",
     "reason": "Components are left out where the meaning stays the same, and a stop with two positions is one component (https://drafts.csswg.org/css-images-4/#serialization). The test expects two stops."
+  },
+  {
+    "test": "css/css-text/text-transform/text-transform-multiple-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference has an ideographic space where the test has a space. The draft makes one only of a space in preserved white space: https://drafts.csswg.org/css-text-4/#text-transform-order"
+  },
+  {
+    "test": "css/css-text/text-transform/text-transform-fullwidth-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The reference has an ideographic space where the test has a space. The draft makes one only of a space in preserved white space: https://drafts.csswg.org/css-text-4/#text-transform-order"
   }
 ]
