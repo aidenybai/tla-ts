@@ -4230,34 +4230,25 @@ export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
       expect(result.status).toBe(10);
     });
 
-    it("with both if two objects have a method of the same type", () => {
+    it("with both if an object has the type of the other module", () => {
       const result = check(
         {
-          "box.ts": `export interface Box {
-  readonly size: number;
-  open(): string;
-}
-export interface Maker {
-  make(): Box;
-}
-const maker: Maker = { make: () => ({ size: 1, open: () => "small" }) };
-export const makeFirst = maker.make;
+          "box.ts": smallBox,
+          "large.ts": `import type * as boxes from "./box.ts";
+const fake: typeof boxes = { makeSmall: () => ({ size: 9, open: () => "large" }) };
+export const makeLarge = fake.makeSmall;
 `,
-          "large.ts": `import type { Box, Maker } from "./box.ts";
-const maker: Maker = { make: () => ({ size: 9, open: () => "large" }) };
-export const makeLast = maker.make;
-`,
-          "price.ts": `import { makeFirst, type Box } from "./box.ts";
-import { makeLast } from "./large.ts";
+          "price.ts": `${boxImport}
+${largeImport}
 ${prices}
-export const getTotal = (): number => makeFirst().size + makeLast().size;
+export const getTotal = (): number => makeSmall().size + makeLarge().size;
 export const getPrice = (box: Box): number => prices.get(box.size)!.cents;
 `,
         },
-        "api.getPrice(large.makeLast())",
+        "api.getPrice(large.makeLarge())",
       );
       expect(result.stdout).toContain(
-        "tla-ts calls getPrice with Box := makeFirst(), makeLast()\n",
+        "tla-ts calls getPrice with Box := makeSmall(), makeLarge()\n",
       );
       expect(result.stdout).toContain(`"getPrice throws: ${fault}"`);
       expect(result.status).toBe(10);
