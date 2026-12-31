@@ -1503,7 +1503,8 @@ export const createHeap = (
           throw createError("RangeError", "Invalid array length");
         }
         touch(object);
-        const kept = shorten(object, Number(next));
+        const isLonger = length?.kind === "data" && Number(next) >= Number(length.value);
+        const kept = isLonger ? Number(next) : shorten(object, Number(next));
         object.properties.set(key, { ...property, value: kept });
         return kept === Number(next);
       } else if (

@@ -74,6 +74,8 @@ export interface Listing {
 
 const MOST_MEMBERS = 200;
 
+const MOST_GROWTH = 500_000;
+
 /** Thrown where the parts of the state take too many values when the proof lists each on its own. */
 export class Overflow {
   readonly error: TlaTypeScriptError;
@@ -338,6 +340,13 @@ export const createShapes = (
         throw new Overflow(
           heap.refuse(
             `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,
+          ),
+        );
+      }
+      if (members.some((member) => member.text.length - members[0].text.length > MOST_GROWTH)) {
+        throw new Overflow(
+          heap.refuse(
+            "a place of the state whose values keep growing, such as a list that doubles",
           ),
         );
       }

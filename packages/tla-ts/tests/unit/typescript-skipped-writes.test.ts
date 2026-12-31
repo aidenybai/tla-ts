@@ -443,6 +443,14 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
     expect(isProved(createGrowing(kept, part, wrong))).toBe(false);
   });
 
+  it("end the proof when they double with each call", () => {
+    const source = `const kept = ["a".repeat(100)];
+export const put = (size: number): number => { kept.push(kept.join()); return size; };
+TLA.contract(put, ({ args, exit }: any) => exit.value === args[0]);
+`;
+    expect(() => listDefinitions(source)).toThrow("whose values keep growing");
+  });
+
   it("aren't empty for a function that reads them", () => {
     const read = "TLA.contract(read, ({ exit }: any) => exit.value === 0);";
     const source = `const kept: string[] = [];
