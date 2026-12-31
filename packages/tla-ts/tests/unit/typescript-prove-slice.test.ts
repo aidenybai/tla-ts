@@ -26,12 +26,12 @@ const proveUnproved = async (claim: string) => {
 };
 
 describe("prove reads the bounds of slice as JavaScript does", () => {
-  it.each([
-    "items.slice(0, 5).length === 5",
-    "items.slice(0, end).length === 0 || end > 0",
-  ])("fails the false claim %s", async (claim) => {
-    expect(await proveUnproved(claim)).toContain("failed");
-  });
+  it.each(["items.slice(0, 5).length === 5", "items.slice(0, end).length === 0 || end > 0"])(
+    "fails the false claim %s",
+    async (claim) => {
+      expect(await proveUnproved(claim)).toContain("failed");
+    },
+  );
 
   it.each([
     "items.slice(0, 5).length <= 5",
