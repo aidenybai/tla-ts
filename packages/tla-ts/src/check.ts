@@ -197,7 +197,7 @@ import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
 import { expandAhead } from "./state-expansion";
 import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
-import { UNTIMED_STEP } from "./runtime";
+import { SURE_STEP } from "./runtime";
 import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
@@ -1402,8 +1402,9 @@ const searchStates = (
     options.natives !== undefined &&
     (config.checkDeadlock || spec.temporals.length > 0) &&
     hasTimedSteps(environment);
+  runtime.isTimeChecked = hasTimeCheck;
   const timedSteps = new Map<Value[], TimedSteps>();
-  let timedActions: Set<SpecAction> | undefined;
+  let timedActions: Map<SpecAction, boolean> | undefined;
   const seenStates = createStateTable(fingerprintStates);
   const stateKeeper = getStateKeeper(options, config, search);
   let unnotedKeeper = options.natives === undefined ? undefined : stateKeeper;
@@ -2663,9 +2664,9 @@ const searchStates = (
         getStepName(action),
         addGenerated,
       );
-      if (hasTimeCheck && actionCount > 0 && runtime.stepTimes !== UNTIMED_STEP) {
-        timedActions ??= new Set();
-        timedActions.add(action);
+      if (hasTimeCheck && actionCount > 0 && runtime.stepTimes !== SURE_STEP) {
+        timedActions ??= new Map();
+        timedActions.set(action, (runtime.stepTimes & SURE_STEP) !== 0);
       }
       runtime.stepTimes |= stepTimes;
       return count + actionCount;
@@ -3043,9 +3044,9 @@ const searchStates = (
         : counted;
     }
     const stepTimes = runtime.stepTimes;
-    if (hasTimeCheck && successorCount > 0 && stepTimes !== UNTIMED_STEP && hasStoredTime(state)) {
+    if (hasTimeCheck && successorCount > 0 && stepTimes !== SURE_STEP && hasStoredTime(state)) {
       timedSteps.set(state, {
-        hasUntimed: (stepTimes & UNTIMED_STEP) !== 0,
+        hasSure: (stepTimes & SURE_STEP) !== 0,
         changes: timedActions && readStepChanges(index, liveSuccessors, timedActions),
       });
     }
@@ -3346,13 +3347,12 @@ const searchStates = (
         ? []
         : getFairActions(spec.temporals, nextActions, environment);
     if (!config.checkDeadlock && fairActions.length === 0) return undefined;
-    for (const state of provedStates)
-      timedSteps.set(state, { hasUntimed: false, changes: undefined });
+    for (const state of provedStates) timedSteps.set(state, { hasSure: false, changes: undefined });
     if (timedSteps.size === 0) return undefined;
     const runner = createStepRunner(environment);
     for (const [state, steps] of timedSteps) {
       const error =
-        (config.checkDeadlock && !steps.hasUntimed
+        (config.checkDeadlock && !steps.hasSure
           ? findStoredTimeError(state, nextActions, false, runner)
           : undefined) ??
         findStoredTimeError(
@@ -3483,7 +3483,7 @@ const searchStates = (
           const count = visitTaken
             ? visitTaken(visit, () => onSuccessor(undefined), runtime)
             : forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope);
-          if (hasTimeCheck && count > 0 && (runtime.stepTimes & UNTIMED_STEP) === 0)
+          if (hasTimeCheck && count > 0 && (runtime.stepTimes & SURE_STEP) === 0)
             provedStates.push(unknownStates[position]);
           return count;
         },

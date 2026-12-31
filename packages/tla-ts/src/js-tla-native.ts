@@ -10,7 +10,8 @@ import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-t
 import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
-import { MODULE_LOAD, reportLeftTask, TIMED_STEP, UNTIMED_STEP, type LeftTask } from "./runtime";
+import { isLastingStep } from "./stored-times";
+import { MODULE_LOAD, reportLeftTask, SURE_STEP, UNSURE_STEP, type LeftTask } from "./runtime";
 import {
   createStepEngineOperators,
   createStepEngineRuntimeOperators,
@@ -3351,10 +3352,16 @@ export const natives: Natives = {
         ...JS_TLA_REFINED_OPERATORS,
         createDefine(callReplaced)("RandomStepEnd", 2, (args, context) => {
           const state = getValue(args[0]);
-          const taken = getField(getField(state, FIELDS.time), FIELDS.taken);
+          const time = getField(state, FIELDS.time);
+          const taken = getField(time, FIELDS.taken);
           if (context !== undefined && typeof taken === "object" && taken.kind === "Function") {
-            context.environment.runtime.stepTimes |=
-              taken.range.length === 0 ? UNTIMED_STEP : TIMED_STEP;
+            const runtime = context.environment.runtime;
+            const isSure =
+              taken.range.length === 0 ||
+              (runtime.isTimeChecked &&
+                context.state !== undefined &&
+                isLastingStep(context.state, time));
+            runtime.stepTimes |= isSure ? SURE_STEP : UNSURE_STEP;
           }
           return hasNoStepDraw(state) ? state : undefined;
         }),

@@ -110,6 +110,7 @@ const work = async (data: WorkerData) => {
   }
   raiseValueFlags(startup.flags);
   if (getValueFlags() !== startup.flags) return end();
+  environment.runtime.isTimeChecked = start.config.checkDeadlock;
   const decode = createStateDecoder(environment.variables.length);
   const queued = new Map<
     number,

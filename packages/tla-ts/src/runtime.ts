@@ -99,6 +99,7 @@ export interface CheckerRuntime {
   startedAt: number;
   evalControl: EvalControl;
   stepTimes: number;
+  isTimeChecked: boolean;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
   thrownBinding: Value | undefined;
@@ -109,8 +110,8 @@ export interface CheckerRuntime {
   literalCalls: LiteralCalls | undefined;
 }
 
-export const UNTIMED_STEP = 1;
-export const TIMED_STEP = 2;
+export const SURE_STEP = 1;
+export const UNSURE_STEP = 2;
 
 export const reportLeftTask = (
   runtime: CheckerRuntime,
@@ -300,6 +301,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     startedAt: Date.now(),
     evalControl: "Clear",
     stepTimes: 0,
+    isTimeChecked: false,
     leftTask: undefined,
     onTaskLeft: undefined,
     thrownBinding: undefined,

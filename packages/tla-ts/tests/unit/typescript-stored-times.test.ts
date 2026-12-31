@@ -356,6 +356,12 @@ describe("rules out a deadlock", () => {
     );
   });
 
+  it("with a step that ends the program once time has passed", async () => {
+    const body = "if (Date.now() - second >= 100) process.exit()";
+    const unfair = getModel({ body, property: "" }).replace(/TLA\..*\n/g, "");
+    expect((await checkModel(unfair, true)).status).toBe("success");
+  });
+
   it("because an argument that the state offers lets it run only at some times", async () => {
     const result = await checkModel(
       `const names = new Set(["early", "late"]);

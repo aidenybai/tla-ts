@@ -60,7 +60,7 @@ import {
 } from "../../src/successor-workers";
 import { createSuccessorList, type StateExpansion } from "../../src/state-expansion";
 import { check, checkWithClock } from "../../src/parallel";
-import { createRuntime, reportLeftTask, TIMED_STEP } from "../../src/runtime";
+import { createRuntime, reportLeftTask, SURE_STEP, UNSURE_STEP } from "../../src/runtime";
 import {
   CLAIM,
   claimState,
@@ -1699,9 +1699,13 @@ export const isIntact = () => !isBroken;
     expect(expanded.successors).toEqual([true]);
   });
 
-  it("send whether a state's steps compare times with its successors", async () => {
-    const expanded = await expandGridState(true, getWorkerReach, "times.ts");
-    expect(expanded.stepTimes).toBe(TIMED_STEP);
+  it.each([
+    ["times.ts", SURE_STEP],
+    ["stored-times.ts", SURE_STEP],
+    ["early-times.ts", UNSURE_STEP],
+  ])("send whether the steps of %s last with a state's successors", async (file, stepTimes) => {
+    const expanded = await expandGridState(true, getWorkerReach, file);
+    expect(expanded.stepTimes).toBe(stepTimes);
     expect(expanded.successors).toEqual([true]);
   });
 
@@ -1789,7 +1793,7 @@ export const isIntact = () => !isBroken;
       marks: [],
       flags: getValueFlags(),
       events: undefined,
-      stepTimes: TIMED_STEP,
+      stepTimes: UNSURE_STEP,
     }) satisfies WorkerMessage;
 
   const expandToOne = (state: Value[]): StateExpansion => {
@@ -1963,7 +1967,7 @@ export const isIntact = () => !isBroken;
       () => {},
       runtime,
     );
-    expect(runtime.stepTimes).toBe(TIMED_STEP);
+    expect(runtime.stepTimes).toBe(UNSURE_STEP);
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {

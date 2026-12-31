@@ -3,7 +3,7 @@ import { hasStoredTime } from "./clock-cover";
 import { closeLimits, LATE_TIMES, LOWEST_LIMITS, readLimit } from "./endless-clock";
 import { getField, getPathName, isFunction } from "./endless-counter";
 import { TlaMissingStepError, TlaStoredTimeError } from "./errors";
-import { type Environment, evaluate, type Scope } from "./evaluate";
+import { type Environment, evaluate, type Scope, type State } from "./evaluate";
 import type { SpecAction } from "./spec-description";
 import { forEachSuccessor, type Successor } from "./successors";
 import { findKeyPosition, type FunctionValue, isSameValue, type Value } from "./values";
@@ -26,14 +26,14 @@ interface TakenStep {
 }
 
 export interface TimedSteps {
-  hasUntimed: boolean;
+  hasSure: boolean;
   changes: StepChanges | undefined;
 }
 
 export const readStepChanges = (
   index: number,
   successors: readonly TakenStep[],
-  timedActions: ReadonlySet<SpecAction>,
+  timedActions: ReadonlyMap<SpecAction, boolean>,
 ): StepChanges => {
   const changes = new Map<SpecAction, "none" | "some" | "every">();
   for (const successor of successors) {
@@ -41,6 +41,9 @@ export const readStepChanges = (
     const change = successor.index === index ? "none" : "every";
     const earlier = changes.get(successor.action) ?? change;
     changes.set(successor.action, earlier === change ? change : "some");
+  }
+  for (const [action, change] of changes) {
+    if (change === "every" && timedActions.get(action) === true) changes.set(action, "none");
   }
   return changes;
 };
@@ -226,6 +229,20 @@ const findTighterPair = (reached: Zone, run: Zone) => {
     }
   }
   return undefined;
+};
+
+export const isLastingStep = (state: State, time: Value | undefined) => {
+  const reached = readZone(getField(state[0], "time"));
+  const zone = readZone(time);
+  const taken = getField(time, "taken");
+  return (
+    reached !== undefined &&
+    zone !== undefined &&
+    isFunction(taken) &&
+    limitToReachedTimes(reached) &&
+    findTighterPair(reached, zone) === undefined &&
+    isLastingRun({ zone, taken: taken.range }, reached)
+  );
 };
 
 const nameTimes = (heap: Value, wanted: Value[]) => {

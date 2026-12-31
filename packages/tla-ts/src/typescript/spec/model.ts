@@ -878,7 +878,7 @@ const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([name |-> name,
 ExitStep(s, e) ==
   IF e.exitCode # 0 THEN ExitCodeStop(e)
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
-  ELSE {StepEnd([s EXCEPT !.time.taken = e.time.taken])}
+  ELSE {StepEnd([s EXCEPT !.time.taken = IF e.time.taken = <<>> THEN <<>> ELSE <<"exit">>])}
 StepOf(s, name, converted, a, shown, at) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o CheckText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}

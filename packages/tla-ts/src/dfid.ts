@@ -44,7 +44,7 @@ import {
   hasTimedSteps,
   type StepRunner,
 } from "./stored-times";
-import { UNTIMED_STEP } from "./runtime";
+import { SURE_STEP } from "./runtime";
 import { findMatchingSuccessor, forEachSuccessor, type Successor } from "./successors";
 import {
   formatNestedMessage,
@@ -531,6 +531,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   let stepRunner: StepRunner | undefined;
   const hasTimeCheck =
     config.checkDeadlock && options.natives !== undefined && hasTimedSteps(environment);
+  runtime.isTimeChecked = hasTimeCheck;
   const expandState = (depth: number, isLeaf: boolean, successors: StateEntry[]) => {
     const entry = stack[depth];
     const state = entry.state;
@@ -608,7 +609,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       if (isDeadlocked && config.checkDeadlock) {
         return report(MESSAGE_CODE.deadlockReached, "Deadlock reached.", false);
       }
-      if (hasTimeCheck && (stepTimes & UNTIMED_STEP) === 0 && hasStoredTime(state)) {
+      if (hasTimeCheck && (stepTimes & SURE_STEP) === 0 && hasStoredTime(state)) {
         stepRunner ??= createStepRunner(environment);
         timeError ??= findStoredTimeError(state, nextActions, false, stepRunner);
       }
