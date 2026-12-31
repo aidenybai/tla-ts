@@ -25,8 +25,6 @@ import {
   TlaStackOverflowError,
   TlaStoreLimitError,
   TlaWithheldValueError,
-  UNEXPECTED_EVAL_EXCEPTION,
-  UNEXPECTED_EXCEPTION,
   formatRange,
   toProgramError,
 } from "./errors";
@@ -74,6 +72,7 @@ import {
   getReplayFailure,
   getTraceFailure,
   getUncaughtFailure,
+  getUnexpectedPrefix,
   traceFingerprintFailure,
   type FailureOptions,
 } from "./check-failure";
@@ -158,7 +157,6 @@ import {
 import {
   getFailureMessage,
   getWrappedException,
-  isEvalException,
   MESSAGE_CODE,
   TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
@@ -526,9 +524,7 @@ const withTrailingOutput = <Traced extends Behavior>(behavior: Traced, lines: Ou
   lines.length === 0 ? behavior : { ...behavior, trailingOutput: lines };
 
 const toUnexpectedError = (error: TlaEvaluationError) =>
-  new TlaEvaluationError(
-    `${isEvalException(error) ? UNEXPECTED_EVAL_EXCEPTION : UNEXPECTED_EXCEPTION}${error.message}`,
-  );
+  new TlaEvaluationError(`${getUnexpectedPrefix(error)}${error.message}`);
 
 const isEqualState = (left: State, right: State, order: number[]) => {
   try {
