@@ -567,14 +567,16 @@ export const createGlobals = (
     "Array",
     1,
     (_receiver, args, newTarget) => {
-      requireOwnTarget(newTarget, arrays.constructor);
+      const prototype =
+        newTarget === undefined ? arrays.prototype : tools.getNewPrototype(newTarget, "Array");
       const isLength =
         typeof args[0] === "number" ||
         args[0] instanceof Quotient ||
         (args[0] instanceof Symbolic && args[0].type === "number");
-      if (args.length !== 1 || !isLength) return heap.createArray(args);
-      const array = heap.createArray([]);
-      heap.set(array, "length", args[0]);
+      const hasLength = args.length === 1 && isLength;
+      const array = heap.createArray(hasLength ? [] : args);
+      array.prototype = prototype;
+      if (hasLength) heap.set(array, "length", args[0]);
       return array;
     },
     Array,
