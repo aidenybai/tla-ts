@@ -173,6 +173,8 @@ export const readWebIdl = (directory: string) => {
           "requestStorageAccess()",
           "requestStorageAccess(optional StorageAccessTypes? types)",
         )
+        // Deviation from CSSOM View: without the defaults, a call that asks for no alignment snaps to its target as in browsers.
+        .replace(/ScrollLogicalPosition (block|inline) = "[a-z]+";/g, "ScrollLogicalPosition $1;")
         // Deviation from the drafts' IDL: only their prose has the next attributes reflect.
         .replace(
           "[SecureContext] attribute DOMString privateToken;",

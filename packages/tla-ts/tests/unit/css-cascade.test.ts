@@ -81,3 +81,18 @@ it("rounds the width of a line and its distance to a box to whole pixels", async
   );
   expect(printed).toEqual(cases.map(() => "TRUE"));
 });
+
+// https://html.spec.whatwg.org/multipage/rendering.html#magic-border-selector
+it("gives the cells of a table a border only where the table's own isn't zero", async () => {
+  const getElement = (local: string, parent: string, attributes: string) =>
+    `[slots |-> [iface |-> "HTMLElement", ns |-> WebHtmlNamespace, local |-> N("${local}"), parent |-> ${parent}, attrs |-> <<${attributes}>>]]`;
+  const getCount = (border: string) => {
+    const attribute = `[ns |-> Null, local |-> N("border"), value |-> N("${border}")]`;
+    const table = getElement("table", "Null", attribute);
+    const cell = getElement("td", '[type |-> "object", id |-> 1]', "");
+    return `Len(CssHintsFor([objs |-> PackHeap(<<${table}, ${cell}>>)], [type |-> "object", id |-> 2], N("td")))`;
+  };
+  const all = `Len(CssForType(CssHintEntries, N("td")))`;
+  const cases = ["1", "", "x", "0", "00", "0px"].map((border) => `${getCount(border)} = ${all}`);
+  expect(await print(cases, true)).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+});

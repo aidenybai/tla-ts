@@ -75,6 +75,15 @@ CssVisualEntries == CssIndexed(CssHtmlSheet \o CssVisualSheet)
 CssHintEntries == CssIndexed(CssHintSheet)
 CssSvgEntries == CssIndexed(CssSvgSheet)
 CssForType(table, type) == (IF type \in DOMAIN table THEN table[type] ELSE <<>>) \o table[<<>>]
+\* The rules that name a table's border don't hold where it's zero (https://html.spec.whatwg.org/multipage/rendering.html#magic-border-selector).
+CssHintsFor(s, node, local) ==
+  LET entries == CssForType(CssHintEntries, local)
+      table == IF local \in {N("table"), N("td"), N("th")} THEN WebClosestHtml(s, node, N("table")) ELSE Null
+      text == IF table = Null THEN Absent ELSE WebAttrOrAbsent(s, table, N("border"))
+      border == IF text = Absent THEN Absent ELSE WebParseInteger(text)
+      isZero == IF border = Absent THEN FALSE ELSE IF border.k = "int" THEN border.i = 0 ELSE FALSE
+      Names(entry) == \E part \in Range(entry.parts) : \E simple \in Range(part.simple) : IF simple.k = "attribute" THEN simple.lower = N("border") ELSE FALSE
+  IN IF isZero THEN SelectSeq(entries, LAMBDA entry : ~Names(entry)) ELSE entries
 
 \* What a query about styles needs: the entries of each tree that rules may come from, by its root.
 CssRootsOf(s, node, acc) ==
@@ -235,7 +244,7 @@ CssMatchesAll(s, cx, target) ==
       whole == [base |-> Absent, tree |-> root, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
   IN ConcatMap(tables, LAMBDA table : CssApplies(s, cx, target, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
      \o CssApplies(s, cx, target, MorphEntries(s, target), node, target.pseudo, CssBase(0, 0, none))
-     \o (IF isHtml THEN CssApplies(s, cx, target, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
+     \o (IF isHtml THEN CssApplies(s, cx, target, CssHintsFor(s, node, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
      \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
      \o CssApplies(s, cx, target, own.entries, node, target.pseudo, CssBase(2, depth, own))
      \o (IF shadow = Null \/ shadow \notin DOMAIN cx.laid THEN <<>> ELSE CssApplies(s, cx, target, hosted, shadow, target.pseudo, CssBase(2, 1 + (IF slot = Null THEN depth ELSE CssSlottedDepth(s, slot)), cx.laid[shadow])))

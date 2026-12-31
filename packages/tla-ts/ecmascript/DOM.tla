@@ -5130,6 +5130,7 @@ RECURSIVE CssLaid(_, _, _)
 RECURSIVE CssTypeIn(_)
 RECURSIVE CssIndexed(_)
 RECURSIVE CssForType(_, _)
+RECURSIVE CssHintsFor(_, _, _)
 RECURSIVE CssRootsOf(_, _, _)
 RECURSIVE CssHomeOf(_, _, _)
 RECURSIVE CssLaidRoot(_, _, _, _)
@@ -30624,7 +30625,7 @@ WebDictionaries ==
    ScrollResult |-> <<[name |-> "interrupted", key |-> SV("interrupted"), t |-> [k |-> "boolean"], required |-> TRUE, default |-> Absent]>>,
    MediaQueryListEventInit |-> <<[name |-> "bubbles", key |-> SV("bubbles"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "cancelable", key |-> SV("cancelable"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "composed", key |-> SV("composed"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "matches", key |-> SV("matches"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "media", key |-> SV("media"), t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], required |-> FALSE, default |-> Str(<<>>)]>>,
    CaretPositionFromPointOptions |-> <<[name |-> "shadowRoots", key |-> SV("shadowRoots"), t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "ShadowRoot"]], required |-> FALSE, default |-> WebEmptySequence]>>,
-   ScrollIntoViewOptions |-> <<[name |-> "behavior", key |-> SV("behavior"), t |-> [k |-> "enum", name |-> "ScrollBehavior"], required |-> FALSE, default |-> Str(N("auto"))], [name |-> "block", key |-> SV("block"), t |-> [k |-> "enum", name |-> "ScrollLogicalPosition"], required |-> FALSE, default |-> Str(N("start"))], [name |-> "container", key |-> SV("container"), t |-> [k |-> "enum", name |-> "ScrollIntoViewContainer"], required |-> FALSE, default |-> Str(N("all"))], [name |-> "inline", key |-> SV("inline"), t |-> [k |-> "enum", name |-> "ScrollLogicalPosition"], required |-> FALSE, default |-> Str(N("nearest"))]>>,
+   ScrollIntoViewOptions |-> <<[name |-> "behavior", key |-> SV("behavior"), t |-> [k |-> "enum", name |-> "ScrollBehavior"], required |-> FALSE, default |-> Str(N("auto"))], [name |-> "block", key |-> SV("block"), t |-> [k |-> "enum", name |-> "ScrollLogicalPosition"], required |-> FALSE, default |-> Absent], [name |-> "container", key |-> SV("container"), t |-> [k |-> "enum", name |-> "ScrollIntoViewContainer"], required |-> FALSE, default |-> Str(N("all"))], [name |-> "inline", key |-> SV("inline"), t |-> [k |-> "enum", name |-> "ScrollLogicalPosition"], required |-> FALSE, default |-> Absent]>>,
    CheckVisibilityOptions |-> <<[name |-> "checkOpacity", key |-> SV("checkOpacity"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "checkVisibilityCSS", key |-> SV("checkVisibilityCSS"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "contentVisibilityAuto", key |-> SV("contentVisibilityAuto"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "opacityProperty", key |-> SV("opacityProperty"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False], [name |-> "visibilityProperty", key |-> SV("visibilityProperty"), t |-> [k |-> "boolean"], required |-> FALSE, default |-> False]>>,
    BoxQuadOptions |-> <<[name |-> "box", key |-> SV("box"), t |-> [k |-> "enum", name |-> "CSSBoxType"], required |-> FALSE, default |-> Str(N("border"))], [name |-> "relativeTo", key |-> SV("relativeTo"), t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Text"], [k |-> "interface", name |-> "Element"], [k |-> "interface", name |-> "CSSPseudoElement"], [k |-> "interface", name |-> "Document"]>>], required |-> FALSE, default |-> Absent]>>,
    ConvertCoordinateOptions |-> <<[name |-> "fromBox", key |-> SV("fromBox"), t |-> [k |-> "enum", name |-> "CSSBoxType"], required |-> FALSE, default |-> Str(N("border"))], [name |-> "toBox", key |-> SV("toBox"), t |-> [k |-> "enum", name |-> "CSSBoxType"], required |-> FALSE, default |-> Str(N("border"))]>>,
@@ -70655,6 +70656,14 @@ CssIndexed(units) ==
       types == [i \in DOMAIN entries |-> CssTypeIn(entries[i])]
   IN [type \in Range(types) \cup {<<>>} |-> ConcatMap([i \in DOMAIN entries |-> i], LAMBDA i : IF types[i] = type THEN <<entries[i]>> ELSE <<>>)]
 CssForType(table, type) == (IF type \in DOMAIN table THEN table[type] ELSE <<>>) \o table[<<>>]
+CssHintsFor(s, node, local) ==
+  LET entries == CssForType(CssHintEntries, local)
+      table == IF local \in {N("table"), N("td"), N("th")} THEN WebClosestHtml(s, node, N("table")) ELSE Null
+      text == IF table = Null THEN Absent ELSE WebAttrOrAbsent(s, table, N("border"))
+      border == IF text = Absent THEN Absent ELSE WebParseInteger(text)
+      isZero == IF border = Absent THEN FALSE ELSE IF border.k = "int" THEN border.i = 0 ELSE FALSE
+      Names(entry) == \E part \in Range(entry.parts) : \E simple \in Range(part.simple) : IF simple.k = "attribute" THEN simple.lower = N("border") ELSE FALSE
+  IN IF isZero THEN SelectSeq(entries, LAMBDA entry : ~Names(entry)) ELSE entries
 CssRootsOf(s, node, acc) ==
   IF node = Null THEN acc ELSE
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
@@ -70798,7 +70807,7 @@ CssMatchesAll(s, cx, target) ==
       whole == [base |-> Absent, tree |-> root, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
   IN ConcatMap(tables, LAMBDA table : CssApplies(s, cx, target, CssForType(table, slots.local), node, target.pseudo, CssBase(0, 0, none)))
      \o CssApplies(s, cx, target, MorphEntries(s, target), node, target.pseudo, CssBase(0, 0, none))
-     \o (IF isHtml THEN CssApplies(s, cx, target, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
+     \o (IF isHtml THEN CssApplies(s, cx, target, CssHintsFor(s, node, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
      \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
      \o CssApplies(s, cx, target, own.entries, node, target.pseudo, CssBase(2, depth, own))
      \o (IF shadow = Null \/ shadow \notin DOMAIN cx.laid THEN <<>> ELSE CssApplies(s, cx, target, hosted, shadow, target.pseudo, CssBase(2, 1 + (IF slot = Null THEN depth ELSE CssSlottedDepth(s, slot)), cx.laid[shadow])))
@@ -84291,6 +84300,8 @@ SketchLinesOf(got, given, common, tint, by, solids, list) ==
         LET own == {i \in DOMAIN frag.rises : frag.rises[i].node = node}
         IN frag.font.ascent + (IF frag.rises = <<>> THEN 0 ELSE IF own = {} THEN frag.rises[1].by ELSE frag.rises[CHOOSE i \in own : TRUE].by)
       Whole(units) == LayoutMax((units + 32) \div 64, 1) * 64
+      \* A line's own thickness is a tenth of the font size in whole pixels, as in Chromium.
+      Tenth(font) == LayoutMax(font.size \div 640, 1) * 64
       Of(one, line) ==
         LET Told(name) == IF (IF "told" \in DOMAIN one THEN name \in DOMAIN one.told ELSE FALSE) THEN one.told[name] ELSE RimValue(got, one.node, name)
             base == BaseOf(one.node)
@@ -84304,7 +84315,7 @@ SketchLinesOf(got, given, common, tint, by, solids, list) ==
             isOver == isUpright /\ N("left") \notin sides /\ (N("right") \in sides \/ CssMatchesLang(<<N("ja"), N("ko"), N("mn")>>, WebLower(WebLanguage(got.s, LayoutElement(one.node)))))
             stroke == FontStroke(font)
             isOwn == N("from-font") \in sides /\ ~isUpright /\ stroke # Absent
-            thick == Whole(IF width = N("from-font") /\ (IF stroke = Absent THEN FALSE ELSE stroke.thick # 0) THEN stroke.thick ELSE IF width = N("auto") \/ (width = N("from-font") /\ font.faces = <<>>) THEN font.size \div 10
+            thick == Whole(IF width = N("from-font") /\ (IF stroke = Absent THEN FALSE ELSE stroke.thick # 0) THEN stroke.thick ELSE IF width = N("auto") \/ (width = N("from-font") /\ font.faces = <<>>) THEN Tenth(font)
                           ELSE IF width = N("from-font") THEN LayoutUnits(NumMul(LayoutNum(font.size \div 10), FontMain(font.faces).scale)) ELSE LayoutOr(LayoutLength(N("left"), width, font.size), 0))
             offset == IF shift # N("auto") THEN LayoutOr(LayoutLength(N("left"), shift, font.size), 0) ELSE IF isUnder \/ isOwn THEN 0 ELSE Whole(thick \div 2)
             isHigh == (line = N("overline")) # isOver

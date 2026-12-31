@@ -290,6 +290,8 @@ SketchLinesOf(got, given, common, tint, by, solids, list) ==
         LET own == {i \in DOMAIN frag.rises : frag.rises[i].node = node}
         IN frag.font.ascent + (IF frag.rises = <<>> THEN 0 ELSE IF own = {} THEN frag.rises[1].by ELSE frag.rises[CHOOSE i \in own : TRUE].by)
       Whole(units) == LayoutMax((units + 32) \div 64, 1) * 64
+      \* A line's own thickness is a tenth of the font size in whole pixels, as in Chromium.
+      Tenth(font) == LayoutMax(font.size \div 640, 1) * 64
       Of(one, line) ==
         LET Told(name) == IF (IF "told" \in DOMAIN one THEN name \in DOMAIN one.told ELSE FALSE) THEN one.told[name] ELSE RimValue(got, one.node, name)
             base == BaseOf(one.node)
@@ -303,7 +305,7 @@ SketchLinesOf(got, given, common, tint, by, solids, list) ==
             isOver == isUpright /\ N("left") \notin sides /\ (N("right") \in sides \/ CssMatchesLang(<<N("ja"), N("ko"), N("mn")>>, WebLower(WebLanguage(got.s, LayoutElement(one.node)))))
             stroke == FontStroke(font)
             isOwn == N("from-font") \in sides /\ ~isUpright /\ stroke # Absent
-            thick == Whole(IF width = N("from-font") /\ (IF stroke = Absent THEN FALSE ELSE stroke.thick # 0) THEN stroke.thick ELSE IF width = N("auto") \/ (width = N("from-font") /\ font.faces = <<>>) THEN font.size \div 10
+            thick == Whole(IF width = N("from-font") /\ (IF stroke = Absent THEN FALSE ELSE stroke.thick # 0) THEN stroke.thick ELSE IF width = N("auto") \/ (width = N("from-font") /\ font.faces = <<>>) THEN Tenth(font)
                           ELSE IF width = N("from-font") THEN LayoutUnits(NumMul(LayoutNum(font.size \div 10), FontMain(font.faces).scale)) ELSE LayoutOr(LayoutLength(N("left"), width, font.size), 0))
             offset == IF shift # N("auto") THEN LayoutOr(LayoutLength(N("left"), shift, font.size), 0) ELSE IF isUnder \/ isOwn THEN 0 ELSE Whole(thick \div 2)
             isHigh == (line = N("overline")) # isOver
