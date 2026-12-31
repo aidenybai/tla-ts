@@ -99,14 +99,28 @@ export const isObjectType = (type: ts.Type): type is ts.ObjectType =>
 export const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
 
+const isSkipped = (
+  node: ts.Expression,
+): node is
+  | ts.ParenthesizedExpression
+  | ts.NonNullExpression
+  | ts.AsExpression
+  | ts.SatisfiesExpression
+  | ts.TypeAssertion => {
+  switch (node.kind) {
+    case ts.SyntaxKind.ParenthesizedExpression:
+    case ts.SyntaxKind.NonNullExpression:
+    case ts.SyntaxKind.AsExpression:
+    case ts.SyntaxKind.SatisfiesExpression:
+    case ts.SyntaxKind.TypeAssertionExpression:
+      return true;
+    default:
+      return false;
+  }
+};
+
 export const skipCasts = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ||
-  ts.isNonNullExpression(node) ||
-  ts.isAsExpression(node) ||
-  ts.isSatisfiesExpression(node) ||
-  ts.isTypeAssertionExpression(node)
-    ? skipCasts(node.expression)
-    : node;
+  isSkipped(node) ? skipCasts(node.expression) : node;
 
 export const isPlain = (node: FunctionNode | ts.MethodDeclaration) =>
   node.asteriskToken === undefined &&
