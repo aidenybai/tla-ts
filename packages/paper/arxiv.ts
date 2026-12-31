@@ -34,5 +34,3 @@ cpSync(join(clean, "paper.pdf"), join(output, "tla-ts-arxiv.pdf"));
 rmSync(folder, { recursive: true });
 
 console.log(`wrote ${archive}`);
-if (readFileSync(join(import.meta.dirname, "paper.tex"), "utf8").includes("{\\zenodoDOI}{TODO}"))
-  console.warn("Do not submit yet: \\zenodoDOI is still TODO in paper.tex");

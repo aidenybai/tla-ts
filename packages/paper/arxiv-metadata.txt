@@ -17,4 +17,4 @@ License:
 CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 Comments:
-18 pages + appendix. Tool paper submitted to CAV 2027. Artifact: https://doi.org/TODO
+18 pages + appendix. Tool paper submitted to CAV 2027. Artifact: https://github.com/aidenybai/tla-ts/releases/tag/cav-2027-artifact
