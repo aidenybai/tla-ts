@@ -524,7 +524,8 @@ const isLiteral = (node: ts.Expression, checker: ts.TypeChecker) => {
   );
 };
 
-const isChangingOwn = (node: ts.Node, checker: ts.TypeChecker) =>
+/** Whether a call only changes an object that the program made, through a method of Object or Reflect. */
+export const isChangingOwn = (node: ts.Node, checker: ts.TypeChecker) =>
   ts.isCallExpression(node) &&
   ts.isPropertyAccessExpression(node.expression) &&
   ts.isIdentifier(node.expression.expression) &&

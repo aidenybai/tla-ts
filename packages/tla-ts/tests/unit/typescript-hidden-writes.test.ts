@@ -1509,3 +1509,37 @@ TLA.contract(put, ({ exit, args }: any) =>
     expect(isProved(createKept("a"))).toBe(false);
   });
 });
+
+describe("contracts beside an object that gets a prototype of JavaScript", () => {
+  const createLinked = (target: string, count: number) => `
+export const put = (size: number, given: any): number => {
+  let seen = 0;
+  const own: any = { next: () => ({ done: true, value: 1 }) };
+  Object.setPrototypeOf(${target}, Object.getPrototypeOf(Object.getPrototypeOf([].values())));
+  "a".localeCompare("b");
+  seen++;
+  return seen;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${count});
+`;
+
+  it("follow a local variable after a skipped call", () => {
+    expect(isProved(createLinked("own", 1))).toBe(true);
+    expect(isProved(createLinked("own", 2))).toBe(false);
+  });
+
+  it("forget the prototype that a caller's object gets", () => {
+    const createShared = (target: string) => `
+export const put = (given: any): boolean => {
+  const own: any = {};
+  const shared = Object.getPrototypeOf(Object.getPrototypeOf([].values()));
+  const kept = shared.some;
+  Object.setPrototypeOf(${target}, shared);
+  process.getBuiltinModule("diagnostics_channel").channel("d").publish(1);
+  return shared.some === kept;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value);
+`;
+    expect(isProved(createShared("given"))).toBe(false);
+  });
+});
