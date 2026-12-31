@@ -159,6 +159,12 @@ interface CoverageFrame {
   countedWithoutNext: Substitution[];
 }
 
+export interface CoverageOrigin {
+  kind: "Coverage";
+  node: number;
+  frames: CoverageFrame[];
+}
+
 export type NextStateMode = "given" | "empty";
 
 export interface CoverageReport {
@@ -1321,22 +1327,26 @@ export const exitFrames = (coverage: Coverage, entered: number) => {
   coverage.frames.length -= entered;
 };
 
-export const getCoverageFrames = (coverage: Coverage) =>
-  coverage.frames.length === 0 ? undefined : coverage.frames.slice();
+export const getCoverageOrigin = (coverage: Coverage, node: number): CoverageOrigin => ({
+  kind: "Coverage",
+  node,
+  frames: coverage.frames.slice(),
+});
 
-export const runInCoverageFrames = <Result>(
+export const runAtCoverageOrigin = <Result>(
   coverage: Coverage,
-  node: number,
-  frames: CoverageFrame[] | undefined,
+  origin: CoverageOrigin,
   run: () => Result,
 ): Result => {
-  if (!frames) return runAtCoverageNode(coverage, node, run);
-  const length = coverage.frames.length;
-  coverage.frames.push(...frames);
+  const frames = coverage.frames;
+  if (frames.length === 0 && origin.frames.length === 0) {
+    return runAtCoverageNode(coverage, origin.node, run);
+  }
+  coverage.frames = origin.frames.slice();
   try {
-    return runAtCoverageNode(coverage, node, run);
+    return runAtCoverageNode(coverage, origin.node, run);
   } finally {
-    coverage.frames.length = length;
+    coverage.frames = frames;
   }
 };
 

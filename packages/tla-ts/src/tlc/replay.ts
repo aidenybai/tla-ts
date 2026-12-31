@@ -798,7 +798,7 @@ const visitDefined = (
             getLetDefinition(expression.name, scope) !== undefined) &&
           getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
-      const thunkNode = typeof binding.site === "number" ? binding.site : node;
+      const thunkNode = binding.site?.kind === "Coverage" ? binding.site.node : node;
       return visit(replay, binding.expression, items, binding.scope, partial, thunkNode);
     }
     if (binding?.kind === "Value" && binding.argument !== undefined) {

@@ -26268,6 +26268,61 @@ Next == /\\ x = 0
     expect(lines?.at(-1)).toEqual(expected);
   });
 
+  it.each([
+    [
+      "an argument that reads it through the instance",
+      `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nVal == s + C\nOp(a) == a + C\n====\nI == INSTANCE Inner WITH s <- x, C <- K\nInit == x = 1\nNext == x' = x /\\ \\A i \\in 1..2 : I!Op(I!Val) >= i\n====`,
+      "CONSTANT K = 1\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      [
+        "line 14, col 9 to line 14, col 14 of module M: 1",
+        "line 14, col 19 to line 14, col 50 of module M: 1",
+        "|line 14, col 35 to line 14, col 50 of module M: 2",
+        "||line 14, col 35 to line 14, col 45 of module M: 2",
+        "|||line 10, col 10 to line 10, col 14 of module M: 2",
+        "|||line 14, col 40 to line 14, col 44 of module M: 2",
+        "||||line 12, col 31 to line 12, col 31 of module M: 2",
+        "||||line 12, col 39 to line 12, col 39 of module M: 4",
+        "||||line 9, col 8 to line 9, col 12 of module M: 2",
+        "||line 14, col 50 to line 14, col 50 of module M: 2",
+        "|line 14, col 28 to line 14, col 31 of module M: 1",
+      ],
+    ],
+    [
+      "an operator that is only the constant",
+      `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nVal == s + C\nOp(a) == C\n====\nI == INSTANCE Inner WITH s <- x, C <- K\nInit == x = 1\nNext == x' = x /\\ \\A i \\in 1..2 : I!Op(x) + I!Val >= i\n====`,
+      "CONSTANT K = 1\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      [
+        "line 14, col 9 to line 14, col 14 of module M: 1",
+        "line 14, col 19 to line 14, col 54 of module M: 1",
+        "|line 14, col 35 to line 14, col 54 of module M: 2",
+        "||line 14, col 35 to line 14, col 49 of module M: 2",
+        "|||line 14, col 35 to line 14, col 41 of module M: 2",
+        "|||line 14, col 45 to line 14, col 49 of module M: 2",
+        "||||line 12, col 31 to line 12, col 31 of module M: 2",
+        "||||line 12, col 39 to line 12, col 39 of module M: 4",
+        "||||line 9, col 8 to line 9, col 12 of module M: 2",
+        "||line 14, col 54 to line 14, col 54 of module M: 2",
+        "|line 14, col 28 to line 14, col 31 of module M: 1",
+      ],
+    ],
+    [
+      "the argument of a property",
+      `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nBox == [][s' >= C]_s\n====\nCV == 1 + 0\nJ(c) == INSTANCE Inner WITH s <- x, C <- c\nInit == x = 1\nNext == x < 4 /\\ x' = x + K\nSpec == Init /\\ [][Next]_x\nProp == J(K)!Box\n====`,
+      "CONSTANT K <- CV\nSPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      [
+        "line 12, col 34 to line 12, col 34 of module M: 3",
+        "line 12, col 42 to line 12, col 42 of module M: 3",
+        "line 9, col 10 to line 9, col 20 of module M: 3",
+      ],
+    ],
+  ])(
+    "counts an instance's constant where TLC does when it is read by %s",
+    async (_title, source, config, expected) => {
+      const lines = await getCoverageLines(source, config);
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("takes the definition an instance with parameters copies for an action of constant arguments, as TLC's Tool#getActionsAppl binds them", async () => {
     const lines = formatCoverage(
       await getInstanceCoverage(

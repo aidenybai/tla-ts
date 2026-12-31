@@ -101,6 +101,8 @@ export const withBoundFrames = (
   if (owner) boundSubstitutions.lets.set(framed, owner);
   const source = boundSubstitutions.sources.get(expression);
   if (source) boundSubstitutions.sources.set(framed, source);
+  const substitution = substitutedExpressions.get(expression);
+  if (substitution) substitutedExpressions.set(framed, substitution);
   return framed;
 };
 
