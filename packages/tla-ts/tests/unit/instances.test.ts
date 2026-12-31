@@ -2775,4 +2775,30 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
       ),
     );
   });
+
+  it.each([
+    ["w", "Fun[z \\in 1..2] == b"],
+    ["w", "Fun[z \\in 1..2] == IF z = 1 THEN b ELSE Fun[1]"],
+    ["c", "Fun[z \\in 1..2] == b"],
+    ["c", "Fun[z \\in 1..2] == IF z = 1 THEN b ELSE Fun[1]"],
+  ])(
+    "substitutes the outer variable in a function of nested instances next to a variable %s: %s",
+    async (other, definition) => {
+      const checkInvariant = (invariant: string) =>
+        check({
+          source: `---- MODULE M ----\nEXTENDS Integers\n---- MODULE B ----\nVARIABLE b\n${definition}\n====\n---- MODULE C ----\nVARIABLE c\nD == INSTANCE B WITH b <- c + 1\n====\nVARIABLES x, ${other}\nI == INSTANCE C WITH c <- x\nInit == x = 0 /\\ ${other} = 10\nNext == x' = 1 - x /\\ ${other}' = ${other}\nInv == ${invariant}\n====`,
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        });
+      expect(await checkInvariant("I!D!Fun[2] = x + 1")).toMatchObject({
+        status: "success",
+        generatedStates: 3,
+        distinctStates: 2,
+      });
+      expect(await checkInvariant("I!D!Fun[2] # 2")).toMatchObject({
+        status: "invariant-violation",
+        generatedStates: 2,
+        distinctStates: 2,
+      });
+    },
+  );
 });
