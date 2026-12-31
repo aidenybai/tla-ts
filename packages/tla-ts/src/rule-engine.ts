@@ -174,12 +174,11 @@ const isEmittedLast = (code: Int32Array, actionTable: number) => {
 
 const ignoreState = () => {};
 
-/** Takes the first states of a list, whether each equals its parent, what it may change and the action that it's a step of. */
+/** Takes the first states of a list, whether each equals its parent and the action that it's a step of. */
 export type EmitStates = (
   states: Plain[][],
   unchanged: Int32Array,
   count: number,
-  changes: Int32Array,
   taken: Int32Array,
 ) => void;
 
@@ -233,7 +232,7 @@ export const createRuleRunner = (
         onState(states[index], unchanged[index] !== 0);
       }
     } else {
-      onStates(states, unchanged, count, batch.changes, taken);
+      onStates(states, unchanged, count, taken);
     }
     action[0] = current;
   };

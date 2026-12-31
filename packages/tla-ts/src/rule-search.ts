@@ -3,6 +3,7 @@ import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 
 export { createPlanFingerprinter } from "./state-fingerprint";
+import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "./packed-states";
 import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
 import { createRepresentative, type StateImagePlan } from "./state-image";
@@ -32,6 +33,7 @@ import {
 } from "./word-search";
 
 export { createWordFingerprinter } from "./word-search";
+export { createRowFingerprinter } from "./row-fingerprint";
 
 const hasOtherScalar = (reads: number[], state: Plain[], next: Plain[]) => {
   for (let place = 0; place < reads.length; place = (place + 1) | 0) {
@@ -72,6 +74,8 @@ export interface SpecRules {
   fasterRules: FasterRule[];
   /** Absent when the generated code reads and writes the states. */
   codec: CodecPlan | undefined;
+  /** Set if states are rows of packed values, and the codec only tells their types. */
+  rows: RowPlan | undefined;
   /** Absent when no `VIEW` or `SYMMETRY` decides which states are new, or when the generated code writes the key. */
   key: StateKeyPlan | undefined;
   /** Absent without `SYMMETRY`, or when the generated code finds the image of a state that stands for it. */
@@ -267,7 +271,6 @@ const createRuleSteps = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   level: RuleLevel,
-  getHashedNumber: CompiledSpec["getHashedNumber"],
 ): Partial<CompiledSpec> => {
   const constants = getConstants(inputs, recPools, compiled, rules.functions, level);
   const operators = rules.operators;
@@ -301,9 +304,6 @@ const createRuleSteps = (
     original: (typeof compiled.invariants)[number],
     reads: number[] | undefined,
   ) => {
-    const readBits = (reads ?? []).reduce((bits, index) => bits | (1 << index), 0);
-    const component =
-      reads !== undefined && reads.length === 1 && isArray[reads[0]] === 1 ? reads[0] : -1;
     const step = createRunner(getBody(source), { states: ["state", "parent"] });
     const initial = createRunner(getBody(source), {
       states: ["state"],
@@ -313,11 +313,9 @@ const createRuleSteps = (
       if (reads === undefined) return original;
       const holdsDirectly = (state: Plain[], parent?: Plain[]) =>
         (parent !== undefined && areSame(reads, state, parent)) || original(state, parent);
-      batches.set(holdsDirectly, (states, order, count, parent, changes) => {
+      batches.set(holdsDirectly, (states, order, count, parent) => {
         for (let place = 0; place < count; place = (place + 1) | 0) {
-          const index = order[place] | 0;
-          if ((changes[index] & readBits) === 0) continue;
-          const state = states[index];
+          const state = states[order[place]];
           if (!areSame(reads, state, parent) && !original(state, parent)) return false;
         }
         return true;
@@ -327,26 +325,10 @@ const createRuleSteps = (
     const initialState = new RuleInputs(initial, 0, isArray);
     const stepState = new RuleInputs(step, 0, isArray);
     const stepParent = new RuleInputs(step, width, isArray);
-    let held = new Uint8Array(0);
     const holds = (state: Plain[], parent?: Plain[]) => {
       if (reads !== undefined && parent !== undefined && areSame(reads, state, parent)) {
         return true;
       }
-      const number =
-        component < 0 ? -1 : (getHashedNumber?.(state[component], component) ?? -1) | 0;
-      if (number >= 0 && number < held.length && held[number] !== 0) return true;
-      const isHeld = evaluate(state, parent);
-      if (isHeld && number >= 0) {
-        if (number >= held.length) {
-          const grown = new Uint8Array(2 * number + 1024);
-          grown.set(held);
-          held = grown;
-        }
-        held[number] = 1;
-      }
-      return isHeld;
-    };
-    const evaluate = (state: Plain[], parent?: Plain[]) => {
       const runner = parent === undefined ? initial : step;
       if (runner === undefined) return original(state, parent);
       if (parent === undefined) {
@@ -359,7 +341,7 @@ const createRuleSteps = (
     };
     if (step === undefined) return holds;
     let changed = new Int32Array(64);
-    batches.set(holds, (states, order, count, parent, changes) => {
+    batches.set(holds, (states, order, count, parent) => {
       let checked = order;
       let size = count;
       if (reads !== undefined) {
@@ -368,7 +350,7 @@ const createRuleSteps = (
         size = 0;
         for (let place = 0; place < count; place = (place + 1) | 0) {
           const index = order[place] | 0;
-          if ((changes[index] & readBits) === 0 || areSame(reads, states[index], parent)) continue;
+          if (areSame(reads, states[index], parent)) continue;
           changed[size] = index;
           size = (size + 1) | 0;
         }
@@ -414,9 +396,9 @@ const createRuleSteps = (
       source,
       { states, isStateEmitted: true, emittedShapes },
       (state, isUnchanged) => onState(state, isUnchanged),
-      (emitted, unchanged, count, changes, actions) => {
+      (emitted, unchanged, count, actions) => {
         if (onStates !== undefined) {
-          onStates(emitted, unchanged, count, changes, actions);
+          onStates(emitted, unchanged, count, actions);
           return;
         }
         for (let index = 0; index < count; index = (index + 1) | 0) {
@@ -517,9 +499,9 @@ const createRuleSteps = (
       }
     },
     invariants,
-    holdInAll: (states, order, count, parent, changes) => {
+    holdInAll: (states, order, count, parent) => {
       for (let index = 0; index < invariantBatches.length; index = (index + 1) | 0) {
-        if (!invariantBatches[index](states, order, count, parent, changes)) return false;
+        if (!invariantBatches[index](states, order, count, parent)) return false;
       }
       return true;
     },
@@ -580,13 +562,12 @@ export const createRuledSpec = (
   compiled: CompiledSpec,
   level: RuleLevel,
 ): CompiledSpec => {
-  const codec = rules.codec && createCodec(rules.codec);
-  const steps = createRuleSteps(rules, inputs, recPools, compiled, level, codec?.getHashedNumber);
+  const steps = createRuleSteps(rules, inputs, recPools, compiled, level);
   const { startParent, ...keys } = createRuleKeys(rules, inputs, compiled, steps.view);
   const next = steps.next ?? compiled.next;
   return {
     ...compiled,
-    ...codec,
+    ...(rules.codec && createCodec(rules.codec)),
     ...keys,
     ...steps,
     next:
@@ -613,14 +594,25 @@ const compileWordSearch = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   ruleLevel: RuleLevel,
+  packed?: PackedStates,
 ): WordSearch | undefined => {
-  const shapes = rules.areWordsBooleans.map((isBoolean): RuleShape =>
-    isBoolean ? { kind: "boolean" } : { kind: "word" },
-  );
+  const shapes =
+    packed === undefined
+      ? rules.areWordsBooleans.map((isBoolean): RuleShape =>
+          isBoolean ? { kind: "boolean" } : { kind: "word" },
+        )
+      : rules.shapes;
   const constants = getConstants(inputs, recPools, compiled, rules.functions, ruleLevel);
   const operators = rules.operators;
   const next = attempt(() =>
-    compileRule(rules.next, { operators, constants, states: ["state"], shapes }),
+    compileRule(rules.next, {
+      operators,
+      constants,
+      states: ["state"],
+      shapes,
+      isStateEmitted: packed !== undefined,
+      packed,
+    }),
   );
   if (next === undefined) return undefined;
   const invariants = rules.invariants.map((invariant): RuleRunner | undefined =>
@@ -631,6 +623,7 @@ const compileWordSearch = (
           constants,
           states: ["state", "parent"],
           shapes,
+          packed,
         }),
         new Int32Array(0),
         ignoreEmit,
@@ -640,11 +633,55 @@ const compileWordSearch = (
     ),
   );
   return {
+    packed: packed && { states: packed, next: compiled.next },
     next,
     invariants,
     originals: compiled.invariants,
     areWordsBooleans: rules.areWordsBooleans,
     fasterRules: rules.fasterRules,
+  };
+};
+
+/** Finds how a search could keep its states as rows of packed values, or returns undefined if it can't. */
+export const findPackedRows = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  states: Plain[][],
+): RowPlan | undefined => {
+  if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
+  const plans = rules.codec.variables.map((variable) => variable.plan);
+  const rows = findRowPlan(plans, states);
+  if (rows === undefined) return undefined;
+  const level = new RuleLevel({ value: 1 });
+  const packed = new PackedStates(rows);
+  const isCompiled =
+    compileWordSearch({ ...rules, fasterRules: [] }, inputs, recPools, compiled, level, packed) !==
+    undefined;
+  return isCompiled ? rows : undefined;
+};
+
+/** Gives a search whose states are rows of packed values, or undefined if the plan isn't for its types. */
+export const createPackedSearch = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  level: RuleLevel,
+  rows: RowPlan,
+) => {
+  const plans = rules.codec?.variables.map((variable) => variable.plan);
+  if (plans === undefined || !isRowPlanFor(rows, plans)) return undefined;
+  const states = new PackedStates(rows);
+  return {
+    ...states.createCodec(),
+    stateBytes: rows.width * 4,
+    isPacked: true,
+    createWordNext: (context: FastEmitContext): WordExpander | undefined => {
+      const search = compileWordSearch(rules, inputs, recPools, compiled, level, states);
+      return search && createWordNext(search, context);
+    },
   };
 };
 

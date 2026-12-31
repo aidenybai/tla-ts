@@ -1,17 +1,7 @@
 import { ATOM_ESCAPE, HashKind, INTEGER_ESCAPE, PlanKind } from "./rule-plans";
 import {
-  addComponent,
-  type ComponentTable,
-  ComponentValues,
-  findComponent,
-  getComponentStart,
-  markVaried,
-  MISSING_COMPONENT,
-} from "./state-components";
-import {
   addPage,
   ATOM_BASE,
-  ANY_CHANGES,
   createArena,
   DEOPT,
   hashBoolArray,
@@ -66,22 +56,15 @@ export interface VariablePlan {
 }
 
 export interface StateCodec {
-  /** The place is where the state was hashed last, or -1. */
-  encode: (state: Plain[], arena: Arena, changes?: number, place?: number) => void;
-  hash: (state: Plain[], arena: Arena, hash: Int32Array, changes?: number, place?: number) => void;
+  encode: (state: Plain[], arena: Arena) => void;
+  hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
   decode: (cursor: Cursor) => Plain[];
-  /** Whether a state is the last one that the codec read. */
-  isLastRead?: (state: Plain[]) => boolean;
-  getNumbers?: (state: Plain[]) => Int32Array | undefined;
-  getHashedNumber?: (value: Plain, variable: number) => number;
 }
 
 export interface CodecPlan {
   /** For states whose variables are all 32-bit words. */
   areWordsBooleans: boolean[] | undefined;
   variables: VariablePlan[];
-  /** Where states keep the values of variables that aren't words, or undefined if each state has its own. */
-  components: ComponentTable | undefined;
   isInPlace: boolean;
 }
 
@@ -189,9 +172,6 @@ const writeFields = (
   return offset;
 };
 
-/** The first word of a state that has its own values, where others have the number of one. */
-const PLAIN_MARK = -1;
-
 export class StateWriter {
   arena: Arena;
   data: Uint8Array;
@@ -212,11 +192,6 @@ export class StateWriter {
     this.data = arena.data;
     this.words = arena.words;
     this.offset = arena.size | 0;
-  }
-
-  mark() {
-    this.words[this.offset >> 2] = PLAIN_MARK;
-    this.offset = (this.offset + 4) | 0;
   }
 
   reserve(length: number) {
@@ -1009,17 +984,8 @@ class PlanCodec {
   isRepeatable: boolean;
   earlierStart: number;
   stateCount: number;
-  lastRead: Plain[] | undefined;
-  /** Whether the last state is in the source, so that others can copy its bytes. */
-  isSourceRead: boolean;
-  readonly isMarked: boolean;
-  readonly everyVariable: number;
-  summedState: number;
-  hashed: number;
-  first: number;
-  second: number;
 
-  constructor(variables: VariablePlan[], isInPlace: boolean, isMarked: boolean) {
+  constructor(variables: VariablePlan[], isInPlace: boolean) {
     const nodes = new Map<StatePlan, PlanNode>();
     const budget = { parts: MAXIMUM_READ_PARTS };
     this.variables = variables.map((variable, index) => {
@@ -1041,29 +1007,13 @@ class PlanCodec {
     this.isRepeatable = false;
     this.earlierStart = 0;
     this.stateCount = 0;
-    this.lastRead = undefined;
-    this.isSourceRead = false;
-    this.isMarked = isMarked;
-    this.everyVariable = this.count < 32 ? (1 << this.count) - 1 : -1;
-    this.summedState = 0;
-    this.hashed = 0;
-    this.first = 0;
-    this.second = 0;
-  }
-
-  /** Makes a state whose variables were read elsewhere the last one. */
-  startParent() {
-    this.stateCount = (this.stateCount + 1) | 0;
-    if (this.stateCount === 0) this.stateCount = 1;
-    this.isSourceRead = false;
-    this.isRepeatable = false;
   }
 
   writeVariable(variable: CodecVariable, value: Plain, output: StateWriter) {
     const readPart = variable.readPart;
     const earlier = variable.value;
     if (
-      this.isSourceRead &&
+      this.stateCount !== 0 &&
       readPart !== undefined &&
       readPart.itemCount > 0 &&
       Array.isArray(value) &&
@@ -1088,7 +1038,7 @@ class PlanCodec {
   hashWritten(variable: CodecVariable, value: Plain) {
     const first = variable.firstSeed;
     const second = variable.secondSeed;
-    if (this.isSourceRead && Array.isArray(value) && value === variable.value) {
+    if (this.stateCount !== 0 && Array.isArray(value) && value === variable.value) {
       hashBytes(this.source, variable.start, variable.end, first, second, this.part);
       return;
     }
@@ -1164,45 +1114,12 @@ class PlanCodec {
     variable.hashedValue = value;
   }
 
-  encodeChanges(state: Plain[], arena: Arena, changes: number) {
-    const variables = this.variables;
-    const output = (this.writer ??= new StateWriter(arena));
-    output.start(arena);
-    if (this.isMarked) output.mark();
-    let start = variables[0].start | 0;
-    let rest = changes | 0;
-    while (rest !== 0) {
-      const index = 31 - Math.clz32(rest & -rest);
-      rest &= (rest - 1) | 0;
-      const variable = variables[index];
-      const value = state[index];
-      if (Object.is(value, variable.value)) continue;
-      const place = variable.start | 0;
-      if (place > start) output.copy(this.source, this.reader.sourceWords, start, place);
-      const hashed = this.hashWriter;
-      if (hashed !== undefined && value === variable.written) {
-        output.copy(hashed.data, hashed.words, variable.writtenStart, variable.writtenEnd);
-      } else {
-        this.writeVariable(variable, value, output);
-      }
-      start = variable.end | 0;
-    }
-    const end = variables[(this.count - 1) | 0].end | 0;
-    if (end > start) output.copy(this.source, this.reader.sourceWords, start, end);
-    output.finish();
-  }
-
-  encode(state: Plain[], arena: Arena, changes: number) {
-    if (changes !== ANY_CHANGES && this.isSourceRead) {
-      this.encodeChanges(state, arena, changes);
-      return;
-    }
+  encode(state: Plain[], arena: Arena) {
     const variables = this.variables;
     const count = this.count;
-    const isRead = this.isSourceRead;
+    const isRead = this.stateCount !== 0;
     const output = (this.writer ??= new StateWriter(arena));
     output.start(arena);
-    if (this.isMarked) output.mark();
     let start = -1;
     let end = 0;
     for (let index = 0; index < count; index = (index + 1) | 0) {
@@ -1236,64 +1153,10 @@ class PlanCodec {
     for (const variable of this.variables) variable.written = undefined;
   }
 
-  addHashed(index: number) {
-    const variable = this.variables[index];
-    if (variable.hashedState !== this.stateCount) this.hashValue(variable);
-    this.hashed |= 1 << index;
-    this.first = (this.first + variable.first) | 0;
-    this.second = (this.second + variable.second) | 0;
-  }
-
-  hashChanges(state: Plain[], hash: Int32Array, changes: number) {
-    const variables = this.variables;
-    const part = this.part;
-    if (this.hashArena !== undefined) this.startHash();
-    if (this.summedState !== this.stateCount) {
-      this.summedState = this.stateCount | 0;
-      this.hashed = 0;
-      this.first = 0;
-      this.second = 0;
-    }
-    let missing = ~(changes | this.hashed) & this.everyVariable;
-    while (missing !== 0) {
-      this.addHashed(31 - Math.clz32(missing & -missing));
-      missing &= (missing - 1) | 0;
-    }
-    let first = this.first | 0;
-    let second = this.second | 0;
-    let rest = changes | 0;
-    while (rest !== 0) {
-      const index = 31 - Math.clz32(rest & -rest);
-      rest &= (rest - 1) | 0;
-      const variable = variables[index];
-      const value = state[index];
-      const isSame = Object.is(value, variable.value);
-      if ((this.hashed & (1 << index)) !== 0) {
-        if (isSame) continue;
-        first = (first - variable.first) | 0;
-        second = (second - variable.second) | 0;
-      } else if (isSame) {
-        this.addHashed(index);
-        first = (first + variable.first) | 0;
-        second = (second + variable.second) | 0;
-        continue;
-      }
-      this.hashVariable(variable, value);
-      first = (first + part[0]) | 0;
-      second = (second + part[1]) | 0;
-    }
-    hash[0] = first;
-    hash[1] = second;
-  }
-
-  hash(state: Plain[], hash: Int32Array, changes: number) {
-    const stateCount = this.stateCount;
-    if (changes !== ANY_CHANGES && stateCount !== 0) {
-      this.hashChanges(state, hash, changes);
-      return;
-    }
+  hash(state: Plain[], hash: Int32Array) {
     const variables = this.variables;
     const count = this.count;
+    const stateCount = this.stateCount;
     const part = this.part;
     if (this.hashArena !== undefined) this.startHash();
     let first = 0;
@@ -1324,7 +1187,6 @@ class PlanCodec {
     const state: Plain[] = this.isInPlace ? last : [];
     this.stateCount = (this.stateCount + 1) | 0;
     if (this.stateCount === 0) this.stateCount = 1;
-    this.isSourceRead = true;
     this.source = data;
     const isRepeating = this.isRepeatable;
     const earlierStart = this.earlierStart;
@@ -1348,19 +1210,17 @@ class PlanCodec {
     this.earlierStart = position | 0;
     this.isRepeatable = true;
     cursor.position = (end + 3) & ~3;
-    this.lastRead = state;
     return state;
   }
 }
 
 export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean): StateCodec => {
-  const codec = new PlanCodec(variables, isInPlace, false);
+  const codec = new PlanCodec(variables, isInPlace);
   const last: Plain[] = variables.map(() => 0);
   return {
-    encode: (state, arena, changes = ANY_CHANGES) => codec.encode(state, arena, changes),
-    hash: (state, _arena, hash, changes = ANY_CHANGES) => codec.hash(state, hash, changes),
+    encode: (state, arena) => codec.encode(state, arena),
+    hash: (state, _arena, hash) => codec.hash(state, hash),
     decode: (cursor) => codec.decode(cursor, last),
-    isLastRead: (state) => state === codec.lastRead,
   };
 };
 
@@ -1455,360 +1315,7 @@ export const createWordCodec = (areWordsBooleans: boolean[], isInPlace: boolean)
   };
 };
 
-const LOOKUPS_UNTIL_CHECK = 1 << 12;
-/** The words after those of the variables, for the sum of their hashes. */
-const SUM_WORDS = 2;
-const VARIABLE_FACTOR = 0x9e3779b1;
-
-class CollapsedVariable {
-  readonly variable: CodecVariable;
-  readonly kind: number;
-  readonly index: number;
-  readonly place: number;
-  readonly isComponent: boolean;
-  readonly isWordHashed: boolean;
-  readonly seed: number;
-  readonly values: ComponentValues | undefined;
-  /** The word of the last state. */
-  word: number;
-  /** The value that was numbered last, and its number. */
-  numbered: Plain | undefined;
-  number: number;
-  hashedWord: number;
-  isHashed: boolean;
-  first: number;
-  second: number;
-
-  constructor(variable: CodecVariable, index: number, place: number) {
-    this.variable = variable;
-    this.kind = variable.plan.kind;
-    this.index = index | 0;
-    this.place = place | 0;
-    this.isComponent = this.kind >= PlanKind.Mixed;
-    this.isWordHashed = !this.isComponent && variable.hashKind === HashKind.Word;
-    this.seed = Math.imul(index + 1, VARIABLE_FACTOR);
-    this.values = this.isComponent ? new ComponentValues() : undefined;
-    this.word = MISSING_COMPONENT;
-    this.numbered = undefined;
-    this.number = MISSING_COMPONENT;
-    this.hashedWord = 0;
-    this.isHashed = false;
-    this.first = 0;
-    this.second = 0;
-  }
-}
-
-/** Writes a state as a word for each variable, which for one that isn't a word is the number of its value. */
-class CollapsedCodec {
-  readonly plain: PlanCodec;
-  readonly table: ComponentTable;
-  readonly bytes: Uint8Array;
-  readonly variables: CollapsedVariable[];
-  readonly ordered: CollapsedVariable[];
-  readonly count: number;
-  readonly width: number;
-  readonly everyVariable: number;
-  readonly arena: Arena;
-  readonly writer: StateWriter;
-  readonly reader: StateReader;
-  readonly last: Plain[];
-  data: Uint8Array;
-  dataWords: Int32Array;
-  parent: Int32Array;
-  /** The words of the states that were hashed last, by their places. */
-  hashed: Int32Array;
-  lastRead: Plain[] | undefined;
-  /** The number of the value of each variable of the last state, or -1. */
-  readonly numbers: Int32Array;
-  isParentCollapsed: boolean;
-  isCollapsing: boolean;
-  lookups: number;
-  added: number;
-  first: number;
-  second: number;
-
-  constructor(plan: CodecPlan, table: ComponentTable) {
-    this.plain = new PlanCodec(plan.variables, plan.isInPlace, true);
-    this.table = table;
-    this.bytes = new Uint8Array(table.words.buffer);
-    const { variables } = this.plain;
-    const components = variables.filter((variable) => variable.plan.kind >= PlanKind.Mixed);
-    const words = variables.filter((variable) => variable.plan.kind < PlanKind.Mixed);
-    this.ordered = [...components, ...words].map(
-      (variable, place) => new CollapsedVariable(variable, variables.indexOf(variable), place),
-    );
-    this.variables = this.ordered.toSorted((left, right) => left.index - right.index);
-    this.count = variables.length | 0;
-    this.everyVariable = this.plain.everyVariable;
-    this.arena = createArena();
-    this.writer = new StateWriter(this.arena);
-    this.reader = new StateReader();
-    this.last = variables.map(() => 0);
-    this.data = new Uint8Array(0);
-    this.dataWords = new Int32Array(0);
-    this.parent = new Int32Array(this.count);
-    this.width = (this.count + SUM_WORDS) | 0;
-    this.hashed = new Int32Array(64 * this.width);
-    this.lastRead = undefined;
-    this.numbers = new Int32Array(this.count).fill(MISSING_COMPONENT);
-    this.isParentCollapsed = false;
-    this.isCollapsing = true;
-    this.lookups = 0;
-    this.added = 0;
-    this.first = 0;
-    this.second = 0;
-  }
-
-  getHashedNumber(value: Plain, variable: number): number {
-    const collapsed = this.variables[variable];
-    return value === collapsed.numbered ? collapsed.number : MISSING_COMPONENT;
-  }
-
-  readComponent(collapsed: CollapsedVariable, component: number): Plain {
-    const values = collapsed.values;
-    if (values === undefined) throw DEOPT;
-    const known = values.get(component);
-    if (known !== undefined) return known;
-    const reader = this.reader;
-    reader.open(this.bytes, getComponentStart(this.table, component), false);
-    const value = reader.read(collapsed.variable.plan);
-    values.keep(component, value);
-    return value;
-  }
-
-  number(collapsed: CollapsedVariable, value: Plain, first: number, second: number): number {
-    const table = this.table;
-    const seed = collapsed.seed;
-    let component = findComponent(table, (first + seed) | 0, second) | 0;
-    this.lookups = (this.lookups + 1) | 0;
-    if (component === MISSING_COMPONENT) {
-      const arena = this.arena;
-      const writer = this.writer;
-      arena.size = arena.start;
-      writer.start(arena);
-      writer.write(collapsed.variable.plan, value);
-      writer.finish();
-      const start = arena.start >> 2;
-      const count = ((arena.size >> 2) - start) | 0;
-      const words = start === 0 ? arena.words : arena.words.subarray(start);
-      component = addComponent(table, seed, first, second, words, count) | 0;
-      if (component === MISSING_COMPONENT) {
-        this.isCollapsing = false;
-        return component;
-      }
-      this.added = (this.added + 1) | 0;
-    }
-    if (this.lookups === LOOKUPS_UNTIL_CHECK && 8 * this.added > 5 * this.lookups) {
-      markVaried(table);
-    }
-    collapsed.values?.keep(component, value);
-    return component;
-  }
-
-  /** Hashes the value that a variable has in the last state. */
-  hashParent(collapsed: CollapsedVariable) {
-    const word = collapsed.word;
-    if (collapsed.isHashed && collapsed.hashedWord === word) return;
-    collapsed.hashedWord = word;
-    collapsed.isHashed = true;
-    if (collapsed.isComponent) {
-      const records = this.table.records;
-      const record = word << 2;
-      collapsed.first = records[record] | 0;
-      collapsed.second = records[record + 1] | 0;
-      return;
-    }
-    this.hashWord(collapsed, collapsed.variable.value, word);
-    const part = this.plain.part;
-    collapsed.first = part[0] | 0;
-    collapsed.second = part[1] | 0;
-  }
-
-  hashWord(collapsed: CollapsedVariable, value: Plain, word: number) {
-    const variable = collapsed.variable;
-    if (!collapsed.isWordHashed) {
-      this.plain.hashVariable(variable, value);
-      return;
-    }
-    const part = this.plain.part;
-    const firstWord = Math.imul(word ^ variable.firstSeed, 0x85ebca6b);
-    const firstMixed = Math.imul(firstWord ^ (firstWord >>> 13), 0xc2b2ae35);
-    const secondWord = Math.imul(word ^ variable.secondSeed, 0x27d4eb2d);
-    const secondMixed = Math.imul(secondWord ^ (secondWord >>> 15), 0x165667b1);
-    part[0] = firstMixed ^ (firstMixed >>> 16);
-    part[1] = secondMixed ^ (secondMixed >>> 16);
-  }
-
-  hash(state: Plain[], hash: Int32Array, changes: number, place: number) {
-    const count = this.count;
-    const width = this.width;
-    const base = Math.imul(place, width);
-    if (((base + width) | 0) > this.hashed.length) {
-      const grown = new Int32Array(2 * (base + width));
-      grown.set(this.hashed);
-      this.hashed = grown;
-    }
-    const words = this.hashed;
-    const plain = this.plain;
-    if (!this.isCollapsing) {
-      words[base] = PLAIN_MARK;
-      plain.hash(state, hash, changes);
-      return;
-    }
-    const isStep = this.isParentCollapsed && changes !== ANY_CHANGES;
-    let first = 0;
-    let second = 0;
-    if (isStep) {
-      first = this.first | 0;
-      second = this.second | 0;
-      const parent = this.parent;
-      for (let word = 0; word < count; word = (word + 1) | 0) words[base + word] = parent[word];
-    }
-    if (plain.hashArena !== undefined) plain.startHash();
-    const variables = this.variables;
-    const part = plain.part;
-    let isCollapsed = true;
-    let rest = isStep ? changes : 0;
-    let next = 0;
-    for (;;) {
-      if (isStep) {
-        if (rest === 0) break;
-        next = 31 - Math.clz32(rest & -rest);
-        rest &= (rest - 1) | 0;
-      } else if (next === count) {
-        break;
-      }
-      const collapsed = variables[next];
-      next = (next + 1) | 0;
-      const variable = collapsed.variable;
-      const value = state[collapsed.index];
-      let word = 0;
-      if (collapsed.isComponent) {
-        if (collapsed.word !== MISSING_COMPONENT && Object.is(value, variable.value)) {
-          if (isStep) continue;
-          this.hashParent(collapsed);
-          word = collapsed.word;
-          part[0] = collapsed.first;
-          part[1] = collapsed.second;
-        } else {
-          plain.hashVariable(variable, value);
-          if (isCollapsed) {
-            word = this.number(collapsed, value, part[0] | 0, part[1] | 0) | 0;
-            isCollapsed = word !== MISSING_COMPONENT;
-            collapsed.numbered = value;
-            collapsed.number = word;
-          }
-        }
-      } else {
-        const full = getWord(variable.plan, value);
-        word = full | 0;
-        if (full !== word) isCollapsed = false;
-        this.hashWord(collapsed, value, word);
-      }
-      words[base + collapsed.place] = word;
-      first = (first + part[0]) | 0;
-      second = (second + part[1]) | 0;
-      if (isStep) {
-        this.hashParent(collapsed);
-        first = (first - collapsed.first) | 0;
-        second = (second - collapsed.second) | 0;
-      }
-    }
-    if (!isCollapsed) words[base] = PLAIN_MARK;
-    words[base + count] = first;
-    words[base + count + 1] = second;
-    hash[0] = first;
-    hash[1] = second;
-  }
-
-  encode(state: Plain[], arena: Arena, changes: number, place: number) {
-    if (place < 0) this.hash(state, this.plain.part, changes, 0);
-    const count = this.width;
-    const words = this.hashed;
-    const base = place < 0 ? 0 : Math.imul(place, count);
-    if (words[base] === PLAIN_MARK) {
-      this.plain.encode(state, arena, changes);
-      return;
-    }
-    arena.start = arena.size;
-    if (((arena.size + (count << 2)) | 0) > arena.data.length) addPage(arena);
-    const start = arena.size >> 2;
-    const output = arena.words;
-    for (let word = 0; word < count; word = (word + 1) | 0) {
-      output[start + word] = words[base + word];
-    }
-    arena.size = (start + count) << 2;
-  }
-
-  decode(cursor: Cursor): Plain[] {
-    const data = cursor.data;
-    if (data !== this.data) {
-      this.data = data;
-      this.dataWords = new Int32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
-    }
-    const words = this.dataWords;
-    const start = cursor.position >> 2;
-    const ordered = this.ordered;
-    const count = this.count;
-    const plain = this.plain;
-    if (words[start] === PLAIN_MARK) {
-      cursor.position = (start + 1) << 2;
-      this.isParentCollapsed = false;
-      for (const collapsed of ordered) collapsed.word = MISSING_COMPONENT;
-      const own = plain.decode(cursor, this.last);
-      this.lastRead = own;
-      return own;
-    }
-    this.isParentCollapsed = true;
-    plain.startParent();
-    const parent = this.parent;
-    const state: Plain[] = plain.isInPlace ? this.last : [];
-    for (let place = 0; place < count; place = (place + 1) | 0) {
-      const collapsed = ordered[place];
-      const variable = collapsed.variable;
-      const word = words[start + place] | 0;
-      parent[place] = word;
-      if (collapsed.isComponent) {
-        if (word !== collapsed.word) variable.value = this.readComponent(collapsed, word);
-        this.numbers[collapsed.index] = word;
-      } else if (collapsed.kind === PlanKind.Boolean) {
-        variable.value = word !== 0;
-      } else if (collapsed.kind === PlanKind.Option) {
-        variable.value = word < 2 ? word === 1 : word - 2;
-      } else {
-        variable.value = word;
-      }
-      collapsed.word = word;
-      state[collapsed.index] = variable.value;
-    }
-    this.first = words[start + count];
-    this.second = words[start + count + 1];
-    cursor.position = (start + this.width) << 2;
-    this.lastRead = state;
-    return state;
-  }
-}
-
-const createCollapsedCodec = (plan: CodecPlan, table: ComponentTable): StateCodec => {
-  const codec = new CollapsedCodec(plan, table);
-  return {
-    encode: (state, arena, changes = ANY_CHANGES, place = -1) =>
-      codec.encode(state, arena, changes, place),
-    hash: (state, _arena, hash, changes = ANY_CHANGES, place = 0) =>
-      codec.hash(state, hash, changes, place),
-    decode: (cursor) => codec.decode(cursor),
-    isLastRead: (state) => state === codec.lastRead,
-    getNumbers: (state) =>
-      codec.isParentCollapsed && state === codec.lastRead ? codec.numbers : undefined,
-    getHashedNumber: (value, variable) => codec.getHashedNumber(value, variable),
-  };
-};
-
-export const createCodec = (plan: CodecPlan): StateCodec => {
-  if (plan.areWordsBooleans !== undefined) {
-    return createWordCodec(plan.areWordsBooleans, plan.isInPlace);
-  }
-  return plan.components === undefined
+export const createCodec = (plan: CodecPlan): StateCodec =>
+  plan.areWordsBooleans === undefined
     ? createStateCodec(plan.variables, plan.isInPlace)
-    : createCollapsedCodec(plan, plan.components);
-};
+    : createWordCodec(plan.areWordsBooleans, plan.isInPlace);

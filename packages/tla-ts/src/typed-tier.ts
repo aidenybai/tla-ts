@@ -1,5 +1,4 @@
 import { createStateClaims } from "./state-claims";
-import { createComponentTable, isMarkedVaried } from "./state-components";
 import {
   getArgumentName,
   getChildren,
@@ -23,7 +22,6 @@ import {
 import {
   FIRST_UNCACHED_MASK,
   addPage,
-  ANY_CHANGES,
   ATOM_BASE,
   configureTypedTierRuntime,
   countBits,
@@ -88,6 +86,7 @@ import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
 import type { RuleOperator, RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
+import type { RowPlan } from "./packed-states";
 import type { CodecPlan, StatePlan } from "./state-codec";
 import type { KeyPlan, SignaturePlan, StateKeyPlan } from "./state-key";
 import type { ImagePlan, StateImagePlan } from "./state-image";
@@ -460,9 +459,14 @@ interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 
+/** The number of states that show that a search is large, and how many of them show how to pack the others. */
+const PACKED_SEARCH_STATES = 1 << 15;
+const PACKED_SAMPLE_STATES = 1 << 13;
+
+const copyPlain = (value: Plain): Plain => (Array.isArray(value) ? value.map(copyPlain) : value);
+
 const UNKNOWN = { reason: "unknown" };
 const INIT = { reason: "init" };
-const VARIED = { reason: "varied" };
 const STOP = { reason: "stop" };
 
 const isRetried = (error: unknown) =>
@@ -1130,8 +1134,17 @@ interface Plains {
   isMixWanted: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
-  /** Whether states refer to values of variables by number. */
-  isCollapsed: boolean;
+  /** How a search that turned out large keeps its states. */
+  rows: RowPlan | undefined;
+}
+
+/** Thrown by a search that would be faster if its states were packed. */
+class PackedRowsFound {
+  readonly rows: RowPlan;
+
+  constructor(rows: RowPlan) {
+    this.rows = rows;
+  }
 }
 
 const createRecComparator = (
@@ -13524,12 +13537,6 @@ const compileSpec = (
   const plans = new Map<Type, StatePlan>();
   const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
   const isCodecGenerated = isAllScalarHash && !isAllScalarWords;
-  const isCollapsed =
-    program.plains.isCollapsed &&
-    isInterpreted &&
-    !isAllScalarHash &&
-    storedTypes.length <= MAXIMUM_COLLAPSED_VARIABLES &&
-    storedTypes.some((type) => getStatePlan(codec, type, plans).kind >= PlanKind.Mixed);
   const codecPlan: CodecPlan | undefined = isCodecGenerated
     ? undefined
     : {
@@ -13541,7 +13548,6 @@ const compileSpec = (
               hashKind: getHashKind(type),
             })),
         isInPlace: isDecodeInPlace,
-        components: isCollapsed ? createComponentTable() : undefined,
       };
   const isKeyWritten = images.length > 0 || check.view !== undefined;
   const keyPlans = new Map<Type, KeyPlan>();
@@ -13586,6 +13592,7 @@ const compileSpec = (
     functions: isInterpreted ? getPlainFunctions(program) : [],
     operators: program.operators,
     codec: codecPlan,
+    rows: undefined,
     key: keyPlan,
     view:
       view === undefined || viewBody === undefined
@@ -13596,10 +13603,14 @@ const compileSpec = (
         ? getStateImagePlan(program, images, check.variableOrder)
         : undefined,
   };
+  const spec =
+    engine?.createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level) ?? unit;
+  const rows = program.plains.rows;
+  const packed =
+    rows &&
+    engine?.createPackedSearch(rules, code.inputs, program.plains.recPoolList, spec, level, rows);
   return {
-    ...(engine !== undefined
-      ? engine.createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level)
-      : unit),
+    ...spec,
     ...(isRuled && {
       createFastNext,
       createWordNext: (context: FastEmitContext) =>
@@ -13617,6 +13628,7 @@ const compileSpec = (
     workerSource,
     rules: isInterpreted ? rules : undefined,
     stateBytes: isAllScalarWords ? scalarWordBytes : undefined,
+    ...packed,
   };
 };
 
@@ -13647,7 +13659,6 @@ const MAXIMUM_RECORD_WORDS = 4;
 const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 
 const MAXIMUM_STEP_BITS = 32;
-const MAXIMUM_COLLAPSED_VARIABLES = 31;
 const MAXIMUM_SOURCE_BITS = 16;
 
 const getLivePlan = (
@@ -13720,6 +13731,8 @@ interface LiveWords {
   pages: Words;
   starts: Words;
 }
+
+const LEAST_LOOKED_UP_STATES = 4;
 
 const keepUnknown = (
   table: StateTable,
@@ -14023,8 +14036,9 @@ const runPasses = <Result>(
           ...flags,
         });
       if (error === INIT) return retry({});
-      if (error === VARIED)
-        return retry({ isCollapsed: false, isInitCompiled: plains.isInitCompiled });
+      if (error instanceof PackedRowsFound && plains.rows === undefined) {
+        return retry({ rows: error.rows });
+      }
       if (error instanceof NewString) {
         const states = plains.statistics.distinct;
         const discardedStates = plains.discardedStates + states;
@@ -14079,7 +14093,7 @@ const runPasses = <Result>(
       isMixWanted: false,
       isGuessed: false,
       isInitCompiled: true,
-      isCollapsed: true,
+      rows: undefined,
     });
   } catch (error) {
     if (
@@ -14951,10 +14965,6 @@ const search = (
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   let isStutterHeld = false;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
-  const components = compiled.rules?.codec?.components;
-  const checkComponents = () => {
-    if (components !== undefined && isMarkedVaried(components)) throw VARIED;
-  };
   const stopOnViolation = (state: Plain[], distinct: number): never => {
     violations.push({
       state: state.slice(),
@@ -15016,15 +15026,14 @@ const search = (
     fingerprints.size += 2;
   };
   const fingerprintState = (state: Plain[]) =>
-    isRepresented
-      ? stateFingerprinter.fingerprint(compiled.represent(state))
-      : stateFingerprinter.fingerprint(state, compiled.getNumbers?.(state));
+    stateFingerprinter.fingerprint(isRepresented ? compiled.represent(state) : state);
   const addFingerprint = (state: Plain[]) => {
     fingerprintState(state);
     addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
   };
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
-  let pool = isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
+  const isWorkerUsed = !isFingerprinted || workerFingerprinter !== undefined;
+  let pool = isWorkerUsed && compiled.isPacked !== true ? workers : undefined;
   let workerProgram: TypedWorkerProgram | undefined;
   const createWorkerProgram = (): TypedWorkerProgram => ({
     code: {
@@ -15051,16 +15060,37 @@ const search = (
     keys.pages[page] = EMPTY_PAGE;
   };
   const fingerprinterCode = stateFingerprinter.code;
-  const wordFingerprinter =
-    compiled.createWordNext !== undefined &&
-    fingerprinterCode?.steps !== undefined &&
-    !isRepresented
-      ? check.engine?.createWordFingerprinter(
-          fingerprinterCode.steps,
-          fingerprinterCode,
-          program.variableTypes.length,
-        )
-      : undefined;
+  const stateWords =
+    compiled.isPacked === true && compiled.stateBytes !== undefined
+      ? compiled.stateBytes / 4
+      : program.variableTypes.length;
+  const fingerprintRow = (states: Int32Array, start: number) => {
+    const data = new Uint8Array(states.buffer, states.byteOffset, states.byteLength);
+    fingerprintState(compiled.decode({ data, position: start << 2 }));
+    return stateFingerprinter.words;
+  };
+  const getWordFingerprinter = () => {
+    if (compiled.createWordNext === undefined || isRepresented) return undefined;
+    const steps = fingerprinterCode?.steps;
+    if (fingerprinterCode === undefined || steps === undefined) {
+      return undefined;
+    }
+    if (compiled.isPacked !== true) {
+      return check.engine?.createWordFingerprinter(steps, fingerprinterCode, stateWords);
+    }
+    const rows = program.plains.rows;
+    return (
+      rows &&
+      check.engine?.createRowFingerprinter(
+        steps,
+        fingerprinterCode,
+        program.plains.recPoolList,
+        rows,
+        fingerprintRow,
+      )
+    );
+  };
+  const wordFingerprinter = getWordFingerprinter();
   let wordPage = keys.data;
   let pageWords = keys.words;
   const readWords = () => {
@@ -15087,12 +15117,11 @@ const search = (
     reader.position = start;
     if (wordFingerprinter !== undefined) {
       const states = readWords();
-      const length = program.variableTypes.length;
       while (reader.position < end) {
         const place = reader.position >>> 2;
-        const count = Math.min(((end >>> 2) - place) / length, 64);
+        const count = Math.min(((end >>> 2) - place) / stateWords, 64);
         addWordFingerprints(states, place, count);
-        reader.position += (count * length) << 2;
+        reader.position += (count * stateWords) << 2;
       }
       return;
     }
@@ -15133,7 +15162,7 @@ const search = (
       const pending = pendingIndexes.get(getKeyHash());
       if (pending !== undefined) live?.storeState(pending, statistics.distinct - 1);
     }
-    compiled.encode(state, keys, ANY_CHANGES, isEncoded ? 0 : -1);
+    compiled.encode(state, keys);
     ahead?.addStart();
     return statistics.distinct - 1;
   };
@@ -15430,14 +15459,7 @@ const search = (
     compiled.actionProperties === undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
-  const addSuccessor = (
-    successor: Plain[],
-    low: number,
-    high: number,
-    isChecked: boolean,
-    changes: number,
-    place: number,
-  ) => {
+  const addSuccessor = (successor: Plain[], low: number, high: number, isChecked: boolean) => {
     let distinct: number;
     if ((low | high) === 0) {
       if (table.zeroIndex !== -1) return;
@@ -15463,7 +15485,7 @@ const search = (
     }
     expansion.newStates++;
     if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
-    compiled.encode(successor, keys, changes, place);
+    compiled.encode(successor, keys);
     ahead?.addStart();
     const isOk =
       isChecked || invariantCount === 0
@@ -15477,23 +15499,28 @@ const search = (
     expansion.successors++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
-    addSuccessor(successor, keyHash[0], keyHash[1], false, ANY_CHANGES, 0);
+    addSuccessor(successor, keyHash[0], keyHash[1], false);
   };
   const holdInAll = invariantCount === 0 ? undefined : compiled.holdInAll;
   let batchHashes = new Int32Array(128);
   let batchPlaces = new Int32Array(64);
-  const fastOnSuccessors: EmitStates = (states, unchanged, count, changes) => {
+  const fastOnSuccessors: EmitStates = (states, unchanged, count) => {
+    if (count < LEAST_LOOKED_UP_STATES) {
+      for (let index = 0; index < count; index = (index + 1) | 0) {
+        fastOnSuccessor(states[index], unchanged[index] !== 0);
+      }
+      return;
+    }
     if (batchPlaces.length < count) {
       batchHashes = new Int32Array(2 * count);
       batchPlaces = new Int32Array(count);
     }
-    const isKnown = compiled.isLastRead?.(expanding.state) === true;
     const hashes = batchHashes;
     const places = batchPlaces;
     let size = 0;
     for (let index = 0; index < count; index = (index + 1) | 0) {
       if (unchanged[index] !== 0) continue;
-      compiled.hash(states[index], keys, keyHash, isKnown ? changes[index] : ANY_CHANGES, index);
+      compiled.hash(states[index], keys, keyHash);
       hashes[size << 1] = keyHash[0];
       hashes[(size << 1) | 1] = keyHash[1];
       places[size] = index;
@@ -15501,23 +15528,20 @@ const search = (
     }
     const kept = keepUnknown(table, hashes, places, size) | 0;
     const isChecked =
-      kept > 0 &&
-      holdInAll !== undefined &&
-      holdInAll(states, places, kept, expanding.state, changes);
+      kept > 0 && holdInAll !== undefined && holdInAll(states, places, kept, expanding.state);
     const before = expansion.successors;
     for (let place = 0; place < kept; place = (place + 1) | 0) {
       const index = places[place] | 0;
       expansion.successors = before + index + 1;
-      const changed = isKnown ? changes[index] : ANY_CHANGES;
-      const low = hashes[place << 1] | 0;
-      const high = hashes[(place << 1) | 1] | 0;
-      addSuccessor(states[index], low, high, isChecked, changed, index);
+      addSuccessor(states[index], hashes[place << 1], hashes[(place << 1) | 1], isChecked);
     }
     expansion.successors = before + count;
   };
   const fastEmitCtx =
     useFastSuccessor &&
-    (compiled.createFastNext !== undefined || compiled.createFastEmit !== undefined)
+    (compiled.createFastNext !== undefined ||
+      compiled.createFastEmit !== undefined ||
+      compiled.createWordNext !== undefined)
       ? {
           table,
           keys,
@@ -15530,7 +15554,6 @@ const search = (
         }
       : undefined;
   const wordExpander = fastEmitCtx && compiled.createWordNext?.(fastEmitCtx);
-  const stateWords = program.variableTypes.length;
   const fastNext =
     wordExpander === undefined && fastEmitCtx !== undefined && compiled.createFastNext !== undefined
       ? compiled.createFastNext(fastEmitCtx)
@@ -16023,7 +16046,6 @@ const search = (
       statistics.generated = generated;
     };
     const mergeChunk = (merged: number, onWait: () => boolean) => {
-      checkComponents();
       const result = active.receive(merged, onWait);
       const isRestExpanded = result.isRecordMissing && isMainExpanding && live === undefined;
       if (result.isFailed && !isRestExpanded) {
@@ -16350,11 +16372,38 @@ const search = (
       },
     });
   };
+  const packStates = () => {
+    isPackingTried = true;
+    const rules = compiled.rules;
+    if (rules === undefined || compiled.stateBytes !== undefined || images.length > 0) return;
+    const cursor = { data: reader.data, position: reader.position };
+    const states: Plain[][] = [];
+    for (let page = reader.page; page < keys.pages.length; page++) {
+      if (page > reader.page) {
+        cursor.data = keys.pages[page];
+        cursor.position = 0;
+      }
+      const end = keys.ends[page] ?? keys.size;
+      while (cursor.position < end && states.length < PACKED_SAMPLE_STATES) {
+        states.push(compiled.decode(cursor).map(copyPlain));
+      }
+    }
+    const recPools = program.plains.recPoolList;
+    const rows = check.engine?.findPackedRows(
+      rules,
+      compiled.code.inputs,
+      recPools,
+      compiled,
+      states,
+    );
+    if (rows !== undefined) throw new PackedRowsFound(rows);
+  };
+  let isPackingTried = plains.rows !== undefined || check.view !== undefined;
   if (useFastSuccessor) {
     const finishExpansion = (last: number) => {
       let index = last;
       if ((index & 63) === 63) {
-        checkComponents();
+        if (!isPackingTried && statistics.distinct >= PACKED_SEARCH_STATES) packStates();
         check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
@@ -16423,8 +16472,7 @@ const search = (
         if (isExpandedAsWords && wordFingerprinter !== undefined) {
           addWordFingerprints(readWords(), position >>> 2, 1);
         } else {
-          const read = isExpandedAsWords ? decodeState({ data: reader.data, position }) : state;
-          fpFn(read, compiled.getNumbers?.(read));
+          fpFn(isExpandedAsWords ? decodeState({ data: reader.data, position }) : state);
           addFingerprintWords(fpWords[0], fpWords[1]);
         }
       }
@@ -16530,7 +16578,6 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if ((index & 63) === 63) {
-        checkComponents();
         const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,

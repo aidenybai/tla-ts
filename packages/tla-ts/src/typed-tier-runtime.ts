@@ -199,13 +199,7 @@ export interface CompiledSpec {
   ) => void;
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
   /** Whether all invariants hold in the successors at the places in a list. */
-  holdInAll?: (
-    states: Plain[][],
-    order: Int32Array,
-    count: number,
-    parent: Plain[],
-    changes: Int32Array,
-  ) => boolean;
+  holdInAll?: (states: Plain[][], order: Int32Array, count: number, parent: Plain[]) => boolean;
   actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
   /** Whether the action properties hold in the steps to the successors at the places in a list. */
   holdPropertiesInAll?: (
@@ -224,9 +218,8 @@ export interface CompiledSpec {
   composed: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
-  /** Without the changes from the state that was decoded last, any variable may differ from it. */
-  encode: (state: Plain[], arena: Arena, changes?: number, place?: number) => void;
-  hash: (state: Plain[], arena: Arena, hash: Int32Array, changes?: number, place?: number) => void;
+  encode: (state: Plain[], arena: Arena) => void;
+  hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
   createFastEmit?: (context: FastEmitContext) => (successor: Plain[], isUnchanged: boolean) => void;
   createFastNext?: (context: FastEmitContext) => (state: Plain[]) => void;
   createWorkerEmit?: (
@@ -237,11 +230,6 @@ export interface CompiledSpec {
   createWordNext?: (context: FastEmitContext) => WordExpander | undefined;
   createWordWorkerNext?: (context: WorkerEmitContext) => ExpandWords | undefined;
   decode: (cursor: Cursor) => Plain[];
-  isLastRead?: (state: Plain[]) => boolean;
-  /** The numbers of the values of the state that was decoded last, or -1 for a value without one. */
-  getNumbers?: (state: Plain[]) => Int32Array | undefined;
-  /** The number of a value of a variable, or -1 if it isn't the one that was numbered last. */
-  getHashedNumber?: (value: Plain, variable: number) => number;
   writeKey: (state: Plain[], arena: Arena) => void;
   /** Hashes the key of a state without writing it. */
   hashKey?: (state: Plain[], arena: Arena, hash: Int32Array) => void;
@@ -256,6 +244,8 @@ export interface CompiledSpec {
   prepareRules?: (growth: number) => void;
   /** The length of every encoded state, when all have the same. */
   stateBytes?: number;
+  /** Whether each state is a row of packed values, instead of a word for each variable. */
+  isPacked?: boolean;
 }
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */
@@ -343,6 +333,8 @@ export const STR_WIDE = { reason: "str-wide" };
 export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };
+/** Thrown for a state that the layout of packed states has no room for. */
+export const ESCAPED = { reason: "escaped" };
 
 export class NewString {
   readonly text: string;
@@ -2253,20 +2245,15 @@ export const holdsInvariants = (compiled: CompiledSpec, state: Plain[], parent?:
   return true;
 };
 
-/** The changes of a step that may change every variable. Others have a bit for each variable that may change. */
-export const ANY_CHANGES = -1;
-
 export const hashState = (
   compiled: CompiledSpec,
   isEncoded: boolean,
   state: Plain[],
   arena: Arena,
   hash: Int32Array,
-  changes = ANY_CHANGES,
-  place = 0,
 ) => {
   if (isEncoded) {
-    compiled.hash(state, arena, hash, changes, place);
+    compiled.hash(state, arena, hash);
     return;
   }
   if (compiled.hashKey !== undefined) {
@@ -2311,7 +2298,7 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
 /** What a worker runs in place of the generated code. */
 export interface WorkerSearch {
   compiled: CompiledSpec;
-  fingerprint: ((state: Plain[], numbers?: Int32Array) => void) | undefined;
+  fingerprint: ((state: Plain[]) => void) | undefined;
   /** Fingerprints the state at a position, for states that are their words. */
   wordFingerprinter?: WordFingerprinter;
 }
@@ -2531,7 +2518,7 @@ const createExpand = (
     size: 0,
     start: 0,
   };
-  const encodeSent = (successor: Plain[], changes: number, place: number): number => {
+  const encodeSent = (successor: Plain[]): number => {
     while (bytes.size + RESERVED_BYTES > bytes.data.length) growSharedBytes(bytes);
     const page = bytes.data;
     if (outgoing.data !== page) {
@@ -2539,7 +2526,7 @@ const createExpand = (
       outgoing.words = new Int32Array(page.buffer);
     }
     outgoing.size = bytes.size;
-    compiled.encode(successor, outgoing, changes, isEncoded ? place : -1);
+    compiled.encode(successor, outgoing);
     scratch.size = scratch.start;
     const length = outgoing.size - outgoing.start;
     if (outgoing.data !== page) {
@@ -2568,16 +2555,10 @@ const createExpand = (
     hashState(compiled, isEncoded, successor, scratch, hash);
     if (isSent()) return;
     if (!holdsInvariants(compiled, successor, workerCtx.parent)) throw DEOPT;
-    addSent(successor, hash[0], hash[1], ANY_CHANGES, 0);
+    addSent(successor, hash[0], hash[1]);
   };
-  const addSent = (
-    successor: Plain[],
-    low: number,
-    high: number,
-    changes: number,
-    place: number,
-  ) => {
-    const length = encodeSent(successor, changes, place);
+  const addSent = (successor: Plain[], low: number, high: number) => {
+    const length = encodeSent(successor);
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -2589,13 +2570,7 @@ const createExpand = (
   let hashes = new Int32Array(128);
   let places = new Int32Array(64);
   const holdInAll = compiled.holdInAll;
-  const keepNew = (
-    states: Plain[][],
-    found: Int32Array,
-    order: Int32Array,
-    size: number,
-    changes: Int32Array,
-  ) => {
+  const keepNew = (states: Plain[][], found: Int32Array, order: Int32Array, size: number) => {
     if (size === 0) return 0;
     if (size >= LEAST_TOUCHED_STATES) {
       const slots = workerCtx.coordHashes;
@@ -2607,7 +2582,7 @@ const createExpand = (
     if (kept === 0) return 0;
     const parent = workerCtx.parent;
     if (holdInAll !== undefined && invariantCount !== 0) {
-      if (!holdInAll(states, order, kept, parent, changes)) throw DEOPT;
+      if (!holdInAll(states, order, kept, parent)) throw DEOPT;
     } else {
       for (let place = 0; place < kept; place = (place + 1) | 0) {
         if (!holdsInvariants(compiled, states[order[place]], parent)) throw DEOPT;
@@ -2615,9 +2590,8 @@ const createExpand = (
     }
     return kept;
   };
-  const emitAll: EmitStates = (states, unchanged, count, changes) => {
+  const emitAll: EmitStates = (states, unchanged, count) => {
     const parent = workerCtx.parent;
-    const isKnown = compiled.isLastRead?.(parent) === true;
     workerCtx.successors += count;
     if (holdsActionProperties !== undefined) {
       checkPropertiesInAll(holdsActionProperties, states, unchanged, count);
@@ -2636,18 +2610,15 @@ const createExpand = (
         if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
         continue;
       }
-      const changed = isKnown ? changes[index] : ANY_CHANGES;
-      hashState(compiled, isEncoded, successor, scratch, hash, changed, index);
+      hashState(compiled, isEncoded, successor, scratch, hash);
       found[size << 1] = hash[0];
       found[(size << 1) | 1] = hash[1];
       order[size] = index;
       size = (size + 1) | 0;
     }
-    const kept = keepNew(states, found, order, size, changes) | 0;
+    const kept = keepNew(states, found, order, size) | 0;
     for (let place = 0; place < kept; place = (place + 1) | 0) {
-      const index = order[place] | 0;
-      const changed = isKnown ? changes[index] : ANY_CHANGES;
-      addSent(states[index], found[place << 1], found[(place << 1) | 1], changed, index);
+      addSent(states[order[place]], found[place << 1], found[(place << 1) | 1]);
     }
   };
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
@@ -2705,7 +2676,7 @@ const createExpand = (
       if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
       const stateBits = evaluator.getStateBits(successor);
       fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
-      const length = encodeSent(successor, ANY_CHANGES, 0);
+      const length = encodeSent(successor);
       pushLiveStep(length, stepBits, stateBits, words[0]);
       if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
@@ -2713,9 +2684,8 @@ const createExpand = (
   let bits = new Int32Array(128);
   let prints = new Int32Array(128);
   const emitAllLive = (evaluator: ReturnType<typeof createLiveEvaluator>): EmitStates => {
-    return (states, unchanged, count, changes, taken) => {
+    return (states, unchanged, count, taken) => {
       const parent = workerCtx.parent;
-      const isKnown = compiled.isLastRead?.(parent) === true;
       workerCtx.successors += count;
       if (holdsActionProperties !== undefined) {
         checkPropertiesInAll(holdsActionProperties, states, unchanged, count);
@@ -2749,14 +2719,13 @@ const createExpand = (
         stepBits[(index << 1) | 1] = 0;
         if (isUnchanged) continue;
         stepBits[index << 1] = evaluator.getStepBits(parent, successor);
-        const changed = isKnown ? changes[index] : ANY_CHANGES;
-        hashState(compiled, isEncoded, successor, scratch, hash, changed, index);
+        hashState(compiled, isEncoded, successor, scratch, hash);
         found[size << 1] = own[index << 1] = hash[0];
         found[(size << 1) | 1] = own[(index << 1) | 1] = hash[1];
         order[size] = index;
         size = (size + 1) | 0;
       }
-      const kept = keepNew(states, found, order, size, changes) | 0;
+      const kept = keepNew(states, found, order, size) | 0;
       let place = 0;
       for (let index = 0; index < count; index = (index + 1) | 0) {
         const step = stepBits[index << 1] | 0;
@@ -2775,7 +2744,7 @@ const createExpand = (
         const successor = states[index];
         const stateBits = evaluator.getStateBits(successor);
         fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
-        const length = encodeSent(successor, isKnown ? changes[index] : ANY_CHANGES, index);
+        const length = encodeSent(successor);
         pushLiveStep(length, step, stateBits, words[0]);
       }
     };
@@ -2854,8 +2823,7 @@ const createExpand = (
               words[1] = wordFingerprinter.highs[lane];
             } else {
               cursor.position = start << 2;
-              const state = compiled.decode(cursor);
-              fingerprint?.(state, compiled.getNumbers?.(state));
+              fingerprint?.(compiled.decode(cursor));
             }
           }
           if (records.size + headWords > records.data.length) growSharedWords(records);

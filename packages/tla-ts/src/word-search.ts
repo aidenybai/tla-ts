@@ -1,6 +1,7 @@
 import { hashScalar } from "./rule-hash";
 import { LANES, type LaneRunner } from "./rule-lanes";
 import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
+import type { PackedStates } from "./packed-states";
 import type { RuleProgram } from "./rule-program";
 import { HashPlanKind } from "./rule-plans";
 import { claimState, isClaimed, MERGED } from "./state-claims";
@@ -10,6 +11,7 @@ import { INT_VALUE } from "./tlc/value-tags";
 import {
   addPage,
   DEOPT,
+  ESCAPED,
   FIRST_UNCACHED_MASK,
   type ExpandWords,
   type WordExpander,
@@ -29,6 +31,14 @@ const HIGH = 1;
 const LOW = 0;
 
 type Invariant = (state: Plain[], parent?: Plain[]) => boolean;
+type NextStates = (state: Plain[], emit: (state: Plain[], isUnchanged: boolean) => void) => void;
+
+/** How to expand states that are rows of packed values. */
+export interface PackedSearch {
+  states: PackedStates;
+  /** Expands a state that has a value with no room in a row, or whose successor has one. */
+  next: NextStates;
+}
 
 /** What a search needs to expand states that are 32-bit words. */
 export interface WordSearch {
@@ -38,7 +48,19 @@ export interface WordSearch {
   originals: Invariant[];
   areWordsBooleans: boolean[];
   fasterRules: FasterRule[];
+  /** Absent when each variable is a word. */
+  packed: PackedSearch | undefined;
 }
+
+const hasEscaped = (states: Int32Array, start: number, count: number, width: number): boolean => {
+  let signs = 0;
+  let place = start | 0;
+  for (let index = 0; index < count; index++) {
+    signs |= states[place];
+    place = (place + width) | 0;
+  }
+  return signs < 0;
+};
 
 const copyWords = (
   source: Int32Array,
@@ -327,6 +349,10 @@ class WordBatch {
   readonly candidateStarts: Int32Array;
   readonly candidateEnds: Int32Array;
   readonly choice: LaneChoice;
+  readonly packed: PackedSearch | undefined;
+  readonly isEscapable: boolean;
+  /** Whether the engine expanded each state of the batch itself. */
+  isPlainUsed: boolean;
   candidates: Int32Array;
   states: Int32Array;
   parents: Int32Array;
@@ -338,8 +364,11 @@ class WordBatch {
   private written: Int32Array;
 
   constructor(search: WordSearch) {
-    const width = search.areWordsBooleans.length;
+    const width = search.packed?.states.plan.width ?? search.areWordsBooleans.length;
     this.width = width;
+    this.packed = search.packed;
+    this.isEscapable = search.packed?.states.plan.isEscapable === true;
+    this.isPlainUsed = false;
     this.written = new Int32Array(BATCH_STATES * EXPECTED_SUCCESSORS * width);
     this.states = this.written;
     this.runner = createRuleRunner(
@@ -395,13 +424,38 @@ class WordBatch {
     this.start = start;
     this.first = index;
     this.failure = undefined;
+    this.isPlainUsed = false;
     const lanes = this.choice.get(count);
-    if (lanes !== undefined) {
+    const isWhole = !this.isEscapable || !hasEscaped(states, start, count, this.width);
+    if (lanes !== undefined && isWhole) {
       loadColumns(states, start, count, this.width, lanes.columns);
-      if (lanes.run(count)) return this.sort(lanes, count);
+      if (lanes.run(count) && this.expandDropped(lanes, states, start, count)) {
+        return this.sort(lanes, count);
+      }
       this.choice.addFailure();
     }
     return this.expandEach(states, start, count);
+  }
+
+  private expandDropped(
+    lanes: LaneRunner,
+    states: Int32Array,
+    start: number,
+    count: number,
+  ): boolean {
+    if (lanes.droppedCount === 0) return true;
+    try {
+      for (let lane = 0; lane < count; lane++) {
+        if (lanes.dropped[lane] === 0) continue;
+        this.runner.setEmitted(this.written, 0);
+        this.runOne(states, start + lane * this.width);
+        lanes.addEmitted(lane, this.written, this.runner.getEmittedSize());
+      }
+      return true;
+    } catch {
+      this.isPlainUsed = false;
+      return false;
+    }
   }
 
   fillOne(states: Int32Array, start: number): number {
@@ -412,10 +466,10 @@ class WordBatch {
     this.count = 0;
     this.failure = undefined;
     this.owners = undefined;
-    copyWords(states, start, width, this.registers, 0);
+    this.isPlainUsed = false;
     runner.setEmitted(this.written, 0);
     try {
-      runner.run();
+      this.runOne(states, start);
     } catch (error) {
       this.failure = { error };
     }
@@ -435,6 +489,46 @@ class WordBatch {
     this.successors[0] = successors;
     hashStateWords(written, width, candidates, end);
     return end;
+  }
+
+  private runOne(states: Int32Array, start: number) {
+    const runner = this.runner;
+    if (!this.isEscapable) {
+      copyWords(states, start, this.width, this.registers, 0);
+      runner.run();
+      return;
+    }
+    if (states[start] < 0) {
+      this.runPlain(states, start);
+      return;
+    }
+    const size = runner.getEmittedSize();
+    copyWords(states, start, this.width, this.registers, 0);
+    try {
+      runner.run();
+    } catch (error) {
+      if (error !== ESCAPED) throw error;
+      runner.setEmitted(this.written, size);
+      this.runPlain(states, start);
+    }
+  }
+
+  private runPlain(states: Int32Array, start: number) {
+    const packed = this.packed;
+    if (packed === undefined) return;
+    const rows = packed.states;
+    const width = this.width;
+    this.isPlainUsed = true;
+    let size = this.runner.getEmittedSize();
+    try {
+      packed.next(rows.read(states, start), (state) => {
+        rows.write(state, this.written, size);
+        size += width;
+        if (size + width > this.written.length) this.grow(size);
+      });
+    } finally {
+      this.runner.setEmitted(this.written, size);
+    }
   }
 
   private sort(lanes: LaneRunner, count: number): number {
@@ -463,15 +557,13 @@ class WordBatch {
   private expandEach(states: Int32Array, start: number, count: number): number {
     const width = this.width;
     const runner = this.runner;
-    const registers = this.registers;
     const ends = this.ends;
     runner.setEmitted(this.written, 0);
     let parent = 0;
     let end = 0;
     try {
       for (; parent < count; parent++) {
-        copyWords(states, start + parent * width, width, registers, 0);
-        runner.run();
+        this.runOne(states, start + parent * width);
         const next = runner.getEmittedSize();
         ends[parent] = next;
         this.successors[parent] = ((next - end) / width) | 0;
@@ -508,6 +600,7 @@ class WordBatch {
   }
 
   getState(words: Int32Array, start: number): Plain[] {
+    if (this.packed !== undefined) return this.packed.states.read(words, start);
     return this.areWordsBooleans.map((isBoolean, index) =>
       isBoolean ? words[start + index] !== 0 : words[start + index],
     );
@@ -517,14 +610,23 @@ class WordBatch {
     const invariant = this.invariants[index];
     const width = this.width;
     const parentStart = this.start + parent * width;
-    if (invariant === undefined) {
-      const state = this.getState(this.states, place);
-      return this.originals[index](state, this.getState(this.parents, parentStart));
-    }
+    const isEscaped = this.isEscapable && (this.states[place] < 0 || this.parents[parentStart] < 0);
+    if (invariant === undefined || isEscaped) return this.holdsPlain(index, place, parentStart);
     const registers = invariant.registers;
     copyWords(this.states, place, width, registers, 0);
     copyWords(this.parents, parentStart, width, registers, width);
-    return invariant.run() !== 0;
+    if (!this.isEscapable) return invariant.run() !== 0;
+    try {
+      return invariant.run() !== 0;
+    } catch (error) {
+      if (error !== ESCAPED) throw error;
+      return this.holdsPlain(index, place, parentStart);
+    }
+  }
+
+  private holdsPlain(index: number, place: number, parentStart: number): boolean {
+    const state = this.getState(this.states, place);
+    return this.originals[index](state, this.getState(this.parents, parentStart));
   }
 
   finish(parent: number) {
@@ -597,7 +699,7 @@ class FreshStates {
   }
 
   check(count: number) {
-    this.isChecked = true;
+    this.isChecked = !this.batch.isPlainUsed;
     for (let index = 0; index < this.choices.length && this.isChecked; index++) {
       this.isChecked = this.areAllHeld(index, count);
     }
@@ -628,9 +730,24 @@ class FreshStates {
         choice.addFailure();
         return false;
       }
+      if (lanes.droppedCount > 0 && !this.areDroppedHeld(index, first, size, lanes)) return false;
       if (!areTrue(lanes.results, size)) return false;
     }
     return true;
+  }
+
+  private areDroppedHeld(index: number, first: number, count: number, lanes: LaneRunner): boolean {
+    try {
+      for (let lane = 0; lane < count; lane++) {
+        if (lanes.dropped[lane] === 0) continue;
+        const place = first + lane;
+        if (!this.batch.holds(index, this.places[place], this.owners[place])) return false;
+        lanes.results[lane] = 1;
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
