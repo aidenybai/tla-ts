@@ -154,6 +154,7 @@ describe("contracts of a call that the prover can't follow in part", () => {
       "a labelled break",
       `outer: for (;;) { for (;;) { try { ${REFUSED} break outer; } catch { break outer; } } }`,
     ],
+    ["throw", `try { throw ${REFUSED} } catch { return size; } return 1;`],
     ["a break of its own loop", `try { for (;;) { ${REFUSED} break; } } catch {}`],
     ["a break of its own switch", `try { switch (size) { case 1: ${REFUSED} break; } } catch {}`],
   ])("prove what holds when it may leave by %s", (_name, body, claim = SAME) => {
