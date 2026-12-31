@@ -5,14 +5,19 @@ import {
   type ReplaceSearch,
   type TypedChunkResult,
 } from "./typed-tier-runtime";
-import type { TypedRangesMessage, TypedWorkerData, TypedWorkerMessage } from "./typed-tier-workers";
+import type {
+  TypedRangesMessage,
+  TypedRulesMessage,
+  TypedWorkerData,
+  TypedWorkerMessage,
+} from "./typed-tier-workers";
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
 
 const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) => {
   let expander: ReturnType<typeof createChunkExpander> | undefined;
-  const answer = (result: TypedChunkResult | TypedRangesMessage) => {
+  const answer = (result: TypedChunkResult | TypedRangesMessage | TypedRulesMessage) => {
     // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
     data.port.postMessage(result);
     Atomics.add(data.control, 0, 1);
@@ -30,6 +35,8 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
       return answer({ kind: "ranges", ranges: searchParts(message.shared) });
     }
     answer(expander.expand(message));
+    const fasterRules = expander.takeFasterRules();
+    if (fasterRules.length > 0) answer({ kind: "rules", fasterRules });
   });
 };
 

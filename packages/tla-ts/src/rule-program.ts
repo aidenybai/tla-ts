@@ -140,6 +140,8 @@ export interface RuleScope {
   emittedShapes?: RuleShape[];
   /** A name that holds a list of values. Its place comes after the states. */
   list?: string;
+  /** Set if the list holds states. */
+  isListOfStates?: boolean;
   /** A name that holds a number. Its place comes after the states. */
   word?: string;
   /** Set if the rule returns a number, and not whether a predicate holds. */
@@ -1131,7 +1133,9 @@ class RuleCompiler {
       );
     }
     if (this.scope.list !== undefined) {
-      const list = this.createArray({ kind: "array", item: MIXED, fields: [] });
+      const state: RuleShape = { kind: "array", item: undefined, fields: this.scope.shapes };
+      const item = this.scope.isListOfStates === true ? state : MIXED;
+      const list = this.createArray({ kind: "array", item, fields: [] });
       names.set(this.scope.list, this.createVariable(this.scope, list));
     }
     this.scopes = [names, new Map([["t", this.declare(this.statements)]])];
