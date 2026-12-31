@@ -22,6 +22,7 @@ import {
 import {
   FIRST_UNCACHED_MASK,
   addPage,
+  ANY_CHANGES,
   ATOM_BASE,
   configureTypedTierRuntime,
   countBits,
@@ -13708,9 +13709,6 @@ interface LiveWords {
   starts: Words;
 }
 
-const LEAST_LOOKED_UP_STATES = 4;
-
-/** Moves the states of a batch that the table doesn't have to its start and returns how many there are. */
 const keepUnknown = (
   table: StateTable,
   hashes: Int32Array,
@@ -15411,7 +15409,13 @@ const search = (
     compiled.actionProperties === undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
-  const addSuccessor = (successor: Plain[], low: number, high: number, isChecked: boolean) => {
+  const addSuccessor = (
+    successor: Plain[],
+    low: number,
+    high: number,
+    isChecked: boolean,
+    changes: number,
+  ) => {
     let distinct: number;
     if ((low | high) === 0) {
       if (table.zeroIndex !== -1) return;
@@ -15437,7 +15441,7 @@ const search = (
     }
     expansion.newStates++;
     if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
-    compiled.encode(successor, keys);
+    compiled.encode(successor, keys, changes);
     ahead?.addStart();
     const isOk =
       isChecked || invariantCount === 0
@@ -15451,28 +15455,23 @@ const search = (
     expansion.successors++;
     if (isUnchanged) return;
     compiled.hash(successor, keys, keyHash);
-    addSuccessor(successor, keyHash[0], keyHash[1], false);
+    addSuccessor(successor, keyHash[0], keyHash[1], false, ANY_CHANGES);
   };
   const holdInAll = invariantCount === 0 ? undefined : compiled.holdInAll;
   let batchHashes = new Int32Array(128);
   let batchPlaces = new Int32Array(64);
-  const fastOnSuccessors: EmitStates = (states, unchanged, count) => {
-    if (count < LEAST_LOOKED_UP_STATES) {
-      for (let index = 0; index < count; index = (index + 1) | 0) {
-        fastOnSuccessor(states[index], unchanged[index] !== 0);
-      }
-      return;
-    }
+  const fastOnSuccessors: EmitStates = (states, unchanged, count, changes) => {
     if (batchPlaces.length < count) {
       batchHashes = new Int32Array(2 * count);
       batchPlaces = new Int32Array(count);
     }
+    const isKnown = compiled.isLastRead?.(expanding.state) === true;
     const hashes = batchHashes;
     const places = batchPlaces;
     let size = 0;
     for (let index = 0; index < count; index = (index + 1) | 0) {
       if (unchanged[index] !== 0) continue;
-      compiled.hash(states[index], keys, keyHash);
+      compiled.hash(states[index], keys, keyHash, isKnown ? changes[index] : ANY_CHANGES);
       hashes[size << 1] = keyHash[0];
       hashes[(size << 1) | 1] = keyHash[1];
       places[size] = index;
@@ -15480,12 +15479,15 @@ const search = (
     }
     const kept = keepUnknown(table, hashes, places, size) | 0;
     const isChecked =
-      kept > 0 && holdInAll !== undefined && holdInAll(states, places, kept, expanding.state);
+      kept > 0 &&
+      holdInAll !== undefined &&
+      holdInAll(states, places, kept, expanding.state, changes);
     const before = expansion.successors;
     for (let place = 0; place < kept; place = (place + 1) | 0) {
       const index = places[place] | 0;
       expansion.successors = before + index + 1;
-      addSuccessor(states[index], hashes[place << 1], hashes[(place << 1) | 1], isChecked);
+      const changed = isKnown ? changes[index] : ANY_CHANGES;
+      addSuccessor(states[index], hashes[place << 1], hashes[(place << 1) | 1], isChecked, changed);
     }
     expansion.successors = before + count;
   };

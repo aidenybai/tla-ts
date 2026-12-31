@@ -300,6 +300,7 @@ const createRuleSteps = (
     original: (typeof compiled.invariants)[number],
     reads: number[] | undefined,
   ) => {
+    const readBits = (reads ?? []).reduce((bits, index) => bits | (1 << index), 0);
     const step = createRunner(getBody(source), { states: ["state", "parent"] });
     const initial = createRunner(getBody(source), {
       states: ["state"],
@@ -309,9 +310,11 @@ const createRuleSteps = (
       if (reads === undefined) return original;
       const holdsDirectly = (state: Plain[], parent?: Plain[]) =>
         (parent !== undefined && areSame(reads, state, parent)) || original(state, parent);
-      batches.set(holdsDirectly, (states, order, count, parent) => {
+      batches.set(holdsDirectly, (states, order, count, parent, changes) => {
         for (let place = 0; place < count; place = (place + 1) | 0) {
-          const state = states[order[place]];
+          const index = order[place] | 0;
+          if ((changes[index] & readBits) === 0) continue;
+          const state = states[index];
           if (!areSame(reads, state, parent) && !original(state, parent)) return false;
         }
         return true;
@@ -337,7 +340,7 @@ const createRuleSteps = (
     };
     if (step === undefined) return holds;
     let changed = new Int32Array(64);
-    batches.set(holds, (states, order, count, parent) => {
+    batches.set(holds, (states, order, count, parent, changes) => {
       let checked = order;
       let size = count;
       if (reads !== undefined) {
@@ -346,7 +349,7 @@ const createRuleSteps = (
         size = 0;
         for (let place = 0; place < count; place = (place + 1) | 0) {
           const index = order[place] | 0;
-          if (areSame(reads, states[index], parent)) continue;
+          if ((changes[index] & readBits) === 0 || areSame(reads, states[index], parent)) continue;
           changed[size] = index;
           size = (size + 1) | 0;
         }
@@ -392,9 +395,9 @@ const createRuleSteps = (
       source,
       { states, isStateEmitted: true, emittedShapes },
       (state, isUnchanged) => onState(state, isUnchanged),
-      (emitted, unchanged, count, actions) => {
+      (emitted, unchanged, count, changes, actions) => {
         if (onStates !== undefined) {
-          onStates(emitted, unchanged, count, actions);
+          onStates(emitted, unchanged, count, changes, actions);
           return;
         }
         for (let index = 0; index < count; index = (index + 1) | 0) {
@@ -495,9 +498,9 @@ const createRuleSteps = (
       }
     },
     invariants,
-    holdInAll: (states, order, count, parent) => {
+    holdInAll: (states, order, count, parent, changes) => {
       for (let index = 0; index < invariantBatches.length; index = (index + 1) | 0) {
-        if (!invariantBatches[index](states, order, count, parent)) return false;
+        if (!invariantBatches[index](states, order, count, parent, changes)) return false;
       }
       return true;
     },

@@ -2,6 +2,7 @@ import { ATOM_ESCAPE, HashKind, INTEGER_ESCAPE, PlanKind } from "./rule-plans";
 import {
   addPage,
   ATOM_BASE,
+  ANY_CHANGES,
   createArena,
   DEOPT,
   hashBoolArray,
@@ -56,9 +57,11 @@ export interface VariablePlan {
 }
 
 export interface StateCodec {
-  encode: (state: Plain[], arena: Arena) => void;
-  hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
+  encode: (state: Plain[], arena: Arena, changes?: number) => void;
+  hash: (state: Plain[], arena: Arena, hash: Int32Array, changes?: number) => void;
   decode: (cursor: Cursor) => Plain[];
+  /** Whether a state is the last one that the codec read. */
+  isLastRead?: (state: Plain[]) => boolean;
 }
 
 export interface CodecPlan {
@@ -984,6 +987,12 @@ class PlanCodec {
   isRepeatable: boolean;
   earlierStart: number;
   stateCount: number;
+  lastRead: Plain[] | undefined;
+  readonly everyVariable: number;
+  summedState: number;
+  hashed: number;
+  first: number;
+  second: number;
 
   constructor(variables: VariablePlan[], isInPlace: boolean) {
     const nodes = new Map<StatePlan, PlanNode>();
@@ -1007,6 +1016,12 @@ class PlanCodec {
     this.isRepeatable = false;
     this.earlierStart = 0;
     this.stateCount = 0;
+    this.lastRead = undefined;
+    this.everyVariable = this.count < 32 ? (1 << this.count) - 1 : -1;
+    this.summedState = 0;
+    this.hashed = 0;
+    this.first = 0;
+    this.second = 0;
   }
 
   writeVariable(variable: CodecVariable, value: Plain, output: StateWriter) {
@@ -1114,7 +1129,38 @@ class PlanCodec {
     variable.hashedValue = value;
   }
 
-  encode(state: Plain[], arena: Arena) {
+  encodeChanges(state: Plain[], arena: Arena, changes: number) {
+    const variables = this.variables;
+    const output = (this.writer ??= new StateWriter(arena));
+    output.start(arena);
+    let start = variables[0].start | 0;
+    let rest = changes | 0;
+    while (rest !== 0) {
+      const index = 31 - Math.clz32(rest & -rest);
+      rest &= (rest - 1) | 0;
+      const variable = variables[index];
+      const value = state[index];
+      if (Object.is(value, variable.value)) continue;
+      const place = variable.start | 0;
+      if (place > start) output.copy(this.source, this.reader.sourceWords, start, place);
+      const hashed = this.hashWriter;
+      if (hashed !== undefined && value === variable.written) {
+        output.copy(hashed.data, hashed.words, variable.writtenStart, variable.writtenEnd);
+      } else {
+        this.writeVariable(variable, value, output);
+      }
+      start = variable.end | 0;
+    }
+    const end = variables[(this.count - 1) | 0].end | 0;
+    if (end > start) output.copy(this.source, this.reader.sourceWords, start, end);
+    output.finish();
+  }
+
+  encode(state: Plain[], arena: Arena, changes: number) {
+    if (changes !== ANY_CHANGES && this.stateCount !== 0) {
+      this.encodeChanges(state, arena, changes);
+      return;
+    }
     const variables = this.variables;
     const count = this.count;
     const isRead = this.stateCount !== 0;
@@ -1153,10 +1199,64 @@ class PlanCodec {
     for (const variable of this.variables) variable.written = undefined;
   }
 
-  hash(state: Plain[], hash: Int32Array) {
+  addHashed(index: number) {
+    const variable = this.variables[index];
+    if (variable.hashedState !== this.stateCount) this.hashValue(variable);
+    this.hashed |= 1 << index;
+    this.first = (this.first + variable.first) | 0;
+    this.second = (this.second + variable.second) | 0;
+  }
+
+  hashChanges(state: Plain[], hash: Int32Array, changes: number) {
+    const variables = this.variables;
+    const part = this.part;
+    if (this.hashArena !== undefined) this.startHash();
+    if (this.summedState !== this.stateCount) {
+      this.summedState = this.stateCount | 0;
+      this.hashed = 0;
+      this.first = 0;
+      this.second = 0;
+    }
+    let missing = ~(changes | this.hashed) & this.everyVariable;
+    while (missing !== 0) {
+      this.addHashed(31 - Math.clz32(missing & -missing));
+      missing &= (missing - 1) | 0;
+    }
+    let first = this.first | 0;
+    let second = this.second | 0;
+    let rest = changes | 0;
+    while (rest !== 0) {
+      const index = 31 - Math.clz32(rest & -rest);
+      rest &= (rest - 1) | 0;
+      const variable = variables[index];
+      const value = state[index];
+      const isSame = Object.is(value, variable.value);
+      if ((this.hashed & (1 << index)) !== 0) {
+        if (isSame) continue;
+        first = (first - variable.first) | 0;
+        second = (second - variable.second) | 0;
+      } else if (isSame) {
+        this.addHashed(index);
+        first = (first + variable.first) | 0;
+        second = (second + variable.second) | 0;
+        continue;
+      }
+      this.hashVariable(variable, value);
+      first = (first + part[0]) | 0;
+      second = (second + part[1]) | 0;
+    }
+    hash[0] = first;
+    hash[1] = second;
+  }
+
+  hash(state: Plain[], hash: Int32Array, changes: number) {
+    const stateCount = this.stateCount;
+    if (changes !== ANY_CHANGES && stateCount !== 0) {
+      this.hashChanges(state, hash, changes);
+      return;
+    }
     const variables = this.variables;
     const count = this.count;
-    const stateCount = this.stateCount;
     const part = this.part;
     if (this.hashArena !== undefined) this.startHash();
     let first = 0;
@@ -1210,6 +1310,7 @@ class PlanCodec {
     this.earlierStart = position | 0;
     this.isRepeatable = true;
     cursor.position = (end + 3) & ~3;
+    this.lastRead = state;
     return state;
   }
 }
@@ -1218,9 +1319,10 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   const codec = new PlanCodec(variables, isInPlace);
   const last: Plain[] = variables.map(() => 0);
   return {
-    encode: (state, arena) => codec.encode(state, arena),
-    hash: (state, _arena, hash) => codec.hash(state, hash),
+    encode: (state, arena, changes = ANY_CHANGES) => codec.encode(state, arena, changes),
+    hash: (state, _arena, hash, changes = ANY_CHANGES) => codec.hash(state, hash, changes),
     decode: (cursor) => codec.decode(cursor, last),
+    isLastRead: (state) => state === codec.lastRead,
   };
 };
 
