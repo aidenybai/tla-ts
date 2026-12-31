@@ -44,6 +44,8 @@ const dumpStates = async (source: string, config: string) => {
   );
   return {
     status: result.status,
+    counts: [result.generatedStates, result.distinctStates, result.queuedStates],
+    violation: result.violation,
     text,
     isInterpreted: readings >= result.distinctStates - result.queuedStates,
   };
@@ -100,16 +102,77 @@ describe("the typed tier writes TLC's -dump", () => {
       "liveness-violation",
       "64ba501e748b84c8c0b036c0b1a8727881ff1838aeba5ed6a71fcbdf1da7992d",
     ],
+    [
+      "Unfair",
+      "invariant-violation",
+      "d846b20727a1781e12d3f348c7d015ace26a30f0f79508fb3864a699a6de705c",
+    ],
+    [
+      "Accepted",
+      "property-violation",
+      "a7ebbe9bc1f27db9dbb78ce81eb3629dd93439dbb0068724651e481373a304fb",
+    ],
+    [
+      "Merged",
+      "liveness-violation",
+      "d8d298eed823b970dfa2855cd2fc5f5e36fadd646de7ad15019481492fb8070b",
+    ],
   ])("writes the states of %s", async (name, status, hash) => {
     const dump = await dumpFixture(name);
     expect([dump.status, getHash(dump.text), dump.isInterpreted]).toEqual([status, hash, false]);
   });
+
+  it.each([
+    [
+      "Merged",
+      [11854, 212, 0],
+      ["Pair(n1,n1)", "Pair(n2,n1)", "Join(n1)", "Mark(n1)", "Join(n1)", "Join(n1)"],
+      6,
+      "/\\ nest = {{1}, {n1, n2}}\n/\\ line = <<n1, n1, n1>>",
+    ],
+    [
+      "Accepted",
+      [13102, 1901, 200],
+      ["Step", "Step", "Step", "Step", "Step", "Step"],
+      undefined,
+      "/\\ x = 0\n/\\ y = 0\n/\\ copy = 1",
+    ],
+  ])(
+    "keeps the behavior of the property %s violates",
+    async (name, counts, steps, loopStart, last) => {
+      const dump = await dumpFixture(name);
+      const violation = dump.violation;
+      expect(dump.counts).toEqual(counts);
+      const trace = violation?.trace ?? [];
+      expect(trace.slice(1).map((step) => step.label?.replace(/ line .*/, ""))).toEqual(steps);
+      expect(violation?.loopStart).toBe(loopStart);
+      expect(
+        Object.entries(trace.at(-1)?.state ?? {})
+          .map((entry) => `/\\ ${entry[0]} = ${formatValue(entry[1])}`)
+          .join("\n"),
+      ).toBe(last);
+    },
+  );
 
   it("leaves a search under 10,000 generated states to the interpreter", async () => {
     const source = readFixture("Keys.tla");
     const dump = await dumpStates(source.replace("1..10000", "1..6000"), readFixture("Keys.cfg"));
     expect([dump.isInterpreted, dump.text]).toEqual([true, (await dumpFixture("Keys")).text]);
   });
+
+  it.each([
+    [120, true],
+    [140, false],
+  ])(
+    "starts the typed tier only for 3,000 expected states more, from %i initial states",
+    async (states, isInterpreted) => {
+      const dump = await dumpStates(
+        `---- MODULE Loops ----\nEXTENDS Integers\nVARIABLE copy\nInit == copy \\in 1..${states}\nNext == \\E step \\in 1..106 : UNCHANGED copy\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(dump.isInterpreted).toBe(isInterpreted);
+    },
+  );
 
   it("leaves the domains of a sparse function to the interpreter", async () => {
     const dump = await dumpFixture("SparseDomains");

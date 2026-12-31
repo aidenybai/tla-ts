@@ -646,9 +646,8 @@ const LOWERED_HEAP: Expression = {
 };
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
-const MINIMUM_INTERPRETED_STATES = 1000;
-const MINIMUM_DUMPED_STATES = 10_000;
-const MINIMUM_REMAINING_STATES = 2000;
+const TIER_MINIMUM = { interpretedStates: 1000, remainingStates: 2000 };
+const DUMPED_TIER_MINIMUM = { interpretedStates: 10_000, remainingStates: 3000 };
 const LIVENESS_RATIO = 0.2;
 
 interface PeriodicWork {
@@ -2255,7 +2254,7 @@ const searchStates = (
       isDeadlockChecked: config.checkDeadlock,
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
-      isHandedOver: hasViewedLiveness,
+      isHandedOver: isTierDeferred,
       isDumped: options.dump !== undefined,
       workers: options.workers ?? 1,
       reportInitialStates: (initialStates, graph) => {
@@ -2863,10 +2862,12 @@ const searchStates = (
       undefined,
       isExpanded,
     );
-    if (!liveness || !accepted) return undefined;
+    return liveness && accepted ? reportAcceptedPath(liveness, accepted) : undefined;
+  };
+  const reportAcceptedPath = (checker: LivenessChecker, accepted: number[]) => {
     // Deviation from TLC: LiveCheck#printErrorTrace sets printedLivenessErrorStack before it rebuilds the behavior, so Worker#doNextCheckLiveness drops a failure to rebuild it and TLC reports no error.
     const steps = traces.getPathSteps(accepted);
-    const traced = traceLasso(liveness, steps, accepted, steps.length - 1);
+    const traced = traceLasso(checker, steps, accepted, steps.length - 1);
     // Deviation from TLC: under -continue, TLC's LiveCheck throws an InvariantViolatedException after it reports the property, which its Worker reports as unexpected.
     return reportViolation("property-violation", {
       name: traced.properties[0],
@@ -3513,11 +3514,11 @@ const searchStates = (
   };
   const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
+  const tierMinimum = options.dump === undefined ? TIER_MINIMUM : DUMPED_TIER_MINIMUM;
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
-    runtime.generatedStates >=
-      (options.dump === undefined ? MINIMUM_INTERPRETED_STATES : MINIMUM_DUMPED_STATES) &&
-    ((states.length - index) * runtime.generatedStates) / index >= MINIMUM_REMAINING_STATES;
+    runtime.generatedStates >= tierMinimum.interpretedStates &&
+    ((states.length - index) * runtime.generatedStates) / index >= tierMinimum.remainingStates;
   const searchRestOnTier = (index: number): CheckResult | undefined => {
     writtenStates = states.length + (liveness ? index : 0);
     Object.assign(current, { index: -1, candidate: undefined, isExpanding: false });
@@ -3532,9 +3533,9 @@ const searchStates = (
     const reported = reportTypedPath(searched);
     if (reported) return reported;
     typedLasso = adoptTypedLasso(searched);
-    return typedLasso && liveness && isTypedLassoPeriodic
-      ? reportLasso(liveness, typedLasso)
-      : undefined;
+    if (!typedLasso || !liveness) return undefined;
+    if (typedLasso.cycle.length === 0) return reportAcceptedPath(liveness, typedLasso.prefix);
+    return isTypedLassoPeriodic ? reportLasso(liveness, typedLasso) : undefined;
   };
   const searchQueue = () => {
     for (

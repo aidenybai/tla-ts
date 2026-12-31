@@ -12410,7 +12410,7 @@ const search = (
     return searchInWorkers(index + 1, active) - 1;
   };
   const getLassoResult = (lasso: Lasso, queued: number) => {
-    if (isImaged) throw DEOPT;
+    if (isImaged && !check.isDumped) throw DEOPT;
     const parents = new Int32Array(statistics.distinct);
     let expanded = 0;
     let child = initialStates.distinct;
@@ -12578,9 +12578,16 @@ const search = (
       if (!isDeadlocked) statistics.generated += compiled.composed[0];
       if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
       isTaken = isTakingSteps;
-      const isLiveViolated = live?.addState(index, state, liveSuccessors);
+      const accepted = live?.addState(index, state, liveSuccessors);
       isTaken = false;
-      if (isLiveViolated) throw DEOPT;
+      if (accepted) {
+        if (isDeadlocked || !check.isDumped) throw DEOPT;
+        pushFinds(finds, expansion.newStates);
+        return getLassoResult(
+          { prefix: accepted, cycle: [], isCycleConstrained: false },
+          statistics.distinct - index - 1,
+        );
+      }
       if (isDeadlocked) {
         return getResult(statistics.distinct - index - 1, {
           deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
