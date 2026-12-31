@@ -571,10 +571,22 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   };
 
   const getCalled = (node: ts.Identifier, binding: Binding) => {
-    if (!ts.isCallExpression(node.parent) || node.parent.expression !== node) return undefined;
+    const access = node.parent;
+    const key = isMemberAccess(access) && access.expression === node ? getKey(access) : undefined;
+    const isByMethod = key === "call" || key === "apply";
+    const callee = isByMethod ? access : node;
+    if (!ts.isCallExpression(callee.parent) || callee.parent.expression !== callee) {
+      return undefined;
+    }
     const value = heap.resolve(binding.value);
     return value instanceof JsObject &&
       value.proxy === undefined &&
+      !(
+        isByMethod &&
+        (value.properties.has(key) ||
+          value.prototype === null ||
+          !heap.isIntrinsic(value.prototype))
+      ) &&
       getFunctionCode(value) !== undefined
       ? value
       : undefined;

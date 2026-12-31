@@ -250,4 +250,20 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 5);
       false,
     );
   });
+
+  it.each(["call", "apply"])("run a function called through %s at once", (method) => {
+    const write = "const write = function () { place.count = 6; };";
+    expect(isProved(createLater(write, `() => {}, write.${method}(1)`, "held"))).toBe(true);
+    expect(isProved(createLater(write, `() => write.${method}(1)`, "held"))).toBe(false);
+  });
+
+  it.each([
+    "const write: any = () => 1; write.call = () => { place.count = 6; };",
+    "const write: any = () => 1; Object.setPrototypeOf(write, { call() { place.count = 6; } });",
+    "class Base { static call() { place.count = 6; } } class write extends Base {}",
+    "const write: any = () => 1; (Function.prototype as any).call = () => { place.count = 6; };",
+  ])("refuse the object that an own call method writes: %s", (setup) => {
+    const run = "() => {}, write.call(1)";
+    expect(isProved(createLater(`${setup} place = held;`, run, "other"))).toBe(false);
+  });
 });
