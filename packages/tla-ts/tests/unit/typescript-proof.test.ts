@@ -1149,3 +1149,59 @@ describe("reads a type that a file declares under the name of a built-in one", (
     expect(compileSource(source).source).toContain("SUBSET {1}");
   });
 });
+
+describe("the proof compiler treats a read outside an array as undefined, so arithmetic on it is NaN", () => {
+  const getHolds = (claim: string) => {
+    const spec = compileSource(`let items: number[] = [];
+let count = 0;
+export const add = (item: number) => {
+  items = [...items, item];
+  count += item;
+};
+export const holds = () => ${claim};
+`);
+    return getSection(spec.source, "holds ==").replace(/\s+/g, " ");
+  };
+
+  it.each([
+    ["items[0] + 1 === items[0] + 1", "items[1] + 1 = items[1] + 1 /\\ items[1] + 1 \\in Int"],
+    ["items[0] + 1 !== items[0] + 1", "~(items[1] + 1 = items[1] + 1 /\\ items[1] + 1 \\in Int)"],
+    ["items[0] + 0 === items[0]", "items[1] + 0 = items[1]"],
+    ["+items[0] === -items[0]", "items[1] + 0 = -items[1] /\\ items[1] + 0 \\in Int"],
+    ["Math.max(items[0], 1) >= 1", "MaxNumber(items[1], 1) >= 1"],
+    ["Math.min(items[0], count) <= count", "MinNumber(items[1], count) <= count"],
+    [
+      "count % 0 === count % 0",
+      "Remainder(count, 0) = Remainder(count, 0) /\\ Remainder(count, 0) \\in Int",
+    ],
+  ])("claims that %s only where its numbers are integers", (claim, formula) => {
+    expect(getHolds(claim)).toBe(`holds == ${formula}`);
+  });
+
+  it.each([
+    ["items[0] === items[1]", "items[1] = items[2]"],
+    ["count + 1 === count + 1", "count + 1 = count + 1"],
+    ["count + 0 === count", "count = count"],
+    ["count % 2 === items.length", "Remainder(count, 2) = Len(items)"],
+    ["Math.max(count, 1) >= 1", "Max(count, 1) >= 1"],
+    [
+      "items.every((item) => item * 2 === item + item)",
+      "\\A i \\in DOMAIN items : items[i] * 2 = items[i] + items[i]",
+    ],
+  ])("claims %s of numbers that exist without a condition", (claim, formula) => {
+    expect(getHolds(claim)).toBe(`holds == ${formula}`);
+  });
+
+  it("claims that the parameters of a helper are integers, since a call may pass NaN", () => {
+    const spec = compileSource(`let items: number[] = [];
+const isSame = (value: number) => value === value;
+export const add = (item: number) => {
+  items = [...items, item];
+};
+export const holds = () => isSame(items[0] + 1);
+`);
+    expect(getSection(spec.source, "isSame(value) ==")).toBe(
+      "isSame(value) == value = value /\\ value \\in Int",
+    );
+  });
+});
