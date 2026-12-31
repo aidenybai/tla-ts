@@ -570,6 +570,7 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     ["args.length >= 1", true],
     ["args[1] === undefined || args.length === 2", true],
     ["Reflect.ownKeys(args).length === 3", false],
+    ["args[1] !== undefined || args.length === 1", false],
     ["args.length === 2", false],
     ["args.length === 1", false],
     ["1 in args", false],
@@ -589,6 +590,26 @@ TLA.contract(put, ({ args }) => ${claim});
       expect(compileRefused).toThrow(TlaTypeScriptError);
     }
   });
+
+  it("asks nothing about the number of arguments for one that a caller must give", () => {
+    const source = compileSource(`import { TLA } from "tla";
+export const put = (_first: number, _second?: number) => 1;
+TLA.contract(put, ({ args }) => args[0] > 3);
+`);
+    expect(source).toContain("\n  _first > 3\n");
+    expect(source).not.toContain("hasArgument");
+  });
+
+  it.each(["_second?: number", "..._more: number[]"])(
+    "counts an argument that must be given and can be undefined, before %s",
+    (parameter) => {
+      const source = compileSource(`import { TLA } from "tla";
+export const put = (_first: number | undefined, ${parameter}) => 1;
+TLA.contract(put, ({ args }) => args.length >= 1);
+`);
+      expect(source).toContain("\nputContract ==\n  TRUE\n");
+    },
+  );
 
   it("refuses a claim about any number of arguments after a call that it can't follow", () => {
     const compileBody = (body: string) =>
