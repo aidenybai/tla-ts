@@ -14818,7 +14818,8 @@ const search = (
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
-  const fingerprints = { pages: new Array<Int32Array>(), current: new Int32Array(0), size: 0 };
+  const noFingerprints: Int32Array = new Int32Array(0);
+  const fingerprints = { pages: new Array<Int32Array>(), current: noFingerprints, size: 0 };
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
