@@ -6150,6 +6150,7 @@ interface KeptHeap {
   readonly path: Path;
   readonly getObject: (index: number) => Value;
   readonly getEnvironment: (index: number) => Value;
+  readonly objectPages: readonly Value[];
   readonly modules: readonly Value[];
 }
 
@@ -6157,6 +6158,19 @@ const pushImport = (heap: KeptHeap, value: Value, refs: number[]) => {
   if (isAbsentOrEmpty(value) || get(value, FIELDS.type) !== "import") return;
   const target = getNumber(heap.modules[getNumber(value, FIELDS.module) - 1], FIELDS.env);
   refs.push(target === 0 ? heap.own : -target);
+};
+
+const pushObjectRefs = (heap: KeptHeap, node: number, refs: number[]): Value => {
+  const page = heap.objectPages[(node - 1) >> PAGE_BITS];
+  const slot = (node - 1) & (PAGE_SIZE - 1);
+  if (!isCanonicalPage(page) || isWrittenSlot(page, slot)) {
+    const object = heap.getObject(node);
+    objectRefs(object, heap.realm, refs, heap.path);
+    return object;
+  }
+  const end = page.edges[EDGE_STARTS + slot + 1];
+  for (let edge = page.edges[EDGE_STARTS + slot]; edge < end; edge++) refs.push(page.edges[edge]);
+  return page.sources[slot];
 };
 
 const getKeptNodes = (
@@ -6181,11 +6195,12 @@ const getKeptNodes = (
       continue;
     }
     if (node > 0) {
-      const object = heap.getObject(node);
+      const object = pushObjectRefs(heap, node, refs);
       if (isForeign && !isPassedObject(object)) return undefined;
-      objectRefs(object, heap.realm, refs, heap.path);
       if (get(object, FIELDS.class) !== "weakMap") continue;
-      const data = toFiniteFunction(get(get(object, FIELDS.slots), FIELDS.weakMapData));
+      const data = toFiniteFunction(
+        get(get(heap.getObject(node), FIELDS.slots), FIELDS.weakMapData),
+      );
       for (let position = 0; position < data.domain.length; position++) {
         if (get(data.domain[position], FIELDS.type) !== "object") continue;
         maybeRef(data.range[position], heap.realm, refs, heap.path);
@@ -6312,7 +6327,7 @@ const getForeignNodes = (
 ): number[] | undefined => {
   const realmRefs: number[] = [];
   for (const index of getChangedRealmObjects(heap.state, initial)) {
-    objectRefs(heap.getObject(index), heap.realm, realmRefs, heap.path);
+    pushObjectRefs(heap, index, realmRefs);
   }
   const held = getKeptNodes(heap, realmRefs, [], true);
   if (held === undefined) return undefined;
@@ -6407,6 +6422,7 @@ export const getKeptStart = (state: Value, initial: Value, own: Value, checked: 
     path: { steps: [], located: undefined },
     getObject: createHeapReader(get(state, FIELDS.objs)),
     getEnvironment: createHeapReader(get(state, FIELDS.envs)),
+    objectPages: getList(get(get(state, FIELDS.objs), FIELDS.pages)),
     modules: getList(get(state, FIELDS.modules)),
   };
   const bindings = toFiniteFunction(get(heap.getEnvironment(-own), FIELDS.b));
