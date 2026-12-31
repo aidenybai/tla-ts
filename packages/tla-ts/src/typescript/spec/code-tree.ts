@@ -21,6 +21,7 @@ import {
   type PositionTable,
 } from "../../source-location";
 import {
+  CODE_KINDS,
   createLazyArrayProxy,
   createLazyStoredShell,
   EMPTY_LAZY_PARAMS,
@@ -34,7 +35,6 @@ import {
 import { getParsedTexts } from "../../tlc/order";
 import { hashUniqueString, registerUniqueStringHashes } from "../../values";
 import {
-  CODE_KINDS,
   type CodeNode,
   type CodeStore,
   createCodeStoreFromRows,

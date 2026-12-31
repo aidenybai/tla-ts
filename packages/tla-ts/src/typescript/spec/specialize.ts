@@ -1,3 +1,4 @@
+import { CODE_KINDS } from "../../lazy-body";
 import ts from "@typescript/typescript6";
 import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
@@ -38,7 +39,6 @@ import {
   applyStatic2,
   applyStatic3,
   boundIn,
-  CODE_KINDS,
   CodeStore,
   type CodeStorePrefixSnapshot,
   codeUnits,
