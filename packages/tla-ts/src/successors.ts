@@ -953,8 +953,14 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     expression.kind === "Identifier" && !isLocallyResolved(expression)
       ? getZeroArityBody(expression.name, environment)
       : undefined;
+  const canNameVariable =
+    expression.kind !== "Apply" ||
+    expression.resolution?.isSubstitute === true ||
+    isArgumentFreeCall(expression, environment);
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
-    const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
+    const index = canNameVariable
+      ? getRuntimeVariableIndex(expression, scope, partial, run, false)
+      : undefined;
     if (index !== undefined) {
       const current = run.current;
       if (current === undefined) return;
@@ -1003,7 +1009,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const context = getContext(run, scope, partial);
-    if (expression.kind === "Apply") {
+    if (expression.kind === "Apply" && canNameVariable) {
       const substitute = getArgumentFreeClosure(expression, scope, environment);
       if (substitute) {
         getRunner(

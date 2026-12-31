@@ -4696,6 +4696,21 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["LET", "LET z == v IN z"],
+    ["LET with a tuple", "LET z == v IN <<z, z>>"],
+    ["label", "lab :: v"],
+  ])(
+    "keeps the body of an application under UNCHANGED in ENABLED unchanged through a %s, unlike TLC",
+    async (_title, body) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = x\nOp(v) == ${body}\nInv == ENABLED (UNCHANGED Op(x))\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([result.failure, result.distinctStates]).toEqual([undefined, 1]);
+    },
+  );
+
+  it.each([
     [
       "a guard",
       "VARIABLES x, y\nInit == x = 0 /\\ y = 0\nA == y = 0 /\\ x' = 1 /\\ y' = 1\nNext == x' = 1 /\\ (ENABLED A)'",

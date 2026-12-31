@@ -3798,6 +3798,26 @@ describe("the CLI reruns a failed Init for TLC's positions without keeping each 
   });
 });
 
+describe("the CLI evaluates an application under UNCHANGED in ENABLED once per state where the step leaves its variable unassigned, as TLC does", () => {
+  it.each([
+    ["an operator", "Op(a) == Read(a)", "UNCHANGED Op(x)", 4],
+    ["an operator that calls another", "Low(a) == Read(a)\nOp(a) == Low(a)", "UNCHANGED Op(x)", 4],
+    ["an operator's argument", "Op(a) == a", "UNCHANGED Op(Read(x))", 4],
+    ["a definition", "Val == Read(x)", "UNCHANGED Val", 4],
+    ["an instance's definition", "I == INSTANCE B WITH C <- Read(0), s <- x", "I!Stay", 2],
+  ])("in the search and for the call stack with %s", (_title, definitions, action, reads) => {
+    const directory = mkdtempSync(join(tmpdir(), "enabled-unchanged-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\n---- MODULE B ----\nCONSTANT C\nVARIABLE s\nAdd(a) == a + C\nVal == Add(s)\nStay == UNCHANGED Val\n====\nRead(a) == IF PrintT("read") THEN a ELSE 0\n${definitions}\nInit == x = 0\nNext == x' = x\nInv == ENABLED (${action})\n====`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const result = cli.runCliWith(directory, ["M.tla", "-noGenerateSpecTE"]);
+    expect([result.status, result.stdout.split('"read"').length - 1]).toEqual([75, reads]);
+  });
+});
+
 describe("the CLI checks a spec with one state on each of millions of levels in a small heap", () => {
   it("counts the states and the depth", () => {
     const directory = mkdtempSync(join(tmpdir(), "many-levels-"));

@@ -1319,22 +1319,63 @@ export const warnChangedUnchanged = (
   );
 };
 
+const unfoldUnchanged = (
+  expression: Expression,
+  scope: Scope | undefined,
+  context: Context,
+): { body: Expression; scope: Scope | undefined } | undefined => {
+  switch (expression.kind) {
+    case "Tuple":
+    case "EnabledVariable":
+      return { body: expression, scope };
+    case "Label":
+      return unfoldUnchanged(expression.body, scope, context);
+    case "Let": {
+      const bound = bindDefinitions(expression.definitions, { ...context, scope });
+      return unfoldUnchanged(expression.body, bound, context);
+    }
+    case "Identifier": {
+      const binding = lookupScope(scope, expression.name);
+      if (binding?.kind === "Thunk" && !binding.isReleased) {
+        return unfoldUnchanged(binding.expression, binding.scope, context);
+      }
+      const operator = binding?.kind === "Operator" ? binding.operator : undefined;
+      if (operator?.kind === "Closure" && operator.params.length === 0) {
+        return unfoldUnchanged(operator.body, operator.scope, context);
+      }
+      const definition = binding
+        ? undefined
+        : getZeroArityBody(expression.name, context.environment);
+      return definition
+        ? unfoldUnchanged(definition.body, undefined, context)
+        : { body: expression, scope };
+    }
+    case "Apply": {
+      const inner = scope === context.scope ? context : { ...context, scope };
+      const operator = resolveApplyOperator(expression, inner);
+      if (operator?.kind !== "Closure" || operator.params.length !== expression.args.length) {
+        return undefined;
+      }
+      const bound = bindOperatorArguments(operator, expression.args, inner);
+      return unfoldUnchanged(operator.body, bound, context);
+    }
+    default:
+      return undefined;
+  }
+};
+
 // Deviation from TLC: Tool#enabledUnchanged fails on a variable the step leaves unassigned in an application, whose body tla-ts keeps unchanged instead.
 export const bindUnchangedApplication = (
   expression: Expression,
   context: Context,
   error: TlaUnassignedError,
 ) => {
-  const operator =
-    expression.kind === "Apply" ? resolveApplyOperator(expression, context) : undefined;
-  if (
-    expression.kind !== "Apply" ||
-    operator?.kind !== "Closure" ||
-    operator.params.length !== expression.args.length
-  ) {
+  const application =
+    expression.kind === "Apply" ? unfoldUnchanged(expression, context.scope, context) : undefined;
+  if (!application) {
     throw toUnspecifiedSubscriptError(error, context.environment.runtime.version);
   }
-  return { body: operator.body, scope: bindOperatorArguments(operator, expression.args, context) };
+  return application;
 };
 
 const bindActionDefinitions = (
