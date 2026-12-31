@@ -259,8 +259,11 @@ export const checkWithClock = async (
               frontier: transfer.createStateEncoder(),
               nextFrontier: transfer.createStateEncoder(),
             }));
+            // A worker gets at least the states that this thread has expanded, as V8 compiles the search again in each worker.
+            const share = Math.max(partial.start, 1);
             for (let index = partial.start; index < partial.states.length; index++) {
-              const encoder = encoders[index % encoders.length];
+              const encoder =
+                encoders[Math.floor((index - partial.start) / share) % encoders.length];
               const target = index < partial.end ? encoder.frontier : encoder.nextFrontier;
               if (!target.encode(partial.states[index])) return undefined;
             }
