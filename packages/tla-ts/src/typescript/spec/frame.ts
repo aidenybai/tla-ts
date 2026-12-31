@@ -474,7 +474,7 @@ interface Expansion {
 type DomainEffect =
   | { kind: "note"; group: number; note: string }
   | { kind: "unsure"; group: number }
-  | { kind: "skipped" }
+  | { kind: "extra" }
   | { kind: "field"; index: number; deferred: DeferredField };
 
 interface DomainFrame {
@@ -2137,7 +2137,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   let eagerRung = 0;
   let unsureRungs = 0;
   let isExtraAllowed = false;
-  let hasSkipped = false;
+  let hasExtra = false;
   const getArrayDomain = (
     element: Domain,
     shortest: number,
@@ -2278,9 +2278,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     unsureRungs |= group;
     addEffect({ kind: "unsure", group });
   };
-  const addSkipped = () => {
-    hasSkipped = true;
-    addEffect({ kind: "skipped" });
+  const addExtra = () => {
+    hasExtra = true;
+    addEffect({ kind: "extra" });
   };
   const isMissing = (type: ts.Type) =>
     program.options.exactOptionalPropertyTypes === true &&
@@ -2507,7 +2507,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     reachedModules.set(file, module);
     return module;
   };
-  const getConstructorGroups = () => {
+  const getConstructorTiers = () => {
     const own = [
       ...exported.flatMap((definition): Factory[] => {
         const returned = getReturnType(definition);
@@ -2659,7 +2659,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),
         );
     });
-    const groups = [own, ...statementImports, ...modules];
     const runners = [own, ...statementImports].flat().filter((constructor) => {
       const parameter = constructor.parameters.at(0);
       return (
@@ -2688,7 +2687,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? []
         : [{ ...constructor, returned: given[0], runner }];
     };
-    return groups.map((group) => [...group, ...group.flatMap(getRun)]);
+    return [[own], statementImports, modules].map((tier) =>
+      tier.map((group) => [...group, ...group.flatMap(getRun)]),
+    );
   };
   const getPosition = (symbol: ts.Symbol) => {
     const declaration = (
@@ -3085,46 +3086,51 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const covered = mapRungs(grownMask, [found], (index) => isCovered(type, found[index]));
       uncoveredMask &= ~getRungMask(grownMask, (index) => covered[index]);
     };
-    const addGroups = (isRun: boolean) => {
+    const addExtras = (factories: readonly Factory[], openMask: number) => {
+      for (const constructor of factories) {
+        if (constructor.parameters.length > 0) continue;
+        const original = getOriginal(constructor.symbol);
+        const held = found;
+        const missing = getRungMask(openMask, (index) =>
+          held[index].every((part) => getOriginal(part.symbol) !== original),
+        );
+        if (missing === 0) continue;
+        addParts([constructor], missing);
+        if (found !== held) addExtra();
+      }
+    };
+    const addTiers = (isRun: boolean) => {
       for (const isExact of [true, false]) {
-        for (const group of constructorGroups) {
+        for (const tier of constructorTiers) {
           if (uncoveredMask === 0) return;
-          const typeConstructors = group
-            .get(symbol)
-            ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
-          if (
-            typeConstructors !== undefined &&
-            typeConstructors.some((constructor) =>
-              getOwnTargets(constructor.returned).includes(symbol),
-            ) === isExact
-          ) {
-            addParts(typeConstructors, uncoveredMask);
+          const openMask = uncoveredMask;
+          const groups = tier
+            .map((group) =>
+              (group.get(symbol) ?? []).filter(
+                (constructor) => (constructor.runner !== undefined) === isRun,
+              ),
+            )
+            .filter(
+              (group) =>
+                group.some((constructor) =>
+                  getOwnTargets(constructor.returned).includes(symbol),
+                ) === isExact,
+            );
+          for (const group of groups) {
+            if (uncoveredMask === 0) break;
+            addParts(group, uncoveredMask);
           }
+          if (isExtraAllowed && !isRun) addExtras(groups.flat(), openMask);
         }
       }
     };
     const isRunning = isRunAllowed;
     isRunAllowed = false;
-    addGroups(false);
+    addTiers(false);
     isRunAllowed = isRunning;
     if (isRunning) {
-      addGroups(false);
-      addGroups(true);
-    }
-    for (const group of constructorGroups) {
-      for (const constructor of group.get(symbol) ?? []) {
-        if (constructor.parameters.length > 0 || constructor.runner !== undefined) continue;
-        const original = getOriginal(constructor.symbol);
-        const missing = getRungMask(mask, (index) =>
-          found[index].every((part) => getOriginal(part.symbol) !== original),
-        );
-        if (missing === 0) continue;
-        if (isExtraAllowed) {
-          addParts([constructor], missing);
-        } else if (getInstantiation(constructor, type) !== undefined) {
-          addSkipped();
-        }
-      }
+      addTiers(false);
+      addTiers(true);
     }
     const getLabel = (constructor: Constructor) =>
       getCallText(
@@ -3374,8 +3380,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         addAssumed(effect.group, copyBoundNames(effect.note, offset));
       } else if (effect.kind === "unsure") {
         addUnsure(effect.group);
-      } else if (effect.kind === "skipped") {
-        addSkipped();
+      } else if (effect.kind === "extra") {
+        addExtra();
       } else {
         addDeferred(effect.index, {
           ...effect.deferred,
@@ -4721,20 +4727,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? checker.getBaseTypes(target).flatMap((base) => [base, ...getBases(base)])
       : [];
   };
-  const constructorGroups = getConstructorGroups().map((group) => {
-    const made = new Map<ts.Symbol | undefined, Factory[]>();
-    for (const constructor of group) {
-      for (const target of new Set([
-        ...getOwnTargets(constructor.returned),
-        ...getBases(constructor.returned).map(getTarget),
-      ])) {
-        const known = made.get(target);
-        if (known === undefined) made.set(target, [constructor]);
-        else known.push(constructor);
+  const constructorTiers = getConstructorTiers().map((tier) =>
+    tier.map((group) => {
+      const made = new Map<ts.Symbol | undefined, Factory[]>();
+      for (const constructor of group) {
+        for (const target of new Set([
+          ...getOwnTargets(constructor.returned),
+          ...getBases(constructor.returned).map(getTarget),
+        ])) {
+          const known = made.get(target);
+          if (known === undefined) made.set(target, [constructor]);
+          else known.push(constructor);
+        }
       }
-    }
-    return made;
-  });
+      return made;
+    }),
+  );
   const isTotal = (node: ts.Expression): boolean => {
     if (isParenthesizedExpression(node)) return isTotal(node.expression);
     if (isPrefixUnaryExpression(node)) {
@@ -5572,16 +5580,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       while (isShortenable && kept > 0 && isLeftOut(listed, kept - 1)) kept--;
       return kept;
     };
-    hasSkipped = false;
-    const plain = chooseSize(definition, isStep);
-    isExtraAllowed =
-      hasSkipped &&
+    hasExtra = false;
+    isExtraAllowed = true;
+    const extended = chooseSize(definition, isStep);
+    isExtraAllowed = false;
+    const plain =
+      hasExtra && (extended.rungIndex > 0 || extended.unlistedCount > 0)
+        ? chooseSize(definition, isStep)
+        : extended;
+    const isPlainCalled =
       plain.rungIndex < RUNGS.length &&
       plain.unlistedCount === plain.facts.parameters.length - getKeptCount(plain.facts);
-    const extended = isExtraAllowed ? chooseSize(definition, isStep) : plain;
-    isExtraAllowed = false;
     const chosen =
-      extended.rungIndex > plain.rungIndex || extended.unlistedCount > plain.unlistedCount
+      !isPlainCalled ||
+      extended.rungIndex > plain.rungIndex ||
+      extended.unlistedCount > plain.unlistedCount
         ? plain
         : extended;
     let facts = chosen.facts;
