@@ -158,10 +158,12 @@ export const createPrimitiveCheck = (files: readonly ts.SourceFile[], checker: t
     );
   };
 
-  const isTakingPrimitive = (signature: ts.Signature | undefined, node: ts.Node) =>
-    signature?.parameters.some((parameter) =>
-      isPrimitiveType(checker.getTypeOfSymbolAtLocation(parameter, node)),
-    ) === true;
+  const isTakingPrimitive = (signature: ts.Signature | undefined, node: ts.Node) => {
+    for (const parameter of signature?.parameters ?? []) {
+      if (isPrimitiveType(checker.getTypeOfSymbolAtLocation(parameter, node))) return true;
+    }
+    return false;
+  };
 
   const isFreed = (node: ts.Expression) => {
     const outermost = getOutermostExpression(node);

@@ -873,7 +873,7 @@ TLA.contract(put, ({ exit }) => ${claim});
 
   it("lists the values of a parameter in the order of its type", () => {
     const source = compileSource(`import { TLA } from "tla";
-export let count: 0 | 1 | 2 = 0;
+let count: 0 | 1 | 2 = 0;
 const raise = () => {
   count = 2;
 };
