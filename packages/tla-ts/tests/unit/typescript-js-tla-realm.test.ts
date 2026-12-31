@@ -95,6 +95,11 @@ interface KeyOrder {
   keys: (string | number)[];
 }
 
+const NODE_22_SYMBOLS = [
+  { name: "dispose", key: "nodejs.dispose", id: 15 },
+  { name: "asyncDispose", key: "nodejs.asyncDispose", id: 14 },
+];
+
 const narrowRealm = (host: string) => {
   const parsed = JSON.parse(host);
   const realm = parsed.realm;
@@ -107,7 +112,11 @@ const narrowRealm = (host: string) => {
         ...realm.missingProperties,
         { owner: "GlobalObject", key: "WeakRef" },
         { owner: "MapPrototype", key: "getOrInsert" },
+        ...NODE_22_SYMBOLS.map((symbol) => ({ owner: "Symbol", key: symbol.name })),
+        { owner: "AsyncIteratorPrototype", key: 14 },
+        { owner: "IteratorPrototype", key: 15 },
       ],
+      registeredSymbols: NODE_22_SYMBOLS,
       keyOrders: realm.keyOrders
         .filter((order: KeyOrder) => !order.owner.startsWith("WeakRef"))
         .map((order: KeyOrder) =>
@@ -382,6 +391,42 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
       expect((await narrowed?.getOutcome(getSource(recordedKeys), "keys.ts"))?.message).toContain(
         "the script threw an exception",
       );
+    });
+  });
+
+  describe("give a program the dispose symbols that its Node gives", () => {
+    const getSource = (facts: string) =>
+      `const facts = [
+  String(Symbol.dispose),
+  String(Symbol.asyncDispose),
+  Symbol.keyFor(Symbol.dispose),
+  Symbol.for("nodejs.asyncDispose") === Symbol.asyncDispose,
+  Reflect.ownKeys(Symbol).slice(-2).map(String),
+  typeof [].values()[Symbol.dispose],
+  typeof Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}.prototype))[Symbol.asyncDispose],
+].join();
+if (facts !== "${facts}") throw new Error(facts);
+`;
+    const recordedFacts =
+      "Symbol(Symbol.dispose),Symbol(Symbol.asyncDispose),,false,dispose,asyncDispose,function,function";
+    const node22Facts =
+      "Symbol(nodejs.dispose),Symbol(nodejs.asyncDispose),nodejs.dispose,true,dispose,asyncDispose,undefined,undefined";
+
+    it("agrees with each realm", async () => {
+      expect(runNode(getSource(recordedFacts), "dispose.js").status).toBe(0);
+      expect((await getRecorded(getSource(recordedFacts), "dispose.js")).status).toBe("success");
+      expect((await narrowed?.getOutcome(getSource(node22Facts), "dispose.js"))?.status).toBe(
+        "success",
+      );
+    });
+
+    it("rejects the other realm's result", async () => {
+      expect((await getRecorded(getSource(node22Facts), "dispose.js")).message).toContain(
+        "the script threw an exception",
+      );
+      expect(
+        (await narrowed?.getOutcome(getSource(recordedFacts), "dispose.js"))?.message,
+      ).toContain("the script threw an exception");
     });
   });
 
