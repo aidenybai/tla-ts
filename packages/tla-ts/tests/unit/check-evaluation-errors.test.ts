@@ -11308,4 +11308,41 @@ describe("evaluation errors match TLC", () => {
       ]).toEqual([message, callStack]);
     },
   );
+
+  it.each([
+    [
+      "a quantifier's bound",
+      "\\A e \\in s : TRUE",
+      "TLC encountered a non-enumerable quantifier bound\n5.\nline 7, col 15 to line 7, col 15 of module M",
+    ],
+    [
+      "a CASE condition",
+      "CASE s -> TRUE",
+      "A non-boolean expression (an integer) was used as a condition of a CASE. line 7, col 11 to line 7, col 11 of module M",
+    ],
+    [
+      "a filter's predicate",
+      "{e \\in {1} : s} = {}",
+      "Attempted to evaluate an expression of form {x \\in S : P(x)} when P was an integer.\nline 7, col 19 to line 7, col 19 of module M",
+    ],
+    [
+      "a lazy filter's predicate",
+      "1 \\in {e \\in Nat : s}",
+      "The evaluation of predicate line 7, col 25 to line 7, col 25 of module M yielded non-Boolean value.",
+    ],
+    [
+      "a lazy function's body",
+      "[e \\in Nat |-> s][-1] = 1",
+      "In applying the function\n[e \\in Nat |-> <expression line 7, col 21 to line 7, col 21 of module M>],\nthe first argument is:\n-1\nwhich is not in its domain.\n",
+    ],
+  ])(
+    "names %s that an instance replaces by its place in the module of the instance, as TLC does",
+    async (_operand, predicate, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nEXTENDS Integers\nVARIABLE s\nA == ${predicate}\n====\nI == INSTANCE B WITH s <- x\nInit == x = 5\nNext == x' = x\nInv == I!A\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.failure?.message).toBe(message);
+    },
+  );
 });
