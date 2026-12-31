@@ -1,12 +1,23 @@
+import { searchParts } from "./fingerprint-gap";
 import { isRuleEngineLoaded } from "./rule-plans";
-import { createChunkExpander, type ReplaceSearch } from "./typed-tier-runtime";
-import type { TypedWorkerData, TypedWorkerMessage } from "./typed-tier-workers";
+import {
+  createChunkExpander,
+  type ReplaceSearch,
+  type TypedChunkResult,
+} from "./typed-tier-runtime";
+import type { TypedRangesMessage, TypedWorkerData, TypedWorkerMessage } from "./typed-tier-workers";
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
 
 const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) => {
   let expander: ReturnType<typeof createChunkExpander> | undefined;
+  const answer = (result: TypedChunkResult | TypedRangesMessage) => {
+    // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
+    data.port.postMessage(result);
+    Atomics.add(data.control, 0, 1);
+    Atomics.notify(data.control, 0);
+  };
   threads.parentPort?.on("message", (message: TypedWorkerMessage) => {
     if (message.kind === "program") {
       expander = createChunkExpander(message.program, replaceSearch);
@@ -15,11 +26,10 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
     }
     if (expander === undefined) return;
     if (message.kind === "records") return expander.loadRecords(message.pools, message.fasterRules);
-    const result = expander.expand(message);
-    // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
-    data.port.postMessage(result);
-    Atomics.add(data.control, 0, 1);
-    Atomics.notify(data.control, 0);
+    if (message.kind === "fingerprints") {
+      return answer({ kind: "ranges", ranges: searchParts(message.shared) });
+    }
+    answer(expander.expand(message));
   });
 };
 

@@ -2387,11 +2387,12 @@ const searchStates = (
       outDegrees: searched.outDegrees,
       fingerprintDistance: options.isFingerprintDistanceSkipped
         ? undefined
-        : getFingerprintDistance(
+        : (searched.fingerprintDistance ??
+          getFingerprintDistance(
             searched.distinctStates,
             searched.generatedStates,
             searched.forEachFingerprintRun,
-          ),
+          )),
     };
   };
   if (typed && !typed.deadlock && !typed.violation && !typed.lasso) return finishTypedSearch(typed);

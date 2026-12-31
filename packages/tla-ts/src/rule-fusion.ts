@@ -46,6 +46,19 @@ export const fuseOperations = (
       for (let field = 0; field < OP_STRIDE; field++) result[offset + field] = fused[field];
       continue;
     }
+    if (
+      operation === Operation.LoadArray &&
+      following === Operation.LoadArray &&
+      code[last] === Operation.JumpSameArray &&
+      code[next + 1] !== target &&
+      Math.min(code[last + 1], code[last + 2]) === Math.min(target, code[next + 1]) &&
+      Math.max(code[last + 1], code[last + 2]) === Math.max(target, code[next + 1])
+    ) {
+      result[offset] = Operation.JumpSameItems;
+      result[offset + 4] = code[next + 1];
+      result[offset + 5] = code[last + 5];
+      continue;
+    }
     const mixedJump = MIXED_JUMPS.get(following);
     if (operation === Operation.Box && second === ItemKind.Number && mixedJump !== undefined) {
       const isTurned = following === Operation.JumpDifferentArray && code[next + 1] === target;

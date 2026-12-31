@@ -21,7 +21,7 @@ export interface LaneProgram {
 
 const LaneKind = { Compute: 1, Jump: 2, Load: 3, Store: 4, Emit: 5, Return: 6 } as const;
 
-const KINDS = new Uint8Array(130);
+const KINDS = new Uint8Array(131);
 for (let operation = 0; operation <= 12; operation++) KINDS[operation] = LaneKind.Jump;
 for (const operation of [15, 16, 71, 73]) KINDS[operation] = LaneKind.Jump;
 for (let operation = 21; operation <= 35; operation++) KINDS[operation] = LaneKind.Compute;
@@ -33,7 +33,7 @@ KINDS[57 satisfies typeof Operation.Store] = LaneKind.Store;
 KINDS[59 satisfies typeof Operation.Emit] = LaneKind.Emit;
 KINDS[61 satisfies typeof Operation.Return] = LaneKind.Return;
 
-const FIRST_OPERATIONS = new Uint8Array(130);
+const FIRST_OPERATIONS = new Uint8Array(131);
 for (let operation = 0; operation < FIRST_OPERATIONS.length; operation++) {
   FIRST_OPERATIONS[operation] = operation;
 }
