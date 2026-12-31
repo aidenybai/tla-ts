@@ -25,7 +25,7 @@ ContourOf(g, kid, w, h, base) ==
                        [] OTHER -> PosZero
         IN [i \in 1..4 |-> Of(i)] \o <<>>
       word == IF words = <<>> THEN N("margin-box") ELSE WebLower(words[1].v)
-      drawn == IF calls = <<>> THEN ContourLoops(PathSubpaths(RimContour(g, kid.node, border, Outs(word))))
+      drawn == IF calls = <<>> THEN ContourLoops(PathSubpaths(RimContour(g, RimWhole(kid.node), border, Outs(word))))
                ELSE IF isShape THEN ContourLoops(PathSubpaths(RimShape(calls[1], RimOut(border, Outs(word)), kid.v[N("-zoom")]).pieces))
                ELSE ContourImage(g, kid.node, calls[1], name, RimOut(border, Outs(N("content-box"))), IF way.isCrossed THEN 2 ELSE 1)
       Into(p) ==

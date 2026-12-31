@@ -200,6 +200,16 @@ export const readWebIdl = (directory: string) => {
           /(dictionary FontFaceDescriptors \{[\s\S]*?CSSOMString lineGapOverride = "normal";)/,
           '$1 CSSOMString sizeAdjust = "100%";',
         )
+        // https://github.com/w3c/csswg-drafts/issues/556
+        .replace(
+          /partial interface Document \{\s+(Element\? elementFromPoint\([^)]*\);\s+sequence<Element> elementsFromPoint\([^)]*\);)/,
+          "partial interface mixin DocumentOrShadowRoot { $1 }; partial interface Document {",
+        )
+        // https://github.com/w3c/csswg-drafts/pull/12362
+        .replace(
+          "CaretPosition? caretPositionFromPoint(",
+          "Range? caretRangeFromPoint(optional double x = 0, optional double y = 0); $&",
+        )
         // Deviation from UI Events: its IDL truncates these, and Pointer Events §3.1 lets them have fractions.
         .replaceAll(/\blong (?=(?:screen|client)[XY] = 0;)/g, "double ")
         // Deviation from Web Animations 1: level 2 widens keyframe offsets in prose that its IDL leaves out.

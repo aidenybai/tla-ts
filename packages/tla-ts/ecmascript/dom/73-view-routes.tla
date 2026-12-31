@@ -109,7 +109,7 @@ RouteOf(g, frags, node, box, origin) ==
       isLone == ShapeUrl(path) # <<>> \/ \E i \in DOMAIN CssTokensOf(path) : LET token == CssTokensOf(path)[i] IN token.t = "function" /\ WebLower(token.v) \in {N("path"), N("shape")}
       base == IF held = Absent THEN IF isLone THEN RimEdge(box) ELSE <<PosZero, PosZero, g.cx.icb[1], g.cx.icb[2]>> ELSE RimOut(held, [i \in 1..4 |-> LayoutNum(IF i = 1 THEN scroll[2] ELSE IF i = 2 THEN 0 - scroll[1] ELSE IF i = 3 THEN 0 - scroll[2] ELSE scroll[1])] \o <<>>)
       moved == MatrixMove(NumNeg(LayoutNum(scroll[1])), NumNeg(LayoutNum(scroll[2])), PosZero)
-      edge == IF held = Absent THEN PathPieces(RimCorners(base, RimSquare)) ELSE PathMappedAll(moved, RimContour(seen, holder, border, RimPast(border, held)))
+      edge == IF held = Absent THEN PathPieces(RimCorners(base, RimSquare)) ELSE PathMappedAll(moved, RimContour(seen, RimWhole(holder), border, RimPast(border, held)))
   IN IF path = N("none") THEN Absent ELSE RouteTurn(seen, node, v, RimEdge(box), base, origin, edge, LayoutValues(g, node)[N("-zoom")])
 \* The fragments in a box with one for the box itself, whose padding box is given, for the paths that are in it.
 RouteFramed(g, frags, node, box) ==

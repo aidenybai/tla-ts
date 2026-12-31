@@ -125,9 +125,10 @@ ShapeViewport(s, node, size) ==
   LET box == SvgBoxOf(s, node) IN
   IF box = Absent THEN [m |-> MatrixIdentity, view |-> size]
   ELSE [m |-> IF NumIsZero(box[3]) \/ NumIsZero(box[4]) THEN Absent ELSE ShapeFit(box, size, SvgAspectSeen(s, node)), view |-> <<box[3], box[4]>>]
+ShapeZoom(g, node) == IF g.cx = Absent THEN OneNum ELSE IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutValues(g, node)[N("-zoom")] ELSE OneNum
 \* The same for an outer svg element, whose zoom scales what it shows.
 ShapePort(g, node, size) ==
-  LET zoom == IF g.cx = Absent THEN OneNum ELSE IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutValues(g, node)[N("-zoom")] ELSE OneNum
+  LET zoom == ShapeZoom(g, node)
       port == ShapeViewport(g.s, node, <<NumDiv(size[1], zoom), NumDiv(size[2], zoom)>>)
   IN IF zoom = OneNum \/ port.m = Absent THEN port ELSE [port EXCEPT !.m = MatrixTimes(MatrixScale(zoom, zoom, OneNum), @)]
 ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")} \cup RouteNames
@@ -165,11 +166,11 @@ ShapeKids(g, node) ==
 \* and has the use elements that the box is in.
 \* host turns the element's coordinates into the outer svg element's, for strokes that keep their width there.
 ShapeHow == [fill |-> TRUE, stroke |-> FALSE, markers |-> FALSE, clipped |-> FALSE, users |-> {}, host |-> MatrixIdentity]
+\* A size of zero disables the rendering of an image or a foreignObject (SVG 2 §8.10).
+ShapeIsFlat(g, node, view) == ShapeLocal(g.s, node) \in {N("image"), N("foreignObject")} /\ \E side \in {N("width"), N("height")} : NumIsZero(ShapeExtent(g, node, side, view))
 ShapeBoxIn(g, node, view, m, how) ==
   LET local == ShapeLocal(g.s, node)
-      \* A size of zero disables the rendering of an image or a foreignObject (SVG 2 §8.10).
-      IsFlat(kid) == ShapeLocal(g.s, kid) \in {N("image"), N("foreignObject")} /\ \E side \in {N("width"), N("height")} : NumIsZero(ShapeExtent(g, kid, side, view))
-      Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent \/ IsFlat(kid) THEN Absent ELSE ShapeBoxIn(g, kid, own.view, MatrixTimes(m, own.m), [how EXCEPT !.host = MatrixTimes(@, own.m)])
+      Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent \/ ShapeIsFlat(g, kid, view) THEN Absent ELSE ShapeBoxIn(g, kid, own.view, MatrixTimes(m, own.m), [how EXCEPT !.host = MatrixTimes(@, own.m)])
       union == WebFold(LAMBDA acc, kid : PathUnion(acc, Kid(kid)), Absent, ShapeKids(g, node))
       x == ShapeSide(g, node, <<120>>, view)
       y == ShapeSide(g, node, <<121>>, view)
@@ -527,7 +528,7 @@ ShapeFrag(g, node, m, box, clip) ==
   LET corner == PathMapped(m, <<box[1], box[2]>>)
       Side(i, k) == LayoutUnits(NumMul(NumSub(box[i + 2], box[i]), IF ShapeIsPlain(m) THEN m.m[k] ELSE OneNum))
   IN [LayoutFrame(node, LayoutValues(g, node), LayoutUnits(corner[1]), LayoutUnits(corner[2]), Side(1, 1), Side(2, 6), ShapeNoEdges) EXCEPT !.clip = clip]
-     @@ [at |-> <<box[1], box[2]>>, lin |-> ShapeLinear(m), turn |-> IF ShapeIsPlain(m) THEN Absent ELSE ShapeLinear(m)]
+     @@ [at |-> <<box[1], box[2]>>, lin |-> IF ShapeIsPlain(m) THEN ShapeLinear(m) ELSE MatrixIdentity, turn |-> IF ShapeIsPlain(m) THEN Absent ELSE ShapeLinear(m)]
 \* A rectangle that hides what is outside of it, in the coordinates of the outer svg element's box.
 ShapeHides(g, box) == <<g.outer, LayoutUnits(box[1]), LayoutUnits(box[2]), LayoutUnits(box[3]), LayoutUnits(box[4])>>
 \* A viewport's rectangle that clips only on the axes whose overflow isn't visible.
@@ -547,7 +548,7 @@ ShapeWalk(g, node, m, view, clip) ==
   IN CASE own.m = Absent -> <<>>
        [] local \in ShapeGroups -> one \o ConcatMap(ShapeKids(g, node), LAMBDA kid : ShapeWalk(g, kid, inner, own.view, within))
        [] local = N("text") -> one \o ShapeTextFrags(g, node, inner, own.view, clips)
-       [] local = N("foreignObject") -> ShapeForeign(g, node, inner, box, clips)
+       [] local = N("foreignObject") -> ShapeForeign(g, node, inner, box, IF ShapeIsFlat(g, node, own.view) THEN <<ShapeHides(g, <<PosZero, PosZero, PosZero, PosZero>>)>> ELSE clips)
        [] OTHER -> one
 \* The fragments of the elements in a text element, and of the runs of letters that follow each other.
 ShapeTextFrags(g, node, m, view, clip) ==
@@ -579,18 +580,19 @@ ShapeTextFrags(g, node, m, view, clip) ==
             clip |-> clip, mode |-> IF isStanding THEN mode ELSE N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, case |-> ShapeValue(g, run.up, N("text-transform")), told |-> O(g.s, run.node).slots.data, from |-> run.from, to |-> run.to, rises |-> <<>>, scale |-> <<NumMul(scales[1], run.wide), scales[2]>>] @@ spin
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
-\* The boxes in a foreignObject, whose matrix turns them as a transform would.
+\* The boxes in a foreignObject, whose matrix turns them as a transform would. Their lengths already hold the zoom of the outer svg element.
 ShapeForeign(g, node, m, area, clip) ==
-  LET v == [LayoutValues(g, node) EXCEPT ![N("position")] = N("relative")]
+  LET v == LayoutValues(g, node)
       kids == TableAdopted(ConcatMap(LayoutKids(g.s, node), LAMBDA kid : LayoutBoxes(g, kid, v)), v, FALSE)
       corner == PathMapped(m, <<area[1], area[2]>>)
-      w == LayoutUnits(NumSub(area[3], area[1]))
+      zoom == ShapeZoom(g, g.outer)
+      w == LayoutUnits(NumMul(zoom, NumSub(area[3], area[1])))
       mode == v[N("writing-mode")]
       box == ModeSeen([k |-> "block", node |-> node, v |-> ModeValues(ModeWay(N("horizontal-tb"), mode), v), kids |-> LayoutRuns(kids, v), flow |-> "flow", display |-> N("flow-root")], ModeOut(mode))
-      placed == LayoutPlace(g, box, LayoutUnits(corner[1]), LayoutUnits(corner[2]), w, LayoutUnits(NumSub(area[4], area[2])), <<>>, w)
-      turn == ShapeLinear(m)
+      placed == LayoutPlace(g, box, LayoutUnits(corner[1]), LayoutUnits(corner[2]), w, LayoutUnits(NumMul(zoom, NumSub(area[4], area[2]))), <<>>, w)
+      turn == IF zoom = OneNum THEN ShapeLinear(m) ELSE MatrixTimes(ShapeLinear(m), MatrixScale(NumDiv(OneNum, zoom), NumDiv(OneNum, zoom), OneNum))
       Clipped(frag) == [frag EXCEPT !.clip = @ \o clip]
-  IN [i \in DOMAIN placed.frags |-> IF i > 1 THEN Clipped(placed.frags[i]) ELSE Clipped(placed.frags[1]) @@ [at |-> <<area[1], area[2]>>, lin |-> turn, turn |-> IF turn = MatrixIdentity THEN Absent ELSE turn]] \o <<>>
+  IN [i \in DOMAIN placed.frags |-> IF i > 1 THEN Clipped(placed.frags[i]) ELSE Clipped(placed.frags[1]) @@ [at |-> <<area[1], area[2]>>, lin |-> IF zoom = OneNum THEN MatrixIdentity ELSE MatrixScale(zoom, zoom, OneNum), turn |-> IF turn = MatrixIdentity THEN Absent ELSE turn]] \o <<>>
 \* The fragments in an outer svg element, whose content box is given.
 ShapesOf(g, box, x, y, w, h) ==
   LET size == <<LayoutNum(w), LayoutNum(h)>>

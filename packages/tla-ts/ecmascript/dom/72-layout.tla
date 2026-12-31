@@ -556,7 +556,8 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isRoot == ~LayoutIsOpenBox(g, box) \/ box.node = g.root
       isOpen == LayoutIsOpenTop(g, box, edges)
       fill == IF h # Absent THEN Absent ELSE QuirkFill(g, box, edges)
-      filled == LayoutInlined(g, box, LayoutFill(QuirkInside(ModeKnown(g, box, h, sides), box, h, fill), IF legend = 0 THEN LayoutPadded(box, room) ELSE [LayoutPadded(box, room) EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, IF LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN h ELSE IF "base" \in DOMAIN box THEN box.base ELSE IF "isLoose" \in DOMAIN box THEN Absent ELSE h, IF isRoot THEN <<>> ELSE floats, isOpen))
+      within == StripShut(g, box, top, h)
+      filled == LayoutInlined(g, box, StripKept(g, within, LayoutFill(QuirkInside(ModeKnown(within, box, h, sides), box, h, fill), IF legend = 0 THEN LayoutPadded(box, room) ELSE [LayoutPadded(box, room) EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, IF LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN h ELSE IF "base" \in DOMAIN box THEN box.base ELSE IF "isLoose" \in DOMAIN box THEN Absent ELSE h, IF isRoot THEN <<>> ELSE floats, isOpen)))
       floor == IF isRoot THEN WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), IF g.clamp = Absent THEN filled.floats ELSE <<>>) ELSE filled.bottom
       isShut == "isHeld" \in DOMAIN filled \/ LayoutHeldSize(box, 2) # Absent \/ isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
       hasMark == "mark" \in DOMAIN box
@@ -935,7 +936,7 @@ LayoutOwnNatural(g, kid) ==
       zoom == kid.v[N("-zoom")]
       Sized(w, h, isScaled) == [w |-> w, h |-> h, isScaled |-> isScaled]
       Zoomed(w, h, isScaled) == IF zoom = OneNum THEN Sized(w, h, isScaled) ELSE Sized(LayoutUnits(NumMul(LayoutNum(w), zoom)), LayoutUnits(NumMul(LayoutNum(h), zoom)), isScaled)
-      Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 THEN default ELSE n.i)
+      Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 \/ (n.i = 0 /\ name \in {N("cols"), N("rows")}) THEN default ELSE n.i)
       box == SvgBoxOf(g.s, node)
       hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspectSeen(g.s, node)[1] # 1
       \* Only absolute lengths give an svg element a natural size (csswg issue 14117).
@@ -961,7 +962,7 @@ LayoutOwnNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN [isFilling |-> TRUE] @@ Zoomed(64 * 300, 64 * 150, FALSE) ELSE [isSized |-> TRUE] @@ Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
        [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Pictured(own)
        [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> LET size == FitNatural(g, node) IN Zoomed(size[1], size[2], FALSE)
-       [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized((Side(N("cols"), 20) \div 64) * (((font.advance + 32) \div 64) * 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
+       [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized((Side(N("cols"), 20) \div 64) * (((font.advance + 32) \div 64) * 64), (Side(N("rows"), 2) \div 64) * font.line, FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, GateNames \cup CaptureButtons) -> Sized(LayoutMax(12 * font.advance, 64), font.line, FALSE)
        [] WebIsHtml(g.s, node, {N("progress")}) -> Sized(10 * font.size, font.size, FALSE)

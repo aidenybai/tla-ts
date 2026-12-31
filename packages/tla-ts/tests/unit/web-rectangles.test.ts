@@ -50,3 +50,42 @@ it("measures each radius to a corner, and keeps the sides' ratio where one keywo
     `NumToInt(MathFloor(RimReach(N("closest-corner"), FALSE, ${isAlone}, <<NumFromInt(175), NumFromInt(100)>>, <<NumFromInt(250), NumFromInt(275)>>, 2)))`;
   expect(await print([getRadius("FALSE"), getRadius("TRUE")], false)).toEqual(["125", "141"]);
 });
+
+const getUncut = (styles: Readonly<Record<string, string>>, frags: string, place: number) =>
+  `LET node == ${getNode(1)}
+       frags == ${frags}
+       got == [frags |-> frags, cx |-> [known |-> (LayoutTarget(node) :> [used |-> ${getStyles(styles)}])]]
+       all == RimUncut(got, frags[${place}])
+   IN IF all = Absent THEN Absent ELSE <<all.x, all.y, all.w, all.h>>`;
+
+const getPieces = (wide: number, tall: number) =>
+  `[i \\in 1..2 |-> [k |-> "box", node |-> node, x |-> i * 1000, y |-> 0, w |-> ${wide}, h |-> ${tall}, border |-> <<1, 1, 1, 1>>, padding |-> <<0, 0, 0, 0>>, piece |-> <<(i - 1) * 100, 150>>]]`;
+
+const LINES = `[i \\in 1..3 |-> [k |-> "inline", node |-> node, x |-> 0, y |-> i * 20, w |-> i * 10, h |-> 20, ends |-> <<i = 1, i = 3>>]]`;
+
+// https://drafts.csswg.org/css-break-3/#break-decoration
+it("finds the whole box around a piece of it", async () => {
+  const slice = { "box-decoration-break": "slice" };
+  expect(
+    await print(
+      [
+        getUncut(slice, getPieces(40, 100), 1),
+        getUncut(slice, getPieces(40, 50), 2),
+        getUncut({ ...slice, "writing-mode": "vertical-lr" }, getPieces(50, 40), 2),
+        getUncut({ ...slice, "writing-mode": "vertical-rl" }, getPieces(50, 40), 2),
+        getUncut({ "box-decoration-break": "clone" }, getPieces(40, 50), 2),
+        getUncut(slice, LINES, 2),
+        getUncut({ ...slice, direction: "rtl" }, LINES, 2),
+      ],
+      false,
+    ),
+  ).toEqual([
+    "<<0, 0, 40, 150>>",
+    "<<0, -100, 40, 150>>",
+    "<<-100, 0, 150, 40>>",
+    "<<0, 0, 150, 40>>",
+    "Absent",
+    "<<-10, 0, 60, 20>>",
+    "<<-30, 0, 60, 20>>",
+  ]);
+});

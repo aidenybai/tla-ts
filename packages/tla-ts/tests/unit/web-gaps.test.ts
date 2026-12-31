@@ -15,7 +15,7 @@ const getItem = (left: number, top: number, right: number, bottom: number) =>
   `[lows |-> <<${left}, ${top}>>, highs |-> <<${right}, ${bottom}>>]`;
 
 const STRIP =
-  "[from |-> 0, leads |-> <<>>, tall |-> 100, isWhole |-> FALSE, short |-> Absent, longs |-> <<>>]";
+  "[from |-> 0, leads |-> <<>>, tall |-> 100, isWhole |-> FALSE, short |-> Absent, longs |-> <<>>, shut |-> Absent]";
 
 const GRID = getDecor("grid", [getGap(1, "100 120 0 220"), getGap(2, "100 120 0 220")]);
 

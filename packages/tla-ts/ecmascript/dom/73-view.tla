@@ -67,7 +67,7 @@ ViewTextCut(s, units, one, first, last) ==
       line == IF "line" \in DOMAIN one THEN [part EXCEPT !.line = <<@[1] + one.x - part.x, @[2] + one.y - part.y, @[3], @[4]>>] ELSE part
   IN [line EXCEPT !.from = first, !.to = last, !.hyphen = IF last = one.to THEN @ ELSE 0]
 ViewTextBoxes(got, s, node, from, to) ==
-  LET units == O(s, node).slots.data
+  LET units == IF node.type = "pseudo" THEN FieldTold(s, node.of) ELSE O(s, node).slots.data
       IsSplit(at) == at \in 1..(Len(units) - 1) /\ (IF at \in 1..(Len(units) - 1) THEN units[at] \in 55296..56319 /\ units[at + 1] \in 56320..57343 ELSE FALSE)
       start == IF IsSplit(from) THEN from - 1 ELSE from
       end == IF IsSplit(to) THEN IF from = to THEN start ELSE to + 1 ELSE to

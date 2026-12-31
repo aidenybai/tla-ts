@@ -1,12 +1,14 @@
 import { expect, it } from "vite-plus/test";
 import { print } from "./web-harness";
 
-const getStrip = (leads: string, tall: number, short = "Absent", longs = "<<>>") =>
-  `[from |-> 0, leads |-> ${leads}, tall |-> ${tall}, isWhole |-> FALSE, short |-> ${short}, longs |-> ${longs}]`;
+const getStrip = (leads: string, tall: number, short = "Absent", longs = "<<>>", shut = "Absent") =>
+  `[from |-> 0, leads |-> ${leads}, tall |-> ${tall}, isWhole |-> FALSE, short |-> ${short}, longs |-> ${longs}, shut |-> ${shut}]`;
 
 const TWO_TALL = getStrip("<<[n |-> 2, tall |-> 100]>>", 50);
 
 const LONG = getStrip("<<>>", 100, "Absent", "<<[i |-> 1, by |-> 30]>>");
+
+const SHUT = getStrip("<<>>", 100, "Absent", "<<>>", "1");
 
 const CASES: readonly (readonly [string, string])[] = [
   [`StripAt(${TWO_TALL}, 150)`, "[from |-> 100, i |-> 1, to |-> 200, next |-> 200]"],
@@ -30,6 +32,11 @@ const CASES: readonly (readonly [string, string])[] = [
   [`StripLonger(${LONG}, <<StripNote("long", 110, "plain", 40)>>)`, "<<[i |-> 1, by |-> 40]>>"],
   [`StripRooms(${getStrip("<<>>", 6400)}, 0, 0, 1280, 12800, TRUE)`, "<<5120, 5120>>"],
   [`StripRooms(${getStrip("<<>>", 6400)}, 0, 0, 1280, 6400, FALSE)`, "<<5120, 1280>>"],
+  [`StripAt(${SHUT}, 50)`, "[from |-> 0, i |-> 0, to |-> 100, next |-> 100]"],
+  [
+    `StripAt(${SHUT}, 750) = [from |-> 100, i |-> 1, to |-> LayoutLimit, next |-> LayoutLimit]`,
+    "TRUE",
+  ],
   [`ColumnsShare(<<[h |-> 300, n |-> 1], [h |-> 100, n |-> 1]>>, 4)`, "100"],
   [`ColumnsShare(<<[h |-> 300, n |-> 1]>>, 2)`, "150"],
 ];
@@ -46,4 +53,18 @@ it("reads the code points of surrogate pairs and of lone surrogates", async () =
   expect(
     await print(["StringToCodePoints(<<97, 55357, 56832, 55357, 98, 56832>>)"], false),
   ).toEqual(["<<97, 128512, 55357, 98, 56832>>"]);
+});
+
+it("clips each piece of a cut box to its column", async () => {
+  const cut = `ColumnsCut(<<[k |-> "box", node |-> 1, x |-> 0, y |-> 50, w |-> 40, h |-> 100, border |-> <<4, 4, 4, 4>>, clip |-> <<<<1, 4, 54, 36, 146>>>>]>>, ${getStrip("<<>>", 100)}, 0, FALSE, LAMBDA i : <<i * 1000, 0>>)`;
+  expect(
+    await print(
+      [`${cut}[1].clip`, `${cut}[2].clip`, `<<${cut}[1].piece, ${cut}[2].piece>>`],
+      false,
+    ),
+  ).toEqual([
+    "<<<<1, 4, 54, 36, 100>>>>",
+    "<<<<1, 1004, 0, 1036, 46>>>>",
+    "<<<<0, 100>>, <<50, 100>>>>",
+  ]);
 });

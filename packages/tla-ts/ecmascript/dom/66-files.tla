@@ -235,6 +235,16 @@ FormEntries(s, form, submitter, charset) ==
       data == WebAlloc(list.s, "FormData", [entries |-> list.v])
       fired == WebFireWith(data.s, form, "FormDataEvent", N("formdata"), [bubbles |-> True, formData |-> data.v])
   IN IF WebFlag(s, form, "isListing") THEN [s |-> s, v |-> Absent] ELSE [s |-> SetSlots(fired.s, form, [isListing |-> FALSE]), v |-> Slots(fired.s, data.v).entries]
+\* A text area's value with the line breaks that its wrap attribute asks for (§4.10.11), after spaces where it can.
+FormWrapped(s, area) ==
+  LET value == Val(HTMLTextAreaElement_get_value(s, area)).value
+      cols == WebParseInteger(WebAttrOf(s, area, N("cols")))
+      most == IF cols = Absent THEN 20 ELSE IF cols.k # "int" \/ cols.i <= 0 THEN 20 ELSE cols.i
+  IN IF WebLower(WebAttrOf(s, area, N("wrap"))) # N("hard") THEN value ELSE JoinUnits([i \in DOMAIN WebSplitOn(value, 10) |-> FormLine(WebSplitOn(value, 10)[i], most)] \o <<>>, <<10>>)
+FormLine(line, most) ==
+  LET spaces == {i \in 1..most : line[i] = 32}
+      cut == IF spaces = {} THEN most ELSE CHOOSE i \in spaces : \A k \in spaces : k <= i
+  IN IF Len(line) <= most THEN line ELSE SubSeq(line, 1, cut) \o <<10>> \o FormLine(SubSeq(line, cut + 1, Len(line)), most)
 FormEntriesOf(s, controls, submitter, charset, acc) ==
   IF controls = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET field == Head(controls)
@@ -257,7 +267,7 @@ FormEntriesOf(s, controls, submitter, charset, acc) ==
                  [] type \in {N("checkbox"), N("radio")} -> <<Entry(name, IF value = Absent THEN N("on") ELSE value)>>
                  [] type = N("file") -> IF files = <<>> THEN <<[name |-> WebScalar(name), value |-> empty.v]>> ELSE [i \in DOMAIN files |-> [name |-> WebScalar(name), value |-> files[i]]]
                  [] type = N("hidden") /\ WebLower(name) = N("_charset_") -> <<Entry(name, EncodingNamed[charset].units)>>
-                 [] WebIsHtml(s, field, {N("textarea")}) -> <<Entry(name, Val(HTMLTextAreaElement_get_value(s, field)).value)>>
+                 [] WebIsHtml(s, field, {N("textarea")}) -> <<Entry(name, FormWrapped(s, field))>>
                  [] WebIsHtml(s, field, {N("button")}) -> <<Entry(name, IF value = Absent THEN <<>> ELSE value)>>
                  [] OTHER -> <<Entry(name, Val(HTMLInputElement_get_value(s, field)).value)>>
       dirname == WebAttrOf(s, field, N("dirname"))

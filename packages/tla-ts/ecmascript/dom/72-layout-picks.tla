@@ -74,7 +74,7 @@ FieldLine(g, kid) ==
       name == FieldName(g.s, node)
       isArea == WebIsHtml(g.s, node, {N("textarea")})
       text == FieldTold(g.s, node)
-      units == CASE name = N("::placeholder") -> WebAttrOf(g.s, node, N("placeholder")) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10) [] OTHER -> text
+      units == CASE name = N("::placeholder") -> LET hint == WebAttrOf(g.s, node, N("placeholder")) IN IF isArea THEN HtmlInput(hint) ELSE SelectSeq(hint, LAMBDA unit : unit \notin {10, 13}) [] isArea /\ text[Len(text)] = 10 -> Append(text, 10) [] OTHER -> text
       own == LayoutValues(g, LayoutPseudo(node, name))
       IsPassed(prop) == prop = N("-faces") \/ (IF prop \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[prop].isInherited /\ prop \notin {N("writing-mode"), N("direction"), N("text-orientation")})
       v == (IF isArea THEN <<>> ELSE (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")))

@@ -197,8 +197,8 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       s2 == WebFold(TrailMarked, WebConnectMarked(WebConnect(met, entered), entered), nodes)
   IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(IF WebState(s2).hasSmil THEN SmilEntered(s2, entered) ELSE s2, parent)
-\* The steps of a style element whose text or children changed (HTML §4.2.6).
-WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
+\* The steps of a style element or a text area whose text or children changed (HTML §4.2.6, §4.10.11).
+WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("textarea")}) THEN (IF WebSlotOr(s, node, "selection", Absent) = Absent THEN s ELSE SetSlots(s, node, [selection |-> WebSelectionOf(s, node)])) ELSE IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
   IF nodes = <<>> THEN s ELSE
   LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)

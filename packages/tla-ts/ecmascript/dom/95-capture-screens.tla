@@ -116,7 +116,7 @@ CaptureWheel(s, controller, event) ==
       top == WebTopPage(s, s.realmId)
   IN IF CaptureControlFault(s, controller) # "" \/ ~slots.isTrusted THEN s ELSE WebInPage(box.s, top, LAMBDA t : [s |-> WebAddTimer(t, NumFromInt(0), task).s]).s
 CaptureWheeled(s, task) ==
-  LET hit == Document_elementFromPoint(s, WebPage(s).document, <<Num(task.x), Num(task.y)>>)
+  LET hit == DocumentOrShadowRoot_elementFromPoint(s, WebPage(s).document, <<Num(task.x), Num(task.y)>>)
       init == [bubbles |-> True, cancelable |-> True, composed |-> True, clientX |-> Num(task.x), clientY |-> Num(task.y), deltaX |-> task.deltaX, deltaY |-> task.deltaY]
   IN IF Val(hit) = Null THEN hit.s ELSE WebFireWith(hit.s, Val(hit), "WheelEvent", N("wheel"), init).s
 

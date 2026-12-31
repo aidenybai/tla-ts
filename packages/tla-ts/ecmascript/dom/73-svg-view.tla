@@ -155,7 +155,7 @@ SVGTextContentElement_selectSubString(s, this, a) ==
 \* A point of a fragment of an SVG element, in the element's own coordinates.
 ShapePointAt(frag, point) ==
   LET offset == <<NumSub(point[1], LayoutNum(frag.x)), NumSub(point[2], LayoutNum(frag.y))>>
-  IN PathAdd(frag.at, IF frag.turn # Absent THEN offset ELSE PathMapped(MatrixInverse(frag.lin), offset))
+  IN PathAdd(frag.at, PathMapped(MatrixInverse(frag.lin), offset))
 \* Whether a point takes the pointer for a fragment of an SVG element (§15.5). The point is one in the fragment's own coordinates.
 ShapeIsHit(got, frag, point) ==
   LET node == frag.node

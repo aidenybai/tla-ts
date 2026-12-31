@@ -17,7 +17,7 @@ HighlightRegistry_highlightsFromPoint(s, this, a) ==
       root == WebRoot(hits.s, hits.nodes[1])
       isHidden == WebIsShadowRoot(hits.s, root) /\ WebIndexIn(a[3]["shadowRoots"], root) = 0
       Holds(t, range) == \E box \in Range(ViewRange(t, range).boxes) : ~NumLess(x, box[1]) /\ NumLess(x, box[3]) /\ ~NumLess(y, box[2]) /\ NumLess(y, box[4])
-      Hit(t, highlight) == SelectSeq(WebLikeItems(t, highlight), LAMBDA range : MarkIsValid(t, range, doc) /\ Holds(t, range))
+      Hit(t, highlight) == SelectSeq(WebLikeItems(t, highlight), LAMBDA range : MarkIsValid(t, range, doc) /\ WebRoot(t, Slots(t, range).start.node) = root /\ Holds(t, range))
       marks == WebLikeItems(hits.s, this)
       Priority(mark) == Slots(hits.s, mark.value).priority.value
       \* The last of those that have the same priority comes first.

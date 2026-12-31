@@ -1,8 +1,9 @@
 \* Columns (CSS Multi-column Layout 1 and 2). The content between two spanners is laid out as a strip of one column's width, whose lines and
 \* boxes keep clear of the places where a column ends, and then cut into columns.
-\* A strip is [from, leads, tall, isWhole, short, longs]: where it starts, its first columns as groups of [n, tall], how tall the others are,
+\* A strip is [from, leads, tall, isWhole, short, longs, shut]: where it starts, its first columns as groups of [n, tall], how tall the others are,
 \* whether it's only measured, the column that has less room, so that a break comes earlier, as [i, room, lack], or Absent, and the columns
-\* that go on below their room, since something in them can't be cut, in their order as [i, by].
+\* that go on below their room, since something in them can't be cut, in their order as [i, by]. The column shut, or Absent, never ends, since
+\* a box that hides what overflows it ends there.
 StripIn(leads, i, from, tall, y) ==
   LET n == IF leads = <<>> THEN 0 ELSE leads[1].n
       own == IF leads = <<>> THEN tall ELSE leads[1].tall
@@ -15,8 +16,9 @@ StripOf(strip, i) ==
       Longer(acc, long) == IF long.i < i THEN [acc EXCEPT !.above = @ + long.by] ELSE IF long.i = i THEN [acc EXCEPT !.by = long.by] ELSE acc
       moved == WebFold(Longer, [above |-> 0, by |-> 0], strip.longs)
       from == found.from + found.left * found.tall + moved.above
-  IN [from |-> from, to |-> from + found.tall, next |-> from + found.tall + moved.by]
-StripAt(strip, y) ==
+  IN IF strip.shut = i THEN [from |-> from, to |-> LayoutLimit, next |-> LayoutLimit] ELSE [from |-> from, to |-> from + found.tall, next |-> from + found.tall + moved.by]
+StripAt(strip, y) == LET at == StripIsAt(strip, y) IN IF strip.shut = Absent THEN at ELSE IF at.i < strip.shut THEN at ELSE [i |-> strip.shut] @@ StripOf(strip, strip.shut)
+StripIsAt(strip, y) ==
   LET Step(acc, long) == IF acc.found # Absent THEN acc ELSE LET column == StripOf(strip, long.i) IN IF y < column.from THEN acc ELSE IF y < column.next THEN [acc EXCEPT !.found = [i |-> long.i] @@ column] ELSE [acc EXCEPT !.above = @ + long.by]
       done == WebFold(Step, [above |-> 0, found |-> Absent], strip.longs)
       plain == StripIn(strip.leads, 0, strip.from, strip.tall, y - done.above)
@@ -104,7 +106,7 @@ StripNext(g, box, state, kid, x, w, h) ==
       got == LayoutNext(inner, box, acc, kid, x, w, h)
       befores == StripBreaks(g, kid, N("break-before")) \cup got.asks[1]
       afters == StripBreaks(g, kid, N("break-after")) \cup got.asks[2]
-      isBroken == paged.asks # Absent /\ (paged.isBroken \/ StripForces(befores))
+      isBroken == paged.asks # Absent /\ at.next # LayoutLimit /\ (paged.isBroken \/ StripForces(befores))
       isKept == paged.hasKid /\ (paged.isKept \/ StripAvoids(befores))
       \* Margins at a break that isn't forced count as nothing (§5.2).
       Moved(y, isForced, lack) == LayoutNext(inner, box, [acc EXCEPT !.bottom = IF isForced THEN y ELSE y - lead, !.trail = LayoutNoMargin, !.isOpen = FALSE, !.frags = Append(@, StripCut(y, IF isForced THEN "forced" ELSE IF isKept THEN "flaw" ELSE "plain", lack))], kid, x, w, h)
@@ -157,12 +159,19 @@ StripNext(g, box, state, kid, x, w, h) ==
       goesBack == IF since = Absent THEN [isFree |-> FALSE, acc |-> acc, paged |-> paged, kids |-> <<kid>>] ELSE IF isKept \/ ~paged.hasKid THEN [since EXCEPT !.kids = Append(@, kid)] ELSE [isFree |-> TRUE, acc |-> acc, paged |-> paged, kids |-> <<kid>>]
       from == Len(acc.frags) + 1
       flaws == IF done.start = Absent THEN <<>> ELSE StripFlaws(strip, done.start, done.bottom, insets, whole \/ StripIsKept(kid)) \o (IF done.early = Absent THEN <<>> ELSE <<StripCut(done.start, "flaw", done.early)>>) \o (IF isSplit /\ isExact THEN <<StripCut(done.start, "flaw", lack)>> ELSE <<>>)
-      longs == IF done.start = Absent \/ ~whole THEN <<>> ELSE StripLong(strip, done.start, done.bottom)
+      \* An edge that no column holds can't break either.
+      Edged(y, size) == LET room == StripAt(strip, y) IN IF size <= room.to - room.from THEN <<>> ELSE StripLong(strip, y, y + size)
+      longs == IF done.start = Absent THEN <<>> ELSE IF whole THEN StripLong(strip, done.start, done.bottom) ELSE Edged(done.start, insets[1]) \o Edged(done.bottom - insets[2], insets[2])
       \* What follows a box that can't be cut and is too tall for its column goes to the next one.
       held == IF ~whole \/ done.start = Absent \/ strip.isWhole THEN done.bottom ELSE LayoutMin(done.bottom, StripAt(strip, done.start).next)
       \* One without a height is at the end of the column before.
       isLow == whole /\ done.start # Absent /\ paged.hasKid /\ ~isBroken /\ (IF done.start = Absent THEN FALSE ELSE done.bottom = done.start /\ done.start = at.from /\ at.i # 0)
-      tied == IF done.start = Absent THEN done ELSE [done EXCEPT !.bottom = held, !.frags = (IF whole THEN SubSeq(@, 1, from - 1) \o StripTied(SubSeq(@, from, Len(@)), done.start - (IF isLow THEN 1 ELSE 0)) ELSE @) \o flaws \o longs]
+      \* What a negative margin pulls above the start of its column stays in that column.
+      isAbove == done.start # Absent /\ ~strip.isWhole /\ at.i # 0 /\ acc.bottom > at.from /\ (IF done.start = Absent THEN FALSE ELSE done.start < at.from)
+      Raised(one) == IF StripIsNote(one) \/ "tie" \in DOMAIN one \/ one.y >= at.from \/ one.y + one.h > at.next THEN one ELSE [tie |-> [by |-> one.y - at.from, isWhole |-> TRUE]] @@ one
+      tied == IF done.start = Absent THEN done
+              ELSE [done EXCEPT !.bottom = held, !.frags = (IF whole THEN SubSeq(@, 1, from - 1) \o StripTied(SubSeq(@, from, Len(@)), IF isAbove THEN at.from ELSE done.start - (IF isLow THEN 1 ELSE 0))
+                                                            ELSE IF isAbove THEN SubSeq(@, 1, from - 1) \o [i \in 1..(Len(@) - from + 1) |-> Raised(@[from + i - 1])] \o <<>> ELSE @) \o flaws \o longs]
       \* No break is between a box's content and its padding or border below (§4.1), so that one before the end of the content comes earlier.
       isSized == kid.node = Null \/ (IF kid.node = Null THEN FALSE ELSE kid.v[N("height")] # N("auto") \/ LayoutOr(LayoutLength(N("min-height"), kid.v[N("min-height")], Absent), 0) # 0)
       Crosses(one) == LET around == StripAt(strip, one.bottom - insets[2] - 1) IN one.bottom > around.to /\ insets[2] <= around.to - around.from /\ one.bottom - insets[2] > around.from
@@ -361,11 +370,22 @@ ColumnsCut(frags, strip, x, isNested, Place(_)) ==
                   room == IF "isAside" \in DOMAIN one THEN column.to ELSE column.next
                   high == IF i = final.i THEN LayoutMin(y + one.h, IF "isAside" \in DOMAIN one THEN room ELSE y + one.h) ELSE room
                   isClone == "isClone" \in DOMAIN one
-                  part == [bare EXCEPT !.y = low + tie.by, !.h = high - low, !.border = <<IF i = first.i \/ isClone THEN @[1] ELSE 0, @[2], IF i = final.i \/ isClone THEN @[3] ELSE 0, @[4]>>]
+                  \* The pieces of a box that hides what overflows it each hide it on their own.
+                  Cut(clip) == [clip EXCEPT ![3] = IF @ = -LayoutLimit THEN @ ELSE LayoutMax(@, column.from), ![5] = IF @ = LayoutLimit THEN @ ELSE LayoutMin(@, column.next)]
+                  part == [bare EXCEPT !.y = low + tie.by, !.h = high - low, !.clip = [k \in DOMAIN @ |-> Cut(@[k])] \o <<>>, !.border = <<IF i = first.i \/ isClone THEN @[1] ELSE 0, @[2], IF i = final.i \/ isClone THEN @[3] ELSE 0, @[4]>>]
                   \* What a box is a piece of: how far above the piece the box starts, and how tall it is.
-              IN LayoutShift(<<IF first.i = final.i THEN bare ELSE [piece |-> <<low - y, one.h>>] @@ part>>, place[1] - x, place[2] - column.from)
+              IN LayoutShift(<<IF first.i = final.i THEN [bare EXCEPT !.clip = [k \in DOMAIN @ |-> Cut(@[k])] \o <<>>] ELSE [piece |-> <<low - y, one.h>>] @@ part>>, place[1] - x, place[2] - column.from)
         IN IF StripIsNote(one) THEN <<>> ELSE ConcatMap([k \in 1..(final.i - first.i + 1) |-> first.i + k - 1] \o <<>>, Piece)
   IN ConcatMap(frags, Pieces)
+\* The strip in a box of a set height that hides what overflows it, which can't need a column after the one that the box ends in, and what was
+\* laid out there.
+StripShut(g, box, y, h) ==
+  IF g.strip = Absent \/ h = Absent THEN g ELSE IF g.strip.isWhole \/ g.strip.shut # Absent \/ ~LayoutHidesOn(box, N("overflow-y")) THEN g ELSE [g EXCEPT !.strip.shut = StripAt(g.strip, y + LayoutMax(h, 1) - 1).i]
+StripKept(g, inner, laid) ==
+  IF g.strip = Absent THEN laid ELSE IF inner.strip.shut = g.strip.shut THEN laid
+  ELSE LET column == StripOf(g.strip, inner.strip.shut)
+           Kept(one) == IF StripIsNote(one) \/ one.y < column.from THEN one ELSE [tie |-> [by |-> LayoutMax(one.y - column.to + 1, 0), isWhole |-> TRUE]] @@ one
+       IN [laid EXCEPT !.frags = [i \in DOMAIN @ |-> Kept(@[i])] \o <<>>]
 \* Whether each piece of a box has all of its padding and its borders (CSS Fragmentation 4 §5.4).
 StripClones(g, box) ==
   IF g.strip = Absent \/ box.node = Null THEN FALSE ELSE IF g.strip.isWhole \/ box.v[N("box-decoration-break")] # N("clone") THEN FALSE
@@ -388,7 +408,7 @@ StripInner(strip, y, top, low, count) ==
       own == IF final = Absent THEN <<Lead(at.i)>> ELSE [k \in 1 .. count |-> Lead(at.i + k - 1)] \o <<>>
       short == IF strip.short = Absent THEN Absent ELSE IF strip.short.i < at.i THEN Absent
                ELSE [i |-> strip.short.i - at.i, room |-> LayoutMax(strip.short.room - (IF strip.short.i = at.i THEN y + top - at.from ELSE IF final = Absent THEN top ELSE IF strip.short.i > final THEN 0 ELSE top) - (IF final = Absent THEN low ELSE IF strip.short.i >= final THEN 0 ELSE low), 0), lack |-> strip.short.lack]
-  IN [from |-> y + top, leads |-> WebFold(Step, [left |-> at.i + Len(own), out |-> own], strip.leads).out, tall |-> IF final # Absent THEN strip.tall ELSE LayoutMax(strip.tall - top - low, 64), isWhole |-> FALSE, short |-> short, longs |-> LET kept == SelectSeq(strip.longs, LAMBDA long : long.i >= at.i) IN [k \in DOMAIN kept |-> [kept[k] EXCEPT !.i = @ - at.i]] \o <<>>]
+  IN [shut |-> IF strip.shut = Absent THEN Absent ELSE LayoutMax(strip.shut - at.i, 0), from |-> y + top, leads |-> WebFold(Step, [left |-> at.i + Len(own), out |-> own], strip.leads).out, tall |-> IF final # Absent THEN strip.tall ELSE LayoutMax(strip.tall - top - low, 64), isWhole |-> FALSE, short |-> short, longs |-> LET kept == SelectSeq(strip.longs, LAMBDA long : long.i >= at.i) IN [k \in DOMAIN kept |-> [kept[k] EXCEPT !.i = @ - at.i]] \o <<>>]
 \* What was laid out from y in a strip of its own, in the strip around it. By tells how far down a column's content goes, and the last floats
 \* are new ones.
 StripOuter(inner, laid, y, count, By(_)) ==
@@ -461,7 +481,7 @@ ColumnsLaid(g, box, way, strip) ==
   IN [laid EXCEPT !.bottom = WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), laid.bottom + LayoutCollapsed(laid.trail), laid.floats)]
 ColumnsTried(g, box, way, leads, tall, most) == ColumnsLong(g, box, way, leads, tall, most, <<>>)
 ColumnsLong(g, box, way, leads, tall, most, longs) ==
-  LET strip == [from |-> way.y, leads |-> leads, tall |-> LayoutMax(IF most = Absent THEN tall ELSE LayoutMin(tall, most), 64), isWhole |-> FALSE, short |-> Absent, longs |-> longs]
+  LET strip == [from |-> way.y, leads |-> leads, tall |-> LayoutMax(IF most = Absent THEN tall ELSE LayoutMin(tall, most), 64), isWhole |-> FALSE, short |-> Absent, longs |-> longs, shut |-> Absent]
       laid == ColumnsLaid(g, box, way, strip)
       used == ColumnsUsed(laid, strip)
       longer == StripLonger(strip, laid.frags)
@@ -515,7 +535,7 @@ ColumnsRow(g, box, kids, x, w, h, d, spot, isBalanced, isFinal) ==
       Left(i) == LET far == IF count.w = 0 THEN i * gap ELSE (i * (w + gap)) \div count.n IN IF isRight THEN x + w - count.w - far ELSE x + far
       bare == ColumnsBare(box, kids)
       way == [x |-> x, y |-> y, w |-> count.w, h |-> h, n |-> count.n, isShared |-> isBalanced \/ (d.end = Absent /\ spot.left = Absent)]
-      whole == ColumnsLaid(StripFree(g), bare, way, [from |-> y, leads |-> <<>>, tall |-> LayoutLimit, isWhole |-> TRUE, short |-> Absent, longs |-> <<>>])
+      whole == ColumnsLaid(StripFree(g), bare, way, [from |-> y, leads |-> <<>>, tall |-> LayoutLimit, isWhole |-> TRUE, short |-> Absent, longs |-> <<>>, shut |-> Absent])
       forced == SelectSeq(whole.frags, LAMBDA one : IF one.k = "cut" THEN one.way = "forced" ELSE FALSE)
       ends == [i \in DOMAIN forced |-> forced[i].y] \o <<ColumnsLow(whole)>>
       runs == [i \in DOMAIN ends |-> [h |-> LayoutMax(ends[i] - (IF i = 1 THEN y ELSE ends[i - 1]), 0), n |-> 1]] \o <<>>

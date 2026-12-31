@@ -41,9 +41,9 @@ SketchGroupAt(got, ups, i) ==
       \* The root element, which has a name by default, shows the white of the page behind it.
       isRoot == SketchHasMask(v) \/ (v[N("view-transition-name")] # N("none") /\ node # WebDocumentElement(got.s, got.doc)) \/ LayoutWillChange(v, {N("opacity"), N("filter"), N("backdrop-filter"), N("mix-blend-mode"), N("clip-path"), N("mask"), N("mask-image"), N("mask-border")})
       isActing == isSpread \/ alpha # OneNum \/ filter # N("none") \/ backdrop # N("none") \/ v[N("mix-blend-mode")] # N("normal")
-      \* In SVG only some properties isolate, and an outermost svg element does (SVG 2 §3.4.1).
-      isApart == IF RimIsDrawn(got.s, node) THEN v[N("isolation")] = N("isolate") \/ SketchHasMask(v)
-                 ELSE i = Len(ups) \/ LayoutIsStacked(v) \/ ShapeLocal(got.s, node) \in {N("svg"), N("foreignObject")} \/ (v[N("z-index")] # N("auto") /\ ViewIsItem(got.s, got, node))
+      \* In SVG only some properties isolate (Compositing 1 §3.3).
+      isApart == IF RimIsDrawn(got.s, node) THEN v[N("isolation")] = N("isolate") \/ SketchHasMask(v) \/ LayoutWillChange(v, {N("isolation"), N("opacity"), N("filter"), N("mix-blend-mode"), N("clip-path"), N("mask"), N("mask-image")})
+                 ELSE i = Len(ups) \/ LayoutIsStacked(v) \/ (v[N("z-index")] # N("auto") /\ ViewIsItem(got.s, got, node))
   IN IF v[N("display")] = N("contents") \/ ~(isActing \/ (got.isMixed /\ isApart)) THEN <<>>
      ELSE <<SketchGroup(SketchGroupName(node), alpha, v[N("mix-blend-mode")], filter, FilterList(got, node, filter), backdrop, FilterList(got, node, backdrop), isRoot, SketchAxes(got, node), SketchClips(got, clips),
                         SketchList(IF isSpread THEN SketchMasksOf(got, near, clips) ELSE <<>>), SketchList(IF isSpread THEN ConcatMap(near, LAMBDA up : SketchVeil(got, up)) ELSE <<>>), box)>>

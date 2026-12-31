@@ -45,12 +45,20 @@ RimFlatness(curve) ==
   LET far == NumExponentiate(PathHalf, NumDiv(OneNum, NumExponentiate(NumFromInt(2), NumAbs(curve)))) IN
   IF ~NumLess(curve, PosZero) THEN PosZero ELSE IF NumIsFinite(curve) THEN NumSub(NumMul(NumFromInt(2), far), OneNum) ELSE OneNum
 RimSquare == <<<<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>>>
-RimRadii(g, node, size) ==
-  LET Pair(name) ==
-        LET parts == CssNoSpace(CssTokensOf(RimValue(g, node, name)))
+\* The radii of a fragment's corners, which are those of the whole box, without the corners where the box goes on in another fragment.
+RimRadii(g, frag, room) ==
+  LET isLevel == LayoutValues(g, frag.node)[N("writing-mode")] = N("horizontal-tb")
+      \* The axis along which the box is cut, and how large all of it is there.
+      axis == IF (frag.k = "inline") = isLevel THEN 1 ELSE 2
+      whole == IF frag.k = "inline" THEN LayoutSum(LET all == RimFrags(g, frag.node) IN [i \in DOMAIN all |-> IF axis = 1 THEN all[i].w ELSE all[i].h] \o <<>>) ELSE frag.piece[2]
+      cuts == RimCuts(g, frag)
+      size == IF cuts = {} THEN room ELSE [room EXCEPT ![axis] = LayoutNum(whole)]
+      Pair(name) ==
+        LET parts == CssNoSpace(CssTokensOf(RimValue(g, frag.node, name)))
         IN <<MathMax2(PosZero, RimLength(parts[1], size[1])), MathMax2(PosZero, RimLength(parts[Len(parts)], size[2]))>>
       pairs == [i \in 1..4 |-> Pair(RimRadiusNames[i])] \o <<>>
-  IN IF pairs = RimSquare THEN pairs ELSE RimFitted(pairs, size, RimCurves(g, node))
+      fitted == RimFitted(pairs, size, RimCurves(g, frag.node))
+  IN IF pairs = RimSquare THEN pairs ELSE IF cuts = {} THEN fitted ELSE [i \in 1..4 |-> IF Range(<<<<1, 4>>, <<1, 2>>, <<3, 2>>, <<3, 4>>>>[i]) \cap cuts = {} THEN fitted[i] ELSE <<PosZero, PosZero>>] \o <<>>
 \* The radii of an edge that's outside of a border's by outs, or inside of it by negative ones.
 RimGrown(pairs, size, outs) ==
   LET Cube(n) == NumMul(n, NumMul(n, n))
@@ -164,11 +172,11 @@ RimOutline(border, pairs, curves, outs) ==
   IN ConcatMap(<<2, 3, 4, 1>>, Corner)
 RimCurves(g, node) == [i \in 1..4 |-> RimCurve(CssComputed(g.s, g.cx, LayoutTarget(node), RimCornerNames[i]))] \o <<>>
 RimIsRound(pairs, curves) == \A i \in 1..4 : curves[i] = OneNum \/ NumIsZero(pairs[i][1]) \/ NumIsZero(pairs[i][2])
-\* The contour of a node's border at an edge, from the end of the top left corner on.
-RimContour(g, node, border, outs) ==
+\* The contour of a fragment's border at an edge, from the end of the top left corner on.
+RimContour(g, frag, border, outs) ==
   LET size == RimSize(border)
-      pairs == RimRadii(g, node, size)
-      curves == RimCurves(g, node)
+      pairs == RimRadii(g, frag, size)
+      curves == RimCurves(g, frag.node)
       points == RimOutline(border, pairs, curves, outs)
   IN PathPieces(IF pairs = RimSquare THEN RimCorners(RimOut(border, outs), RimSquare) ELSE IF RimIsRound(pairs, curves) THEN RimCorners(RimOut(border, outs), RimGrown(pairs, size, outs))
                 ELSE <<RimMove(points[Len(points)])>> \o [i \in DOMAIN points |-> RimLine(points[i])] \o <<RimClose>>)
@@ -187,6 +195,27 @@ RimCuts(got, frag) ==
        [] "piece" \notin DOMAIN frag -> {}
        [] v[N("box-decoration-break")] = N("clone") -> {}
        [] OTHER -> LET isLeft == way \in {N("vertical-lr"), N("sideways-lr")} IN Cut(frag.piece[1] > 0, IF isAcross THEN 1 ELSE IF isLeft THEN 4 ELSE 2) \cup Cut(frag.piece[1] + size < frag.piece[2], IF isAcross THEN 3 ELSE IF isLeft THEN 2 ELSE 4)
+\* All of the box that a cut fragment is a piece of, from the corner of the fragment, or Absent. The lines of an inline box stand in a row.
+RimUncut(got, frag) ==
+  LET v == LayoutValues(got, frag.node)
+      way == v[N("writing-mode")]
+      all == RimFrags(got, frag.node)
+      at == CHOOSE i \in DOMAIN all : all[i].x = frag.x /\ all[i].y = frag.y
+      isInline == frag.k = "inline"
+      isAcross == isInline = (way = N("horizontal-tb"))
+      Size(one) == IF isAcross THEN one.w ELSE one.h
+      Before == LayoutSum([i \in 1..(at - 1) |-> Size(all[i])] \o <<>>)
+      whole == IF isInline THEN LayoutSum([i \in DOMAIN all |-> Size(all[i])] \o <<>>) ELSE frag.piece[2]
+      from == IF isInline THEN Before ELSE frag.piece[1]
+      \* A box starts at the right or at the bottom where its lines or its blocks run that way.
+      isBack == IF isInline THEN (v[N("direction")] = N("rtl")) # (way = N("sideways-lr")) ELSE way \in {N("vertical-rl"), N("sideways-rl")}
+      start == IF isBack THEN Size(frag) + from - whole ELSE 0 - from
+      Most(i) == WebFold(LAMBDA acc, one : LayoutMax(acc, one.border[i]), 0, all)
+      edges == IF isInline THEN LayoutOwnEdges(v, 0) ELSE [border |-> <<Most(1), Most(2), Most(3), Most(4)>>, padding |-> frag.padding]
+  IN IF RimCuts(got, frag) = {} THEN Absent
+     ELSE [border |-> edges.border, padding |-> edges.padding, x |-> IF isAcross THEN start ELSE 0, y |-> IF isAcross THEN 0 ELSE start, w |-> IF isAcross THEN whole ELSE frag.w, h |-> IF isAcross THEN frag.h ELSE whole]
+\* A box that isn't cut, for shapes that are about all of an element.
+RimWhole(node) == [node |-> node, k |-> "box"]
 RimIsDrawn(s, node) == IF node.type = "pseudo" THEN FALSE ELSE ShapeLocal(s, node) \notin {<<>>, N("foreignObject")} /\ ~ShapeIsOuter(s, node)
 RimOuts(frag, word) ==
   LET Side(i) == CASE frag.k = "inline" -> 0
@@ -202,10 +231,10 @@ RimBox(g, node, view, word) ==
   IN IF RimIsDrawn(g.s, node) THEN IF word = N("view-box") THEN <<PosZero, PosZero, view[1], view[2]>> ELSE ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = ~isFill])
      ELSE IF own = <<>> THEN Absent ELSE IF Len(own) > 1 THEN union ELSE RimOut(RimEdge(own[1]), RimOuts(own[1], word))
 \* Whether a point is in a box of an element whose edge has the curves of the element's border.
-RimIsCurved(g, node, edge, outs, p) ==
+RimIsCurved(g, frag, edge, outs, p) ==
   LET size == RimSize(edge)
-      pairs == RimRadii(g, node, size)
-      curves == RimCurves(g, node)
+      pairs == RimRadii(g, frag, size)
+      curves == RimCurves(g, frag.node)
       outline == PathLoop([points |-> RimOutline(edge, pairs, curves, outs)])
   IN IF ~WebState(g.s).hasRims THEN RimIsInside(RimOut(edge, outs), p) ELSE IF pairs = RimSquare THEN RimIsInside(RimOut(edge, outs), p)
      ELSE IF RimIsRound(pairs, curves) THEN RimIsRounded(RimOut(edge, outs), RimGrown(pairs, size, outs), curves, p) ELSE PathWinding(p, outline) > 0
@@ -342,7 +371,7 @@ RimClipped(got, node, view, text, zoom) ==
       words == SelectSeq(tokens, LAMBDA one : one.t = "ident")
       box == RimBox(got, node, view, IF words = <<>> THEN N("border-box") ELSE WebLower(words[1].v))
       edge == RimBox(got, node, <<PosZero, PosZero>>, N("border-box"))
-  IN IF shapes # <<>> THEN RimShape(shapes[1], box, zoom) ELSE [pieces |-> IF isDrawn THEN PathPieces(RimCorners(box, RimSquare)) ELSE RimContour(got, node, edge, RimPast(edge, box)), isEvenOdd |-> FALSE]
+  IN IF shapes # <<>> THEN RimShape(shapes[1], box, zoom) ELSE [pieces |-> IF isDrawn THEN PathPieces(RimCorners(box, RimSquare)) ELSE RimContour(got, RimWhole(node), edge, RimPast(edge, box)), isEvenOdd |-> FALSE]
 RimShape(token, box, zoom) ==
   LET name == WebLower(token.v)
       size == RimSize(box)
@@ -382,7 +411,7 @@ RimIsKept(g, node, text, p, view, seen) ==
      ELSE IF box = Absent THEN TRUE
      ELSE IF shapes # <<>> THEN PathIsFilled(shape.pieces, p, shape.isEvenOdd)
      ELSE IF isDrawn THEN RimIsInside(box, p)
-     ELSE RimIsCurved(g, node, edge, RimPast(edge, box), p)
+     ELSE RimIsCurved(g, RimWhole(node), edge, RimPast(edge, box), p)
 \* The space of a clipPath element's shapes for what refers to it, whose box and viewport are given (CSS Masking 1 §6.1).
 RimSpace(g, node, clip, box, view) ==
   LET isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
@@ -476,21 +505,18 @@ RimIsOnBorder(g, frag, border, p) ==
 RimHolds(g, frag, p) ==
   LET border == IF frag.k = "box" THEN RimBorder(g, frag.node) ELSE <<>>
       edge == RimEdge(frag)
-      lines == RimFrags(g, frag.node)
-      v == LayoutValues(g, frag.node)
-      sides == CssSides(v[N("writing-mode")], v[N("direction")])
-      IsCut(side) == (side = sides.inline[1] /\ frag # lines[1]) \/ (side = sides.inline[2] /\ frag # lines[Len(lines)])
-      size == RimSize(edge)
-      pairs == RimRadii(g, frag.node, size)
-      Kept(i) == IF IsCut(IF i <= 2 THEN N("top") ELSE N("bottom")) \/ IsCut(IF i \in {1, 4} THEN N("left") ELSE N("right")) THEN <<PosZero, PosZero>> ELSE pairs[i]
-      curves == [i \in 1..4 |-> OneNum] \o <<>>
   IN IF border # <<>> THEN RimIsOnBorder(g, frag, border, p) ELSE IF ~RimIsInside(edge, p) THEN FALSE ELSE IF ~WebState(g.s).hasRims \/ frag.k \notin {"box", "inline"} \/ "lin" \in DOMAIN frag THEN TRUE
-     ELSE IF Len(lines) = 1 \/ frag.k = "box" THEN RimIsCurved(g, frag.node, edge, RimOuts(frag, <<>>), p)
-     ELSE pairs = RimSquare \/ RimIsRounded(edge, [i \in 1..4 |-> Kept(i)] \o <<>>, curves, p)
+     ELSE RimIsCurved(g, frag, edge, RimOuts(frag, <<>>), p)
+\* The fragment of a box whose overflow a clip hides.
+RimClipper(g, clip) ==
+  LET own == RimFrags(g, clip[1])
+      Holds(at, size, one, other) == at <= (one + other) \div 2 /\ (one + other) \div 2 <= at + size
+      found == {i \in DOMAIN own : Holds(own[i].x, own[i].w, clip[2], clip[4]) /\ Holds(own[i].y, own[i].h, clip[3], clip[5])}
+  IN own[IF found = {} THEN 1 ELSE CHOOSE i \in found : \A other \in found : i <= other]
 \* Whether a point is in what a box with overflow shows, whose entry in a fragment's clip is <<node, left, top, right, bottom>>.
 RimKeeps(g, clip, p) ==
   LET box == <<LayoutNum(clip[2]), LayoutNum(clip[3]), LayoutNum(clip[4]), LayoutNum(clip[5])>>
-      frag == RimFrags(g, clip[1])[1]
+      frag == RimClipper(g, clip)
       edge == RimEdge(frag)
       isWhole == clip[2] > 0 - (LayoutLimit \div 2) /\ clip[3] > 0 - (LayoutLimit \div 2)
       outs == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
@@ -500,4 +526,4 @@ RimKeeps(g, clip, p) ==
       spread == NumAdd(outs[1], LayoutNum(frag.border[1]))
       half == IF Len(border) = 1 THEN NumMul(RimStroke(g, frag), PathHalf) ELSE PosZero
   IN IF ~WebState(g.s).hasRims \/ clip[1] = Null THEN RimIsInside(box, p) ELSE IF RimFrags(g, clip[1]) = <<>> \/ ~isWhole \/ RimIsDrawn(g.s, clip[1]) THEN RimIsInside(box, p)
-     ELSE IF border # <<>> THEN ~NumLess(RimDepth(inner, p), NumSub(half, spread)) ELSE RimIsCurved(g, clip[1], edge, outs, p)
+     ELSE IF border # <<>> THEN ~NumLess(RimDepth(inner, p), NumSub(half, spread)) ELSE RimIsCurved(g, frag, edge, outs, p)

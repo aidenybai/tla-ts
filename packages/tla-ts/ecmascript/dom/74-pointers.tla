@@ -411,13 +411,16 @@ UserClicked(s, pointer, taken, target, button) ==
 \* The place in a text control's text that is nearest to a point of the viewport.
 EditPointAt(s, got, node, x, y) ==
   LET box == got.own[1]
-      font == LayoutFont(LayoutValues(got, node))
-      px == LayoutUnits(x) - box.x - box.border[4] - box.padding[4]
-      py == LayoutUnits(y) - box.y - box.border[1] - box.padding[1]
-      lines == WebSplitOn(EditTextOf(s, node), 10)
-      row == IF WebIsHtml(s, node, {N("input")}) THEN 1 ELSE LayoutMax(1, LayoutMin(Len(lines), 1 + (LayoutMax(0, py) \div font.line)))
-      start == WebFold(LAMBDA acc, i : acc + Len(lines[i]) + 1, 0, [i \in 1..(row - 1) |-> i])
-  IN start + LayoutMax(0, LayoutMin(Len(lines[row]), (LayoutMax(0, px) + (font.advance \div 2)) \div font.advance))
+      texts == ViewTyped(got, node)
+      py == LayoutUnits(y)
+      above == SelectSeq(texts, LAMBDA one : one.y + one.h <= py)
+      last == above[Len(above)]
+      \* A point on an empty line, which has no text.
+      isEmpty == (\E i \in DOMAIN texts : texts[i].y > py) /\ ~\E i \in DOMAIN texts : texts[i].y <= py /\ py < texts[i].y + texts[i].h
+      rows == (py - (IF above = <<>> THEN box.y + box.border[1] + box.padding[1] ELSE last.y + last.h)) \div LayoutFont(LayoutValues(got, node)).line
+  IN IF texts = <<>> \/ py < box.y THEN 0
+     ELSE IF isEmpty /\ WebIsHtml(s, node, {N("textarea")}) THEN LayoutMax(0, rows) + (IF above = <<>> THEN 0 ELSE last.to)
+     ELSE LayoutMin(Len(EditTextOf(s, node)), ViewNearest(s, FieldTold(s, node), texts, x, y)[2])
 \* The caret that a mouse puts at a point, or to which it extends the selection.
 UserCaret(s, pointer, isExtending) ==
   LET hit == UserFind(s, pointer)

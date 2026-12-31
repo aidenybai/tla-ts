@@ -24,9 +24,9 @@ SketchOutline(got, frag, at, common, Value(_)) ==
       s == got.s
       own == SketchSpread(frag, outs)
       Outs(less) == [i \in 1..4 |-> LayoutNum(outs[i] - less)] \o <<>>
-      contours == SketchLoops(SketchContours(got, node, RimEdge(frag), <<Outs(0), Outs(wide), Outs(wide)>>, <<LayoutNum(own.x), LayoutNum(own.y)>>))
+      contours == SketchLoops(SketchContours(got, frag, RimEdge(frag), <<Outs(0), Outs(wide), Outs(wide)>>, <<LayoutNum(own.x), LayoutNum(own.y)>>))
       key == ViewStand(got, node) \o <<0, -1, LayoutLimit>> \o ViewPlace(s, got, node) \o <<at>>
-      fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("contours") :> contours) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), Outs(0)))
+      fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("contours") :> contours) @@ (N("radii") :> SketchRadii(got, frag, RimEdge(frag), Outs(0)))
                 @@ (N("styles") :> SketchFour(QuoteJSONString(IF style = N("auto") THEN N("solid") ELSE style))) @@ (N("colors") :> SketchFour(QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color)))
       drawn == (N("key") :> fields[N("key")]) @@ (N("fill") :> QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color))
   \* Outlines don't apply to the columns of a table (CSS 2 §17.3).
@@ -61,14 +61,14 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
             shown == IF ~isInner THEN cast ELSE IF blur = 0 THEN base ELSE SketchSpread(base, <<far, far, far, far>>)
             corner == <<LayoutNum(shown.x), LayoutNum(shown.y)>>
             within == [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>>
-            contours == IF blur # 0 /\ isInner THEN Absent ELSE IF isInner THEN SketchContours(got, node, edge, <<within, within, within>>, corner) ELSE SketchContours(got, node, moved, <<outs, outs, outs>>, corner)
+            contours == IF blur # 0 /\ isInner THEN Absent ELSE IF isInner THEN SketchContours(got, frag, edge, <<within, within, within>>, corner) ELSE SketchContours(got, frag, moved, <<outs, outs, outs>>, corner)
             \* What the shadow is cut by: the box where the shadow is outside of it, or else the shadow's own edge.
-            hole == IF ~isInner THEN IF blur # 0 THEN N("null") ELSE SketchHole(got, node, edge, RimFlat, corner) ELSE IF cast.w <= 0 \/ cast.h <= 0 THEN N("null") ELSE SketchHole(got, node, moved, outs, corner)
+            hole == IF ~isInner THEN IF blur # 0 THEN N("null") ELSE SketchHole(got, frag, edge, RimFlat, corner) ELSE IF cast.w <= 0 \/ cast.h <= 0 THEN N("null") ELSE SketchHole(got, frag, moved, outs, corner)
             fields == (N("contours") :> SketchLoops(contours)) @@ (N("hole") :> hole) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(<<>>))
-                      @@ (N("radii") :> IF isInner /\ blur # 0 THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, edge, IF isInner THEN within ELSE outs))
+                      @@ (N("radii") :> IF isInner /\ blur # 0 THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, frag, edge, IF isInner THEN within ELSE outs))
             isShaped == ShapedIs(got, frag)
             place == <<i, IF isInner THEN 1 ELSE 0, frag.x, frag.y>>
-            own == LET subpaths == PathSubpaths(RimContour(got, node, edge, IF isInner THEN within ELSE RimFlat)) IN
+            own == LET subpaths == PathSubpaths(RimContour(got, frag, edge, IF isInner THEN within ELSE RimFlat)) IN
                    SketchList(<<InkArea(FALSE, ~isInner, [k \in DOMAIN subpaths |-> SketchLoop([m \in DOMAIN subpaths[k].points |-> SketchTurned(got, node, subpaths[k].points[m])] \o <<>>)] \o <<>>, <<>>)>>)
             hazy == SketchHazy(got, node, common, place, blur, SketchList(Append(SketchMasks(got, frag), own) \o kept))
             paint == (N("fill") :> fields[N("fill")]) @@ (N("rest") :> fields[N("rest")])
@@ -116,7 +116,10 @@ SketchMooring(got, frag, element, word, origin) ==
       isTurned == element # root /\ \E up \in Range(LayoutUps(got.s, frag.node)) : IsTurned(up)
       own == RimOuts(frag, origin)
       area == IF word = N("fixed") /\ ~isTurned THEN <<0 - frag.x, 0 - frag.y, got.view[1], got.view[2]>> ELSE IF SketchIsLocal(got, frag, word) THEN SketchScrolled(frag, origin)
-              ELSE IF "past" \notin DOMAIN frag THEN Absent ELSE LET Inset(i) == LayoutUnits(NumNeg(own[i])) IN <<Inset(4), Inset(1), LayoutMax(frag.w - Inset(2) - Inset(4), 0), LayoutMax(frag.h - Inset(1) - Inset(3), 0)>>
+              ELSE IF "past" \in DOMAIN frag THEN LET Inset(i) == LayoutUnits(NumNeg(own[i])) IN <<Inset(4), Inset(1), LayoutMax(frag.w - Inset(2) - Inset(4), 0), LayoutMax(frag.h - Inset(1) - Inset(3), 0)>>
+              ELSE LET all == RimUncut(got, frag)
+                       Side(i) == IF origin = N("border-box") THEN 0 ELSE all.border[i] + (IF origin = N("content-box") THEN all.padding[i] ELSE 0)
+                   IN IF all = Absent THEN Absent ELSE <<all.x + Side(4), all.y + Side(1), LayoutMax(all.w - Side(2) - Side(4), 0), LayoutMax(all.h - Side(1) - Side(3), 0)>>
       \* Where the row of a shaped border starts before the box.
       past == IF "past" \in DOMAIN frag THEN frag.past ELSE <<0, 0>>
   IN IF area = Absent THEN Absent ELSE <<area[1] + past[1], area[2] + past[2], area[3], area[4]>>

@@ -27,7 +27,7 @@ SketchPath(got, node, pieces, isEvenOdd, Own(_)) ==
   LET loops == PathSubpaths(pieces)
       Loop(loop) == SketchNumbers(ConcatMap(loop.points, LAMBDA p : SketchTurned(got, node, Own(p))))
   IN InkOutline(isEvenOdd, [i \in DOMAIN loops |-> Loop(loops[i])] \o <<>>, <<>>)
-SketchShaped(frag, p) == LET offset == PathMinus(p, frag.at) IN PathAdd(<<LayoutNum(frag.x), LayoutNum(frag.y)>>, IF frag.turn # Absent THEN offset ELSE PathMapped(frag.lin, offset))
+SketchShaped(frag, p) == LET offset == PathMinus(p, frag.at) IN PathAdd(<<LayoutNum(frag.x), LayoutNum(frag.y)>>, PathMapped(frag.lin, offset))
 \* What clip and clip-path leave of an element, as a list that is empty without them.
 SketchMask(got, node) ==
   LET cut == RimCut(got, node)
@@ -45,30 +45,31 @@ SketchPathMask(got, node) ==
 \* A clipping path that isn't drawn. One that isn't there clips nothing (CSS Masking 1 §5.1).
 SketchClipUrl(got, node) ==
   LET clip == InkClipOf(got, node) IN IF ShapeLocal(got.s, clip) # N("clipPath") \/ InkIsClip(got, clip) THEN <<>> ELSE N("clip-path:") \o LayoutValues(got, node)[N("clip-path")] \o <<59>>
-\* The radii of the corners of a node's box whose edges lie outside its border edges by some amounts.
-SketchRadii(got, node, edge, outs) == LET pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare IN SketchNumbers(ConcatMap(IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs), LAMBDA pair : pair))
+\* The radii of the corners of a fragment whose edges lie outside its border edges by some amounts.
+SketchRadii(got, frag, edge, outs) == LET pairs == IF WebState(got.s).hasRims THEN RimRadii(got, frag, RimSize(edge)) ELSE RimSquare IN SketchNumbers(ConcatMap(IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs), LAMBDA pair : pair))
 \* The clips of a fragment that boxes make, and the masks of its elements and of clips that shapes make.
 SketchClips(got, clips) ==
   LET boxes == SelectSeq(clips, LAMBDA clip : ~ShapedIsClip(got, clip)) IN SketchList([i \in DOMAIN boxes |-> SketchClip(got, boxes[i])] \o <<>>)
 SketchMasks(got, frag) == LET ups == MorphUps(got, frag.node) IN SketchMasksOf(got, SketchInner(got, ups), SketchNear(got, ups, frag.clip))
 \* The points of a border's contours at edges outside of it by some amounts, from a corner, or Absent where the radii tell them.
-SketchContours(got, node, edge, outs, corner) ==
-  LET pairs == RimRadii(got, node, RimSize(edge))
-      curves == RimCurves(got, node)
+SketchContours(got, frag, edge, outs, corner) ==
+  LET pairs == RimRadii(got, frag, RimSize(edge))
+      curves == RimCurves(got, frag.node)
   IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare \/ RimIsRound(pairs, curves) THEN Absent
      ELSE [i \in DOMAIN outs |-> LET points == RimOutline(edge, pairs, curves, outs[i]) IN [k \in DOMAIN points |-> PathMinus(points[k], corner)] \o <<>>] \o <<>>
-SketchHole(got, node, edge, outs, corner) ==
-  LET loops == PathSubpaths(RimContour(got, node, edge, outs)) IN SketchList([i \in DOMAIN loops |-> SketchLoop([k \in DOMAIN loops[i].points |-> PathMinus(loops[i].points[k], corner)] \o <<>>)] \o <<>>)
+SketchHole(got, frag, edge, outs, corner) ==
+  LET loops == PathSubpaths(RimContour(got, frag, edge, outs)) IN SketchList([i \in DOMAIN loops |-> SketchLoop([k \in DOMAIN loops[i].points |-> PathMinus(loops[i].points[k], corner)] \o <<>>)] \o <<>>)
 SketchLoop(points) == SketchNumbers(ConcatMap(points, LAMBDA point : point))
 SketchLoops(contours) == IF contours = Absent THEN N("null") ELSE SketchList([i \in DOMAIN contours |-> SketchLoop(contours[i])] \o <<>>)
 SketchClip(got, clip) ==
   LET box == [x |-> clip[2], y |-> clip[3], w |-> clip[4] - clip[2], h |-> clip[5] - clip[3]]
       own == IF clip[1] = Null THEN <<>> ELSE RimFrags(got, clip[1])
-      edge == RimEdge(own[1])
+      frag == RimClipper(got, clip)
+      edge == RimEdge(frag)
       isRound == own # <<>> /\ clip[2] > 0 - (LayoutLimit \div 2) /\ clip[3] > 0 - (LayoutLimit \div 2) /\ (IF own = <<>> THEN FALSE ELSE ~RimIsDrawn(got.s, clip[1]))
       outs == <<NumSub(edge[2], LayoutNum(clip[3])), NumSub(LayoutNum(clip[4]), edge[3]), NumSub(LayoutNum(clip[5]), edge[4]), NumSub(edge[1], LayoutNum(clip[2]))>>
-      contours == IF isRound THEN SketchContours(got, clip[1], edge, <<outs>>, <<LayoutNum(clip[2]), LayoutNum(clip[3])>>) ELSE Absent
-  IN N("{\"contour\":") \o (IF contours = Absent THEN N("null") ELSE SketchLoop(contours[1])) \o N(",\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
+      contours == IF isRound THEN SketchContours(got, frag, edge, <<outs>>, <<LayoutNum(clip[2]), LayoutNum(clip[3])>>) ELSE Absent
+  IN N("{\"contour\":") \o (IF contours = Absent THEN N("null") ELSE SketchLoop(contours[1])) \o N(",\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, frag, edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
 SketchTruth(isSo) == IF isSo THEN N("true") ELSE N("false")
 SketchKey(order) == SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)
 \* The parts of a text whose letters come from fonts that the host draws in ways of their own, each as a fragment.
@@ -194,8 +195,8 @@ SketchPiece(got, at, frag) ==
       tones == IF ~isText THEN <<>> ELSE FontTones(got.cx, frag.font.faces, WebCodePoints(letters), Value(N("font-palette")))
       scale == IF isText /\ "scale" \in DOMAIN frag THEN frag.scale ELSE <<OneNum, OneNum>>
       Own(p) == SketchShaped(frag, p)
-      radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
-      contours == IF isShape \/ isText THEN N("null") ELSE LET corner == <<LayoutNum(frag.x), LayoutNum(frag.y)>> IN SketchLoops(SketchContours(got, node, RimEdge(frag), [i \in 1..3 |-> RimOuts(edged, <<N("border-box"), N("padding-box"), N("content-box")>>[i])] \o <<>>, corner))
+      radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, frag, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
+      contours == IF isShape \/ isText THEN N("null") ELSE LET corner == <<LayoutNum(frag.x), LayoutNum(frag.y)>> IN SketchLoops(SketchContours(got, frag, RimEdge(frag), [i \in 1..3 |-> RimOuts(edged, <<N("border-box"), N("padding-box"), N("content-box")>>[i])] \o <<>>, corner))
       order == ViewOrder(got, frag, at, LAMBDA one : ViewStand(got, one))
       bare == <<<<N("key"), SketchKey(order)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchSize(frag)>>,
                   <<N("groups"), SketchGroups(got, ups)>>, <<N("clips"), SketchClips(got, SketchNear(got, ups, frag.clip))>>, <<N("masks"), SketchList(IF ~isShaped \/ ~isPicture THEN masks ELSE masks \o ShapedMasks(got, node, ShapedEdges(got, frag).inner, FALSE, PathOrigin))>>, <<N("veils"), SketchList(ConcatMap(SketchInner(got, ups), LAMBDA up : SketchVeil(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(IF ~isInk THEN IF ~isText \/ inkText = N("currentcolor") THEN Value(N("color")) ELSE inkText ELSE IF Value(N("fill")) = N("none") THEN N("transparent") ELSE IF Value(N("fill")) = N("currentcolor") THEN Value(N("color")) ELSE Value(N("fill")))>>>>

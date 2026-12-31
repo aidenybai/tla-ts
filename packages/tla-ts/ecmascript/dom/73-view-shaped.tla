@@ -33,7 +33,7 @@ ShapedIsClip(got, clip) ==
   IF clip[1] = Null \/ ~WebState(got.s).hasRims THEN FALSE
   ELSE clip[2] > 0 - (LayoutLimit \div 2) /\ clip[3] > 0 - (LayoutLimit \div 2) /\ RimFrags(got, clip[1]) # <<>> /\ RimBorder(got, clip[1]) # <<>>
 ShapedClip(got, clip) ==
-  LET frag == RimFrags(got, clip[1])[1]
+  LET frag == RimClipper(got, clip)
       spread == LayoutNum(frag.y + frag.border[1] - clip[3])
   IN ShapedMasks(got, clip[1], ShapedGrown(ShapedEdges(got, frag).inner, spread), FALSE, PathOrigin)
 \* The background and the border of a box, and outlines for After. Masks has the ones that the box is in.

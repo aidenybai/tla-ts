@@ -7,6 +7,8 @@ interface Field {
   attributes?: Readonly<Record<string, string>>;
 }
 
+const getUnits = (text: string) => `<<${Array.from(Buffer.from(text)).join(", ")}>>`;
+
 const FIELD = '[type |-> "object", id |-> 1]';
 
 const getState = (field: Field) => {
@@ -39,6 +41,14 @@ const ROWS: readonly (readonly [Field, string])[] = [
   [
     { local: "textarea", value: "one", attributes: { placeholder: "hint" } },
     "::marker black wrap one",
+  ],
+  [
+    { local: "textarea", value: "", attributes: { placeholder: "a\\rb\\r\\nc" } },
+    "::placeholder gray wrap a\nb\nc",
+  ],
+  [
+    { local: "input", value: "", attributes: { placeholder: "a\\rb\\nc" } },
+    "::placeholder gray nowrap abc",
   ],
   [{ local: "input", value: "one" }, "::marker black nowrap one"],
   [
@@ -179,4 +189,26 @@ it("keeps an ellipsis and plain text in the anonymous block of a field", async (
       false,
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE"]);
+});
+
+// https://html.spec.whatwg.org/multipage/form-elements.html#textarea-wrapping-transformation
+it("wraps the submitted lines of a hard text area after spaces where it can", async () => {
+  expect(
+    await print(
+      ["one two three", "abcdefgh", "one"].map((line) => `FormLine(N("${line}"), 5)`),
+      false,
+    ),
+  ).toEqual(["one \ntwo \nthree", "abcde\nfgh", "one"].map((line) => getUnits(line)));
+});
+
+it("finds the place in wrapped lines that is nearest to a point", async () => {
+  const style =
+    '(N("font-size") :> N("20px")) @@ (N("font-family") :> N("Ahem")) @@ (N("line-height") :> N("1")) @@ (N("writing-mode") :> N("horizontal-tb"))';
+  const getNearest = (across: number, down: number) =>
+    `LET font == LayoutFont(${style})
+         Line(i) == [k |-> "text", node |-> 1, x |-> 0, y |-> (i - 1) * 1280, w |-> 4 * font.advance, h |-> 1280, from |-> 4 * i - 3, to |-> 4 * i + 1, isBack |-> FALSE, isShut |-> FALSE, hyphen |-> 0, case |-> N("none"), mode |-> N("horizontal-tb"), font |-> font]
+     IN ViewNearest([objs |-> <<>>], N("abcdefgh"), <<Line(1), Line(2)>>, LayoutNum(${across} * font.advance), NumFromInt(${down}))[2]`;
+  expect(
+    await print([getNearest(1, 5), getNearest(3, 25), getNearest(9, 25), getNearest(2, 90)], false),
+  ).toEqual(["1", "7", "8", "6"]);
 });

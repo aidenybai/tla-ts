@@ -125,7 +125,8 @@ ViewHits(s, doc, x, y) ==
   LET got == ViewOf(s, doc)
       frags == ViewHitFrags(got, x, y)
       Mapped(frag) ==
-        LET node == ViewTaker(got.s, frag)
+        LET up == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN O(got.s, frag.node).slots.parent ELSE Null
+            node == IF up = Null THEN ViewTaker(got.s, frag) ELSE IF WebIsShadowRoot(got.s, up) THEN O(got.s, up).slots.host ELSE up
             turn == LayoutTurnOf(got, got.frags, node, Null)
         IN IF frag.k # "box" \/ ~WebIsHtml(s, node, {N("img")}) THEN node ELSE MapHit(got, node, frag, IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y))
       nodes == ViewMerged([i \in DOMAIN frags |-> Mapped(frags[i])] \o <<>>)
@@ -140,8 +141,6 @@ DocumentOrShadowRoot_elementsFromPoint(s, this, a) == LET hits == ViewHits(s, Vi
 ViewNode(s, v) == IF WebIs(s, v, "CSSPseudoElement") THEN LayoutPseudo(O(s, v).slots.element, O(s, v).slots.path) ELSE v
 ViewIs(s, node, iface) == node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE WebIs(s, node, iface))
 ViewDocument(s, node) == IF ViewIs(s, node, "Document") THEN node ELSE O(s, LayoutElement(node)).slots.doc
-Document_elementFromPoint(s, this, a) == DocumentOrShadowRoot_elementFromPoint(s, this, a)
-Document_elementsFromPoint(s, this, a) == DocumentOrShadowRoot_elementsFromPoint(s, this, a)
 
 \* Carets: the place in the text of the topmost box that is nearest to a point, or a control.
 ViewOutside(s, node, offset, roots) ==
@@ -149,34 +148,48 @@ ViewOutside(s, node, offset, roots) ==
       host == O(s, root).slots.host
   IN IF ~WebIsShadowRoot(s, root) THEN <<node, offset>> ELSE IF \E i \in DOMAIN roots : WebIsIncludingAncestor(s, root, roots[i]) THEN <<node, offset>> ELSE ViewOutside(s, O(s, host).slots.parent, WebIndex(s, host), roots)
 WebSlots_CaretPosition == {"offsetNode", "offset"}
-Document_caretPositionFromPoint(s, this, a) ==
-  LET x == a[1].value
-      y == a[2].value
-      got == ViewOf(s, this)
+\* How many units of a text come before the place in its fragments that is nearest to a point.
+ViewNearest(s, units, texts, x, y) ==
+  LET px == LayoutUnits(x)
+      py == LayoutUnits(y)
+      Away(frag) == LayoutMax(LayoutMax(frag.y - py, py - frag.y - frag.h), 0) * 16 + LayoutMax(LayoutMax(frag.x - px, px - frag.x - frag.w), 0) \div 64
+      near == texts[CHOOSE i \in DOMAIN texts : \A k \in DOMAIN texts : Away(texts[i]) < Away(texts[k]) \/ (Away(texts[i]) = Away(texts[k]) /\ i <= k)]
+      data == IF units = Absent THEN O(s, near.node).slots.data ELSE units
+      Gap(at) == LET far == LayoutAdvance(s, data, near, at)
+                     along == IF near.isBack THEN LayoutAdvance(s, data, near, near.to) - far ELSE far
+                     offset == IF ~ModeIsTall(near.mode) THEN near.x + along - px ELSE IF near.mode = N("sideways-lr") THEN near.y + near.h - along - py ELSE near.y + along - py
+                 IN IF offset < 0 THEN 0 - offset ELSE offset
+      best == CHOOSE at \in near.from..near.to : \A other \in near.from..near.to : Gap(at) < Gap(other) \/ (Gap(at) = Gap(other) /\ at <= other)
+  IN <<near.node, best - 1>>
+\* The fragments of the text that a user edits in a control.
+ViewTyped(got, node) == LET name == FieldName(got.s, node) IN IF name \in {Absent, N("::placeholder")} THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : one.k = "text" /\ one.node = LayoutPseudo(node, name))
+\* The caret at a point as <<node, offset>>, or Absent outside the viewport.
+ViewCaret(s, this, x, y, roots) ==
+  LET got == ViewOf(s, this)
       frags == ViewHitFrags(got, x, y)
       top == IF frags = <<>> THEN WebDocumentElement(s, this) ELSE ViewTaker(got.s, frags[1])
       isControl == WebIsHtml(s, top, {N("input"), N("textarea")})
       isReplaced == WebIsHtml(s, top, {N("audio"), N("video"), N("img"), N("canvas"), N("iframe"), N("embed"), N("object")}) /\ ~EmbedIsPlain(s, top) /\ O(s, top).slots.parent # Null
-      px == LayoutUnits(x)
-      py == LayoutUnits(y)
-      Away(frag) == LayoutMax(LayoutMax(frag.y - py, py - frag.y - frag.h), 0) * 16 + LayoutMax(LayoutMax(frag.x - px, px - frag.x - frag.w), 0) \div 64
       texts == SelectSeq(got.frags, LAMBDA one : one.k = "text" /\ (IF one.k = "text" THEN one.node.type # "pseudo" /\ WebIsIncludingAncestor(got.s, top, one.node) ELSE FALSE))
-      near == texts[CHOOSE i \in DOMAIN texts : \A k \in DOMAIN texts : Away(texts[i]) < Away(texts[k]) \/ (Away(texts[i]) = Away(texts[k]) /\ i <= k)]
-      units == O(got.s, near.node).slots.data
-      Gap(at) == LET far == LayoutAdvance(got.s, units, near, at)
-                     along == IF near.isBack THEN LayoutAdvance(got.s, units, near, near.to) - far ELSE far
-                     offset == IF ~ModeIsTall(near.mode) THEN near.x + along - px ELSE IF near.mode = N("sideways-lr") THEN near.y + near.h - along - py ELSE near.y + along - py
-                 IN IF offset < 0 THEN 0 - offset ELSE offset
-      best == CHOOSE at \in near.from..near.to : \A other \in near.from..near.to : Gap(at) < Gap(other) \/ (Gap(at) = Gap(other) /\ at <= other)
-      roots == a[3]["shadowRoots"]
+      near == ViewNearest(got.s, Absent, texts, x, y)
       place == IF EditIsText(s, top) THEN ViewOutside(got.s, top, EditPointAt(got.s, ViewOf(got.s, top), top, x, y), roots)
-               ELSE IF isReplaced THEN ViewOutside(got.s, O(s, top).slots.parent, WebIndex(s, top) + (IF frags[1].x + (frags[1].w \div 2) < px THEN 1 ELSE 0), roots)
-               ELSE IF isControl \/ texts = <<>> THEN ViewOutside(got.s, top, 0, roots) ELSE ViewOutside(got.s, near.node, best - 1, roots)
-  IN IF ViewIsOut(got, x, y) THEN Ok(got.s, Null) ELSE GeometryMake(got.s, "CaretPosition", [offsetNode |-> place[1], offset |-> IntV(place[2])])
+               ELSE IF isReplaced THEN ViewOutside(got.s, O(s, top).slots.parent, WebIndex(s, top) + (IF frags[1].x + (frags[1].w \div 2) < LayoutUnits(x) THEN 1 ELSE 0), roots)
+               ELSE IF isControl \/ texts = <<>> THEN ViewOutside(got.s, top, 0, roots) ELSE ViewOutside(got.s, near[1], near[2], roots)
+  IN [s |-> got.s, place |-> IF ViewIsOut(got, x, y) THEN Absent ELSE place]
+Document_caretPositionFromPoint(s, this, a) ==
+  LET caret == ViewCaret(s, this, a[1].value, a[2].value, a[3]["shadowRoots"])
+  IN IF caret.place = Absent THEN Ok(caret.s, Null) ELSE GeometryMake(caret.s, "CaretPosition", [offsetNode |-> caret.place[1], offset |-> IntV(caret.place[2])])
+\* A range can't reach into a control's text, so it starts at the control.
+Document_caretRangeFromPoint(s, this, a) ==
+  LET caret == ViewCaret(s, this, a[1].value, a[2].value, <<>>)
+      point == WebPoint(caret.place[1], IF EditIsText(s, caret.place[1]) THEN 0 ELSE caret.place[2])
+  IN IF caret.place = Absent THEN Ok(caret.s, Null) ELSE WebNewRange(caret.s, point, point)
 CaretPosition_getClientRect(s, this, a) ==
   LET slots == Slots(s, this)
       got == ViewOf(s, slots.offsetNode)
-      boxes == IF WebIs(s, slots.offsetNode, "Text") THEN ViewBoxes(got, ViewTextBoxes(got, got.s, slots.offsetNode, slots.offset.value.i, slots.offset.value.i)) ELSE ViewBoxes(got, got.own)
+      typed == IF EditIsText(s, slots.offsetNode) THEN ViewTyped(got, slots.offsetNode) ELSE <<>>
+      node == IF typed = <<>> THEN slots.offsetNode ELSE typed[1].node
+      boxes == ViewBoxes(got, IF typed # <<>> \/ WebIs(s, slots.offsetNode, "Text") THEN ViewTextBoxes(got, got.s, node, slots.offset.value.i, slots.offset.value.i) ELSE got.own)
       made == ViewRect(got.s, <<boxes[1][1], boxes[1][2], boxes[1][1], boxes[1][4]>>)
   IN IF boxes = <<>> THEN Ok(got.s, Null) ELSE Ok(made.s, made.v)
 

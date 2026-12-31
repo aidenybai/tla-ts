@@ -167,7 +167,9 @@ WebInputChanged(s, node, local, old, value) ==
                      [] from # "value" /\ to = "value" -> SetSlots(s, node, [isDirty |-> FALSE, value |-> WebAttrOf(s, node, N("value"))])
                      [] from # "filename" /\ to = "filename" -> SetSlots(s, node, [value |-> <<>>])
                      [] OTHER -> s
-             settled == WebSettleRadio(SetSlots(s1, node, [value |-> WebSanitize(s1, node, after, WebHeld(s1, node))]), node)
+             selects == {N("text"), N("search"), N("tel"), N("url"), N("password")}
+             start == IF before \notin selects /\ after \in selects THEN [selection |-> [start |-> 0, end |-> 0, direction |-> "none"]] ELSE <<>>
+             settled == WebSettleRadio(SetSlots(s1, node, [value |-> WebSanitize(s1, node, after, WebHeld(s1, node))] @@ start), node)
          IN IF before = after THEN s ELSE IF after = N("image") /\ ImageOf(s, node).source # WebAttrOrAbsent(s, node, N("src")) THEN ImageButton(settled, node) ELSE settled
     [] local \in {N("alpha"), N("colorspace")} /\ WebInputType(s, node) = N("color") ->
          SetSlots(s, node, [value |-> WebSanitize(s, node, N("color"), IF WebFlag(s, node, "isDirty") THEN WebHeld(s, node) ELSE WebAttrOf(s, node, N("value")))])
