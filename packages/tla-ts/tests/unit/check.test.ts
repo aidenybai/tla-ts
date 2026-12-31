@@ -26159,6 +26159,56 @@ Next == /\\ x = 0
     ]);
   });
 
+  it.each([
+    [
+      "two middles",
+      "J == INSTANCE Middle WITH t <- u\nK == INSTANCE Middle WITH t <- u + 3\nC == J!B + K!B",
+      "O == INSTANCE Outer WITH u <- x",
+      "O!C",
+      [
+        "line 24, col 9 to line 24, col 26 of module M: 1",
+        "line 24, col 31 to line 24, col 37 of module M: 1",
+        "|line 24, col 31 to line 24, col 33 of module M: 1",
+        "||line 22, col 31 to line 22, col 31 of module M: 1",
+        "||line 20, col 6 to line 20, col 14 of module M: 1",
+        "|||line 20, col 6 to line 20, col 8 of module M: 1",
+        "|||line 20, col 12 to line 20, col 14 of module M: 1",
+        "||||line 19, col 32 to line 19, col 36 of module M: 1",
+        "||||line 16, col 6 to line 16, col 8 of module M: 1",
+        "|||||line 15, col 31 to line 15, col 35 of module M: 2",
+        "|||||line 13, col 6 to line 13, col 10 of module M: 1",
+      ],
+    ],
+    [
+      "two outers",
+      "J == INSTANCE Middle WITH t <- u + u\nC == J!B",
+      "O == INSTANCE Outer WITH u <- x\nP == INSTANCE Outer WITH u <- y + 1",
+      "O!C + P!C",
+      [
+        "line 24, col 9 to line 24, col 26 of module M: 1",
+        "line 24, col 31 to line 24, col 43 of module M: 1",
+        "|line 24, col 31 to line 24, col 39 of module M: 1",
+        "||line 24, col 31 to line 24, col 33 of module M: 1",
+        "||line 24, col 37 to line 24, col 39 of module M: 1",
+        "|||line 22, col 31 to line 22, col 35 of module M: 1",
+        "|||line 19, col 6 to line 19, col 8 of module M: 1",
+        "||||line 18, col 32 to line 18, col 36 of module M: 2",
+        "||||line 16, col 6 to line 16, col 8 of module M: 1",
+        "|||||line 15, col 31 to line 15, col 35 of module M: 2",
+        "|||||line 13, col 6 to line 13, col 10 of module M: 1",
+      ],
+    ],
+  ])(
+    "counts a substitute three instances deep apart from its reads with %s",
+    async (_title, middle, outer, step, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nEXTENDS Naturals\nVARIABLE u\n---- MODULE Middle ----\nEXTENDS Naturals\nVARIABLE t\n---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLE s\nA == s + 1\n====\nI == INSTANCE Inner WITH s <- t + t\nB == I!A\n====\n${middle}\n====\n${outer}\nInit == x = 1 /\\ y = 1\nNext == UNCHANGED <<x, y>> /\\ ${step} > 0\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("takes the definition an instance with parameters copies for an action of constant arguments, as TLC's Tool#getActionsAppl binds them", async () => {
     const lines = formatCoverage(
       await getInstanceCoverage(

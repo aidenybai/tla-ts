@@ -554,6 +554,29 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("lists the innermost of three nested instances in the call stack of an error", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, y\n---- MODULE Outer ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE u\n---- MODULE Middle ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE t\nD(a) == a + a\n---- MODULE Inner ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLE s\nA == (Head(<<>>) + s) = 1\n====\nI == INSTANCE Inner WITH s <- t\nB == I!A\n====\nJ == INSTANCE Middle WITH t <- u + u\nC == J!B\n====\nO == INSTANCE Outer WITH u <- x\n\nInit == x = 1 /\\ y = 1\nNext == UNCHANGED <<x, y>> /\\ O!C\nInv == TRUE\n====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    });
+    expect(formatCallStackLines(result)?.filter((line) => line !== "")).toEqual([
+      "Line 25, column 9 to line 25, column 33 in M",
+      "Line 25, column 9 to line 25, column 26 in M",
+      "Line 25, column 19 to line 25, column 26 in M",
+      "Line 25, column 21 to line 25, column 21 in M",
+      "Line 25, column 24 to line 25, column 24 in M",
+      "Line 25, column 31 to line 25, column 33 in M",
+      "Line 22, column 1 to line 22, column 31 in M",
+      "Line 20, column 6 to line 20, column 8 in M",
+      "Line 19, column 1 to line 19, column 36 in M",
+      "Line 17, column 6 to line 17, column 8 in M",
+      "Line 16, column 1 to line 16, column 31 in M",
+      "Line 14, column 6 to line 14, column 25 in M",
+      "Line 14, column 7 to line 14, column 20 in M",
+      "Line 14, column 7 to line 14, column 16 in M",
+    ]);
+  });
+
   it.each([
     [
       '[[a |-> 0, b |-> n] EXCEPT !["a"] = @]',

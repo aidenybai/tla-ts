@@ -1103,6 +1103,18 @@ export const withInstanceParams = (definition: Definition, params: OperatorParam
   return { ...operator, body: operator.body, params: [...params, ...operator.params] };
 };
 
+const copyFrames = (
+  source: Expression,
+  target: Expression,
+  lets: BoundSubstitutions["lets"],
+): void => {
+  const frames = substitutionFrames.get(source);
+  if (frames) substitutionFrames.set(target, frames);
+  if (source.kind === "Let" && lets.has(source) && target.kind === "Let") {
+    copyFrames(source.body, target.body, lets);
+  }
+};
+
 const copyDefinition = (rewrite: Rewrite, key: string): string => {
   const cached = rewrite.copies.get(key);
   if (cached !== undefined) return cached;
@@ -1149,13 +1161,8 @@ const copyDefinition = (rewrite: Rewrite, key: string): string => {
     const lets = instantiation.boundSubstitutions.lets;
     if (body !== mapped.body) lets.set(body, instantiation);
     const copied = withInstanceParams({ ...mapped, body }, instantiation.params);
-    const carried =
-      definition.body.kind === "Let" && lets.has(definition.body)
-        ? substitutionFrames.get(definition.body.body)
-        : undefined;
-    const frames = [...(substitutionFrames.get(definition.body) ?? []), ...(carried ?? [])];
-    if (frames.length > 0 && copied.kind === "Operator") {
-      substitutionFrames.set(body === mapped.body ? copied.body : mapped.body, frames);
+    if (copied.kind === "Operator") {
+      copyFrames(definition.body, body === mapped.body ? copied.body : mapped.body, lets);
     }
     return copied;
   });
