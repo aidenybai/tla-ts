@@ -4,14 +4,16 @@
 
 `tla tlapm` and `prove()` now follow more unusual calls of JavaScript's own functions, so a contract no longer stops at them. Examples are the iterator methods such as `map` and `take`, `containing` of `Intl.Segmenter`, the channels of `node:diagnostics_channel`, a `split` or `replace` whose first argument has its own `Symbol.split` or `Symbol.replace`, a subclass of RegExp, a Proxy of a function, an object as the length of an array, a `concat` with a hole or an unknown length, an `includes` whose start is a parameter, and `JSON.stringify` with an indent that is a parameter.
 
-Where a statement calls code that the prover can't follow, the prover now goes on with the next statement. A contract can still read everything that the statement can't reach. The prover forgets only the fields that the statement may set. It forgets everything in reach where the statement uses a built-in that may write somewhere else, such as `Array.of.call`. Outside a `try`, the function may also throw at that statement, so `!exit.ok || exit.value === args[0]` can prove.
+Where a statement calls code that the prover can't follow, the prover now goes on with the next statement. It still stops where the statement contains syntax that it doesn't know, such as a parameter property. A contract can still read everything that the statement can't reach. The prover forgets only the fields that the statement may set. It forgets everything in reach where the statement uses a built-in that may write somewhere else, such as `Array.of.call`. Outside a `try`, the function may also throw at that statement, so `!exit.ok || exit.value === args[0]` can prove.
 
-Five false claims no longer prove:
+Seven false claims no longer prove:
 
 - `TLA.eq` and `TLA.unchanged` of a list that holds an object which such a statement changes
 - a claim about `map`, `slice` and similar methods of a list with its own `constructor`
 - a claim that forgets a getter of a class whose instance is an option for `Intl`
 - a claim that a call throws where an object names its method by a BigInt, such as `{ 10n: () => 5 }`
+- a claim that a class can't extend a parameter whose type says nothing about it
+- a claim about `map`, `slice` or `subarray` of a typed array with its own `constructor`, or about `map` and similar methods of a Proxy that gives one
 - a claim that forgets that `Object.freeze` of a prototype makes later writes through its objects throw
 
 A module list that grows with each call no longer stops a claim that doesn't read it. A program whose state doubles with each call now stops with a message, where the prover used to hang.

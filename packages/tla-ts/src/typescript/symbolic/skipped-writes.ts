@@ -101,8 +101,11 @@ export const isCalled = (node: ts.Node) =>
 
 /** Whether an object changes only where code writes into it or calls one of its methods. */
 export const isStill = (object: JsObject) =>
-  (STILL_CLASSES.has(object.className) ||
-    (object.pattern !== undefined && !object.pattern.global && !object.pattern.sticky)) &&
+  (object.pattern === undefined
+    ? STILL_CLASSES.has(object.className)
+    : !object.pattern.global &&
+      !object.pattern.sticky &&
+      [...object.properties.keys()].every((key) => key === "lastIndex")) &&
   object.typed === undefined &&
   object.proxy === undefined &&
   object.mapped === undefined &&

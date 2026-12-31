@@ -1081,6 +1081,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const heritage = node.heritageClauses?.find((clause) => clause.token === Kind.ExtendsKeyword);
     const parent =
       heritage === undefined ? undefined : evaluate(heritage.types[0].expression, scope);
+    heap.requireDescribed(parent);
     if (parent !== undefined && parent !== null && !(parent instanceof JsObject)) {
       throw heap.createError("TypeError", "Class extends value is not a constructor or null");
     }

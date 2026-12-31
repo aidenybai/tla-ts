@@ -646,8 +646,8 @@ export const createGlobals = (
     requirePlainArray(receiver);
     if (
       !(receiver instanceof JsObject) ||
-      receiver.className !== "Array" ||
-      !receiver.properties.has("constructor")
+      !isArray(receiver) ||
+      (receiver.proxy === undefined && !receiver.properties.has("constructor"))
     ) {
       return undefined;
     }

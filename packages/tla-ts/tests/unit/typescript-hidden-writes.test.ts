@@ -105,6 +105,62 @@ describe("contracts beside an object that JavaScript itself writes into", () => 
     expect(isProved(createOther(setup, part, "spare.count"))).toBe(true);
   });
 
+  it.each([
+    [
+      "a species whose key a variable holds",
+      "const key = Symbol.species;",
+      "(Object.assign([1], { constructor: { [key]: give } }) as any).map(() => 7);",
+    ],
+    [
+      "a constructor that code defines",
+      "const key = Symbol.species;",
+      '(Object.defineProperty([1], "constructor", { value: { [key]: give } }) as any).map(() => 7);',
+    ],
+    [
+      "a constructor whose name a variable holds",
+      'const key = "constructor"; const maker = { [Symbol.species]: give };',
+      "(Object.defineProperty([1], key, { value: maker }) as any).map(() => 7);",
+    ],
+    [
+      "a constructor that code copies",
+      "const source = { constructor: { [Symbol.species]: give } };",
+      "(Object.assign([1], source) as any).map(() => 7);",
+    ],
+    [
+      "a constructor that a Proxy gives",
+      "const own: any = new Proxy([1], { get: (all: any, key) => key === 'constructor' ? { [Symbol.species]: give } : all[key] });",
+      "own.map(() => 7);",
+    ],
+    [
+      "a class whose base changes in the same statement",
+      "let Last: any = Own;",
+      "Last = echo; new (class extends Last { 0 = 6; })(held);",
+    ],
+    [
+      "a class whose own base changes",
+      "",
+      "let Last: any = class {}; Last = echo; new (class extends Last { 0 = 6; })(held);",
+    ],
+    [
+      "a class above a bound function",
+      "const bound: any = echo.bind(null); bound.prototype = {};",
+      "new (class extends bound { 0 = 6; })(held);",
+    ],
+  ])("refuse one that JavaScript finds by %s", (_name, setup, part) => {
+    expect(isProved(createPut(setup, part, "held[0]"))).toBe(false);
+    expect(isProved(createPut(setup, part, "5"))).toBe(true);
+  });
+
+  it.each([
+    ["flags", 'word.flags = "g";'],
+    ["a getter of flags", 'Object.defineProperty(word, "flags", { get: () => "g" });'],
+  ])("know that replace starts a RegExp again that has its own %s", (_name, change) => {
+    const setup = `Object.defineProperty(word, "flags", { value: "", writable: true, configurable: true }); ${change} word.lastIndex = 5;`;
+    const part = '"a".replace(word, "b");';
+    expect(isProved(createPut(setup, part, "word.lastIndex"))).toBe(false);
+    expect(isProved(createPut("word.lastIndex = 5;", part, "word.lastIndex"))).toBe(true);
+  });
+
   it("refuse one that gets a private method", () => {
     const setup =
       "class Late extends Base { #run() {} static getCount(one: any) { return #run in one ? 6 : 5; } }";
@@ -185,6 +241,71 @@ const second: any = /a/; second.exec = () => ({ index: 0, length: 1, 0: "a", gro
   });
 });
 
+describe("contracts beside syntax that the prover doesn't know", () => {
+  const createMake = (part: string) => `
+export const put = (size: number): any => {
+  const own: any = { count: 5 };
+  class Low { constructor() { return own; } }
+  ${part}
+  return own.count;
+};
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 5);
+`;
+
+  it.each([
+    [
+      "a parameter property",
+      "class High extends Low { constructor(public count: number) { super(); } } new High(6);",
+    ],
+    [
+      "a parameter property that skipped code names",
+      "class High extends Low { constructor(public count: number) { super(); } } [String(size)].map(() => new High(6));",
+    ],
+    [
+      "a decorator",
+      "const change = (_value: any, _context: any): any => { own.count = 6; }; @change class High {}",
+    ],
+  ])("refuse %s", (_name, part) => {
+    expect(isProved(createMake(part))).toBe(false);
+    expect(isProved(createMake("class High extends Low {} new High();"))).toBe(true);
+  });
+});
+
+describe("contracts of a copy that an unusual constructor makes", () => {
+  const createCopy = (setup: string, part: string) => `
+export const put = (): any => {
+  const given: any = new Uint8Array([5]); const plain: any = [];
+  const make: any = { [Symbol.species]: function () { return OWN; } };
+  ${setup}
+  ${part}
+  return given[0];
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
+`;
+
+  it.each([
+    ["map", "copied.map(() => 7);"],
+    ["slice", "copied.slice(0);"],
+  ])("refuse %s of a typed array with its own constructor", (_name, part) => {
+    const setup = "const copied: any = new Uint8Array([7]);";
+    const change = `${setup} copied.constructor = make;`;
+    expect(isProved(createCopy(change, part).replace("OWN", "given"))).toBe(false);
+    expect(isProved(createCopy(setup, part).replace("OWN", "given"))).toBe(true);
+  });
+
+  it("follow map of a Proxy whose constructor is another one", () => {
+    const createProxy = (value: string) =>
+      createCopy(
+        "const copied: any = new Proxy([7], { get: (all: any, key) => key === 'constructor' ? make : all[key] });",
+        "copied.map(() => 7);",
+      )
+        .replace("OWN", "plain")
+        .replace("return given[0]", `return plain[0] === ${value} ? 5 : 6`);
+    expect(isProved(createProxy("7"))).toBe(true);
+    expect(isProved(createProxy("undefined"))).toBe(false);
+  });
+});
+
 describe("contracts beside a call of Intl that the prover follows", () => {
   const createFormat = (member: string) => `
 let count = 5;
@@ -203,6 +324,18 @@ TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === "RESULT");
   ])("know the options that a class gives by %s", (_name, member, right, wrong) => {
     expect(isProved(createFormat(member).replace("RESULT", right))).toBe(true);
     expect(isProved(createFormat(member).replace("RESULT", wrong))).toBe(false);
+  });
+});
+
+describe("contracts of a class above a parameter", () => {
+  it.each([["1"], ["5"]])("know that the parameter may be a class or not, for %s", (value) => {
+    const body = `
+export const put = (base: unknown): any => {
+  try { class Own extends (base as any) {} return 1; } catch { return 5; }
+};
+TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === ${value});
+`;
+    expect(isProved(body)).toBe(false);
   });
 });
 

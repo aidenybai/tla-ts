@@ -128,6 +128,18 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   heap.defineHidden(common, "toString", heap.get(arrays, "toString"));
   heap.defineHidden(common, Symbol.iterator, heap.get(common, "values"));
 
+  const requireOwnClass = (receiver: JsValue) => {
+    const typed = requireTyped(receiver);
+    let holder = heap.getObject(receiver);
+    while (holder.host === undefined) {
+      if (holder.properties.has("constructor") || holder.prototype === null) {
+        throw heap.refuse("a typed array with a constructor of its own");
+      }
+      holder = holder.prototype;
+    }
+    return typed;
+  };
+
   const getRange = (args: readonly JsValue[]): [number, number | undefined] => [
     tools.toCount(args[0], 0),
     args[1] === undefined ? undefined : tools.toCount(args[1], 0),
@@ -136,10 +148,10 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   tools.addMethods(common, {
     slice: (receiver, args) => {
       const [start, end] = getRange(args);
-      return create(requireTyped(receiver).elements.slice(start, end));
+      return create(requireOwnClass(receiver).elements.slice(start, end));
     },
     subarray: (receiver, args) => {
-      const typed = requireTyped(receiver);
+      const typed = requireOwnClass(receiver);
       const [start, end] = getRange(args);
       return create(typed.elements.subarray(start, end), typed.owner);
     },
@@ -156,7 +168,7 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
       return undefined;
     },
     map: (receiver, args) => {
-      const mapped = create(requireTyped(receiver).elements.slice());
+      const mapped = create(requireOwnClass(receiver).elements.slice());
       const callback = tools.requireFunction(args[0]);
       const length = tools.getLength(mapped);
       for (let index = 0; index < length; index++) {

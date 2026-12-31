@@ -7,6 +7,9 @@ import {
   getBase,
   getGlobalEffect,
   getMemberEffect,
+  isKnownSyntax,
+  isMakerKey,
+  isChangingMaker,
   isAddingFields,
   isReturningOther,
   type Effect,
@@ -169,6 +172,10 @@ const listDeclared = (code: ts.Node, name: string) => {
   return declared;
 };
 
+const isAssigned = (code: ts.Node, name: string): boolean =>
+  (ts.isIdentifier(code) && code.text === name && isInTarget(code)) ||
+  ts.forEachChild(code, (child) => isAssigned(child, name) || undefined) === true;
+
 const isArrayMaker = (node: ts.Node, code: RunningCode) =>
   isMemberAccess(node) &&
   isCalled(node) &&
@@ -297,6 +304,8 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   let isNamingMaker = false;
   let isMakingInstances = false;
   let isMakingOthers = false;
+  let isSettingFields = false;
+  const bases = new Set<Binding>();
   let isMeetingEarlier = false;
   let isHostReached = earlier?.isHostReached === true;
 
@@ -352,11 +361,14 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       const declared = listDeclared(code.node, base.text);
       if (declared.length === 0) {
         const binding = code.find(base.text);
+        if (binding !== undefined) bases.add(binding);
         const value = binding && heap.resolve(binding.value);
         return binding !== undefined && !(value instanceof JsObject && !isMakingOther(value));
       }
       const inner = declared[0].parent;
-      if (declared.length > 1 || !ts.isClassLike(inner)) return true;
+      if (declared.length > 1 || !ts.isClassLike(inner) || isAssigned(code.node, base.text)) {
+        return true;
+      }
       maker = inner;
     }
     return true;
@@ -365,6 +377,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const readMaker = (node: ts.ClassLikeDeclaration, isOther: boolean) => {
     if (getBase(node) === undefined) return;
     isMakingInstances = true;
+    isSettingFields ||= isAddingFields(node);
     isMakingOthers ||= isOther;
     isHiddenWriting ||= isOther && isAddingFields(node);
   };
@@ -379,7 +392,18 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       }
       holder = holder.prototype;
     }
-    return holder === heap.getPrototype(value.className === "Array" ? "Array" : "RegExp");
+    return (
+      holder === heap.getPrototype(value.className === "Array" ? "Array" : "RegExp") &&
+      (value.className === "Array" || value.pattern !== undefined)
+    );
+  };
+
+  const isLendingMaker = (value: JsObject) => {
+    const property = value.properties.get("constructor");
+    if (property === undefined) return false;
+    const maker = property.kind === "data" ? heap.resolve(property.value) : undefined;
+    const prototype = maker instanceof JsObject ? maker.properties.get("prototype") : undefined;
+    return prototype?.kind !== "data" || heap.resolve(prototype.value) !== value;
   };
 
   const isPattern = (value: JsObject) => {
@@ -422,6 +446,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const readCode = (code: RunningCode) => {
     const visit = (node: ts.Node) => {
       if (isTypeCode(node)) return;
+      if (!isKnownSyntax(node)) isListed = false;
       const member = node.parent === code.node ? getMemberName(node) : undefined;
       if (member !== undefined) {
         methods.push({
@@ -437,6 +462,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
         mentioned.add(field);
         isReplacingBuiltins ||= isWritingName(field) && !isCallingMethod(node);
       }
+      isMakingOthers ||= isChangingMaker(node);
       if (!isArrayMaker(node, code)) addEffect(getMemberEffect(node));
       if (ts.isClassLike(node) && node !== code.node) {
         readMaker(node, isInnerMakingOther(node, code));
@@ -538,7 +564,9 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
   const readObject = (value: JsObject) => {
     if (!isListedObject(value)) isListed = false;
     isMakingOthers ||=
+      value.proxy !== undefined ||
       value.properties.has(Symbol.species) ||
+      isLendingMaker(value) ||
       ((value.className === "Array" || isPattern(value)) && !isOwnMaker(value));
     reached.add(value);
     isListingValues ||= value.properties.has("exec");
@@ -670,6 +698,7 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
     while (isListed && pending.length + links.length > 0) {
       const isDirect = pending.length > 0;
       const value = heap.resolve(isDirect ? pending.pop() : links.pop());
+      isMakingOthers ||= isMakerKey(value);
       if (heap.isFromSkipped(value)) isMeetingEarlier = true;
       else isCallerReached ||= isOpaque(value);
       if (!(value instanceof JsObject)) continue;
@@ -696,10 +725,13 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       readPending();
     }
   };
-  const isWritingHidden = () => isHiddenWriting || (isNamingMaker && isMakingOthers);
+  const isMakingOdd = () => isMakingOthers || [...bases].some((base) => items.has(base));
+
+  const isWritingHidden = () =>
+    isHiddenWriting || ((isNamingMaker || isSettingFields) && isMakingOdd());
 
   const isRunning = (method: NamedMethod) =>
-    (method.name === NEW_NAME && isNamingMaker && (isMakingInstances || isMakingOthers)) ||
+    (method.name === NEW_NAME && isNamingMaker && (isMakingInstances || isMakingOdd())) ||
     isWritingHidden() ||
     method.uses.has(method.name) ||
     (method.uses === assigned && isAssigningFields) ||

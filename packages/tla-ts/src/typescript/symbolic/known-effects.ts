@@ -36,6 +36,8 @@ const MAKING_METHODS = createNames(
   "concat filter flat flatMap map slice splice match matchAll replace replaceAll search split",
 );
 
+const MAKER_KEYS = createNames("__proto__ constructor flags prototype species");
+
 const MAKERS = createNames("from fromAsync of");
 
 const KNOWN_FUNCTIONS = createNames(
@@ -81,6 +83,92 @@ const KNOWN_STATICS = new Map([
     ),
   ],
 ]);
+
+const KNOWN_SYNTAX = new Set([
+  ts.SyntaxKind.ArrayBindingPattern,
+  ts.SyntaxKind.ArrayLiteralExpression,
+  ts.SyntaxKind.ArrowFunction,
+  ts.SyntaxKind.AsExpression,
+  ts.SyntaxKind.AwaitExpression,
+  ts.SyntaxKind.BinaryExpression,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.Block,
+  ts.SyntaxKind.BreakStatement,
+  ts.SyntaxKind.CallExpression,
+  ts.SyntaxKind.CaseBlock,
+  ts.SyntaxKind.CaseClause,
+  ts.SyntaxKind.CatchClause,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.ClassStaticBlockDeclaration,
+  ts.SyntaxKind.ComputedPropertyName,
+  ts.SyntaxKind.ConditionalExpression,
+  ts.SyntaxKind.Constructor,
+  ts.SyntaxKind.ContinueStatement,
+  ts.SyntaxKind.DefaultClause,
+  ts.SyntaxKind.DeleteExpression,
+  ts.SyntaxKind.DoStatement,
+  ts.SyntaxKind.ElementAccessExpression,
+  ts.SyntaxKind.EmptyStatement,
+  ts.SyntaxKind.ExpressionStatement,
+  ts.SyntaxKind.ExpressionWithTypeArguments,
+  ts.SyntaxKind.ForInStatement,
+  ts.SyntaxKind.ForOfStatement,
+  ts.SyntaxKind.ForStatement,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.GetAccessor,
+  ts.SyntaxKind.HeritageClause,
+  ts.SyntaxKind.IfStatement,
+  ts.SyntaxKind.LabeledStatement,
+  ts.SyntaxKind.MethodDeclaration,
+  ts.SyntaxKind.NewExpression,
+  ts.SyntaxKind.NonNullExpression,
+  ts.SyntaxKind.ObjectBindingPattern,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.OmittedExpression,
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.ParenthesizedExpression,
+  ts.SyntaxKind.PostfixUnaryExpression,
+  ts.SyntaxKind.PrefixUnaryExpression,
+  ts.SyntaxKind.PropertyAccessExpression,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.PropertyDeclaration,
+  ts.SyntaxKind.ReturnStatement,
+  ts.SyntaxKind.SatisfiesExpression,
+  ts.SyntaxKind.SemicolonClassElement,
+  ts.SyntaxKind.SetAccessor,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+  ts.SyntaxKind.SpreadAssignment,
+  ts.SyntaxKind.SpreadElement,
+  ts.SyntaxKind.SwitchStatement,
+  ts.SyntaxKind.TaggedTemplateExpression,
+  ts.SyntaxKind.TemplateExpression,
+  ts.SyntaxKind.TemplateSpan,
+  ts.SyntaxKind.ThrowStatement,
+  ts.SyntaxKind.TryStatement,
+  ts.SyntaxKind.TypeAssertionExpression,
+  ts.SyntaxKind.TypeOfExpression,
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.VariableDeclarationList,
+  ts.SyntaxKind.VariableStatement,
+  ts.SyntaxKind.VoidExpression,
+  ts.SyntaxKind.WhileStatement,
+  ts.SyntaxKind.YieldExpression,
+]);
+
+/** Whether the prover knows what a node of this syntax may do. */
+export const isKnownSyntax = (node: ts.Node) => {
+  if (node.kind === ts.SyntaxKind.AccessorKeyword) return false;
+  if (ts.isParameter(node) && node.modifiers !== undefined) return false;
+  if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) return false;
+  return (
+    ts.isToken(node) ||
+    ts.isIdentifier(node) ||
+    ts.isPrivateIdentifier(node) ||
+    KNOWN_SYNTAX.has(node.kind)
+  );
+};
 
 const isRebound = (node: ts.Node) => {
   const member = getOutermostCast(node).parent;
@@ -134,6 +222,28 @@ export const getGlobalEffect = (node: ts.Identifier): Effect => {
       parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword);
   return isUsed && KNOWN_FUNCTIONS.has(name) ? "none" : "unknown";
 };
+
+const DEFINING = createNames("assign defineProperties fromEntries");
+
+const isDynamicName = (node: ts.Node) =>
+  ts.isComputedPropertyName(node) && !ts.isStringLiteralLike(node.expression);
+
+/** Whether a value names what gives an object its maker. */
+export const isMakerKey = (value: unknown) =>
+  value === Symbol.species || (typeof value === "string" && MAKER_KEYS.has(value));
+
+/** Whether code may change which maker an object has. */
+export const isChangingMaker = (node: ts.Node) =>
+  ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && MAKER_KEYS.has(node.text)) ||
+  isDynamicName(node) ||
+  (ts.isPropertyAccessExpression(node) &&
+    (DEFINING.has(node.name.text) ||
+      (node.name.text === "defineProperty" &&
+        !(
+          ts.isCallExpression(node.parent) &&
+          node.parent.arguments.length === 3 &&
+          ts.isStringLiteralLike(node.parent.arguments[1])
+        ))));
 
 const isReturningValue = (node: ts.SignatureDeclaration) => {
   const visit = (inner: ts.Node): boolean =>
