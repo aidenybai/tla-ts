@@ -158,7 +158,7 @@ interface Scope {
   loop: Loop | undefined;
 }
 
-type PathKey = { kind: "field"; name: string } | { kind: "index"; value: Value };
+type PathKey = { kind: "field"; name: string } | { kind: "index" | "element"; value: Value };
 
 type Target =
   | {
@@ -1835,12 +1835,12 @@ export const createTranslator = (module: ProofModule) => {
           node,
         );
       }
-      const value = isArray(node.expression)
-        ? getIndex(node.argumentExpression, scope)
-        : translateExpression(node.argumentExpression, scope);
+      const key: PathKey = isArray(node.expression)
+        ? { kind: "element", value: getIndex(node.argumentExpression, scope) }
+        : { kind: "index", value: translateExpression(node.argumentExpression, scope) };
       return {
         ...base,
-        keys: [...base.keys, { kind: "index", value }],
+        keys: [...base.keys, key],
         shape: base.shape === undefined ? undefined : `${base.shape}[]`,
       };
     }
@@ -1885,6 +1885,28 @@ export const createTranslator = (module: ProofModule) => {
       }
     }
     return { ...environment, values };
+  };
+
+  const writeTarget = (
+    target: Target & { kind: "value" },
+    environment: Environment,
+    change: (old: Value) => Value,
+  ): Environment => {
+    const key = target.keys.at(-1);
+    if (key === undefined || key.kind === "field") return updateTarget(target, environment, change);
+    return updateTarget(
+      { ...target, keys: target.keys.slice(0, -1) },
+      environment,
+      (container) => ({
+        ...getApplication(key.kind === "element" ? "WriteElement" : "WriteKey", [
+          container,
+          key.value,
+          change(atom(`${wrap(container, ATOM)}[${key.value.text}]`)),
+        ]),
+        isFresh: target.isFresh,
+      }),
+      true,
+    );
   };
 
   const recordDelta = (
@@ -2559,7 +2581,7 @@ export const createTranslator = (module: ProofModule) => {
           node,
           false,
         )
-      : updateTarget(target, environment, () => value);
+      : writeTarget(target, environment, () => value);
 
   const countTarget = (
     target: Target,
@@ -2569,7 +2591,7 @@ export const createTranslator = (module: ProofModule) => {
     node: ts.Node,
   ) => {
     if (target.kind === "value") {
-      return updateTarget(target, scope.environment, (old) =>
+      return writeTarget(target, scope.environment, (old) =>
         translateArithmetic(operator, old, operand, node),
       );
     }
@@ -2638,9 +2660,7 @@ export const createTranslator = (module: ProofModule) => {
             );
           }
           return rest(
-            updateTarget(target, scope.environment, (old) =>
-              getBinary(CONCATENATION, old, operand),
-            ),
+            writeTarget(target, scope.environment, (old) => getBinary(CONCATENATION, old, operand)),
           );
         }
         if (!isNumberType(getType(node.left))) {
