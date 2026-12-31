@@ -34,7 +34,7 @@ import {
   ANY_KEY,
   ANY_SYMBOL,
   createChanges,
-  type Changes,
+  type ChangedKeys,
   PrivateName,
   Quotient,
   Symbolic,
@@ -203,7 +203,7 @@ interface Epoch {
 
 interface Unread {
   count: number;
-  changes: Changes;
+  changes: ChangedKeys;
 }
 
 interface Interruption extends Unread {
@@ -245,7 +245,7 @@ interface Hooks {
   skippedCause: TlaTypeScriptError | undefined;
   /** Whether a claim reads how many arguments a call passes to a rest parameter. */
   isRestCounted: boolean;
-  listChanges: (part: ts.Node) => Changes;
+  listChanges: (part: ts.Node) => ChangedKeys;
   isRewritten: (name: string) => boolean;
   isPrimitiveNode: (node: ts.Expression) => boolean;
   lostState: TlaTypeScriptError | undefined;

@@ -634,27 +634,17 @@ export const createGlobals = (
     throw heap.createError("TypeError", "Reduce of empty array with no initial value");
   };
 
-  const requirePlainArray = (receiver: JsValue) => {
-    if (receiver instanceof JsObject && receiver.className === "Array") {
-      if (heap.getPrototypeOf(receiver) !== arrays.prototype) {
-        throw heap.refuse("a method of a subclass of Array");
-      }
-    }
-  };
-
-  const createSpecies = (receiver: JsValue, length: number) => {
-    requirePlainArray(receiver);
-    if (
-      !(receiver instanceof JsObject) ||
-      !isArray(receiver) ||
-      (receiver.proxy === undefined && !receiver.properties.has("constructor"))
-    ) {
-      return undefined;
-    }
+  const getSpecies = (receiver: JsValue) => {
+    if (!isArray(receiver)) return undefined;
     const maker = heap.get(receiver, "constructor");
     const species =
       maker instanceof JsObject ? (heap.get(maker, Symbol.species) ?? undefined) : maker;
-    if (species === undefined || species === arrays.constructor) return undefined;
+    return species === arrays.constructor ? undefined : species;
+  };
+
+  const createSpecies = (receiver: JsValue, length: number) => {
+    const species = getSpecies(receiver);
+    if (species === undefined) return undefined;
     const made = heap.construct(species, [length]);
     if (made instanceof JsObject && isArray(made) && tools.getLength(made) === 0) return made;
     throw heap.refuse("an array with a constructor of its own");
@@ -766,15 +756,17 @@ export const createGlobals = (
     "Array",
     1,
     (_receiver, args, newTarget) => {
-      requireOwnTarget(newTarget, arrays.constructor);
+      const prototype =
+        newTarget === undefined ? arrays.prototype : tools.getNewPrototype(newTarget, "Array");
       if (args.length === 1) heap.requireDescribed(args[0]);
       const isLength =
         typeof args[0] === "number" ||
         args[0] instanceof Quotient ||
         (args[0] instanceof Symbolic && args[0].type === "number");
-      if (args.length !== 1 || !isLength) return heap.createArray(args);
-      const array = heap.createArray([]);
-      heap.set(array, "length", args[0]);
+      const hasLength = args.length === 1 && isLength;
+      const array = heap.createArray(hasLength ? [] : args);
+      array.prototype = prototype;
+      if (hasLength) heap.set(array, "length", args[0]);
       return array;
     },
     Array,
@@ -821,6 +813,7 @@ export const createGlobals = (
       return heap.createArray(values);
     },
   });
+  tools.addAccessor(arrays.constructor, Symbol.species, (receiver) => receiver);
   const createArrayIterator = addIterator(heap, [].values());
   addIteratorHelpers(heap, tools);
   const arrayMethods: Methods = {
@@ -848,8 +841,11 @@ export const createGlobals = (
     },
     unshift: (receiver, args) => replaceRange(receiver, listFilled(receiver), 0, 0, args),
     slice: (receiver, args) => {
-      requirePlainArray(receiver);
-      if (receiver instanceof JsObject && receiver.base !== undefined) {
+      if (
+        receiver instanceof JsObject &&
+        receiver.base !== undefined &&
+        getSpecies(receiver) === undefined
+      ) {
         const start = tools.toCount(args[0], 0);
         const end = args[1] === undefined ? 0 : tools.toCount(args[1], 0);
         if (start !== 0 || (args[1] !== undefined && end >= 0)) {

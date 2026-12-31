@@ -1604,10 +1604,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (kind === Kind.InKeyword && ts.isPrivateIdentifier(node.left)) {
       const object = evaluate(node.right, scope);
       heap.requireRead(object);
-      if (isOpaque(object) && object !== heap.pending && heap.testObject(object)) {
-        return heap.createUnknown("boolean");
-      }
-      if (heap.isObject(object)) {
+      if (isOpaque(object) && object !== heap.pending) {
+        if (heap.testObject(object)) return heap.createUnknown("boolean");
+      } else if (heap.isObject(object)) {
         return object.properties.has(readPrivateName(node.left, scope));
       }
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");

@@ -210,6 +210,36 @@ const keys = Object.keys(Object.fromEntries(source)).join();
 return keys + " " + log.join() === "key1,key2 next,key,value,text,next,key,value,text,next";`,
   ],
   [
+    "makes instances of a subclass of Array",
+    `class Range extends Array {
+  constructor(low, size) { super(size); this.low = low; for (let index = 0; index < size; index++) this[index] = low + index; }
+  getFirst() { return this[0]; }
+}
+class Doubled extends Array {
+  [Symbol.iterator]() { return [this[0] * 2, this[1] * 2].values(); }
+  toString() { return "doubled"; }
+}
+const range = new Range(4, 2);
+const doubled = new Doubled(3, 4);
+const [first] = doubled;
+const isMade = range.length === 2 && range.getFirst() === 4 && range[1] === 5 && Object.keys(range).join() === "0,1,low" &&
+  Array.isArray(range) && range instanceof Range && Object.getPrototypeOf(range) === Range.prototype && Object.getPrototypeOf([]) === Array.prototype;
+range.push(9);
+return isMade && range.length === 3 && range.pop() === 9 && range.includes(5) && first === 6 && Math.max(...doubled) === 8 &&
+  String(doubled) === "doubled" && doubled.join() === "3,4" && new Set(doubled).has(8) && new Doubled(3).length === 3 &&
+  Reflect.construct(Array, [1, 2], Range).getFirst() === 1;`,
+  ],
+  [
+    "gives the results of an array's methods the class that Symbol.species names",
+    `class Range extends Array {
+  static get [Symbol.species]() { return Array; }
+}
+const range = new Range(3, 4);
+const results = [range.map((value) => value * 2), range.filter((value) => value > 3), range.slice(1), range.concat([5]), range.flatMap((value) => [value, value]), range.splice(0, 1)];
+return results.every((result) => !(result instanceof Range) && Object.getPrototypeOf(result) === Array.prototype) &&
+  results.map((result) => result.join()).join(";") === "6,8;4;4;3,4,5;3,3,4,4;3" && range.join() === "4" && range instanceof Range && Array[Symbol.species] === Array;`,
+  ],
+  [
     "groups values with Map.groupBy",
     `const log = [];
 const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };

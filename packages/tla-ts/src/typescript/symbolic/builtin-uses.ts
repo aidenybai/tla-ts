@@ -19,36 +19,77 @@ import {
   isPureObjectCall,
   isTakingAnyField,
 } from "./skipped-writes";
-import { ANY_KEY, ANY_SYMBOL, type Changes, type Key } from "./values";
+import { ANY_KEY, ANY_SYMBOL, type ChangedKeys, type Key } from "./values";
 
 const HARMLESS_MODULES = new Set([
   "assert",
+  "assert/strict",
   "async_hooks",
   "buffer",
+  "child_process",
   "crypto",
+  "dgram",
   "diagnostics_channel",
+  "dns",
+  "dns/promises",
   "events",
+  "fs",
+  "fs/promises",
+  "http",
+  "http2",
+  "https",
+  "net",
   "os",
   "path",
+  "path/posix",
+  "path/win32",
   "perf_hooks",
   "querystring",
+  "readline",
+  "readline/promises",
+  "stream",
+  "stream/consumers",
+  "stream/promises",
+  "stream/web",
   "string_decoder",
+  "timers",
+  "timers/promises",
+  "tls",
+  "tty",
   "url",
   "util",
+  "util/types",
+  "v8",
+  "worker_threads",
   "zlib",
 ]);
 
 const HARMLESS_PROCESS_READS = new Set([
   "arch",
+  "argv",
+  "argv0",
   "cpuUsage",
   "cwd",
+  "execArgv",
+  "execPath",
+  "exit",
+  "exitCode",
   "getBuiltinModule",
   "hrtime",
+  "kill",
   "memoryUsage",
   "nextTick",
+  "off",
+  "on",
+  "once",
   "pid",
   "platform",
   "ppid",
+  "stderr",
+  "stdin",
+  "stdout",
+  "title",
+  "umask",
   "uptime",
   "version",
 ]);
@@ -86,6 +127,8 @@ const MOVING_METHODS = new Set(["assign", "defineProperties", "defineProperty", 
 const OWN_METHODS = new Set([...MOVING_METHODS, "apply", "deleteProperty", "set"]);
 
 const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
+
+const BROWSER_NAMES = new Set(["document", "history", "localStorage", "location"]);
 
 const LINK_NAMES = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -296,6 +339,61 @@ const isHarmlessModule = (name: ts.Expression | undefined) =>
   ts.isStringLiteralLike(name) &&
   HARMLESS_MODULES.has(name.text.replace(/^node:/, ""));
 
+const isProcessModule = (name: ts.Expression) =>
+  ts.isStringLiteralLike(name) && ["node:process", "process"].includes(name.text);
+
+const getImport = (node: ts.Identifier, checker: ts.TypeChecker) => {
+  const declaration = checker.getSymbolAtLocation(node)?.declarations?.[0];
+  const specifier =
+    declaration && ts.findAncestor(declaration, ts.isImportDeclaration)?.moduleSpecifier;
+  if (specifier === undefined || !(isHarmlessModule(specifier) || isProcessModule(specifier))) {
+    return undefined;
+  }
+  const name = ts.isImportSpecifier(declaration)
+    ? (declaration.propertyName ?? declaration.name).text
+    : "default";
+  const host: unknown = process.getBuiltinModule(specifier.getText().slice(1, -1));
+  return { isProcess: isProcessModule(specifier), host, name };
+};
+
+type Import = NonNullable<ReturnType<typeof getImport>>;
+
+const isProcessImport = (found: Import | undefined) =>
+  found?.isProcess === true && found.name === "default";
+
+const isPrimitiveMember = (host: unknown, key: string) => {
+  if ((typeof host !== "object" && typeof host !== "function") || host === null) return false;
+  const value: unknown = key in host ? Reflect.get(host, key) : host;
+  return (typeof value !== "object" && typeof value !== "function") || value === null;
+};
+
+const isHarmlessImport = (found: Import, member: MemberAccess | undefined) => {
+  if (found.isProcess) {
+    const isTable = PROCESS_TABLES.has(found.name) && member !== undefined;
+    return HARMLESS_PROCESS_READS.has(found.name) || isTable;
+  }
+  if (member === undefined) return isPrimitiveMember(found.host, found.name);
+  const value = getOutermostCast(member);
+  const holder: unknown =
+    found.name === "default" ? found.host : Reflect.get(Object(found.host), found.name);
+  return (
+    isOnlyRead(value) || isMemberRead(value) || isPrimitiveMember(holder, getKeyText(member) ?? "")
+  );
+};
+
+const isPromisified = (value: ts.Node, checker: ts.TypeChecker) => {
+  if (!ts.isCallExpression(value.parent)) return false;
+  const callee = value.parent.expression;
+  const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+  const holder = ts.isPropertyAccessExpression(callee) ? callee.expression : callee;
+  return (
+    ts.isIdentifier(name) &&
+    name.text === "promisify" &&
+    ts.isIdentifier(holder) &&
+    getImport(holder, checker) !== undefined
+  );
+};
+
 const isInherited = (key: string, host: object) =>
   typeof host === "function" && key in Function.prototype && key !== "name";
 
@@ -317,6 +415,7 @@ const isHarmlessMember = (
     }
     return HARMLESS_PROCESS_READS.has(key) || (PROCESS_TABLES.has(key) && isMemberRead(member));
   }
+  if (BROWSER_NAMES.has(name)) return isOnlyRead(member) || isMemberRead(member);
   const host: unknown = Reflect.get(globalThis, name);
   const isKnown =
     host !== globalThis &&
@@ -519,7 +618,7 @@ const isTakingUnknown = (node: ts.Node, checker: ts.TypeChecker) =>
       !isPrimitiveType(checker.getTypeAtLocation(node))
     : isTakingAnyField(node);
 
-const addNamed = (key: Key, changes: Changes): readonly Key[] => {
+const addNamed = (key: Key, changes: ChangedKeys): readonly Key[] => {
   if (key === ANY_KEY) return [ANY_KEY];
   changes.named.add(key);
   return [];
@@ -546,6 +645,19 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     ) {
       return false;
     }
+    if (isProcessModule(specifier) && ts.isImportDeclaration(node)) {
+      const bindings = node.importClause?.namedBindings;
+      return (
+        bindings !== undefined &&
+        ts.isNamedImports(bindings) &&
+        !bindings.elements.every((element) => {
+          const key = (element.propertyName ?? element.name).text;
+          return HARMLESS_PROCESS_READS.has(key)
+            ? key !== "getBuiltinModule"
+            : key === "default" || PROCESS_TABLES.has(key);
+        })
+      );
+    }
     const source = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
     return !specifier.text.startsWith(".") || source?.getSourceFile().isDeclarationFile !== false;
   };
@@ -566,12 +678,14 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     ) {
       return false;
     }
-    const read = value.parent;
-    return !(
-      (ts.isPropertyAccessExpression(read) || ts.isElementAccessExpression(read)) &&
-      read.expression === value &&
-      isHarmlessMember(read, node.text, checker)
-    );
+    const member =
+      isMemberAccess(value.parent) && value.parent.expression === value ? value.parent : undefined;
+    const found = getImport(node, checker);
+    if (found !== undefined && !isProcessImport(found)) {
+      return !isHarmlessImport(found, member) && !isPromisified(value, checker);
+    }
+    const name = found === undefined ? node.text : "process";
+    return member === undefined || !isHarmlessMember(member, name, checker);
   };
 
   const isRunningOther = (node: ts.Node) =>
@@ -581,7 +695,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
         (ts.isClassLike(node) && node.members.some(isWritingThis) && isAboveOther(node, checker)) ||
         (isName(node) && writers.has(node.text) && isTakingWriter(node));
 
-  const addHeld = (node: ts.Node, changes: Changes) => {
+  const addHeld = (node: ts.Node, changes: ChangedKeys) => {
     if (isRunningOther(node)) changes.builtins.add(ANY_KEY);
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
     if (isTypeOnly(node) || isHelper(node)) return;
@@ -589,12 +703,15 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
       changes.builtins.add(HELD_KEY);
     }
     if (ts.isIdentifier(node) && isHeld(node) && isGlobal(node)) {
-      changes.builtins.add(PASSIVE_NAMES.has(node.text) ? HELD_KEY : ANY_KEY);
+      const found = getImport(node, checker);
+      const isPassive =
+        found === undefined ? PASSIVE_NAMES.has(node.text) : !isProcessImport(found);
+      changes.builtins.add(isPassive ? HELD_KEY : ANY_KEY);
     }
     ts.forEachChild(node, (inner) => addHeld(inner, changes));
   };
 
-  const addWritten = (node: ts.Node, changes: Changes) => {
+  const addWritten = (node: ts.Node, changes: ChangedKeys) => {
     if (isTypeOnly(node) || isHelper(node)) return;
     if (ts.isWithStatement(node) || (isMemberAccess(node) && isWritingList(node))) {
       changes.builtins.add(ANY_KEY);
@@ -619,7 +736,10 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     ts.forEachChild(node, (inner) => addWritten(inner, changes));
   };
 
-  const listNameChanges = (node: ts.Node & { text: string }, changes: Changes): readonly Key[] => {
+  const listNameChanges = (
+    node: ts.Node & { text: string },
+    changes: ChangedKeys,
+  ): readonly Key[] => {
     if (FINDING_NAMES.has(node.text)) {
       const written = ts.isIdentifier(node) ? findWrittenKey(node, checker) : undefined;
       if (written === undefined) {
@@ -642,7 +762,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     return isKnown ? [] : [ANY_KEY];
   };
 
-  const addChanges = (node: ts.Node, changes: Changes) => {
+  const addChanges = (node: ts.Node, changes: ChangedKeys) => {
     if (isTypeOnly(node) || isHelper(node)) return;
     if (isTakingUnknown(node, checker)) changes.builtins.add(ANY_KEY);
     const written = findFunctionKey(node, checker);

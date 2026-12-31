@@ -1314,3 +1314,98 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
     expect(proof.source).toContain("putContract ==\n  TRUE\n");
   });
 });
+
+describe("contracts beside code that uses a module of Node", () => {
+  const createBeside = (setup: string, load: string) => `
+${setup}
+export const load = ${load};
+class Box {
+  static has(value: number) { return value > 2; }
+}
+export const check = (held: { note: unknown; size: number }): boolean => {
+  if (typeof held.note === "string") return false;
+  return Box.has(held.size);
+};
+TLA.contract(check, ({ exit, args }: any) =>
+  typeof args[0].note === "string" ? exit.value === false : exit.ok);
+`;
+
+  it.each([
+    [
+      "reads a file",
+      'import { readFileSync } from "node:fs";',
+      '(): string => readFileSync("a", "utf8")',
+    ],
+    [
+      "calls a member of an imported class",
+      'import { Readable } from "node:stream";',
+      '(): unknown => Readable.from(["a"])',
+    ],
+    [
+      "wraps an imported function",
+      'import { exec } from "node:child_process"; import { promisify } from "node:util";',
+      '(): unknown => promisify(exec)("ls")',
+    ],
+    [
+      "passes an imported constant",
+      'import { constants, readFileSync } from "node:fs";',
+      '(): string => readFileSync("a", { encoding: "utf8", flag: String(constants.R_OK) })',
+    ],
+    ["ends the process", "", "(): never => process.exit(1)"],
+    ["imports the process", 'import host from "node:process";', "(): string => host.cwd()"],
+    [
+      "imports a member of the process",
+      'import { readFileSync } from "node:fs"; import { argv } from "process";',
+      '(): string => readFileSync(argv[2], "utf8")',
+    ],
+    ["reads the local storage", "", '(): string | null => localStorage.getItem("a")'],
+  ])("keep a static method where the code %s", (_name, setup, load) => {
+    expect(isProved(createBeside(setup, load))).toBe(true);
+  });
+
+  const CHANGE = "(Box as any).has = () => { throw 1; };";
+
+  it.each([
+    [
+      "a function that reads a file",
+      'import { readFile } from "node:fs";',
+      `(): void => { readFile("a", () => { ${CHANGE} }); }`,
+    ],
+    ["a listener of the process", "", `(): void => { process.on("exit", () => { ${CHANGE} }); }`],
+    [
+      "a stream",
+      `import { Readable } from "node:stream"; class Source extends Readable { override _read() { ${CHANGE} } }`,
+      "(): void => { new Source().read(); }",
+    ],
+    [
+      "a text that runs as code",
+      'import { runInThisContext } from "node:vm";',
+      '(): void => { runInThisContext("Array.prototype.has = 1"); }',
+    ],
+  ])("forget a static method that code changes through %s", (_name, setup, load) => {
+    expect(isProved(createBeside(setup, load))).toBe(false);
+  });
+});
+
+describe("contracts beside a check of a private name", () => {
+  const createChecked = (claim: string) => `
+class Box {
+  #mark = 1;
+  static has(value: object) { return #mark in value; }
+}
+export const check = (held: { note: unknown }): boolean => {
+  const note = held.note;
+  if (!(typeof note !== "string")) return false;
+  return Box.has(note as object);
+};
+TLA.contract(check, ({ exit, args }: any) => ${claim});
+`;
+
+  it("follow a value that may be a primitive", () => {
+    expect(
+      isProved(createChecked('typeof args[0].note === "string" ? exit.value === false : true')),
+    ).toBe(true);
+    expect(isProved(createChecked("exit.ok"))).toBe(false);
+    expect(isProved(createChecked("!exit.ok || exit.value === false"))).toBe(false);
+  });
+});

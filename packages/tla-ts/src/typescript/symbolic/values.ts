@@ -21,7 +21,7 @@ export const ANY_KEY = Symbol("any key");
 export const ANY_SYMBOL = Symbol("any symbol");
 
 /** The keys of the members that code may change in objects that no module state holds. */
-export interface Changes {
+export interface ChangedKeys {
   builtins: Set<Key>;
   /** The members among them of an object that the code names, such as Math, which isn't a prototype. */
   named: Set<Key>;
@@ -29,13 +29,13 @@ export interface Changes {
   functions: Set<Key>;
 }
 
-export const createChanges = (keys: readonly Key[] = []): Changes => ({
+export const createChanges = (keys: Iterable<Key> = []): ChangedKeys => ({
   builtins: new Set(keys),
   named: new Set(),
   functions: new Set(keys),
 });
 
-export const addChanges = (known: Changes, added: Changes) => {
+export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
   for (const key of added.builtins) known.builtins.add(key);
   for (const key of added.named) known.named.add(key);
   for (const key of added.functions) known.functions.add(key);
