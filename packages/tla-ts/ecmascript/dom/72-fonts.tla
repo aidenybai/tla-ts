@@ -27,7 +27,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("HVAR"), N("MVAR"), N("avar"), N("kern")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -84,7 +84,7 @@ FontSearch(End(_), low, high, code) ==
   LET Halve[pair \in (low..high) \X (low..high)] == LET middle == (pair[1] + pair[2]) \div 2 IN IF pair[1] >= pair[2] THEN pair[1] ELSE IF End(middle) >= code THEN Halve[<<pair[1], middle>>] ELSE Halve[<<middle + 1, pair[2]>>]
   IN Halve[<<low, high>>]
 \* The number of a code point's glyph, which is 0 for none.
-FontGlyph(font, code) ==
+FontMapped(font, code) ==
   LET bytes == font.bytes
       at == font.map.at
       double == FontShort(bytes, at + 6)
@@ -100,11 +100,13 @@ FontGlyph(font, code) ==
       wide == FontSearch(EndWide, 0, groups - 1, code)
       first == FontLong(bytes, at + 16 + 12 * wide)
       low == FontShort(bytes, at + 6)
-  IN CASE font.map.encoding = "symbols" /\ code < 256 -> LET plain == FontGlyph([font EXCEPT !.map.encoding = "unicode"], code) IN IF plain # 0 THEN plain ELSE FontGlyph([font EXCEPT !.map.encoding = "unicode"], 61440 + code)
+  IN CASE font.map.encoding = "symbols" /\ code < 256 -> LET plain == FontMapped([font EXCEPT !.map.encoding = "unicode"], code) IN IF plain # 0 THEN plain ELSE FontMapped([font EXCEPT !.map.encoding = "unicode"], 61440 + code)
        [] font.map.format \in {12, 13} -> IF groups = 0 THEN 0 ELSE IF code < first \/ code > EndWide(wide) THEN 0 ELSE FontLong(bytes, at + 16 + 12 * wide + 8) + (IF font.map.format = 12 THEN code - first ELSE 0)
        [] font.map.format = 4 -> IF code > 65535 \/ double = 0 THEN 0 ELSE IF code < start \/ code > EndNear(near) THEN 0 ELSE IF offset = 0 THEN (code + delta) % 65536 ELSE IF raw = 0 THEN 0 ELSE (raw + delta) % 65536
        [] font.map.format = 6 -> IF code < low \/ code >= low + FontShort(bytes, at + 8) THEN 0 ELSE FontShort(bytes, at + 10 + 2 * (code - low))
        [] OTHER -> IF code > 255 THEN 0 ELSE bytes[at + 7 + code]
+\* A font without a non-breaking hyphen shows its hyphen, as in browsers.
+FontGlyph(font, code) == LET own == FontMapped(font, code) IN IF own = 0 /\ code = 8209 THEN FontMapped(font, 8208) ELSE own
 \* A glyph's width in the font's units.
 FontWidth(font, glyph) == FontShort(font.bytes, font.tables[N("hmtx")].at + 4 * (IF glyph < font.metrics THEN glyph ELSE font.metrics - 1)) + (IF "spot" \in DOMAIN font THEN FontWidened(font, glyph) ELSE 0)
 
@@ -122,7 +124,7 @@ FontTakes(face, code) == (face.font = Absent /\ FontCovers(face.ranges, code)) \
 \* What Ahem has glyphs for.
 FontAhemRanges ==
   <<<<32, 38>>, <<40, 126>>, <<160, 255>>, <<305, 305>>, <<338, 339>>, <<376, 376>>, <<402, 402>>, <<710, 711>>, <<713, 713>>, <<728, 733>>, <<916, 916>>,
-    <<933, 933>>, <<935, 935>>, <<937, 937>>, <<956, 956>>, <<960, 960>>, <<8194, 8198>>, <<8201, 8205>>, <<8208, 8208>>, <<8211, 8212>>, <<8216, 8218>>,
+    <<933, 933>>, <<935, 935>>, <<937, 937>>, <<956, 956>>, <<960, 960>>, <<8194, 8198>>, <<8201, 8205>>, <<8208, 8209>>, <<8211, 8212>>, <<8216, 8218>>,
     <<8220, 8222>>, <<8224, 8226>>, <<8230, 8230>>, <<8240, 8240>>, <<8249, 8250>>, <<8260, 8260>>, <<8482, 8482>>, <<8486, 8486>>, <<8706, 8706>>,
     <<8710, 8710>>, <<8719, 8719>>, <<8721, 8722>>, <<8729, 8730>>, <<8734, 8734>>, <<8747, 8747>>, <<8776, 8776>>, <<8800, 8800>>, <<8804, 8805>>,
     <<8946, 8946>>, <<9674, 9674>>, <<12288, 12288>>, <<12295, 12295>>, <<19968, 19968>>, <<19971, 19971>>, <<19977, 19977>>, <<20061, 20061>>,
@@ -142,7 +144,7 @@ FontBlock(face, code) ==
       isDrawn == IF outlines.kind \notin {"long", "short"} THEN FALSE ELSE FontOutlineAt(font, outlines, glyph + 1) > at
       wide == IF font = Absent THEN 0 ELSE IF isDrawn THEN FontSigned(font.bytes, at + 6) - FontSigned(font.bytes, at + 2) ELSE FontWidth(font, glyph)
   IN IF wide = 0 THEN face.scale ELSE NumMul(face.scale, NumDiv(NumFromInt(wide), NumFromInt(face.font.units)))
-FontHidden == {173, 8288, 65279} \cup 8203..8207 \cup 8234..8238 \cup 8294..8297
+FontHidden == {173, 847, 1564, 65279} \cup 6155..6159 \cup 8203..8207 \cup 8234..8238 \cup 8288..8303 \cup 65024..65039 \cup 65520..65528
 \* The first face with a letter for a code point, or the host's own.
 FontFaceFor(faces, code) ==
   LET able == {i \in DOMAIN faces : FontTakes(faces[i], code)}
@@ -517,7 +519,9 @@ FontNeeds(s, set) ==
   LET doc == O(s, set).slots.source
       fresh == SelectSeq(FontFacesIn(s, set), LAMBDA face : O(s, face).slots.status = "unloaded" /\ O(s, face).slots.src # Absent)
       names == {WebLower(FontName(FontValue(s, fresh[i], "family"))) : i \in DOMAIN fresh}
-      got == ViewOf(s, doc)
+      got == EllipsisShown(ViewOf(s, doc))
+      \* What generated content and ellipses say.
+      Told(node) == UNION {Range(WebCodePoints(got.frags[i].told)) : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text" /\ got.frags[j].node = node}}
       texts == {node \in {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}} : node.type = "pseudo" \/ WebIs(got.s, node, "Text")}
       \* An element or a first line with a box needs the first font that has a space.
       holders == {node \in {got.frags[i].node : i \in DOMAIN got.frags} : IF node.type = "pseudo" THEN LayoutTarget(node) \in DOMAIN got.cx.known ELSE WebIs(got.s, node, "Element")}
@@ -528,7 +532,7 @@ FontNeeds(s, set) ==
             target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])
-            codes == IF isPseudo \/ ~isText THEN {32} ELSE Range(WebCodePoints(O(got.s, node).slots.data))
+            codes == IF ~isText THEN {32} ELSE IF isPseudo THEN Told(node) ELSE Range(WebCodePoints(O(got.s, node).slots.data))
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})

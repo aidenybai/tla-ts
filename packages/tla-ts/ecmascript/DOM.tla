@@ -5668,6 +5668,7 @@ RECURSIVE FontWoff(_)
 RECURSIVE FontMapOf(_, _)
 RECURSIVE FontBases(_, _)
 RECURSIVE FontRead(_)
+RECURSIVE FontMapped(_, _)
 RECURSIVE FontGlyph(_, _)
 RECURSIVE FontWidth(_, _)
 RECURSIVE FontRanges(_)
@@ -39405,14 +39406,14 @@ FontSearch(End(_), low, high, code) ==
   IN Halve[<<low, high>>]
 FontAhemRanges ==
   <<<<32, 38>>, <<40, 126>>, <<160, 255>>, <<305, 305>>, <<338, 339>>, <<376, 376>>, <<402, 402>>, <<710, 711>>, <<713, 713>>, <<728, 733>>, <<916, 916>>,
-    <<933, 933>>, <<935, 935>>, <<937, 937>>, <<956, 956>>, <<960, 960>>, <<8194, 8198>>, <<8201, 8205>>, <<8208, 8208>>, <<8211, 8212>>, <<8216, 8218>>,
+    <<933, 933>>, <<935, 935>>, <<937, 937>>, <<956, 956>>, <<960, 960>>, <<8194, 8198>>, <<8201, 8205>>, <<8208, 8209>>, <<8211, 8212>>, <<8216, 8218>>,
     <<8220, 8222>>, <<8224, 8226>>, <<8230, 8230>>, <<8240, 8240>>, <<8249, 8250>>, <<8260, 8260>>, <<8482, 8482>>, <<8486, 8486>>, <<8706, 8706>>,
     <<8710, 8710>>, <<8719, 8719>>, <<8721, 8722>>, <<8729, 8730>>, <<8734, 8734>>, <<8747, 8747>>, <<8776, 8776>>, <<8800, 8800>>, <<8804, 8805>>,
     <<8946, 8946>>, <<9674, 9674>>, <<12288, 12288>>, <<12295, 12295>>, <<19968, 19968>>, <<19971, 19971>>, <<19977, 19977>>, <<20061, 20061>>,
     <<20108, 20108>>, <<20116, 20116>>, <<20843, 20843>>, <<20845, 20845>>, <<21313, 21313>>, <<22231, 22231>>, <<22235, 22235>>, <<22303, 22303>>,
     <<26408, 26408>>, <<27178, 27178>>, <<27700, 27700>>, <<28779, 28779>>, <<32437, 32437>>, <<37329, 37329>>, <<61440, 61442>>>>
 FontPublicRanges == <<<<0, 57343>>, <<63744, 983039>>>>
-FontHidden == {173, 8288, 65279} \cup 8203..8207 \cup 8234..8238 \cup 8294..8297
+FontHidden == {173, 847, 1564, 65279} \cup 6155..6159 \cup 8203..8207 \cup 8234..8238 \cup 8288..8303 \cup 65024..65039 \cup 65520..65528
 FontDescriptors ==
   [family |-> N("font-family"), style |-> N("font-style"), weight |-> N("font-weight"), width |-> N("font-width"), unicodeRange |-> N("unicode-range"), variant |-> N("font-variant"), featureSettings |-> N("font-feature-settings"),
    variationSettings |-> N("font-variation-settings"), display |-> N("font-display"), ascentOverride |-> N("ascent-override"), descentOverride |-> N("descent-override"), lineGapOverride |-> N("line-gap-override"), sizeAdjust |-> N("size-adjust")]
@@ -73370,7 +73371,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("HVAR"), N("MVAR"), N("avar"), N("kern")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF ")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -73416,7 +73417,7 @@ FontRead(bytes) ==
   IN IF tables = Absent THEN Absent ELSE IF ~(FontNeeded \subseteq DOMAIN tables) THEN Absent ELSE IF units = 0 \/ map = Absent THEN Absent
      ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> LET below == FontSigned(all, from + 2) IN IF below < 0 THEN 0 - below ELSE below, high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), cap |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 88), gap |-> FontSigned(all, from + 4), bases |-> IF N("BASE") \in DOMAIN tables THEN FontBases(all, tables[N("BASE")].at) ELSE <<>>,
            metrics |-> FontShort(all, hhea + 34), glyphs |-> FontShort(all, tables[N("maxp")].at + 4), map |-> map]
-FontGlyph(font, code) ==
+FontMapped(font, code) ==
   LET bytes == font.bytes
       at == font.map.at
       double == FontShort(bytes, at + 6)
@@ -73432,11 +73433,12 @@ FontGlyph(font, code) ==
       wide == FontSearch(EndWide, 0, groups - 1, code)
       first == FontLong(bytes, at + 16 + 12 * wide)
       low == FontShort(bytes, at + 6)
-  IN CASE font.map.encoding = "symbols" /\ code < 256 -> LET plain == FontGlyph([font EXCEPT !.map.encoding = "unicode"], code) IN IF plain # 0 THEN plain ELSE FontGlyph([font EXCEPT !.map.encoding = "unicode"], 61440 + code)
+  IN CASE font.map.encoding = "symbols" /\ code < 256 -> LET plain == FontMapped([font EXCEPT !.map.encoding = "unicode"], code) IN IF plain # 0 THEN plain ELSE FontMapped([font EXCEPT !.map.encoding = "unicode"], 61440 + code)
        [] font.map.format \in {12, 13} -> IF groups = 0 THEN 0 ELSE IF code < first \/ code > EndWide(wide) THEN 0 ELSE FontLong(bytes, at + 16 + 12 * wide + 8) + (IF font.map.format = 12 THEN code - first ELSE 0)
        [] font.map.format = 4 -> IF code > 65535 \/ double = 0 THEN 0 ELSE IF code < start \/ code > EndNear(near) THEN 0 ELSE IF offset = 0 THEN (code + delta) % 65536 ELSE IF raw = 0 THEN 0 ELSE (raw + delta) % 65536
        [] font.map.format = 6 -> IF code < low \/ code >= low + FontShort(bytes, at + 8) THEN 0 ELSE FontShort(bytes, at + 10 + 2 * (code - low))
        [] OTHER -> IF code > 255 THEN 0 ELSE bytes[at + 7 + code]
+FontGlyph(font, code) == LET own == FontMapped(font, code) IN IF own = 0 /\ code = 8209 THEN FontMapped(font, 8208) ELSE own
 FontWidth(font, glyph) == FontShort(font.bytes, font.tables[N("hmtx")].at + 4 * (IF glyph < font.metrics THEN glyph ELSE font.metrics - 1)) + (IF "spot" \in DOMAIN font THEN FontWidened(font, glyph) ELSE 0)
 FontRanges(text) ==
   LET Bounds(token) ==
@@ -73782,7 +73784,9 @@ FontNeeds(s, set) ==
   LET doc == O(s, set).slots.source
       fresh == SelectSeq(FontFacesIn(s, set), LAMBDA face : O(s, face).slots.status = "unloaded" /\ O(s, face).slots.src # Absent)
       names == {WebLower(FontName(FontValue(s, fresh[i], "family"))) : i \in DOMAIN fresh}
-      got == ViewOf(s, doc)
+      got == EllipsisShown(ViewOf(s, doc))
+      \* What generated content and ellipses say.
+      Told(node) == UNION {Range(WebCodePoints(got.frags[i].told)) : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text" /\ got.frags[j].node = node}}
       texts == {node \in {got.frags[i].node : i \in {j \in DOMAIN got.frags : got.frags[j].k = "text"}} : node.type = "pseudo" \/ WebIs(got.s, node, "Text")}
       \* An element or a first line with a box needs the first font that has a space.
       holders == {node \in {got.frags[i].node : i \in DOMAIN got.frags} : IF node.type = "pseudo" THEN LayoutTarget(node) \in DOMAIN got.cx.known ELSE WebIs(got.s, node, "Element")}
@@ -73793,7 +73797,7 @@ FontNeeds(s, set) ==
             target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])
-            codes == IF isPseudo \/ ~isText THEN {32} ELSE Range(WebCodePoints(O(got.s, node).slots.data))
+            codes == IF ~isText THEN {32} ELSE IF isPseudo THEN Told(node) ELSE Range(WebCodePoints(O(got.s, node).slots.data))
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})
@@ -79130,7 +79134,7 @@ LayoutFlow(v) ==
   CASE v[N("position")] \in {N("absolute"), N("fixed")} -> "positioned" [] v[N("float")] # N("none") -> "float" [] OTHER -> "flow"
 LayoutIsBlock(box) == box.k = "block" /\ box.flow = "flow"
 LayoutIsLoose(box) == box.k = "block" /\ box.flow # "flow"
-LayoutIsSpace(unit) == unit \in {9, 10, 12, 13, 32}
+LayoutIsSpace(unit) == unit \in {9, 10, 13, 32}
 LayoutCollapses(v) == v[N("white-space-collapse")] \in {N("collapse"), N("preserve-breaks")}
 LayoutIsBlank(box) == box.k = "text" /\ LayoutCollapses(box.v) /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
 LayoutIsAllSpace(box) == IF LayoutIsDress(box) THEN LayoutIsAllSpace(box.kids[1]) ELSE box.k = "text" /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
@@ -79436,8 +79440,9 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isShut == "isHeld" \in DOMAIN filled \/ LayoutHeldSize(box, 2) # Absent \/ isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
       hasMark == "mark" \in DOMAIN box
       marked == LayoutAlone(g, box.mark, w, Absent)
-      \* A marker that rises above the first line pushes the content down, as in browsers.
-      lift == IF ~hasMark THEN 0 ELSE IF filled.first = Absent THEN 0 ELSE LayoutMax(LayoutOr(marked.base, marked.h) - (filled.first - top), 0)
+      isTrimmed == IF "trims" \in DOMAIN box THEN box.trims.start ELSE box.v[N("text-box-trim")] \in {N("trim-start"), N("trim-both")}
+      \* A marker that rises above the first line pushes the content down, as in browsers, but not where that line is trimmed.
+      lift == IF ~hasMark \/ isTrimmed THEN 0 ELSE IF filled.first = Absent THEN 0 ELSE LayoutMax(LayoutOr(marked.base, marked.h) - (filled.first - top), 0)
       \* A marker beside no line takes the place of one.
       natural == LayoutMax(lift + (IF isShut /\ ~isRoot THEN filled.bottom + LayoutCollapsed(filled.trail) ELSE floor) - top, IF ~hasMark THEN 0 - LayoutLimit ELSE IF filled.first = Absent THEN marked.h ELSE 0 - LayoutLimit)
       height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, LayoutOr(fill, 0)), Absent, sides), LayoutMax(natural, 0), Absent, sides)
@@ -80067,10 +80072,12 @@ LayoutWords(box, units, shown, cuts, i, from, acc) ==
               ELSE LayoutRunWidth(v, units, shown, first, last)]
       Ended(last) == IF from = last THEN acc ELSE Append(acc, Item("text", from, last, FALSE))
       unit == units[i]
-      isBreak == (unit = 10 /\ v[N("white-space-collapse")] \in {N("preserve"), N("preserve-breaks"), N("break-spaces")}) \/ unit \in {11, 133, 8232, 8233}
+      isBreak == (unit = 10 /\ v[N("white-space-collapse")] \in {N("preserve"), N("preserve-breaks"), N("break-spaces")}) \/ unit \in {8232, 8233}
       IsCut(at) == IF cuts = Absent THEN FALSE ELSE at \in cuts
   IN IF i > Len(units) THEN Ended(i)
      ELSE IF isBreak THEN LayoutWords(box, units, shown, cuts, i + 1, i + 1, Append(Ended(i), Item("break", i, i + 1, TRUE)))
+     \* A control character that ends a line shows before that (CSS Text 4 §4).
+     ELSE IF unit \in {11, 12, 133} THEN LayoutWords(box, units, shown, cuts, i + 1, i + 1, acc \o <<Item("text", from, i + 1, FALSE), Item("break", i + 1, i + 1, TRUE)>>)
      ELSE IF LayoutIsSpace(unit) THEN
        LET done == IF v[N("white-space-collapse")] = N("break-spaces") \/ (isKept /\ unit = 9) THEN i + 1 ELSE LayoutSpacesEnd(units, i, v[N("white-space-collapse")] = N("preserve-breaks") \/ isKept, isKept)
        IN LayoutWords(box, units, shown, cuts, done, done, Append(Ended(i), Item("space", i, done, IF cuts = Absent THEN isWrapped ELSE (done - 1) \in cuts)))

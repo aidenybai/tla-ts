@@ -312,3 +312,28 @@ it("knows the letters beside a text, in it or in the next inline boxes", async (
     "<<<<>>, <<>>>>",
   ]);
 });
+
+it("shows a non-breaking hyphen as the hyphen of a font that lacks it", async () => {
+  const getGlyph = (first: number, code: number) =>
+    `LET bytes == <<0, 6, 0, 12, 0, 0, ${first >> 8}, ${first & 255}, 0, 1, 0, 5>> IN FontGlyph([bytes |-> bytes, map |-> [format |-> 6, encoding |-> "unicode", at |-> 0]], ${code})`;
+  expect(
+    await printAll([
+      getGlyph(8208, 8208),
+      getGlyph(8208, 8209),
+      getGlyph(8209, 8209),
+      getGlyph(8208, 8210),
+    ]),
+  ).toEqual(["5", "5", "5", "0"]);
+});
+
+// https://www.unicode.org/reports/tr44/#Default_Ignorable_Code_Point
+it("gives characters without a picture no width", async () => {
+  const host = `[face |-> Null, font |-> Absent, isAhem |-> TRUE, ranges |-> <<>>, scale |-> OneNum, lookups |-> <<>>]`;
+  expect(
+    await printAll(
+      [120, 1564, 6158, 8288, 8292, 65039].map(
+        (code) => `FontGlyphWide(640, [face |-> ${host}, glyph |-> 0, code |-> ${code}])`,
+      ),
+    ),
+  ).toEqual(["640", "0", "0", "0", "0", "0"]);
+});

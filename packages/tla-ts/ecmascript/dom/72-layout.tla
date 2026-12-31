@@ -104,7 +104,7 @@ LayoutFlow(v) ==
   CASE v[N("position")] \in {N("absolute"), N("fixed")} -> "positioned" [] v[N("float")] # N("none") -> "float" [] OTHER -> "flow"
 LayoutIsBlock(box) == box.k = "block" /\ box.flow = "flow"
 LayoutIsLoose(box) == box.k = "block" /\ box.flow # "flow"
-LayoutIsSpace(unit) == unit \in {9, 10, 12, 13, 32}
+LayoutIsSpace(unit) == unit \in {9, 10, 13, 32}
 LayoutCollapses(v) == v[N("white-space-collapse")] \in {N("collapse"), N("preserve-breaks")}
 LayoutIsBlank(box) == box.k = "text" /\ LayoutCollapses(box.v) /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
 LayoutIsAllSpace(box) == IF LayoutIsDress(box) THEN LayoutIsAllSpace(box.kids[1]) ELSE box.k = "text" /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
@@ -562,8 +562,9 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isShut == "isHeld" \in DOMAIN filled \/ LayoutHeldSize(box, 2) # Absent \/ isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
       hasMark == "mark" \in DOMAIN box
       marked == LayoutAlone(g, box.mark, w, Absent)
-      \* A marker that rises above the first line pushes the content down, as in browsers.
-      lift == IF ~hasMark THEN 0 ELSE IF filled.first = Absent THEN 0 ELSE LayoutMax(LayoutOr(marked.base, marked.h) - (filled.first - top), 0)
+      isTrimmed == IF "trims" \in DOMAIN box THEN box.trims.start ELSE box.v[N("text-box-trim")] \in {N("trim-start"), N("trim-both")}
+      \* A marker that rises above the first line pushes the content down, as in browsers, but not where that line is trimmed.
+      lift == IF ~hasMark \/ isTrimmed THEN 0 ELSE IF filled.first = Absent THEN 0 ELSE LayoutMax(LayoutOr(marked.base, marked.h) - (filled.first - top), 0)
       \* A marker beside no line takes the place of one.
       natural == LayoutMax(lift + (IF isShut /\ ~isRoot THEN filled.bottom + LayoutCollapsed(filled.trail) ELSE floor) - top, IF ~hasMark THEN 0 - LayoutLimit ELSE IF filled.first = Absent THEN marked.h ELSE 0 - LayoutLimit)
       height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, LayoutOr(fill, 0)), Absent, sides), LayoutMax(natural, 0), Absent, sides)
@@ -1268,10 +1269,12 @@ LayoutWords(box, units, shown, cuts, i, from, acc) ==
               ELSE LayoutRunWidth(v, units, shown, first, last)]
       Ended(last) == IF from = last THEN acc ELSE Append(acc, Item("text", from, last, FALSE))
       unit == units[i]
-      isBreak == (unit = 10 /\ v[N("white-space-collapse")] \in {N("preserve"), N("preserve-breaks"), N("break-spaces")}) \/ unit \in {11, 133, 8232, 8233}
+      isBreak == (unit = 10 /\ v[N("white-space-collapse")] \in {N("preserve"), N("preserve-breaks"), N("break-spaces")}) \/ unit \in {8232, 8233}
       IsCut(at) == IF cuts = Absent THEN FALSE ELSE at \in cuts
   IN IF i > Len(units) THEN Ended(i)
      ELSE IF isBreak THEN LayoutWords(box, units, shown, cuts, i + 1, i + 1, Append(Ended(i), Item("break", i, i + 1, TRUE)))
+     \* A control character that ends a line shows before that (CSS Text 4 §4).
+     ELSE IF unit \in {11, 12, 133} THEN LayoutWords(box, units, shown, cuts, i + 1, i + 1, acc \o <<Item("text", from, i + 1, FALSE), Item("break", i + 1, i + 1, TRUE)>>)
      ELSE IF LayoutIsSpace(unit) THEN
        LET done == IF v[N("white-space-collapse")] = N("break-spaces") \/ (isKept /\ unit = 9) THEN i + 1 ELSE LayoutSpacesEnd(units, i, v[N("white-space-collapse")] = N("preserve-breaks") \/ isKept, isKept)
        IN LayoutWords(box, units, shown, cuts, done, done, Append(Ended(i), Item("space", i, done, IF cuts = Absent THEN isWrapped ELSE (done - 1) \in cuts)))
