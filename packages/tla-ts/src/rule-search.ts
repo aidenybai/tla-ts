@@ -615,10 +615,11 @@ const compileWordSearch = (
     }),
   );
   if (next === undefined) return undefined;
-  const invariants = rules.invariants.map((invariant): RuleRunner | undefined =>
+  const predicates = [...rules.invariants, ...rules.constraints];
+  const invariants = predicates.map((predicate): RuleRunner | undefined =>
     attempt(() =>
       createRuleRunner(
-        compileRule(getBody(invariant), {
+        compileRule(getBody(predicate), {
           operators,
           constants,
           states: ["state", "parent"],
@@ -636,7 +637,8 @@ const compileWordSearch = (
     packed: packed && { states: packed, next: compiled.next },
     next,
     invariants,
-    originals: compiled.invariants,
+    constraintCount: rules.constraints.length,
+    originals: [...compiled.invariants, ...compiled.constraints],
     areWordsBooleans: rules.areWordsBooleans,
     fasterRules: rules.fasterRules,
   };
@@ -651,6 +653,7 @@ export const findPackedRows = (
   states: Plain[][],
 ): RowPlan | undefined => {
   if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
+  if (rules.next.includes("G[0]")) return undefined;
   const plans = rules.codec.variables.map((variable) => variable.plan);
   const rows = findRowPlan(plans, states);
   if (rows === undefined) return undefined;

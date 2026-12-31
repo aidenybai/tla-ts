@@ -161,12 +161,40 @@ type Value =
     }
   /** A value in the bits of a register, or in several registers if it needs more. */
   | { kind: "packed"; layout: PackedLayout; register: number; shift: number; isAlone: boolean }
+  | Draft
   /** A value that two registers hold the hash of. */
   | { kind: "hashed"; register: number; shape: ArrayShape }
   | { kind: "ids"; pool: RecPool; table: number; count: number }
   | { kind: "state"; start: number }
   | { kind: "tuple"; items: Value[] }
   | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
+
+/** An array whose items are known where a rule is compiled, so that no operation has to make it. */
+interface Draft {
+  kind: "draft";
+  node: object;
+  /** Undefined for an item that is still the one of the source. */
+  items: (Value | undefined)[];
+  source: (Value & { kind: "packed" }) | undefined;
+  /** The branch that made the array, which alone can change it. */
+  path: object;
+  /** Set once an operation has made the array. */
+  isFrozen: boolean;
+}
+
+/** The registers that keep an array in their bits. */
+interface PackedPlace {
+  layout: PackedLayout;
+  register: number;
+}
+
+/** What keeps the value of one of several paths. */
+interface Holder {
+  node: object;
+  shape: ArrayShape | undefined;
+  isBoolean: boolean | undefined;
+  packed: PackedPlace | undefined;
+}
 
 type Scope = Map<string, Variable>;
 
@@ -180,6 +208,9 @@ interface Variable {
   reference: number;
   shape: ArrayShape | undefined;
   isBoolean: boolean | undefined;
+  packed: PackedPlace | undefined;
+  /** The items of an array that a lazy variable keeps in registers. */
+  kept: Value[] | undefined;
   isLazy: boolean;
   /** The register that tells if `??=` has computed the value, or -1 if only one place needs it. */
   flag: number;
@@ -199,6 +230,7 @@ interface Fact {
 }
 
 const MAXIMUM_FACTS = 256;
+const MAXIMUM_KNOWN_ITEMS = 64;
 
 const getSharedFact = (left: Fact | undefined, right: Fact | undefined): Fact | undefined => {
   let first = left;
@@ -221,7 +253,8 @@ interface Exit {
   reference: number;
   shape: ArrayShape | undefined;
   isBoolean: boolean | undefined;
-  /** A function that the function returns. */
+  packed: PackedPlace | undefined;
+  /** A function that the function returns, or an array that is its only result. */
   returned?: Value;
 }
 
@@ -878,6 +911,14 @@ class RuleCompiler {
   readonly statements: RuleStatement[];
   readonly dynamic: Set<object>;
   readonly boxed: Set<object>;
+  /** Arrays that an operation has to make. */
+  readonly solid: Set<object>;
+  /** Calls that return an array on several paths. */
+  readonly multiple: Set<object>;
+  readonly layouts: Map<object, PackedLayout>;
+  /** Registers of variables whose value depends on the path. */
+  mutable: Set<number>;
+  path: object;
   code: number[];
   registers: number[];
   references: (Plain | undefined)[];
@@ -930,6 +971,11 @@ class RuleCompiler {
     this.statements = statements;
     this.dynamic = new Set();
     this.boxed = new Set();
+    this.solid = new Set();
+    this.multiple = new Set();
+    this.layouts = new Map();
+    this.mutable = new Set();
+    this.path = this;
     this.recursive = new Map();
     this.code = [];
     this.registers = [];
@@ -1034,6 +1080,8 @@ class RuleCompiler {
     this.escaped = this.createLabel();
     this.missing = this.createLabel();
     this.fact = undefined;
+    this.mutable = new Set();
+    this.path = this;
     this.jumpFacts = new Map();
     this.stable = new Set();
     this.versions = new Map();
@@ -1128,6 +1176,8 @@ class RuleCompiler {
       reference: -1,
       shape: undefined,
       isBoolean: undefined,
+      packed: undefined,
+      kept: undefined,
       isLazy: false,
       flag: -1,
     };
@@ -1177,6 +1227,129 @@ class RuleCompiler {
     if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
     else if (value.kind === "ids") this.named.add(value.count);
     else if (value.kind === "array") this.namedReferences.add(value.register);
+    else if (value.kind === "field") this.named.add(value.register);
+    else if (value.kind === "biased") this.named.add(value.field.register);
+    else if (value.kind === "packed") this.named.add(value.register);
+    else if (value.kind === "draft") {
+      for (const item of value.items) if (item !== undefined) this.own(item);
+    }
+  }
+
+  /** Gives a value that stays the same when a variable changes. */
+  settle(value: Value): Value {
+    if ((value.kind === "register" || value.kind === "array") && value.isVariable) {
+      return this.copy(value);
+    }
+    if (value.kind === "field" && this.mutable.has(value.register)) {
+      const register = this.getInteger(value);
+      return { kind: "register", register, isBoolean: false, isVariable: false };
+    }
+    if (value.kind === "biased" && this.mutable.has(value.field.register)) {
+      const register = this.getInteger(value);
+      return { kind: "register", register, isBoolean: false, isVariable: false };
+    }
+    if (value.kind !== "packed" || !this.mutable.has(value.register)) return value;
+    const place = this.createPlace(value.layout);
+    this.moveToPlace(place, value);
+    return this.getPlaced(place);
+  }
+
+  createPlace(layout: PackedLayout): PackedPlace {
+    const count = Math.max(1, getWordCount(layout.bits));
+    const registers = Array.from({ length: count }, () => this.getNamedRegister());
+    return { layout, register: registers[0] };
+  }
+
+  getPlaced(place: PackedPlace): Value & { kind: "packed" } {
+    return { kind: "packed", ...place, shift: 0, isAlone: true };
+  }
+
+  moveToPlace(place: PackedPlace, value: Value) {
+    const layout = place.layout;
+    const count = getWordCount(layout.bits);
+    const parts = Array.from({ length: count }, () => new WordParts());
+    this.addPacked(parts, layout, value, 0);
+    if (!this.isReachable) return;
+    const sources = parts.map((part, word) => this.joinParts(part, getUsedBits(layout, word)));
+    const isMoved = (source: number, word: number) =>
+      source >= place.register &&
+      source < place.register + count &&
+      source !== place.register + word;
+    const safe = sources.map((source, word) =>
+      count > 1 && isMoved(source, word)
+        ? this.getInteger(this.compute(Operation.Move, source))
+        : source,
+    );
+    for (const [word, source] of safe.entries()) {
+      if (source !== place.register + word) this.move(place.register + word, source);
+    }
+  }
+
+  /** Keeps an array in the bits of registers, or returns false if operations have to keep it. */
+  holdPacked(holder: Holder, value: Value): boolean {
+    if (this.scope.packed === undefined || !this.isArray(value)) return false;
+    if (holder.isBoolean !== undefined || this.boxed.has(holder.node)) return false;
+    if (holder.packed === undefined) {
+      const known = this.layouts.get(holder.node);
+      const own =
+        value.kind === "packed"
+          ? value.layout
+          : value.kind === "draft"
+            ? value.source?.layout
+            : undefined;
+      const layout = known ?? own;
+      if (layout === undefined) return false;
+      if (holder.shape !== undefined) {
+        if (known !== undefined) return false;
+        this.layouts.set(holder.node, layout);
+        throw new Restart();
+      }
+      holder.packed = this.createPlace(layout);
+    }
+    this.moveToPlace(holder.packed, value);
+    return true;
+  }
+
+  createDraft(
+    node: object,
+    items: (Value | undefined)[],
+    source?: Value & { kind: "packed" },
+  ): Draft {
+    return { kind: "draft", node, items, source, path: this.path, isFrozen: false };
+  }
+
+  getDraftItem(draft: Draft, index: number): Value {
+    const item = draft.items[index];
+    if (item !== undefined) return item;
+    const position: Value = { kind: "constant", value: index };
+    const stored = draft.source && this.getPackedItem(draft.source, position);
+    return stored ?? { kind: "constant", value: undefined };
+  }
+
+  keepItem(value: Value): Value {
+    const kept = this.settle(value);
+    this.own(kept);
+    return kept;
+  }
+
+  changeDraft(draft: Draft, change: () => void) {
+    if (draft.isFrozen || draft.path !== this.path) {
+      if (this.solid.has(draft.node)) throw new UnsupportedRule("changed array");
+      this.solid.add(draft.node);
+      throw new Restart();
+    }
+    change();
+  }
+
+  storeInDraft(draft: Draft, index: Value, value: Value): Value {
+    const position = index.kind === "constant" ? Number(index.value) : -1;
+    const isInside = Number.isInteger(position) && position >= 0 && position < draft.items.length;
+    if (!isInside) draft.isFrozen = true;
+    const kept = this.keepItem(value);
+    this.changeDraft(draft, () => {
+      draft.items[position] = kept;
+    });
+    return kept;
   }
 
   getWord(value: number) {
@@ -1395,6 +1568,7 @@ class RuleCompiler {
 
   read(name: string): Value {
     const variable = this.find(name);
+    if (variable.packed !== undefined) return this.getPlaced(variable.packed);
     if (variable.shape !== undefined) {
       const shape = variable.shape;
       return { kind: "array", register: variable.reference, shape, isVariable: true };
@@ -1418,12 +1592,18 @@ class RuleCompiler {
   write(variable: Variable, value: Value) {
     if (variable.register === -1) {
       this.own(value);
-      const isCopied = (value.kind === "register" || value.kind === "array") && value.isVariable;
-      variable.value = isCopied ? this.copy(value) : value;
+      variable.value = this.settle(value);
       variable.isStale = false;
       this.assigned.push(variable);
       return;
     }
+    if (this.holdPacked(variable, value)) {
+      const place = variable.packed;
+      const count = place === undefined ? 0 : Math.max(1, getWordCount(place.layout.bits));
+      for (let word = 0; word < count; word++) this.mutable.add((place?.register ?? 0) + word);
+      return;
+    }
+    if (variable.packed !== undefined) this.restartBoxed(variable.node);
     if (variable.shape?.isMixed === true) {
       this.moveArray(variable.reference, this.getBoxed(value));
       return;
@@ -1454,6 +1634,7 @@ class RuleCompiler {
     return (
       value.kind === "array" ||
       value.kind === "packed" ||
+      value.kind === "draft" ||
       value.kind === "hashed" ||
       value.kind === "ids" ||
       (value.kind === "constant" && (Array.isArray(value.value) || isWide(value.value)))
@@ -1490,6 +1671,11 @@ class RuleCompiler {
   getArray(value: Value): Value & { kind: "array" } {
     if (value.kind === "array") return value;
     if (value.kind === "packed") return this.unpack(value);
+    if (value.kind === "draft") {
+      const items = value.items.map((_item, index) => this.getDraftItem(value, index));
+      value.isFrozen = true;
+      return this.makeArray(items);
+    }
     if (value.kind === "hashed") {
       const array = this.createArray(value.shape);
       this.add(Operation.CallArray, array.register, this.calls.length);
@@ -1527,6 +1713,12 @@ class RuleCompiler {
   getItemShape(value: Value): RuleShape {
     if (value.kind === "packed") return getLayoutShape(value.layout);
     if (value.kind === "hashed") return value.shape;
+    if (value.kind === "draft") {
+      const fields = value.items.map((_item, index) =>
+        this.getItemShape(this.getDraftItem(value, index)),
+      );
+      return { kind: "array", item: undefined, fields };
+    }
     if (this.isArray(value)) return this.getArray(value).shape;
     return { kind: this.isBoolean(value) ? "boolean" : "word" };
   }
@@ -1589,9 +1781,12 @@ class RuleCompiler {
 
   branch(run: () => void) {
     const outer = this.assigned;
+    const path = this.path;
     this.assigned = [];
     this.outputs = [];
+    this.path = {};
     run();
+    this.path = path;
     this.outputs = [];
     for (const variable of this.assigned) {
       variable.isStale = true;
@@ -1840,6 +2035,25 @@ class RuleCompiler {
     }
     const result = this.getValue(value);
     if (!this.isReachable) return;
+    const isFirst =
+      exit.returned === undefined &&
+      exit.shape === undefined &&
+      exit.isBoolean === undefined &&
+      exit.packed === undefined;
+    if (result.kind === "draft" && isFirst && !this.multiple.has(exit.node)) {
+      exit.returned = result;
+      this.addJump(exit.end, Operation.Jump);
+      return;
+    }
+    if (exit.returned?.kind === "draft") {
+      this.multiple.add(exit.node);
+      throw new Restart();
+    }
+    if (this.holdPacked(exit, result)) {
+      this.addJump(exit.end, Operation.Jump);
+      return;
+    }
+    if (exit.packed !== undefined) this.restartBoxed(exit.node);
     if (result.kind === "function") {
       const isOther = exit.returned !== undefined || exit.shape !== undefined;
       if (isOther || exit.isBoolean !== undefined) throw new UnsupportedRule("returned function");
@@ -1983,7 +2197,9 @@ class RuleCompiler {
     this.branch(() => this.compileStatements(definition.body));
     this.calling.pop();
     if (this.isReachable) {
-      if (exit.register !== -1 && (exit.isBoolean !== undefined || exit.shape !== undefined)) {
+      const hasResult =
+        exit.isBoolean !== undefined || exit.shape !== undefined || exit.packed !== undefined;
+      if (exit.register !== -1 && (hasResult || exit.returned?.kind === "draft")) {
         throw new UnsupportedRule("missing return");
       }
       this.addJump(exit.end, Operation.Jump);
@@ -2036,6 +2252,7 @@ class RuleCompiler {
       reference: this.getNamedReference(),
       shape: this.boxed.has(node) ? MIXED : undefined,
       isBoolean: undefined,
+      packed: undefined,
     };
     const frame = this.frames.length;
     this.frames.push(this.registers.length, 0, this.references.length, 0);
@@ -2088,7 +2305,9 @@ class RuleCompiler {
     const result: RuleShape = exit.shape ?? {
       kind: exit.isBoolean === true ? "boolean" : "word",
     };
-    if (exit.returned !== undefined) throw new UnsupportedRule("returned function");
+    if (exit.returned !== undefined || exit.packed !== undefined) {
+      throw new UnsupportedRule("returned value");
+    }
     this.checkResult(routine, result);
     return this.copyResult(routine, result);
   }
@@ -2533,6 +2752,7 @@ class RuleCompiler {
       if (this.isReachable) this.branch(() => this.addCondition(expression.fail, pass, fail));
       return;
     }
+    if (this.addEveryItem(expression, pass, fail)) return;
     const callee = this.getCallee(expression);
     const isInlined = callee !== undefined && !this.recursive.has(callee.definition);
     if (isInlined && expression.kind === "call") {
@@ -2546,6 +2766,7 @@ class RuleCompiler {
         reference: -1,
         shape: undefined,
         isBoolean: undefined,
+        packed: undefined,
       });
       return;
     }
@@ -2914,7 +3135,7 @@ class RuleCompiler {
       case "name":
         return this.read(expression.name);
       case "array":
-        return this.getNewArray(expression.items);
+        return this.getNewArray(expression.items, expression);
       case "function":
         return { kind: "function", definition: expression, scopes: [...this.scopes] };
       case "unary":
@@ -2941,6 +3162,9 @@ class RuleCompiler {
         }
         if (object.kind === "packed" && expression.property === "length") {
           return this.getPackedLength(object);
+        }
+        if (object.kind === "draft" && expression.property === "length") {
+          return { kind: "constant", value: object.items.length };
         }
         if (object.kind === "hashed" && expression.property === "length") {
           return this.compute(Operation.Length, this.getArray(object).register);
@@ -2983,10 +3207,19 @@ class RuleCompiler {
     }
   }
 
-  getNewArray(expressions: RuleExpression[]): Value {
-    const values = expressions.map((item) =>
-      this.getOperand(item, { kind: "array", items: expressions }),
+  getNewArray(expressions: RuleExpression[], node: object): Value {
+    if (this.scope.packed !== undefined && !this.solid.has(node)) {
+      return this.createDraft(
+        node,
+        expressions.map((item) => this.keepItem(this.getValue(item))),
+      );
+    }
+    return this.makeArray(
+      expressions.map((item) => this.getOperand(item, { kind: "array", items: expressions })),
     );
+  }
+
+  makeArray(values: Value[]): Value & { kind: "array" } {
     const shape: ArrayShape = {
       kind: "array",
       item: undefined,
@@ -3010,12 +3243,21 @@ class RuleCompiler {
     const node = paths[paths.length - 1][1];
     let shape: ArrayShape | undefined = this.boxed.has(node) ? MIXED : undefined;
     let isBoolean: boolean | undefined;
+    let packed: PackedPlace | undefined;
     for (const [label, expression] of paths) {
       this.place(label);
       this.branch(() => {
         if (!this.isReachable) return;
         const value = this.getValue(expression);
         if (!this.isReachable) return;
+        const holder: Holder = { node, shape, isBoolean, packed };
+        const isHeld = this.holdPacked(holder, value);
+        packed = holder.packed;
+        if (isHeld) {
+          this.addJump(end, Operation.Jump);
+          return;
+        }
+        if (packed !== undefined) this.restartBoxed(node);
         if (shape?.isMixed === true) {
           this.moveArray(reference, this.getBoxed(value));
           this.addJump(end, Operation.Jump);
@@ -3037,6 +3279,7 @@ class RuleCompiler {
       });
     }
     this.place(end);
+    if (packed !== undefined) return this.getPlaced(packed);
     if (shape !== undefined) {
       return { kind: "array", register: reference, shape, isVariable: false };
     }
@@ -3194,6 +3437,11 @@ class RuleCompiler {
   keep(variable: Variable, value: Value): Value {
     const isBoxed = this.boxed.has(variable.node);
     if (value.kind === "function" || (value.kind === "constant" && !isBoxed)) return value;
+    const items = isBoxed || value.kind !== "draft" ? undefined : this.keepItems(variable, value);
+    if (items !== undefined) return items;
+    if (this.holdPacked(variable, value) && variable.packed !== undefined) {
+      return this.getPlaced(variable.packed);
+    }
     if (isBoxed || this.isArray(value)) {
       const array = isBoxed ? this.getBoxed(value) : this.getArray(value).register;
       const stored = isBoxed ? MIXED : this.getArray(value).shape;
@@ -3213,6 +3461,35 @@ class RuleCompiler {
     return { kind: "register", register: variable.register, isBoolean, isVariable: true };
   }
 
+  /** Keeps the items of an array in registers, or returns undefined if they don't fit in some. */
+  keepItems(variable: Variable, draft: Draft): Value | undefined {
+    const values = draft.items.map((_item, index) => this.getDraftItem(draft, index));
+    const isScalarItem = (value: Value) =>
+      !this.isArray(value) && value.kind !== "function" && value.kind !== "unsigned";
+    if (draft.source !== undefined || !values.every(isScalarItem)) return undefined;
+    variable.kept ??= values.map((value): Value =>
+      value.kind === "constant"
+        ? value
+        : {
+            kind: "register",
+            register: this.getNamedRegister(),
+            isBoolean: this.isBoolean(value),
+            isVariable: false,
+          },
+    );
+    if (variable.kept.length !== values.length) throw new UnsupportedRule("lazy array");
+    for (const [index, value] of values.entries()) {
+      const kept = variable.kept[index];
+      if (kept.kind === "constant") {
+        const isSame = value.kind === "constant" && value.value === kept.value;
+        if (!isSame) throw new UnsupportedRule("lazy item");
+      } else this.move(this.getInteger(kept), this.getInteger(value));
+    }
+    const array = this.createDraft(draft.node, variable.kept.slice());
+    array.isFrozen = true;
+    return array;
+  }
+
   assign(expression: RuleExpression & { kind: "assign" }): Value {
     const target = expression.target;
     const operator = expression.operator;
@@ -3229,6 +3506,10 @@ class RuleCompiler {
       if (table.kind === "array") {
         if (operator !== "") throw new UnsupportedRule("item assignment");
         return this.storeItem(table, index, this.getValue(expression.value));
+      }
+      if (table.kind === "draft") {
+        if (operator !== "") throw new UnsupportedRule("item assignment");
+        return this.storeInDraft(table, index, this.getValue(expression.value));
       }
       if (table.kind !== "constant" || !(table.value instanceof Int32Array)) {
         throw new UnsupportedRule("store");
@@ -3380,7 +3661,11 @@ class RuleCompiler {
       const item = this.getPackedItem(object, index);
       if (item !== undefined) return item;
     }
-    if (object.kind === "array" || object.kind === "packed" || object.kind === "hashed") {
+    if (object.kind === "draft" && index.kind === "constant") {
+      return this.getDraftItem(object, Number(index.value));
+    }
+    const isMade = object.kind === "packed" || object.kind === "draft" || object.kind === "hashed";
+    if (object.kind === "array" || isMade) {
       return this.getArrayItem(this.getArray(object), index);
     }
     if (object.kind !== "constant") throw new UnsupportedRule("index");
@@ -3450,34 +3735,19 @@ class RuleCompiler {
     if (definition !== undefined && this.recursive.has(definition.definition)) {
       return this.callRecursive(definition, inputs, expression);
     }
-    if (definition !== undefined) {
-      const register = this.getRegister();
-      const end = this.createLabel();
-      const reference = this.getNamedReference();
-      const exit: Exit = {
-        node: expression,
-        pass: end,
-        fail: end,
-        end,
-        register,
-        reference,
-        shape: this.boxed.has(expression) ? MIXED : undefined,
-        isBoolean: undefined,
-      };
-      this.callFunction(definition, inputs, exit);
-      this.place(end);
-      if (exit.returned !== undefined) return exit.returned;
-      if (exit.shape !== undefined) {
-        return { kind: "array", register: reference, shape: exit.shape, isVariable: false };
-      }
-      return { kind: "register", register, isBoolean: exit.isBoolean ?? false, isVariable: false };
-    }
+    if (definition !== undefined) return this.callInline(definition, inputs, expression);
     if (callee.kind !== "member") throw new UnsupportedRule("callee");
     if (callee.object.kind === "name" && callee.object.name === "F") {
       return this.extendHash(callee.property, inputs);
     }
     const target = this.getValue(callee.object);
-    const isList = target.kind === "array" || target.kind === "packed" || target.kind === "hashed";
+    const known = this.callKnownArray(target, callee.property, expression);
+    if (known !== undefined) return known;
+    const isList =
+      target.kind === "array" ||
+      target.kind === "packed" ||
+      target.kind === "draft" ||
+      target.kind === "hashed";
     if (isList || (target.kind === "constant" && Array.isArray(target.value))) {
       if (target.kind === "constant" && callee.property === "push") {
         throw new UnsupportedRule("push to a constant");
@@ -3490,6 +3760,156 @@ class RuleCompiler {
       return this.compute(Operation.CountLeadingZeros, this.getBits(this.getValue(inputs[0])));
     }
     return this.callHelper(Object(target.value), callee.property, inputs);
+  }
+
+  callInline(
+    definition: Value & { kind: "function" },
+    inputs: RuleExpression[],
+    node: object,
+  ): Value {
+    const register = this.getRegister();
+    const end = this.createLabel();
+    const reference = this.getNamedReference();
+    const exit: Exit = {
+      node,
+      pass: end,
+      fail: end,
+      end,
+      register,
+      reference,
+      shape: this.boxed.has(node) ? MIXED : undefined,
+      isBoolean: undefined,
+      packed: undefined,
+    };
+    this.callFunction(definition, inputs, exit);
+    this.place(end);
+    if (exit.returned !== undefined) return exit.returned;
+    if (exit.packed !== undefined) return this.getPlaced(exit.packed);
+    if (exit.shape !== undefined) {
+      return { kind: "array", register: reference, shape: exit.shape, isVariable: false };
+    }
+    return { kind: "register", register, isBoolean: exit.isBoolean ?? false, isVariable: false };
+  }
+
+  /** Runs something where expressions name values. */
+  nameValues<Result>(values: Value[], run: (names: RuleExpression[]) => Result): Result {
+    const names = values.map((_value, index) => `item ${index}`);
+    const variables = values.map((value) => this.createVariable(this.scope, value));
+    this.scopes.push(new Map(names.map((name, index) => [name, variables[index]])));
+    const result = run(names.map((name) => ({ kind: "name", name })));
+    this.scopes.pop();
+    return result;
+  }
+
+  /** The most items that an array has here, or undefined if that isn't known. */
+  countItems(array: Value): number | undefined {
+    if (array.kind === "draft") return array.items.length;
+    if (array.kind === "constant" && Array.isArray(array.value)) return array.value.length;
+    if (array.kind !== "packed") return undefined;
+    const layout = array.layout;
+    return layout.kind === LayoutKind.List ? layout.capacity : layout.items.length;
+  }
+
+  getItemAt(array: Value, index: number): Value | undefined {
+    if (array.kind === "draft") return this.getDraftItem(array, index);
+    if (array.kind === "packed") {
+      return this.getPackedItem(array, { kind: "constant", value: index });
+    }
+    if (array.kind !== "constant" || !Array.isArray(array.value)) return undefined;
+    const item: unknown = array.value[index];
+    return { kind: "constant", value: item };
+  }
+
+  getArrayFunction(array: Value, expression: RuleExpression & { kind: "call" }) {
+    const count = this.countItems(array);
+    if (this.scope.packed === undefined || count === undefined || count > MAXIMUM_KNOWN_ITEMS) {
+      return undefined;
+    }
+    const callback = expression.inputs.length === 1 && this.getValue(expression.inputs[0]);
+    if (callback === false || callback.kind !== "function") return undefined;
+    return this.recursive.has(callback.definition) ? undefined : { callback, count };
+  }
+
+  callKnownArray(
+    target: Value,
+    method: string,
+    expression: RuleExpression & { kind: "call" },
+  ): Value | undefined {
+    if (this.scope.packed === undefined) return undefined;
+    const isList = target.kind === "packed" && target.layout.kind === LayoutKind.List;
+    if (method === "slice" && expression.inputs.length === 0 && !this.solid.has(expression)) {
+      if (target.kind === "draft") {
+        return this.createDraft(expression, target.items.slice(), target.source);
+      }
+      if (target.kind !== "packed" || isList) return undefined;
+      const items = target.layout.items.map((): Value | undefined => undefined);
+      return this.createDraft(expression, items, target);
+    }
+    if (method === "push" && target.kind === "draft" && expression.inputs.length === 1) {
+      const value = this.keepItem(this.getValue(expression.inputs[0]));
+      this.changeDraft(target, () => {
+        target.items.push(value);
+      });
+      return { kind: "constant", value: undefined };
+    }
+    if (method === "every" || method === "some") {
+      return this.getArrayFunction(target, expression) && this.getTruth(expression);
+    }
+    if (method !== "map" || isList) return undefined;
+    const known = this.getArrayFunction(target, expression);
+    if (known === undefined) return undefined;
+    const items: Value[] = [];
+    for (let index = 0; index < known.count && this.isReachable; index++) {
+      const item = this.getItemAt(target, index);
+      if (item === undefined) return undefined;
+      const position: Value = { kind: "constant", value: index };
+      const result = this.nameValues([item, position], (names) =>
+        this.callInline(known.callback, names, expression),
+      );
+      items.push(this.keepItem(result));
+    }
+    return this.createDraft(expression, items);
+  }
+
+  /** Tests each item of an array in turn, or returns false if the expression does something else. */
+  addEveryItem(expression: RuleExpression, pass: Label, fail: Label): boolean {
+    if (this.scope.packed === undefined || expression.kind !== "call") return false;
+    const callee = expression.callee;
+    if (callee.kind !== "member") return false;
+    const isEvery = callee.property === "every";
+    if (!isEvery && callee.property !== "some") return false;
+    const target = this.getValue(callee.object);
+    const known = this.getArrayFunction(target, expression);
+    if (known === undefined) return false;
+    const done = isEvery ? pass : fail;
+    this.branch(() => {
+      for (let index = 0; index < known.count && this.isReachable; index++) {
+        if (target.kind === "packed" && target.layout.kind === LayoutKind.List) {
+          const length = this.getNumber(this.getPackedLength(target));
+          this.addKnownJump(done, Operation.JumpNotBelow, this.getWord(index), length);
+        }
+        const item = this.getItemAt(target, index);
+        if (item === undefined) throw new UnsupportedRule("item");
+        const rest = this.createLabel();
+        const position: Value = { kind: "constant", value: index };
+        this.nameValues([item, position], (names) => {
+          this.callFunction(known.callback, names, {
+            node: expression,
+            pass: isEvery ? rest : pass,
+            fail: isEvery ? fail : rest,
+            end: rest,
+            register: -1,
+            reference: -1,
+            shape: undefined,
+            isBoolean: undefined,
+            packed: undefined,
+          });
+        });
+        this.place(rest);
+      }
+    });
+    this.addJump(done, Operation.Jump);
+    return true;
   }
 
   callCompiled(compiled: PlainFunction, values: Value[]): Value {
@@ -3666,6 +4086,24 @@ class RuleCompiler {
     const list = values[0];
     if (list.kind === "packed" && list.layout.kind === LayoutKind.List && method !== "setAt") {
       return method === "tail" ? this.dropFirst(list) : this.appendPacked(list, values[1]);
+    }
+    if (list.kind === "draft") {
+      const items = list.items.map((_item, index) => this.getDraftItem(list, index));
+      if (method === "append") {
+        return this.createDraft(list.node, [...items, this.keepItem(values[1])]);
+      }
+      if (method === "tail" && items.length > 0) return this.createDraft(list.node, items.slice(1));
+    }
+    if (list.kind === "packed" || list.kind === "draft") {
+      const position = values[1]?.kind === "constant" ? Number(values[1].value) : -1;
+      const count = this.countItems(list) ?? 0;
+      if (method === "setAt" && position >= 0 && position < count) {
+        const source = list.kind === "packed" ? list : list.source;
+        const items: (Value | undefined)[] =
+          list.kind === "packed" ? list.layout.items.map(() => undefined) : list.items.slice();
+        items[position] = this.keepItem(values[2]);
+        return this.createDraft(list, items, source);
+      }
     }
     const source = this.getArray(values[0]);
     if (method === "tail") {
@@ -3943,6 +4381,10 @@ class RuleCompiler {
       return;
     }
     const isFixed = layout.kind === LayoutKind.Fixed;
+    if (value.kind === "draft") {
+      this.addDraft(parts, layout, value, bit);
+      return;
+    }
     const isSplit = value.kind === "tuple" || (isPacked && value.layout.kind === LayoutKind.Fixed);
     if (isSplit && isFixed) {
       for (let index = 0; index < layout.items.length; index++) {
@@ -3967,6 +4409,24 @@ class RuleCompiler {
         this.compute(Operation.Load, table, this.getWord(index)),
         bit & 31,
       );
+    }
+  }
+
+  addDraft(parts: WordParts[], layout: PackedLayout, draft: Draft, bit: number) {
+    const count = draft.items.length;
+    if (layout.kind === LayoutKind.List) {
+      if (count > layout.capacity) {
+        this.escape(draft);
+        return;
+      }
+      const length: Value = { kind: "constant", value: count };
+      if (layout.lengthBits > 0) this.addPart(parts[bit >>> 5], length, bit & 31);
+    } else if (count !== layout.items.length) throw new UnsupportedRule("packed length");
+    for (let index = 0; index < count && this.isReachable; index++) {
+      const isList = layout.kind === LayoutKind.List;
+      const item = layout.items[isList ? 0 : index];
+      const start = isList ? layout.lengthBits + index * item.bits : layout.starts[index];
+      this.addPacked(parts, item, this.getDraftItem(draft, index), bit + start);
     }
   }
 
@@ -4027,6 +4487,8 @@ class RuleCompiler {
     const isPacked =
       left.kind === "packed" ||
       right.kind === "packed" ||
+      left.kind === "draft" ||
+      right.kind === "draft" ||
       left.kind === "hashed" ||
       right.kind === "hashed";
     if (!isPacked || (operator !== "===" && operator !== "!==")) return false;
@@ -4136,7 +4598,8 @@ class RuleCompiler {
       return this.compute(operation, this.getNumber(values[0]), this.getNumber(values[1]));
     }
     if (isHelpers && (method === "countShared" || method === "countKept")) {
-      if (values.some((value) => value.kind === "packed")) return { kind: "constant", value: 0 };
+      const isRow = (value: Value) => value.kind === "packed" || value.kind === "draft";
+      if (values.some(isRow)) return { kind: "constant", value: 0 };
       const left = this.getArray(values[0]).register;
       const right = this.getArray(values[1]).register;
       return this.compute(Operation.CountShared, left, right, method === "countKept" ? 1 : 0);
@@ -4161,7 +4624,10 @@ class RuleCompiler {
     const word = isHelpers ? this.callWordHelper(method, values) : undefined;
     if (word !== undefined) return word;
     const inputs = values.map((value) =>
-      value.kind === "array" || value.kind === "packed" || value.kind === "hashed"
+      value.kind === "array" ||
+      value.kind === "packed" ||
+      value.kind === "draft" ||
+      value.kind === "hashed"
         ? { reference: this.getArray(value).register }
         : value.kind === "constant" && (this.isBoolean(value) || !isWord(value.value))
           ? { value: value.value }

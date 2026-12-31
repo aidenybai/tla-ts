@@ -34,25 +34,8 @@ const MAXIMUM_PLAN_DEPTH = 10;
 const LEAST_ESCAPABLE_WORDS = 2;
 const MAXIMUM_HASHED_SHARE = 1 / 16;
 
-const mix = (hash: number, word: number) => {
-  const mixed = Math.imul(word, 0xcc9e2d51);
-  const next = hash ^ Math.imul((mixed << 15) | (mixed >>> 17), 0x1b873593);
-  return (Math.imul((next << 13) | (next >>> 19), 5) + 0xe6546b64) | 0;
-};
-
 const LIST_TAG = 0x5bd1e995;
 const BOOLEAN_TAG = 0x2545f491;
-
-const hashPlain = (value: Plain, seed: number): number => {
-  if (typeof value === "number") {
-    const low = value | 0;
-    return low === value ? mix(seed, low) : mix(mix(seed, low), Math.floor(value / 2 ** 32) + 1);
-  }
-  if (typeof value === "boolean") return mix(seed, value ? BOOLEAN_TAG : ~BOOLEAN_TAG);
-  let hash = mix(seed ^ LIST_TAG, value.length);
-  for (let index = 0; index < value.length; index++) hash = hashPlain(value[index], hash);
-  return hash;
-};
 
 const finish = (hash: number) => {
   let word = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
@@ -60,14 +43,52 @@ const finish = (hash: number) => {
   return word ^ (word >>> 16);
 };
 
+/** Hashes a value to 64 bits, the second half of which depends on each step of the first. */
+class ValueHasher {
+  low: number;
+  high: number;
+
+  constructor() {
+    this.low = 0;
+    this.high = 0;
+  }
+
+  start() {
+    this.low = -2128831035;
+    this.high = -1756908916;
+  }
+
+  private addWord(word: number) {
+    const mixed = Math.imul(word, 0xcc9e2d51);
+    const next = this.low ^ Math.imul((mixed << 15) | (mixed >>> 17), 0x1b873593);
+    this.low = (Math.imul((next << 13) | (next >>> 19), 5) + 0xe6546b64) | 0;
+    const other = Math.imul(this.high ^ this.low, 0x9e3779b1);
+    this.high = (((other << 11) | (other >>> 21)) + word) | 0;
+  }
+
+  add(value: Plain) {
+    if (typeof value === "number") {
+      const low = value | 0;
+      this.addWord(low);
+      if (low !== value) this.addWord(Math.floor(value / 2 ** 32) + 1);
+    } else if (typeof value === "boolean") this.addWord(value ? BOOLEAN_TAG : ~BOOLEAN_TAG);
+    else {
+      this.addWord(LIST_TAG ^ value.length);
+      for (let index = 0; index < value.length; index++) this.add(value[index]);
+    }
+  }
+}
+
 /** The values that packed states hold by their hash. */
 export class HashedValues {
   readonly list: Plain[];
   readonly words: Int32Array;
+  private readonly hasher: ValueHasher;
   private keys: Int32Array;
   private places: Int32Array;
 
   constructor() {
+    this.hasher = new ValueHasher();
     this.list = [];
     this.words = new Int32Array(2);
     this.keys = new Int32Array(128);
@@ -100,8 +121,11 @@ export class HashedValues {
 
   /** Keeps a value and returns the first word of its hash. The second is in `words`. */
   add(value: Plain): number {
-    const low = finish(hashPlain(value, -2128831035));
-    const high = finish(hashPlain(value, -1756908916)) & 0x7fffffff;
+    const hasher = this.hasher;
+    hasher.start();
+    hasher.add(value);
+    const low = finish(hasher.low);
+    const high = finish(hasher.high) & 0x7fffffff;
     this.words[0] = low;
     this.words[1] = high;
     if (this.places[this.findSlot(low, high)] === -1) {
