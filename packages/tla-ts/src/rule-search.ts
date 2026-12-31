@@ -61,6 +61,8 @@ export interface SpecRules {
   /** Predicates of a step, and then one for each position that `liveStep` sets. */
   liveAtoms: string[];
   liveStep: string;
+  /** The bits of the atoms that hold in a step, without those that the word `known` has. */
+  liveStepBits: string | undefined;
   stepPositions: number[];
   liveChanges: string[];
   /** The variables that decide each change, or undefined if something else does too. */
@@ -471,6 +473,12 @@ const createRuleSteps = (
             results[position] = taken[position];
           }
         };
+  const stepBits =
+    rules.liveStepBits === undefined
+      ? undefined
+      : createRunner(getBody(rules.liveStepBits), { states: ["next", "state"], word: "known" });
+  const bitsNext = new RuleInputs(stepBits, 0, isArray);
+  const bitsState = new RuleInputs(stepBits, width, isArray);
   const firstStep = rules.liveAtoms.length - rules.stepPositions.length;
   const stepResults = new Int8Array(resultCount);
   const init = compiled.init;
@@ -562,6 +570,12 @@ const createRuleSteps = (
       };
     }),
     liveStep,
+    liveStepsInAll:
+      stepBits &&
+      ((states, order, count, parent, known, results) => {
+        bitsState.loadSource(parent, expansion);
+        stepBits.collect(states, order, count, bitsNext.arrays, bitsNext.words, known, results);
+      }),
     liveChanges: compiled.liveChanges.map((change, index) => {
       const predicate = createChangePredicate(rules.liveChanges[index], change);
       const reads = rules.liveChangeReads[index];

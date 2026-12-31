@@ -1,9 +1,9 @@
-VARIANTS="b23cdc8"
+VARIANTS="478f883"
 ROUNDS=5
 MINUTES=20
-JOBS_a="bench/FastPaxos/FastPaxos:1 m393/M393:1 n295/N295:1"
-JOBS_b="bench/EWD840/EWD840:1 h73/H73:1"
-JOBS_c="m393/M393:4 bench/FastPaxos/FastPaxos:4 n295/N295:4"
-JOBS_d="bench/EWD840/EWD840:4 h73/H73:4"
-JOBS_e="bench/EWD840/EWD840:1 h73/H73:1 bench/FastPaxos/FastPaxos:1"
-JOBS_f="bench/EWD840/EWD840:4 h73/H73:4 h106/H106:1"
+JOBS_a="h73/H73:1 bench/EWD840/EWD840:1"
+JOBS_b="h73/H73:4 bench/EWD840/EWD840:4"
+JOBS_c="h73/H73:1 h73/H73:4"
+JOBS_d="h106/H106:1 h106/H106:4"
+JOBS_e="h73/H73:4 h73/H73:1"
+JOBS_f="bench/MCBakery/MCBakery:1 bench/MCBakery/MCBakery:4"

@@ -140,6 +140,8 @@ export interface RuleScope {
   emittedShapes?: RuleShape[];
   /** A name that holds a list of values. Its place comes after the states. */
   list?: string;
+  /** A name that holds a number. Its place comes after the states. */
+  word?: string;
   /** Set if states are rows of words, and not an item for each variable. */
   packed?: PackedStates;
 }
@@ -998,7 +1000,7 @@ class RuleCompiler {
     this.level = undefined;
     this.levelRegister = -1;
     this.width = scope.packed?.plan.width ?? scope.shapes.length;
-    this.inputs = this.width * scope.states.length;
+    this.inputs = this.width * scope.states.length + (scope.word === undefined ? 0 : 1);
     this.escaped = this.createLabel();
     this.missing = this.createLabel();
     this.fact = undefined;
@@ -1019,7 +1021,7 @@ class RuleCompiler {
         this.addThrow(this.missing, Object(this.scope.constants.H), "deopt");
         if (this.isIncomplete) continue;
         const registers = this.getRegisters();
-        const inputs = this.width * this.scope.states.length;
+        const inputs = this.inputs;
         const fused = this.fuse(simplifyJumps(reuseLoads(this.code, registers, inputs)));
         const code = testLoopsLast(fused.slice(), registers);
         const getFasterCode = () => {
@@ -1077,7 +1079,7 @@ class RuleCompiler {
     this.code = [];
     this.registers = [];
     this.references = [];
-    for (let word = 0; word < width * this.scope.states.length; word++) {
+    for (let word = 0; word < this.inputs; word++) {
       this.registers.push(0);
       this.references.push(undefined);
     }
@@ -1113,6 +1115,18 @@ class RuleCompiler {
     }
     for (const [position, name] of this.scope.states.entries()) {
       names.set(name, this.createVariable(this.scope, { kind: "state", start: position * width }));
+    }
+    if (this.scope.word !== undefined) {
+      const register = this.inputs - 1;
+      names.set(
+        this.scope.word,
+        this.createVariable(this.scope, {
+          kind: "register",
+          register,
+          isBoolean: false,
+          isVariable: false,
+        }),
+      );
     }
     if (this.scope.list !== undefined) {
       const list = this.createArray({ kind: "array", item: MIXED, fields: [] });
