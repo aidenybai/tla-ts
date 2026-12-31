@@ -118,7 +118,15 @@ import { getLevel, type LiveAtoms } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import { getBoundNames } from "./resolve";
 import {
+  LIVE_SOURCE_WORD,
+  LIVE_STATE_WORD,
+  LIVE_STEP_WORD,
+  LIVE_SUCCESSOR_WORD,
+  LIVE_WORD_KINDS,
+} from "./live-masks";
+import {
   createLiveGraph,
+  type EvaluatedState,
   getLiveAtoms,
   getStepAtoms,
   getStepTakers,
@@ -13675,12 +13683,6 @@ const getLivePlan = (
   };
 };
 
-const LIVE_SOURCE_WORD = 0;
-const LIVE_STEP_WORD = 32;
-const LIVE_STATE_WORD = 64;
-const LIVE_SUCCESSOR_WORD = 96;
-const LIVE_WORD_KINDS = 96;
-
 interface LiveWords {
   states: Words;
   /** What holds in the step from the expanded state to each of its successors. */
@@ -14881,6 +14883,7 @@ const search = (
   const statistics = plains.statistics;
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
+  let isStutterHeld = false;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
   const stopOnViolation = (state: Plain[], distinct: number): never => {
     violations.push({
@@ -15212,6 +15215,10 @@ const search = (
         isShared: true,
         isLevelRead: false,
         isIndexExact,
+        evaluated:
+          livePlan !== undefined && isIndexExact
+            ? { places: livePlaces, readState: readKeptState }
+            : undefined,
         isSame: isIndexExact ? () => true : isSameState,
         setSource: () => {},
       },
@@ -15333,9 +15340,11 @@ const search = (
       statistics.depth = Math.max(statistics.depth, level.depth + 1);
     }
     isSuccessorSeen = !isNew && index !== -1;
+    const isStepChecked = holdsActionProperties !== undefined && !(isUnchanged && isStutterHeld);
     const isViolated =
       (!isSuccessorSeen && !holdsInvariants(compiled, successor, expanding.state)) ||
-      (holdsActionProperties !== undefined && !holdsActionProperties(successor));
+      (isStepChecked && holdsActionProperties?.(successor) === false);
+    if (isUnchanged) isStutterHeld = true;
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
     if (isViolated) stopOnViolation(successor, distinct);
   };
@@ -15615,7 +15624,47 @@ const search = (
     }
     if (graph.addState(index, count, liveSuccessors)) throw DEOPT;
   };
-  const addWorkerState = isIndexExact ? addLiveState : addSharedLiveState;
+  const evaluated: EvaluatedState = {
+    index: 0,
+    source: 0,
+    targets: new Int32Array(64),
+    steps: new Int32Array(64),
+    successors: 0,
+  };
+  const addEvaluatedState = (
+    words: LiveWords,
+    graph: NonNullable<typeof live>,
+    index: number,
+    records: Int32Array,
+    start: number,
+    count: number,
+  ) => {
+    if (graph.addEvaluatedState === undefined) {
+      addLiveState(words, graph, index, records, start, count);
+      return;
+    }
+    if (evaluated.targets.length <= count) {
+      evaluated.targets = new Int32Array(2 * count);
+      evaluated.steps = new Int32Array(2 * count);
+    }
+    const targets = evaluated.targets;
+    const steps = evaluated.steps;
+    const ownSteps = records[start + 5] | 0;
+    targets[count] = index;
+    steps[count] = ownSteps;
+    let record = (start + LIVE_HEAD_WORDS) | 0;
+    for (let step = 0; step < count; step = (step + 1) | 0) {
+      const isUnchanged = records[record] === UNCHANGED_LENGTH;
+      targets[step] = isUnchanged ? index : findSentState(records, record);
+      steps[step] = isUnchanged ? ownSteps : records[record + 3] | 0;
+      record = (record + LIVE_STEP_WORDS) | 0;
+    }
+    evaluated.index = index;
+    evaluated.source = records[start + 4] | 0;
+    evaluated.successors = count;
+    if (graph.addEvaluatedState(evaluated, words.states.data, liveFingerprints.data)) throw DEOPT;
+  };
+  const addWorkerState = isIndexExact ? addEvaluatedState : addSharedLiveState;
   const startedAt = workers === undefined ? 0 : performance.now();
   let stateMs = 0;
   let isHandoffRetried = false;
@@ -16309,6 +16358,7 @@ const search = (
       expanding.state = state;
       expanding.index = index;
       holdsActionProperties = compiled.actionProperties?.(state);
+      isStutterHeld = false;
       program.level.value = level.depth + 1;
       expansion.successors = 0;
       expansion.newStates = 0;

@@ -14,6 +14,14 @@ import {
 } from "./evaluate";
 import { freeArray } from "./free-array";
 import {
+  compileMasks,
+  MASK_WORDS,
+  SOURCE_MASK,
+  STATE_MASK,
+  STEP_MASK,
+  type MaskTerms,
+} from "./live-masks";
+import {
   evaluateOnLasso,
   getInterpretedAtoms,
   isUnchangedStep,
@@ -118,7 +126,25 @@ export interface PeriodicGraph {
   findViolation: () => Lasso | undefined;
 }
 
+/** A state whose atoms are evaluated: bits say which hold, at the places that the evaluation gives. */
+export interface EvaluatedState {
+  index: number;
+  /** Which atoms of the state itself hold. */
+  source: number;
+  /** The indexes of the successors, then the index of the state. */
+  targets: Int32Array;
+  /** Which atoms hold in the step to each of them. */
+  steps: Int32Array;
+  successors: number;
+}
+
 interface LiveGraph<State> extends PeriodicGraph {
+  /** Does what `addState` does, with the atoms that hold in each state. Absent if a check needs more than bits. */
+  addEvaluatedState?: (
+    state: EvaluatedState,
+    states: Int32Array,
+    fingerprints: Int32Array,
+  ) => number[] | undefined;
   addInitialState: (index: number, state: State) => void;
   addState: (
     index: number,
@@ -158,6 +184,12 @@ interface LiveEvaluation<State> {
   isLevelRead: boolean;
   /** Whether every state with one index is the same state, so that the index decides what holds in it. */
   isIndexExact: boolean;
+  /** For a search that evaluates the atoms before it adds a state. */
+  evaluated?: {
+    /** Where the bit of each atom is. */
+    places: Int32Array;
+    readState: (index: number) => State;
+  };
   isSame: (left: State, right: State) => boolean;
   setSource: (source: LiveSource<State> | undefined) => void;
 }
@@ -179,6 +211,15 @@ interface BehaviorChecks<State> {
   states: Check<State>[];
   actions: Check<State>[];
   nodes: (Check<State>[] | Int32Array)[];
+}
+
+interface EvaluatedBehavior<State> {
+  behavior: BehaviorGraph<State>;
+  states: MaskTerms;
+  actions: MaskTerms;
+  /** For each tableau node, which atoms of a state it reads and which of them hold. */
+  nodes: Int32Array;
+  successors: Int32Array[];
 }
 
 interface NodeLists {
@@ -1215,6 +1256,38 @@ export const createLiveGraph = <State>(
         };
     }
   };
+  const getEvaluatedBehaviors = (behavior: BehaviorGraph<State>): EvaluatedBehavior<State>[] => {
+    const solution = behavior.solution;
+    const places = evaluation.evaluated?.places;
+    if (places === undefined || solution.actionChecks.length > 32) return [];
+    const getPlace = (atom: LiveAtom) => places[getPosition(atom)];
+    const tableauNodes = solution.tableau?.nodes ?? [];
+    const states = compileMasks(solution.stateChecks, getPlace);
+    const actions = compileMasks(solution.actionChecks, getPlace);
+    const terms = compileMasks(
+      tableauNodes.map((node) => ({ kind: "And", operands: node.statePredicates })),
+      getPlace,
+    );
+    if (states === undefined || actions === undefined || terms === undefined) return [];
+    const nodes = Int32Array.from({ length: 2 * tableauNodes.length }, (_word, word) => word & 1);
+    let last = -1;
+    for (let term = 0; term < terms.checks.length; term++) {
+      const node = terms.checks[term];
+      const word = term * MASK_WORDS;
+      const isStateRead =
+        terms.masks[word + SOURCE_MASK] === 0 && terms.masks[word + STEP_MASK] === 0;
+      if (node === last || !isStateRead) return [];
+      nodes[2 * node] = terms.masks[word + STATE_MASK];
+      nodes[2 * node + 1] = terms.masks[word + STATE_MASK + 1];
+      last = node;
+    }
+    const isRepeating = tableauNodes.some(
+      (node) => new Set(node.successors).size !== node.successors.length,
+    );
+    if (isRepeating) return [];
+    const successors = tableauNodes.map((node) => Int32Array.from(node.successors));
+    return [{ behavior, states, actions, nodes, successors }];
+  };
   const behaviors = solutions.map((solution): BehaviorGraph<State> => ({
     solution,
     checks: {
@@ -1817,6 +1890,220 @@ export const createLiveGraph = <State>(
     writeNode(behavior, index, successors, actionResults, actions, selfPosition);
   };
 
+  let targetSlots = new Int32Array(SUCCESSOR_CAPACITY);
+  let targetOrder = new Int32Array(64);
+  let stepActions = new Int32Array(64);
+  let edgeNodes = new Int32Array(64);
+  let edgeBits = new Int32Array(64);
+  const insertTarget = (
+    slots: Int32Array,
+    targets: Int32Array,
+    fingerprints: Int32Array,
+    position: number,
+  ) => {
+    const target = targets[position] | 0;
+    const size = slots.length;
+    for (let slot = (fingerprints[target] & 0x7fffffff) % size; ; slot = (slot + 1) % size) {
+      const entry = slots[slot] | 0;
+      if (entry === 0) {
+        slots[slot] = position + 1;
+        return true;
+      }
+      if (targets[entry - 1] === target) return false;
+    }
+  };
+  const orderTargets = (targets: Int32Array, count: number, fingerprints: Int32Array) => {
+    const capacity = SUCCESSOR_CAPACITY * capacityMultiplier;
+    let slots = targetSlots;
+    if (slots.length === capacity) slots.fill(0);
+    else slots = new Int32Array(capacity);
+    let distinct = 0;
+    for (let position = 0; position < count; position = (position + 1) | 0) {
+      if (distinct >= slots.length >> 1) {
+        const old = slots;
+        slots = new Int32Array(2 * old.length + 1);
+        for (let slot = 0; slot < old.length; slot = (slot + 1) | 0) {
+          if (old[slot] !== 0) insertTarget(slots, targets, fingerprints, old[slot] - 1);
+        }
+      }
+      if (insertTarget(slots, targets, fingerprints, position)) distinct = (distinct + 1) | 0;
+    }
+    targetSlots = slots;
+    if (targetOrder.length < distinct) targetOrder = new Int32Array(2 * distinct);
+    const order = targetOrder;
+    let size = 0;
+    for (let slot = 0; slot < slots.length; slot = (slot + 1) | 0) {
+      const entry = slots[slot] | 0;
+      if (entry === 0) continue;
+      order[size] = entry - 1;
+      size = (size + 1) | 0;
+    }
+    return distinct;
+  };
+  const writeEdges = (
+    behavior: BehaviorGraph<State>,
+    node: number,
+    count: number,
+    selfPosition: number,
+  ) => {
+    const start = behavior.edgeTargets.length;
+    reservePool(behavior.edgeTargets, start + count);
+    const targets = behavior.edgeTargets.data;
+    const nodes = edgeNodes;
+    for (let edge = 0; edge < count; edge = (edge + 1) | 0) targets[start + edge] = nodes[edge];
+    if (behavior.checks.actions.length > 0) {
+      reservePool(behavior.edgeActions, start + count);
+      const actions = behavior.edgeActions.data;
+      const bits = edgeBits;
+      for (let edge = 0; edge < count; edge = (edge + 1) | 0) actions[start + edge] = bits[edge];
+    }
+    behavior.edgeStarts.data[node] = start;
+    behavior.edgeCounts.data[node] = count;
+    behavior.selfEdges.data[node] = selfPosition === -1 ? NO_NODE : start + selfPosition;
+  };
+  const isOpen = (masks: Int32Array, word: number, source: number, state: number) =>
+    (source & masks[word + SOURCE_MASK]) === masks[word + SOURCE_MASK + 1] &&
+    (state & masks[word + STATE_MASK]) === masks[word + STATE_MASK + 1];
+  const evaluateChecks = (
+    item: EvaluatedBehavior<State>,
+    evaluated: EvaluatedState,
+    states: Int32Array,
+    count: number,
+  ) => {
+    const source = evaluated.source;
+    const steps = evaluated.steps;
+    const own = states[evaluated.index] | 0;
+    const results = item.behavior.stateResults;
+    results.fill(0);
+    const stateChecks = item.states.checks;
+    for (let term = 0; term < stateChecks.length; term = (term + 1) | 0) {
+      const check = stateChecks[term];
+      if (!isOpen(item.states.masks, term * MASK_WORDS, source, own)) continue;
+      results[check >> 5] |= 1 << (check & 31);
+    }
+    const masks = item.actions.masks;
+    const actionChecks = item.actions.checks;
+    const order = targetOrder;
+    const bits = stepActions;
+    for (let place = 0; place < count; place = (place + 1) | 0) bits[place] = 0;
+    for (let term = 0; term < actionChecks.length; term = (term + 1) | 0) {
+      const word = Math.imul(term, MASK_WORDS);
+      if (!isOpen(masks, word, source, own)) continue;
+      const bit = 1 << actionChecks[term];
+      const mask = masks[word + STEP_MASK] | 0;
+      const value = masks[word + STEP_MASK + 1] | 0;
+      for (let place = 0; place < count; place = (place + 1) | 0) {
+        if ((steps[order[place]] & mask) === value) bits[place] |= bit;
+      }
+    }
+  };
+  const addEvaluatedPlainState = (
+    behavior: BehaviorGraph<State>,
+    evaluated: EvaluatedState,
+    count: number,
+  ) => {
+    const index = evaluated.index;
+    const targets = evaluated.targets;
+    while (behavior.nodeStates.length <= index) pushNode(behavior, behavior.nodeStates.length, -1);
+    setStateResults(behavior, index);
+    let selfPosition = -1;
+    for (let place = 0; place < count; place = (place + 1) | 0) {
+      const target = targets[targetOrder[place]] | 0;
+      if (target === index) selfPosition = place;
+      edgeNodes[place] = target;
+      edgeBits[place] = stepActions[place];
+    }
+    if (!isWritten(behavior, index)) behavior.stateCount++;
+    writeEdges(behavior, index, count, selfPosition);
+  };
+  const expandRecordedNode = (
+    behavior: BehaviorGraph<State>,
+    tableau: Tableau,
+    readState: (index: number) => State,
+    from: number,
+    target: number,
+    node: number,
+  ) => {
+    const level = search.getLevel(from) + (target === from ? 0 : 1);
+    const source = { index: target, state: readState(target), level };
+    const rows = getStateRows(target + 1);
+    expandLate(behavior, tableau, source, node, rows, target * stateAtoms.size);
+  };
+  const addEvaluatedTableauState = (
+    item: EvaluatedBehavior<State>,
+    tableau: Tableau,
+    readState: (index: number) => State,
+    evaluated: EvaluatedState,
+    states: Int32Array,
+    count: number,
+  ) => {
+    const behavior = item.behavior;
+    const index = evaluated.index;
+    const targets = evaluated.targets;
+    if (!hasState(behavior, index)) behavior.stateCount++;
+    reservePool(behavior.isDone, index + 1);
+    behavior.isDone.data[index] = 1;
+    const nodeMasks = item.nodes;
+    const own = getStateNodes(behavior, index);
+    for (let recorded = 0; recorded < own.length; recorded++) {
+      const node = own[recorded];
+      setStateResults(behavior, node);
+      const following = item.successors[behavior.nodeTableaux.data[node]];
+      if (edgeNodes.length < count * following.length) {
+        edgeNodes = new Int32Array(2 * count * following.length);
+        edgeBits = new Int32Array(2 * count * following.length);
+      }
+      let selfPosition = -1;
+      let edges = 0;
+      for (let place = 0; place < count; place = (place + 1) | 0) {
+        const target = targets[targetOrder[place]] | 0;
+        const held = states[target] | 0;
+        for (let choice = 0; choice < following.length; choice = (choice + 1) | 0) {
+          const next = following[choice] | 0;
+          if ((held & nodeMasks[next << 1]) !== nodeMasks[(next << 1) | 1]) continue;
+          const existing = getNodeId(behavior, target, next);
+          const reached = existing ?? recordNode(behavior, target, next);
+          if (reached === node) selfPosition = edges;
+          edgeNodes[edges] = reached;
+          edgeBits[edges] = stepActions[place];
+          edges = (edges + 1) | 0;
+          if (existing === undefined && behavior.isDone.data[target] === 1) {
+            expandRecordedNode(behavior, tableau, readState, index, target, reached);
+          }
+        }
+      }
+      writeEdges(behavior, node, edges, selfPosition);
+    }
+  };
+  const evaluatedBehaviors = behaviors.flatMap(getEvaluatedBehaviors);
+  const readEvaluated = evaluation.evaluated?.readState;
+  const addEvaluatedState = (
+    evaluated: EvaluatedState,
+    states: Int32Array,
+    fingerprints: Int32Array,
+  ) => {
+    const count = orderTargets(evaluated.targets, evaluated.successors + 1, fingerprints);
+    if (stepActions.length < count) stepActions = new Int32Array(2 * count);
+    if (edgeNodes.length < count) {
+      edgeNodes = new Int32Array(2 * count);
+      edgeBits = new Int32Array(2 * count);
+    }
+    for (let position = 0; position < evaluatedBehaviors.length; position++) {
+      const item = evaluatedBehaviors[position];
+      const behavior = item.behavior;
+      evaluateChecks(item, evaluated, states, count);
+      const tableau = behavior.solution.tableau;
+      if (tableau === undefined || readEvaluated === undefined) {
+        addEvaluatedPlainState(behavior, evaluated, count);
+        continue;
+      }
+      addEvaluatedTableauState(item, tableau, readEvaluated, evaluated, states, count);
+      if (behavior.errorNode !== undefined) return getStatePath(behavior, behavior.errorNode);
+    }
+    if (targetSlots.length > SUCCESSOR_CAPACITY * capacityMultiplier) capacityMultiplier++;
+    return undefined;
+  };
+
   const getPath = (behavior: BehaviorGraph<State>, target: number) => {
     if (behavior.initial.includes(target)) return [target];
     const parents = new Map<number, number>();
@@ -2142,6 +2429,10 @@ export const createLiveGraph = <State>(
 
   return {
     branches: behaviors.length,
+    addEvaluatedState:
+      readEvaluated !== undefined && evaluatedBehaviors.length === behaviors.length
+        ? addEvaluatedState
+        : undefined,
     addInitialState: (index, state) => {
       const row = createRows(1);
       for (const behavior of behaviors) {

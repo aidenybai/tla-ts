@@ -194,12 +194,19 @@ const EMPTY = new Int32Array(0);
 
 type HoldsInAll = NonNullable<CompiledSpec["holdInAll"]>;
 
+interface Expansion {
+  /** The state whose steps a rule emits now, which doesn't change until it has emitted them all. */
+  state: Plain[];
+  count: number;
+}
+
 class RuleInputs {
   readonly registers: Int32Array;
   readonly references: Plain[];
   readonly start: number;
   readonly words: Int32Array;
   readonly arrays: Int32Array;
+  loaded = 0;
 
   constructor(runner: RuleRunner | undefined, start: number, isArray: Uint8Array) {
     const places = (runner?.readInputs ?? [])
@@ -210,6 +217,17 @@ class RuleInputs {
     this.start = start;
     this.words = Int32Array.from(places.filter((index) => isArray[index] === 0));
     this.arrays = Int32Array.from(places.filter((index) => isArray[index] === 1));
+  }
+
+  loadSource(state: Plain[], expansion: Expansion) {
+    if (state !== expansion.state) {
+      this.loaded = 0;
+    } else if (this.loaded === expansion.count) {
+      return;
+    } else {
+      this.loaded = expansion.count;
+    }
+    this.load(state);
   }
 
   load(state: Plain[]) {
@@ -243,6 +261,7 @@ const createRuleSteps = (
   const isArray = getArrayVariables(shapes);
   const width = shapes.length;
   const runners: RuleRunner[] = [];
+  const expansion: Expansion = { state: [], count: 0 };
   const createRunner = (
     source: string,
     scope: Partial<RuleScope>,
@@ -329,11 +348,11 @@ const createRuleSteps = (
     original: (state: Plain[], next: Plain[], bound: Plain[]) => boolean,
   ) => {
     const runner = createRunner(getBody(source), { states: ["state", "next"], list: "bound" });
-    if (runner === undefined) return original;
+    if (runner === undefined || runner.size <= LARGEST_DIRECT_PREDICATE) return original;
     const current = new RuleInputs(runner, 0, isArray);
     const following = new RuleInputs(runner, width, isArray);
     return (state: Plain[], next: Plain[], bound: Plain[]) => {
-      current.load(state);
+      current.loadSource(state, expansion);
       following.load(next);
       runner.references[width * 2] = bound;
       return runner.run() !== 0;
@@ -399,7 +418,7 @@ const createRuleSteps = (
     step === undefined
       ? compiled.liveStep
       : (state: Plain[], next: Plain[], results: Int8Array) => {
-          liveState.load(state);
+          liveState.loadSource(state, expansion);
           liveNext.load(next);
           step.run();
           for (let index = 0; index < rules.stepPositions.length; index++) {
@@ -419,6 +438,7 @@ const createRuleSteps = (
     property === undefined || rules.actionProperties === undefined
       ? undefined
       : createChangePredicate(rules.actionProperties, (state, next) => property(state)(next));
+  const expandState = createEmitter(rules.next, ["state"], compiled.next);
   const invariants = compiled.invariants.map((invariant, index) =>
     createStatePredicate(rules.invariants[index], invariant, rules.invariantReads[index]),
   );
@@ -438,7 +458,15 @@ const createRuleSteps = (
         ? createEmitter(rules.view.source, ["state"], compiled.view, rules.view.shapes)
         : undefined,
     init: emitInitial && ((emit) => emitInitial(NO_VALUES, emit)),
-    next: createEmitter(rules.next, ["state"], compiled.next),
+    next: (state, emit, emitAll) => {
+      expansion.state = state;
+      expansion.count = (expansion.count + 1) | 0;
+      try {
+        expandState(state, emit, emitAll);
+      } finally {
+        expansion.state = NO_VALUES;
+      }
+    },
     invariants,
     holdInAll: (states, order, count, parent) => {
       for (let index = 0; index < invariantBatches.length; index = (index + 1) | 0) {

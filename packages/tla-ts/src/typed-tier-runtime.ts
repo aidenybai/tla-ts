@@ -2441,6 +2441,18 @@ const createExpand = (
       ? createWorkerEmit(workerCtx)
       : undefined;
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
+  let isStutterChecked = false;
+  const checkActionProperties = (
+    holds: (next: Plain[]) => boolean,
+    successor: Plain[],
+    isUnchanged: boolean,
+  ) => {
+    if (isUnchanged) {
+      if (isStutterChecked) return;
+      isStutterChecked = true;
+    }
+    if (!holds(successor)) throw DEOPT;
+  };
   const single = new Int32Array(1);
   const isSent = () => keepUnsent(workerCtx, hash, single, 1) === 0;
   const outgoing: Arena = {
@@ -2474,12 +2486,8 @@ const createExpand = (
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     workerCtx.successors++;
-    if (
-      hasActionProperties &&
-      holdsActionProperties !== undefined &&
-      !holdsActionProperties(successor)
-    ) {
-      throw DEOPT;
+    if (hasActionProperties && holdsActionProperties !== undefined) {
+      checkActionProperties(holdsActionProperties, successor, isUnchanged);
     }
     if (hasModelConstraints) {
       const isOutOfModel = !isInModel(compiled, successor, workerCtx.parent);
@@ -2580,7 +2588,9 @@ const createExpand = (
       const parent = workerCtx.parent;
       workerCtx.successors++;
       if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
-      if (holdsActionProperties !== undefined && !holdsActionProperties(successor)) throw DEOPT;
+      if (holdsActionProperties !== undefined) {
+        checkActionProperties(holdsActionProperties, successor, isUnchanged);
+      }
       if (hasModelConstraints && !isInModel(compiled, successor, parent)) {
         if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
         return;
@@ -2702,7 +2712,10 @@ const createExpand = (
           addFingerprint(isRepresented ? compiled.represent(state) : state);
         }
         workerCtx.parent = state;
-        if (hasActionProperties) holdsActionProperties = compiled.actionProperties?.(state);
+        if (hasActionProperties) {
+          holdsActionProperties = compiled.actionProperties?.(state);
+          isStutterChecked = false;
+        }
         composed[0] = 0;
         workerCtx.successors = 0;
         const head = records.size | 0;

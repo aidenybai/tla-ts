@@ -30,6 +30,8 @@ const CASES: [string, string, string][] = [
 ];
 
 const NEXT = "Move \\/ UNCHANGED <<x, y, z>>";
+const TURNING_NEXT =
+  "Move \\/ UNCHANGED <<x, y, z>> \\/ (x = 30 /\\ x' = 3 /\\ UNCHANGED <<y, z>>)";
 
 const PROPERTIES: [string, string, string][] = [
   ["a property that holds", NEXT, "(x = 7) ~> (x = 60)"],
@@ -37,6 +39,15 @@ const PROPERTIES: [string, string, string][] = [
   ["a broken property", NEXT, "(x = 7) ~> (z = {1})"],
   ["a property of steps", NEXT, "[]<><<x' # x>>_x \\/ <>[](x = 60)"],
   ["a property that fails to evaluate", NEXT, "[]<>(x + y < 50 \\/ 1 \\div (55 - x - y) # 7)"],
+  ["a property of states that it reaches twice", TURNING_NEXT, "(x = 7 /\\ y = 25) ~> (x > 20)"],
+  [
+    "a broken property of states that it reaches twice",
+    TURNING_NEXT,
+    "(x = 7 /\\ y = 25) ~> (x = 60)",
+  ],
+  ["a property of every step", NEXT, "[][x' >= x /\\ (x' # x \\/ y' >= y)]_<<x, y>>"],
+  ["a broken property of every step", NEXT, "[][x' < 31 \\/ y' < 33]_<<x, y>>"],
+  ["a property of every step that fails to evaluate", NEXT, "[][1 \\div (31 - x) # 7]_<<x, y>>"],
 ];
 
 const NUMBERS = `---- MODULE M ----
@@ -268,6 +279,10 @@ const run = (
     lines: result.stdout
       .split("\n")
       .filter((line) => !/^(?:Running|Starting|Finished|Progress)|\d\d:\d\d:\d\d/.test(line)),
+    graphSizes: Array.from(
+      result.stdout.matchAll(/complete state space with (\d+) total/g),
+      (match) => match[1],
+    ),
     threads: result.stderr.split("instantiating Worker").length - 1,
   };
 };
@@ -325,6 +340,7 @@ describe.each([1, 2])("%i more threads for one worker", (helpers) => {
     const expected = run(0);
     const result = run(helpers);
     expect(result.threads).toBe(expected.threads + helpers);
+    expect(result.graphSizes).toEqual(expected.graphSizes);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
@@ -371,6 +387,7 @@ describe.each([
     const cores = availableParallelism();
     const added = cores > 4 ? Math.max(helpers, Math.min(workers, cores - 2)) : helpers;
     expect(result.threads).toBeGreaterThanOrEqual(expected.threads + added);
+    expect(result.graphSizes).toEqual(expected.graphSizes);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
   });
