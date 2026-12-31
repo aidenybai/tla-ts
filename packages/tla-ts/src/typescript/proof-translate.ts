@@ -14,6 +14,7 @@ import {
   isSetType,
   isStringType,
 } from "./proof-domains";
+import { hasLooseCheck } from "./proof-checks";
 import type { Lengths } from "./proof-lengths";
 import {
   applyEffect,
@@ -166,7 +167,10 @@ interface Scope {
   loop: Loop | undefined;
 }
 
-type PathKey = { kind: "field"; name: string } | { kind: "index" | "element"; value: Value };
+type PathKey =
+  | { kind: "field"; name: string }
+  | { kind: "index"; value: Value }
+  | { kind: "element"; value: Value; index: Value; isLoose: boolean };
 
 type Target =
   | {
@@ -1950,7 +1954,12 @@ export const createTranslator = (module: ProofModule) => {
         );
       }
       const key: PathKey = isArray(node.expression)
-        ? { kind: "element", value: getIndex(node.argumentExpression, scope) }
+        ? {
+            kind: "element",
+            value: getIndex(node.argumentExpression, scope),
+            index: requireNumber(node.argumentExpression, scope),
+            isLoose: hasLooseCheck(node.argumentExpression, ts.isNumericLiteral),
+          }
         : { kind: "index", value: translateExpression(node.argumentExpression, scope) };
       return {
         ...base,
@@ -2039,15 +2048,17 @@ export const createTranslator = (module: ProofModule) => {
       }),
       true,
     );
-    if (length === undefined) return grown;
+    if (length === undefined || key.kind === "index") return grown;
     const bounded = {
-      index: key.value,
-      length: getNumber(BigInt(length)),
+      // Z3 often runs out of time unless the condition has the form of the program's own check, < or <=.
+      isInside: key.isLoose
+        ? getBinary(AT_MOST, key.index, getNumber(BigInt(length - 1)))
+        : getBinary(LESS, key.index, getNumber(BigInt(length))),
       kept: getPresent(updateTarget(target, environment, change).values.get(target.symbol)),
     };
     const values = new Map(grown.values).set(target.symbol, {
       ...getConditional(
-        getBinary(AT_MOST, key.value, bounded.length),
+        getBinary(AT_MOST, key.value, getNumber(BigInt(length))),
         bounded.kept,
         getPresent(grown.values.get(target.symbol)),
       ),
@@ -3604,7 +3615,7 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const formatBoundedWrite = (prefix: string, write: BoundedWrite) =>
-    `(${getBinary(AT_MOST, write.index, write.length).text} => ${prefix}${formatEquated(write.kept)})`;
+    `(${write.isInside.text} => ${prefix}${formatEquated(write.kept)})`;
 
   const formatStep = (environment: Environment, column: number | undefined) => {
     const changed = module.variables.filter(

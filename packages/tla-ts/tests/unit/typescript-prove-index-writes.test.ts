@@ -87,6 +87,37 @@ export const isLong = () => items.length >= 2;
     expect(isProved).toBe(true);
   });
 
+  it("proves the values of a grid that each write flips", async () => {
+    const isProved = await proveProgram(`let grid = [[0, 0], [0, 0]];
+export const flip = (row: number, column: number) => {
+  if (row < 0 || row >= 2 || column < 0 || column >= 2) return;
+  grid[row][column] = 1 - grid[row][column];
+};
+export const isSquare = () => grid.length === 2 && grid.every((cells) => cells.length === 2);
+export const isBinary = () => grid.every((cells) => cells.every((cell) => cell === 0 || cell === 1));
+`);
+    expect(isProved).toBe(true);
+  });
+
+  it("proves the lengths of arrays in a record beside a grid", async () => {
+    const isProved = await proveProgram(`interface Row { tags: number[]; size: number }
+let rows: Row[] = [{ tags: [1, 2], size: 0 }];
+let table = [[0, 0], [0, 0]];
+export const set = (row: number, column: number, value: number) => {
+  if (row < 0 || row >= table.length || column < 0 || column > 1) return;
+  table[row][column] = value;
+  rows[0].size += 1;
+};
+export const tag = () => {
+  rows[0].tags[1] = 3;
+  rows[0].tags[0] += 3;
+};
+export const isPair = () => rows.length === 1 && table.length === 2;
+export const isTagged = () => rows[0].tags.length === 2 && rows[0].size >= 0;
+`);
+    expect(isProved).toBe(true);
+  });
+
   it("proves that a write to a negative index keeps the elements", async () => {
     const isProved = await proveProgram(`let items = [1, 1];
 export const set = (index: number) => {

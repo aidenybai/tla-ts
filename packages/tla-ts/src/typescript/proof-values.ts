@@ -28,8 +28,7 @@ export interface Value {
 
 /** A write to an array whose type invariant claims a length, which any write past that length breaks. */
 export interface BoundedWrite {
-  index: Value;
-  length: Value;
+  isInside: Value;
   kept: Value;
 }
 
