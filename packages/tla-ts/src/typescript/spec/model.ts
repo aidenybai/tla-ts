@@ -3659,11 +3659,21 @@ const planModel = (
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
-    const viewOp = define("ViewOf", (operatorName) => {
-      const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
-    });
+    const defineShownView = () => {
+      const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
+      return define("ViewOf", (operatorName) => {
+        const value = `${viewValue}(r.s, Val(r), 0)`;
+        return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      });
+    };
+    const viewOp =
+      exported.get(viewName)?.tags.get("view") === "after"
+        ? define(
+            "ViewOf",
+            (operatorName) =>
+              `${operatorName}(m) == StepEnd(Completed(ModelCall(StepStart(${getState("m")}), ${getBinding(viewName)}, <<>>)).s)`,
+          )
+        : defineShownView();
     if (options.isService === true) serviceView = viewOp;
     steps.push(
       `${viewName} == ${options.isService === true ? calls : `ApplyTo(${viewOp}, ${variable})`}`,

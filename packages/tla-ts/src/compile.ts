@@ -16,6 +16,10 @@ export interface CompileOptions {
   files?: ReadonlyMap<string, string>;
 }
 
+interface ProgramSettings {
+  isLowerable: boolean;
+}
+
 export interface CompiledSpec {
   name: string;
   source: string;
@@ -145,10 +149,16 @@ export const getJsTlaRuntime = async () => {
   return jsTlaRuntime;
 };
 
-export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
+export const compileProgram = async (
+  options: CompileOptions,
+  settings: ProgramSettings,
+): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
-  const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
+  const compiled = api.compileJsTla(options, runtime, {
+    isLowerable: settings.isLowerable,
+    isEnvironmentLearned: true,
+  });
   const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
   if (accepted !== undefined) {
     const fileName = getSlashPath(options.fileName ?? "spec.ts");
@@ -164,3 +174,5 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   }
   return compiled;
 };
+
+export const compile = (options: CompileOptions) => compileProgram(options, { isLowerable: true });
