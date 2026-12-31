@@ -3,6 +3,8 @@ import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 
 export { createPlanFingerprinter } from "./state-fingerprint";
+import { createRowFingerprinter } from "./row-fingerprint";
+import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "./packed-states";
 import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
 import { createRepresentative, type StateImagePlan } from "./state-image";
@@ -32,6 +34,7 @@ import {
 } from "./word-search";
 
 export { createWordFingerprinter } from "./word-search";
+export { createRowFingerprinter };
 
 const hasOtherScalar = (reads: number[], state: Plain[], next: Plain[]) => {
   for (let place = 0; place < reads.length; place = (place + 1) | 0) {
@@ -72,6 +75,8 @@ export interface SpecRules {
   fasterRules: FasterRule[];
   /** Absent when the generated code reads and writes the states. */
   codec: CodecPlan | undefined;
+  /** Set if states are rows of packed values, and the codec only tells their types. */
+  rows: RowPlan | undefined;
   /** Absent when no `VIEW` or `SYMMETRY` decides which states are new, or when the generated code writes the key. */
   key: StateKeyPlan | undefined;
   /** Absent without `SYMMETRY`, or when the generated code finds the image of a state that stands for it. */
@@ -590,24 +595,37 @@ const compileWordSearch = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   ruleLevel: RuleLevel,
+  packed?: PackedStates,
 ): WordSearch | undefined => {
-  const shapes = rules.areWordsBooleans.map((isBoolean): RuleShape =>
-    isBoolean ? { kind: "boolean" } : { kind: "word" },
-  );
+  const shapes =
+    packed === undefined
+      ? rules.areWordsBooleans.map((isBoolean): RuleShape =>
+          isBoolean ? { kind: "boolean" } : { kind: "word" },
+        )
+      : rules.shapes;
   const constants = getConstants(inputs, recPools, compiled, rules.functions, ruleLevel);
   const operators = rules.operators;
   const next = attempt(() =>
-    compileRule(rules.next, { operators, constants, states: ["state"], shapes }),
+    compileRule(rules.next, {
+      operators,
+      constants,
+      states: ["state"],
+      shapes,
+      isStateEmitted: packed !== undefined,
+      packed,
+    }),
   );
   if (next === undefined) return undefined;
-  const invariants = rules.invariants.map((invariant): RuleRunner | undefined =>
+  const predicates = [...rules.invariants, ...rules.constraints];
+  const invariants = predicates.map((predicate): RuleRunner | undefined =>
     attempt(() =>
       createRuleRunner(
-        compileRule(getBody(invariant), {
+        compileRule(getBody(predicate), {
           operators,
           constants,
           states: ["state", "parent"],
           shapes,
+          packed,
         }),
         new Int32Array(0),
         ignoreEmit,
@@ -617,11 +635,62 @@ const compileWordSearch = (
     ),
   );
   return {
+    packed: packed && { states: packed, next: compiled.next },
     next,
     invariants,
-    originals: compiled.invariants,
+    constraintCount: rules.constraints.length,
+    originals: [...compiled.invariants, ...compiled.constraints],
     areWordsBooleans: rules.areWordsBooleans,
     fasterRules: rules.fasterRules,
+  };
+};
+
+/** Finds how a search could keep its states as rows of packed values, or returns undefined if it can't. */
+export const findPackedRows = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  states: Plain[][],
+): RowPlan | undefined => {
+  if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
+  if (rules.next.includes("G[0]")) return undefined;
+  const plans = rules.codec.variables.map((variable) => variable.plan);
+  const rows = findRowPlan(plans, states);
+  if (rows === undefined) return undefined;
+  const level = new RuleLevel({ value: 1 });
+  const packed = new PackedStates(rows);
+  const isCompiled =
+    compileWordSearch({ ...rules, fasterRules: [] }, inputs, recPools, compiled, level, packed) !==
+    undefined;
+  return isCompiled ? rows : undefined;
+};
+
+/** Gives a search whose states are rows of packed values, or undefined if the plan isn't for its types. */
+export const createPackedSearch = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  level: RuleLevel,
+  rows: RowPlan,
+) => {
+  const plans = rules.codec?.variables.map((variable) => variable.plan);
+  if (plans === undefined || !isRowPlanFor(rows, plans)) return undefined;
+  const states = new PackedStates(rows);
+  const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states);
+  return {
+    ...states.createCodec(),
+    stateBytes: rows.width * 4,
+    packedStates: states,
+    createWordNext: (context: FastEmitContext): WordExpander | undefined => {
+      const search = compile();
+      return search && createWordNext(search, context);
+    },
+    createWordWorkerNext: (context: WorkerEmitContext): ExpandWords | undefined => {
+      const search = compile();
+      return search && createWordWorkerNext(search, context);
+    },
   };
 };
 
@@ -681,14 +750,32 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
   const inputs = worker.code.inputs;
   const ruleLevel = new RuleLevel(level);
   const isWordSearch = rules.isWordSearch && worker.live === undefined;
+  const ruled = createRuledSpec(rules, inputs, recPools, compiled, ruleLevel);
+  const fingerprint = code && createInterpretedFingerprinter(code, words, recPools);
+  const rows = rules.rows;
+  const packed = rows && createPackedSearch(rules, inputs, recPools, ruled, ruleLevel, rows);
+  if (rows !== undefined && packed !== undefined) {
+    const fingerprintRow = (states: Int32Array, start: number) => {
+      fingerprint?.(packed.packedStates.read(states, start));
+      return words;
+    };
+    return {
+      compiled: { ...ruled, ...packed },
+      fingerprint,
+      wordFingerprinter:
+        code?.steps === undefined
+          ? undefined
+          : createRowFingerprinter(code.steps, code, recPools, rows, fingerprintRow),
+    };
+  }
   return {
     compiled: {
-      ...createRuledSpec(rules, inputs, recPools, compiled, ruleLevel),
+      ...ruled,
       createWordWorkerNext: isWordSearch
         ? (context) => createRuleWorkerNext(rules, inputs, recPools, compiled, ruleLevel, context)
         : undefined,
     },
-    fingerprint: code && createInterpretedFingerprinter(code, words, recPools),
+    fingerprint,
     wordFingerprinter:
       isWordSearch && code?.steps !== undefined && !worker.isRepresented
         ? createWordFingerprinter(code.steps, code, rules.areWordsBooleans.length)
