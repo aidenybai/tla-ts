@@ -801,23 +801,6 @@ class LazyOperatorDefinition implements OperatorDefinition {
   }
 }
 
-export const createLazyShell = (
-  shell: Omit<OperatorDefinition, "body">,
-  lazyBodies: LazyBodies,
-  tree: number,
-): OperatorDefinition =>
-  new LazyOperatorDefinition(
-    shell.name,
-    shell.params,
-    shell.head,
-    shell.bodyRange,
-    shell.isLocal,
-    shell.isRecursive,
-    shell.location,
-    lazyBodies,
-    tree,
-  );
-
 export const createLazyStoredShell = (
   name: string,
   params: OperatorParam[],

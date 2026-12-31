@@ -454,36 +454,6 @@ export class CodeStore {
     };
   }
 
-  restorePrefix(snapshot: CodeStorePrefixSnapshot) {
-    this.deferredPrefix = undefined;
-    const nodeCap = snapshot.size + 65536;
-    const opCap = snapshot.operandSize + 131072;
-    if (nodeCap > this.kinds.length) {
-      this.kinds = new Uint8Array(nodeCap);
-      this.placements = new Uint16Array(nodeCap);
-      this.names = new Int32Array(nodeCap);
-      this.firsts = new Int32Array(nodeCap);
-      this.counts = new Int32Array(nodeCap);
-    }
-    if (opCap > this.operands.length) {
-      this.operands = new Int32Array(opCap);
-    }
-    this.kinds.set(snapshot.kinds, 0);
-    this.placements.set(snapshot.placements, 0);
-    this.names.set(snapshot.names, 0);
-    this.firsts.set(snapshot.firsts, 0);
-    this.counts.set(snapshot.counts, 0);
-    this.operands.set(snapshot.operands, 0);
-    this.size = snapshot.size;
-    this.operandSize = snapshot.operandSize;
-    this.hasNonTlcNumber = snapshot.hasNonTlcNumber;
-    this.simpleCheckFlags = snapshot.simpleCheckFlags;
-    this.texts = snapshot.texts.slice();
-    this.textIds = new Map(snapshot.textIds);
-    this.smallNumIds.set(snapshot.smallNumIds);
-    this.ascii1Ids.set(snapshot.ascii1Ids);
-  }
-
   restorePrefixDeferred(snapshot: CodeStorePrefixSnapshot, defNodes: readonly number[]) {
     const nodeCap = snapshot.size + 65536;
     const opCap = snapshot.operandSize + 131072;

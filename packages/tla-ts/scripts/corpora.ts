@@ -33,8 +33,6 @@ export const EXPECTED_PATH = join(CONFORMANCE_DIRECTORY, "expected.json");
 
 export const TLC_SEED = 4n;
 
-export const MAIN_THREAD_STACK_MB = 1.15;
-
 export const getCorpora = (): Corpus[] =>
   JSON.parse(readFileSync(join(CONFORMANCE_DIRECTORY, "corpora.json"), "utf8"));
 
