@@ -199,10 +199,24 @@ export interface CompiledSpec {
   ) => void;
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
   /** Whether all invariants hold in the successors at the places in a list. */
-  holdInAll?: (states: Plain[][], order: Int32Array, count: number, parent: Plain[]) => boolean;
+  holdInAll?: (
+    states: Plain[][],
+    order: Int32Array,
+    count: number,
+    parent: Plain[],
+    changes: Int32Array,
+  ) => boolean;
   actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
+  /** Whether the action properties hold in the steps to the successors at the places in a list. */
+  holdPropertiesInAll?: (
+    states: Plain[][],
+    order: Int32Array,
+    count: number,
+    parent: Plain[],
+  ) => boolean;
   liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
   liveBindings: LiveBinding[];
+  /** Evaluates the step atoms whose results are `UNDECIDED`. */
   liveStep: (state: Plain[], next: Plain[], results: Int8Array) => void;
   liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
   taken: Int32Array;
@@ -210,8 +224,9 @@ export interface CompiledSpec {
   composed: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
-  encode: (state: Plain[], arena: Arena) => void;
-  hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
+  /** Without the changes from the state that was decoded last, any variable may differ from it. */
+  encode: (state: Plain[], arena: Arena, changes?: number) => void;
+  hash: (state: Plain[], arena: Arena, hash: Int32Array, changes?: number) => void;
   createFastEmit?: (context: FastEmitContext) => (successor: Plain[], isUnchanged: boolean) => void;
   createFastNext?: (context: FastEmitContext) => (state: Plain[]) => void;
   createWorkerEmit?: (
@@ -222,6 +237,7 @@ export interface CompiledSpec {
   createWordNext?: (context: FastEmitContext) => WordExpander | undefined;
   createWordWorkerNext?: (context: WorkerEmitContext) => ExpandWords | undefined;
   decode: (cursor: Cursor) => Plain[];
+  isLastRead?: (state: Plain[]) => boolean;
   writeKey: (state: Plain[], arena: Arena) => void;
   /** Hashes the key of a state without writing it. */
   hashKey?: (state: Plain[], arena: Arena, hash: Int32Array) => void;
@@ -252,7 +268,12 @@ export interface LivePlan {
   sharedAtoms: number[];
   /** For each action, the taken atoms that a step of it can make true. */
   takers: { bit: number; change: number }[][];
+  /** Whether a step of an action decides the step atoms of that action. */
+  isStepDecided: boolean;
 }
+
+/** The result of a step atom that `liveStep` has yet to evaluate. */
+export const UNDECIDED = 2;
 
 export interface TypedWorkerProgram {
   code: SpecCode;
@@ -2228,15 +2249,19 @@ export const holdsInvariants = (compiled: CompiledSpec, state: Plain[], parent?:
   return true;
 };
 
+/** The changes of a step that may change every variable. Others have a bit for each variable that may change. */
+export const ANY_CHANGES = -1;
+
 export const hashState = (
   compiled: CompiledSpec,
   isEncoded: boolean,
   state: Plain[],
   arena: Arena,
   hash: Int32Array,
+  changes = ANY_CHANGES,
 ) => {
   if (isEncoded) {
-    compiled.hash(state, arena, hash);
+    compiled.hash(state, arena, hash, changes);
     return;
   }
   if (compiled.hashKey !== undefined) {
@@ -2316,13 +2341,19 @@ export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
     }
     return bits;
   };
+  const shared = plan.sharedAtoms;
+  let undecided = 0;
+  const startStep = () => {
+    undecided = shared.length;
+    for (let bit = 0; bit < shared.length; bit++) results[shared[bit]] = UNDECIDED;
+  };
   return {
+    startStep,
     getStateBits: (state: Plain[]) => evaluateAtoms(plan.stateAtoms, state, state),
     getSourceBits: (state: Plain[]) => evaluateAtoms(plan.sourceAtoms, state, state),
     getStepBits: (state: Plain[], next: Plain[]) => {
       let bits = 0;
-      const shared = plan.sharedAtoms;
-      if (shared.length > 0) compiled.liveStep(state, next, results);
+      if (undecided > 0) compiled.liveStep(state, next, results);
       for (let bit = 0; bit < shared.length; bit++) {
         if (results[shared[bit]] === 1) bits |= 1 << bit;
       }
@@ -2335,7 +2366,12 @@ export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
       const takers = plan.takers[compiled.taken[0]];
       for (let position = 0; position < takers.length; position++) {
         const taker = takers[position];
-        if (compiled.liveChanges[taker.change](state, next)) bits |= 1 << taker.bit;
+        const isChanged = compiled.liveChanges[taker.change](state, next);
+        if (isChanged) bits |= 1 << taker.bit;
+        if (plan.isStepDecided) {
+          if (results[taker.change] === UNDECIDED) undecided--;
+          results[taker.change] = isChanged ? 1 : 0;
+        }
       }
       return bits;
     },
@@ -2453,6 +2489,32 @@ const createExpand = (
     }
     if (!holds(successor)) throw DEOPT;
   };
+  let steps = new Int32Array(64);
+  const checkPropertiesInAll = (
+    holds: (next: Plain[]) => boolean,
+    states: Plain[][],
+    unchanged: Int32Array,
+    count: number,
+  ) => {
+    if (steps.length < count) steps = new Int32Array(count);
+    let size = 0;
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) {
+        if (isStutterChecked) continue;
+        isStutterChecked = true;
+      }
+      steps[size] = index;
+      size = (size + 1) | 0;
+    }
+    if (size === 0) return;
+    if (compiled.holdPropertiesInAll !== undefined) {
+      if (!compiled.holdPropertiesInAll(states, steps, size, workerCtx.parent)) throw DEOPT;
+      return;
+    }
+    for (let place = 0; place < size; place = (place + 1) | 0) {
+      if (!holds(states[steps[place]])) throw DEOPT;
+    }
+  };
   const single = new Int32Array(1);
   const isSent = () => keepUnsent(workerCtx, hash, single, 1) === 0;
   const outgoing: Arena = {
@@ -2464,7 +2526,7 @@ const createExpand = (
     size: 0,
     start: 0,
   };
-  const encodeSent = (successor: Plain[]): number => {
+  const encodeSent = (successor: Plain[], changes = ANY_CHANGES): number => {
     while (bytes.size + RESERVED_BYTES > bytes.data.length) growSharedBytes(bytes);
     const page = bytes.data;
     if (outgoing.data !== page) {
@@ -2472,7 +2534,7 @@ const createExpand = (
       outgoing.words = new Int32Array(page.buffer);
     }
     outgoing.size = bytes.size;
-    compiled.encode(successor, outgoing);
+    compiled.encode(successor, outgoing, changes);
     scratch.size = scratch.start;
     const length = outgoing.size - outgoing.start;
     if (outgoing.data !== page) {
@@ -2503,8 +2565,8 @@ const createExpand = (
     if (!holdsInvariants(compiled, successor, workerCtx.parent)) throw DEOPT;
     addSent(successor, hash[0], hash[1]);
   };
-  const addSent = (successor: Plain[], low: number, high: number) => {
-    const length = encodeSent(successor);
+  const addSent = (successor: Plain[], low: number, high: number, changes = ANY_CHANGES) => {
+    const length = encodeSent(successor, changes);
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -2516,9 +2578,39 @@ const createExpand = (
   let hashes = new Int32Array(128);
   let places = new Int32Array(64);
   const holdInAll = compiled.holdInAll;
-  const emitAll: EmitStates = (states, unchanged, count) => {
+  const keepNew = (
+    states: Plain[][],
+    found: Int32Array,
+    order: Int32Array,
+    size: number,
+    changes: Int32Array,
+  ) => {
+    if (size === 0) return 0;
+    if (size >= LEAST_TOUCHED_STATES) {
+      const slots = workerCtx.coordHashes;
+      const touched =
+        slots === undefined ? 0 : touchSlots(slots, workerCtx.coordMask | 0, found, size);
+      workerCtx.touched ^= touched ^ touchClaims(workerCtx.claims, found, size);
+    }
+    const kept = keepUnsent(workerCtx, found, order, size) | 0;
+    if (kept === 0) return 0;
     const parent = workerCtx.parent;
+    if (holdInAll !== undefined && invariantCount !== 0) {
+      if (!holdInAll(states, order, kept, parent, changes)) throw DEOPT;
+    } else {
+      for (let place = 0; place < kept; place = (place + 1) | 0) {
+        if (!holdsInvariants(compiled, states[order[place]], parent)) throw DEOPT;
+      }
+    }
+    return kept;
+  };
+  const emitAll: EmitStates = (states, unchanged, count, changes) => {
+    const parent = workerCtx.parent;
+    const isKnown = compiled.isLastRead?.(parent) === true;
     workerCtx.successors += count;
+    if (holdsActionProperties !== undefined) {
+      checkPropertiesInAll(holdsActionProperties, states, unchanged, count);
+    }
     if (places.length < count) {
       hashes = new Int32Array(2 * count);
       places = new Int32Array(count);
@@ -2533,29 +2625,18 @@ const createExpand = (
         if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
         continue;
       }
-      hashState(compiled, isEncoded, successor, scratch, hash);
+      const changed = isKnown ? changes[index] : ANY_CHANGES;
+      hashState(compiled, isEncoded, successor, scratch, hash, changed);
       found[size << 1] = hash[0];
       found[(size << 1) | 1] = hash[1];
       order[size] = index;
       size = (size + 1) | 0;
     }
-    if (size >= LEAST_TOUCHED_STATES) {
-      const slots = workerCtx.coordHashes;
-      const touched =
-        slots === undefined ? 0 : touchSlots(slots, workerCtx.coordMask | 0, found, size);
-      workerCtx.touched ^= touched ^ touchClaims(workerCtx.claims, found, size);
-    }
-    const kept = size === 0 ? 0 : keepUnsent(workerCtx, found, order, size) | 0;
-    if (kept === 0) return;
-    if (holdInAll !== undefined && invariantCount !== 0) {
-      if (!holdInAll(states, order, kept, parent)) throw DEOPT;
-    } else {
-      for (let place = 0; place < kept; place = (place + 1) | 0) {
-        if (!holdsInvariants(compiled, states[order[place]], parent)) throw DEOPT;
-      }
-    }
+    const kept = keepNew(states, found, order, size, changes) | 0;
     for (let place = 0; place < kept; place = (place + 1) | 0) {
-      addSent(states[order[place]], found[place << 1], found[(place << 1) | 1]);
+      const index = order[place] | 0;
+      const changed = isKnown ? changes[index] : ANY_CHANGES;
+      addSent(states[index], found[place << 1], found[(place << 1) | 1], changed);
     }
   };
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
@@ -2587,7 +2668,10 @@ const createExpand = (
     return (successor: Plain[], isUnchanged: boolean) => {
       const parent = workerCtx.parent;
       workerCtx.successors++;
-      if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
+      if (!isUnchanged) {
+        evaluator.startStep();
+        if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
+      }
       if (holdsActionProperties !== undefined) {
         checkActionProperties(holdsActionProperties, successor, isUnchanged);
       }
@@ -2615,10 +2699,81 @@ const createExpand = (
       if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
   };
-  const stepEmitAll =
-    live === undefined && fastWorkerEmit === undefined && !hasActionProperties
-      ? emitAll
-      : undefined;
+  let bits = new Int32Array(128);
+  let prints = new Int32Array(128);
+  const emitAllLive = (evaluator: ReturnType<typeof createLiveEvaluator>): EmitStates => {
+    return (states, unchanged, count, changes, taken) => {
+      const parent = workerCtx.parent;
+      const isKnown = compiled.isLastRead?.(parent) === true;
+      workerCtx.successors += count;
+      if (holdsActionProperties !== undefined) {
+        checkPropertiesInAll(holdsActionProperties, states, unchanged, count);
+      }
+      if (places.length < count) {
+        hashes = new Int32Array(2 * count);
+        places = new Int32Array(count);
+      }
+      if (bits.length < 2 * count) {
+        bits = new Int32Array(2 * count);
+        prints = new Int32Array(2 * count);
+      }
+      const found = hashes;
+      const order = places;
+      const stepBits = bits;
+      const own = prints;
+      let size = 0;
+      for (let index = 0; index < count; index = (index + 1) | 0) {
+        const successor = states[index];
+        const isUnchanged = unchanged[index] !== 0;
+        if (!isUnchanged) {
+          compiled.taken[0] = taken[index] | 0;
+          evaluator.startStep();
+          if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
+        }
+        if (hasModelConstraints && !isInModel(compiled, successor, parent)) {
+          if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
+          stepBits[(index << 1) | 1] = 1;
+          continue;
+        }
+        stepBits[(index << 1) | 1] = 0;
+        if (isUnchanged) continue;
+        stepBits[index << 1] = evaluator.getStepBits(parent, successor);
+        const changed = isKnown ? changes[index] : ANY_CHANGES;
+        hashState(compiled, isEncoded, successor, scratch, hash, changed);
+        found[size << 1] = own[index << 1] = hash[0];
+        found[(size << 1) | 1] = own[(index << 1) | 1] = hash[1];
+        order[size] = index;
+        size = (size + 1) | 0;
+      }
+      const kept = keepNew(states, found, order, size, changes) | 0;
+      let place = 0;
+      for (let index = 0; index < count; index = (index + 1) | 0) {
+        const step = stepBits[index << 1] | 0;
+        if (stepBits[(index << 1) | 1] !== 0) continue;
+        if (unchanged[index] !== 0) {
+          pushLiveStep(UNCHANGED_LENGTH, 0, 0, 0);
+          continue;
+        }
+        hash[0] = own[index << 1];
+        hash[1] = own[(index << 1) | 1];
+        if (place === kept || order[place] !== index) {
+          pushLiveStep(0, step, 0, 0);
+          continue;
+        }
+        place = (place + 1) | 0;
+        const successor = states[index];
+        const stateBits = evaluator.getStateBits(successor);
+        fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
+        const length = encodeSent(successor, isKnown ? changes[index] : ANY_CHANGES);
+        pushLiveStep(length, step, stateBits, words[0]);
+      }
+    };
+  };
+  const getStepEmitAll = () => {
+    if (live !== undefined) return isIndexExact ? emitAllLive(live) : undefined;
+    return fastWorkerEmit === undefined ? emitAll : undefined;
+  };
+  const stepEmitAll = getStepEmitAll();
   const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);
   const checkInitialStates = (chunk: TypedChunk): TypedChunkResult => {
     const cursor = { data: chunk.bytes, position: 0 };
@@ -2727,8 +2882,9 @@ const createExpand = (
         records.size = start;
         if (live !== undefined) {
           takenBits = 0;
-          compiled.next(state, stepEmit);
+          compiled.next(state, stepEmit, stepEmitAll);
           const sourceBits = live.getSourceBits(state);
+          live.startStep();
           const stepBits = live.getStepBits(state, state);
           records.data[head + 4] = (sourceBits << 16) | takenBits;
           records.data[head + 5] = stepBits;
