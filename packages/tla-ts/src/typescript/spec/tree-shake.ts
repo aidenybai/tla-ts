@@ -7,6 +7,7 @@ import {
   saveCachedSccPurity,
   type SerializedFileShake,
 } from "./module-unit";
+import { getStrongGroups } from "./module-order";
 import {
   findBuiltinUses,
   isAssignmentOperator,
@@ -1215,58 +1216,18 @@ export const pruneModuleGraph = (
     return full;
   };
 
-  // Step 2: Compute Tarjan SCCs on the static ES module import/re-export graph.
   const n = files.length;
-  const sccId = new Int32Array(n).fill(-1);
-  const sccMembers: number[][] = [];
-  {
-    const index = new Int32Array(n).fill(-1);
-    const low = new Int32Array(n);
-    const onStack = new Uint8Array(n);
-    const stack: number[] = [];
-    let curIdx = 0;
-    let curScc = 0;
-
-    const strongConnect = (v: number) => {
-      index[v] = curIdx;
-      low[v] = curIdx;
-      curIdx++;
-      stack.push(v);
-      onStack[v] = 1;
-
-      const ast = asts[v];
-      if (ast !== undefined) {
-        const targets = files[v].targets;
-        for (let i = 0; i < ast.allStaticSpecifiers.length; i++) {
-          const t = targets.get(ast.allStaticSpecifiers[i]);
-          if (t === undefined || t <= 0 || t > n) continue;
-          const w = t - 1;
-          if (index[w] === -1) {
-            strongConnect(w);
-            if (low[w] < low[v]) low[v] = low[w];
-          } else if (onStack[w] !== 0) {
-            if (index[w] < low[v]) low[v] = index[w];
-          }
-        }
-      }
-
-      if (low[v] === index[v]) {
-        const members: number[] = [];
-        while (true) {
-          const w = stack.pop()!;
-          onStack[w] = 0;
-          sccId[w] = curScc;
-          members.push(w);
-          if (w === v) break;
-        }
-        sccMembers.push(members);
-        curScc++;
-      }
-    };
-
-    for (let i = 0; i < n; i++) {
-      if (index[i] === -1) strongConnect(i);
-    }
+  const sccMembers = getStrongGroups(
+    files.map((file, fileIdx) =>
+      (asts[fileIdx]?.allStaticSpecifiers ?? []).flatMap((specifier) => {
+        const target = file.targets.get(specifier);
+        return target === undefined || target <= 0 || target > n ? [] : [target - 1];
+      }),
+    ),
+  );
+  const sccId = new Int32Array(n);
+  for (const [group, members] of sccMembers.entries()) {
+    for (const member of members) sccId[member] = group;
   }
 
   // Helper: Resolve an export name on fileIdx to its defining (fileIdx, binding) across re-exports & export *.

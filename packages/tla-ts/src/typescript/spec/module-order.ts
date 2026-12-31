@@ -51,7 +51,7 @@ export const checkModuleKeys = (keys: ReadonlyMap<string, string>) => {
   }
 };
 
-const getStrongGroups = (edges: readonly (readonly number[])[]) => {
+export const getStrongGroups = (edges: readonly (readonly number[])[]) => {
   const count = edges.length;
   const indexes = new Int32Array(count).fill(-1);
   const lowLinks = new Int32Array(count);
