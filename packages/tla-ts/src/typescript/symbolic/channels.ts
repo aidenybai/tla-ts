@@ -2,7 +2,7 @@ import type { Channel } from "node:diagnostics_channel";
 import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import { listNothing, Thrown, type Heap } from "./heap";
-import { getElements, JsObject, type JsValue } from "./values";
+import { createDataProperty, getElements, JsObject, type JsValue } from "./values";
 
 const MOST_LISTED = 8;
 const MANY = "many";
@@ -47,7 +47,7 @@ export const createChannels = (heap: Heap, tools: Tools) => {
 
     const getHostedChannel = (host: Channel) => {
       const channel = heap.getHosted(host, "a channel");
-      heap.defineHidden(channel, "name", host.name);
+      channel.properties.set("name", createDataProperty(host.name));
       return channel;
     };
 
