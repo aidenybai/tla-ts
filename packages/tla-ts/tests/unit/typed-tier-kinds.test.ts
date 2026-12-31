@@ -176,6 +176,48 @@ Inv == ${invariant}`,
     );
   });
 
+  it.each([
+    ["holds", 3, 0],
+    ["breaks", 1, 12],
+  ])(
+    "finds that a short invariant %s where few steps change what it reads",
+    (_name, limit, exitCode) => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-kinds-"));
+      const body = `VARIABLES left, right, seen
+Init == left = 0 /\\ right = 0 /\\ seen = {}
+Next == \\/ left < 40 /\\ left' = left + 1 /\\ UNCHANGED <<right, seen>>
+        \\/ right < 40 /\\ right' = right + 1 /\\ UNCHANGED <<left, seen>>
+        \\/ left = 30 /\\ right % 7 = 3 /\\ Cardinality(seen) < 2 /\\ seen' = seen \\cup {<<left, right>>} /\\ UNCHANGED <<left, right>>
+Inv == Cardinality(seen) <= ${limit}`;
+      writeFileSync(join(directory, "M.tla"), getModule(body));
+      writeFileSync(join(directory, "M.cfg"), CONFIG);
+      const reports = ["0", "1"].flatMap((rules) =>
+        ["1", "4"].map((workers) => {
+          const result = spawnSync(
+            process.execPath,
+            [CLI, "-workers", workers, "-fp", "0", "-seed", "1", "-noTE", "M.tla"],
+            {
+              cwd: directory,
+              encoding: "utf8",
+              timeout: 60_000,
+              env: { ...process.env, TLA_TS_RULES: rules },
+            },
+          );
+          const lines = result.stdout.split("\n");
+          return {
+            status: result.status,
+            text: lines.filter((line) =>
+              exitCode === 0 ? /states generated, /.test(line) : /^(?:Error|State|\/\\)/.test(line),
+            ),
+          };
+        }),
+      );
+      expect(reports[0].status).toBe(exitCode);
+      expect(reports[0].text.length).toBeGreaterThan(0);
+      for (const report of reports) expect(report).toEqual(reports[0]);
+    },
+  );
+
   it("counts the ways that a recursive guard holds", async () => {
     const report = await expectSame(
       `VARIABLES x, s

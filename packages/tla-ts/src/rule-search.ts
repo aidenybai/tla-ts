@@ -74,9 +74,9 @@ const NO_VALUES: Plain[] = [];
 const LARGEST_DIRECT_PREDICATE = 6;
 
 const areSame = (reads: number[], state: Plain[], parent: Plain[]) => {
-  for (let place = 0; place < reads.length; place++) {
-    const index = reads[place];
-    if (state[index] !== parent[index]) return false;
+  for (let place = 0; place < reads.length; place = (place + 1) | 0) {
+    const index = reads[place] | 0;
+    if (!Object.is(state[index], parent[index])) return false;
   }
   return true;
 };
@@ -272,7 +272,19 @@ const createRuleSteps = (
       states: ["state"],
       constants: { ...constants, parent: undefined },
     });
-    if (step !== undefined && step.size <= LARGEST_DIRECT_PREDICATE) return original;
+    if (step !== undefined && step.size <= LARGEST_DIRECT_PREDICATE) {
+      if (reads === undefined) return original;
+      const holdsDirectly = (state: Plain[], parent?: Plain[]) =>
+        (parent !== undefined && areSame(reads, state, parent)) || original(state, parent);
+      batches.set(holdsDirectly, (states, order, count, parent) => {
+        for (let place = 0; place < count; place = (place + 1) | 0) {
+          const state = states[order[place]];
+          if (!areSame(reads, state, parent) && !original(state, parent)) return false;
+        }
+        return true;
+      });
+      return holdsDirectly;
+    }
     const initialState = new RuleInputs(initial, 0, isArray);
     const stepState = new RuleInputs(step, 0, isArray);
     const stepParent = new RuleInputs(step, width, isArray);
