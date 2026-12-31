@@ -168,6 +168,21 @@ describe("contracts of a call that the prover can't follow in part", () => {
     expect(isProved(createPut(body))).toBe(false);
   });
 
+  it.each([
+    ["loop that breaks", `for (const word of String(size).split("")) { if (word === "1") break; }`],
+    [
+      "loop that continues",
+      `for (const word of String(size).split("")) { if (word === "1") continue; }`,
+    ],
+    ["switch that breaks", `switch (String(size)) { case "1": break; default: }`],
+  ])("go on in the outer loop after an inner %s", (_name, inner) => {
+    const body = `let sum = 0; for (const each of [1, 2]) { INNER sum += each; } if (sum !== 3) return size + 1;`;
+    expect(isProved(createPut(body.replace("INNER", `try { ${inner} } catch {}`)))).toBe(true);
+    expect(isProved(createPut(body.replace("INNER", inner), `!exit.ok || ${SAME}`))).toBe(true);
+    const outer = "if (String(size) === '1') break;";
+    expect(isProved(createPut(body.replace("INNER", outer), `!exit.ok || ${SAME}`))).toBe(false);
+  });
+
   it("refuse a part without a catch, which may throw", () => {
     expect(isProved(createPut(`try { ${REFUSED} } finally {}`))).toBe(false);
   });
