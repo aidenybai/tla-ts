@@ -190,7 +190,8 @@ SketchPiece(got, at, frag) ==
       isAhem == IF ~isText THEN FALSE ELSE IF frag.font.faces = <<>> THEN FontHasAhem(Value(N("font-family"))) ELSE FontIsBlocky(s, face)
       size == IF ~isText THEN OneNum ELSE IF isAhem /\ frag.font.faces # <<>> /\ codes # <<>> THEN FontBlock(face, codes[1]) ELSE face.scale
       isFeatured == isText /\ (IF ~isText THEN FALSE ELSE \E i \in DOMAIN frag.font.faces : frag.font.faces[i].lookups # <<>>)
-      seen == FontSeen(frag.font, letters)
+      glyphs == FontShown(frag.font.faces, IF frag.isBack THEN BidiMirrored(cast) \o mark ELSE letters, frag.isBack, FontAround(frag.font, frag.told, frag.from, frag.to))
+      seen == FontSeen(frag.font, glyphs)
       look == IF face.font = Absent THEN Value(N("font-weight")) \o <<32>> \o Value(N("font-style")) ELSE FontLook(s, face, Value)
       tones == IF ~isText THEN <<>> ELSE FontTones(got.cx, frag.font.faces, WebCodePoints(letters), Value(N("font-palette")))
       isOutlined == IF ~isText \/ isAhem \/ tones # <<>> \/ ModeIsTall(frag.mode) THEN FALSE ELSE IF face.font = Absent THEN FALSE ELSE FontIsOutlined(frag.font.faces, WebCodePoints(letters), look)
@@ -206,7 +207,7 @@ SketchPiece(got, at, frag) ==
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured \/ isOutlined THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured \/ isOutlined THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(LayoutNum(frag.font.rise))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
-                \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(frag.font.faces, WebCodePoints(letters), CssPixelsOf(Value(N("font-size"))), scale)>>>>)
+                \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(glyphs, CssPixelsOf(Value(N("font-size"))), scale, look)>>>>)
                 \o (IF SketchGap(frag, Value) = 0 THEN <<>> ELSE <<<<N("spacing"), CssNumberText(NumMul(LayoutNum(SketchGap(frag, Value)), scale[1]))>>>>)
                 \o (IF tones = <<>> THEN <<>> ELSE <<<<N("tones"), SketchList([i \in DOMAIN tones |-> SketchList([k \in DOMAIN tones[i] |-> QuoteJSONString(tones[i][k])] \o <<>>)] \o <<>>)>>>>)
               ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("corner"), SketchNumbers(<<LayoutNum(frag.x), LayoutNum(frag.y)>>)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,

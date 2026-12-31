@@ -357,7 +357,7 @@ const GIVEN_TYPES: readonly [string, string][] = [
   ],
   [
     "font-tech",
-    "features-opentype | features-aat | features-graphite | color-colrv0 | color-colrv1 | color-svg | color-sbix | color-cbdt | variations | palettes | incremental",
+    "features-opentype | features-aat | features-graphite | color-colrv0 | color-colrv1 | color-svg | color-sbix | color-cbdt | variations | variations-avarv2 | palettes | incremental",
   ],
 ];
 

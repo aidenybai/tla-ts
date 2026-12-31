@@ -89,3 +89,56 @@ it("maps a place on an axis along the font's own segments", async () => {
     await print([LOW, HALF, `NumDiv(NumFromInt(3), NumFromInt(4))`, HIGH].map(getPlace), false),
   ).toEqual(["<<-1000, -1000>>", "<<500, 250>>", "<<750, 625>>", "<<1000, 1000>>"]);
 });
+
+// https://learn.microsoft.com/typography/opentype/spec/otvarcommonformats#packed-deltas
+it("reads packed deltas and packed point numbers", async () => {
+  const deltas = getSequence(Uint8Array.from(Buffer.from("030a9700c687411022fb34", "hex")));
+  const points = getSequence(Uint8Array.from([4, 1, 2, 3, 129, 1, 0, 0, 1]));
+  expect(
+    await print(
+      [
+        `FontSteps(${deltas}, 0, 14, <<>>).list = <<10, -105, 0, -58, 0, 0, 0, 0, 0, 0, 0, 0, 4130, -1228>>`,
+        `FontPoints(${points}, 0, 9) = [at |-> 9, list |-> <<2, 5, 261, 262>>]`,
+        `FontPoints(<<0>>, 0, 3) = [at |-> 1, list |-> <<0, 1, 2>>]`,
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE"]);
+});
+
+// https://learn.microsoft.com/typography/opentype/spec/gvar#inferred-deltas-for-un-referenced-point-numbers
+it("infers how the points between told ones move", async () => {
+  const getMoves = (told: string, steps: string, ends: string, places: string, total: number) =>
+    `LET all == FontInferred(${told}, ${steps}, ${ends}, ${places}, ${total}) IN [i \\in DOMAIN all |-> NumToInt(NumMul(all[i], NumFromInt(2)))] \\o <<>>`;
+  expect(
+    await print(
+      [
+        getMoves("<<0, 2>>", "<<28, -42>>", "<<3>>", "<<0, 100, 400>>", 7),
+        getMoves("<<0, 2>>", "<<-62, -57>>", "<<3>>", "<<0, 90, 80>>", 7),
+        getMoves("<<1>>", "<<5>>", "<<3, 5>>", "<<0, 10, 20, 0, 9>>", 9),
+        getMoves("<<0, 0, 2>>", "<<1, 2, 3>>", "<<3>>", "<<4, 7, 4>>", 7),
+        getMoves("<<0, 2, 3>>", "<<1, 2, 4>>", "<<>>", "<<>>", 5),
+      ],
+      true,
+    ),
+  ).toEqual([
+    "<<56, 21, -84, 0, 0, 0, 0>>",
+    "<<-124, -114, -114, 0, 0, 0, 0>>",
+    "<<10, 10, 10, 0, 0, 0, 0, 0, 0>>",
+    "<<6, 6, 6, 0, 0, 0, 0>>",
+    "<<2, 0, 4, 8, 0>>",
+  ]);
+});
+
+it("reads an index of all ones without a number past TLC's integers", async () => {
+  expect(
+    await print(
+      [
+        `FontIndices(<<0, 0, 0, 63, 0, 1, 255, 255, 255, 255>>, 2, 0, 7)`,
+        `FontIndices(<<0, 0, 0, 63, 0, 1, 255, 255, 255, 255>>, 0, 2, 7)`,
+        `FontIndices(<<0, 0, 0, 3, 0, 2, 18, 35>>, 0, 2, 1)`,
+      ],
+      true,
+    ),
+  ).toEqual(["<<0, 7>>", "<<65535, 65535>>", "<<2, 3>>"]);
+});

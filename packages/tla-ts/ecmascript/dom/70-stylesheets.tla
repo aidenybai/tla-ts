@@ -234,9 +234,12 @@ CssDescriptorValue(kind, name, ts) ==
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
       isMisfit == IF parts = Absent THEN FALSE ELSE IF kind = "@counter-style" THEN TallyIsMisfit(name, ts) ELSE IF kind = "@font-palette-values" THEN CssIsLoosePalette(name, ts, parts) ELSE name \in CssTagged \cup {N("font-language-override")} /\ CssIsMisfit(name, parts)
   IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ isReserved \/ isMisfit \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF name = N("font-style") THEN CssShortest(name, parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
+\* The name of a local font prints as a string (CSSOM 1, serialize a LOCAL).
 CssSourcesOf(grammar, sources) ==
-  LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN
-  IF read = <<>> THEN Absent ELSE ConcatMap([i \in DOMAIN read |-> i], LAMBDA i : (IF i = 1 THEN <<>> ELSE <<CssChar(44)>>) \o read[i])
+  LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent)
+      IsLocal(part) == IF part.t = "function" THEN WebLower(part.v) = N("local") ELSE FALSE
+      Quoted(part) == IF IsLocal(part) THEN [part EXCEPT !.args = <<[t |-> "string", v |-> JoinUnits([i \in DOMAIN @ |-> @[i].v] \o <<>>, <<32>>)]>>] ELSE part
+  IN IF read = <<>> THEN Absent ELSE ConcatMap([i \in DOMAIN read |-> i], LAMBDA i : (IF i = 1 THEN <<>> ELSE <<CssChar(44)>>) \o [k \in DOMAIN read[i] |-> Quoted(read[i][k])])
 \* A descriptor's name, where font-stretch is a legacy one (CSS Fonts 4 §4.4).
 CssDescriptorName(kind, name) == IF kind = "@font-face" /\ name = N("font-stretch") THEN N("font-width") ELSE name
 CssDescriptorRead(kind, tokens, acc) ==
@@ -295,6 +298,8 @@ CssFeatureList(kind, ts) ==
       Of(part) == IF part.t = "number" THEN part.n ELSE LET tree == CssWorkedOut(CssSimplified(part.tree, CssAbsolute)) IN IF tree.k = "num" THEN GeometryMost(PosZero, MathRound(tree.n)) ELSE Absent
       list == [i \in DOMAIN parts |-> Of(parts[i])] \o <<>>
   IN IF parts = Absent THEN Absent ELSE IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE list
+\* The texts between the semicolons of a block.
+CssEntries(in, i, end) == LET semi == CssScan(in, i, end, {59}) IN IF i > end THEN <<>> ELSE <<SubSeq(in, i, semi - 1)>> \o CssEntries(in, semi + 1, end)
 CssFeatureValues(in, i, end, acc) ==
   LET token == CssToken(in, i)
       stop == CssScan(in, i, end, {59, 123})
@@ -304,7 +309,7 @@ CssFeatureValues(in, i, end, acc) ==
         LET one == CssDeclaration(CssTokens(text, 1, 0, <<>>).v, text)
             list == CssFeatureList(kind, CssNoSpace(one.value))
         IN IF one = Absent THEN <<>> ELSE IF one.isImportant \/ list = Absent THEN <<>> ELSE <<[name |-> one.name, values |-> list]>>
-      parts == WebSplitOn(SubSeq(in, stop + 1, body.to), 59)
+      parts == CssEntries(in, stop + 1, body.to)
   IN CASE i > end -> acc
        [] token.v = Absent -> CssFeatureValues(in, token.i, end, acc)
        [] token.v.t = "at" /\ stop <= end /\ in[stop] = 123 -> CssFeatureValues(in, body.i, end, IF kind \in CssFeatureKinds THEN Append(acc, [kind |-> kind, entries |-> ConcatMap(parts, Entry)]) ELSE acc)

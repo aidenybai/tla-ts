@@ -18853,5 +18853,140 @@
     "test": "css/css-display/run-in/run-in-basic-017.xht",
     "subtest": "looks like its reference",
     "reason": "The preserved space after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants a line for it (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-relpos-block-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-run-in-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-run-in-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-table-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-table-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-table-inside-inline-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-contains-table-inside-inline-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "A run-in box makes the blocks in it inline and still runs in. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-display-none-between-003.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-fixedpos-between-003.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-float-between-003.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-inline-between-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-inline-between-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-inline-block-between-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-inline-block-between-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-inline-table-between-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-inline-table-between-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-relpos-between-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-relpos-between-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-restyle-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-run-in-between-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "Run-in boxes in a row all run into the block after them, also one with a block in it. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-run-in-between-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "Run-in boxes in a row all run into the block after them, also one with a block in it. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-run-in-between-008.xht",
+    "subtest": "looks like its reference",
+    "reason": "Run-in boxes in a row all run into the block after them, also one with a block in it. The test follows the older rule of CSS 2 (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-text-between-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-text-between-002.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/run-in-text-between-003.xht",
+    "subtest": "looks like its reference",
+    "reason": "The inline content after a run-in box shares its anonymous block. The test follows the older rule of CSS 2 and wants two lines (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "css/css-display/run-in/width-applies-to-011.xht",
+    "subtest": "looks like its reference",
+    "reason": "No block follows the run-in box, so it stays inline in an anonymous block and takes no size (https://drafts.csswg.org/css-display-4/#run-in-layout)."
+  },
+  {
+    "test": "html/canvas/element/manual/text/canvas.2d.direction.inherit.style.html",
+    "subtest": "looks like its reference",
+    "reason": "The text of a canvas takes the canvas's directionality, which its dir attribute sets and its style doesn't: https://html.spec.whatwg.org/multipage/canvas.html#text-preparation-algorithm"
   }
 ]

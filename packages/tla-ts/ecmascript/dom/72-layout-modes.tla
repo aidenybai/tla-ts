@@ -116,9 +116,9 @@ ModeLaid(g, box, w, h, room) ==
       Placed(tall) == LayoutPlace(into, IF isLoose THEN [isLoose |-> TRUE] @@ inner ELSE inner, 0, 0, wide, tall, <<>>, room)
       sides == LayoutInset(own, 1) + LayoutInset(own, 3)
       isAuto == box.turn.isCrossed /\ w # Absent /\ (IF box.node = Null THEN TRUE ELSE box.v[N("width")] = N("auto"))
-      \* A size that comes from the content is none to take shares of, and a table's captions add to its rows.
+      \* A size that comes from the content is none to take shares of, and a table's captions add to its rows. A container can stretch a table.
       free == IF isAuto /\ ~isLoose /\ (LayoutIsTable(inner) \/ box.flow \in {"flow", "float"}) THEN Placed(Absent) ELSE Absent
-      isFree == IF free = Absent THEN FALSE ELSE LayoutIsTable(inner) \/ free.bottom - sides = w
+      isFree == IF free = Absent THEN FALSE ELSE free.bottom - sides = w \/ (LayoutIsTable(inner) /\ (box.flow \in {"flow", "float"} \/ free.bottom - sides > w))
       placed == IF isFree THEN free ELSE Placed(IF box.turn.isCrossed THEN w ELSE h)
   IN [placed |-> placed, w |-> wide + LayoutInset(own, 2) + LayoutInset(own, 4), h |-> placed.bottom, sides |-> sides]
 ModePlace(g, box, x, y, w, h, floats, room) ==

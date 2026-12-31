@@ -248,6 +248,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "importedAll" -> WebLeaveScript(Ok(ContinueDynamicImport(Ok(WebEnterScript(LoafModule(s, task.entry.m)), task.entry.m), task.capability, task.phase).s, Undefined)).s
     [] task.kind = "sheet" -> SheetArrived(s, task)
     [] task.kind = "font" -> FontArrived(s, task)
+    [] task.kind = "fontOverdue" -> FontOverdue(s, task)
     [] task.kind = "fontRead" -> FontReadBytes(s, task)
     [] task.kind = "fontEvent" -> FontEvent(s, task)
     [] task.kind = "fontAll" -> FontAll(s, task)

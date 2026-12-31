@@ -77,7 +77,7 @@ LayoutFont(v) ==
       \* The exact width of a glyph of the host's fonts, where it isn't a whole number of units.
       share == IF isAhem THEN 1 ELSE 2
       isWhole == faces # <<>> \/ (size % share = 0 /\ LayoutNum(size) = CssPixelsOf(v[N("font-size")]))
-  IN [size |-> size, faces |-> faces, exact |-> IF isWhole THEN Absent ELSE NumDiv(CssPixelsOf(v[N("font-size")]), NumFromInt(share)), advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, rise |-> ascent, ascent |-> IF up = "none" THEN ascent ELSE whole - (whole \div 128) * 64, descent |-> IF up = "none" THEN descent ELSE (whole \div 128) * 64, line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
+  IN [size |-> size, faces |-> faces, exact |-> IF isWhole THEN Absent ELSE NumDiv(CssPixelsOf(v[N("font-size")]), NumFromInt(share)), advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>, FontAlone) ELSE IF isAhem THEN size ELSE size \div 2, rise |-> ascent, ascent |-> IF up = "none" THEN ascent ELSE whole - (whole \div 128) * 64, descent |-> IF up = "none" THEN descent ELSE (whole \div 128) * 64, line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2] @@ (IF N("-beside") \in DOMAIN v THEN [beside |-> v[N("-beside")]] ELSE <<>>)
 \* Half of a line's leading, which goes above its text, and which the host rounds down so that baselines stay on whole pixels.
 LayoutHeadroom(font) == ((font.line - font.ascent - font.descent) \div 128) * 64
 \* How far a text's glyphs reach above and below its baseline where its line height is normal, which counts every font that they come from
@@ -1248,7 +1248,7 @@ LayoutRunWidth(v, units, shown, first, last) ==
       word == LayoutWordSpace(v)
       gaps == IF word = 0 THEN 0 ELSE word * Cardinality({k \in first..(last - 1) : LayoutIsSeparator(units, k)})
   IN gaps + IF shown = <<>> THEN FontRunWidth(font, units, first, last) + (IF letter = 0 THEN 0 ELSE LayoutSpots(units, first, last) * letter)
-            ELSE FontRunWidth(font, drawn, 1, Len(drawn) + 1) + (IF letter = 0 THEN 0 ELSE LayoutSpots(drawn, 1, Len(drawn) + 1) * letter)
+            ELSE FontRunWidth(IF "beside" \notin DOMAIN font THEN font ELSE [font EXCEPT !.beside = <<IF first = 1 THEN @[1] ELSE <<>>, IF last > Len(units) THEN @[2] ELSE <<>>>>], drawn, 1, Len(drawn) + 1) + (IF letter = 0 THEN 0 ELSE LayoutSpots(drawn, 1, Len(drawn) + 1) * letter)
 LayoutWords(box, units, shown, cuts, i, from, acc) ==
   LET v == box.v
       \* What a unit is drawn as, which its style can change.
@@ -1295,6 +1295,21 @@ LayoutItems(g, kids, room, isWrapped, within, nudges) ==
          [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
          [] kid.k = "block" -> <<[k |-> "loose", box |-> IF nudges = <<>> THEN held ELSE [nudges |-> nudges] @@ held, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", near, kid.isFirst)>> \o inner \o <<Edge("close", 6 - near, kid.isLast)>>)
+\* The items with the letters that their texts join, where no inline box parts them (CSS Text 4 §8.8).
+LayoutBesides(items) ==
+  LET IsParting(item) ==
+        LET i == IF (item.k = "open") = BidiIsRight(item.box.v) THEN 2 ELSE 4 IN
+        IF item.k \notin {"open", "close"} THEN item.k # "loose"
+        ELSE LayoutAlign(item.box.v) # N("baseline") \/ item.box.v[N("unicode-bidi")] \in {N("isolate"), N("isolate-override"), N("plaintext")}
+             \/ (item.isEdge /\ (LayoutOr(item.edges.margin[i], 0) # 0 \/ LayoutInset(item.edges, i) # 0))
+      Step(acc, item) ==
+        LET near == FontNear(WebCodePoints(item.box.units), acc.step) IN
+        IF item.k # "run" THEN [acc EXCEPT !.out = Append(@, <<>>), !.last = IF IsParting(item) THEN <<>> ELSE @] ELSE [acc EXCEPT !.out = Append(@, acc.last), !.last = IF near = <<>> THEN @ ELSE near]
+      before == WebFold(Step, [out |-> <<>>, last |-> <<>>, step |-> -1], items).out
+      after == Reverse(WebFold(Step, [out |-> <<>>, last |-> <<>>, step |-> 1], Reverse(items)).out)
+      IsFlowing(item) == IF item.k # "run" THEN FALSE ELSE \E i \in DOMAIN item.box.units : item.box.units[i] >= 1536
+      Of(i) == IF ~IsFlowing(items[i]) \/ (before[i] = <<>> /\ after[i] = <<>>) THEN items[i] ELSE [items[i] EXCEPT !.box.v = (N("-beside") :> <<before[i], after[i]>>) @@ @]
+  IN IF Cardinality({i \in DOMAIN items : IsFlowing(items[i])}) < 2 THEN items ELSE [i \in DOMAIN items |-> Of(i)] \o <<>>
 \* Whether a collapsible space after an item collapses, given whether one before the item does (CSS Text 4 §4.3.1).
 LayoutLetsCollapse(item, isSpaced) ==
   CASE item.k \in {"text", "atom"} -> FALSE [] item.k = "space" -> ~item.isKept [] item.k = "break" -> TRUE [] OTHER -> isSpaced
@@ -1406,7 +1421,7 @@ LayoutInlined(g, box, placed) ==
       settled == IF \A i \in DOMAIN placed.pending : placed.pending[i].within = Null THEN placed ELSE [placed EXCEPT !.frags = @ \o held.frags, !.pending = held.pending]
       Left(one) == IF one.within # Null THEN one ELSE [one EXCEPT !.within = box.within[IF one.box.v[N("position")] = N("fixed") THEN 2 ELSE 1]]
   IN IF box.node = Null \/ placed.pending = <<>> THEN placed ELSE IF "within" \notin DOMAIN box THEN settled ELSE [settled EXCEPT !.pending = [i \in DOMAIN settled.pending |-> Left(settled.pending[i])] \o <<>>]
-LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere, <<>>), box.v), w, h)
+LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutBesides(LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere, <<>>)), box.v), w, h)
 LayoutBreakIn(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].k = "break" THEN i ELSE LayoutBreakIn(items, i + 1)
 LayoutLines(g, box, x, y, w, h, floats) ==
   LET tidied == LayoutTidied(g, box, box.kids, w, h)

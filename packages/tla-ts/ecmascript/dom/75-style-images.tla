@@ -6,7 +6,8 @@ DrawnReferring == {N("fill"), N("stroke"), N("filter"), N("backdrop-filter"), N(
 DrawnShared == {N("mask-image"), N("shape-outside")} \cup DrawnReferring
 DrawnNames == {N("background-image"), N("border-image-source"), N("list-style-image"), N("content"), N("cursor")} \cup DrawnShared
 DrawnIsInText(units) == \E part \in {N("url("), N("src("), N("image-set(")} : FetchFind(units, part, 1) # 0
-DrawnIsGiven(one) == one.name \in DrawnNames /\ \E i \in DOMAIN one.value : one.value[i] = 40
+\* A longhand of a shorthand with var() has no value of its own yet.
+DrawnIsGiven(one) == one.name \in DrawnNames /\ (40 \in Range(one.value) \/ (IF WebFieldOr(one, "from", Absent) = Absent THEN FALSE ELSE 40 \in Range(one.from.value)))
 DrawnIsNamed(block) == \E i \in DOMAIN block : DrawnIsGiven(block[i])
 \* Whether an attribute with this name gives its element a style that may name an image.
 DrawnIsHint(local, value) == local = N("background") \/ (local \in DrawnReferring \cup {N("mask")} /\ DrawnIsInText(value))

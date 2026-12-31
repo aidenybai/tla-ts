@@ -19,7 +19,27 @@ FontSystems(bytes, scripts, tongue) ==
             Own(k) == IF FontTag(bytes, script + 6 * k - 2) = tongue THEN <<FontUnder(bytes, script, 6 * k + 2)>> ELSE <<>>
         IN ConcatMap([k \in 1..FontShort(bytes, script + 2) |-> k] \o <<>>, Own)
   IN ConcatMap([i \in 1..FontShort(bytes, scripts) |-> i] \o <<>>, Of)
-\* The lookups that a table of a font has for the features that a text asks for, in the order in which they apply, each [kind, tables, value].
+\* The features that a variable font changes at its place, by their numbers from 0 on, and where the ones instead of them are.
+FontSwitches(font, base) ==
+  LET bytes == font.bytes
+      at == base + FontLong(bytes, base + 10)
+      Record(k) == at + 8 * k
+      Here(axis) == IF "spot" \in DOMAIN font THEN font.spot[axis + 1] ELSE PosZero
+      IsMet(k) ==
+        LET set == at + FontLong(bytes, Record(k))
+        IN \A i \in 1..FontShort(bytes, set) :
+             LET one == set + FontLong(bytes, set + 4 * i - 2)
+             IN FontShort(bytes, one) = 1 /\ ~NumLess(Here(FontShort(bytes, one + 2)), FontFraction(bytes, one + 4)) /\ ~NumLess(FontFraction(bytes, one + 6), Here(FontShort(bytes, one + 2)))
+      met == SelectSeq([k \in 1..FontLong(bytes, at + 4) |-> k] \o <<>>, IsMet)
+      own == at + FontLong(bytes, Record(met[1]) + 4)
+      Add(acc, i) == (FontShort(bytes, own + 6 * i) :> (own + FontLong(bytes, own + 6 * i + 2))) @@ acc
+  IN IF FontShort(bytes, base + 2) = 0 \/ at = base THEN <<>> ELSE IF met = <<>> THEN <<>> ELSE WebFold(Add, <<>>, [i \in 1..FontShort(bytes, own + 4) |-> i] \o <<>>)
+\* What a font adds at its place to a distance, which a table of indices tells (OpenType's VariationIndex table).
+FontNudge(font, at) ==
+  LET known == font.tables[N("GDEF")].at
+  IN IF "spot" \notin DOMAIN font THEN 0 ELSE IF N("GDEF") \notin DOMAIN font.tables \/ FontShort(font.bytes, at + 4) # 32768 THEN 0
+     ELSE IF FontShort(font.bytes, known + 2) < 3 THEN 0 ELSE FontDelta(font, known + FontLong(font.bytes, known + 14), FontShort(font.bytes, at), FontShort(font.bytes, at + 2))
+\* The lookups that a table of a font has for the features that a text asks for, in the order in which they apply, each [kind, tables, value, tags].
 \* Only those of a language are read where the font tells the language apart from others. Else distances are read for every script, whose
 \* glyphs differ.
 FontLookupsIn(font, name, kinds, asks, tongue) ==
@@ -28,29 +48,36 @@ FontLookupsIn(font, name, kinds, asks, tongue) ==
       features == FontUnder(all, base, 6)
       lookups == FontUnder(all, base, 8)
       Tag(i) == FontTag(all, features + 6 * i - 4)
+      switches == FontSwitches(font, base)
+      Feature(i) == IF (i - 1) \in DOMAIN switches THEN switches[i - 1] ELSE FontUnder(all, features, 6 * i)
       told == IF tongue = <<>> THEN <<>> ELSE FontSystems(all, FontUnder(all, base, 4), tongue)
       own == IF told = <<>> THEN {} ELSE Range(FontListed(all, told[1] + 4))
       IsAsked(i) == IF told # <<>> THEN (i - 1) \in own /\ (IF Tag(i) \in DOMAIN asks THEN asks[Tag(i)] # 0 ELSE FALSE)
                     ELSE IF Tag(i) \notin DOMAIN asks \/ (IF i = 1 \/ name = N("GPOS") THEN FALSE ELSE Tag(i - 1) = Tag(i)) THEN FALSE ELSE asks[Tag(i)] # 0
-      Add(acc, i) == WebFold(LAMBDA sum, index : (index :> asks[Tag(i)]) @@ sum, acc, FontListed(all, FontUnder(all, features, 6 * i) + 2))
+      Add(acc, i) == WebFold(LAMBDA sum, index : (index :> [value |-> asks[Tag(i)], tags |-> (IF index \in DOMAIN sum THEN sum[index].tags ELSE {}) \cup {Tag(i)}]) @@ sum, acc, FontListed(all, Feature(i) + 2))
       asked == WebFold(Add, <<>>, SelectSeq([i \in 1..FontShort(all, features) |-> i] \o <<>>, IsAsked))
       Of(index) ==
         LET at == FontUnder(all, lookups, 2 + 2 * index)
             tables == LET offsets == FontListed(all, at + 4) IN [i \in DOMAIN offsets |-> at + offsets[i]] \o <<>>
             isFar == FontShort(all, at) = (IF name = N("GSUB") THEN 7 ELSE 9) /\ tables # <<>>
         IN IF index \notin DOMAIN asked THEN <<>>
-           ELSE <<[kind |-> IF isFar THEN FontShort(all, tables[1] + 2) ELSE FontShort(all, at), tables |-> IF isFar THEN [i \in DOMAIN tables |-> tables[i] + FontLong(all, tables[i] + 4)] \o <<>> ELSE tables, value |-> asked[index]]>>
+           ELSE <<[kind |-> IF isFar THEN FontShort(all, tables[1] + 2) ELSE FontShort(all, at), tables |-> IF isFar THEN [i \in DOMAIN tables |-> tables[i] + FontLong(all, tables[i] + 4)] \o <<>> ELSE tables] @@ asked[index]>>
   IN IF name \notin DOMAIN font.tables THEN <<>> ELSE SelectSeq(ConcatMap([i \in 1..FontShort(all, lookups) |-> i - 1] \o <<>>, Of), LAMBDA lookup : lookup.kind \in kinds)
 FontLookups(font, asks, tongue) ==
   LET pairs == FontLookupsIn(font, N("GPOS"), {2}, asks, tongue)
       isKerned == IF N("kern") \in DOMAIN asks THEN asks[N("kern")] # 0 ELSE FALSE
       marks == FontLookupsIn(font, N("GPOS"), {4, 6}, asks, tongue)
-  IN FontLookupsIn(font, N("GSUB"), {1, 3, 4}, asks, tongue) \o ([i \in DOMAIN marks |-> [marks[i] EXCEPT !.kind = @ + 100]] \o <<>>) \o (IF pairs # <<>> \/ ~isKerned \/ N("kern") \notin DOMAIN font.tables THEN pairs ELSE FontOldPairs(font.bytes, font.tables[N("kern")].at))
+      own == FontLookupsIn(font, N("GSUB"), {1, 3, 4}, asks, tongue)
+      IsEarly(lookup) == lookup.tags \cap {N("rvrn"), N("ccmp"), N("locl")} # {}
+      IsForm(lookup) == ~IsEarly(lookup) /\ lookup.tags \cap FontForms # {}
+      \* Letters join before other features see them, whatever the order in the font.
+      staged == IF ~\E i \in DOMAIN own : IsForm(own[i]) THEN own ELSE SelectSeq(own, IsEarly) \o SelectSeq(own, IsForm) \o SelectSeq(own, LAMBDA lookup : ~IsEarly(lookup) /\ ~IsForm(lookup))
+  IN staged \o ([i \in DOMAIN marks |-> [marks[i] EXCEPT !.kind = @ + 100]] \o <<>>) \o (IF pairs # <<>> \/ ~isKerned \/ N("kern") \notin DOMAIN font.tables THEN pairs ELSE FontOldPairs(font.bytes, font.tables[N("kern")].at))
 \* The tables of pairs of an old kern table that are for lines, as a lookup of a kind of its own.
 FontOldPairs(bytes, base) ==
   LET Step(acc, _index) == [at |-> acc.at + FontShort(bytes, acc.at + 2), list |-> IF FontShort(bytes, acc.at + 4) \in {1, 9} THEN Append(acc.list, acc.at + 6) ELSE acc.list]
       read == WebFold(Step, [at |-> base + 4, list |-> <<>>], [i \in 1..FontShort(bytes, base + 2) |-> i] \o <<>>)
-  IN IF FontShort(bytes, base) # 0 \/ read.list = <<>> THEN <<>> ELSE <<[kind |-> 0, tables |-> read.list, value |-> 1]>>
+  IN IF FontShort(bytes, base) # 0 \/ read.list = <<>> THEN <<>> ELSE <<[kind |-> 0, tables |-> read.list, value |-> 1, tags |-> {N("kern")}]>>
 \* The class of a glyph, which is 0 where a table tells none.
 FontClass(bytes, at, glyph) ==
   LET first == FontShort(bytes, at + 2)
@@ -59,9 +86,12 @@ FontClass(bytes, at, glyph) ==
   IN IF FontShort(bytes, at) = 1 THEN IF glyph < first \/ glyph >= first + FontShort(bytes, at + 4) THEN 0 ELSE FontShort(bytes, at + 6 + 2 * (glyph - first))
      ELSE IF first = 0 THEN 0 ELSE IF glyph < FontShort(bytes, range) \/ glyph > FontShort(bytes, range + 2) THEN 0 ELSE FontShort(bytes, range + 4)
 \* How much further from a glyph the next one is by a lookup, in the font's units.
-FontApart(bytes, lookup, one, other) ==
-  LET Bits(format, last) == Cardinality({k \in 0..last : (format \div 2 ^ k) % 2 = 1})
-      Advance(at, format) == IF (format \div 4) % 2 = 0 THEN 0 ELSE FontSigned(bytes, at + 2 * Bits(format, 1))
+FontApart(font, lookup, one, other) ==
+  LET bytes == font.bytes
+      Bits(format, last) == Cardinality({k \in 0..last : (format \div 2 ^ k) % 2 = 1})
+      Advance(at, format, table) ==
+        LET index == IF (format \div 64) % 2 = 0 THEN 0 ELSE FontShort(bytes, at + 2 * Bits(format, 5))
+        IN (IF (format \div 4) % 2 = 0 THEN 0 ELSE FontSigned(bytes, at + 2 * Bits(format, 1))) + (IF index = 0 THEN 0 ELSE FontNudge(font, table + index))
       Told(at) ==
         LET format == FontShort(bytes, at + 4)
             size == 2 * (Bits(format, 7) + Bits(FontShort(bytes, at + 6), 7))
@@ -70,8 +100,8 @@ FontApart(bytes, lookup, one, other) ==
             count == FontShort(bytes, set)
             near == set + 2 + (2 + size) * FontSearch(LAMBDA i : FontShort(bytes, set + 2 + (2 + size) * i), 0, count - 1, other)
             row == FontClass(bytes, FontUnder(bytes, at, 8), one) * FontShort(bytes, at + 14) + FontClass(bytes, FontUnder(bytes, at, 10), other)
-        IN IF place < 0 THEN <<>> ELSE IF FontShort(bytes, at) = 2 THEN <<Advance(at + 16 + size * row, format)>>
-           ELSE IF count = 0 THEN <<>> ELSE IF FontShort(bytes, near) # other THEN <<>> ELSE <<Advance(near + 2, format)>>
+        IN IF place < 0 THEN <<>> ELSE IF FontShort(bytes, at) = 2 THEN <<Advance(at + 16 + size * row, format, at)>>
+           ELSE IF count = 0 THEN <<>> ELSE IF FontShort(bytes, near) # other THEN <<>> ELSE <<Advance(near + 2, format, set)>>
       Old(at) ==
         LET Pair(i) == at + 8 + 6 * i
             Order(i) == LET lead == FontShort(bytes, Pair(i)) IN IF lead > one \/ (lead = one /\ FontShort(bytes, Pair(i) + 2) >= other) THEN 1 ELSE 0
@@ -81,8 +111,10 @@ FontApart(bytes, lookup, one, other) ==
       found == ConcatMap(lookup.tables, LAMBDA at : IF lookup.kind = 0 THEN Old(at) ELSE Told(at))
   IN IF found = <<>> THEN 0 ELSE found[1]
 \* Where a lookup puts a mark on another glyph, as the distance between their origins in the font's units, or Absent.
-FontAnchored(bytes, lookup, base, mark) ==
-  LET Told(at) ==
+FontAnchored(font, lookup, base, mark) ==
+  LET bytes == font.bytes
+      Place(at, axis) == FontSigned(bytes, at + 2 * axis) + (IF FontShort(bytes, at) # 3 THEN 0 ELSE LET index == FontShort(bytes, at + 4 + 2 * axis) IN IF index = 0 THEN 0 ELSE FontNudge(font, at + index))
+      Told(at) ==
         LET marks == FontUnder(bytes, at, 8)
             bases == FontUnder(bytes, at, 10)
             k == FontCovered(bytes, FontUnder(bytes, at, 2), mark)
@@ -91,7 +123,7 @@ FontAnchored(bytes, lookup, base, mark) ==
             offset == FontShort(bytes, bases + 2 + 2 * (i * FontShort(bytes, at + 6) + class))
             own == FontUnder(bytes, marks, 4 + 4 * k)
         IN IF k < 0 \/ i < 0 THEN <<>> ELSE IF offset = 0 THEN <<>>
-           ELSE <<<<FontSigned(bytes, bases + offset + 2) - FontSigned(bytes, own + 2), FontSigned(bytes, bases + offset + 4) - FontSigned(bytes, own + 4)>>>>
+           ELSE <<<<Place(bases + offset, 1) - Place(own, 1), Place(bases + offset, 2) - Place(own, 2)>>>>
       found == ConcatMap(lookup.tables, Told)
   IN IF found = <<>> THEN Absent ELSE found[1]
 \* What a glyph's distance from the next one adds at a size, in units of layout.
@@ -121,27 +153,79 @@ FontJoined(bytes, lookup, which, items, i, acc) ==
   IN IF i > Len(items) THEN acc ELSE IF fit = <<>> THEN FontJoined(bytes, lookup, which, items, i + 1, Append(acc, item))
      ELSE FontJoined(bytes, lookup, which, items, i + size, Append(acc, [item EXCEPT !.glyph = FontShort(bytes, fit[1]), !.count = LayoutSum([k \in 1..size |-> items[i + k - 1].count])]))
 FontIsMark(code) == IF code < 768 THEN FALSE ELSE WebClassOf(BidiClasses, code, "L") = "NSM"
+\* Marks that change their letter, which come before others (Unicode Standard Annex #53 §3.2, where 33 is the class of a shadda).
+FontModifiers == {1620, 1621, 1624, 1756, 1763, 1767, 1768, 2250, 2251, 2253, 2254, 2255, 2259, 2291, 69364, 69366, 69369}
+FontMarked(codes) ==
+  LET class == [i \in DOMAIN codes |-> CombiningClass(codes[i])]
+      IsAhead(i, wanted) == class[i] = wanted /\ \A k \in 1..i : class[k] = wanted => codes[k] \in FontModifiers
+      Rank(i) == CASE i = 1 -> 0 [] IsAhead(i, 220) -> 1 [] IsAhead(i, 230) -> 2 [] class[i] = 33 -> 3 [] OTHER -> 4
+      Ranked(rank) == ConcatMap([i \in DOMAIN codes |-> i], LAMBDA i : IF Rank(i) = rank THEN <<codes[i]>> ELSE <<>>)
+  IN IF Range(codes) \cap (FontModifiers \cup {1617}) = {} \/ \E i \in 2..Len(codes) : class[i] = 0 THEN codes ELSE ConcatMap(<<0, 1, 2, 3, 4>>, Ranked)
+\* The code points that a text's glyphs are looked up by, each as [code, count] with how many of the text it stands for. A letter and its marks
+\* give the characters that they're canonically equivalent to, where the first font that has either has those (CSS Fonts 4 §5.3).
+FontClusters(faces, codes) ==
+  LET marks == {i \in 2..Len(codes) : FontIsMark(codes[i])}
+      Alone(i) == [code |-> codes[i], count |-> 1]
+      Takes(face, list) == \A i \in DOMAIN list : FontTakes(face, list[i])
+      Of(i) ==
+        LET end == CHOOSE k \in i..Len(codes) : k + 1 \notin marks /\ \A j \in (i + 1)..k : j \in marks
+            run == SubSeq(codes, i, end)
+            whole == FontMarked(StringToCodePoints(Normalize(CodePointsToUnits(run), "NFC")))
+            able == {k \in DOMAIN faces : Takes(faces[k], run) \/ Takes(faces[k], whole)}
+            isWhole == Len(whole) <= Len(run) /\ (IF able = {} THEN FALSE ELSE Takes(faces[CHOOSE k \in able : \A other \in able : k <= other], whole))
+        IN IF i \in marks THEN <<>> ELSE IF i + 1 \notin marks THEN <<Alone(i)>> ELSE IF ~isWhole THEN [k \in 1..Len(run) |-> Alone(i + k - 1)]
+           ELSE [k \in DOMAIN whole |-> [code |-> whole[k], count |-> IF k = 1 THEN Len(run) - Len(whole) + 1 ELSE 1]]
+  IN IF marks = {} THEN [i \in DOMAIN codes |-> Alone(i)] \o <<>> ELSE ConcatMap([i \in DOMAIN codes |-> i], Of)
+\* The features of the letters that join their neighbors, and which of them each of a text's code points takes (Unicode Standard §9.2.4).
+FontForms == {N("isol"), N("fina"), N("medi"), N("init")}
+\* The letters beside a text are the last one before it and the first one after it, as two lists, which are empty where nothing joins there.
+FontAlone == <<<<>>, <<>>>>
+FontNear(codes, step) ==
+  LET solid == SelectSeq(codes, LAMBDA code : code < 1536 \/ WebClassOf(WebJoiningTypes, code, "U") # "T") IN IF solid = <<>> THEN <<>> ELSE <<solid[IF step = 1 THEN 1 ELSE Len(solid)]>>
+FontAround(font, units, first, end) ==
+  LET known == IF "beside" \in DOMAIN font THEN font.beside ELSE FontAlone
+      before == FontNear(WebCodePoints(SubSeq(units, 1, first - 1)), -1)
+      after == FontNear(WebCodePoints(SubSeq(units, end, Len(units))), 1)
+  IN IF \A i \in first..(end - 1) : units[i] < 1536 THEN FontAlone ELSE <<IF before = <<>> THEN known[1] ELSE before, IF after = <<>> THEN known[2] ELSE after>>
+FontFormOf(codes, i) ==
+  LET type == WebClassOf(WebJoiningTypes, codes[i], "U")
+      isAfter == type \in {"D", "R"} /\ WebJoinsAt(codes, i - 1, -1, {"D", "L", "C"})
+      isBefore == type \in {"D", "L"} /\ WebJoinsAt(codes, i + 1, 1, {"D", "R", "C"})
+  IN CASE codes[i] < 1536 \/ type \notin {"D", "L", "R"} -> <<>> [] isAfter /\ isBefore -> N("medi") [] isAfter -> N("fina") [] isBefore -> N("init") [] OTHER -> N("isol")
 \* The glyphs of a text in order, each [code, face, glyph, count, apart, anchor], which stands for as many code points as its count, the first of them
 \* code. The next glyph is apart further than the glyph's width. A mark's anchor is [back, x, y]: its place from that of the glyph so far back.
-FontShaped(faces, codes) ==
-  LET Item(code) == LET face == FontFaceFor(faces, code) IN [code |-> code, face |-> face, glyph |-> IF face.font = Absent THEN 0 ELSE FontGlyph(face.font, code), count |-> 1, apart |-> 0, anchor |-> Absent]
+FontShaped(faces, codes, around) ==
+  LET Item(one) == LET face == FontFaceFor(faces, one.code) IN [code |-> one.code, face |-> face, glyph |-> IF face.font = Absent THEN 0 ELSE FontGlyph(face.font, one.code), count |-> one.count, apart |-> 0, anchor |-> Absent]
+      clusters == FontClusters(faces, codes)
+      letters == around[1] \o ([i \in DOMAIN clusters |-> clusters[i].code] \o <<>>) \o around[2]
+      given == [i \in DOMAIN clusters |-> [form |-> FontFormOf(letters, Len(around[1]) + i)] @@ Item(clusters[i])]
       IsOf(items, i, face) == IF i > Len(items) THEN FALSE ELSE items[i].face.face = face.face
-      Apart(items, face, lookup) == [i \in DOMAIN items |-> IF IsOf(items, i, face) /\ IsOf(items, i + 1, face) THEN [items[i] EXCEPT !.apart = @ + FontApart(face.font.bytes, lookup, items[i].glyph, items[i + 1].glyph)] ELSE items[i]] \o <<>>
+      IsMeant(item, lookup) == lookup.tags \cap FontForms = {} \/ item.form \in lookup.tags \/ ~lookup.tags \subseteq FontForms
+      Apart(items, face, lookup) == [i \in DOMAIN items |-> IF IsOf(items, i, face) /\ IsOf(items, i + 1, face) THEN [items[i] EXCEPT !.apart = @ + FontApart(face.font, lookup, items[i].glyph, items[i + 1].glyph)] ELSE items[i]] \o <<>>
       Anchored(items, face, lookup) ==
         LET Of(i) ==
               LET under == {k \in 1..(i - 1) : lookup.kind = 106 \/ ~FontIsMark(items[k].code)}
                   k == CHOOSE one \in under : \A other \in under : other <= one
-                  place == FontAnchored(face.font.bytes, lookup, items[k].glyph, items[i].glyph)
+                  place == FontAnchored(face.font, lookup, items[k].glyph, items[i].glyph)
               IN IF ~IsOf(items, i, face) \/ ~FontIsMark(items[i].code) \/ under = {} THEN items[i] ELSE IF ~IsOf(items, k, face) \/ place = Absent THEN items[i]
                  ELSE [items[i] EXCEPT !.anchor = [back |-> i - k, x |-> place[1], y |-> place[2]]]
         IN [i \in DOMAIN items |-> Of(i)] \o <<>>
       Apply(items, face, lookup) ==
         IF lookup.kind \in {0, 2} THEN Apart(items, face, lookup) ELSE IF lookup.kind > 100 THEN Anchored(items, face, lookup) ELSE IF lookup.kind = 4 THEN FontJoined(face.font.bytes, lookup, face.face, items, 1, <<>>)
-        ELSE [i \in DOMAIN items |-> IF items[i].face.face = face.face THEN [items[i] EXCEPT !.glyph = FontInstead(face.font.bytes, lookup, @)] ELSE items[i]] \o <<>>
-  IN WebFold(LAMBDA acc, face : WebFold(LAMBDA items, lookup : Apply(items, face, lookup), acc, face.lookups), [i \in DOMAIN codes |-> Item(codes[i])] \o <<>>, faces)
+        ELSE [i \in DOMAIN items |-> IF items[i].face.face = face.face /\ IsMeant(items[i], lookup) THEN [items[i] EXCEPT !.glyph = FontInstead(face.font.bytes, lookup, @)] ELSE items[i]] \o <<>>
+  IN WebFold(LAMBDA acc, face : WebFold(LAMBDA items, lookup : Apply(items, face, lookup), acc, face.lookups), given \o <<>>, faces)
+\* A text's glyphs as they show from left to right. One that goes back from right to left has its marks after their letter still, from whose
+\* left edge those without an anchor start.
+FontShown(faces, units, isBack, around) ==
+  LET items == FontShaped(faces, WebCodePoints(units), around)
+      Step(acc, item) ==
+        IF ~FontIsMark(item.code) \/ acc.last = <<>> THEN [out |-> acc.last \o acc.out, last |-> <<item>>]
+        ELSE [acc EXCEPT !.last = Append(@, IF item.anchor = Absent THEN [item EXCEPT !.anchor = [back |-> Len(acc.last), x |-> 0, y |-> 0]] ELSE item)]
+      done == WebFold(Step, [out |-> <<>>, last |-> <<>>], items)
+  IN IF isBack THEN done.last \o done.out ELSE items
 
 \* The features that a text has by default, and those that the values of font-variant stand for.
-FontUsual == [tag \in {N("ccmp"), N("rlig"), N("calt"), N("clig"), N("liga"), N("rclt"), N("mark"), N("mkmk"), N("curs"), N("dist")} |-> 1]
+FontUsual == [tag \in {N("rvrn"), N("ccmp"), N("rlig"), N("calt"), N("clig"), N("liga"), N("rclt"), N("mark"), N("mkmk"), N("curs"), N("dist")} \cup FontForms |-> 1]
 FontOptional == {N("liga"), N("clig"), N("dlig"), N("hlig")}
 FontEach(tags, value) == [tag \in tags |-> value]
 FontVariants ==
@@ -253,20 +337,15 @@ FontLooksLike(font, outlines, one, other) ==
   LET At(glyph) == FontOutlineAt(font, outlines, glyph)
       size == At(one + 1) - At(one)
   IN one = other \/ (outlines.kind # "none" /\ size > 0 /\ size = At(other + 1) - At(other) /\ SubSeq(font.bytes, At(one) + 1, At(one) + size) = SubSeq(font.bytes, At(other) + 1, At(other) + size))
-\* What a text shows, as letters that tell its glyphs apart: the first ASCII character whose own glyph looks the same, or else the text's own
+\* What the glyphs of a text show, as letters that tell them apart: the first ASCII character whose own glyph looks the same, or else the text's own
 \* character, or for another glyph than that has, one of a plane for private use. With each letter comes how wide it is.
 FontPrivatePlane == 983040
-FontSeen(font, units) ==
-  LET codes == WebCodePoints(units)
-      items == FontShaped(font.faces, codes)
-      Letter(item) ==
+FontSeen(font, items) ==
+  LET Letter(item) ==
         LET own == item.face.font
             outlines == FontOutlines(own)
             alike == {code \in 33..126 : LET glyph == FontGlyph(own, code) IN glyph # 0 /\ FontLooksLike(own, outlines, glyph, item.glyph)}
         IN IF item.face.lookups = <<>> \/ item.glyph = 0 \/ item.code \in FontHidden \cup {32, 160} THEN item.code
            ELSE IF alike # {} THEN CHOOSE code \in alike : \A other \in alike : code <= other ELSE IF FontGlyph(own, item.code) = item.glyph THEN item.code ELSE FontPrivatePlane + item.glyph
-      Step(acc, item) ==
-        LET own == CodePointsToUnits(SubSeq(codes, acc.at, acc.at + item.count - 1))
-        IN [at |-> acc.at + item.count, letters |-> Append(acc.letters, Letter(item)), advances |-> Append(acc.advances, FontRunWidth(font, own, 1, Len(own) + 1) + FontKerned(font.size, item))]
-      shown == WebFold(Step, [at |-> 1, letters |-> <<>>, advances |-> <<>>], items)
-  IN [letters |-> CodePointsToUnits(shown.letters), advances |-> shown.advances]
+      Wide(item) == LET own == CodePointsToUnits(<<item.code>>) IN IF font.up = "none" THEN FontGlyphWide(font.size, item) ELSE FontRunWidth(font, own, 1, Len(own) + 1)
+  IN [letters |-> CodePointsToUnits([i \in DOMAIN items |-> Letter(items[i])] \o <<>>), advances |-> [i \in DOMAIN items |-> Wide(items[i]) + FontKerned(font.size, items[i])] \o <<>>]

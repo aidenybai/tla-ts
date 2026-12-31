@@ -116,14 +116,13 @@ FontScript(font, glyph) ==
       glyphs == compact.base + compact.top[17][1]
       start == [frames |-> <<<<FontIndexed(font.bytes, glyphs, glyph), FontIndexed(font.bytes, glyphs, glyph + 1)>>>>, stack |-> <<>>, hints |-> 0, p |-> <<PosZero, PosZero>>, pieces |-> <<>>, isDone |-> FALSE]
   IN CanvasClose(FontScriptRun(font.bytes, compact.shared, FontPrivate(font, compact, glyph), start).pieces)
-\* The outline of each letter of a text, for the painter: how large a unit of the font is in pixels, and the contours, each as its first point and
-\* its curves. A font whose outlines the host changes, by its axes or to make up for a face, has none here.
+\* The outline of each glyph of a text, for the painter: how large a unit of the font is in pixels, and the contours, each as its first point and
+\* its curves. A letter that the host makes bold is smeared across the line. One that it slants has no outline here.
 FontIsOutlined(faces, codes, look) ==
-  /\ \A i \in DOMAIN look : look[i] \notin {43, 91}
   /\ FetchFind(look, N("italic"), 1) = 0
   /\ \E code \in Range(codes) : code \notin FontHidden \cup {32, 160}
-  /\ \A code \in Range(codes) : code \in FontHidden \cup {32, 160} \/ LET font == FontFaceFor(faces, code).font IN IF font = Absent THEN FALSE ELSE N("fvar") \notin DOMAIN font.tables /\ FontOutlines(font).kind # "none"
-FontContours(faces, codes, size, scale) ==
+  /\ \A code \in {one.code : one \in Range(FontClusters(faces, codes))} : code \in FontHidden \cup {32, 160} \/ LET font == FontFaceFor(faces, code).font IN IF font = Absent THEN FALSE ELSE FontOutlines(font).kind # "none"
+FontContours(items, size, scale, look) ==
   LET Told(p) == <<CssNumberText(p[1]), CssNumberText(p[2])>>
       Step(acc, piece) ==
         CASE piece.kind = "move" -> Append(acc, Told(piece.points[1]))
@@ -134,6 +133,6 @@ FontContours(faces, codes, size, scale) ==
             loops == WebFold(Step, <<>>, GlyphPieces(item.face.font, item.glyph, 0))
         IN IF item.code \in FontHidden \cup {32, 160} THEN N("null")
            ELSE SketchObject(<<<<N("scale"), SketchNumbers(<<NumMul(own, scale[1]), NumMul(own, scale[2])>>)>>, <<N("contours"), SketchList([i \in DOMAIN loops |-> <<91>> \o JoinUnits(loops[i], <<44>>) \o <<93>>] \o <<>>)>>>>
+                 \o (IF 43 \notin Range(look) THEN <<>> ELSE <<<<N("smear"), CssNumberText(NumMul(NumDiv(size, NumFromInt(24)), scale[1]))>>>>)
                  \o (IF item.anchor = Absent THEN <<>> ELSE <<<<N("anchor"), SketchNumbers(<<NumFromInt(item.anchor.back), NumFromInt(item.anchor.x), NumFromInt(item.anchor.y)>>)>>>>))
-      items == FontShaped(faces, codes)
   IN SketchList([i \in DOMAIN items |-> One(items[i])] \o <<>>)

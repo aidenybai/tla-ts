@@ -179,3 +179,34 @@ it("reads overlay as auto", () =>
     ["overflow-y", "OVERLAY", "auto"],
     ["overflow-x", "overlay auto"],
   ]));
+
+// https://drafts.csswg.org/cssom-1/#serialize-a-local
+it("writes the name of a local font as a string", async () => {
+  expect(
+    await print(
+      [
+        `CssDescriptorValue("@font-face", N("src"), CssTokensOf(N("local(two  words), local('one'), url(a)"))) = N("local(\\"two words\\"), local(\\"one\\"), url(\\"a\\")")`,
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE"]);
+});
+
+// https://drafts.csswg.org/css-fonts-4/#font-family-name-syntax
+it("takes the word default beside others in the name of a font", () =>
+  checkRows([
+    ["font-family", "x, default y", "x, default y"],
+    ["font-family", "x, serif y"],
+  ]));
+
+it("splits a block of font feature values at its semicolons, but not at an escaped one", async () => {
+  const text = "@styleset { \\\\;a: 1; b: 2 }";
+  expect(
+    await print(
+      [
+        `LET in == N("${text}") read == CssFeatureValues(in, 1, Len(in), <<>>) IN [i \\in DOMAIN read[1].entries |-> read[1].entries[i].name] = <<N(";a"), N("b")>>`,
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE"]);
+});

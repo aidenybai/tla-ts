@@ -53,6 +53,25 @@ const getTriangle = (width: number, height: number) => [
   ...getLine([0, height], [0, 0]),
 ];
 
+it("smears a letter that its font has no bold face for", () => {
+  const outline = { scale: [0.02, 0.02], contours: [getTriangle(1000, 1500)], smear: 4 };
+  const row = {
+    ...TEXT,
+    letters: "A",
+    isAhem: false,
+    advances: [20],
+    outlines: [outline],
+    rise: 40,
+  };
+  expect([0, 1, 22, 24, 25].map((across) => getColumn(row, across, [39])[0])).toEqual([
+    INK,
+    INK,
+    INK,
+    PAPER,
+    PAPER,
+  ]);
+});
+
 it("fills the outlines of a letter from a font's file, past the text's box too", () => {
   const outline = { scale: [0.02, 0.02], contours: [getTriangle(1000, 1500)] };
   const row = {

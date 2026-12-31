@@ -164,9 +164,9 @@ CanvasRunTask(s, task) ==
 \* Offscreen canvases (§4.12.5.3), with slots sides and canvas, and for one that a canvas element shows, shower.
 HTMLCanvasElement_transferControlToOffscreen(s, this, a) ==
   LET sides == CanvasSides(s, this)
-      made == WebAlloc(s, "OffscreenCanvas", [sides |-> sides, shower |-> this])
+      made == WebAlloc(s, "OffscreenCanvas", [sides |-> sides, shower |-> this, heir |-> CanvasHeir(s, this)])
   IN IF CanvasOf(s, this).mode # "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasPutOn(made.s, this, [mode |-> "placeholder", source |-> made.v]), made.v)
-OffscreenCanvas_new(s, this, a) == Ok(SetSlots(s, this, [sides |-> <<CanvasWhole(a[1].value), CanvasWhole(a[2].value)>>]), this)
+OffscreenCanvas_new(s, this, a) == Ok(SetSlots(s, this, [sides |-> <<CanvasWhole(a[1].value), CanvasWhole(a[2].value)>>, heir |-> CanvasHeir(s, Null)]), this)
 OffscreenCanvas_get_width(s, this) == Ok(s, IntV(CanvasSides(s, this)[1]))
 OffscreenCanvas_get_height(s, this) == Ok(s, IntV(CanvasSides(s, this)[2]))
 CanvasSetSides(s, this, sides) ==
@@ -261,7 +261,7 @@ CanvasSend(s, v) ==
       own == CanvasOf(s, v)
       gone == SetSlots(s, v, [detached |-> TRUE])
   IN IF slots.iface = "ImageBitmap" THEN IF slots.isClean THEN Ok(SetSlots(gone, v, [image |-> Absent]), [kind |-> "bitmap", image |-> slots.image]) ELSE WebThrow(s, "DataCloneError")
-     ELSE IF own.mode # "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasSetSides(gone, v, <<0, 0>>).s, [kind |-> "offscreen", sides |-> slots.sides, shower |-> WebSlotOr(s, v, "shower", Null)])
+     ELSE IF own.mode # "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasSetSides(gone, v, <<0, 0>>).s, [kind |-> "offscreen", sides |-> slots.sides, heir |-> CanvasHeir(s, v), shower |-> WebSlotOr(s, v, "shower", Null)])
 CanvasReceive(s, holder) ==
-  LET made == WebAlloc(s, "OffscreenCanvas", [sides |-> holder.sides, shower |-> holder.shower]) IN
+  LET made == WebAlloc(s, "OffscreenCanvas", [sides |-> holder.sides, shower |-> holder.shower, heir |-> holder.heir]) IN
   IF holder.kind = "bitmap" THEN CanvasNewBitmap(s, holder.image, TRUE) ELSE IF holder.shower = Null THEN made ELSE [made EXCEPT !.s = CanvasPutOn(@, holder.shower, [mode |-> "placeholder", source |-> made.v])]

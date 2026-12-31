@@ -66,7 +66,7 @@ const getFace = (asks: string) => {
 };
 
 const getGlyphs = (asks: string) =>
-  `LET items == FontShaped(<<${getFace(asks)}>>, N("abcdc")) IN [i \\in DOMAIN items |-> <<items[i].glyph, items[i].count>>] \\o <<>>`;
+  `LET items == FontShaped(<<${getFace(asks)}>>, N("abcdc"), FontAlone) IN [i \\in DOMAIN items |-> <<items[i].glyph, items[i].count>>] \\o <<>>`;
 
 const printAll = (expressions: string[]) => print(expressions, false);
 
@@ -80,7 +80,7 @@ it("puts a font's other glyphs and ligatures in place of a text's own glyphs", a
       getGlyphs('N("salt") :> 2'),
       getGlyphs('N("salt") :> 3'),
       getGlyphs("FontUsual"),
-      `FontWide(<<${getFace("FontUsual")}>>, 64000, N("abcdc"))`,
+      `FontWide(<<${getFace("FontUsual")}>>, 64000, N("abcdc"), FontAlone)`,
     ]),
   ).toEqual([
     "<<<<1, 1>>, <<2, 1>>, <<3, 1>>, <<4, 1>>, <<3, 1>>>>",
@@ -95,7 +95,7 @@ it("puts a font's other glyphs and ligatures in place of a text's own glyphs", a
 
 it("names a glyph by the letter that looks the same, or else by its number", async () => {
   const getLetters = (asks: string) =>
-    `FontSeen([faces |-> <<${getFace(asks)}>>, size |-> 64000, up |-> "none", exact |-> Absent], N("abcd")).letters = `;
+    `LET font == [faces |-> <<${getFace(asks)}>>, size |-> 64000, up |-> "none", exact |-> Absent] IN FontSeen(font, FontShown(font.faces, N("abcd"), FALSE, FontAlone)).letters = `;
   expect(
     await printAll([
       `${getLetters('N("hist") :> 1')} N("ebcd")`,
@@ -192,7 +192,7 @@ it("tells how far apart two glyphs are by pairs, by classes and by an old table"
   );
   const old = getShorts(2, 0, 0, 0, 1, 5, -20, 3, 2, 15);
   const getApart = (table: number[], kind: number, one: number, other: number) =>
-    `FontApart(${getSequence(Uint8Array.from(table))}, [kind |-> ${kind}, tables |-> <<0>>, value |-> 1], ${one}, ${other})`;
+    `FontApart([bytes |-> ${getSequence(Uint8Array.from(table))}], [kind |-> ${kind}, tables |-> <<0>>, value |-> 1], ${one}, ${other})`;
   expect(
     await printAll([
       getApart(pairs, 2, 1, 5),
@@ -220,7 +220,7 @@ it("puts a mark's anchor on the one that its base has for its class", async () =
     ].flat(),
   );
   const getPlace = (base: number, mark: number) =>
-    `FontAnchored(${getSequence(Uint8Array.from(table))}, [kind |-> 104, tables |-> <<0>>, value |-> 1], ${base}, ${mark})`;
+    `FontAnchored([bytes |-> ${getSequence(Uint8Array.from(table))}], [kind |-> 104, tables |-> <<0>>, value |-> 1], ${base}, ${mark})`;
   expect(await printAll([getPlace(1, 2), getPlace(1, 3), getPlace(4, 2)])).toEqual([
     "<<250, 720>>",
     "Absent",
@@ -241,4 +241,74 @@ it("names the language of a text for its fonts", async () => {
       true,
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "<<FALSE, TRUE, FALSE>>"]);
+});
+
+const LETTERS =
+  "[face |-> Null, font |-> Absent, isAhem |-> FALSE, ranges |-> <<<<0, 767>>>>, scale |-> OneNum, lookups |-> <<>>]";
+
+// https://drafts.csswg.org/css-fonts-4/#cluster-matching
+it("reads a letter and its mark as the character that they're equivalent to, where the font has that", async () => {
+  const getCodes = (faces: string, codes: string) =>
+    `LET all == FontClusters(<<${faces}>>, ${codes}) IN [i \\in DOMAIN all |-> <<all[i].code, all[i].count>>] \\o <<>>`;
+  expect(
+    await printAll([
+      getCodes(LETTERS, "<<106, 780, 120>>"),
+      getCodes(LETTERS, "<<120, 780>>"),
+      getCodes("", "<<106, 780>>"),
+    ]),
+  ).toEqual([
+    "<<<<496, 2>>, <<120, 1>>>>",
+    "<<<<120, 1>>, <<780, 1>>>>",
+    "<<<<106, 1>>, <<780, 1>>>>",
+  ]);
+});
+
+// https://www.unicode.org/reports/tr53/
+it("puts Arabic marks in the order in which they're drawn", async () => {
+  expect(
+    await printAll([
+      "FontMarked(<<1576, 1648, 1620>>)",
+      "FontMarked(<<1576, 1614, 1617>>)",
+      "FontMarked(<<1576, 1619, 1620>>)",
+      "FontMarked(<<1576, 1614, 1621, 1620>>)",
+    ]),
+  ).toEqual([
+    "<<1576, 1620, 1648>>",
+    "<<1576, 1617, 1614>>",
+    "<<1576, 1619, 1620>>",
+    "<<1576, 1621, 1620, 1614>>",
+  ]);
+});
+
+it("joins Arabic letters past marks, but not past a separator or a letter that joins on one side", async () => {
+  const getForms = (codes: readonly number[]) =>
+    `[i \\in 1..${codes.length} |-> FontFormOf(<<${codes.join(", ")}>>, i)] = `;
+  const [beh, alef, mark, apart, joiner] = [1576, 1575, 1614, 8204, 8205];
+  expect(
+    await printAll([
+      `${getForms([beh, beh, beh])} <<N("init"), N("medi"), N("fina")>>`,
+      `${getForms([beh, mark, beh])} <<N("init"), <<>>, N("fina")>>`,
+      `${getForms([beh, apart, beh])} <<N("isol"), <<>>, N("isol")>>`,
+      `${getForms([alef, beh, joiner])} <<N("isol"), N("init"), <<>>>>`,
+    ]),
+  ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
+});
+
+// https://drafts.csswg.org/css-text-4/#boundary-shaping
+it("knows the letters beside a text, in it or in the next inline boxes", async () => {
+  const font = "[beside |-> <<<<1576>>, <<1575>>>>]";
+  const units = "<<1614, 1576, 1577, 1614>>";
+  expect(
+    await printAll([
+      `FontAround(${font}, ${units}, 2, 3)`,
+      `FontAround(${font}, ${units}, 3, 4)`,
+      `FontAround([size |-> 1], ${units}, 3, 4)`,
+      `FontAround(${font}, <<97, 98>>, 1, 2)`,
+    ]),
+  ).toEqual([
+    "<<<<1576>>, <<1577>>>>",
+    "<<<<1576>>, <<1575>>>>",
+    "<<<<1576>>, <<>>>>",
+    "<<<<>>, <<>>>>",
+  ]);
 });

@@ -131,7 +131,12 @@ CanvasShadowStyles_set_shadowColor(s, this, v) == LET color == CanvasColorOf(s, 
 CanvasTextDrawingStyles_get_lang(s, this) == CanvasShow(s, this, "lang")
 CanvasTextDrawingStyles_set_lang(s, this, v) == CanvasKeep(s, this, "lang", v.value)
 CanvasTextDrawingStyles_get_font(s, this) == Ok(s, Str(CanvasPen(s, this).font.text))
-CanvasTextDrawingStyles_set_font(s, this, v) == LET font == CanvasFontOf(s, Slots(s, this).canvas, v.value) IN CanvasKeepIf(s, this, font # Absent, "font", font)
+\* A font brings its own capitals and width, as in browsers (https://github.com/whatwg/html/issues/8103).
+CanvasTextDrawingStyles_set_font(s, this, v) ==
+  LET font == CanvasFontOf(s, Slots(s, this).canvas, v.value)
+      sized == CanvasKeep(s, this, "stretch", font.width).s
+      cased == CanvasKeep(sized, this, "caps", IF font.isSmall THEN N("small-caps") ELSE N("normal")).s
+  IN IF font = Absent THEN Ok(s, Undefined) ELSE CanvasKeep(cased, this, "font", font)
 CanvasTextDrawingStyles_get_textAlign(s, this) == CanvasShow(s, this, "align")
 CanvasTextDrawingStyles_set_textAlign(s, this, v) == CanvasKeep(s, this, "align", v.value)
 CanvasTextDrawingStyles_get_textBaseline(s, this) == CanvasShow(s, this, "baseline")

@@ -10,7 +10,7 @@ CssIsMisfit(name, parts) ==
           [] name = N("column-width") -> (part.t = "number" /\ part.unit = <<37>>) \/ (part.t = "math" /\ (IF part.t = "math" THEN CssMathBase(part.tree, "percentage") # "length" ELSE FALSE))
           [] name \in CssGridLines -> part.t = "number" /\ NumIsZero(part.n)
           [] OTHER -> FALSE
-      IsGeneric(i) == i \in DOMAIN parts /\ parts[i].t = "name" /\ WebLower(parts[i].v) \in CssGenericFamilies
+      IsGeneric(i) == i \in DOMAIN parts /\ parts[i].t = "name" /\ WebLower(parts[i].v) \in CssGenericFamilies \ {N("default")}
       IsOne(i) == (i = 1 \/ parts[i - 1] = CssChar(44)) /\ (i = Len(parts) \/ parts[i + 1] = CssChar(44))
   IN IF name = N("font-family") THEN \E i \in DOMAIN parts : IsGeneric(i) /\ (i = 1 \/ parts[i - 1] = CssChar(44)) /\ ~IsOne(i)
      ELSE IF name = N("grid-template-areas") THEN CssAreBadAreas(parts)

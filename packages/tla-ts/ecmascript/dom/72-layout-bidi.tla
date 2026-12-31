@@ -254,10 +254,12 @@ BidiVisual(line, held) ==
   IN gathered.loose \o WebFold(Step, [out |-> <<>>, path |-> <<>>], [at \in 1..(Len(order) + 1) |-> at] \o <<>>).out
 \* The width of each letter in a font.
 BidiAdvances(font, units) == LET points == WebCodePoints(units) IN [i \in DOMAIN points |-> LET one == CodePointsToUnits(<<points[i]>>) IN FontRunWidth(font, one, 1, Len(one) + 1)] \o <<>>
-\* The letters of a text that goes from right to left, as they show from left to right. A mark stays with its letter.
+\* The letters of a text that goes from right to left, with its brackets turned.
+BidiMirror(cp) == LET other == UnicodePoint(BidiMirrors, cp) IN IF other = <<>> THEN cp ELSE other[1]
+BidiMirrored(units) == LET points == WebCodePoints(units) IN CodePointsToUnits([i \in DOMAIN points |-> BidiMirror(points[i])] \o <<>>)
+\* Those letters as they show from left to right. A mark stays with its letter.
 BidiShown(units) ==
-  LET points == WebCodePoints(units)
-      Mirror(cp) == LET other == UnicodePoint(BidiMirrors, cp) IN IF other = <<>> THEN cp ELSE other[1]
-      Step(acc, cp) == IF WebClassOf(BidiClasses, cp, "L") = "NSM" /\ acc.last # <<>> THEN [acc EXCEPT !.last = Append(@, cp)] ELSE [out |-> acc.last \o acc.out, last |-> <<Mirror(cp)>>]
+  LET points == WebCodePoints(BidiMirrored(units))
+      Step(acc, cp) == IF WebClassOf(BidiClasses, cp, "L") = "NSM" /\ acc.last # <<>> THEN [acc EXCEPT !.last = Append(@, cp)] ELSE [out |-> acc.last \o acc.out, last |-> <<cp>>]
       done == WebFold(Step, [out |-> <<>>, last |-> <<>>], points)
   IN CodePointsToUnits(done.last \o done.out)

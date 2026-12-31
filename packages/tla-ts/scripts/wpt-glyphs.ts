@@ -6,6 +6,8 @@ export interface LetterOutline {
   scale: number[];
   /** The first point of each contour, and the two controls and the end of each of its curves. */
   contours: number[][];
+  /** How many pixels wider the strokes of a letter are that its font has no bold face for. */
+  smear?: number;
   /** How many letters back the one is that a mark is on, and where the mark is from there. */
   anchor?: readonly [back: number, across: number, above: number];
 }
@@ -57,9 +59,15 @@ export const placeLetter = (
   start: number,
   baseline: number,
 ): PlacedLetter => {
-  const loops = outline.contours.map((contour) =>
-    flattenContour(contour).map((value, index) =>
-      index % 2 === 0 ? start + value * outline.scale[0] : baseline - value * outline.scale[1],
+  const smear = outline.smear ?? 0;
+  const shifts = smear === 0 ? [0] : [0, smear / 2, smear];
+  const loops = shifts.flatMap((shift) =>
+    outline.contours.map((contour) =>
+      flattenContour(contour).map((value, index) =>
+        index % 2 === 0
+          ? start + shift + value * outline.scale[0]
+          : baseline - value * outline.scale[1],
+      ),
     ),
   );
   const across = loops.flatMap((loop) => loop.filter((_value, index) => index % 2 === 0));

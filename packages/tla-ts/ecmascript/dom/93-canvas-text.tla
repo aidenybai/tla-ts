@@ -75,36 +75,58 @@ GlyphPlaces(bytes, at, flags, short, same) ==
             now == acc.now + by
         IN [at |-> acc.at + (IF isShort THEN 1 ELSE IF isSame THEN 0 ELSE 2), now |-> now, list |-> Append(acc.list, now)]
   IN WebFold(Step, [at |-> at, now |-> 0, list |-> <<>>], flags)
-GlyphPieces(font, glyph, depth) ==
+\* Where a glyph's data starts and ends in a font's glyf table.
+GlyphAt(font, glyph) ==
   LET bytes == font.bytes
       isLong == FontShort(bytes, font.tables[N("head")].at + 50) = 1
       loca == font.tables[N("loca")].at
-      Offset(i) == IF isLong THEN FontLong(bytes, loca + 4 * i) ELSE 2 * FontShort(bytes, loca + 2 * i)
-      at == font.tables[N("glyf")].at + Offset(glyph)
-      count == FontSigned(bytes, at)
-      End(i) == FontShort(bytes, at + 8 + 2 * i) + 1
-      total == End(count)
-      flags == GlyphFlags(bytes, at + 12 + 2 * count + FontShort(bytes, at + 10 + 2 * count), total, <<>>)
+      Offset(i) == font.tables[N("glyf")].at + (IF isLong THEN FontLong(bytes, loca + 4 * i) ELSE 2 * FontShort(bytes, loca + 2 * i))
+  IN <<Offset(glyph), Offset(glyph + 1)>>
+\* The points of a glyph with contours, which end before the points in ends.
+GlyphPoints(bytes, at) ==
+  LET count == FontShort(bytes, at)
+      ends == [i \in 1..count |-> FontShort(bytes, at + 8 + 2 * i) + 1] \o <<>>
+      flags == GlyphFlags(bytes, at + 12 + 2 * count + FontShort(bytes, at + 10 + 2 * count), IF count = 0 THEN 0 ELSE ends[count], <<>>)
       across == GlyphPlaces(bytes, flags.at, flags.list, 2, 16)
-      up == GlyphPlaces(bytes, across.at, flags.list, 4, 32)
-      Contour(i) == GlyphContour([k \in 1..(End(i) - (IF i = 1 THEN 0 ELSE End(i - 1))) |-> LET j == k + (IF i = 1 THEN 0 ELSE End(i - 1)) IN [p |-> <<NumFromInt(across.list[j]), NumFromInt(up.list[j])>>, isOn |-> flags.list[j] % 2 = 1]] \o <<>>)
+  IN [ends |-> ends, flags |-> flags.list, across |-> across.list, up |-> GlyphPlaces(bytes, across.at, flags.list, 4, 32).list]
+\* How far a glyph's points, or its parts, and the four points after them move in a variable font, or Absent.
+GlyphWarps(font, glyph) ==
+  LET at == GlyphAt(font, glyph)
+      count == FontSigned(font.bytes, at[1])
+      points == GlyphPoints(font.bytes, at[1])
+  IN CASE at[1] = at[2] -> FontWarps(font, glyph, <<>>, <<>>, <<>>, 4) [] count < 0 -> FontWarps(font, glyph, <<>>, <<>>, <<>>, GlyphPartCount(font.bytes, at[1] + 10, 1) + 4)
+       [] OTHER -> FontWarps(font, glyph, points.ends, points.across, points.up, Len(points.flags) + 4)
+GlyphPieces(font, glyph, depth) ==
+  LET bytes == font.bytes
+      at == GlyphAt(font, glyph)
+      points == GlyphPoints(bytes, at[1])
+      warps == GlyphWarps(font, glyph)
+      \* A glyph starts at the first of the points that tell its sides.
+      Moved(list, moves, i, start) == IF warps = Absent THEN NumFromInt(list[i]) ELSE NumSub(NumAdd(NumFromInt(list[i]), moves[i]), start)
+      Contour(i) ==
+        LET from == IF i = 1 THEN 0 ELSE points.ends[i - 1]
+        IN GlyphContour([k \in 1..(points.ends[i] - from) |-> [p |-> <<Moved(points.across, warps.across, from + k, warps.across[Len(points.flags) + 1]), Moved(points.up, warps.up, from + k, PosZero)>>, isOn |-> points.flags[from + k] % 2 = 1]] \o <<>>)
   IN IF N("CFF ") \in DOMAIN font.tables THEN FontScript(font, glyph) ELSE IF N("glyf") \notin DOMAIN font.tables THEN <<>>
-     ELSE IF depth > 8 \/ Offset(glyph) = Offset(glyph + 1) THEN <<>> ELSE IF count >= 0 THEN FoldLeftSeq([i \in 1..count |-> Contour(i)] \o <<>>) ELSE GlyphParts(font, at + 10, depth, <<>>)
+     ELSE IF depth > 8 \/ at[1] = at[2] THEN <<>> ELSE IF FontSigned(bytes, at[1]) >= 0 THEN FoldLeftSeq([i \in DOMAIN points.ends |-> Contour(i)] \o <<>>) ELSE GlyphParts(font, at[1] + 10, depth, 1, warps, <<>>)
 \* The parts of a glyph that is made of others.
-GlyphParts(font, at, depth, acc) ==
+GlyphPartNext(at, flags) ==
+  LET Has2(bit) == (flags \div bit) % 2 = 1 IN at + (IF Has2(1) THEN 8 ELSE 6) + (IF Has2(8) THEN 2 ELSE IF Has2(64) THEN 4 ELSE IF Has2(128) THEN 8 ELSE 0)
+GlyphPartCount(bytes, at, count) == LET flags == FontShort(bytes, at) IN IF (flags \div 32) % 2 = 1 THEN GlyphPartCount(bytes, GlyphPartNext(at, flags), count + 1) ELSE count
+GlyphParts(font, at, depth, i, warps, acc) ==
   LET bytes == font.bytes
       flags == FontShort(bytes, at)
       Has2(bit) == (flags \div bit) % 2 = 1
-      Octet(i) == LET n == bytes[i + 1] IN IF n > 127 THEN n - 256 ELSE n
+      Octet(k) == LET n == bytes[k + 1] IN IF n > 127 THEN n - 256 ELSE n
       isWide == Has2(1)
-      dx == IF ~Has2(2) THEN 0 ELSE IF isWide THEN FontSigned(bytes, at + 4) ELSE Octet(at + 4)
-      dy == IF ~Has2(2) THEN 0 ELSE IF isWide THEN FontSigned(bytes, at + 6) ELSE Octet(at + 5)
+      Told(axis) == NumFromInt(IF ~Has2(2) THEN 0 ELSE IF isWide THEN FontSigned(bytes, at + 2 + 2 * axis) ELSE Octet(at + 3 + axis))
+      Warp(moves, start) == IF ~Has2(2) THEN NumNeg(start) ELSE NumSub(moves[i], start)
+      dx == IF warps = Absent THEN Told(1) ELSE NumAdd(Told(1), Warp(warps.across, warps.across[Len(warps.across) - 3]))
+      dy == IF warps = Absent THEN Told(2) ELSE NumAdd(Told(2), Warp(warps.up, PosZero))
       from == IF isWide THEN at + 8 ELSE at + 6
-      Fixed(i) == NumDiv(NumFromInt(FontSigned(bytes, from + 2 * i)), NumFromInt(16384))
+      Fixed(k) == NumDiv(NumFromInt(FontSigned(bytes, from + 2 * k)), NumFromInt(16384))
       m == CASE Has2(8) -> <<Fixed(0), PosZero, PosZero, Fixed(0)>> [] Has2(64) -> <<Fixed(0), PosZero, PosZero, Fixed(1)>> [] Has2(128) -> <<Fixed(0), Fixed(1), Fixed(2), Fixed(3)>> [] OTHER -> <<OneNum, PosZero, PosZero, OneNum>>
-      next == from + (IF Has2(8) THEN 2 ELSE IF Has2(64) THEN 4 ELSE IF Has2(128) THEN 8 ELSE 0)
-      all == acc \o PathMappedAll(MatrixOf2D(m \o <<NumFromInt(dx), NumFromInt(dy)>>), GlyphPieces(font, FontShort(bytes, at + 2), depth + 1))
-  IN IF Has2(32) THEN GlyphParts(font, next, depth, all) ELSE all
+      all == acc \o PathMappedAll(MatrixOf2D(m \o <<dx, dy>>), GlyphPieces(font, FontShort(bytes, at + 2), depth + 1))
+  IN IF Has2(32) THEN GlyphParts(font, GlyphPartNext(at, flags), depth, i + 1, warps, all) ELSE all
 \* A baseline of a font's BASE table in its units, or Absent.
 GlyphBaseline(font, tag) ==
   LET bytes == font.bytes
@@ -141,18 +163,21 @@ CanvasFonts(s, canvas, pen, codes) ==
                         /\ \E code \in Range(codes) : FontCovers(FontRanges(FontValue(set.s, face, "unicodeRange")), code)
       wanted == SelectSeq(ConcatMap(families, LAMBDA family : FontPicked(set.s, faces, family.name, wish)), IsWanted)
   IN [s |-> WebFold(FontLoad, set.s, wanted), faces |-> FontFacesOf(set.s, faces, families, wish)]
-CanvasDirection(s, canvas, pen) ==
-  LET element == CanvasStyler(s, canvas)
-      root == WebDocumentElement(s, WebPage(s).document)
-  IN IF pen.direction # N("inherit") THEN pen.direction ELSE IF element # Null THEN WebDirection(s, element) ELSE IF WebPage(s).worker # Absent THEN N("ltr") ELSE IF root = Null THEN N("ltr") ELSE WebDirection(s, root)
-CanvasLanguage(s, canvas, pen) ==
-  LET element == CanvasStyler(s, canvas)
-  IN IF pen.lang # N("inherit") THEN pen.lang ELSE IF element # Null THEN WebLanguage(s, element) ELSE IF WebPage(s).worker # Absent THEN <<>> ELSE WebLanguage(s, WebDocumentElement(s, WebPage(s).document))
+\* The language and direction that a canvas passes on to its text. An offscreen one keeps those that it was made with, as heir.
+CanvasHeirOf(s, element) == [lang |-> IF element = Null THEN <<>> ELSE WebLanguage(s, element), direction |-> IF element = Null THEN N("ltr") ELSE WebDirection(s, element)]
+CanvasRoot(s) == IF WebPage(s).worker # Absent THEN Null ELSE WebDocumentElement(s, WebPage(s).document)
+CanvasHeir(s, canvas) == IF canvas = Null THEN CanvasHeirOf(s, CanvasRoot(s)) ELSE IF CanvasStyler(s, canvas) # Null THEN CanvasHeirOf(s, canvas) ELSE WebSlotOr(s, canvas, "heir", CanvasHeirOf(s, Null))
+CanvasDirection(s, canvas, pen) == IF pen.direction # N("inherit") THEN pen.direction ELSE CanvasHeir(s, canvas).direction
+CanvasLanguage(s, canvas, pen) == IF pen.lang # N("inherit") THEN pen.lang ELSE CanvasHeir(s, canvas).lang
 \* The text preparation algorithm: [s, glyphs, width, shift, up, font], where a glyph is [pieces, x, scale] with pieces in ems of a font whose units are scale, shift
 \* moves the text's left edge to the anchor point, and up its baseline.
 CanvasTextLine(s, canvas, pen, given) ==
   LET text == [i \in DOMAIN given |-> IF given[i] \in WebAsciiSpace THEN 32 ELSE given[i]] \o <<>>
-      codes == WebCodePoints(text)
+      points == WebCodePoints(text)
+      direction == CanvasDirection(s, canvas, pen)
+      base == IF direction = N("rtl") THEN 1 ELSE 0
+      levels == IF base = 0 /\ \A i \in DOMAIN points : points[i] < 1424 THEN [i \in DOMAIN points |-> 0] ELSE BidiLevels([i \in DOMAIN points |-> BidiCell(points[i])] \o <<>>, base)
+      codes == [i \in DOMAIN points |-> IF levels[i] % 2 = 1 THEN BidiMirror(points[i]) ELSE points[i]] \o <<>>
       fonts == CanvasFonts(s, canvas, pen, codes)
       size == pen.font.size
       units == CanvasUnits(s, canvas).units
@@ -167,7 +192,7 @@ CanvasTextLine(s, canvas, pen, given) ==
       caps == IF pen.caps = N("normal") /\ pen.font.isSmall THEN N("small-caps") ELSE pen.caps
       isSmall == caps \in {N("small-caps"), N("petite-caps"), N("all-small-caps"), N("all-petite-caps")}
       Raised(written) == LET upper == IF isSmall THEN WebCodePoints(ToUppercase(CodePointsToUnits(<<written>>))) ELSE <<written>> IN IF Len(upper) = 1 THEN upper[1] ELSE written
-      items == FontShaped(faces, [i \in DOMAIN codes |-> Raised(codes[i])] \o <<>>)
+      items == FontShaped(faces, [i \in DOMAIN codes |-> Raised(codes[i])] \o <<>>, FontAlone)
       \* The place in the text of the character that each glyph starts with.
       starts == WebFold(LAMBDA acc, item : Append(acc, acc[Len(acc)] + item.count), <<1>>, items)
       One(i) ==
@@ -181,19 +206,19 @@ CanvasTextLine(s, canvas, pen, given) ==
             wide == IF code \in FontHidden THEN PosZero ELSE IF face.font # Absent THEN NumFromInt(FontWidth(face.font, glyph) + item.apart) ELSE IF face.isAhem \/ LayoutIsWide(code) \/ code = 12288 THEN OneNum ELSE PathHalf
         IN [face |-> face.name, pieces |-> IF face.font = Absent THEN CanvasHostGlyph(code, face.isAhem) ELSE GlyphPieces(face.font, glyph, 0), scale |-> scale,
             width |-> NumAdd(NumAdd(NumMul(wide, scale), IF code \in FontHidden \/ FontIsMark(code) THEN PosZero ELSE letter), IF code \in {32, 160} THEN word ELSE PosZero)]
-      side == WebStrongSide(text)
-      isBack == side = N("rtl")
-      shown == [i \in DOMAIN items |-> One(IF isBack THEN Len(items) + 1 - i ELSE i)] \o <<>>
+      order == BidiOrder([i \in DOMAIN items |-> levels[starts[i]]] \o <<>>)
+      shown == [at \in DOMAIN order |-> One(order[at])] \o <<>>
+      \* The place on the line of an item.
+      Spot(i) == CHOOSE at \in DOMAIN order : order[at] = i
       Place(acc, glyph) == [x |-> NumAdd(acc.x, glyph.width), list |-> Append(acc.list, [x |-> acc.x, y |-> PosZero] @@ glyph)]
       placed == WebFold(Place, [x |-> PosZero, list |-> <<>>], shown)
       \* A mark goes where the glyph that it's on has its anchor, which may be a mark that has moved itself.
       Anchor(list, i) ==
-        LET at == IF isBack THEN Len(items) + 1 - i ELSE i
+        LET at == Spot(i)
             anchor == items[i].anchor
-            base == list[IF isBack THEN at + anchor.back ELSE at - anchor.back]
-        IN IF anchor = Absent THEN list ELSE [list EXCEPT ![at].x = NumAdd(base.x, NumMul(NumFromInt(anchor.x), list[at].scale)), ![at].y = NumAdd(base.y, NumMul(NumFromInt(anchor.y), list[at].scale))]
+            under == list[Spot(i - anchor.back)]
+        IN IF anchor = Absent THEN list ELSE [list EXCEPT ![at].x = NumAdd(under.x, NumMul(NumFromInt(anchor.x), list[at].scale)), ![at].y = NumAdd(under.y, NumMul(NumFromInt(anchor.y), list[at].scale))]
       anchored == WebFold(Anchor, placed.list, [i \in DOMAIN items |-> i] \o <<>>)
-      direction == CanvasDirection(s, canvas, pen)
       align == CASE pen.align = N("start") -> IF direction = N("rtl") THEN N("right") ELSE N("left") [] pen.align = N("end") -> IF direction = N("rtl") THEN N("left") ELSE N("right") [] OTHER -> pen.align
       main == FontMain(faces)
       Em(n) == NumMul(NumMul(n, main.scale), size)
