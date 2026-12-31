@@ -375,6 +375,11 @@ const getSpot = (
   };
 };
 
+const mapPoint = (matrix: readonly number[], across: number, down: number) => [
+  matrix[0] * across + matrix[2] * down + matrix[4],
+  matrix[1] * across + matrix[3] * down + matrix[5],
+];
+
 const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
   const row = hasBoxLetters && !given.isAhem ? given : getLetterRow(given);
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
@@ -448,14 +453,11 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   }
   const getCorner = (along: number, side: number) => {
     const [start, end] = row.isTall ? [side, 3 - side] : [side * 3, side === 0 ? 1 : 2];
-    return [0, 1]
-      .map((axis) => {
-        const near = row.quad[start * 2 + axis];
-        return Math.round(
-          canvas.origin[axis] + near + ((row.quad[end * 2 + axis] - near) * along) / length,
-        );
-      })
-      .join(" ");
+    const [across, down] = [0, 1].map((axis) => {
+      const near = row.quad[start * 2 + axis];
+      return near + ((row.quad[end * 2 + axis] - near) * along) / length;
+    });
+    return mapPoint(canvas.matrix, across, down).map(Math.round).join(" ");
   };
   const emSize = Number.parseFloat(row.font);
   const rising = getTallness(row) * 0.8;
@@ -525,6 +527,31 @@ const getImages = (row: BoxRow, readPicture: ReadPicture): ImageLayer[] | string
   return layers;
 };
 
+const getInnerMatrix = (
+  canvas: Canvas,
+  box: Placed,
+  start: readonly number[],
+  scale: readonly number[],
+) => {
+  const outer = canvas.matrix;
+  const across = [2, 3].map(
+    (place) => ((box.quad[place] - box.quad[place - 2]) / box.size[0]) * scale[0],
+  );
+  const down = [6, 7].map(
+    (place) => ((box.quad[place] - box.quad[place - 6]) / box.size[1]) * scale[1],
+  );
+  const corner = [0, 1].map(
+    (axis) => box.quad[axis] - across[axis] * start[0] - down[axis] * start[1],
+  );
+  return [
+    ...[across, down].flatMap((side) => [
+      outer[0] * side[0] + outer[2] * side[1],
+      outer[1] * side[0] + outer[3] * side[1],
+    ]),
+    ...mapPoint(outer, corner[0], corner[1]),
+  ];
+};
+
 const getPageLayer = (
   canvas: Canvas,
   row: BoxRow,
@@ -536,10 +563,12 @@ const getPageLayer = (
   const insets = getInsets(row, "content-box");
   const inner = {
     ...createLayer(canvas, { left: 0, top: 0, width, height }),
-    origin: [
-      canvas.origin[0] + row.quad[0] + insets[3],
-      canvas.origin[1] + row.quad[1] + insets[0],
-    ],
+    matrix: getInnerMatrix(
+      canvas,
+      row,
+      [-insets[3] / page.scale, -insets[0] / page.scale],
+      [page.scale, page.scale],
+    ),
   };
   paintRows(inner, page.rows, readPicture, hasBoxLetters);
   const size = { width: page.size[0] * page.scale, height: page.size[1] * page.scale };
@@ -614,6 +643,8 @@ const getShotPlace = (row: BoxRow, shot: Shot) => {
   };
 };
 
+const MOST_PARTS = 4;
+
 const paintShot = (
   canvas: Canvas,
   row: BoxRow,
@@ -626,37 +657,53 @@ const paintShot = (
   if (place === undefined) return;
   const spots: number[] = [];
   const points: number[] = [];
+  const parts: number[] = [];
   const veils: number[] = [];
+  const matrix = getInnerMatrix(canvas, place.row, place.start, place.scale);
+  const [columns, lines] = [0, 2].map((side) => {
+    const scale = Math.hypot(matrix[side], matrix[side + 1]);
+    return Math.min(MOST_PARTS, Math.max(1, Math.ceil(scale - EDGE)));
+  });
   let left = Number.POSITIVE_INFINITY;
   let top = Number.POSITIVE_INFINITY;
   let right = Number.NEGATIVE_INFINITY;
   let bottom = Number.NEGATIVE_INFINITY;
   visitPixels(canvas, place.row, getVeil, (spot, across, down, veil) => {
-    const pointX = Math.floor(place.start[0] + across / place.scale[0]);
-    const pointY = Math.floor(place.start[1] + down / place.scale[1]);
+    const exactX = place.start[0] + across / place.scale[0];
+    const exactY = place.start[1] + down / place.scale[1];
+    const pointX = Math.floor(exactX);
+    const pointY = Math.floor(exactY);
     left = Math.min(left, pointX);
     top = Math.min(top, pointY);
     right = Math.max(right, pointX + 1);
     bottom = Math.max(bottom, pointY + 1);
     spots.push(spot);
     points.push(pointX, pointY);
+    parts.push(
+      Math.floor((exactY - pointY) * lines) * columns + Math.floor((exactX - pointX) * columns),
+    );
     veils.push(veil * row.alpha);
   });
   if (spots.length === 0) return;
   const bounds = meetBounds(place.bounds, { left, top, width: right - left, height: bottom - top });
-  const layer = {
-    ...createLayer(canvas, bounds),
-    origin: [
-      canvas.origin[0] + place.row.quad[0] - place.start[0],
-      canvas.origin[1] + place.row.quad[1] - place.start[1],
-    ],
-  };
-  paintRows(layer, shot.rows, readPicture, hasBoxLetters);
+  const layers = Array.from({ length: columns * lines }, (_value, part) => {
+    const layer = {
+      ...createLayer(canvas, bounds),
+      matrix,
+      sample: {
+        across: columns === 1 ? canvas.sample.across : ((part % columns) + 0.5) / columns,
+        down: lines === 1 ? canvas.sample.down : (Math.floor(part / columns) + 0.5) / lines,
+      },
+    };
+    paintRows(layer, shot.rows, readPicture, hasBoxLetters);
+    return layer;
+  });
   for (const [index, spot] of spots.entries()) {
     const across = points[index * 2] - bounds.left;
     const down = points[index * 2 + 1] - bounds.top;
     if (across < 0 || across >= bounds.width || down < 0 || down >= bounds.height) continue;
     const own = down * bounds.width + across;
+    const layer = layers[parts[index]];
     const alpha = layer.alphas?.[own] ?? 1;
     if (alpha > 0) putInk(canvas, spot, layer.pixels[own], alpha * veils[index]);
   }
@@ -1270,7 +1317,7 @@ export const paintSketch = (
     unknown: new Map(),
     letters: new Map(),
     sample,
-    origin: [0, 0],
+    matrix: [1, 0, 0, 1, 0, 0],
   };
   const rows: Row[] = JSON.parse(sketch);
   paintRows(page, rows.map(getOnCanvas), readPicture, hasBoxLetters);

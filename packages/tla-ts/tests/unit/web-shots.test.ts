@@ -98,3 +98,31 @@ it("keeps a picture on the pixels that its element had in the page", () => {
     0xffffff, 0xff0000, 0xff0000, 0xffffff,
   ]);
 });
+
+it("shows a letter in an enlarged picture as it shows outside of one", () => {
+  const getLetter = (quad: number[]) => ({
+    ...getBox(0, 0, 10, ""),
+    kind: "text",
+    quad,
+    size: [8, 17],
+    letters: "o",
+    advances: [],
+    font: "16px 400 normal",
+    rise: 14,
+    isAhem: false,
+    isTall: false,
+  });
+  const getLetterInks = (row: object) => {
+    const canvas = paintSketch(JSON.stringify([row]), () => undefined);
+    return [130, 139, 140, 141, 142].map(
+      (line) => canvas.letters.get(canvas.pixels[line * WIDTH + 104])?.shape,
+    );
+  };
+  const quad = [100, 100, 116, 100, 116, 151, 100, 151];
+  const shot = { ...SHOT, size: [8, 17], rows: [getLetter([0, 0, 8, 0, 8, 17, 0, 17])] };
+  const outside = getLetterInks(getLetter(quad));
+  expect(outside.map((shape) => shape === undefined)).toEqual([false, false, false, true, true]);
+  expect(getLetterInks({ ...getBox(0, 0, 1, "transparent"), quad, size: [8, 17], shot })).toEqual(
+    outside,
+  );
+});

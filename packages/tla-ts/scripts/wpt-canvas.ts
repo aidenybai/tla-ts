@@ -26,8 +26,8 @@ export interface Canvas extends Bounds {
   letters: Map<number, LetterInk>;
   /** Where in each pixel its color is taken, across and down. */
   sample: Sample;
-  /** Where the page that it shows starts on the outermost page. */
-  origin: readonly number[];
+  /** The matrix that maps the page that it shows to the outermost page. */
+  matrix: readonly number[];
 }
 
 export const FIRST_LETTER_INK = 2 ** 24;
@@ -50,7 +50,7 @@ export const createLayer = (canvas: Canvas, bounds: Bounds): Canvas => ({
   unknown: canvas.unknown,
   letters: canvas.letters,
   sample: canvas.sample,
-  origin: canvas.origin,
+  matrix: canvas.matrix,
 });
 
 export const addUnknownInk = (canvas: Canvas, what: string, place: string) => {
