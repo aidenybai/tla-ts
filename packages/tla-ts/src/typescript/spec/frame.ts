@@ -3078,22 +3078,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       for (const isExact of [true, false]) {
         for (const group of constructorGroups) {
           if (uncoveredMask === 0) return;
-          const returning = group.returning.get(symbol);
+          const returning = group.returning.get(symbol) ?? [];
           for (const constructor of group.implementing.get(symbol) ?? []) {
             if (
               !implementing.has(constructor.symbol) &&
-              returning?.includes(constructor) !== true &&
+              !returning.includes(constructor) &&
               (constructor.typeParameters.length > 0 ||
                 checker.isTypeAssignableTo(constructor.returned, type))
             ) {
               implementing.set(constructor.symbol, constructor);
             }
           }
-          const typeConstructors = returning?.filter(
+          const typeConstructors = returning.filter(
             (constructor) => (constructor.runner !== undefined) === isRun,
           );
           if (
-            typeConstructors !== undefined &&
             typeConstructors.some((constructor) =>
               getOwnTargets(constructor.returned).includes(symbol),
             ) === isExact
