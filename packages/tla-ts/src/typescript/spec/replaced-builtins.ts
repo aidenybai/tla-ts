@@ -3,7 +3,7 @@ import ts from "@typescript/typescript6";
 export const isAssignmentOperator = (kind: ts.SyntaxKind): boolean =>
   kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
 
-const GLOBAL_OBJECTS = new Set(["globalThis", "global", "window", "self"]);
+export const GLOBAL_OBJECTS = new Set(["globalThis", "global", "window", "self"]);
 
 export const KNOWN_PURE_GLOBALS = new Set([
   "undefined",

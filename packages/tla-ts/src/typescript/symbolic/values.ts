@@ -164,6 +164,11 @@ export interface CreatedClosure {
   setReceiver: (receiver: JsValue) => void;
 }
 
+interface UnknownKeys {
+  source: string;
+  missing: ReadonlySet<Key>;
+}
+
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -188,6 +193,7 @@ export class JsObject {
   term: string | undefined = undefined;
   opened: string | undefined = undefined;
   isKnownClass = false;
+  unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
   isCopy = false;
@@ -239,6 +245,10 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
 
 export const isOpaque = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.type === "opaque";
+
+/** Whether a value may be an object. */
+export const isMaybeObject = (value: Stored) =>
+  value instanceof JsObject || value instanceof Choice || isOpaque(value);
 
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>

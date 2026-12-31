@@ -107,6 +107,11 @@ export const createGlobals = (
       for (const [key, value] of getEnumerable(source)) heap.set(target, key, value);
     }
     if (!(source instanceof JsObject)) return;
+    if (source.unknownKeys !== undefined) {
+      throw heap.refuse(
+        `a copy of the keys of ${source.unknownKeys.source}, which may set a prototype or run a setter`,
+      );
+    }
     for (const key of heap.getKeys(source)) {
       if (heap.getOwn(source, key)?.isEnumerable === true) {
         heap.set(target, key, heap.get(source, key));

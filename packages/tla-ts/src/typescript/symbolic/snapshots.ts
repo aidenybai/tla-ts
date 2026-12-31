@@ -127,6 +127,9 @@ export const createSnapshots = (heap: Heap) => {
 
   const requireCopyable = (object: JsObject) => {
     if (object.proxy !== undefined) throw heap.refuse("a proxy in the state");
+    if (object.unknownKeys !== undefined) {
+      throw heap.refuse(`a copy of ${object.unknownKeys.source} in the state`);
+    }
     if (object.call !== undefined && object.getClosure === undefined)
       throw heap.refuse("a function that a step makes in the state");
     if (object.mapped !== undefined) throw heap.refuse("a function's arguments in the state");
