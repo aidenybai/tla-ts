@@ -2776,3 +2776,63 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
     );
   });
 });
+
+const PARAMETERIZED_INSTANCE = "J(k) == INSTANCE B WITH s <- x, t <- y, C <- k";
+
+const checkNamedStep = (step: string, instance: string, next: string) =>
+  check({
+    source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nOne == 1\n${instance}\nInit == x = 0 /\\ y = 1\nNext == ${next}\n====`,
+    config: "INIT Init\nNEXT Next",
+    loadModule: (name) =>
+      name === "B"
+        ? `---- MODULE B ----\nEXTENDS Naturals, Sequences\nCONSTANT C\nVARIABLES s, t\nVal == s\nAll == <<s, t>>\nMixed == <<s, C>>\nTurn == t' = (t + 1) % 3\nKeep(a) == UNCHANGED a\nStep == ${step}\n====`
+        : undefined,
+  });
+
+describe("steps that name a definition of their instance", () => {
+  it.each([
+    ["UNCHANGED Val /\\ Turn", 4, 3],
+    ["UNCHANGED All", 2, 1],
+    ["Keep(Val) /\\ Turn", 4, 3],
+    ["Val' = 1 - s /\\ Turn", 7, 6],
+    ["Val' \\in {s, 1} /\\ Turn", 10, 6],
+    ["[s' = 1 - s /\\ Turn]_Val /\\ t' = t", 2, 1],
+    ["ENABLED (Val' = 1) /\\ UNCHANGED Val /\\ Turn", 4, 3],
+    ["UNCHANGED Mixed /\\ Turn", 4, 3],
+  ])("takes %s like TLC", async (step, generatedStates, distinctStates) => {
+    for (const [instance, next] of [
+      [PARAMETERIZED_INSTANCE, "J(1)!Step"],
+      ["J(v) == INSTANCE B WITH s <- v, t <- y, C <- 1", "J(x)!Step"],
+      ["I == INSTANCE B WITH s <- x, t <- y, C <- One", "I!Step"],
+    ]) {
+      expect(await checkNamedStep(step, instance, next)).toMatchObject({
+        status: "success",
+        generatedStates,
+        distinctStates,
+      });
+    }
+  });
+
+  it("enters the definition that UNCHANGED names in the call stack, like TLC", async () => {
+    const result = await checkNamedStep(
+      "UNCHANGED Mixed /\\ t' = Head(<<>>)",
+      PARAMETERIZED_INSTANCE,
+      "J(1)!Step",
+    );
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "Attempted to apply Head to the empty sequence.",
+      [
+        "Line 5, column 1 to line 5, column 46 in M",
+        "Line 10, column 9 to line 10, column 42 in B",
+        "Line 10, column 9 to line 10, column 23 in B",
+        "Line 10, column 19 to line 10, column 23 in B",
+        "Line 7, column 10 to line 7, column 17 in B",
+        "Line 7, column 12 to line 7, column 12 in B",
+        "Line 7, column 15 to line 7, column 15 in B",
+        "Line 5, column 46 to line 5, column 46 in M",
+        "Line 10, column 28 to line 10, column 42 in B",
+        "Line 10, column 33 to line 10, column 42 in B",
+      ],
+    ]);
+  });
+});
