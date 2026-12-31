@@ -1,0 +1,45 @@
+tla-ts starts at most 2 calls of each function at once
+TLC2 Version 0.0.36 (rev: tla-ts)
+Running breadth-first search Model-Checking with fp 0 and seed 0 with 1 worker on 18 cores with 4288MB heap and 64MB offheap memory [pid: 0] (Darwin 27.2.0 arm64, Node.js 26.15.1 64bit, MSBDiskFPSet, DiskStateQueue).
+Parsing file tla-ts-service.ts
+Starting... (2026-12-29 22:09:19)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-29 22:09:19.
+Error: Invariant editor.isCleanSaved is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ running = <<>>
+/\ returned = <<>>
+/\ openRequests = <<>>
+/\ server.saved = 0
+/\ editor.draft = 0
+/\ editor.isDirty = FALSE
+
+State 2: <editor_save line 1315, col 16 to line 1315, col 122 of module ProgramCode>
+/\ running = <<"editor.save()">>
+/\ returned = <<>>
+/\ openRequests = <<"put">>
+/\ server.saved = 0
+/\ editor.draft = 0
+/\ editor.isDirty = FALSE
+
+State 3: <editor_edit(1) line 1314, col 23 to line 1314, col 136 of module ProgramCode>
+/\ running = <<"editor.save()">>
+/\ returned = <<"editor.edit(1) returns undefined">>
+/\ openRequests = <<"put">>
+/\ server.saved = 0
+/\ editor.draft = 1
+/\ editor.isDirty = TRUE
+
+State 4: <CompleteRequest line 1316, col 20 to line 1316, col 177 of module ProgramCode>
+/\ running = <<>>
+/\ returned = <<"editor.save() returns undefined">>
+/\ openRequests = <<>>
+/\ server.saved = 0
+/\ editor.draft = 1
+/\ editor.isDirty = FALSE
+
+26 states generated, 20 distinct states found, 12 states left on queue.
+The depth of the complete state graph search is 4.
+Finished in 00s at (2026-12-29 22:09:19)
+exit 12

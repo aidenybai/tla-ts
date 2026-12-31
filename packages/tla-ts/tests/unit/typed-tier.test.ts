@@ -2614,6 +2614,30 @@ Next ==
     ]);
   });
 
+  it.each([
+    [
+      "a LET definition",
+      "IsCleared == LET cleared == [levels EXCEPT ![slots[2]] = 0] IN cleared[slots[1]] = 0",
+    ],
+    [
+      "a recursive operator",
+      "RECURSIVE Clear(_, _, _)\nClear(row, order, slot) ==\n  IF slot = 3 THEN row ELSE Clear([row EXCEPT ![order[order[slot]]] = 0], order, slot + 1)\nIsCleared == Clear(levels, slots, 2)[slots[1]] = 0",
+    ],
+  ])(
+    "finds the violation TLC finds when %s updates a packed function that an invariant reads at a stored index",
+    async (_title, spec) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES levels, slots, tick\nInit ==\n  /\\ levels = [slot \\in 0..2 |-> slot + 1]\n  /\\ slots = [slot \\in 0..2 |-> slot]\n  /\\ tick = 0\nNext == tick' = (tick + 1) % 3 /\\ UNCHANGED <<levels, slots>>\n${spec}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT IsCleared",
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "invariant-violation",
+        1,
+        1,
+      ]);
+    },
+  );
+
   it("finds the fields of a JSON object of 1,000 keys without scanning its keys for each", async () => {
     const fieldCount = 1000;
     const keys = Array.from({ length: fieldCount }, (_value, index) => `key${index}`);

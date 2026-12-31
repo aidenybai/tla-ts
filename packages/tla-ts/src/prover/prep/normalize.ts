@@ -52,6 +52,7 @@ const createDefinitionExpander = (isPragmaExpanded: boolean) => {
     const shared = Math.min(count, lastKeys.length);
     let kept = 0;
     while (kept < shared && keys[kept] === lastKeys[kept]) kept++;
+    lastKeys = [];
 
     const outLens: number[] = [];
     const hyps: (Hyp | undefined)[] = [];
@@ -713,6 +714,7 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
   const shared = Math.min(count, lastFastKeys.length);
   let kept = 0;
   while (kept < shared && keys[kept] === lastFastKeys[kept]) kept++;
+  lastFastKeys = [];
 
   fastOutPos.length = count;
   fastExprs.length = count;
