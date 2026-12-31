@@ -7,6 +7,7 @@ import { createRowFingerprinter } from "./row-fingerprint";
 import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "./packed-states";
 import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
+import { SuccessorKeys } from "./successor-keys";
 import { createRepresentative, type StateImagePlan } from "./state-image";
 import {
   type Arena,
@@ -99,6 +100,23 @@ const areSame = (reads: number[], state: Plain[], parent: Plain[]) => {
   return true;
 };
 
+type HashKey = (state: Plain[], arena: Arena, hash: Int32Array) => void;
+
+const reuseKeys = (hashNew: HashKey, start?: (state: Plain[] | undefined) => void) => {
+  const successors = new SuccessorKeys();
+  return {
+    hashKey: (state: Plain[], arena: Arena, hash: Int32Array) => {
+      if (successors.find(state, hash)) return;
+      hashNew(state, arena, hash);
+      successors.add(hash);
+    },
+    startParent: (state: Plain[] | undefined) => {
+      successors.start(state);
+      start?.(state);
+    },
+  };
+};
+
 const createRuleKeys = (
   rules: SpecRules,
   inputs: CodeInputs,
@@ -119,16 +137,17 @@ const createRuleKeys = (
           return viewed;
         };
   if (rules.key === undefined) return { represent, startParent: undefined };
-  if (rules.key.isSymmetric) return { represent, ...createKeyHasher(rules.key, inputs) };
+  if (rules.key.isSymmetric) {
+    const hasher = createKeyHasher(rules.key, inputs);
+    return { represent, ...reuseKeys(hasher.hashKey, hasher.startParent) };
+  }
   const hashView = createViewHasher(rules.key);
+  if (rules.image === undefined && view === undefined) {
+    return { represent, startParent: undefined, hashKey: hashView };
+  }
   return {
     represent,
-    startParent: undefined,
-    hashKey:
-      rules.image === undefined && view === undefined
-        ? hashView
-        : (state: Plain[], arena: Arena, hash: Int32Array) =>
-            hashView(represent(state), arena, hash),
+    ...reuseKeys((state, arena, hash) => hashView(represent(state), arena, hash)),
   };
 };
 
