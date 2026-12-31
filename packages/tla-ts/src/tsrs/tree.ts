@@ -1,7 +1,7 @@
 import { NodeFlags, SyntaxKind } from "tsrs/ast";
 import { CHILD_PROPERTIES } from "./child-properties";
 import { type NodeList, type ParentNode, SourceFile, SyntaxNode } from "./nodes";
-import { decodeText } from "./wtf8";
+import { decodeText, restoreSurrogates } from "./wtf8";
 
 const STRING_OFFSETS_POSITION = 24;
 const STRINGS_POSITION = 28;
@@ -20,6 +20,7 @@ const FLAGS_WORD = 6;
 const LIST_KIND = 0xffffffff;
 const OFFSET_MASK = 0x00ffffff;
 const CHILDREN_MASK = 0xff;
+const ACCESS_CHILDREN = 0b101;
 const NO_STRUCTURED_DATA = 0xffffffff;
 const STATEMENTS_INDEX = 2;
 const JSX_TAG_KINDS: ReadonlySet<number> = new Set([
@@ -180,6 +181,7 @@ export class SyntaxTree {
   private readonly extendedData: number;
   private readonly isAscii: boolean;
   private readonly textLength: number;
+  private readonly hasSurrogates: boolean;
   private readonly nodes: (SyntaxNode | undefined)[];
   private readonly isFile: boolean;
   private readonly statementStarts: number[];
@@ -202,6 +204,7 @@ export class SyntaxTree {
     this.statementStarts = [];
     this.hasAllStatements = false;
     this.isForcedModule = false;
+    this.hasSurrogates = file.hasText() && !file.text.isWellFormed();
     this.isFile = this.words[RECORD_WORDS] === SyntaxKind.SourceFile;
     if (!this.isFile) {
       this.fileData = 0;
@@ -465,6 +468,11 @@ export class SyntaxTree {
       if (kind === SyntaxKind.TypeReference && parent?.kind === SyntaxKind.HeritageClause) {
         kind = SyntaxKind.ExpressionWithTypeArguments;
       }
+      const isAccess =
+        kind === SyntaxKind.QualifiedName &&
+        (parent?.kind === SyntaxKind.ExpressionWithTypeArguments ||
+          parent?.kind === SyntaxKind.PropertyAccessExpression);
+      if (isAccess) kind = SyntaxKind.PropertyAccessExpression;
       const node = new SyntaxNode(
         kind,
         words[word + 1] | 0,
@@ -479,11 +487,13 @@ export class SyntaxTree {
       if (kind === SyntaxKind.Identifier || isTextKind(kind)) {
         node.text = this.getString(data & OFFSET_MASK);
       } else if (isLiteralKind(kind)) {
-        this.readLiteral(node, this.extendedData + (data & OFFSET_MASK));
+        node.text = this.getString(
+          this.view.getUint32(this.extendedData + (data & OFFSET_MASK), true),
+        );
       } else {
         const names = CHILD_PROPERTIES.get(kind);
         if (names !== undefined) {
-          pending[index - start] = data & CHILDREN_MASK;
+          pending[index - start] = isAccess ? ACCESS_CHILDREN : data & CHILDREN_MASK;
           for (let position = 0; position < names.length; position++) {
             node[names[position]] = undefined;
           }
@@ -511,20 +521,15 @@ export class SyntaxTree {
     }
   }
 
-  private readLiteral(node: SyntaxNode, position: number) {
-    node.text = this.getString(this.view.getUint32(position, true));
-    if (node.kind < SyntaxKind.FirstTemplateToken) return;
-    node.rawText = this.getString(this.view.getUint32(position + 4, true));
-    node.templateFlags = this.view.getUint32(position + 8, true);
-  }
-
   private getString(index: number): string {
     const offset = this.stringOffsets + index * 4;
     const start = this.view.getUint32(offset, true);
     const end = this.view.getUint32(offset + 4, true);
-    return this.isAscii && end <= this.textLength && this.file.hasText()
-      ? this.file.text.slice(start, end)
-      : decodeText(this.bytes.subarray(this.strings + start, this.strings + end));
+    if (this.isAscii && end <= this.textLength && this.file.hasText()) {
+      return this.file.text.slice(start, end);
+    }
+    const text = decodeText(this.bytes.subarray(this.strings + start, this.strings + end));
+    return this.hasSurrogates ? restoreSurrogates(text) : text;
   }
 
   private readReferences(position: number): FileReference[] {

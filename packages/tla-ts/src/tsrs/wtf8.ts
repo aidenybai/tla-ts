@@ -1,3 +1,5 @@
+import { TlaTypeScriptError } from "../errors";
+
 // HACK: the decoder in the tsrs package drops a leading byte order mark, which can start a string literal.
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
@@ -30,3 +32,30 @@ export const decodeText = (bytes: Uint8Array): string => {
   }
   return text + decoder.decode(start === 0 ? bytes : bytes.subarray(start));
 };
+
+const SURROGATE_START = 0xd800;
+const STAND_IN_START = 0xe000;
+const LONE_SURROGATE = /\p{Surrogate}/gu;
+const STAND_IN = /[\ue000-\ue7ff]/g;
+const WRITTEN_STAND_IN = /[\ue000-\ue7ff]|\\u\{?0*e[0-7]|&#/i;
+
+const shiftCharacter = (character: string, distance: number) =>
+  String.fromCharCode(character.charCodeAt(0) + distance);
+
+// HACK: tsrs refuses a request that has half of a surrogate pair, so a private-use character stands for it.
+export const hideSurrogates = (text: string) => {
+  if (text.isWellFormed()) return text;
+  if (WRITTEN_STAND_IN.test(text)) {
+    throw new TlaTypeScriptError(
+      "tla-ts can't read code that has both half of a surrogate pair and a character from U+E000 to U+E7FF",
+    );
+  }
+  return text.replace(LONE_SURROGATE, (character) =>
+    shiftCharacter(character, STAND_IN_START - SURROGATE_START),
+  );
+};
+
+export const restoreSurrogates = (text: string) =>
+  text.replace(STAND_IN, (character) =>
+    shiftCharacter(character, SURROGATE_START - STAND_IN_START),
+  );

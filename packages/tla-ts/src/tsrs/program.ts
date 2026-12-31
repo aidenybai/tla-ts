@@ -26,6 +26,7 @@ import {
 } from "./resolution";
 import { type FileHost, ON_DISK, RESOLVE_QUESTION, type Session, type TextMethod } from "./session";
 import { getTreeId, getTreeLease, SyntaxTree } from "./tree";
+import { hideSurrogates } from "./wtf8";
 
 export interface CompilerHost extends ResolutionHost {
   getSourceFile: (name: string, options: CreateSourceFileOptions) => SourceFile | undefined;
@@ -62,8 +63,11 @@ const createFileProgram = (
   session: Session,
   file: SourceFile,
   moduleDetection?: ModuleDetectionKind,
-) =>
-  createProgram(session, {
+): Program => {
+  const source = file.text.isWellFormed()
+    ? file
+    : createSourceFile(session, file.fileName, hideSurrogates(file.text), file.languageVersion);
+  return createProgram(session, {
     rootNames: [file.fileName],
     options: {
       noLib: true,
@@ -74,12 +78,13 @@ const createFileProgram = (
       moduleDetection,
     },
     host: {
-      getSourceFile: (name) => (name === file.fileName ? file : undefined),
+      getSourceFile: (name) => (name === file.fileName ? source : undefined),
       readFile: () => undefined,
       fileExists: (name) => name === file.fileName,
       directoryExists: () => false,
     },
   });
+};
 
 export const createSourceFile = (
   session: Session,
@@ -96,7 +101,7 @@ export const createSourceFile = (
     readTree: (file) => {
       const bytes = session.askBytes("createSourceFile", {
         fileName: fileName === "" ? "unnamed.ts" : fileName,
-        sourceText: text,
+        sourceText: hideSurrogates(text),
         options: scriptKind === undefined ? {} : { scriptKind },
       });
       if (bytes === undefined) throw new TlaTypeScriptError(`tsrs parsed no ${fileName}`);
@@ -110,7 +115,10 @@ export const createSourceFile = (
         ? createFileProgram(session, file, ModuleDetectionKind.Force).readFileTree(file)
         : tree;
     },
-    readErrors: (file) => createFileProgram(session, file).getSyntacticDiagnostics(file),
+    readErrors: (file) =>
+      createFileProgram(session, file)
+        .getSyntacticDiagnostics(file)
+        .map((diagnostic) => ({ ...diagnostic, file })),
   });
 
 export const LIBRARY_DIRECTORY = `${BUNDLED_SCHEME}///libs/`;
@@ -178,6 +186,11 @@ class ProgramFiles {
       setExternalModuleIndicator: this.setExternalModuleIndicator,
     });
     if (file === undefined) return undefined;
+    if (!file.text.isWellFormed()) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't check the types of ${name}, which has half of a surrogate pair`,
+      );
+    }
     if (!this.files.has(name)) {
       const directory = getParentDirectory(path);
       const files = this.filesByDirectory.get(directory);

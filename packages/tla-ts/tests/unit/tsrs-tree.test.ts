@@ -50,6 +50,49 @@ describe("the syntax tree that tsrs gives", () => {
     expect(getStrings(ts, source)).toEqual(["\uD800", "\uDC00a", "\u{1F600}", "é\u{1F600}"]);
   });
 
+  it.each([
+    "tag`\\x0`;",
+    "tag`\\x0${1}\\u{`;",
+    "`\\8`;",
+    "`\\u{110000}`;",
+    "/\udc38/u;",
+    "`\ud83d`; é; 'x\\udc38';",
+    "'\\ud83d\udc38\ud83d';",
+    "\udc38; 'a' +",
+    "const size = await ['\udc38'];",
+  ])("reads %j and its errors as TypeScript 6 does", (source) => {
+    const describeFile = (compiler: typeof ts) => {
+      const file = parse(compiler, "/model/escapes.ts", source);
+      const errors: ts.Diagnostic[] = Reflect.get(file, "parseDiagnostics");
+      return {
+        strings: getStrings(compiler, source),
+        tree: describeTree(compiler, "/model/escapes.ts", source),
+        errors: errors.map((error) => [error.start, error.code, error.file === file]),
+      };
+    };
+    expect(describeFile(ts)).toEqual(describeFile(typescript6));
+  });
+
+  it("refuses half of a surrogate pair next to the characters that stand for it", () => {
+    expect(() => getStrings(ts, "'\ud83d\\ue001'")).toThrow(
+      "tla-ts can't read code that has both half of a surrogate pair and a character from U+E000 to U+E7FF",
+    );
+  });
+
+  it("refuses to check the types of code that has half of a surrogate pair", () => {
+    const file = parse(ts, "/model/half.ts", "export const half = '\ud83d';");
+    expect(() =>
+      ts.createProgram({
+        rootNames: [file.fileName],
+        options: { noLib: true, types: [] },
+        host: {
+          ...ts.createCompilerHost({}),
+          getSourceFile: (name) => (name === file.fileName ? file : undefined),
+        },
+      }),
+    ).toThrow("tla-ts can't check the types of /model/half.ts, which has half of a surrogate pair");
+  });
+
   it("gives a JavaScript function its block and not the signature of its @type", () => {
     const source = `/** @type {(value: number) => number} */
 function double(value) {
@@ -80,6 +123,23 @@ class Counter {
     };
     expect(getBodies(ts)).toHaveLength(3);
     expect(getBodies(ts)).toEqual(getBodies(typescript6));
+  });
+
+  it("reads the dotted name that an interface extends as TypeScript 6 does", () => {
+    const source =
+      "interface Point extends geometry.shapes.Dot<geometry.Unit>, Named, geometry.Sized {}\n";
+    const describeAccesses = (compiler: typeof ts) => {
+      const accesses: string[] = [];
+      const visit = (node: ts.Node): void => {
+        if (compiler.isPropertyAccessExpression(node)) {
+          accesses.push(`${node.expression.getText()} ${node.name.text}`);
+        }
+        compiler.forEachChild(node, visit);
+      };
+      visit(parse(compiler, "/model/point.ts", source));
+      return { accesses, tree: describeTree(compiler, "/model/point.ts", source) };
+    };
+    expect(describeAccesses(ts)).toEqual(describeAccesses(typescript6));
   });
 
   it("leaves out the casts that JSDoc writes", () => {
