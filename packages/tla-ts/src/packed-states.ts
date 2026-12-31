@@ -134,8 +134,12 @@ export class HashedValues {
     return low;
   }
 
+  find(low: number, high: number): number {
+    return this.places[this.findSlot(low, high)];
+  }
+
   get(low: number, high: number): Plain {
-    const place = this.places[this.findSlot(low, high)];
+    const place = this.find(low, high);
     if (place === -1) throw DEOPT;
     return this.list[place];
   }

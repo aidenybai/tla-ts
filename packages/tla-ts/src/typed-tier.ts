@@ -5474,7 +5474,7 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     setExpression.kind === "Apply" &&
     isBuiltin(program, frame, setExpression.operator, "SUBSET")
   ) {
-    return getSubsetBound(program, compileValue(program, setExpression.args[0], frame));
+    return getSubsetBound(program, compileInvariantValue(program, setExpression.args[0], frame));
   }
   const isInterval =
     setExpression.kind === "FunctionSet" &&
@@ -5563,20 +5563,28 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       isBounded: false,
     };
   }
-  const target = getInvariantLoop(program, setExpression, frame);
-  if (!target) return getSetBound(program, compileValue(program, setExpression, frame), true);
-  const value = compileValue(program, setExpression, {
+  return getSetBound(program, compileInvariantValue(program, setExpression, frame), true);
+};
+
+const compileInvariantValue = (
+  program: Program,
+  expression: Expression,
+  frame: Frame,
+): Compiled => {
+  const target = getInvariantLoop(program, expression, frame);
+  if (!target) return compileValue(program, expression, frame);
+  const value = compileValue(program, expression, {
     ...frame,
     scope: getByNameScope(frame.scope, target.outer, new Map()),
     loop: target.parent,
   });
   const name = getName(program, "l");
   target.names.push({ name, value });
-  return getSetBound(
-    program,
-    { type: value.type, emit: () => getLazyCode(name), isInfallible: () => isInfallible(value) },
-    true,
-  );
+  return {
+    type: value.type,
+    emit: () => getLazyCode(name),
+    isInfallible: () => isInfallible(value),
+  };
 };
 
 const isNameOrLiteral = (expression: Expression) =>
@@ -9827,7 +9835,11 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   return { names, scope, substitutions };
 };
 
-const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Compiled => {
+interface Unchanged extends Compiled {
+  getCompared: () => string[];
+}
+
+const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Unchanged => {
   const definition = getDefinitionBody(program, expression, frame);
   if (definition?.body.kind === "Tuple" || definition?.body.kind === "Let")
     return compileUnchanged(program, definition.body, { ...frame, scope: definition.scope });
@@ -9841,6 +9853,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
     return {
       type: createBool(),
       emit: () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
+      getCompared: () => [],
     };
   }
   if (expression.kind === "Tuple") {
@@ -9849,6 +9862,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
     );
     return {
       type: createBool(),
+      getCompared: () => elements.flatMap((element) => element.getCompared()),
       emit: () =>
         elements.length === 0
           ? "true"
@@ -9861,6 +9875,7 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
   return {
     type: createBool(),
     emit: () => getSameCode(program, current.type, next.emit(), current.emit()),
+    getCompared: () => [next.emit()],
   };
 };
 
@@ -13161,12 +13176,16 @@ const compileSpec = (
     (constraint) =>
       `(state, next) => { ${getStep(`${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()};`)} }`,
   );
+  const getPropertyChecks = () =>
+    actionProperties
+      .map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`)
+      .join(" && ");
   const [propertyDeclarations, propertyStep] =
     actionProperties.length === 0
       ? ["", ""]
       : [
           getDeclarations(propertyFunctions[0].names),
-          `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
+          `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${getPropertyChecks()};`,
         ];
   const propertySource = `${unpack(`${propertyDeclarations} ${propertyStep}`)} ${propertyDeclarations}`;
   const propertyCheck = `${getReads(propertyStep, successor, "next")} ${propertyStep}`;
@@ -13174,8 +13193,34 @@ const compileSpec = (
   const actionPropertyCode = hasActionProperties
     ? `(state) => { ${propertySource} return (next) => { ${propertyCheck} }; }`
     : "undefined";
+  const nextFunctionsRead = [
+    ...propertyFunctions[1].names,
+    ...actionProperties.flatMap((property) => property.names),
+  ];
+  const nextDefinitions = new Map(nextFunctionsRead.map((item) => [item.name, item]));
+  const isSteady = (code: string, compared: Set<string>): boolean =>
+    [...new Set(code.match(/\b[a-zA-Z]\w*/g))].every((name) => {
+      if (compared.has(name)) return true;
+      if (name === "next" || successor.includes(name)) return false;
+      const definition = nextDefinitions.get(name);
+      return definition === undefined || isSteady(definition.value.emit(), compared);
+    });
+  const isPropertySteady = actionProperties.every((property) => {
+    const compared = property.unchanged
+      .getCompared()
+      .map((code) => /^\(*([a-zA-Z]\w*)(?: \?\?= \1f\(\))?\)*$/.exec(code)?.[1])
+      .filter((name) => name !== undefined);
+    return isSteady(property.action.emit(), new Set(compared));
+  });
+  const getPropertyRule = () => {
+    const unchanged = actionProperties.map((property) => property.unchanged.emit()).join(" && ");
+    const rejection = `if (!(${getPropertyChecks()})) return false;`;
+    const checkOnce = `const isKept = ${unchanged}; if (!isKept || isUnchecked) { ${rejection} if (isKept) isUnchecked = false; }`;
+    const body = `${getDeclarations(nextFunctionsRead)} ${isPropertySteady ? checkOnce : rejection}`;
+    return `let isUnchecked = true; for (let place = 0, listed = successors, next; place < listed.length && ((next = listed[place]), true); place++) { ${getReads(body, successor, "next")} ${body} } return true;`;
+  };
   const actionPropertyRule = hasActionProperties
-    ? `(state, next) => { ${propertySource} ${propertyCheck} }`
+    ? `(state, successors) => { ${propertySource} ${getPropertyRule()} }`
     : undefined;
   const keyCode =
     view !== undefined || (check.view && images.length > 0) ? viewKeyCode : symmetricKeyCode;
@@ -14797,6 +14842,8 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
+type ChunkExpander = ReturnType<typeof createChunkExpander>;
+
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MINIMUM_MERGING_WORKERS = 4;
@@ -14807,6 +14854,8 @@ const MAXIMUM_GROWTH_CHUNKS = 64;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
+const SHARED_ROWS_HANDOFF = 1 << 15;
+const SHARED_ROW_MS = 2e-3;
 const LONG_SEARCH_MS = 30;
 const LONG_SEARCH_HANDOFF = 256;
 const LIVE_HANDOFF_MS = 5;
@@ -15082,7 +15131,8 @@ const search = (
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
   const isWorkerUsed = !isFingerprinted || workerFingerprinter !== undefined;
   const isPackedAlone =
-    compiled.packedStates !== undefined && (isMainExpanding || compiled.constraints.length > 0);
+    compiled.packedStates !== undefined &&
+    (check.liveness !== undefined || compiled.constraints.length > 0);
   let pool = isWorkerUsed && !isPackedAlone ? workers : undefined;
   let workerProgram: TypedWorkerProgram | undefined;
   const createWorkerProgram = (): TypedWorkerProgram => ({
@@ -15128,16 +15178,12 @@ const search = (
     if (compiled.packedStates === undefined) {
       return check.engine?.createWordFingerprinter(steps, fingerprinterCode, stateWords);
     }
-    const rows = program.plains.rows;
-    return (
-      rows &&
-      check.engine?.createRowFingerprinter(
-        steps,
-        fingerprinterCode,
-        program.plains.recPoolList,
-        rows,
-        fingerprintRow,
-      )
+    return check.engine?.createRowFingerprinter(
+      steps,
+      fingerprinterCode,
+      program.plains.recPoolList,
+      compiled.packedStates,
+      fingerprintRow,
     );
   };
   const wordFingerprinter = getWordFingerprinter();
@@ -15621,7 +15667,41 @@ const search = (
       ? compiled.createFastEmit(fastEmitCtx)
       : fastOnSuccessor
     : onSuccessor;
-  const stepEmitAll = stepEmit === fastOnSuccessor ? fastOnSuccessors : undefined;
+  const holdPropertiesInAll = compiled.holdPropertiesInAll;
+  let stepPlaces = new Int32Array(64);
+  const arePropertiesHeld = (states: Plain[][], unchanged: Int32Array, count: number) => {
+    if (holdPropertiesInAll === undefined) return false;
+    if (stepPlaces.length < count) stepPlaces = new Int32Array(count);
+    let size = 0;
+    let isStutterListed = isStutterHeld;
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      if (unchanged[index] !== 0) {
+        if (isStutterListed) continue;
+        isStutterListed = true;
+      }
+      stepPlaces[size] = index;
+      size = (size + 1) | 0;
+    }
+    try {
+      return holdPropertiesInAll(states, stepPlaces, size, expanding.state);
+    } catch {
+      return false;
+    }
+  };
+  const onSuccessors: EmitStates = (states, unchanged, count, taken) => {
+    const holdsProperties = holdsActionProperties;
+    if (arePropertiesHeld(states, unchanged, count)) holdsActionProperties = undefined;
+    for (let index = 0; index < count; index = (index + 1) | 0) {
+      compiled.taken[0] = taken[index] | 0;
+      onSuccessor(states[index], unchanged[index] !== 0);
+    }
+    holdsActionProperties = holdsProperties;
+  };
+  const getStepEmitAll = () => {
+    if (stepEmit === fastOnSuccessor) return fastOnSuccessors;
+    return stepEmit === onSuccessor && holdPropertiesInAll !== undefined ? onSuccessors : undefined;
+  };
+  const stepEmitAll = getStepEmitAll();
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
       isSame(
@@ -15878,13 +15958,21 @@ const search = (
     const fasterRules = compiled.rules?.fasterRules.slice(sentRules) ?? [];
     sentRules += fasterRules.length;
     if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
-    return { recPools, fasterRules };
+    return recPools;
+  };
+  const shareFasterRules = (active: TypedWorkers) => {
+    const fasterRules = compiled.rules?.fasterRules;
+    if (fasterRules === undefined) return;
+    if (fasterRules.length > sentRules) sendRecords(active);
+    const received = active.takeFasterRules();
+    fasterRules.push(...received);
+    if (active.count === 1) sentRules += received.length;
   };
   const createAhead = (
     first: number,
     active: TypedWorkers,
-    mainExpander: ReturnType<typeof createChunkExpander> | undefined,
-    createWaitExpander: () => ReturnType<typeof createChunkExpander>,
+    mainExpander: ChunkExpander | undefined,
+    createWaitExpander: () => ChunkExpander,
   ) => {
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
@@ -15909,7 +15997,7 @@ const search = (
     let ownStartedAt = 0;
     let waits = 0;
     let waitedMs = 0;
-    let waitExpander: ReturnType<typeof createChunkExpander> | undefined;
+    let waitExpander: ChunkExpander | undefined;
     const addStart = () => {
       pushWord(starts, keys.start);
       pushWord(pageIndexes, keys.pages.length - 1);
@@ -16016,14 +16104,21 @@ const search = (
       return worker;
     };
     const packedStates = compiled.packedStates;
-    const sentValues = new Int32Array(active.count);
-    const sendChunk = (worker: number, chunk: TypedChunk) => {
+    const sentValues = new Int32Array(active.count + 1);
+    const addHashedValues = (thread: number, chunk: TypedChunk) => {
       const values = packedStates?.values.list;
-      if (values !== undefined && values.length > sentValues[worker]) {
-        chunk.hashedValues = values.slice(sentValues[worker]);
-        sentValues[worker] = values.length;
-      }
+      if (values === undefined || values.length === sentValues[thread]) return;
+      chunk.hashedValues = values.slice(sentValues[thread]);
+      sentValues[thread] = values.length;
+    };
+    const sendChunk = (worker: number, chunk: TypedChunk) => {
+      addHashedValues(worker, chunk);
+      shareFasterRules(active);
       active.send(worker, chunk);
+    };
+    const expandOwnChunk = (expander: ChunkExpander, chunk: TypedChunk) => {
+      addHashedValues(active.count, chunk);
+      active.keep(expander.expand(chunk));
     };
     const createdAt = performance.now();
     const getPendingLimit = () => {
@@ -16055,7 +16150,7 @@ const search = (
       const chunk = mainExpander && takeChunk(getPartSize(), true);
       if (mainExpander === undefined || chunk === undefined) return false;
       const expandedAt = performance.now();
-      active.keep(mainExpander.expand(chunk));
+      expandOwnChunk(mainExpander, chunk);
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
@@ -16307,7 +16402,7 @@ const search = (
           true,
         );
         if (chunk === undefined) return false;
-        active.keep(waitExpander.expand(chunk));
+        expandOwnChunk(waitExpander, chunk);
         return true;
       };
       readStarts();
@@ -16317,8 +16412,7 @@ const search = (
       while (merged < statistics.distinct) {
         if (getRecordCount() !== recordCount) {
           recordCount = getRecordCount();
-          const sent = sendRecords(active);
-          waitExpander?.loadRecords(structuredClone(sent.recPools), sent.fasterRules);
+          waitExpander?.loadRecords(structuredClone(sendRecords(active)));
         }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
@@ -16367,6 +16461,8 @@ const search = (
     const isWorthwhile =
       waiting >= handoff || (isMainExpanding && waiting * stateMs >= SECOND_THREAD_HANDOFF_MS);
     if (index < earliestHandoff || !isWorthwhile) return index;
+    const isSharingRows = isMainExpanding && compiled.packedStates !== undefined;
+    if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
       workerProgram = createWorkerProgram();
       active.load(workerProgram);
@@ -16378,14 +16474,15 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
-    const recPools = sendRecords(active).recPools;
+    const recPools = sendRecords(active);
     const loadedProgram = workerProgram;
     const createWaitExpander = () => {
       sendRecords(active);
-      const expander = createChunkExpander(
-        structuredClone(loadedProgram),
-        check.engine?.replaceSearch,
-      );
+      const ownProgram = structuredClone(loadedProgram);
+      if (ownProgram.rules !== undefined && compiled.rules !== undefined) {
+        ownProgram.rules.fasterRules = compiled.rules.fasterRules;
+      }
+      const expander = createChunkExpander(ownProgram, check.engine?.replaceSearch);
       expander.loadRecords(
         structuredClone(program.plains.recPoolList.map((recPool) => recPool.getWorkerData())),
       );
@@ -16643,7 +16740,7 @@ const search = (
       enabled.fill(0);
       compiled.composed[0] = 0;
       try {
-        compiled.next(state, stepEmit);
+        compiled.next(state, stepEmit, stepEmitAll);
       } catch (error) {
         if (error !== STOP) throw error;
       }

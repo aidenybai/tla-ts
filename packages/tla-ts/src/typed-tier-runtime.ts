@@ -2418,6 +2418,7 @@ export const createChunkExpander = (
   replace: ReplaceSearch | undefined,
 ) => {
   const recPools: RecPool[] = [];
+  let knownRules = worker.rules?.fasterRules.length ?? 0;
   const create = () => createExpand(worker, recPools, replace);
   let expand = worker.hasRecords && worker.rules !== undefined ? undefined : create();
   return {
@@ -2427,11 +2428,17 @@ export const createChunkExpander = (
     },
     loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[] = []) => {
       worker.rules?.fasterRules.push(...fasterRules);
+      knownRules += fasterRules.length;
       for (let index = 0; index < pools.length; index++) {
         const data = pools[index];
         if (index < recPools.length) recPools[index].grow(data);
         else recPools.push(new RecPool(data.maxLen, undefined, data));
       }
+    },
+    takeFasterRules: (): FasterRule[] => {
+      const fasterRules = worker.rules?.fasterRules.slice(knownRules) ?? [];
+      knownRules += fasterRules.length;
+      return fasterRules;
     },
   };
 };

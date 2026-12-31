@@ -37,6 +37,11 @@ export interface TypedRangesMessage {
   ranges: PlacedRange[];
 }
 
+export interface TypedRulesMessage {
+  kind: "rules";
+  fasterRules: FasterRule[];
+}
+
 export type TypedWorkerMessage =
   | TypedProgramMessage
   | TypedRecordsMessage
@@ -48,6 +53,8 @@ export interface TypedWorkers {
   /** Replaces the threads that still expand states of a search that started over. */
   load: (program: TypedWorkerProgram) => void;
   loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[]) => void;
+  /** Returns the faster rules that the threads made since the last call. */
+  takeFasterRules: () => FasterRule[];
   isReady: () => boolean;
   send: (worker: number, chunk: TypedChunk) => void;
   getPending: (worker: number) => number;
@@ -78,6 +85,7 @@ export const createTypedWorkers = (
   // HACK: Bun counts a shared buffer as new memory each time a thread gets it, and collects garbage early.
   const sentTables: Pick<TypedChunk, "coordHashes" | "claims">[] = [];
   const found: PlacedRange[][] = [];
+  const fasterRules: FasterRule[] = [];
   let generation = 0;
   let received = 0;
   const drain = () => {
@@ -85,8 +93,9 @@ export const createTypedWorkers = (
     for (let position = 0; position < workers.length; position++) {
       let packet = threads.receiveMessageOnPort(workers[position].port);
       while (packet) {
-        const result: TypedChunkResult | TypedRangesMessage = packet.message;
+        const result: TypedChunkResult | TypedRangesMessage | TypedRulesMessage = packet.message;
         if ("ranges" in result) found.push(result.ranges);
+        else if ("fasterRules" in result) fasterRules.push(...result.fasterRules);
         else {
           results.set(result.first, result);
           pending[position]--;
@@ -101,6 +110,7 @@ export const createTypedWorkers = (
     workers.length = 0;
     results.clear();
     found.length = 0;
+    fasterRules.length = 0;
     pending.fill(0);
     received = 0;
     control = createControl();
@@ -136,10 +146,11 @@ export const createTypedWorkers = (
         } satisfies TypedProgramMessage);
       }
     },
-    loadRecords: (pools, fasterRules) => {
-      const message: TypedRecordsMessage = { kind: "records", pools, fasterRules };
+    loadRecords: (pools, sentRules) => {
+      const message: TypedRecordsMessage = { kind: "records", pools, fasterRules: sentRules };
       for (const worker of workers) worker.worker.postMessage(message);
     },
+    takeFasterRules: () => fasterRules.splice(0),
     isReady: () => {
       for (let position = 1; position <= count; position++) {
         if (Atomics.load(control, position) !== generation) return false;
