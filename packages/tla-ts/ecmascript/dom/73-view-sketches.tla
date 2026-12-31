@@ -254,11 +254,13 @@ SketchPiece(got, at, frag) ==
 SketchAspect(aspect) ==
   <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),
     IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>>>
-SketchFramed(s, id, spot, view, zoom) == N("{\"size\":") \o SketchNumbers(CssViewSize(s, WebPageAt(s, id).document)) \o N(",\"scale\":") \o CssNumberText(zoom) \o N(",\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(s, id)).value \o <<125>>
+SketchFramed(s, id, spot, view, zoom) ==
+  LET isNear == NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, WebPageOfNode(s, WebPageAt(s, id).container)))
+  IN N("{\"isGuarded\":") \o SketchTruth(~isNear) \o N(",\"size\":") \o SketchNumbers(CssViewSize(s, WebPageAt(s, id).document)) \o N(",\"scale\":") \o CssNumberText(zoom) \o N(",\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(s, id)).value \o <<125>>
 \* An SVG image that holds more than shapes, as a page that is as large as the image.
 SketchHoused(s, element, request, size, spot, view) ==
   LET housed == VectorHoused(s, CanvasVector(s, element, request, size), size)
-  IN N("{\"size\":") \o SketchNumbers(size) \o N(",\"scale\":1,\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(housed, Len(housed.realms))).value \o <<125>>
+  IN N("{\"isGuarded\":false,\"size\":") \o SketchNumbers(size) \o N(",\"scale\":1,\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(housed, Len(housed.realms))).value \o <<125>>
 \* The canvas under a root whose color scheme isn't that of the element around its page, or nothing (CSS Color Adjustment 1 §2.4).
 \* The page that a frame starts with has none either (https://github.com/w3c/csswg-drafts/issues/9624).
 SketchSurface(got, root) ==

@@ -85237,10 +85237,12 @@ SketchPiece(got, at, frag) ==
 SketchAspect(aspect) ==
   <<IF aspect[1] = 1 THEN N("fill") ELSE IF aspect[2] = 2 THEN N("cover") ELSE N("contain"),
     IF aspect[1] < 2 THEN N("0% 0%") ELSE CssNumberText(NumFromInt(50 * ((aspect[1] - 2) % 3))) \o N("% ") \o CssNumberText(NumFromInt(50 * ((aspect[1] - 2) \div 3))) \o <<37>>>>
-SketchFramed(s, id, spot, view, zoom) == N("{\"size\":") \o SketchNumbers(CssViewSize(s, WebPageAt(s, id).document)) \o N(",\"scale\":") \o CssNumberText(zoom) \o N(",\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(s, id)).value \o <<125>>
+SketchFramed(s, id, spot, view, zoom) ==
+  LET isNear == NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, WebPageOfNode(s, WebPageAt(s, id).container)))
+  IN N("{\"isGuarded\":") \o SketchTruth(~isNear) \o N(",\"size\":") \o SketchNumbers(CssViewSize(s, WebPageAt(s, id).document)) \o N(",\"scale\":") \o CssNumberText(zoom) \o N(",\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(s, id)).value \o <<125>>
 SketchHoused(s, element, request, size, spot, view) ==
   LET housed == VectorHoused(s, CanvasVector(s, element, request, size), size)
-  IN N("{\"size\":") \o SketchNumbers(size) \o N(",\"scale\":1,\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(housed, Len(housed.realms))).value \o <<125>>
+  IN N("{\"isGuarded\":false,\"size\":") \o SketchNumbers(size) \o N(",\"scale\":1,\"position\":") \o QuoteJSONString(spot) \o N(",\"view\":") \o SketchNumbers(view) \o N(",\"rows\":") \o Val(SketchOf(housed, Len(housed.realms))).value \o <<125>>
 SketchSurface(got, root) ==
   LET container == IF WebIsActive(got.s, got.doc) THEN WebPageAt(got.s, WebPageOf(got.s, got.doc)).container ELSE Null
       outer == CssReadyFor(got.s, container, {})

@@ -4,6 +4,7 @@ import {
   blendInk,
   createLayer,
   getShapedInk,
+  guardSpot,
   putInk,
 } from "./wpt-canvas";
 import type { Canvas, Sample } from "./wpt-canvas";
@@ -133,6 +134,7 @@ interface ShapeRow extends SketchRow {
 type Row = TextRow | BoxRow | ShapeRow;
 
 interface FramePage {
+  isGuarded: boolean;
   size: number[];
   scale: number;
   position: string;
@@ -575,7 +577,8 @@ const getPageLayer = (
   return getContentLayer(size, "none", page.position, page.view, (_size, across, down) => {
     const spot = Math.floor(down / page.scale) * width + Math.floor(across / page.scale);
     const alpha = inner.alphas?.[spot] ?? 1;
-    return alpha === 0 ? undefined : { value: inner.pixels[spot], alpha };
+    const isGuarded = page.isGuarded || inner.guards?.[spot] === 1;
+    return alpha === 0 ? undefined : { value: inner.pixels[spot], alpha, isGuarded };
   });
 };
 
@@ -706,6 +709,7 @@ const paintShot = (
     const layer = layers[parts[index]];
     const alpha = layer.alphas?.[own] ?? 1;
     if (alpha > 0) putInk(canvas, spot, layer.pixels[own], alpha * veils[index]);
+    if (layer.guards?.[own] === 1) guardSpot(canvas, spot);
   }
 };
 
@@ -934,6 +938,7 @@ const paintBox = (
   visitPixels(canvas, row, getVeil, (spot, across, down, veil) => {
     if (restInk !== undefined) {
       putInk(canvas, spot, restInk, veil);
+      if (row.rest.startsWith("embed:")) guardSpot(canvas, spot);
       return;
     }
     const gaps = getGaps(row, { across, down });
@@ -982,6 +987,7 @@ const paintBox = (
     if (typeof content === "object" && isIn(2, inner, innerRadii)) {
       const shade = getLayerShade(row, content, across, down);
       if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
+      if (shade?.isGuarded) guardSpot(canvas, spot);
     }
     if (stroke === undefined) return;
     const style = row.styles[stroke.side];
@@ -1057,6 +1063,24 @@ const readGlass = (group: Group) =>
 
 const getGroupReach = (group: Group) => getReach(readOwnFilter(group) ?? []);
 
+const paintUnknown = (layer: Canvas, alphas: Float64Array, what: string) => {
+  for (let spot = 0; spot < layer.pixels.length; spot += 1) {
+    if (alphas[spot] > 0) {
+      layer.pixels[spot] = addUnknownInk(layer, what, `${layer.pixels[spot]}`);
+    }
+  }
+};
+
+const takeGuarded = (layer: Canvas, alphas: Float64Array) => {
+  const taken: { spot: number; ink: number; alpha: number }[] = [];
+  for (const [spot, guard] of layer.guards?.entries() ?? []) {
+    if (guard === 0) continue;
+    taken.push({ spot, ink: layer.pixels[spot], alpha: alphas[spot] });
+    alphas[spot] = 0;
+  }
+  return taken;
+};
+
 const applyFilter = (
   layer: Canvas,
   what: string,
@@ -1064,14 +1088,12 @@ const applyFilter = (
   readPicture: ReadPicture,
 ) => {
   if (layer.alphas === null || steps?.length === 0) return;
-  if (steps !== undefined) {
-    filterLayer(layer, layer.alphas, steps, readPicture);
-    return;
-  }
-  for (let spot = 0; spot < layer.pixels.length; spot += 1) {
-    if (layer.alphas[spot] > 0) {
-      layer.pixels[spot] = addUnknownInk(layer, what, `${layer.pixels[spot]}`);
-    }
+  const taken = what.includes("url(") ? takeGuarded(layer, layer.alphas) : [];
+  if (steps === undefined) paintUnknown(layer, layer.alphas, what);
+  else filterLayer(layer, layer.alphas, steps, readPicture);
+  for (const one of taken) {
+    putInk(layer, one.spot, one.ink, one.alpha);
+    guardSpot(layer, one.spot);
   }
 };
 
@@ -1100,6 +1122,7 @@ const createGlass = (canvas: Canvas, group: Group, box: Clip, readPicture: ReadP
     );
     const source = (row - canvas.top) * canvas.width + column - canvas.left;
     putInk(behind, spot, canvas.pixels[source], canvas.alphas?.[source] ?? 1);
+    if (canvas.guards?.[source] === 1) guardSpot(behind, spot);
   }
   applyFilter(behind, `backdrop-filter:${group.backdrop}`, steps, readPicture);
   putLayer(glass, behind, (pointX, pointY) => (isInClip(box, pointX, pointY) ? 1 : 0), "normal");
@@ -1116,6 +1139,7 @@ const putLayer = (canvas: Canvas, layer: Canvas, getVeil: GetVeil, blend: string
     const [pointX, pointY] = getPoint(layer, spot);
     const veil = getVeil(pointX, pointY);
     blendInk(canvas, row * canvas.width + column, layer.pixels[spot], alpha * veil, blend);
+    if (veil > 0 && layer.guards?.[spot] === 1) guardSpot(canvas, row * canvas.width + column);
   }
 };
 
@@ -1318,6 +1342,7 @@ export const paintSketch = (
     letters: new Map(),
     sample,
     matrix: [1, 0, 0, 1, 0, 0],
+    guards: /"isGuarded":true|"rest":"embed:/.test(sketch) ? new Uint8Array(WIDTH * HEIGHT) : null,
   };
   const rows: Row[] = JSON.parse(sketch);
   paintRows(page, rows.map(getOnCanvas), readPicture, hasBoxLetters);

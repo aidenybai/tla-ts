@@ -25,6 +25,7 @@ const getInks = (primitives: Primitive[], color: number, ...points: number[]) =>
     left: 0,
     top: 0,
     matrix: [1, 0, 0, 1, 0, 0],
+    guards: null,
     width: SIZE,
     height: SIZE,
     pixels: new Float64Array(SIZE * SIZE),

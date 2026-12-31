@@ -1,6 +1,7 @@
 export interface Shade {
   value: number;
   alpha: number;
+  isGuarded?: boolean;
 }
 
 export type Triple = [number, number, number];

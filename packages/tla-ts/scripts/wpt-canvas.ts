@@ -28,6 +28,8 @@ export interface Canvas extends Bounds {
   sample: Sample;
   /** The matrix that maps the page that it shows to the outermost page. */
   matrix: readonly number[];
+  /** The pixels that show a frame of another origin, which no SVG filter reads. */
+  guards: Uint8Array | null;
 }
 
 export const FIRST_LETTER_INK = 2 ** 24;
@@ -51,6 +53,7 @@ export const createLayer = (canvas: Canvas, bounds: Bounds): Canvas => ({
   letters: canvas.letters,
   sample: canvas.sample,
   matrix: canvas.matrix,
+  guards: canvas.guards && new Uint8Array(bounds.width * bounds.height),
 });
 
 export const addUnknownInk = (canvas: Canvas, what: string, place: string) => {
@@ -115,6 +118,7 @@ export const putInk = (canvas: Canvas, spot: number, ink: number, alpha: number)
     const isHidden = ink >= FIRST_LETTER_INK && getInkColor(canvas, ink) === below;
     if (!isHidden || (alphas !== null && alphas[spot] < 1)) canvas.pixels[spot] = ink;
     if (alphas !== null) alphas[spot] = 1;
+    if (canvas.guards !== null) canvas.guards[spot] = 0;
     return;
   }
   if (alphas === null) {
@@ -125,6 +129,10 @@ export const putInk = (canvas: Canvas, spot: number, ink: number, alpha: number)
   const total = alpha + covered * (1 - alpha);
   canvas.pixels[spot] = covered === 0 ? ink : mixInks(canvas, ink, below, alpha / total);
   alphas[spot] = total;
+};
+
+export const guardSpot = (canvas: Canvas, spot: number) => {
+  if (canvas.guards !== null) canvas.guards[spot] = 1;
 };
 
 const addLight = (canvas: Canvas, spot: number, ink: number, alpha: number) => {
