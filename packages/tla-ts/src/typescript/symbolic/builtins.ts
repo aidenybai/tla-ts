@@ -1072,7 +1072,7 @@ export const createGlobals = (
     forEach: (receiver, args) => {
       const map = requireEntries(receiver);
       const callback = tools.requireFunction(args[0]);
-      for (const [key, value] of readEntries(map)) {
+      for (const [key, value] of readEntries(heap, map)) {
         heap.call(callback, args[1], [value, key, receiver]);
       }
       return undefined;

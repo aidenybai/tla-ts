@@ -81,7 +81,6 @@ interface ContractsOptions {
   addUndescribed: (text: string) => void;
   getPath: () => string;
   requireCovered: () => void;
-  hasOtherBuiltins: () => boolean;
   isHoldingObjects: () => boolean;
   restart: () => never;
 }
@@ -828,7 +827,7 @@ export const createContracts = (options: ContractsOptions) => {
     claimArguments(activation);
     heap.unread = {
       count: heap.getCount(),
-      hasOtherBuiltins: options.hasOtherBuiltins(),
+      hasOtherBuiltins: heap.hasOtherBuiltins,
     };
     const call = heap.createPlain([
       ["subject", activation.subject],

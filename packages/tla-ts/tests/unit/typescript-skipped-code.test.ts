@@ -12,11 +12,12 @@ const events: any = channel("skipped-code");
 
 const SAME = "exit.ok && exit.value === args[0]";
 
-const isProved = (body: string) => {
+const isProved = (body: string, files = new Map<string, string>()) => {
   try {
     const source = compileSymbolicProofSpec({
       source: desugar(`${HEADER}${body}`, "spec.ts", "prove"),
-      fileName: "spec.ts",
+      fileName: "/spec.ts",
+      files,
     }).source;
     const definitions = [...source.matchAll(/\n\w+Contract[^\n]* ==\n([\s\S]*?)\n\n/g)];
     return definitions.length > 0 && definitions.every((found) => found[1].trim() === "TRUE");
@@ -136,6 +137,34 @@ describe("contracts of a call that the prover can't follow in part", () => {
     ["break", `for (;;) { try { ${REFUSED} break; } catch {} return 1; }`],
     ["continue", `for (const item of [1, 2]) { try { ${REFUSED} continue; } catch {} return 1; }`],
   ])("refuse a claim that skips %s", (_name, body) => {
+    expect(isProved(createPut(body))).toBe(false);
+  });
+
+  it.each([
+    ["return", `try { ${REFUSED} return size; } catch {}`],
+    ["return with a value that it can't follow", `try { return ${REFUSED} } catch {}`, "exit.ok"],
+    [
+      "return with a value of its own",
+      `try { const own = size; ${REFUSED} return own; } catch {}`,
+      "exit.ok",
+    ],
+    ["break", `for (;;) { try { ${REFUSED} break; } catch { return size; } }`],
+    ["continue", `for (const item of [1, 2]) { try { ${REFUSED} continue; } catch {} }`],
+    [
+      "a labelled break",
+      `outer: for (;;) { for (;;) { try { ${REFUSED} break outer; } catch { break outer; } } }`,
+    ],
+    ["a break of its own loop", `try { for (;;) { ${REFUSED} break; } } catch {}`],
+    ["a break of its own switch", `try { switch (size) { case 1: ${REFUSED} break; } } catch {}`],
+  ])("prove what holds when it may leave by %s", (_name, body, claim = SAME) => {
+    expect(isProved(createPut(body, claim))).toBe(true);
+  });
+
+  it.each([
+    ["a value that it can't follow", `try { return ${REFUSED} } catch {}`],
+    ["a value of its own", `try { const size = 1; ${REFUSED} return size; } catch {}`],
+    ["a value that it changes", `let own = size; try { ${REFUSED} own = 1; return own; } catch {}`],
+  ])("refuse a claim about a return of %s", (_name, body) => {
     expect(isProved(createPut(body))).toBe(false);
   });
 
@@ -344,5 +373,418 @@ describe("contracts whose code uses iterator helpers", () => {
     ],
   ])("know %s", (_name, body) => {
     expect(isProved(createPut(body))).toBe(true);
+  });
+});
+
+const BOX = "const box = { count: 1 };";
+
+const IS_SAME_BOX = "box.count === 1";
+
+const createChange = (setup: string, change: string, read: string) =>
+  createPut(`${setup} try { ${REFUSED} ${change} } catch {} return ${read} ? size : -1;`);
+
+describe("contracts that read what a skipped part may reach", () => {
+  it.each([
+    ["an object", BOX, "box.count = 2;", IS_SAME_BOX],
+    ["another name", `${BOX} const same = box;`, "same.count = 2;", IS_SAME_BOX],
+    ["a field", `${BOX} const holder = { box };`, "holder.box.count = 2;", IS_SAME_BOX],
+    [
+      "a key of a Map",
+      `${BOX} const held = new Map([[box, 1]]);`,
+      "for (const key of held.keys()) key.count = 2;",
+      IS_SAME_BOX,
+    ],
+    [
+      "a function of a function",
+      `${BOX} const change = () => { box.count = 2; }; const outer = () => change();`,
+      "outer();",
+      IS_SAME_BOX,
+    ],
+    [
+      "a getter",
+      `${BOX} const held = { get change() { box.count = 2; return 1; } };`,
+      "held.change;",
+      IS_SAME_BOX,
+    ],
+    [
+      "a bound receiver",
+      `${BOX} const change = function (this: any) { this.count = 2; }.bind(box);`,
+      "change();",
+      IS_SAME_BOX,
+    ],
+    ["a proxy", `${BOX} const held = new Proxy(box, {});`, "held.count = 2;", IS_SAME_BOX],
+    [
+      "a field of a class",
+      `${BOX} class Change { made = (box.count = 2); }`,
+      "new Change();",
+      IS_SAME_BOX,
+    ],
+    [
+      "a private method",
+      `${BOX} class Change { #go() { box.count = 2; } go() { this.#go(); } } const held = new Change();`,
+      "held.go();",
+      IS_SAME_BOX,
+    ],
+    [
+      "a prototype",
+      `${BOX} const held = Object.create({ go() { box.count = 2; } });`,
+      "held.go();",
+      IS_SAME_BOX,
+    ],
+    [
+      "a cause",
+      `${BOX} const held: any = new Error("a", { cause: box });`,
+      "held.cause.count = 2;",
+      IS_SAME_BOX,
+    ],
+    ["a list", "const held = [1];", "held.push(2);", "held.length === 1"],
+    ["a Map", "const held = new Map([[1, 1]]);", "held.set(2, 2);", "[...held].length === 1"],
+    [
+      "a list in a list",
+      "const inner = [1]; const held = [inner];",
+      "inner[0] = 2;",
+      'held.join() === "1"',
+    ],
+    ["a variable", "let made = 1;", "made += 1;", "made === 1"],
+    ["a variable in a callback", "let made = 1;", "[1].map(() => { made = 2; });", "made === 1"],
+    ["a variable that it sets", "let made = 1;", "made = 2;", "made === 1"],
+    ["a variable that it sets twice", "let made = 1;", "made = 2; made = 3;", "made !== 2"],
+    [
+      "a variable that it sets to a changed one",
+      "let made = 1; let other = 1;",
+      "other = 5; made = other;",
+      "made !== 5",
+    ],
+    [
+      "a variable that a function sets, too",
+      "let made = 1; const change = () => { made = 3; };",
+      "made = 2; change();",
+      "made !== 3",
+    ],
+    ["a variable that it declares again", "var made = 1;", "var made = 2; made = 3;", "made !== 2"],
+    [
+      "a function that reads its own variable",
+      "const own = 1; let run = () => own;",
+      "const own = 5; run = () => own;",
+      "run() === 1",
+    ],
+    [
+      "a function that it makes",
+      "let run: any = undefined;",
+      'run = () => 1; Object.defineProperty(run, "length", { value: 5 });',
+      "run === undefined || run.length === 0",
+    ],
+    [
+      "a pattern that it makes",
+      "let held = /b/g;",
+      'held = /a/g; held.test("a");',
+      "held.lastIndex === 0",
+    ],
+    [
+      "a builtin that is an argument",
+      "const held: any = {}; const change = (held: any) => { held.max = () => 9; };",
+      "change(Math);",
+      "Math.max(1, 0) === 1",
+    ],
+    ["a builtin", "const held: any = Math;", "held.max = () => 9;", "Math.max(1, 0) === 1"],
+    [
+      "a builtin behind a proxy",
+      "const held: any = new Proxy(Math, {});",
+      "held.max = () => 9;",
+      "Math.max(1, 0) === 1",
+    ],
+    [
+      "a builtin that a variable holds since",
+      "let held: any = {};",
+      "held = Math; held.max = () => 9;",
+      "Math.max(1, 0) === 1",
+    ],
+    [
+      "an object that an iterator gives",
+      `${BOX} const held: any = [box].values();`,
+      "held.next().value.count = 2;",
+      IS_SAME_BOX,
+    ],
+    [
+      "a proxy that it revokes",
+      `${BOX} const { proxy, revoke } = Proxy.revocable(box, {});`,
+      "revoke();",
+      "proxy.count === 1",
+    ],
+    [
+      "a parameter through the arguments",
+      'const [list, read] = (Function("count", "return [arguments, () => count]") as any)(1);',
+      "list[0] = 2;",
+      "read() === 1",
+    ],
+    [
+      "a variable of a compiled function",
+      'const [change, read] = (Function("let count = 1; return [() => { count = 2; }, () => count]") as any)();',
+      "change();",
+      "read() === 1",
+    ],
+    [
+      "a builtin in a list",
+      "const held: any = [Math];",
+      "held[0].max = () => 9;",
+      "Math.max(1, 0) === 1",
+    ],
+  ])("know that it may change %s", (_name, setup, change, read) => {
+    expect(isProved(createChange(setup, change, read))).toBe(false);
+    expect(isProved(createChange(setup, "", read))).toBe(true);
+  });
+
+  it.each([
+    ["a variable that it may not set", "let made = 1;", "made = 2;", "made === 2"],
+    ["an iterator", "const held = [1, 2].values();", "held.next();", "held.next().value === 1"],
+    [
+      "a generator",
+      `${BOX} const held = (function* () { box.count = 2; yield 1; })();`,
+      "held.next();",
+      IS_SAME_BOX,
+    ],
+    [
+      "the arguments of an outer function",
+      `${BOX} const held = (function (_box: any) { return () => { arguments[0].count = 2; }; })(box);`,
+      "held();",
+      IS_SAME_BOX,
+    ],
+    [
+      "a module of Node",
+      'const held: any = process.getBuiltinModule("events"); const before = held.defaultMaxListeners;',
+      "held.setMaxListeners(20);",
+      "held.defaultMaxListeners === before",
+    ],
+    [
+      "a subscriber",
+      `${BOX} const change = () => { box.count = 2; }; events.subscribe(change);`,
+      "events.publish(1);",
+      IS_SAME_BOX,
+    ],
+    [
+      "a store",
+      `${BOX} const store: any = new AsyncLocalStorage(); store.enterWith?.(box);`,
+      "store.getStore().count = 2;",
+      IS_SAME_BOX,
+    ],
+  ])("refuse a claim about what it changes by %s", (_name, setup, change, read) => {
+    expect(isProved(createChange(setup, change, read))).toBe(false);
+  });
+
+  it.each([
+    ["a list", "const held = [1];", "of held", "if (held.length < 2) held.push(each);"],
+    [
+      "a Map",
+      "const held = new Map([[1, 1]]);",
+      "of held",
+      "if (held.size < 2) held.set(2, each[0]);",
+    ],
+    ["a Set", "const held = new Set([1]);", "of held", "if (held.size < 2) held.add(2);"],
+  ])(
+    "refuse a claim about the turns of a loop over %s that it changes",
+    (_name, setup, head, change) => {
+      const body = `${setup} let turns = 0; for (const each ${head}) { turns++; try { ${REFUSED} ${change} } catch {} } return turns === 1 ? size : -1;`;
+      expect(isProved(createPut(body))).toBe(false);
+      expect(isProved(createPut(body.replace(change, "")))).toBe(true);
+    },
+  );
+
+  it.each([
+    [
+      "calls a function of the first",
+      `${BOX} let run = () => {};`,
+      "run = () => { box.count = 2; };",
+      "",
+      "run();",
+      IS_SAME_BOX,
+    ],
+    [
+      "changes what the variable of a kept function holds since",
+      "let box = { count: 1 }; const held: any = {};",
+      "held.go = () => { box.count = 2; };",
+      "box = { count: 1 }; const seen = box;",
+      "held.go();",
+      "seen.count === 1",
+    ],
+    [
+      "sets a variable by a function of the first",
+      "let made = 1; const held: any = {};",
+      "held.go = () => { made = 2; };",
+      "made = 1;",
+      "held.go();",
+      "made === 1",
+    ],
+    [
+      "changes an object that the first kept",
+      "let box = { count: 1 }; const seen = box; const held: any = {};",
+      "const own = box; held.go = () => { own.count = 2; };",
+      "box = { count: 1 };",
+      "held.go();",
+      "seen.count === 1",
+    ],
+  ])("refuse a claim when a second part %s", (_name, setup, first, between, second, read) => {
+    const body = `${setup} try { ${REFUSED} ${first} } catch {} ${between}`;
+    expect(isProved(createChange(body, second, read))).toBe(false);
+  });
+
+  it.each([
+    [
+      "its receiver",
+      "const own = { count: 1, run() { try { REFUSED this.count = 2; } catch {} } }; own.run(); const count = own.count;",
+    ],
+    [
+      "the parent of its receiver",
+      "let count = 1; const own: any = { __proto__: { go() { count = 2; } }, run() { try { REFUSED super.go(); } catch {} } }; own.run();",
+    ],
+    [
+      "its arguments",
+      "const box = { count: 1 }; (function (_box: any) { try { REFUSED arguments[0].count = 2; } catch {} })(box); const count = box.count;",
+    ],
+    [
+      "a class that it makes an instance of",
+      "class Box { static count = 1; constructor() { try { REFUSED (new.target as any).count = 2; } catch {} } } new Box(); const count = Box.count;",
+    ],
+  ])("refuse a claim about what a part changes through %s", (_name, body) => {
+    expect(
+      isProved(createPut(`${body.replace("REFUSED", REFUSED)} return count === 1 ? size : -1;`)),
+    ).toBe(false);
+  });
+
+  it.each([
+    [
+      "another argument",
+      "held: { isSet: boolean }, other: { isSet: boolean }",
+      "const before = other.isSet;",
+      "held.isSet = !before;",
+      "other.isSet === before",
+    ],
+    [
+      "an argument of any type",
+      "held: any, other: { count: number }",
+      "const before = other.count;",
+      "held.count = 2;",
+      "other.count === before",
+    ],
+    [
+      "an element of a copied list",
+      "held: { isSet: boolean }[]",
+      "const before = held[0]?.isSet; const copy = held.slice();",
+      "copy[0].isSet = !before;",
+      "held[0]?.isSet === before",
+    ],
+    [
+      "a field of a copy",
+      "held: any, other: { count: number }",
+      "const before = other.count; const copy: any = { ...held };",
+      "copy.other.count = 2;",
+      "other.count === before",
+    ],
+    [
+      "an object that another argument holds",
+      "held: { box: any }, other: { box: any }",
+      `${BOX} held.box = box;`,
+      "other.box.count = 2;",
+      IS_SAME_BOX,
+    ],
+    [
+      "an object that an argument of any type holds",
+      "held: { box: any }, other: any",
+      `${BOX} held.box = box;`,
+      "other.box.count = 2;",
+      IS_SAME_BOX,
+    ],
+    [
+      "a builtin that is an argument",
+      "held: object",
+      "",
+      "(held as any).max = () => 9;",
+      "Math.max(1, 0) === 1",
+    ],
+  ])("know that a part may change %s", (_name, parameters, setup, change, read) => {
+    const createCall = (part: string) => `export const put = (${parameters}) => {
+  ${setup}
+  try { ${REFUSED} ${part} } catch {}
+  return ${read} ? 1 : 2;
+};
+TLA.contract(put, ({ exit }: any) => exit.value === 1);
+`;
+    expect(isProved(createCall(change))).toBe(false);
+    expect(isProved(createCall(""))).toBe(true);
+  });
+
+  it("refuse a claim about what a second part does by a caller's function that the first kept", () => {
+    const body = `${BOX}
+  let mine: any = held;
+  const own: any = {};
+  try { ${REFUSED} own.go = mine.go; } catch {}
+  mine = undefined;
+  other.box = box;
+  try { ${REFUSED} own.go(); } catch {}
+  return box.count;`;
+    expect(
+      isProved(`export const put = (held: any, other: { box: any }) => { ${body} };
+TLA.contract(put, ({ exit }: any) => exit.value === 1);
+`),
+    ).toBe(false);
+  });
+
+  it("know that a part may change a variable of another module", () => {
+    const files = new Map([
+      [
+        "/counter.ts",
+        "export const createCounter = () => { let count = 1; return { change: () => { count = 2; }, read: () => count }; };",
+      ],
+    ]);
+    const createCount = (change: string) =>
+      createPut(
+        `const { change, read } = createCounter(); const turns = [1].values(); try { ${REFUSED} ${change} } catch {} return read() === 1 ? size : -1;`,
+        SAME,
+        'import { createCounter } from "./counter.ts";',
+      );
+    expect(isProved(createCount("change();"), files)).toBe(false);
+    expect(isProved(createCount("turns.next(); change();"), files)).toBe(false);
+    expect(isProved(createCount(""), files)).toBe(true);
+  });
+
+  it("refuse a claim about a setting of Node that a part changes", () => {
+    const body = `const before = emitters.defaultMaxListeners;
+  try { ${REFUSED} emitters.setMaxListeners(20); } catch {}
+  return emitters.defaultMaxListeners === before ? size : -1;`;
+    expect(isProved(createPut(body, SAME, 'import emitters from "node:events";'))).toBe(false);
+  });
+
+  it("refuse a claim about an object that a caller's code changes through a function of the part", () => {
+    const body = `let box = { count: 1 };
+  try { ${REFUSED} held.change = () => { box.count = 2; }; } catch {}
+  box = { count: 1 };
+  const seen = box;
+  [1].includes(1, held);
+  return seen.count;`;
+    expect(
+      isProved(`export const put = (held: any) => { ${body} };
+TLA.contract(put, ({ exit }: any) => exit.value === 1);
+`),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["a flag that it sets", "let isDone = false;", "isDone = true;", "(isDone || !isDone)"],
+    ["a variable that it empties", "let made: any = 1;", "made = undefined;", "(made ?? 1) === 1"],
+    ["a function that it replaces", "let run = () => 1;", "run = () => 2;", "run() < 3"],
+    ["a variable that it copies", "let made = 0;", "made = size;", "made === made"],
+    [
+      "a variable that nothing reads",
+      "let made = 1; let other = 1;",
+      "other += 1; made = other;",
+      "true",
+    ],
+    [
+      "a loop that it continues",
+      "let turns = 0; outer: for (const each of [1, 2]) { turns += each; try { String(size); continue outer; } catch {} }",
+      "",
+      "turns === 3",
+    ],
+  ])("prove what holds for %s", (_name, setup, change, read) => {
+    expect(isProved(createChange(setup, change, read))).toBe(true);
   });
 });

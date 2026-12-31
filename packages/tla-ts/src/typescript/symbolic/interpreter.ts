@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { stripTypes } from "../spec/strip-types";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
-import type { FoundClass } from "./opened-values";
+import { createChoice, type FoundClass } from "./opened-values";
 import { getBoundNames, getPassedParameters, hasModifier, skipCasts } from "../context";
 import {
   getArithmetic,
@@ -17,6 +17,7 @@ import type { createGlobals } from "./builtins";
 import { Pending, Thrown, type Heap } from "./heap";
 import { closeAfter, iterate } from "./iteration";
 import { isInHelper } from "./read-state";
+import { isDeclared, isVar, listAssigned, listReached, type RunningCode } from "./skipped-code";
 import { isInTarget } from "../same/top-level";
 import { hasUseStrict } from "../spec/eval-code";
 import {
@@ -314,29 +315,14 @@ const isAssignedIn = (node: ts.Node, name: string): boolean =>
   (ts.isIdentifier(node) && node.text === name && isInTarget(node)) ||
   ts.forEachChild(node, (child) => isAssignedIn(child, name) || undefined) === true;
 
-const isDeclared = (node: ts.Identifier) =>
-  (ts.isVariableDeclaration(node.parent) ||
-    ts.isParameter(node.parent) ||
-    ts.isBindingElement(node.parent) ||
-    ts.isFunctionDeclaration(node.parent) ||
-    ts.isClassDeclaration(node.parent)) &&
-  node.parent.name === node;
-
-const isVar = (node: ts.Identifier) => {
-  const list = ts.findAncestor(node, ts.isVariableDeclarationList);
-  return list !== undefined && (list.flags & ts.NodeFlags.BlockScoped) === 0;
-};
-
 const getOwner = (node: ts.Node) => ts.findAncestor(node.parent, ts.isFunctionLike);
 
-/** Whether the skipped code may have given a variable another value. */
-const isMaybeAssigned = (block: ts.Block, name: string): boolean => {
-  const file = block.getSourceFile();
+const isMaybeAssigned = (files: Iterable<ts.SourceFile>, block: ts.Block, name: string) => {
   const owner = getOwner(block);
   const declared: ts.Identifier[] = [];
   const assigned: ts.Identifier[] = [];
   let isReadingCode = false;
-  const visit = (node: ts.Node) => {
+  const visit = (node: ts.Node, file: ts.SourceFile) => {
     if (ts.isIdentifier(node)) {
       if (node.text === "eval" || (node.text === "arguments" && !ts.isExternalModule(file))) {
         isReadingCode = true;
@@ -345,9 +331,9 @@ const isMaybeAssigned = (block: ts.Block, name: string): boolean => {
       if (isDeclared(node)) declared.push(node);
       if (isInTarget(node) || (isDeclared(node) && isVar(node))) assigned.push(node);
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, file));
   };
-  visit(file);
+  for (const file of files) visit(file, file);
   if (isReadingCode) return true;
   if (assigned.length === 0) return false;
   return (
@@ -361,14 +347,44 @@ const isMaybeAssigned = (block: ts.Block, name: string): boolean => {
   );
 };
 
-/** Whether a block may end in another way than at its end or with an error. */
-const isLeft = (node: ts.Node): boolean =>
+const isSuspending = (node: ts.Node): boolean =>
   !ts.isFunctionLike(node) &&
-  (ts.isReturnStatement(node) ||
-    ts.isBreakOrContinueStatement(node) ||
-    ts.isYieldExpression(node) ||
+  (ts.isYieldExpression(node) ||
     ts.isAwaitExpression(node) ||
-    ts.forEachChild(node, isLeft) === true);
+    ts.forEachChild(node, isSuspending) === true);
+
+const isTargetOf = (node: ts.BreakOrContinueStatement, outer: ts.Node) =>
+  node.label === undefined
+    ? ts.isIterationStatement(outer, false) ||
+      (ts.isBreakStatement(node) && ts.isSwitchStatement(outer))
+    : ts.isLabeledStatement(outer) && outer.label.text === node.label.text;
+
+const listExits = (block: ts.Block) => {
+  const exits: ts.Statement[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node)) exits.push(node);
+    if (ts.isBreakOrContinueStatement(node)) {
+      const target = ts.findAncestor(node, (outer) => outer === block || isTargetOf(node, outer));
+      if (target === block) exits.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(block);
+  return exits;
+};
+
+const isNamingInner = (block: ts.Block, exit: ts.Node) => {
+  const inner = new Set<string>();
+  const declare = (node: ts.Node) => {
+    if (ts.isIdentifier(node) && isDeclared(node)) inner.add(node.text);
+    ts.forEachChild(node, declare);
+  };
+  declare(block);
+  const isNamed = (node: ts.Node): boolean =>
+    (ts.isIdentifier(node) && inner.has(node.text)) || ts.forEachChild(node, isNamed) === true;
+  return isNamed(exit);
+};
 
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
@@ -377,6 +393,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const loopRules: { find: GetLoopRule | undefined } = { find: undefined };
 
   const hoisted = new Set<ts.Node>();
+
+  const files = new Set<ts.SourceFile>();
 
   const createScope = (parent: Scope | undefined, frame = parent?.frame): Scope => ({
     id: heap.createId(),
@@ -425,9 +443,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const skipped = heap.listSkipped();
     return (
       heap.unread === undefined &&
+      heap.getReach() === undefined &&
       !heap.isOld(binding) &&
       skipped.length > 0 &&
-      skipped.every((block) => !isMaybeAssigned(block, binding.name))
+      skipped.every((block) => !isMaybeAssigned(files, block, binding.name))
     );
   };
 
@@ -1952,6 +1971,62 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return undefined;
   };
 
+  const getRunningClass = (value: JsObject): RunningCode | undefined => {
+    const parts = classes.get(value);
+    return (
+      parts && {
+        node: parts.node,
+        receiver: value,
+        find: (name) => find(parts.scope, name),
+      }
+    );
+  };
+
+  const skip = (block: ts.Block, scope: Scope) => {
+    const reach = listReached({
+      heap,
+      code: { node: block, receiver: scope.frame.receiver, find: (name) => find(scope, name) },
+      earlier: heap.getReach(),
+      getClass: getRunningClass,
+    });
+    if (reach === undefined) {
+      heap.skip(block, reach);
+      return;
+    }
+    const assigned = listAssigned(block).flatMap((each) => {
+      const binding = find(scope, each.name);
+      if (binding?.kind !== "variable" || reach.shared.has(binding)) return [];
+      if (ts.isIdentifier(each.value) && each.value.text !== "undefined") {
+        const source = find(scope, each.value.text);
+        if (source?.isInitialized !== true || reach.items.has(source)) return [];
+      }
+      return [{ binding, value: each.value }];
+    });
+    for (const each of assigned) reach.items.delete(each.binding);
+    heap.skip(block, reach);
+    for (const each of assigned) {
+      const old = each.binding.value;
+      const made = evaluateNamed(each.value, each.binding.name, scope);
+      if (made instanceof JsObject) reach.items.add(made);
+      heap.setBinding(
+        each.binding,
+        createChoice(() => (heap.test(heap.createUnknown("boolean")) ? heap.resolve(old) : made)),
+      );
+    }
+  };
+
+  const leaveSkipped = (block: ts.Block, exit: ts.Statement, scope: Scope) => {
+    if (!isNamingInner(block, exit)) {
+      try {
+        return execute(exit, scope);
+      } catch (error) {
+        if (!(error instanceof TlaTypeScriptError)) throw error;
+        skip(block, scope);
+      }
+    }
+    return { kind: "return", value: heap.createOpaque("what skipped code returns") } as const;
+  };
+
   const runOrSkip = (block: ts.Block, scope: Scope) => {
     try {
       return execute(block, scope);
@@ -1963,9 +2038,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       ) {
         throw error;
       }
-      heap.skip(block);
-      if (heap.test(heap.createUnknown("boolean"))) return undefined;
-      if (isLeft(block) && heap.test(heap.createUnknown("boolean"))) throw error;
+      if (isSuspending(block)) throw error;
+      skip(block, scope);
+      const exits = listExits(block);
+      const isEndReached = !exits.some((exit) => exit === block.statements.at(-1));
+      if (isEndReached && heap.test(heap.createUnknown("boolean"))) return undefined;
+      for (const exit of exits) {
+        if (heap.test(heap.createUnknown("boolean"))) return leaveSkipped(block, exit, scope);
+      }
       throw new Thrown(heap.createOpaque("what skipped code throws"), block);
     }
   };
@@ -2123,6 +2203,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     receiver: JsObject,
     parameters: readonly (readonly [string, JsValue])[],
   ) => {
+    files.add(file);
     const scope = createScope(undefined, {
       ...createStaticFrame(receiver, undefined),
       isStrict: hasUseStrict(file.statements),
@@ -2147,6 +2228,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       true,
       ts.ScriptKind.JS,
     );
+    files.add(file);
     const statement = file.statements[0];
     const scope = createScope(undefined, {
       ...createStaticFrame(undefined, undefined),
@@ -2159,6 +2241,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const declareModule = (file: ts.SourceFile, scope: Scope) => {
+    files.add(file);
     declareVariables(file, scope);
     declareStatements(file.statements, scope);
     if (file.statements.some(ts.isExportAssignment)) declare(scope, "default", "constant");

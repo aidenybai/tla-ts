@@ -3,6 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
 import { isInHelper } from "./read-state";
+import type { Reach } from "./skipped-code";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
 import {
@@ -192,6 +193,9 @@ interface Interruption extends Unread {
   position: number;
   /** The code that the prover skipped, or nothing after a caller's code. */
   skipped: readonly ts.Block[];
+  /** What the skipped code can reach, apart from what the count covers. */
+  reach: Reach | undefined;
+  hasOpened: boolean;
   /** What the code after the interruption set or finished, which nothing else can reach. */
   kept: Set<Binding | JsObject>;
 }
@@ -207,7 +211,7 @@ interface Hooks {
   runStateMethod: StateMethod | undefined;
   unread: Unread | undefined;
   isCallRunning: (() => boolean) | undefined;
-  hasOtherBuiltins: (() => boolean) | undefined;
+  hasOtherBuiltins: boolean;
   lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
@@ -308,6 +312,7 @@ export const createHeap = (
   const addedToHosts = new Set<string>();
   const missingFromHosts = new Set<string>();
   let isShared = false;
+  let hasChangedBuiltins = false;
   let interruption: Interruption | undefined;
 
   let epochs: Epoch[] = [];
@@ -485,6 +490,8 @@ export const createHeap = (
     prototypes.set(name, createObject(name === "Array" ? "Array" : "Object", parent));
   }
 
+  const intrinsics: ReadonlySet<JsObject> = new Set(prototypes.values());
+
   const getPrototype = (name: Intrinsic) => getPresent(prototypes.get(name));
 
   const isOld = (object: { id: number }) => object.id < boundary;
@@ -499,6 +506,7 @@ export const createHeap = (
     }
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
+    hasChangedBuiltins ||= object.host !== undefined || object.id < builtinCount;
     recordObject(object);
     isShared ||= isOld(object) || isFromCaller(object);
     if (!isOld(object)) return;
@@ -705,10 +713,16 @@ export const createHeap = (
     if (visits.length === 0) interruption?.kept.add(item);
   };
 
+  const isReached = (item: Binding | JsObject, reach: Reach) =>
+    reach.items.has(item) || (item instanceof JsObject && item.host !== undefined);
+
   const isUnread = (item: Binding | JsObject) =>
     item.id >= builtinCount &&
     ((heap.unread !== undefined && item.id < heap.unread.count) ||
-      (interruption !== undefined && item.id < interruption.count && !interruption.kept.has(item)));
+      (interruption !== undefined &&
+        !interruption.kept.has(item) &&
+        (item.id < interruption.count ||
+          (interruption.reach !== undefined && isReached(item, interruption.reach)))));
 
   const createUnread = () =>
     heap.unread === undefined && heap.pending === undefined
@@ -720,26 +734,38 @@ export const createHeap = (
     const isChanged =
       value.opened === undefined
         ? isUnread(value)
-        : interruption !== undefined || heap.unread !== undefined;
+        : interruption?.hasOpened === true || heap.unread !== undefined;
     if (isChanged) throw createUnread();
   };
 
-  const interrupt = (known: Unread, skipped: readonly ts.Block[] = []) => {
+  const interrupt = (known: Unread, block?: ts.Block, reach?: Reach) => {
     interruption = {
       position: interruption?.position ?? epochs.length,
       count: Math.max(known.count, interruption?.count ?? 0),
       hasOtherBuiltins: known.hasOtherBuiltins || interruption?.hasOtherBuiltins === true,
-      skipped: [...(interruption?.skipped ?? []), ...skipped],
+      skipped: [...(interruption?.skipped ?? []), ...(block === undefined ? [] : [block])],
+      reach,
+      hasOpened: reach === undefined || reach.isCallerReached || interruption?.hasOpened === true,
       kept: new Set(),
     };
   };
+
+  const skip = (block: ts.Block, reach: Reach | undefined) => {
+    const hasOtherBuiltins = heap.hasOtherBuiltins && reach?.isReplacingBuiltins !== false;
+    if (reach === undefined) interrupt({ count, hasOtherBuiltins }, block);
+    else {
+      interrupt({ count: reach.isCallerReached ? boundary : 0, hasOtherBuiltins }, block, reach);
+    }
+  };
+
+  const hasSkipped = () => (interruption?.skipped.length ?? 0) > 0;
 
   const convertUnknown = (): JsValue => {
     if (heap.unread !== undefined) throw new Pending();
     if (isShared) {
       throw refuse("a conversion of a caller's object after a write that its code may see");
     }
-    interrupt({ count: boundary, hasOtherBuiltins: false });
+    interrupt({ count: hasSkipped() ? count : boundary, hasOtherBuiltins: false });
     if (test(createUnknown(unknownCount++, "boolean")))
       return createUnknown(unknownCount++, "number");
     throw new Thrown(createOpaque("what a conversion throws"), heap.node);
@@ -1751,7 +1777,7 @@ export const createHeap = (
     runStateMethod: undefined,
     unread: undefined,
     isCallRunning: undefined,
-    hasOtherBuiltins: undefined,
+    hasOtherBuiltins: false,
     lostState: undefined,
     claimedArguments: undefined,
     createUnknownList: undefined,
@@ -1824,7 +1850,6 @@ export const createHeap = (
     channelLists: new Set<JsObject>(),
     listedHosts: new Set<object>(),
     channels: new Set<JsObject>(),
-    /** Whether the call that runs made this symbol, so that no other call can name it. */
     isOwnSymbol: (value: Key) => {
       const added = typeof value === "symbol" ? addedSymbols.get(value) : undefined;
       if (added !== undefined && added !== callCount) {
@@ -1862,9 +1887,13 @@ export const createHeap = (
     isInterrupted: () => interruption !== undefined,
     listSkipped: () => interruption?.skipped ?? [],
     keep,
-    isStateLost: () => heap.lostState !== undefined || (interruption?.skipped.length ?? 0) > 0,
-    skip: (block: ts.Block) =>
-      interrupt({ count, hasOtherBuiltins: heap.hasOtherBuiltins?.() === true }, [block]),
+    isStateLost: () => heap.lostState !== undefined || hasSkipped(),
+    skip,
+    getReach: () => interruption?.reach,
+    isShared: () => isShared,
+    isIntrinsic: (object: JsObject) => intrinsics.has(object),
+    isEveryObjectShared: () =>
+      hasChangedBuiltins || (interruption !== undefined && interruption.reach === undefined),
     createUnread,
     convertUnknown,
     share: () => {
@@ -1874,7 +1903,7 @@ export const createHeap = (
       isShared = false;
       callCount++;
       if (heap.lostState !== undefined) {
-        interrupt({ count: boundary, hasOtherBuiltins: heap.hasOtherBuiltins?.() === true });
+        interrupt({ count: boundary, hasOtherBuiltins: heap.hasOtherBuiltins });
       }
       try {
         return run();

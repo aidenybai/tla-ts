@@ -630,11 +630,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),
   );
-  const hasOtherBuiltins = () =>
-    program.sourceFiles.some(
-      (file) =>
-        !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
-    );
+  heap.hasOtherBuiltins = program.sourceFiles.some(
+    (file) =>
+      !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
+  );
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
   const values = createOpenedValues({
@@ -654,7 +653,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     addUndescribed: (text) => undescribed.add(describeRunning(text)),
     getPath: () => `${running} ${explorer.getPath()}`,
     requireCovered: () => requireCovered(),
-    hasOtherBuiltins,
     isHoldingObjects: () =>
       isHoldingObjects({
         files,
@@ -670,7 +668,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   });
   heap.runStateMethod = contracts.runStateMethod;
   heap.isCallRunning = contracts.isCallRunning;
-  heap.hasOtherBuiltins = hasOtherBuiltins;
   heap.createUnknownList = (path) => {
     const unknownList = heap.createArray([]);
     unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`);

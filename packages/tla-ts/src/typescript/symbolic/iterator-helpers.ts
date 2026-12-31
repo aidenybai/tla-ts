@@ -30,7 +30,6 @@ const dropValues = function* (values: JsIterator, count: number) {
   yield* mapValues(values, (value) => value);
 };
 
-/** Whether the host's helpers refuse a call that their source makes while it closes. */
 const isLockedAsItCloses = () => {
   let isLocked = false;
   const helper = Iterator.from({

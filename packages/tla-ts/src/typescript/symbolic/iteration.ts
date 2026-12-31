@@ -36,15 +36,17 @@ const iterateArray = (heap: Heap, array: JsValue, kind: IterationKind) => {
   return values;
 };
 
-export const readEntries = function* (map: JsObject): Iterable<[JsValue, JsValue]> {
+export const readEntries = function* (heap: Heap, map: JsObject): Iterable<[JsValue, JsValue]> {
   for (const [key, value] of getPresent(map.entries)) {
+    heap.requireRead(map);
     const known = createStoredKey(key);
     yield [known, map.className === "Set" ? known : value];
   }
+  heap.requireRead(map);
 };
 
 const iterateEntries = function* (heap: Heap, map: JsObject, kind: IterationKind) {
-  for (const [key, value] of readEntries(map)) {
+  for (const [key, value] of readEntries(heap, map)) {
     yield kind === "keys" ? key : kind === "values" ? value : heap.createArray([key, value]);
   }
 };

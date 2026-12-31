@@ -35,6 +35,10 @@ export const isStatic = (node: ts.Declaration) =>
 export const isConst = (node: ts.Declaration) =>
   (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
 
+const isLabel = (node: ts.Identifier) =>
+  (ts.isLabeledStatement(node.parent) || ts.isBreakOrContinueStatement(node.parent)) &&
+  node.parent.label === node;
+
 const isAssignmentTarget = (node: ts.Node) =>
   ts.isBinaryExpression(node.parent) &&
   node.parent.left === node &&
@@ -323,7 +327,7 @@ export const readStateUse = (
   };
 
   const visitName = (node: ts.Identifier) => {
-    if (node.text.startsWith(HELPER_PREFIX)) return;
+    if (node.text.startsWith(HELPER_PREFIX) || isLabel(node)) return;
     const symbol = getValueSymbol(checker, node);
     if (symbol === undefined && isPropertyName(node) && node.text !== "constructor") return;
     if (symbol === undefined || ["constructor", "eval", "globalThis"].includes(node.text)) {

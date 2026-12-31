@@ -173,8 +173,9 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
         (change) =>
           (change.object.id >= firstNew && change.object.opened === undefined) ||
           (hasSameShape(change.object, change.before) &&
-            [...change.before.properties].every(([key, property]) => {
-              const now = change.object.properties.get(key);
+            [...change.before.properties].every((entry) => {
+              const property = entry[1];
+              const now = change.object.properties.get(entry[0]);
               return (
                 property.kind !== "data" ||
                 (now?.kind === "data" && isSame(property.value, now.value))
@@ -386,7 +387,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
       const readName = (key: (typeof TRACED)[number]) => getName(heap.get(receiver, key));
       const start = readName("start");
       const end = readName("end");
-      const error = readName("error");
+      const failed = readName("error");
       const context = given === undefined ? createContext() : given;
       if (!(context instanceof JsObject)) {
         throw heap.refuse("a trace with a context that is no object");
@@ -396,11 +397,11 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
           const result = heap.call(callback, self, args);
           heap.set(context, "result", result);
           return result;
-        } catch (thrown) {
-          if (!(thrown instanceof Thrown)) throw thrown;
-          heap.set(context, "error", thrown.value);
-          publish(error, context);
-          throw thrown;
+        } catch (error) {
+          if (!(error instanceof Thrown)) throw error;
+          heap.set(context, "error", error.value);
+          publish(failed, context);
+          throw error;
         } finally {
           publish(end, context);
         }
