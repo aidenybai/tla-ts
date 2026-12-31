@@ -686,6 +686,27 @@ it("finds a violation past a revisited state, which TLC's LiveCheck1 misses", ()
   ]);
 });
 
+it("evaluates a state predicate no more often than TLC when it goes on past where TLC's LiveCheck1 stops", () => {
+  const prints: string[] = [];
+  const status = simulate({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == [](x = 0 => <>(PrintT(<<"checked", x>>) /\\ x = 2))\n====',
+    config: "SPECIFICATION Spec\nPROPERTY Prop",
+    seed: 4n,
+    traceDepth: 5,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onPrint: (text) => prints.push(text),
+    onSimulation: () => {},
+  });
+  expect([status, prints]).toEqual([
+    0,
+    ['<<"checked", 0>>', '<<"checked", 1>>', '<<"checked", 2>>'],
+  ]);
+});
+
 it("reports each property it fails to evaluate on the lasso before the properties the lasso violates, as TLC's Liveness does", () => {
   const reported: string[] = [];
   simulate({
