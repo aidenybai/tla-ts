@@ -237,7 +237,7 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) =
        [] display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item")} -> <<Made("block")>>
        [] display = N("ruby") -> <<[k |-> "inline", node |-> node, v |-> v, kids |-> RubyKids(kids, v), isFirst |-> TRUE, isLast |-> TRUE]>>
        [] display = N("block ruby") -> <<[Made("block") EXCEPT !.kids = RubyKids(kids, LayoutBare @@ v)]>>
-       [] display \in RubyInner -> <<[Made("ruby") EXCEPT !.kids = kids]>>
+       [] display \in RubyInner -> <<[Made("ruby") EXCEPT !.kids = IF display \in RubyNotes THEN RubyUnbroken(kids) ELSE kids]>>
        [] display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} -> <<[Made(IF display \in {N("flex"), N("grid"), N("grid-lanes")} THEN "block" ELSE "atom") EXCEPT !.kids = kids]>>
        [] display \in {N("inline-block"), N("inline flow-root list-item")} -> <<Made("atom")>>
        [] isTable -> LET box == [Made(IF display = N("table") THEN "block" ELSE "atom") EXCEPT !.kids = TableRootKids(raw, v)] IN <<IF display = N("table") THEN QuirkTable(g, node, box) ELSE box>>
@@ -1318,7 +1318,7 @@ LayoutItems(g, kids, room, isWrapped, within, nudges) ==
     IN CASE kid.k = "text" -> LET shown == CasingShown(g.s, kid.node, kid.units, kid.v) IN
                 <<[k |-> "run", box |-> kid, shown |-> shown, seen |-> IF shown = <<>> THEN kid.units ELSE [i \in DOMAIN kid.units |-> IF shown[i] = <<>> THEN kid.units[i] ELSE shown[i][1]] \o <<>>]>>
          [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, told |-> <<>>, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE, hyphen |-> 0, isHyphened |-> FALSE, rest |-> "stay"]>>
-         [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
+         [] kid.k = "atom" -> <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped, isStart |-> isWrapped]>>
          [] kid.k = "block" -> <<[k |-> "loose", box |-> IF nudges = <<>> THEN held ELSE [nudges |-> nudges] @@ held, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", near, kid.isFirst)>> \o inner \o <<Edge("close", 6 - near, kid.isLast)>>)
 \* The items with the letters that their texts join, where no inline box parts them (CSS Text 4 §8.8).

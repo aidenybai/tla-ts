@@ -81,6 +81,7 @@ LetterCut(g, owner, kids, holder) ==
              \* Where the first block has no line, nothing after it is on a first formatted line (§2.1.1).
              [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone \/ (kid.k # "inline" /\ kid.node # Null)]
              [] LayoutIsLoose(kid) -> kept
+             [] RubyIsGroup(kid) -> LET base == kid.columns[1].base IN IF base = Absent THEN [kept EXCEPT !.isDone = TRUE] ELSE [out |-> Append(acc.out, [kid EXCEPT !.columns[1].base.kids = LetterCut(g, owner, base.kids, LetterHolder(base, holder)).out]), isDone |-> TRUE]
              [] OTHER -> [kept EXCEPT !.isDone = TRUE]
   IN WebFold(Step, [out |-> <<>>, isDone |-> FALSE], kids)
 \* Whether a box isn't a block in the flow, or holds the empty ends of an inline box that a block interrupts.

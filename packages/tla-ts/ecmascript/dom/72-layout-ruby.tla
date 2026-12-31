@@ -10,7 +10,7 @@ RubyIsNamed(box, names) == IF RubyIsPart(box) THEN box.display \in names ELSE FA
 RubyIsGroup(box) == "columns" \in DOMAIN box
 RubyMade(display, v, kids) == [k |-> "ruby", node |-> Null, v |-> LayoutBare @@ v, kids |-> kids, flow |-> "flow", display |-> display]
 \* The internal boxes that a box of some display type can hold.
-RubyTaken(display) == CASE display = N("ruby") -> RubyInner [] display = N("ruby-base-container") -> {N("ruby-base")} [] display = N("ruby-text-container") -> {N("ruby-text")} [] OTHER -> {}
+RubyTaken(display) == CASE display \in {N("ruby"), N("block ruby")} -> RubyInner [] display = N("ruby-base-container") -> {N("ruby-base")} [] display = N("ruby-text-container") -> {N("ruby-text")} [] OTHER -> {}
 \* Wraps each run of internal boxes that have no proper parent in an anonymous container (§2.2).
 RubyAdopted(kids, display, v) ==
   LET Close(run) == LET whole == IF run # <<>> /\ LayoutIsBlank(run[Len(run)]) THEN SubSeq(run, 1, Len(run) - 1) ELSE run IN
@@ -88,15 +88,19 @@ RubyKids(kids, v) ==
            ELSE IF isSpanned THEN Atom(IF order = <<>> THEN <<bare>> ELSE [i \in DOMAIN order |-> IF "space" \in DOMAIN order[i] THEN [bare EXCEPT !.gap = order[i].space.v] ELSE column[order[i].at]] \o <<>>, full, segment.holder)
            ELSE ConcatMap(order, LAMBDA one : IF "space" \in DOMAIN one THEN one.space.kids ELSE IF isPlain[one.at] THEN Inline(column[one.at].base) ELSE Atom(<<column[one.at]>>, full, segment.holder))
   IN ConcatMap(RubySegments(RubyEntries(kids, N("ruby-base"), v), v), LAMBDA segment : IF "space" \in DOMAIN segment THEN segment.space ELSE Laid(segment))
-\* Whether a line may break before or after a group, which the first or last unit of its bases decides (§3.5).
-RubyBreaks(group, isFirst) ==
-  LET column == group.columns[IF isFirst THEN 1 ELSE Len(group.columns)]
-  IN IF column.base = Absent THEN TRUE ELSE RubyBreaksIn(column.base.kids, isFirst)
-RubyBreaksIn(kids, isFirst) ==
-  LET solid == SelectSeq(kids, LAMBDA kid : IF kid.k = "text" THEN kid.start <= Len(kid.units) ELSE TRUE)
-      kid == solid[IF isFirst THEN 1 ELSE Len(solid)]
-      unit == kid.units[IF isFirst THEN kid.start ELSE Len(kid.units)]
-  IN IF solid = <<>> THEN FALSE ELSE CASE kid.k = "text" -> LayoutIsWide(unit) \/ LayoutIsSpace(unit) \/ (~isFirst /\ unit \in {45, 8203, 8208}) [] kid.k = "inline" -> RubyBreaksIn(kid.kids, isFirst) [] OTHER -> TRUE
+\* What an annotation holds, whose forced line breaks become spaces (https://drafts.csswg.org/css-ruby-1/#anon-gen-unbreak).
+RubyUnbroken(kids) ==
+  LET Of(kid) == CASE kid.k = "break" -> [k |-> "text", node |-> LayoutPseudo(kid.node, <<>>), v |-> kid.v, start |-> 1, units |-> <<32>>]
+                   [] kid.k = "text" -> [kid EXCEPT !.units = [i \in DOMAIN @ |-> IF @[i] \in {10, 11, 12, 133, 8232, 8233} THEN 32 ELSE @[i]] \o <<>>]
+                   [] kid.k = "inline" \/ RubyIsPart(kid) -> [kid EXCEPT !.kids = RubyUnbroken(@)] [] OTHER -> kid
+  IN [i \in DOMAIN kids |-> Of(kids[i])] \o <<>>
+\* The texts of a group's bases, by which lines break around it as if the bases were inline boxes (§3.5). None where a base holds something else.
+RubyTexts(kids) == ConcatMap(kids, LAMBDA kid : CASE kid.k = "text" -> <<kid>> [] kid.k = "inline" -> RubyTexts(kid.kids) [] LayoutIsLoose(kid) -> <<>> [] OTHER -> <<Absent>>)
+RubyWords(group) ==
+  LET texts == ConcatMap(group.columns, LAMBDA column : IF column.base # Absent THEN RubyTexts(column.base.kids) ELSE IF column.gap # Absent THEN <<>> ELSE <<Absent>>)
+  IN IF Absent \in Range(texts) THEN <<>> ELSE SelectSeq(texts, LAMBDA text : ~LayoutIsBlank(text))
+RubyRunes(g, group, owner) ==
+  LET cells == ConcatMap(RubyWords(group), LAMBDA text : BreakCells(text.units, text.v, BreakStyle(g, text), owner, text.start, <<>>)) IN BreakInner(cells)
 \* A line that holds one base or annotation alone.
 RubyLine(box, align) ==
   LET kids == IF box.node = Null THEN box.kids ELSE <<[k |-> "inline", node |-> box.node, v |-> box.v, kids |-> box.kids, isFirst |-> TRUE, isLast |-> TRUE]>>
@@ -147,7 +151,8 @@ RubyAlone(g, group, h) ==
         LET lines == LayoutLines(g, RubyLine(box, align), 0, 0, w, h, <<>>)
             edges == LayoutEdges(box.v, 0)
             near == LayoutOr(edges.margin[4], 0)
-            Wide(frag) == IF frag.node = box.node /\ frag.k = "inline" THEN [frag EXCEPT !.x = near, !.w = w - near - LayoutOr(edges.margin[2], 0)] ELSE frag
+            by == IF box.node = Null THEN 0 ELSE LayoutNudge(box.v, w, h)[1]
+            Wide(frag) == IF frag.node = box.node /\ frag.k = "inline" THEN [frag EXCEPT !.x = near + by, !.w = w - near - LayoutOr(edges.margin[2], 0)] ELSE frag
         IN [first |-> LayoutOr(lines.first, 0), h |-> lines.bottom, frags |-> IF box.node = Null THEN lines.frags ELSE [i \in DOMAIN lines.frags |-> Wide(lines.frags[i])] \o <<>>, pending |-> lines.pending]
       bases == [i \in DOMAIN widths |-> LET box == group.columns[i].base IN IF box = Absent THEN Absent ELSE Line(box, widths[i], box.v[N("ruby-align")])] \o <<>>
       root == LayoutFont(group.v)
@@ -174,3 +179,76 @@ RubyAlone(g, group, h) ==
       holder == IF group.holder = Absent THEN <<>> ELSE <<[frags |-> <<LayoutBorderBox(group.holder.node, 0, IF isFlipped THEN base - stack.base[2] ELSE base - stack.base[1], whole, stack.base[1] + stack.base[2])>>, pending |-> <<>>]>>
       all == holder \o ConcatMap([i \in DOMAIN bases |-> i] \o <<>>, LAMBDA i : IF bases[i] = Absent THEN <<>> ELSE <<Put([bases[i] EXCEPT !.frags = EmphasisLifted(@, stack.reach[1] - stack.base[1], stack.reach[2] - stack.base[2])], starts[i], 0)>>) \o ConcatMap([k \in DOMAIN group.levels |-> k] \o <<>>, Level)
   IN [frags |-> ConcatMap(all, LAMBDA one : one.frags), pending |-> ConcatMap(all, LAMBDA one : one.pending), w |-> whole, h |-> over + under, base |-> base]
+\* How far the annotations of a group reach past the contents of its first base and of its last one.
+RubySides(g, group) ==
+  LET widths == RubyWidths(g, group)
+      Ends(i) ==
+        LET box == group.columns[i].base
+            frags == LayoutLines(g, RubyLine(box, box.v[N("ruby-align")]), 0, 0, widths[i], Absent, <<>>).frags
+            drawn == SelectSeq(frags, LAMBDA frag : frag.k # "inline" /\ frag.w > 0)
+        IN IF box = Absent THEN <<0, 0>> ELSE IF RubyWide(g, box) >= widths[i] \/ drawn = <<>> THEN <<0, 0>>
+           ELSE WebFold(LAMBDA acc, frag : <<LayoutMin(acc[1], frag.x), LayoutMin(acc[2], widths[i] - frag.x - frag.w)>>, <<widths[i], widths[i]>>, drawn)
+      first == Ends(1)
+      last == Ends(Len(widths))
+  IN IF BidiIsRight(group.v) THEN <<last[2], first[1]>> ELSE <<first[1], last[2]>>
+\* How much of a text's end is blank (§4.4), from its last or its first character on: [w, isWhole].
+RubyBlank(g, item, isLast) ==
+  LET ends == BreakClusters(item.told, item.from, item.to)
+      count == Len(ends)
+      Start(k) == IF k = 1 THEN item.from ELSE ends[k - 1]
+      Of(k) ==
+        LET cp == LetterCode(item.told, Start(k))
+            w == BreakPiece(g, item, Start(k), ends[k]).w
+            half == LayoutFont(item.v).size \div 2
+            Named(name) == RxInRanges(RegExpPropertyRanges[RxLookup(RegExpGeneralCategories, name)[2]], cp)
+            isFull == cp \in 12288..12351 \/ cp \in 65280..65376
+            isDot == cp \in {183, 8231, 12539, 65306, 65307}
+            isBlank == IF isLast THEN cp \in {8217, 8221, 12289, 12290, 65292, 65294} \/ (isFull /\ Named(N("Pe"))) ELSE cp \in {8216, 8220} \/ (isFull /\ Named(N("Ps")))
+        IN CASE cp = 160 \/ cp \in BreakSeparators -> [w |-> w, isWhole |-> TRUE] [] isDot -> [w |-> LayoutMax((w - half) \div 2, 0), isWhole |-> FALSE]
+             [] isBlank -> [w |-> LayoutMax(w - half, 0), isWhole |-> FALSE] [] OTHER -> [w |-> 0, isWhole |-> FALSE]
+      Step(acc, k) == IF ~acc.isWhole THEN acc ELSE LET one == Of(IF isLast THEN count + 1 - k ELSE k) IN [w |-> acc.w + one.w, isWhole |-> one.isWhole]
+  IN WebFold(Step, [w |-> 0, isWhole |-> TRUE], [k \in 1..count |-> k] \o <<>>)
+\* The room that a group's annotations have over some items beside it, the nearest of which come first (§4.4): [w, at], where at is the first item that isn't an edge.
+RubyLap(g, group, items, isLast) ==
+  LET notes == ConcatMap(group.levels, LAMBDA level : level.boxes) \o <<>>
+      isSpaces == \E k \in DOMAIN group.levels : group.levels[k].v[N("ruby-overhang")] = N("spaces")
+      \* By auto, half an ideograph of the annotations, over text that's no larger than the base.
+      most == IF notes = <<>> THEN 0 ELSE WebFold(LAMBDA acc, note : LayoutMin(acc, FontRunWidth(LayoutFont(note.v), <<27700>>, 1, 2) \div 2), LayoutLimit, notes)
+      Step(acc, k) ==
+        LET item == items[k]
+            at == IF acc.at = 0 THEN k ELSE acc.at
+            blank == IF item.k # "text" THEN Absent ELSE RubyBlank(g, item, isLast)
+            isContainer == LayoutIsMark(item) /\ (IF LayoutIsMark(item) THEN item.box.v[N("display")] = N("ruby") ELSE FALSE)
+        IN CASE item.k = "loose" -> acc
+             \* Annotations don't reach over the bases beside theirs, in the same container or in another one.
+             [] ~acc.isOut -> [acc EXCEPT !.isOut = isContainer, !.isDone = ~LayoutIsMark(item) \/ item.w # 0, !.isOut = @ \/ ~LayoutIsMark(item)]
+             [] isContainer -> [acc EXCEPT !.isDone = TRUE, !.isShared = FALSE]
+             \* What annotations on the other side of a text take of it.
+             [] acc.isDone -> IF acc.isShared /\ LayoutIsGap(item) THEN [acc EXCEPT !.w = @ + LayoutMin(item.w, 0), !.isShared = FALSE] ELSE IF LayoutIsMark(item) THEN acc ELSE [acc EXCEPT !.isShared = FALSE]
+             [] LayoutIsMark(item) -> IF item.w = 0 THEN acc ELSE [acc EXCEPT !.isDone = TRUE]
+             [] item.k = "space" \/ LayoutIsGap(item) -> [acc EXCEPT !.w = @ + item.w, !.at = at]
+             [] item.k # "text" -> [acc EXCEPT !.isDone = TRUE]
+             [] isSpaces -> [acc EXCEPT !.w = @ + blank.w, !.at = at, !.isDone = ~blank.isWhole]
+             [] OTHER -> [w |-> acc.w + (IF LayoutFont(item.v).size > LayoutFont(group.v).size THEN 0 ELSE item.w), at |-> at, isOut |-> TRUE, isDone |-> TRUE, isShared |-> TRUE]
+      found == WebFold(Step, [w |-> 0, at |-> 0, isOut |-> FALSE, isDone |-> FALSE, isShared |-> FALSE], [k \in DOMAIN items |-> k] \o <<>>)
+  IN [w |-> IF isSpaces THEN found.w ELSE LayoutMin(found.w, most), at |-> found.at]
+\* The items of a line where annotations reach over what's beside their bases: a gap of less than nothing between them.
+RubyLapped(g, box, items) ==
+  LET \* A base doesn't end its line, so that no space hangs at its end.
+      Held(item) == IF item.k # "text" THEN item ELSE IF item.rest = "hang" THEN [item EXCEPT !.rest = "stay"] ELSE item
+      Gap(item, w) == [item EXCEPT !.k = "text", !.w = 0 - w, !.to = item.from, !.isEnd = FALSE, !.isWide = FALSE, !.hyphen = 0, !.isHyphened = FALSE, !.rest = "drop", !.seam = "none"]
+      Step(acc, i) ==
+        LET item == items[i]
+            count == Len(acc.out)
+            sides == RubySides(g, item.box)
+            before == RubyLap(g, item.box, Reverse(acc.out), TRUE)
+            after == RubyLap(g, item.box, SubSeq(items, i + 1, Len(items)), FALSE)
+            near == LayoutMin(before.w, sides[1])
+            far == LayoutMin(after.w, sides[2])
+            place == count + 1 - before.at
+            led == IF before.at = 0 \/ near <= 0 THEN acc.out ELSE SubSeq(acc.out, 1, place) \o <<Gap(acc.out[place], near)>> \o SubSeq(acc.out, place + 1, count)
+        IN IF i = acc.at THEN [acc EXCEPT !.out = @ \o <<Gap(item, acc.w), item>>]
+           ELSE IF item.k # "atom" THEN [acc EXCEPT !.out = Append(@, item)] ELSE IF ~RubyIsGroup(item.box) THEN [acc EXCEPT !.out = Append(@, item)]
+           ELSE IF after.at = 0 \/ far <= 0 THEN [out |-> Append(led, item), at |-> 0, w |-> 0] ELSE [out |-> Append(led, item), at |-> i + after.at, w |-> far]
+  IN IF ~\E i \in DOMAIN items : (IF items[i].k = "atom" THEN RubyIsGroup(items[i].box) ELSE FALSE) THEN IF FetchStarts(box.v[N("text-align")], N("-ruby-")) THEN [i \in DOMAIN items |-> Held(items[i])] \o <<>> ELSE items
+     ELSE WebFold(Step, [out |-> <<>>, at |-> 0, w |-> 0], [i \in DOMAIN items |-> i] \o <<>>).out

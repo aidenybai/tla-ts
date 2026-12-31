@@ -50,5 +50,5 @@ LayoutSpaced(g, box, items) ==
           [] item.k = "loose" -> [acc EXCEPT !.out = Append(@, item)]
           [] item.k = "space" /\ acc.last # Absent -> [acc EXCEPT !.out = Append(@, item), !.last = IF @.space = 0 /\ ~item.isKept /\ N("replace") \in Range(WebSplit(@.v[N("text-autospace")], 1, 1, <<>>)) THEN [@ EXCEPT !.space = Len(acc.out) + 1] ELSE Absent]
           [] OTHER -> [acc EXCEPT !.out = Append(@, item), !.last = Absent]
-  IN IF ~\E i \in DOMAIN items : (IF items[i].k = "text" THEN items[i].isWide ELSE FALSE) THEN items ELSE WebFold(Step, [out |-> <<>>, stack |-> <<box.v>>, last |-> Absent], items).out
+  IN RubyLapped(g, box, IF ~\E i \in DOMAIN items : (IF items[i].k = "text" THEN items[i].isWide ELSE FALSE) THEN items ELSE WebFold(Step, [out |-> <<>>, stack |-> <<box.v>>, last |-> Absent], items).out)
 LayoutIsGap(item) == IF item.k = "text" THEN item.from = item.to ELSE FALSE

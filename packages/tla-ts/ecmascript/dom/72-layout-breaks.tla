@@ -126,11 +126,12 @@ BreakGives(v) ==
     [] v[N("overflow-wrap")] = N("break-word") -> "word" [] OTHER -> "none"
 \* For each item, after which of its units a line can end. An atom has 0 where one can end before it, and 1 where one can after it.
 BreakCuts(g, items, v) ==
-  LET styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE IF items[i].k # "atom" THEN Absent ELSE IF CombineIs(items[i].box) THEN BreakStyle(g, items[i].box.whole) ELSE Absent] \o <<>>
+  LET words == [i \in DOMAIN items |-> IF items[i].k # "atom" THEN <<>> ELSE IF RubyIsGroup(items[i].box) THEN RubyWords(items[i].box) ELSE <<>>]
+      styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE IF items[i].k # "atom" THEN Absent ELSE IF CombineIs(items[i].box) THEN BreakStyle(g, items[i].box.whole) ELSE IF words[i] # <<>> THEN BreakStyle(g, words[i][1]) ELSE Absent] \o <<>>
       Atom(i) == <<[c |-> "CB", tags |-> {"atom"}, cp |-> 65532, owner |-> i, at |-> 1, isJoined |-> FALSE]>>
       Read(acc, i) ==
         CASE items[i].k = "run" -> BreakCells(items[i].seen, items[i].box.v, styles[i], i, items[i].box.start, acc)
-          [] items[i].k = "atom" -> acc \o (LET own == IF CombineIs(items[i].box) THEN CombineCells(g, items[i].box, i) ELSE <<>> IN IF own = <<>> THEN Atom(i) ELSE own)
+          [] items[i].k = "atom" -> acc \o (LET own == IF CombineIs(items[i].box) THEN CombineCells(g, items[i].box, i) ELSE IF words[i] # <<>> THEN RubyRunes(g, items[i].box, i) ELSE <<>> IN IF own = <<>> THEN Atom(i) ELSE own)
           [] items[i].k = "break" -> Append(acc, [Atom(i)[1] EXCEPT !.c = "BK"])
           [] OTHER -> acc
       cells == WebFold(Read, <<>>, [i \in DOMAIN items |-> i] \o <<>>)
@@ -167,7 +168,7 @@ BreakCuts(g, items, v) ==
 BreakIsBody(item) == item.k = "text" \/ (IF item.k = "space" THEN item.v[N("white-space-collapse")] = N("break-spaces") ELSE FALSE)
 \* The items of a block with those of its texts, which are cut where lines can end.
 BreakRuns(g, items, v) ==
-  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN IF items[i].k = "atom" THEN ~CombineIs(items[i].box) ELSE TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
+  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN IF items[i].k = "atom" THEN ~CombineIs(items[i].box) /\ ~RubyIsGroup(items[i].box) ELSE TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
       cuts == IF isPlain THEN Absent ELSE BreakCuts(g, items, v)
       isStiff == BreakGives(v) = "none" /\ \A i \in DOMAIN items : IF items[i].k \in {"run", "open"} THEN BreakGives(items[i].box.v) = "none" ELSE TRUE
       joints == IF isStiff THEN <<>> ELSE BreakJoints(items, v)

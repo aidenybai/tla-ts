@@ -6024,6 +6024,7 @@ RECURSIVE CombineText(_, _, _, _)
 RECURSIVE CombineAtom(_)
 RECURSIVE CombineAlone(_, _)
 RECURSIVE CombineCells(_, _, _)
+RECURSIVE BreakInner(_)
 RECURSIVE ContourLoop(_)
 RECURSIVE ContourOf(_, _, _, _, _)
 RECURSIVE ContourLoops(_)
@@ -6332,8 +6333,10 @@ RECURSIVE RubyCells(_, _)
 RECURSIVE RubySegments(_, _)
 RECURSIVE RubyText(_)
 RECURSIVE RubyKids(_, _)
-RECURSIVE RubyBreaks(_, _)
-RECURSIVE RubyBreaksIn(_, _)
+RECURSIVE RubyUnbroken(_)
+RECURSIVE RubyTexts(_)
+RECURSIVE RubyWords(_)
+RECURSIVE RubyRunes(_, _, _)
 RECURSIVE RubyLine(_, _)
 RECURSIVE RubyWide(_, _)
 RECURSIVE RubyReach(_)
@@ -6341,6 +6344,10 @@ RECURSIVE RubyJoined(_, _)
 RECURSIVE RubyStack(_)
 RECURSIVE RubyWidths(_, _)
 RECURSIVE RubyAlone(_, _, _)
+RECURSIVE RubySides(_, _)
+RECURSIVE RubyBlank(_, _, _)
+RECURSIVE RubyLap(_, _, _, _)
+RECURSIVE RubyLapped(_, _, _)
 RECURSIVE ShroudTold(_, _, _, _, _)
 RECURSIVE ShroudAsks(_)
 RECURSIVE ShroudClips(_, _, _)
@@ -39731,7 +39738,7 @@ ModeSided ==
       Of(before, after) == [i \in 1..4 |-> before \o names[i] \o after] \o <<>>
   IN <<names, Of(N("margin-"), <<>>), Of(N("padding-"), <<>>), Of(N("border-"), N("-width")), Of(N("border-"), N("-style"))>>
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("text-combine-upright"), N("font-size"), N("font-size-adjust"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("text-autospace"), N("text-autospace-size"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
+  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("text-combine-upright"), N("font-size"), N("font-size-adjust"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("text-autospace"), N("text-autospace-size"), N("ruby-position"), N("ruby-merge"), N("ruby-overhang"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("text-emphasis-style"), N("text-emphasis-position"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("margin-trim"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
@@ -39843,7 +39850,7 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) =
        [] display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item")} -> <<Made("block")>>
        [] display = N("ruby") -> <<[k |-> "inline", node |-> node, v |-> v, kids |-> RubyKids(kids, v), isFirst |-> TRUE, isLast |-> TRUE]>>
        [] display = N("block ruby") -> <<[Made("block") EXCEPT !.kids = RubyKids(kids, LayoutBare @@ v)]>>
-       [] display \in RubyInner -> <<[Made("ruby") EXCEPT !.kids = kids]>>
+       [] display \in RubyInner -> <<[Made("ruby") EXCEPT !.kids = IF display \in RubyNotes THEN RubyUnbroken(kids) ELSE kids]>>
        [] display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} -> <<[Made(IF display \in {N("flex"), N("grid"), N("grid-lanes")} THEN "block" ELSE "atom") EXCEPT !.kids = kids]>>
        [] display \in {N("inline-block"), N("inline flow-root list-item")} -> <<Made("atom")>>
        [] isTable -> LET box == [Made(IF display = N("table") THEN "block" ELSE "atom") EXCEPT !.kids = TableRootKids(raw, v)] IN <<IF display = N("table") THEN QuirkTable(g, node, box) ELSE box>>
@@ -74888,11 +74895,12 @@ BreakGives(v) ==
   CASE v[N("text-wrap-mode")] # N("wrap") -> "none" [] v[N("word-break")] = N("break-word") \/ v[N("overflow-wrap")] = N("anywhere") -> "any"
     [] v[N("overflow-wrap")] = N("break-word") -> "word" [] OTHER -> "none"
 BreakCuts(g, items, v) ==
-  LET styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE IF items[i].k # "atom" THEN Absent ELSE IF CombineIs(items[i].box) THEN BreakStyle(g, items[i].box.whole) ELSE Absent] \o <<>>
+  LET words == [i \in DOMAIN items |-> IF items[i].k # "atom" THEN <<>> ELSE IF RubyIsGroup(items[i].box) THEN RubyWords(items[i].box) ELSE <<>>]
+      styles == [i \in DOMAIN items |-> IF items[i].k = "run" THEN BreakStyle(g, items[i].box) ELSE IF items[i].k # "atom" THEN Absent ELSE IF CombineIs(items[i].box) THEN BreakStyle(g, items[i].box.whole) ELSE IF words[i] # <<>> THEN BreakStyle(g, words[i][1]) ELSE Absent] \o <<>>
       Atom(i) == <<[c |-> "CB", tags |-> {"atom"}, cp |-> 65532, owner |-> i, at |-> 1, isJoined |-> FALSE]>>
       Read(acc, i) ==
         CASE items[i].k = "run" -> BreakCells(items[i].seen, items[i].box.v, styles[i], i, items[i].box.start, acc)
-          [] items[i].k = "atom" -> acc \o (LET own == IF CombineIs(items[i].box) THEN CombineCells(g, items[i].box, i) ELSE <<>> IN IF own = <<>> THEN Atom(i) ELSE own)
+          [] items[i].k = "atom" -> acc \o (LET own == IF CombineIs(items[i].box) THEN CombineCells(g, items[i].box, i) ELSE IF words[i] # <<>> THEN RubyRunes(g, items[i].box, i) ELSE <<>> IN IF own = <<>> THEN Atom(i) ELSE own)
           [] items[i].k = "break" -> Append(acc, [Atom(i)[1] EXCEPT !.c = "BK"])
           [] OTHER -> acc
       cells == WebFold(Read, <<>>, [i \in DOMAIN items |-> i] \o <<>>)
@@ -74927,7 +74935,7 @@ BreakCuts(g, items, v) ==
   IN WebFold(Mark, [i \in DOMAIN items |-> {}] \o <<>>, [k \in DOMAIN cells |-> k] \o <<>>)
 BreakIsBody(item) == item.k = "text" \/ (IF item.k = "space" THEN item.v[N("white-space-collapse")] = N("break-spaces") ELSE FALSE)
 BreakRuns(g, items, v) ==
-  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN IF items[i].k = "atom" THEN ~CombineIs(items[i].box) ELSE TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
+  LET isPlain == \A i \in DOMAIN items : IF items[i].k # "run" THEN IF items[i].k = "atom" THEN ~CombineIs(items[i].box) /\ ~RubyIsGroup(items[i].box) ELSE TRUE ELSE BreakIsTame(items[i].box.v) /\ BreakIsPlain(items[i].seen, items[i].box.start)
       cuts == IF isPlain THEN Absent ELSE BreakCuts(g, items, v)
       isStiff == BreakGives(v) = "none" /\ \A i \in DOMAIN items : IF items[i].k \in {"run", "open"} THEN BreakGives(items[i].box.v) = "none" ELSE TRUE
       joints == IF isStiff THEN <<>> ELSE BreakJoints(items, v)
@@ -75793,8 +75801,9 @@ CombineAlone(g, box) ==
       base |-> IF box.v[N("writing-mode")] = N("vertical-lr") THEN size - over ELSE over]
 CombineCells(g, box, owner) ==
   LET text == box.whole
-      cells == BreakCells(text.units, text.v, BreakStyle(g, text), owner, text.start, <<>>)
-      solid == {k \in DOMAIN cells : cells[k].c # "SP"}
+  IN BreakInner(BreakCells(text.units, text.v, BreakStyle(g, text), owner, text.start, <<>>))
+BreakInner(cells) ==
+  LET solid == {k \in DOMAIN cells : cells[k].c # "SP"}
       first == CHOOSE k \in solid : \A other \in solid : k <= other
       last == CHOOSE k \in solid : \A other \in solid : k >= other
   IN IF solid = {} THEN <<>> ELSE [k \in 1..(last + 1 - first) |-> [cells[first + k - 1] EXCEPT !.at = IF first + k - 1 = last THEN 1 ELSE 2]] \o <<>>
@@ -77492,6 +77501,7 @@ LetterCut(g, owner, kids, holder) ==
              \* Where the first block has no line, nothing after it is on a first formatted line (§2.1.1).
              [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone \/ (kid.k # "inline" /\ kid.node # Null)]
              [] LayoutIsLoose(kid) -> kept
+             [] RubyIsGroup(kid) -> LET base == kid.columns[1].base IN IF base = Absent THEN [kept EXCEPT !.isDone = TRUE] ELSE [out |-> Append(acc.out, [kid EXCEPT !.columns[1].base.kids = LetterCut(g, owner, base.kids, LetterHolder(base, holder)).out]), isDone |-> TRUE]
              [] OTHER -> [kept EXCEPT !.isDone = TRUE]
   IN WebFold(Step, [out |-> <<>>, isDone |-> FALSE], kids)
 LetterIsPassed(kid) == LayoutIsVoid(kid) \/ (IF kid.k = "block" THEN kid.display = N("anonymous") /\ ~\E i \in DOMAIN kid.kids : LayoutIsBlock(kid.kids[i]) \/ LayoutIsSolid(kid.kids[i], LayoutLimit) ELSE FALSE)
@@ -77909,7 +77919,7 @@ RubyIsPart(box) == box.k = "ruby"
 RubyIsNamed(box, names) == IF RubyIsPart(box) THEN box.display \in names ELSE FALSE
 RubyIsGroup(box) == "columns" \in DOMAIN box
 RubyMade(display, v, kids) == [k |-> "ruby", node |-> Null, v |-> LayoutBare @@ v, kids |-> kids, flow |-> "flow", display |-> display]
-RubyTaken(display) == CASE display = N("ruby") -> RubyInner [] display = N("ruby-base-container") -> {N("ruby-base")} [] display = N("ruby-text-container") -> {N("ruby-text")} [] OTHER -> {}
+RubyTaken(display) == CASE display \in {N("ruby"), N("block ruby")} -> RubyInner [] display = N("ruby-base-container") -> {N("ruby-base")} [] display = N("ruby-text-container") -> {N("ruby-text")} [] OTHER -> {}
 RubyAdopted(kids, display, v) ==
   LET Close(run) == LET whole == IF run # <<>> /\ LayoutIsBlank(run[Len(run)]) THEN SubSeq(run, 1, Len(run) - 1) ELSE run IN
         IF run = <<>> THEN <<>> ELSE RubyKids(whole, LayoutBare @@ v) \o SubSeq(run, Len(whole) + 1, Len(run))
@@ -77983,14 +77993,17 @@ RubyKids(kids, v) ==
            ELSE IF isSpanned THEN Atom(IF order = <<>> THEN <<bare>> ELSE [i \in DOMAIN order |-> IF "space" \in DOMAIN order[i] THEN [bare EXCEPT !.gap = order[i].space.v] ELSE column[order[i].at]] \o <<>>, full, segment.holder)
            ELSE ConcatMap(order, LAMBDA one : IF "space" \in DOMAIN one THEN one.space.kids ELSE IF isPlain[one.at] THEN Inline(column[one.at].base) ELSE Atom(<<column[one.at]>>, full, segment.holder))
   IN ConcatMap(RubySegments(RubyEntries(kids, N("ruby-base"), v), v), LAMBDA segment : IF "space" \in DOMAIN segment THEN segment.space ELSE Laid(segment))
-RubyBreaks(group, isFirst) ==
-  LET column == group.columns[IF isFirst THEN 1 ELSE Len(group.columns)]
-  IN IF column.base = Absent THEN TRUE ELSE RubyBreaksIn(column.base.kids, isFirst)
-RubyBreaksIn(kids, isFirst) ==
-  LET solid == SelectSeq(kids, LAMBDA kid : IF kid.k = "text" THEN kid.start <= Len(kid.units) ELSE TRUE)
-      kid == solid[IF isFirst THEN 1 ELSE Len(solid)]
-      unit == kid.units[IF isFirst THEN kid.start ELSE Len(kid.units)]
-  IN IF solid = <<>> THEN FALSE ELSE CASE kid.k = "text" -> LayoutIsWide(unit) \/ LayoutIsSpace(unit) \/ (~isFirst /\ unit \in {45, 8203, 8208}) [] kid.k = "inline" -> RubyBreaksIn(kid.kids, isFirst) [] OTHER -> TRUE
+RubyUnbroken(kids) ==
+  LET Of(kid) == CASE kid.k = "break" -> [k |-> "text", node |-> LayoutPseudo(kid.node, <<>>), v |-> kid.v, start |-> 1, units |-> <<32>>]
+                   [] kid.k = "text" -> [kid EXCEPT !.units = [i \in DOMAIN @ |-> IF @[i] \in {10, 11, 12, 133, 8232, 8233} THEN 32 ELSE @[i]] \o <<>>]
+                   [] kid.k = "inline" \/ RubyIsPart(kid) -> [kid EXCEPT !.kids = RubyUnbroken(@)] [] OTHER -> kid
+  IN [i \in DOMAIN kids |-> Of(kids[i])] \o <<>>
+RubyTexts(kids) == ConcatMap(kids, LAMBDA kid : CASE kid.k = "text" -> <<kid>> [] kid.k = "inline" -> RubyTexts(kid.kids) [] LayoutIsLoose(kid) -> <<>> [] OTHER -> <<Absent>>)
+RubyWords(group) ==
+  LET texts == ConcatMap(group.columns, LAMBDA column : IF column.base # Absent THEN RubyTexts(column.base.kids) ELSE IF column.gap # Absent THEN <<>> ELSE <<Absent>>)
+  IN IF Absent \in Range(texts) THEN <<>> ELSE SelectSeq(texts, LAMBDA text : ~LayoutIsBlank(text))
+RubyRunes(g, group, owner) ==
+  LET cells == ConcatMap(RubyWords(group), LAMBDA text : BreakCells(text.units, text.v, BreakStyle(g, text), owner, text.start, <<>>)) IN BreakInner(cells)
 RubyLine(box, align) ==
   LET kids == IF box.node = Null THEN box.kids ELSE <<[k |-> "inline", node |-> box.node, v |-> box.v, kids |-> box.kids, isFirst |-> TRUE, isLast |-> TRUE]>>
       words == (N("text-align") :> (N("-ruby-") \o align)) @@ (N("text-wrap-mode") :> N("nowrap")) @@ (N("text-indent") :> N("0px"))
@@ -78036,7 +78049,8 @@ RubyAlone(g, group, h) ==
         LET lines == LayoutLines(g, RubyLine(box, align), 0, 0, w, h, <<>>)
             edges == LayoutEdges(box.v, 0)
             near == LayoutOr(edges.margin[4], 0)
-            Wide(frag) == IF frag.node = box.node /\ frag.k = "inline" THEN [frag EXCEPT !.x = near, !.w = w - near - LayoutOr(edges.margin[2], 0)] ELSE frag
+            by == IF box.node = Null THEN 0 ELSE LayoutNudge(box.v, w, h)[1]
+            Wide(frag) == IF frag.node = box.node /\ frag.k = "inline" THEN [frag EXCEPT !.x = near + by, !.w = w - near - LayoutOr(edges.margin[2], 0)] ELSE frag
         IN [first |-> LayoutOr(lines.first, 0), h |-> lines.bottom, frags |-> IF box.node = Null THEN lines.frags ELSE [i \in DOMAIN lines.frags |-> Wide(lines.frags[i])] \o <<>>, pending |-> lines.pending]
       bases == [i \in DOMAIN widths |-> LET box == group.columns[i].base IN IF box = Absent THEN Absent ELSE Line(box, widths[i], box.v[N("ruby-align")])] \o <<>>
       root == LayoutFont(group.v)
@@ -78063,6 +78077,75 @@ RubyAlone(g, group, h) ==
       holder == IF group.holder = Absent THEN <<>> ELSE <<[frags |-> <<LayoutBorderBox(group.holder.node, 0, IF isFlipped THEN base - stack.base[2] ELSE base - stack.base[1], whole, stack.base[1] + stack.base[2])>>, pending |-> <<>>]>>
       all == holder \o ConcatMap([i \in DOMAIN bases |-> i] \o <<>>, LAMBDA i : IF bases[i] = Absent THEN <<>> ELSE <<Put([bases[i] EXCEPT !.frags = EmphasisLifted(@, stack.reach[1] - stack.base[1], stack.reach[2] - stack.base[2])], starts[i], 0)>>) \o ConcatMap([k \in DOMAIN group.levels |-> k] \o <<>>, Level)
   IN [frags |-> ConcatMap(all, LAMBDA one : one.frags), pending |-> ConcatMap(all, LAMBDA one : one.pending), w |-> whole, h |-> over + under, base |-> base]
+RubySides(g, group) ==
+  LET widths == RubyWidths(g, group)
+      Ends(i) ==
+        LET box == group.columns[i].base
+            frags == LayoutLines(g, RubyLine(box, box.v[N("ruby-align")]), 0, 0, widths[i], Absent, <<>>).frags
+            drawn == SelectSeq(frags, LAMBDA frag : frag.k # "inline" /\ frag.w > 0)
+        IN IF box = Absent THEN <<0, 0>> ELSE IF RubyWide(g, box) >= widths[i] \/ drawn = <<>> THEN <<0, 0>>
+           ELSE WebFold(LAMBDA acc, frag : <<LayoutMin(acc[1], frag.x), LayoutMin(acc[2], widths[i] - frag.x - frag.w)>>, <<widths[i], widths[i]>>, drawn)
+      first == Ends(1)
+      last == Ends(Len(widths))
+  IN IF BidiIsRight(group.v) THEN <<last[2], first[1]>> ELSE <<first[1], last[2]>>
+RubyBlank(g, item, isLast) ==
+  LET ends == BreakClusters(item.told, item.from, item.to)
+      count == Len(ends)
+      Start(k) == IF k = 1 THEN item.from ELSE ends[k - 1]
+      Of(k) ==
+        LET cp == LetterCode(item.told, Start(k))
+            w == BreakPiece(g, item, Start(k), ends[k]).w
+            half == LayoutFont(item.v).size \div 2
+            Named(name) == RxInRanges(RegExpPropertyRanges[RxLookup(RegExpGeneralCategories, name)[2]], cp)
+            isFull == cp \in 12288..12351 \/ cp \in 65280..65376
+            isDot == cp \in {183, 8231, 12539, 65306, 65307}
+            isBlank == IF isLast THEN cp \in {8217, 8221, 12289, 12290, 65292, 65294} \/ (isFull /\ Named(N("Pe"))) ELSE cp \in {8216, 8220} \/ (isFull /\ Named(N("Ps")))
+        IN CASE cp = 160 \/ cp \in BreakSeparators -> [w |-> w, isWhole |-> TRUE] [] isDot -> [w |-> LayoutMax((w - half) \div 2, 0), isWhole |-> FALSE]
+             [] isBlank -> [w |-> LayoutMax(w - half, 0), isWhole |-> FALSE] [] OTHER -> [w |-> 0, isWhole |-> FALSE]
+      Step(acc, k) == IF ~acc.isWhole THEN acc ELSE LET one == Of(IF isLast THEN count + 1 - k ELSE k) IN [w |-> acc.w + one.w, isWhole |-> one.isWhole]
+  IN WebFold(Step, [w |-> 0, isWhole |-> TRUE], [k \in 1..count |-> k] \o <<>>)
+RubyLap(g, group, items, isLast) ==
+  LET notes == ConcatMap(group.levels, LAMBDA level : level.boxes) \o <<>>
+      isSpaces == \E k \in DOMAIN group.levels : group.levels[k].v[N("ruby-overhang")] = N("spaces")
+      \* By auto, half an ideograph of the annotations, over text that's no larger than the base.
+      most == IF notes = <<>> THEN 0 ELSE WebFold(LAMBDA acc, note : LayoutMin(acc, FontRunWidth(LayoutFont(note.v), <<27700>>, 1, 2) \div 2), LayoutLimit, notes)
+      Step(acc, k) ==
+        LET item == items[k]
+            at == IF acc.at = 0 THEN k ELSE acc.at
+            blank == IF item.k # "text" THEN Absent ELSE RubyBlank(g, item, isLast)
+            isContainer == LayoutIsMark(item) /\ (IF LayoutIsMark(item) THEN item.box.v[N("display")] = N("ruby") ELSE FALSE)
+        IN CASE item.k = "loose" -> acc
+             \* Annotations don't reach over the bases beside theirs, in the same container or in another one.
+             [] ~acc.isOut -> [acc EXCEPT !.isOut = isContainer, !.isDone = ~LayoutIsMark(item) \/ item.w # 0, !.isOut = @ \/ ~LayoutIsMark(item)]
+             [] isContainer -> [acc EXCEPT !.isDone = TRUE, !.isShared = FALSE]
+             \* What annotations on the other side of a text take of it.
+             [] acc.isDone -> IF acc.isShared /\ LayoutIsGap(item) THEN [acc EXCEPT !.w = @ + LayoutMin(item.w, 0), !.isShared = FALSE] ELSE IF LayoutIsMark(item) THEN acc ELSE [acc EXCEPT !.isShared = FALSE]
+             [] LayoutIsMark(item) -> IF item.w = 0 THEN acc ELSE [acc EXCEPT !.isDone = TRUE]
+             [] item.k = "space" \/ LayoutIsGap(item) -> [acc EXCEPT !.w = @ + item.w, !.at = at]
+             [] item.k # "text" -> [acc EXCEPT !.isDone = TRUE]
+             [] isSpaces -> [acc EXCEPT !.w = @ + blank.w, !.at = at, !.isDone = ~blank.isWhole]
+             [] OTHER -> [w |-> acc.w + (IF LayoutFont(item.v).size > LayoutFont(group.v).size THEN 0 ELSE item.w), at |-> at, isOut |-> TRUE, isDone |-> TRUE, isShared |-> TRUE]
+      found == WebFold(Step, [w |-> 0, at |-> 0, isOut |-> FALSE, isDone |-> FALSE, isShared |-> FALSE], [k \in DOMAIN items |-> k] \o <<>>)
+  IN [w |-> IF isSpaces THEN found.w ELSE LayoutMin(found.w, most), at |-> found.at]
+RubyLapped(g, box, items) ==
+  LET \* A base doesn't end its line, so that no space hangs at its end.
+      Held(item) == IF item.k # "text" THEN item ELSE IF item.rest = "hang" THEN [item EXCEPT !.rest = "stay"] ELSE item
+      Gap(item, w) == [item EXCEPT !.k = "text", !.w = 0 - w, !.to = item.from, !.isEnd = FALSE, !.isWide = FALSE, !.hyphen = 0, !.isHyphened = FALSE, !.rest = "drop", !.seam = "none"]
+      Step(acc, i) ==
+        LET item == items[i]
+            count == Len(acc.out)
+            sides == RubySides(g, item.box)
+            before == RubyLap(g, item.box, Reverse(acc.out), TRUE)
+            after == RubyLap(g, item.box, SubSeq(items, i + 1, Len(items)), FALSE)
+            near == LayoutMin(before.w, sides[1])
+            far == LayoutMin(after.w, sides[2])
+            place == count + 1 - before.at
+            led == IF before.at = 0 \/ near <= 0 THEN acc.out ELSE SubSeq(acc.out, 1, place) \o <<Gap(acc.out[place], near)>> \o SubSeq(acc.out, place + 1, count)
+        IN IF i = acc.at THEN [acc EXCEPT !.out = @ \o <<Gap(item, acc.w), item>>]
+           ELSE IF item.k # "atom" THEN [acc EXCEPT !.out = Append(@, item)] ELSE IF ~RubyIsGroup(item.box) THEN [acc EXCEPT !.out = Append(@, item)]
+           ELSE IF after.at = 0 \/ far <= 0 THEN [out |-> Append(led, item), at |-> 0, w |-> 0] ELSE [out |-> Append(led, item), at |-> i + after.at, w |-> far]
+  IN IF ~\E i \in DOMAIN items : (IF items[i].k = "atom" THEN RubyIsGroup(items[i].box) ELSE FALSE) THEN IF FetchStarts(box.v[N("text-align")], N("-ruby-")) THEN [i \in DOMAIN items |-> Held(items[i])] \o <<>> ELSE items
+     ELSE WebFold(Step, [out |-> <<>>, at |-> 0, w |-> 0], [i \in DOMAIN items |-> i] \o <<>>).out
 ShroudTold(g, holder, set, isTop, frags) ==
   LET node == set.one.box.node
       word == CssComputed(g.s, g.cx, LayoutTarget(node), N("position-visibility"))
@@ -78140,7 +78223,7 @@ LayoutSpaced(g, box, items) ==
           [] item.k = "loose" -> [acc EXCEPT !.out = Append(@, item)]
           [] item.k = "space" /\ acc.last # Absent -> [acc EXCEPT !.out = Append(@, item), !.last = IF @.space = 0 /\ ~item.isKept /\ N("replace") \in Range(WebSplit(@.v[N("text-autospace")], 1, 1, <<>>)) THEN [@ EXCEPT !.space = Len(acc.out) + 1] ELSE Absent]
           [] OTHER -> [acc EXCEPT !.out = Append(@, item), !.last = Absent]
-  IN IF ~\E i \in DOMAIN items : (IF items[i].k = "text" THEN items[i].isWide ELSE FALSE) THEN items ELSE WebFold(Step, [out |-> <<>>, stack |-> <<box.v>>, last |-> Absent], items).out
+  IN RubyLapped(g, box, IF ~\E i \in DOMAIN items : (IF items[i].k = "text" THEN items[i].isWide ELSE FALSE) THEN items ELSE WebFold(Step, [out |-> <<>>, stack |-> <<box.v>>, last |-> Absent], items).out)
 LayoutIsGap(item) == IF item.k = "text" THEN item.from = item.to ELSE FALSE
 StandImage(token) ==
   LET url == CssUrlPart(token)
@@ -80231,7 +80314,7 @@ LayoutItems(g, kids, room, isWrapped, within, nudges) ==
     IN CASE kid.k = "text" -> LET shown == CasingShown(g.s, kid.node, kid.units, kid.v) IN
                 <<[k |-> "run", box |-> kid, shown |-> shown, seen |-> IF shown = <<>> THEN kid.units ELSE [i \in DOMAIN kid.units |-> IF shown[i] = <<>> THEN kid.units[i] ELSE shown[i][1]] \o <<>>]>>
          [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, told |-> <<>>, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE, hyphen |-> 0, isHyphened |-> FALSE, rest |-> "stay"]>>
-         [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
+         [] kid.k = "atom" -> <<[k |-> "atom", box |-> held, w |-> 0, isEnd |-> isWrapped, isStart |-> isWrapped]>>
          [] kid.k = "block" -> <<[k |-> "loose", box |-> IF nudges = <<>> THEN held ELSE [nudges |-> nudges] @@ held, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", near, kid.isFirst)>> \o inner \o <<Edge("close", 6 - near, kid.isLast)>>)
 LayoutBesides(items) ==

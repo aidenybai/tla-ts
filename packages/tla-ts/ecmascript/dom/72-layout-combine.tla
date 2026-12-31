@@ -79,8 +79,10 @@ CombineAlone(g, box) ==
 \* What a run is for the end of a line: its text, without the spaces around it (§9.1.2).
 CombineCells(g, box, owner) ==
   LET text == box.whole
-      cells == BreakCells(text.units, text.v, BreakStyle(g, text), owner, text.start, <<>>)
-      solid == {k \in DOMAIN cells : cells[k].c # "SP"}
+  IN BreakInner(BreakCells(text.units, text.v, BreakStyle(g, text), owner, text.start, <<>>))
+\* The cells of an atom that breaks from others as its text does, without the spaces at its ends. No line ends within it.
+BreakInner(cells) ==
+  LET solid == {k \in DOMAIN cells : cells[k].c # "SP"}
       first == CHOOSE k \in solid : \A other \in solid : k <= other
       last == CHOOSE k \in solid : \A other \in solid : k >= other
   IN IF solid = {} THEN <<>> ELSE [k \in 1..(last + 1 - first) |-> [cells[first + k - 1] EXCEPT !.at = IF first + k - 1 = last THEN 1 ELSE 2]] \o <<>>
