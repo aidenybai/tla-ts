@@ -1,5 +1,5 @@
 import type { Canvas } from "./wpt-canvas";
-import type { ReadPicture } from "./wpt-images";
+import type { ReadPicture } from "./wpt-turns";
 import { getBlurReach, runPrimitives } from "./wpt-primitives";
 import type { Primitive } from "./wpt-primitives";
 import { cropRaster, readRaster, writeRaster } from "./wpt-rasters";

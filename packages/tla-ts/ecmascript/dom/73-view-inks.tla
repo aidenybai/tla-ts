@@ -20,7 +20,7 @@ InkBox(got, node, view) ==
            edge == RimEdge(frags[1])
            whole == WebFold(LAMBDA acc, frag : PathUnion(acc, RimEdge(frag)), edge, Tail(frags))
        IN <<NumSub(whole[1], edge[1]), NumSub(whole[2], edge[2]), NumSub(whole[3], edge[1]), NumSub(whole[4], edge[2])>>
-InkImage == CanvasImage(1, 1, CanvasPlain)
+InkImage == [isInk |-> TRUE] @@ CanvasImage(1, 1, CanvasPlain)
 
 \* Shapes of edges, paints and drawings as the runner reads them.
 InkShape(shape) == <<<<N("isEvenOdd"), SketchTruth(shape.isEvenOdd)>>, <<N("edges"), SketchList([i \in DOMAIN shape.edges |-> LET edge == shape.edges[i] IN SketchNumbers(<<edge.top, edge.bottom, edge.x, edge.run, NumFromInt(edge.way)>>)] \o <<>>)>>>>
@@ -35,6 +35,8 @@ InkPaint(paint) ==
   IN CASE isFlat -> SketchObject(<<Kind(N("color")), <<N("color"), N("[0,0,0,0]")>>>>)
        [] paint.k = "color" -> SketchObject(<<Kind(N("color")), <<N("color"), InkColor(paint.c)>>>>)
        [] paint.k = "unknown" -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(paint.what)>>>>)
+       [] paint.k = "image" /\ "source" \in DOMAIN paint -> SketchObject(<<Kind(N("picture")), inverse, <<N("size"), SketchNumbers(size)>>, <<N("source"), QuoteJSONString(paint.source)>>>>)
+       [] paint.k = "image" /\ (IF paint.k = "image" THEN VectorMisses(paint.image.ops) ELSE FALSE) -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(N("a picture in an SVG image"))>>>>)
        [] paint.k = "image" -> SketchObject(<<Kind(N("image")), inverse, <<N("isRepeated"), SketchTruth(paint.repeats[1])>>, <<N("drawing"), InkDrawing(paint.image.ops, size, size)>>>>)
        [] OTHER -> SketchObject(<<Kind(IF paint.k = "linear" THEN N("linear") ELSE N("radial")), inverse, <<N("from"), SketchNumbers(paint.from)>>, <<N("to"), SketchNumbers(paint.to)>>, <<N("start"), CssNumberText(paint.start)>>, <<N("end"), CssNumberText(paint.end)>>,
                                 <<N("spread"), QuoteJSONString(paint.spread)>>, <<N("stops"), SketchList([i \in DOMAIN paint.stops |-> Stop(paint.stops[i])] \o <<>>)>>>>)

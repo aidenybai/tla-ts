@@ -121,12 +121,12 @@ VectorLinks(g, node) ==
         IN IF ShapeLocal(g.s, server) = N("pattern") THEN Range(VectorServers(g, server, {N("pattern")}, <<>>)) ELSE {}
       local == ShapeLocal(g.s, node)
   IN (IF local = N("use") THEN {OuterReferent(g.s, node)} ELSE IF local \in ShapeGeometry THEN Paint(N("fill")) \cup Paint(N("stroke")) \cup Range(MarkersOf(g, node)) ELSE {}) \ {Null}
-\* Whether an element, what's in it and what it's drawn with are all shapes.
+\* Whether an element, what's in it and what it's drawn with are all shapes and pictures that the painter reads.
 VectorIsKnown(g, node) == VectorIsKnownIn(g, node, {})
 VectorIsKnownIn(g, node, seen) ==
   LET parts == WebInclusiveDescendants(g.s, node)
       IsKnown(one) ==
         LET local == ShapeLocal(g.s, one) IN
-        IF local \in {N("text"), N("image"), N("foreignObject")} THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
+        IF local \in {N("text"), N("foreignObject")} THEN FALSE ELSE IF (IF local = N("image") THEN ~VectorIsRead(g.s, one) ELSE FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
         ELSE ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none") /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
   IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])

@@ -2,7 +2,7 @@ import { splitTop } from "./wpt-gradients";
 import type { Shade } from "./wpt-colors";
 import { getLayers } from "./wpt-images";
 import type { Backdrop, Layer } from "./wpt-images";
-import type { Picture } from "./wpt-turns";
+import type { ReadPicture } from "./wpt-turns";
 import { getDrawingShade, isInEdges } from "./wpt-paints";
 import type { Drawing, Edges } from "./wpt-paints";
 
@@ -54,10 +54,7 @@ const combine = (composite: string, top: number, below: number) => {
   return top + below * (1 - top);
 };
 
-const getVeilLayers = (
-  veil: ImagesVeil,
-  readPicture: (url: string) => Picture | undefined,
-): VeilLayer[] | undefined => {
+const getVeilLayers = (veil: ImagesVeil, readPicture: ReadPicture): VeilLayer[] | undefined => {
   const pick = (text: string, index: number) => {
     const items = splitTop(text, ",");
     return items[index % items.length];
@@ -100,7 +97,7 @@ const getInsets = (veil: ImagesVeil, area: string) =>
 
 export const createVeil = (
   veil: ImagesVeil,
-  readPicture: (url: string) => Picture | undefined,
+  readPicture: ReadPicture,
 ): ((across: number, down: number) => number) | undefined => {
   const layers = getVeilLayers(veil, readPicture);
   if (layers === undefined) return undefined;
@@ -129,8 +126,13 @@ export const createVeil = (
   };
 };
 
-export const getDrawingAlpha = (veil: DrawingVeil, pointX: number, pointY: number) => {
+export const getDrawingAlpha = (
+  veil: DrawingVeil,
+  pointX: number,
+  pointY: number,
+  readPicture: ReadPicture,
+) => {
   if (!isInEdges(veil.region, pointX, pointY)) return 0;
-  const shade = getDrawingShade(veil.drawing, pointX, pointY);
+  const shade = getDrawingShade(veil.drawing, pointX, pointY, readPicture);
   return veil.isLuminous ? getLight(shade) : shade.alpha;
 };

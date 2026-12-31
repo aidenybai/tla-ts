@@ -1,4 +1,6 @@
 import type { Shade } from "./wpt-colors";
+import type { Area } from "./wpt-gradients";
+import type { Picture, ReadPicture } from "./wpt-turns";
 
 export interface Edges {
   isEvenOdd: boolean;
@@ -37,6 +39,7 @@ export type Paint =
   | { kind: "color"; color: number[] }
   | { kind: "unknown"; what: string }
   | { kind: "image"; inverse: number[]; isRepeated: boolean; drawing: Drawing }
+  | { kind: "picture"; inverse: number[]; size: number[]; source: string }
   | GradientPaint;
 
 const NEARLY_ZERO = 1e-9;
@@ -111,13 +114,38 @@ const getGradientShade = (paint: GradientPaint, pointX: number, pointY: number) 
   return { value: getValue(mixed.slice(1, 4)), alpha: mixed[4] };
 };
 
-export const getPaintShade = (paint: Paint, pointX: number, pointY: number): Shade | undefined => {
+export const getPictureShade = (picture: Picture, area: Area, across: number, down: number) => {
+  const column = Math.min(picture.width - 1, Math.floor((across / area.width) * picture.width));
+  const row = Math.min(picture.height - 1, Math.floor((down / area.height) * picture.height));
+  const spot = (row * picture.width + column) * 4;
+  const octets = picture.octets;
+  return {
+    value: octets[spot] * 65_536 + octets[spot + 1] * 256 + octets[spot + 2],
+    alpha: octets[spot + 3] / 255,
+  };
+};
+
+export const getPaintShade = (
+  paint: Paint,
+  pointX: number,
+  pointY: number,
+  readPicture: ReadPicture,
+): Shade | undefined => {
   if (paint.kind === "color") {
     return { value: getValue(paint.color.slice(0, 3)), alpha: paint.color[3] / 255 };
   }
   if (paint.kind === "unknown") return undefined;
-  if (paint.kind !== "image") return getGradientShade(paint, pointX, pointY);
+  if (paint.kind !== "image" && paint.kind !== "picture") {
+    return getGradientShade(paint, pointX, pointY);
+  }
   const [across, down] = getMapped(paint.inverse, pointX, pointY);
+  if (paint.kind === "picture") {
+    const picture = readPicture(paint.source);
+    const [width, height] = paint.size;
+    const isOutside = across < 0 || down < 0 || across >= width || down >= height;
+    if (picture === undefined || isOutside) return undefined;
+    return getPictureShade(picture, { width, height }, across, down);
+  }
   const [width, height] = paint.drawing.size;
   const isOutside = across < 0 || down < 0 || across >= width || down >= height;
   if (!paint.isRepeated && isOutside) return undefined;
@@ -125,10 +153,16 @@ export const getPaintShade = (paint: Paint, pointX: number, pointY: number): Sha
     paint.drawing,
     across - Math.floor(across / width) * width,
     down - Math.floor(down / height) * height,
+    readPicture,
   );
 };
 
-export const getDrawingShade = (drawing: Drawing, across: number, down: number): Shade => {
+export const getDrawingShade = (
+  drawing: Drawing,
+  across: number,
+  down: number,
+  readPicture: ReadPicture,
+): Shade => {
   const pointX = (across * drawing.pixels[0]) / drawing.size[0];
   const pointY = (down * drawing.pixels[1]) / drawing.size[1];
   let mixed = [0, 0, 0];
@@ -136,7 +170,7 @@ export const getDrawingShade = (drawing: Drawing, across: number, down: number):
   for (const shape of drawing.shapes) {
     if (!isInEdges(shape, pointX, pointY)) continue;
     if (!shape.clips.every((clip) => isInCut(clip, pointX, pointY))) continue;
-    const shade = getPaintShade(shape.paint, pointX, pointY);
+    const shade = getPaintShade(shape.paint, pointX, pointY, readPicture);
     if (shade === undefined) continue;
     const top = shade.alpha * shape.alpha;
     const below = alpha * (1 - top);

@@ -1,11 +1,9 @@
 import { createGradient, getLength, splitTop } from "./wpt-gradients";
 import type { Shade } from "./wpt-colors";
 import type { Area } from "./wpt-gradients";
-import { getDrawingShade } from "./wpt-paints";
+import { getDrawingShade, getPictureShade } from "./wpt-paints";
 import type { Drawing } from "./wpt-paints";
-import type { Picture } from "./wpt-turns";
-
-export type ReadPicture = (url: string) => Picture | undefined;
+import type { ReadPicture } from "./wpt-turns";
 
 export interface Content {
   source: string;
@@ -40,17 +38,6 @@ export interface ImageLayer extends Layer {
   /** Its place in the list of images, which is the reverse of the order they're painted in. */
   index: number;
 }
-
-const getPictureShade = (picture: Picture, area: Area, across: number, down: number) => {
-  const column = Math.min(picture.width - 1, Math.floor((across / area.width) * picture.width));
-  const row = Math.min(picture.height - 1, Math.floor((down / area.height) * picture.height));
-  const spot = (row * picture.width + column) * 4;
-  const octets = picture.octets;
-  return {
-    value: octets[spot] * 65_536 + octets[spot + 1] * 256 + octets[spot + 2],
-    alpha: octets[spot + 3] / 255,
-  };
-};
 
 const getTile = (size: string, area: Area, natural: Area | undefined): Area | undefined => {
   if (size === "contain" || size === "cover") {
@@ -132,13 +119,10 @@ const getRepeats = (repeat: string) => {
   return [words[0], words[1] ?? words[0]];
 };
 
-export const getDraw = (
-  image: string,
-  readPicture: (url: string) => Picture | undefined,
-  drawing: Drawing | null,
-) => {
+export const getDraw = (image: string, readPicture: ReadPicture, drawing: Drawing | null) => {
   if (drawing !== null) {
-    return (_area: Area, across: number, down: number) => getDrawingShade(drawing, across, down);
+    return (_area: Area, across: number, down: number) =>
+      getDrawingShade(drawing, across, down, readPicture);
   }
   const url = getOwnUrl(image);
   const picture = url === undefined ? undefined : readPicture(url);
@@ -148,7 +132,7 @@ export const getDraw = (
 
 export const getLayers = (
   backdrop: Backdrop,
-  readPicture: (url: string) => Picture | undefined,
+  readPicture: ReadPicture,
 ): ImageLayer[] | undefined => {
   const [acrosses, downs, sizes, repeats, origins] = [
     backdrop.across,
@@ -257,7 +241,7 @@ export const getPictureLayer = (content: Content, readPicture: ReadPicture) => {
       "none",
       content.position,
       content.view,
-      (_size, across, down) => getDrawingShade(drawing, across, down),
+      (_size, across, down) => getDrawingShade(drawing, across, down, readPicture),
     );
   }
   const picture = readPicture(content.source);

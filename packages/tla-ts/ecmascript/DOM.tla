@@ -11629,6 +11629,11 @@ RECURSIVE VectorSpace(_, _, _)
 RECURSIVE VectorLink(_, _, _)
 RECURSIVE VectorViewed(_, _, _)
 RECURSIVE VectorBoxed(_, _)
+RECURSIVE VectorIsPlain(_)
+RECURSIVE VectorIsRead(_, _)
+RECURSIVE VectorMisses(_)
+RECURSIVE VectorLoaded(_, _)
+RECURSIVE VectorImage(_, _, _, _, _)
 RECURSIVE VectorPicture(_, _, _, _, _, _)
 RECURSIVE VectorKids(_, _, _, _, _, _)
 RECURSIVE VectorNumber(_, _, _)
@@ -40081,7 +40086,7 @@ ViewOrder(got, frag, at, Stand(_)) ==
       taker == IF isLayered THEN letters[1] ELSE IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
   IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace(frag) \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o BoxPlace ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE IF "stands" \in DOMAIN frag THEN <<0, -1>> \o ViewPlace(s, got, frag.node) \o <<1, at>> ELSE <<0, -3, at>>)
 CanvasPlain == [space |-> N("srgb"), isRounded |-> TRUE, isOpaque |-> FALSE]
-InkImage == CanvasImage(1, 1, CanvasPlain)
+InkImage == [isInk |-> TRUE] @@ CanvasImage(1, 1, CanvasPlain)
 InkSheet == [InkImage EXCEPT !.width = 16384, !.height = 16384]
 SketchPath(got, node, pieces, isEvenOdd, Own(_)) ==
   LET loops == PathSubpaths(pieces)
@@ -79774,8 +79779,10 @@ LayoutOwnNatural(g, kid) ==
       \* A side of nothing beside one of something comes from the ratio.
       Beside(side, other) == IF side = Absent \/ other = Absent \/ ~hasRatio THEN side ELSE IF NumIsZero(side) /\ NumLess(PosZero, other) THEN Absent ELSE side
       sides == LET wide == Beside(Given(N("width")), Given(N("height"))) high == Beside(Given(N("height")), Given(N("width"))) IN [width |-> wide, height |-> high, ratio |-> IF wide # Absent /\ high # Absent THEN NumDiv(wide, high) ELSE IF hasRatio THEN NumDiv(box[3], box[4]) ELSE Absent]
+      \* A picture's side that is nearly a whole unit counts as one, as in browsers.
+      Near(side) == LayoutUnits(NumAdd(side, CssRatio(1, 65536)))
       Pictured(own) ==
-        IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling, isSized |-> own.isSized] @@ Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), own.isScaled)
+        IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling, isSized |-> own.isSized] @@ Zoomed(Near(own.width), Near(own.height), own.isScaled)
   IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, node, kid.stands))
        [] FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
        [] ShapeLocal(g.s, node) = N("svg") ->
@@ -83096,6 +83103,8 @@ InkPaint(paint) ==
   IN CASE isFlat -> SketchObject(<<Kind(N("color")), <<N("color"), N("[0,0,0,0]")>>>>)
        [] paint.k = "color" -> SketchObject(<<Kind(N("color")), <<N("color"), InkColor(paint.c)>>>>)
        [] paint.k = "unknown" -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(paint.what)>>>>)
+       [] paint.k = "image" /\ "source" \in DOMAIN paint -> SketchObject(<<Kind(N("picture")), inverse, <<N("size"), SketchNumbers(size)>>, <<N("source"), QuoteJSONString(paint.source)>>>>)
+       [] paint.k = "image" /\ (IF paint.k = "image" THEN VectorMisses(paint.image.ops) ELSE FALSE) -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(N("a picture in an SVG image"))>>>>)
        [] paint.k = "image" -> SketchObject(<<Kind(N("image")), inverse, <<N("isRepeated"), SketchTruth(paint.repeats[1])>>, <<N("drawing"), InkDrawing(paint.image.ops, size, size)>>>>)
        [] OTHER -> SketchObject(<<Kind(IF paint.k = "linear" THEN N("linear") ELSE N("radial")), inverse, <<N("from"), SketchNumbers(paint.from)>>, <<N("to"), SketchNumbers(paint.to)>>, <<N("start"), CssNumberText(paint.start)>>, <<N("end"), CssNumberText(paint.end)>>,
                                 <<N("spread"), QuoteJSONString(paint.spread)>>, <<N("stops"), SketchList([i \in DOMAIN paint.stops |-> Stop(paint.stops[i])] \o <<>>)>>>>)
@@ -84841,11 +84850,9 @@ SketchSpanned(request, box, fit, view) ==
   IN IF view = LayoutWholeView THEN SketchFitted(request, box, fit) ELSE <<NumDiv(shown[1], view[3]), NumDiv(shown[2], view[4])>>
 SketchDrawing(s, element, request, size) ==
   LET sides == <<IntegerMax(1, CanvasCeil(size[1])), IntegerMax(1, CanvasCeil(size[2]))>>
-      text == WebUtf8Decode(request.data.bytes)
-      isKnown == \A word \in {N("<text"), N("<image"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
-      ops == VectorPicture(s, CanvasVector(s, element, request, size), size, sides[1], sides[2], N("srgb")).ops
-      isShown == IF request.data = Absent \/ request.state = "broken" THEN FALSE ELSE request.data.isVector /\ NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2]) /\ isKnown
-  IN IF ~isShown THEN N("null") ELSE InkDrawing(ops, size, <<NumFromInt(sides[1]), NumFromInt(sides[2])>>)
+      ops == VectorPicture(s, [isInk |-> TRUE] @@ CanvasVector(s, element, request, size), size, sides[1], sides[2], N("srgb")).ops
+      isShown == IF request.data = Absent \/ request.state = "broken" THEN FALSE ELSE request.data.isVector /\ NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2]) /\ VectorIsPlain(request.data.bytes)
+  IN IF ~isShown THEN N("null") ELSE IF VectorMisses(ops) THEN N("null") ELSE InkDrawing(ops, size, <<NumFromInt(sides[1]), NumFromInt(sides[2])>>)
 SketchObject(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o fields[i][2]] \o <<>>, <<44>>) \o <<125>>
 SketchIsAround(got, frag) == IF frag.k # "inline" THEN FALSE ELSE LayoutValues(got, frag.node)[N("display")] \in {N("table"), N("inline-table")}
 SketchIsHollow(got, frag) ==
@@ -102326,7 +102333,7 @@ VectorIsKnownIn(g, node, seen) ==
   LET parts == WebInclusiveDescendants(g.s, node)
       IsKnown(one) ==
         LET local == ShapeLocal(g.s, one) IN
-        IF local \in {N("text"), N("image"), N("foreignObject")} THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
+        IF local \in {N("text"), N("foreignObject")} THEN FALSE ELSE IF (IF local = N("image") THEN ~VectorIsRead(g.s, one) ELSE FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
         ELSE ShapeValue(g, one, N("filter")) = N("none") /\ ShapeValue(g, one, N("mask-image")) = N("none") /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
   IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])
 CanvasWhole(n) ==
@@ -103351,6 +103358,45 @@ VectorBoxed(s, root) ==
   LET sides == ImageVectorSides(s, root, <<>>)
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
+VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("<text"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+VectorIsRead(s, node) ==
+  LET data == ImageOf(s, node).current.data IN
+  IF data = Absent THEN TRUE ELSE IF data.isVector THEN VectorIsPlain(data.bytes) ELSE \E start \in {<<137, 80, 78, 71>>, <<255, 216, 255>>, N("GIF8")} : FetchStarts(data.bytes, start)
+VectorMisses(ops) == \E i \in DOMAIN ops : LET paint == ops[i].paint IN CASE paint.k = "unknown" -> TRUE [] paint.k = "image" -> paint.image.k = "ops" /\ VectorMisses(paint.image.ops) [] OTHER -> FALSE
+VectorLoaded(s, doc) ==
+  LET Load(acc, node) ==
+        LET parsed == WebParseUrl(ImageSrcOr(acc, node), Empty)
+            resource == IF ~parsed.ok THEN Absent ELSE IF parsed.url.scheme # N("data") THEN Absent ELSE WebResourceOf(parsed.url)
+            address == WebWriteUrl(parsed.url)
+            data == IF resource = Absent THEN Absent ELSE ImageData(acc, [bytes |-> resource.bytes, list |-> <<<<N("content-type"), resource.type>>>>], address)
+        IN IF data = Absent THEN acc ELSE SetSlots(acc, node, [image |-> [ImageOf(acc, node) EXCEPT !.current = [@ EXCEPT !.state = "complete", !.url = address, !.data = [isShared |-> TRUE] @@ data]]])
+  IN WebFold(Load, s, SelectSeq(WebDescendants(s, doc), LAMBDA one : WebIs(s, one, "SVGImageElement")))
+VectorImage(g, node, view, m, image) ==
+  LET own == ImageOf(g.s, node).current
+      request == [own EXCEPT !.data = ImageFacing(g, LayoutTarget(node), @)]
+      data == request.data
+      isInk == "isInk" \in DOMAIN image
+      room == <<ShapeExtent(g, node, N("width"), view), ShapeExtent(g, node, N("height"), view)>>
+      aspect == SvgAspectSeen(g.s, node)
+      size == SketchFitted(request, room, SketchAspect(aspect)[1])
+      corner == <<ShapeSide(g, node, <<120>>, view), ShapeSide(g, node, <<121>>, view)>>
+      Share(i) == IF aspect[1] < 2 THEN 0 ELSE IF i = 1 THEN (aspect[1] - 2) % 3 ELSE (aspect[1] - 2) \div 3
+      At(i) == NumAdd(corner[i], NumDiv(NumMul(NumSub(room[i], size[i]), NumFromInt(Share(i))), NumFromInt(2)))
+      Low(i) == MathMax2(corner[i], At(i))
+      High(i) == MathMin2(NumAdd(corner[i], room[i]), NumAdd(At(i), size[i]))
+      Scale(i) == MathHypot(<<m.m[4 * i - 3], m.m[4 * i - 2]>>)
+      natural == ImageSizeOf(data, OneNum)
+      Whole(n) == IntegerMax(1, CanvasCeil(n))
+      vector == CanvasVector(g.s, node, request, size) @@ (IF isInk THEN [isInk |-> TRUE] ELSE <<>>)
+      picture == IF data.isVector THEN CanvasSolid(g.s, [image |-> vector, sides |-> size], <<Scale(1), Scale(2)>>, image.space).image
+                 ELSE IF isInk THEN CanvasImage(Whole(natural.width), Whole(natural.height), CanvasPlain) ELSE PictureDecode(data.bytes)
+      pixels == <<NumFromInt(picture.width), NumFromInt(picture.height)>>
+      placed == MatrixTimes(m, MatrixTimes(MatrixMove(At(1), At(2), PosZero), MatrixScale(NumDiv(size[1], pixels[1]), NumDiv(size[2], pixels[2]), OneNum)))
+      paint == [k |-> "image", image |-> picture, inverse |-> MatrixInverse(placed), repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, pixels[1], pixels[2]>>]
+      told == CASE ~isInk -> paint [] ~VectorIsRead(g.s, node) -> [k |-> "unknown", what |-> N("a picture in an SVG image")] [] data.isVector -> paint [] OTHER -> [source |-> SketchUrl(request)] @@ paint
+      isEmpty == \E i \in 1..2 : ~NumLess(PosZero, room[i]) \/ (IF data = Absent THEN TRUE ELSE ~NumLess(PosZero, size[i]))
+  IN IF data = Absent \/ isEmpty \/ CanvasIsFlat(m) THEN <<>> ELSE IF (IF isInk THEN FALSE ELSE picture = Absent) THEN <<>>
+     ELSE VectorDraw(CanvasBoxShape(m, Low(1), Low(2), NumSub(High(1), Low(1)), NumSub(High(2), Low(2))), told, OneNum)
 VectorPicture(s, vector, size, width, height, space) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
       root == WebDocumentElement(read.s, read.v)
@@ -103358,7 +103404,7 @@ VectorPicture(s, vector, size, width, height, space) ==
       viewed == VectorViewed(VectorBoxed(read.s, root), root, vector.view)
       \* An image element places the picture itself (SVG 2 §12.3).
       placed == IF vector.isStretched THEN WebSetText(viewed, root, N("preserveAspectRatio"), N("none")).s ELSE viewed
-      s1 == SetSlots(placed, read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
+      s1 == SetSlots(VectorLoaded(placed, read.v), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
       turns == IF vector.view = <<>> THEN Absent ELSE VectorLink(viewed, root, vector.view)[N("transform")]
@@ -103366,7 +103412,7 @@ VectorPicture(s, vector, size, width, height, space) ==
       shown == ShapeViewport(g.s, root, size)
       port == IF turned = Absent \/ shown.m = Absent THEN shown ELSE [shown EXCEPT !.m = WebFold(LAMBDA m, one : MatrixTimes(m, one.matrix), @, turned)]
       scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
-      image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
+      image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space]) @@ (IF "isInk" \in DOMAIN vector THEN [isInk |-> TRUE] ELSE <<>>)
       Ground(name) == CssComputed(g.s, g.cx, LayoutTarget(root), name)
       ink == CssColorOfText(Ground(N("background-color")), (CssChannelKey(N("currentcolor")) :> CssColorOfText(Ground(N("color")), CssAbsolute)) @@ CssAbsolute)
       ground == IF NumIsZero(CanvasAlphaOf(ink)) THEN <<>> ELSE VectorDraw(CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(width), NumFromInt(height)), [k |-> "color", c |-> CanvasPixelOf(ink, image)], OneNum)
@@ -103394,7 +103440,8 @@ VectorOps(g, node, view, m, users, image) ==
                [] local = N("use") -> VectorUse(g, node, view, m, users, image)
                [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
                [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
-               [] OTHER -> WebStopWhere("a canvas with an SVG image of text or other images")
+               [] local = N("image") -> IF isHidden THEN <<>> ELSE VectorImage(g, node, view, m, image)
+               [] OTHER -> WebStopWhere("a canvas with an SVG image of text")
       opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
       clips == VectorClips(g, node, view, m, {})
       clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>

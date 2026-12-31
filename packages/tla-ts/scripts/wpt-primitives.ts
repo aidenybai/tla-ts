@@ -2,7 +2,8 @@ import { mixChannels } from "./wpt-blends";
 import { getColorShade, readColor } from "./wpt-colors";
 import type { Shade } from "./wpt-colors";
 import { getPictureLayer } from "./wpt-images";
-import type { Content, ReadPicture } from "./wpt-images";
+import type { Content } from "./wpt-images";
+import type { ReadPicture } from "./wpt-turns";
 import { lightRaster } from "./wpt-lights";
 import type { Lighting } from "./wpt-lights";
 import { createNoise } from "./wpt-noise";
@@ -497,7 +498,7 @@ const applyPrimitive = (
     }
     case "drawing":
       return drawRaster(like, (pointX, pointY) =>
-        getDrawingShade(primitive.drawing, pointX, pointY),
+        getDrawingShade(primitive.drawing, pointX, pointY, readPicture),
       );
     case "unknown":
       return fillRaster(like, undefined, primitive.what);

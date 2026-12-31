@@ -12,7 +12,8 @@ import type { Reference } from "./wpt-filters";
 import { getFrameLayer } from "./wpt-frames";
 import type { Frame } from "./wpt-frames";
 import { getContentLayer, getLayers, getPictureLayer, getSpan } from "./wpt-images";
-import type { Backdrop, Content, ImageLayer, Layer, ReadPicture } from "./wpt-images";
+import type { Backdrop, Content, ImageLayer, Layer } from "./wpt-images";
+import type { ReadPicture } from "./wpt-turns";
 import { getByteAlpha, getColorShade, readColor } from "./wpt-colors";
 import { splitTop } from "./wpt-gradients";
 import { getPaintShade } from "./wpt-paints";
@@ -183,7 +184,7 @@ type GetVeil = (pointX: number, pointY: number) => number;
 const createGetVeil = (given: readonly Veil[], readPicture: ReadPicture): GetVeil | undefined => {
   const veils = given.map((veil): GetVeil | undefined => {
     if (veil.kind === "drawing") {
-      return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY);
+      return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY, readPicture);
     }
     const getOwn = createVeil(veil, readPicture);
     if (getOwn === undefined) return undefined;
@@ -912,7 +913,7 @@ const paintBox = (
   });
 };
 
-const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil) => {
+const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil, readPicture: ReadPicture) => {
   const paint = row.paint;
   const share = paint.kind === "color" ? getByteAlpha(row.alpha) : row.alpha;
   if (paint.kind === "unknown") {
@@ -922,7 +923,7 @@ const paintShape = (canvas: Canvas, row: ShapeRow, getVeil: GetVeil) => {
   }
   visitPixels(canvas, row, getVeil, (spot, _across, _down, veil) => {
     const [pointX, pointY] = getPoint(canvas, spot);
-    const shade = getPaintShade(paint, pointX, pointY);
+    const shade = getPaintShade(paint, pointX, pointY, readPicture);
     if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * share * veil);
   });
 };
@@ -1165,7 +1166,7 @@ const paintRows = (
       const ink = getUnknownInk(canvas, row.cover || "a mask", row);
       visitPixels(canvas, row, getFullVeil, (spot) => putInk(canvas, spot, ink, 1));
     } else if (row.kind === "text") paintText(canvas, row, hasBoxLetters, getVeil);
-    else if (row.kind === "shape") paintShape(canvas, row, getVeil);
+    else if (row.kind === "shape") paintShape(canvas, row, getVeil, readPicture);
     else {
       const layer = row.page && getPageLayer(canvas, row, row.page, readPicture, hasBoxLetters);
       paintBox(

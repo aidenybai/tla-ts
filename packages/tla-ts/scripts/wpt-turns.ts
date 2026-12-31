@@ -6,6 +6,8 @@ export interface Picture {
   plain?: Picture;
 }
 
+export type ReadPicture = (url: string) => Picture | undefined;
+
 export const readTurn = (tiff: Buffer) => {
   const isLittle = tiff[0] === 0x49;
   const readShort = (offset: number) =>

@@ -2,7 +2,7 @@ import { getLength, splitTop } from "./wpt-gradients";
 import type { Area } from "./wpt-gradients";
 import { getDraw } from "./wpt-images";
 import type { Layer } from "./wpt-images";
-import type { Picture } from "./wpt-turns";
+import type { ReadPicture } from "./wpt-turns";
 import type { Drawing } from "./wpt-paints";
 
 /** An image in place of a box's borders, over the box that "border-image-outset" makes. */
@@ -91,10 +91,7 @@ const getScale = (part: number, widths: readonly number[], slices: readonly numb
   return scales.find((scale) => scale > 0 && Number.isFinite(scale)) ?? 1;
 };
 
-export const getFrameLayer = (
-  frame: Frame,
-  readPicture: (url: string) => Picture | undefined,
-): Layer | undefined => {
+export const getFrameLayer = (frame: Frame, readPicture: ReadPicture): Layer | undefined => {
   const draw = getDraw(frame.image, readPicture, frame.drawing);
   if (draw === undefined) return undefined;
   const slices = getSlices(frame);

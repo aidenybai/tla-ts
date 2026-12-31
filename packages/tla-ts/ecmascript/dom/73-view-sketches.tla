@@ -270,11 +270,9 @@ SketchSpanned(request, box, fit, view) ==
 \* What an SVG image draws, as shapes of edges like those of a canvas, or null where it needs more than those.
 SketchDrawing(s, element, request, size) ==
   LET sides == <<IntegerMax(1, CanvasCeil(size[1])), IntegerMax(1, CanvasCeil(size[2]))>>
-      text == WebUtf8Decode(request.data.bytes)
-      isKnown == \A word \in {N("<text"), N("<image"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
-      ops == VectorPicture(s, CanvasVector(s, element, request, size), size, sides[1], sides[2], N("srgb")).ops
-      isShown == IF request.data = Absent \/ request.state = "broken" THEN FALSE ELSE request.data.isVector /\ NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2]) /\ isKnown
-  IN IF ~isShown THEN N("null") ELSE InkDrawing(ops, size, <<NumFromInt(sides[1]), NumFromInt(sides[2])>>)
+      ops == VectorPicture(s, [isInk |-> TRUE] @@ CanvasVector(s, element, request, size), size, sides[1], sides[2], N("srgb")).ops
+      isShown == IF request.data = Absent \/ request.state = "broken" THEN FALSE ELSE request.data.isVector /\ NumLess(PosZero, size[1]) /\ NumLess(PosZero, size[2]) /\ VectorIsPlain(request.data.bytes)
+  IN IF ~isShown THEN N("null") ELSE IF VectorMisses(ops) THEN N("null") ELSE InkDrawing(ops, size, <<NumFromInt(sides[1]), NumFromInt(sides[2])>>)
 SketchObject(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o fields[i][2]] \o <<>>, <<44>>) \o <<125>>
 \* Gap decorations, each as the left or the top border of a box.
 SketchDecor(got, frag, common, Value(_)) ==

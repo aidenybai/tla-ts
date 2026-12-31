@@ -8,6 +8,8 @@ const RED = 0xff0000;
 const LIME = 0x00ff00;
 const PURPLE = 0x800080;
 
+const readNothing = () => undefined;
+
 const getBox = (left: number, right: number, paint: Paint) => ({
   isEvenOdd: false,
   edges: [
@@ -44,9 +46,9 @@ it.each([
   ["reflect", [RED, LIME, LIME, RED]],
 ])("spreads a gradient by %s", (spread, expected) => {
   const gradient = getGradient(spread, HARD_STOPS);
-  expect([2, 8, 12, 18].map((across) => getPaintShade(gradient, across, 5)?.value)).toEqual(
-    expected,
-  );
+  expect(
+    [2, 8, 12, 18].map((across) => getPaintShade(gradient, across, 5, readNothing)?.value),
+  ).toEqual(expected);
 });
 
 it("mixes the colors between two stops of a gradient", () => {
@@ -54,7 +56,10 @@ it("mixes the colors between two stops of a gradient", () => {
     [0, 255, 0, 0, 1],
     [1, 0, 0, 255, 1],
   ];
-  expect(getPaintShade(getGradient("pad", stops), 5, 5)).toEqual({ value: PURPLE, alpha: 1 });
+  expect(getPaintShade(getGradient("pad", stops), 5, 5, readNothing)).toEqual({
+    value: PURPLE,
+    alpha: 1,
+  });
 });
 
 it("repeats the tile of a pattern in every direction", () => {
@@ -67,19 +72,27 @@ it("repeats the tile of a pattern in every direction", () => {
     ],
   };
   const pattern: Paint = { kind: "image", inverse: IDENTITY, isRepeated: true, drawing };
-  expect([-3, 2, 13, 18].map((across) => getPaintShade(pattern, across, -4)?.value)).toEqual([
-    LIME,
-    RED,
-    RED,
-    LIME,
-  ]);
+  expect(
+    [-3, 2, 13, 18].map((across) => getPaintShade(pattern, across, -4, readNothing)?.value),
+  ).toEqual([LIME, RED, RED, LIME]);
+});
+
+it("stretches a picture over the size of its paint", () => {
+  const octets = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 255);
+  const picture: Paint = { kind: "picture", inverse: IDENTITY, size: [10, 10], source: "two" };
+  const readPicture = () => ({ width: 2, height: 1, octets });
+  expect(
+    [-1, 2, 7, 11].map((across) => getPaintShade(picture, across, 5, readPicture)?.value),
+  ).toEqual([undefined, RED, LIME, undefined]);
 });
 
 it("leaves a drawing clear outside of the clips of its shapes", () => {
   const shape = getBox(0, 10, { kind: "color", color: [255, 0, 0, 255] });
   const clip = getBox(0, 5, { kind: "color", color: [0, 0, 0, 255] });
   const drawing = { size: [10, 10], pixels: [10, 10], shapes: [{ ...shape, clips: [clip] }] };
-  expect([2, 8].map((across) => getDrawingShade(drawing, across, 5).alpha)).toEqual([1, 0]);
+  expect([2, 8].map((across) => getDrawingShade(drawing, across, 5, readNothing).alpha)).toEqual([
+    1, 0,
+  ]);
 });
 
 it("clips a shape by any of some parts, each with cuts of its own", () => {
@@ -90,9 +103,9 @@ it("clips a shape by any of some parts, each with cuts of its own", () => {
     clips: [{ any: [[getCut(0, 4), getCut(2, 10)], [getCut(6, 8)]] }],
   };
   const drawing: Drawing = { size: [10, 10], pixels: [10, 10], shapes: [shape] };
-  expect([1, 3, 5, 7, 9].map((across) => getDrawingShade(drawing, across, 5).alpha)).toEqual([
-    0, 1, 0, 1, 0,
-  ]);
+  expect(
+    [1, 3, 5, 7, 9].map((across) => getDrawingShade(drawing, across, 5, readNothing).alpha),
+  ).toEqual([0, 1, 0, 1, 0]);
 });
 
 // https://svgwg.org/svg2-draft/types.html#presentation-attribute-css-value

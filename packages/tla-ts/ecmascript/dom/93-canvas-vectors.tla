@@ -90,6 +90,49 @@ VectorBoxed(s, root) ==
   LET sides == ImageVectorSides(s, root, <<>>)
       isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
   IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
+\* Whether the painter can draw a vector image, by what its text has.
+VectorIsPlain(bytes) == LET text == WebUtf8Decode(bytes) IN \A word \in {N("<text"), N("filter"), N("mask"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+\* Whether the painter can draw what an image element shows.
+VectorIsRead(s, node) ==
+  LET data == ImageOf(s, node).current.data IN
+  IF data = Absent THEN TRUE ELSE IF data.isVector THEN VectorIsPlain(data.bytes) ELSE \E start \in {<<137, 80, 78, 71>>, <<255, 216, 255>>, N("GIF8")} : FetchStarts(data.bytes, start)
+VectorMisses(ops) == \E i \in DOMAIN ops : LET paint == ops[i].paint IN CASE paint.k = "unknown" -> TRUE [] paint.k = "image" -> paint.image.k = "ops" /\ VectorMisses(paint.image.ops) [] OTHER -> FALSE
+\* A document in an image shows only the pictures that its addresses hold themselves (SVG Integration §3.6).
+VectorLoaded(s, doc) ==
+  LET Load(acc, node) ==
+        LET parsed == WebParseUrl(ImageSrcOr(acc, node), Empty)
+            resource == IF ~parsed.ok THEN Absent ELSE IF parsed.url.scheme # N("data") THEN Absent ELSE WebResourceOf(parsed.url)
+            address == WebWriteUrl(parsed.url)
+            data == IF resource = Absent THEN Absent ELSE ImageData(acc, [bytes |-> resource.bytes, list |-> <<<<N("content-type"), resource.type>>>>], address)
+        IN IF data = Absent THEN acc ELSE SetSlots(acc, node, [image |-> [ImageOf(acc, node) EXCEPT !.current = [@ EXCEPT !.state = "complete", !.url = address, !.data = [isShared |-> TRUE] @@ data]]])
+  IN WebFold(Load, s, SelectSeq(WebDescendants(s, doc), LAMBDA one : WebIs(s, one, "SVGImageElement")))
+\* What an image element draws. The painter reads the pixels of its picture, and a canvas needs them here.
+VectorImage(g, node, view, m, image) ==
+  LET own == ImageOf(g.s, node).current
+      request == [own EXCEPT !.data = ImageFacing(g, LayoutTarget(node), @)]
+      data == request.data
+      isInk == "isInk" \in DOMAIN image
+      room == <<ShapeExtent(g, node, N("width"), view), ShapeExtent(g, node, N("height"), view)>>
+      aspect == SvgAspectSeen(g.s, node)
+      size == SketchFitted(request, room, SketchAspect(aspect)[1])
+      corner == <<ShapeSide(g, node, <<120>>, view), ShapeSide(g, node, <<121>>, view)>>
+      Share(i) == IF aspect[1] < 2 THEN 0 ELSE IF i = 1 THEN (aspect[1] - 2) % 3 ELSE (aspect[1] - 2) \div 3
+      At(i) == NumAdd(corner[i], NumDiv(NumMul(NumSub(room[i], size[i]), NumFromInt(Share(i))), NumFromInt(2)))
+      Low(i) == MathMax2(corner[i], At(i))
+      High(i) == MathMin2(NumAdd(corner[i], room[i]), NumAdd(At(i), size[i]))
+      Scale(i) == MathHypot(<<m.m[4 * i - 3], m.m[4 * i - 2]>>)
+      natural == ImageSizeOf(data, OneNum)
+      Whole(n) == IntegerMax(1, CanvasCeil(n))
+      vector == CanvasVector(g.s, node, request, size) @@ (IF isInk THEN [isInk |-> TRUE] ELSE <<>>)
+      picture == IF data.isVector THEN CanvasSolid(g.s, [image |-> vector, sides |-> size], <<Scale(1), Scale(2)>>, image.space).image
+                 ELSE IF isInk THEN CanvasImage(Whole(natural.width), Whole(natural.height), CanvasPlain) ELSE PictureDecode(data.bytes)
+      pixels == <<NumFromInt(picture.width), NumFromInt(picture.height)>>
+      placed == MatrixTimes(m, MatrixTimes(MatrixMove(At(1), At(2), PosZero), MatrixScale(NumDiv(size[1], pixels[1]), NumDiv(size[2], pixels[2]), OneNum)))
+      paint == [k |-> "image", image |-> picture, inverse |-> MatrixInverse(placed), repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, pixels[1], pixels[2]>>]
+      told == CASE ~isInk -> paint [] ~VectorIsRead(g.s, node) -> [k |-> "unknown", what |-> N("a picture in an SVG image")] [] data.isVector -> paint [] OTHER -> [source |-> SketchUrl(request)] @@ paint
+      isEmpty == \E i \in 1..2 : ~NumLess(PosZero, room[i]) \/ (IF data = Absent THEN TRUE ELSE ~NumLess(PosZero, size[i]))
+  IN IF data = Absent \/ isEmpty \/ CanvasIsFlat(m) THEN <<>> ELSE IF (IF isInk THEN FALSE ELSE picture = Absent) THEN <<>>
+     ELSE VectorDraw(CanvasBoxShape(m, Low(1), Low(2), NumSub(High(1), Low(1)), NumSub(High(2), Low(2))), told, OneNum)
 \* The picture of a vector image for a viewport of some size, whose media queries and viewport units are of that.
 VectorPicture(s, vector, size, width, height, space) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
@@ -98,7 +141,7 @@ VectorPicture(s, vector, size, width, height, space) ==
       viewed == VectorViewed(VectorBoxed(read.s, root), root, vector.view)
       \* An image element places the picture itself (SVG 2 §12.3).
       placed == IF vector.isStretched THEN WebSetText(viewed, root, N("preserveAspectRatio"), N("none")).s ELSE viewed
-      s1 == SetSlots(placed, read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
+      s1 == SetSlots(VectorLoaded(placed, read.v), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
       turns == IF vector.view = <<>> THEN Absent ELSE VectorLink(viewed, root, vector.view)[N("transform")]
@@ -106,7 +149,7 @@ VectorPicture(s, vector, size, width, height, space) ==
       shown == ShapeViewport(g.s, root, size)
       port == IF turned = Absent \/ shown.m = Absent THEN shown ELSE [shown EXCEPT !.m = WebFold(LAMBDA m, one : MatrixTimes(m, one.matrix), @, turned)]
       scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
-      image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
+      image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space]) @@ (IF "isInk" \in DOMAIN vector THEN [isInk |-> TRUE] ELSE <<>>)
       Ground(name) == CssComputed(g.s, g.cx, LayoutTarget(root), name)
       ink == CssColorOfText(Ground(N("background-color")), (CssChannelKey(N("currentcolor")) :> CssColorOfText(Ground(N("color")), CssAbsolute)) @@ CssAbsolute)
       ground == IF NumIsZero(CanvasAlphaOf(ink)) THEN <<>> ELSE VectorDraw(CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(width), NumFromInt(height)), [k |-> "color", c |-> CanvasPixelOf(ink, image)], OneNum)
@@ -135,7 +178,8 @@ VectorOps(g, node, view, m, users, image) ==
                [] local = N("use") -> VectorUse(g, node, view, m, users, image)
                [] local = N("text") /\ WebStripSpaces(Val(Node_get_textContent(g.s, node)).value) = <<>> -> <<>>
                [] local = N("foreignObject") /\ LayoutKids(g.s, node) = <<>> -> <<>>
-               [] OTHER -> WebStopWhere("a canvas with an SVG image of text or other images")
+               [] local = N("image") -> IF isHidden THEN <<>> ELSE VectorImage(g, node, view, m, image)
+               [] OTHER -> WebStopWhere("a canvas with an SVG image of text")
       opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
       clips == VectorClips(g, node, view, m, {})
       clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
