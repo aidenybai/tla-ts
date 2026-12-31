@@ -176,7 +176,10 @@ CssViewSize(s, doc) ==
       bounds == IF WebIsActive(s, doc) THEN WebPageAt(s, WebPageOf(s, doc)).bounds ELSE Absent
       inline == CssInlineOf(s, container)
       outer == O(s, container).slots.doc
-      isPlain == ~WebIsHtml(s, container, WebLoaders) /\ CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ \A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent
+      IsBare(node) ==
+        IF WebIs(s, node, "Document") THEN TRUE ELSE IF node # container /\ ~WebIsHtml(s, node, {N("html"), N("body"), N("div"), N("p")}) THEN FALSE
+        ELSE WebAttrOrAbsent(s, node, N("hidden")) = Absent /\ (node = container \/ WebAttrOr(s, node, N("style"), <<>>) = <<>>)
+      isPlain == ~WebIsHtml(s, container, WebLoaders) /\ CssSheets(s, outer).v \o CssAdopted(s, outer) = <<>> /\ (\A i \in DOMAIN inline : inline[i].name \in {N("width"), N("height")} /\ CssPixels(inline[i].value) # Absent) /\ \A up \in Range(CssAncestors(s, container)) : IsBare(up)
       laid == ViewOf(s, container)
       box == laid.own[1]
       zoom == LayoutValues(laid, container)[N("-zoom")]
