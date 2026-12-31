@@ -53,6 +53,23 @@ const getConstInitializer = (declaration: ts.Node | undefined) =>
     ? skipCasts(declaration.initializer)
     : undefined;
 
+const SK_IDENTIFIER = ts.SyntaxKind.Identifier;
+const UNFIXED_KINDS = new Set([
+  ts.SyntaxKind.ArrayLiteralExpression,
+  ts.SyntaxKind.ArrowFunction,
+  ts.SyntaxKind.AwaitExpression,
+  ts.SyntaxKind.ElementAccessExpression,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.NewExpression,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.ThisKeyword,
+]);
+
+const hasUnfixedPart = (node: ts.Node): boolean =>
+  UNFIXED_KINDS.has(node.kind) ||
+  (ts.isCallExpression(node) && node.expression.kind !== SK_IDENTIFIER) ||
+  (ts.forEachChild(node, hasUnfixedPart) ?? false);
+
 const getArgumentValue = (type: ts.Type | undefined): FixedValue | undefined => {
   if (type === undefined || isPrimitiveType(type)) return "primitive";
   return (type.flags & ts.TypeFlags.Object) !== 0 ? type : undefined;
@@ -64,6 +81,14 @@ export const isFixedCall = (
   checker: ts.TypeChecker,
   getSymbol: (node: ts.Node) => ts.Symbol | undefined,
 ): boolean => {
+  const checked = getConstInitializer(declaration);
+  if (
+    checked === undefined ||
+    !(ts.isArrowFunction(checked) || ts.isFunctionExpression(checked)) ||
+    hasUnfixedPart(checked.body)
+  ) {
+    return false;
+  }
   const open = new Set<ts.Node>();
   const proved: FixedFunction[] = [];
   const getConstant = (node: ts.Identifier) => {
@@ -214,5 +239,5 @@ export const isFixedCall = (
     if (isFixed) proved.push({ node, values });
     return isFixed;
   };
-  return isFixedFunction(getConstInitializer(declaration), types.map(getArgumentValue));
+  return isFixedFunction(checked, types.map(getArgumentValue));
 };
