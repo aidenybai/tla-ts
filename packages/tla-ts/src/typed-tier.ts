@@ -72,12 +72,13 @@ import {
   IDENTITY_WORDS,
   LIVE_HEAD_WORDS,
   LIVE_STEP_WORDS,
+  MERGED_LENGTH,
   UNCHANGED_LENGTH,
   type TypedChunk,
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import { createInitialChecks } from "./initial-checks";
-import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
+import { getHelperThreads, getLiveHelperThreads, getMergingShare } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-hasher";
@@ -13674,6 +13675,12 @@ const getLivePlan = (
   };
 };
 
+const LIVE_SOURCE_WORD = 0;
+const LIVE_STEP_WORD = 32;
+const LIVE_STATE_WORD = 64;
+const LIVE_SUCCESSOR_WORD = 96;
+const LIVE_WORD_KINDS = 96;
+
 interface LiveWords {
   states: Words;
   /** What holds in the step from the expanded state to each of its successors. */
@@ -13740,6 +13747,9 @@ const growTable = (table: StateTable) => {
 };
 
 const SUMMARY_WORDS = 4;
+const LEAST_MEASURED_STATES = 128;
+
+const getMovingAverage = (average: number, latest: number) => average * 0.9 + latest * 0.1;
 
 const findFreeSlot = (
   hashes: Int32Array,
@@ -15126,32 +15136,26 @@ const search = (
     return path;
   };
   let liveWords: LiveWords | undefined;
-  const livePlaces = atoms.map((_atom, position) => {
-    if (livePlan === undefined) return { words: "state", bit: 0 };
+  const livePlaces = Int32Array.from(atoms, (_atom, position) => {
+    if (livePlan === undefined) return LIVE_STATE_WORD;
     const state = livePlan.stateAtoms.indexOf(position);
-    if (state !== -1) return { words: isIndexExact ? "state" : "successor", bit: state };
+    if (state !== -1) return (isIndexExact ? LIVE_STATE_WORD : LIVE_SUCCESSOR_WORD) | state;
     const source = livePlan.sourceAtoms.indexOf(position);
-    if (source !== -1) return { words: "source", bit: source + MAXIMUM_SOURCE_BITS };
+    if (source !== -1) return LIVE_SOURCE_WORD | (source + MAXIMUM_SOURCE_BITS);
     const taken = livePlan.takenAtoms.indexOf(position);
-    if (taken !== -1) return { words: "source", bit: taken };
+    if (taken !== -1) return LIVE_SOURCE_WORD | taken;
     const shared = livePlan.sharedAtoms.indexOf(position);
-    return {
-      words: "step",
-      bit:
-        shared === -1 ? livePlan.sharedAtoms.length + livePlan.stepAtoms.indexOf(position) : shared,
-    };
+    const step = livePlan.sharedAtoms.length + livePlan.stepAtoms.indexOf(position);
+    return LIVE_STEP_WORD | (shared === -1 ? step : shared);
   });
   const isLiveBitSet = (words: LiveWords, position: number, index: number) => {
-    const place = livePlaces[position];
-    const word =
-      place.words === "step"
-        ? words.steps[index]
-        : place.words === "state"
-          ? words.states.data[index]
-          : place.words === "successor"
-            ? words.successorStates[index]
-            : words.source;
-    return ((word >>> place.bit) & 1) === 1;
+    const place = livePlaces[position] | 0;
+    const kind = place & LIVE_WORD_KINDS;
+    let word = words.source | 0;
+    if (kind === LIVE_STEP_WORD) word = words.steps[index] | 0;
+    else if (kind === LIVE_STATE_WORD) word = words.states.data[index] | 0;
+    else if (kind === LIVE_SUCCESSOR_WORD) word = words.successorStates[index] | 0;
+    return ((word >>> (place & 31)) & 1) === 1;
   };
   const readKeptState = (index: number) => {
     if (liveWords === undefined) throw DEOPT;
@@ -15293,16 +15297,14 @@ const search = (
     live && {
       branches: live.branches,
       getStateCounts: live.getStateCounts,
-      findViolation: () => {
-        const lasso = live.findViolation();
-        if (lasso && !check.isHandedOver) throw DEOPT;
-        return lasso;
-      },
+      findViolation: live.findViolation,
     },
   );
   const level = { depth: 1, end: statistics.distinct };
   const depthEnds: Words = { data: new Int32Array(1 << 10), size: 0 };
   const getDepth = (index: number) => {
+    const last = (depthEnds.size - 1) | 0;
+    if (last >= 0 && index >= depthEnds.data[last]) return last + 2;
     let low = 0;
     let high = depthEnds.size;
     while (low < high) {
@@ -15525,6 +15527,14 @@ const search = (
     }
     return words;
   };
+  const findSentState = (records: Int32Array, record: number) => {
+    if (records[record] === MERGED_LENGTH) return records[record + 1] | 0;
+    keyHash[0] = records[record + 1];
+    keyHash[1] = records[record + 2];
+    const target = findState(false);
+    if (target === -1) throw DEOPT;
+    return target;
+  };
   const addLiveState = (
     words: LiveWords,
     graph: NonNullable<typeof live>,
@@ -15544,10 +15554,7 @@ const search = (
       const isUnchanged = records[record] === UNCHANGED_LENGTH;
       let target = index;
       if (!isUnchanged) {
-        keyHash[0] = records[record + 1];
-        keyHash[1] = records[record + 2];
-        target = findState(false);
-        if (target === -1) throw DEOPT;
+        target = findSentState(records, record);
         steps[target] = records[record + 3];
       }
       liveSuccessors.push({ index: target, state: target });
@@ -15596,10 +15603,7 @@ const search = (
       if (records[record] === UNCHANGED_LENGTH) {
         setSuccessorWords(words, step, ownStep, ownState, ownFirst, ownSecond);
       } else {
-        keyHash[0] = records[record + 1];
-        keyHash[1] = records[record + 2];
-        target = findState(false);
-        if (target === -1) throw DEOPT;
+        target = findSentState(records, record);
         setSuccessorWords(
           words,
           step,
@@ -15620,6 +15624,7 @@ const search = (
   let isHandoffRetried = false;
   let earliestHandoff = 0;
   let mergeAt = -1;
+  const periodic: { lasso: Lasso | undefined } = { lasso: undefined };
   const getRecordCount = () =>
     program.plains.recPoolList.reduce((count, recPool) => count + recPool.count, 0);
   let sentRules = 0;
@@ -15758,9 +15763,17 @@ const search = (
       dispatched = end;
       return chunk;
     };
+    let expandMs = 0;
+    let mergeMs = 0;
+    const mergingShare = getMergingShare();
+    const isHeldByMerging = () =>
+      live !== undefined &&
+      mainExpander !== undefined &&
+      mergeMs > mergingShare * (mergeMs + expandMs);
     const getIdlestWorker = () => {
       let worker = 0;
-      for (let other = 1; other < active.count; other++) {
+      const helpers = isHeldByMerging() ? 1 : active.count;
+      for (let other = 1; other < helpers; other++) {
         if (active.getPending(other) < active.getPending(worker)) worker = other;
       }
       return worker;
@@ -15860,6 +15873,9 @@ const search = (
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
         return merged;
       }
+      const mergedAt = performance.now();
+      const isMeasured = result.count >= LEAST_MEASURED_STATES;
+      if (isMeasured) expandMs = getMovingAverage(expandMs, result.expandMs / result.count);
       chunks.delete(merged);
       const chunkEnd = merged + result.count;
       const records = result.records;
@@ -15900,8 +15916,10 @@ const search = (
           record += stepWords;
           if (words !== undefined && length <= 0) continue;
           let isNew = false;
+          let target = statistics.distinct;
           if ((low | high) === 0) {
-            if (table.zeroIndex === -1) {
+            if (table.zeroIndex !== -1) target = table.zeroIndex;
+            else {
               table.zeroIndex = statistics.distinct;
               if (++statistics.distinct > table.capacity) {
                 growTable(table);
@@ -15919,7 +15937,10 @@ const search = (
             ) {
               const storedLow = hashes[slotBase] | 0;
               const storedHigh = hashes[slotBase + 1] | 0;
-              if (storedLow === low && storedHigh === high) break;
+              if (storedLow === low && storedHigh === high) {
+                if (table.indices) target = table.indices[slotBase >> 1];
+                break;
+              }
               if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
                 hashes[slotBase + 1] = high;
@@ -15964,22 +15985,27 @@ const search = (
             if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
           }
           byte += length;
+          if (words !== undefined) {
+            records[step] = MERGED_LENGTH;
+            records[step + 1] = target;
+          }
         }
         if (live && words !== undefined) {
           addWorkerState(words, live, index, records, head, sentStates);
         }
         outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
-        if ((index & 63) === 63) {
-          check.reportProgress?.(
-            statistics.generated,
-            statistics.distinct,
-            Math.max(statistics.distinct - index - 2, 0),
-            statistics.depth,
-          );
-        }
       }
       finishChunk(result, chunkEnd);
+      if (isMeasured) {
+        mergeMs = getMovingAverage(mergeMs, (performance.now() - mergedAt) / result.count);
+      }
+      periodic.lasso = check.reportProgress?.(
+        statistics.generated,
+        statistics.distinct,
+        Math.max(statistics.distinct - chunkEnd - 1, 0),
+        statistics.depth,
+      );
       return chunkEnd;
     };
     const mergeAll = () => {
@@ -15992,6 +16018,7 @@ const search = (
         const chunkEnd = mergeChunk(merged, expandWhileWaiting);
         if (chunkEnd === merged) break;
         merged = chunkEnd;
+        if (periodic.lasso !== undefined) break;
       }
       finishThreads(active, merged);
       return merged;
@@ -16358,6 +16385,9 @@ const search = (
         );
         if (lasso) return getLassoResult(lasso, statistics.distinct - index - 1);
         if (pool) index = expandInWorkers(index, pool);
+        if (periodic.lasso !== undefined) {
+          return getLassoResult(periodic.lasso, statistics.distinct - index - 1);
+        }
       }
       if (index + 1 === mergeAt) index = skipMerged(index);
     }

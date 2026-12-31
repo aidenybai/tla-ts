@@ -86,7 +86,6 @@ const runWorker = (
     port?.start?.();
   }
   let frontier = decoder.decode(start.frontier).map(createCanonicalizer());
-  let nextFrontier = decoder.decode(start.nextFrontier).map(createCanonicalizer());
   let isDrawnAfterNext = false;
   let isWarned = false;
   environment.runtime.warn = () => {
@@ -277,8 +276,7 @@ const runWorker = (
     if (isDrawnAfterNext || isWarned) return { type: "abort" };
     const unorderedString = getUnorderedString();
     if (unorderedString !== undefined) return { type: "abort", string: unorderedString };
-    frontier = nextFrontier.concat(expansion.next);
-    nextFrontier = [];
+    frontier = expansion.next;
     Atomics.store(remaining, workerSlot, frontier.length);
     return {
       type: "level",

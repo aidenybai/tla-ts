@@ -318,10 +318,8 @@ const insertSharedKey = (slots: Int32Array<SharedArrayBuffer>, first: number, se
   }
 };
 
-export const createSharedFingerprints = (stateCount: number): SharedFingerprints => {
-  let capacity = INITIAL_SHARED_CAPACITY;
-  while (stateCount * 2 > capacity) capacity *= 2;
-  const buffer = new SharedArrayBuffer(capacity * 8);
+export const createSharedFingerprints = (): SharedFingerprints => {
+  const buffer = new SharedArrayBuffer(INITIAL_SHARED_CAPACITY * 8);
   return {
     slots: new BigInt64Array(buffer),
     words: new Int32Array(buffer),

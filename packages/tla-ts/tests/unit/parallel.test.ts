@@ -171,20 +171,6 @@ describe("check with workers matches TLC", () => {
     expect(ordered).toHaveLength(1);
   });
 
-  it("reports the string the search orders before it starts its workers", async () => {
-    const ordered: string[] = [];
-    const result = await tlaTs.check({
-      source:
-        '---- MODULE Late ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, names\nInit == x = 0 /\\ names = {"b"}\nNext == x < 3 /\\ x\' = x + 1 /\\ names\' = names \\cup {"a" \\o ToString(x)}\n====',
-      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
-      workers: 2,
-      onProgress: (progress) => {
-        if (progress.kind === "sequential-fallback") ordered.push(progress.string);
-      },
-    });
-    expect([getCounts(result), ordered]).toEqual([[4, 4, 4], ["a0"]]);
-  });
-
   it("keeps its workers when the search creates strings it never orders", async () => {
     const progressKinds = new Set<string>();
     const result = await tlaTs.check({
