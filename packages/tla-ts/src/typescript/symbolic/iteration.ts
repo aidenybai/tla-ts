@@ -5,7 +5,7 @@ import { createStoredKey, JsObject, type JsValue } from "./values";
 
 type IterationKind = "keys" | "values" | "entries";
 
-interface JsIterator extends IterableIterator<JsValue, unknown> {
+export interface JsIterator extends IterableIterator<JsValue, unknown> {
   close?: () => IteratorResult<JsValue, unknown>;
 }
 
@@ -70,26 +70,10 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
   );
   const common = heap.getHosted(Object.getPrototypeOf(hostPrototype), "Iterator's prototype");
   if (!common.properties.has(Symbol.iterator)) {
-    const getItself = heap.createFunction(
-      "[Symbol.iterator]",
-      0,
-      (receiver) => receiver,
-      listNothing,
-    );
-    heap.defineHidden(common, Symbol.iterator, getItself);
     heap.defineHidden(
       common,
-      "toArray",
-      heap.createFunction(
-        "toArray",
-        0,
-        (receiver) => {
-          if (heap.isText(receiver))
-            throw heap.createError("TypeError", "a value is not an object");
-          return heap.createArray([...iterate(heap, receiver, getItself)]);
-        },
-        listNothing,
-      ),
+      Symbol.iterator,
+      heap.createFunction("[Symbol.iterator]", 0, (receiver) => receiver, listNothing),
     );
   }
   return (values: Iterator<JsValue>) => {
@@ -136,14 +120,13 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
   return values;
 };
 
-/** Runs code that takes values, and closes them after it, where an error that the code throws wins. */
-export const closeAfter = <Result>(
-  values: Iterator<JsValue, unknown>,
+/** Runs code that takes values, and closes them if it throws, where its error wins over one from closing. */
+export const closeOnThrow = <Result>(
+  values: Pick<Iterator<JsValue, unknown>, "return">,
   run: () => Result,
 ): Result => {
-  let result: Result;
   try {
-    result = run();
+    return run();
   } catch (error) {
     if (!(error instanceof Thrown)) throw error;
     try {
@@ -153,6 +136,14 @@ export const closeAfter = <Result>(
     }
     throw error;
   }
+};
+
+/** Runs code that takes values, and closes them after it, where an error that the code throws wins. */
+export const closeAfter = <Result>(
+  values: Iterator<JsValue, unknown>,
+  run: () => Result,
+): Result => {
+  const result = closeOnThrow(values, run);
   values.return?.();
   return result;
 };

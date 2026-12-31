@@ -82,7 +82,6 @@ interface ContractsOptions {
   getPath: () => string;
   requireCovered: () => void;
   hasOtherBuiltins: boolean;
-  hasFixedArguments: () => boolean;
   restart: () => never;
 }
 
@@ -780,20 +779,43 @@ export const createContracts = (options: ContractsOptions) => {
     return undefined;
   };
 
+  const listParameters = (activation: Activation) =>
+    defined
+      .get(activation.subject)
+      ?.subjectType?.getCallSignatures()
+      .at(-1)
+      ?.getParameters()
+      .flatMap((parameter) => parameter.valueDeclaration ?? [])
+      .filter(ts.isParameter) ?? [];
+
+  const isRest = (parameter: ts.ParameterDeclaration) => parameter.dotDotDotToken !== undefined;
+
+  const claimArguments = (activation: Activation) => {
+    const parameters = listParameters(activation);
+    heap.claimedArguments = {
+      list: activation.argumentList,
+      requiredCount: parameters.some(isRest)
+        ? Infinity
+        : parameters.filter((parameter) => !checker.isOptionalParameter(parameter)).length,
+    };
+  };
+
   const holdsWithoutOutcome = () => {
     const activation = activations.at(-1);
-    if (activation?.isRunning !== true || loopSpecifications.size > 0) return false;
+    if (
+      activation?.isRunning !== true ||
+      loopSpecifications.size > 0 ||
+      listParameters(activation).some(isRest)
+    ) {
+      return false;
+    }
     activation.isRunning = false;
     const pending = heap.createOpaque("how a call ended");
     heap.pending = pending;
+    claimArguments(activation);
     heap.unread = {
       count: heap.getCount(),
-      argumentList: activation.argumentList,
-      requiredArguments: (getFunctionNode(activation.subject)?.parameters ?? []).filter(
-        (parameter) => !checker.isOptionalParameter(parameter),
-      ).length,
       hasOtherBuiltins: options.hasOtherBuiltins,
-      hasFixedArguments: options.hasFixedArguments(),
     };
     const call = heap.createPlain([
       ["subject", activation.subject],
@@ -818,6 +840,7 @@ export const createContracts = (options: ContractsOptions) => {
     } finally {
       heap.pending = undefined;
       heap.unread = undefined;
+      heap.claimedArguments = undefined;
     }
   };
 
@@ -1080,7 +1103,9 @@ export const createContracts = (options: ContractsOptions) => {
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
     if (name === "enter") return enter(args);
     if (name === "leave") {
-      getPresent(activations.at(-1)).isRunning = false;
+      const activation = getPresent(activations.at(-1));
+      activation.isRunning = false;
+      claimArguments(activation);
       return undefined;
     }
     if (name === "calls") return listCalls(args);
@@ -1099,6 +1124,7 @@ export const createContracts = (options: ContractsOptions) => {
       counts = [];
       freezeCounts = [];
       activations = [];
+      heap.claimedArguments = undefined;
       loopFrames = [];
       callCount = 0;
       isAssuming = false;

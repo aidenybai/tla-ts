@@ -107,6 +107,8 @@ const FOREIGN_RECEIVERS = [
 
 const READ_ONLY = 'Object.defineProperty({}, "a", { value: 1 })';
 const SPECIAL_ARGUMENTS = new Map([
+  ["Object.prototype.__lookupGetter__", [['"__proto__"']]],
+  ["Object.prototype.__lookupSetter__", [['"__proto__"']]],
   ["Object.defineProperty", [["{}", '"a"', "{ value: 1, enumerable: true }"]]],
   ["Reflect.defineProperty", [[READ_ONLY, '"a"', "{ value: 2 }"]]],
   ["Reflect.deleteProperty", [[READ_ONLY, '"a"']]],
@@ -924,6 +926,14 @@ export const isRight = () => ${claim} && count < 3;
       "[1].concat(new Proxy([2, 3], {})).length === 3",
       "[1].concat(new Proxy([2, 3], {})).length === 2",
     ],
+    [
+      "items.values().take(1).toArray().length === 1",
+      "items.values().take(1).toArray().length === 2",
+    ],
+    [
+      "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",
+      "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 2; })()",
+    ],
   ])("tells %s from %s", (right, wrong) => {
     expect(compileClaim(right)).toContain("isRight ==\n  count < 3\n");
     expect(compileClaim(wrong)).toContain("isRight ==\n  FALSE\n");
@@ -985,7 +995,6 @@ export const isRight = () => ${claim} && count < 3;
   });
 
   it.each([
-    ["items.values().take(1).toArray().length === 1", "a call of the host's take"],
     [
       "'aa'.replace(Object.defineProperty(/a/g, 'flags', { value: 1 }), 'b') === 'ba'",
       "a RegExp with flags of its own",
@@ -1001,10 +1010,6 @@ export const isRight = () => ${claim} && count < 3;
     [
       "RegExp.prototype.test.call({ exec: () => null } as never, 'a') === false",
       "RegExp.prototype.test of an object that is not a RegExp",
-    ],
-    [
-      "(() => { const list = [1, 2]; list.length = { valueOf: () => 1 } as never; return list.length === 1; })()",
-      "an array length that is an object",
     ],
   ])("refuses %s", (claim, reason) => {
     const guarded = `(() => { try { return ${claim}; } catch { return true; } })()`;

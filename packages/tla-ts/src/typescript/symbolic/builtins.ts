@@ -22,6 +22,7 @@ import {
   readEntries,
   visitValues,
 } from "./iteration";
+import { addIteratorHelpers } from "./iterator-helpers";
 import {
   createDataProperty,
   getIntegerTerm,
@@ -364,7 +365,46 @@ export const createGlobals = (
       heap.getOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
     is: (_receiver, args) => isSameValue(args[0], args[1]),
   });
+  const defineAccessor = (
+    receiver: JsValue,
+    args: readonly JsValue[],
+    half: "get" | "set",
+  ): undefined => {
+    const object = toObject(receiver, "an accessor of a string that depends on the state");
+    const descriptor = heap.createObject("Object", null);
+    heap.set(descriptor, half, tools.requireFunction(args[1]));
+    heap.set(descriptor, "enumerable", true);
+    heap.set(descriptor, "configurable", true);
+    const key = heap.toKey(args[0]);
+    requireDefined(defineOne(object, key, descriptor), key);
+  };
+
+  const findAccessor = (receiver: JsValue, name: JsValue, half: "get" | "set") => {
+    const start = toObject(receiver, "an accessor of a string that depends on the state");
+    const key = heap.toKey(name);
+    for (
+      let object: JsObject | null = start;
+      object !== null;
+      object = heap.getPrototypeOf(object)
+    ) {
+      const property = heap.getOwn(object, key);
+      if (property !== undefined) {
+        return property.kind === "accessor" ? property[half] : undefined;
+      }
+    }
+    return undefined;
+  };
+
   tools.addMethods(objects.prototype, {
+    __defineGetter__: (receiver: JsValue, args: readonly JsValue[]) =>
+      defineAccessor(receiver, args, "get"),
+    __defineSetter__: (receiver: JsValue, args: readonly JsValue[]) =>
+      defineAccessor(receiver, args, "set"),
+    __lookupGetter__: (receiver: JsValue, args: readonly JsValue[]) =>
+      findAccessor(receiver, args[0], "get"),
+    __lookupSetter__: (receiver: JsValue, args: readonly JsValue[]) =>
+      findAccessor(receiver, args[0], "set"),
+    toLocaleString: (receiver: JsValue) => heap.call(heap.get(receiver, "toString"), receiver, []),
     hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) =>
       heap.getOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>
@@ -757,6 +797,7 @@ export const createGlobals = (
     },
   });
   const createArrayIterator = addIterator(heap, [].values());
+  addIteratorHelpers(heap, tools);
   const arrayMethods: Methods = {
     push: (receiver, args) => {
       if (!(receiver instanceof JsObject) || receiver.base === undefined) {
@@ -802,6 +843,7 @@ export const createGlobals = (
     concat: (receiver, args) => {
       requirePlainArray(receiver);
       const joined = new Map<number, JsValue>();
+      let isUnknownLength = false;
       let end = 0;
       for (const value of [receiver, ...args]) {
         if (!(value instanceof JsObject) || !isSpread(value)) {
@@ -809,7 +851,13 @@ export const createGlobals = (
           end++;
           continue;
         }
-        const length = Math.min(tools.getLength(value), LARGEST_SAFE);
+        const given = heap.get(value, "length");
+        if (given instanceof Symbolic && given.type === "number") {
+          tools.requireData(value);
+          isUnknownLength = true;
+          continue;
+        }
+        const length = Math.min(tools.toCount(given, 0), LARGEST_SAFE);
         if (end + length > LARGEST_SAFE) {
           throw heap.createError("TypeError", "Invalid array length");
         }
@@ -821,6 +869,12 @@ export const createGlobals = (
             joined.set(end + index, heap.get(value, String(index)));
         }
         end += length;
+      }
+      if (isUnknownLength) {
+        if (heap.test(heap.createUnknown("boolean"))) {
+          throw new Thrown(heap.createOpaque("what a concat throws"), heap.node);
+        }
+        return getPresent(heap.createUnknownList)("a concat with a list of unknown length");
       }
       const result = heap.createArray([]);
       for (const [index, value] of joined) heap.set(result, String(index), value);

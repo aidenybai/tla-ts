@@ -1,10 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Hash } from "node:crypto";
 import { isUint8Array } from "../../realm-checks";
+import { getRelation } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
+import { createChannels } from "./channels";
 import { listNothing, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
-import { createDataProperty, JsObject, type JsValue } from "./values";
+import { createDataProperty, JsObject, Symbolic, type JsValue } from "./values";
 
 const listClasses = (host: object) =>
   Object.getOwnPropertyNames(host).flatMap((name) => {
@@ -115,6 +117,33 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
             listNothing,
           ),
         );
+        heap.defineHidden(
+          prototype,
+          "containing",
+          heap.createFunction(
+            "containing",
+            1,
+            (inner, positions) => {
+              const host = requireHost(inner);
+              const position = positions[0];
+              if (!(position instanceof Symbolic && position.type === "number")) {
+                const inputs = positions.map((value) => tools.toHost(value));
+                const held = tools.runHost("containing", () =>
+                  Reflect.apply(segments.containing, host, inputs),
+                );
+                return held && tools.fromHost({ ...held });
+              }
+              const isBelow = (end: number) =>
+                heap.test(getRelation("<", position, end, heap.node));
+              if (heap.test(getRelation("<=", position, -1, heap.node))) return undefined;
+              const found = [...Reflect.apply(segments[Symbol.iterator], host, [])].find(
+                (segment) => isBelow(segment.index + segment.segment.length),
+              );
+              return found && tools.fromHost({ ...found });
+            },
+            listNothing,
+          ),
+        );
       }
       return heap.getHosted(segments, "segments");
     },
@@ -167,53 +196,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     });
   };
 
-  const addChannels = (object: JsObject) => {
-    const diagnostics = process.getBuiltinModule("diagnostics_channel");
-    const readChannels = (value: JsValue) => {
-      if (heap.isText(value)) return heap.toText(value);
-      const readChannel = (name: string) => {
-        const channel = heap.get(value, name);
-        if (channel instanceof JsObject && channel.host instanceof diagnostics.Channel) {
-          return channel.host;
-        }
-        throw heap.refuse(`a tracing channel whose ${name} isn't a channel`);
-      };
-      return {
-        start: readChannel("start"),
-        end: readChannel("end"),
-        asyncStart: readChannel("asyncStart"),
-        asyncEnd: readChannel("asyncEnd"),
-        error: readChannel("error"),
-      };
-    };
-    const channelPrototype = heap.getHosted(diagnostics.Channel.prototype, "a channel's prototype");
-    const tracingPrototype = heap.getHosted(
-      Object.getPrototypeOf(diagnostics.tracingChannel("tla")),
-      "a tracing channel's prototype",
-    );
-    for (const prototype of [channelPrototype, tracingPrototype]) {
-      tools.addAccessor(prototype, "hasSubscribers", () => false);
-    }
-    tools.addMethods(channelPrototype, { publish: () => undefined });
-    tools.addMethods(object, {
-      channel: (_receiver, args) => {
-        const label =
-          typeof args[0] === "symbol"
-            ? args[0]
-            : heap.isText(args[0])
-              ? heap.toText(args[0])
-              : undefined;
-        if (label === undefined) {
-          throw heap.refuse("a diagnostics channel whose name isn't a string or a symbol");
-        }
-        const channel = heap.getHosted(diagnostics.channel(label), "a channel");
-        heap.defineHidden(channel, "name", label);
-        return channel;
-      },
-      tracingChannel: (_receiver, args) =>
-        heap.getHosted(diagnostics.tracingChannel(readChannels(args[0])), "a tracing channel"),
-    });
-  };
+  const addChannels = createChannels(heap, tools);
 
   const addStorages = (object: JsObject) => {
     const store = heap.createPrivateName("store");
@@ -256,6 +239,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     if (name === "path") tools.addHostMethods(object, host, true);
     if (name === "crypto") addHashes(object);
     if (name === "diagnostics_channel") addChannels(object);
+    heap.matchHost();
   };
 
   const modules = new Map<string, JsObject>();

@@ -63,6 +63,14 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     }
   };
 
+  const requireData = (object: JsObject) => {
+    requireComplete(object);
+    const isRunningCode =
+      object.proxy !== undefined ||
+      [...object.properties.values()].some((property) => property.kind === "accessor");
+    if (isRunningCode) throw heap.refuse("a list that runs code as it is read");
+  };
+
   const requireFunction = (value: JsValue): JsObject => {
     if (value instanceof JsObject && value.call !== undefined) return value;
     throw heap.createError("TypeError", "a value is not a function");
@@ -299,6 +307,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     requireObject,
     isComplete,
     requireComplete,
+    requireData,
     requireFunction,
     toCount,
     getLength,

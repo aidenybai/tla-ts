@@ -1,0 +1,213 @@
+import { getTruth } from "./arithmetic";
+import type { Tools } from "./builtin-tools";
+import { listNothing, type Heap } from "./heap";
+import { addIterator, closeOnThrow, iterate, type JsIterator } from "./iteration";
+import { JsObject, type JsValue } from "./values";
+
+type Visit = (value: JsValue, index: number) => JsValue;
+
+const mapValues = function* (values: JsIterator, visit: Visit) {
+  let index = 0;
+  for (let next = values.next(); next.done !== true; next = values.next()) {
+    const value = next.value;
+    yield closeOnThrow(values, () => visit(value, index++));
+  }
+};
+
+const takeValues = function* (values: JsIterator, count: number) {
+  for (let taken = 0; taken < count; taken++) {
+    const next = values.next();
+    if (next.done === true) return;
+    yield next.value;
+  }
+  values.return?.();
+};
+
+const dropValues = function* (values: JsIterator, count: number) {
+  for (let dropped = 0; dropped < count; dropped++) {
+    if (values.next().done === true) return;
+  }
+  yield* mapValues(values, (value) => value);
+};
+
+/** Adds the methods that every iterator inherits, such as `map` and `take`. */
+export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
+  const createIterator = addIterator(
+    heap,
+    [].values().map((value) => value),
+  );
+  const closers = new WeakMap<JsObject, () => void>();
+  const getItself = heap.createFunction("itself", 0, (receiver) => receiver, listNothing);
+
+  const createHelper = (values: Iterator<JsValue>, close: () => void) => {
+    const helper = createIterator(values);
+    closers.set(helper, close);
+    return helper;
+  };
+
+  const requireIterator = (receiver: JsValue) => {
+    if (!heap.testObject(receiver)) {
+      throw heap.createError("TypeError", "an Iterator method called on a value that is no object");
+    }
+  };
+
+  const read = <Checked>(receiver: JsValue, check: () => Checked) => {
+    requireIterator(receiver);
+    const close = () => {
+      const ending = heap.get(receiver, "return");
+      if (ending !== undefined && ending !== null) heap.call(ending, receiver, []);
+      return { done: true, value: undefined };
+    };
+    const checked = closeOnThrow({ return: close }, check);
+    return { values: iterate(heap, receiver, getItself), checked };
+  };
+
+  const readVisit = (receiver: JsValue, callback: JsValue) => {
+    const source = read(receiver, () => tools.requireFunction(callback));
+    const visit: Visit = (value, index) => heap.call(source.checked, undefined, [value, index]);
+    return { values: source.values, visit };
+  };
+
+  const readCount = (receiver: JsValue, count: JsValue) =>
+    read(receiver, () => {
+      const number = heap.toKnownNumber(count, "a count that depends on the state");
+      if (Number.isNaN(number) || Math.trunc(number) < 0) {
+        throw heap.createError("RangeError", `${number} must be positive`);
+      }
+      return Math.trunc(number);
+    });
+
+  const isTrue = (value: JsValue) => heap.test(getTruth(value));
+
+  const findValue = (receiver: JsValue, callback: JsValue, wanted: boolean) => {
+    const source = readVisit(receiver, callback);
+    let index = 0;
+    for (let next = source.values.next(); next.done !== true; next = source.values.next()) {
+      const value = next.value;
+      if (closeOnThrow(source.values, () => isTrue(source.visit(value, index++))) === wanted) {
+        source.values.return?.();
+        return { value };
+      }
+    }
+    return undefined;
+  };
+
+  const flatten = (values: JsIterator, visit: Visit) => {
+    let inner: JsIterator | undefined;
+    const run = function* () {
+      for (const mapped of mapValues(values, visit)) {
+        const current = closeOnThrow(values, () => {
+          requireIterator(mapped);
+          const method = heap.get(mapped, Symbol.iterator);
+          return iterate(
+            heap,
+            mapped,
+            method === undefined || method === null ? getItself : method,
+          );
+        });
+        inner = current;
+        for (;;) {
+          const next = closeOnThrow(values, () => current.next());
+          if (next.done === true) break;
+          yield next.value;
+        }
+        inner = undefined;
+      }
+    };
+    const close = () => {
+      closeOnThrow(values, () => inner?.return?.());
+      values.return?.();
+    };
+    return createHelper(run(), close);
+  };
+
+  const createCloser = (values: JsIterator) => () => values.return?.();
+
+  const helperPrototype: object = Object.getPrototypeOf([].values().map(() => 0));
+  tools.addMethods(heap.getHosted(helperPrototype, "an iterator helper's prototype"), {
+    return: (receiver: JsValue) => {
+      const close = receiver instanceof JsObject ? closers.get(receiver) : undefined;
+      if (!(receiver instanceof JsObject) || close === undefined) {
+        throw heap.createError("TypeError", "return called on an incompatible receiver");
+      }
+      if (heap.isOld(receiver)) throw heap.refuse("an iterator that outlives its step");
+      close();
+      return heap.createPlain([
+        ["value", undefined],
+        ["done", true],
+      ]);
+    },
+  });
+  const prototype = heap.getHosted(Object.getPrototypeOf(helperPrototype), "Iterator's prototype");
+  heap.defineHidden(
+    prototype,
+    Symbol.dispose,
+    heap.createFunction(
+      "[Symbol.dispose]",
+      0,
+      (receiver) => {
+        const ending = heap.get(receiver, "return");
+        if (ending !== undefined && ending !== null) heap.call(ending, receiver, []);
+        return undefined;
+      },
+      listNothing,
+    ),
+  );
+  tools.addMethods(prototype, {
+    map: (receiver, args) => {
+      const source = readVisit(receiver, args[0]);
+      return createHelper(mapValues(source.values, source.visit), createCloser(source.values));
+    },
+    filter: (receiver, args) => {
+      const source = readVisit(receiver, args[0]);
+      const run = function* () {
+        let index = 0;
+        for (let next = source.values.next(); next.done !== true; next = source.values.next()) {
+          const value = next.value;
+          if (closeOnThrow(source.values, () => isTrue(source.visit(value, index++)))) yield value;
+        }
+      };
+      return createHelper(run(), createCloser(source.values));
+    },
+    take: (receiver, args) => {
+      const source = readCount(receiver, args[0]);
+      return createHelper(takeValues(source.values, source.checked), createCloser(source.values));
+    },
+    drop: (receiver, args) => {
+      const source = readCount(receiver, args[0]);
+      return createHelper(dropValues(source.values, source.checked), createCloser(source.values));
+    },
+    flatMap: (receiver, args) => {
+      const source = readVisit(receiver, args[0]);
+      return flatten(source.values, source.visit);
+    },
+    forEach: (receiver, args) => {
+      const source = readVisit(receiver, args[0]);
+      mapValues(source.values, source.visit).toArray();
+      return undefined;
+    },
+    reduce: (receiver, args) => {
+      const source = read(receiver, () => tools.requireFunction(args[0]));
+      const first = args.length > 1 ? undefined : source.values.next();
+      if (first?.done === true) {
+        throw heap.createError("TypeError", "Reduce of a done iterator with no initial value");
+      }
+      let result = first === undefined ? args[1] : first.value;
+      let index = first === undefined ? 0 : 1;
+      for (let next = source.values.next(); next.done !== true; next = source.values.next()) {
+        const value = next.value;
+        result = closeOnThrow(source.values, () =>
+          heap.call(source.checked, undefined, [result, value, index++]),
+        );
+      }
+      return result;
+    },
+    some: (receiver, args) => findValue(receiver, args[0], true) !== undefined,
+    every: (receiver, args) => findValue(receiver, args[0], false) === undefined,
+    find: (receiver, args) => findValue(receiver, args[0], true)?.value,
+    toArray: (receiver: JsValue) => {
+      requireIterator(receiver);
+      return heap.createArray([...iterate(heap, receiver, getItself)]);
+    },
+  });
+};

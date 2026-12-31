@@ -53,7 +53,6 @@ import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
-import { isClosedToCallers } from "./caller-access";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
 import { readModuleValues } from "./module-values";
@@ -679,11 +678,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       (file) =>
         !file.isDeclarationFile && (isWritingObjects(file) || isChangingBuiltins(file, checker)),
     ),
-    hasFixedArguments: () =>
-      isClosedToCallers(
-        checker,
-        program.sourceFiles.filter((file) => !file.isDeclarationFile),
-      ),
     restart: () => {
       throw new Restart();
     },

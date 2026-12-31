@@ -1,3 +1,4 @@
+import diagnosticsChannel from "node:diagnostics_channel";
 import { stripTypeScriptTypes } from "node:module";
 import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
@@ -104,16 +105,6 @@ const createHeldProgram = (body: string): Program => ({
   samples: [{ kind: "a" }, { kind: "b" }],
   body: `if (held.kind === "b") { ${body} } return 1;`,
 });
-
-const createKeepingSource = (code: string, rest: string) => `import { TLA } from "tla";
-${code}
-export function put(held: { n: number }) {
-  "a".localeCompare("b");
-  ${rest}
-  return held.n;
-}
-TLA.contract(put, ({ args, pre }) => pre(() => args[0].n) === args[0].n);
-`;
 
 const createCallProgram = (body: string): Program => ({
   parameter: "note: unknown",
@@ -295,6 +286,21 @@ const listClaims = (): [string, Program, string, string][] => [
       "exit.value === false",
       "exit.value === true",
     ],
+    [
+      "const held = new Intl.Segmenter('en').segment('abc').containing(_size); return held === undefined ? -1 : held.index;",
+      "exit.value >= -1 && exit.value < 3",
+      "exit.value === 0",
+    ],
+    [
+      "return [1, 2].concat({ [Symbol.isConcatSpreadable]: true, length: _size } as never).length;",
+      "!exit.ok || exit.value >= 0",
+      "!exit.ok || exit.value === 2",
+    ],
+    [
+      "[1, 2].concat({ [Symbol.isConcatSpreadable]: true, length: _size * 2 ** 60 } as never); return 1;",
+      "!exit.ok || exit.value === 1",
+      "exit.ok",
+    ],
   ].map((row): [string, Program, string, string] => [
     row[0],
     createPlainProgram(row[0]),
@@ -349,17 +355,102 @@ const listClaims = (): [string, Program, string, string][] => [
   ]),
 ];
 
-type WrittenExport = readonly [name: string, before: string, start: string, after: string];
-const EXPORTS: readonly WrittenExport[] = [
-  ["export { put }", "", "function put", "export { put };"],
-  ["export { put as change }", "", "function put", "export { put as change };"],
-  ["export default put", "", "function put", "export default put;"],
-  [
-    "an overload",
-    "export function put(held: { n: number }, more: number): number;\nexport function put(held: { n: number }): number;",
-    "export function put",
-    "",
-  ],
+const LANGUAGE_RESULTS = [
+  "...create(3).map((value: number, index: number) => [value, index])",
+  "...create(4).filter((_value: number, index: number) => index % 2 === 1)",
+  "...create(9).take(2)",
+  "...create(9).take(1.7)",
+  "...create(1).take(Infinity)",
+  "...create(9).take({ valueOf: () => 1 })",
+  "...create(3).drop(1)",
+  "...create(1).drop(9)",
+  "...create(2).flatMap((value: number) => [value, value])",
+  "...create(2).flatMap(() => create(1))",
+  "...create(2).flatMap(() => create(1)).take(1)",
+  "...create(1).flatMap(() => ({ next: () => ({ done: true }) }))",
+  "create(1).flatMap(() => 5).next()",
+  "create(1).flatMap(() => 'ab').next()",
+  "create(1).flatMap(() => ({})).next()",
+  "create(3).map(5)",
+  "create(3).filter()",
+  "create(3).take(-1)",
+  "create(3).take(NaN)",
+  "create(3).take(Symbol('a'))",
+  "create(3).take(1n)",
+  "...create(3).take(-0.5)",
+  "create(3).map(() => { throw new RangeError('a'); }).next()",
+  "create(3).filter(() => { throw new RangeError('a'); }).next()",
+  "create(3).flatMap(() => { throw new RangeError('a'); }).next()",
+  "create(3).forEach(() => { throw new RangeError('a'); })",
+  "create(3).reduce(() => { throw new RangeError('a'); }, 1)",
+  "create(3).find(() => { throw new RangeError('a'); })",
+  "create(3).forEach((value: number, index: number) => log.push(value, index))",
+  "create(3).reduce((...all: unknown[]) => all)",
+  "create(2).reduce((...all: unknown[]) => all, undefined)",
+  "create(0).reduce(() => 1)",
+  "create(0).reduce(() => 1, 7)",
+  "create(3).some((value: number) => value === 1)",
+  "create(2).some(() => 0)",
+  "create(3).every((value: number) => value < 1)",
+  "create(2).every(() => 1)",
+  "create(3).find((_value: number, index: number) => index === 1)",
+  "create(2).find(() => false)",
+  "create(2)[Symbol.dispose]()",
+  "create(2).map(() => 1)[Symbol.dispose]()",
+  "...(() => { const values = create(3).map(() => 1); return [values.next(), values.return(), values.next(), values.return()]; })()",
+  "...(() => { const values = create(3).flatMap(() => create(3)); return [values.next(), values.return(), values.next()]; })()",
+  "...(() => { const values = create(3).map(() => { throw new RangeError('a'); }); try { values.next(); } catch {} return [values.next()]; })()",
+  "(Iterator.prototype as any).map.call(5, () => 1)",
+  "(Iterator.prototype as any).toArray.call('ab')",
+  "(Object.getPrototypeOf([].values().map(() => 1)) as any).return.call({})",
+  "[1, 2].values().map((value) => value + 1).next().value",
+  "new Intl.Segmenter('en').segment('ab c').containing(3)",
+  "new Intl.Segmenter('en').segment('ab c').containing(9)",
+  "new Intl.Segmenter('en').segment('ab').containing()",
+  "(new Intl.Segmenter('en').segment('ab') as any).containing.call({}, 1)",
+  "(() => { const pattern: any = /a/; pattern[Symbol.match] = false; return '/a/a'.replaceAll(pattern, 'b'); })()",
+  "(() => { const pattern: any = /a/; pattern[Symbol.match] = false; return '/a/a'.replaceAll(pattern, () => 'b'); })()",
+  "(() => { const pattern: any = /a/; pattern[Symbol.match] = false; return [...'aa'.matchAll(pattern)].length; })()",
+  "(() => { const pattern: any = /a/; pattern[Symbol.replace] = (...all: unknown[]) => all; return 'a'.replace(pattern, 'b'); })()",
+  "'a'.replaceAll({ [Symbol.replace]: (...all: unknown[]) => all } as any, 'b')",
+  "'a'.replace({ [Symbol.replace]: 5 } as any, 'b')",
+  "'a'.replace({ [Symbol.replace]: null, toString: () => 'a' } as any, 'b')",
+  "'a'.split({ [Symbol.split]: (...all: unknown[]) => all } as any, 2)",
+  "'a'.match({ [Symbol.match]: (...all: unknown[]) => all } as any)",
+  "'a'.matchAll({ [Symbol.match]: false, [Symbol.matchAll]: (...all: unknown[]) => all } as any)",
+  "'a'.search({ [Symbol.search]: (...all: unknown[]) => all.length } as any)",
+  "(() => { const list: any = [1, 2]; list.length = [1]; return list; })()",
+  "(() => { const list: any = [1, 2]; list.length = { valueOf: () => { log.push(1); return log.length; } }; return list; })()",
+  "(() => { const list: any = [1, 2]; list.length = { valueOf: () => { log.push(1); return 1; } }; return list; })()",
+  "(() => { const list: any = [1, 2]; list.length = {}; return list; })()",
+  "(() => { const list: any = [1, 2]; list.length = { valueOf: () => Symbol('a') }; return list; })()",
+  "(() => { const list: any = Object.freeze([1, 2]); return [Reflect.defineProperty(list, 'length', { value: { valueOf: () => log.push(1) } }), list]; })()",
+  "(() => { const held: any = {}; return [held.__defineGetter__('a', () => 4), held.a, Object.keys(held), typeof held.__lookupGetter__('a'), typeof held.__lookupSetter__('a')]; })()",
+  "(() => { const held: any = {}; held.__defineGetter__('a', () => 4); held.__defineSetter__('a', (value: unknown) => log.push(value)); held.a = 5; return held.a; })()",
+  "({} as any).__defineGetter__({ toString: () => log.push(1) }, 5)",
+  "(Object.freeze({}) as any).__defineSetter__('a', () => 1)",
+  "(Object.create({ get a() { return 7; } }) as any).__lookupGetter__('a')()",
+  "typeof (Object.create({ get a() { return 1; } }, { a: { value: 1 } }) as any).__lookupGetter__('a')",
+  "[1].values().map((value) => value).toLocaleString()",
+  "({ toString() { return [this === undefined, 7]; } } as any).toLocaleString()",
+  "({ toString: 5 } as any).toLocaleString()",
+  "typeof (dc as any).channel(5)",
+  "dc.channel('one') === dc.channel('one')",
+  "(dc.channel('one') as any).subscribe(5)",
+  "(dc as any).channel('one').publish.length",
+  "(() => { const channel = dc.channel('one'); const first = (...all: unknown[]) => log.push(all); channel.subscribe(first); channel.subscribe(first); const was = channel.hasSubscribers; channel.publish(1); const gone = [channel.unsubscribe(first), channel.unsubscribe(() => 1)]; channel.publish(2); return [was, ...gone, channel.unsubscribe(first), channel.unsubscribe(first), channel.hasSubscribers]; })()",
+  "(() => { const channel: any = dc.channel('one'); return [channel.bindStore(5), channel.hasSubscribers, channel.unbindStore(6), channel.unbindStore(5), channel.unbindStore(5), channel.hasSubscribers]; })()",
+  "(() => { const channel: any = dc.channel('one'); return channel.runStores(1, function (this: unknown, ...all: unknown[]) { return [this, all]; }, 7, 8, 9); })()",
+  "(dc as any).tracingChannel(5)",
+  "(dc as any).tracingChannel({ start: 5 })",
+  "(() => { const tracing: any = dc.tracingChannel('one'); return [tracing.start === dc.channel('tracing:one:start'), tracing.end.name, tracing.asyncStart.name, tracing.asyncEnd.name, tracing.error.name, tracing.hasSubscribers]; })()",
+  "(() => { const tracing: any = dc.tracingChannel('one'); const start = (...all: unknown[]) => log.push(all); const error = () => 1; tracing.subscribe({ start, error, end: 0 }); const was = [tracing.hasSubscribers, tracing.end.hasSubscribers]; tracing.start.publish(3); return [...was, tracing.unsubscribe({ start }), tracing.unsubscribe({ start, error }), tracing.unsubscribe({}), tracing.hasSubscribers]; })()",
+  "(dc.tracingChannel('one') as any).subscribe()",
+  "(dc.tracingChannel('one') as any).subscribe({ start: 5 })",
+  "(dc.tracingChannel('one') as any).traceSync(function (this: unknown, ...all: unknown[]) { return [this, all]; }, {}, 7, 8, 9)",
+  "(dc.tracingChannel('one') as any).traceSync(5)",
+  "(dc.tracingChannel('one') as any).tracePromise(() => ({ get then() { return log.push(1); } })).then",
+  "(dc.tracingChannel('one') as any).traceCallback(function (this: unknown, ...all: unknown[]) { return [this, all]; }, 0, {}, 7, 8, 9)",
 ];
 
 describe("contracts whose code uses a built-in in an unusual way", () => {
@@ -449,14 +540,12 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
   it.each([
     ["held.kind = 'a';", 'held: { kind: "a" | "b" }'],
     ["Object.assign(held, { kind: 'a' });", 'held: { kind: "a" | "b" }'],
-    ["globalThis.dispatchEvent?.(new Event('a'));", 'held: { kind: "a" | "b" }'],
-    ["process.emit('exit', 0);", 'held: { kind: "a" | "b" }'],
     ["String(held.note);", 'held: { kind: "a" | "b"; note: unknown }'],
     ["String(held);", 'held: { kind: "a" | "b" }'],
     ["held.run();", 'held: { kind: "a" | "b"; run: () => void }'],
     ["kept.push(1); held.toString();", 'held: { kind: "a" | "b" }'],
   ])(
-    "refuses a caller's field after a refused call, where the program also runs %s",
+    "refuses a claim that breaks when the code after a call of containing runs %s",
     async (rest, parameter) => {
       const program = {
         parameter,
@@ -467,127 +556,105 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
     },
   );
 
-  it("proves a caller's field after a refused call that nothing can change it in", async () => {
-    const program = createHeldProgram('new Intl.Segmenter("en").segment("ab").containing(0);');
-    expect(await isProved(program, 'args[0].kind === "b" || exit.value === 1')).toBe(true);
-    expect(await isProved(program, 'args[0].kind === "a" || exit.value === 1')).toBe(false);
+  it("refuses a claim about a caller's object after a call that it can't follow", async () => {
+    const program = createHeldProgram('"a".localeCompare("b");');
+    expect(await isProved(program, 'args[0].kind === "b" || exit.value === 1')).toBe(false);
   });
-
-  it("proves a caller's field after a refused call beside code that keeps no object", () => {
-    const source = createKeepingSource(
-      "const table = { size: 1 }; export const give = () => { const made: any = {}; made.n = table.size; return Object.assign({}, made); };",
-      "[1].map((one) => one + 1);",
-    );
-    expect(compileSource(source)).toContain("\nputContract ==\n  TRUE\n");
-  });
-
-  it("proves a caller's field after a refused call where a parameter may be missing", () => {
-    const source = compileSource(`import { TLA } from "tla";
-export const put = (held: { kind: "a" | "b" }, _size?: number) => {
-  if (held.kind === "b") "a".localeCompare("b");
-  return 1;
-};
-TLA.contract(put, ({ args, exit }) => args[0].kind === "b" || exit.value === 1);
-`);
-    expect(source).toContain("\nputContract ==\n  TRUE\n");
-  });
-
-  it.each(EXPORTS)(
-    "reads a caller's field after a refused call by %s only if the function leaves it alone",
-    (_name, before, start, after) => {
-      const compileBody = (body: string) =>
-        compileSource(`import { TLA } from "tla";
-const change = (box: any) => { box.pop(); };
-${before}
-${start}(held: { n: number }): number {
-  "a".localeCompare("b");
-  ${body}
-}
-${after}
-TLA.contract(put, ({ args, pre }) => pre(() => args[0].n) === args[0].n);
-`);
-      expect(compileBody("return held.n;")).toContain("\nputContract ==\n  TRUE\n");
-      expect(() => compileBody("change(held); return 1;")).toThrow(TlaTypeScriptError);
-    },
-  );
 
   it.each([
     ["args.length <= 2", true],
     ["args.length >= 1", true],
-    ["args[0] === args[0] || true", true],
+    ["args[1] === undefined || args.length === 2", true],
     ["args.length === 2", false],
     ["args.length === 1", false],
     ["1 in args", false],
     ["Object.keys(args).length === 2", false],
   ])("knows the arguments that a caller may leave out: %s", (claim, isRight) => {
-    const compileClaim = () =>
+    const compileBody = (body: string) =>
       compileSource(`import { TLA } from "tla";
-export const put = (_first: number, _second?: number) => { "a".localeCompare("b"); };
+export const put = (_first: number, _second?: number) => { ${body} };
 TLA.contract(put, ({ args }) => ${claim});
 `);
-    if (isRight) expect(compileClaim()).toContain("\nputContract ==\n  TRUE\n");
-    else expect(compileClaim).toThrow(TlaTypeScriptError);
+    const compileRefused = () => compileBody('"a".localeCompare("b");');
+    if (isRight) {
+      expect(compileBody("")).toContain("\nputContract ==\n  TRUE\n");
+      expect(compileRefused()).toContain("\nputContract ==\n  TRUE\n");
+    } else {
+      expect(compileBody("")).not.toContain("\n  TRUE\n");
+      expect(compileRefused).toThrow(TlaTypeScriptError);
+    }
   });
 
-  it.each([
-    ["", 'Function("run()")();'],
-    ["export const give = () => new Proxy({ n: 0 }, { get: () => 1 });", ""],
-    [
-      'export const give = () => { const made: any = {}; made.__defineGetter__("n", () => 1); return made; };',
-      "",
-    ],
-    ["", "([] as any).__proto__.push(5);"],
-    ["const keep = () => 1;", "[].push.apply(keep as never, [5] as never);"],
-    ["", "arguments[0].pop();"],
-    ["const keep = () => 1;", "[].push.bind(keep as never)(5 as never);"],
-    ["const keep = () => 1;", "[].push.call(keep as never, 5 as never);"],
-    ['export const give = (): number => (() => 1).constructor("return 1")();', ""],
-    ["export const give = () => Object.create(null, { n: { get: () => 1 } });", ""],
-    ["export const give = () => Object.defineProperties({}, { n: { get: () => 1 } });", ""],
-    ['export const give = () => Object.defineProperty({}, "n", { get: () => 1 });', ""],
-    ['export const give = (): number => eval("1");', ""],
-    [
-      "const keep = () => 1;",
-      'Object.getOwnPropertyDescriptor(Object, "as" + "sign")!.value(keep, { n: 5 });',
-    ],
-    [
-      "const keep = () => 1;",
-      "Object.values(Object.getOwnPropertyDescriptors(Object)).map((one) => one.value(keep, { n: 5 }));",
-    ],
-    ["", "Object.getPrototypeOf([]).push(5);"],
-    ['export const give = (): number => (globalThis as any).run("a");', ""],
-    ["", "(Array.prototype as any).push(5);"],
-    ["const keep = () => 1;", "Object.setPrototypeOf(keep, { n: 5 });"],
-    ["export const give = async () => 1;", ""],
-    ["export const give = () => ({ get n() { return 1; } });", ""],
-    ["class Keep { static kept = { n: 0 }; }", ""],
-    ["class Keep { n = 0; bump = () => this.n++; } export const give = () => new Keep();", ""],
-    ["export const give = function* () { yield 1; };", ""],
-    ['import { channel } from "node:diagnostics_channel";', 'channel("a").publish({});'],
-    ["", 'dispatchEvent(new Event("a"));'],
-    ["const keep: any = () => 1;", "for (keep.n of [1]) { }"],
-    ["const keep: any = () => 1;", "keep.n = 5;"],
-    ["const keep: any = () => 1;", "[keep.n] = [5];"],
-    ["const keep: any = () => 1;", "const made: any = { keep }; made.keep.n = 5;"],
-    ["const keep: any = () => 1;", "let made: any = {}; made = keep; made.n = 5;"],
-    ["const keep: any = () => 1;", "const made: any = [keep][0]; made.n = 5;"],
-    ["const keep = () => 1;", "Object.assign(keep, { n: 5 });"],
-    ["const keep = () => 1; const copy = Object.assign;", "copy(keep, { n: 5 });"],
-    ["const keep = () => 1;", 'Reflect.set(keep, "n", 5);'],
-    ["const keep = () => 1;", "Reflect.preventExtensions(keep);"],
-    ["", '([] as any)["con" + "structor"].of(5);'],
-    ["", 'const { ["con" + "structor"]: made }: any = []; made.of(5);'],
-    ["const kept: number[] = [];", "kept.push(5);"],
-    ["function $tlaKeep() { (Math as any).box = 5; }", "$tlaKeep();"],
-    ["export const give = () => ((Math as any).box ??= { n: 0 });", ""],
-    ["const both = (() => { let size = 0; return () => size++; })();", "both();"],
-    ["export const kept = { n: 0 };", ""],
-    ["export const give = (run: () => void) => { run(); };", ""],
-    ["export const give = (box: { n: number }) => { box.n = 5; };", ""],
-    ["export const give = (box: { n: number }) => [box];", ""],
-    ["export const give = ({ list }: { list: number[] }) => { list.push(5); };", ""],
-  ])("refuses a caller's field after a refused call beside %s %s", (code, rest) => {
-    expect(() => compileSource(createKeepingSource(code, rest))).toThrow(TlaTypeScriptError);
+  it("refuses a claim about any number of arguments after a call that it can't follow", () => {
+    const compileBody = (body: string) =>
+      compileSource(`import { TLA } from "tla";
+export const put = (kind: string, ..._more: number[]) => { ${body} };
+TLA.contract(put, ({ args }) => args[0] === "b" || args.length <= 2);
+`);
+    expect(() => compileBody('if (kind === "b") "a".localeCompare("b");')).toThrow(
+      TlaTypeScriptError,
+    );
+  });
+
+  it.each([true, false])(
+    "refuses what a channel does once it grows with every call, by a store: %s",
+    (isStore) => {
+      const compileBody = (body: string) =>
+        compileSource(`import * as dc from "node:diagnostics_channel";
+import { TLA } from "tla";
+export const put = () => {
+  const channel = dc.channel("one");
+  channel.${isStore ? "bindStore" : "subscribe"}((() => 1) as never);
+  ${body}
+};
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === true);
+`);
+      expect(compileBody("return channel.hasSubscribers;")).toContain("\nputContract ==\n  TRUE\n");
+      expect(() => compileBody("channel.runStores(1, () => 1); return true;")).toThrow(
+        TlaTypeScriptError,
+      );
+    },
+  );
+
+  it("refuses to end an iterator that an earlier call may have ended", () => {
+    expect(() =>
+      compileSource(`import { TLA } from "tla";
+let ends = 0;
+const held: any = {
+  next: () => ({ done: false, value: 1 }),
+  return: () => { ends++; return {}; },
+  __proto__: Iterator.prototype,
+};
+const helper = held.map((value: number) => value);
+export const put = () => { helper.return(); return ends; };
+TLA.contract(put, ({ pre, exit }) => exit.value === pre(() => ends));
+`),
+    ).toThrow(TlaTypeScriptError);
+  });
+
+  it.each(LANGUAGE_RESULTS)("gives what Node gives for %s", (expression) => {
+    const body = `const log: unknown[] = [];
+const create = (most: number): any => ({
+  count: 0,
+  next() { log.push("next"); return { done: this.count >= most, value: this.count++ }; },
+  return() { log.push("return"); return {}; },
+  __proto__: Iterator.prototype,
+});
+let made: unknown;
+try { made = [${expression}]; } catch (error: any) { made = error.name; }
+return JSON.stringify([made, log]);`;
+    const result: unknown = Function(
+      "dc",
+      `${stripTypeScriptTypes(`function put() { ${body} }`)}; return put();`,
+    )(diagnosticsChannel);
+    const compileClaim = (value: unknown) =>
+      compileSource(`import * as dc from "node:diagnostics_channel";
+import { TLA } from "tla";
+export const put = () => { ${body} };
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${JSON.stringify(value)});
+`);
+    expect(compileClaim(result)).toContain("\nputContract ==\n  TRUE\n");
+    expect(compileClaim("another result")).toContain("\nputContract ==\n  FALSE\n");
   });
 
   it.each([

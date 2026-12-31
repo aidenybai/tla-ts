@@ -157,10 +157,13 @@ interface Epoch {
 
 interface Unread {
   count: number;
-  argumentList: JsValue;
-  requiredArguments: number;
   hasOtherBuiltins: boolean;
-  hasFixedArguments: boolean;
+}
+
+/** The arguments that a claim reads, of which a call may leave out the last ones. */
+interface ClaimedArguments {
+  list: JsValue;
+  requiredCount: number;
 }
 
 interface Hooks {
@@ -168,6 +171,7 @@ interface Hooks {
   pending: Symbolic | undefined;
   runStateMethod: StateMethod | undefined;
   unread: Unread | undefined;
+  claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
   createUnknownText: ((path: string) => JsValue) | undefined;
   unknownTextLengths: Map<string, JsValue>;
@@ -672,7 +676,7 @@ export const createHeap = (
     const isChanged =
       value.opened === undefined
         ? isUnread(value)
-        : interruption !== undefined || heap.unread?.hasFixedArguments === false;
+        : interruption !== undefined || heap.unread !== undefined;
     if (isChanged) throw createUnread();
   };
 
@@ -688,7 +692,7 @@ export const createHeap = (
   };
 
   const requireRead = (value: JsValue) => {
-    if (value !== heap.unread?.argumentList) requireUnchanged(value);
+    if (value !== heap.claimedArguments?.list) requireUnchanged(value);
   };
 
   const getTrap = (object: JsObject, name: string) => {
@@ -941,27 +945,31 @@ export const createHeap = (
     }
   };
 
-  const getArgumentCount = (required: number, all: JsValue) => {
-    let length = required;
-    while (
-      length < Number(all) &&
-      test(getUnknown(`a call has more than ${length} arguments`, "hasArgument"))
-    ) {
-      length++;
-    }
-    return length;
+  const isMissing = (list: JsObject, index: number) => {
+    const own = list.properties.get(String(index));
+    return own?.kind === "data" && test(equals(resolve(own.value), undefined));
   };
 
-  const getArgument = (list: JsObject, required: number, key: Key): Property | undefined => {
+  const getArgumentCount = (list: JsObject, required: number, all: number) => {
+    let least = all;
+    while (least > required && isMissing(list, least - 1)) least--;
+    while (
+      least < all &&
+      test(getUnknown(`a call has more than ${least} arguments`, "hasArgument"))
+    ) {
+      least++;
+    }
+    return least;
+  };
+
+  const getArgument = (list: JsObject, claimed: ClaimedArguments, key: Key) => {
     const own = list.properties.get(key);
     const length = list.properties.get("length");
     if (own?.kind !== "data" || length?.kind !== "data" || typeof key !== "string") return own;
-    if (key === "length") {
-      return { ...own, value: getArgumentCount(required, resolve(length.value)) };
-    }
-    return Number(key) < required || Number(key) < getArgumentCount(required, resolve(length.value))
-      ? own
-      : undefined;
+    if (key !== "length" && Number(key) < claimed.requiredCount) return own;
+    const count = getArgumentCount(list, claimed.requiredCount, Number(resolve(length.value)));
+    if (key === "length") return { ...own, value: count };
+    return Number(key) < count ? own : undefined;
   };
 
   const getOwn = (object: JsObject, key: Key): Property | undefined => {
@@ -971,8 +979,8 @@ export const createHeap = (
       return descriptor instanceof JsObject ? readDescriptor(descriptor, undefined) : undefined;
     }
     if (object.proxy !== undefined) return getOwn(object.proxy.target, key);
-    if (heap.unread !== undefined && object === heap.unread.argumentList) {
-      return getArgument(object, heap.unread.requiredArguments, key);
+    if (heap.claimedArguments !== undefined && object === heap.claimedArguments.list) {
+      return getArgument(object, heap.claimedArguments, key);
     }
     if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
       const element = Number.isInteger(Number(key))
@@ -1089,18 +1097,23 @@ export const createHeap = (
     return resolve(base.readElement(addOffset(base.length, -base.removed - 1)));
   };
 
+  const toKnownNumber = (value: JsValue, what: string) => {
+    const concrete = toConcrete(toPrimitive(value, "number"), what);
+    if (typeof concrete === "bigint" || typeof concrete === "symbol") {
+      throw createError("TypeError", "Cannot convert the value to a number");
+    }
+    return Number(concrete);
+  };
+
   const setElement = (object: JsObject, index: number, value: JsValue) => {
     const typed = getPresent(object.typed);
-    const concrete = toConcrete(
+    const element = toKnownNumber(
       value,
       "a write of a value that depends on the state into a typed array",
     );
     touch(typed.owner);
-    if (typeof concrete === "bigint" || typeof concrete === "symbol") {
-      throw createError("TypeError", "Cannot convert the value to a number");
-    }
     if (Number.isInteger(index) && index >= 0 && index < typed.elements.length) {
-      typed.elements[index] = Number(concrete);
+      typed.elements[index] = element;
     }
   };
 
@@ -1136,7 +1149,7 @@ export const createHeap = (
     let object: JsObject | null = getObject(value);
     const opened = object.opened === undefined ? undefined : object;
     while (object !== null) {
-      if (object === heap.unread?.argumentList && typeof key === "string" && isNumericKey(key)) {
+      if (object === heap.claimedArguments?.list && typeof key === "string" && isNumericKey(key)) {
         const argument = object.properties.get(key);
         return argument?.kind === "data" ? resolve(argument.value) : undefined;
       }
@@ -1216,7 +1229,7 @@ export const createHeap = (
     }
     requireListed(object);
     const keys = getOrderedKeys(object);
-    return object === heap.unread?.argumentList
+    return object === heap.claimedArguments?.list
       ? keys.filter((key) => getOwn(object, key) !== undefined)
       : keys;
   };
@@ -1234,6 +1247,13 @@ export const createHeap = (
       }
     }
     return kept;
+  };
+
+  const convertLength = (value: JsObject) => {
+    const convert = () => toKnownNumber(value, "a length that depends on the state");
+    const length = convert() >>> 0;
+    if (length !== convert()) throw createError("RangeError", "Invalid array length");
+    return length;
   };
 
   const define = (object: JsObject, key: Key, property: Property): boolean => {
@@ -1254,6 +1274,12 @@ export const createHeap = (
     ) {
       throw refuse("a write into an array of any length, other than a push or a pop");
     }
+    if (object.className === "Array" && key === "length" && property.kind === "data") {
+      const length = resolve(property.value);
+      if (length instanceof JsObject) {
+        return define(object, key, { ...property, value: convertLength(length) });
+      }
+    }
     const known = isUncertain(object, key) ? undefined : getOwn(object, key);
     if (known === undefined && !object.isExtensible) return false;
     if (known !== undefined && !known.isConfigurable) {
@@ -1266,7 +1292,6 @@ export const createHeap = (
       const length = object.properties.get("length");
       if (key === "length" && property.kind === "data") {
         const next = toConcrete(resolve(property.value), "a length that depends on the state");
-        if (next instanceof JsObject) throw refuse("an array length that is an object");
         if (!isPrimitive(next) || Number(next) >>> 0 !== Number(next)) {
           throw createError("RangeError", "Invalid array length");
         }
@@ -1659,6 +1684,7 @@ export const createHeap = (
     pending: undefined,
     runStateMethod: undefined,
     unread: undefined,
+    claimedArguments: undefined,
     createUnknownList: undefined,
     createUnknownText: undefined,
     unknownTextLengths: new Map(),
@@ -1705,6 +1731,7 @@ export const createHeap = (
     requireKnown,
     resolve,
     toConcrete,
+    toKnownNumber,
     createPlain,
     createArray,
     createFunction,

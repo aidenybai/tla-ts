@@ -26,7 +26,7 @@ const isFunctionValue = (node: ts.Expression | undefined) =>
   node !== undefined &&
   (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node));
 
-export const isInFunction = (node: ts.Node) =>
+const isInFunction = (node: ts.Node) =>
   ts.findAncestor(node.parent, (outer) => ts.isFunctionLike(outer)) !== undefined;
 
 const isStatic = (node: ts.Declaration) =>
@@ -40,7 +40,7 @@ const isAssignmentTarget = (node: ts.Node) =>
   node.parent.left === node &&
   node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
 
-export const isPrimitiveType = (type: ts.Type): boolean =>
+const isPrimitiveType = (type: ts.Type): boolean =>
   type.isUnion()
     ? type.types.every(isPrimitiveType)
     : (type.flags &
@@ -67,7 +67,7 @@ const isOwnField = (target: ts.Expression) => {
   return owner !== undefined && ts.isClassLike(owner.parent);
 };
 
-export const getWrittenTarget = (node: ts.Node) => {
+const getWrittenTarget = (node: ts.Node) => {
   if (ts.isDeleteExpression(node)) return node.expression;
   if (isUpdate(node)) return node.operand;
   return isAssignment(node) ? node.left : undefined;
@@ -95,7 +95,7 @@ const WRITING_NAMES = new Set([
 const isNamed = (node: ts.Node, names: ReadonlySet<string>) =>
   (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && names.has(node.text);
 
-export const getOutermostCast = (node: ts.Node): ts.Node =>
+const getOutermostCast = (node: ts.Node): ts.Node =>
   ts.isExpression(node.parent) && skipCasts(node.parent) !== node.parent
     ? getOutermostCast(node.parent)
     : node;
@@ -171,7 +171,7 @@ const isPackageImport = (node: ts.Node) =>
   node.moduleSpecifier.text !== "tla" &&
   !node.moduleSpecifier.text.startsWith(".");
 
-export const isInWrittenTarget = (node: ts.Node) =>
+const isInWrittenTarget = (node: ts.Node) =>
   ts.findAncestor(
     node,
     (outer) =>
