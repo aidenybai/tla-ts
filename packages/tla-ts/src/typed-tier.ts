@@ -1070,10 +1070,6 @@ const getAtom = (plains: Plains, value: Value) => {
   return plains.values.length - 1;
 };
 
-const checkStrMasks = (plains: Plains) => {
-  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
-};
-
 const compareAtoms = (left: string | ModelValue, right: string | ModelValue) => {
   if (typeof left === "object" && left.kind === "ModelValue") {
     return typeof right === "object" && right.kind === "ModelValue" ? left.rank - right.rank : -1;
@@ -1621,7 +1617,7 @@ const getRecordShapes = (resolved: RecType) =>
   });
 
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
-  checkStrMasks(plains);
+  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
   const ranks = getRanks(plains.values);
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
@@ -10303,7 +10299,6 @@ const compileSpec = (
       "Next",
     ),
   );
-  checkStrMasks(program.plains);
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
     const frame = {
       scope,
@@ -11263,7 +11258,7 @@ const getCodeInputs = (
   atoms: Int32Array[],
   preimages: Int32Array[],
 ): CodeInputs => {
-  checkStrMasks(program.plains);
+  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw WIDE;
   const ranks = getRanks(program.plains.values);
   return {
     constants: program.constants,
