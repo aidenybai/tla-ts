@@ -71921,7 +71921,7 @@ TallyIsNumber(token) == token.t = "number" \/ (IF token.t = "function" THEN WebL
 TallyInt(token) == LET n == TallyNumber(token) IN IF NumLess(NumFromInt(TallyMost), n) THEN TallyMost ELSE IF NumLess(n, NumFromInt(0 - TallyMost)) THEN 0 - TallyMost ELSE NumToInt(n)
 TallyAdd(a, b) == IF b > 0 /\ a > TallyMost - b THEN TallyMost ELSE IF b < 0 /\ a < (0 - TallyMost) - b THEN 0 - TallyMost ELSE a + b
 TallyLen(units) == IF units = <<>> THEN 0 ELSE Len(BreakClusters(units, 1, Len(units) + 1))
-TallyPair(tokens) == LET at == IF TallyIsNumber(tokens[1]) THEN 1 ELSE 2 IN [n |-> TallyInt(tokens[at]), text |-> TallySymbol(tokens[3 - at])]
+TallyPair(tokens) == LET at == IF TallyIsNumber(tokens[1]) THEN 1 ELSE 2 IN [n |-> LayoutMax(0, TallyInt(tokens[at])), text |-> TallySymbol(tokens[3 - at])]
 TallyIsRanged(style, system, n) ==
   LET tokens == TallyTokens(style, N("range"))
       ranges == CssCommas(tokens)
@@ -71930,7 +71930,7 @@ TallyIsRanged(style, system, n) ==
 TallyIsMisfit(name, tokens) ==
   LET sides == CssCommas(tokens)
       IsTurned(side) == Len(CssNoSpace(side)) = 2 /\ LET bounds == TallyBounds(side) IN bounds[1] > bounds[2]
-      Weight(side) == LET pair == CssNoSpace(side) IN TallyInt(pair[IF TallyIsNumber(pair[1]) THEN 1 ELSE 2])
+      Weight(side) == LET pair == CssNoSpace(side) IN LayoutMax(0, TallyInt(pair[IF TallyIsNumber(pair[1]) THEN 1 ELSE 2]))
   IN CASE name = N("range") -> \E i \in DOMAIN sides : IsTurned(sides[i]) [] name = N("additive-symbols") -> \E i \in 2..Len(sides) : Weight(sides[i]) >= Weight(sides[i - 1]) [] OTHER -> FALSE
 TallyDigits(n, symbols) == (IF n < Len(symbols) THEN <<>> ELSE TallyDigits(n \div Len(symbols), symbols)) \o symbols[(n % Len(symbols)) + 1]
 TallyLetters(n, symbols) == IF n = 0 THEN <<>> ELSE TallyLetters((n - 1) \div Len(symbols), symbols) \o symbols[((n - 1) % Len(symbols)) + 1]

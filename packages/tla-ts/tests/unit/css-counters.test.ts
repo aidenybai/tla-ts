@@ -102,6 +102,16 @@ it("computes math functions in descriptors with the initial font size", () =>
     ].join(" "),
   ));
 
+// https://drafts.csswg.org/css-values-4/#calc-range
+it("counts a weight that math takes below zero as zero", () =>
+  checkTexts(
+    [
+      { style: "marks", value: 0, text: "X" },
+      { style: "marks", value: -2, text: "-II" },
+    ],
+    "@counter-style marks { system: additive; additive-symbols: 1 I, calc(-1) X; range: infinite infinite }",
+  ));
+
 it("points the arrows of disclosures along the lines and the blocks", async () => {
   const getArrows = (mode: string, direction: string) =>
     `TallyArrowsIn(N("${mode}"), N("${direction}") = N("rtl"))`;
