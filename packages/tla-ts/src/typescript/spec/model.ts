@@ -4037,8 +4037,8 @@ const planModel = (
             ]
           : resolvedInitialSteps),
     ...keptChecks.map(
-      ({ kept, startChanges, checked }) =>
-        `${kept} == IF ${startTest}${startChanges} = {} THEN KeptStart(ModelStartState, InitialState, -${own}, ${checked}) ELSE <<>>`,
+      (check) =>
+        `${check.kept} == IF ${startTest}${check.startChanges} = {} THEN KeptStart(ModelStartState, InitialState, -${own}, ${check.checked}) ELSE <<>>`,
     ),
     ...laterSteps,
   );
