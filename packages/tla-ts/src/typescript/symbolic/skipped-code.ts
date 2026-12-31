@@ -370,6 +370,9 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
       (part) => part === value.prototype || !(heap.resolve(part) instanceof JsObject),
     );
 
+  const isIterator = (value: JsObject) =>
+    isHostMade(value) && value.prototype?.properties.has("next") === true;
+
   const isHostValue = (value: JsValue) =>
     value instanceof JsObject &&
     !heap.isIntrinsic(value) &&
@@ -693,8 +696,10 @@ export const listReached = (options: ReachOptions): Reach | undefined => {
           const callee = getCalled(node, binding);
           if (callee !== undefined) called.add(callee);
           else if (getHostOrigin(node, code) === "host") {
+            const held = heap.resolve(binding.value);
             isHostReached = true;
-            addHeldEffect(heap.resolve(binding.value));
+            addHeldEffect(held);
+            if (held instanceof JsObject && isIterator(held)) items.add(held);
           } else if (ts.isNewExpression(node.parent) && node.parent.expression === node) {
             links.push(binding.value);
           } else pending.push(readFields(node, binding.value));

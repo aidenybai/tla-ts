@@ -1,5 +1,18 @@
-import type { Heap } from "./heap";
-import { ANY_KEY, isSame, JsObject, listParts, type Key, type Stored } from "./values";
+import {
+  ANY_KEY,
+  isSame,
+  JsObject,
+  listParts,
+  type JsValue,
+  type Key,
+  type Stored,
+} from "./values";
+
+interface Lookup {
+  resolve: (stored: Stored) => JsValue;
+  isOld: (object: JsObject) => boolean;
+  isBuiltin: (object: JsObject) => boolean;
+}
 
 interface Written {
   /** The objects of the module that the running call wrote, as they were before. */
@@ -10,7 +23,7 @@ interface Written {
 }
 
 /** Keeps which objects of the module a caller may hold, because an export gives them. */
-export const createHandedObjects = (heap: Pick<Heap, "resolve" | "isOld" | "isBuiltin">) => {
+export const createHandedObjects = (heap: Lookup) => {
   const objects = new Set<JsObject>();
   const keys = new Set<Key>();
   const copiedKeys = new Set<Key>();

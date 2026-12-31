@@ -1409,3 +1409,61 @@ TLA.contract(check, ({ exit, args }: any) => ${claim});
     expect(isProved(createChecked("!exit.ok || exit.value === false"))).toBe(false);
   });
 });
+
+describe("contracts beside skipped code that moves an iterator", () => {
+  const createMoved = (part: string, value: number) => `
+export const put = (): number => {
+  const steps = [1, 0].values();
+  try { (${part}); } catch {}
+  return steps.next().done ? 1 : 0;
+};
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === ${value});
+`;
+
+  it.each([
+    ["a spread", "structuredClone(1), [...steps]"],
+    ["a call of next", "structuredClone(1), steps.next(), steps.next()"],
+    ["Array.from", '"a".localeCompare("b"), Array.from(steps)'],
+    ["a later operand", "structuredClone(1) && [...steps]"],
+  ])("forget where it stands after %s", (_name, part) => {
+    expect(isProved(createMoved(part, 0))).toBe(false);
+    expect(isProved(createMoved(part, 1))).toBe(false);
+  });
+});
+
+describe("contracts beside a call of a function whose type says nothing", () => {
+  const createCalled = (part: string, value: string) => `
+export const put = (given: any): any => { try { ${part} } catch {} return ${value}; };
+TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 1);
+`;
+
+  it.each(["given(Math);", "given(1);", "[Math].forEach(given);", "new given(Math);"])(
+    "forget what JavaScript's own objects hold after %s",
+    (part) => {
+      expect(isProved(createCalled(part, "Math.max(1, 0)"))).toBe(false);
+      expect(isProved(createCalled(part, "1"))).toBe(true);
+    },
+  );
+});
+
+describe("contracts on what an argument held before skipped code", () => {
+  const createWritten = (part: string, claim: string) => `
+export const check = (held: { note: unknown }): boolean => {
+  const note = held.note;
+  if (!(typeof note === "object" && note !== null)) return false;
+  ${part}
+  return true;
+};
+TLA.contract(check, ({ exit, args, pre }: any) => !exit.ok || exit.value === ${claim});
+`;
+  const CLAIM = 'typeof args[0].note === "object" && args[0].note !== null';
+
+  it.each(["(note as { a: number }).a = 1;", 'Reflect.has(note as object, "name");'])(
+    "know it before %s, but not after it",
+    (part) => {
+      expect(isProved(createWritten(part, `pre(() => ${CLAIM})`))).toBe(true);
+      expect(isProved(createWritten(part, `(${CLAIM})`))).toBe(false);
+      expect(isProved(createWritten(part, `pre(() => !(${CLAIM}))`))).toBe(false);
+    },
+  );
+});

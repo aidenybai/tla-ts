@@ -344,8 +344,8 @@ const isProcessModule = (name: ts.Expression) =>
 
 const getImport = (node: ts.Identifier, checker: ts.TypeChecker) => {
   const declaration = checker.getSymbolAtLocation(node)?.declarations?.[0];
-  const specifier =
-    declaration && ts.findAncestor(declaration, ts.isImportDeclaration)?.moduleSpecifier;
+  if (declaration === undefined) return undefined;
+  const specifier = ts.findAncestor(declaration, ts.isImportDeclaration)?.moduleSpecifier;
   if (specifier === undefined || !(isHarmlessModule(specifier) || isProcessModule(specifier))) {
     return undefined;
   }

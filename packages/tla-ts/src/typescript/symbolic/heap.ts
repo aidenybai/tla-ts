@@ -206,15 +206,20 @@ interface Unread {
   changes: ChangedKeys;
 }
 
-interface Interruption extends Unread {
+interface Loss extends Unread {
+  /** Whether a caller's code may have changed the objects that the caller passes. */
+  hasOpened: boolean;
+}
+
+interface Interruption extends Loss {
   position: number;
+  previous: Interruption | undefined;
   /** The code that the prover skipped, or nothing after a caller's code. */
   skipped: readonly ts.Statement[];
   /** Why the prover skipped code first. */
   cause: TlaTypeScriptError | undefined;
   /** What the skipped code can reach, apart from what the count covers. */
   reach: Reach | undefined;
-  hasOpened: boolean;
   /** The items written since, with the epoch of the first write. */
   kept: Map<Binding | JsObject | LostField, number>;
 }
@@ -459,10 +464,12 @@ export const createHeap = (
     visits.push({ start: firstEpoch, hidden });
     epochs.push(createEpoch());
     const interrupted = interruption;
-    if (interrupted !== undefined) {
-      const kept = [...interrupted.kept].filter((entry) => entry[1] < position);
-      interruption =
-        position < interrupted.position ? undefined : { ...interrupted, kept: new Map(kept) };
+    while (interruption !== undefined && position < interruption.position) {
+      interruption = interruption.previous;
+    }
+    if (interruption !== undefined) {
+      const kept = [...interruption.kept].filter((entry) => entry[1] < position);
+      interruption = { ...interruption, kept: new Map(kept) };
     }
     try {
       return run();
@@ -844,18 +851,19 @@ export const createHeap = (
     if (hasUnreadFields(value)) throw createUnread();
   };
 
-  const interrupt = (known: Unread, skipped?: Skipped, reach?: Reach) => {
+  const interrupt = (known: Loss, skipped?: Skipped, reach?: Reach) => {
     const changes = createChanges();
     addChanges(changes, known.changes);
     if (interruption !== undefined) addChanges(changes, interruption.changes);
     interruption = {
-      position: interruption?.position ?? epochs.length,
+      position: epochs.length,
+      previous: interruption,
       count: Math.max(known.count, interruption?.count ?? 0),
       changes,
       skipped: [...(interruption?.skipped ?? []), ...(skipped === undefined ? [] : [skipped.part])],
       cause: interruption?.cause ?? skipped?.cause,
       reach,
-      hasOpened: reach === undefined || reach.isCallerReached || interruption?.hasOpened === true,
+      hasOpened: known.hasOpened || interruption?.hasOpened === true,
       kept: new Map(),
     };
   };
@@ -916,11 +924,14 @@ export const createHeap = (
     const changes = createChanges(reach?.builtinKeys);
     addChanges(changes, listChangedKeys(skipped.part));
     addChanges(lostKeys, changes);
+    if (reach?.isCallerReached === true) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
-    if (reach === undefined) interrupt({ count, changes }, skipped);
-    else {
-      interrupt({ count: reach.isCallerReached ? boundary : 0, changes }, skipped, reach);
-    }
+    const hasOpened = reach === undefined || reach.isCallerReached;
+    interrupt(
+      { count: reach === undefined ? count : hasOpened ? boundary : 0, changes, hasOpened },
+      skipped,
+      reach,
+    );
   };
 
   const hasSkipped = () => (interruption?.skipped.length ?? 0) > 0;
@@ -930,7 +941,11 @@ export const createHeap = (
     if (isShared) {
       throw refuse("a conversion of a caller's object after a write that its code may see");
     }
-    interrupt({ count: hasSkipped() ? count : boundary, changes: createChanges() });
+    interrupt({
+      count: hasSkipped() ? count : boundary,
+      changes: createChanges(),
+      hasOpened: true,
+    });
     if (test(createUnknown(unknownCount++, "boolean")))
       return createUnknown(unknownCount++, "number");
     throw new Thrown(createOpaque("what a conversion throws"), heap.node);
@@ -2285,10 +2300,10 @@ export const createHeap = (
       isShared = false;
       callCount++;
       if (heap.lostState !== undefined || hasLostModules) {
-        interrupt({ count: boundary, changes: lostKeys });
+        interrupt({ count: boundary, changes: lostKeys, hasOpened: false });
       } else if (lost !== undefined || hasLostKeys()) {
         const known = lost ?? createReach();
-        interrupt({ count: 0, changes: lostKeys }, undefined, {
+        interrupt({ count: 0, changes: lostKeys, hasOpened: false }, undefined, {
           ...known,
           items: new Set(known.items),
         });
