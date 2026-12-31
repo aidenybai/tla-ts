@@ -206,7 +206,8 @@ SketchPiece(got, at, frag) ==
       isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
-      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured \/ isOutlined THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured \/ isOutlined THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(LayoutNum(frag.font.rise))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
+      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured \/ isOutlined THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured \/ isOutlined THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(WebFieldOr(frag, "mount", LayoutNum(frag.font.rise)))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
+                \o (IF scale[1] = scale[2] THEN <<>> ELSE <<<<N("stretch"), CssNumberText(NumDiv(scale[2], scale[1]))>>>>)
                 \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(glyphs, CssPixelsOf(Value(N("font-size"))), scale, look)>>>>)
                 \o (IF SketchGap(frag, Value) = 0 THEN <<>> ELSE <<<<N("spacing"), CssNumberText(NumMul(LayoutNum(SketchGap(frag, Value)), scale[1]))>>>>)
                 \o (IF tones = <<>> THEN <<>> ELSE <<<<N("tones"), SketchList([i \in DOMAIN tones |-> SketchList([k \in DOMAIN tones[i] |-> QuoteJSONString(tones[i][k])] \o <<>>)] \o <<>>)>>>>)
@@ -234,10 +235,12 @@ SketchPiece(got, at, frag) ==
       isUnsized == IF ~isShape THEN FALSE ELSE IF name \in ShapeGeometry THEN ShapePieces(got, node, ShapeSpace(got, node).view) = <<>> ELSE name = N("image") /\ (frag.w = 0 \/ frag.h = 0)
       isFiltered == frag.k = "box" /\ FetchFind(FilterSeen(got, node, N("filter")), N("url("), 1) # 0
       base == IF ~isFiltered THEN <<>> ELSE <<SketchObject(bare \o <<<<N("alpha"), N("1")>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), InkOutline(FALSE, <<>>, <<>>)>>, <<N("paint"), N("{\"kind\":\"color\",\"color\":[0,0,0,0]}")>>>>)>>
+      ringed == IF isShape /\ frag.k = "box" THEN SketchOutline(got, frag, at, common, Value) ELSE <<>>
   IN IF frag.k = "marker" \/ ViewIsAway(got, frag.node) \/ (isFiltered /\ isUnsized) THEN <<>>
-     ELSE IF Value(N("visibility")) # N("visible") \/ (isShape /\ name \in SketchPlain) THEN base
-     ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own)
-     ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum)
+     ELSE IF Value(N("visibility")) # N("visible") THEN base
+     ELSE IF isShape /\ name \in SketchPlain THEN base \o ringed
+     ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own) \o ringed
+     ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum) \o ringed
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2))
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)

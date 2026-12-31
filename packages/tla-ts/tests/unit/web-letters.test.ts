@@ -34,6 +34,11 @@ it("paints letters that are higher than the text's box", () => {
   expect(getColumn(row, 10, [8, 9, 28, 29])).toEqual([PAPER, INK, INK, PAPER]);
 });
 
+it("paints letters that are stretched along their line at their whole height", () => {
+  const row = { ...TEXT, font: "5px 400 normal", stretch: 4, rise: 40 };
+  expect(getColumn(row, 2, [23, 24, 43, 44])).toEqual([PAPER, INK, INK, PAPER]);
+});
+
 it("ends the letters without a descender at their baseline", () => {
   const getInks = (letters: string) =>
     getColumn({ ...TEXT, letters, isAhem: false, rise: 40 }, 10, [23, 24, 39, 40, 43, 44]).map(

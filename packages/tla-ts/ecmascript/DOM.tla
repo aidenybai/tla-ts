@@ -40490,7 +40490,8 @@ SmilAttrIn(s, element, name, initial, To(_, _), From(_, _)) ==
       ToUser(one) == IF name = N("orient") THEN SvgDegrees(one.n, one.unit) ELSE To(one.n, one.unit)
       FromUser(n, unit) == IF name = N("orient") THEN [n |-> SvgFromDegrees(n, unit), unit |-> IF unit = N("turn") THEN <<>> ELSE unit] ELSE From(n, unit)
       Pair(way, a, b, unit) == IF a.unit = b.unit THEN [n |-> TweenMix(way, a.n, b.n), unit |-> a.unit] ELSE FromUser(TweenMix(way, ToUser(a), ToUser(b)), unit)
-      Both(way, a, b) == [text |-> Absent, nums |-> [i \in DOMAIN a.nums |-> Pair(way, a.nums[i], b.nums[i], IF way.k = "between" /\ NumLess(TweenHalf, way.p) THEN b.nums[i].unit ELSE a.nums[i].unit)] \o <<>>]
+      isPath == name = N("path")
+      Both(way, a, b) == IF isPath THEN [a EXCEPT !.text = TweenSegments(way, @, b.text)] ELSE [text |-> Absent, nums |-> [i \in DOMAIN a.nums |-> Pair(way, a.nums[i], b.nums[i], IF way.k = "between" /\ NumLess(TweenHalf, way.p) THEN b.nums[i].unit ELSE a.nums[i].unit)] \o <<>>]
       \* A sum of lengths in more units than one is in user units.
       Read(text) ==
         LET stated == SmilValue(name, text)
@@ -40499,8 +40500,8 @@ SmilAttrIn(s, element, name, initial, To(_, _), From(_, _)) ==
             sum == IF tree = Absent THEN [k |-> "none"] ELSE CssSimplified(tree, <<>>)
             isSum == IF sum.k = "sum" THEN \A i \in DOMAIN sum.items : IF sum.items[i].k = "num" THEN sum.items[i].unit \in SvgAllLengths ELSE FALSE ELSE FALSE
         IN IF isSum THEN [text |-> Absent, nums |-> <<[n |-> WebFold(LAMBDA acc, item : NumAdd(acc, To(item.n, item.unit)), PosZero, sum.items), unit |-> <<>>]>>] ELSE stated
-      Fits(a, b) == IF a = Absent \/ b = Absent THEN FALSE ELSE a.nums # <<>> /\ Len(a.nums) = Len(b.nums)
-      Gap(a, b) == IF ~Fits(a, b) THEN OneNum ELSE MathHypot([i \in DOMAIN a.nums |-> NumSub(ToUser(b.nums[i]), ToUser(a.nums[i]))] \o <<>>)
+      Fits(a, b) == IF a = Absent \/ b = Absent THEN FALSE ELSE IF isPath THEN TweenSegments(TweenBetween(TweenHalf), a.text, b.text) # Absent ELSE a.nums # <<>> /\ Len(a.nums) = Len(b.nums)
+      Gap(a, b) == IF isPath \/ ~Fits(a, b) THEN OneNum ELSE MathHypot([i \in DOMAIN a.nums |-> NumSub(ToUser(b.nums[i]), ToUser(a.nums[i]))] \o <<>>)
       Step(under, share) == IF O(s, share.one).slots.local = N("animateTransform") THEN under ELSE SmilGiven(SmilRead(s, share.one), share, under, Read, LAMBDA a, b, q : Both(TweenBetween(q), a, b), LAMBDA a, b : Both(TweenWay(N("add")), a, b), Fits, Gap)
       base == SmilValue(name, IF own = Absent THEN initial ELSE own)
       got == WebFold(Step, IF base = Absent THEN SmilValue(name, initial) ELSE base, shares)
@@ -59076,7 +59077,7 @@ WebLanguage(s, node) ==
   ELSE IF WebIs(s, node, "ShadowRoot") THEN WebLanguage(s, O(s, node).slots.host)
   ELSE IF ~WebIs(s, node, "Element") THEN WebSlotOr(s, node, "tongue", <<>>)
   ELSE LET xml == WebXmlLang(s, node)
-           local == IF O(s, node).slots.ns = WebHtmlNamespace THEN WebAttrAt(s, node, Null, N("lang")) ELSE 0
+           local == IF O(s, node).slots.ns \in {WebHtmlNamespace, SanitizerSvg} THEN WebAttrAt(s, node, Null, N("lang")) ELSE 0
        IN IF xml # 0 THEN O(s, node).slots.attrs[xml].value ELSE IF local # 0 THEN O(s, node).slots.attrs[local].value
           ELSE WebLanguage(s, O(s, node).slots.parent)
 WebSubtags(units, start, i, acc) ==
@@ -79799,8 +79800,8 @@ LayoutOwnNatural(g, kid) ==
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
             ELSE IF sides.width = Absent /\ sides.height = Absent THEN IF hasRatio THEN [isFilling |-> TRUE] @@ Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE [isFilling |-> TRUE] @@ Zoomed(64 * 300, 64 * 150, FALSE)
             ELSE LET isShared == IF sides.ratio = Absent THEN FALSE ELSE NumIsFinite(sides.ratio) /\ NumLess(PosZero, sides.ratio) IN
-                 Zoomed(LayoutUnits(CASE sides.width # Absent -> sides.width [] isShared -> NumMul(sides.height, sides.ratio) [] OTHER -> NumFromInt(300)),
-                        LayoutUnits(CASE sides.height # Absent -> sides.height [] isShared -> NumDiv(sides.width, sides.ratio) [] OTHER -> NumFromInt(150)), isShared)
+                 Zoomed(Near(CASE sides.width # Absent -> sides.width [] isShared -> NumMul(sides.height, sides.ratio) [] OTHER -> NumFromInt(300)),
+                        Near(CASE sides.height # Absent -> sides.height [] isShared -> NumDiv(sides.width, sides.ratio) [] OTHER -> NumFromInt(150)), isShared)
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
        [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent /\ ImageIsLost(g.s, node) THEN Zoomed(64 * 16, 64 * 16, FALSE) ELSE Pictured(image)
@@ -80953,7 +80954,8 @@ ShapeText(g, root, view) ==
       isTall == ModeIsTall(mode)
       isRising == mode = N("sideways-lr")
       \* A small font is measured at a larger size, since its sizes are whole numbers of pixels there.
-      scales == WebFold(LAMBDA acc, one : (one :> IF NumLess(ShapeFontSize(g, one), NumFromInt(8)) THEN NumFromInt(1024) ELSE OneNum) @@ acc, <<>>, spans)
+      Larger(size) == IF ~NumLess(size, NumFromInt(8)) THEN OneNum ELSE NumFromInt(IF NumLess(size, CssRatio(8, 1024)) THEN 1048576 ELSE 1024)
+      scales == WebFold(LAMBDA acc, one : (one :> Larger(ShapeFontSize(g, one))) @@ acc, <<>>, spans)
       Style(one, scale) == [name \in {N("font-family"), N("line-height"), N("text-orientation"), N("writing-mode")} |-> ShapeValue(g, one, name)] @@ (N("font-size") :> CssNumberText(NumMul(ShapeFontSize(g, one), scale)) \o N("px"))
       styles == WebFold(LAMBDA acc, one : (one :> Style(one, scales[one])) @@ acc, <<>>, spans)
       fonts == WebFold(LAMBDA acc, one : (one :> LayoutFont(styles[one])) @@ acc, <<>>, spans)
@@ -81136,7 +81138,7 @@ ShapeTextFrags(g, node, m, view, clip) ==
             scales == IF ShapeIsPlain(m) THEN IF isStanding THEN <<m.m[6], m.m[1]>> ELSE <<m.m[1], m.m[6]>> ELSE <<OneNum, OneNum>>
             spin == IF NumIsZero(run.way) \/ isStanding THEN <<>> ELSE [spin |-> MatrixTimes(MatrixTimes(MatrixMove(pivot[1], pivot[2], PosZero), turned), MatrixMove(NumNeg(pivot[1]), NumNeg(pivot[2]), PosZero))]
         IN [node |-> run.node, k |-> "text", isBack |-> run.isBack, x |-> Place(1, box[1]), y |-> Place(2, box[2]), w |-> LayoutUnits(Scale(box[3], 1)), h |-> LayoutUnits(Scale(box[4], 6)),
-            clip |-> clip, mode |-> IF isStanding THEN mode ELSE N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, case |-> ShapeValue(g, run.up, N("text-transform")), told |-> O(g.s, run.node).slots.data, from |-> run.from, to |-> run.to, rises |-> <<>>, scale |-> <<NumMul(scales[1], run.wide), scales[2]>>] @@ spin
+            clip |-> clip, mode |-> IF isStanding THEN mode ELSE N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, case |-> ShapeValue(g, run.up, N("text-transform")), told |-> O(g.s, run.node).slots.data, from |-> run.from, to |-> run.to, rises |-> <<>>, scale |-> <<NumMul(scales[1], run.wide), scales[2]>>] @@ (IF isStanding THEN <<>> ELSE [mount |-> Scale(run.over, 6)]) @@ spin
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 ShapeForeign(g, node, m, area, clip) ==
@@ -84807,7 +84809,8 @@ SketchPiece(got, at, frag) ==
       isApart == IF frag.k # "box" \/ isShape \/ isShaped \/ node.type = "pseudo" \/ (picture = N("null") /\ paged = <<>> /\ drawn = <<>>) THEN FALSE ELSE ~ViewStartsLayer(got, node)
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN VectorNumber(got, node, N("fill-opacity")) ELSE OneNum)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
-      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured \/ isOutlined THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured \/ isOutlined THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(LayoutNum(frag.font.rise))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
+      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(IF isFeatured \/ isOutlined THEN seen.letters ELSE letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == IF isFeatured \/ isOutlined THEN seen.advances ELSE BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> NumMul(LayoutNum(wide[i]), scale[1])] \o <<>>)>>, <<N("font"), QuoteJSONString((IF scale = <<OneNum, OneNum>> /\ size = OneNum THEN Value(N("font-size")) ELSE CssNumberText(NumMul(NumMul(CssPixelsOf(Value(N("font-size"))), size), scale[IF isAhem THEN 1 ELSE 2])) \o N("px")) \o <<32>> \o look)>>, <<N("rise"), CssNumberText(WebFieldOr(frag, "mount", LayoutNum(frag.font.rise)))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode) /\ ~SketchRunsUp(frag))>>>>
+                \o (IF scale[1] = scale[2] THEN <<>> ELSE <<<<N("stretch"), CssNumberText(NumDiv(scale[2], scale[1]))>>>>)
                 \o (IF ~isOutlined THEN <<>> ELSE <<<<N("outlines"), FontContours(glyphs, CssPixelsOf(Value(N("font-size"))), scale, look)>>>>)
                 \o (IF SketchGap(frag, Value) = 0 THEN <<>> ELSE <<<<N("spacing"), CssNumberText(NumMul(LayoutNum(SketchGap(frag, Value)), scale[1]))>>>>)
                 \o (IF tones = <<>> THEN <<>> ELSE <<<<N("tones"), SketchList([i \in DOMAIN tones |-> SketchList([k \in DOMAIN tones[i] |-> QuoteJSONString(tones[i][k])] \o <<>>)] \o <<>>)>>>>)
@@ -84835,10 +84838,12 @@ SketchPiece(got, at, frag) ==
       isUnsized == IF ~isShape THEN FALSE ELSE IF name \in ShapeGeometry THEN ShapePieces(got, node, ShapeSpace(got, node).view) = <<>> ELSE name = N("image") /\ (frag.w = 0 \/ frag.h = 0)
       isFiltered == frag.k = "box" /\ FetchFind(FilterSeen(got, node, N("filter")), N("url("), 1) # 0
       base == IF ~isFiltered THEN <<>> ELSE <<SketchObject(bare \o <<<<N("alpha"), N("1")>>, <<N("kind"), N("\"shape\"")>>, <<N("outline"), InkOutline(FALSE, <<>>, <<>>)>>, <<N("paint"), N("{\"kind\":\"color\",\"color\":[0,0,0,0]}")>>>>)>>
+      ringed == IF isShape /\ frag.k = "box" THEN SketchOutline(got, frag, at, common, Value) ELSE <<>>
   IN IF frag.k = "marker" \/ ViewIsAway(got, frag.node) \/ (isFiltered /\ isUnsized) THEN <<>>
-     ELSE IF Value(N("visibility")) # N("visible") \/ (isShape /\ name \in SketchPlain) THEN base
-     ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own)
-     ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum)
+     ELSE IF Value(N("visibility")) # N("visible") THEN base
+     ELSE IF isShape /\ name \in SketchPlain THEN base \o ringed
+     ELSE IF isShape /\ name \in SketchShapes THEN base \o InkRows(got, node, bare, OneNum, Own) \o ringed
+     ELSE IF (IF isShape THEN name = N("use") /\ VectorIsKnown(got, node) ELSE FALSE) THEN base \o InkUse(got, node, bare, OneNum) \o ringed
      \* Letters of an unknown shape fill their whole boxes, so that the lines must be on them.
      ELSE IF isText THEN shades \o ConcatMap(glosses, Ground) \o (IF isAhem THEN Lined(1) \o row \o Lined(2) ELSE row \o Lined(1) \o Lined(2))
      ELSE IF isShaped THEN SketchShadows(got, frag, common, Value, FALSE) \o ShapedGround(got, frag, element, common, masks, Value) \o SketchShadows(got, frag, common, Value, TRUE) \o <<SketchObject(common \o told)>> \o SketchOutline(got, frag, at, common, Value)

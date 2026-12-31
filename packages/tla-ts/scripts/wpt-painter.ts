@@ -83,6 +83,8 @@ interface TextRow extends SketchRow {
   tones?: readonly (readonly string[])[];
   /** What each letter of a font from a file looks like, or null where it has no ink. */
   outlines?: readonly (LetterOutline | null)[];
+  /** How often as tall as wide each letter is, where it is not both alike. */
+  stretch?: number;
   /** How far the baseline is from the edge over the text. */
   rise: number;
   isAhem: boolean;
@@ -275,8 +277,10 @@ const getLengthened = (row: TextRow, added: number): TextRow => {
   return { ...row, quad, size: grown };
 };
 
+const getTallness = (row: TextRow) => Number.parseFloat(row.font) * (row.stretch ?? 1);
+
 const getLetterRow = (row: TextRow): TextRow => {
-  const emSize = Number.parseFloat(row.font);
+  const emSize = getTallness(row);
   const height = row.isTall ? row.size[0] : row.size[1];
   const start = Math.round(row.rise - emSize * 0.8);
   const end = Math.round(row.rise + emSize * 0.2);
@@ -437,6 +441,7 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
       .join(" ");
   };
   const emSize = Number.parseFloat(row.font);
+  const rising = getTallness(row) * 0.8;
   if (hasBoxLetters && BULLET_RE.test(row.letters)) {
     const ink = getUnknownInk(canvas, "a list's bullet", row);
     visitPixels(canvas, row, getVeil, (spot, _across, _down, veil) =>
@@ -467,12 +472,11 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
     if (gaps[index] > 0 && along + EDGE >= starts[index + 1] - gaps[index]) return;
-    if (!hasBoxLetters && STANDING_RE.test(letter) && from >= emSize * 0.8 && !isSquare(letter))
-      return;
+    if (!hasBoxLetters && STANDING_RE.test(letter) && from >= rising && !isSquare(letter)) return;
     if (isSquare(letter)) {
       if (along - starts[index] >= emSize) return;
-      if (letter === "p" && from < emSize * 0.8) return;
-      if (letter === "\u00c9" && from >= emSize * 0.8) return;
+      if (letter === "p" && from < rising) return;
+      if (letter === "\u00c9" && from >= rising) return;
     }
     putInk(canvas, spot, inks[index], alpha * veil);
   });

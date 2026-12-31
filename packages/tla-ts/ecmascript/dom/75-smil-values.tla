@@ -161,7 +161,8 @@ SmilAttrIn(s, element, name, initial, To(_, _), From(_, _)) ==
       ToUser(one) == IF name = N("orient") THEN SvgDegrees(one.n, one.unit) ELSE To(one.n, one.unit)
       FromUser(n, unit) == IF name = N("orient") THEN [n |-> SvgFromDegrees(n, unit), unit |-> IF unit = N("turn") THEN <<>> ELSE unit] ELSE From(n, unit)
       Pair(way, a, b, unit) == IF a.unit = b.unit THEN [n |-> TweenMix(way, a.n, b.n), unit |-> a.unit] ELSE FromUser(TweenMix(way, ToUser(a), ToUser(b)), unit)
-      Both(way, a, b) == [text |-> Absent, nums |-> [i \in DOMAIN a.nums |-> Pair(way, a.nums[i], b.nums[i], IF way.k = "between" /\ NumLess(TweenHalf, way.p) THEN b.nums[i].unit ELSE a.nums[i].unit)] \o <<>>]
+      isPath == name = N("path")
+      Both(way, a, b) == IF isPath THEN [a EXCEPT !.text = TweenSegments(way, @, b.text)] ELSE [text |-> Absent, nums |-> [i \in DOMAIN a.nums |-> Pair(way, a.nums[i], b.nums[i], IF way.k = "between" /\ NumLess(TweenHalf, way.p) THEN b.nums[i].unit ELSE a.nums[i].unit)] \o <<>>]
       \* A sum of lengths in more units than one is in user units.
       Read(text) ==
         LET stated == SmilValue(name, text)
@@ -170,8 +171,8 @@ SmilAttrIn(s, element, name, initial, To(_, _), From(_, _)) ==
             sum == IF tree = Absent THEN [k |-> "none"] ELSE CssSimplified(tree, <<>>)
             isSum == IF sum.k = "sum" THEN \A i \in DOMAIN sum.items : IF sum.items[i].k = "num" THEN sum.items[i].unit \in SvgAllLengths ELSE FALSE ELSE FALSE
         IN IF isSum THEN [text |-> Absent, nums |-> <<[n |-> WebFold(LAMBDA acc, item : NumAdd(acc, To(item.n, item.unit)), PosZero, sum.items), unit |-> <<>>]>>] ELSE stated
-      Fits(a, b) == IF a = Absent \/ b = Absent THEN FALSE ELSE a.nums # <<>> /\ Len(a.nums) = Len(b.nums)
-      Gap(a, b) == IF ~Fits(a, b) THEN OneNum ELSE MathHypot([i \in DOMAIN a.nums |-> NumSub(ToUser(b.nums[i]), ToUser(a.nums[i]))] \o <<>>)
+      Fits(a, b) == IF a = Absent \/ b = Absent THEN FALSE ELSE IF isPath THEN TweenSegments(TweenBetween(TweenHalf), a.text, b.text) # Absent ELSE a.nums # <<>> /\ Len(a.nums) = Len(b.nums)
+      Gap(a, b) == IF isPath \/ ~Fits(a, b) THEN OneNum ELSE MathHypot([i \in DOMAIN a.nums |-> NumSub(ToUser(b.nums[i]), ToUser(a.nums[i]))] \o <<>>)
       Step(under, share) == IF O(s, share.one).slots.local = N("animateTransform") THEN under ELSE SmilGiven(SmilRead(s, share.one), share, under, Read, LAMBDA a, b, q : Both(TweenBetween(q), a, b), LAMBDA a, b : Both(TweenWay(N("add")), a, b), Fits, Gap)
       base == SmilValue(name, IF own = Absent THEN initial ELSE own)
       got == WebFold(Step, IF base = Absent THEN SmilValue(name, initial) ELSE base, shares)

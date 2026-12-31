@@ -461,7 +461,7 @@ WebLanguage(s, node) ==
   ELSE IF WebIs(s, node, "ShadowRoot") THEN WebLanguage(s, O(s, node).slots.host)
   ELSE IF ~WebIs(s, node, "Element") THEN WebSlotOr(s, node, "tongue", <<>>)
   ELSE LET xml == WebXmlLang(s, node)
-           local == IF O(s, node).slots.ns = WebHtmlNamespace THEN WebAttrAt(s, node, Null, N("lang")) ELSE 0
+           local == IF O(s, node).slots.ns \in {WebHtmlNamespace, SanitizerSvg} THEN WebAttrAt(s, node, Null, N("lang")) ELSE 0
        IN IF xml # 0 THEN O(s, node).slots.attrs[xml].value ELSE IF local # 0 THEN O(s, node).slots.attrs[local].value
           ELSE WebLanguage(s, O(s, node).slots.parent)
 WebSubtags(units, start, i, acc) ==

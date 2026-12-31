@@ -398,7 +398,8 @@ ShapeText(g, root, view) ==
       isTall == ModeIsTall(mode)
       isRising == mode = N("sideways-lr")
       \* A small font is measured at a larger size, since its sizes are whole numbers of pixels there.
-      scales == WebFold(LAMBDA acc, one : (one :> IF NumLess(ShapeFontSize(g, one), NumFromInt(8)) THEN NumFromInt(1024) ELSE OneNum) @@ acc, <<>>, spans)
+      Larger(size) == IF ~NumLess(size, NumFromInt(8)) THEN OneNum ELSE NumFromInt(IF NumLess(size, CssRatio(8, 1024)) THEN 1048576 ELSE 1024)
+      scales == WebFold(LAMBDA acc, one : (one :> Larger(ShapeFontSize(g, one))) @@ acc, <<>>, spans)
       Style(one, scale) == [name \in {N("font-family"), N("line-height"), N("text-orientation"), N("writing-mode")} |-> ShapeValue(g, one, name)] @@ (N("font-size") :> CssNumberText(NumMul(ShapeFontSize(g, one), scale)) \o N("px"))
       styles == WebFold(LAMBDA acc, one : (one :> Style(one, scales[one])) @@ acc, <<>>, spans)
       fonts == WebFold(LAMBDA acc, one : (one :> LayoutFont(styles[one])) @@ acc, <<>>, spans)
@@ -590,7 +591,7 @@ ShapeTextFrags(g, node, m, view, clip) ==
             scales == IF ShapeIsPlain(m) THEN IF isStanding THEN <<m.m[6], m.m[1]>> ELSE <<m.m[1], m.m[6]>> ELSE <<OneNum, OneNum>>
             spin == IF NumIsZero(run.way) \/ isStanding THEN <<>> ELSE [spin |-> MatrixTimes(MatrixTimes(MatrixMove(pivot[1], pivot[2], PosZero), turned), MatrixMove(NumNeg(pivot[1]), NumNeg(pivot[2]), PosZero))]
         IN [node |-> run.node, k |-> "text", isBack |-> run.isBack, x |-> Place(1, box[1]), y |-> Place(2, box[2]), w |-> LayoutUnits(Scale(box[3], 1)), h |-> LayoutUnits(Scale(box[4], 6)),
-            clip |-> clip, mode |-> IF isStanding THEN mode ELSE N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, case |-> ShapeValue(g, run.up, N("text-transform")), told |-> O(g.s, run.node).slots.data, from |-> run.from, to |-> run.to, rises |-> <<>>, scale |-> <<NumMul(scales[1], run.wide), scales[2]>>] @@ spin
+            clip |-> clip, mode |-> IF isStanding THEN mode ELSE N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, case |-> ShapeValue(g, run.up, N("text-transform")), told |-> O(g.s, run.node).slots.data, from |-> run.from, to |-> run.to, rises |-> <<>>, scale |-> <<NumMul(scales[1], run.wide), scales[2]>>] @@ (IF isStanding THEN <<>> ELSE [mount |-> Scale(run.over, 6)]) @@ spin
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 \* The boxes in a foreignObject, whose matrix turns them as a transform would. Their lengths already hold the zoom of the outer svg element.

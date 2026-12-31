@@ -955,8 +955,8 @@ LayoutOwnNatural(g, kid) ==
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
             ELSE IF sides.width = Absent /\ sides.height = Absent THEN IF hasRatio THEN [isFilling |-> TRUE] @@ Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE [isFilling |-> TRUE] @@ Zoomed(64 * 300, 64 * 150, FALSE)
             ELSE LET isShared == IF sides.ratio = Absent THEN FALSE ELSE NumIsFinite(sides.ratio) /\ NumLess(PosZero, sides.ratio) IN
-                 Zoomed(LayoutUnits(CASE sides.width # Absent -> sides.width [] isShared -> NumMul(sides.height, sides.ratio) [] OTHER -> NumFromInt(300)),
-                        LayoutUnits(CASE sides.height # Absent -> sides.height [] isShared -> NumDiv(sides.width, sides.ratio) [] OTHER -> NumFromInt(150)), isShared)
+                 Zoomed(Near(CASE sides.width # Absent -> sides.width [] isShared -> NumMul(sides.height, sides.ratio) [] OTHER -> NumFromInt(300)),
+                        Near(CASE sides.height # Absent -> sides.height [] isShared -> NumDiv(sides.width, sides.ratio) [] OTHER -> NumFromInt(150)), isShared)
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
        [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent /\ ImageIsLost(g.s, node) THEN Zoomed(64 * 16, 64 * 16, FALSE) ELSE Pictured(image)
