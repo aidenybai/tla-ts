@@ -592,15 +592,16 @@ export const createContracts = (options: ContractsOptions) => {
     return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
   };
 
-  const listPrivateFields = (object: JsObject) =>
-    [...object.properties].flatMap(([key, property]) =>
-      key instanceof PrivateName &&
-      key.text !== "stack" &&
-      property.kind === "data" &&
-      property.isWritable
-        ? [key.id, heap.resolve(property.value)]
-        : [],
-    );
+  const listPrivateFields = (object: JsObject) => {
+    const fields: JsValue[] = [];
+    for (const [key, property] of object.properties) {
+      if (!(key instanceof PrivateName) || key.text === "stack") continue;
+      if (property.kind === "data" && property.isWritable) {
+        fields.push(key.id, heap.resolve(property.value));
+      }
+    }
+    return fields;
+  };
 
   const isPlainObject = (value: JsValue) =>
     value instanceof JsObject && value.call === undefined && !isOpaque(value);
