@@ -4,6 +4,20 @@ import { createStepEngineHarness, getCounts } from "./step-engine-harness";
 
 const checkModel = createStepEngineHarness().checkModel;
 
+describe("replaces a match of a regular expression", () => {
+  it("with its groups where a proxy is the prototype of Array.prototype, as Node does", async () => {
+    const source = `Object.setPrototypeOf(Array.prototype, new Proxy({}, {}));
+export const read = (text: "aXb" | "bXa") => {
+  const quoted = text.replace(/(X)/, "[$1]");
+  if (quoted !== text[0] + "[X]" + text[2]) throw new Error(quoted);
+};
+`;
+    const native = await checkModel(source, "default");
+    expect([native.status, native.message]).toEqual(["success", undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("round-trips strings with lone surrogates, NUL and over 8,192 code units natively", () => {
   const body = `let long = "y";
 for (let index = 0; index < 13; index++) long = long + long;
