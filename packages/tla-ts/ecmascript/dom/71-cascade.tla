@@ -556,12 +556,14 @@ CSS_registerProperty(s, this, a) ==
        [] node = Absent -> WebThrow(s, "SyntaxError")
        [] initial # Absent /\ (IF initial = Absent THEN FALSE ELSE ~CssIsInitial(node, initial)) -> WebThrow(s, "SyntaxError")
        [] OTHER -> Ok(SetSlots(s, doc, [registered |-> (name :> [syntax |-> syntax, node |-> node, inherits |-> rule["inherits"] = True, initial |-> IF initial = Absent THEN Absent ELSE CssRawText(CssTrim(initial)), base |-> Absent]) @@ known]), Undefined)
-\* The element's own properties that a value with these units depends on (CSS Properties and Values §2.7.1).
+\* The element's own properties that a value with these units depends on (CSS Properties and Values §2.7.1). The draft names only the sizes, but
+\* the size of a letter also depends on what decides its font.
 CssTokenUnits(ts) == UNION {IF ts[i].t = "dimension" THEN {WebLower(ts[i].v)} ELSE IF ts[i].t \in {"function", "block"} THEN CssTokenUnits(ts[i].args) ELSE {} : i \in DOMAIN ts}
 CssOwnSizes(units, isRoot) ==
   LET lines == IF isRoot THEN {N("lh"), N("rlh")} ELSE {N("lh")}
       fonts == lines \cup {N("em"), N("ex"), N("cap"), N("ch"), N("ic")} \cup (IF isRoot THEN {N("rem"), N("rex"), N("rcap"), N("rch"), N("ric")} ELSE {})
-  IN (IF units \cap fonts = {} THEN {} ELSE {N("font-size")}) \cup (IF units \cap lines = {} THEN {} ELSE {N("line-height")})
+      letters == fonts \ {N("em"), N("rem")}
+  IN (IF units \cap fonts = {} THEN {} ELSE {N("font-size")}) \cup (IF units \cap letters = {} THEN {} ELSE CssFontAffecting \cup {N("writing-mode"), N("text-orientation")}) \cup (IF units \cap lines = {} THEN {} ELSE {N("line-height")})
 \* A custom property's initial value.
 CssFirstCustom(s, cx, target, name) ==
   LET known == CssRegistration(cx, name) IN

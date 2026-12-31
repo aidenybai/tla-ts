@@ -18548,5 +18548,180 @@
     "test": "css/css-viewport/animations/zoom-interpolation.html",
     "subtest": "Web Animations: property <zoom> from [normal] to [3] at (1) should be [3]",
     "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size calc() with registered custom property and em uses parent em",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size calc() with registered custom property and ex uses parent ex",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size calc() with registered custom property and cap uses parent cap",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size calc() with registered custom property and ch uses parent ch",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size calc() with registered custom property and ic uses parent ic",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size-adjust calc() with registered custom property and em uses parent em",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size-adjust calc() with registered custom property and ex uses parent ex",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size-adjust calc() with registered custom property and cap uses parent cap",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size-adjust calc() with registered custom property and ch uses parent ch",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-size-adjust calc() with registered custom property and ic uses parent ic",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-weight calc() with registered custom property and em uses parent em",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-weight calc() with registered custom property and ex uses parent ex",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-weight calc() with registered custom property and cap uses parent cap",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-weight calc() with registered custom property and ch uses parent ch",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-weight calc() with registered custom property and ic uses parent ic",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-stretch calc() with registered custom property and em uses parent em",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-stretch calc() with registered custom property and ex uses parent ex",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-stretch calc() with registered custom property and cap uses parent cap",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-stretch calc() with registered custom property and ch uses parent ch",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-stretch calc() with registered custom property and ic uses parent ic",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-style calc() with registered custom property and em uses parent em",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-style calc() with registered custom property and ex uses parent ex",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-style calc() with registered custom property and cap uses parent cap",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-style calc() with registered custom property and ch uses parent ch",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-style calc() with registered custom property and ic uses parent ic",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-feature-settings calc() with registered custom property and em uses parent em",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-feature-settings calc() with registered custom property and ex uses parent ex",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-feature-settings calc() with registered custom property and cap uses parent cap",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-feature-settings calc() with registered custom property and ch uses parent ch",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-feature-settings calc() with registered custom property and ic uses parent ic",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-variation-settings calc() with registered custom property and em uses parent em",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-variation-settings calc() with registered custom property and ex uses parent ex",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-variation-settings calc() with registered custom property and cap uses parent cap",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-variation-settings calc() with registered custom property and ch uses parent ch",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
+  },
+  {
+    "test": "css/css-properties-values-api/font-property-unit-cycles.tentative.html",
+    "subtest": "font-variation-settings calc() with registered custom property and ic uses parent ic",
+    "reason": "A registered custom property's font-relative units take the element's own font, so one that a font property uses is in a dependency cycle (https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles)."
   }
 ]

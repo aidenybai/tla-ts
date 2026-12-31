@@ -107,3 +107,21 @@ it("finds an attribute's namespace among those that the sheet declares", async (
     ["none", "none", "none", "urn:a", "nothing", "another", "nothing"].map((word) => `"${word}"`),
   );
 });
+
+// https://drafts.css-houdini.org/css-properties-values-api-1/#dependency-cycles
+it("lets a value with units of a letter's size depend on what decides its font", async () => {
+  const getTie = (unit: string, name: string) =>
+    `N("${name}") \\in CssOwnSizes({N("${unit}")}, FALSE)`;
+  expect(
+    await print(
+      [
+        getTie("ch", "font-weight"),
+        getTie("lh", "line-height"),
+        getTie("em", "font-size"),
+        getTie("em", "font-weight"),
+        getTie("rch", "font-weight"),
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"]);
+});

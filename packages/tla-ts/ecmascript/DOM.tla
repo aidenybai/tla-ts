@@ -71130,7 +71130,8 @@ CssTokenUnits(ts) == UNION {IF ts[i].t = "dimension" THEN {WebLower(ts[i].v)} EL
 CssOwnSizes(units, isRoot) ==
   LET lines == IF isRoot THEN {N("lh"), N("rlh")} ELSE {N("lh")}
       fonts == lines \cup {N("em"), N("ex"), N("cap"), N("ch"), N("ic")} \cup (IF isRoot THEN {N("rem"), N("rex"), N("rcap"), N("rch"), N("ric")} ELSE {})
-  IN (IF units \cap fonts = {} THEN {} ELSE {N("font-size")}) \cup (IF units \cap lines = {} THEN {} ELSE {N("line-height")})
+      letters == fonts \ {N("em"), N("rem")}
+  IN (IF units \cap fonts = {} THEN {} ELSE {N("font-size")}) \cup (IF units \cap letters = {} THEN {} ELSE CssFontAffecting \cup {N("writing-mode"), N("text-orientation")}) \cup (IF units \cap lines = {} THEN {} ELSE {N("line-height")})
 CssFirstCustom(s, cx, target, name) ==
   LET known == CssRegistration(cx, name) IN
   IF known = Absent THEN CssUnfit(Absent) ELSE IF known.initial = Absent THEN CssUnfit(Absent) ELSE CssTyped(s, cx, target, known.node, CssTokensOf(known.initial), known.base)
