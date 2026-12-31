@@ -423,3 +423,44 @@ const fire = () => { held.publish(1); };`;
     );
   });
 });
+
+describe("module values that grow with each call", () => {
+  const createGrowing = (kept: string, part: string, result = "size") => `const kept = ${kept};
+export const put = (size: number): any => {
+  try { [1].values().take(1).toArray(); ${part} } catch {}
+  return ${result};
+};
+TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
+`;
+
+  it.each([
+    ["a list of texts", "[] as string[]", 'kept.push("a");'],
+    ["a list of objects", "[] as object[]", "kept.push({ size });"],
+    ["a map", "new Map<number, number>()", "kept.set(size, 1);"],
+  ])("stay out of a claim that reads no state: %s", (_name, kept, part) => {
+    expect(isProved(createGrowing(kept, part))).toBe(true);
+    const wrong = part.includes("set") ? "size + kept.size" : "size + kept.length";
+    expect(isProved(createGrowing(kept, part, wrong))).toBe(false);
+  });
+
+  it("aren't empty for a function that reads them", () => {
+    const read = "TLA.contract(read, ({ exit }: any) => exit.value === 0);";
+    const source = `const kept: string[] = [];
+export const put = (size: number) => { try { [1].values().take(1).toArray(); kept.push("a"); } catch {} };
+export const read = () => kept.length;
+`;
+    expect(isProved(source + read)).toBe(false);
+  });
+
+  it("run the functions that they hold", () => {
+    const source = `const kept: (() => void)[] = []; let count = 0;
+export const put = (size: number) => {
+  for (const run of kept) run();
+  try { [1].values().take(1).toArray(); kept.push(() => { count = 1; }); } catch {}
+  return count;
+};
+TLA.contract(put, ({ exit }: any) => exit.value === 0);
+`;
+    expect(isProved(source)).toBe(false);
+  });
+});

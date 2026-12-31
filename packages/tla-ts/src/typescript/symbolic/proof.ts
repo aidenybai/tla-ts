@@ -1507,7 +1507,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const shapes = proof.shapes;
 
   const variables = places.filter((place) => !isConstantShape(place.shape));
-  if (variables.length === 0 && places.length > 0) {
+  if (variables.length === 0 && places.length > 0 && heap.lostState === undefined) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
   const hasClaim = [...proof.runs.keys()].some(
