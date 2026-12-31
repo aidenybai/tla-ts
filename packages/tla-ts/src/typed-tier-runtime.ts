@@ -2303,6 +2303,8 @@ export const LIVE_HEAD_WORDS = 6;
 export const LIVE_STEP_WORDS = 6;
 export const IDENTITY_WORDS = 2;
 export const UNCHANGED_LENGTH = -1;
+/** The length of a step whose state is merged, with the index of that state in place of its hash. */
+export const MERGED_LENGTH = -2;
 
 export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
   const results = new Int8Array(plan.bindings.length);
