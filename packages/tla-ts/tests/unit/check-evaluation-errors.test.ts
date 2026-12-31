@@ -4698,6 +4698,7 @@ describe("evaluation errors match TLC", () => {
   it.each([
     ["LET", "LET z == v IN z"],
     ["LET with a tuple", "LET z == v IN <<z, z>>"],
+    ["LET with an operator", "LET Same(a) == a IN Same(v)"],
     ["label", "lab :: v"],
   ])(
     "keeps the body of an application under UNCHANGED in ENABLED unchanged through a %s, unlike TLC",
