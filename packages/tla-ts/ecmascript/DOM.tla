@@ -8553,6 +8553,7 @@ RECURSIVE TimelineAxis(_, _)
 RECURSIVE TimelineNearest(_, _, _)
 RECURSIVE TimelineScroller(_, _)
 RECURSIVE TimelineLength(_, _, _)
+RECURSIVE TimelineZoomed(_, _, _)
 RECURSIVE TimelineLook(_, _)
 RECURSIVE TimelineRange(_, _)
 RECURSIVE TimelinePointedRange(_, _, _)
@@ -90008,6 +90009,7 @@ TimelineScroller(got, slots) ==
 TimelineLength(name, text, base) ==
   LET ts == CssTokensOf(text) IN
   IF ts[1].t = "percentage" THEN NumDiv(NumMul(StrToNum(ts[1].raw), LayoutNum(base)), TimelineHundred) ELSE LayoutNum(LayoutLength(name, text, base))
+TimelineZoomed(got, target, text) == IF target \in DOMAIN got.cx.known THEN RimZoomed(got, TimelineBox(target), text) ELSE text
 TimelineLook(got, slots) ==
   LET s == got.s
       scroller == TimelineScroller(got, slots)
@@ -90032,7 +90034,7 @@ TimelineLook(got, slots) ==
       pads == ViewInsets(v, N("scroll-padding-"), port[3] - port[1], port[4] - port[2])
       Inset(k) ==
         LET text == slots.inset[k] IN
-        IF text = N("auto") THEN LayoutNum(pads[CHOOSE j \in 1..4 : LayoutSides[j] = ends[k]]) ELSE TimelineLength(N("view-timeline-inset"), CssComputedText(s, got.cx, slots.from, N("view-timeline-inset"), text, Absent), size)
+        IF text = N("auto") THEN LayoutNum(pads[CHOOSE j \in 1..4 : LayoutSides[j] = ends[k]]) ELSE TimelineLength(N("view-timeline-inset"), TimelineZoomed(got, slots.from, CssComputedText(s, got.cx, slots.from, N("view-timeline-inset"), text, Absent)), size)
       head == NumSub(LayoutNum(start), Inset(1))
       tail == NumSub(LayoutNum(start + length - size), NumNeg(Inset(2)))
       low == NumSub(LayoutNum(start - size), NumNeg(Inset(2)))
@@ -90085,7 +90087,7 @@ TimelineMiddle(got, anim, shot, range) ==
       slots == O(got.s, anim).slots
       effect == O(got.s, slots.effect).slots
       target == [node |-> effect.target, pseudo |-> effect.pseudo]
-      ts == CssNoSpace(CssTokensOf(CssComputedText(got.s, got.cx, target, name, slots.rangeCenter, Absent)))
+      ts == CssNoSpace(CssTokensOf(TimelineZoomed(got, target, CssComputedText(got.s, got.cx, target, name, slots.rangeCenter, Absent))))
       isPlaced == ts[1].t = "ident"
       rest == IF isPlaced THEN Tail(ts) ELSE ts
       at == IF rest = <<>> THEN N("50%") ELSE CssRawText(rest)
@@ -90129,7 +90131,7 @@ TimelineSpan(got, anim) ==
       isPointed == O(got.s, slots.timeline).slots.iface = "PointerTimeline"
       middle == TimelineMiddle(got, anim, shot, <<shot.low, shot.high>>)
       Place(text, name, isStart) ==
-        LET computed == IF text = N("normal") \/ ~isNear THEN text ELSE CssComputedText(got.s, got.cx, [node |-> effect.target, pseudo |-> effect.pseudo], name, text, Absent)
+        LET computed == IF text = N("normal") \/ ~isNear THEN text ELSE LET target == [node |-> effect.target, pseudo |-> effect.pseudo] IN TimelineZoomed(got, target, CssComputedText(got.s, got.cx, target, name, text, Absent))
             edge == TimelineEdge(computed, isStart)
             named == TimelineRange(shot, edge.name)
             range == IF named = Absent THEN <<shot.low, shot.high>> ELSE named

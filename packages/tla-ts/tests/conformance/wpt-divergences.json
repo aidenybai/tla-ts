@@ -18468,5 +18468,85 @@
     "test": "css/css-sizing/aspect-ratio-affects-container-width-when-height-changes.html",
     "subtest": "#container 1",
     "reason": "The test needs a data: image to load before the scripts that follow it. An image is fetched in parallel, and the standard leaves open which one ends first: https://html.spec.whatwg.org/multipage/images.html#update-the-image-data"
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions: property <zoom> from [normal] to [3] at (-0.5) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions: property <zoom> from [normal] to [3] at (0) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions: property <zoom> from [normal] to [3] at (0.5) should be [2]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions: property <zoom> from [normal] to [3] at (1) should be [3]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions with transition: all: property <zoom> from [normal] to [3] at (-0.5) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions with transition: all: property <zoom> from [normal] to [3] at (0) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions with transition: all: property <zoom> from [normal] to [3] at (0.5) should be [2]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Transitions with transition: all: property <zoom> from [normal] to [3] at (1) should be [3]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Animations: property <zoom> from [normal] to [3] at (-0.5) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Animations: property <zoom> from [normal] to [3] at (0) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Animations: property <zoom> from [normal] to [3] at (0.5) should be [2]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "CSS Animations: property <zoom> from [normal] to [3] at (1) should be [3]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "Web Animations: property <zoom> from [normal] to [3] at (-0.5) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "Web Animations: property <zoom> from [normal] to [3] at (0) should be [1]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "Web Animations: property <zoom> from [normal] to [3] at (0.5) should be [2]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
+  },
+  {
+    "test": "css/css-viewport/animations/zoom-interpolation.html",
+    "subtest": "Web Animations: property <zoom> from [normal] to [3] at (1) should be [3]",
+    "reason": "The grammar of zoom has no normal: https://drafts.csswg.org/css-viewport/#propdef-zoom. An open issue asks to add it: https://github.com/w3c/csswg-drafts/issues/14618."
   }
 ]
