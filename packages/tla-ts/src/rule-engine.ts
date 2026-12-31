@@ -23,6 +23,16 @@ export interface RuleRunner {
     arrays: Int32Array,
     words: Int32Array,
   ) => boolean;
+  /** Runs the rule for each state at the places in a list with the word for it, and keeps what each run gives. */
+  collect: (
+    states: Plain[][],
+    order: Int32Array,
+    count: number,
+    arrays: Int32Array,
+    words: Int32Array,
+    known: Int32Array,
+    results: Int32Array,
+  ) => void;
   /** How many words the rule emitted since they were last set. */
   getEmittedSize: () => number;
   /** Sets where the rule writes the states that it emits, and how many words are there already. */
@@ -379,6 +389,31 @@ export const createRuleRunner = (
       batch.unchecked = 0;
     }
   };
+  const collect: RuleRunner["collect"] = (states, order, count, arrays, words, known, results) => {
+    batch.checked = states;
+    batch.order = order;
+    batch.arrays = arrays;
+    batch.words = words;
+    batch.known = known;
+    batch.results = results;
+    batch.isCollected = true;
+    if (!hasFrames && runsUntilFaster > 0) {
+      runsUntilFaster = Math.max(1, runsUntilFaster - count + 1);
+    }
+    try {
+      for (let left = count | 0; left > 0;) {
+        left = (left - 1) | 0;
+        loadState(batch, registers, references, left);
+        batch.unchecked = hasFrames ? 0 : left;
+        const result = run();
+        results[hasFrames ? left : 0] = result;
+        if (!hasFrames) left = 0;
+      }
+    } finally {
+      batch.unchecked = 0;
+      batch.isCollected = false;
+    }
+  };
   const runEmitter = (): number => {
     try {
       return run();
@@ -400,6 +435,7 @@ export const createRuleRunner = (
     size: program.size,
     run: onState === ignoreState ? run : runEmitter,
     holdsInAll,
+    collect,
     getEmittedSize: () => emits[0],
     setEmitted: (states, size) => {
       tables[tables.length - 1] = states;
