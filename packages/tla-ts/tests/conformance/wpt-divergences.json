@@ -18463,5 +18463,10 @@
     "test": "css/css-text/text-transform/text-transform-fullwidth-001.xht",
     "subtest": "looks like its reference",
     "reason": "The reference has an ideographic space where the test has a space. The draft makes one only of a space in preserved white space: https://drafts.csswg.org/css-text-4/#text-transform-order"
+  },
+  {
+    "test": "css/css-sizing/aspect-ratio-affects-container-width-when-height-changes.html",
+    "subtest": "#container 1",
+    "reason": "The test needs a data: image to load before the scripts that follow it. An image is fetched in parallel, and the standard leaves open which one ends first: https://html.spec.whatwg.org/multipage/images.html#update-the-image-data"
   }
 ]

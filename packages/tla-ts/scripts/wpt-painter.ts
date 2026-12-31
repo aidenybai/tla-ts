@@ -79,6 +79,8 @@ interface TextRow extends SketchRow {
   font: string;
   /** The space after each letter that has some, or nothing where none has. */
   spacing?: number;
+  /** The space that justification leaves after the text, which is less than nothing for one before it. */
+  blank?: number;
   /** The colors that each letter of a color font shows in, other than the text's own. */
   tones?: readonly (readonly string[])[];
   /** What each letter of a font from a file looks like, or null where it has no ink. */
@@ -421,12 +423,13 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
       ? 0
       : (row.spacing ?? 0),
   );
-  const spare =
-    (length - [...widths, ...gaps].reduce((sum, width) => sum + width, 0)) / letters.length;
-  const starts = [0];
+  const blank = row.blank ?? 0;
+  const begin = Math.max(0, -blank);
+  const limit = length - Math.max(0, blank);
+  const spare = limit - begin - [...widths, ...gaps].reduce((sum, width) => sum + width, 0);
+  const starts = [begin];
   for (const [index, width] of widths.entries())
-    starts.push(starts[index] + width + gaps[index] + spare);
-  const justified = row.advances.length === 0 ? 0 : Math.max(0, spare);
+    starts.push(starts[index] + width + gaps[index] + spare / letters.length);
   if (row.outlines !== undefined && !hasBoxLetters) {
     const placed = outlined.map((one) =>
       placeLetter(
@@ -478,6 +481,7 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   visitPixels(canvas, getLengthened(row, past), getVeil, (spot, across, down, veil) => {
     const along = row.isTall ? down : across;
     const from = row.isTall ? row.size[0] - across : down;
+    if (blank !== 0 && (along < begin || along + EDGE >= limit)) return;
     let index = 0;
     while (index < letters.length - 1 && along + EDGE >= starts[index + 1]) index += 1;
     const isReaching = () =>
@@ -485,8 +489,7 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
     while (NO_INK_RE.test(letters[index]) && isReaching()) index -= 1;
     const letter = letters[index];
     if (NO_INK_RE.test(letter)) return;
-    const blank = gaps[index] + justified;
-    if (blank > 0 && along + EDGE >= starts[index + 1] - blank) return;
+    if (gaps[index] > 0 && along + EDGE >= starts[index + 1] - gaps[index]) return;
     if (!hasBoxLetters && STANDING_RE.test(letter) && from >= rising && !isSquare(letter)) return;
     if (isSquare(letter)) {
       if (along - starts[index] >= emSize) return;

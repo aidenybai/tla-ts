@@ -48,14 +48,15 @@ it("ends the letters without a descender at their baseline", () => {
   expect(getInks("g")).toEqual([false, true, true, true, true, false]);
 });
 
-it("leaves the room that a justified line adds after a wide letter blank", () => {
-  const getInks = (advances: number[]) =>
-    [0, 19, 20, 59].map((across) => {
-      const row = { ...TEXT, letters: "\u6771", advances, isAhem: false, rise: 40 };
+it("leaves the room that a justified line adds after or before a letter blank", () => {
+  const getInks = (blank: number) =>
+    [0, 19, 20, 39, 40, 59].map((across) => {
+      const row = { ...TEXT, letters: "\u0645", blank, isAhem: false, rise: 40 };
       return getColumn(row, across, [30])[0] !== PAPER;
     });
-  expect(getInks([20])).toEqual([true, true, false, false]);
-  expect(getInks([60])).toEqual([true, true, true, true]);
+  expect(getInks(40)).toEqual([true, true, false, false, false, false]);
+  expect(getInks(-40)).toEqual([false, false, false, false, true, true]);
+  expect(getInks(0)).toEqual([true, true, true, true, true, true]);
 });
 
 const getLine = (from: number[], end: number[]) => [...from, ...end, ...end];
