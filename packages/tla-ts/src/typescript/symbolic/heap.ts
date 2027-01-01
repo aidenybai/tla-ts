@@ -30,6 +30,8 @@ import {
   type Stored,
   type SymbolicType,
   type TypedArray,
+  setElements,
+  isBigArray,
 } from "./values";
 
 export interface ObjectState {
@@ -119,7 +121,9 @@ const writeState = (object: JsObject, state: ObjectState) => {
   object.base = state.base;
   object.entries = state.entries;
   object.time = state.time;
-  if (state.elements !== undefined) object.typed?.elements.set(state.elements);
+  if (state.elements !== undefined && object.typed !== undefined) {
+    setElements(object.typed.elements, state.elements);
+  }
 };
 
 interface Epoch {
@@ -867,18 +871,29 @@ export const createHeap = (
     return resolve(base.readElement(addOffset(base.length, -base.removed - 1)));
   };
 
-  const setElement = (object: JsObject, index: number, value: JsValue) => {
-    const typed = getPresent(object.typed);
-    const concrete = toConcrete(
-      value,
+  const toElement = (elements: TypedArray, value: JsValue): number | bigint => {
+    const primitive = toConcrete(
+      toPrimitive(value, "number"),
       "a write of a value that depends on the state into a typed array",
     );
-    touch(typed.owner);
-    if (typeof concrete === "bigint" || typeof concrete === "symbol") {
+    if (isBigArray(elements)) {
+      if (typeof primitive === "bigint") return primitive;
+      if (typeof primitive === "boolean") return primitive ? 1n : 0n;
+      if (typeof primitive === "string") throw refuse("a string's conversion to a bigint");
+      throw createError("TypeError", "Cannot convert the value to a BigInt");
+    }
+    if (typeof primitive === "bigint" || typeof primitive === "symbol") {
       throw createError("TypeError", "Cannot convert the value to a number");
     }
+    return Number(primitive);
+  };
+
+  const setElement = (object: JsObject, index: number, value: JsValue) => {
+    const typed = getPresent(object.typed);
+    const element = toElement(typed.elements, value);
+    touch(typed.owner);
     if (Number.isInteger(index) && index >= 0 && index < typed.elements.length) {
-      typed.elements[index] = Number(concrete);
+      typed.elements[index] = element;
     }
   };
 
@@ -1051,7 +1066,7 @@ export const createHeap = (
     if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
       if (object !== receiver)
         throw refuse("a write through an object that inherits a typed array");
-      setElement(object, Number(key), toPrimitive(value, "number"));
+      setElement(object, Number(key), value);
       return true;
     }
     const own = getOwn(object, key);
@@ -1445,6 +1460,7 @@ export const createHeap = (
     readTypeName,
     testInstance,
     testObject,
+    toElement,
     isOld,
     listRecord,
     findEntry,

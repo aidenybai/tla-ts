@@ -1143,6 +1143,39 @@ return decoder.decode(new Uint8Array([195, 169])) === "\u00e9" && decoder.decode
     strict.fatal && !decoder.fatal && decoder.encoding === "utf-8" && names.join() === "TypeError,RangeError,TypeError";`,
   ],
   [
+    "reads and writes typed arrays with Atomics",
+    `const buffer = new SharedArrayBuffer(16);
+const words = new Int32Array(buffer);
+const names = [];
+for (const run of [() => Atomics.load(words, 4), () => Atomics.load(new Float64Array(1), 0), () => Atomics.add([1], 0, 1), () => Atomics.store(words, -1, 1), () => Atomics.store(words, 0, 1n), () => Atomics.notify(new Uint8Array(1), 0), () => Atomics.exchange(new BigInt64Array(1), 0, 1)]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+const results = [Atomics.store(words, 0, 5.9), Atomics.add(words, 0, 3), Atomics.sub(words, 0, 1), Atomics.or(words, 0, 8), Atomics.and(words, 0, 12), Atomics.xor(words, 0, 5), Atomics.exchange(words, 0, 2 ** 32 + 1),
+    Atomics.compareExchange(words, 0, 2, 9), Atomics.compareExchange(words, 0, 1, 9), Atomics.load(words, 0), Atomics.notify(words, 0, 1)];
+const big = new BigInt64Array(buffer);
+return names.join() === "RangeError,TypeError,TypeError,RangeError,TypeError,TypeError,TypeError" && results.join() === "5,5,8,7,15,12,9,1,1,9,0" &&
+    Atomics.store(big, 1, 2n ** 64n + 3n) === 2n ** 64n + 3n && Atomics.load(big, "1") === 3n && words.join() === "9,0,3,0";`,
+  ],
+  [
+    "stores bigints in typed arrays",
+    `const buffer = new ArrayBuffer(24);
+const signed = new BigInt64Array(buffer);
+signed.set([1n, true, 2n ** 63n]);
+const unsigned = new BigUint64Array(buffer);
+const names = [];
+for (const run of [() => new BigInt64Array([1]), () => { signed[0] = 1; }, () => { signed[9] = 1; }, () => signed.fill(1), () => new BigInt64Array(0).fill(1), () => new Int32Array(0).fill(1n), () => new BigInt64Array(new Int32Array(1)), () => new Int32Array(signed), () => new BigInt64Array(new Int8Array(0)), () => new Int8Array(0).set(new BigUint64Array(0)), () => signed.set([1]), () => signed.sort(() => 1n), () => JSON.stringify(signed), () => signed.map(Number)]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+const before = signed.join();
+unsigned[0] = -1n;
+const sorted = signed.slice().sort();
+const reversed = signed.slice().sort((left, right) => (left < right ? 1 : -1));
+return names.every((name) => name === "TypeError") && BigInt64Array.from(new Int8Array(0)).length === 0 && before === "1,1,-9223372036854775808" && signed[0] === -1n && unsigned[0] === 2n ** 64n - 1n && unsigned[2] === 2n ** 63n &&
+    sorted.join() === "-9223372036854775808,-1,1" && reversed.join() === "1,-1,-9223372036854775808" && signed.includes(-1n) && !signed.includes(-1) && signed.indexOf(1n) === 1 &&
+    signed.BYTES_PER_ELEMENT === 8 && Object.prototype.toString.call(unsigned) === "[object BigUint64Array]" && new Uint8Array(4).fill(7, 1, -1).join() === "0,7,7,0" && BigInt64Array.from([1n, 2n], (value) => value * 2n).join() === "2,4" &&
+    Object.defineProperty(new Int8Array(1), "0", { value: { valueOf: () => 5 } })[0] === 5;`,
+  ],
+  [
     "executes patterns",
     `const pattern = /(?<key>[a-z])(\\d)?/dg;
 const first = pattern.exec("a1b");

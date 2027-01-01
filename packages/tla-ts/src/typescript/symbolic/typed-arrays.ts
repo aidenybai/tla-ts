@@ -2,14 +2,20 @@ import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { iterate } from "./iteration";
-import { JsObject, type JsValue, type TypedArray, type TypedParts } from "./values";
+import {
+  isBigArray,
+  JsObject,
+  setElements,
+  type JsValue,
+  type TypedArray,
+  type TypedParts,
+} from "./values";
 
 interface TypedArrayClass {
   readonly name: string;
   readonly prototype: object;
   readonly BYTES_PER_ELEMENT: number;
   new (length: number): TypedArray;
-  new (elements: readonly number[]): TypedArray;
   new (buffer: ArrayBufferLike, offset?: number, length?: number): TypedArray;
 }
 
@@ -23,6 +29,8 @@ const CLASSES: readonly TypedArrayClass[] = [
   Uint32Array,
   Float32Array,
   Float64Array,
+  BigInt64Array,
+  BigUint64Array,
 ];
 
 const SHARED = [
@@ -44,8 +52,18 @@ const SHARED = [
   "values",
   "entries",
   "reverse",
-  "fill",
 ];
+
+const ATOMIC_WRITES = [
+  "add",
+  "and",
+  "compareExchange",
+  "exchange",
+  "or",
+  "store",
+  "sub",
+  "xor",
+] as const;
 
 const BUFFERS = [
   ["ArrayBuffer", ArrayBuffer],
@@ -86,23 +104,33 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     return created;
   };
 
-  const toElement = (value: JsValue) => {
-    const primitive = heap.toConcrete(
+  const toInput = (value: JsValue) =>
+    heap.toConcrete(
       heap.toPrimitive(value, "number"),
       "a typed array of values that depend on the state",
     );
-    if (typeof primitive === "symbol" || typeof primitive === "bigint") {
+
+  const toOrder = (value: JsValue) => {
+    const order = toInput(value);
+    if (typeof order === "symbol" || typeof order === "bigint") {
       throw heap.createError("TypeError", "Cannot convert the value to a number");
     }
-    return Number(primitive);
+    return Number(order);
   };
 
   const listElements = (source: JsValue) =>
     source instanceof JsObject && source.typed !== undefined
-      ? Array.from(source.typed.elements)
+      ? [...source.typed.elements]
       : heap.get(source, Symbol.iterator) === undefined
         ? tools.list(source)
         : [...iterate(heap, source)];
+
+  const requireSameContent = (elements: TypedArray, source: JsValue) => {
+    if (!(source instanceof JsObject) || source.typed === undefined) return;
+    if (isBigArray(source.typed.elements) !== isBigArray(elements)) {
+      throw heap.createError("TypeError", "Cannot mix BigInt and other types");
+    }
+  };
 
   const getClass = (constructor: JsValue) => {
     const found = CLASSES.find(
@@ -112,20 +140,25 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     return found;
   };
 
+  const createFilled = (
+    typedClass: TypedArrayClass,
+    values: readonly JsValue[],
+    convert = (value: JsValue, _index: number) => value,
+  ) => {
+    const elements = tools.runHost(typedClass.name, () => new typedClass(values.length));
+    for (const [index, value] of values.entries()) {
+      elements[index] = heap.toElement(elements, convert(value, index));
+    }
+    return create(elements);
+  };
+
   tools.addMethods(abstract, {
-    of: (receiver, args) => {
-      const typedClass = getClass(receiver);
-      return create(new typedClass(args.map(toElement)));
-    },
+    of: (receiver, args) => createFilled(getClass(receiver), args),
     from: (receiver, args) => {
       const typedClass = getClass(receiver);
       if (args[1] !== undefined) tools.requireFunction(args[1]);
-      return create(
-        new typedClass(
-          listElements(args[0]).map((value, index) =>
-            toElement(args[1] === undefined ? value : heap.call(args[1], args[2], [value, index])),
-          ),
-        ),
+      return createFilled(typedClass, listElements(args[0]), (value, index) =>
+        args[1] === undefined ? value : heap.call(args[1], args[2], [value, index]),
       );
     },
   });
@@ -170,13 +203,22 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
       const typed = requireTyped(receiver);
       const offset = tools.toCount(args[1], 0);
       if (offset < 0) throw heap.createError("RangeError", "offset is out of bounds");
-      const source = listElements(args[0]).map(toElement);
+      requireSameContent(typed.elements, args[0]);
+      const source = listElements(args[0]).map((value) => heap.toElement(typed.elements, value));
       if (offset + source.length > typed.elements.length) {
         throw heap.createError("RangeError", "offset is out of bounds");
       }
       heap.touch(typed.owner);
-      typed.elements.set(source, offset);
+      setElements(typed.elements, source, offset);
       return undefined;
+    },
+    fill: (receiver, args) => {
+      const typed = requireTyped(receiver);
+      const value = heap.toElement(typed.elements, args[0]);
+      const [start, end] = getRange(args.slice(1));
+      heap.touch(typed.owner);
+      Reflect.apply(typed.elements.fill, typed.elements, [value, start, end]);
+      return receiver;
     },
     map: (receiver, args) => {
       const mapped = create(requireTyped(receiver).elements.slice());
@@ -198,9 +240,11 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
       const compare = tools.requireFunction(args[0]);
       const sorted = typed.elements
         .slice()
-        .sort((left, right) => toElement(heap.call(compare, undefined, [left, right])));
+        .sort((left: number | bigint, right: number | bigint) =>
+          toOrder(heap.call(compare, undefined, [left, right])),
+        );
       heap.touch(typed.owner);
-      typed.elements.set(sorted);
+      setElements(typed.elements, sorted);
       return receiver;
     },
   });
@@ -229,7 +273,8 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
           bytes.owner,
         );
       }
-      return create(new typedClass(listElements(source).map(toElement)));
+      requireSameContent(new typedClass(0), source);
+      return createFilled(typedClass, listElements(source));
     };
     for (const object of [constructor, heap.getHosted(typedClass.prototype, typedClass.name)]) {
       heap.defineHidden(object, "BYTES_PER_ELEMENT", typedClass.BYTES_PER_ELEMENT);
@@ -323,6 +368,43 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     );
   }
   heap.defineHidden(globals, "DataView", views);
+
+  const atomics = heap.getHosted(Atomics, "Atomics");
+  const readAtom = (args: readonly JsValue[]) => {
+    const typed = requireTyped(args[0]);
+    const index = tools.toCount(args[1], 0);
+    const value = tools.runHost("load", () =>
+      Reflect.apply(Atomics.load, Atomics, [typed.elements, index]),
+    );
+    return { typed, index, value };
+  };
+  tools.addMethods(atomics, {
+    load: (_receiver, args) => tools.fromHost(readAtom(args).value),
+    notify: (_receiver, args) => {
+      const typed = requireTyped(args[0]);
+      const inputs = args.slice(1).map(toInput);
+      return tools.runHost("notify", () =>
+        Reflect.apply(Atomics.notify, Atomics, [typed.elements, ...inputs]),
+      );
+    },
+  });
+  for (const name of ATOMIC_WRITES) {
+    const method = Atomics[name];
+    heap.defineHidden(
+      atomics,
+      name,
+      heap.createFunction(name, method.length, (_receiver, args) => {
+        const atom = readAtom(args);
+        const inputs = args.slice(2).map(toInput);
+        heap.touch(atom.typed.owner);
+        return tools.fromHost(
+          tools.runHost(name, () =>
+            Reflect.apply(method, Atomics, [atom.typed.elements, atom.index, ...inputs]),
+          ),
+        );
+      }),
+    );
+  }
 
   const createCopy = (bytes: Uint8Array) =>
     create(new Uint8Array(bytes), undefined, Object.getPrototypeOf(bytes));
