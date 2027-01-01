@@ -1025,6 +1025,11 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
       "spec.ts:4:11 tla-ts can't prove a call of add without its parameter b, which would be undefined",
     ],
     [
+      "a loop over a const array that is its own initializer",
+      getStep("  for (const item of items) count = item;\n  const items: number[] = items;\n"),
+      "spec.ts:3:22 tla-ts can't prove items",
+    ],
+    [
       "a sum over a collection of unknown size",
       `${STATE}export const step = (xs: number[]) => {\n  for (const x of xs) count += x;\n};\n${INVARIANT}`,
       "spec.ts:3:23 tla-ts can't prove a loop over a collection of unknown size that adds xs[i] to count, which changes from one iteration to the next: TLAPS has no sum over a collection, so write the loop with a literal bound",
