@@ -151,6 +151,29 @@ export const count = (flags: readonly boolean[]) => flags.length;
     ).toEqual([["argument_6", "length_25", "argument_7", "length_27", "length_28"], ["length_29"]]);
   });
 
+  it("keeps the number of a field if a property has the name of a variable", () => {
+    const frame = frameModel(
+      `export interface Crate {
+  readonly count: number;
+  close(): string;
+}
+export interface Shelf {
+  readonly crate: Crate;
+}
+export const pack = (options: { readonly length_4: boolean; readonly items: readonly number[] }): Crate => ({ count: options.items.length, close: () => "crate" });
+export const count = (first: Shelf, second: Shelf) => first.crate.count + second.crate.count;
+`,
+      "/project/crate.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    const line =
+      frame.text.split("\n").find((candidate) => candidate.startsWith("count == ")) ?? "";
+    expect([...line.matchAll(/constructed \|-> \[(\w+)/g)].map((match) => match[1])).toEqual([
+      "pack_3",
+      "pack_3",
+    ]);
+  });
+
   const frameBoxes = (declaration: string) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-frame-"));
     writeFileSync(
