@@ -3252,6 +3252,54 @@ ASSUME TLCFP(a) = -887695703
   );
 
   it.each([
+    [
+      "<<t, t>>",
+      "u",
+      "I!K!A",
+      [
+        "line 17, col 27 to line 17, col 27 of module M: 12",
+        "line 11, col 27 to line 11, col 34 of module M: 6",
+      ],
+    ],
+    [
+      "<<t, t>>",
+      "u",
+      "J!I!K!A",
+      [
+        "line 18, col 27 to line 18, col 27 of module M: 12",
+        "line 15, col 27 to line 15, col 27 of module M: 12",
+        "line 11, col 27 to line 11, col 34 of module M: 6",
+      ],
+    ],
+    [
+      "t",
+      "<<u, u>>",
+      "J!I!K!A",
+      [
+        "line 18, col 27 to line 18, col 27 of module M: 12",
+        "line 15, col 27 to line 15, col 34 of module M: 6",
+        "line 11, col 27 to line 11, col 27 of module M: 6",
+      ],
+    ],
+  ])(
+    "counts each substitution once when nested instances replace s by %s and t by %s in %s, as TLC does",
+    async (inner, outer, call, substitutions) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nA == \\A e \\in {1, 2, 3} : [f |-> e] # [f |-> Op(e), g |-> 1]\n====\n---- MODULE C ----\nVARIABLE t\nK == INSTANCE B WITH s <- ${inner}\n====\n---- MODULE D ----\nVARIABLE u\nI == INSTANCE C WITH t <- ${outer}\n====\nI == INSTANCE C WITH t <- x\nJ == INSTANCE D WITH u <- x\nInit == x = 0\nNext == ${call} /\\ x' = 1 - x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual([
+        ...substitutions,
+        "line 7, col 27 to line 7, col 60 of module M: 12",
+        "|line 7, col 27 to line 7, col 35 of module M: 6",
+        "|line 7, col 39 to line 7, col 60 of module M: 6",
+        "line 7, col 15 to line 7, col 23 of module M: 2:8",
+        `line 20, col ${13 + call.length} to line 20, col ${22 + call.length} of module M: 2`,
+      ]);
+    },
+  );
+
+  it.each([
     ["CONSTRAINT", 3, 1],
     ["ACTION_CONSTRAINT", 4, 2],
   ])(
