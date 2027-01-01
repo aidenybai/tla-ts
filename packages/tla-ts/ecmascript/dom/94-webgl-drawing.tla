@@ -484,7 +484,7 @@ GlArraysDraw(s, this, mode, first, count, instances) ==
   CASE mode \notin GlModesDrawn -> GlFail(s, this, GLenum.INVALID_ENUM)
     [] first < 0 \/ count < 0 \/ instances < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
     [] error # Absent -> GlFail(s, this, error)
-    [] count > 0 /\ first > 2147483647 - count -> GlFail(s, this, GLenum.INVALID_OPERATION)
+    [] count > 0 /\ first - 1 > 2147483647 - count -> GlFail(s, this, GLenum.INVALID_OPERATION)
     [] count > GlLargest -> GlDraw(s, this, mode, [list |-> <<first + count - 1>>, isPlain |-> TRUE, corners |-> <<>>], instances)
     [] OTHER -> GlDraw(s, this, mode, [list |-> GlslSpan(first, count), isPlain |-> TRUE, corners |-> GlPrimitives(mode, count)], instances)
 WebGLRenderingContextBase_drawArrays(s, this, a) == GlArraysDraw(s, this, GlInt(a[1]), GlInt(a[2]), GlInt(a[3]), 1)

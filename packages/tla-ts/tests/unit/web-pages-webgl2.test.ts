@@ -48,3 +48,22 @@ expectSame("the pixel", readPixel(gl, 0, 0), [65535 % 7, 51, 204, 250]);
 `),
   ).toEqual([undefined, undefined]);
 });
+
+it("samples textures of packed floats", async () => {
+  expect(
+    await checkShaders2(`
+use(POINT, inNew("color = texelFetch(floats, ivec2(0), 0);", "uniform highp sampler2D floats;"));
+const sample = (format, type, number) => {
+  gl.texImage2D(gl.TEXTURE_2D, 0, format, 1, 1, 0, gl.RGB, type, new Uint32Array([number]));
+  gl.drawArrays(gl.POINTS, 0, 1);
+  return readPixel(gl, 0, 0);
+};
+gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+expectSame("the small floats", sample(gl.R11F_G11F_B10F, gl.UNSIGNED_INT_10F_11F_11F_REV, 15 * 2 ** 6 + 13 * 2 ** 17), "255,64,0,255");
+expectSame("the floats that share an exponent", sample(gl.RGB9_E5, gl.UNSIGNED_INT_5_9_9_9_REV, 256 + 64 * 2 ** 18 + 16 * 2 ** 27), "255,0,64,255");
+gl.readPixels(0, 0, 1, 1, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array(4));
+expectSame("the error for luminance", gl.getError(), gl.INVALID_ENUM);
+`),
+  ).toEqual([undefined, undefined]);
+});

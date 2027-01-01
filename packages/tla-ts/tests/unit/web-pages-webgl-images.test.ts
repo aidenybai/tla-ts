@@ -63,6 +63,10 @@ gl.texSubImage2D(gl.TEXTURE_2D, 0, 1, 0, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, source
 expectSame("the error for a place outside", gl.getError(), gl.INVALID_VALUE);
 gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(3));
 expectSame("the error for a short array", gl.getError(), gl.INVALID_OPERATION);
+const frame = new VideoFrame(source, { timestamp: 0 });
+frame.close();
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+expectSame("the error for a closed frame", gl.getError(), gl.INVALID_OPERATION);
 `),
   ).toEqual([undefined, undefined]);
 });

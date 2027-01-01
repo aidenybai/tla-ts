@@ -327,7 +327,7 @@ GlReadError(s, this, box, format, type) ==
   LET place == GlSource(s, this)
       way == GlReadWay(s, this)
       isWhole == way[1] = GLenum.RGBA_INTEGER
-  IN CASE format \notin (DOMAIN GlChannelsOf(s, this) \ (IF GlIsTwo(s, this) THEN {GLenum.DEPTH_COMPONENT, GLenum.DEPTH_STENCIL} ELSE {})) -> GLenum.INVALID_ENUM
+  IN CASE format \notin (DOMAIN GlChannelsOf(s, this) \ (IF GlIsTwo(s, this) THEN {GLenum.DEPTH_COMPONENT, GLenum.DEPTH_STENCIL, GLenum.LUMINANCE, GLenum.LUMINANCE_ALPHA} ELSE {})) -> GLenum.INVALID_ENUM
        [] type \notin (DOMAIN GlTypesOf(s, this) \ {GLenum.UNSIGNED_INT_24_8, GLenum.FLOAT_32_UNSIGNED_INT_24_8_REV}) -> GLenum.INVALID_ENUM
        [] box[3] < 0 \/ box[4] < 0 -> GLenum.INVALID_VALUE
        [] ~GlCanUse(s, this, GlReadName(s, this)) -> GLenum.INVALID_FRAMEBUFFER_OPERATION

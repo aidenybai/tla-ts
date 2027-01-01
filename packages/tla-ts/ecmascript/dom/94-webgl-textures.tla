@@ -120,7 +120,7 @@ GlBitsAt(bytes, low, count) ==
       last == (low + count - 1) \div 8
       whole == WebFold(LAMBDA sum, i : sum * 256 + bytes[i + 1], 0, [k \in 1..(last - first + 1) |-> last - k + 1] \o <<>>)
   IN (whole \div 2 ^ (low % 8)) % 2 ^ count
-GlSmallFloat(n, bits) == FloatFromBits(NumFromInt(n), [precision |-> bits - 4, exponentBits |-> 5])
+GlSmallFloat(n, bits) == FloatFromBits(BNFromInt(n), [precision |-> bits - 4, exponentBits |-> 5])
 \* One texel's numbers from the bytes of a packed one.
 GlUnpacked(bytes, type, isWhole) ==
   LET fields == GlPackedFields[type]
@@ -282,9 +282,11 @@ GlGiven(s, v, skipped) ==
   IN IF v = Null THEN Ok(s, [way |-> "none"]) ELSE IF ~IsObject(v) THEN Ok(s, [way |-> "stored", offset |-> GlBytes(v)]) ELSE IF O(s, v).class \in {"typedArray", "dataView"} THEN Ok(s, [way |-> "view", v |-> v, skipped |-> skipped])
      ELSE IF iface = "ImageData" THEN IF isGone THEN Ok(s, Absent) ELSE Image(s, CanvasDataImage(s, v))
      ELSE IF IsAbrupt(found) \/ usable = Absent THEN Ok(s, Absent) ELSE IF ~usable.isClean THEN WebThrow(s, "SecurityError") ELSE Image(found.s, usable.image)
-\* Runs With for the source in an argument, and the last argument may tell the elements to skip.
+\* Runs With for the source in an argument, and the last argument may tell the elements to skip. The error of a closed video frame is that of browsers, since
+\* the specification names none.
 GlWithSource(s, this, a, place, With(_, _)) ==
-  LET got == GlGiven(s, a[place], IF Len(a) > place THEN GlBytes(a[place + 1]) ELSE 0) IN IF IsAbrupt(got) THEN got ELSE IF Val(got) = Absent THEN GlFail(s, this, GLenum.INVALID_VALUE) ELSE With(got.s, Val(got))
+  LET got == GlGiven(s, a[place], IF Len(a) > place THEN GlBytes(a[place + 1]) ELSE 0)
+  IN IF IsAbrupt(got) THEN got ELSE IF Val(got) = Absent THEN GlFail(s, this, IF Slots(s, a[place]).iface = "VideoFrame" THEN GLenum.INVALID_OPERATION ELSE GLenum.INVALID_VALUE) ELSE With(got.s, Val(got))
 GlInts(a, from, to) == [i \in 1..(to - from + 1) |-> GlInt(a[from + i - 1])] \o <<>>
 GlTexImage2D(s, this, a) ==
   LET n == GlInts(a, 1, IF Len(a) = 6 THEN 5 ELSE 8)
