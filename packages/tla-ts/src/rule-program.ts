@@ -360,6 +360,8 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["pack", { kind: "word" }],
   ["withRecord", { kind: "word" }],
   ["withoutRecord", { kind: "word" }],
+  ["withRecords", { kind: "word" }],
+  ["withoutRecords", { kind: "word" }],
   ["functionsOn", MIXED],
   ["sequences", MIXED],
 ]);

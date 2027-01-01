@@ -5035,6 +5035,24 @@ const withWords = (
   };
 };
 
+/** The words of a union or a difference with a set that is kept as words. */
+const getCombinedWords = (
+  program: Program,
+  helper: ComparerHelper,
+  left: Compiled,
+  right: Compiled,
+) => {
+  const pool = getWidePoolIndex(left.type, program.plains);
+  if (pool === undefined || helper === "intersect") return undefined;
+  const words = left.emitWords?.();
+  if (helper === "difference") {
+    return words && `RP[${pool}].withoutRecords(${words}, ${right.emit()})`;
+  }
+  if (words !== undefined) return `RP[${pool}].withRecords(${words}, ${right.emit()})`;
+  const others = right.emitWords?.();
+  return others && `RP[${pool}].withRecords(${others}, ${left.emit()})`;
+};
+
 const getSetElement = (compiled: Compiled) => {
   const element: Type = createVar();
   unify(compiled.type, { kind: "Set", element });
@@ -8926,11 +8944,13 @@ const compileBuiltin = (
     if (setOperation) {
       const element = getSetElement(left);
       unify(right.type, left.type);
-      return binary(left, right, left.type, (leftCode, rightCode) =>
+      const combined = binary(left, right, left.type, (leftCode, rightCode) =>
         isMask(left.type, program.plains)
           ? `((${leftCode}) ${setOperation.mask} (${rightCode}))`
           : `${getComparerHelperCode(program, element, setOperation.helper)}(${leftCode}, ${rightCode})`,
       );
+      combined.emitWords = () => getCombinedWords(program, setOperation.helper, left, right);
+      return combined;
     }
     if (operator === "\\subseteq") {
       getSetElement(left);
@@ -13879,7 +13899,7 @@ const growTable = (table: StateTable) => {
   const grown = table.memory && growSlots(table.memory, table.mask);
   if (grown !== undefined) {
     table.hashes = grown;
-    table.sharedHashes = grown;
+    if (table.sharedHashes !== undefined) table.sharedHashes = grown;
     table.mask = table.mask * 2 + 1;
     table.capacity = getTableCapacity(table.mask);
     return;
@@ -13888,15 +13908,13 @@ const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
   const count = (table.mask + 1) * growth;
-  const isReserved =
-    table.sharedHashes !== undefined && oldIndices === undefined && count >= LEAST_RESERVED_SLOTS;
+  const isReserved = oldIndices === undefined && count >= LEAST_RESERVED_SLOTS;
   table.memory = isReserved ? reserveSlots(count) : undefined;
+  const reserved = getSharedSlots(table.memory);
   const sharedHashes =
-    getSharedSlots(table.memory) ??
-    (table.sharedHashes !== undefined
-      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * growth))
-      : undefined);
-  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * growth);
+    table.sharedHashes &&
+    (reserved ?? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * growth)));
+  const hashes = sharedHashes ?? reserved ?? new Int32Array(oldHashes.length * growth);
   const indices = oldIndices && new Int32Array(oldIndices.length * growth);
   const mask = count - 1;
   const mask2 = (mask << 1) | 1;

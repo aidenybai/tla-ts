@@ -1,7 +1,11 @@
-VARIANTS="b34d802"
+VARIANTS="e4fd5ba"
 ROUNDS=5
 MINUTES=22
 JOBS_a="lg12/LG12:1"
-JOBS_b="lg12/LG12:4"
-JOBS_c="ps88/PS88:1 ps88/PS88:4 bench/PaxosCommit/PaxosCommit:1 bench/PaxosCommit/PaxosCommit:4"
-JOBS_d="bench/MCLamportMutex/MCLamportMutex:1 bench/MCLamportMutex/MCLamportMutex:4 bench/MCbtree/MCbtree:1"
+JOBS_b="ps88/PS88:1 bench/PaxosCommit/PaxosCommit:1 bench/MCbtree/MCbtree:1"
+JOBS_c="bench/MCLamportMutex/MCLamportMutex:1 bench/FastPaxos/FastPaxos:1 bench/MCBakery/MCBakery:1"
+JOBS_d="sv/SlushProtocol/Slush:1:-config:SlushSmall.cfg sv/paxos/Paxos_MC:1 sv/CheckpointCoordination/MCCheckpointCoordination:1:-config:MCCheckpointCoordinationFailure.cfg"
+JOBS_e="n295/N295:1"
+JOBS_f="m393/M393:1"
+JOBS_g="h106/H106:1:-lncheck:final"
+JOBS_h="h73/H73:1"

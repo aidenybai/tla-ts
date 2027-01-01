@@ -1153,6 +1153,37 @@ export class RecPool {
     return words;
   }
 
+  withRecords(set: Plain[], records: Plain[]): Plain[] {
+    let words = set;
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.getId(record);
+      const word = Number(words[id >>> 5]) | 0;
+      const joined = word | (1 << (id & 31));
+      if (joined === word) continue;
+      if (words === set) words = set.slice();
+      words[id >>> 5] = joined;
+    }
+    return words;
+  }
+
+  withoutRecords(set: Plain[], records: Plain[]): Plain[] {
+    let words = set;
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.lookup(record);
+      if (id === -1) continue;
+      const word = Number(words[id >>> 5]) | 0;
+      const rest = word & ~(1 << (id & 31));
+      if (rest === word) continue;
+      if (words === set) words = set.slice();
+      words[id >>> 5] = rest;
+    }
+    return words;
+  }
+
   hasRecord(set: Plain[], record: Plain[]): boolean {
     return this.hasId(set, this.lookup(record));
   }
