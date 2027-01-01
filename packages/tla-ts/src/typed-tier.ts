@@ -1147,6 +1147,19 @@ interface Plains {
   packings: number;
 }
 
+const mpProbe = (stage: string) => {
+  const path = process.env.MEMPROBE;
+  if (path === undefined) return;
+  const jsc: any = process.getBuiltinModule("bun:jsc" as any);
+  const h = jsc.heapStats();
+  (process.getBuiltinModule("node:fs") as any).appendFileSync(path, `${stage} at ${performance.now().toFixed(0)} rss ${(process.memoryUsage().rss / 1048576).toFixed(1)} heap ${(h.heapSize / 1048576).toFixed(1)} capacity ${(h.heapCapacity / 1048576).toFixed(1)} extra ${(h.extraMemorySize / 1048576).toFixed(1)}\n`);
+};
+const mpCollect = (stage: string, flag: string) => {
+  if (!(process.env.MP_GC ?? "").includes(flag)) return;
+  const started = performance.now();
+  (globalThis as any).Bun?.gc(true);
+  mpProbe(`${stage} collected in ${(performance.now() - started).toFixed(2)}`);
+};
 class PackedRowsFound {
   readonly rows: RowPlan | undefined;
   readonly states: Plain[][];
@@ -13887,6 +13900,7 @@ const touchSlots = (
 };
 
 const growTable = (table: StateTable) => {
+  mpProbe(`grow ${table.mask + 1}`);
   const grown = table.memory && growSlots(table.memory, table.mask);
   if (grown !== undefined) {
     table.hashes = grown;
@@ -14146,7 +14160,9 @@ const runPasses = <Result>(
       if (error === INIT) return retry({});
       if (error instanceof PackedRowsFound) {
         const rows = error.rows;
-        const states = error.states;
+        const states = process.env.MP_DROP === '1' ? [] : error.states;
+        if (process.env.MP_DROP === '1') (error as any).states = [];
+        mpCollect('restart', 'p');
         return retry({
           rows,
           packedStates: states,
@@ -16466,6 +16482,8 @@ const search = (
     const isSharingRows = isMainExpanding && compiled.packedStates !== undefined;
     if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
+      mpProbe('load workers');
+      mpCollect('load workers', 'w');
       workerProgram = createWorkerProgram();
       active.load(workerProgram);
       sentRules = 0;
@@ -16578,7 +16596,9 @@ const search = (
       if (compiled.stateBytes !== undefined) return;
       if (statistics.distinct > MAXIMUM_PACKED_SEARCH_STATES) return;
     }
+    mpProbe('before samples');
     const states = [...plains.packedStates, ...sampleStates(first)];
+    mpProbe(`samples ${states.length}`);
     const rows =
       plains.packings === MAXIMUM_PACKINGS
         ? undefined
@@ -16589,6 +16609,7 @@ const search = (
             compiled,
             states,
           );
+    mpProbe('rows');
     if (isPacked || rows !== undefined) throw new PackedRowsFound(rows, states);
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
