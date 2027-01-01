@@ -30,10 +30,16 @@ const isMemberAccess = (
 ): node is ts.PropertyAccessExpression | ts.ElementAccessExpression =>
   ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node);
 
-const skipParentheses = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)
-    ? skipParentheses(node.expression)
-    : node;
+const skipParentheses = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isNonNullExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 const getSiblings = (statement: ts.Statement) => {
   const parent = statement.parent;
@@ -46,10 +52,14 @@ const placeStatement = (statement: ts.Statement): Placed | undefined => {
 };
 
 const findStatement = (node: ts.Node): Placed | undefined => {
-  const parent = node.parent;
-  if (ts.isFunctionLike(parent) || ts.isClassLike(parent)) return undefined;
-  if (ts.isExpressionStatement(parent)) return placeStatement(parent);
-  return ts.isStatement(parent) ? undefined : findStatement(parent);
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (ts.isFunctionLike(parent) || ts.isClassLike(parent)) return undefined;
+    if (ts.isExpressionStatement(parent)) return placeStatement(parent);
+    if (ts.isStatement(parent)) return undefined;
+    current = parent;
+  }
 };
 
 const getStore = (statement: ts.Statement) => {
@@ -61,11 +71,19 @@ const getStore = (statement: ts.Statement) => {
     : undefined;
 };
 
-const isStep = (node: ts.Expression | undefined, value: number): boolean =>
-  node !== undefined &&
-  (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken
-    ? isStep(node.operand, -value)
-    : ts.isNumericLiteral(node) && Number(node.text) === value);
+const isStep = (givenNode: ts.Expression | undefined, givenValue: number): boolean => {
+  let node = givenNode;
+  let value = givenValue;
+  for (;;) {
+    if (node === undefined) return false;
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
+      node = node.operand;
+      value = -value;
+      continue;
+    }
+    return ts.isNumericLiteral(node) && Number(node.text) === value;
+  }
+};
 
 const isStartingWith = (path: readonly string[], prefix: readonly string[]) =>
   prefix.every((step, index) => path[index] === step);

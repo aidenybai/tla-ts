@@ -41,12 +41,12 @@ const checkCases = (cases: SyntaxCase[]) => {
     const isModule = item.isModule ?? false;
     const expected = getNodeError(item.source, isModule);
     expect(expected).toBeDefined();
-    expect(getV8SyntaxError(item.source, isModule)).toEqual(expected);
+    expect(getV8SyntaxError(item.source, { isModule })).toEqual(expected);
   });
   it.each(cases)("accepts the variant of $name as V8 does", (item) => {
     const isModule = item.isModule ?? false;
     expect(getNodeError(item.accepted, isModule)).toBeUndefined();
-    expect(getV8SyntaxError(item.accepted, isModule)).toBeUndefined();
+    expect(getV8SyntaxError(item.accepted, { isModule })).toBeUndefined();
   });
 };
 

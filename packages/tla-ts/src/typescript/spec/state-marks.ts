@@ -55,6 +55,15 @@ StateFrame(s, before, after, list, names) ==
 ReplaceCall(s, f, g) ==
   IF ~IsCallable(s, f) THEN Assert(FALSE, "TLA.assumes takes a function") ELSE
   LET a == Alloc(s, O(s, f)) IN Ok(SetO(a.s, f, [O(s, f) EXCEPT !.class = "function", !.slots = O(s, g).slots]), a.v)
+PrivateCall(s, v) ==
+  CreateArrayFromList(s, ConcatMap(O(s, v).privs, LAMBDA e : IF e.kind = "field" THEN <<IntV(e.key.id), e.value>> ELSE <<>>))
+ConcealCall(s, copy, v, list) ==
+  LET values == Val(CreateListFromArrayLike(s, list, "all"))
+      privs == O(s, v).privs
+      CountTo(i) == Cardinality({j \in 1..i : privs[j].kind = "field"})
+  IN Ok(SetO(s, copy, [O(s, copy) EXCEPT !.privs =
+       [i \in DOMAIN privs |-> IF privs[i].kind = "field" THEN [privs[i] EXCEPT !.value = values[2 * CountTo(i)]] ELSE privs[i]]]), copy)
+CloneCall(s, v) == LET a == Alloc(s, O(s, v)) IN Ok(a.s, a.v)
 MetCall(s, name) == Ok(s, Undefined)
 MarkCall(s, m, args) ==
   CASE m = "mark" -> StateMark(s)
@@ -62,6 +71,10 @@ MarkCall(s, m, args) ==
     [] m = "changed" -> Ok(s, Bool(StateChanged(s, Arg(args, 1), Arg(args, 2))))
     [] m = "frame" -> Ok(s, Bool(StateFrame(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))))
     [] m = "replace" -> ReplaceCall(s, Arg(args, 1), Arg(args, 2))
+    [] m = "private" -> PrivateCall(s, Arg(args, 1))
+    [] m = "conceal" -> ConcealCall(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
+    [] m = "clone" -> CloneCall(s, Arg(args, 1))
+    [] m = "refuse" -> Assert(FALSE, "tla-ts can't check " \o UnitsText(Arg(args, 1).value))
     [] m = "met" -> MetCall(s, Arg(args, 1))
     [] m = "fail" -> Assert(FALSE, UnitsText(Arg(args, 1).value))`;
 

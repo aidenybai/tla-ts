@@ -101,12 +101,16 @@ const TEMPORAL_OPERATORS = new Set([
   "AA",
 ]);
 
-export const skipWrappers = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ||
-  ts.isSatisfiesExpression(node) ||
-  (ts.isAsExpression(node) && ts.isConstTypeReference(node.type))
-    ? skipWrappers(node.expression)
-    : node;
+export const skipWrappers = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    (ts.isAsExpression(current) && ts.isConstTypeReference(current.type))
+  )
+    current = current.expression;
+  return current;
+};
 
 export const getOperatorName = (
   program: Pick<SpecProgram, "checker" | "languageFile">,

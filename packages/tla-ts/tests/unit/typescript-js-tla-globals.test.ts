@@ -95,15 +95,15 @@ const named = "fetch";
 function status() {}
 `;
 
-const getSource = (expression: string, isNegated: boolean) =>
+const getSource = (expression: string, options: { isNegated: boolean }) =>
   `${/\bshared\b/.test(expression) ? PRELUDE : PRELUDE.replace(/^import.*\n/gm, "")}const found = ${expression};
-export const isTrue = () => ${isNegated ? "!" : ""}found;
+export const isTrue = () => ${options.isNegated ? "!" : ""}found;
 `;
 
 const checkCases = (cases: [string, string][]) => {
   it.each(cases)("%s", async (_name, expression) => {
-    const right = await checkSource(getSource(expression, false));
-    const wrong = await checkSource(getSource(expression, true));
+    const right = await checkSource(getSource(expression, { isNegated: false }));
+    const wrong = await checkSource(getSource(expression, { isNegated: true }));
     expect([right.status, right.message, getNodeAnswer(right.path)]).toEqual([
       "success",
       undefined,
@@ -227,7 +227,9 @@ describe("reads Node's globals through the global object as Node does", () => {
 
   it("leaves out a global that a program which shows every key doesn't name", async () => {
     const isAdded = async (expression: string) =>
-      (await checkSource(getSource(expression, false))).code?.includes('"structuredClone"');
+      (await checkSource(getSource(expression, { isNegated: false }))).code?.includes(
+        '"structuredClone"',
+      );
     expect(await isAdded("globalThis.mine === undefined")).toBe(false);
     expect(await isAdded("(() => { const global = {}; return !(key in global); })()")).toBe(false);
     expect(await isAdded("key in globalThis")).toBe(true);
