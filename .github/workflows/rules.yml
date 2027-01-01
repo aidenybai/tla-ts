@@ -9,9 +9,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15]
-        part: [0, 1, 2]
-        workers: ["1", "4"]
+        os: [ubuntu-24.04-arm]
+        part: [0, 1, 2, 3]
+        workers: ["1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     steps:
@@ -38,4 +38,7 @@ jobs:
           for folder in . packages/tla-ts packages/lint-plugin packages/conformance; do [ -d $folder/node_modules ] && ln -s "$PWD/$folder/node_modules" ../main/$folder/node_modules; done
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
-      - run: python3 bench/sweep.py ${{ matrix.part }} 3 ${{ matrix.workers }} 7
+      - env:
+          ONLY: "pcal/MacroQuicksort@1,pcal/MacroQuicksort@4,test-model/examples/SingleLaneBridge/MC@1,SlushSmall@1,Paxos_MC@1,MCCheckpointCoordinationF@1"
+          SETS: "plain:;once:XG=1;both:XG=1+XW=8;two:XG=2;four:XG=4;twoboth:XG=2+XW=8;small:XO=1;late:XL=350"
+        run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 11
