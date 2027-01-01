@@ -53,7 +53,7 @@ DOMImplementation_createDocument(s, this, a) ==
   LET type == CASE a[1] = WebHtmlNamespace -> N("application/xhtml+xml")
                 [] a[1] = SV("http://www.w3.org/2000/svg") -> N("image/svg+xml")
                 [] OTHER -> N("application/xml")
-      doc == WebNewDocument(s, "XMLDocument", "xml", type, N("about:blank"))
+      doc == WebInHome(s, this, LAMBDA t : WebNewDocument(t, "XMLDocument", "xml", type, N("about:blank")))
       element == IF a[2] = EmptyStr THEN Ok(doc.s, Null) ELSE Document_createElementNS(doc.s, doc.v, <<a[1], a[2], Absent>>)
   IN IF IsAbrupt(element) THEN element ELSE
      LET s1 == IF a[3] = Null THEN element.s ELSE WebInsert(element.s, a[3], doc.v, Null)
@@ -70,7 +70,7 @@ WebNewHtmlDocument(s, title) ==
       text == WebNewText(titled.s, doc.v, title.value)
       body == WebUnder(IF title = Absent THEN head.s ELSE WebInsert(text.s, text.v, titled.v, Null), doc.v, html.v, N("body"))
   IN [s |-> body.s, v |-> doc.v]
-DOMImplementation_createHTMLDocument(s, this, a) == LET doc == WebNewHtmlDocument(s, a[1]) IN Ok(doc.s, doc.v)
+DOMImplementation_createHTMLDocument(s, this, a) == LET doc == WebInHome(s, this, LAMBDA t : WebNewHtmlDocument(t, a[1])) IN Ok(doc.s, doc.v)
 DocumentType_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 DocumentType_get_publicId(s, this) == Ok(s, Str(O(s, this).slots.publicId))
 DocumentType_get_systemId(s, this) == Ok(s, Str(O(s, this).slots.systemId))

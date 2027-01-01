@@ -41,7 +41,9 @@ WebExtract(s, namespace, name, context) ==
 
 \* Creates a node, and returns the new state and the node.
 WebNodeStart(doc) == [parent |-> Null, prev |-> Null, next |-> Null, first |-> Null, last |-> Null, doc |-> doc]
-WebNewNode(s, interface, doc, slots) == WebAlloc(s, interface, WebNodeStart(doc) @@ slots)
+\* Creates a node in the realm of its document (https://dom.spec.whatwg.org/#create-a-node), or a document, whose doc is Null.
+WebNewNode(s, interface, doc, slots) ==
+  IF doc = Null THEN WebAlloc(s, interface, WebNodeStart(doc) @@ slots) ELSE WebInHome(s, doc, LAMBDA t : WebAlloc(t, interface, WebNodeStart(doc) @@ slots))
 WebNewText(s, doc, data) == WebNewNode(s, "Text", doc, [data |-> data])
 WebElementInterface(ns, local) ==
   CASE ns = WebHtmlNamespace -> WebHtmlInterface(local)
@@ -58,7 +60,7 @@ WebNewElement(s, doc, ns, prefix, local) ==
 WebInertDocument(s, doc) ==
   LET slots == O(s, doc).slots
       type == slots.type
-      made == WebNewDocument(s, IF type = "html" THEN "Document" ELSE "XMLDocument", type, slots.contentType, N("about:blank"))
+      made == WebInHome(s, doc, LAMBDA t : WebNewDocument(t, IF type = "html" THEN "Document" ELSE "XMLDocument", type, slots.contentType, N("about:blank")))
   IN IF "inert" \in DOMAIN slots THEN [s |-> s, v |-> slots.inert]
      ELSE [s |-> SetSlots(SetSlots(made.s, made.v, [inert |-> made.v]), doc, [inert |-> made.v]), v |-> made.v]
 WebNewPlainElement(s, doc, ns, prefix, local) ==
@@ -163,10 +165,14 @@ WebRemoveQuietly(s, node) ==
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
-  ELSE LET adopted == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
+  ELSE LET isAbroad == IF WebIs(s, Head(nodes), "Element") THEN WebHomeOf(s, O(s, Head(nodes)).slots.doc) # WebHomeOf(s, doc) ELSE FALSE
+           held == IF isAbroad THEN WebAttrsKept(s, Head(nodes), 1) ELSE s
+           adopted == WebAdoptRegistry(SetSlots(held, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
            s1 == IF ImageIs(s, Head(nodes)) THEN ImageUpdate(adopted, Head(nodes), TRUE) ELSE adopted
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
        IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
+\* Creates the nodes of an element's attributes, which keep their realm when the element leaves it.
+WebAttrsKept(s, element, i) == IF i > Len(O(s, element).slots.attrs) THEN s ELSE WebAttrsKept(WebAttrNode(s, element, i).s, element, i + 1)
 \* A template's adopting steps (HTML §4.12.3).
 WebAdoptContent(s, node, doc) ==
   IF ~WebIsHtml(s, node, {N("template")}) THEN s ELSE
@@ -352,8 +358,9 @@ Node_compareDocumentPosition(s, this, a) ==
 \* Clones a node. A document's clone is its own node document.
 WebCloneOne(s, node, doc, fallback) ==
   LET slots == O(s, node).slots
-      made == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
-      copied == IF "aboutBase" \in DOMAIN slots THEN [made EXCEPT !.s = SetSlots(@, made.v, [aboutBase |-> slots.aboutBase])] ELSE made
+      made == WebInHome(s, node, LAMBDA t : WebNewDocument(t, slots.iface, slots.type, slots.contentType, slots.url))
+      own == [name \in DOMAIN slots \cap {"aboutBase", "charset", "mode"} |-> slots[name]] @@ [baseOverride |-> WebBaseUrl(s, node), hasShadows |-> WebSlotOr(s, node, "hasShadows", "page" \in DOMAIN slots)]
+      copied == [made EXCEPT !.s = SetSlots(@, made.v, own)]
   IN
   IF WebIs(s, node, "Document")
   THEN IF WebIsScoped(s, WebDocumentRegistry(s, node)) THEN [copied EXCEPT !.s = SetSlots(@, copied.v, [registry |-> slots.registry])] ELSE copied

@@ -271,6 +271,9 @@ WebWindowAt(s, id) == Obj(s.realms[id].intrinsics["GlobalObject"])
 WebInPage(s, id, Run(_)) ==
   IF id \in {0, s.realmId} THEN Run(s) ELSE LET r == Run(EnterRealm(s, id)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
 WebPageOfNode(s, node) == WebPageOf(s, O(s, node).slots.doc)
+\* Runs an operation in the realm that made an object, or in the current one once that realm is gone.
+WebInHome(s, v, Run(_)) ==
+  LET home == WebHomeOf(s, v) IN IF home = s.realmId THEN Run(s) ELSE IF WebIsGone(s, home) THEN Run(s) ELSE WebInPage(s, home, Run)
 \* The page of the realm that a callback is of.
 \* The page whose realm made an ordinary object, which its prototype tells.
 WebPageOfPlain(s, v) ==

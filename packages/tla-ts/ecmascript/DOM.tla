@@ -1658,6 +1658,7 @@ RECURSIVE WebRemoveEach(_, _)
 RECURSIVE WebRemoveQuietly(_, _)
 RECURSIVE WebRemoveEachQuietly(_, _)
 RECURSIVE WebSetDocuments(_, _, _)
+RECURSIVE WebAttrsKept(_, _, _)
 RECURSIVE WebAdoptContent(_, _, _)
 RECURSIVE WebSetAttrDocuments(_, _, _)
 RECURSIVE WebAdopt(_, _, _)
@@ -36757,6 +36758,8 @@ WebUnseenIfaces ==
 WebSheeters == {"HTMLStyleElement", "HTMLLinkElement", "HTMLBaseElement", "HTMLMetaElement", "SVGStyleElement", "SVGUseElement", "ProcessingInstruction"}
 WebInPage(s, id, Run(_)) ==
   IF id \in {0, s.realmId} THEN Run(s) ELSE LET r == Run(EnterRealm(s, id)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
+WebInHome(s, v, Run(_)) ==
+  LET home == WebHomeOf(s, v) IN IF home = s.realmId THEN Run(s) ELSE IF WebIsGone(s, home) THEN Run(s) ELSE WebInPage(s, home, Run)
 WebIdnaRuns ==
   <<
     <<837, 837, 1, 116>>, <<1010, 1010, 1, -47>>, <<1368, 1368, 1, 15>>, <<1419, 1419, 1, -32>>, <<1420, 1420, 1, -23>>, <<5024, 5109, 1, 0>>,
@@ -57073,7 +57076,8 @@ WebExtract(s, namespace, name, context) ==
           \/ isXmlns # (ns = WebXmlnsNamespace) -> WebThrow(s, "NamespaceError")
        [] OTHER -> Ok(s, [ns |-> ns, prefix |-> prefix, local |-> local])
 WebNodeStart(doc) == [parent |-> Null, prev |-> Null, next |-> Null, first |-> Null, last |-> Null, doc |-> doc]
-WebNewNode(s, interface, doc, slots) == WebAlloc(s, interface, WebNodeStart(doc) @@ slots)
+WebNewNode(s, interface, doc, slots) ==
+  IF doc = Null THEN WebAlloc(s, interface, WebNodeStart(doc) @@ slots) ELSE WebInHome(s, doc, LAMBDA t : WebAlloc(t, interface, WebNodeStart(doc) @@ slots))
 WebNewText(s, doc, data) == WebNewNode(s, "Text", doc, [data |-> data])
 WebElementInterface(ns, local) ==
   CASE ns = WebHtmlNamespace -> WebHtmlInterface(local)
@@ -57089,7 +57093,7 @@ WebNewElement(s, doc, ns, prefix, local) ==
 WebInertDocument(s, doc) ==
   LET slots == O(s, doc).slots
       type == slots.type
-      made == WebNewDocument(s, IF type = "html" THEN "Document" ELSE "XMLDocument", type, slots.contentType, N("about:blank"))
+      made == WebInHome(s, doc, LAMBDA t : WebNewDocument(t, IF type = "html" THEN "Document" ELSE "XMLDocument", type, slots.contentType, N("about:blank")))
   IN IF "inert" \in DOMAIN slots THEN [s |-> s, v |-> slots.inert]
      ELSE [s |-> SetSlots(SetSlots(made.s, made.v, [inert |-> made.v]), doc, [inert |-> made.v]), v |-> made.v]
 WebNewPlainElement(s, doc, ns, prefix, local) ==
@@ -57184,10 +57188,13 @@ WebRemoveQuietly(s, node) ==
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
-  ELSE LET adopted == WebAdoptRegistry(SetSlots(s, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
+  ELSE LET isAbroad == IF WebIs(s, Head(nodes), "Element") THEN WebHomeOf(s, O(s, Head(nodes)).slots.doc) # WebHomeOf(s, doc) ELSE FALSE
+           held == IF isAbroad THEN WebAttrsKept(s, Head(nodes), 1) ELSE s
+           adopted == WebAdoptRegistry(SetSlots(held, Head(nodes), [doc |-> doc]), Head(nodes), O(s, Head(nodes)).slots.doc, doc)
            s1 == IF ImageIs(s, Head(nodes)) THEN ImageUpdate(adopted, Head(nodes), TRUE) ELSE adopted
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
        IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
+WebAttrsKept(s, element, i) == IF i > Len(O(s, element).slots.attrs) THEN s ELSE WebAttrsKept(WebAttrNode(s, element, i).s, element, i + 1)
 WebAdoptContent(s, node, doc) ==
   IF ~WebIsHtml(s, node, {N("template")}) THEN s ELSE
   LET inert == WebInertDocument(s, doc)
@@ -57357,8 +57364,9 @@ Node_compareDocumentPosition(s, this, a) ==
                   [] OTHER -> 4))
 WebCloneOne(s, node, doc, fallback) ==
   LET slots == O(s, node).slots
-      made == WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
-      copied == IF "aboutBase" \in DOMAIN slots THEN [made EXCEPT !.s = SetSlots(@, made.v, [aboutBase |-> slots.aboutBase])] ELSE made
+      made == WebInHome(s, node, LAMBDA t : WebNewDocument(t, slots.iface, slots.type, slots.contentType, slots.url))
+      own == [name \in DOMAIN slots \cap {"aboutBase", "charset", "mode"} |-> slots[name]] @@ [baseOverride |-> WebBaseUrl(s, node), hasShadows |-> WebSlotOr(s, node, "hasShadows", "page" \in DOMAIN slots)]
+      copied == [made EXCEPT !.s = SetSlots(@, made.v, own)]
   IN
   IF WebIs(s, node, "Document")
   THEN IF WebIsScoped(s, WebDocumentRegistry(s, node)) THEN [copied EXCEPT !.s = SetSlots(@, copied.v, [registry |-> slots.registry])] ELSE copied
@@ -60158,7 +60166,7 @@ DOMImplementation_createDocument(s, this, a) ==
   LET type == CASE a[1] = WebHtmlNamespace -> N("application/xhtml+xml")
                 [] a[1] = SV("http://www.w3.org/2000/svg") -> N("image/svg+xml")
                 [] OTHER -> N("application/xml")
-      doc == WebNewDocument(s, "XMLDocument", "xml", type, N("about:blank"))
+      doc == WebInHome(s, this, LAMBDA t : WebNewDocument(t, "XMLDocument", "xml", type, N("about:blank")))
       element == IF a[2] = EmptyStr THEN Ok(doc.s, Null) ELSE Document_createElementNS(doc.s, doc.v, <<a[1], a[2], Absent>>)
   IN IF IsAbrupt(element) THEN element ELSE
      LET s1 == IF a[3] = Null THEN element.s ELSE WebInsert(element.s, a[3], doc.v, Null)
@@ -60174,7 +60182,7 @@ WebNewHtmlDocument(s, title) ==
       text == WebNewText(titled.s, doc.v, title.value)
       body == WebUnder(IF title = Absent THEN head.s ELSE WebInsert(text.s, text.v, titled.v, Null), doc.v, html.v, N("body"))
   IN [s |-> body.s, v |-> doc.v]
-DOMImplementation_createHTMLDocument(s, this, a) == LET doc == WebNewHtmlDocument(s, a[1]) IN Ok(doc.s, doc.v)
+DOMImplementation_createHTMLDocument(s, this, a) == LET doc == WebInHome(s, this, LAMBDA t : WebNewHtmlDocument(t, a[1])) IN Ok(doc.s, doc.v)
 DocumentType_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 DocumentType_get_publicId(s, this) == Ok(s, Str(O(s, this).slots.publicId))
 DocumentType_get_systemId(s, this) == Ok(s, Str(O(s, this).slots.systemId))
@@ -60513,7 +60521,7 @@ WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
       fallback == WebFallbackBaseUrl(s, doc)
       parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
-  IN IF bases = <<>> THEN fallback ELSE IF WebFlag(s, bases[1], "isRefused") THEN fallback
+  IN IF bases = <<>> THEN WebSlotOr(s, doc, "baseOverride", fallback) ELSE IF WebFlag(s, bases[1], "isRefused") THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
 WebEncodingParse(s, doc, units) ==
   LET charset == WebCharset(s, doc)
