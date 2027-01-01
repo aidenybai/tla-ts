@@ -115,6 +115,8 @@ interface BoxRow extends SketchRow {
   paddings: number[];
   styles: string[];
   colors: string[];
+  /** How far a wavy line has come before the box. */
+  phase?: number;
   backdrop: Backdrop | null;
   frame: Frame | null;
   content: Content | null;
@@ -806,6 +808,7 @@ const BORDER_STYLES = new Set([
   "double",
   "dotted",
   "dashed",
+  "wavy",
   "inset",
   "outset",
   "groove",
@@ -827,10 +830,16 @@ const isInStroke = (
   depth: number,
   along: number,
   length: number,
+  phase: number,
 ) => {
   if (style === "double") {
     const line = Math.max(1, Math.round(thickness / 3));
     return depth < line || depth >= thickness - line;
+  }
+  if (style === "wavy") {
+    const turns = (phase + along) / (2 * thickness);
+    const middle = thickness / 2 + (Math.sin(turns * 2 * Math.PI) * thickness) / 3;
+    return Math.abs(depth - middle) <= thickness / 6;
   }
   if (style !== "dotted" && style !== "dashed") return true;
   const isThick = thickness >= 3;
@@ -855,7 +864,14 @@ const getStroke = (row: BoxRow, gaps: readonly number[], across: number, down: n
   }
   const thickness = row.borders[nearest];
   const [along, length] = nearest % 2 === 0 ? [across, row.size[0]] : [down, row.size[1]];
-  return isInStroke(row.styles[nearest], thickness, share * thickness, along, length)
+  return isInStroke(
+    row.styles[nearest],
+    thickness,
+    share * thickness,
+    along,
+    length,
+    row.phase ?? 0,
+  )
     ? { side: nearest, share }
     : undefined;
 };

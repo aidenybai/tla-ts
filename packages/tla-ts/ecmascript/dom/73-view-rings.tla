@@ -322,12 +322,17 @@ SketchLinesOf(got, given, common, tint, by, solids, list) ==
             outer == IF line = N("underline") THEN offset + (IF isOwn THEN stroke.down ELSE 0) ELSE 0
             y == CASE line = N("line-through") -> base - (IF isUpright THEN 0 ELSE font.ascent \div 3) - thick \div 2
                    [] isHigh -> base - font.ascent - outer - thick [] OTHER -> base + outer + (IF isUnder \/ line = N("overline") THEN font.descent ELSE 0)
-            isKnown == line \in {N("underline"), N("overline"), N("line-through")} /\ style # N("wavy") /\ (solids # <<>> \/ Told(N("text-decoration-skip-ink")) # N("all"))
-            isBroken == style \in {N("dotted"), N("dashed")}
+            isKnown == line \in {N("underline"), N("overline"), N("line-through")} /\ (solids # <<>> \/ Told(N("text-decoration-skip-ink")) # N("all"))
+            isWavy == style = N("wavy")
+            \* A wave is as high as three lines, and goes on where the decorating box does (https://drafts.csswg.org/css-text-decor-4/#text-decoration-style-property).
+            tall == IF isWavy THEN 3 * thick ELSE thick
+            isBroken == isWavy \/ style \in {N("dotted"), N("dashed")}
             ink == IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("text-decoration-color")))
             clear == N("\"\"")
             inset == Told(N("text-decoration-inset"))
             span == IF inset \in {N("0"), N("0px")} THEN IF isTall THEN <<frag.y, frag.y + frag.h>> ELSE <<frag.x, frag.x + frag.w>> ELSE SketchInset(got, frag, one.node, inset)
+            beside == SelectSeq(RimFrags(got, one.node), LAMBDA box : IF isTall THEN box.x < frag.x + frag.w /\ frag.x < box.x + box.w ELSE box.y < frag.y + frag.h /\ frag.y < box.y + box.h)
+            start == IF beside = <<>> THEN span[1] ELSE IF isTall THEN beside[1].y ELSE beside[1].x
             Edge(own, other) == IF isTall THEN <<other, other, other, own>> ELSE <<own, other, other, other>>
             isSkipping == solids # <<>> /\ line # N("line-through") /\ Told(N("text-decoration-skip-ink")) # N("none")
             wide == IF isTall THEN frag.h ELSE frag.w
@@ -336,14 +341,14 @@ SketchLinesOf(got, given, common, tint, by, solids, list) ==
             Parts(top) ==
               LET Cut(from, to) == IF from < to THEN <<<<from, to>>>> ELSE <<>>
                   Step(acc, i) ==
-                    IF SketchIsInked(solids[IF frag.mode = N("sideways-lr") THEN Len(solids) + 1 - i ELSE i], frag.font, top, top + thick) THEN [out |-> acc.out \o Cut(acc.from, LayoutMin(Side(i - 1), span[2])), from |-> LayoutMax(Side(i), span[1])] ELSE acc
+                    IF SketchIsInked(solids[IF frag.mode = N("sideways-lr") THEN Len(solids) + 1 - i ELSE i], frag.font, top, top + tall) THEN [out |-> acc.out \o Cut(acc.from, LayoutMin(Side(i - 1), span[2])), from |-> LayoutMax(Side(i), span[1])] ELSE acc
                   done == WebFold(Step, [out |-> <<>>, from |-> span[1]], [i \in DOMAIN solids |-> i] \o <<>>)
               IN IF ~isSkipping THEN <<span>> ELSE done.out \o Cut(done.from, span[2])
             Bar(top, part) ==
-              SketchBare(got, frag.node, common,
-                [(IF ~isTall THEN [frag EXCEPT !.x = part[1] + by[1], !.y = @ + top + by[2], !.w = part[2] - part[1], !.h = thick] ELSE [frag EXCEPT !.y = part[1] + by[2], !.h = part[2] - part[1], !.x = by[1] + (IF frag.mode = N("sideways-lr") THEN @ + top ELSE @ + frag.w - top - thick), !.w = thick]) EXCEPT !.mode = N("horizontal-tb")],
-                (N("color") :> IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("color")))) @@ (IF ~isBroken THEN N("fill") :> ink ELSE (N("borders") :> SketchList(Edge(CssNumberText(LayoutNum(thick)), N("0")))) @@ (N("styles") :> SketchList(Edge(QuoteJSONString(style), clear))) @@ (N("colors") :> SketchList(Edge(ink, clear)))))
-            bars == IF style # N("double") THEN <<y>> ELSE IF line = N("line-through") THEN <<y - thick, y + thick>> ELSE <<y, IF isHigh THEN y - 2 * thick ELSE y + 2 * thick>>
+              SketchBare(got, frag.node, IF isWavy THEN common \o <<<<N("phase"), CssNumberText(LayoutNum(part[1] - start))>>>> ELSE common,
+                [(IF ~isTall THEN [frag EXCEPT !.x = part[1] + by[1], !.y = @ + top + by[2], !.w = part[2] - part[1], !.h = tall] ELSE [frag EXCEPT !.y = part[1] + by[2], !.h = part[2] - part[1], !.x = by[1] + (IF frag.mode = N("sideways-lr") THEN @ + top ELSE @ + frag.w - top - tall), !.w = tall]) EXCEPT !.mode = N("horizontal-tb")],
+                (N("color") :> IF tint # Absent THEN tint ELSE QuoteJSONString(Told(N("color")))) @@ (IF ~isBroken THEN N("fill") :> ink ELSE (N("borders") :> SketchList(Edge(CssNumberText(LayoutNum(tall)), N("0")))) @@ (N("styles") :> SketchList(Edge(QuoteJSONString(style), clear))) @@ (N("colors") :> SketchList(Edge(ink, clear)))))
+            bars == IF isWavy THEN <<CASE line = N("line-through") -> y - thick [] isHigh -> y - 2 * thick [] OTHER -> y>> ELSE IF style # N("double") THEN <<y>> ELSE IF line = N("line-through") THEN <<y - thick, y + thick>> ELSE <<y, IF isHigh THEN y - 2 * thick ELSE y + 2 * thick>>
         IN IF ~isKnown THEN <<SketchBare(got, frag.node, common, frag, N("rest") :> QuoteJSONString(N("text-decoration-line:") \o line \o <<32>> \o style))>> ELSE IF span[2] <= span[1] THEN <<>> ELSE ConcatMap(bars, LAMBDA top : LET parts == Parts(top) IN [i \in DOMAIN parts |-> Bar(top, parts[i])] \o <<>>)
       Each(line) == ConcatMap([i \in DOMAIN list |-> list[Len(list) + 1 - i]] \o <<>>, LAMBDA one : IF line \in one.lines THEN Of(one, line) ELSE <<>>)
   IN IF list = <<>> \/ (IF isTall THEN frag.h ELSE frag.w) <= 0 THEN <<<<>>, <<>>>> ELSE <<Each(N("underline")) \o Each(N("overline")) \o Each(N("spelling-error")) \o Each(N("grammar-error")), Each(N("line-through"))>>
