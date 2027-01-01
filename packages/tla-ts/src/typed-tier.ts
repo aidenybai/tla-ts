@@ -4079,7 +4079,8 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
       )
     ] = position;
   }
-  const table = `D[${program.indexes.push(index) - 1}]`;
+  const isOrdered = Array.isArray(keys[0]) && index.every((place, position) => place === position);
+  const table = isOrdered ? "" : `D[${program.indexes.push(index) - 1}]`;
   if (!Array.isArray(keys[0])) return `H.index(${table}, (${code}) - ${columns[0].low})`;
   const key = getBinding(program, "k", code);
   const isInBox = columns.map(
@@ -4089,8 +4090,9 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
   const offset = columns.map(
     (column, position) => `(${key.name}[${position}] - ${column.low}) * ${strides[position]}`,
   );
+  const sum = offset.join(" + ");
   return key.wrap(
-    `${key.name}.length === ${columns.length} && ${isInBox.join(" && ")} ? ${table}[${offset.join(" + ")}] : -1`,
+    `${key.name}.length === ${columns.length} && ${isInBox.join(" && ")} ? ${isOrdered ? sum : `${table}[${sum}]`} : -1`,
   );
 };
 

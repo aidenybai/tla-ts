@@ -5,7 +5,33 @@ const MAXIMUM_BUCKET = 32;
 const ITEMS_PER_BUCKET = 4;
 const LONGEST_NARROW_GAP = 1 << 20;
 
-const sortFingerprints = (run: BigInt64Array, sorted: Int32Array): Int32Array => {
+/** The memory that one thread sorts its runs in. */
+export class SortMemory {
+  sorted: Int32Array;
+  ends: Int32Array;
+
+  constructor() {
+    this.sorted = new Int32Array(0);
+    this.ends = new Int32Array(0);
+  }
+
+  reserve(words: number) {
+    if (this.sorted.length >= words) return;
+    freeArray(this.sorted);
+    this.sorted = new Int32Array(words);
+  }
+
+  reserveEnds(count: number) {
+    if (this.ends.length >= count) {
+      this.ends.fill(0, 0, count);
+      return;
+    }
+    freeArray(this.ends);
+    this.ends = new Int32Array(count);
+  }
+}
+
+const sortFingerprints = (run: BigInt64Array, memory: SortMemory): Int32Array => {
   const count = run.length;
   const words = new Int32Array(run.buffer, run.byteOffset, 2 * count);
   if (count < LEAST_BUCKETED) {
@@ -22,13 +48,17 @@ const sortFingerprints = (run: BigInt64Array, sorted: Int32Array): Int32Array =>
   }
   const bits = 32 - Math.clz32(count / ITEMS_PER_BUCKET);
   const shift = Math.max(32 - Math.clz32(greatest - least) - bits, 0);
-  const ends = new Int32Array(((greatest - least) >>> shift) + 2);
+  const endCount = ((greatest - least) >>> shift) + 2;
+  memory.reserve(size);
+  memory.reserveEnds(endCount);
+  const sorted = memory.sorted;
+  const ends = memory.ends;
   for (let index = 1; index < size; index = (index + 2) | 0) {
     const bucket = (((words[index] - least) >>> shift) + 1) | 0;
     ends[bucket] = (ends[bucket] + 1) | 0;
   }
   let end = 0;
-  for (let bucket = 1; bucket < ends.length; bucket++) {
+  for (let bucket = 1; bucket < endCount; bucket++) {
     const items = ends[bucket] | 0;
     if (items > MAXIMUM_BUCKET) {
       run.sort();
@@ -105,18 +135,16 @@ const getFingerprint = (words: Int32Array, index: number) =>
 const isSameSign = (left: bigint, right: bigint) => left < 0n === right < 0n;
 
 /** Finds the narrowest gap between fingerprints that come in runs, each below the next. */
-export const createGapFinder = () => {
+export const createGapFinder = (memory = new SortMemory()) => {
   let narrowest = Number.POSITIVE_INFINITY;
   let narrowestHigh = LONGEST_NARROW_GAP;
   let widest = WIDEST_GAP;
   let first: bigint | undefined;
   let previous: bigint | undefined;
-  let scratch = new Int32Array(0);
   const visit = (run: BigInt64Array) => {
     const count = run.length;
     if (count === 0) return;
-    if (scratch.length < 2 * count) scratch = new Int32Array(2 * count);
-    const words = sortFingerprints(run, scratch);
+    const words = sortFingerprints(run, memory);
     const least = getFingerprint(words, 0);
     first ??= least;
     if (previous !== undefined && isSameSign(previous, least)) {
@@ -212,6 +240,7 @@ const getRunSize = (shared: FingerprintParts, run: number) => {
 export const searchParts = (shared: FingerprintParts): PlacedRange[] => {
   const ranges: PlacedRange[] = [];
   groupPages(shared);
+  const memory = new SortMemory();
   let values = new BigInt64Array(0);
   let words = new Int32Array(0);
   for (;;) {
@@ -219,7 +248,7 @@ export const searchParts = (shared: FingerprintParts): PlacedRange[] => {
     if (part >= shared.parts) break;
     const start = Math.floor((FINGERPRINT_RUNS * part) / shared.parts);
     const end = Math.floor((FINGERPRINT_RUNS * (part + 1)) / shared.parts);
-    const finder = createGapFinder();
+    const finder = createGapFinder(memory);
     for (let run = start; run < end; run++) {
       const size = getRunSize(shared, run);
       if (words.length < size) {
