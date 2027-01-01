@@ -239,14 +239,14 @@ XmlBuildWith(s, parents, events, isPage) ==
             isKept == event.element.ns = WebHtmlNamespace.value /\ \E attr \in Range(event.attributes) : attr.name = N("customelementregistry")
             registry == IF isKept THEN Null ELSE WebDocumentRegistry(acc.s, home)
             isCustom == isPage /\ event.element.ns = WebHtmlNamespace.value /\ WebDefinitionAt(acc.s, registry, event.element.local, is) # 0
-            begun == IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(acc.s)), home, 1) ELSE acc.s
+            begun == IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(acc.s)), home, doc, 1) ELSE acc.s
             created == WebCreateElement(begun, home, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, is, isCustom, registry)
             element == IF isKept THEN [created EXCEPT !.s = SetSlots(@, created.v, [isKept |-> TRUE])] ELSE created
             OwnScript(state, node) == isPage /\ WebIsScript(state, node)
             marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE])
                       ELSE IF isPage /\ WebIsHtml(element.s, element.v, {N("link"), N("style")}) THEN SetSlots(element.s, element.v, [madeBy |-> doc]) ELSE element.s
             named == WebFold(LAMBDA state, attr : WebAppendAttr(state, element.v, WebAttr(XmlOrNull(attr.ns), XmlOrNull(attr.prefix), attr.local, attr.value)), marked, event.attributes)
-            reacted == IF isCustom THEN HtmlGuard(WebReact(Ok(named, Undefined)).s, home, -1) ELSE named
+            reacted == IF isCustom THEN HtmlGuard(WebReact(Ok(named, Undefined)).s, home, doc, -1) ELSE named
             node == CASE event.k = "text" -> WebNewText(acc.s, doc, event.text)
                       [] event.k = "comment" -> WebNewNode(acc.s, "Comment", doc, [data |-> event.text])
                       [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])

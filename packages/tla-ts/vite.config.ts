@@ -121,6 +121,7 @@ const SLOW_TESTS = [
   "web-module",
   "web-pages",
   "web-pages-dom",
+  "web-pages-elements",
   "website-recorded-runs",
 ].map((innerName) => `tests/unit/${innerName}.test.ts`);
 
