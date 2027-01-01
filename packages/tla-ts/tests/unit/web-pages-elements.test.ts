@@ -22,3 +22,24 @@ if (String(names) !== "InvalidStateError") throw new Error("the parser's documen
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://html.spec.whatwg.org/multipage/custom-elements.html#look-up-a-custom-element-registry
+it("keeps null registries in XML and in a new document", async () => {
+  expect(
+    await checkPage(`<div id="host"><template shadowrootmode="open" shadowrootcustomelementregistry><b></b></template></div>
+<script>
+const inner = host.shadowRoot.firstChild;
+if (inner.customElementRegistry !== null) throw new Error("the HTML parser gives a registry");
+document.implementation.createHTMLDocument("other").body.append(inner);
+if (inner.customElementRegistry !== null) throw new Error("adoption gives a registry");
+const frame = document.createElement("iframe");
+const markup = '<html xmlns="http://www.w3.org/1999/xhtml"><body customelementregistry=""><p/></body></html>';
+frame.src = URL.createObjectURL(new Blob([markup], { type: "application/xhtml+xml" }));
+frame.onload = () => {
+  const found = frame.contentDocument.querySelector("p");
+  if (found.customElementRegistry !== null) throw new Error("the XML parser gives a registry");
+};
+document.body.append(frame);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

@@ -237,7 +237,7 @@ XmlBuildWith(s, parents, events, isPage) ==
             home == O(acc.s, top).slots.doc
             is == IF given = <<>> THEN Absent ELSE given[1].value
             isKept == event.element.ns = WebHtmlNamespace.value /\ \E attr \in Range(event.attributes) : attr.name = N("customelementregistry")
-            registry == IF isKept THEN Null ELSE WebDocumentRegistry(acc.s, home)
+            registry == IF isKept THEN Null ELSE WebRegistryOf(acc.s, IF WebIs(acc.s, top, "Element") \/ WebIsShadowRoot(acc.s, top) THEN top ELSE home)
             isCustom == isPage /\ event.element.ns = WebHtmlNamespace.value /\ WebDefinitionAt(acc.s, registry, event.element.local, is) # 0
             begun == IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(acc.s)), home, doc, 1) ELSE acc.s
             created == WebCreateElement(begun, home, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, is, isCustom, registry)
