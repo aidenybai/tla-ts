@@ -59056,7 +59056,8 @@ CssAttribute(ts, names) ==
             [simple EXCEPT !.op = IF hasMark THEN ts[i].v ELSE 61, !.value = ts[value].v, !.case = case]
        [] OTHER -> Absent
 CssPseudoElement(token) ==
-  LET name == WebLower(token.v)
+  LET given == WebLower(token.v)
+      name == IF given = N("-webkit-input-placeholder") /\ token.t # "function" THEN N("placeholder") ELSE given
       isKnown == IF token.t = "function" THEN name \in CssElementFunctions /\ CssTrim(token.args) # <<>>
                  ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
       host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE, isCompound |-> TRUE])
@@ -59299,7 +59300,7 @@ CssMatchesPseudo(s, name, node, scope) ==
   LET slots == O(s, node).slots
       Nth(isLast, isOfType) ==
         CssMatchesNth(s, [k |-> "nth", a |-> 0, b |-> 1, isLast |-> isLast, isOfType |-> isOfType, hasList |-> FALSE, list |-> <<>>], node, scope)
-      canRequire == WebIsHtml(s, node, {N("input"), N("select"), N("textarea")})
+      canRequire == WebIsHtml(s, node, {N("select"), N("textarea")}) \/ (WebIsHtml(s, node, {N("input")}) /\ (IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \notin {N("hidden"), N("range"), N("color"), N("submit"), N("image"), N("reset"), N("button")} ELSE FALSE))
       isRequired == WebAttrAt(s, node, Null, N("required")) # 0
   IN CASE name = "root" -> slots.parent # Null /\ WebIs(s, slots.parent, "Document") /\ "borne" \notin DOMAIN slots
        [] name = "scope" -> node = scope

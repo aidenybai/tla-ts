@@ -143,7 +143,6 @@
   "selectors": {
     "total": 157,
     "missing": [
-      "::-webkit-input-placeholder",
       "::clear-icon",
       "::color-swatch",
       "::cue-region",

@@ -67,3 +67,17 @@ it("compares aspect ratios of zeros and of numbers below zero", async () => {
     ),
   ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE", "TRUE", "TRUE"]);
 });
+
+// https://compat.spec.whatwg.org/#css-pseudo-element-aliases
+it("reads the legacy name of a placeholder as the standard one", async () => {
+  const getName = (name: string) => `CssPseudoElement(CssTokensOf(N("${name}"))[1]).name`;
+  expect(
+    await print(
+      [
+        `${getName("-WebKit-Input-Placeholder")} = N("placeholder")`,
+        `${getName("-webkit-other")} = N("-webkit-other")`,
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE"]);
+});
