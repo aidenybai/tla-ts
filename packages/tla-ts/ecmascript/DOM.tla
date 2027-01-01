@@ -63010,7 +63010,7 @@ HtmlFragmentParser(s, target, place, hasShadows, sanitizer) ==
       rooted == WebInsert(SetSlots(root.s, root.v, [registry |-> registry]), root.v, doc.v, Null)
       fragment == IF place # Absent THEN [s |-> rooted, v |-> place.parent] ELSE WebNewNode(rooted, "DocumentFragment", IF sanitizer # Absent THEN doc.v ELSE O(s, target).slots.doc, <<>>)
       h == [HtmlNewParser(fragment.s, doc.v, <<>>) EXCEPT
-              !.context = [isForeign |-> ns # "html"] @@ [entry EXCEPT !.tag = IF ns = "html" THEN HtmlTagOf(slots.local) ELSE @], !.redirects = (root.v :> IF place = Absent THEN [parent |-> fragment.v, child |-> Null] ELSE place), !.sanitizer = sanitizer,
+              !.context = [isForeign |-> ns # "html"] @@ [entry EXCEPT !.tag = CASE ns = "html" -> HtmlTagOf(slots.local) [] ns = "other" -> "other" [] OTHER -> @], !.redirects = (root.v :> IF place = Absent THEN [parent |-> fragment.v, child |-> Null] ELSE place), !.sanitizer = sanitizer,
               !.hasShadows = hasShadows, !.isScripted = isScripted, !.state = HtmlTokenizerState(HtmlEntry(element, ns, slots.local, FALSE), isScripted),
               !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF ns = "html" /\ slots.local = N("template") THEN <<"in template">> ELSE <<>>,
               !.form = HtmlFormOf(s, element)]
@@ -92679,7 +92679,9 @@ XmlFragment(s, target, text) ==
       doc == O(s, target).slots.doc
       read == XmlEvents(text, <<[name |-> <<>>, spaces |-> IF context = Null THEN <<<<<<>>, WebHtmlNamespace.value>>>> ELSE XmlScope(s, context)]>>)
       fragment == WebNewNode(s, "DocumentFragment", doc, <<>>)
-  IN IF ~read.ok \/ (\E i \in DOMAIN read.events : read.events[i].k = "type") THEN WebThrow(s, "SyntaxError") ELSE Ok(XmlBuild(fragment.s, fragment.v, read.events), fragment.v)
+      built == XmlBuild(fragment.s, fragment.v, read.events)
+      scripts == SelectSeq(WebDescendants(built, fragment.v), LAMBDA x : WebIsScript(built, x))
+  IN IF ~read.ok \/ (\E i \in DOMAIN read.events : read.events[i].k = "type") THEN WebThrow(s, "SyntaxError") ELSE Ok(WebFold(LAMBDA t, script : SetSlots(t, script, [isStarted |-> TRUE]), built, scripts), fragment.v)
 XmlEscape(units, isAttribute) ==
   ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;") [] c = 60 -> N("&lt;") [] c = 62 -> N("&gt;") [] c = 34 /\ isAttribute -> N("&quot;")
                                 [] c = 9 /\ isAttribute -> N("&#9;") [] c = 10 /\ isAttribute -> N("&#xA;") [] c = 13 /\ isAttribute -> N("&#xD;") [] OTHER -> <<c>>)

@@ -283,7 +283,9 @@ XmlFragment(s, target, text) ==
       doc == O(s, target).slots.doc
       read == XmlEvents(text, <<[name |-> <<>>, spaces |-> IF context = Null THEN <<<<<<>>, WebHtmlNamespace.value>>>> ELSE XmlScope(s, context)]>>)
       fragment == WebNewNode(s, "DocumentFragment", doc, <<>>)
-  IN IF ~read.ok \/ (\E i \in DOMAIN read.events : read.events[i].k = "type") THEN WebThrow(s, "SyntaxError") ELSE Ok(XmlBuild(fragment.s, fragment.v, read.events), fragment.v)
+      built == XmlBuild(fragment.s, fragment.v, read.events)
+      scripts == SelectSeq(WebDescendants(built, fragment.v), LAMBDA x : WebIsScript(built, x))
+  IN IF ~read.ok \/ (\E i \in DOMAIN read.events : read.events[i].k = "type") THEN WebThrow(s, "SyntaxError") ELSE Ok(WebFold(LAMBDA t, script : SetSlots(t, script, [isStarted |-> TRUE]), built, scripts), fragment.v)
 
 \* The XML serialization of nodes (DOM Parsing §5.2.1). The prefixes in scope are a list of <<namespace, prefix>>, the last
 \* one of a namespace first. Each step gives [t, n, ok]: the text, the next number of a made prefix, and whether it is well

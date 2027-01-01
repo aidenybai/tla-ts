@@ -24,7 +24,7 @@ HtmlFragmentParser(s, target, place, hasShadows, sanitizer) ==
       rooted == WebInsert(SetSlots(root.s, root.v, [registry |-> registry]), root.v, doc.v, Null)
       fragment == IF place # Absent THEN [s |-> rooted, v |-> place.parent] ELSE WebNewNode(rooted, "DocumentFragment", IF sanitizer # Absent THEN doc.v ELSE O(s, target).slots.doc, <<>>)
       h == [HtmlNewParser(fragment.s, doc.v, <<>>) EXCEPT
-              !.context = [isForeign |-> ns # "html"] @@ [entry EXCEPT !.tag = IF ns = "html" THEN HtmlTagOf(slots.local) ELSE @], !.redirects = (root.v :> IF place = Absent THEN [parent |-> fragment.v, child |-> Null] ELSE place), !.sanitizer = sanitizer,
+              !.context = [isForeign |-> ns # "html"] @@ [entry EXCEPT !.tag = CASE ns = "html" -> HtmlTagOf(slots.local) [] ns = "other" -> "other" [] OTHER -> @], !.redirects = (root.v :> IF place = Absent THEN [parent |-> fragment.v, child |-> Null] ELSE place), !.sanitizer = sanitizer,
               !.hasShadows = hasShadows, !.isScripted = isScripted, !.state = HtmlTokenizerState(HtmlEntry(element, ns, slots.local, FALSE), isScripted),
               !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF ns = "html" /\ slots.local = N("template") THEN <<"in template">> ELSE <<>>,
               !.form = HtmlFormOf(s, element)]
