@@ -4,7 +4,10 @@ P=os.getcwd(); D=json.load(open('bench/sweep-jobs.json')); part,parts,workers,ro
 V=open('bench/refs.txt').read().split()[-1][:7]; CMD={'node':['node',P+'/packages/tla-ts/dist-main/cli.js'],'native':[P+'/packages/tla-ts/tla-'+V]}
 C=P+'/corpora'; os.makedirs(C,exist_ok=True); jobs=[]; load=[0]*parts; only=os.environ.get('ONLY')
 for j in D['jobs']:
-    if only and not re.search(only,j['id']): continue
+    if only:
+        w=[t.split('@')[1] for t in only.split(',') if t.split('@')[0] in j['id']]
+        if not w: continue
+        j['workers']=w
     k=load.index(min(load)); load[k]+=j['cost']+2
     if k==part: jobs.append(j)
 dirs={}
@@ -18,12 +21,23 @@ for c,ds in dirs.items():
             g('fetch','-q','--depth','1','--filter=blob:none','origin',sha); g('checkout','-q',sha); break
         except subprocess.CalledProcessError as e: print('fetch',c,e.stderr[-300:],flush=True); time.sleep(5)
 def clean(t): return '\n'.join(l for l in t.split('\n') if not re.match(r'Progress|Running |Starting|Finished|.*\d\d:\d\d:\d\d|TLC2 Version|Checking \d+ branches|\s*$',l))
-def run(c,j,limit):
+def run(c,j,limit,extra={}):
     m=tempfile.mkdtemp(); a=list(j['args']); a[a.index('-workers')+1]=workers; o=open(m+'/o','w+b'); t=time.time()
-    p=subprocess.Popen([*c,'-metadir',m+'/meta',*a],cwd=C+'/'+j['cwd'],stdout=o,stderr=subprocess.STDOUT)
+    p=subprocess.Popen([*c,'-metadir',m+'/meta',*a],cwd=C+'/'+j['cwd'],stdout=o,stderr=subprocess.STDOUT,env={**os.environ,**extra})
     import threading; late=[False]; w=threading.Timer(limit,lambda:(late.__setitem__(0,True),p.kill())); w.start(); _,st,u=os.wait4(p.pid,0); e=time.time()-t; w.cancel(); p.returncode=os.waitstatus_to_exitcode(st)
     o.seek(0); text=o.read().decode(errors='replace').replace(m,''); o.close(); shutil.rmtree(m,ignore_errors=True)
     return None if late[0] else (e,u.ru_utime+u.ru_stime,u.ru_maxrss/(1024 if sys.platform=='linux' else 1048576),p.returncode,clean(text))
+sets=[t.split(':',1) for t in os.environ.get('SETS','').split(';') if t]
+if sets:
+    for j in jobs:
+        for w in j.get('workers',[workers]):
+            workers=w; A={n:[] for n,_ in [('node','')]+sets}
+            for k in range(rounds):
+                for n,v in [('node','')]+sets:
+                    x=run(CMD['node' if n=='node' else 'native'],j,300,dict(t.split('=',1) for t in v.split('+') if t))
+                    if x: A[n].append(x)
+            print(f"SETS {j['id'][-38:]:38} w{w} "+' | '.join(f"{n} {statistics.median(x[2] for x in r):.0f}MB {min(x[1] for x in r):.2f}s {min(x[0] for x in r):.2f}s" for n,r in A.items() if r),flush=True)
+    sys.exit()
 for j in jobs:
     R={'node':[],'native':[]}; limit=200 if j["cost"]==300 else 420
     for k in range(rounds if j['cost']<60 else min(rounds,3)):
