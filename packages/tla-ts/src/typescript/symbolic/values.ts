@@ -184,7 +184,6 @@ export class JsObject {
   isRevoked = false;
   pattern: RegExp | undefined = undefined;
   typed: TypedParts | undefined = undefined;
-  /** The Uint8Array that holds the bytes of an ArrayBuffer or a DataView. */
   bytes: JsObject | undefined = undefined;
   time = NaN;
   mapped: Map<Key, Binding> | undefined = undefined;
