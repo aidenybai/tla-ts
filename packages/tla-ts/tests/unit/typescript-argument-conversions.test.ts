@@ -83,6 +83,33 @@ describe("the proof of a conversion that runs code of the caller", () => {
     },
   );
 
+  const divide = (operation: string) => `{
+  const made: any = -note;
+  if (typeof made !== "bigint") return "number";
+  try { return typeof (${operation}); } catch { return "threw"; }
+}`;
+  const isReturning = '!exit.ok || exit.value !== "threw"';
+
+  it.each(["/", "%", "**", "<<", ">>"])("lets %s of two BigInts throw", (operator) => {
+    const body = divide(`made ${operator} made`);
+    expect(isProved("() => void", body, isReturning)).toBe(false);
+    expect(isProved("() => void", body, '!exit.ok || exit.value !== "bigint"')).toBe(false);
+    const isKnown =
+      '!exit.ok || exit.value === "number" || exit.value === "bigint" || exit.value === "threw"';
+    expect(isProved("() => void", body, isKnown)).toBe(true);
+  });
+
+  it.each([
+    ["made / 2n", true],
+    ["made / 0n", false],
+    ["made % 2n", true],
+    ["made % 0n", false],
+    ["made ** 2n", true],
+    ["made ** -1n", false],
+  ])("knows whether %s of a BigInt may throw", (operation, isSafe) => {
+    expect(isProved("() => void", divide(operation), isReturning)).toBe(isSafe);
+  });
+
   it("lets each conversion throw", () => {
     const body = `{
   String(note.run);

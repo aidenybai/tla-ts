@@ -203,6 +203,21 @@ const BIGINT = new Map<ts.SyntaxKind, (left: bigint, right: bigint) => bigint>([
   [Kind.GreaterThanGreaterThanToken, (left, right) => left >> right],
 ]);
 
+const BIGINT_LIMITS = new Map<ts.SyntaxKind, string>([
+  [Kind.SlashToken, "Division by zero"],
+  [Kind.PercentToken, "Division by zero"],
+  [Kind.AsteriskAsteriskToken, "Exponent must be positive"],
+  [Kind.LessThanLessThanToken, "Maximum BigInt size exceeded"],
+  [Kind.GreaterThanGreaterThanToken, "Maximum BigInt size exceeded"],
+]);
+
+const isMaybeOverLimit = (kind: ts.SyntaxKind, right: JsValue) => {
+  if (typeof right !== "bigint") return true;
+  return kind === Kind.AsteriskAsteriskToken
+    ? right < 0n
+    : right === 0n && (kind === Kind.SlashToken || kind === Kind.PercentToken);
+};
+
 const NUMERIC = new Map<ts.SyntaxKind, NumericOperation>([
   [Kind.MinusToken, (left, right) => left - right],
   [Kind.AsteriskToken, (left, right) => left * right],
@@ -1687,6 +1702,12 @@ export const createInterpreter = (
       if (kind === Kind.GreaterThanGreaterThanGreaterThanToken) {
         throw heap.createError("TypeError", "BigInts have no unsigned right shift, use >> instead");
       }
+      const limit = BIGINT_LIMITS.get(kind);
+      const isThrowing =
+        limit !== undefined &&
+        isMaybeOverLimit(kind, second) &&
+        heap.test(heap.createUnknown("boolean"));
+      if (isThrowing) throw heap.createError("RangeError", limit);
       return heap.createBigInt();
     }
     if (
