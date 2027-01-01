@@ -97,6 +97,61 @@ THEOREM \EE x: LET Q == INSTANCE Inner WITH y <- x IN Q!A OBVIOUS
     );
   });
 
+  it.each([
+    {
+      name: "the domain of a nested quantifier",
+      goal: String.raw`\A x \in S : \A y \in T : R(x, y)`,
+      take: String.raw`x \in S, y \in T`,
+      expected: [String.raw`\A x \in S : \A y \in T : R(x, y)`],
+    },
+    {
+      name: "a nested quantifier in a definition",
+      goal: String.raw`\A x \in S : P(x)`,
+      take: String.raw`x \in S, y \in T`,
+      expected: [String.raw`\A x \in S : P(x)`],
+    },
+    {
+      name: "a wider domain for a nested quantifier",
+      goal: String.raw`\A x \in S : \A y \in T : R(x, y)`,
+      take: String.raw`x \in S, y \in S`,
+      expected: [String.raw`\A x \in S : \A y \in T : R(x, y)`, String.raw`T \subseteq S`],
+    },
+    {
+      name: "a nested domain that names the first variable",
+      goal: String.raw`\A x \in S : \A y \in F(x) : R(x, y)`,
+      take: String.raw`x \in S, y \in T`,
+      expected: [
+        String.raw`\A x \in S : \A y \in F(x) : R(x, y)`,
+        String.raw`\A x \in S : F(x) \subseteq T`,
+      ],
+    },
+    {
+      name: "the rest of a nested quantifier",
+      goal: String.raw`\A x \in S : \A y \in T, z \in S : R(x, z)`,
+      take: String.raw`x \in S, y \in T`,
+      expected: [String.raw`\A x \in S : \A y \in T, z \in S : R(x, z)`],
+      rest: String.raw`\A z \in S : R(x, z)`,
+    },
+  ])("takes several variables from $name", (testCase) => {
+    const [reached, ...steps] = getTexts(
+      String.raw`CONSTANTS S, T, F(_), R(_, _)
+P(z) == \A y \in T : R(z, y)
+THEOREM ${testCase.goal}
+<1> USE DEF P
+<1> TAKE ${testCase.take}
+<1> QED OBVIOUS`,
+    ).map((text) => text.slice(text.indexOf("PROVE  ") + "PROVE  ".length).trimEnd());
+    expect(reached).toBe(testCase.rest ?? "R(x, y)");
+    expect([...new Set(steps)].filter((step) => !step.startsWith("<1>"))).toEqual(
+      testCase.expected,
+    );
+  });
+
+  it.each(["TAKE x", "HAVE T = T"])("keeps the goal S = S after the misfit step %s", (step) => {
+    const [reached] = getTexts(`CONSTANTS S, T\nTHEOREM S = S\n<1> ${step}\n<1> QED OBVIOUS`);
+    expect(reached).toMatch(/PROVE {2}S = S\n$/);
+  });
+
   it("distinguishes instance arguments from outer variables and operator arguments", () => {
     const source = String.raw`---- MODULE M ----
 EXTENDS Naturals
