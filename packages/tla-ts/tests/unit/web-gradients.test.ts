@@ -24,6 +24,14 @@ describe("the painter's gradients", () => {
     expect(getColor(text, 0, 50)).toEqual(["643200", 1]);
   });
 
+  it("gives the pixels on a diagonal edge one color", () => {
+    const text = "linear-gradient(45deg, rgb(255, 0, 0) 25%, rgb(0, 0, 255) 25%)";
+    const getEdge = (index: number) =>
+      createGradient(text)?.({ width: 230, height: 50 }, 20.5 + index, 0.5 + index)?.value;
+    const edge = Array.from({ length: 50 }, (_value, index) => getEdge(index));
+    expect(new Set(edge).size).toBe(1);
+  });
+
   it("mixes premultiplied colors", () => {
     const text = "linear-gradient(to right, transparent, rgb(0, 128, 0))";
     expect(getColor(text, 50, 10)).toEqual(["008000", 0.5]);

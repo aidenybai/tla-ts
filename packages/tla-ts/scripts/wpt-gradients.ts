@@ -191,6 +191,9 @@ const getDirection = (text: string, area: Area) => {
   return [(across * area.height) / diagonal, (down * area.width) / diagonal];
 };
 
+// V8 gives 45 degrees a sine and a cosine that differ in their last digit.
+const PLACES = 1e6;
+
 const createLine =
   (text: string): GetCourse =>
   (area) => {
@@ -198,8 +201,10 @@ const createLine =
     const length = Math.abs(area.width * wide) + Math.abs(area.height * tall);
     return {
       length,
-      getPlace: (across, down) =>
-        (across - area.width / 2) * wide + (down - area.height / 2) * tall + length / 2,
+      getPlace: (across, down) => {
+        const place = (across - area.width / 2) * wide + (down - area.height / 2) * tall;
+        return Math.round((place + length / 2) * PLACES) / PLACES;
+      },
     };
   };
 
