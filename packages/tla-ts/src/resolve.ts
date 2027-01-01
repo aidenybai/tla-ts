@@ -32,7 +32,7 @@ import { getAtSteps, getDefEntryBinder, parenthesizedRanges } from "./parser";
 import type { DefEntryError } from "./sany/generator-def-entries";
 import { formatSanyLocation } from "./sany/nodes";
 import { resolveSynonym } from "./tlc/jar-data";
-import { withRangeEnd, withRangeStart } from "./source-location";
+import { getLocationModule, withRangeEnd, withRangeStart } from "./source-location";
 
 export type SymbolKind =
   | "Builtin"
@@ -479,7 +479,7 @@ const findLinkedSymbol = (key: string, unit: Unit): ModuleSymbol | undefined => 
 };
 
 const getNameRange = (location: SourceLocation, name: string): SourceRange => ({
-  module: location.range?.module ?? "",
+  module: getLocationModule(location) ?? "",
   start: location,
   end: { line: location.line, column: location.column + name.length - 1 },
 });

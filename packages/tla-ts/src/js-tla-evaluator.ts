@@ -84,6 +84,7 @@ import {
   type Value,
   type OperatorValue,
 } from "./values";
+import { getLocationModule } from "./source-location";
 
 type Thunk = () => Value;
 
@@ -165,7 +166,7 @@ const isRuntimeOperator = (closure: Closure, environment: Environment) =>
   closure.scope === undefined &&
   closure.site === undefined &&
   closure.params.every((param) => param.arity === 0) &&
-  environment.runtimeModules.has(closure.body.location.range?.module ?? "") &&
+  environment.runtimeModules.has(getLocationModule(closure.body.location) ?? "") &&
   !environment.bodyValues.has(closure.body) &&
   !environment.boundSubstitutions.lets.has(closure.body) &&
   !isNonconstantOperator(closure, environment);
@@ -1509,7 +1510,7 @@ const createNativeOperatorCode = (
     }
   };
   const isEagerNative =
-    closure.body.location.range?.module === "ProgramCode" &&
+    getLocationModule(closure.body.location) === "ProgramCode" &&
     /^(?:Native|nv|LowerConvert)/.test(closure.name);
   const activationThreshold = isEagerNative ? 0 : ACTIVATION_CALLS;
   const isActive = () => {
@@ -1895,7 +1896,7 @@ export const createNativeCompiler = () => {
         !isNativeEnvironment(environment) ||
         closure.scope !== undefined ||
         closure.site !== undefined ||
-        !environment.runtimeModules.has(closure.body.location.range?.module ?? "")
+        !environment.runtimeModules.has(getLocationModule(closure.body.location) ?? "")
       ) {
         return undefined;
       }

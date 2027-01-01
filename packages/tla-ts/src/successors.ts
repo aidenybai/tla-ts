@@ -103,6 +103,7 @@ import {
   type Value,
   getSetBound,
 } from "./values";
+import { getLocationModule } from "./source-location";
 
 export interface Successor {
   state: Value[];
@@ -1350,7 +1351,7 @@ const compileIdentifier = (
     if (
       binding ||
       !definition ||
-      (expression.location.range &&
+      (getLocationModule(expression.location) !== undefined &&
         !isSubstituted &&
         (hasLiteralBody || hasStartupValue(definition, environment)))
     ) {

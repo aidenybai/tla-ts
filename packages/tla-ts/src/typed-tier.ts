@@ -158,6 +158,7 @@ import {
   isNormalizedSet,
   setNormalized,
 } from "./values";
+import { getLocationModule } from "./source-location";
 
 configureTypedTierRuntime({
   getMaximumSetSize,
@@ -7401,7 +7402,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       const definition = expansion.definition;
       if (
         definition.name === "FlattenSeq" &&
-        definition.location.range?.module === "SequencesExt" &&
+        getLocationModule(definition.location) === "SequencesExt" &&
         expression.args.length === 1
       ) {
         const element: Type = createVar();

@@ -212,7 +212,7 @@ import {
 } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 import { describeRange, describeNode, describeLocation } from "./describe-expression";
-import { withRangeEnd } from "./source-location";
+import { getLocationModule, withRangeEnd } from "./source-location";
 
 export type State = (Value | undefined)[];
 
@@ -1502,8 +1502,7 @@ interface LazyFunctionTemplate {
 }
 
 const getLazyFunctionTemplate = (bounds: Bound[], body: Expression) => {
-  const range = body.location.range;
-  if (!range) return undefined;
+  if (getLocationModule(body.location) === undefined) return undefined;
   return {
     parameters: bounds.flatMap((bound, index) =>
       hasSameSetAsPrevious(bounds, index)
@@ -3130,7 +3129,7 @@ const compileTailCalls = (name: string, body: Expression, environment: Environme
 };
 
 export const isRuntimeBody = (body: Expression, environment: Environment) =>
-  environment.runtimeModules.has(body.location.range?.module ?? "");
+  environment.runtimeModules.has(getLocationModule(body.location) ?? "");
 
 const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Context): Value => {
   let context = bodyContext;
@@ -3719,11 +3718,10 @@ const compileTracedJunction = (
   operands: Evaluator[],
   callStack: CallStack | undefined,
 ): Evaluator | undefined => {
-  const range = expression.location.range;
   const prefixEnds = expression.prefixEnds;
-  if (!callStack || expression.isBulleted || !range || !prefixEnds || operands.length < 3) {
-    return undefined;
-  }
+  if (!callStack || expression.isBulleted || !prefixEnds || operands.length < 3) return undefined;
+  const range = expression.location.range;
+  if (!range) return undefined;
   const prefixes = prefixEnds
     .slice(0, operands.length - 2)
     .map((end) => ({
@@ -5311,12 +5309,15 @@ export const getLazyFilter = (
 ) => {
   const predicate = getEvaluator(expression.predicate, environment);
   const pattern = expression.bound.pattern;
-  const source = expression.predicate.location.range && {
-    names: pattern.kind === "Name" ? pattern.name : pattern.names.join(", "),
-    get predicate() {
-      return describeNode(expression.predicate);
-    },
-  };
+  const source =
+    getLocationModule(expression.predicate.location) === undefined
+      ? undefined
+      : {
+          names: pattern.kind === "Name" ? pattern.name : pattern.names.join(", "),
+          get predicate() {
+            return describeNode(expression.predicate);
+          },
+        };
   const coverage = environment.coverage;
   const isTestObserved = isBodyVarying(
     [expression.bound.set, expression.predicate],

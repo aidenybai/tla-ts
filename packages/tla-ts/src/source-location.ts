@@ -128,11 +128,28 @@ export class TokenLocation implements SourceLocation {
     return this.#endToken;
   }
 
+  get module(): string | undefined {
+    return this.#endToken < 0 ? undefined : this.#table.module;
+  }
+
   get range(): SourceRange | undefined {
     const table = this.#table;
     const start = this.#startToken;
     const end = this.#endToken;
-    return end < 0 ? undefined : new TokenRange(table.module, table, start, end);
+    return end < 0
+      ? undefined
+      : {
+          module: table.module,
+          start: {
+            line: table.getLine !== undefined ? table.getLine(start) : table.lines[start],
+            column: table.getColumn !== undefined ? table.getColumn(start) : table.columns[start],
+          },
+          end: {
+            line: table.getLine !== undefined ? table.getLine(end) : table.lines[end],
+            column:
+              table.getEndColumn !== undefined ? table.getEndColumn(end) : table.endColumns[end],
+          },
+        };
   }
 
   setRange(startToken: number, endToken: number) {
@@ -141,7 +158,12 @@ export class TokenLocation implements SourceLocation {
   }
 
   toJSON() {
-    return { line: this.line, column: this.column, range: this.range };
+    const table = this.#table;
+    const range =
+      this.#endToken < 0
+        ? undefined
+        : new TokenRange(table.module, table, this.#startToken, this.#endToken);
+    return { line: this.line, column: this.column, range };
   }
 }
 
@@ -193,18 +215,17 @@ export class TokenRange implements SourceRange {
   }
 }
 
+export const getLocationModule = (location: SourceLocation) =>
+  location instanceof TokenLocation ? location.module : location.range?.module;
+
 export const withRangeStart = (range: SourceRange, start: SourceLocation): SourceRange => ({
   module: range.module,
   start,
-  get end() {
-    return range.end;
-  },
+  end: range.end,
 });
 
 export const withRangeEnd = (range: SourceRange, end: SourceLocation): SourceRange => ({
   module: range.module,
-  get start() {
-    return range.start;
-  },
+  start: range.start,
   end,
 });
