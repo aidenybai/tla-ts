@@ -166,6 +166,23 @@ THEOREM x \in Nat => (CASE x = 0 -> 1 [] x # 0 -> x) >= 0
     ]);
   });
 
+  it("claims only for integers that a positive number is at least 1", () => {
+    const [module] = getObligations(
+      [
+        {
+          file: "Half.tla",
+          source:
+            "---- MODULE Half ----\nEXTENDS Integers\nTHEOREM ASSUME NEW r, 0 <= r, r # 0 PROVE 1 <= r OBVIOUS\n====",
+        },
+      ],
+      () => undefined,
+    );
+    const input = encodeForBackend(module.obligations[0], "zipper", { caseErrors: 0 });
+    const positive = input.split("\n").filter((line) => /! \[\w+\].*=> .*IntLit__1,/.test(line));
+    expect(positive.length).toBeGreaterThan(0);
+    expect(positive.every((line) => line.includes("IntSet"))).toBe(true);
+  });
+
   it("reports each obligation as it finishes", async () => {
     const reported: ProofObligation[] = [];
     const result = await proveFixture("HourClock_proof", {
