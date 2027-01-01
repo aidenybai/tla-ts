@@ -758,11 +758,13 @@ LayoutBeside(g, box, kid, edges, given, y, x, w, h, whole, Placed(_, _)) ==
       floats == SelectSeq(given, LAMBDA one : one.w > 0)
       isBack == box.v[N("direction")] = N("rtl")
       \* A margin at the end of the line may run past its container, and an automatic width takes up negative margins.
-      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF kid.v[N("width")] \in {N("auto"), N("stretch")} THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
+      isOpen == kid.v[N("width")] \in {N("auto"), N("stretch")}
+      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF isOpen THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
       isShare == FetchFind(kid.v[N("width")], <<37>>, 1) # 0
       width == LayoutLength(N("width"), kid.v[N("width")], w)
       own == IF ~isShare \/ width = Absent THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(width)) \o N("px")) @@ @]
-      Left(margin, taken) == IF margin = Absent \/ taken = 0 THEN margin ELSE LayoutMax(margin - taken, 0)
+      \* Beside a float, an automatic width only fills what is left in the container, even where a negative margin would take it further.
+      Left(margin, taken) == IF margin = Absent THEN margin ELSE IF taken = 0 /\ (margin >= 0 \/ ~isOpen) THEN margin ELSE LayoutMax(margin - taken, 0)
       reaching == IF kid.display # N("embedded") THEN {} ELSE FlexReaching([node |-> kid.node, v |-> LayoutValues(g, kid.node)], 1)
       Reached(sides, space) == IF reaching = {} THEN own ELSE FlexLined(own, reaching, sides, 1, space)
       Wide(from, to) == LET sides == [edges EXCEPT !.margin[4] = Left(@, from - x), !.margin[2] = Left(@, x + w - to)] IN LayoutBlockWidth(g, box, Reached(sides, to - from), sides, to - from, h)

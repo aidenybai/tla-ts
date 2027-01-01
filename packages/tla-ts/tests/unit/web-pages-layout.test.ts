@@ -23,6 +23,7 @@ td i { display: inline-block; width: 30px; height: 5px }
 <div style="position: relative; width: 100px; height: 20px; margin-left: 100px"><table id="pinned" style="position: absolute; left: -100px"><td><i></i> <i></i> <i></i> <i></i></td></table></div>
 <table id="grouped"><tbody style="height: 10px"><tr id="row" style="position: relative; top: 100%"><td style="height: 50px">A</td></tr></tbody></table>
 <div style="display: table; width: 300px; height: 200px; writing-mode: vertical-lr"><div id="caption" style="display: table-caption; height: 50px; width: 120px; writing-mode: horizontal-tb; margin: auto 0 auto 20%">caption</div></div>
+<div style="width: 125px"><div style="float: left; width: 0; height: 50px"></div><div style="float: right; clear: left; width: 25px; height: 50px"></div><div id="beside" style="overflow: hidden; margin-left: -50px; height: 60px"></div></div>
 <script>
 const wrong = [];
 const Expect = (name, got, wanted) => { if (String(got) !== wanted) wrong.push(name + " gives " + got); };
@@ -30,6 +31,7 @@ Expect("calc-size()", [flex.offsetHeight, second.offsetLeft - flex.offsetLeft], 
 Expect("the pinned table", pinned.offsetWidth, "100");
 Expect("the row", row.getBoundingClientRect().top - grouped.getBoundingClientRect().top, "10");
 Expect("the caption", [getComputedStyle(caption).marginLeft, getComputedStyle(caption).marginTop], "40px,75px");
+Expect("the box beside floats", [beside.offsetLeft, beside.offsetWidth], "0,100");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
 </script>`,
   );
