@@ -1216,7 +1216,9 @@ LayoutPinned(g, holder, one, area, limits, sways, isTop) ==
         LayoutToward(holder, IF own = N("auto") THEN [box EXCEPT !.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")] = N("normal")] ELSE box, axis)
       \* The width that's left from the static position on (Appendix A and §6.5).
       begin == one.x - left
-      reach == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin [] OTHER -> Within(1, wide, begin)
+      open == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin [] OTHER -> Within(1, wide, begin)
+      \* A table never has more room than its containing block is wide (https://drafts.csswg.org/css-tables-3/#abspos).
+      reach == IF LayoutIsTable(box) THEN LayoutMin(open, wide) ELSE open
       \* The lines of a box that crosses its container's take what's left of the height.
       deep == CASE ~ModeIsCrossed(box) -> tall [] c # Absent \/ d # Absent -> tall - Zero(c) - Zero(d) [] one.rect = Absent -> tall - (one.y - top) [] OTHER -> Within(2, tall, one.y - top)
       inner == [g EXCEPT !.across = LayoutMax(deep, 0)]
