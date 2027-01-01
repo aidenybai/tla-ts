@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { version } from "../package.json";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
+import { isError } from "./realm-checks";
 import {
   createHeldOutput,
   createPipedOutput,
@@ -39,7 +40,7 @@ const isCompileCached =
 const ISSUES_URL = "https://github.com/aidenybai/tla-ts/issues/new";
 
 const reportCrash = (error: unknown) => {
-  const text = error instanceof Error ? (error.stack ?? String(error)) : String(error);
+  const text = isError(error) ? (error.stack ?? String(error)) : String(error);
   const body = `tla-ts ${version} crashed on Node.js ${process.version}.\n\nCommand: \`tla-ts ${process.argv.slice(2).join(" ")}\`\n\n\`\`\`\n${text.split("\n").slice(0, 20).join("\n")}\n\`\`\``;
   const query = new URLSearchParams({ title: `Crash: ${text.split("\n", 1)[0]}`, body });
   console.error(text);

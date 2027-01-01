@@ -2,11 +2,9 @@ import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isReference } from "./locals";
 
-const KEYED_CALLS: ReadonlySet<string> = new Set([
-  "Object.hasOwn",
-  "Reflect.has",
-  "Reflect.get",
-  "Reflect.deleteProperty",
+const KEYED_CALLS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["Object", new Set(["hasOwn"])],
+  ["Reflect", new Set(["has", "get", "deleteProperty"])],
 ]);
 
 const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
@@ -55,12 +53,20 @@ const getLiteral = (node: ts.Expression) => {
   return ts.isStringLiteralLike(inner) || ts.isNumericLiteral(inner) ? inner.text : undefined;
 };
 
-export const getConstantString = (file: ts.SourceFile, name: string, isExported: boolean) => {
+interface ConstantStringOptions {
+  isExported: boolean;
+}
+
+export const getConstantString = (
+  file: ts.SourceFile,
+  name: string,
+  options: ConstantStringOptions,
+) => {
   for (const statement of file.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     if ((statement.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
     if (
-      isExported &&
+      options.isExported &&
       statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) !==
         true
     ) {
@@ -163,7 +169,8 @@ const readKey = (node: ts.Expression): boolean | ImportedKey => {
   if (!ts.isIdentifier(local)) return false;
   const file = key.getSourceFile();
   if (getDeclarations(file, local.text).length !== 1) return false;
-  if (!isMember && getConstantString(file, local.text, false) !== undefined) return true;
+  if (!isMember && getConstantString(file, local.text, { isExported: false }) !== undefined)
+    return true;
   return getImportedKey(file, local.text, isMember ? key.name.text : undefined) ?? false;
 };
 
@@ -179,48 +186,53 @@ export const readGlobalObject = (
   expression: ts.Expression,
   isHostName: (name: string) => boolean,
 ): boolean | ImportedKey => {
-  let node: ts.Node = expression;
-  while (isWrapper(node.parent)) node = node.parent;
-  const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) {
-    if (parent.expression !== node) return false;
-    const name = ts.isPropertyAccessExpression(parent)
-      ? parent.name.text
-      : getLiteral(parent.argumentExpression);
-    if (name !== undefined && isGlobalObjectName(name)) {
-      return readGlobalObject(parent, isHostName);
+  let current = expression;
+  for (;;) {
+    let node: ts.Node = current;
+    while (isWrapper(node.parent)) node = node.parent;
+    const parent = node.parent;
+    if (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) {
+      if (parent.expression !== node) return false;
+      const name = ts.isPropertyAccessExpression(parent)
+        ? parent.name.text
+        : getLiteral(parent.argumentExpression);
+      if (name !== undefined && isGlobalObjectName(name)) {
+        current = parent;
+        continue;
+      }
+      let member: ts.Node = parent;
+      while (isWrapper(member.parent)) member = member.parent;
+      const isCalled =
+        (ts.isCallExpression(member.parent) && member.parent.expression === member) ||
+        (ts.isTaggedTemplateExpression(member.parent) && member.parent.tag === member);
+      if (isCalled) return name !== undefined && isHostName(name);
+      return ts.isPropertyAccessExpression(parent) ? true : readKey(parent.argumentExpression);
     }
-    let member: ts.Node = parent;
-    while (isWrapper(member.parent)) member = member.parent;
-    const isCalled =
-      (ts.isCallExpression(member.parent) && member.parent.expression === member) ||
-      (ts.isTaggedTemplateExpression(member.parent) && member.parent.tag === member);
-    if (isCalled) return name !== undefined && isHostName(name);
-    return ts.isPropertyAccessExpression(parent) ? true : readKey(parent.argumentExpression);
-  }
-  if (ts.isBinaryExpression(parent)) {
-    const operator = parent.operatorToken.kind;
-    if (operator === ts.SyntaxKind.InKeyword) return parent.right === node && readKey(parent.left);
-    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return parent.left === node;
-    return COMPARISONS.has(operator);
-  }
-  if (ts.isVariableDeclaration(parent)) return isKeyedPattern(parent.name);
-  if (ts.isCallExpression(parent)) {
-    const callee = parent.expression;
+    if (ts.isBinaryExpression(parent)) {
+      const operator = parent.operatorToken.kind;
+      if (operator === ts.SyntaxKind.InKeyword)
+        return parent.right === node && readKey(parent.left);
+      if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return parent.left === node;
+      return COMPARISONS.has(operator);
+    }
+    if (ts.isVariableDeclaration(parent)) return isKeyedPattern(parent.name);
+    if (ts.isCallExpression(parent)) {
+      const callee = parent.expression;
+      return (
+        parent.arguments[0] === node &&
+        parent.arguments.length === 2 &&
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        KEYED_CALLS.get(callee.expression.text)?.has(callee.name.text) === true &&
+        readKey(parent.arguments[1])
+      );
+    }
     return (
-      parent.arguments[0] === node &&
-      parent.arguments.length === 2 &&
-      ts.isPropertyAccessExpression(callee) &&
-      ts.isIdentifier(callee.expression) &&
-      KEYED_CALLS.has(`${callee.expression.text}.${callee.name.text}`) &&
-      readKey(parent.arguments[1])
+      ts.isTypeOfExpression(parent) ||
+      ts.isExpressionStatement(parent) ||
+      (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken)
     );
   }
-  return (
-    ts.isTypeOfExpression(parent) ||
-    ts.isExpressionStatement(parent) ||
-    (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken)
-  );
 };
 
 export const getGlobalKeyWord = (key: ModuleKey | undefined) =>
@@ -246,19 +258,22 @@ export const getFileGlobalUse = (
 ): GlobalUse => {
   const identifiers = new Set<string>();
   const words = new Set<string>();
-  const visit = (node: ts.Node, isType: boolean): void => {
+  const visit = (node: ts.Node, options: { isType: boolean }): void => {
     if (ts.isIdentifier(node)) {
       identifiers.add(node.text);
       words.add(node.text);
-      if (!isType && isGlobalObject(node) && readGlobalObject(node, isHostName) !== true) {
+      if (!options.isType && isGlobalObject(node) && readGlobalObject(node, isHostName) !== true) {
         words.add(EVERY_KEY);
       }
     }
-    if (!isType && ts.isStringLiteralLike(node)) words.add(node.text);
+    if (!options.isType && ts.isStringLiteralLike(node)) words.add(node.text);
     ts.forEachChild(node, (child) =>
-      visit(child, isType || (ts.isTypeNode(child) && !ts.isExpressionWithTypeArguments(child))),
+      visit(child, {
+        isType:
+          options.isType || (ts.isTypeNode(child) && !ts.isExpressionWithTypeArguments(child)),
+      }),
     );
   };
-  visit(file, false);
+  visit(file, { isType: false });
   return { identifiers, words };
 };

@@ -104,6 +104,7 @@ const decodeCachedStringModule = (bytes: Uint8Array | undefined): Module | undef
     encoded.isBinaryStream = true;
     return decodeGraph(encoded) as Module;
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };

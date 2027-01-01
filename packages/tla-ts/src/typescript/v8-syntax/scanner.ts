@@ -773,6 +773,7 @@ export const createScanner = (source: string, isModule: boolean) => {
         break;
       }
     }
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- the characters spell the word itself
     const keyword = KEYWORDS.get(literal.join(""));
     if (keyword === undefined) return TOKEN.Identifier;
     if (isInRange(keyword, TOKEN.Identifier, TOKEN.Yield)) return keyword;

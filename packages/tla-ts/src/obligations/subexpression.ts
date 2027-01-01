@@ -140,7 +140,40 @@ const getReversal = (count: number, paramCount: number) =>
 const getIndices = (count: number) =>
   Array.from({ length: count }, (_item, index): Expr => ({ kind: "Ix", index: count - index }));
 
-const instantiate = (onWarning: Warn, expression: Expr, args: Expr[]): Expr => {
+const toQuantifier = (expression: Expr): Expr => {
+  if (expression.kind === "Tquant") {
+    return placeAt(
+      {
+        kind: "Quant",
+        quantifier: expression.quantifier,
+        bounds: expression.names.map((name) => ({
+          name,
+          level: "State",
+          domain: { kind: "NoDomain" },
+        })),
+        body: expression.body,
+      },
+      expression,
+    );
+  }
+  if (expression.kind !== "Lambda") return expression;
+  return placeAt(
+    {
+      kind: "Quant",
+      quantifier: "Forall",
+      bounds: expression.params.map((param) => ({
+        name: param.name,
+        level: "Unknown",
+        domain: { kind: "NoDomain" },
+      })),
+      body: expression.body,
+    },
+    expression,
+  );
+};
+
+const instantiate = (onWarning: Warn, written: Expr, args: Expr[]): Expr => {
+  const expression = toQuantifier(written);
   switch (expression.kind) {
     case "Quant":
     case "Fcn":
@@ -156,42 +189,6 @@ const instantiate = (onWarning: Warn, expression: Expr, args: Expr[]): Expr => {
       const body = expression.kind === "SetOf" ? expression.element : expression.body;
       return substituteExpr(consAll(args, shift(0)), body);
     }
-    case "Tquant":
-      return instantiate(
-        onWarning,
-        placeAt(
-          {
-            kind: "Quant",
-            quantifier: expression.quantifier,
-            bounds: expression.names.map((name) => ({
-              name,
-              level: "State",
-              domain: { kind: "NoDomain" },
-            })),
-            body: expression.body,
-          },
-          expression,
-        ),
-        args,
-      );
-    case "Lambda":
-      return instantiate(
-        onWarning,
-        placeAt(
-          {
-            kind: "Quant",
-            quantifier: "Forall",
-            bounds: expression.params.map((param) => ({
-              name: param.name,
-              level: "Unknown",
-              domain: { kind: "NoDomain" },
-            })),
-            body: expression.body,
-          },
-          expression,
-        ),
-        args,
-      );
     case "SetSt":
     case "Choose":
       if (args.length !== 1) {
@@ -234,13 +231,20 @@ const abstract = (onWarning: Warn, definitionCount: number, expression: Expr): [
   return [params, instantiate(onWarning, shifted, getIndices(params.length))];
 };
 
+const skipWith = (expression: Expr): Expr => {
+  let current = expression;
+  while (current.kind === "With") current = current.expression;
+  return current;
+};
+
 const getNumbered = (
   onWarning: Warn,
-  expression: Expr,
+  written: Expr,
   position: number,
   origin: Expr,
   message: string,
 ): [Defn[], Expr] => {
+  const expression = skipWith(written);
   const checkAtMost = (count: number) => {
     if (position <= count) return;
     warnError(onWarning, origin.location, message);
@@ -250,9 +254,6 @@ const getNumbered = (
     checkAtMost(items.length);
     return items[position - 1];
   };
-  if (expression.kind === "With") {
-    return getNumbered(onWarning, expression.expression, position, origin, message);
-  }
   const result = ((): Expr => {
     switch (expression.kind) {
       case "Sequent": {
@@ -493,31 +494,17 @@ const resolveLetOperator = (
   );
 };
 
-const resolveSelectors = (
+const resolveSelector = (
   onWarning: Warn,
   hyps: Hyp[],
   isLabel: boolean,
   state: Resolution,
-  selectors: Selector[],
-): Expr => {
-  const [selector, ...rest] = selectors;
-  if (!selector) {
-    const withDefinitions =
-      state.definitions.length === 0
-        ? state.expression
-        : placeAt(
-            { kind: "Let", definitions: state.definitions, body: state.expression },
-            state.expression,
-          );
-    const abstracted =
-      state.params.length === 0
-        ? withDefinitions
-        : placeAt({ kind: "Lambda", params: state.params, body: withDefinitions }, withDefinitions);
-    return { ...stripParensAndAtomic(abstracted), isAtomic: true };
-  }
+  selector: Selector,
+  rest: Selector[],
+) => {
   if (state.expression.isAtomic) {
     warnError(onWarning, state.expression.location, "Expression has no subexpressions");
-    return UNRESOLVED;
+    return undefined;
   }
   const expression = isLabel ? state.expression : stripParens(state.expression);
   const count = state.definitions.length;
@@ -588,19 +575,47 @@ const resolveSelectors = (
       }
     }
   })();
-  return resolveSelectors(
-    onWarning,
-    hyps,
-    next.isLabel,
-    {
+  return {
+    isLabel: next.isLabel,
+    state: {
       params: [...state.params, ...next.params],
       definitions: [...state.definitions, ...next.definitions],
       expression: next.expression,
     },
-    next.rest.map((item) =>
+    selectors: next.rest.map((item) =>
       mapSelectorArgs(item, (argument) => substituteExpr(shift(next.definitions.length), argument)),
     ),
-  );
+  };
+};
+
+const resolveSelectors = (
+  onWarning: Warn,
+  hyps: Hyp[],
+  isLabel: boolean,
+  resolution: Resolution,
+  selectors: Selector[],
+): Expr => {
+  let current = { isLabel, state: resolution, selectors };
+  for (;;) {
+    const [selector, ...rest] = current.selectors;
+    if (!selector) break;
+    const next = resolveSelector(onWarning, hyps, current.isLabel, current.state, selector, rest);
+    if (next === undefined) return UNRESOLVED;
+    current = next;
+  }
+  const state = current.state;
+  const withDefinitions =
+    state.definitions.length === 0
+      ? state.expression
+      : placeAt(
+          { kind: "Let", definitions: state.definitions, body: state.expression },
+          state.expression,
+        );
+  const abstracted =
+    state.params.length === 0
+      ? withDefinitions
+      : placeAt({ kind: "Lambda", params: state.params, body: withDefinitions }, withDefinitions);
+  return { ...stripParensAndAtomic(abstracted), isAtomic: true };
 };
 
 const getInitialResolution = (onWarning: Warn, operator: Expr, args: Expr[]): Resolution => {

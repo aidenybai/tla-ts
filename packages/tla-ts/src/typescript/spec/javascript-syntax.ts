@@ -252,9 +252,13 @@ export const isMisread = (sourceFile: ts.SourceFile) =>
   /<!--|\blet\b|\bawait\b/.test(sourceFile.text) && getMisreads(sourceFile).length > 0;
 
 // TypeScript rejects escaped keywords, newer Unicode names and HTML-like comments that V8 reads.
+interface ReadJavaScriptOptions {
+  isScript: boolean;
+}
+
 export const readJavaScript = (
   read: Parsed,
-  isScript: boolean,
+  options: ReadJavaScriptOptions,
   parse: (text: string) => Parsed,
 ): ts.SourceFile | undefined => {
   const code = read.sourceFile.text;
@@ -267,11 +271,11 @@ export const readJavaScript = (
     const found = new Map<number, Respelling>();
     for (const respelling of [
       ...errors.map((error) => getRespelling(text, error)),
-      ...(isScript ? getMisreads(sourceFile) : []),
+      ...(options.isScript ? getMisreads(sourceFile) : []),
     ]) {
       if (
         respelling !== undefined &&
-        (respelling.kind === "name" || isScript) &&
+        (respelling.kind === "name" || options.isScript) &&
         ![...found.values(), ...respellings].some(
           (other) => other.start < respelling.end && respelling.start < other.end,
         )
