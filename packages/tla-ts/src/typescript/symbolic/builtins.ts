@@ -1247,7 +1247,7 @@ export const createGlobals = (
       if (args[0] instanceof Symbolic && args[0].type === "string") return args[0];
       if (typeof args[0] === "symbol") return String(args[0]);
       const text = heap.toPrimitive(args[0], "string");
-      return isUnknown(text) ? heap.createUnknown("string") : heap.toText(text);
+      return text instanceof Symbolic && text.type === "string" ? text : heap.toText(text);
     },
     String,
   );

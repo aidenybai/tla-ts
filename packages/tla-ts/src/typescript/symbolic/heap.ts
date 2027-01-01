@@ -1209,6 +1209,7 @@ export const createHeap = (
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
+    if (isText(left) && isSame(left, right)) return true;
     if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
     if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
       return false;
