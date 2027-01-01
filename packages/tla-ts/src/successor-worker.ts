@@ -31,6 +31,8 @@ import { installWorkerValues } from "./typescript/spec/worker-values";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { getRankedCount, getValueFlags, raiseValueFlags, rankString, type Value } from "./values";
 
+const SHOULD_NOT_USE_STARTUP_CACHE = false;
+
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
 
@@ -95,7 +97,7 @@ const work = async (data: WorkerData) => {
       if (progress.kind === "warning") isShown = true;
     },
     undefined,
-    false,
+    SHOULD_NOT_USE_STARTUP_CACHE,
   );
   const search = createSearch(
     start.config,

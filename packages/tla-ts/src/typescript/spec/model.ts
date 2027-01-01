@@ -1,3 +1,4 @@
+import { PairMap } from "../../pair-map";
 import { getPresent } from "../../get-present";
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
@@ -594,7 +595,7 @@ const printExpression = (expression: Expression) =>
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
-const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) => {
+const getSymmetricDefinitions = (symmetric: string[][], options: { includeViewSym: boolean }) => {
   const entries = symmetric.flatMap((values, set) =>
     values.map((value, index) => ({
       name: getSymmetricName(set, index),
@@ -608,7 +609,7 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
     (values, set) =>
       `Permutations({${values.map((_value, index) => getSymmetricName(set, index)).join(", ")}})`,
   );
-  const viewSym = !includeViewSym
+  const viewSym = !options.includeViewSym
     ? []
     : [
         `SymmetricSets == <<${symmetric
@@ -1255,12 +1256,27 @@ interface ModelOptions {
 
 const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
 
+interface ModelRetry {
+  retry: ModelOptions;
+}
+
 const planModel = (
   written: string,
   fileName: string,
   runtime: JsTlaRuntime,
-  options: ModelOptions = {},
+  options: ModelOptions,
 ): ModelPlan | JsTlaScript => {
+  let plan = tryPlanModel(written, fileName, runtime, options);
+  while ("retry" in plan) plan = tryPlanModel(written, fileName, runtime, plan.retry);
+  return plan;
+};
+
+const tryPlanModel = (
+  written: string,
+  fileName: string,
+  runtime: JsTlaRuntime,
+  options: ModelOptions,
+): ModelPlan | JsTlaScript | ModelRetry => {
   const system = options.system ?? getHostSystem();
   const isStrict = options.isStrict ?? false;
   const compiled = options.compiledText ?? getCompiledText(fileName, written, system);
@@ -1271,9 +1287,11 @@ const planModel = (
     (instance) =>
       !unbuiltInstances.has(instance.name) && options.limitedInstances?.has(instance.name) !== true,
   );
-  const source = `${written}${getInstanceText(builtInstances, /\.[cm]?tsx?$/.test(fileName))}`;
+  const source = `${written}${getInstanceText(builtInstances, { isTyped: /\.[cm]?tsx?$/.test(fileName) })}`;
   const text =
-    compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
+    compiled === written
+      ? source
+      : `${compiled}${getInstanceText(builtInstances, { isTyped: false })}`;
   const file = text === written ? parsed : parseFile(fileName, text);
   const hostGlobals = [
     ...runtime.realm.scriptGlobals.map((global) => global.name),
@@ -1353,18 +1371,10 @@ const planModel = (
     isLoadingTypes: options.isLoadingTypes,
   });
   if (today.kind === "unresolved") {
-    return planModel(written, fileName, runtime, {
-      ...options,
-      compiledText: compiled,
-      isLoadingTypes: true,
-    });
+    return { retry: { ...options, compiledText: compiled, isLoadingTypes: true } };
   }
   if (today.kind === "unbuilt") {
-    return planModel(written, fileName, runtime, {
-      ...options,
-      compiledText: compiled,
-      unbuiltInstances: today.unbuilt,
-    });
+    return { retry: { ...options, compiledText: compiled, unbuiltInstances: today.unbuilt } };
   }
   if (today.isScript) {
     return {
@@ -1407,17 +1417,23 @@ const planModel = (
       types: taken.map((parameter) => parameter.type),
     };
   };
-  const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
-    node === undefined
-      ? undefined
-      : ts.isArrowFunction(node) || ts.isFunctionExpression(node)
-        ? node
-        : ts.isParenthesizedExpression(node) ||
-            ts.isAsExpression(node) ||
-            ts.isSatisfiesExpression(node) ||
-            ts.isNonNullExpression(node)
-          ? getFunction(node.expression)
-          : undefined;
+  const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined => {
+    let current = node;
+    for (;;) {
+      if (current === undefined) return undefined;
+      if (ts.isArrowFunction(current) || ts.isFunctionExpression(current)) return current;
+      if (
+        ts.isParenthesizedExpression(current) ||
+        ts.isAsExpression(current) ||
+        ts.isSatisfiesExpression(current) ||
+        ts.isNonNullExpression(current)
+      ) {
+        current = current.expression;
+        continue;
+      }
+      return undefined;
+    }
+  };
   const listed = new Set([
     ...commonJs.locals.values(),
     ...file.statements.flatMap((statement) =>
@@ -1758,6 +1774,7 @@ const planModel = (
   const groupFilters = new Map<string, string[]>();
   const unbuiltGroups = new Map<string, UnbuiltGroup>();
   const getGroupFilters = (tables: ConstructedTable[], isStopping: boolean) => {
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text, and no operator name holds a space
     const key = `${isStopping} ${tables.map((table) => table.built).join(" ")}`;
     const known = groupFilters.get(key);
     if (known !== undefined) return known;
@@ -1784,11 +1801,11 @@ const planModel = (
   };
   const setGroupFilters = (
     filters: Extract<Expression, { kind: "SetFilter" }>[],
-    isStopping: boolean,
+    flags: { isStopping: boolean },
   ) => {
     const operators = getGroupFilters(
       filters.map((filter) => getConstructedTable(filter.bound.set)),
-      isStopping,
+      flags.isStopping,
     );
     for (const [index, filter] of filters.entries()) {
       const location = filter.location;
@@ -1805,13 +1822,13 @@ const planModel = (
     const expression = !Array.isArray(node) && isExpression(node) ? node : undefined;
     const filters = expression === undefined ? undefined : getConstructsFilters(expression);
     if (filters !== undefined) {
-      setGroupFilters(filters, true);
+      setGroupFilters(filters, { isStopping: true });
       return;
     }
     const arms = expression === undefined ? [] : getUnion(expression);
     const built = arms.filter(isConstructsFilter);
     if (built.length > 0) {
-      setGroupFilters(built, false);
+      setGroupFilters(built, { isStopping: false });
       for (const arm of arms) if (!isConstructsFilter(arm)) stopUnlessAnyBuilt(arm);
       return;
     }
@@ -1912,7 +1929,7 @@ const planModel = (
       (name) =>
         `RECURSIVE ${name}(_, _)\n${name}(s, listValues) ==\n  IF listValues = <<>> THEN [s |-> s, args |-> <<>>]\n  ELSE LET listHead == ${element}(s, Head(listValues))\n           listRest == ${name}(listHead.s, Tail(listValues))\n       IN [s |-> listRest.s, args |-> <<listHead.v>> \\o listRest.args]`,
     );
-  const createConverter = (domain: Expression, type?: ts.TypeNode): string => {
+  const findConverter = (domain: Expression, type?: ts.TypeNode): string | Expression => {
     const plain = (body: string) =>
       lowerAs(
         define("Convert", (name) => `${name}(s, x) == [s |-> s, v |-> ${body}]`),
@@ -1944,7 +1961,7 @@ const planModel = (
         getCases(UNKNOWN_VALUES.map((value) => value.lowered)),
       );
     }
-    if (domain.kind === "SetFilter") return createConverter(domain.bound.set);
+    if (domain.kind === "SetFilter") return domain.bound.set;
     if (getConstructed(domain) !== undefined) {
       const renamed = copyDefinitions(renameModelValues(domain));
       const table = getConstructedTable(
@@ -2057,7 +2074,7 @@ const planModel = (
     if (domain.kind === "Identifier") {
       const definition = definitions.get(domain.name);
       return definition?.kind === "Operator" && definition.params.length === 0
-        ? createConverter(definition.body)
+        ? definition.body
         : unsupported(domain, type);
     }
     const tupleFactors = getTupleFactors(domain);
@@ -2275,6 +2292,11 @@ const planModel = (
     }
     return unsupported(domain, type);
   };
+  const createConverter = (domain: Expression, type?: ts.TypeNode): string => {
+    let found = findConverter(domain, type);
+    while (typeof found !== "string") found = findConverter(found);
+    return found;
+  };
 
   const notes = [...today.notes];
   const getTopLevelFunction = (name: string) => {
@@ -2382,7 +2404,7 @@ const planModel = (
     const parameters = exported.get(action)?.parameters ?? [];
     const args = guard.parameters.map((name) => {
       const index = parameters.indexOf(name);
-      const converter = boundConverters.get(`${action} ${index}`);
+      const converter = boundConverters.get(action, index);
       const lowering = converter === undefined ? undefined : lowerings.get(converter);
       return lowering === undefined ? undefined : `${lowering}(${values(index)})`;
     });
@@ -2392,30 +2414,42 @@ const planModel = (
   };
   const KEPT = new Set(["Init", "Next", "vars", "Spec"]);
   const isKept = (name: string) => KEPT.has(name) || exported.has(name);
-  const getFreeName = (base: string): string =>
-    definitions.has(base) || exported.has(base) || runtime.names.has(base)
-      ? getFreeName(`${base}_`)
-      : base;
+  const getFreeName = (base: string): string => {
+    let current = base;
+    while (definitions.has(current) || exported.has(current) || runtime.names.has(current))
+      current = `${current}_`;
+    return current;
+  };
   const guardedSteps = new Map<string, { operator: string; body: string }>();
   const getGuardedName = (base: string): string => {
-    const name = getFreeName(base);
-    return [...guardedSteps.values()].some((step) => step.operator === name)
-      ? getGuardedName(`${name}_`)
-      : name;
+    let current = base;
+    for (;;) {
+      const name = getFreeName(current);
+      if (![...guardedSteps.values()].some((step) => step.operator === name)) return name;
+      current = `${name}_`;
+    }
   };
   // TLC names a step whose \E set depends on the state after the definition that holds the \E.
-  const getInnerCall = (expression: Expression): Expression =>
-    expression.kind === "Exists" ? getInnerCall(expression.body) : expression;
+  const getInnerCall = (expression: Expression): Expression => {
+    let current = expression;
+    while (current.kind === "Exists") current = current.body;
+    return current;
+  };
   const renameInnerCall = (expression: Expression, operator: string): Expression =>
     expression.kind === "Exists"
       ? { ...expression, body: renameInnerCall(expression.body, operator) }
       : expression.kind === "Apply"
         ? { ...expression, operator }
         : expression;
-  const hasStateBound = (expression: Expression): boolean =>
-    expression.kind === "Exists" &&
-    (expression.bounds.some((bound) => isStateful(bound.set) || isComputed(bound.set)) ||
-      hasStateBound(expression.body));
+  const hasStateBound = (expression: Expression): boolean => {
+    let current = expression;
+    for (;;) {
+      if (current.kind !== "Exists") return false;
+      if (current.bounds.some((bound) => isStateful(bound.set) || isComputed(bound.set)))
+        return true;
+      current = current.body;
+    }
+  };
   const nameGuardedStep = (exists: QuantifierExpression): Expression => {
     const call = getInnerCall(exists);
     if (call.kind !== "Apply" || !exported.has(call.operator)) return exists;
@@ -2527,7 +2561,7 @@ const planModel = (
       const choice = guardChoices.get(action)?.get(index);
       return {
         bound: parameters[index],
-        converter: boundConverters.get(`${action} ${index}`),
+        converter: boundConverters.get(action, index),
         choice: choice?.parameters.length === 0 ? choice : undefined,
       };
     });
@@ -2586,7 +2620,7 @@ const planModel = (
       location: module.location,
     };
   };
-  const boundConverters = new Map<string, string>();
+  const boundConverters = new PairMap<string, number, string>();
   const guardChoices = new Map<string, Map<number, Guard>>();
   const rewriteBound = (bound: Bound, application: Application | undefined): Bound => {
     if (bound.pattern.kind !== "Name" || application === undefined) {
@@ -2599,7 +2633,8 @@ const planModel = (
     }
     if (position >= 0) {
       boundConverters.set(
-        `${application.name} ${position}`,
+        application.name,
+        position,
         isRestAt(application.name, position)
           ? getSpreader(bound.set)
           : getConverter(bound.set, exported.get(application.name)?.types[position]).name,
@@ -2852,19 +2887,19 @@ const planModel = (
     model: string,
     values: (index: number) => string,
     argumentsOf = name,
-    isStep = false,
+    flags: { isStep?: boolean } = {},
   ) => {
     const nativeName = getNativeName(name);
     const operator =
       hasRest(argumentsOf) || today.callSites.has(argumentsOf) || nativeName === undefined
         ? undefined
-        : isStep
+        : flags.isStep === true
           ? native?.getStepOperator(nativeName)
           : native?.getOperator(nativeName);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(argumentsOf)?.get(index);
-      const converter = boundConverters.get(`${argumentsOf} ${index}`);
+      const converter = boundConverters.get(argumentsOf, index);
       if (guard !== undefined) {
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
         return call === undefined
@@ -2941,7 +2976,7 @@ const planModel = (
       : `LET ${parameters
           .map((_value, index) => {
             const choice = guardChoices.get(action)?.get(index);
-            const converter = boundConverters.get(`${action} ${index}`);
+            const converter = boundConverters.get(action, index);
             const previous = index === 0 ? state : `e${index}.s`;
             return choice !== undefined
               ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> g${index + 1}.elements[GuardPosition(g${index + 1}.state, g${index + 1}.elements, ${values(index)})]]`
@@ -3025,7 +3060,9 @@ const planModel = (
       );
       continue;
     }
-    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`, action, true);
+    const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`, action, {
+      isStep: true,
+    });
     const run =
       nativeCall === undefined
         ? step
@@ -3050,7 +3087,7 @@ const planModel = (
         );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
-      boundConverters.set(`${name} ${index}`, converter);
+      boundConverters.set(name, index, converter);
     }
     actionParameters.set(name, names);
     return innerConverters;
@@ -3104,11 +3141,12 @@ const planModel = (
   };
   const findBounds = (name: string, expression: Expression | undefined) => {
     const innerCount = today.callSites.has(name) ? 1 : (exported.get(name)?.parameters.length ?? 0);
-    const innerCollect = (inner: Expression | undefined, found: Bound[]): Bound[] =>
-      found.length >= innerCount || inner?.kind !== "Forall"
-        ? found
-        : innerCollect(inner.body, [...found, ...inner.bounds]);
-    const bounds = innerCollect(expression, []);
+    const bounds: Bound[] = [];
+    let inner = expression;
+    while (bounds.length < innerCount && inner?.kind === "Forall") {
+      bounds.push(...inner.bounds);
+      inner = inner.body;
+    }
     return bounds.length < innerCount ? undefined : bounds.slice(0, innerCount);
   };
   const getBounds = (name: string, expression: Expression | undefined): Bound[] => {
@@ -3124,13 +3162,16 @@ const planModel = (
       : `\\A ${bounds.map((bound) => `${bound.pattern.kind === "Name" ? bound.pattern.name : ""} \\in ${printExpression(rewriteGuards(bound.set))}`).join(", ")} : ${body}`;
   const boundNames = (bounds: Bound[]) =>
     bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
-  const isCallCheck = (expression: Expression | undefined): boolean =>
-    expression?.kind === "Forall"
-      ? isCallCheck(expression.body)
-      : expression?.kind === "Let" &&
-        expression.body.kind === "Apply" &&
-        expression.body.operator === "=" &&
-        expression.definitions.some((definition) => /^result(_\d+)?$/.test(definition.name));
+  const isCallCheck = (expression: Expression | undefined): boolean => {
+    let current = expression;
+    while (current?.kind === "Forall") current = current.body;
+    return (
+      current?.kind === "Let" &&
+      current.body.kind === "Apply" &&
+      current.body.operator === "=" &&
+      current.definitions.some((definition) => /^result(_\d+)?$/.test(definition.name))
+    );
+  };
   const started = lowered === undefined ? "ModelStartState" : "ModelInitial";
   const defined = new Set<string>();
   const assumedNames = new Map<string, string>();
@@ -3224,7 +3265,7 @@ const planModel = (
       | "AwaitedFaultStepOf"
       | "SettledFaultStepOf",
     bounds: Bound[],
-    isSkippable: boolean,
+    flags: { isSkippable: boolean },
   ): Expression => {
     const names = boundNames(bounds);
     const step = defineCheck(name, kind, bounds);
@@ -3247,7 +3288,11 @@ const planModel = (
           kind: "Exists",
           bounds: bounds.map((bound) => ({
             ...bound,
-            set: { kind: "Identifier", name: getArgumentDomain(bound.set, isSkippable), location },
+            set: {
+              kind: "Identifier",
+              name: getArgumentDomain(bound.set, flags.isSkippable),
+              location,
+            },
           })),
           body: applied,
           location,
@@ -3364,7 +3409,7 @@ const planModel = (
               ? "CheckStepOf"
               : "FaultStepOf",
           bounds,
-          true,
+          { isSkippable: true },
         ),
       );
       noteSkippedInvariant(name, bounds);
@@ -3596,7 +3641,7 @@ const planModel = (
                 ? "CheckStepOf"
                 : "FaultStepOf",
             bounds,
-            isSkippable,
+            { isSkippable },
           ),
         );
       }
@@ -3659,11 +3704,21 @@ const planModel = (
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
-    const viewOp = define("ViewOf", (operatorName) => {
-      const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
-    });
+    const defineShownView = () => {
+      const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
+      return define("ViewOf", (operatorName) => {
+        const value = `${viewValue}(r.s, Val(r), 0)`;
+        return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      });
+    };
+    const viewOp =
+      exported.get(viewName)?.tags.get("view") === "after"
+        ? define(
+            "ViewOf",
+            (operatorName) =>
+              `${operatorName}(m) == StepEnd(Completed(ModelCall(StepStart(${getState("m")}), ${getBinding(viewName)}, <<>>)).s)`,
+          )
+        : defineShownView();
     if (options.isService === true) serviceView = viewOp;
     steps.push(
       `${viewName} == ${options.isService === true ? calls : `ApplyTo(${viewOp}, ${variable})`}`,
@@ -3692,7 +3747,7 @@ const planModel = (
     if (refinement !== undefined) {
       entries.add(name);
       defined.add(name);
-      const refined = defineRefinedValue(define, refinement.graph !== undefined);
+      const refined = defineRefinedValue(define, { isExact: refinement.graph !== undefined });
       const swap = defineRefinedSwap(define);
       const getPlace = (field: string) =>
         `${field} in ${getShownName(name)}, which TLA.refines takes`;
@@ -4039,7 +4094,7 @@ const planModel = (
         `ModuleVariable(s, ${shownIds[index]}, ${getUnitsOf(name)}, ${JSON.stringify(`${moduleLabels[index]}.${name}`)}, ShownValue)`,
     ),
   );
-  const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
+  const isSpelled = fields.every((field) => /^(?![WS]F_)[\d_]*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
@@ -4247,13 +4302,15 @@ const planModel = (
     const loweredTail =
       lowered === undefined
         ? [
-            ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
+            ...(useViewSymmetry
+              ? getSymmetricDefinitions(symmetric, { includeViewSym: true })
+              : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
             `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(RandomStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]), ${isKeepingReadNumbers ? "TRUE" : "FALSE"}))`,
             "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [
-            ...getSymmetricDefinitions(symmetric, useViewSymmetry),
+            ...getSymmetricDefinitions(symmetric, { includeViewSym: useViewSymmetry }),
             ...getLoweredSteps(lowered, loweredOptions, loweredInstance, "").filter(
               (line) => line !== "",
             ),
@@ -4290,7 +4347,7 @@ const planModel = (
       ...(lowered === undefined
         ? loweredTail
         : [
-            ...getSymmetricDefinitions(symmetric, useViewSymmetry),
+            ...getSymmetricDefinitions(symmetric, { includeViewSym: useViewSymmetry }),
             ...getLoweredSteps(lowered, loweredOptions, loweredInstance, filteredLowered),
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
@@ -4327,7 +4384,7 @@ const planModel = (
       const moduleFile = serviceFile.ensureSourceFile?.() ?? serviceFile.sourceFile;
       const program = createParseProgram(
         moduleFile.fileName,
-        serviceFile.kind === "module",
+        { isModule: serviceFile.kind === "module" },
         () => moduleFile,
       );
       return hasWriterOfModuleVariable(moduleFile, program.getTypeChecker());
@@ -4526,39 +4583,39 @@ export const compileModelToJsTla = (
   runtime: JsTlaRuntime,
   options: ModelOptions = {},
 ): JsTlaModel | JsTlaScript => {
-  const system = options.system ?? getHostSystem();
-  const plan = planModel(source, fileName, runtime, { ...options, system });
-  if (plan.isScript) return plan;
-  const compiled = getOutcome(() =>
-    compileToJsTla(plan.code, fileName, runtime, {
-      isModule: plan.isModule,
-      releaseParsedFiles: options.releaseParsedFiles,
-      model: {
-        steps: plan.getSteps(),
-        entries: [...plan.entries],
-        hasProcess: true,
-        isStrict: plan.isStrict,
-        isCompiled: true,
-        reads: plan.reads,
-        extensions: plan.extensions,
-        assumptions: plan.assumptions,
-        typeChecks: plan.typeChecks,
-        domModel: plan.domModel,
-        domTables: plan.domTables,
-        refinementKey: plan.refinementKey,
-        isService: options.isService,
-      },
-      system,
-      isEnvironmentLearned: options.isEnvironmentLearned,
-    }),
-  );
-  if ("value" in compiled) return plan.finish(compiled.value);
-  const takenNames = options.takenNames ?? new Set<string>();
-  if (!(compiled.error instanceof TlaTakenNameError) || takenNames.has(compiled.error.taken)) {
-    throw compiled.error;
+  let takenNames = options.takenNames;
+  for (;;) {
+    const system = options.system ?? getHostSystem();
+    const plan = planModel(source, fileName, runtime, { ...options, takenNames, system });
+    if (plan.isScript) return plan;
+    const compiled = getOutcome(() =>
+      compileToJsTla(plan.code, fileName, runtime, {
+        isModule: plan.isModule,
+        releaseParsedFiles: options.releaseParsedFiles,
+        model: {
+          steps: plan.getSteps(),
+          entries: [...plan.entries],
+          hasProcess: true,
+          isStrict: plan.isStrict,
+          isCompiled: true,
+          reads: plan.reads,
+          extensions: plan.extensions,
+          assumptions: plan.assumptions,
+          typeChecks: plan.typeChecks,
+          domModel: plan.domModel,
+          domTables: plan.domTables,
+          refinementKey: plan.refinementKey,
+          isService: options.isService,
+        },
+        system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
+      }),
+    );
+    if ("value" in compiled) return plan.finish(compiled.value);
+    const known = takenNames ?? new Set<string>();
+    if (!(compiled.error instanceof TlaTakenNameError) || known.has(compiled.error.taken)) {
+      throw compiled.error;
+    }
+    takenNames = new Set([...known, compiled.error.taken]);
   }
-  return compileModelToJsTla(source, fileName, runtime, {
-    ...options,
-    takenNames: new Set([...takenNames, compiled.error.taken]),
-  });
 };

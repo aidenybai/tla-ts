@@ -1,13 +1,14 @@
 import { TlaTraceError } from "../errors";
 import { fileSystem } from "../file-system";
 import { isPlainObject } from "../observed-values";
+import { isError } from "../realm-checks";
 
 const parseStep = (text: string, place: string): unknown => {
   try {
     return JSON.parse(text);
   } catch (error) {
     throw new TlaTraceError(
-      `${place} isn't JSON: ${error instanceof Error ? error.message : String(error)}. A trace file holds a JSON array of steps, or one step in JSON on each line.`,
+      `${place} isn't JSON: ${isError(error) ? error.message : String(error)}. A trace file holds a JSON array of steps, or one step in JSON on each line.`,
     );
   }
 };

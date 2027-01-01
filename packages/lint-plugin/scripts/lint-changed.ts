@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { globSync, readFileSync } from "node:fs";
 
 interface Label {
   span: { line: number };
@@ -48,11 +49,15 @@ const getPath = (path: string) =>
 
 const lintFiles = (files: Map<string, ChangedFile>) => {
   const paths = Array.from(files.values(), (file) => file.path);
-  const lint = spawnSync("vp", ["lint", "--format", "json", "--", ...paths], {
-    encoding: "utf8",
-    maxBuffer: MAX_BUFFER,
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  const lint = spawnSync(
+    "bun",
+    ["lint", "--no-script", "--flavor=oxlint", "--format", "json", "--", ...paths],
+    {
+      encoding: "utf8",
+      maxBuffer: MAX_BUFFER,
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
   const report: LintReport = JSON.parse(lint.stdout);
   for (const diagnostic of report.diagnostics) {
     const line = diagnostic.labels[0].span.line;
@@ -64,10 +69,27 @@ const lintFiles = (files: Map<string, ChangedFile>) => {
 };
 
 const base = runGit("merge-base", "origin/main", "HEAD").trim();
+
+const packageNames = new Set(
+  globSync("packages/*/package.json").map((path): unknown =>
+    Reflect.get(Object(JSON.parse(readFileSync(path, "utf8"))), "name"),
+  ),
+);
+const changesets = runGit("diff", "--name-only", "--diff-filter=d", base, "--", ".changeset/*.md");
+for (const path of changesets.split("\n").filter(Boolean)) {
+  const header = readFileSync(path, "utf8").split(/^---$/m)[1] ?? "";
+  for (const entry of header.matchAll(/^["']?([^"':\n]+)["']?:/gm)) {
+    if (packageNames.has(entry[1])) continue;
+    console.log(`${path} names ${entry[1]}, which isn't a package of this workspace`);
+    process.exitCode = 1;
+  }
+}
+
 const patches = runGit(
   "-c",
   "core.quotePath=false",
   "diff",
+  "--ignore-all-space",
   "--unified=0",
   "--inter-hunk-context=0",
   "--output-indicator-new=>",

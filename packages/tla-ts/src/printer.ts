@@ -68,36 +68,40 @@ const getPrefix = (expression: Expression) =>
     : undefined;
 
 const isAtomic = (expression: Expression): boolean => {
-  switch (expression.kind) {
-    case "Apply":
-      return getInfix(expression) === undefined && getPrefix(expression) === undefined;
-    case "Prime":
-      return isAtomic(expression.expression);
-    case "Number":
-      return expression.value >= 0;
-    case "Identifier":
-    case "Decimal":
-    case "String":
-    case "OperatorReference":
-    case "ExceptAt":
-    case "Tuple":
-    case "SetEnumeration":
-    case "SetFilter":
-    case "SetMap":
-    case "Record":
-    case "RecordSet":
-    case "FunctionConstruction":
-    case "FunctionSet":
-    case "Except":
-    case "FunctionApplication":
-    case "FieldAccess":
-    case "BoxAction":
-    case "AngleAction":
-    case "WeakFairness":
-    case "StrongFairness":
-      return true;
-    default:
-      return false;
+  let current = expression;
+  for (;;) {
+    switch (current.kind) {
+      case "Apply":
+        return getInfix(current) === undefined && getPrefix(current) === undefined;
+      case "Prime":
+        current = current.expression;
+        continue;
+      case "Number":
+        return current.value >= 0;
+      case "Identifier":
+      case "Decimal":
+      case "String":
+      case "OperatorReference":
+      case "ExceptAt":
+      case "Tuple":
+      case "SetEnumeration":
+      case "SetFilter":
+      case "SetMap":
+      case "Record":
+      case "RecordSet":
+      case "FunctionConstruction":
+      case "FunctionSet":
+      case "Except":
+      case "FunctionApplication":
+      case "FieldAccess":
+      case "BoxAction":
+      case "AngleAction":
+      case "WeakFairness":
+      case "StrongFairness":
+        return true;
+      default:
+        return false;
+    }
   }
 };
 

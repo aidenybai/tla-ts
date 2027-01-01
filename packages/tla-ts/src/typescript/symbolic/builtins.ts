@@ -180,11 +180,13 @@ export const createGlobals = (
   };
 
   const isArray = (value: JsValue): boolean => {
-    heap.requireDescribed(value);
-    return (
-      value instanceof JsObject &&
-      (value.proxy === undefined ? value.className === "Array" : isArray(value.proxy.target))
-    );
+    let current = value;
+    for (;;) {
+      heap.requireDescribed(current);
+      if (!(current instanceof JsObject)) return false;
+      if (current.proxy === undefined) return current.className === "Array";
+      current = current.proxy.target;
+    }
   };
 
   const objects = tools.addConstructor(
@@ -335,10 +337,14 @@ export const createGlobals = (
   const functions = tools.addConstructor(
     "Function",
     1,
-    (_receiver, args) => {
+    (_receiver, args, newTarget) => {
       const texts = args.map(heap.toText);
       tools.runHost("Function", () => Function(...texts));
-      return compile(texts);
+      const compiled = compile(texts);
+      if (newTarget !== undefined && compiled instanceof JsObject) {
+        compiled.prototype = tools.getNewPrototype(newTarget, "Function");
+      }
+      return compiled;
     },
     Function,
   );
@@ -437,24 +443,32 @@ export const createGlobals = (
     return false;
   };
 
-  const findElement = (receiver: JsValue, args: readonly JsValue[], isBackward: boolean) => {
+  const findElement = (
+    receiver: JsValue,
+    args: readonly JsValue[],
+    options: { isBackward: boolean },
+  ) => {
     const length = tools.getLength(receiver);
     const callback = tools.requireFunction(args[0]);
     for (let step = 0; step < length; step++) {
-      const index = isBackward ? length - 1 - step : step;
+      const index = options.isBackward ? length - 1 - step : step;
       const value = heap.get(receiver, String(index));
       if (isTruthy(heap.call(callback, args[1], [value, index, receiver]))) return { index, value };
     }
     return { index: -1, value: undefined };
   };
 
-  const reduceElements = (receiver: JsValue, args: readonly JsValue[], isBackward: boolean) => {
+  const reduceElements = (
+    receiver: JsValue,
+    args: readonly JsValue[],
+    options: { isBackward: boolean },
+  ) => {
     const length = tools.getLength(receiver);
     const callback = tools.requireFunction(args[0]);
     let isStarted = args.length > 1;
     let total = args[1];
     for (let step = 0; step < length; step++) {
-      const index = isBackward ? length - 1 - step : step;
+      const index = options.isBackward ? length - 1 - step : step;
       if (!heap.has(heap.getObject(receiver), String(index))) continue;
       const value = heap.get(receiver, String(index));
       total = isStarted ? heap.call(callback, undefined, [total, value, index, receiver]) : value;
@@ -464,11 +478,13 @@ export const createGlobals = (
     throw heap.createError("TypeError", "Reduce of empty array with no initial value");
   };
 
-  const requirePlainArray = (receiver: JsValue) => {
-    if (receiver instanceof JsObject && receiver.className === "Array") {
-      if (heap.getPrototypeOf(receiver) !== arrays.prototype) {
-        throw heap.refuse("a method of a subclass of Array");
-      }
+  const requirePlainSpecies = (receiver: JsValue) => {
+    if (!isArray(receiver)) return;
+    const constructor = heap.get(receiver, "constructor");
+    const species =
+      constructor instanceof JsObject ? heap.get(constructor, Symbol.species) : constructor;
+    if (species !== undefined && species !== null && species !== arrays.constructor) {
+      throw heap.refuse("a method that makes an instance of a subclass of Array");
     }
   };
 
@@ -567,14 +583,16 @@ export const createGlobals = (
     "Array",
     1,
     (_receiver, args, newTarget) => {
-      requireOwnTarget(newTarget, arrays.constructor);
+      const prototype =
+        newTarget === undefined ? arrays.prototype : tools.getNewPrototype(newTarget, "Array");
       const isLength =
         typeof args[0] === "number" ||
         args[0] instanceof Quotient ||
         (args[0] instanceof Symbolic && args[0].type === "number");
-      if (args.length !== 1 || !isLength) return heap.createArray(args);
-      const array = heap.createArray([]);
-      heap.set(array, "length", args[0]);
+      const hasLength = args.length === 1 && isLength;
+      const array = heap.createArray(hasLength ? [] : args);
+      array.prototype = prototype;
+      if (hasLength) heap.set(array, "length", args[0]);
       return array;
     },
     Array,
@@ -609,6 +627,7 @@ export const createGlobals = (
       return heap.createArray(values);
     },
   });
+  tools.addAccessor(arrays.constructor, Symbol.species, (receiver) => receiver);
   const createArrayIterator = addIterator(heap, [].values());
   const arrayMethods: Methods = {
     push: (receiver, args) => {
@@ -635,7 +654,7 @@ export const createGlobals = (
     },
     unshift: (receiver, args) => replaceRange(receiver, listFilled(receiver), 0, 0, args),
     slice: (receiver, args) => {
-      requirePlainArray(receiver);
+      requirePlainSpecies(receiver);
       if (receiver instanceof JsObject && receiver.base !== undefined) {
         const start = tools.toCount(args[0], 0);
         const end = args[1] === undefined ? 0 : tools.toCount(args[1], 0);
@@ -653,7 +672,7 @@ export const createGlobals = (
       );
     },
     concat: (receiver, args) => {
-      requirePlainArray(receiver);
+      requirePlainSpecies(receiver);
       return heap.createArray(
         [receiver, ...args].flatMap((value) => {
           if (!(value instanceof JsObject)) return [value];
@@ -700,14 +719,14 @@ export const createGlobals = (
         (value, index) => index >= first && isElement(receiver, index, value, args[0]),
       );
     },
-    findIndex: (receiver, args) => findElement(receiver, args, false).index,
-    find: (receiver, args) => findElement(receiver, args, false).value,
+    findIndex: (receiver, args) => findElement(receiver, args, { isBackward: false }).index,
+    find: (receiver, args) => findElement(receiver, args, { isBackward: false }).value,
     forEach: (receiver, args) => {
       visit(receiver, args, () => false);
       return undefined;
     },
     map: (receiver, args) => {
-      requirePlainArray(receiver);
+      requirePlainSpecies(receiver);
       const results = heap.createArray([]);
       const length = tools.getLength(receiver);
       visit(receiver, args, (result, _value, index) => {
@@ -718,7 +737,7 @@ export const createGlobals = (
       return results;
     },
     filter: (receiver, args) => {
-      requirePlainArray(receiver);
+      requirePlainSpecies(receiver);
       const kept: JsValue[] = [];
       visit(receiver, args, (result, value) => {
         if (isTruthy(result)) kept.push(value);
@@ -728,8 +747,8 @@ export const createGlobals = (
     },
     some: (receiver, args) => visit(receiver, args, isTruthy),
     every: (receiver, args) => !visit(receiver, args, (result) => !isTruthy(result)),
-    reduce: (receiver, args) => reduceElements(receiver, args, false),
-    reduceRight: (receiver, args) => reduceElements(receiver, args, true),
+    reduce: (receiver, args) => reduceElements(receiver, args, { isBackward: false }),
+    reduceRight: (receiver, args) => reduceElements(receiver, args, { isBackward: true }),
     at: (receiver, args) => {
       const index = tools.toCount(args[0], 0);
       if (index < 0 && receiver instanceof JsObject && receiver.base !== undefined) {
@@ -749,16 +768,16 @@ export const createGlobals = (
         .list(receiver)
         .findLastIndex((value, index) => isElement(receiver, index, value, args[0]));
     },
-    findLast: (receiver, args) => findElement(receiver, args, true).value,
-    findLastIndex: (receiver, args) => findElement(receiver, args, true).index,
+    findLast: (receiver, args) => findElement(receiver, args, { isBackward: true }).value,
+    findLastIndex: (receiver, args) => findElement(receiver, args, { isBackward: true }).index,
     flat: (receiver, args) => {
-      requirePlainArray(receiver);
+      requirePlainSpecies(receiver);
       return heap.createArray(
         flatten(receiver, args[0] === undefined ? 1 : tools.toCount(args[0], 0)),
       );
     },
     flatMap: (receiver, args) => {
-      requirePlainArray(receiver);
+      requirePlainSpecies(receiver);
       const results: JsValue[] = [];
       visit(receiver, args, (result) => {
         results.push(...(isArray(result) ? listFilled(result) : [result]));
@@ -767,7 +786,7 @@ export const createGlobals = (
       return heap.createArray(results);
     },
     splice: (receiver, args) => {
-      requirePlainArray(receiver);
+      requirePlainSpecies(receiver);
       const values = listFilled(receiver);
       const start = getRange(values.length, args[0], undefined)[0];
       const count =
@@ -895,9 +914,32 @@ export const createGlobals = (
     },
     set: (receiver, args) => setEntry(requireEntries(receiver), args[0], args[1]),
   };
-  const addCollection = (name: ObjectClass & Intrinsic, host: object, isMap: boolean) => {
+  const groupBy: Method = (_receiver, args) => {
+    const callback = tools.requireFunction(args[1]);
+    const groups = heap.createObject("Map", heap.getPrototype("Map"));
+    const positions = new Map<JsValue, JsValue>();
+    groups.entries = positions;
+    const members: JsValue[][] = [];
+    let index = 0;
+    visitValues(iterate(heap, args[0]), (value) => {
+      const key = heap.call(callback, undefined, [value, index]);
+      index += 1;
+      const found = heap.findEntry(groups, key);
+      if (found === undefined) setEntry(groups, key, members.push([value]) - 1);
+      else members[Number(positions.get(found.key))].push(value);
+    });
+    for (const [key, position] of positions) {
+      positions.set(key, heap.createArray(members[Number(position)]));
+    }
+    return groups;
+  };
+  const addCollection = (
+    name: ObjectClass & Intrinsic,
+    host: object,
+    options: { isMap: boolean },
+  ) => {
     const isListed = !name.startsWith("Weak");
-    const adder = isMap ? "set" : "add";
+    const adder = options.isMap ? "set" : "add";
     const collection = tools.addConstructor(
       name,
       0,
@@ -907,7 +949,7 @@ export const createGlobals = (
         if (args[0] === undefined || args[0] === null) return created;
         const add = heap.get(created, adder);
         visitValues(iterate(heap, args[0]), (entry) => {
-          const pair = isMap ? requireKnownObject(entry) : undefined;
+          const pair = options.isMap ? requireKnownObject(entry) : undefined;
           heap.call(
             add,
             created,
@@ -921,7 +963,7 @@ export const createGlobals = (
     tools.addMethods(collection.prototype, {
       ...collectionMethods,
       ...(isListed ? listMethods : {}),
-      ...(isMap
+      ...(options.isMap
         ? mapMethods
         : {
             add: (receiver: JsValue, args: readonly JsValue[]) =>
@@ -937,13 +979,14 @@ export const createGlobals = (
     heap.defineHidden(
       collection.prototype,
       Symbol.iterator,
-      heap.get(collection.prototype, isMap ? "entries" : "values"),
+      heap.get(collection.prototype, options.isMap ? "entries" : "values"),
     );
+    if (options.isMap) tools.addMethods(collection.constructor, { groupBy });
   };
-  addCollection("Map", Map, true);
-  addCollection("Set", Set, false);
-  addCollection("WeakMap", WeakMap, true);
-  addCollection("WeakSet", WeakSet, false);
+  addCollection("Map", Map, { isMap: true });
+  addCollection("Set", Set, { isMap: false });
+  addCollection("WeakMap", WeakMap, { isMap: true });
+  addCollection("WeakSet", WeakSet, { isMap: false });
 
   const createThrowable: Construct = (args, prototype) => {
     const error = heap.createObject("Error", prototype);
