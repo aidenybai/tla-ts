@@ -24,6 +24,10 @@ These false claims no longer prove:
 
 A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. The prover now follows a `using` declaration. It still stops where an error from the disposal hides another error.
 
+Where the caller's code may run a callback that counts, as in `count++`, the prover knows that the variable only moves in one direction from the value it held before.
+
+The prover no longer runs every function again when a run of one function learns something that only this function uses.
+
 A module list that grows with each call no longer stops a claim that doesn't read it. A program whose state doubles with each call now stops with a message, where the prover used to hang.
 
 Some correct contracts now stop where they proved before. A statement beside the unusual call changes module state in a way that the prover can't describe, such as `list.push(1)` into a module list that the contract reads. The prover already refused these contracts without the unusual call.
