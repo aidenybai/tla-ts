@@ -2642,7 +2642,7 @@ const createExpand = (
     ends: [],
     spares: [],
     data: bytes.data,
-    words: new Int32Array(0),
+    words: new Int32Array(bytes.data.buffer),
     size: 0,
     start: 0,
   };
