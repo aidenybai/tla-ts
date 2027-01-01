@@ -126,7 +126,9 @@ export const createEmitter = (session: Session) => {
       emitNodes: Object.fromEntries(
         encoded.kinds.flatMap((kind, index) =>
           node.file.fileName === "" &&
-          (kind === SyntaxKind.TypeLiteral || kind === SyntaxKind.MappedType)
+          (kind === SyntaxKind.TypeLiteral ||
+            kind === SyntaxKind.MappedType ||
+            kind === SyntaxKind.TupleType)
             ? [[index, { emitFlags: EmitFlags.SingleLine }]]
             : [],
         ),

@@ -110,6 +110,25 @@ type PassedKeys<T, K extends keyof T> = Flags<T, K>;
     expect(getFlags("Empty")).toEqual([[], 0, 0]);
     expect(getFlags("Pair")).toEqual([[flags.Required, flags.Optional], 2, 1]);
   });
+
+  it.each([
+    "[first?: readonly [string, number] | undefined, ...rest: [1, [2]][]]",
+    "{ row: [left: 1, right: { depth: 2; }]; }",
+  ])("print %s on one line", (text) => {
+    const aliases = getAliases(compiler, `type Printed = ${text};\n`);
+    const type = aliases.types.get("Printed");
+    if (type === undefined) throw new Error("expected the type Printed");
+    const node = aliases.checker.typeToTypeNode(
+      type,
+      undefined,
+      compiler.NodeBuilderFlags.InTypeAlias | compiler.NodeBuilderFlags.NoTruncation,
+    );
+    if (node === undefined) throw new Error("expected a node for the type Printed");
+    const file = compiler.createSourceFile(PATH, "", compiler.ScriptTarget.ESNext);
+    expect(compiler.createPrinter().printNode(compiler.EmitHint.Unspecified, node, file)).toBe(
+      text,
+    );
+  });
 });
 
 it.each(COMPILERS)(
