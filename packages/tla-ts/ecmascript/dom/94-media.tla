@@ -375,12 +375,12 @@ MediaParsed(s, element) ==
 MediaPoster(s, element) ==
   IF MediaIsLazy(s, element) /\ WebAttrOr(s, element, N("poster"), <<>>) # <<>> THEN MediaWatch(MediaPut(s, element, [isHeld |-> TRUE]), element)
   ELSE MediaPosterGet(MediaPut(s, element, [isHeld |-> FALSE]), element)
+MediaPosterOptions(s, element) == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
 MediaPosterGet(s, element) ==
   LET src == WebAttrOr(s, element, N("poster"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       now == WebState(s).time
-      asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
-      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
+      got == ScriptTimed(ScriptGet(s, url.url, MediaPosterOptions(s, element), now), url.url, N("video"), now, FALSE)
       data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r), WebWriteUrl(url.url))
       poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url), isShared |-> got.r.kind # "opaque"] @@ data
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])
