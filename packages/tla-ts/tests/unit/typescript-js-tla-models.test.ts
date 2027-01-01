@@ -12210,6 +12210,19 @@ export const grow = (size: number) => add(size, STEP);
     });
 
     it.each([
+      ["global", "const host = typeof global === 'object' && global;\n"],
+      ["globalThis under a name", "const host = globalThis;\n"],
+      ["every key of globalThis", "const host = Object.keys(globalThis).length > 0;\n"],
+      ["process.nextTick", "const host = typeof process.nextTick === 'function';\n"],
+    ])("keeps a model lowered where an imported module reads %s", async (_title, setup) => {
+      const library = `${setup}export const grow = (size: number) => (host ? size + 1 : size + 2);\n`;
+      write("reading.ts", library);
+      const path = write("reading-model.ts", source("reading.ts"));
+      const result = await checkModel(source("reading.ts"), path);
+      expectCounts(result).toEqual(await checkInNode(library));
+    });
+
+    it.each([
       ["itself", "Math.max = () => 3;\n"],
       [
         "through another name",
