@@ -157,3 +157,21 @@ describe("the painter's contours", () => {
     });
   });
 });
+
+// https://drafts.csswg.org/css-masking-1/#the-clip-path
+it("has the boxes of an inline box that one line holds", async () => {
+  const getOuts = (word: string, ends: string) =>
+    `[i \\in 1..4 |-> NumToInt(RimOuts([k |-> "inline", ends |-> ${ends}, edges |-> [margin |-> <<64, 0, 0, 0>>, border |-> <<128, 0, 0, 0>>, padding |-> <<192, 0, 0, 0>>]], N("${word}"))[i])] = `;
+  const whole = "<<TRUE, TRUE>>";
+  expect(
+    await print(
+      [
+        `${getOuts("margin-box", whole)}<<1, 0, 0, 0>>`,
+        `${getOuts("padding-box", whole)}<<-2, 0, 0, 0>>`,
+        `${getOuts("content-box", whole)}<<-5, 0, 0, 0>>`,
+        `${getOuts("content-box", "<<TRUE, FALSE>>")}<<0, 0, 0, 0>>`,
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
+});

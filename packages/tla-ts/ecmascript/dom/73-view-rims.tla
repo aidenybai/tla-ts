@@ -218,10 +218,11 @@ RimUncut(got, frag) ==
 RimWhole(node) == [node |-> node, k |-> "box"]
 RimIsDrawn(s, node) == IF node.type = "pseudo" THEN FALSE ELSE ShapeLocal(s, node) \notin {<<>>, N("foreignObject")} /\ ~ShapeIsOuter(s, node)
 RimOuts(frag, word) ==
-  LET Side(i) == CASE frag.k = "inline" -> 0
-                   [] word = N("padding-box") -> 0 - frag.border[i]
-                   [] word \in {N("content-box"), N("fill-box")} -> 0 - frag.border[i] - frag.padding[i]
-                   [] word = N("margin-box") -> frag.margin[i]
+  LET edges == IF frag.k = "inline" THEN frag.edges ELSE frag
+      Side(i) == CASE frag.k = "inline" /\ (frag.ends # <<TRUE, TRUE>> \/ edges = Absent) -> 0
+                   [] word = N("padding-box") -> 0 - edges.border[i]
+                   [] word \in {N("content-box"), N("fill-box")} -> 0 - edges.border[i] - edges.padding[i]
+                   [] word = N("margin-box") -> LayoutOr(edges.margin[i], 0)
                    [] OTHER -> 0
   IN IF word = N("half-border-box") /\ frag.k = "box" THEN [i \in 1..4 |-> NumNeg(NumMul(LayoutNum(frag.border[i]), PathHalf))] \o <<>> ELSE [i \in 1..4 |-> LayoutNum(Side(i))] \o <<>>
 RimBox(g, node, view, word) ==
