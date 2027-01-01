@@ -39,8 +39,8 @@ AspectClamp(g, box, size, base, extra, least, given) ==
       low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
       sentHigh == Sent(N("max-height"))
       high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(own, 0)), low)
-      isFloored == least = Absent /\ box.v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(box.v, 1) /\ AspectIsLed(box, base)
-      floor == IF ~isFloored THEN LayoutOr(own, 0) ELSE LET span == LayoutSpan(g, box) IN IF most = Absent THEN span[1] ELSE LayoutMin(span[1], most)
+      isFloored == box.v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(box.v, 1) /\ AspectIsLed(box, base)
+      floor == IF ~isFloored THEN LayoutOr(own, 0) ELSE LET span == LayoutSpan(g, box) IN LayoutCalced(box.v, N("min-width"), IF most = Absent THEN span[1] ELSE LayoutMin(span[1], most), base, extra)
       bound == IF high = Absent THEN size ELSE LayoutMin(size, high)
       held == IF most = Absent THEN bound ELSE LayoutMin(bound, most)
   IN LayoutMax(LayoutMax(held, low), floor)
@@ -54,12 +54,12 @@ AspectBare(box) == [AspectFreed(box, 2) EXCEPT !.v[N("aspect-ratio")] = N("auto"
 \* Lays out a box whose height comes from its width and grows with its content.
 AspectPlace(g, box, x, y, w, floats, room) ==
   LET extra == FlexExtra(LayoutEdges(box.v, room))
-      sent == AspectDown(box.v, AspectOf(box), w, extra[1], extra[2])
+      sent == LayoutCalced(box.v, N("height"), AspectDown(box.v, AspectOf(box), w, extra[1], extra[2]), Absent, extra[2])
       isFloored == box.v[N("min-height")] = N("auto") /\ ~LayoutScrollsOn(box.v, 2)
       tall == LayoutClampTall(box.v, sent, sent, Absent, extra[2])
       natural == IF isFloored /\ FlexIsWrapping(box) THEN FlexLeast(g, box, w) ELSE IF isFloored THEN LayoutPlace(g, [base |-> tall] @@ AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
   \* Percentages are of the height that the ratio gives, without what the content adds to it.
-  IN LayoutPlace(g, [base |-> tall] @@ box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
+  IN LayoutPlace(g, [base |-> tall] @@ box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, LayoutCalced(box.v, N("min-height"), natural, Absent, extra[2])), sent, Absent, extra[2]), floats, room)
 AspectWith(box, name, size, extra) ==
   [box EXCEPT !.v = (name :> CssNumberText(LayoutNum(IF box.v[N("box-sizing")] = N("border-box") THEN size + extra ELSE size)) \o N("px")) @@ LayoutUncalced(box.v, {name}) @@ @]
 \* An item that its line stretches to a known height has that height from the start (CSS Flexbox 1 §9.8).

@@ -30,7 +30,7 @@ setTimeout(() => {
 });
 
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
-it("lays out rows of vertical items, a table part in a line and boxes that have no room", async () => {
+it("lays out rows of vertical items, a table part in a line, boxes that have no room and sizes from a ratio", async () => {
   expect(
     await checkPage(`<style>
 body { margin: 0; font: 16px/1 monospace }
@@ -49,10 +49,16 @@ body { margin: 0; font: 16px/1 monospace }
 <div id="anchor"></div><div id="tip"></div><div id="note"></div>
 <div style="position: relative; width: 100px"><div id="side"></div></div>
 <span id="item" style="display: inline list-item">B<b style="display: table-cell">T</b>C</span>
+<div class="led" style="aspect-ratio: 1/2; height: 100px; width: calc-size(auto, size + 50px)"></div>
+<div class="led" style="aspect-ratio: 1/2; height: 100px; min-width: calc-size(auto, size - 50px)"><div style="width: 150px"></div></div>
+<div class="led" style="aspect-ratio: 2/1; width: 100px; height: calc-size(auto, size + 50px)"></div>
+<div class="led" style="aspect-ratio: 2/1; width: 100px; min-height: calc-size(auto, size - 50px)"><div style="height: 150px"></div></div>
 <script>
 const tops = [...document.querySelectorAll(".rows > div, #tip")].map((box) => box.getBoundingClientRect().top);
 if (String(tops) !== "0,40,120,160,20") throw new Error("the tops are " + tops);
 if (item.getClientRects().length !== 1) throw new Error("the table part splits its line");
+const led = [...document.querySelectorAll(".led")].flatMap((box) => [box.offsetWidth, box.offsetHeight]);
+if (led.some((size) => size !== 100)) throw new Error("the ratios give " + led);
 anchor.style.top = "40px";
 side.style.left = "80px";
 const moving = [note.offsetTop, side.offsetLeft];

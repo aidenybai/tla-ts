@@ -78053,8 +78053,8 @@ AspectClamp(g, box, size, base, extra, least, given) ==
       low == IF sentLow = Absent THEN 0 ELSE IF most = Absent THEN sentLow ELSE LayoutMin(sentLow, most)
       sentHigh == Sent(N("max-height"))
       high == IF sentHigh = Absent THEN Absent ELSE LayoutMax(LayoutMax(sentHigh, LayoutOr(own, 0)), low)
-      isFloored == least = Absent /\ box.v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(box.v, 1) /\ AspectIsLed(box, base)
-      floor == IF ~isFloored THEN LayoutOr(own, 0) ELSE LET span == LayoutSpan(g, box) IN IF most = Absent THEN span[1] ELSE LayoutMin(span[1], most)
+      isFloored == box.v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(box.v, 1) /\ AspectIsLed(box, base)
+      floor == IF ~isFloored THEN LayoutOr(own, 0) ELSE LET span == LayoutSpan(g, box) IN LayoutCalced(box.v, N("min-width"), IF most = Absent THEN span[1] ELSE LayoutMin(span[1], most), base, extra)
       bound == IF high = Absent THEN size ELSE LayoutMin(size, high)
       held == IF most = Absent THEN bound ELSE LayoutMin(bound, most)
   IN LayoutMax(LayoutMax(held, low), floor)
@@ -78066,12 +78066,12 @@ AspectFreed(box, axis) ==
 AspectBare(box) == [AspectFreed(box, 2) EXCEPT !.v[N("aspect-ratio")] = N("auto")]
 AspectPlace(g, box, x, y, w, floats, room) ==
   LET extra == FlexExtra(LayoutEdges(box.v, room))
-      sent == AspectDown(box.v, AspectOf(box), w, extra[1], extra[2])
+      sent == LayoutCalced(box.v, N("height"), AspectDown(box.v, AspectOf(box), w, extra[1], extra[2]), Absent, extra[2])
       isFloored == box.v[N("min-height")] = N("auto") /\ ~LayoutScrollsOn(box.v, 2)
       tall == LayoutClampTall(box.v, sent, sent, Absent, extra[2])
       natural == IF isFloored /\ FlexIsWrapping(box) THEN FlexLeast(g, box, w) ELSE IF isFloored THEN LayoutPlace(g, [base |-> tall] @@ AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
   \* Percentages are of the height that the ratio gives, without what the content adds to it.
-  IN LayoutPlace(g, [base |-> tall] @@ box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
+  IN LayoutPlace(g, [base |-> tall] @@ box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, LayoutCalced(box.v, N("min-height"), natural, Absent, extra[2])), sent, Absent, extra[2]), floats, room)
 AspectWith(box, name, size, extra) ==
   [box EXCEPT !.v = (name :> CssNumberText(LayoutNum(IF box.v[N("box-sizing")] = N("border-box") THEN size + extra ELSE size)) \o N("px")) @@ LayoutUncalced(box.v, {name}) @@ @]
 AspectHeld(box, item, room, cross) ==
@@ -80094,7 +80094,7 @@ LayoutWide(g, box, name, base, extra, free) ==
       Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
       isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
-  IN CASE isLed -> AspectWide(box, N("height"), base, extra)
+  IN CASE isLed -> Made(AspectWide(box, N("height"), base, extra))
        [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, base, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
        [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
@@ -80109,7 +80109,7 @@ LayoutBoundWide(g, box, size, base, extra, free) ==
   IN IF least = Absent THEN high ELSE LayoutMax(high, least)
 LayoutClampWide(g, box, size, base, extra, free) ==
   IF box.v[N("aspect-ratio")] = N("auto") THEN LayoutBoundWide(g, box, size, base, extra, free)
-  ELSE IF AspectIsLoose(box, N("width")) THEN AspectClamp(g, box, size, base, extra, LayoutWide(g, box, N("min-width"), base, extra, free), LayoutWide(g, box, N("max-width"), base, extra, free))
+  ELSE IF AspectIsLoose(box, N("width")) \/ (base = Absent /\ AspectIsLed(box, base)) THEN AspectClamp(g, box, size, base, extra, LayoutWide(g, box, N("min-width"), base, extra, free), LayoutWide(g, box, N("max-width"), base, extra, free))
   ELSE LayoutMax(LayoutBoundWide(g, box, size, base, extra, free), IF box.v[N("min-width")] \in LayoutContentWords THEN LayoutOr(AspectWide(box, N("height"), base, extra), 0) ELSE 0)
 LayoutLean(s, box, node) ==
   LET word == box.v[N("text-align")]

@@ -823,7 +823,7 @@ LayoutWide(g, box, name, base, extra, free) ==
       Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
       isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
-  IN CASE isLed -> AspectWide(box, N("height"), base, extra)
+  IN CASE isLed -> Made(AspectWide(box, N("height"), base, extra))
        [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, base, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
        [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
@@ -840,7 +840,7 @@ LayoutBoundWide(g, box, size, base, extra, free) ==
 \* The same with the limits that a ratio brings from the height.
 LayoutClampWide(g, box, size, base, extra, free) ==
   IF box.v[N("aspect-ratio")] = N("auto") THEN LayoutBoundWide(g, box, size, base, extra, free)
-  ELSE IF AspectIsLoose(box, N("width")) THEN AspectClamp(g, box, size, base, extra, LayoutWide(g, box, N("min-width"), base, extra, free), LayoutWide(g, box, N("max-width"), base, extra, free))
+  ELSE IF AspectIsLoose(box, N("width")) \/ (base = Absent /\ AspectIsLed(box, base)) THEN AspectClamp(g, box, size, base, extra, LayoutWide(g, box, N("min-width"), base, extra, free), LayoutWide(g, box, N("max-width"), base, extra, free))
   ELSE LayoutMax(LayoutBoundWide(g, box, size, base, extra, free), IF box.v[N("min-width")] \in LayoutContentWords THEN LayoutOr(AspectWide(box, N("height"), base, extra), 0) ELSE 0)
 \* Where an align attribute above a block puts it, or the text alignment that browsers have for that, or Absent (HTML §15.3.2).
 LayoutLean(s, box, node) ==
