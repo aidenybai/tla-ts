@@ -366,6 +366,20 @@ const isHarmlessModule = (name: ts.Expression | undefined) =>
   ts.isStringLiteralLike(name) &&
   HARMLESS_MODULES.has(name.text.replace(/^node:/, ""));
 
+/** Finds the file of the program that a module specifier names. */
+export const findProgramFile = (specifier: ts.Expression | undefined, checker: ts.TypeChecker) => {
+  if (specifier === undefined || !ts.isStringLiteralLike(specifier)) return undefined;
+  const file = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
+  const isOwn = file !== undefined && ts.isSourceFile(file) && !file.isDeclarationFile;
+  return isOwn && specifier.text.startsWith(".") ? file : undefined;
+};
+
+const isLoadingOther = (node: ts.Node, checker: ts.TypeChecker) => {
+  if (node.kind !== ts.SyntaxKind.ImportKeyword) return false;
+  const specifier = ts.isCallExpression(node.parent) ? node.parent.arguments[0] : undefined;
+  return !isHarmlessModule(specifier) && findProgramFile(specifier, checker) === undefined;
+};
+
 const isProcessModule = (name: ts.Expression) =>
   ts.isStringLiteralLike(name) && ["node:process", "process"].includes(name.text);
 
@@ -840,8 +854,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
         })
       );
     }
-    const source = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
-    return !specifier.text.startsWith(".") || source?.getSourceFile().isDeclarationFile !== false;
+    return findProgramFile(specifier, checker) === undefined;
   };
 
   const isGlobal = (node: ts.Identifier) =>
@@ -873,7 +886,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
   const isRunningOther = (node: ts.Node) =>
     ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
       ? isImportingOther(node)
-      : node.kind === ts.SyntaxKind.ImportKeyword ||
+      : isLoadingOther(node, checker) ||
         (isName(node) && writers.has(node.text) && isTakingWriter(node));
 
   const addHeld = (node: ts.Node, changes: ChangedKeys) => {

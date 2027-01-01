@@ -3,6 +3,7 @@ import { skipCasts } from "../context";
 import { isPrimitiveType } from "../proof-domains";
 import {
   createBuiltinUses,
+  findProgramFile,
   getDeclaredName,
   getReflected,
   HELD_KEY,
@@ -217,6 +218,19 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
   return (part: ts.Node) => {
     const reached = new Set<ts.Node>([part, ...given]);
     const names = new Set<string>();
+    const run = new Set<ts.Node>([part]);
+
+    const loadFile = (specifier: ts.Expression | undefined) => {
+      const file = findProgramFile(specifier, checker);
+      if (file === undefined || run.has(file)) return;
+      run.add(file);
+      reached.add(file);
+      for (const statement of file.statements) {
+        if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {
+          loadFile(statement.moduleSpecifier);
+        }
+      }
+    };
 
     const reachCallers = (code: ts.Node) => {
       const name = getDeclaredName(code);
@@ -259,20 +273,23 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
       ) {
         reachOwner(node);
       }
+      if (node.kind === ts.SyntaxKind.ImportKeyword && ts.isCallExpression(node.parent)) {
+        loadFile(node.parent.arguments[0]);
+      }
       const name = getName(node);
       if (name !== undefined) reachNamed(node, name);
     };
 
     const changes = createChanges();
-    uses.addChanges(part, changes);
     for (const node of reached) {
       uses.addHeld(node, changes);
       visitLater(node, (code) => uses.addChanges(code, changes));
       for (const inner of listNodes(node, () => true)) reach(inner);
     }
+    for (const code of run) uses.addChanges(code, changes);
     if (changes.builtins.delete(HELD_KEY)) {
       if (isGivenChanged) changes.builtins.add(ANY_KEY);
-      uses.addWritten(part, changes);
+      for (const code of run) uses.addWritten(code, changes);
       for (const node of reached) visitLater(node, (code) => uses.addWritten(code, changes));
     }
     if (changes.builtins.has(ANY_KEY)) changes.functions.add(ANY_KEY);

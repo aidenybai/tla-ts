@@ -2902,3 +2902,65 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     for (const code of CODES) expect(isProved(createLater(code, body, claim))).toBe(false);
   });
 });
+
+describe("laws next to an export that loads a module later", () => {
+  const isLawProved = (load: string, files: Record<string, string> = {}) => {
+    const source = `import { TLA } from "tla";
+export const load = async () => { ${load} };
+export const isSmall = TLA.forall((step: 0 | 1) => Math.max(step, 0) < 2);
+`;
+    try {
+      return compileSymbolicProofSpec({
+        source: desugar(source, "/main.ts", "prove"),
+        fileName: "/main.ts",
+        files: new Map(Object.entries(files)),
+      }).source.includes("\nisSmall ==\n  TRUE\n");
+    } catch (error) {
+      if (error instanceof TlaTypeScriptError) return false;
+      throw error;
+    }
+  };
+  const SHOW_PAGE = 'const page = await import("./page"); return page.show();';
+
+  it.each([
+    'await import("node:fs");',
+    'return (await import("node:path")).join("a", "b");',
+    'const { readFile } = await import("node:fs/promises"); return readFile("a", "utf8");',
+  ])("hold when it runs %s", (load) => {
+    expect(isLawProved(load)).toBe(true);
+  });
+
+  it.each([
+    'const vm = await import("node:vm"); vm.runInThisContext("Math.max = () => 5");',
+    'const { createRequire } = await import("node:module"); createRequire("/")("./page");',
+    'await import("node:fs"); Math.max = () => 5;',
+  ])("may break when it runs %s", (load) => {
+    expect(isLawProved(load)).toBe(false);
+  });
+
+  it.each([
+    ["export const show = () => 1;", ""],
+    ["let count = 0; export const show = () => { count += 1; return count; };", ""],
+    [
+      'import { all } from "./deep"; export const show = () => all;',
+      "export const all = [1, 2].map((one) => one * 2);",
+    ],
+  ])("hold when the loaded file is %s", (page, deep) => {
+    expect(isLawProved(SHOW_PAGE, { "/page.ts": page, "/deep.ts": deep })).toBe(true);
+  });
+
+  const BREAKING = "Math.max = () => 5;";
+
+  it.each([
+    [`${BREAKING} export const show = () => 1;`, ""],
+    [`export const show = () => { ${BREAKING} return 1; };`, ""],
+    [`class One { static { ${BREAKING} } } export const show = () => One;`, ""],
+    ["const held = Math; held.max = () => 5; export const show = () => 1;", ""],
+    ["Object.assign(Math, { max: () => 5 }); export const show = () => 1;", ""],
+    ['import "./deep"; export const show = () => 1;', `${BREAKING} export {};`],
+    ['export { show } from "./deep";', `${BREAKING} export const show = () => 1;`],
+    ['export const show = async () => import("./deep");', `${BREAKING} export {};`],
+  ])("may break when the loaded file is %s", (page, deep) => {
+    expect(isLawProved(SHOW_PAGE, { "/page.ts": page, "/deep.ts": deep })).toBe(false);
+  });
+});
