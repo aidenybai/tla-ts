@@ -26268,6 +26268,24 @@ Next == /\\ x = 0
     expect(lines?.at(-1)).toEqual(expected);
   });
 
+  it("counts the argument of an operator call that replaces a variable of nested instances for every call when the outer instance has a parameter, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE N2 ----\nVARIABLE c\nSame(z) == z\n---- MODULE N1 ----\nVARIABLE b\n---- MODULE N0 ----\nVARIABLE a\nWhole(z) == a\nPair(z) == <<a, z>>\n====\nD == INSTANCE N0 WITH a <- [f |-> b]\n====\nD == INSTANCE N1 WITH b <- Same(c)\n====\nI(n) == INSTANCE N2 WITH c <- x\nInit == x = 0\nNext == x' = 1 - x\nInv == <<I(1)!D!D!Whole(1), I(1)!D!D!Pair(1)>> # <<>>\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 21, col 8 to line 21, col 53 of module M: 2",
+      "|line 21, col 8 to line 21, col 46 of module M: 2",
+      "||line 21, col 10 to line 21, col 26 of module M: 2",
+      "||line 21, col 29 to line 21, col 44 of module M: 2",
+      "|||line 18, col 31 to line 18, col 31 of module M: 4",
+      "|||line 16, col 28 to line 16, col 34 of module M: 4",
+      "|||line 14, col 28 to line 14, col 36 of module M: 4",
+      "|||line 12, col 12 to line 12, col 19 of module M: 2",
+      "|line 21, col 50 to line 21, col 53 of module M: 2",
+    ]);
+  });
+
   it("counts the substitute of the innermost of three nested instances once when it calls an operator whose body is the outer substitute, as TLC does", async () => {
     const lines = await getCoverageLines(
       `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nVARIABLE u\n---- MODULE Middle ----\nVARIABLE t\nWhole(z) == t\n---- MODULE Inner ----\nVARIABLE s\nGet == s\n====\nK == INSTANCE Inner WITH s <- Whole(2)\n====\nJ == INSTANCE Middle WITH t <- <<u, u>>\n====\nId(z) == z\nConst(z) == y\nI == INSTANCE Outer WITH u <- Const(1)\nInit == x = 0 /\\ y \\in {0, 1}\nNext == {I!J!Whole(1) : k \\in {1, 2}} # {} /\\ x' = 1 - x /\\ y' = y\nInv == I!J!K!Get # <<4, 4>>\n====`,
