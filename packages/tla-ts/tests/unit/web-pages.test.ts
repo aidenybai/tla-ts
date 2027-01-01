@@ -30,7 +30,7 @@ setTimeout(() => {
 });
 
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
-it("sizes rows of vertical items and flips a box that has no room", async () => {
+it("lays out rows of vertical items, a table part in a line and a box that has no room", async () => {
   expect(
     await checkPage(`<style>
 body { margin: 0; font: 16px/1 monospace }
@@ -43,9 +43,11 @@ body { margin: 0; font: 16px/1 monospace }
 <div class="rows" style="display: grid"><div>This is some text</div><div>The cat is separated</div></div>
 <div class="rows" style="display: grid-lanes"><div>This is some text</div><div>The cat is separated</div></div>
 <div id="anchor"></div><div id="tip"></div>
+<span id="item" style="display: inline list-item">B<b style="display: table-cell">T</b>C</span>
 <script>
 const tops = [...document.querySelectorAll(".rows > div, #tip")].map((box) => box.getBoundingClientRect().top);
 if (String(tops) !== "0,40,120,160,20") throw new Error("the tops are " + tops);
+if (item.getClientRects().length !== 1) throw new Error("the table part splits its line");
 </script>`),
   ).toEqual([undefined, undefined]);
 });

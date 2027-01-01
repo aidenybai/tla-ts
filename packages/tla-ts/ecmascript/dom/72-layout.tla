@@ -206,7 +206,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       way == ModeWay(mode, space)
       v == LET turned == ModeValues(ModeWay(N("horizontal-tb"), mode), given) IN IF mode = given[N("writing-mode")] THEN turned ELSE [turned EXCEPT ![N("writing-mode")] = mode] @@ (N("-tall") :> TRUE)
       held == IF display = N("contents") THEN raw ELSE RubyAdopted(LayoutLed(g, node, raw), display, v)
-      kids == IF isTable \/ display \in TableParts \ {N("table-cell"), N("table-caption")} \/ display = N("contents") THEN held ELSE TableAdopted(held, v, display \in {N("inline"), N("ruby")} \cup RubyInner)
+      kids == IF isTable \/ display \in TableParts \ {N("table-cell"), N("table-caption")} \/ display = N("contents") THEN held ELSE TableAdopted(held, v, display \in {N("inline"), N("inline list-item"), N("ruby")} \cup RubyInner)
       \* A cell is one of its table, with what is in it turned.
       Seen(box) ==
         IF box.k = "part" /\ display = N("table-cell") THEN [box EXCEPT !.v = ModeValues(way, v), !.kids = <<ModeSeen([k |-> "block", node |-> Null, v |-> LayoutLent(v), kids |-> box.kids, flow |-> "flow", display |-> N("anonymous")], way)>>]
