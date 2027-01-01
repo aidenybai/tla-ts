@@ -329,8 +329,9 @@ export const createRepresentative = (
   const listed = new Int32Array(imageCount + 1);
   const parentListed = new Int32Array(count * (imageCount + 1));
   const parentLeft = new Int32Array(count);
-  const parentImages = new Int32Array(count);
+  const parentImages = new Int32Array(count).fill(-1);
   const parentValues: Plain[] = plan.variables.map(() => 0);
+  const parentStates: Plain[] = plan.variables.map(() => 0);
   let parent: Plain[] | undefined;
   let nodes: ImageNode[] | undefined;
   let packedSets: (PackedSet | undefined)[] = [];
@@ -351,8 +352,17 @@ export const createRepresentative = (
   };
   const startParent = (state: Plain[] | undefined) => {
     parent = state;
-    parentLeft.fill(0);
-    parentImages.fill(-1);
+    if (state === undefined) return;
+    let isKept = true;
+    for (let position = 0; position < count; position++) {
+      const value = state[variables[position]];
+      const isSame = value === parentStates[position];
+      isKept = isKept && isSame;
+      if (!isKept) parentLeft[position] = 0;
+      if (isSame) continue;
+      parentImages[position] = -1;
+      parentStates[position] = value;
+    }
   };
   const represent = (state: Plain[]): Plain[] => {
     if (nodes === undefined) {
