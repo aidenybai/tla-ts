@@ -2240,6 +2240,50 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     }
   });
 
+  it.each([
+    ["let got = size;", "got++;", ">= args[1]", "size \\+ COUNT >= size"],
+    ["let got = 1; got = 5;", "got++;", ">= 5", "5 \\+ COUNT >= 5"],
+    ["const step = 2; let got = 1;", "got += step;", ">= 1", "1 \\+ COUNT >= 1"],
+    ["const step = -2; let got = 1;", "got += step;", "<= 1", "1 - COUNT <= 1"],
+    ["let got = 1; { let got = size; got; }", "got++;", ">= 1", "1 \\+ COUNT >= 1"],
+  ])("count from the value that a variable had: %s %s", (start, change, claim, formula) => {
+    const expected = new RegExp(formula.replaceAll("COUNT", "a_count_of_skipped_code_\\d+"));
+    for (const code of CODES) {
+      const body = `${start} ${code} [1].forEach(() => { ${change} }); return got;`;
+      expect(compileProof(createLater("", body, `!exit.ok || exit.value ${claim}`)), code).toMatch(
+        expected,
+      );
+    }
+  });
+
+  it.each([
+    'Math.max((got = 2), String(size).localeCompare("b"));',
+    '(got = 2), String(size).localeCompare("b");',
+    "try { new given((got = 2)); } catch {}",
+  ])("know a variable that the skipped statement itself assigns: %s", (statement) => {
+    for (const code of CODES) {
+      const isGiven = (claim: string) =>
+        isProved(createLater("let got: any = 1;", `${code} ${statement} return got;`, claim));
+      expect(isGiven(isOneOrTwo), code).toBe(true);
+      expect(isGiven(isOne), code).toBe(false);
+    }
+  });
+
+  it.each([
+    "let step = 2; step = -2; let got = 1; CODE [1].forEach(() => { got += step; }); return got;",
+    "const step = 2; let got = 1; CODE [-2].forEach((step) => { got += step; }); return got;",
+    "const step = 2; let got: any = 1; CODE [1].forEach(function step() { got += step as any; }); return got;",
+    "let got: any = 1; { const step = 2; step; } CODE [1].forEach(() => { got += step; }); return got;",
+    "const step: any = size; let got = 1; CODE [1].forEach(() => { got += step; }); return got;",
+    "var got: any = 1; CODE [1].forEach(() => { got++; }); const held = got; var got: any = size; return held;",
+    "const own = { a: 1 }; let got: any = own; CODE [1].forEach(() => { got++; }); return got;",
+  ])("don't guess the step or the start of a count: %s", (body) => {
+    const isKnown = '!exit.ok || typeof exit.value !== "symbol"';
+    for (const code of CODES) {
+      expect(isProved(createLater("", body.replace("CODE", code), isKnown)), code).toBe(false);
+    }
+  });
+
   it("know a variable whose name tla-ts's own code uses too", () => {
     const body = "CODE [1].forEach(() => { text = 2; }); return text;";
     for (const code of CODES) {

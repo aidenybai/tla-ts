@@ -37,7 +37,6 @@ import {
   type JsValue,
   type Key,
   type MemberKey,
-  type Primitive,
   type Property,
   type Stored,
 } from "./values";
@@ -541,13 +540,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     heap.isOld(binding) ||
     [...files].some((file) => isReadingCode(file, binding.name))
       ? undefined
-      : getAssignedValues(
-          [...files]
-            .flatMap((file) => listNamed(file, binding.name))
-            .filter((node) => !isInHelper(node)),
+      : getAssignedValues(heap.resolve(binding.value), binding.name, (name) =>
+          [...files].flatMap((file) => listNamed(file, name)).filter((node) => !isInHelper(node)),
         );
 
-  const chooseConstant = (constants: readonly Primitive[]) =>
+  const chooseConstant = (constants: readonly JsValue[]) =>
     constants.find(
       (_constant, index) =>
         index === constants.length - 1 || heap.test(heap.createUnknown("boolean")),
@@ -2260,6 +2257,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     for (const name of listAssignedNames(part)) {
       const binding = find(scope, name);
       if (binding?.kind === "variable" && binding.isInitialized && !heap.isOld(binding)) {
+        const assigned = findAssigned(binding);
+        if (assigned !== undefined) {
+          heap.setBinding(binding, chooseAssigned(assigned));
+          continue;
+        }
         const isInteger = getIntegerTerm(heap.resolve(binding.value)) !== undefined;
         const given = isInteger
           ? createGiven(getGiven(part), scope)
