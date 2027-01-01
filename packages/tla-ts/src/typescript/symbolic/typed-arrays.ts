@@ -204,12 +204,19 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
       const offset = tools.toCount(args[1], 0);
       if (offset < 0) throw heap.createError("RangeError", "offset is out of bounds");
       requireSameContent(typed.elements, args[0]);
-      const source = listElements(args[0]).map((value) => heap.toElement(typed.elements, value));
-      if (offset + source.length > typed.elements.length) {
+      const source = args[0];
+      const length = tools.getLength(source);
+      if (offset + length > typed.elements.length) {
         throw heap.createError("RangeError", "offset is out of bounds");
       }
-      heap.touch(typed.owner);
-      setElements(typed.elements, source, offset);
+      if (source instanceof JsObject && source.typed !== undefined) {
+        heap.touch(typed.owner);
+        setElements(typed.elements, source.typed.elements, offset);
+        return undefined;
+      }
+      for (let index = 0; index < length; index++) {
+        heap.set(receiver, String(offset + index), heap.get(source, String(index)));
+      }
       return undefined;
     },
     fill: (receiver, args) => {
@@ -370,9 +377,20 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   heap.defineHidden(globals, "DataView", views);
 
   const atomics = heap.getHosted(Atomics, "Atomics");
-  const readAtom = (args: readonly JsValue[]) => {
+  const readAtom = (args: readonly JsValue[], isWaitable = false) => {
     const typed = requireTyped(args[0]);
-    const index = tools.toCount(args[1], 0);
+    const elements = typed.elements;
+    const isAllowed = isWaitable
+      ? elements instanceof Int32Array || elements instanceof BigInt64Array
+      : !(
+          elements instanceof Uint8ClampedArray ||
+          elements instanceof Float32Array ||
+          elements instanceof Float64Array
+        );
+    if (!isAllowed) {
+      throw heap.createError("TypeError", "Atomics can't use an array of this kind");
+    }
+    const index = Math.trunc(toOrder(args[1])) || 0;
     const value = tools.runHost("load", () =>
       Reflect.apply(Atomics.load, Atomics, [typed.elements, index]),
     );
@@ -381,10 +399,10 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   tools.addMethods(atomics, {
     load: (_receiver, args) => tools.fromHost(readAtom(args).value),
     notify: (_receiver, args) => {
-      const typed = requireTyped(args[0]);
-      const inputs = args.slice(1).map(toInput);
+      const atom = readAtom(args, true);
+      const count = args[2] === undefined ? undefined : toOrder(args[2]);
       return tools.runHost("notify", () =>
-        Reflect.apply(Atomics.notify, Atomics, [typed.elements, ...inputs]),
+        Reflect.apply(Atomics.notify, Atomics, [atom.typed.elements, atom.index, count]),
       );
     },
   });
@@ -395,7 +413,9 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
       name,
       heap.createFunction(name, method.length, (_receiver, args) => {
         const atom = readAtom(args);
-        const inputs = args.slice(2).map(toInput);
+        const inputs = args
+          .slice(2, method.length)
+          .map((value) => heap.toElement(atom.typed.elements, value));
         heap.touch(atom.typed.owner);
         return tools.fromHost(
           tools.runHost(name, () =>

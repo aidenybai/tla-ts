@@ -1157,6 +1157,27 @@ return names.join() === "RangeError,TypeError,TypeError,RangeError,TypeError,Typ
     Atomics.store(big, 1, 2n ** 64n + 3n) === 2n ** 64n + 3n && Atomics.load(big, "1") === 3n && words.join() === "9,0,3,0";`,
   ],
   [
+    "converts only the arguments that a typed array method reads, in order",
+    `const log = [];
+const note = (name, result) => ({ valueOf() { log.push(name); return result; } });
+const names = [];
+const words = new Int32Array(2);
+const bigs = new BigInt64Array(3);
+for (const run of [
+    () => Atomics.add(words, note("a0", 0), note("a1", 1), note("a2", 1)), () => Atomics.store(bigs, note("b0", 0), note("b1", 1n), note("b2", 1n)),
+    () => Atomics.load(words, note("c0", 0), note("c1", 0)), () => Atomics.compareExchange(words, 0, note("d0", 1), note("d1", 5), note("d2", 1)),
+    () => Atomics.notify(words, note("e0", 0), note("e1", 1), note("e2", 1)), () => Atomics.add(new Float64Array(1), note("f0", 0), note("f1", 1)),
+    () => Atomics.load(new Uint8ClampedArray(1), note("g0", 0)), () => Atomics.notify(new Uint32Array(1), note("h0", 0), note("h1", 1)),
+    () => Atomics.notify(words, note("i0", 9), note("i1", 1)), () => Atomics.add(words, note("j0", 9), note("j1", 1)),
+    () => Atomics.load(words, 1n), () => Atomics.compareExchange(words, 0, 1n, note("k1", 1)), () => Atomics.add(words, 0), () => Atomics.notify(words, 0, 1n),
+    () => bigs.set([5n, 1, note("l2", 1n)]), () => words.set([7, 1n]), () => words.set([1, 2], note("m0", 1)), () => words.set(new Set([3])), () => words.set("42"),
+]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return log.join() === "a0,a1,b0,b1,c0,d0,d1,e0,e1,i0,j0,m0" && names.join() === "none,none,none,none,none,TypeError,TypeError,TypeError,RangeError,RangeError,TypeError,TypeError,none,TypeError,TypeError,TypeError,RangeError,none,none" &&
+    bigs.join() === "5,0,0" && words.join() === "4,2";`,
+  ],
+  [
     "stores bigints in typed arrays",
     `const buffer = new ArrayBuffer(24);
 const signed = new BigInt64Array(buffer);
