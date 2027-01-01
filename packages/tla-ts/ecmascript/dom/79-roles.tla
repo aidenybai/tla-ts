@@ -236,3 +236,24 @@ RoleNameTold(s, node) ==
   LET at == RoleReady(s, node)
       got == RoleNamed(at, {}, node, [isHeld |-> FALSE, isBare |-> FALSE, isIn |-> FALSE, open |-> {node}])
   IN Ok(s, Str(IF ~WebIsConnected(s, node) \/ (RoleGiven(s, node) \in RoleUnnamed /\ RoleOf(s, node) = RoleGiven(s, node)) THEN <<>> ELSE WebStripSpaces(got.text)))
+\* The elements right below one in the accessibility tree, in which generic boxes don't count.
+RoleBelow(at, node) ==
+  LET s == at.g.s
+      kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : kid \notin DOMAIN at.owned)
+      moved == SelectSeq(RoleAims(s, node, N("aria-owns")), LAMBDA one : IF one \in DOMAIN at.owned THEN at.owned[one] = node ELSE FALSE)
+  IN ConcatMap(SelectSeq(kids \o moved, LAMBDA kid : WebIs(s, kid, "Element")), LAMBDA kid :
+       IF ~RoleIsOpen(at, kid) \/ RoleIsAside(s, kid) THEN <<>> ELSE IF RoleIsSeen(at, kid) /\ RoleOf(s, kid) \notin {N("generic"), N("none")} THEN <<kid>> ELSE RoleBelow(at, kid))
+RoleAbove(at, node) ==
+  LET up == IF node \in DOMAIN at.owned THEN at.owned[node] ELSE WebFlatParent(at.g.s, node) IN
+  IF up = Null THEN Null ELSE IF ~WebIs(at.g.s, up, "Element") THEN Null ELSE IF RoleIsSeen(at, up) /\ RoleOf(at.g.s, up) \notin {N("generic"), N("none")} THEN up ELSE RoleAbove(at, up)
+RoleAboveTold(s, node) == Ok(s, RoleAbove(RoleReady(s, node), node))
+RoleBelowTold(s, node) == LET at == RoleReady(s, node) IN CreateArrayFromList(at.g.s, RoleBelow(at, node))
+\* Whether an element is checked or pressed, where its role has that state (WAI-ARIA §6.6).
+RoleStateTold(s, node, key) ==
+  LET role == RoleOf(s, node)
+      isInput == WebIsHtml(s, node, {N("input")}) /\ role \in {N("checkbox"), N("radio"), N("switch")}
+      word == WebLower(RoleWord(s, node, IF key = N("checked") THEN N("aria-checked") ELSE N("aria-pressed")))
+      has == role \in (IF key = N("checked") THEN {N("checkbox"), N("menuitemcheckbox"), N("menuitemradio"), N("radio"), N("switch")} ELSE {N("button")})
+  IN Ok(s, IF ~has THEN Undefined
+           ELSE IF key = N("checked") /\ isInput THEN Str(IF WebFlag(s, node, "isIndeterminate") THEN N("mixed") ELSE IF WebFlag(s, node, "isChecked") THEN N("true") ELSE N("false"))
+           ELSE IF word \in {N("false"), N("mixed"), N("true")} THEN Str(word) ELSE IF key = N("checked") THEN Str(N("false")) ELSE Undefined)

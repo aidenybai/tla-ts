@@ -17,6 +17,12 @@ const readAll = async () => {
     const told = (await read("role", element)) + ": " + (await read("label", element));
     if (told !== element.dataset.told) wrong.push(element.dataset.told + " is " + told);
   }
+  for (const element of document.querySelectorAll("[data-tree]")) {
+    const above = await read("above", element);
+    const below = await read("below", element);
+    const told = [await read("checked", element), await read("pressed", element), above && above.id, ...below.map((one) => one.id)].join();
+    if (told !== element.dataset.tree) wrong.push(element.dataset.tree + " is " + told);
+  }
   window.told = wrong.join("; ") || "right";
   tlaUser({ kind: "quit" });
 };
@@ -61,6 +67,8 @@ it("computes the role and the name of elements", async () => {
 <label>Flash <input type="checkbox" data-told="checkbox: Flash 3 times"> <input value="3" aria-label="count" data-told="textbox: count"> times</label>
 <a href="#" title="tip" data-told="link: tip"><img alt=""></a>
 <a href="#" aria-owns="moved" data-told="link: to there">to </a><p><span id="moved">there</span></p>
+<section id="bar" role="toolbar" data-tree=",,,mixed,held,far"><div><b id="mixed" role="checkbox" aria-checked="mixed" data-tree="mixed,,bar"></b>
+<i role="tab" hidden></i><input id="held" type="checkbox" checked data-tree="true,,bar"></div><u id="far" role="button" aria-pressed="false" data-tree=",false,bar"></u></section>
 <svg><g data-told="none: "></g><circle data-told="graphics-symbol: dot"><title>dot</title></circle></svg>`),
   ).toBe("right");
 });
