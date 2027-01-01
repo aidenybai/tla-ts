@@ -39,6 +39,7 @@ import {
   ANY_SYMBOL,
   createChanges,
   type ChangedKeys,
+  type ChangeSearchOptions,
   PrivateName,
   Quotient,
   Symbolic,
@@ -68,6 +69,14 @@ import {
   type PossibleSamples,
   type Question,
 } from "./unknown-samples";
+
+/** Code that the prover leaves out. */
+export interface LostPart {
+  node: ts.Node | undefined;
+  cause: TlaTypeScriptError;
+  /** Whether the proof prints that the code changes nothing that it reads. */
+  isAssumed: boolean;
+}
 
 export interface ObjectState {
   prototype: JsObject | null;
@@ -265,7 +274,7 @@ interface Hooks {
   skippedCause: TlaTypeScriptError | undefined;
   /** Whether a claim reads how many arguments a call passes to a rest parameter. */
   isRestCounted: boolean;
-  listChanges: (part: ts.Node, isWhole: boolean) => ChangedKeys;
+  listChanges: (part: ts.Node, options: ChangeSearchOptions) => ChangedKeys;
   /** Reads what the packages that skipped code loads write, before something depends on a key that they may write. */
   readPackages: (key: Key) => void;
   isRewritten: (name: string) => boolean;
@@ -434,6 +443,7 @@ export const createHeap = (
   const frozenArguments = new Set<string>();
   const naturals = new Set<string>();
   const primitivesOfSkipped = new Map<string, JsValue>();
+  const numbersOfCaller = new WeakSet<Symbolic | Quotient>();
   const endsOfTexts = new Map<string, Ends>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
@@ -1121,17 +1131,19 @@ export const createHeap = (
     });
   };
 
-  const listChangedKeys = (part: ts.Node | undefined) =>
-    part === undefined ? createChanges([ANY_KEY]) : heap.listChanges(part, hasChangedBuiltins);
+  const listChangedKeys = (part: ts.Node | undefined, isAssumed: boolean) =>
+    part === undefined
+      ? createChanges([ANY_KEY])
+      : heap.listChanges(part, { isWhole: hasChangedBuiltins, isAssumed });
 
-  const loseBuiltins = (part: ts.Node | undefined, cause: TlaTypeScriptError) => {
-    lostCause ??= new TlaUnknownValueError(cause.message);
-    addChanges(lostKeys, listChangedKeys(part));
+  const loseBuiltins = (part: LostPart) => {
+    lostCause ??= new TlaUnknownValueError(part.cause.message);
+    addChanges(lostKeys, listChangedKeys(part.node, part.isAssumed));
   };
 
   const skip = (skipped: Skipped, reach: Reach | undefined, isCallerReached: boolean) => {
     const changes = createChanges(reach?.builtinKeys);
-    addChanges(changes, listChangedKeys(skipped.part));
+    addChanges(changes, listChangedKeys(skipped.part, false));
     addChanges(lostKeys, changes);
     if (isCallerReached) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
@@ -2590,7 +2602,9 @@ export const createHeap = (
       runHiddenCode("what a conversion throws");
       const isNumber =
         hint === "number" || (hint === "default" && test(createUnknown(unknownCount++, "boolean")));
-      return createUnknown(unknownCount++, isNumber ? "number" : "string");
+      const converted = createUnknown(unknownCount++, isNumber ? "number" : "string");
+      if (isNumber) numbersOfCaller.add(converted);
+      return converted;
     }
     if (exotic !== undefined && exotic !== null) {
       const converted = call(exotic, value, [hint]);
@@ -2605,6 +2619,31 @@ export const createHeap = (
     }
     throw createError("TypeError", "Cannot convert object to primitive value");
   };
+
+  const isNumberOfCaller = (value: JsValue) =>
+    value instanceof Quotient && numbersOfCaller.has(value);
+
+  const isUnknownBigInt = (value: JsValue) =>
+    isOpaque(value) && typesOfSkipped.get(value.key) === "bigint";
+
+  const testBigInts = (...operands: readonly JsValue[]) => {
+    if (operands.every((value) => typeof value === "bigint" || isUnknownBigInt(value))) {
+      return operands.some(isUnknownBigInt);
+    }
+    const isMaybeBigInt = operands.every(
+      (value) => typeof value === "bigint" || isUnknownBigInt(value) || isNumberOfCaller(value),
+    );
+    return isMaybeBigInt && test(createUnknown(unknownCount++, "boolean"));
+  };
+
+  const createBigInt = () => {
+    const value = createUnknown(unknownCount++, "opaque");
+    typesOfSkipped.set(value.key, "bigint");
+    return value;
+  };
+
+  const settleNumber = (value: JsValue) =>
+    isNumberOfCaller(value) ? createUnknown(unknownCount++, "number") : value;
 
   const toText = (value: JsValue): string => {
     const primitive = toConcrete(toPrimitive(value, "string"), "text that depends on the state");
@@ -3002,6 +3041,9 @@ export const createHeap = (
     findEntry,
     joinTexts,
     toPrimitive,
+    testBigInts,
+    createBigInt,
+    settleNumber,
     toText,
     isText,
     toKey,

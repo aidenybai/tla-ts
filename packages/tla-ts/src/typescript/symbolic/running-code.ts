@@ -9,6 +9,8 @@ import {
   isCallingPackage,
   isPackageFile,
   HELD_KEY,
+  OWN_TAKEN_KEY,
+  TAKEN_KEY,
   isRunningObject,
   isTypeOnly,
   PASSIVE_NAMES,
@@ -26,7 +28,7 @@ import {
 } from "./read-state";
 import { BUILTIN_METHODS, CALLING_METHODS, isMemberAccess } from "./skipped-writes";
 import type { PackageSearch } from "./package-writes";
-import { ANY_KEY, createChanges } from "./values";
+import { addChanges, ANY_KEY, type ChangeSearchOptions, createChanges } from "./values";
 
 const DEFAULT_NAME = "default";
 
@@ -229,8 +231,8 @@ export const createChangeSearch = (
   const given = handing.flatMap(listGiven);
   const isGivenChanged = handing.some((node) => !isPassingOn(node));
 
-  return (part: ts.Node, isWhole: boolean) => {
-    const reached = new Set<ts.Node>([part, ...given, ...(isWhole ? files : [])]);
+  return (part: ts.Node, options: ChangeSearchOptions) => {
+    const reached = new Set<ts.Node>([part, ...given, ...(options.isWhole ? files : [])]);
     const names = new Set<string>();
     const run = new Set<ts.Node>([part]);
 
@@ -301,11 +303,18 @@ export const createChangeSearch = (
       for (const inner of listNodes(node, () => true)) reach(inner);
     }
     for (const code of run) uses.addChanges(code, changes);
-    if (changes.builtins.delete(HELD_KEY)) {
-      if (isGivenChanged) changes.builtins.add(ANY_KEY);
-      for (const code of run) uses.addWritten(code, changes);
-      for (const node of reached) visitLater(node, (code) => uses.addWritten(code, changes));
+    const isTaken = changes.builtins.delete(TAKEN_KEY);
+    const isOwnTaken = changes.builtins.delete(OWN_TAKEN_KEY);
+    const isHeld = changes.builtins.delete(HELD_KEY) || (isOwnTaken && !options.isAssumed);
+    if (isTaken && !options.isAssumed) changes.builtins.add(ANY_KEY);
+    if (isHeld || (options.isAssumed && (isTaken || isOwnTaken))) {
+      const written = createChanges(isHeld && isGivenChanged ? [ANY_KEY] : []);
+      for (const code of run) uses.addWritten(code, written);
+      for (const node of reached) visitLater(node, (code) => uses.addWritten(code, written));
+      if (!isHeld) written.builtins.delete(ANY_KEY);
+      addChanges(changes, written);
     }
+    if (changes.functions.delete(TAKEN_KEY) && !options.isAssumed) changes.functions.add(ANY_KEY);
     if (changes.builtins.has(ANY_KEY)) changes.functions.add(ANY_KEY);
     return changes;
   };

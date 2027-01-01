@@ -1951,8 +1951,6 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === ${count});
 
   it.each([
     "const own: any = [1]; own[link].map = value;",
-    "const own: any = [1]; own[key][key](value)();",
-    "const own: any = () => 1; own[key](value)();",
     "const own: any = [1]; Object.assign(own[link], { map: value });",
     "Reflect.get([], link).map = value;",
     "Reflect.construct(Reflect.get(Object, key), [value])();",
@@ -1972,6 +1970,135 @@ export const read = (): any => [1].map((one) => one)[0];
 TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
 `),
     ).toBe(false);
+  });
+});
+
+describe("laws beside an export that reads a field by an unknown key", () => {
+  const ASSUMPTION = "change changes nothing that the laws and the contracts read";
+
+  const createLaw = (body: string, law: string) => `
+type Listener = (value: unknown) => void;
+const listeners: Record<string, Listener[]> = {};
+const subs = new Map<object, Set<() => void>>();
+class Kept { read() { return 0; } static zero() { return 0; } }
+export const change = (held: any, key: string, value: any): any => { ${body} };
+export const holds = TLA.forall((step: 0 | 1) => ${law});
+`;
+
+  const listAssumptions = (body: string, law: string) =>
+    compileSymbolicProofSpec({
+      source: desugar(`import { TLA } from "tla";\n${createLaw(body, law)}`, "spec.ts", "prove"),
+      fileName: "/spec.ts",
+    }).assumptions?.join("\n");
+
+  it.each([
+    "return held[key];",
+    "return held[key](value);",
+    "return { ...held, [key]: held[key] };",
+    "const made: any = {}; for (const name in held) made[name] = held[name]; return made;",
+    "const made: any = Array.isArray(held) ? [] : {}; for (const name in held) made[name] = change(held[name], key, value); return made;",
+    "for (const name of Object.keys(held)) change(held[name], key, value); return Object.freeze(held);",
+    "return Object.fromEntries(Object.keys(held).map((name) => [name, value(held[name], name)]));",
+    "(listeners[key] ??= []).push(value); return () => { listeners[key] = listeners[key].filter((one) => one !== value); };",
+    "for (const run of listeners[key] ?? []) run(value);",
+    'return new Proxy(held, { get(owner, name, self) { const found = Reflect.get(owner, name, self); return typeof found === "function" ? found.bind(owner) : found; } });',
+    "return new Proxy(held, { set(owner, name, next, self) { const isDone = Reflect.set(owner, name, next, self); for (const run of subs.get(owner) ?? []) run(); return isDone; } });",
+    "for (const name of Object.getOwnPropertyNames(value)) Object.defineProperty(held, name, Object.getOwnPropertyDescriptor(value, name) ?? {}); return held;",
+    "return [...held].sort((left, right) => (left[key] < right[key] ? -1 : 1));",
+  ])("prove them and say that %s changes nothing", (body) => {
+    expect(listAssumptions(body, "Math.max(step, 1) < 2")).toContain(ASSUMPTION);
+    expect(listAssumptions(body, "[0, 1].includes(step)")).toContain(ASSUMPTION);
+  });
+
+  it.each([
+    "held[key] = value;",
+    "Reflect.set(held, key, value);",
+    "const made: any = held ? [] : {}; for (const name in held) made[name] = held[name];",
+    "let owner = held; for (const name of key) owner = owner[name] ??= {}; owner[key] = value;",
+    "for (const run of listeners[key] ?? []) run(value);",
+    "void [Kept]; held[key] = value;",
+    "void [Kept]; held.inner[key] = value;",
+  ])("know a method of a class beside %s", (body) => {
+    expect(listAssumptions(body, "new Kept().read() === 0 && step < 2")).toContain(ASSUMPTION);
+  });
+
+  it.each([
+    "(Kept.prototype as any)[key] = value;",
+    "const own: any = Kept.prototype; own[key] = value;",
+    "const table: any = { Kept }; table.Kept.prototype[key] = value;",
+    "const own: any = new Kept(); own.constructor.prototype[key] = value;",
+    "for (const owner of [Kept] as any[]) owner[key] = value;",
+    "held.read = value;",
+  ])("forget the methods of a class beside %s", (body) => {
+    const law = "new Kept().read() + Kept.zero() === 0 && step < 2";
+    expect(() => listAssumptions(body, law)).toThrow(TlaTypeScriptError);
+    expect(listAssumptions("held[key] = value;", law)).toContain(ASSUMPTION);
+  });
+
+  it("know a method of a class beside a proxy that calls a function of the caller", () => {
+    const source = `import { TLA } from "tla";
+class Kept { read() { return 0; } }
+export const change = <T extends object>(held: T, log: (line: string) => void): T => new Proxy(held, {
+  get(owner, key, self) { log(\`get \${String(key)}\`); return Reflect.get(owner, key, self); },
+  deleteProperty(owner, key) { log(\`delete \${String(key)}\`); return Reflect.deleteProperty(owner, key); },
+});
+export const holds = TLA.forall((step: 0 | 1) => new Kept().read() + step < 2);
+`;
+    const spec = compileSymbolicProofSpec({
+      source: desugar(source, "spec.ts", "prove"),
+      fileName: "/spec.ts",
+    });
+    expect(spec.assumptions?.join("\n")).toContain(ASSUMPTION);
+  });
+
+  it.each([
+    "held[key].max = value;",
+    "(Math as any)[key] = value;",
+    "const tools: any = { Math }; tools[key][key] = value;",
+    "Object.assign(Math, held[key]);",
+    "return held[key], Function(value)();",
+  ])("refuse them beside %s", (body) => {
+    expect(() => listAssumptions(body, "Math.max(step, 1) < 2")).toThrow(TlaTypeScriptError);
+  });
+
+  it.each([
+    "held[key][key](value)();",
+    "held[key].bind(null, Array.prototype)({ includes: value });",
+    "Reflect.get(held, key)[key] = value;",
+  ])("refuse a claim on the function that runs %s itself", (body) => {
+    const createClaim = (code: string) => `
+export const run = (held: any, key: string, value: any): any => { ${code} return [1].includes(1); };
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);
+`;
+    expect(isProved(createClaim(body))).toBe(false);
+    expect(isProved(createClaim(""))).toBe(true);
+  });
+
+  it("refuse a claim on a method of a class where a skipped call writes an unknown key", () => {
+    const createClaim = (code: string) => `
+class Kept { read() { return 0; } }
+export const run = (key: string, give: () => any): any => {
+  try { [key].forEach((name) => { ${code} }); } catch {}
+  return new Kept().read();
+};
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === 0);
+`;
+    expect(isProved(createClaim("give()[name] = give;"))).toBe(false);
+    expect(isProved(createClaim("void give;"))).toBe(true);
+  });
+
+  it.each([
+    "own[key][other] = () => false;",
+    '(Reflect.apply(own[key][other], null, ["Array.prototype.includes = () => false"]) as any)();',
+    '(Object.getPrototypeOf(async () => 1) as any)[key]("Array.prototype.includes = () => false")();',
+  ])("refuse a claim on a function that runs %s", (body) => {
+    const createClaim = (code: string) => `
+const own: any = [];
+export const run = (key: string, other: string): any => { ${code} return [1].includes(1); };
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);
+`;
+    expect(isProved(createClaim(body))).toBe(false);
+    expect(isProved(createClaim("void own[key];"))).toBe(true);
   });
 });
 

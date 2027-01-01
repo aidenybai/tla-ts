@@ -144,6 +144,8 @@ const FINDING_NAMES = new Set([
   "globalThis",
 ]);
 
+const DESCRIBING_NAMES = new Set(["getOwnPropertyDescriptor", "getOwnPropertyDescriptors"]);
+
 const MOVING_METHODS = new Set(["assign", "defineProperties", "defineProperty", "setPrototypeOf"]);
 
 const OWN_METHODS = new Set([...MOVING_METHODS, "apply", "deleteProperty", "set"]);
@@ -204,6 +206,12 @@ const LIST_WRITERS = new Set([
 
 /** Stands for the keys that code writes through a value that may be one of JavaScript's own objects. */
 export const HELD_KEY = Symbol("held key");
+
+/** Stands for the keys that code may write through a value that it takes by an unknown key. */
+export const TAKEN_KEY = Symbol("taken key");
+
+/** Stands for the same keys where code takes the value from an object that it makes itself. */
+export const OWN_TAKEN_KEY = Symbol("own taken key");
 
 const getText = (name: ts.PropertyName) => {
   if (!ts.isComputedPropertyName(name)) return name.text;
@@ -689,8 +697,9 @@ const NAMING_METHODS = new Set(["defineProperty", "deleteProperty", "set"]);
 
 const getReflectedKey = (node: ts.Node) => {
   if (!ts.isCallExpression(node) || !NAMING_METHODS.has(getReflected(node) ?? "")) return undefined;
-  const key = node.arguments.length < 4 ? node.arguments[1] : undefined;
-  return key !== undefined && ts.isStringLiteralLike(key) ? key.text : undefined;
+  if (node.arguments.length < 2 || node.arguments.some(ts.isSpreadElement)) return undefined;
+  const key = node.arguments[1];
+  return ts.isStringLiteralLike(key) ? key.text : ANY_KEY;
 };
 
 const isRelinking = (node: ts.Node) =>
@@ -719,9 +728,8 @@ const findFunctionWrite = (node: ts.Node, checker: ts.TypeChecker): FunctionWrit
   if (!ts.isCallExpression(node)) return undefined;
   const reflected = getReflectedKey(node);
   if (reflected !== undefined) {
-    return isMaybeFunction(node.arguments[0], checker)
-      ? { holder: node.arguments[0], keys: [reflected] }
-      : undefined;
+    const holder = node.arguments[3] ?? node.arguments[0];
+    return isMaybeFunction(holder, checker) ? { holder, keys: [reflected] } : undefined;
   }
   const isMoving =
     ts.isPropertyAccessExpression(node.expression) &&
@@ -756,6 +764,25 @@ const isPlainOwn = (node: ts.Expression, checker: ts.TypeChecker) => {
   return isLiteral(value, checker) || (isMadeHere(value) && !ts.isFunctionLike(value));
 };
 
+const CLASS_LINKS = new Set(["__proto__", "constructor", "getPrototypeOf", "prototype"]);
+
+/** Whether code names a prototype, or uses a class as a value other than to make or test objects. */
+const isHoldingClasses = (node: ts.Node, checker: ts.TypeChecker): boolean => {
+  if (isTypeOnly(node) || isHelper(node)) return false;
+  if (isName(node) && CLASS_LINKS.has(node.text)) return true;
+  if (ts.isIdentifier(node) && !ts.isClassLike(node.parent) && !isMemberAccess(node.parent)) {
+    const declaration = getValueSymbol(checker, node)?.valueDeclaration;
+    const isPlainUse =
+      ts.isNewExpression(node.parent) ||
+      ts.isExpressionWithTypeArguments(node.parent) ||
+      ts.isExportSpecifier(node.parent) ||
+      (ts.isBinaryExpression(node.parent) &&
+        node.parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword);
+    if (declaration !== undefined && ts.isClassLike(declaration) && !isPlainUse) return true;
+  }
+  return ts.forEachChild(node, (inner) => isHoldingClasses(inner, checker)) ?? false;
+};
+
 /** Gets the method of Reflect that a call runs. */
 export const getReflected = (node: ts.Node) =>
   ts.isCallExpression(node) &&
@@ -772,7 +799,7 @@ const findTakenKey = (node: ts.Node, checker: ts.TypeChecker) => {
       !isInTarget(getOutermostCast(node)) &&
       !isPrimitiveType(checker.getTypeAtLocation(node));
     if (!isTaking) return undefined;
-    return isPlainOwn(node.expression, checker) ? HELD_KEY : ANY_KEY;
+    return isPlainOwn(node.expression, checker) ? OWN_TAKEN_KEY : TAKEN_KEY;
   }
   if (ts.isCallExpression(node) && getReflected(node) === "get") {
     const isKnown =
@@ -780,9 +807,11 @@ const findTakenKey = (node: ts.Node, checker: ts.TypeChecker) => {
       !node.arguments.some(ts.isSpreadElement) &&
       !isUnknownKey(node.arguments[1], checker);
     if (isKnown) return undefined;
-    return node.arguments.length > 1 && isPlainOwn(node.arguments[0], checker) ? HELD_KEY : ANY_KEY;
+    return node.arguments.length > 1 && isPlainOwn(node.arguments[0], checker)
+      ? OWN_TAKEN_KEY
+      : TAKEN_KEY;
   }
-  return isTakingAnyField(node) ? ANY_KEY : undefined;
+  return isTakingAnyField(node) ? TAKEN_KEY : undefined;
 };
 
 const addNamed = (keys: readonly Key[], changes: ChangedKeys): readonly Key[] => {
@@ -825,13 +854,12 @@ const findFoundKey = (node: ts.Node & { text: string }, checker: ts.TypeChecker)
   if (!isMemberAccess(access) || !ts.isCallExpression(call) || call.expression !== access) {
     return ANY_KEY;
   }
+  if (!DESCRIBING_NAMES.has(node.text)) return ANY_KEY;
   const isHolding =
     node.text === "getOwnPropertyDescriptor"
       ? call.arguments.length === 2 && !isUnknownKey(call.arguments[1], checker)
-      : node.text === "getOwnPropertyDescriptors" &&
-        call.arguments.length === 1 &&
-        isPlainOwn(call.arguments[0], checker);
-  return isHolding ? HELD_KEY : ANY_KEY;
+      : call.arguments.length === 1 && isPlainOwn(call.arguments[0], checker);
+  return isHolding ? HELD_KEY : TAKEN_KEY;
 };
 
 const isWritingList = (node: MemberAccess) =>
@@ -877,12 +905,28 @@ export const createBuiltinUses = (
     (node) => findTakenKey(node, checker) !== undefined,
   );
 
+  let isHoldingClass: boolean | undefined;
+
+  const isOfParameter = (node: ts.Expression): boolean => {
+    const value = skipCasts(node);
+    if (isMemberAccess(value)) return isOfParameter(value.expression);
+    const declaration = getValueSymbol(checker, value)?.valueDeclaration;
+    return declaration !== undefined && ts.isParameter(declaration);
+  };
+
+  const isMaybeClass = (holder: ts.Expression | undefined) => {
+    isHoldingClass ??= files.some((file) => isHoldingClasses(file, checker));
+    return isHoldingClass && (holder === undefined || !isOfParameter(holder));
+  };
+
   const addFunctionWrite = (write: FunctionWrite, changes: ChangedKeys) => {
     const isLinking = write.keys.some((key) => key === "__proto__" || key === "prototype");
     const made = write.holder === undefined || isLinking ? undefined : findMaker(write.holder);
     for (const key of write.keys) {
-      if (made === undefined) changes.functions.add(key);
-      else if (made.kind === "function") addMember(changes, made.node, key);
+      if (made === undefined) {
+        const isUnclear = key === ANY_KEY && !isMaybeClass(write.holder);
+        changes.functions.add(isUnclear ? TAKEN_KEY : key);
+      } else if (made.kind === "function") addMember(changes, made.node, key);
     }
   };
 

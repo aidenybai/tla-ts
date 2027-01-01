@@ -31,6 +31,13 @@ export interface ChangedKeys {
   members: Map<ts.Node, Set<Key>>;
 }
 
+export interface ChangeSearchOptions {
+  /** Whether any code of the program may run. */
+  isWhole: boolean;
+  /** Whether the proof prints that the code changes nothing, so that only the changes it shows count. */
+  isAssumed: boolean;
+}
+
 export const createChanges = (keys: Iterable<Key> = []): ChangedKeys => ({
   builtins: new Set(keys),
   named: new Set(),

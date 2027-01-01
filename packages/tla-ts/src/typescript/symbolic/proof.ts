@@ -49,7 +49,7 @@ import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createFileChecker } from "./file-checker";
-import { createHeap, hasSameShape, Thrown, type ObjectState } from "./heap";
+import { createHeap, hasSameShape, Thrown, type LostPart, type ObjectState } from "./heap";
 import { isHoldingObjects } from "./held-objects";
 import {
   isEachName,
@@ -118,11 +118,6 @@ const MOST_NESTED = 20;
 const MOST_PUSHES = 8;
 
 class Restart {}
-
-interface LostPart {
-  node: ts.Node | undefined;
-  cause: TlaTypeScriptError;
-}
 
 class RunAgain extends Restart {}
 
@@ -678,22 +673,22 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const waitingPackages: ts.StringLiteralLike[] = [];
   const possibleWrites = new Set<Key>();
   const packages = createPackageSearch(entry.fileName, system, parse);
-  heap.listChanges = (part, isWhole) => {
-    const changes = isWhole ? changesOfFiles : changesOfParts;
-    const known = changes.get(part);
+  heap.listChanges = (part, options) => {
+    const changes = options.isWhole ? changesOfFiles : changesOfParts;
+    const known = options.isAssumed ? undefined : changes.get(part);
     if (known !== undefined) return known;
     findChanges ??= createChangeSearch(files, checker, (specifier) => {
       if (hasReadPackages) return packages.listWrites(specifier);
       waitingPackages.push(specifier);
       return [];
     });
-    const found = findChanges(part, isWhole);
-    changes.set(part, found);
+    const found = findChanges(part, options);
+    if (!options.isAssumed) changes.set(part, found);
     return found;
   };
   const loseBuiltins = (part: LostPart) => {
     lostParts.push(part);
-    heap.loseBuiltins(part.node, part.cause);
+    heap.loseBuiltins(part);
   };
   heap.readPackages = (key) => {
     for (const specifier of waitingPackages.splice(0)) {
@@ -705,7 +700,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     possibleWrites.clear();
     changesOfParts.clear();
     changesOfFiles.clear();
-    for (const part of lostParts) heap.loseBuiltins(part.node, part.cause);
+    for (const part of lostParts) heap.loseBuiltins(part);
     throw new Restart();
   };
   let rewritten: ReadonlySet<string> | undefined;
@@ -892,6 +887,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       loseBuiltins({
         node: declaration ?? ts.findAncestor(held.symbol.declarations?.[0], ts.isStatement),
         cause,
+        isAssumed: true,
       });
       skipped.set(held.path, "unread");
       throw new Restart();
@@ -1391,7 +1387,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         if (!(error instanceof TlaTypeScriptError)) throw error;
         heap.lostState = error;
         heap.isLostByContract = true;
-        loseBuiltins({ node: programFunction.node, cause: error });
+        loseBuiltins({ node: programFunction.node, cause: error, isAssumed: false });
         throw new Restart();
       }
     };
