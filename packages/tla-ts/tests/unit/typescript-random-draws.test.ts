@@ -287,6 +287,27 @@ export const isEventuallyDone = TLA.eventually(() => isDone);
     const replaced = await checkModel(getPick("id = Math.random()"));
     expect(replaced.status).toBe("liveness-violation");
     const kept = await checkModel(getPick("return"));
+    expect(kept.status).toBe("error");
+  },
+);
+
+it.each(["fair", "strongFair"])(
+  "counts a step that only replaces a draw at an early time under TLA.%s",
+  async (fairness) => {
+    const getPick = (otherwise: string) => `import { TLA } from "tla";
+let id: number | undefined = undefined;
+let isDone = false;
+export const pick = () => {
+  if (isDone) return;
+  if (Date.now() > 1e12) isDone = true;
+  else ${otherwise};
+};
+TLA.${fairness}(pick);
+export const isEventuallyDone = TLA.eventually(() => isDone);
+`;
+    const replaced = await checkModel(getPick("id = Math.random()"));
+    expect(replaced.status).toBe("liveness-violation");
+    const kept = await checkModel(getPick("return"));
     expect(kept.status).toBe("success");
   },
 );

@@ -858,6 +858,21 @@ export const go = () => {
     expect(result.message).toContain(HIDDEN);
   });
 
+  it("and stops where only the proof about a counter needs a time that is over", async () => {
+    const source = `let phase = 0;
+let count = 0;
+export const wait = () => {
+  if (phase < 5) phase++;
+};
+export const go = () => {
+  if (phase < 5 || Date.now() < 1e12) count++;
+};
+`;
+    const result = await early.checkModel(source, "default", undefined, undefined, settings);
+    expect(result.status).toBe("error");
+    expect(result.message).toContain(HIDDEN);
+  });
+
   it.each([[["-dump", "states"]], [["-dfid", "3"]]])(
     "and passes a TLA+ spec whose own variable has the same fields with %j",
     (args) => {

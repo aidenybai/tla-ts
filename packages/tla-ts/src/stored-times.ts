@@ -1,5 +1,4 @@
 import { type Definition, type Expression, someChild } from "./ast";
-import { hasStoredTime } from "./clock-cover";
 import { closeLimits, LATE_TIMES, LOWEST_LIMITS, readLimit } from "./endless-clock";
 import { getField, getPathName, isFunction } from "./endless-counter";
 import { TlaMissingStepError, TlaStoredTimeError } from "./errors";
@@ -276,7 +275,7 @@ export const findStoredTimeError = (
   changes?: StepChanges,
 ): TlaStoredTimeError | undefined => {
   const heap = state[0];
-  const reached = hasStoredTime(state) ? readZone(getField(heap, "time")) : undefined;
+  const reached = readZone(getField(heap, "time"));
   if (reached === undefined || !limitToReachedTimes(reached)) return undefined;
   let unsure: { name: string | undefined; times: Value[] } | undefined;
   for (const action of actions) {

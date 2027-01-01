@@ -173,9 +173,8 @@ export const hasPassed = TLA.eventually(() => isLater);
   it("because a rounded difference is one that the stored times may have", async () => {
     const store = `const start = performance.now();
   const end = performance.now();
-  if (end - start > 100) return;
   first = start;
-  second = end;`;
+  second = end - start > 100 ? start : end;`;
     const result = await checkModel(
       getModel({ store, body: "if (second - first < 100) runs = 1" }),
     );
@@ -186,13 +185,13 @@ export const hasPassed = TLA.eventually(() => isLater);
   it("because a rounded difference may differ from the one that bounds the stored times", async () => {
     const store = `const start = performance.now();
   const end = performance.now();
-  if (!(end < start + 100)) return;
   first = start;
-  second = end;`;
+  second = end < start + 100 ? end : start;`;
     const result = await checkModel(
       getModel({ store, body: "if (second - first < 100) runs = 1" }),
     );
     expect(result.status).toBe("error");
+    expect(result.message).toContain(UNSURE);
   });
 
   it("because one of two fair actions needs other times", async () => {
@@ -233,6 +232,99 @@ TLA.fair(flip);
 `);
     expect(result.status).toBe("error");
     expect(result.message).toContain(`${UNSURE} times first and second`);
+  });
+});
+
+const getUnstored = (body: string, property = "TLA.eventually(() => runs === 1)") => `let runs = 0;
+export const go = () => {
+  ${body}
+};
+TLA.fair(go);
+export const isDone = ${property};
+`;
+
+describe("without a stored time", () => {
+  it.each([
+    ["is over", "if (Date.now() < 1e12) runs = 1"],
+    ["may be far away", "if (Date.now() > 4e15) runs = 1"],
+    ["ends soon after the start", "if (performance.now() < 5) runs = 1"],
+    ["is a window", "const now = Date.now(); if (now > 1e12 && now < 1.1e12) runs = 1"],
+    ["needs a slow step", "const start = Date.now(); if (Date.now() - start >= 100) runs = 1"],
+    ["needs a fast step", "if (Date.now() - Date.now() === 0) runs = 1"],
+    ["ends the other way", "if (Date.now() < 1e12) runs = 1; else process.exit()"],
+  ])("stops where the time at which a fair action can run %s", async (_time, body) => {
+    const result = await checkModel(getUnstored(body));
+    expect(result.status).toBe("error");
+    expect(result.message).toContain(
+      "tla-ts can't tell whether go can always run: it depends on the time at which it runs",
+    );
+  });
+
+  it("stops where TLA.leadsTo needs a time that is over", async () => {
+    const source = getUnstored("if (Date.now() < 1e12) runs = 1").replace(
+      /export const isDone.*/,
+      "TLA.leadsTo(() => runs === 0, () => runs === 1);",
+    );
+    expect((await checkModel(source)).message).toContain("can't tell whether go can always run");
+  });
+
+  it("stops where no argument lets a fair action always run", async () => {
+    const body = "if (isEarly ? Date.now() < 1e12 : Date.now() > 4e15) runs = 1";
+    const result = await checkModel(
+      getUnstored(body).replace("go = ()", "go = (isEarly: boolean)"),
+    );
+    expect(result.message).toContain("can't tell whether go can always run");
+  });
+
+  it.each([
+    ["can only be later", "if (Date.now() > 1e12) runs = 1", undefined],
+    [
+      "passes for a stored 0",
+      "const now = Date.now(); if (runs === 0 && now - 0 >= 100) runs = 1",
+      undefined,
+    ],
+    [
+      "decides what it writes",
+      "runs = (runs % 2) + (Date.now() < 1e12 ? 1 : 3)",
+      "TLA.eventually(() => runs > 0)",
+    ],
+  ])("passes where the time at which a fair action runs %s", async (_time, body, property) => {
+    const result = await checkModel(getUnstored(body, property));
+    expect(result.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("finds a violation where a fair action that can always run writes something else", async () => {
+    const result = await checkModel(getUnstored("if (Date.now() > 1e12) runs = 2"));
+    expect(result.status).toBe("liveness-violation");
+  });
+
+  it("stops where the last step left needs a time that is over", async () => {
+    const step = `let runs = 0;
+export const go = () => {
+  if (Date.now() < 1e12) runs = 1 - runs;
+};
+`;
+    expect((await checkModel(step, true)).message).toContain(
+      "can't rule out a deadlock, because it can't tell whether go can always run: it depends on the time at which it runs",
+    );
+    const other = "let count = 0;\nexport const other = () => {\n  count = 1 - count;\n};\n";
+    expect((await checkModel(step + other, true)).status).toBe("success");
+  });
+
+  it.each([
+    [["-checkDeadlock"]],
+    [["-checkDeadlock", "-dfid", "4"]],
+    [["-checkDeadlock", "-workers", "4"]],
+  ])("stops the command with %j", (args) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "past.ts"),
+      "let runs = 0;\nexport const go = () => {\n  if (Date.now() < 1e12) runs = 1 - runs;\n};\n",
+    );
+    const result = runCli(directory, ["-noGenerateSpecTE", ...args, "past.ts"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout + result.stderr).toContain("the time at which it runs");
   });
 });
 
