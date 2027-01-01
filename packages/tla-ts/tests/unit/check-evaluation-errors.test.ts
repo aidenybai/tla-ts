@@ -6179,6 +6179,24 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  // Deviation from TLC: Spec#getPrimedVar and getVar call themselves for each definition, which overflows the stack.
+  it("assigns a variable that Init and Next name through 20,000 definitions", async () => {
+    const chain = Array.from(
+      { length: 20_000 },
+      (_value, index) => `D${index} == D${index + 1}`,
+    ).reverse();
+    const getResult = (invariant: string) =>
+      check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nD20000 == x\n${chain.join("\n")}\nInit == D0 = 0\nNext == D0' = (x + 1) % 3\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+    const passed = await getResult("x < 3");
+    expect([passed.status, passed.distinctStates]).toEqual(["success", 3]);
+    const violated = await getResult("x < 2");
+    expect(violated.status).toBe("invariant-violation");
+    expect(violated.violation?.trace.map((step) => step.state.x)).toEqual([0, 1, 2]);
+  });
+
   it("evaluates a deep recursion whose calls, or LET operators that make them, end its body", async () => {
     const getResult = (definitions: string, value: string) =>
       check({

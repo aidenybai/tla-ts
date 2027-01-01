@@ -6,7 +6,8 @@ import { shareNumbers } from "../../dependencies";
 import { splitLimbs } from "../../step-engine/limbs";
 import { decodeCodeUnits, isTlcInteger } from "../../values";
 
-export { CODE_KINDS };
+const IS_NOT_IN_STRING = false;
+const IS_IN_STRING = true;
 
 export type CodeNode = number;
 
@@ -1065,7 +1066,7 @@ export const getLimbs = (value: bigint) => {
 
 const getNumberRecord = (
   kindId: number,
-  isNegative: boolean,
+  options: { isNegative: boolean },
   integer: number,
   mantissa: bigint,
   exponent: number,
@@ -1076,7 +1077,12 @@ const getNumberRecord = (
     TEXT_K,
     store.add0(CODE_KINDS.String, INLINE_PLACEMENT, kindId),
   );
-  const negNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_NEG, getBool(isNegative));
+  const negNode = store.add1(
+    CODE_KINDS.Field,
+    INLINE_PLACEMENT,
+    TEXT_NEG,
+    getBool(options.isNegative),
+  );
   const iNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_I, numeral(integer));
   const mNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_M, getLimbs(mantissa));
   const eNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_E, numeral(exponent));
@@ -1108,8 +1114,9 @@ const FLOAT64_VIEW = new DataView(new ArrayBuffer(8));
 
 export const getNumber = (value: number) => {
   if (Number.isInteger(value) && value > -1073741824 && value < 1073741824) {
-    if (value === 0 && Object.is(value, -0)) return getNumberRecord(TEXT_NZERO, true, 0, 0n, 0);
-    return getNumberRecord(TEXT_INT, value < 0, value, 0n, 0);
+    if (value === 0 && Object.is(value, -0))
+      return getNumberRecord(TEXT_NZERO, { isNegative: true }, 0, 0n, 0);
+    return getNumberRecord(TEXT_INT, { isNegative: value < 0 }, value, 0n, 0);
   }
   FLOAT64_VIEW.setFloat64(0, value);
   const bits = FLOAT64_VIEW.getBigUint64(0);
@@ -1118,15 +1125,15 @@ export const getNumber = (value: number) => {
   const fraction = bits & ((1n << 52n) - 1n);
   if (biasedExponent === 0x7ff) {
     return fraction === 0n
-      ? getNumberRecord(TEXT_INF, isNegative, 0, 0n, 0)
-      : getNumberRecord(TEXT_NAN, false, 0, 0n, 0);
+      ? getNumberRecord(TEXT_INF, { isNegative }, 0, 0n, 0)
+      : getNumberRecord(TEXT_NAN, { isNegative: false }, 0, 0n, 0);
   }
   const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
   const binary = significand.toString(2);
   const zeros = binary.length - binary.replace(/0+$/, "").length;
   return getNumberRecord(
     TEXT_FIN,
-    isNegative,
+    { isNegative },
     0,
     significand >> BigInt(zeros),
     Math.max(biasedExponent, 1) - 1075 + zeros,
@@ -1244,14 +1251,18 @@ export const getDefinitionArity = (definition: CodeNode) => store.counts[definit
 const MOST_INDENT = 6;
 const INDENTS = MOST_INDENT + 2;
 
+interface PlacementIdOptions {
+  isParenthesized: boolean;
+}
+
 export const getPlacementId = (
   indent: number,
-  isParenthesized: boolean,
+  options: PlacementIdOptions,
   innerIndent: number,
   blankIndent: number,
 ) =>
   (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
-  Number(isParenthesized);
+  Number(options.isParenthesized);
 
 export const PLACEMENT_COUNT = INDENTS ** 3 * 2;
 
@@ -1279,7 +1290,7 @@ const place = (
     );
   }
   const isParenthesized = placement.isParenthesized ?? isParenthesizedId(current);
-  return store.place(node, getPlacementId(indent, isParenthesized, innerIndent, blankIndent));
+  return store.place(node, getPlacementId(indent, { isParenthesized }, innerIndent, blankIndent));
 };
 
 export const afterBlankLine = (operand: Operand, blankIndent: number) =>
@@ -1329,7 +1340,7 @@ export const walkStoredCode = (
   const visitWords = (text: string, node?: CodeNode) => {
     if (visit === undefined) return;
     const first = text.charCodeAt(0);
-    if (first >= 65 && first <= 90 && isWordName(text)) visit(text, false, node);
+    if (first >= 65 && first <= 90 && isWordName(text)) visit(text, IS_NOT_IN_STRING, node);
     else if (first === 34 || first === 92 || (first >= 65 && first <= 90)) {
       for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
     }
@@ -1386,24 +1397,24 @@ export const walkStoredCode = (
         break;
       }
       case CODE_KINDS.If:
-        if (visit !== undefined) visit("IF", false);
+        if (visit !== undefined) visit("IF", IS_NOT_IN_STRING);
         walkAt(first);
-        if (visit !== undefined) visit("THEN", false);
+        if (visit !== undefined) visit("THEN", IS_NOT_IN_STRING);
         walkAt(first + 1);
-        if (visit !== undefined) visit("ELSE", false);
+        if (visit !== undefined) visit("ELSE", IS_NOT_IN_STRING);
         return first + 2;
       case CODE_KINDS.Case: {
         const hasOther = codeStore.names[node] === 1;
-        if (visit !== undefined) visit("CASE", false);
+        if (visit !== undefined) visit("CASE", IS_NOT_IN_STRING);
         walkRun(first, first + count - (hasOther ? 1 : 0));
         if (hasOther) {
-          if (visit !== undefined) visit("OTHER", false);
+          if (visit !== undefined) visit("OTHER", IS_NOT_IN_STRING);
           walkAt(first + count - 1);
         }
         break;
       }
       case CODE_KINDS.Let:
-        if (visit !== undefined) visit("LET", false);
+        if (visit !== undefined) visit("LET", IS_NOT_IN_STRING);
         for (let slot = first; slot < first + count - 1; slot++) {
           const definition = codeStore.operands[slot];
           const definitionFirst = codeStore.firsts[definition];
@@ -1416,7 +1427,7 @@ export const walkStoredCode = (
           }
           walkAt(definitionFirst + params);
         }
-        if (visit !== undefined) visit("IN", false);
+        if (visit !== undefined) visit("IN", IS_NOT_IN_STRING);
         return first + count - 1;
       case CODE_KINDS.Tuple:
       case CODE_KINDS.SetEnumeration:
@@ -1432,7 +1443,7 @@ export const walkStoredCode = (
         break;
       case CODE_KINDS.Except:
         walkAt(first);
-        if (visit !== undefined) visit("EXCEPT", false);
+        if (visit !== undefined) visit("EXCEPT", IS_NOT_IN_STRING);
         for (let slot = first + 1; slot < first + count; slot++) {
           const update = codeStore.operands[slot];
           const updateFirst = codeStore.firsts[update];
@@ -1456,7 +1467,7 @@ export const walkStoredCode = (
         walkAt(first + count - 1);
         break;
       case CODE_KINDS.Exists:
-        if (visit !== undefined) visit("E", false);
+        if (visit !== undefined) visit("E", IS_NOT_IN_STRING);
         for (let slot = first; slot < first + count - 1; slot++)
           walkBound(codeStore.operands[slot]);
         walkAt(first + count - 1);
@@ -1641,7 +1652,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
       if ((seenKeywords & bit) !== 0) return;
       seenKeywords |= bit;
     }
-    currentOnTextWord(word, false);
+    currentOnTextWord(word, IS_NOT_IN_STRING);
   };
 
   const visitId = (textId: number) => {
@@ -1774,7 +1785,8 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
             words = extractCapitalizedWords(cTexts[nameId]);
             textStringWords[nameId] = words;
           }
-          for (let index = 0; index < words.length; index++) currentOnTextWord(words[index], true);
+          for (let index = 0; index < words.length; index++)
+            currentOnTextWord(words[index], IS_IN_STRING);
           tail = -1;
           break;
         }
@@ -2357,7 +2369,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     const words = textExtraWords[textId];
     if (words === undefined) return;
     const onWord = fastCtx.onTextWord;
-    for (let index = 0; index < words.length; index++) onWord(words[index], true);
+    for (let index = 0; index < words.length; index++) onWord(words[index], IS_IN_STRING);
   };
 
   const emitFastKeyword = (bit: number, word: string) => {
@@ -2443,7 +2455,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
         }
         if (words.length > 0) {
           const onWord = context.onTextWord;
-          for (let index = 0; index < words.length; index++) onWord(words[index], true);
+          for (let index = 0; index < words.length; index++) onWord(words[index], IS_IN_STRING);
         }
         break;
       }

@@ -184,7 +184,7 @@ const getReplacedConstants = (config: string) =>
 
 const getModelValues = (config: string) =>
   new Set(
-    [...config.matchAll(/^CONSTANTS?\s+(.+)$/gm)].flatMap((match) =>
+    [...config.matchAll(/^CONSTANTS?\s+(\S.*)$/gm)].flatMap((match) =>
       [...match[1].matchAll(/(\w+)\s*=\s*(\w+)/g)].flatMap((pair) =>
         pair[1] === pair[2] ? [pair[1]] : [],
       ),
@@ -262,7 +262,7 @@ export const getSpecProof = async (
     );
   }
   const declaredActions = getActions(next.body);
-  const invariants = getConfigNames(spec.config, /^INVARIANTS?\s+(.+)$/gm);
+  const invariants = getConfigNames(spec.config, /^INVARIANTS?\s+(\S.*)$/gm);
   const getOperator = (name: string) => {
     const definition = code.definitions.find((inner) => inner.name === name);
     if (definition?.kind !== "Operator")

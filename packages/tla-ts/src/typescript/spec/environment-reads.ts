@@ -20,12 +20,13 @@ export const getEnvironmentReads = (
     const text = file.rawText ?? file.sourceFile.text;
     if (file.kind === "json" || !/\bprocess\b/.test(text) || !/\benv\b/.test(text)) continue;
     const aliases = new Set(["env"]);
-    const isEnvironment = (node: ts.Expression): boolean =>
-      ts.isParenthesizedExpression(node)
-        ? isEnvironment(node.expression)
-        : ts.isIdentifier(node)
-          ? aliases.has(node.text)
-          : ts.isPropertyAccessExpression(node) && node.name.text === "env";
+    const isEnvironment = (node: ts.Expression): boolean => {
+      let current = node;
+      while (ts.isParenthesizedExpression(current)) current = current.expression;
+      return ts.isIdentifier(current)
+        ? aliases.has(current.text)
+        : ts.isPropertyAccessExpression(current) && current.name.text === "env";
+    };
     const addPattern = (pattern: ts.ObjectBindingPattern) => {
       for (const element of pattern.elements) {
         const name = element.propertyName ?? element.name;
