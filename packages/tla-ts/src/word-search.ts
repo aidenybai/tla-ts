@@ -131,8 +131,8 @@ const loadColumns = (
   }
 };
 
-const countOwners = (owners: Int32Array, size: number, counts: Int32Array, lanes: number) => {
-  for (let lane = 0; lane < lanes; lane++) counts[lane] = 0;
+const countOwners = (owners: Int32Array, size: number, counts: Int32Array) => {
+  counts.fill(0);
   for (let index = 0; index < size; index++) counts[owners[index]]++;
 };
 
@@ -546,7 +546,7 @@ class WordBatch {
     this.states = lanes.emitted;
     this.owners = lanes.owners;
     this.holdCandidates(lanes.emittedSize);
-    countOwners(lanes.owners, size, this.successors, count);
+    countOwners(lanes.owners, size, this.successors);
     return sortCandidates(
       lanes.emitted,
       lanes.owners,
@@ -1069,10 +1069,10 @@ export const createWordWorkerNext = (
     }
     fresh.check(claim());
   };
-  const testStates = (from: number, end: number, parent: number) => {
+  const testStates = (places: Int32Array, from: number, end: number, parent: number) => {
     for (let place = from; place < end; place++) {
       for (let index = 0; index < invariantCount; index++) {
-        if (!batch.holds(index, fresh.places[place], parent)) throw DEOPT;
+        if (!batch.holds(index, places[place], parent)) throw DEOPT;
       }
     }
   };
@@ -1102,8 +1102,13 @@ export const createWordWorkerNext = (
     const from = parent === 0 ? 0 : fresh.ends[parent - 1];
     const end = fresh.ends[parent];
     if (end > from) {
-      if (!fresh.isChecked) testStates(from, end, parent);
+      if (!fresh.isChecked) testStates(fresh.places, from, end, parent);
       sendStates(from, end);
+    }
+    const outside = batch.outside;
+    if (outside?.isChecked === false) {
+      const first = parent === 0 ? 0 : outside.ends[parent - 1];
+      testStates(outside.places, first, outside.ends[parent], parent);
     }
     context.successors = batch.successors[parent];
     batch.finish(parent);

@@ -2503,12 +2503,11 @@ const createExpand = (
       ? createWorkerNext(workerCtx)
       : undefined;
   const createWordWorkerNext = compiled.createWordWorkerNext;
-  const expandWords =
-    isEncoded && !hasModelConstraints && !hasActionProperties && createWordWorkerNext !== undefined
-      ? createWordWorkerNext(workerCtx)
-      : undefined;
-  const wordFingerprinter = search?.wordFingerprinter;
   const packedStates = compiled.packedStates;
+  const canExpandWords =
+    isEncoded && !hasActionProperties && (packedStates !== undefined || !hasModelConstraints);
+  const expandWords = canExpandWords ? createWordWorkerNext?.(workerCtx) : undefined;
+  const wordFingerprinter = search?.wordFingerprinter;
   const stateWords = packedStates?.plan.width ?? worker.rules?.areWordsBooleans.length ?? 0;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =

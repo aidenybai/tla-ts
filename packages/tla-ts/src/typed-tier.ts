@@ -10843,6 +10843,7 @@ const FINGERPRINT_RUNS = 256;
 const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
+const SMALL_TABLE_MASK = (1 << 20) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
 const NO_STATE: Plain[] = [];
 
@@ -13870,47 +13871,35 @@ const touchSlots = (
   return touched;
 };
 
-const moveHashes = (
-  oldHashes: Int32Array,
-  oldIndices: Int32Array | undefined,
-  hashes: Int32Array,
-  indices: Int32Array | undefined,
-  mask: number,
-) => {
-  const wrap = (mask << 1) | 1;
-  const end = oldHashes.length | 0;
-  for (let position = 0; position < end; position = (position + 2) | 0) {
-    const low = oldHashes[position] | 0;
-    const high = oldHashes[position + 1] | 0;
-    if ((low | high) === 0) continue;
-    let base = (low & mask) << 1;
-    for (let step = 2; (hashes[base] | hashes[base + 1]) !== 0; step = (step + 2) | 0) {
-      base = getNextSlot(base, step, wrap);
-    }
-    hashes[base] = low;
-    hashes[base + 1] = high;
-    if (oldIndices !== undefined && indices !== undefined) {
-      indices[base >> 1] = oldIndices[position >> 1];
-    }
-  }
-};
-
 const growTable = (table: StateTable) => {
+  const growth = table.mask < SMALL_TABLE_MASK ? 4 : 2;
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
   const sharedHashes =
     table.sharedHashes !== undefined
-      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
+      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * growth))
       : undefined;
-  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
-  const indices = oldIndices && new Int32Array(oldIndices.length * 2);
-  const mask = table.mask * 2 + 1;
+  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * growth);
+  const indices = oldIndices && new Int32Array(oldIndices.length * growth);
+  const mask = (table.mask + 1) * growth - 1;
+  const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
   table.sharedHashes = sharedHashes;
   table.indices = indices;
   table.mask = mask;
   table.capacity = getTableCapacity(mask);
-  moveHashes(oldHashes, oldIndices, hashes, indices, mask);
+  for (let position = 0; position < oldHashes.length; position += 2) {
+    const low = oldHashes[position];
+    const high = oldHashes[position + 1];
+    if (low === 0 && high === 0) continue;
+    let base = (low & mask) << 1;
+    for (let step = 2; hashes[base] !== 0 || hashes[base + 1] !== 0; step += 2) {
+      base = getNextSlot(base, step, mask2);
+    }
+    hashes[base] = low;
+    hashes[base + 1] = high;
+    if (oldIndices && indices) indices[base >> 1] = oldIndices[position >> 1];
+  }
   if (oldIndices) freeArray(oldIndices);
   freeArray(oldHashes);
 };
@@ -15143,9 +15132,7 @@ const search = (
   };
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
   const isWorkerUsed = !isFingerprinted || workerFingerprinter !== undefined;
-  const isPackedAlone =
-    compiled.packedStates !== undefined &&
-    (check.liveness !== undefined || compiled.constraints.length > 0);
+  const isPackedAlone = compiled.packedStates !== undefined && check.liveness !== undefined;
   let pool = isWorkerUsed && !isPackedAlone ? workers : undefined;
   let workerProgram: TypedWorkerProgram | undefined;
   const createWorkerProgram = (): TypedWorkerProgram => ({

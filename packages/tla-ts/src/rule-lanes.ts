@@ -613,8 +613,8 @@ export class LaneRunner {
     const dropped = this.dropped;
     let hasDropped = false;
     if (level !== undefined) this.setLevel(level.value);
+    dropped.fill(0);
     for (let lane = 0; lane < lanes; lane++) {
-      dropped[lane] = 0;
       active[lane] = lane;
       waits[lane] = NOWHERE;
     }
