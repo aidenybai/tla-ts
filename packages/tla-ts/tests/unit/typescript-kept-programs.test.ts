@@ -872,6 +872,43 @@ TLA.contract(put, ({ exit }) => ${claim});
     expect(await isProved(program, wrong)).toBe(false);
   });
 
+  describe("a weak map or a weak set", () => {
+    const compileWeak = (body: string) =>
+      compileSource(`import { TLA } from "tla";
+const key = {};
+const other = {};
+const box = { size: 0 };
+const held = new WeakMap<object, unknown>([[other, box]]);
+const own = { set: new WeakSet([other]) };
+export const put = () => { ${body} };
+TLA.contract(put, ({ exit }) => exit.ok && TLA.unchanged(() => [held, own]));
+`);
+
+    it.each([
+      "held.set(key, 1); held.delete(key);",
+      "held.set(other, 2); held.set(other, box);",
+      "held.delete(other); held.set(other, box);",
+      "own.set.add(key); own.set.delete(key);",
+      "const set = own.set; own.set = new WeakSet(); own.set = set;",
+    ])("is unchanged after code that undoes its change: %s", (body) => {
+      expect(compileWeak(body)).toMatch(/\nputContract[^\n]* ==\n {2}TRUE\n/);
+    });
+
+    it.each([
+      "held.set(key, 1);",
+      "held.delete(other);",
+      "held.set(other, 2);",
+      "held.set(other, { size: 0 });",
+      "held.set(key, 1); held.delete(key); held.set(other, 1);",
+      "held.set(other, box); box.size = 1 - box.size;",
+      "own.set.add(key);",
+      "own.set.delete(other);",
+      "held.set(key, 1); held.delete(key); [1].forEach(() => { Reflect.apply(held.set, held, [key, 2]); });",
+    ])("is not taken for unchanged after code that changes it: %s", (body) => {
+      expect(() => compileWeak(body)).toThrow("TLA.eq of a value that JavaScript can't read");
+    });
+  });
+
   it.each([
     "if (size > 3) throw new RangeError('big'); return size + 1;",
     "count = 3; return size;",

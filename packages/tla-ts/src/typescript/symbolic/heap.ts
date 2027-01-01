@@ -273,9 +273,15 @@ interface Visit {
   hidden: Epoch;
 }
 
+export interface ObjectChange {
+  object: JsObject;
+  before: ObjectState;
+  after: ObjectState;
+}
+
 export interface Difference {
   bindings: readonly { binding: Binding; before: Stored; after: Stored }[];
-  objects: readonly { object: JsObject; before: ObjectState; after: ObjectState }[];
+  objects: readonly ObjectChange[];
 }
 
 export type ReplaceCall = (

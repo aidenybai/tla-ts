@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { getArithmetic, getTruth } from "./arithmetic";
-import { Pending, Thrown, type Heap, type ObjectState } from "./heap";
+import { Pending, Thrown, type Heap, type ObjectChange, type ObjectState } from "./heap";
 import type { LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
 import { listSettledAssumptions } from "./settled-assumptions";
@@ -564,9 +564,15 @@ export const createContracts = (options: ContractsOptions) => {
     );
   };
 
+  const isWeakKept = (change: ObjectChange) =>
+    change.object.className.startsWith("Weak") &&
+    isSameState(change.before, change.after, new Set());
+
   const readFrom = (from: number, now: number, reader: JsValue) => {
     const difference = heap.getDifference(from, now);
-    const changed = new Set(difference.objects.map((change) => change.object));
+    const changed = new Set(
+      difference.objects.flatMap((change) => (isWeakKept(change) ? [] : [change.object])),
+    );
     const unread = heap.unread;
     const copies = new Map<JsObject, JsObject>();
 
