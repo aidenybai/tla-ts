@@ -87,10 +87,10 @@ const getOffset = (value: Value) => {
 const getSwapped = (isSwapped: boolean, left: Value, right: Value): [Value, Value] =>
   isSwapped ? [right, left] : [left, right];
 
-const createTest = (value: Value, key: string, isNegated: boolean): JsValue =>
+const createTest = (value: Value, key: string, options: { isNegated: boolean }): JsValue =>
   typeof value.constant === "boolean"
     ? value.constant
-    : new Symbolic("boolean", value, key, isNegated);
+    : new Symbolic("boolean", value, key, options.isNegated);
 
 export const negate = (value: JsValue): JsValue =>
   value instanceof Symbolic
@@ -102,7 +102,9 @@ export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =
   createUnknown([left, right].map(getText).join(` ${name} `), "boolean");
 
 const createEquality = (left: Value, right: Value) =>
-  createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), false);
+  createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), {
+    isNegated: false,
+  });
 
 /** Whether a value is truthy, as a boolean that may depend on the state. */
 export const getTruth = (value: JsValue): JsValue => {
@@ -238,7 +240,7 @@ export const getRelation = (
   return createTest(
     relate(RELATIONS[relation], leftTerm, rightTerm),
     `${low.text} < ${high.text}`,
-    isReflexive,
+    { isNegated: isReflexive },
   );
 };
 

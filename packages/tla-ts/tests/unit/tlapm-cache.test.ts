@@ -20,7 +20,7 @@ const readValues = (path: string) => {
 
 const getProvers = (isSafe: boolean) => {
   const table = new Map();
-  loadFingerprints(table, FINGERPRINTS, isSafe);
+  loadFingerprints(table, FINGERPRINTS, { isSafe });
   return [...getKnownResults(table).results.values()]
     .flatMap((results) => [...results.keys()])
     .sort();
@@ -29,7 +29,7 @@ const getProvers = (isSafe: boolean) => {
 describe("tlapm's fingerprints file", () => {
   it("writes back what it reads, in the buckets tlapm hashes each fingerprint into", () => {
     const table = new Map();
-    loadFingerprints(table, FINGERPRINTS, false);
+    loadFingerprints(table, FINGERPRINTS, { isSafe: false });
     getKnownResults(table).save(join(directory, "fingerprints"));
     expect(readValues(join(directory, "fingerprints"))).toEqual(readValues(FINGERPRINTS));
   });
@@ -44,7 +44,7 @@ describe("tlapm's fingerprints file", () => {
     cpSync(FINGERPRINTS, previous);
     writeFileSync(path, writeMarshaled(20101013));
     const table = new Map();
-    expect(loadFingerprints(table, path, false)).toBe(
+    expect(loadFingerprints(table, path, { isSafe: false })).toBe(
       `Cannot load fingerprints file: fingerprint file with an older magic number, so moved fingerprints file by appending \`.old\` (${path} -> ${path}.old)\nprevious fingerprints file (${previous}) loaded (i.e., one with current magic number)\n`,
     );
     expect(table.size).toBeGreaterThan(0);

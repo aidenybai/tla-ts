@@ -520,13 +520,13 @@ it("sorts the records of the states it fingerprints and prints a successor outsi
   ]);
 });
 
-const dumpDepthFirst = (body: string, config: string, shouldColorize: boolean) => {
+const dumpDepthFirst = (body: string, config: string, options: { shouldColorize: boolean }) => {
   const written = new Map<string, string>();
   checkDepthFirst({
     source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n${body}\n====`,
     config,
     maxDepth: 4,
-    dump: { path: "M.dot", dot: true, colorize: shouldColorize, actionLabels: true },
+    dump: { path: "M.dot", dot: true, colorize: options.shouldColorize, actionLabels: true },
     writeFile: (path, content) => written.set(path, String(content)),
     onOutput: () => {},
   });
@@ -535,7 +535,9 @@ const dumpDepthFirst = (body: string, config: string, shouldColorize: boolean) =
 
 it("dumps the state graph at each level with unlabeled edges, as TLC's DFIDModelChecker does", () => {
   expect(
-    dumpDepthFirst("Init == x = 0\nNext == x' = (x + 1) % 3", "INIT Init\nNEXT Next", true),
+    dumpDepthFirst("Init == x = 0\nNext == x' = (x + 1) % 3", "INIT Init\nNEXT Next", {
+      shouldColorize: true,
+    }),
   ).toBe(
     [
       "strict digraph DiskGraph {",
@@ -568,7 +570,7 @@ it("dumps the whole graph when an initial state violates an invariant, unlike TL
     dumpDepthFirst(
       "Init == x = 0\nNext == x' = x\nInv == x # 0",
       "INIT Init\nNEXT Next\nINVARIANT Inv",
-      false,
+      { shouldColorize: false },
     ),
   ).toBe(
     'strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor="white";\n-3406341414084290173 [label="x = 0",style = filled]\n{rank = same; -3406341414084290173;}\n}\n}',
@@ -636,7 +638,7 @@ it("dumps the step again as TLC's DFIDModelChecker replays an invariant that fai
     dumpDepthFirst(
       "Init == x = 0\nNext == x' = 1 - x\nBad == x = 1 => x \\div 0 = 1",
       "INIT Init\nNEXT Next\nINVARIANT Bad",
-      false,
+      { shouldColorize: false },
     ),
   ).toBe(
     [
@@ -755,13 +757,17 @@ it("prints a deadlocked second initial state once, where TLC's DFIDWorker#printE
   ]);
 });
 
-const checkDepthFirstLines = (definitions: string, config: string, isContinued: boolean) => {
+const checkDepthFirstLines = (
+  definitions: string,
+  config: string,
+  options: { isContinued: boolean },
+) => {
   const lines: string[] = [];
   const exitCode = checkDepthFirst({
     source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n${definitions}\n====`,
     config: `${config}\nCHECK_DEADLOCK FALSE`,
     maxDepth: 5,
-    isContinued,
+    isContinued: options.isContinued,
     onOutput: (output) => {
       if (output.kind === "message") lines.push(output.message);
       if (output.kind === "state") lines.push(output.text);
@@ -794,7 +800,9 @@ it.each([
     const definitions =
       'LOCAL INSTANCE TLC\nInit == x = 0\nNext == \\E k \\in 1..2 : x\' = x + k\nEarly == TLCGet("level") > 1 => x \\in 3';
     expect(
-      checkDepthFirstLines(definitions, `INIT Init\nNEXT Next\n${keyword} Early`, false),
+      checkDepthFirstLines(definitions, `INIT Init\nNEXT Next\n${keyword} Early`, {
+        isContinued: false,
+      }),
     ).toEqual([
       exitCode,
       [
@@ -816,7 +824,7 @@ it("checks all entries when the parent shares a view with a different state", ()
     checkDepthFirstLines(
       "Init == x = <<0, 0>>\nNext == IF x[1] = 0 THEN (UNCHANGED x \\/ x' = <<1, 0>> \\/ x' = <<1, 3>>) ELSE x' = [x EXCEPT ![1] = 2]\nView == x[1]\nInv == x \\in [1..2 -> 0..2]",
       "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
-      false,
+      { isContinued: false },
     ),
   ).toEqual([
     12,
@@ -922,7 +930,7 @@ it.each([
       checkDepthFirstLines(
         `RECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0\n${definitions}`,
         config,
-        true,
+        { isContinued: true },
       ),
     ).toEqual([
       255,
@@ -958,7 +966,9 @@ it.each([
 ])(
   "exits with the status of %s that fails to evaluate again in the replay under -continue, where TLC's DFIDModelChecker#printTrace throws a ClassCastException and TLC exits 255",
   (_name, definitions, config, exitCode, error, counts) => {
-    expect(checkDepthFirstLines(`Init == x = 0\n${definitions}`, config, true)).toEqual([
+    expect(
+      checkDepthFirstLines(`Init == x = 0\n${definitions}`, config, { isContinued: true }),
+    ).toEqual([
       exitCode,
       [
         "Finished computing initial states: 1 states generated, with 1 of them distinct.",
@@ -1001,7 +1011,7 @@ it.each([
       checkDepthFirstLines(
         `Init == x = 0\nInv == x # 1 \\/ 1 \\div 0 = 0\n${definitions}`,
         config,
-        false,
+        { isContinued: false },
       ),
     ).toEqual([
       76,
