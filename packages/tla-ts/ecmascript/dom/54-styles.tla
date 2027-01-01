@@ -486,10 +486,10 @@ WebStyleJoined(values) ==
 \* A shorthand's value from its longhands, which is empty where it has none.
 WebStyleShort(block, name) ==
   LET style == WebStyles[name]
-      \* A property that a system font sets has that font's value (CSS Fonts 4 §2.7).
+      \* A property that a system font sets has that font's value (CSS Fonts 4 §2.7), and no text of its own.
+      IsSystem(one) == name # N("font") /\ (IF one = Absent THEN FALSE ELSE IF one.from = Absent THEN FALSE ELSE one.from.name = N("font") /\ 40 \notin Range(one.from.value))
       Told(one) ==
-        LET isSystem == name # N("font") /\ (IF one = Absent THEN FALSE ELSE IF one.from = Absent THEN FALSE ELSE one.from.name = N("font") /\ 40 \notin Range(one.from.value)) IN
-        IF isSystem THEN [one EXCEPT !.value = CssSystemFont(one.name), !.from = Absent] ELSE one
+        IF IsSystem(one) THEN [one EXCEPT !.value = CssSystemFont(one.name), !.from = Absent] ELSE one
       parts == [i \in DOMAIN style.longhands |-> Told(WebStyleFind(block, style.longhands[i]))]
       resets == ConcatMap(style.resets, LAMBDA reset : [i \in DOMAIN CssInitially(reset) |-> CssInitially(reset)[i]])
       wide == {i \in DOMAIN parts : parts[i].value \in WebStyleWide}
@@ -497,6 +497,7 @@ WebStyleShort(block, name) ==
       IsReset(one) == LET now == WebStyleFind(block, one.name) IN now # Absent /\ (IF now = Absent THEN FALSE ELSE now.value = one.value)
   IN CASE Len(block) < Len(style.longhands) -> <<>>
        [] \E i \in DOMAIN parts : parts[i] = Absent -> <<>>
+       [] \A i \in DOMAIN parts : IsSystem(WebStyleFind(block, style.longhands[i])) -> <<>>
        [] \E i \in DOMAIN parts : parts[i].important # parts[1].important -> <<>>
        [] \E i \in DOMAIN parts : parts[i].from # Absent -> IF (\A i \in DOMAIN parts : parts[i].from = from) /\ from.name = name THEN from.value ELSE <<>>
        [] wide = {} /\ name = N("all") -> <<>>
