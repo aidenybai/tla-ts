@@ -108,3 +108,17 @@ it("writes an end of a move with the percentage that it goes to", async () => {
   );
   expect(printed).toEqual(rows.map(() => "TRUE"));
 });
+
+it("writes the sides of an inset with the percentages that they go to", async () => {
+  const getEnd = (from: string, target: string) =>
+    `TweenIsTurning(N("clip-path"), ${parts("clip-path", from)}, ${parts("clip-path", target)})`;
+  const printed = await print(
+    [
+      getEnd("inset(50px)", "inset(10px calc(100% - 210px) 5px 10px)"),
+      getEnd("inset(50px)", "inset(10px 20px)"),
+      getEnd("inset(calc(10% + 50px))", "inset(20%)"),
+    ],
+    false,
+  );
+  expect(printed).toEqual(["TRUE", "FALSE", "FALSE"]);
+});

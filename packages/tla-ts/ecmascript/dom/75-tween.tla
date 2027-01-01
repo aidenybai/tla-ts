@@ -574,8 +574,9 @@ TweenMerged(name, node, way, a, b) ==
        [] OTHER -> TweenParts(way, a, b)
 \* Whether a length goes to a percentage, whose share the sum keeps at zero.
 TweenIsMixing(a, b) ==
-  Len(a) = Len(b) /\ \E i \in DOMAIN a : IF TweenIsSize(a[i]) /\ TweenIsSize(b[i]) THEN TweenKindOf(a[i]) = "length" /\ TweenKindOf(b[i]) = "percentage"
-                                      ELSE IF {a[i].t, b[i].t} \subseteq {"function", "block"} THEN TweenIsMixing(a[i].args, b[i].args) ELSE FALSE
+  LET Args(part) == IF part.t # "function" THEN part.args ELSE IF WebLower(part.v) = N("inset") THEN TweenBox(part.args) ELSE part.args IN
+  Len(a) = Len(b) /\ \E i \in DOMAIN a : IF TweenIsSize(a[i]) /\ TweenIsSize(b[i]) THEN TweenKindOf(a[i]) = "length" /\ TweenIsLeaning(a[i], b[i])
+                                      ELSE IF {a[i].t, b[i].t} \subseteq {"function", "block"} THEN TweenIsMixing(Args(a[i]), Args(b[i])) ELSE FALSE
 \* Whether a value has a path that a combination writes otherwise: as the shape() that it goes to, or with absolute commands.
 TweenIsPathed(parts, other) ==
   LET Of(list) == SelectSeq(list, LAMBDA part : IF part.t = "function" THEN WebLower(part.v) \in {N("path"), N("shape")} ELSE FALSE)

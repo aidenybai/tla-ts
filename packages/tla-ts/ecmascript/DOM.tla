@@ -91061,8 +91061,9 @@ TweenMerged(name, node, way, a, b) ==
        [] isMove -> TweenTransforms([way EXCEPT !.k = IF node.k # "repeat" /\ @ = "add" THEN "accumulate" ELSE @], a, b)
        [] OTHER -> TweenParts(way, a, b)
 TweenIsMixing(a, b) ==
-  Len(a) = Len(b) /\ \E i \in DOMAIN a : IF TweenIsSize(a[i]) /\ TweenIsSize(b[i]) THEN TweenKindOf(a[i]) = "length" /\ TweenKindOf(b[i]) = "percentage"
-                                      ELSE IF {a[i].t, b[i].t} \subseteq {"function", "block"} THEN TweenIsMixing(a[i].args, b[i].args) ELSE FALSE
+  LET Args(part) == IF part.t # "function" THEN part.args ELSE IF WebLower(part.v) = N("inset") THEN TweenBox(part.args) ELSE part.args IN
+  Len(a) = Len(b) /\ \E i \in DOMAIN a : IF TweenIsSize(a[i]) /\ TweenIsSize(b[i]) THEN TweenKindOf(a[i]) = "length" /\ TweenIsLeaning(a[i], b[i])
+                                      ELSE IF {a[i].t, b[i].t} \subseteq {"function", "block"} THEN TweenIsMixing(Args(a[i]), Args(b[i])) ELSE FALSE
 TweenIsPathed(parts, other) ==
   LET Of(list) == SelectSeq(list, LAMBDA part : IF part.t = "function" THEN WebLower(part.v) \in {N("path"), N("shape")} ELSE FALSE)
       one == Of(parts)

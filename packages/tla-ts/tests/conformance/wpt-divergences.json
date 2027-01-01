@@ -18973,5 +18973,10 @@
     "test": "css/filter-effects/svg-empty-hidden-foreignobject-with-filter-001.html",
     "subtest": "looks like its reference: 10000 pixels differ, the first at 8,8",
     "reason": "A width or height of zero disables the rendering of a foreignObject, and with it its filter (https://w3c.github.io/svgwg/svg2-draft/embedded.html#Placement)."
+  },
+  {
+    "test": "html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html",
+    "subtest": "Verifies that form submissions cancel javascript navigations to prevent duplicate load events.",
+    "reason": "The form's planned navigation and the javascript: URL's are tasks of two sources, which the standard doesn't order, and the test says that its behavior isn't specified (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#planned-navigation)."
   }
 ]
