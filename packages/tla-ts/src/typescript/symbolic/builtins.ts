@@ -152,7 +152,7 @@ export const createGlobals = (
   const readDescriptor = (value: JsValue, key: JsValue) => {
     const object = requireOwner(value);
     heap.requireKnownLock(object);
-    const property = heap.getOwn(object, heap.toKey(key));
+    const property = heap.getListedOwn(object, heap.toKey(key));
     return property === undefined ? undefined : heap.createDescriptor(property);
   };
 
@@ -282,14 +282,14 @@ export const createGlobals = (
         heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "symbol"),
       ),
     hasOwn: (_receiver, args) =>
-      heap.getOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
+      heap.getListedOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
     is: (_receiver, args) => isSameValue(args[0], args[1]),
   });
   tools.addMethods(objects.prototype, {
     hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.getOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
+      heap.getListedOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.getOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
+      heap.getListedOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
     isPrototypeOf: (receiver: JsValue, args: readonly JsValue[]) => {
       if (!(args[0] instanceof JsObject)) return false;
       heap.getObject(receiver);
@@ -357,15 +357,28 @@ export const createGlobals = (
       ),
     bind: (receiver, args) => {
       const target = tools.requireFunction(receiver);
+      const name = heap.get(target, "name");
+      const isGivenLength = heap.get(target, "length") instanceof Symbolic;
       const bound = heap.createFunction(
-        `bound ${String(heap.get(target, "name"))}`,
-        Math.max(0, tools.getLength(target) - Math.max(0, args.length - 1)),
+        `bound ${String(name)}`,
+        isGivenLength ? 0 : Math.max(0, tools.getLength(target) - Math.max(0, args.length - 1)),
         (_receiver, inner, newTarget) =>
           newTarget === undefined
             ? heap.call(target, args[0], [...args.slice(1), ...inner])
             : heap.construct(target, [...args.slice(1), ...inner]),
         () => [target, ...args],
       );
+      for (const [key, isGiven, type] of [
+        ["name", name instanceof Symbolic, "string"],
+        ["length", isGivenLength, "number"],
+      ] as const) {
+        if (!isGiven) continue;
+        bound.properties.set(key, {
+          ...createDataProperty(heap.createUnknown(type)),
+          isWritable: false,
+          isEnumerable: false,
+        });
+      }
       bound.isConstructor = target.isConstructor;
       bound.boundTarget = target;
       bound.source = () => "function () { [native code] }";
@@ -378,11 +391,23 @@ export const createGlobals = (
     },
   });
   const isInstance = (constructor: JsValue, value: JsValue) => {
+    if (!(value instanceof JsObject)) return false;
     const prototype = heap.get(constructor, "prototype");
-    if (!(prototype instanceof JsObject)) throw heap.refuse("instanceof of a bound function");
-    let object = value instanceof JsObject ? heap.getPrototypeOf(value) : null;
+    const label = heap.getLabel(constructor);
+    if (!(prototype instanceof JsObject)) {
+      if (!(constructor instanceof JsObject) || constructor.opened === undefined) {
+        throw heap.refuse("instanceof of a bound function");
+      }
+      if (!heap.test(heap.getUnknown(`${label} is bound`, "isBound"))) {
+        throw heap.createError("TypeError", "The function has no prototype object");
+      }
+      return heap.getUnknown(`${heap.getLabel(value)} instanceof ${label}`, "isInstance");
+    }
+    let object = heap.getPrototypeOf(value);
     while (object !== null && object !== prototype) object = heap.getPrototypeOf(object);
-    return object !== null;
+    return object === null && heap.isGivenPrototype(prototype)
+      ? heap.getUnknown(`${heap.getLabel(value)} instanceof ${label}`, "isInstance")
+      : object !== null;
   };
   heap.defineHidden(
     functions.prototype,
@@ -1226,7 +1251,9 @@ export const createGlobals = (
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
       if (args.length === 0) return "";
       if (args[0] instanceof Symbolic && args[0].type === "string") return args[0];
-      return typeof args[0] === "symbol" ? String(args[0]) : heap.toText(args[0]);
+      if (typeof args[0] === "symbol") return String(args[0]);
+      const text = heap.toPrimitive(args[0], "string");
+      return text instanceof Symbolic && text.type === "string" ? text : heap.toText(text);
     },
     String,
   );

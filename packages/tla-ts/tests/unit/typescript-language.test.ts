@@ -65,6 +65,20 @@ const prove = (name: string, edits: readonly Edit[] = []) => {
   return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), `${name}.ts`]);
 };
 
+const proveSource = (source: string) => {
+  const folder = writeFiles({ "main.ts": source });
+  return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+};
+
+const writeClaims = (claims: readonly string[]) =>
+  [
+    "class Base {}\ntype Run = (value: number) => number;",
+    ...claims.map(
+      (claim, index) =>
+        `const claim${index} = ${claim};\nTLA.contract(claim${index}, ({ exit }) => exit.ok && exit.value === true);`,
+    ),
+  ].join("\n");
+
 const PROGRAMS = [
   ["laws", 3],
   ["bank", 46],
@@ -463,6 +477,74 @@ TLA.contract(half, ({ args, exit }) => {
     expect(results.proved.output).toMatch(/\[ERROR\]: 1\/1 obligation failed\./);
     expect(results.proved.output).not.toContain("assumed: law: right > left");
     expect(results.proved.status).toBe(3);
+  });
+
+  it("proves neither that a class can extend every class that a caller gives, nor that it can't", async () => {
+    const extend = `(Parent: typeof Base) => {
+  try {
+    class Child extends Parent {}
+    return typeof Child;
+  } catch {
+    return "thrown";
+  }
+}`;
+    const result = await proveSource(
+      writeClaims([
+        `(Parent: typeof Base) => (${extend})(Parent) === "function"`,
+        `(Parent: typeof Base) => (${extend})(Parent) === "thrown"`,
+      ]),
+    );
+    expect(result.output).toMatch(/\[ERROR\]: 2\/2 obligations failed\./);
+    expect(result.status).toBe(3);
+  });
+
+  it("proves what holds for every class and function that a caller gives", async () => {
+    const code = [
+      "(Parent: typeof Base) => typeof Parent === 'function' && Parent instanceof Function",
+      "(Parent: typeof Base) => Parent.prototype === undefined || Object.create(Parent.prototype) instanceof Parent",
+      "(Parent: typeof Base) => { if (Parent.prototype === undefined) return true; class Child extends Parent {} return Object.getPrototypeOf(Child.prototype) === Parent.prototype; }",
+      "(items: number[]) => { try { class Child extends (items as any) {} return !Child; } catch { return true; } }",
+      "(run: Run) => run.length >= 0 && typeof run.name === 'string' && typeof run.bind(undefined, 1) === 'function'",
+      "(run: Run) => String(run) === String(run) && typeof `${run}` === 'string'",
+    ];
+    const result = await proveSource(writeClaims(code));
+    expect(result.output).toContain("All 6 obligations proved.");
+    expect(result.status).toBe(0);
+  });
+
+  it("rejects what holds for only some classes and functions that a caller gives", async () => {
+    const code = [
+      "(Parent: typeof Base) => Parent !== Base",
+      "(Parent: typeof Base) => Parent.prototype !== Base.prototype",
+      "(Parent: typeof Base) => !(new Base() instanceof Parent)",
+      "(Parent: typeof Base) => Parent.prototype !== undefined",
+      "(run: Run) => { try { class Child extends (run as any) {} return !Child; } catch { return true; } }",
+      "(Parent: typeof Base) => { try { new Parent(); return false; } catch { return true; } }",
+      "(Parent: typeof Base) => { class Child extends Parent {} return Reflect.get(Child.prototype, 'extra') === undefined; }",
+      "(run: Run) => run.name === 'run'",
+      "(run: Run) => run.length === 0",
+      "(run: Run) => Reflect.get(run, 'extra') === undefined",
+      "(run: Run) => run.bind(undefined).name === 'bound run'",
+    ];
+    const result = await proveSource(writeClaims(code));
+    expect(result.output).toMatch(/\[ERROR\]: 11\/11 obligations failed\./);
+    expect(result.status).toBe(3);
+  });
+
+  it.each([
+    [
+      "(Parent: any) => { try { class Child extends Parent {} return !Child; } catch { return true; } }",
+      "a use of Parent, whose type says nothing about it",
+    ],
+    ["(run: Run) => !Object.hasOwn(run, 'extra')", "the keys of run, which its type doesn't list"],
+    [
+      "(Parent: typeof Base) => Object.getPrototypeOf(Parent.prototype) === Object.prototype",
+      "the prototype of Parent.prototype, which its type doesn't give",
+    ],
+  ])("refuses %s, which the type doesn't decide", async (code, reason) => {
+    const result = await proveSource(writeClaims([code]));
+    expect(result.output).toContain(`tla-ts can't prove ${reason}`);
+    expect(result.status).toBe(255);
   });
 
   it("checks and proves a law whose inner TLA.exists assumes away some values", async () => {
