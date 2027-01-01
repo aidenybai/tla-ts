@@ -28,15 +28,10 @@ import {
 import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
 import { createRuleRunner, type EmitStates, type FasterRule, type RuleRunner } from "./rule-engine";
 import { toRule } from "./rule-markers";
-import {
-  createWordFingerprinter,
-  createWordNext,
-  createWordWorkerNext,
-  type WordSearch,
-} from "./word-search";
+import { createWordFingerprinter } from "./word-fingerprint";
+import { createWordNext, createWordWorkerNext, type WordSearch } from "./word-search";
 
-export { createWordFingerprinter } from "./word-search";
-export { createRowFingerprinter };
+export { createRowFingerprinter, createWordFingerprinter };
 
 const hasOtherScalar = (reads: number[], state: Plain[], next: Plain[]) => {
   for (let place = 0; place < reads.length; place = (place + 1) | 0) {
@@ -851,7 +846,7 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
     fingerprint,
     wordFingerprinter:
       isWordSearch && code?.steps !== undefined && !worker.isRepresented
-        ? createWordFingerprinter(code.steps, code, rules.areWordsBooleans.length)
+        ? createWordFingerprinter(code.steps, code, recPools, rules.areWordsBooleans.length)
         : undefined,
   };
 };

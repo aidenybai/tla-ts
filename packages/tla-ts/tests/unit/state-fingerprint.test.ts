@@ -16,8 +16,11 @@ import {
   addZeroRunLength,
   ATOM_BASE,
   type Plain,
+  RecPool,
   type ZeroRuns,
 } from "../../src/typed-tier-runtime";
+import "../../src/typed-tier";
+import { createWordFingerprinter } from "../../src/word-fingerprint";
 import { createFunction, createRecord, createSet, createTuple, type Value } from "../../src/values";
 
 type Extension = readonly number[];
@@ -230,6 +233,70 @@ it.each(CASES)("fingerprints a value as TLC does: $plain", (entry) => {
   const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
   extendFingerprint(expected, entry.value);
   expect([...words]).toEqual([...expected]);
+});
+
+const WORD_KINDS: number[] = [
+  HashPlanKind.Entry,
+  HashPlanKind.Integer,
+  HashPlanKind.Packed,
+  HashPlanKind.JoinedBits,
+  HashPlanKind.Atoms,
+];
+
+it.each(
+  CASES.filter((entry) => WORD_KINDS.includes(entry.plan.kind) && typeof entry.plain !== "object"),
+)("fingerprints many states of words as TLC does: $plain", (entry) => {
+  const tables = getTables([entry.plan]);
+  const start = [0, tables.initialHigh, tables.initialLow];
+  const steps = [
+    { ...createStep(start, true, INTEGER), variable: 1 },
+    { ...createStep(getExtension("next"), false, entry.plan), variable: 0 },
+    { ...createStep(getExtension("last"), false, INTEGER), variable: 1 },
+  ];
+  const fingerprinter = createWordFingerprinter(steps, tables, [], 2);
+  const states = Int32Array.from([
+    9,
+    9,
+    ...[3, 4, 5].flatMap((last) => [Number(entry.plain), last]),
+  ]);
+  fingerprinter?.fingerprint(states, 2, 3);
+  for (const [lane, last] of [3, 4, 5].entries()) {
+    const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+    for (const value of [last, "next", entry.value, "last", last])
+      extendFingerprint(expected, value);
+    expect([fingerprinter?.lows[lane], fingerprinter?.highs[lane]]).toEqual([...expected]);
+  }
+});
+
+it.each([3, 30])("fingerprints many states that have sets of %i records as TLC does", (count) => {
+  const pool = new RecPool(1, (left, right) => Number(left[0]) - Number(right[0]));
+  const read = (plain: Plain) =>
+    createRecord([["id", Array.isArray(plain) ? Number(plain[0]) : 0]]);
+  for (let id = count - 1; id >= 0; id--) pool.bit([id]);
+  const runs: ZeroRuns = new Map();
+  const longest = pool.ensureFingerprints(read, runs);
+  const tables = {
+    ...getFingerprintTables(),
+    ...getZeroRunTables(runs, Math.max(LONGEST, longest)),
+  };
+  const plan = createPlan(HashPlanKind.Records);
+  const start = [0, tables.initialHigh, tables.initialLow];
+  const fingerprinter = createWordFingerprinter([createStep(start, true, plan)], tables, [pool], 1);
+  const masks = [0, 1, 0b101, 2 ** count - 1];
+  fingerprinter?.fingerprint(Int32Array.from(masks), 0, masks.length);
+  for (const [lane, mask] of masks.entries()) {
+    const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+    const members = pool.records.filter((_record, id) => ((mask >>> id) & 1) === 1);
+    extendFingerprint(expected, createSet(members.map(read)));
+    expect([fingerprinter?.lows[lane], fingerprinter?.highs[lane]]).toEqual([...expected]);
+  }
+});
+
+it("leaves states that have lists to another fingerprinter", () => {
+  const plan = createPlan(HashPlanKind.Set, [], [INTEGER]);
+  const tables = getTables([plan]);
+  const start = [0, tables.initialHigh, tables.initialLow];
+  expect(createWordFingerprinter([createStep(start, true, plan)], tables, [], 1)).toBeUndefined();
 });
 
 it("adds the bits of several variables at once", () => {

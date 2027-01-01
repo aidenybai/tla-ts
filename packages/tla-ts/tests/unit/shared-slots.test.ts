@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { growSlots, reserveSlots, spreadSlots } from "../../src/shared-slots";
+import { createWordGrower, growSlots, reserveSlots, spreadSlots } from "../../src/shared-slots";
 import { getNextSlot } from "../../src/state-slots";
 
 const createRandom = (seed: number) => {
@@ -78,5 +78,27 @@ describe("a table that grows where it is", () => {
 
   it("refuses a table that doesn't fit in the memory", () => {
     expect(reserveSlots(2 ** 30)).toBeUndefined();
+  });
+});
+
+describe("an array that grows where it is", () => {
+  it("keeps its words and adds zeros", () => {
+    const grow = createWordGrower();
+    expect(grow(1000).buffer).toBeInstanceOf(ArrayBuffer);
+    const first = grow((1 << 20) + 5);
+    expect(first.length).toBeGreaterThanOrEqual((1 << 20) + 5);
+    first[0] = 7;
+    first[1 << 20] = -3;
+    const second = grow((1 << 21) + 9);
+    expect(second.buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(second.length).toBeGreaterThanOrEqual((1 << 21) + 9);
+    expect([second[0], second[1 << 20], second[1 << 21]]).toEqual([7, -3, 0]);
+  });
+
+  it("gives each grower its own words", () => {
+    const first = createWordGrower()(1 << 20);
+    const second = createWordGrower()(1 << 20);
+    first[3] = 1;
+    expect(second[3]).toBe(0);
   });
 });

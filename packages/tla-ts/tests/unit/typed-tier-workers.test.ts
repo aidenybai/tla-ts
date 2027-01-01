@@ -132,7 +132,7 @@ it("searches the fingerprints on every thread, and alone once they have stopped"
 const EMIT_NEXT = `const composed = [0]; let first = 1;
 return { invariants: [], constraints: [], actionConstraints: [], composed, decode: () => [],
   hash: (state, _arena, hash) => { hash[0] = state[0]; hash[1] = 1; },
-  encode: (_state, arena) => { arena.start = arena.size; arena.size += 4; },
+  encode: (state, arena) => { arena.start = arena.size; arena.words[arena.size >> 2] = state[0]; arena.size += 4; },
   next: (_state, emit) => { for (let word = first; word < first + 32; word++) emit([word], false); first += 32; } };`;
 
 it.each([
@@ -157,12 +157,20 @@ it.each([
   expect(sent.filter((count) => count < 32)).toHaveLength(lookups);
 });
 
+it("hands over the states that every chunk finds, from the first one on", () => {
+  const expander = createChunkExpander(getProgram(EMIT_NEXT), undefined);
+  const readStates = () => [...new Int32Array(expander.expand(createChunk(1)).bytes.buffer, 0, 32)];
+  expect(readStates()).toEqual(Array.from({ length: 32 }, (_value, index) => index + 1));
+  expect(readStates()).toEqual(Array.from({ length: 32 }, (_value, index) => index + 33));
+});
+
 const GROW_RECORDS = `const composed = [0]; let words = 0;
 return { invariants: [], constraints: [], actionConstraints: [], composed, decode: () => [], next: () => {},
   createWorkerNext: (context) => () => {
     words += 1 << 16;
     while (context.records.data.length < words) context.growRecords(context.records);
     context.records.data[words - 1] = words;
+    context.records.size = words;
   } };`;
 
 it("doesn't write into the empty buffers of a chunk of initial states", async () => {
@@ -176,6 +184,19 @@ it("doesn't write into the empty buffers of a chunk of initial states", async ()
   const table = new Int32Array(new SharedArrayBuffer(4)).fill(7);
   workers.send(0, { ...createChunk(2), coordHashes: table, claims: table });
   expect(workers.receive(5, () => false).records[2]).toBe(14);
+});
+
+it("hands over buffers that are about as large as the results and keeps earlier results", () => {
+  const expander = createChunkExpander(getProgram(READ_TABLES), undefined);
+  const expand = (value: number) => {
+    const table = new Int32Array(new SharedArrayBuffer(4)).fill(value);
+    return expander.expand({ ...createChunk(value), coordHashes: table, claims: table });
+  };
+  const first = expand(3);
+  expect(first.records).toHaveLength(1 << 10);
+  expect(first.bytes).toHaveLength(1 << 12);
+  expect(expand(9).records[2]).toBe(18);
+  expect(first.records[2]).toBe(6);
 });
 
 it("uses the buffers of a slot again, also those that the worker made larger", async () => {
