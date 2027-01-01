@@ -1,0 +1,440 @@
+import { describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
+import { TlaTypeScriptError } from "../../src/errors";
+import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
+
+const translate = (code: string, files: Record<string, string> = {}) =>
+  compileSymbolicProofSpec({
+    source: desugar(`import { TLA } from "tla";\n${code}`, "/spec.ts", "prove"),
+    fileName: "/spec.ts",
+    files: new Map(Object.entries(files)),
+  }).source;
+
+const isProved = (code: string, files: Record<string, string> = {}) => {
+  try {
+    const source = translate(code, files);
+    const claims = [...source.matchAll(/\n\w+Contract[^\n]* ==\n([\s\S]*?)\n\n/g)];
+    return claims.length > 0 && claims.every((claim) => claim[1].trim() === "TRUE");
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return false;
+    throw error;
+  }
+};
+
+const createPut = (parameters: string, body: string, claim: string) => `
+let total: any = 0;
+export const raise = (): void => { total = 5; };
+export const put = (${parameters}): any => { ${body} };
+TLA.contract(put, ({ args, exit, pre }) => !exit.ok || (${claim}));
+`;
+
+const COUNTER = `export class Counter {
+  at = 0;
+  #raise(): void { this.at = 5; }
+  get #next(): number { this.at = 6; return 1; }
+  set #next(_to: number) { this.at = 7; }
+  #double(): number { return this.at * 2; }
+  #replace(): void { Math.max = () => 7; }
+  run(): void { this.#raise(); }
+  look(): number { return this.#next; }
+  put(): void { this.#next = 1; }
+  twice(): number { return this.#double(); }
+  swap(): void { this.#replace(); }
+  set level(to: number) { this.at = to; }
+}
+export class Nested extends Counter {
+  #raise(): void { this.at = 9; }
+  more(): void { this.#raise(); }
+}`;
+
+describe("contracts on an instance that a caller passes", () => {
+  const createCounter = (type: string, call: string, claim: string) => `${COUNTER}
+export const put = (held: ${type}): any => { held.at = 1; ${call} };
+TLA.contract(put, ({ exit }) => ${claim});
+`;
+  const CALLS: [string, string, number][] = [
+    ["Counter", "held.run(); return held.at;", 5],
+    ["Counter", "held.look(); return held.at;", 6],
+    ["Counter", "held.put(); return held.at;", 7],
+    ["Counter", "return held.twice();", 2],
+    ["Counter", "held.level = 8; return held.at;", 8],
+    ["Nested", "held.level = 8; return held.at;", 8],
+    ["Nested", "held.run(); return held.at;", 5],
+    ["Nested", "held.more(); return held.at;", 9],
+  ];
+
+  it.each(CALLS)("run the private members of a %s in %s", (type, call, result) => {
+    expect(isProved(createCounter(type, call, `exit.ok && exit.value === ${result}`))).toBe(true);
+    expect(isProved(createCounter(type, call, "!exit.ok"))).toBe(false);
+    expect(isProved(createCounter(type, call, "!exit.ok || exit.value === 1"))).toBe(false);
+  });
+
+  it("see what a private method writes into JavaScript's own objects", () => {
+    const call = "held.swap(); return Math.max(1, 0);";
+    expect(isProved(createCounter("Counter", call, "!exit.ok || exit.value === 1"))).toBe(false);
+  });
+});
+
+describe("contracts on an instance with private fields", () => {
+  const CLASSES = `export class Base {
+  #at = 1;
+  read(): number { return this.#at; }
+  set(to: number): void { this.#at = to; }
+}
+export class Sub extends Base {
+  #at = 2;
+  look(): number { return this.#at; }
+  put(to: number): void { this.#at = to; }
+}`;
+  const createUse = (body: string, claim: string) => `${CLASSES}
+export const put = (held: Sub): any => { ${body} };
+TLA.contract(put, ({ exit }) => ${claim});
+`;
+
+  it("keep two private fields of one name apart", () => {
+    const body = "held.set(3); held.put(4); return [held.read(), held.look()].join();";
+    expect(isProved(createUse(body, 'exit.ok && exit.value === "3,4"'))).toBe(true);
+    expect(isProved(createUse(body, '!exit.ok || exit.value === "4,4"'))).toBe(false);
+    const equal = "return held.read() === held.look();";
+    expect(isProved(createUse(equal, "exit.ok"))).toBe(true);
+    expect(isProved(createUse(equal, "!exit.ok || exit.value"))).toBe(false);
+    const type = "return typeof held.read();";
+    expect(isProved(createUse(type, 'exit.ok && exit.value === "number"'))).toBe(true);
+  });
+
+  it("read a private field that the types of a package don't name", () => {
+    const files = {
+      "/node_modules/pad/package.json": JSON.stringify({
+        name: "pad",
+        version: "1.0.0",
+        type: "module",
+        exports: { types: "./index.d.ts", default: "./index.js" },
+      }),
+      "/node_modules/pad/index.js":
+        "export class Pad { #at = 1; read() { return this.#at; } set(to) { this.#at = to; } }",
+      "/node_modules/pad/index.d.ts":
+        "export declare class Pad { #private; read(): number; set(to: number): void; }",
+    };
+    const createPad = (body: string, claim: string) => `
+import { Pad } from "pad";
+const put = (held: Pad): any => { ${body} };
+TLA.contract(put, ({ exit }) => ${claim});
+`;
+    const set = "held.set(3); return held.read();";
+    expect(isProved(createPad("return held.read();", "!exit.ok"), files)).toBe(false);
+    expect(isProved(createPad(set, "exit.ok && exit.value === 3"), files)).toBe(true);
+    expect(isProved(createPad(set, "!exit.ok || exit.value === 4"), files)).toBe(false);
+  });
+});
+
+describe("contracts that read a field which the type of an argument doesn't declare", () => {
+  const ITEM = "export class Item { at = 0; }";
+  const TYPES = ["{ n: number }", "number[]", "[number]", "() => number", "Item"];
+  const READS = [
+    "(held as any).other;",
+    "(held as any).other = 1;",
+    "(held as any)[Symbol.for('one')];",
+  ];
+  const CASES = TYPES.flatMap((type) => READS.map((read) => [type, read]));
+  const createRead = (type: string, body: string, claim: string) =>
+    `${type === "Item" ? ITEM : ""}${createPut(`held: ${type}`, body, claim)}`;
+
+  it.each(CASES)("run a hidden accessor of %s for %s", (type, read) => {
+    const isOne = "exit.value === 1";
+    const own = `const own = { n: 1 }; ${read} return own.n;`;
+    expect(isProved(createRead(type, `total = 1; ${read} return total;`, isOne))).toBe(false);
+    expect(isProved(createRead(type, `${read} return Math.max(1, 0);`, isOne))).toBe(false);
+    expect(isProved(createRead(type, own, isOne))).toBe(true);
+  });
+
+  it.each(READS)("know what a hidden accessor can't do for %s", (read) => {
+    for (const type of ["{ n: number }", "[number]"]) {
+      const body = `total = 1; ${read} return total;`;
+      expect(isProved(createRead(type, body, "exit.value === 1 || exit.value === 5"))).toBe(true);
+    }
+  });
+
+  it.each(TYPES)("don't know the value of such a field of %s", (type) => {
+    const read = "return (held as any).other;";
+    expect(isProved(createRead(type, read, "exit.value === undefined"))).toBe(false);
+    expect(isProved(createRead(type, read, "typeof exit.value !== 'bigint' || true"))).toBe(true);
+  });
+
+  it("read past the end of a list without running code", () => {
+    const body = "total = 1; held[1]; return total;";
+    expect(isProved(createPut("held: [number]", body, "exit.value === 1"))).toBe(true);
+  });
+
+  const FIELDS: [string, string][] = [
+    ["held: { n: number }", "held.n"],
+    ["held: { in: { n: number } }", "held.in.n"],
+    ["held: { in: { n: number } }", "held.in"],
+    ["held: { run: () => number }", "held.run"],
+    ["held: { n: number }, more: { n: number }", "more.n"],
+    ["held: { n: number }, more: [number]", "more[0]"],
+    ["held: { n: number }, more: number[]", "more.length"],
+    ["held: Item", "held.at"],
+  ];
+
+  it.each(FIELDS)("with %s, forget %s", (parameters, field) => {
+    const body = `const before = ${field}; (held as any).other; return ${field} === before;`;
+    expect(isProved(ITEM + createPut(parameters, body, "exit.value"))).toBe(false);
+  });
+
+  it.each(FIELDS)("with %s, keep one value of %s until code runs again", (parameters, field) => {
+    const body = `(held as any).other; const before = ${field}; return ${field} === before;`;
+    expect(isProved(ITEM + createPut(parameters, body, "exit.value"))).toBe(true);
+  });
+
+  it("run a hidden setter in place of a method that every object has", () => {
+    const body = "held.n = 1; (held as any).toString = 1; return held.n;";
+    expect(isProved(createPut("held: { n: number }", body, "exit.value === 1"))).toBe(false);
+  });
+
+  it("read an argument after the call", () => {
+    const type = "held: { n: number }";
+    const late = "(held as any).other; return held.n;";
+    const early = "const before = held.n; (held as any).other; return before;";
+    const AFTER = "exit.value === args[0].n";
+    const BEFORE = "exit.value === pre(() => args[0].n)";
+    expect(isProved(createPut(type, late, AFTER))).toBe(true);
+    expect(isProved(createPut(type, late, BEFORE))).toBe(false);
+    expect(isProved(createPut(type, early, AFTER))).toBe(false);
+    expect(isProved(createPut(type, early, BEFORE))).toBe(true);
+  });
+
+  it("run no code for a claim", () => {
+    const claim = "typeof (args[0] as any).other === 'bigint' || exit.value === args[0].n";
+    expect(isProved(createPut("held: { n: number }", "return held.n;", claim))).toBe(true);
+  });
+
+  it("know an object that the function stored in an argument no more", () => {
+    const type = "held: { in: { n: number } }";
+    const store = "const own = { n: 1 }; held.in = own; (held as any).other;";
+    expect(isProved(createPut(type, `${store} return own.n;`, "exit.value === 1"))).toBe(false);
+    expect(isProved(createPut(type, `${store} return held.in === own;`, "exit.value"))).toBe(false);
+    expect(isProved(createPut(type, `${store} return held.in === own;`, "!exit.value"))).toBe(
+      false,
+    );
+    const list = "const own = { n: 1 }; held.push(own); (held as any).other;";
+    const last = `${list} return held[held.length - 1] === own;`;
+    expect(isProved(createPut("held: { n: number }[]", last, "!exit.value"))).toBe(false);
+  });
+});
+
+describe("contracts that join lists", () => {
+  it("run what an argument hides behind Symbol.isConcatSpreadable", () => {
+    for (const type of ["{ n: number }", "[number]", "number[]", "() => void"]) {
+      const body = "total = 1; ([7] as any[]).concat(held); return total;";
+      expect(isProved(createPut(`held: ${type}`, body, "exit.value === 1"))).toBe(false);
+    }
+  });
+
+  it("don't know whether an argument is spread", () => {
+    for (const type of ["{ n: number }", "[number, number]", "() => void"]) {
+      const body = "return ([] as any[]).concat(held).length;";
+      expect(isProved(createPut(`held: ${type}`, body, "exit.value === 1"))).toBe(false);
+      expect(isProved(createPut(`held: ${type}`, body, "exit.value === 2"))).toBe(false);
+    }
+  });
+
+  it("know the elements before an argument", () => {
+    for (const type of ["{ n: number }", "[number, number]", "number[]", "() => void"]) {
+      const body = "return ([7, 8] as any[]).concat(held)[1];";
+      expect(isProved(createPut(`held: ${type}`, body, "exit.value === 8"))).toBe(true);
+      expect(isProved(createPut(`held: ${type}`, body, "exit.value === 7"))).toBe(false);
+    }
+  });
+
+  it("keep what no caller can change", () => {
+    const list = "return ([] as any[]).concat([held]).length;";
+    expect(isProved(createPut("held: { n: number }", list, "exit.value === 1"))).toBe(true);
+    const text = 'return ["a"].concat(held).length;';
+    expect(isProved(createPut("held: string", text, "exit.value === 2"))).toBe(true);
+  });
+
+  it("know no element after a hole or after one that they drop", () => {
+    const start =
+      "const apply = Reflect.apply; const pop = Array.prototype.pop; const has = Object.hasOwn;";
+    const hole = `${start} const made = ([7, , 8] as any[]).concat(held); return has(made, 1) || has(made, 3);`;
+    expect(isProved(createPut("held: { n: number }", hole, "exit.value"))).toBe(false);
+    const createDrop = (list: string) =>
+      `${start} const made = (${list} as any[]).concat(held); apply(pop, made, []); return made[0];`;
+    expect(isProved(createPut("held: { n: number }", createDrop("[7]"), "exit.value === 7"))).toBe(
+      false,
+    );
+    expect(
+      isProved(createPut("held: { n: number }", createDrop("[7, 8]"), "exit.value === 7")),
+    ).toBe(true);
+  });
+
+  it("count the elements before an argument", () => {
+    const body = "return ([7, 8] as any[]).concat(held).length;";
+    const source = translate(createPut("held: { n: number }", body, "exit.value >= 2"));
+    expect(source).toMatch(/_length \+ 2 >= 2/);
+  });
+
+  it("write elements that no setter of a prototype sees", () => {
+    const mapped = "return [1].map(() => { (held as any).other; return 2; })[0];";
+    expect(isProved(createPut("held: { n: number }", mapped, "exit.value === 2"))).toBe(true);
+  });
+
+  it("forget the elements of a tuple that they spread", () => {
+    const body =
+      "const before = held[0]; const made = [7].concat(held); return made.length < 3 || made[1] === before;";
+    expect(isProved(createPut("held: [number, number]", body, "exit.value"))).toBe(false);
+  });
+});
+
+describe("contracts on a lazy iterator", () => {
+  const SETUP =
+    "let count: any = 0; const run: any = ([1, 2].values() as any).map(() => { count = 1; return 1; });";
+  const HELPERS = ["run", "run.take(1)", "run.drop(1)", "run.map((one: any) => one)"];
+  const USES = [
+    "(structuredClone({}), held.next());",
+    "(structuredClone({}), [...held]);",
+    "(structuredClone({}), box.held.next());",
+    "given(held);",
+    "given(box);",
+  ];
+
+  it.each(USES)("run its callback in %s", (use) => {
+    for (const helper of HELPERS) {
+      const body = `${SETUP} const held = ${helper}; const box = { held }; ${use} return count;`;
+      expect(isProved(createPut("given: any", body, "exit.value === 0"))).toBe(false);
+    }
+  });
+
+  it.each(USES)("keep what the callback leaves alone in %s", (use) => {
+    const body = `const own = { n: 1 }; ${SETUP} const held = run; const box = { held }; ${use} return own.n;`;
+    expect(isProved(createPut("given: any", body, "exit.value === 1"))).toBe(true);
+  });
+
+  it("forget what the callback changes when a caller gets the iterator", () => {
+    const body = `const own = { n: 0 }; const run: any = ([1].values() as any).map(() => { own.n = 1; return 1; }); given(RUN); return own.n;`;
+    for (const handed of ["run", "{ run }", "run.take(1)"]) {
+      const code = body.replace("RUN", handed);
+      expect(isProved(createPut("given: any", code, "exit.value === 0"))).toBe(false);
+    }
+  });
+
+  it("run the callbacks of filter and flatMap", () => {
+    for (const method of ["filter", "flatMap"]) {
+      const body = `let count: any = 0; const held: any = ([1].values() as any).${method}(() => { count = 1; return [1]; }); (structuredClone({}), held.next()); return count;`;
+      expect(isProved(createPut("given: any", body, "exit.value === 0"))).toBe(false);
+    }
+  });
+});
+
+describe("contracts that hand something of their own to a caller", () => {
+  const HANDS: [string, string, string][] = [
+    ["new (one: any) => object", "new held(GIVEN);", "new held(1);"],
+    ["new (one: any) => object", "new held({ go: GIVEN });", "new held(1);"],
+    ["{ n: number }", "(held as any).other = GIVEN;", "(held as any).next;"],
+  ];
+  const createHanding = (hand: [string, string, string], body: string, claim: string) =>
+    createPut(
+      `held: ${hand[0]}`,
+      body
+        .replace(/HAND\((.*?)\);;/, (_text, given) => hand[1].replace("GIVEN", given))
+        .replace("AGAIN;", hand[2]),
+      claim,
+    );
+
+  it.each([
+    ["writes a field", "const own = { n: 0 }; HAND(() => { own.n = 1; });; return own.n;"],
+    ["writes a variable", "let own = 0; HAND(() => { own = 1; });; return own;"],
+    ["returns an object", "const own = { n: 0 }; HAND(() => own);; return own.n;"],
+    ["passes an object on", "const own = { n: 0 }; HAND((run: any) => run(own));; return own.n;"],
+    [
+      "calls a function",
+      "const own = { n: 0 }; const go = () => { own.n = 1; }; HAND(() => go());; return own.n;",
+    ],
+    [
+      "writes what a variable holds later",
+      "const own = { n: 0 }; let box: any = { n: 0 }; HAND(() => { box.n = 1; });; box = own; AGAIN; return own.n;",
+    ],
+    [
+      "writes again",
+      "const own = { n: 0 }; HAND(() => { own.n = 1; });; own.n = 0; AGAIN; return own.n;",
+    ],
+    ["is a class", "const own = { n: 0 }; HAND(class { at = (own.n = 1); });; return own.n;"],
+  ])("forget what a function that %s can change", (_name, body) => {
+    for (const hand of HANDS) {
+      expect(isProved(createHanding(hand, body, "exit.value === 0"))).toBe(false);
+    }
+  });
+
+  it.each([
+    ["does nothing", "const own = { n: 0 }; HAND(() => 1);; return own.n;"],
+    ["only reads", "const own = { n: 0 }; HAND(() => own.n);; return own.n;"],
+    [
+      "writes elsewhere",
+      "const own = { n: 0 }; const two = { n: 0 }; HAND(() => { two.n = 1; });; return own.n;",
+    ],
+    ["wrote before", "const own = { n: 1 }; HAND(() => { own.n = 1; });; own.n = 0; return own.n;"],
+  ])("keep the rest when a function %s", (_name, body) => {
+    for (const hand of HANDS) {
+      expect(isProved(createHanding(hand, body, "exit.value === 0"))).toBe(true);
+    }
+  });
+
+  it.each([
+    "[own].values()",
+    "[own].entries()",
+    "new Map([[1, own]]).values()",
+    "new Map([[own, 1]]).keys()",
+    "new Set([own]).values()",
+    "([own].values() as any).take(1)",
+    "([1].values() as any).map(() => own)",
+    "([1].values() as any).map(() => { own.n = 1; })",
+  ])("forget an object that the caller gets from %s", (given) => {
+    for (const hand of HANDS) {
+      const body = `const own = { n: 0 }; HAND(${given});; return own.n;`;
+      expect(isProved(createHanding(hand, body, "exit.value === 0"))).toBe(false);
+    }
+  });
+
+  it.each([
+    "[1].values()",
+    "new Map([[1, 2]]).values()",
+    "([1].values() as any).map(() => 1)",
+    "'ab'[Symbol.iterator]()",
+  ])("keep an object that the caller can't get from %s", (given) => {
+    for (const hand of HANDS) {
+      const body = `const own = { n: 0 }; HAND(${given});; return own.n;`;
+      expect(isProved(createHanding(hand, body, "exit.value === 0"))).toBe(true);
+    }
+  });
+
+  const STORES: [string, string][] = [
+    ["held.go = GO;", ""],
+    ["held.go = [{ go: GO }];", ""],
+    ["go = GO;", "export let go: any = undefined;"],
+  ];
+  const createTest = (store: [string, string], code: string, claim: string) => `${store[1]}
+export const put = (held: { go: any }, given: unknown): any => {
+  const own = { n: 0, other: 0 };
+  ${store[0].replace("GO", `() => { ${code} }`)}
+  given instanceof Error;
+  return ${claim};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value);
+`;
+
+  it.each([
+    ["own.n = 1;", "own.n === 0"],
+    ["Math.max = () => 7;", "Math.max(1, 2) === 2"],
+    ["const math: any = Math; math.max = () => 7;", "Math.max(1, 2) === 2"],
+    ["Object.assign(globalThis, { Math: { max: () => 7 } });", "Math.max(1, 2) === 2"],
+  ])("run a stored function with %s in an instanceof test", (code, claim) => {
+    for (const store of STORES) expect(isProved(createTest(store, code, claim))).toBe(false);
+  });
+
+  it.each([
+    ["own.other = 1;", "own.n === 0"],
+    ["own.n;", "Math.max(1, 2) === 2"],
+  ])("keep what a stored function with %s leaves alone", (code, claim) => {
+    for (const store of STORES) expect(isProved(createTest(store, code, claim))).toBe(true);
+  });
+});

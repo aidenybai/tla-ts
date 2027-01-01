@@ -43,10 +43,12 @@ import {
   Quotient,
   Symbolic,
   type Binding,
+  type ClassField,
   type Closure,
   type JsValue,
   type Key,
   type MemberKey,
+  type PrivateMethod,
   type Property,
   type Stored,
   isFromCaller,
@@ -128,15 +130,10 @@ interface Reference {
   receiver: JsValue;
 }
 
-interface PrivateMethod {
-  name: PrivateName;
-  property: Property;
-}
-
 interface ClassParts {
   node: ts.ClassLikeDeclaration;
   methods: readonly PrivateMethod[];
-  fields: readonly { key: MemberKey; node: ts.PropertyDeclaration }[];
+  fields: readonly ClassField[];
   scope: Scope;
   home: JsObject;
 }
@@ -1409,7 +1406,7 @@ export const createInterpreter = (
       isConfigurable: false,
     });
     heap.defineHidden(prototype, "constructor", created);
-    const fields: { key: MemberKey; node: ts.PropertyDeclaration }[] = [];
+    const fields: ClassField[] = [];
     const isPrivateMethod = (member: ts.ClassElement) =>
       (ts.isMethodDeclaration(member) || ts.isAccessor(member)) &&
       ts.isPrivateIdentifier(member.name);
@@ -2386,16 +2383,19 @@ export const createInterpreter = (
     );
   };
 
-  const loseMoved = () => {
-    const held = heap.listMoved();
-    if (held.length === 0) return;
-    const reach = listReached({
+  heap.listHandedReach = (held) =>
+    listReached({
       heap,
       code: undefined,
       held,
       earlier: heap.getReach(),
       getClass: getRunningClass,
     }).reach;
+
+  const loseMoved = () => {
+    const held = heap.listMoved();
+    if (held.length === 0) return;
+    const reach = heap.listHandedReach?.(held);
     if (
       reach === undefined ||
       reach.isCallerReached ||
@@ -2872,15 +2872,18 @@ export const createInterpreter = (
     );
     if (found.length === 0 || (file.isDeclarationFile && found.length > 1)) return undefined;
     const created = found[0][0];
+    const listParts = () => {
+      const parts: ClassParts[] = [];
+      for (let owner: JsObject | null = created; owner !== null; owner = owner.prototype) {
+        const part = classes.get(owner);
+        if (part !== undefined) parts.push(part);
+      }
+      return parts;
+    };
     return {
       created,
-      listFields: () => {
-        const keys: MemberKey[] = [];
-        for (let owner: JsObject | null = created; owner !== null; owner = owner.prototype) {
-          keys.push(...(classes.get(owner)?.fields ?? []).map((field) => field.key));
-        }
-        return keys;
-      },
+      listFields: () => listParts().flatMap((part) => part.fields),
+      listMethods: () => listParts().flatMap((part) => part.methods),
     };
   };
 

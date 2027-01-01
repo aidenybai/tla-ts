@@ -57,7 +57,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
   const closers = new WeakMap<JsObject, () => void>();
   const getItself = heap.createFunction("itself", 0, (receiver) => receiver, listNothing);
 
-  const createHelper = (values: Iterator<JsValue>, close: () => void) => {
+  const createHelper = (held: readonly JsValue[], values: Iterator<JsValue>, close: () => void) => {
     let isStarted = false;
     let isLocked = false;
     const runLocked = <Result>(run: () => Result): Result => {
@@ -69,12 +69,15 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
         isLocked = false;
       }
     };
-    const helper = createIterator({
-      next: () => {
-        isStarted = true;
-        return runLocked(() => values.next());
+    const helper = createIterator(
+      {
+        next: () => {
+          isStarted = true;
+          return runLocked(() => values.next());
+        },
       },
-    });
+      () => held,
+    );
     closers.set(helper, () => (isStarted && isLockedAsItCloses() ? runLocked(close) : close()));
     return helper;
   };
@@ -126,7 +129,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
     return undefined;
   };
 
-  const flatten = (values: JsIterator, visit: Visit) => {
+  const flatten = (held: readonly JsValue[], values: JsIterator, visit: Visit) => {
     let inner: JsIterator | undefined;
     const run = function* () {
       for (const mapped of mapValues(values, visit)) {
@@ -151,7 +154,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
       closeOnThrow(values, () => inner?.return?.());
       values.return?.();
     };
-    return createHelper(run(), close);
+    return createHelper(held, run(), close);
   };
 
   const createCloser = (values: JsIterator) => () => values.return?.();
@@ -189,7 +192,11 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
   tools.addMethods(prototype, {
     map: (receiver, args) => {
       const source = readVisit(receiver, args[0]);
-      return createHelper(mapValues(source.values, source.visit), createCloser(source.values));
+      return createHelper(
+        [receiver, args[0]],
+        mapValues(source.values, source.visit),
+        createCloser(source.values),
+      );
     },
     filter: (receiver, args) => {
       const source = readVisit(receiver, args[0]);
@@ -200,19 +207,27 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
           if (closeOnThrow(source.values, () => isTrue(source.visit(value, index++)))) yield value;
         }
       };
-      return createHelper(run(), createCloser(source.values));
+      return createHelper([receiver, args[0]], run(), createCloser(source.values));
     },
     take: (receiver, args) => {
       const source = readCount(receiver, args[0]);
-      return createHelper(takeValues(source.values, source.checked), createCloser(source.values));
+      return createHelper(
+        [receiver],
+        takeValues(source.values, source.checked),
+        createCloser(source.values),
+      );
     },
     drop: (receiver, args) => {
       const source = readCount(receiver, args[0]);
-      return createHelper(dropValues(source.values, source.checked), createCloser(source.values));
+      return createHelper(
+        [receiver],
+        dropValues(source.values, source.checked),
+        createCloser(source.values),
+      );
     },
     flatMap: (receiver, args) => {
       const source = readVisit(receiver, args[0]);
-      return flatten(source.values, source.visit);
+      return flatten([receiver, args[0]], source.values, source.visit);
     },
     forEach: (receiver, args) => {
       const source = readVisit(receiver, args[0]);

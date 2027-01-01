@@ -270,7 +270,9 @@ interface Hooks {
   /** Whether the function of a contract left the state unknown, and not an export that the prover can't read. */
   isLostByContract: boolean;
   claimedArguments: ClaimedArguments | undefined;
-  createUnknownList: ((path: string) => JsObject) | undefined;
+  reopenArguments: (() => void) | undefined;
+  listHandedReach: ((held: readonly Stored[]) => Reach | undefined) | undefined;
+  createUnknownList: ((path: string, first: readonly JsValue[]) => JsObject) | undefined;
   createUnknownText: ((place: string) => JsValue) | undefined;
   createUnknownCount: ((place: string, width: number) => JsValue) | undefined;
   unknownTextLengths: Map<string, JsValue>;
@@ -358,6 +360,8 @@ export const listNothing = () => [];
 const IMPLICIT_KEYS = new Set(["next", "return", "then", "throw", "toJSON", "toString", "valueOf"]);
 
 const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
+
+const getOpenedPath = (object: JsObject) => object.opened ?? object.openedTuple;
 
 const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
 
@@ -964,28 +968,48 @@ export const createHeap = (
     isHostLending: false,
   });
 
-  const lose = (reach: Reach) => {
-    const known = lost ?? createReach();
-    const items = new Set([...known.items, ...[...reach.items].filter(isOld)]);
+  const joinReach = (known: Reach, added: Reach): Reach => {
+    const items = new Set([...known.items, ...added.items]);
     const fields = new Map(known.fields);
-    for (const [object, names] of reach.fields) {
-      if (isOld(object)) fields.set(object, new Map([...(fields.get(object) ?? []), ...names]));
+    for (const [object, names] of added.fields) {
+      fields.set(object, new Map([...(fields.get(object) ?? []), ...names]));
     }
     for (const object of fields.keys()) if (items.has(object)) fields.delete(object);
-    lost = {
-      ...known,
+    return {
       items,
       fields,
-      reached: new Set([...known.reached, ...[...reach.reached].filter(isOld)]),
-      direct: new Set([...known.direct, ...[...reach.direct].filter(isOld)]),
-      isMakingWriters: known.isMakingWriters || reach.isMakingWriters,
-      isHostReached: known.isHostReached || reach.isHostReached,
-      isHandingOver: known.isHandingOver || reach.isHandingOver,
-      isHostHolding: known.isHostHolding || reach.isHostHolding,
-      isHostLending: known.isHostLending || reach.isHostLending,
-      isMovingObjects: known.isMovingObjects || reach.isMovingObjects,
-      isHoldingBuiltins: known.isHoldingBuiltins || reach.isHoldingBuiltins,
-      named: new Set([...known.named, ...[...reach.named].filter(isOld)]),
+      reached: new Set([...known.reached, ...added.reached]),
+      direct: new Set([...known.direct, ...added.direct]),
+      named: new Set([...known.named, ...added.named]),
+      builtinKeys: new Set([...known.builtinKeys, ...added.builtinKeys]),
+      keysAnywhere: new Set([...known.keysAnywhere, ...added.keysAnywhere]),
+      isMovingObjects: known.isMovingObjects || added.isMovingObjects,
+      isHoldingBuiltins: known.isHoldingBuiltins || added.isHoldingBuiltins,
+      isMakingWriters: known.isMakingWriters || added.isMakingWriters,
+      isCallerReached: known.isCallerReached || added.isCallerReached,
+      isReplacingBuiltins: known.isReplacingBuiltins || added.isReplacingBuiltins,
+      isHostReached: known.isHostReached || added.isHostReached,
+      isHandingOver: known.isHandingOver || added.isHandingOver,
+      isHostHolding: known.isHostHolding || added.isHostHolding,
+      isHostLending: known.isHostLending || added.isHostLending,
+    };
+  };
+
+  const lose = (reach: Reach) => {
+    const known = lost ?? createReach();
+    lost = {
+      ...joinReach(known, {
+        ...reach,
+        items: new Set([...reach.items].filter(isOld)),
+        fields: new Map([...reach.fields].filter((entry) => isOld(entry[0]))),
+        reached: new Set([...reach.reached].filter(isOld)),
+        direct: new Set([...reach.direct].filter(isOld)),
+        named: new Set([...reach.named].filter(isOld)),
+      }),
+      builtinKeys: known.builtinKeys,
+      keysAnywhere: known.keysAnywhere,
+      isCallerReached: known.isCallerReached,
+      isReplacingBuiltins: known.isReplacingBuiltins,
     };
   };
 
@@ -1479,7 +1503,8 @@ export const createHeap = (
     }
     if (!(index instanceof Symbolic) && !Number.isInteger(index)) return undefined;
     if (typeof index === "number" ? index < 0 : !isAtLeast(index, 0)) return undefined;
-    if (!isAtLeast(index, kept)) return createDataProperty(base.readElement(index));
+    const isKnown = typeof index === "number" && index < base.least - base.removed;
+    if (isKnown || !isAtLeast(index, kept)) return createDataProperty(base.readElement(index));
     for (const [position, value] of base.added.entries()) {
       if (test(equals(index, addOffset(base.length, position - base.removed)))) {
         return createDataProperty(value);
@@ -1565,7 +1590,7 @@ export const createHeap = (
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
     let object: JsObject | null = getObject(value);
-    const opened = object.opened === undefined ? undefined : object;
+    const opened = getOpenedPath(object) === undefined ? undefined : object;
     while (object !== null) {
       if (object === heap.claimedArguments?.list && typeof key === "string" && isNumericKey(key)) {
         const argument = object.properties.get(key);
@@ -1588,9 +1613,7 @@ export const createHeap = (
       if (object.isExit && (key === "value" || key === "error")) return undefined;
       object = getPrototypeOf(object);
     }
-    if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
-      return reachUndeclared(opened, key);
-    }
+    if (opened !== undefined && isOpenEnded(opened, key)) return reachUndeclared(opened, key);
     return undefined;
   };
 
@@ -1792,12 +1815,24 @@ export const createHeap = (
     object.base === undefined &&
     object.unknownKeys === undefined;
 
+  const isOpenEnded = (object: JsObject, key: Key) =>
+    object.className === "Object" || typeof key === "symbol" || !isNumericKey(key);
+
+  const isInherited = (object: JsObject, key: Key) => {
+    let holder = getPrototypeOf(object);
+    while (holder !== null && holder.id >= builtinCount) {
+      if (getOwn(holder, key) !== undefined) return true;
+      holder = getPrototypeOf(holder);
+    }
+    return false;
+  };
+
   const isUndeclared = (object: JsObject, key: Key, own: Property | undefined) =>
     own === undefined
-      ? object.opened !== undefined &&
-        object.className === "Object" &&
-        !object.isKnownClass &&
-        key !== "__proto__"
+      ? getOpenedPath(object) !== undefined &&
+        key !== "__proto__" &&
+        isOpenEnded(object, key) &&
+        !isInherited(object, key)
       : own.kind === "data" && own.isUndeclared === true;
 
   const addPlain = (object: JsObject, key: Key, value: JsValue) => {
@@ -2009,11 +2044,8 @@ export const createHeap = (
     if (heap.lostState !== undefined || hasLostModules) {
       interrupt({ count: boundary, changes: lostKeys, hasOpened: false });
     } else if (lost !== undefined || hasLostKeys()) {
-      const known = lost ?? createReach();
-      interrupt({ count: 0, changes: lostKeys, hasOpened: false }, undefined, {
-        ...known,
-        items: new Set(known.items),
-      });
+      const known = joinReach(lost ?? createReach(), interruption?.reach ?? createReach());
+      interrupt({ count: 0, changes: lostKeys, hasOpened: false }, undefined, known);
     }
   };
 
@@ -2026,6 +2058,7 @@ export const createHeap = (
       if (!(value instanceof JsObject) || value.id < builtinCount || held.has(value)) continue;
       held.add(value);
       pending.push(...listParts(value), ...(value.base?.added ?? []));
+      if (value.call === undefined) pending.push(...(value.listCaptured?.() ?? []));
       pending.push(...(value.base?.elements.values() ?? []));
     }
     return held;
@@ -2054,15 +2087,26 @@ export const createHeap = (
     const own = [...held].filter((object) => object.id >= boundary);
     const changes = createChanges(changed);
     hasShown ||= isLent || own.length > 0;
+    const isRunningOwn = [...held, ...known.items].some(
+      (item) => item instanceof JsObject && item.id >= boundary && item.call !== undefined,
+    );
+    const handedReach = isRunningOwn
+      ? heap.listHandedReach?.([
+          ...held,
+          ...[...known.items].map((item) => (item instanceof JsObject ? item : item.value)),
+        ])
+      : known;
     if (
       isLent ||
       (interruption !== undefined && interruption.reach === undefined) ||
-      own.some((object) => object.call !== undefined)
+      handedReach === undefined ||
+      handedReach.isReplacingBuiltins
     ) {
       interrupt({ count: hasShown ? count : boundary, changes, hasOpened: heap.isSkipping });
       return;
     }
-    const fields = new Map(known.fields);
+    addChanges(changes, createChanges(handedReach.builtinKeys));
+    const fields = new Map(handedReach.fields);
     for (const field of state.fields) {
       fields.set(field.object, new Map([...(fields.get(field.object) ?? []), [field.name, field]]));
     }
@@ -2070,8 +2114,8 @@ export const createHeap = (
       { count: heap.isSkipping ? boundary : 0, changes, hasOpened: heap.isSkipping },
       undefined,
       {
-        ...known,
-        items: new Set([...known.items, ...state.items, ...held]),
+        ...handedReach,
+        items: new Set([...handedReach.items, ...handedReach.direct, ...state.items, ...held]),
         fields,
         isCallerReached: known.isCallerReached || heap.isSkipping,
       },
@@ -2085,10 +2129,15 @@ export const createHeap = (
     forgetReachable(handed, changed);
   };
 
+  const changeArguments = () => {
+    runCallerCode([]);
+    if (heap.isCallRunning?.() === true) heap.reopenArguments?.();
+  };
+
   const runCallerGetter = (object: JsObject, key: Key) => {
     const own = object.properties.get(key);
     if (own?.kind === "data" && own.isUndeclared !== true) return;
-    runCallerCode([]);
+    changeArguments();
   };
 
   const throwSometimes = (name: string) => {
@@ -2097,8 +2146,13 @@ export const createHeap = (
     }
   };
 
+  const runHiddenCode = (thrown: string) => {
+    changeArguments();
+    throwSometimes(thrown);
+  };
+
   const reachUndeclared = (object: JsObject, key: Key) => {
-    const optionalPath = `${object.opened}${getKeyLabel(key)}`;
+    const optionalPath = `${getOpenedPath(object)}${getKeyLabel(key)}`;
     const value = createSkippedValue(optionalPath, unknownCount++);
     object.properties.set(key, { ...createDataProperty(value), optionalPath, isUndeclared: true });
     requireApart(object, key, value);
@@ -2117,7 +2171,7 @@ export const createHeap = (
     });
     if (isMaybeChanged) {
       throw refuseValue(
-        `${argument.opened}${getKeyLabel(key)} after a write to an object that a caller may pass there`,
+        `${getOpenedPath(argument)}${getKeyLabel(key)} after a write to an object that a caller may pass there`,
       );
     }
     runCallerGetter(argument, key);
@@ -2325,8 +2379,7 @@ export const createHeap = (
     }
     for (const value of [left, right]) {
       if (!isOpaque(value)) continue;
-      runCallerCode([]);
-      throwSometimes("what a conversion throws");
+      runHiddenCode("what a conversion throws");
     }
     const first = getEnds(left);
     const second = getEnds(right);
@@ -2417,6 +2470,8 @@ export const createHeap = (
     isLostByContract: false,
     listState: (): StateItems => ({ items: [], fields: [] }),
     claimedArguments: undefined,
+    reopenArguments: undefined,
+    listHandedReach: undefined,
     createUnknownList: undefined,
     createUnknownText: undefined,
     createUnknownCount: undefined,
@@ -2607,6 +2662,7 @@ export const createHeap = (
     createUnread,
     convertUnknown,
     runCallerCode,
+    runHiddenCode,
     share: () => {
       isShared = true;
       isLent = true;

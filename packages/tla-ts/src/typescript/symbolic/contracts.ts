@@ -612,8 +612,7 @@ export const createContracts = (options: ContractsOptions) => {
       copies.set(value, copied);
       copied.origin = value.origin ?? value;
       copied.opened = value.opened;
-      copied.isOpenedTuple = value.isOpenedTuple;
-      copied.isKnownClass = value.isKnownClass;
+      copied.openedTuple = value.openedTuple;
       copied.isPlain = value.isPlain;
       copied.unknownKeys = value.unknownKeys;
       copied.time = value.time;

@@ -816,7 +816,7 @@ export const listReached = (options: ReachOptions): Reached => {
           } else if (isMaybeHost(origin) && !isMaybeOwn(origin)) {
             const held = heap.resolve(binding.value);
             addHeldEffect(held);
-            if (held instanceof JsObject && isIterator(held)) items.add(held);
+            if (held instanceof JsObject && isIterator(held)) pending.push(held);
           } else if (ts.isNewExpression(node.parent) && node.parent.expression === node) {
             links.push(binding.value);
           } else pending.push(readFields(node, binding.value));
@@ -1089,6 +1089,10 @@ export const listReached = (options: ReachOptions): Reached => {
       if (heap.isBuiltin(value) || value.host !== undefined) {
         isHostKept = true;
         if (isDirect) addHeldEffect(value);
+      } else if (isIterator(value)) {
+        reached.add(value);
+        items.add(value);
+        pending.push(...(value.listCaptured?.() ?? []));
       } else readObject(value);
     }
   };

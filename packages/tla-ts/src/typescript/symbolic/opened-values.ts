@@ -1,16 +1,20 @@
 import ts from "@typescript/typescript6";
 import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
-import { simple } from "../proof-values";
+import { getBinary, getNumber, PLUS, simple } from "../proof-values";
 import { isLibraryNode } from "./class-members";
 import type { Heap } from "./heap";
 import {
   Choice,
   createDataProperty,
+  isFromCaller,
   JsObject,
+  PrivateName,
   Symbolic,
   type ArrayBase,
+  type ClassField,
   type JsValue,
   type MemberKey,
+  type PrivateMethod,
   type Stored,
 } from "./values";
 
@@ -19,9 +23,16 @@ interface Known {
   type: ts.Type;
 }
 
+interface Opening {
+  object: JsObject;
+  path: string;
+  fill: (path: string) => void;
+}
+
 export interface FoundClass {
   created: JsObject;
-  listFields: () => readonly MemberKey[];
+  listFields: () => readonly ClassField[];
+  listMethods: () => readonly PrivateMethod[];
 }
 
 export interface OpenedValuesOptions {
@@ -45,6 +56,11 @@ const UNKNOWN_FLAGS =
   ts.TypeFlags.Void |
   ts.TypeFlags.ESSymbolLike;
 
+const isSameNode = (left: ts.Node, right: ts.Node) =>
+  left.pos === right.pos && left.getSourceFile().fileName === right.getSourceFile().fileName;
+
+const isOwnObject = (value: Stored) => value instanceof JsObject && !isFromCaller(value);
+
 export const createChoice = (pick: (choice: Choice) => JsValue) => {
   const choice: Choice = new Choice(() => ({ text: "", value: pick(choice) }));
   return choice;
@@ -56,6 +72,19 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const checker = options.checker;
   let known: Known[] = [];
   let types = new Map<JsObject, ts.Type>();
+  let openings: Opening[] = [];
+
+  const fill = (object: JsObject, path: string, fillAt: (place: string) => void) => {
+    fillAt(path);
+    openings.push({ object, path, fill: fillAt });
+  };
+
+  const reopen = () => {
+    for (const opening of openings.slice()) {
+      heap.touch(opening.object);
+      opening.fill(heap.nameUnknown(opening.path));
+    }
+  };
 
   const isComparable = (left: ts.Type, right: ts.Type) =>
     checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left);
@@ -104,11 +133,19 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return opened;
   };
 
-  const createBase = (elementType: ts.Type | undefined, path: string): ArrayBase => {
-    const elements = new Map<string, Stored>();
+  const createBase = (
+    elementType: ts.Type | undefined,
+    path: string,
+    first: readonly JsValue[] = [],
+  ): ArrayBase => {
+    const elements = new Map<string, Stored>(
+      first.map((element, index) => [heap.getLabel(index), element]),
+    );
+    const rest = simple(options.createParameter(`${path}.length`, "Nat"));
     return {
       id: heap.createId(),
-      length: simple(options.createParameter(`${path}.length`, "Nat")),
+      length: first.length === 0 ? rest : getBinary(PLUS, rest, getNumber(BigInt(first.length))),
+      least: first.length,
       removed: 0,
       added: [],
       elements,
@@ -138,7 +175,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const alias = findAlias(type, path, choice, others, "Array", undefined);
     if (alias !== undefined) return alias;
     const array = heap.createArray([]);
-    array.base = createBase(getElementType(type), path);
+    const elementType = getElementType(type);
+    fill(array, path, (place) => {
+      array.base = createBase(array.base?.added.some(isOwnObject) ? undefined : elementType, place);
+    });
     return register(array, type, path);
   };
 
@@ -186,7 +226,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       ? openFunction(type, path)
       : heap.createObject("Object", parent ?? heap.getPrototype("Object"));
     if (!isConstructor) register(object, type, path);
-    object.isKnownClass = found !== undefined;
     object.isPlain =
       found !== undefined &&
       parent?.prototype === heap.getPrototype("Object") &&
@@ -199,7 +238,16 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         `${path.split(/[.[]/)[0]} holds a ${checker.typeToString(type)} itself, not an instance of a class that extends it`,
       );
     }
-    const keys = found?.listFields() ?? [];
+    const fields = (found?.listFields() ?? []).filter((field) => field.key instanceof PrivateName);
+    const getPrivatePath = (place: string, field: ClassField) => {
+      const hasTwin = fields.some(
+        (other) => other !== field && other.node.name.getText() === field.node.name.getText(),
+      );
+      return `${place}.${field.node.name.getText()}${hasTwin ? ` ${fields.indexOf(field)}` : ""}`;
+    };
+    for (const method of found?.listMethods() ?? []) {
+      object.properties.set(method.name, method.property);
+    }
     const symbolIndex = checker
       .getIndexInfosOfType(type)
       .find((info) => (info.keyType.flags & ts.TypeFlags.ESSymbolLike) !== 0);
@@ -214,36 +262,51 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         ),
       );
     }
-    for (const property of type.getProperties()) {
-      const isSpreadableKey = isSpreadable(property);
-      const isAccessor = (property.flags & ts.SymbolFlags.Accessor) !== 0;
-      if (isAccessor && (found !== undefined || !isSpreadableKey)) continue;
-      if (found !== undefined && (property.flags & ts.SymbolFlags.Method) !== 0) continue;
-      const declared = property.valueDeclaration;
-      const written =
-        declared !== undefined && "name" in declared && ts.isPropertyDeclaration(declared)
-          ? declared.name
-          : undefined;
-      const name =
-        written !== undefined && ts.isPrivateIdentifier(written) ? written.text : property.name;
-      const key = isSpreadableKey
-        ? Symbol.isConcatSpreadable
-        : keys.find((inner) => typeof inner === "object" && inner.text === name);
-      if (written !== undefined && ts.isPrivateIdentifier(written) && key === undefined) continue;
-      if (key === undefined && name.startsWith("__@")) continue;
-      const fieldType = checker.getTypeOfSymbol(property);
-      const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
-      const fieldPath = `${path}.${typeof key === "symbol" ? String(key) : name}`;
-      object.properties.set(key ?? name, {
-        ...createDataProperty(
-          open(
-            isOptional ? checker.getNullableType(fieldType, ts.TypeFlags.Undefined) : fieldType,
-            fieldPath,
+    fill(object, path, (place) => {
+      const filled = new Set<MemberKey>();
+      for (const property of type.getProperties()) {
+        const isSpreadableKey = isSpreadable(property);
+        const isAccessor = (property.flags & ts.SymbolFlags.Accessor) !== 0;
+        if (isAccessor && (found !== undefined || !isSpreadableKey)) continue;
+        if (found !== undefined && (property.flags & ts.SymbolFlags.Method) !== 0) continue;
+        const declared = property.valueDeclaration;
+        const written =
+          declared !== undefined && "name" in declared && ts.isPropertyDeclaration(declared)
+            ? declared.name
+            : undefined;
+        const field = fields.find(
+          (inner) => written !== undefined && isSameNode(inner.node.name, written),
+        );
+        if (written !== undefined && ts.isPrivateIdentifier(written) && field === undefined)
+          continue;
+        const key = isSpreadableKey ? Symbol.isConcatSpreadable : (field?.key ?? property.name);
+        if (!isSpreadableKey && property.name.startsWith("__@")) continue;
+        const fieldType = checker.getTypeOfSymbol(property);
+        const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
+        const fieldPath =
+          field === undefined ? `${place}.${String(key)}` : getPrivatePath(place, field);
+        const old = object.properties.get(key);
+        filled.add(key);
+        object.properties.set(key, {
+          ...createDataProperty(
+            old?.kind === "data" && isOwnObject(old.value)
+              ? heap.createOpaque(fieldPath)
+              : open(
+                  isOptional
+                    ? checker.getNullableType(fieldType, ts.TypeFlags.Undefined)
+                    : fieldType,
+                  fieldPath,
+                ),
           ),
-        ),
-        optionalPath: isOptional ? fieldPath : undefined,
-      });
-    }
+          optionalPath: isOptional ? fieldPath : undefined,
+        });
+      }
+      for (const field of fields) {
+        if (filled.has(field.key)) continue;
+        const value = heap.createOpaque(getPrivatePath(place, field));
+        object.properties.set(field.key, createDataProperty(value));
+      }
+    });
     return object;
   };
 
@@ -331,13 +394,15 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     if (checker.isTupleType(type)) {
       const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
       const array = heap.createArray(members.map(() => undefined));
-      array.isOpenedTuple = true;
-      for (const member of members) {
-        array.properties.set(
-          member.name,
-          createDataProperty(open(checker.getTypeOfSymbol(member), `${path}[${member.name}]`)),
-        );
-      }
+      array.openedTuple = path;
+      fill(array, path, (place) => {
+        for (const member of members) {
+          array.properties.set(
+            member.name,
+            createDataProperty(open(checker.getTypeOfSymbol(member), `${place}[${member.name}]`)),
+          );
+        }
+      });
       return array;
     }
     const pick = (chosen: Choice) =>
@@ -357,8 +422,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     createBase,
     getElementType,
     getType: (object: JsObject) => types.get(object),
+    reopen,
     reset: () => {
       known = [];
+      openings = [];
       types = new Map();
     },
   };

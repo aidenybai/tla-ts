@@ -19,6 +19,7 @@ import {
   closeAfter,
   iterate,
   iterateBuiltin,
+  listElements,
   readEntries,
   visitValues,
 } from "./iteration";
@@ -28,6 +29,7 @@ import {
   getIntegerTerm,
   getTypeName,
   hasSameKey,
+  isFromCaller,
   isOpaque,
   isStoredKey,
   isPrimitive,
@@ -289,7 +291,7 @@ export const createGlobals = (
     },
     keys: (_receiver, args) =>
       heap.hasUnknownHostKeys(args[0]) && heap.createUnknownList !== undefined
-        ? heap.createUnknownList("the keys of one of JavaScript's own objects")
+        ? heap.createUnknownList("the keys of one of JavaScript's own objects", [])
         : heap.createArray(getEnumerable(args[0]).map((entry) => entry[0])),
     values: (_receiver, args) => heap.createArray(getEnumerable(args[0]).map((entry) => entry[1])),
     entries: (_receiver, args) =>
@@ -701,7 +703,7 @@ export const createGlobals = (
     return values;
   };
 
-  const readSpreadable = (value: JsObject): JsValue => {
+  const findSpreadable = (value: JsObject) => {
     let holder: JsObject | null = value;
     while (
       holder !== null &&
@@ -710,12 +712,22 @@ export const createGlobals = (
     ) {
       holder = heap.getPrototypeOf(holder);
     }
-    return holder === null ? undefined : heap.get(value, Symbol.isConcatSpreadable);
+    return holder;
   };
 
   const isSpread = (value: JsObject) => {
-    const spreadable = readSpreadable(value);
+    const spreadable =
+      findSpreadable(value) === null ? undefined : heap.get(value, Symbol.isConcatSpreadable);
     return heap.test(heap.equals(spreadable, undefined)) ? isArray(value) : isTruthy(spreadable);
+  };
+
+  const isMaybeSpread = (value: JsValue): value is JsObject =>
+    isFromCaller(value) && findSpreadable(value) === null;
+
+  const runHiddenSpread = (value: JsObject) => {
+    heap.runHiddenCode("what a concat throws");
+    if (!heap.test(heap.createUnknown("boolean"))) return [value];
+    return value.base === undefined && isArray(value) ? listFilled(value) : undefined;
   };
 
   const getRange = (length: number, start: JsValue, end: JsValue): [number, number] => {
@@ -891,9 +903,18 @@ export const createGlobals = (
     concat: (receiver, args) => {
       const made = createSpecies(receiver, 0);
       const joined = new Map<number, JsValue>();
-      let isUnknownLength = false;
+      let first: readonly JsValue[] | undefined;
       let end = 0;
+      const loseLength = () => {
+        first ??= joined.size === end ? [...joined.values()] : [];
+      };
       for (const value of [receiver, ...args]) {
+        if (isMaybeSpread(value)) {
+          const spread = runHiddenSpread(value);
+          if (spread === undefined) loseLength();
+          for (const element of spread ?? []) joined.set(end++, element);
+          continue;
+        }
         if (!(value instanceof JsObject) || !isSpread(value)) {
           joined.set(end, value);
           end++;
@@ -902,7 +923,7 @@ export const createGlobals = (
         const given = heap.get(value, "length");
         if (given instanceof Symbolic && given.type === "number") {
           tools.requireData(value);
-          isUnknownLength = true;
+          loseLength();
           continue;
         }
         const length = Math.min(Math.max(tools.toCount(given, 0), 0), LARGEST_SAFE);
@@ -918,14 +939,16 @@ export const createGlobals = (
         }
         end += length;
       }
-      if (isUnknownLength) {
+      if (first !== undefined) {
         if (heap.test(heap.createUnknown("boolean"))) {
           throw new Thrown(heap.createOpaque("what a concat throws"), heap.node);
         }
-        return getPresent(heap.createUnknownList)("a concat with a list of unknown length");
+        return getPresent(heap.createUnknownList)("a concat with a list of unknown length", first);
       }
       const result = createLike(made, []);
-      for (const [index, value] of joined) heap.set(result, String(index), value);
+      for (const [index, value] of joined) {
+        heap.define(result, String(index), createDataProperty(value));
+      }
       heap.set(result, "length", end);
       return result;
     },
@@ -963,7 +986,7 @@ export const createGlobals = (
       const made = createSpecies(receiver, length);
       const results = createLike(made, []);
       visit(receiver, args, (result, _value, index) => {
-        heap.set(results, String(index), result);
+        heap.define(results, String(index), createDataProperty(result));
         return false;
       });
       heap.set(results, "length", length);
@@ -1058,9 +1081,11 @@ export const createGlobals = (
     },
     toSorted: (receiver, args) => heap.createArray(sortValues(tools.list(receiver), args[0])),
     toReversed: (receiver) => heap.createArray(tools.list(receiver).reverse()),
-    keys: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "keys")),
-    values: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "values")),
-    entries: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "entries")),
+    keys: (receiver) => createArrayIterator(iterateBuiltin(heap, receiver, "keys"), listNothing),
+    values: (receiver) =>
+      createArrayIterator(iterateBuiltin(heap, receiver, "values"), () => listElements(receiver)),
+    entries: (receiver) =>
+      createArrayIterator(iterateBuiltin(heap, receiver, "entries"), () => listElements(receiver)),
   };
   tools.addMethods(
     arrays.prototype,
@@ -1113,8 +1138,8 @@ export const createGlobals = (
   const createSetIterator = addIterator(heap, new Set().values());
   const createEntryIterator = (receiver: JsValue, values: Iterator<JsValue>) =>
     requireEntries(receiver).className === "Map"
-      ? createMapIterator(values)
-      : createSetIterator(values);
+      ? createMapIterator(values, () => listElements(receiver))
+      : createSetIterator(values, () => listElements(receiver));
 
   const collectionMethods: Methods = {
     has: (receiver, args) => heap.findEntry(requireEntries(receiver), args[0]) !== undefined,
@@ -1528,7 +1553,7 @@ export const createGlobals = (
     Symbol.iterator,
     heap.createFunction("[Symbol.iterator]", 0, (receiver) => {
       heap.getObject(receiver);
-      return createTextIterator(heap.toText(receiver)[Symbol.iterator]());
+      return createTextIterator(heap.toText(receiver)[Symbol.iterator](), listNothing);
     }),
   );
   const integers = tools.addConstructor(

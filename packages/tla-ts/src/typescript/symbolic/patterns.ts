@@ -1,6 +1,6 @@
 import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
-import type { Heap } from "./heap";
+import { listNothing, type Heap } from "./heap";
 import { addIterator } from "./iteration";
 import { createDataProperty, isMaybeBuiltin, JsObject, type JsValue, type Key } from "./values";
 
@@ -285,7 +285,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         const copy = copyPattern(pattern, "");
         heap.set(copy, "lastIndex", tools.toCount(heap.get(pattern, "lastIndex"), 0));
         const matches = runPattern(copy, (search) => [...search[Symbol.matchAll](text)]);
-        return createMatchIterator(matches.map(createMatch).values());
+        return createMatchIterator(matches.map(createMatch).values(), listNothing);
       });
     },
     search: (receiver, args) => {

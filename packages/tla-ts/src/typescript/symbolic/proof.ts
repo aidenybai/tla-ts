@@ -718,9 +718,10 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.runStateMethod = contracts.runStateMethod;
   let isLawRunning = false;
   heap.isCallRunning = () => isLawRunning || contracts.isCallRunning();
-  heap.createUnknownList = (path) => {
+  heap.reopenArguments = values.reopen;
+  heap.createUnknownList = (path, first) => {
     const unknownList = heap.createArray([]);
-    unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`);
+    unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`, first);
     return unknownList;
   };
   heap.createUnknownText = (place) => {

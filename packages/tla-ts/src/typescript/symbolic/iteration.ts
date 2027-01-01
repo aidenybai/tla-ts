@@ -1,7 +1,7 @@
 import { getPresent } from "../../get-present";
 import { getTruth } from "./arithmetic";
 import { listNothing, Thrown, type Heap } from "./heap";
-import { createStoredKey, JsObject, type JsValue } from "./values";
+import { createStoredKey, JsObject, listParts, type JsValue } from "./values";
 
 type IterationKind = "keys" | "values" | "entries";
 
@@ -57,6 +57,12 @@ export const iterateBuiltin = (heap: Heap, value: JsValue, kind: IterationKind) 
     ? iterateEntries(heap, value, kind)
     : iterateArray(heap, value, kind);
 
+/** The objects that a builtin iterator of an array, a Map or a Set may give. */
+export const listElements = (value: JsValue) =>
+  value instanceof JsObject
+    ? [...listParts(value), ...(value.base?.added ?? [])].filter((part) => part instanceof JsObject)
+    : [];
+
 /** Adds the methods of a kind of the host's iterators, and gives what makes such an iterator over values. */
 export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
   const running = new WeakMap<JsObject, Iterator<JsValue>>();
@@ -94,8 +100,9 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
       heap.createFunction("[Symbol.iterator]", 0, (receiver) => receiver, listNothing),
     );
   }
-  return (values: Iterator<JsValue>) => {
+  return (values: Iterator<JsValue>, listCaptured: () => readonly JsValue[]) => {
     const iterator = heap.createObject("Object", prototype);
+    iterator.listCaptured = listCaptured;
     running.set(iterator, values);
     return iterator;
   };

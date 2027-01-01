@@ -43,6 +43,16 @@ export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
 
 export type MemberKey = Key | PrivateName;
 
+export interface ClassField {
+  key: MemberKey;
+  node: ts.PropertyDeclaration;
+}
+
+export interface PrivateMethod {
+  name: PrivateName;
+  property: Property;
+}
+
 export type FormulaType = "number" | "boolean" | "string";
 
 /** What TLA+ writes a value as. A program can carry and compare an opaque value, whose type says nothing. */
@@ -88,6 +98,8 @@ export type JsValue = Primitive | Symbolic | Quotient | JsObject;
 export interface ArrayBase {
   id: number;
   length: Value;
+  /** How many elements the array has at least. */
+  least: number;
   /** How many of the unknown elements a run took off the end. */
   removed: number;
   added: readonly Stored[];
@@ -237,8 +249,7 @@ export class JsObject {
   host: object | undefined = undefined;
   term: string | undefined = undefined;
   opened: string | undefined = undefined;
-  isOpenedTuple = false;
-  isKnownClass = false;
+  openedTuple: string | undefined = undefined;
   isExit = false;
   isPlain = false;
   unknownKeys: UnknownKeys | undefined = undefined;
@@ -254,7 +265,7 @@ export class JsObject {
 }
 
 export const isFromCaller = (value: JsValue): value is JsObject =>
-  value instanceof JsObject && (value.opened !== undefined || value.isOpenedTuple);
+  value instanceof JsObject && (value.opened !== undefined || value.openedTuple !== undefined);
 
 /** Whether an object may be one of JavaScript's own, such as a RegExp or a Number object. */
 export const isMaybeBuiltin = (value: JsValue): value is JsObject =>
