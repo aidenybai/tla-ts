@@ -214,7 +214,9 @@ export const isUnresolved = (expression: Expression) => unresolvedExpressions.ha
 
 export const copyResolution = (expression: Expression, copy: Expression) => {
   if (unresolvedExpressions.has(expression)) unresolvedExpressions.add(copy);
-  if (emptyExpressions.has(expression)) emptyExpressions.add(copy);
+  if (emptyExpressions.has(expression) && copy.kind === expression.kind) {
+    emptyExpressions.add(copy);
+  }
 };
 
 // SANY's failed selection is an operator application with no operands.
