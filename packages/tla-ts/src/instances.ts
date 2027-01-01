@@ -604,31 +604,40 @@ const isVariableAlias = (expression: Expression): boolean =>
   (expression.kind === "Tuple" && expression.elements.every(isVariableAlias));
 
 const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boolean => {
-  if (replacement.kind !== "Identifier") {
+  let current = replacement;
+  for (;;) {
+    if (current.kind !== "Identifier") {
+      return (
+        (!isVariableAlias(current) || mayVary(current, instantiation)) &&
+        current.kind !== "OperatorReference" &&
+        current.kind !== "Lambda" &&
+        current.kind !== "Number" &&
+        current.kind !== "String"
+      );
+    }
+    const definition = instantiation.getOuterDefinition(current.name);
+    if (isLocallyResolved(current)) {
+      if (
+        !(
+          definition !== undefined &&
+          "isLetSubstitute" in definition &&
+          definition.params.length === 0
+        )
+      )
+        return false;
+      if (definition.body.kind === "Identifier" && !mayVary(definition.body, instantiation)) {
+        return false;
+      }
+      current = definition.body;
+      continue;
+    }
     return (
-      (!isVariableAlias(replacement) || mayVary(replacement, instantiation)) &&
-      replacement.kind !== "OperatorReference" &&
-      replacement.kind !== "Lambda" &&
-      replacement.kind !== "Number" &&
-      replacement.kind !== "String"
+      instantiation.isSubstitutedConstant(current.name) ||
+      (definition?.kind === "Operator" &&
+        definition.params.length === 0 &&
+        (!isVariableAlias(definition.body) || mayVary(definition.body, instantiation)))
     );
   }
-  const definition = instantiation.getOuterDefinition(replacement.name);
-  if (isLocallyResolved(replacement)) {
-    return (
-      definition !== undefined &&
-      "isLetSubstitute" in definition &&
-      definition.params.length === 0 &&
-      isBoundOnce(definition.body, instantiation) &&
-      (definition.body.kind !== "Identifier" || mayVary(definition.body, instantiation))
-    );
-  }
-  return (
-    instantiation.isSubstitutedConstant(replacement.name) ||
-    (definition?.kind === "Operator" &&
-      definition.params.length === 0 &&
-      (!isVariableAlias(definition.body) || mayVary(definition.body, instantiation)))
-  );
 };
 
 const createRenamer = (rewrite: Rewrite) => {

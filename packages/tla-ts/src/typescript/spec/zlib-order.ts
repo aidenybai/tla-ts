@@ -104,27 +104,31 @@ export const getOrderDefinitions = (threadSetting: string | undefined) => [
 
 const MODEL_ALIAS = /^ModelAlias == (ApplyTo\(\w+, (\w+)\))$/m;
 
-const STEP_PATCHES: readonly (readonly [pattern: RegExp, replacement: string])[] = [
-  [
-    /^StepEnd\(s\) == (Clock\w+End\(RandomStepEnd\(CanonicalState\(\[)WithoutMatch\(s\)(.*)$/m,
-    "StepEnd(s) == OrderEnd(s, $1OrderStripped(WithoutMatch(s))$2)",
-  ],
-  [MODEL_ALIAS, `ModelAlias == OrderShown($2, $1)\n${ORDER_VIEW} == OrderStripped($2)`],
-  [/^(\w*SymmetricView\w* == ApplyTo\(\w+, )(\w+)\)$/m, "$1OrderStripped($2))"],
-  [/^(Completed\(r\) == .* THEN )(Assert)/m, "$1OrderTrace(r.s) /\\ $2"],
-  [
-    /^( +end == .*\[r EXCEPT !\.s = )(ClockStepEnd\(.*\))\] ELSE r$/m,
-    "$1OrderKept(r.s, $2)] ELSE r",
-  ],
-  [/CanonicalState\(\[r\.s EXCEPT/g, "CanonicalState([OrderStripped(r.s) EXCEPT"],
-  [
-    /^(.* THEN )(Assert\(FALSE, (?:shown|OutcomeText|UnsettledText|AwaitedText))/gm,
-    "$1OrderTrace(r.s) /\\ $2",
-  ],
-  [/ClockTrace\(/g, "OrderTrace("],
-];
-
 export const getOrderedSteps = (steps: string, isWorking: boolean) =>
   isWorking
-    ? STEP_PATCHES.reduce((text, patch) => text.replace(patch[0], patch[1]), steps)
-    : steps.replace(MODEL_ALIAS, `$&\n${ORDER_VIEW} == $2`);
+    ? steps
+        .replace(
+          /^StepEnd\(s\) == (Clock\w+End\(RandomStepEnd\(CanonicalState\(\[)WithoutMatch\(s\)(.*)$/m,
+          "StepEnd(s) == OrderEnd(s, $1OrderStripped(WithoutMatch(s))$2)",
+        )
+        .replace(
+          MODEL_ALIAS,
+          (_match, applied: string, view: string) =>
+            `ModelAlias == OrderShown(${view}, ${applied})\n${ORDER_VIEW} == OrderStripped(${view})`,
+        )
+        .replace(/^(\w*SymmetricView\w* == ApplyTo\(\w+, )(\w+)\)$/m, "$1OrderStripped($2))")
+        .replace(/^(Completed\(r\) == .* THEN )(Assert)/m, "$1OrderTrace(r.s) /\\ $2")
+        .replace(
+          /^( +end == .*\[r EXCEPT !\.s = )(ClockStepEnd\(.*\))\] ELSE r$/m,
+          "$1OrderKept(r.s, $2)] ELSE r",
+        )
+        .replace(/CanonicalState\(\[r\.s EXCEPT/g, "CanonicalState([OrderStripped(r.s) EXCEPT")
+        .replace(
+          /^(.* THEN )(Assert\(FALSE, (?:shown|OutcomeText|UnsettledText|AwaitedText))/gm,
+          "$1OrderTrace(r.s) /\\ $2",
+        )
+        .replace(/ClockTrace\(/g, "OrderTrace(")
+    : steps.replace(
+        MODEL_ALIAS,
+        (match, _applied: string, view: string) => `${match}\n${ORDER_VIEW} == ${view}`,
+      );

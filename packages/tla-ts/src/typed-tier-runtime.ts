@@ -1985,6 +1985,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
         records.data[head + 3] = (records.size - head - 4) / 3;
       }
     } catch {
+      // HACK: the main thread stops using this tier after a failed chunk and reports the error itself
       isFailed = true;
     }
     return {

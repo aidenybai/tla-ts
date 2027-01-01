@@ -169,7 +169,7 @@ export const nameNeededRelease = (
   const release = text === undefined ? undefined : getNeededRelease(text);
   if (text === undefined || release === undefined) return undefined;
   const addRelease = (message: string) =>
-    message.replace(text, `${text} (use Node ${release} or later)`);
+    message.replace(text, () => `${text} (use Node ${release} or later)`);
   const failure = result.failure;
   const violation = result.violation;
   return {

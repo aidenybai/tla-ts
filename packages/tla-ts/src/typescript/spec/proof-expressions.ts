@@ -1,4 +1,7 @@
 import type { Bound, BoundPattern, Definition, Expression } from "../../ast";
+
+const IS_NOT_UPDATE = false;
+const IS_UPDATE = true;
 export const getPatternNames = (pattern: BoundPattern) =>
   pattern.kind === "Name" ? [pattern.name] : pattern.names;
 
@@ -363,8 +366,9 @@ export const mapScoped = (
   expression: Expression,
   map: (expression: Expression, names: readonly string[], isUpdate: boolean) => Expression,
 ): Expression => {
-  const visit = (inner: Expression) => map(inner, [], false);
-  const bind = (names: readonly string[]) => (inner: Expression) => map(inner, names, false);
+  const visit = (inner: Expression) => map(inner, [], IS_NOT_UPDATE);
+  const bind = (names: readonly string[]) => (inner: Expression) =>
+    map(inner, names, IS_NOT_UPDATE);
   switch (expression.kind) {
     case "Lambda":
       return { ...expression, body: bind(expression.params)(expression.body) };
@@ -434,7 +438,7 @@ export const mapScoped = (
           path: update.path.map((step) =>
             step.kind === "Index" ? { ...step, args: step.args.map(visit) } : step,
           ),
-          value: map(update.value, [], true),
+          value: map(update.value, [], IS_UPDATE),
         })),
       };
     default:

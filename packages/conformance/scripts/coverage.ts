@@ -7,7 +7,7 @@ const SOURCE_DIRECTORY = join(process.argv[2], "tlatools/org.lamport.tlatools/sr
 
 const codeSource = readFileSync(join(SOURCE_DIRECTORY, "tlc2/output/EC.java"), "utf8");
 const toolSource = readFileSync(join(SOURCE_DIRECTORY, "tlc2/TLC.java"), "utf8");
-const allSource = listFiles(SOURCE_DIRECTORY, false)
+const allSource = listFiles(SOURCE_DIRECTORY, { isSorted: false })
   .filter((path) => path.endsWith(".java") && !path.endsWith("/EC.java"))
   .map((path) => readFileSync(path, "utf8"))
   .join("\n");
