@@ -8963,7 +8963,7 @@ const growBytes = (bytes: Bytes) => {
   bytes.data = grown;
 };
 
-const FINGERPRINT_PAGE_SIZE = 1 << 18;
+const FINGERPRINT_PAGE_SIZE = 1 << 15;
 const FINGERPRINT_RUNS = 256;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
