@@ -12,8 +12,8 @@ export const getJavaLaunch = (args: string[]) => {
   const java: JavaProperties = { systemProperties: new Map(), libraries: [] };
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
-    const property = /^-D([^=]*)=?(.*)$/s.exec(argument);
-    if (property) java.systemProperties.set(property[1], property[2]);
+    const property = /^-D([^=]*)(?:=(.*))?$/s.exec(argument);
+    if (property) java.systemProperties.set(property[1], property[2] ?? "");
     if (argument === "-cp" || argument === "-classpath" || argument === "--class-path") {
       index++;
       java.classPath = args[index];

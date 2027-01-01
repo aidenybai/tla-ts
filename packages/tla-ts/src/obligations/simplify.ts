@@ -485,81 +485,86 @@ export const createSimplifier = (counter: Counter) => {
   const getTakeSuffices = (context: Hyp[], goal: Expr, step: Step & { kind: "Take" }): Step => {
     const bounds = expandDittoes(step.bounds);
     const stripBounds = (
-      amount: number,
-      sideFacts: Expr[],
-      current: Expr,
-      rest: Bound[],
+      written: Expr,
+      taken: Bound[],
     ): { sideFacts: Expr[]; goal: Expr } | string => {
-      const bound = rest[0];
-      if (!bound) return { sideFacts, goal: current };
-      const exposed = exposeConnective(context, current);
-      if (
-        exposed.kind !== "Quant" ||
-        exposed.quantifier !== "Forall" ||
-        exposed.bounds.length === 0
-      ) {
-        return getMessage(
-          "@.@[<v2>@[<b0>%s@ %s@]@,%a@]@.",
-          "Error: this TAKE step is applied to the following goal,",
-          "which is not a universal formula:",
-          printExpression(context, current),
-        );
-      }
-      const goalBound = exposed.bounds[0];
-      const goalBounds = expandDittoes(exposed.bounds).slice(1);
-      const domain = bound.domain;
-      const goalDomain = goalBound.domain;
-      if (domain.kind === "NoDomain" && goalDomain.kind === "Domain") {
-        return getMessage(
-          "@.@[<b0>%s (%s)@ %s (%s \\in %a)@]@.",
-          "Error: the TAKE argument",
-          bound.name,
-          "does not match the pattern",
-          goalBound.name,
-          printExpression(context, goalDomain.expression),
-        );
-      }
-      if (domain.kind === "Domain" && goalDomain.kind === "NoDomain") {
-        return getMessage(
-          "@.@[<b0>%s (%s \\in %a)@ %s (%s)@]@.",
-          "Error: the TAKE argument",
-          bound.name,
-          printExpression(context, domain.expression),
-          "does not match the pattern",
-          goalBound.name,
-        );
-      }
-      const nextSideFacts =
-        domain.kind === "Domain" &&
-        goalDomain.kind === "Domain" &&
-        !isEqualExpr(domain.expression, goalDomain.expression)
-          ? [
-              {
-                kind: "Apply",
-                operator: { kind: "Internal", builtin: "Subseteq" },
-                args: [goalDomain.expression, domain.expression],
-                location: bound.location,
-              } satisfies Expr,
-              ...sideFacts,
-            ]
-          : sideFacts;
-      if (goalBounds.length === 0)
-        return stripBounds(1, nextSideFacts, exposed.body, rest.slice(1));
-      const shiftedBounds =
-        rest.length === 1
-          ? goalBounds.map((item) => substituteBounds(shift(amount), [item])[1][0])
-          : goalBounds;
-      return stripBounds(
-        amount + 1,
-        nextSideFacts,
-        placeAt(
+      let amount = 1;
+      let sideFacts: Expr[] = [];
+      let current = written;
+      for (let position = 0; position < taken.length; position++) {
+        const bound = taken[position];
+        const exposed = exposeConnective(context, current);
+        if (
+          exposed.kind !== "Quant" ||
+          exposed.quantifier !== "Forall" ||
+          exposed.bounds.length === 0
+        ) {
+          return getMessage(
+            "@.@[<v2>@[<b0>%s@ %s@]@,%a@]@.",
+            "Error: this TAKE step is applied to the following goal,",
+            "which is not a universal formula:",
+            printExpression(context, current),
+          );
+        }
+        const goalBound = exposed.bounds[0];
+        const goalBounds = expandDittoes(exposed.bounds).slice(1);
+        const domain = bound.domain;
+        const goalDomain = goalBound.domain;
+        if (domain.kind === "NoDomain" && goalDomain.kind === "Domain") {
+          return getMessage(
+            "@.@[<b0>%s (%s)@ %s (%s \\in %a)@]@.",
+            "Error: the TAKE argument",
+            bound.name,
+            "does not match the pattern",
+            goalBound.name,
+            printExpression(context, goalDomain.expression),
+          );
+        }
+        if (domain.kind === "Domain" && goalDomain.kind === "NoDomain") {
+          return getMessage(
+            "@.@[<b0>%s (%s \\in %a)@ %s (%s)@]@.",
+            "Error: the TAKE argument",
+            bound.name,
+            printExpression(context, domain.expression),
+            "does not match the pattern",
+            goalBound.name,
+          );
+        }
+        const nextSideFacts =
+          domain.kind === "Domain" &&
+          goalDomain.kind === "Domain" &&
+          !isEqualExpr(domain.expression, goalDomain.expression)
+            ? [
+                {
+                  kind: "Apply",
+                  operator: { kind: "Internal", builtin: "Subseteq" },
+                  args: [goalDomain.expression, domain.expression],
+                  location: bound.location,
+                } satisfies Expr,
+                ...sideFacts,
+              ]
+            : sideFacts;
+        if (goalBounds.length === 0) {
+          amount = 1;
+          sideFacts = nextSideFacts;
+          current = exposed.body;
+          continue;
+        }
+        const shiftAmount = amount;
+        const shiftedBounds =
+          position === taken.length - 1
+            ? goalBounds.map((item) => substituteBounds(shift(shiftAmount), [item])[1][0])
+            : goalBounds;
+        amount += 1;
+        sideFacts = nextSideFacts;
+        current = placeAt(
           { kind: "Quant", quantifier: "Forall", bounds: shiftedBounds, body: exposed.body },
           exposed,
-        ),
-        rest.slice(1),
-      );
+        );
+      }
+      return { sideFacts, goal: current };
     };
-    const stripped = stripBounds(1, [], goal, bounds);
+    const stripped = stripBounds(goal, bounds);
     if (typeof stripped === "string") {
       return {
         kind: "Suffices",

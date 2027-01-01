@@ -300,8 +300,7 @@ CONSTANTS None = None Empty = Empty Absent = Absent
 ${[...HOOKS.keys()].map((hook) => `CONSTANT ${hook} <- Program${hook}`).join("\n")}
 `;
 
-export const AGENT_CONFIG = CONFIG.replace(
-  "INIT Init\nNEXT Next",
+export const AGENT_CONFIG = CONFIG.replace("INIT Init\nNEXT Next", () =>
   [
     "SPECIFICATION AgentSpec",
     "PROPERTY AgentEnds",
