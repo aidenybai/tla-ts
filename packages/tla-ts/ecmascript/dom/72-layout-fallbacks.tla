@@ -1,5 +1,5 @@
 \* Position fallbacks (CSS Anchor Positioning 1 §4). An option of a box is [index, try], whose try is the declarations that it adds, as
-\* [block, base, tree], or Absent for the box's own styles.
+\* [block, base, spaces, tree], or Absent for the box's own styles.
 FallNames == AnchorNamed \cup {N("align-self"), N("justify-self"), N("position-area")}
 FallMarks == {N("position-area"), N("position-try-fallbacks")}
 \* What an @position-try rule can declare (§4.4).
@@ -18,23 +18,23 @@ FallWith(g, target, try) ==
   LET made == LayoutKnown(g.s, [g.cx EXCEPT !.tries = (target :> [try |-> try]) @@ @], target)
   IN IF try = Absent THEN g ELSE [g EXCEPT !.cx = [made EXCEPT !.count = g.cx.count, !.known[target].order = g.cx.known[target].order]]
 \* The match that a cascade has for an option, between those of the author and the important ones (§4.4).
-FallMatch(try) == CssBase(3, 0, CssEmptyLaid) @@ [block |-> try.block, base |-> try.base, tree |-> try.tree, inline |-> 0, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
+FallMatch(try) == CssBase(3, 0, CssEmptyLaid) @@ [block |-> try.block, base |-> try.base, spaces |-> try.spaces, tree |-> try.tree, inline |-> 0, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
 \* The rule of a name, from the tree whose rule gives the box its fallbacks on.
 FallRule(g, target, name) == MotionRuleIn(g.cx, MotionTrees(g.s, AnchorTreeOf(g, AnchorNode(target), N("position-try-fallbacks"))), "position-try", name)
 \* What an item adds, or Absent where it has no effect.
 FallTry(g, target, item, hold) ==
   LET rule == FallRule(g, target, item.name)
       tree == WebRoot(g.s, target.node)
-      ruled == IF item.name = Absent THEN Absent ELSE [block |-> rule.block, base |-> rule.base, tree |-> rule.tree]
+      ruled == IF item.name = Absent THEN Absent ELSE [block |-> rule.block, base |-> rule.base, spaces |-> rule.spaces, tree |-> rule.tree]
       from == FallWith(g, target, ruled)
       values == [name \in FallNames |-> CssComputed(from.s, from.cx, target, name)]
       turned == WebFold(LAMBDA acc, tactic : FallTurned(acc, tactic, hold), values, item.tactics)
       Block(texts) == LET names == SetToSeqFrom(DOMAIN texts, <<>>) IN [i \in DOMAIN names |-> CssDeclared([name |-> names[i], value |-> texts[names[i]]], FALSE)] \o <<>>
       anchor == N("position-anchor") :> CssComputed(from.s, from.cx, target, N("position-anchor"))
-  IN CASE item.area # Absent -> [block |-> Block(N("position-area") :> item.area), base |-> Absent, tree |-> tree]
+  IN CASE item.area # Absent -> [block |-> Block(N("position-area") :> item.area), base |-> Absent, spaces |-> <<>>, tree |-> tree]
        [] item.name # Absent /\ rule = Absent -> Absent
        [] item.tactics = <<>> -> ruled
-       [] OTHER -> [block |-> Block(anchor @@ turned), base |-> Absent, tree |-> IF ruled = Absent THEN tree ELSE ruled.tree]
+       [] OTHER -> [block |-> Block(anchor @@ turned), base |-> Absent, spaces |-> <<>>, tree |-> IF ruled = Absent THEN tree ELSE ruled.tree]
 
 \* Tactics (§4.5.1). A way is [faces, isCrossed, flipped]: the side that each side trades places with, whether the axes do, and which axes are mirrored.
 FallWay(tactic, hold) ==

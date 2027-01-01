@@ -39,7 +39,7 @@ CssLaid(st, rule, ctx) ==
       under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
       next == [st EXCEPT !.order = order]
       Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, TRUE), to |-> CssScoped(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
-      Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base])]
+      Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base, spaces |-> ctx.spaces])]
   IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [own EXCEPT !.outer = list])
        [] rule.k = "private" -> IF outer = Absent THEN next ELSE CssLaidEach(CssLaid(st, CssRuleOf("nested", [block |-> rule.block]), ctx), rule.rules, ctx)
        [] rule.k \in {"apply", "apply-with"} -> CssLaidMixin(st, rule, ctx, order)

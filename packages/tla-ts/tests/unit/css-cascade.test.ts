@@ -125,3 +125,15 @@ it("lets a value with units of a letter's size depend on what decides its font",
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"]);
 });
+
+// https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
+it("cascades the declarations of a position option", async () => {
+  const option =
+    '[block |-> <<CssDeclared([name |-> N("top"), value |-> N("1px")], FALSE)>>, base |-> Absent, spaces |-> <<>>, tree |-> Null]';
+  expect(
+    await print(
+      [`CssCandidates(<<FallMatch(${option})>>, {N("top")})[1].d.value = N("1px")`],
+      false,
+    ),
+  ).toEqual(["TRUE"]);
+});

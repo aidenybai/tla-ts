@@ -70763,7 +70763,7 @@ CssLaid(st, rule, ctx) ==
       under == IF rule.layer = Absent THEN ctx.layer ELSE ctx.layer \o (IF rule.layer = <<>> THEN <<<<-1, st.order>>>> ELSE rule.layer)
       next == [st EXCEPT !.order = order]
       Under(scope, base) == [base EXCEPT !.scopes = Append(@, [from |-> IF outer = Absent THEN CssLed(scope.from) ELSE CssNested(scope.from, outer, TRUE), to |-> CssScoped(scope.to), home |-> ctx.home]), !.isScoped = TRUE, !.outer = Absent]
-      Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base])]
+      Fact == [next EXCEPT !.facts = Append(@, rule @@ [within |-> ctx.layer, base |-> ctx.base, spaces |-> ctx.spaces])]
   IN CASE rule.k = "style" -> CssLaidEach(added, rule.rules, [own EXCEPT !.outer = list])
        [] rule.k = "private" -> IF outer = Absent THEN next ELSE CssLaidEach(CssLaid(st, CssRuleOf("nested", [block |-> rule.block]), ctx), rule.rules, ctx)
        [] rule.k \in {"apply", "apply-with"} -> CssLaidMixin(st, rule, ctx, order)
@@ -76263,21 +76263,21 @@ FallItems(text) ==
 FallWith(g, target, try) ==
   LET made == LayoutKnown(g.s, [g.cx EXCEPT !.tries = (target :> [try |-> try]) @@ @], target)
   IN IF try = Absent THEN g ELSE [g EXCEPT !.cx = [made EXCEPT !.count = g.cx.count, !.known[target].order = g.cx.known[target].order]]
-FallMatch(try) == CssBase(3, 0, CssEmptyLaid) @@ [block |-> try.block, base |-> try.base, tree |-> try.tree, inline |-> 0, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
+FallMatch(try) == CssBase(3, 0, CssEmptyLaid) @@ [block |-> try.block, base |-> try.base, spaces |-> try.spaces, tree |-> try.tree, inline |-> 0, names |-> <<>>, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, layer |-> <<>>]
 FallRule(g, target, name) == MotionRuleIn(g.cx, MotionTrees(g.s, AnchorTreeOf(g, AnchorNode(target), N("position-try-fallbacks"))), "position-try", name)
 FallTry(g, target, item, hold) ==
   LET rule == FallRule(g, target, item.name)
       tree == WebRoot(g.s, target.node)
-      ruled == IF item.name = Absent THEN Absent ELSE [block |-> rule.block, base |-> rule.base, tree |-> rule.tree]
+      ruled == IF item.name = Absent THEN Absent ELSE [block |-> rule.block, base |-> rule.base, spaces |-> rule.spaces, tree |-> rule.tree]
       from == FallWith(g, target, ruled)
       values == [name \in FallNames |-> CssComputed(from.s, from.cx, target, name)]
       turned == WebFold(LAMBDA acc, tactic : FallTurned(acc, tactic, hold), values, item.tactics)
       Block(texts) == LET names == SetToSeqFrom(DOMAIN texts, <<>>) IN [i \in DOMAIN names |-> CssDeclared([name |-> names[i], value |-> texts[names[i]]], FALSE)] \o <<>>
       anchor == N("position-anchor") :> CssComputed(from.s, from.cx, target, N("position-anchor"))
-  IN CASE item.area # Absent -> [block |-> Block(N("position-area") :> item.area), base |-> Absent, tree |-> tree]
+  IN CASE item.area # Absent -> [block |-> Block(N("position-area") :> item.area), base |-> Absent, spaces |-> <<>>, tree |-> tree]
        [] item.name # Absent /\ rule = Absent -> Absent
        [] item.tactics = <<>> -> ruled
-       [] OTHER -> [block |-> Block(anchor @@ turned), base |-> Absent, tree |-> IF ruled = Absent THEN tree ELSE ruled.tree]
+       [] OTHER -> [block |-> Block(anchor @@ turned), base |-> Absent, spaces |-> <<>>, tree |-> IF ruled = Absent THEN tree ELSE ruled.tree]
 FallWay(tactic, hold) ==
   LET sides == CssSides(hold[N("writing-mode")], hold[N("direction")])
       plain == [side \in AnchorInsets |-> side]
