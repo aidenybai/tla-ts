@@ -2470,6 +2470,7 @@ interface HeapWalk {
   flags: Uint8Array;
   starts: Int32Array;
   ends: Int32Array;
+  located: (Int32Array | undefined)[];
   renamed: Int32Array;
   renamedCount: number;
 }
@@ -2480,6 +2481,7 @@ const createHeapWalk = (size: number): HeapWalk => ({
   flags: new Uint8Array(size),
   starts: new Int32Array(size),
   ends: new Int32Array(size),
+  located: Array.from<Int32Array | undefined>({ length: size }),
   renamed: new Int32Array(4 * size),
   renamedCount: 0,
 });
@@ -3429,10 +3431,8 @@ const canonicalStateOf = (
     walk.renamedCount = offset;
     return isEveryUnmoved ? EDGES_UNMOVED : 0;
   };
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedObjLocations = new Array<Int32Array | undefined>(objectNumbers.length);
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedEnvLocations = new Array<Int32Array | undefined>(environmentNumbers.length);
+  const walkedObjLocations = objectWalk.located;
+  const walkedEnvLocations = environmentWalk.located;
   const refs: number[] = [];
   const nodeLocations: number[] = [];
   const path: Path = { steps: [], located: nodeLocations };
