@@ -40,3 +40,18 @@ same("following", find("following::p", loose.firstChild), [loose.lastChild]);
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://dom.spec.whatwg.org/#concept-range-clone
+it("clones the clonable shadow of a host that a range ends in", async () => {
+  expect(
+    await checkPage(`<p id="text">abcdef</p><div id="host"><i>light</i></div>
+<script>
+host.attachShadow({ mode: "open", clonable: true }).innerHTML = "<b>dark</b>";
+const range = document.createRange();
+range.setStart(text.firstChild, 3);
+range.setEnd(host, 1);
+const shadow = range.cloneContents().querySelector("div").shadowRoot;
+if (shadow?.innerHTML !== "<b>dark</b>") throw new Error("the clone has no shadow");
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
