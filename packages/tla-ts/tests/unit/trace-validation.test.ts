@@ -378,6 +378,32 @@ export const step = () => {
 
   const compileValues = () => compile({ source: VALUES, fileName: "values.tla.ts" });
 
+  it("matches each entry of a map with an entry of its own", async () => {
+    const model = await compile({
+      source: `
+let map = new Map<{ id: number }, string>([[{ id: 1 }, "a"], [{ id: 1 }, "a"]]);
+export const touch = () => {
+  map = new Map(map);
+};
+`,
+      fileName: "map.tla.ts",
+    });
+    const checkMap = (id: number, text: string) =>
+      check({
+        ...model,
+        trace: [
+          {
+            map: new Map([
+              [{ id: 1 }, "a"],
+              [{ id }, text],
+            ]),
+          },
+        ],
+      });
+    expect((await checkMap(1, "a")).status).toBe("success");
+    expect((await checkMap(2, "b")).status).toBe("trace-mismatch");
+  });
+
   it("accepts each value of the right type", async () => {
     const result = await check({ ...(await compileValues()), trace: [RIGHT, RIGHT] });
     expect(result.mismatch?.message).toBeUndefined();

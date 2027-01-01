@@ -135,18 +135,18 @@ const matchesProperties = (observed: Record<string, unknown>, entries: Value[][]
   );
 };
 
-const matchesEntries = (observed: ReadonlyMap<unknown, unknown>, entries: Value[][]) =>
-  observed.size === entries.length &&
-  entries.every((entry) =>
-    Array.from(observed).some(
-      (held) => matchesProgramValue(held[0], entry[0]) && matchesProgramValue(held[1], entry[1]),
-    ),
+const matchesEntry = (observed: unknown, entry: Value) => {
+  const pair = getElements(entry);
+  return (
+    Array.isArray(observed) &&
+    matchesProgramValue(observed[0], pair[0]) &&
+    matchesProgramValue(observed[1], pair[1])
   );
+};
 
 /** Whether real code recorded the value that a program holds, or the TLA+ value of a variable that tla-ts adds, such as event. */
 export const matchesProgramValue = (observed: unknown, value: Value): boolean => {
   const elements = () => getElements(getField(value, "value"));
-  const entries = () => elements().map(getElements);
   switch (getField(value, "type")) {
     case undefined:
       return (
@@ -181,8 +181,8 @@ export const matchesProgramValue = (observed: unknown, value: Value): boolean =>
     case "map":
     case "object":
       return observed instanceof Map
-        ? matchesEntries(observed, entries())
-        : isPlainObject(observed) && matchesProperties(observed, entries());
+        ? matchesElements([...observed], elements(), matchesEntry)
+        : isPlainObject(observed) && matchesProperties(observed, elements().map(getElements));
     default:
       return false;
   }
