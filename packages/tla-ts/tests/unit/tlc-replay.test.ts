@@ -550,6 +550,26 @@ describe("the replay of a failed initial state matches TLC", () => {
 });
 
 describe("the replay of an initial state that fails to join the behavior graph matches TLC", () => {
+  it("names the invariant that the state violates when the ALIAS compares a set with a tuple, where TLC was unable to fingerprint", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\n${HEADER}\nInit == x = <<0>>\nNext == UNCHANGED x\nSpec == Init /\\ [][Next]_x\nInv == x # <<0>>\nLive == [](ENABLED (x' = x /\\ x'[2] = 1) => <>(x = <<0>>))\nAlias == [x |-> x, isSame |-> {x} = x]\n====`,
+      config: "SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Live\nALIAS Alias",
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.exitCode,
+      result.failure?.trailingOutput?.map((line) =>
+        typeof line !== "string" && line.kind === "initial-state-violation"
+          ? [line.name, line.state._ALIASEvalError]
+          : line,
+      ),
+    ]).toEqual([
+      "Attempted to access index 2 of tuple\n<<0>>\nwhich is out of bounds.",
+      255,
+      [["Inv", "Attempted to check equality of the set {<<0>>} with the value:\n<<0>>"]],
+    ]);
+  });
+
   it.each([undefined, "1.7.4" as const])(
     "adds a new state to the graph (TLC %s)",
     async (version) => {
