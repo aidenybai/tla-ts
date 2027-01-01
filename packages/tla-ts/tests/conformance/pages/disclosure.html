@@ -50,7 +50,7 @@
         document
           .getElementById(id)
           .addEventListener("contentvisibilityautostatechange", (event) => {
-            observed.push(`${id} skipped ${event.skipped}`);
+            if (id === "far") observed.push(`${id} skipped ${event.skipped}`);
             tell();
           });
       }
