@@ -398,11 +398,18 @@ const GIVEN_ALIASES = new Map(
   ["top", "bottom", "left", "right"].map((side) => [`inset-${side}`, side]),
 );
 
-const UNLISTED_ALIASES: CssProperty[] = [
+const UNLISTED_PROPERTIES: CssProperty[] = [
   {
     name: "-webkit-clip-path",
     legacyAliasOf: "clip-path",
     styleDeclaration: ["-webkit-clip-path", "WebkitClipPath", "webkitClipPath"],
+  },
+  {
+    name: "-webkit-box-direction",
+    syntax: "normal | reverse",
+    initial: "normal",
+    inherited: "yes",
+    styleDeclaration: ["-webkit-box-direction", "WebkitBoxDirection", "webkitBoxDirection"],
   },
 ];
 
@@ -428,7 +435,7 @@ const GIVEN_LONGHANDS = new Map([
 export const readStyleData = (given: CssData): StyleData => {
   const data = {
     ...given,
-    properties: [...given.properties, ...UNLISTED_ALIASES].map((property) => {
+    properties: [...given.properties, ...UNLISTED_PROPERTIES].map((property) => {
       const legacyAliasOf = GIVEN_ALIASES.get(property.name);
       return legacyAliasOf === undefined
         ? property

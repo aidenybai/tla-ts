@@ -10,7 +10,7 @@ LayoutNames ==
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance"),
-   N("text-overflow"), N("text-box-trim"), N("text-box-edge"), N("continue"), N("max-lines"), N("block-ellipsis"), N("-webkit-box-orient"), N("-webkit-box-align"), N("-webkit-box-pack"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group")}
+   N("text-overflow"), N("text-box-trim"), N("text-box-edge"), N("continue"), N("max-lines"), N("block-ellipsis"), N("-webkit-box-orient"), N("-webkit-box-direction"), N("-webkit-box-align"), N("-webkit-box-pack"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group")}
 \* What the text of a first letter or a first line is painted with, which its element's style doesn't tell.
 LayoutInks == {N("color"), N("text-emphasis-color"), N("font-weight"), N("font-style"), N("font-synthesis-weight"), N("font-synthesis-style")}
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
@@ -34,7 +34,7 @@ LayoutShownAs(s, cx, target, values) ==
       before == SelectSeq(LayoutLegendsOf(s, cx, holder), LAMBDA one : one = target.node \/ (IF LayoutTarget(one) \in DOMAIN cx.known THEN LayoutIsTitle(cx.known[LayoutTarget(one)].values) ELSE FALSE))
       block == CssBlockOf(display)
       isInline == display \in {N("inline"), N("inline-block"), N("inline-table"), N("ruby"), N("inline list-item"), N("inline flow-root list-item")} \cup RubyInner
-  IN IF target.pseudo = N("::view-transition") THEN block ELSE IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
+  IN IF target.pseudo = N("::view-transition") THEN block ELSE IF display \in LegacyBoxes THEN IF WebIsHtml(s, target.node, {N("fieldset")}) THEN IF display = N("-webkit-box") THEN N("flow-root") ELSE N("inline-block") ELSE IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
      ELSE IF WebIsHtml(s, target.node, {N("fieldset"), N("button")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
@@ -111,16 +111,20 @@ LayoutWayAround(s, cx, target) ==
     IF used[N("display")] \in {N("inline"), N("contents"), N("ruby"), N("inline list-item")} \cup RubyInner THEN LayoutWayAround(s, cx, parent) ELSE used[N("direction")]
 \* The legacy boxes, which are flex containers whose properties have other names (Compatibility §3.1.2). A clamp that needs one has no effect elsewhere.
 LegacyBoxes == {N("-webkit-box"), N("-webkit-inline-box")}
-LegacyStyles(s, cx, target, values, above) ==
-  LET isItem == IF above = Absent THEN FALSE ELSE above.values[N("display")] \in LegacyBoxes
-      isDown == values[N("-webkit-box-orient")] \in {N("vertical"), N("block-axis")}
+LegacyBox(values) ==
+  LET isDown == values[N("-webkit-box-orient")] \in {N("vertical"), N("block-axis")}
       align == values[N("-webkit-box-align")]
       pack == values[N("-webkit-box-pack")]
       Flex(word) == IF word \in {N("start"), N("end")} THEN N("flow-") \o word ELSE IF word = N("justify") THEN N("space-between") ELSE word
-      own == (N("flex-direction") :> IF isDown THEN N("column") ELSE N("row")) @@ (N("flex-wrap") :> N("nowrap")) @@ (N("align-items") :> Flex(align)) @@ (N("justify-content") :> Flex(pack))
-      item == (N("flex-grow") :> values[N("-webkit-box-flex")]) @@ (N("flex-shrink") :> values[N("-webkit-box-flex")]) @@ (N("order") :> values[N("-webkit-box-ordinal-group")]) @@ (N("align-self") :> N("auto"))
+  IN (N("flex-direction") :> (IF isDown THEN N("column") ELSE N("row")) \o (IF values[N("-webkit-box-direction")] = N("reverse") THEN N("-reverse") ELSE <<>>)) @@ (N("flex-wrap") :> N("nowrap")) @@ (N("align-items") :> Flex(align)) @@ (N("justify-content") :> Flex(pack))
+\* Browsers let all items but a fieldset shrink below their content.
+LegacyItem(values, isFixed) ==
+  LET Free(name) == IF values[name] # N("auto") \/ isFixed THEN <<>> ELSE name :> N("0px")
+  IN (N("flex-grow") :> values[N("-webkit-box-flex")]) @@ (N("flex-shrink") :> values[N("-webkit-box-flex")]) @@ (N("order") :> values[N("-webkit-box-ordinal-group")]) @@ (N("align-self") :> N("auto")) @@ Free(N("min-width")) @@ Free(N("min-height"))
+LegacyStyles(s, cx, target, values, above) ==
+  LET isItem == IF above = Absent THEN FALSE ELSE above.values[N("display")] \in LegacyBoxes
       isIdle == values[N("continue")] = N("-webkit-legacy") /\ (values[N("-webkit-box-orient")] # N("vertical") \/ CssSpecifiedWord(s, cx, target, N("display")) \notin LegacyBoxes)
-  IN (IF values[N("display")] \in LegacyBoxes THEN own ELSE <<>>) @@ (IF isItem THEN item ELSE <<>>) @@ (IF isIdle THEN N("continue") :> N("normal") ELSE <<>>)
+  IN (IF values[N("display")] \in LegacyBoxes THEN LegacyBox(values) ELSE <<>>) @@ (IF isItem THEN LegacyItem(values, WebIsHtml(s, target.node, {N("fieldset")})) ELSE <<>>) @@ (IF isIdle THEN N("continue") :> N("normal") ELSE <<>>)
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)

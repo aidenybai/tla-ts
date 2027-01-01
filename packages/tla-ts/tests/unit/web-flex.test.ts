@@ -86,3 +86,29 @@ it("makes a line as wide as its widest item, or as what shares a baseline needs"
     ),
   ).toEqual(["30", "50", "30"]);
 });
+
+// https://compat.spec.whatwg.org/#valdef-flex--webkit-box
+it("turns a reversed legacy box around and lets its items shrink below their content", async () => {
+  const values = [
+    ...["orient", "align", "pack", "flex", "ordinal-group"].map((name) => [
+      `-webkit-box-${name}`,
+      "vertical",
+    ]),
+    ["-webkit-box-direction", "reverse"],
+    ["min-width", "auto"],
+    ["min-height", "9px"],
+  ]
+    .map((entry) => `(N("${entry[0]}") :> N("${entry[1]}"))`)
+    .join(" @@ ");
+  expect(
+    await print(
+      [
+        `LegacyBox(${values})[N("flex-direction")] = N("column-reverse")`,
+        `LegacyItem(${values}, FALSE)[N("min-width")] = N("0px")`,
+        `N("min-height") \\in DOMAIN LegacyItem(${values}, FALSE)`,
+        `N("min-width") \\in DOMAIN LegacyItem(${values}, TRUE)`,
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE"]);
+});
