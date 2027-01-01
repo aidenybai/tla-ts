@@ -36,9 +36,9 @@ export const getPushedArrays = (
   const owner = ts.findAncestor(loop, ts.isFunctionLike);
   if (owner === undefined || evalAncestors.has(owner)) return [];
   const declared = new Set<string>();
-  const dropReadNames = (node: ts.Node, isRunByLoop: boolean) => {
+  const dropReadNames = (node: ts.Node, options: { isRunByLoop: boolean }) => {
     if (ts.isIdentifier(node)) {
-      if (isRunByLoop && !receivers.has(node)) pushed.delete(node.text);
+      if (options.isRunByLoop && !receivers.has(node)) pushed.delete(node.text);
       return;
     }
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
@@ -48,10 +48,10 @@ export const getPushedArrays = (
     if ((ts.isBindingElement(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) {
       pushed.delete(node.name.text);
     }
-    const isInside = isRunByLoop || node === loop || (node !== owner && isInnerScope(node));
-    ts.forEachChild(node, (child) => dropReadNames(child, isInside));
+    const isInside = options.isRunByLoop || node === loop || (node !== owner && isInnerScope(node));
+    ts.forEachChild(node, (child) => dropReadNames(child, { isRunByLoop: isInside }));
   };
-  dropReadNames(owner, false);
+  dropReadNames(owner, { isRunByLoop: false });
   return [...pushed.values()]
     .filter((receiver) => declared.has(receiver.text))
     .map((receiver) => ({ name: receiver.text, slot: getSlot(receiver) }));

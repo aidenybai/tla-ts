@@ -3,6 +3,8 @@ import { TlaEvaluationError } from "./errors";
 import type { Scope } from "./evaluate";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 
+const IS_NOT_NEGATED = false;
+
 interface LiveBoolean {
   kind: "Boolean";
   value: boolean;
@@ -660,7 +662,7 @@ const addToBin = (bin: LiveExpression[], expression: LiveExpression, getTermKey:
 };
 
 export const getSolutions = (formula: LiveExpression): Solution[] => {
-  const normal = toDisjunctiveNormalForm(simplify(pushNegation(formula, false)));
+  const normal = toDisjunctiveNormalForm(simplify(pushNegation(formula, IS_NOT_NEGATED)));
   if (normal.kind === "Boolean" && !normal.value) return [];
   const getTermKey = createTermKeys();
   const groups: SolutionGroup[] = [];

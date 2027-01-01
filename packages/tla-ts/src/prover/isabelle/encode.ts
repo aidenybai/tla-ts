@@ -241,7 +241,15 @@ const printLemma = (sequent: Sequent) => {
     }
   };
 
-  const formatExpr = (expression: Expr): string => {
+  const formatExpr = (written: Expr): string => {
+    let expression = written;
+    while (
+      expression.kind === "With" ||
+      expression.kind === "Parens" ||
+      (expression.kind === "List" && expression.bullet === "Refs" && expression.items.length === 1)
+    ) {
+      expression = expression.kind === "List" ? expression.items[0] : expression.expression;
+    }
     switch (expression.kind) {
       case "Ix":
       case "Internal":
@@ -254,15 +262,10 @@ const printLemma = (sequent: Sequent) => {
         throw new TlaProverError("Backend.Isabelle.module");
       case "Sequent":
         return printNestedSequent(expression.sequent);
-      case "With":
-      case "Parens":
-        return formatExpr(expression.expression);
       case "Let":
         throw new TlaUnsupportedError("LET");
       case "List":
         if (expression.bullet === "Refs" && expression.items.length === 0) return "TRUE";
-        if (expression.bullet === "Refs" && expression.items.length === 1)
-          return formatExpr(expression.items[0]);
         return expression.items.map(printExpr).join(expression.bullet === "Or" ? " | " : " & ");
       case "If":
         return `cond(${printExpr(expression.condition)}, ${printExpr(expression.consequent)}, ${printExpr(expression.alternative)})`;
