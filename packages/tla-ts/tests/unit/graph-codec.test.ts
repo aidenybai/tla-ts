@@ -123,15 +123,17 @@ describe("graphs", () => {
       `---- MODULE M ----\n${Array.from({ length: 900 }, (_value, index) => `A${index} == ${index} + 1`).join("\n")}\n====\n`,
     );
     const isDeferred = (_holder: object, key: string) => key === "body";
-    const encoded = encodeGraph({ module, kept: { body: [module.location] } }, isDeferred);
+    const encoded = encodeGraph([module, { body: [module.location] }], isDeferred);
     const converted = convertStreamToBinary(encoded.stream, encoded.tables[3], encoded.tables[5]);
-    const rawBytes = Uint8Array.from(atob(encoded.bytes), (character) => character.charCodeAt(0));
+    const rawBytes = Uint8Array.from(atob(encoded.bytes ?? ""), (character) =>
+      character.charCodeAt(0),
+    );
     const [strings, shapes, numbers, , deferredShapes] = encoded.tables;
     const streamBytes = new Uint8Array(converted.bytes.length);
     const loadedRawBytes = new Uint8Array(rawBytes.length);
     let loadedCount = 0;
     let loadedRawCount = 0;
-    const read = decodeGraph({
+    const decoded = decodeGraph({
       tables: [
         strings,
         shapes,
@@ -154,17 +156,17 @@ describe("graphs", () => {
         loadedRawCount += end - start;
       },
     });
+    const read = readArray(decoded)[0];
     const readCount = loadedCount;
     expect(readCount).toBeLessThan(streamBytes.length);
-    const definition = read.module.definitions[899];
-    if (definition.kind !== "Operator") throw new TlaGraphError("A899 is not an operator");
+    const definition = read.definitions[899];
     expect(definition.body.kind).toBe("Apply");
     expect(loadedCount).toBeGreaterThan(readCount);
     expect(definition.body.location.line).toBe(901);
     expect(loadedRawCount).toBe(0);
     expect(definition.body.location.range?.end).toEqual({ line: 901, column: 15 });
     expect(loadedRawCount).toBeGreaterThan(0);
-    expect(JSON.stringify(read.module)).toBe(JSON.stringify(module));
+    expect(JSON.stringify(read)).toBe(JSON.stringify(module));
   });
 
   it("read back every range of a module at the tokens of the module's positions", () => {
