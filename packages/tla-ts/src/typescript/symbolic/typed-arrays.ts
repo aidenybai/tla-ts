@@ -4,7 +4,16 @@ import type { Heap } from "./heap";
 import { iterate } from "./iteration";
 import { JsObject, type JsValue, type TypedArray, type TypedParts } from "./values";
 
-const CLASSES = [
+interface TypedArrayClass {
+  readonly name: string;
+  readonly prototype: object;
+  readonly BYTES_PER_ELEMENT: number;
+  new (length: number): TypedArray;
+  new (elements: readonly number[]): TypedArray;
+  new (buffer: ArrayBufferLike, offset?: number, length?: number): TypedArray;
+}
+
+const CLASSES: readonly TypedArrayClass[] = [
   Int8Array,
   Uint8Array,
   Uint8ClampedArray,
@@ -38,6 +47,12 @@ const SHARED = [
   "fill",
 ];
 
+const BUFFERS = [
+  ["ArrayBuffer", ArrayBuffer],
+  ["SharedArrayBuffer", SharedArrayBuffer],
+] as const;
+const BUFFER_NAMES: readonly string[] = BUFFERS.map((entry) => entry[0]);
+
 export type TypedArrays = ReturnType<typeof addTypedArrays>;
 
 /** Adds the typed arrays, whose elements are numbers that the state doesn't change. */
@@ -51,6 +66,14 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   const requireTyped = (value: JsValue): TypedParts => {
     if (value instanceof JsObject && value.typed !== undefined) return value.typed;
     throw heap.createError("TypeError", "this is not a typed array.");
+  };
+
+  const requireBytes = (value: JsValue, classNames: readonly string[]): TypedParts => {
+    if (value instanceof JsObject && classNames.includes(value.className)) {
+      const bytes = value.bytes?.typed;
+      if (bytes !== undefined) return bytes;
+    }
+    throw heap.createError("TypeError", `The value is not one of ${classNames.join()}`);
   };
 
   const create = (
@@ -195,6 +218,17 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
         return create(tools.runHost(typedClass.name, () => new typedClass(length)));
       }
       if (source.host !== undefined) throw heap.refuse(`a typed array over the host's buffer`);
+      if (BUFFER_NAMES.includes(source.className)) {
+        const bytes = requireBytes(source, BUFFER_NAMES);
+        const [offset, length] = getRange(args.slice(1));
+        return create(
+          tools.runHost(
+            typedClass.name,
+            () => new typedClass(bytes.elements.buffer, offset, length),
+          ),
+          bytes.owner,
+        );
+      }
       return create(new typedClass(listElements(source).map(toElement)));
     };
     for (const object of [constructor, heap.getHosted(typedClass.prototype, typedClass.name)]) {
@@ -203,9 +237,92 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     heap.defineHidden(globals, typedClass.name, constructor);
   }
 
+  for (const [name, bufferClass] of BUFFERS) {
+    const constructor = heap.getHosted(bufferClass, name);
+    const prototype = heap.getHosted(bufferClass.prototype, `${name}'s prototype`);
+    const createBuffer = (buffer: ArrayBufferLike) => {
+      const created = heap.createObject(name, prototype);
+      created.bytes = create(new Uint8Array(buffer));
+      return created;
+    };
+    constructor.call = (_receiver, args, newTarget) => {
+      if (newTarget === undefined) {
+        throw heap.createError("TypeError", `Constructor ${name} requires 'new'`);
+      }
+      if (newTarget !== constructor) {
+        throw heap.refuse(`a buffer of a class that extends ${name}`);
+      }
+      if (args[1] !== undefined) throw heap.refuse(`a buffer of ${name} that can grow`);
+      const length = tools.toCount(args[0], 0);
+      return createBuffer(tools.runHost(name, () => new bufferClass(length)));
+    };
+    tools.addAccessor(
+      prototype,
+      "byteLength",
+      (receiver) => requireBytes(receiver, [name]).elements.byteLength,
+    );
+    tools.addMethods(prototype, {
+      slice: (receiver, args) => {
+        const bytes = requireBytes(receiver, [name]).elements;
+        const [start, end] = getRange(args);
+        return createBuffer(bytes.buffer.slice(start, end));
+      },
+    });
+    heap.defineHidden(globals, name, constructor);
+  }
   tools.addMethods(heap.getHosted(ArrayBuffer, "ArrayBuffer"), {
-    isView: (_receiver, args) => args[0] instanceof JsObject && args[0].typed !== undefined,
+    isView: (_receiver, args) =>
+      args[0] instanceof JsObject &&
+      (args[0].typed !== undefined || args[0].className === "DataView"),
   });
+
+  const views = heap.getHosted(DataView, "DataView");
+  const viewsPrototype = heap.getHosted(DataView.prototype, "DataView's prototype");
+  views.call = (_receiver, args, newTarget) => {
+    if (newTarget === undefined) {
+      throw heap.createError("TypeError", "Constructor DataView requires 'new'");
+    }
+    if (newTarget !== views) throw heap.refuse("a DataView of a class of the program's own");
+    const bytes = requireBytes(args[0], BUFFER_NAMES);
+    const [offset, length] = getRange(args.slice(1));
+    const host = tools.runHost(
+      "DataView",
+      () => new DataView(bytes.elements.buffer, offset, length),
+    );
+    const view = heap.createObject("DataView", viewsPrototype);
+    view.bytes = create(new Uint8Array(host.buffer, host.byteOffset, host.byteLength), bytes.owner);
+    return view;
+  };
+  for (const name of ["byteLength", "byteOffset"] as const) {
+    tools.addAccessor(
+      viewsPrototype,
+      name,
+      (receiver) => requireBytes(receiver, ["DataView"]).elements[name],
+    );
+  }
+  for (const name of Object.getOwnPropertyNames(DataView.prototype)) {
+    if (!/^[gs]et[A-Z]/.test(name)) continue;
+    const method: unknown = Reflect.get(DataView.prototype, name);
+    if (typeof method !== "function") continue;
+    heap.defineHidden(
+      viewsPrototype,
+      name,
+      heap.createFunction(name, method.length, (receiver, args) => {
+        const bytes = requireBytes(receiver, ["DataView"]);
+        const elements = bytes.elements;
+        const inputs = args.map((value) =>
+          heap.toConcrete(
+            heap.toPrimitive(value, "number"),
+            "a DataView of values that depend on the state",
+          ),
+        );
+        if (name.startsWith("set")) heap.touch(bytes.owner);
+        const view = new DataView(elements.buffer, elements.byteOffset, elements.byteLength);
+        return tools.fromHost(tools.runHost(name, () => Reflect.apply(method, view, inputs)));
+      }),
+    );
+  }
+  heap.defineHidden(globals, "DataView", views);
 
   const createCopy = (bytes: Uint8Array) =>
     create(new Uint8Array(bytes), undefined, Object.getPrototypeOf(bytes));
