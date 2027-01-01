@@ -1099,21 +1099,68 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     return isLeft;
   };
 
-  const narrowRegion = (nodes: Int32Array, allowed: Int32Array) => {
+  const narrowOneWordRegion = (nodes: Int32Array, allowed: number, wanted: number) => {
+    const current = region | 0;
+    const nodeTotal = nodes.length | 0;
     let count = 0;
-    for (let word = 0; word < actionWords; word++) taken[word] = 0;
-    for (let word = 0; word < stateWords; word++) held[word] = 0;
-    for (let position = 0; position < nodes.length; position++) {
-      const node = nodes[position];
-      if (!isLeftInRegion(node, allowed)) {
+    let found = 0;
+    for (let position = 0; position < nodeTotal; position = (position + 1) | 0) {
+      const node = nodes[position] | 0;
+      const firstEdge = edgeStarts[node] | 0;
+      const lastEdge = (firstEdge + edgeCounts[node]) | 0;
+      let isLeft = false;
+      for (let edge = firstEdge; edge < lastEdge; edge = (edge + 1) | 0) {
+        const actions = edgeActions[edge] | 0;
+        if ((actions & allowed) !== allowed) continue;
+        if (!isLeft) {
+          if ((visits[targets[edge]] | 0) !== current) continue;
+          isLeft = true;
+        }
+        found |= actions;
+        if ((found & wanted) === wanted) break;
+      }
+      if (!isLeft) {
         visits[node] = NO_NODE;
         continue;
       }
-      for (let word = 0; word < stateWords; word++) {
-        held[word] |= behavior.nodeResults.data[node * stateWords + word];
-      }
-      members[count++] = node;
+      members[count] = node;
+      count = (count + 1) | 0;
     }
+    taken[0] = found;
+    return count;
+  };
+
+  const holdStates = (count: number) => {
+    for (let position = 0; position < count; position++) {
+      const offset = members[position] * stateWords;
+      for (let word = 0; word < stateWords; word++) {
+        held[word] |= behavior.nodeResults.data[offset + word];
+      }
+    }
+  };
+
+  const narrowWideRegion = (nodes: Int32Array, allowed: Int32Array) => {
+    let count = 0;
+    taken.fill(0);
+    for (let position = 0; position < nodes.length; position++) {
+      const node = nodes[position];
+      if (isLeftInRegion(node, allowed)) members[count++] = node;
+      else visits[node] = NO_NODE;
+    }
+    return count;
+  };
+
+  const narrowRegion = (nodes: Int32Array, allowed: Int32Array, models: FairnessModel[]) => {
+    const count =
+      actionWords === 1
+        ? narrowOneWordRegion(
+            nodes,
+            allowed[0],
+            models.reduce((actions, model) => actions | model.actions[0], 0),
+          )
+        : narrowWideRegion(nodes, allowed);
+    held.fill(0);
+    holdStates(count);
     return members.slice(0, count);
   };
 
@@ -1155,7 +1202,7 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
       if (isWritten(behavior, node)) visits[node] = region;
     }
     const allowed = getCommonActions(candidates);
-    const left = narrowRegion(item.nodes, allowed);
+    const left = narrowRegion(item.nodes, allowed, candidates);
     const possible = candidates.filter(
       (model) => hasActions(taken, 0, model.actions) && hasActions(held, 0, model.states),
     );

@@ -14,9 +14,11 @@ const ADDED_CODE = 256 * OP_STRIDE;
 const MAXIMUM_TRACKED_CODE = 512 * OP_STRIDE;
 const MAXIMUM_SPECIALIZED_CODE = 4096 * OP_STRIDE;
 
+const NOTHING: number[] = [];
+
 const getWritten = (code: number[], offset: number) => {
   const operation = code[offset];
-  if (isJump(operation) || WRITES_NOTHING[operation] === 1) return [];
+  if (isJump(operation) || WRITES_NOTHING[operation] === 1) return NOTHING;
   if (TARGET_ONLY[operation] === 1) return [code[offset + 1]];
   return code.slice(offset + 1, offset + 5);
 };
@@ -67,8 +69,8 @@ interface RuleTest {
 }
 
 class PathCompiler {
-  readonly isFieldTracked: boolean;
   readonly code: number[];
+  readonly written: number[][];
   readonly size: number;
   readonly constants: Map<number, number>;
   readonly registers: Map<number, number>;
@@ -77,17 +79,16 @@ class PathCompiler {
   readonly dependents: Map<number, number[]>;
   readonly live: Liveness;
   readonly changed: Map<number, Set<number>>;
-  readonly nodes: PathNode[];
-  readonly versions: Map<number, Map<string, number>>;
+  isFieldTracked: boolean;
+  nodes: PathNode[];
+  versions: Map<number, Map<string, number>>;
 
-  constructor(
-    code: number[],
-    registers: RuleRegisters,
-    constants: Map<number, number>,
-    isFieldTracked: boolean,
-  ) {
-    this.isFieldTracked = isFieldTracked;
+  constructor(code: number[], registers: RuleRegisters, constants: Map<number, number>) {
     this.code = code;
+    this.written = [];
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      this.written.push(getWritten(code, offset));
+    }
     this.size = registers.words;
     this.constants = constants;
     this.registers = new Map();
@@ -98,6 +99,7 @@ class PathCompiler {
     this.addTests(registers.fixedTables);
     this.live = this.getLiveFacts();
     this.changed = this.getChangedInLoops();
+    this.isFieldTracked = false;
     this.nodes = [];
     this.versions = new Map();
   }
@@ -140,7 +142,7 @@ class PathCompiler {
       if (test !== -1) used.push(this.size + test);
       for (const item of used) tracked[item] = 1;
       const changed: number[] = [];
-      for (const register of getWritten(this.code, offset)) {
+      for (const register of this.written[offset / OP_STRIDE]) {
         if (register < 0 || register >= this.size) continue;
         changed.push(register);
         for (const dependent of this.dependents.get(register) ?? []) {
@@ -175,7 +177,7 @@ class PathCompiler {
       const registers = changed.get(start) ?? new Set();
       changed.set(start, registers);
       for (let inner = start; inner <= offset; inner += OP_STRIDE) {
-        for (const register of getWritten(this.code, inner)) registers.add(register);
+        for (const register of this.written[inner / OP_STRIDE]) registers.add(register);
       }
     }
     return changed;
@@ -322,7 +324,7 @@ class PathCompiler {
       return;
     }
     const value = this.getResult(facts, code);
-    for (const register of getWritten(code, 0)) {
+    for (const register of this.written[node.offset / OP_STRIDE]) {
       facts.values.delete(register);
       for (const dependent of this.dependents.get(register) ?? []) facts.tests.delete(dependent);
     }
@@ -339,7 +341,10 @@ class PathCompiler {
     node.next = this.getNode(next, facts);
   }
 
-  compile() {
+  compile(isFieldTracked: boolean) {
+    this.isFieldTracked = isFieldTracked;
+    this.nodes = [];
+    this.versions = new Map();
     const entry = this.getNode(0, new Facts(new Map(), new Map()));
     for (let node = 0; node < this.nodes.length; node++) this.visit(this.nodes[node]);
     const result: number[] = [];
@@ -456,8 +461,9 @@ export const specializePaths = (
   inputs: number,
 ) => {
   if (code.length > MAXIMUM_SPECIALIZED_CODE) return code;
+  const compiler = new PathCompiler(code, registers, constants);
   const compile = (isFieldTracked: boolean) => {
-    const paths = new PathCompiler(code, registers, constants, isFieldTracked).compile();
+    const paths = compiler.compile(isFieldTracked);
     const reused = reuseResults(simplifyJumps(paths), registers, inputs, constants);
     const simplified = simplifyJumps(readSources(reused, registers));
     return simplifyJumps(removeUnused(simplified, registers));

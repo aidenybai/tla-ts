@@ -2225,6 +2225,13 @@ Inv == \/ Cardinality({key \in 1..8 : nibbles[key] = 15}) > 0
     });
   });
 
+  it("adds sets of records to a set past a mask and removes them as TLC does", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "RecordSets"))).toEqual({
+      isTierDeclined: false,
+      counts: [206277, 11097, 12],
+    });
+  });
+
   it("binds each record of a set whose loop adds a record that sorts before the others", async () => {
     expect(
       await checkOnTier({
