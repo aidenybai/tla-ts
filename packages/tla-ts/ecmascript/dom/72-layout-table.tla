@@ -352,7 +352,9 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             size == LayoutBlockWidth(g, box, [boxed EXCEPT !.flow = "flow"], margins, whole, Absent)
             placed == LayoutPlace(g, boxed, x + size.x, state.y + LayoutOr(margins.margin[1], 0), size.w, LayoutBlockHeight(g, boxed, margins, size.w, Absent), <<>>, whole)
             joined == IF box.node = Null \/ left # left THEN <<>> ELSE LET one == placed.frags[1] IN <<LayoutBorderBox(box.node, one.x - one.margin[4], one.y - one.margin[1], one.w + one.margin[2] + one.margin[4], one.h + one.margin[1] + one.margin[3])>>
-            moved == LayoutMoved(boxed, placed, whole, Absent)
+            spare == whole - size.x - size.w - LayoutInset(margins, 2) - LayoutInset(margins, 4)
+            sides == <<LayoutOr(margins.margin[1], 0), LayoutOr(margins.margin[2], spare), LayoutOr(margins.margin[3], 0), LayoutOr(margins.margin[4], size.x)>>
+            moved == LayoutMoved(boxed, [placed EXCEPT !.frags = LayoutMargined(@, sides)], whole, Absent)
         IN [y |-> placed.bottom + LayoutOr(margins.margin[3], 0), frags |-> state.frags \o moved.frags, own |-> state.own \o joined, pending |-> state.pending \o moved.pending]
       IsLow(caption) == caption.v[N("caption-side")] = N("bottom")
       none == [y |-> y, frags |-> <<>>, own |-> <<>>, pending |-> <<>>]

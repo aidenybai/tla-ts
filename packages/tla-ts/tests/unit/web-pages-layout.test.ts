@@ -21,11 +21,13 @@ td i { display: inline-block; width: 30px; height: 5px }
 </style>
 <div id="flex" style="display: flex; flex-flow: column wrap; width: 100px; height: calc-size(auto, min(size, 100px))"><p style="margin: 0; height: 60px; width: 100%"></p><p id="second" style="margin: 0; height: 60px; width: 100%"></p></div>
 <div style="position: relative; width: 100px; height: 20px; margin-left: 100px"><table id="pinned" style="position: absolute; left: -100px"><td><i></i> <i></i> <i></i> <i></i></td></table></div>
+<div style="display: table; width: 300px; height: 200px; writing-mode: vertical-lr"><div id="caption" style="display: table-caption; height: 50px; width: 120px; writing-mode: horizontal-tb; margin: auto 0 auto 20%">caption</div></div>
 <script>
 const wrong = [];
 const Expect = (name, got, wanted) => { if (String(got) !== wanted) wrong.push(name + " gives " + got); };
 Expect("calc-size()", [flex.offsetHeight, second.offsetLeft - flex.offsetLeft], "100,0");
 Expect("the pinned table", pinned.offsetWidth, "100");
+Expect("the caption", [getComputedStyle(caption).marginLeft, getComputedStyle(caption).marginTop], "40px,75px");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
 </script>`,
   );
