@@ -1310,10 +1310,10 @@ describe("the assumptions of a contract that reads a list of a caller", () => {
     ["number[]", "held.pop()"],
     ["{ list: number[] }", "held.list[0]"],
   ])("names plain properties for %s: %s", (type, read) => {
-    expect(compile(createRead(type, read)).assumptions.join()).toContain(PLAIN);
+    expect(compile(createRead(type, read)).assumptions?.join()).toContain(PLAIN);
   });
 
   it("doesn't name them for the length of a list", () => {
-    expect(compile(createRead("number[]", "held.length")).assumptions.join()).not.toContain(PLAIN);
+    expect(compile(createRead("number[]", "held.length")).assumptions?.join()).not.toContain(PLAIN);
   });
 });
