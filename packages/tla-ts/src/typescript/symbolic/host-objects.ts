@@ -56,12 +56,21 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   const addClass = (constructor: Function) => {
     const name = constructor.name;
     const hosted = heap.getHosted(constructor, name);
-    hosted.call = (_receiver, args) => {
+    hosted.call = (_receiver, args, newTarget) => {
       const inputs = args.map(tools.toHost);
-      return fromHost(
-        tools.runHost(name, () => Reflect.construct(constructor, inputs)),
+      const made = fromHost(
+        tools.runHost(name, () =>
+          newTarget === undefined
+            ? Reflect.apply(constructor, undefined, inputs)
+            : Reflect.construct(constructor, inputs),
+        ),
         name,
       );
+      if (newTarget !== undefined && made instanceof JsObject) {
+        const newPrototype = heap.get(newTarget, "prototype");
+        if (newPrototype instanceof JsObject) made.prototype = newPrototype;
+      }
+      return made;
     };
     const prototype = heap.getHosted(constructor.prototype, `${name}'s prototype`);
     for (const [key, descriptor] of Object.entries(
