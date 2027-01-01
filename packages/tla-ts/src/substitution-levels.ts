@@ -182,8 +182,7 @@ export const createInstanceChecker = (
         end: check.location,
       },
     );
-    const addMessage = (message: string) =>
-      errors.set(`${location}\n${message}`, { location, message });
+    const addMessage = (message: string) => errors.set(message, { location, message });
     const instancee = getModule(check.module);
     const levels = getModuleLevels(check.module);
     const analyzer = getAnalyzer(check.instancer);

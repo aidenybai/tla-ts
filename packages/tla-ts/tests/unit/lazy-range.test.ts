@@ -30,6 +30,8 @@ import {
   createCanonicalOut,
 } from "../../src/js-tla-canonical";
 
+const IS_NOT_VIEWED = false;
+
 const buildRecord = () =>
   createRecord([
     [
@@ -314,7 +316,7 @@ describe("shares a record that a stored page builds later", () => {
 
   it("holds no stored value once the check ends", () => {
     const kept = new KeptValues();
-    const canonicalize = createCanonicalizer(false, kept);
+    const canonicalize = createCanonicalizer(IS_NOT_VIEWED, kept);
     const stored = createRecord([["count", 1]]);
     const page = createPage(1);
     canonicalize([stored]);

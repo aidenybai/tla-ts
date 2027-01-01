@@ -250,7 +250,7 @@ const checkModel = (
     | "unprepared" = "canonical",
   mutation?: [string, string],
   operators?: string,
-  isStrict = true,
+  options: { isStrict?: boolean } = {},
   calls?: number,
 ) =>
   Promise.race([
@@ -263,7 +263,7 @@ const checkModel = (
         mode,
         mutation,
         operators,
-        isStrict,
+        isStrict: options.isStrict !== false,
         calls,
       });
       pending.push(resolve);
@@ -526,6 +526,7 @@ export const isRight = () => sold + stock === 2;
             module.fits(count);
             return false;
           } catch {
+            // HACK: the test asks only whether Node throws
             return true;
           }
         }),
@@ -800,12 +801,14 @@ export const isRight = () => sold + stock === 2;
     // A call that throws is one Node's call would throw too, which the check finds.
     const getSource = (most: number) =>
       `export const hold = (options: { size?: 1 | 2; label?: "a" }) => {\n  if (Object.keys(options).length > ${most}) throw new Error("held");\n  return options.label ?? "none";\n};\nexport const size = (options: { size?: 1 | 2 }) => {\n  if ("size" in options && options.size === undefined) throw new Error("undefined");\n  return "size" in options;\n};\n`;
-    const innerCheck = (most: number, isExact: boolean) => {
-      const project = join(directory, isExact ? "exact" : "loose");
+    const innerCheck = (most: number, flags: { isExact: boolean }) => {
+      const project = join(directory, flags.isExact ? "exact" : "loose");
       mkdirSync(project, { recursive: true });
       writeFileSync(
         join(project, "tsconfig.json"),
-        JSON.stringify({ compilerOptions: { strict: true, exactOptionalPropertyTypes: isExact } }),
+        JSON.stringify({
+          compilerOptions: { strict: true, exactOptionalPropertyTypes: flags.isExact },
+        }),
       );
       const path = join(project, `options-${most}.ts`);
       const source = getSource(most);
@@ -814,15 +817,15 @@ export const isRight = () => sold + stock === 2;
     };
 
     it("agrees with Node where optional fields are exact", async () => {
-      expectCounts(await innerCheck(2, true)).toEqual(["success", 0, 0]);
+      expectCounts(await innerCheck(2, { isExact: true })).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
-      expect((await innerCheck(1, true)).status).toBe("assumption-violation");
+      expect((await innerCheck(1, { isExact: true })).status).toBe("assumption-violation");
     });
 
     it("calls the function with a field held as undefined where they aren't exact", async () => {
-      const result = await innerCheck(2, false);
+      const result = await innerCheck(2, { isExact: false });
       expect(result.status).toBe("assumption-violation");
       expect(result.message).toContain('"undefined"');
     });
@@ -1153,7 +1156,7 @@ ${invariant}`;
         "compared",
         undefined,
         undefined,
-        options.isStrict ?? false,
+        { isStrict: options.isStrict ?? false },
         options.calls ?? 2,
       );
     };
@@ -3941,10 +3944,10 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
   });
 
   describe("stops where a function whose return type may be a boolean returns false", () => {
-    const getSource = (returned: string, isZ = true) => `
+    const getSource = (returned: string, options: { isZ?: boolean } = {}) => `
       let text = "abc";
       export const append = () => {
-        if (text.length < 4) text += "${isZ ? "z" : "y"}";
+        if (text.length < 4) text += "${options.isZ !== false ? "z" : "y"}";
       };
       export const hasNoZ = ()${returned === "" ? "" : `: ${returned}`} => !text.includes("z");
     `;
@@ -3969,9 +3972,9 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
 
     it("checks the rest of the states where it never returns false, as Node finds", async () => {
-      const explored = await exploreInNode(getSource("boolean", false), "spec.ts");
+      const explored = await exploreInNode(getSource("boolean", { isZ: false }), "spec.ts");
       expect(explored.status).toBe("deadlock");
-      expectCounts(await checkModel(getSource("any", false))).toEqual([
+      expectCounts(await checkModel(getSource("any", { isZ: false }))).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
@@ -3990,10 +3993,10 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
   });
 
   describe("stops where an async function with no parameters resolves to false", () => {
-    const getSource = (isZ: boolean, declared: string, modifier = "async ") => `
+    const getSource = (options: { isZ: boolean }, declared: string, modifier = "async ") => `
       let text = "abc";
       export const append = () => {
-        if (text.length < 4) text += "${isZ ? "z" : "y"}";
+        if (text.length < 4) text += "${options.isZ ? "z" : "y"}";
       };
       export const hasNoZ = ${modifier}()${declared} => !text.includes("z");
     `;
@@ -4003,16 +4006,16 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     it.each(["", ": Promise<boolean>", ": Promise<any>", ": Promise<boolean | undefined>"])(
       "stops for the return type %s",
       async (declared) => {
-        const result = await checkModel(getSource(true, declared));
+        const result = await checkModel(getSource({ isZ: true }, declared));
         expect(result.status).not.toBe("success");
         expect(result.message).toContain(STOP);
       },
     );
 
     it("checks the rest of the states where it never resolves to false, as Node finds", async () => {
-      const explored = await exploreInNode(getSource(false, "", ""), "spec.ts");
+      const explored = await exploreInNode(getSource({ isZ: false }, "", ""), "spec.ts");
       expect(explored.status).toBe("deadlock");
-      expectCounts(await checkModel(getSource(false, ""))).toEqual([
+      expectCounts(await checkModel(getSource({ isZ: false }, ""))).toEqual([
         explored.status,
         explored.distinctStates,
         explored.generatedStates,
@@ -4047,7 +4050,9 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         { encoding: "utf8" },
       );
       expect(node.stdout).toBe("false\n");
-      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, {
+        isStrict: false,
+      });
       expect(result.status).toBe("invariant-violation");
       expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
     });
@@ -4071,7 +4076,9 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         { encoding: "utf8" },
       );
       expect(node.stdout).toBe("false\n");
-      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, {
+        isStrict: false,
+      });
       expect(result.status).toBe("invariant-violation");
       expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
     });
@@ -4085,7 +4092,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "canonical",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expectCounts(result).toEqual(["deadlock", 3, 4]);
     });
@@ -4110,7 +4117,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "canonical",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expect(result.status).toBe("invariant-violation");
     });
@@ -4153,7 +4160,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "canonical",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expect(result.status).toBe("error");
       expect(result.message).toContain(
@@ -4175,7 +4182,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "canonical",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expect(result.status).toBe("error");
       expect(result.message).toContain(FAILURE);
@@ -4194,7 +4201,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "canonical",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expect(result.status).toBe("invariant-violation");
     });
@@ -4213,7 +4220,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "canonical",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expect([result.status, result.message]).toEqual([
         "assumption-violation",
@@ -4997,7 +5004,7 @@ export const small = TLA.constraint(() => count < 3);
           "canonical",
           undefined,
           undefined,
-          false,
+          { isStrict: false },
         );
         expect(direct.status).toBe("success");
         const source = `export { divide } from "./${file}.ts";\n`;
@@ -5008,7 +5015,7 @@ export const small = TLA.constraint(() => count < 3);
           "canonical",
           undefined,
           undefined,
-          false,
+          { isStrict: false },
         );
         expect([named.status, named.message]).toEqual([direct.status, direct.message]);
       },
@@ -5631,7 +5638,7 @@ export const small = () => count < 2;
   });
 
   describe("keeps one state for errors that differ only in the calls that made them", () => {
-    const getSource = (message: string, isRead = false) => `
+    const getSource = (message: string, options: { isRead?: boolean } = {}) => `
       let last: Error | undefined = undefined;
       let text = "";
       let steps = 0;
@@ -5640,7 +5647,7 @@ export const small = () => count < 2;
         last = new Error(${message});
         steps++;
       };
-      ${isRead ? 'export const read = () => { if (last !== undefined && text === "") text = last.stack ?? ""; };' : ""}
+      ${options.isRead === true ? 'export const read = () => { if (last !== undefined && text === "") text = last.stack ?? ""; };' : ""}
     `;
 
     it("merges errors made by calls with other arguments", async () => {
@@ -5660,7 +5667,7 @@ export const small = () => count < 2;
     });
 
     it("stops where a later step reads such an error's stack", async () => {
-      const result = await checkModel(getSource('"x"', true));
+      const result = await checkModel(getSource('"x"', { isRead: true }));
       expect(result.message).toContain(
         "tla-ts can't read the stack of an error that a model's earlier step made",
       );
@@ -5850,7 +5857,7 @@ export const small = () => count < 2;
         "compared",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expect(result.status).not.toBe("success");
       expect(result.message).toContain(fault);
@@ -10311,7 +10318,7 @@ ${reading}
         "canonical",
         undefined,
         undefined,
-        example.isStrict,
+        { isStrict: example.isStrict },
       );
       expect(result.status).toBe(example.status);
       expect(result.message ?? "").toContain(example.message);
@@ -10421,7 +10428,7 @@ ${reading}
         "canonical",
         undefined,
         undefined,
-        false,
+        { isStrict: false },
       );
       expect([violated.status, violated.name]).toEqual(["invariant-violation", "isHeld"]);
       expectCounts(
@@ -10431,7 +10438,7 @@ ${reading}
           "canonical",
           undefined,
           undefined,
-          false,
+          { isStrict: false },
         ),
       ).toEqual(["success", 2, example.generated ?? 3]);
     });

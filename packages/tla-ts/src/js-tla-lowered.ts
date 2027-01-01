@@ -878,7 +878,15 @@ const buildLoweredMeta = (context: Context): LoweredMeta | null => {
   const unitsStrToSym = new Map<string, Value>();
   let maxSymLength = 0;
   if (symOrder.length > 0) {
-    const program = { context: { ...context, scope: undefined }, inferred: new Map() };
+    const program = {
+      context: {
+        environment: context.environment,
+        scope: undefined,
+        state: context.state,
+        next: context.next,
+      },
+      inferred: new Map(),
+    };
     for (let index = 0; index < symOrder.length; index++) {
       const symVal = symOrder[index];
       const units = callTla(program, "SymmetricUnits@ProgramCode", [symVal]);
