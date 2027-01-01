@@ -175,3 +175,20 @@ it("has the boxes of an inline box that one line holds", async () => {
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
 });
+
+// https://drafts.csswg.org/css-ui-4/#outline-props
+it("tells when an outline's inner curve isn't its outer one less its width", async () => {
+  const getNested = (outs: readonly number[]) =>
+    `LET four(side) == <<side, side, side, side>>
+     IN RimIsNested(four(<<NumFromInt(10), NumFromInt(10)>>), <<NumFromInt(50), NumFromInt(50)>>, <<${outs.map((out) => `four(NumFromInt(${out}))`).join(", ")}>>)`;
+  expect(
+    await print(
+      [
+        [200, 0],
+        [2, 0],
+        [0, -5, -20],
+      ].map(getNested),
+      { isNative: false },
+    ),
+  ).toEqual(["FALSE", "TRUE", "TRUE"]);
+});
