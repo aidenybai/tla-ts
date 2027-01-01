@@ -10843,6 +10843,7 @@ const FINGERPRINT_RUNS = 256;
 const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
+const SMALL_TABLE_MASK = (1 << 20) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
 const NO_STATE: Plain[] = [];
 
@@ -13871,15 +13872,16 @@ const touchSlots = (
 };
 
 const growTable = (table: StateTable) => {
+  const growth = table.mask < SMALL_TABLE_MASK ? 4 : 2;
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
   const sharedHashes =
     table.sharedHashes !== undefined
-      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
+      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * growth))
       : undefined;
-  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
-  const indices = oldIndices && new Int32Array(oldIndices.length * 2);
-  const mask = table.mask * 2 + 1;
+  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * growth);
+  const indices = oldIndices && new Int32Array(oldIndices.length * growth);
+  const mask = (table.mask + 1) * growth - 1;
   const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
   table.sharedHashes = sharedHashes;
@@ -15130,9 +15132,7 @@ const search = (
   };
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
   const isWorkerUsed = !isFingerprinted || workerFingerprinter !== undefined;
-  const isPackedAlone =
-    compiled.packedStates !== undefined &&
-    (check.liveness !== undefined || compiled.constraints.length > 0);
+  const isPackedAlone = compiled.packedStates !== undefined && check.liveness !== undefined;
   let pool = isWorkerUsed && !isPackedAlone ? workers : undefined;
   let workerProgram: TypedWorkerProgram | undefined;
   const createWorkerProgram = (): TypedWorkerProgram => ({
