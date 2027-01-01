@@ -64,6 +64,36 @@ if (String(seen) !== "invalid,submit,submit") throw new Error("the form fires " 
   ).toEqual([undefined, undefined]);
 });
 
+// https://w3c.github.io/editing/docs/execCommand/#the-delete-command
+it("joins the lines on both sides of a deletion and ends lines and paragraphs", async () => {
+  expect(
+    await checkPage(`<div id="host" contenteditable></div>
+<script>
+const edits = [
+  ["delete", '<div>abc</div><div style="white-space: pre"><b>|def</b>ghi<br>jkl</div>', '<div>abc<b style="white-space: pre;">def</b><span style="white-space: pre;">ghi</span></div><div style="white-space: pre">jkl</div>'],
+  ["forwardDelete", 'abc|<p>def</p>', 'abcdef'],
+  ["delete", '<p>abc<br></p><div><p>|def</p>ghi</div>', '<p>abcdef</p><div>ghi</div>'],
+  ["insertParagraph", '<p>ab|cd</p>', '<p>ab</p><p>cd</p>'],
+  ["insertParagraph", 'ab|<br>cd', '<div>ab</div><div><br></div>cd'],
+  ["insertLineBreak", '<p>ab|</p>', '<p>ab<br><br></p>'],
+  ["insertLineBreak", '<pre>a|b</pre>', '<pre>a\\nb</pre>'],
+];
+for (const [command, before, after] of edits) {
+  host.innerHTML = before;
+  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  while (!walker.nextNode().data.includes("|"));
+  const text = walker.currentNode;
+  const offset = text.data.indexOf("|");
+  text.deleteData(offset, 1);
+  getSelection().collapse(text, offset);
+  if (!document.execCommand(command)) throw new Error(command + " isn't enabled");
+  if (host.innerHTML !== after) throw new Error(command + " makes " + host.innerHTML + " of " + before);
+}
+host.remove();
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
 it("lays out rows of vertical items, a table part in a line, boxes that have no room, sizes from a ratio, keyframes with references and trimmed columns", async () => {
   expect(
