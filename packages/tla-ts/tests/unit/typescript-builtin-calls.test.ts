@@ -606,6 +606,15 @@ export const isRight = () => ${claim} && count < 3;
       "Object.keys(Object.assign('a', {})).length === 0",
     ],
     [
+      '"a-b".split("-", true as never).length === 1',
+      '"a-b".split("-", true as never).length === 0',
+    ],
+    [
+      '"a-b".split(/-/, true as never).length === 1',
+      '"a-b".split(/-/, true as never).length === 0',
+    ],
+    ["Number(2n) === 2", "Number(2n) === 0"],
+    [
       'createHash("shake256", { outputLength: 4 }).digest("hex").length === 8',
       'createHash("shake256", { outputLength: 4 }).digest("hex").length === 64',
     ],
@@ -945,6 +954,27 @@ export const isRight = () => ${claim} && count < 3;
   });
 
   it.each([
+    '"a-b".split("-", 1n as never)',
+    '"a-b".split(/-/, 1n as never)',
+    "items.slice(1n as never)",
+    "items.copyWithin(1n as never, 0)",
+    "items.splice(1n as never)",
+    "items.includes(2, 1n as never)",
+    "items.fill(0, 1n as never)",
+    "(items.length = 1n as never)",
+    "(items.length = Symbol.iterator as never)",
+    "[[1]].flat(1n as never)",
+    "Array.from({ length: 1n as never })",
+    "new ArrayBuffer(1n as never)",
+    "items.at({ valueOf: () => 1n } as never)",
+    "items.at(Symbol.iterator as never)",
+    "[2, 1].sort(() => 1n as never)",
+    "Math.abs(1n as never)",
+    "Math.max(1n as never, 0)",
+    "isNaN(1n as never)",
+    "new Date(1n as never)",
+    "Date.UTC(1n as never)",
+    "new Uint8Array(1n as never)",
     "Object.setPrototypeOf({}, 1 as never)",
     "[{}].forEach((one) => Object.setPrototypeOf(one, one))",
     "[{}].forEach((one) => Object.setPrototypeOf(one, Object.create(one)))",

@@ -1745,7 +1745,8 @@ export const createHeap = (
   const toKnownNumber = (value: JsValue, what: string) => {
     const concrete = toConcrete(toPrimitive(value, "number"), what);
     if (typeof concrete === "bigint" || typeof concrete === "symbol") {
-      throw createError("TypeError", "Cannot convert the value to a number");
+      const type = typeof concrete === "bigint" ? "BigInt" : "Symbol";
+      throw createError("TypeError", `Cannot convert a ${type} value to a number`);
     }
     return Number(concrete);
   };
@@ -2015,15 +2016,13 @@ export const createHeap = (
     if (object.className === "Array" && typeof key === "string") {
       const length = object.properties.get("length");
       if (key === "length" && property.kind === "data") {
-        const next = toConcrete(resolve(property.value), "a length that depends on the state");
-        if (!isPrimitive(next) || Number(next) >>> 0 !== Number(next)) {
-          throw createError("RangeError", "Invalid array length");
-        }
+        const next = toKnownNumber(resolve(property.value), "a length that depends on the state");
+        if (next >>> 0 !== next) throw createError("RangeError", "Invalid array length");
         touch(object);
-        const isLonger = length?.kind === "data" && Number(next) >= Number(length.value);
-        const kept = isLonger ? Number(next) : shorten(object, Number(next));
+        const isLonger = length?.kind === "data" && next >= Number(length.value);
+        const kept = isLonger ? next : shorten(object, next);
         object.properties.set(key, { ...property, value: kept });
-        return kept === Number(next);
+        return kept === next;
       } else if (
         /^\d+$/.test(key) &&
         length?.kind === "data" &&

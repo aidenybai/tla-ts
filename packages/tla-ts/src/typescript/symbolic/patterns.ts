@@ -308,7 +308,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         const limit =
           args[1] === undefined
             ? undefined
-            : Number(heap.toText(heap.toPrimitive(args[1], "number"))) >>> 0;
+            : heap.toKnownNumber(args[1], "a limit that depends on the state") >>> 0;
         if (splitter !== undefined) {
           return tools.fromHost(runPattern(splitter, (search) => text.split(search, limit)));
         }

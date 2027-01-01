@@ -16,7 +16,7 @@ export const addDates = (heap: Heap, tools: Tools) => {
   };
 
   const readArguments = (args: readonly JsValue[]) =>
-    args.map((value) => Number(heap.toConcrete(heap.toPrimitive(value, "number"), VARYING)));
+    args.map((value) => heap.toKnownNumber(value, VARYING));
 
   const readTime = (args: readonly JsValue[]) => {
     const value = args[0];
@@ -28,7 +28,9 @@ export const addDates = (heap: Heap, tools: Tools) => {
     if (args.length > 1) return Reflect.construct(Date, readArguments(args)).getTime();
     if (value instanceof JsObject && value.className === "Date") return value.time;
     const primitive = heap.toConcrete(heap.toPrimitive(value, "default"), VARYING);
-    return new Date(typeof primitive === "string" ? primitive : Number(primitive)).getTime();
+    return new Date(
+      typeof primitive === "string" ? primitive : heap.toKnownNumber(primitive, VARYING),
+    ).getTime();
   };
 
   const constructor = tools.addConstructor(

@@ -87,16 +87,8 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     return created;
   };
 
-  const toElement = (value: JsValue) => {
-    const primitive = heap.toConcrete(
-      heap.toPrimitive(value, "number"),
-      "a typed array of values that depend on the state",
-    );
-    if (typeof primitive === "symbol" || typeof primitive === "bigint") {
-      throw heap.createError("TypeError", "Cannot convert the value to a number");
-    }
-    return Number(primitive);
-  };
+  const toElement = (value: JsValue) =>
+    heap.toKnownNumber(value, "a typed array of values that depend on the state");
 
   const listElements = (source: JsValue) =>
     source instanceof JsObject && source.typed !== undefined

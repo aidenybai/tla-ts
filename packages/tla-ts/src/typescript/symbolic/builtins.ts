@@ -604,13 +604,9 @@ export const createGlobals = (
 
   const toNumber = (value: JsValue): JsValue => {
     const primitive = heap.settleNumber(heap.toPrimitive(value, "number"));
-    if (typeof primitive === "symbol") {
-      throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
-    }
-    if (isPrimitive(primitive)) return Number(primitive);
     heap.requireDescribed(primitive);
-    if (heap.isText(primitive)) {
-      return Number(heap.toConcrete(primitive, "a string's conversion to a number"));
+    if (isPrimitive(primitive) || heap.isText(primitive)) {
+      return heap.toKnownNumber(primitive, "a string's conversion to a number");
     }
     return primitive instanceof Quotient ||
       (primitive instanceof Symbolic && primitive.type === "number")
@@ -1534,7 +1530,9 @@ export const createGlobals = (
     1,
     (_receiver, args, newTarget) => {
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
-      return args.length === 0 ? 0 : toNumber(args[0]);
+      if (args.length === 0) return 0;
+      const primitive = heap.toPrimitive(args[0], "number");
+      return typeof primitive === "bigint" ? Number(primitive) : toNumber(primitive);
     },
     Number,
   );

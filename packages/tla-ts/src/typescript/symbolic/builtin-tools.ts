@@ -78,11 +78,10 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     throw heap.createError("TypeError", "a value is not a function");
   };
 
-  const toCount = (value: JsValue, missing: number) => {
-    if (value === undefined) return missing;
-    const index = heap.toPrimitive(value, "number");
-    return Math.trunc(Number(heap.toConcrete(index, "an index that depends on the state"))) || 0;
-  };
+  const toCount = (value: JsValue, missing: number) =>
+    value === undefined
+      ? missing
+      : Math.trunc(heap.toKnownNumber(value, "an index that depends on the state")) || 0;
 
   const getLength = (value: JsValue) => toCount(heap.get(value, "length"), 0);
 
