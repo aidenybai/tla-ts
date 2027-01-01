@@ -752,9 +752,10 @@ CssSource(s, element) ==
       isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
       isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
       Text(text, base, link) == [nodes |-> WebChildren(s, element), notes |-> ConcatMap(WebChildren(s, element), LAMBDA child : IF WebIs(s, child, "Text") THEN <<>> ELSE <<WebSlotOr(s, child, "data", <<>>)>>), text |-> text, encoding |-> WebSlotOr(s, O(s, element).slots.doc, "charset", "UTF-8"), base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
+      isBegun == fetched # Absent \/ WebSlotOr(s, element, "awaited", Absent) # Absent
   IN CASE ~SheetIsIn(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
-       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
+       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ ~(isInstruction \/ isBegun) \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
        [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, sent.base, Str(sent.url)) EXCEPT !.encoding = sent.encoding, !.isClean = sent.isClean, !.sent = sent.sent]
        [] resource.status # 200 \/ resource.type # N("text/css") -> Absent
        [] OTHER -> [Text(resource.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = isNear]
@@ -770,6 +771,14 @@ CssSheetOf(from, element) ==
      ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
      ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
+\* A default-style pragma (HTML §4.2.5.3), which changes the preferred CSS style sheet set name and enables that set's sheets alone (CSSOM §6.2).
+SheetMeta(s, element) ==
+  LET name == WebAttrOr(s, element, N("content"), <<>>)
+      isAsked == WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) = N("default-style") /\ name # <<>>
+      doc == O(s, element).slots.doc
+      got == CssSheets(s, doc)
+      Turn(acc, sheet) == LET title == O(acc, sheet).slots.title IN IF title = Null THEN acc ELSE SetSlots(acc, sheet, [isDisabled |-> title # Str(name)])
+  IN IF ~isAsked THEN s ELSE IF WebSlotOr(s, doc, "preferred", <<>>) = name THEN s ELSE WebFold(Turn, SetSlots(got.s, doc, [preferred |-> name]), got.v)
 \* Whether an element's sheet belongs to its document, as one does that a header names.
 SheetIsIn(s, element) == WebIsConnected(s, element) \/ WebFlag(s, element, "isSent")
 CssOwners(s, root) == WebSlotOr(s, root, "sentSheets", <<>>) \o SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))

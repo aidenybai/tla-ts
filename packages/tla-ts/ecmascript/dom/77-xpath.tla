@@ -247,10 +247,12 @@ XpAxis(s, c, item, axis) ==
       slots == O(s, node).slots
       parent == XpParentOf(s, item)
       isOwn == SelectSeq([i \in DOMAIN slots.attrs |-> i], LAMBDA i : slots.attrs[i].ns # WebXmlnsNamespace)
-      after == IF isWhole THEN WebAfter(s, node, c.root) ELSE WebFollowing(s, node, c.root)
-      place == CHOOSE i \in DOMAIN c.all : c.all[i] = node
+      root == WebRoot(s, node)
+      all == IF root = c.root THEN c.all ELSE WebInclusiveDescendants(s, root)
+      after == IF isWhole THEN WebAfter(s, node, root) ELSE WebFollowing(s, node, root)
+      place == CHOOSE i \in DOMAIN all : all[i] = node
       above == {up[1] : up \in Range(XpUp(s, node, <<>>))}
-      earlier == SelectSeq(SubSeq(c.all, 1, place - 1), LAMBDA x : x \notin above)
+      earlier == SelectSeq(SubSeq(all, 1, place - 1), LAMBDA x : x \notin above)
   IN CASE axis = "self" -> <<item>>
        [] axis = "child" -> IF isWhole THEN XpItems(WebChildren(s, node)) ELSE <<>>
        [] axis = "descendant" -> IF isWhole THEN XpItems(WebDescendants(s, node)) ELSE <<>>
@@ -260,7 +262,7 @@ XpAxis(s, c, item, axis) ==
        [] axis = "ancestor-or-self" -> XpUp(s, parent, <<item>>)
        [] axis = "following-sibling" -> IF isWhole THEN XpItems(WebSiblings(s, slots.next, <<>>)) ELSE <<>>
        [] axis = "preceding-sibling" -> IF isWhole THEN XpBack(s, slots.prev, <<>>) ELSE <<>>
-       [] axis = "following" -> XpItems(WebDescendantsFrom(s, after, c.root, <<>>))
+       [] axis = "following" -> XpItems(WebDescendantsFrom(s, after, root, <<>>))
        [] axis = "preceding" -> XpItems(Reverse(earlier))
        [] axis = "attribute" -> IF isElement THEN [i \in DOMAIN isOwn |-> <<node, isOwn[i]>>] ELSE <<>>
        [] axis = "namespace" -> IF isElement THEN [i \in DOMAIN XpScopes(s, node, <<>>) |-> <<node, 0 - i>>] ELSE <<>>
@@ -281,16 +283,24 @@ XpPasses(s, c, axis, test, item) ==
        [] ~isPrincipal -> FALSE
        [] test.v = Absent -> test.p = Absent \/ name.ns = ns
        [] OTHER -> name.local = sought /\ name.ns = ns
+\* The root of the tree whose elements id selects: the context's shadow tree, or else its document (XPath §4.1).
+XpHome(s, c) == IF WebIsShadowRoot(s, c.root) THEN c.root ELSE O(s, c.root).slots.doc
 \* Items without repeats in document order, where an element's namespaces come before its attributes and both before its children.
 XpRank(i) == IF i <= 0 THEN 0 - i ELSE 1000000 + i
 XpRanked(places, acc) ==
   LET next == CHOOSE i \in places : \A j \in places : XpRank(i) <= XpRank(j) IN IF places = {} THEN acc ELSE XpRanked(places \ {next}, Append(acc, next))
-XpOrdered(c, items) ==
+\* Nodes outside the context's tree, which id can give, come after it.
+XpOrdered(s, c, items) ==
   LET found == Range(items)
       nodes == {item[1] : item \in found}
-      Of(node) == LET places == XpRanked({item[2] : item \in {one \in found : one[1] = node}}, <<>>) IN [i \in DOMAIN places |-> <<node, places[i]>>]
-      kept == SelectSeq(c.all, LAMBDA node : node \in nodes)
-  IN IF \A item \in found : item[2] = 0 THEN XpItems(kept) ELSE ConcatMap(kept, Of)
+      inner == {item \in found : item[2] # 0}
+      owners == {item[1] : item \in inner}
+      Of(node) ==
+        LET places == XpRanked({item[2] : item \in {one \in inner : one[1] = node}} \cup (IF <<node, 0>> \in found THEN {0} ELSE {}), <<>>)
+        IN IF node \in owners THEN [i \in DOMAIN places |-> <<node, places[i]>>] ELSE <<<<node, 0>>>>
+      near == SelectSeq(c.all, LAMBDA node : node \in nodes)
+      kept == IF Len(near) = Cardinality(nodes) THEN near ELSE near \o SelectSeq(WebInclusiveDescendants(s, XpHome(s, c)), LAMBDA node : node \in nodes)
+  IN IF inner = {} THEN XpItems(kept) ELSE ConcatMap(kept, Of)
 XpFilter(s, c, items, preds) ==
   LET size == Len(items)
       Holds(i) == LET x == XpEval(s, [c EXCEPT !.item = items[i], !.pos = i, !.size = size], Head(preds)) IN IF x.t = "num" THEN NumEqual(x.v, NumFromInt(i)) ELSE XpBool(x)
@@ -298,7 +308,7 @@ XpFilter(s, c, items, preds) ==
 XpStep(s, c, items, step) ==
   LET One(item) == XpFilter(s, c, SelectSeq(XpAxis(s, c, item, step.axis), LAMBDA x : XpPasses(s, c, step.axis, step.test, x)), step.preds)
       only == One(items[1])
-  IN IF items = <<>> THEN <<>> ELSE IF Len(items) > 1 THEN XpOrdered(c, ConcatMap(items, One)) ELSE IF step.axis \in XpReversed THEN Reverse(only) ELSE only
+  IN IF items = <<>> THEN <<>> ELSE IF Len(items) > 1 THEN XpOrdered(s, c, ConcatMap(items, One)) ELSE IF step.axis \in XpReversed THEN Reverse(only) ELSE only
 XpWalk(s, c, items, steps) ==
   LET isDeep == Len(steps) > 1 /\ steps[1] = XpInside /\ Len(items) = 1
                 /\ (IF Len(steps) > 1 THEN steps[2].axis = "child" /\ \A i \in DOMAIN steps[2].preds : XpType(steps[2].preds[i]) # "num" /\ ~XpAsks(steps[2].preds[i]) ELSE FALSE)
@@ -356,7 +366,7 @@ XpEval(s, c, e) ==
     [] e.k = "here" -> XpSet(<<c.item>>)
     [] e.k = "root" -> XpSet(IF WebIs(s, c.root, "Attr") THEN <<>> ELSE <<<<c.root, 0>>>>)
     [] e.k = "neg" -> XpNumber(NumNeg(XpNum(s, XpEval(s, c, e.e))))
-    [] e.k = "union" -> XpSet(XpOrdered(c, XpEval(s, c, e.l).v \o XpEval(s, c, e.r).v))
+    [] e.k = "union" -> XpSet(XpOrdered(s, c, XpEval(s, c, e.l).v \o XpEval(s, c, e.r).v))
     [] e.k = "filter" -> XpSet(XpFilter(s, c, XpEval(s, c, e.e).v, e.preds))
     [] e.k = "path" -> XpSet(XpWalk(s, c, XpEval(s, c, e.from).v, e.steps))
     [] e.k = "binary" -> CASE e.op = "or" -> XpTruth(XpBool(XpEval(s, c, e.l)) \/ XpBool(XpEval(s, c, e.r)))
@@ -389,13 +399,17 @@ XpCall(s, c, id, args) ==
       Changed(point) ==
         LET at == WebFirstOf(old, {point}, 1) IN IF at > Len(old) THEN <<point>> ELSE IF at > Len(new) THEN <<>> ELSE <<new[at]>>
       words == IF first.t = "set" THEN ConcatMap(first.v, LAMBDA item : XpWords(XpValueOf(s, item), 1, <<>>)) ELSE XpWords(text, 1, <<>>)
-      named == SelectSeq([i \in DOMAIN words |-> WebById(s, c.root, words[i])], LAMBDA node : node # Null)
+      wanted == Range(words)
+      IdOf(node) == WebAttrOf(s, node, N("id"))
+      holders == SelectSeq(WebInclusiveDescendants(s, XpHome(s, c)), LAMBDA node : WebIs(s, node, "Element") /\ IdOf(node) \in wanted)
+      isUnique == Cardinality({IdOf(holders[i]) : i \in DOMAIN holders}) = Len(holders)
+      named == IF isUnique THEN holders ELSE FoldLeftSeq([i \in DOMAIN holders |-> IF \E j \in 1..i - 1 : IdOf(holders[j]) = IdOf(holders[i]) THEN <<>> ELSE <<holders[i]>>])
       name == XpNameOf(s, first.v[1])
       Add(sum, item) == NumAdd(sum, XpParse(XpValueOf(s, item)))
   IN CASE id = "last" -> XpNumber(NumFromInt(c.size))
        [] id = "position" -> XpNumber(NumFromInt(c.pos))
        [] id = "count" -> XpNumber(NumFromInt(Len(first.v)))
-       [] id = "id" -> XpSet(XpOrdered(c, XpItems(named)))
+       [] id = "id" -> XpSet(XpOrdered(s, c, XpItems(named)))
        [] id \in {"local-name", "namespace-uri", "name"} -> XpText(IF first.v = <<>> THEN <<>> ELSE IF id = "name" THEN name.name ELSE IF id = "local-name" THEN name.local ELSE name.ns)
        [] id = "string" -> XpText(text)
        [] id = "concat" -> XpText(ConcatMap(args, LAMBDA arg : XpStr(s, arg)))

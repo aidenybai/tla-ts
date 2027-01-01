@@ -325,7 +325,7 @@ WebContents(s, range, start, end, isClone) ==
 WebAppendNodes(s, nodes, parent) == IF nodes = <<>> THEN s ELSE WebAppendNodes(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
 \* Puts the part of a child between two points into a fragment.
 WebContentsPart(s, child, start, end, fragment, isClone) ==
-  LET copy == WebCloneOne(s, child, O(s, child).slots.doc, Null)
+  LET copy == WebClone(s, child, O(s, child).slots.doc, FALSE, Null, Null)
       isData == WebIs(s, child, "CharacterData")
       s1 == IF ~isData THEN copy.s ELSE SetSlots(copy.s, copy.v, [data |-> SubSeq(O(s, child).slots.data, start.offset + 1, end.offset)])
       s2 == WebInsert(s1, copy.v, fragment, Null)

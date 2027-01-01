@@ -16,7 +16,7 @@ it("writes PNG files that zlib and the decoder read", async () => {
       `FoldLeftSeq(PngDecode(PngEncode(${PICTURE("srgb")})).block.pages)`,
       `PngDecode(PngEncode(${PICTURE("display-p3")})).space = N("display-p3")`,
     ],
-    true,
+    { isNative: true },
   );
   const bytes = Buffer.from(getNumbers(file));
   const start = bytes.indexOf("IDAT") + 4;
@@ -43,7 +43,7 @@ it("decodes baseline and progressive JPEGs as libjpeg's djpeg does", async () =>
     [JPEG, PROGRESSIVE_JPEG].map(
       (file) => `FoldLeftSeq(PictureDecode(${getSequence(file)}).block.pages)`,
     ),
-    true,
+    { isNative: true },
   );
   const octets = [
     ...printed.map(getNumbers),
@@ -74,7 +74,7 @@ it("mixes half of a red with an opaque blue", async () => {
       (entry) =>
         `CanvasOctets(CanvasMixed(N("${entry[0]}"), <<PathHalf, PosZero, PosZero, PathHalf>>, <<PosZero, PosZero, OneNum, OneNum>>))`,
     ),
-    true,
+    { isNative: true },
   );
   expect(printed.map(getNumbers)).toEqual(cases.map((entry) => entry[1]));
 });
@@ -85,7 +85,7 @@ it("covers the pixels that a shape's edges cross in part", async () => {
     [
       `CanvasCover(CanvasShape(<<<<${getPoint(0, 0)}, ${getPoint(4, 0)}, ${getPoint(0, 2)}>>>>, FALSE), <<0, 0, 4, 2>>)`,
     ],
-    true,
+    { isNative: true },
   );
   expect(getNumbers(cover)).toEqual([256, 256, 192, 64, 192, 64, 0, 0]);
 });
@@ -102,7 +102,7 @@ it("has no color for a text whose units need an element", async () => {
         'CanvasExtent(StrToNum(N("2147483647")))',
         'CanvasExtent(StrToNum(N("9007199254740991")))',
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "FALSE", "2147483647", "2147483647"]);
 });
@@ -119,7 +119,7 @@ it("filters a square by the primitives of an SVG filter", async () => {
       [
         `LET pixels == CanvasGraphed(${draw}, 1, [box |-> ${whole}, steps |-> <<${steps.join(", ")}>>], ${whole}, N("srgb")) IN ConcatMap(<<5, 6, 7, 8>>, LAMBDA i : CanvasOctets(pixels[i]))`,
       ],
-      true,
+      { isNative: true },
     );
     return Buffer.from(getNumbers(colors)).toString("hex").match(/.{8}/g);
   };

@@ -38,7 +38,7 @@ export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[])
     isEvalException(error)
       ? new TlaEvaluationError(`${UNEXPECTED_EVAL_EXCEPTION}${error.message}`)
       : error,
-    true,
+    { isNextState: true },
   ),
   output,
 });
@@ -58,7 +58,7 @@ export const getUncaughtFailure = (failure: TlaEvaluationError) => {
     return {
       code: coded.code,
       message: failure.message,
-      toolMessage: formatInnerMessage(coded.code, failure.message, true),
+      toolMessage: formatInnerMessage(coded.code, failure.message, { isTool: true }),
       isSummarized: false,
     };
   }
@@ -66,7 +66,7 @@ export const getUncaughtFailure = (failure: TlaEvaluationError) => {
   return {
     code: MESSAGE_CODE.general,
     message: `${prefix}${failure.message}`,
-    toolMessage: `${prefix}${formatNestedMessage(failure.message, true)}`,
+    toolMessage: `${prefix}${formatNestedMessage(failure.message, { isTool: true })}`,
     isSummarized: prefix !== UNEXPECTED_EXCEPTION,
   };
 };
@@ -99,9 +99,15 @@ const getInitialExitCode = (error: TlaEvaluationError) => {
 };
 
 const getReplayExitCode = (error: TlaEvaluationError): number => {
-  const inner = error.cause;
-  if (inner instanceof TlaEvaluationError) return getReplayExitCode(inner);
-  return error instanceof TlaModuleError ? error.exitCode : EXIT_STATUS.specEvaluationFailure;
+  let current = error;
+  for (;;) {
+    const inner = current.cause;
+    if (inner instanceof TlaEvaluationError) {
+      current = inner;
+      continue;
+    }
+    return current instanceof TlaModuleError ? current.exitCode : EXIT_STATUS.specEvaluationFailure;
+  }
 };
 
 const getCodeExitCode = (error: TlaEvaluationError) =>

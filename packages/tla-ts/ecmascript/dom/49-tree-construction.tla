@@ -216,8 +216,9 @@ HtmlAttribute(attr, ns) ==
     [] ns = "math" /\ attr.name = N("definitionurl") -> WebAttr(Null, Null, N("definitionURL"), attr.value)
     [] OTHER -> WebAttr(Null, Null, attr.name, attr.value)
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
-\* Counts what keeps scripts from writing to a document.
-HtmlGuard(s, doc, n) == SetSlots(s, doc, [guard |-> WebSlotOr(s, doc, "guard", 0) + n])
+\* Counts what keeps scripts from writing to a document, and to the document of the parser that works on it.
+HtmlGuardOne(s, doc, n) == SetSlots(s, doc, [guard |-> WebSlotOr(s, doc, "guard", 0) + n])
+HtmlGuard(s, doc, parsed, n) == IF doc = parsed THEN HtmlGuardOne(s, doc, n) ELSE HtmlGuardOne(HtmlGuardOne(s, doc, n), parsed, n)
 \* What a parser's sanitizer does to an element (§8.6.4): "keep", "remove" or "replace" it with its children.
 HtmlAction(h, t, ns) == IF h.sanitizer = Absent THEN "keep" ELSE SanitizerAction(h.sanitizer, [name |-> t.name, ns |-> HtmlNamespaces[ns]])
 HtmlCleaned(h, t, ns) ==
@@ -242,12 +243,12 @@ HtmlCreate(h, given, ns, at) ==
       isKept == ns = "html" /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("customelementregistry")
       registry == IF isKept \/ ~isKeeping THEN Null ELSE above
       isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
-      element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
+      element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, h.doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
       s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(element.s, element.v, [registry |-> above]) ELSE element.s
       s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc, unread |-> Len(h.in) - h.pos])
             ELSE IF ns # "html" THEN s0 ELSE IF t.tag \in {"select", "object"} THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag \in {"video", "audio"} THEN MediaPut(s0, element.v, [isBlocked |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
-  IN [s |-> IF isCustom THEN HtmlGuard(WebReact(Ok(s2, Undefined)).s, doc, -1) ELSE s2, v |-> element.v]
+  IN [s |-> IF isCustom THEN HtmlGuard(WebReact(Ok(s2, Undefined)).s, doc, h.doc, -1) ELSE s2, v |-> element.v]
 \* Inserts a node unless scripts have made that impossible.
 HtmlPut(s, node, at) ==
   IF \/ WebLink(s, node, "parent") # Null
@@ -459,9 +460,8 @@ HtmlPatch(h, t) ==
       ns == HtmlContentNamespace(h.s, target)
       set == SetSlots(template.s, template.v, [patch |-> [parent |-> parent, start |-> marks[1], end |-> marks[2]], contentNs |-> ns])
       home == O(set, scope).slots.doc
-      Guard(s, n) == IF home = h.doc THEN HtmlGuard(s, home, n) ELSE HtmlGuard(HtmlGuard(s, home, n), h.doc, n)
       gone == IF marks[1] = marks[2] THEN <<>> ELSE HtmlRemoveBetween(set, WebLink(set, marks[1], "next"), marks[2])
-      cleared == IF gone = <<>> THEN set ELSE Guard(WebFold(HtmlRemoveIn, Guard(set, 1), gone), -1)
+      cleared == IF gone = <<>> THEN set ELSE HtmlGuard(WebFold(HtmlRemoveIn, HtmlGuard(set, home, h.doc, 1), gone), home, h.doc, -1)
       mode == IF ns = "html" THEN "in template" ELSE "in body"
   IN IF name = <<>> \/ isCustom THEN Absent ELSE IF marks[1] = Null THEN Absent ELSE IF isMath THEN Absent
      ELSE [HtmlMark(h) EXCEPT !.s = cleared, !.stack = Append(@, [HtmlEntry(template.v, "html", t.name, FALSE) EXCEPT !.ns = ns]), !.isFramesetOk = FALSE, !.mode = mode, !.templates = Append(@, mode)]

@@ -26,7 +26,7 @@ describe.each([
           (innerCase) =>
             `WebWriteFormAs(<<<<N("a"), CodePointsToUnits(<<24179, 38, 150382>>)>>>>, "${innerCase.charset}") = N("${innerCase.written}")`,
         ),
-        mode.isNative,
+        { isNative: mode.isNative },
       ),
     ).toEqual(CASES.map(() => "TRUE"));
   });

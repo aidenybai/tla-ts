@@ -25,7 +25,7 @@ it("spaces ideographs from letters and digits, but not from punctuation", async 
       `AutoGap(${getStyle({ "text-autospace": "ideograph-numeric" })}, "ideograph", "letter")`,
       `AutoGap(${getStyle({ "text-autospace": "no-autospace" })}, "digit", "ideograph")`,
     ],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(['<<"ideograph", "letter", "digit", "other", "mark">>', "128", "0", "0"]);
 });
@@ -44,7 +44,7 @@ it("draws an emphasis mark at half the size on the side its line asks for", asyn
         "writing-mode": "vertical-rl",
       }),
     ],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual([
     "TRUE",
@@ -61,7 +61,7 @@ it("marks letters and symbols, but no spaces and no other punctuation", async ()
            frag == [x |-> 0, y |-> 640, w |-> 2560, h |-> 1216, mode |-> N("horizontal-tb"), font |-> LayoutFont(style), dot |-> EmphasisOf(style)]
        IN EmphasisPlaces(frag, <<97, 32, 37, 33, 98>>, 0)`,
     ],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual([
     "<<<<128, 64, 256, 576>>, <<1152, 64, 256, 576>>, <<2176, 64, 256, 576>>>>",
@@ -75,7 +75,7 @@ it("adds room to a line only where its height is too small for a mark", async ()
         "RubySpare(<<1664, 192>>, <<1024, 192>>, 1216)",
         "RubySpare(<<1664, 192>>, <<2048, 1216>>, 3264)",
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<640, 0>>", "<<0, 0>>"]);
 });
@@ -92,7 +92,7 @@ it("keeps spaces between separators that hang, and drops the ones after them", a
   ];
   const printed = await print(
     [`LET line == LayoutHung(<<${line.join(", ")}>>) IN [i \\in 1..5 |-> line[i].w] \\o <<>>`],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["<<512, 512, 512, 512, 0>>"]);
 });
@@ -109,7 +109,7 @@ it("counts the letters that have space after them", async () => {
   ];
   const printed = await print(
     cases.map((entry) => `LayoutSpots(<<${entry[1].join(", ")}>>, 1, ${entry[1].length + 1})`),
-    true,
+    { isNative: true },
   );
   expect(printed).toEqual(cases.map((entry) => String(entry[2])));
 });
@@ -120,7 +120,7 @@ it("centers an emphasis mark on its letter, without the space after it", async (
          dot == EmphasisOf(${getStyle({ "font-size": "20px", "text-emphasis-style": "dot" })})
          frag == [x |-> 0, y |-> 0, w |-> 2 * (1280 + ${gap}), h |-> 1280, mode |-> N("horizontal-tb"), font |-> font, dot |-> dot]
      IN [i \\in 1..2 |-> EmphasisPlaces(frag, <<97, 98>>, ${gap})[i][1]] \\o <<>>`;
-  expect(await print([getPlaces(0), getPlaces(1280)], true)).toEqual([
+  expect(await print([getPlaces(0), getPlaces(1280)], { isNative: true })).toEqual([
     "<<480, 1760>>",
     "<<480, 3040>>",
   ]);

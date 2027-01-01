@@ -15,21 +15,21 @@ const STATE = `[realmId |-> 1, realms |-> <<[intrinsics |-> [WebAgent |-> 5]]>>,
   getObject("[layouts |-> <<>>, styled |-> {}, laids |-> <<>>]"),
 ].join(", ")}>>)]`;
 
-const getKept = (nodes: readonly number[], isMove: boolean) => {
+const getKept = (nodes: readonly number[], options: { isMove: boolean }) => {
   const list = nodes.map(getNode).join(", ");
-  return `"parserForm" \\in DOMAIN O(WebDissociate(${STATE}, <<${list}>>, ${isMove ? `{${list}}` : "{}"}), ${FIELD}).slots`;
+  return `"parserForm" \\in DOMAIN O(WebDissociate(${STATE}, <<${list}>>, ${options.isMove ? `{${list}}` : "{}"}), ${FIELD}).slots`;
 };
 
 // https://html.spec.whatwg.org/multipage/infrastructure.html#html-moving-steps
 it("keeps the form that the parser gave a moved field only when both move", async () => {
   const printed = await print(
     [
-      getKept([2, 4], true),
-      getKept([3], true),
-      getKept([1, 2, 4, 3], true),
-      getKept([2, 4], false),
+      getKept([2, 4], { isMove: true }),
+      getKept([3], { isMove: true }),
+      getKept([1, 2, 4, 3], { isMove: true }),
+      getKept([2, 4], { isMove: false }),
     ],
-    true,
+    { isNative: true },
   );
   expect(printed).toEqual(["FALSE", "FALSE", "TRUE", "TRUE"]);
 });

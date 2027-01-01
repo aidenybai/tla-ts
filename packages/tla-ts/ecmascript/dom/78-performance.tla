@@ -297,6 +297,7 @@ PerfOfFile(s, url, file, initiator, isBlocking, isCors) ==
   IN [url |-> WebWriteUrl(url), initiator |-> initiator, isBlocking |-> isBlocking, start |-> now, response |-> now, timing |-> [isShared |-> isShared, status |-> IF isOpaque THEN 0 ELSE file.status, size |-> IF isOpaque THEN 0 ELSE -1, content |-> IF isOpaque THEN <<>> ELSE NetMinimal(MimeParse(file.type)), server |-> FetchGet(file.list, N("server-timing"))]]
 \* A time of the agent's clock as one since the page's time origin.
 PerfClocked(s, time) == NumSubtract(time, NumFromInt(WebPage(s).born))
+\* Adds a resource to the timeline, which no page of a tour can read.
 PerfResource(s, resource) ==
   LET window == Intrinsic(s, "GlobalObject")
       isAsked == IF "performance" \in DOMAIN O(s, window).slots THEN Slots(s, O(s, window).slots.performance).isNavigated ELSE FALSE
@@ -318,7 +319,7 @@ PerfResource(s, resource) ==
       interim == IF wait = Absent THEN PosZero ELSE NumAdd(fetch, NumAdd(NumFromInt(wait), PerfTenths(1)))
       entry == PerfEntry(s1, "PerformanceResourceTiming", resource.url, N("resource"), start, NumSubtract(end, start),
                          [initiator |-> resource.initiator, isBlocking |-> WebFieldOr(resource, "isBlocking", FALSE) \/ (IF WebFieldOr(resource, "primer", Null) = Null THEN FALSE ELSE WebFlag(s, resource.primer, "isPressed")), times |-> [redirect |-> IF isTurned THEN start ELSE PosZero, turned |-> IF isTurned THEN fetch ELSE PosZero, fetch |-> fetch, interim |-> interim, response |-> response, end |-> end]] @@ resource.timing)
-  IN IF WebFieldOr(resource.timing, "isPrimed", FALSE) THEN s ELSE IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE NoteWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
+  IN IF TourIsOn(s) \/ WebFieldOr(resource.timing, "isPrimed", FALSE) THEN s ELSE IF isAsked THEN PerfQueue(entry.s, here, entry.v) ELSE NoteWebPage(s1, [resources |-> Append(WebPage(s1).resources, [end |-> now] @@ resource)])
 PerfResources(s, here) == Len(SelectSeq(Slots(s, here).buffer, LAMBDA v : PerfKind(s, v) = N("resource")))
 PerfHasRoom(s, here) == PerfResources(s, here) < Slots(s, here).limit
 PerfAddResource(s, here, entry) ==

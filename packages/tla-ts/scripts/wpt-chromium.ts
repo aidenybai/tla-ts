@@ -50,6 +50,10 @@ interface Explanation extends Difference {
   reason: string;
 }
 
+interface TextPart {
+  kind: string;
+}
+
 interface PageRecord {
   id: string;
   differences: Difference[];
@@ -69,11 +73,30 @@ const isClose = (picture: Canvas, spot: number, pixels: Uint8Array, other: numbe
   );
 };
 
-const isMatched = (picture: Canvas, pixels: Uint8Array, column: number, row: number) => {
+const getLetterPixels = (sketch: string): Canvas => {
+  const rows: TextPart[] = JSON.parse(sketch);
+  const texts = rows.filter((row) => row.kind === "text");
+  return paintSketch(
+    JSON.stringify(texts.map((row) => ({ ...row, color: "rgb(0, 0, 0)" }))),
+    createPictureReader(),
+    { hasBoxLetters: true },
+  );
+};
+
+const isMatched = (
+  picture: Canvas,
+  letters: Canvas,
+  pixels: Uint8Array,
+  column: number,
+  row: number,
+) => {
   const spot = row * WIDTH + column;
   if (isClose(picture, spot, pixels, spot)) return true;
   let isInBrowser = false;
   let isInModel = false;
+  let isNearLetter = false;
+  const least = [255, 255, 255];
+  const most = [0, 0, 0];
   for (let down = -1; down <= 1; down += 1) {
     for (let across = -1; across <= 1; across += 1) {
       const nextColumn = column + across;
@@ -82,13 +105,28 @@ const isMatched = (picture: Canvas, pixels: Uint8Array, column: number, row: num
       const near = nextRow * WIDTH + nextColumn;
       isInBrowser ||= isClose(picture, spot, pixels, near);
       isInModel ||= isClose(picture, near, pixels, spot);
+      isNearLetter ||= letters.pixels[near] === 0;
+      for (const [index, shift] of [16, 8, 0].entries()) {
+        const channel = (picture.pixels[near] >> shift) & 255;
+        least[index] = Math.min(least[index], channel);
+        most[index] = Math.max(most[index], channel);
+      }
     }
   }
-  return isInBrowser || isInModel;
+  return (
+    isInBrowser ||
+    isInModel ||
+    (isNearLetter &&
+      least.every(
+        (channel, index) =>
+          channel <= pixels[spot * 4 + index] && pixels[spot * 4 + index] <= most[index],
+      ))
+  );
 };
 
 const comparePictures = (sketch: string, pixels: Uint8Array): Difference[] => {
-  const picture = paintSketch(sketch, createPictureReader(), true);
+  const picture = paintSketch(sketch, createPictureReader(), { hasBoxLetters: true });
+  const letters = getLetterPixels(sketch);
   let count = 0;
   let left = WIDTH;
   let top = HEIGHT;
@@ -96,7 +134,7 @@ const comparePictures = (sketch: string, pixels: Uint8Array): Difference[] => {
   let bottom = 0;
   for (let row = 0; row < HEIGHT; row += 1) {
     for (let column = 0; column < WIDTH; column += 1) {
-      if (isMatched(picture, pixels, column, row)) continue;
+      if (isMatched(picture, letters, pixels, column, row)) continue;
       count += 1;
       left = Math.min(left, column);
       top = Math.min(top, row);

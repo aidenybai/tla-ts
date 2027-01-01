@@ -24,6 +24,14 @@ ImageTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "image", 
 ImageFire(s, element, type, isWanted) == IF isWanted THEN WebFire(s, element, type).s ELSE s
 \* Aborts an element's image requests, for which no load event waits any more.
 ImageFreed(s, element) == SetWebPage(s, [delays |-> {delay \in WebPage(s).delays : "image" \notin DOMAIN delay \/ (IF "image" \in DOMAIN delay THEN delay.element # element ELSE FALSE)}])
+\* Changes an element's image requests and aborts the ones that it had before, with the tasks that wait for them.
+ImageRenewed(s, element, fields) ==
+  LET renewed == ImagePut(ImageFreed(s, element), element, fields)
+      image == ImageOf(renewed, element)
+      left == {image.current.id} \cup (IF image.pending = Absent THEN {} ELSE {image.pending.id})
+      IsStale(task) ==
+        IF task.kind # "image" THEN FALSE ELSE IF task.element # element \/ task.step = "settle" THEN FALSE ELSE task.id \notin left /\ WebFieldOr(task, "reaction", Absent) = Absent
+  IN SetWebState(renewed, [tasks |-> SelectSeq(WebState(renewed).tasks, LAMBDA one : ~IsStale(one.task))])
 \* Whether an update from now on fires events, which one that may omit them does for another address only.
 ImageIsTold(job, url) == WebFieldOr(job, "quiet", Absent) = Absent \/ job.quiet # url
 
@@ -49,7 +57,7 @@ ImageStart(s, element, isAdopted, isQuiet) ==
       known == IF isPlain /\ ~isAdopted THEN IF url.ok THEN ImageKnown(s, element, text) ELSE Absent ELSE Absent
       s1 == ImagePut(run.s, element, [run |-> run.v, resume |-> Absent] @@ (IF isPlain THEN [source |-> src] ELSE <<>>))
       job == [kind |-> "image", element |-> element, run |-> run.v] @@ (IF isQuiet THEN [quiet |-> image.current.url] ELSE <<>>)
-      shown == ImagePut(ImageFreed(s1, element), element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known, !.at = ImageCame(s, element)], pending |-> Absent])
+      shown == ImageRenewed(s1, element, [current |-> [ImageRequest EXCEPT !.id = run.v, !.url = image.current.url, !.state = "complete", !.data = known, !.at = ImageCame(s, element)], pending |-> Absent])
   IN IF known = Absent THEN EnqueueJob(s1, job)
      ELSE ImageTask(shown, element, [step |-> "known", id |-> run.v, url |-> text, isWanted |-> ImageIsTold(job, text)])
 ImageRun(s, job) ==
@@ -63,11 +71,11 @@ ImageSelected(given, job) ==
       url == WebEncodingParse(s, O(s, element).slots.doc, selected.url)
       text == WebWriteUrl(url.url)
       Broken(density, shown, source, isWanted) ==
-        ImageTask(ImagePut(ImageFreed(s, element), element, [current |-> [image.current EXCEPT !.state = "broken", !.density = density, !.data = Absent], pending |-> Absent, source |-> source]),
+        ImageTask(ImageRenewed(s, element, [current |-> [image.current EXCEPT !.state = "broken", !.density = density, !.data = Absent], pending |-> Absent, source |-> source]),
                   element, [step |-> "gone", id |-> image.current.id, url |-> shown, isWanted |-> isWanted])
       request == [ImageRequest EXCEPT !.id = job.run, !.url = text, !.density = selected.density]
       isFirst == image.current.state \in {"unavailable", "broken"}
-      placed == ImagePut(ImageFreed(s, element), element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
+      placed == ImageRenewed(s, element, [source |-> selected.url] @@ (IF isFirst THEN [current |-> request, pending |-> Absent] ELSE [pending |-> request]))
       isLazy == ImageIsLazy(s, element) /\ NavCanScript(s)
   IN CASE selected = Absent -> Broken(OneNum, <<>>, Absent, (ImageSrc(s, element) # Absent \/ ImageUsesSet(s, element)) /\ ImageIsTold(job, <<>>))
        [] ~url.ok -> Broken(selected.density, selected.url, selected.url, ImageIsTold(job, selected.url))

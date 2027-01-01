@@ -16,16 +16,16 @@ it("shows the frame of an image that its time is in", async () => {
   expect(
     await print(
       places.map((place) => getCount(place, "PosInf")),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["1", "1", "2", "2", "3", "3", "1", "2"]);
-  expect(await print([getCount(10240, "PosZero")], true)).toEqual(["3"]);
+  expect(await print([getCount(10240, "PosZero")], { isNative: true })).toEqual(["3"]);
 });
 
 it("has no frames for an image that doesn't move", async () => {
   const file = Buffer.from(MOVING_GIF, "base64");
   const still = file.subarray(0, file.indexOf(Buffer.of(33, 249, 4, 0, 20)));
-  expect(await print([`${getFilm(still)} = Absent`], true)).toEqual(["TRUE"]);
+  expect(await print([`${getFilm(still)} = Absent`], { isNative: true })).toEqual(["TRUE"]);
 });
 
 it("goes on with a paused animation from where it stopped", async () => {
@@ -36,16 +36,15 @@ it("goes on with a paused animation from where it stopped", async () => {
     `${getPlace("running")} = NumFromInt(60)`,
     `${getPlace("paused")} = NumFromInt(7)`,
   ];
-  expect(await print(checks, true)).toEqual(["TRUE", "TRUE", "TRUE"]);
+  expect(await print(checks, { isNative: true })).toEqual(["TRUE", "TRUE", "TRUE"]);
 });
 
 it("tells a moving SVG image by its animation elements", async () => {
   const getMoves = (body: string) =>
     `FilmMoves([isVector |-> TRUE, bytes |-> N("<svg>${body}</svg>")])`;
-  expect(await print([getMoves("<rect><animate/></rect>"), getMoves("<rect/>")], true)).toEqual([
-    "TRUE",
-    "FALSE",
-  ]);
+  expect(
+    await print([getMoves("<rect><animate/></rect>"), getMoves("<rect/>")], { isNative: true }),
+  ).toEqual(["TRUE", "FALSE"]);
 });
 
 // https://w3c.github.io/svgwg/svg2-draft/linking.html#SVGFragmentIdentifiersDefinitions
@@ -58,5 +57,5 @@ it.each([
 ])("reads the view and the time of #%s", async (fragment, view, start) => {
   const aim = `VectorAim(N("http://a.test/b.svg#${fragment}"))`;
   const checks = [`${aim}.view = N("${view}")`, `${aim}.start = NumFromInt(${start})`];
-  expect(await print(checks, true)).toEqual(["TRUE", "TRUE"]);
+  expect(await print(checks, { isNative: true })).toEqual(["TRUE", "TRUE"]);
 });

@@ -2,7 +2,7 @@
 \* [pointers, mouse, downs, active, clicked, keys, nextPointer]: mouse is the element that the legacy mouse is over, downs has the element
 \* that each pressed mouse button went down on, isMouseAgain is whether what the mouse was over is gone, mouseLine is the elements that the mouse has entered, and active is the element being activated. A pointer's x and y are in the viewport of the top
 \* page top.
-UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
+UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null, wheeled |-> Absent]
 UserOf(s) == WebState(s).user
 \* Styles read only what the mouse is over and what is pressed.
 SetUser(s, fields) ==
@@ -159,7 +159,8 @@ UserLeft(s, node) ==
       Moved(pointer) ==
         [pointer EXCEPT !.line = Kept(@), !.target = IF Holds(@) THEN Stays(pointer.line) ELSE @, !.isAgain = @ \/ Holds(pointer.target), !.capture = IF Holds(@) THEN pointer.doc ELSE @, !.pending = IF Holds(@) THEN Null ELSE @]
       lock == WebState(s).pointerLock
-      freed == IF lock = Absent THEN s ELSE IF Holds(lock.node) THEN LockLeave(s) ELSE s
+      ended == IF user.wheeled = Absent THEN s ELSE IF Holds(user.wheeled.node) THEN SetUser(s, [wheeled |-> Absent]) ELSE s
+      freed == IF lock = Absent THEN ended ELSE IF Holds(lock.node) THEN LockLeave(ended) ELSE ended
   IN IF user.pointers = <<>> THEN freed
      ELSE SetUser(freed, [pointers |-> [i \in DOMAIN user.pointers |-> Moved(user.pointers[i])] \o <<>>, over |-> IF Holds(user.over) THEN Stays(user.mouseLine) ELSE user.over, mouse |-> IF Holds(user.mouse) THEN Stays(user.mouseLine) ELSE user.mouse, isMouseAgain |-> user.isMouseAgain \/ Holds(user.mouse), mouseLine |-> Kept(user.mouseLine), active |-> IF Holds(user.active) THEN above ELSE user.active])
 
@@ -472,18 +473,27 @@ UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)
       word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")
   IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ ~WebIsEditingHost(s, node) /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
-\* Wheels (UI Events §3.5), whose event scrolls the nearest box that can still move.
+\* What a wheel turns over: that of the last one while its transaction goes on, which here is for 1.5 s at the same point or until the element
+\* leaves its place or isn't rendered.
+UserWheelLasts(last, top, x, y, time) == IF last = Absent THEN FALSE ELSE last.top = top /\ last.x = x /\ last.y = y /\ time <= last.until
+UserWheelHit(s, top, x, y) ==
+  LET last == UserOf(s).wheeled
+      isLasting == UserWheelLasts(last, top, x, y, WebState(s).time) /\ WebIsRendered(s, last.node)
+      at == UserPlace(s, WebPageOfNode(s, last.node), x, y)
+      hit == IF isLasting THEN [s |-> at.s, id |-> WebPageOfNode(s, last.node), node |-> last.node, x |-> at.x, y |-> at.y] ELSE UserHit(s, top, x, y)
+  IN IF hit.node = Null THEN hit ELSE [hit EXCEPT !.s = SetUser(@, [wheeled |-> [node |-> hit.node, top |-> top, x |-> x, y |-> y, until |-> WebState(s).time + 1500]])]
+\* Wheels, whose event scrolls the nearest box that can still move.
 UserWheel(s, id, act) ==
   LET at == UserRaise(s, id, act.x, act.y)
       top == WebTopPage(s, id)
-      hit == UserHit(at.s, top, at.x, at.y)
+      hit == UserWheelHit(at.s, top, at.x, at.y)
       lock == WebState(s).pointerLock
       target == IF lock = Absent THEN hit.node ELSE lock.node
       fields == [deltaX |-> act.deltaX, deltaY |-> act.deltaY, deltaMode |-> IntV(0), clientX |-> Num(MathFloor(hit.x)), clientY |-> Num(MathFloor(hit.y)), screenX |-> Num(MathFloor(at.x)), screenY |-> Num(MathFloor(at.y)),
                  view |-> WebWindowAt(s, hit.id), bubbles |-> True, cancelable |-> Bool(WebHears(s, target, N("wheel"))), composed |-> True] @@ UserModifiers(s)
       told == WebFireWith(hit.s, target, "WheelEvent", N("wheel"), fields)
       moves == <<LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value)>>
-      inner == IF lock = Absent /\ WebIsActive(told.s, WebPageAt(told.s, hit.id).document) THEN UserScrollInner(told.s, WebPageAt(told.s, hit.id).document, <<hit.x, hit.y>>, moves) ELSE Absent
+      inner == IF lock = Absent /\ UserHit(told.s, hit.id, hit.x, hit.y).node = hit.node /\ WebIsActive(told.s, WebPageAt(told.s, hit.id).document) THEN UserScrollInner(told.s, WebPageAt(told.s, hit.id).document, <<hit.x, hit.y>>, moves) ELSE Absent
   IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE IF inner # Absent THEN inner ELSE UserScroll(told.s, target, moves[1], moves[2])
 \* Scrolls the box of a pseudo-element at a point, whose element gets the events, or Absent where none there can move.
 UserScrollInner(s, doc, at, moves) ==

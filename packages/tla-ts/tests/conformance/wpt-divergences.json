@@ -19268,5 +19268,1720 @@
     "test": "css/css-lists/outside-marker-taller-than-content.html",
     "subtest": "looks like its reference",
     "reason": "A space follows the image of a marker, which is 10px wide in the test's font. The reference leaves 7px. https://drafts.csswg.org/css-lists-3/#content-property"
+  },
+  {
+    "test": "custom-elements/parser/parser-sets-attributes-after-built-in-constructor.html",
+    "subtest": "Live document.anchors reflects a empty name attribute appended by the parser after the constructor inserted the element",
+    "reason": "The parser leaves an element alone that its constructor has given a parent, so that the first anchor stays before the second. The test expects it after the second, as if the parser had moved it. https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location"
+  },
+  {
+    "test": "dom/traversal/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context.html",
+    "subtest": "TreeWalker: NodeFilter from detached iframe doesn't get called",
+    "reason": "Web IDL calls an operation of a user object without asking whether the document of its realm is still active, so that the filter of a removed frame runs. The test expects the traversal to throw. https://webidl.spec.whatwg.org/#call-a-user-objects-operation"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore should not reset selection with preceding text",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore resets selection that enters a subtree, when the whole selection is moved",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore anchor node moved up to expand selection and absorb nodes",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore focus node moved up to shrink selection and exclude nodes; focus node gets reset",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/ranges/Range-cloneContents-around-shadow.tentative.html",
+    "subtest": "Range.cloneContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"",
+    "reason": "The focus is in a shadow tree and so not in the document tree, for which getRangeAt() must throw an IndexSizeError. The test expects a range. https://www.w3.org/TR/selection-api/#dom-selection-getrangeat"
+  },
+  {
+    "test": "dom/ranges/Range-deleteContents-around-shadow.tentative.html",
+    "subtest": "Range.deleteContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"",
+    "reason": "The focus is in a shadow tree and so not in the document tree, for which getRangeAt() must throw an IndexSizeError. The test expects a range. https://www.w3.org/TR/selection-api/#dom-selection-getrangeat"
+  },
+  {
+    "test": "dom/ranges/Range-extractContents-around-shadow.tentative.html",
+    "subtest": "Range.extractContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"",
+    "reason": "The focus is in a shadow tree and so not in the document tree, for which getRangeAt() must throw an IndexSizeError. The test expects a range. https://www.w3.org/TR/selection-api/#dom-selection-getrangeat"
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-017.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-justify-items-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-track-reverse-justify-content-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-track-reverse-justify-items-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-track-reverse-justify-items-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-justify-content-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-016.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-track-reverse-align-items-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-006a.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-006.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-007.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/column-negative-margin-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-dense-packing-007.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/row-negative-margin-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-scrollbar-gutter-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-scrollbar-gutter-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-orthogonal-writing-mode-004.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/row-subgrid-auto-fill-008.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-fill-reverse-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-fill-reverse-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-fill-reverse-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-track-reverse-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-track-reverse-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-track-reverse-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/column-grid-lanes-oof-track-reverse-rtl-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-oof-fill-reverse-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-oof-fill-reverse-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-oof-fill-reverse-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-oof-track-reverse-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-oof-track-reverse-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-oof-track-reverse-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/abspos/row-grid-lanes-oof-track-reverse-rtl-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-008.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-009.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-010.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-011.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-012.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-013.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-014.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-align-items-015.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-align-content-safe-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-align-items-multi-span-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-align-items-stretch-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-dense-packing-align-items-multi-span-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-dense-packing-align-items-multi-span-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-dense-packing-align-items-multi-span-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-content-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-content-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-content-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-items-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-items-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-items-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-items-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-items-indefinite-size-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-self-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-justify-self-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-fill-reverse-stacking-alignment-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/column-track-reverse-dense-packing-align-items-multi-span-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-dense-packing-justify-items-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-dense-packing-justify-items-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-dense-packing-justify-items-multi-span-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-dense-packing-justify-items-multi-span-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-content-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-content-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-content-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-items-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-items-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-items-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-items-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-items-indefinite-size-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-self-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-align-self-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-dense-packing-justify-items-multi-span-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-justify-content-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-justify-content-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-justify-content-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-justify-content-indefinite-size-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-fill-reverse-justify-content-safe-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-007.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-008.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-009.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-010.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-011.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-012.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-013.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-items-014.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-track-reverse-align-content-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-track-reverse-dense-packing-justify-items-multi-span-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-track-reverse-dense-packing-justify-self-multi-span-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/baseline/column-grid-lanes-container-baseline-010.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-cyclic-dependency-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-003.tentative.html",
+    "subtest": "#gridLanes 2",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-003.tentative.html",
+    "subtest": "#gridLanes 3",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-dense-packing-multi-span-012.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-fill-reverse-dense-packing-definite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-fill-reverse-dense-packing-fit-tolerance-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-fill-reverse-dense-packing-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-track-reverse-dense-packing-fit-tolerance-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/column-track-reverse-dense-packing-fit-tolerance-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/row-fill-reverse-dense-packing-definite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/row-fill-reverse-dense-packing-indefinite-size-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/row-track-reverse-dense-packing-fit-tolerance-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/item-placement/dense-packing/row-track-reverse-dense-packing-fit-tolerance-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-004.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-005.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-baseline-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/overflow/grid-lanes-overflow-reverse-baseline-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-definite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-definite-size-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-indefinite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-orthogonal-container-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-orthogonal-container-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-out-of-flow-definite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-out-of-flow-indefinite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-track-reverse-definite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-fill-reverse-track-reverse-indefinite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-003.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-dense-packing-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-dense-packing-multi-span-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-dense-packing-multi-span-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-dense-packing-multi-span-003.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-dense-packing-multi-span-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-dense-packing-multi-span-005.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/column-reverse-dense-packing-multi-span-006.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-definite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-definite-size-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-indefinite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-orthogonal-container-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-orthogonal-container-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-out-of-flow-definite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-out-of-flow-indefinite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-track-reverse-definite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-fill-reverse-track-reverse-indefinite-size-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-003.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-003.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-005.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row track-reverse fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row fill-reverse track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column track-reverse fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column fill-reverse track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"normal\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-valid.html",
+    "subtest": "e.style['grid-lanes-pack'] = \"normal\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-valid.html",
+    "subtest": "e.style['grid-lanes-pack'] = \"dense\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: none,\n        grid-template-columns: none,\n        grid-template-areas: none,\n        grid-lanes-direction: column should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 10px,\n        grid-template-columns: none,\n        grid-template-areas: none,\n        grid-lanes-direction: column should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 10px 20px,\n        grid-template-columns: 10% 20%,\n        grid-template-areas: none,\n        grid-lanes-direction: row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: none,\n        grid-template-columns: 1fr 1fr 3fr,\n        grid-template-areas: \"a a b\",\n        grid-lanes-direction: column should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 20% 40%,\n        grid-template-columns: none,\n        grid-template-areas: \"b\" \"a\",\n        grid-lanes-direction: row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: none,\n        grid-template-columns: fit-content(calc(0.5em + 10px)),\n        grid-template-areas: none,\n        grid-lanes-direction: column track-reverse fill-reverse should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 10% 20% 40%,\n        grid-template-columns: none,\n        grid-template-areas: \"a\" \"b\" \"c\",\n        grid-lanes-direction: row fill-reverse track-reverse should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: repeat(2, 1fr),\n        grid-template-columns: 10px 20px,\n        grid-template-areas: \"a b\",\n        grid-lanes-direction: normal should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: normal 100px, then grid-template-rows: 200px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: normal 100px, then grid-template-columns: 200px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: row 100px, then grid-lanes-direction: normal",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: column 100px, then grid-lanes-direction: normal",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes-direction: column, then grid-lanes: row 100px 200px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: \"a b\" 100px column, then grid-template-areas: \"c d\"",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-columns: 10px, grid-lanes-direction: column, then grid-lanes: row 100px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes followed by !important",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: column fill-reverse \"a\" calc(10px) should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: minmax(calc(30% + 5px), 200px) should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: minmax(10px, 20px) row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: 1px 2px should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: \"a\" 10px should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: \"a b\" 10px 20px row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: \"a b c\" 10% 20% 30% row track-reverse should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: repeat(5, auto) row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: row 10px 20px \"a b\" should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: 10px 20px \"a b\" should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: column fill-reverse repeat(4, 10px) should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-anchor-position/scroll-to-anchored-fixed-004.html",
+    "subtest": "looks like its reference",
+    "reason": "Any \"position-area\" but \"none\" makes a box compensate for scrolling on both axes (https://drafts.csswg.org/css-anchor-position-1/#compensate-for-scroll). The test expects a box with \"span-all\" not to follow its anchor on the horizontal axis."
+  },
+  {
+    "test": "css/css-anchor-position/scroll-to-anchored-fixed-006.html",
+    "subtest": "looks like its reference",
+    "reason": "Any \"position-area\" but \"none\" makes a box compensate for scrolling on both axes (https://drafts.csswg.org/css-anchor-position-1/#compensate-for-scroll). The test expects a box with \"span-all\" not to follow its anchor on the vertical axis."
+  },
+  {
+    "test": "accname/name/comp_content_visibility.tentative.html",
+    "subtest": "Label: HTML heading element under content-visibility auto condition",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches. content-visibility: auto does not hide an element (https://w3c.github.io/accname/#comp_hidden_not_referenced)."
+  },
+  {
+    "test": "accname/name/comp_content_visibility.tentative.html",
+    "subtest": "Label: HTML button element under content-visibility auto condition",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches. content-visibility: auto does not hide an element (https://w3c.github.io/accname/#comp_hidden_not_referenced)."
+  },
+  {
+    "test": "accname/name/comp_content_visibility.tentative.html",
+    "subtest": "Label: HTML link element under content-visibility auto condition",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches. content-visibility: auto does not hide an element (https://w3c.github.io/accname/#comp_hidden_not_referenced)."
+  },
+  {
+    "test": "accname/name/comp_label.html",
+    "subtest": "label valid on div with tooltip role",
+    "reason": "WAI-ARIA lets no author name a tooltip with aria-label (https://w3c.github.io/aria/#tooltip)."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "button with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "heading with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "link with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "heading name from content with text-transform:full-size-kana",
+    "reason": "AccName has no rule for text-transform (https://w3c.github.io/accname/#comp_name_from_content). The test expects every value but this one to change the name."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_invalidation.html",
+    "subtest": "button with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_invalidation.html",
+    "subtest": "heading with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_invalidation.html",
+    "subtest": "link with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_multi_instance.html",
+    "subtest": "first button",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_multi_instance.html",
+    "subtest": "heading",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_multi_instance.html",
+    "subtest": "link",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "alertdialog role, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "article role, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "dialog role, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "native dialog element, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "article role, name from DFS heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_pseudo_content_marker.tentative.html",
+    "subtest": "name from ul > listitem with custom ::marker with explicit alt text",
+    "reason": "AccName adds the text of a marker to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_marker). The test expects one."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/area.html",
+    "subtest": "area expecting name from empty alt",
+    "reason": "HTML-AAM takes the alt attribute of an area element before its title (https://w3c.github.io/html-aam/#accname-computation). The test expects another name although the element has an alt attribute."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/area.html",
+    "subtest": "area expecting name from title",
+    "reason": "HTML-AAM takes the alt attribute of an area element before its title (https://w3c.github.io/html-aam/#accname-computation). The test expects another name although the element has an alt attribute."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/area.html",
+    "subtest": "area expecting name to be empty",
+    "reason": "HTML-AAM takes the alt attribute of an area element before its title (https://w3c.github.io/html-aam/#accname-computation). The test expects another name although the element has an alt attribute."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/input-image.html",
+    "subtest": "input[type=\"image\"] expecting name from empty alt",
+    "reason": "HTML-AAM goes on to the title attribute when the alt attribute of an image button is empty (https://w3c.github.io/html-aam/#accname-computation)."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from 2 aria-labelledby refs",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from 1 aria-labelledby ref",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from aria-label",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from title",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from 2 aria-labelledby refs",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from 1 aria-labelledby ref",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from aria-label",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from title",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "svg-aam/role/role-img.tentative.html",
+    "subtest": "Label: el-image (label from image>title element)",
+    "reason": "The HTML parser turns an image tag into an img element (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody), which has no title element inside."
+  },
+  {
+    "test": "svg-aam/role/role-img.tentative.html",
+    "subtest": "Role: el-image (empty label due to missing image>title element)",
+    "reason": "The HTML parser turns an image tag into an img element (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody), which has no title element inside."
+  },
+  {
+    "test": "svg-aam/role/role-img.tentative.html",
+    "subtest": "Role: el-image (label from image>title element)",
+    "reason": "The HTML parser turns an image tag into an img element (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody), which has no title element inside."
+  },
+  {
+    "test": "svg-aam/role/roles.tentative.html",
+    "subtest": "svg",
+    "reason": "SVG-AAM leaves these roles open, and the test expects the placeholder \"UNDEFINED in SVG-AAM\" (https://w3c.github.io/svg-aam/#mapping_role_table)."
+  },
+  {
+    "test": "svg-aam/role/roles.tentative.html",
+    "subtest": "svg-text",
+    "reason": "SVG-AAM leaves these roles open, and the test expects the placeholder \"UNDEFINED in SVG-AAM\" (https://w3c.github.io/svg-aam/#mapping_role_table)."
+  },
+  {
+    "test": "svg-aam/role/roles.tentative.html",
+    "subtest": "svg-symbol",
+    "reason": "SVG-AAM leaves these roles open, and the test expects the placeholder \"UNDEFINED in SVG-AAM\" (https://w3c.github.io/svg-aam/#mapping_role_table)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind one wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind several wrappers",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind a presentational wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind an independently nameable wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: preserve wrapper text surrounding an excluded action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an aria-labelledby target",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: the current node's aria-actions do not replace the root node's IDREFs",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: a node uses its own aria-actions when it is the root node",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an explicit native label",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside a wrapping native label",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an interestfor naming target",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an image input's hint naming target",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: an interestfor description includes the action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: a hint popover description includes the action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: an aria-describedby description includes the action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: querying the host does not change the action's own name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude many referenced descendants without changing independent target names",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: adding and removing the attribute updates the root node's name from content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: replacing the IDREF list changes which referenced node is excluded",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: changing a referenced node's ID updates the root node's name from content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: inserting a referenced descendant leaves the root node's name from content unchanged",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: unreferenced text updates the root node's name while excluded text updates only the referenced node's name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html",
+    "subtest": "aria-actions: exclude a rendered child node matching an IDREF",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html",
+    "subtest": "aria-actions: exclude a referenced child button but retain an unreferenced child button",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html",
+    "subtest": "aria-actions: exclude every rendered child node matching an IDREF",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html",
+    "subtest": "aria-actions: exclude referenced child nodes and referenced descendants in one list",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html",
+    "subtest": "aria-actions: duplicate and unresolved IDREFs do not affect unreferenced content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html",
+    "subtest": "aria-actions: exclude a referenced node assigned to a slot",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html",
+    "subtest": "aria-actions: exclude a referenced descendant assigned to a slot behind a shadow wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: exclude an action's aria-label from the host name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: exclude an action's referenced label from the host name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: exclude an action's descendants and generated content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: preserve generated content on the root node",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] ariaActionsElements is null by default",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[ElementInternals] ariaActionsElements is null by default",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Content attribute with resolvable IDREFs reflects to those elements",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Unresolvable IDREFs reflect to an empty list",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] IDL setter writes empty string to the aria-actions content attribute",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Setting to [] writes empty string to the content attribute",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Disconnecting a target hides it; reconnecting restores it",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] IDL setter takes precedence over the content attribute value",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Cross-shadow-tree targets are filtered out",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=1] with invalid div[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=4] with invalid div[role=heading][aria-level=3] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=5] with invalid div[role=heading][aria-level=6] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=1] with text contents and invalid div[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "button[role=heading][aria-level=1] with text contents and invalid span[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "p[role=heading][aria-level=1] with text contents and invalid span[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=2] invalidly nested inside div[role=heading][aria-level=1] should not, if imitating native html-aam behavior, have any DOM ancestor with a heading role",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=3] invalidly nested inside div[role=heading][aria-level=1] > div[role=heading][aria-level=2] should not, if imitating native html-aam behavior, have any DOM ancestor with a heading role",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "non-focusable ARIA[role=button] nesting non-focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "focusable ARIA[role=button] nesting non-focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "non-focusable ARIA[role=button] nesting focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "focusable ARIA[role=button] nesting focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "JS injected HTML button within another HTML button",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html",
+    "subtest": "presentational roles conflict - table[role=none] td[aria-describedby]",
+    "reason": "WAI-ARIA lets an element with a global attribute keep its role inside a list or table whose role is none (https://w3c.github.io/aria/#conflict_resolution_presentation_none). The test follows an open pull request (https://github.com/w3c/aria/pull/2237)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html",
+    "subtest": "presentational roles conflict - table.with-style[role=none] td[aria-describedby]",
+    "reason": "WAI-ARIA lets an element with a global attribute keep its role inside a list or table whose role is none (https://w3c.github.io/aria/#conflict_resolution_presentation_none). The test follows an open pull request (https://github.com/w3c/aria/pull/2237)."
   }
 ]

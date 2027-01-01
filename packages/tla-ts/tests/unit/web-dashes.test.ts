@@ -10,5 +10,8 @@ const getOutlines = (dashes: string, offset: number) =>
 // https://html.spec.whatwg.org/multipage/canvas.html#trace-a-path
 it("goes on with a dash over the start of a closed path", async () => {
   const ten = "NumFromInt(10), NumFromInt(10)";
-  expect(await print([getOutlines(ten, 0), getOutlines(ten, 5)], true)).toEqual(["2", "6"]);
+  expect(await print([getOutlines(ten, 0), getOutlines(ten, 5)], { isNative: true })).toEqual([
+    "2",
+    "6",
+  ]);
 });

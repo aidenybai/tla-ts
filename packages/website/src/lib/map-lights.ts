@@ -1,7 +1,7 @@
 import type { MazeMap, MazeView, Square } from "@/components/maze-scene";
 import type { Source, Token } from "./site-data";
 
-const ROW = /^(.*?)([.#o]{7})(.*)$/;
+const ROW = /^(.*?)([.#o]{7})(.*)/;
 const CELL_STYLE = { lineHeight: "1.7", transition: "background-color 150ms ease-out" };
 const REACHED_STYLE = {
   backgroundColor: "color-mix(in srgb, var(--syntax-number) 18%, transparent)",

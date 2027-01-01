@@ -27,7 +27,7 @@ const CASES: readonly (readonly [string, string])[] = [
 it("finds what stands for the content that a line has no room for", async () => {
   const printed = await print(
     CASES.map((one) => one[0]),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });
@@ -49,7 +49,7 @@ it("lays an isolate at the end of a line out as Chromium does", async () => {
         getOrder(0, 1, 2, " @@ [level |-> 0]"),
         getOrder(1, 2, 2, ""),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(['<<"inside", "before">>', '<<"before", "inside">>', '<<"before", "inside">>']);
 });
@@ -61,7 +61,7 @@ it("leaves only the spaces that the end of a line drops out of an isolate's box"
   Edge(kind) == [k |-> kind, box |-> [v |-> N("direction") :> N("ltr")], edges |-> edges, isEdge |-> TRUE, w |-> 0]
   line == BidiVisual(<<Edge("open"), Item("text", "stay", 2), Item("space", "drop", ${stop}), Edge("close")>>, <<>>)
 IN [i \\in DOMAIN line |-> line[i].k] \\o <<>>`;
-  expect(await print([getKinds(1), getKinds(2)], false)).toEqual([
+  expect(await print([getKinds(1), getKinds(2)], { isNative: false })).toEqual([
     '<<"open", "text", "close", "space">>',
     '<<"open", "text", "space", "close">>',
   ]);
@@ -74,7 +74,9 @@ const getIsolated = (text: string, base: number) =>
 IN [i \\in DOMAIN line |-> <<line[i].k, line[i].level>>] \\o <<>>`;
 
 it("isolates a clamped line's ellipsis from the text before it", async () => {
-  expect(await print([getIsolated("…\u0627", 0), getIsolated("…\u0627", 1)], false)).toEqual([
+  expect(
+    await print([getIsolated("…\u0627", 0), getIsolated("…\u0627", 1)], { isNative: false }),
+  ).toEqual([
     '<<<<"open", 0>>, <<"text", 2>>, <<"text", 3>>, <<"close", 0>>>>',
     '<<<<"open", 1>>, <<"text", 3>>, <<"close", 1>>>>',
   ]);

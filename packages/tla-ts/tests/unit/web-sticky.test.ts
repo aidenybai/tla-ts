@@ -63,7 +63,7 @@ it("keeps a sticky box in the block around it, and at the end of its container's
         getStarts(tall, [390, 610], 610, 10),
         getStarts(tall, [390, 610], 610, 0),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<100, 180, 244>>", "<<100, 275, 275>>", "<<300>>", "<<310>>"]);
 });

@@ -533,9 +533,9 @@ export const exploreModel = async (written: string, fileName: string): Promise<E
     const queue: string[] = [];
     let generated = 0;
     let depth = 0;
-    const holds = (module: Module, isInitial: boolean) =>
+    const holds = (module: Module, options: { isInitial: boolean }) =>
       invariants.every((invariant) => {
-        if (invariant.isAssumed && !isInitial) return true;
+        if (invariant.isAssumed && !options.isInitial) return true;
         if (invariant.isCall) return true;
         return module[invariant.name]() === true;
       });
@@ -572,7 +572,7 @@ export const exploreModel = async (written: string, fileName: string): Promise<E
       }
       generated += 1;
       const state = copy(module.__tlaTsGet(), targets);
-      if (add(state, 1, module) !== undefined && !holds(module, true)) {
+      if (add(state, 1, module) !== undefined && !holds(module, { isInitial: true })) {
         return {
           status: "invariant-violation",
           generatedStates: generated,
@@ -606,6 +606,7 @@ export const exploreModel = async (written: string, fileName: string): Promise<E
           try {
             entry.module[step.name](...args);
           } catch {
+            // HACK: the model reports any error that a step throws as TLC does, by its status
             return {
               status: "error",
               generatedStates: generated,
@@ -619,7 +620,7 @@ export const exploreModel = async (written: string, fileName: string): Promise<E
           const next = copy(entry.module.__tlaTsGet(), targets);
           if (add(next, entry.level + 1, entry.module) !== undefined) {
             restore(entry.module, next);
-            if (!holds(entry.module, false)) {
+            if (!holds(entry.module, { isInitial: false })) {
               return {
                 status: "invariant-violation",
                 generatedStates: generated,

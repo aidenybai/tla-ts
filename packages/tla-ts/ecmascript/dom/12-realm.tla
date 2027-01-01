@@ -274,10 +274,13 @@ WebPageOfNode(s, node) == WebPageOf(s, O(s, node).slots.doc)
 \* Runs an operation in the realm that made an object, or in the current one once that realm is gone.
 WebInHome(s, v, Run(_)) ==
   LET home == WebHomeOf(s, v) IN IF home = s.realmId THEN Run(s) ELSE IF WebIsGone(s, home) THEN Run(s) ELSE WebInPage(s, home, Run)
-\* The page of the realm that a callback is of.
 \* The page whose realm made an ordinary object, which its prototype tells.
 WebPageOfPlain(s, v) ==
   LET made == {id \in 1..Len(s.realms) : Intrinsic(EnterRealm(s, id), "ObjectPrototype") = O(s, v).proto} IN
   IF ~IsObject(v) THEN s.realmId ELSE IF s.realmId \in made \/ made = {} THEN s.realmId ELSE CHOOSE id \in made : TRUE
+\* The page of the realm that a callback is of. Web IDL §3.1 gives a proxy one, which matters where its target can't tell.
 WebPageOfCallback(s, callback) ==
-  IF ~IsCallable(s, callback) THEN WebPageOfPlain(s, callback) ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)
+  LET realm == GetFunctionRealm(s, callback)
+      isProxy == IF IsObject(callback) THEN O(s, callback).class = "proxy" ELSE FALSE
+  IN IF ~IsCallable(s, callback) THEN IF isProxy THEN O(s, callback).slots.realm ELSE WebPageOfPlain(s, callback)
+     ELSE IF ~IsAbrupt(realm) THEN Val(realm) ELSE IF isProxy THEN O(s, callback).slots.realm ELSE s.realmId

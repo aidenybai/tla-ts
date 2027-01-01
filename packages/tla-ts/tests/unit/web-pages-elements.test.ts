@@ -1,0 +1,45 @@
+import { expect, it } from "vite-plus/test";
+import { checkPage } from "./web-page-check";
+
+// https://html.spec.whatwg.org/multipage/dynamic-markup-insertion.html#throw-on-dynamic-markup-insertion-counter
+it("keeps an element's constructor from writing to the parser's document after its parent moves", async () => {
+  expect(
+    await checkPage(`<iframe></iframe><iframe></iframe>
+<script>
+const parsed = frames[0].document;
+const names = [];
+window.adopt = (element) => frames[1].document.body.append(element);
+frames[1].customElements.define("moved-element", class extends frames[1].HTMLElement {
+  constructor() {
+    super();
+    try { parsed.write(""); } catch (error) { names.push(error.name); }
+  }
+});
+parsed.open();
+parsed.write('<div id="moving"><script>parent.adopt(document.getElementById("moving"))<\\/script><moved-element></moved-element></div>');
+parsed.close();
+if (String(names) !== "InvalidStateError") throw new Error("the parser's document gives " + names);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://html.spec.whatwg.org/multipage/custom-elements.html#look-up-a-custom-element-registry
+it("keeps null registries in XML and in a new document", async () => {
+  expect(
+    await checkPage(`<div id="host"><template shadowrootmode="open" shadowrootcustomelementregistry><b></b></template></div>
+<script>
+const inner = host.shadowRoot.firstChild;
+if (inner.customElementRegistry !== null) throw new Error("the HTML parser gives a registry");
+document.implementation.createHTMLDocument("other").body.append(inner);
+if (inner.customElementRegistry !== null) throw new Error("adoption gives a registry");
+const frame = document.createElement("iframe");
+const markup = '<html xmlns="http://www.w3.org/1999/xhtml"><body customelementregistry=""><p/></body></html>';
+frame.src = URL.createObjectURL(new Blob([markup], { type: "application/xhtml+xml" }));
+frame.onload = () => {
+  const found = frame.contentDocument.querySelector("p");
+  if (found.customElementRegistry !== null) throw new Error("the XML parser gives a registry");
+};
+document.body.append(frame);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

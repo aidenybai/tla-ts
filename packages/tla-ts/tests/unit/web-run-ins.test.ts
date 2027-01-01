@@ -42,7 +42,7 @@ it("puts run-in boxes into the block after them, or into an anonymous one", asyn
   expect(
     await print(
       ROWS.map((row) => `(${getShape(row[0])}) = N("${row[1]}")`),
-      false,
+      { isNative: false },
     ),
   ).toEqual(ROWS.map(() => "TRUE"));
 });
@@ -61,7 +61,7 @@ it("gives a run-in box the type of a block where it has to be one", async () => 
         (type) =>
           `<<CssRunInAs(N("${type[0]}")), CssBlockOf(N("${type[0]}"))>> = <<N("${type[1]}"), N("${type[2]}")>>`,
       ),
-      false,
+      { isNative: false },
     ),
   ).toEqual(types.map(() => "TRUE"));
 });

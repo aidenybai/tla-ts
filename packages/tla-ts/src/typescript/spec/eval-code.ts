@@ -6,6 +6,8 @@ import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 import { getUnitsOf, getUnitsText } from "./units";
 
+const IS_BOUNDED = true;
+
 const SK = ts.SyntaxKind;
 const forEachChild = ts.forEachChild;
 const SK_LAST_TOKEN = SK.LastToken;
@@ -196,20 +198,15 @@ const FUNCTION_KINDS = new Map<string, FunctionKind>([
   ["AsyncGeneratorFunction", "asyncGenerator"],
 ]);
 
-const getCalleeName = (node: ts.Expression): string | undefined => {
-  if (node.kind === SK_PARENTHESIZED_EXPRESSION) {
-    return getCalleeName((node as ts.ParenthesizedExpression).expression);
+const getCalleeName = (callee: ts.Expression): string | undefined => {
+  let node = callee;
+  for (;;) {
+    if (ts.isParenthesizedExpression(node)) node = node.expression;
+    else if (ts.isBinaryExpression(node) && node.operatorToken.kind === SK_COMMA_TOKEN)
+      node = node.right;
+    else if (ts.isIdentifier(node)) return node.text;
+    else return ts.isPropertyAccessExpression(node) ? node.name.text : undefined;
   }
-  if (
-    node.kind === SK_BINARY_EXPRESSION &&
-    (node as ts.BinaryExpression).operatorToken.kind === SK_COMMA_TOKEN
-  ) {
-    return getCalleeName((node as ts.BinaryExpression).right);
-  }
-  if (node.kind === SK_IDENTIFIER) return (node as ts.Identifier).text;
-  return node.kind === SK_PROPERTY_ACCESS_EXPRESSION
-    ? (node as ts.PropertyAccessExpression).name.text
-    : undefined;
 };
 
 const getEvalAliases = (sourceFile: ts.SourceFile, evalPositions: readonly number[]) => {
@@ -407,7 +404,7 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
         isInFunction: applyFunction(key, "newTarget") === true,
         hasSuperProperty: applyFunction(key, "superProperty") === true,
         hasSuperCall: applyFunction(key, "superCall") === true,
-        privateNames: getNormalizedSetElements(applyFunction(key, "privateNames"), true)
+        privateNames: getNormalizedSetElements(applyFunction(key, "privateNames"), IS_BOUNDED)
           .map(getUnitsText)
           .sort(),
       },
@@ -510,7 +507,9 @@ export const getEvalSources = (
   const sources = new Map<string, EvalSource>();
   const dynamicKeys = new Map<string, EvalKey>();
   const functions = new Map<string, FunctionSource>();
-  const agents = new Map<string, AgentSource>();
+  const agents: AgentSource[] = [];
+  const agentModules = new Set<string>();
+  const agentScripts = new Set<string>();
   const ancestors = new Set<ts.Node>();
   let hasCalls = learned.length > 0;
   const visitFile = (sourceFile: ts.SourceFile, outer: EvalScope) => {
@@ -659,18 +658,19 @@ export const getEvalSources = (
     });
   }
   const addAgent = (source: string, isModule: boolean) => {
-    const key = `${isModule ? "module" : "script"} ${source}`;
-    if (agents.has(key)) return;
+    const known = isModule ? agentModules : agentScripts;
+    if (known.has(source)) return;
+    known.add(source);
     const parsed = parseAgent(source, isModule);
     if (parsed.kind !== "parsed" || (!isPage && hasImportCall(parsed.sourceFile))) {
-      agents.set(key, {
+      agents.push({
         kind: parsed.kind === "rejected" ? "rejected" : "unknown",
         source,
         isModule,
       });
       return;
     }
-    agents.set(key, { kind: "parsed", source, isModule, sourceFile: parsed.sourceFile });
+    agents.push({ kind: "parsed", source, isModule, sourceFile: parsed.sourceFile });
     visitFile(parsed.sourceFile, {
       ...GLOBAL_SCOPE,
       isStrict: isModule || hasUseStrict(parsed.sourceFile.statements),
@@ -683,7 +683,7 @@ export const getEvalSources = (
   }
   if (isPage && dynamicKeys.size > 0) {
     const listed = new Set(
-      [...agents.values()].flatMap((agent) =>
+      agents.flatMap((agent) =>
         agent.kind === "parsed" ? getListedStrings(agent.sourceFile) : [],
       ),
     );
@@ -694,7 +694,7 @@ export const getEvalSources = (
   return {
     sources: [...sources.values()],
     functions: [...functions.values()],
-    agents: [...agents.values()],
+    agents,
     ancestors,
     hasCalls,
   };

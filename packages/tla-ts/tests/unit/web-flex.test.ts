@@ -18,7 +18,7 @@ it("turns left and right into the sides of a flex container", async () => {
       (way) =>
         `FlexMain((N("justify-content") :> N("${way[0]}")) @@ (N("writing-mode") :> N("${way[1]}")) @@ (N("direction") :> N("${way[2]}")), ${way[3] ? "TRUE" : "FALSE"}) = N("${way[4]}")`,
     ),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(WAYS.map(() => "TRUE"));
 });
@@ -39,7 +39,7 @@ it("expands the flex shorthand", async () => {
       (one) =>
         `LET got == CssFlex(N("flex"), CssNoSpace(CssTokensOf(N("${one[0]}")))) IN [i \\in DOMAIN got |-> got[i].value]`,
     ),
-    false,
+    { isNative: false },
   );
   expect(
     printed.map((text) =>
@@ -66,7 +66,7 @@ it("stretches an item to its line", async () => {
         `${getLined("border-box", "max-width")} = N("97px")`,
         `${getLined("border-box", "min-width")} = N("0px")`,
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE"]);
 });
@@ -82,7 +82,7 @@ it("makes a line as wide as its widest item, or as what shares a baseline needs"
         getTall([getItem("low", 30, 20, 10), getItem("low", 30, 0, 30)]),
         getTall([getItem("low", 30, 20, 10), getItem("high", 30, 0, 30)]),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["30", "50", "30"]);
 });
@@ -108,7 +108,7 @@ it("turns a reversed legacy box around and lets its items shrink below their con
         `N("min-height") \\in DOMAIN LegacyItem(${values}, FALSE)`,
         `N("min-width") \\in DOMAIN LegacyItem(${values}, TRUE)`,
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE"]);
 });

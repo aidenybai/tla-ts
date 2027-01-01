@@ -28,7 +28,7 @@ it("tells which manifests describe an application that can be installed", async 
         getWell({ ...manifest, id: 7 }),
         getWell(manifest, identity),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "FALSE", "FALSE", "FALSE", "TRUE", "FALSE", "FALSE", "FALSE", "FALSE"]);
 });
@@ -46,7 +46,7 @@ it("reads from a response whether its page may profile", async () => {
         getPolicy("js-profiling-mode=lazy"),
         getPolicy("js-profiling, js-profiling-mode=unknown"),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE", "TRUE", "FALSE"]);
 });
@@ -61,7 +61,7 @@ it("finds where the parameters of a function's text start", async () => {
   expect(
     await print(
       sources.map((source) => `ProfHead(N(${JSON.stringify(source)}), 1, 0)`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(
     sources.map((source) =>
@@ -78,7 +78,7 @@ it("holds a portal to the directives for portals, then to those for what a page 
         'CspDirectiveOf(N("portal")) = N("portal-src")',
         'CspFallbacks(N("portal-src")) = <<N("portal-src"), N("prefetch-src"), N("default-src")>>',
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });
