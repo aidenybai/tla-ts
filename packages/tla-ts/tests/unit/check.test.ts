@@ -3217,6 +3217,86 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "<<F(z), Call(F, z)>>",
+      [
+        "line 20, col 8 to line 20, col 12 of module M: 2",
+        "|line 17, col 31 to line 17, col 31 of module M: 2",
+        "|line 15, col 8 to line 15, col 52 of module M: 2",
+        "||line 15, col 18 to line 15, col 32 of module M: 2",
+        "|||line 8, col 18 to line 8, col 37 of module M: 2",
+        "||||line 8, col 20 to line 8, col 23 of module M: 4",
+        "||||line 8, col 26 to line 8, col 35 of module M: 2",
+        "|||||line 7, col 18 to line 7, col 21 of module M: 4",
+        "||line 15, col 37 to line 15, col 44 of module M: 2",
+        "|||line 15, col 39 to line 15, col 39 of module M: 2",
+        "||||line 15, col 18 to line 15, col 32 of module M: 4",
+        "|||line 15, col 42 to line 15, col 42 of module M: 2",
+        "||line 15, col 49 to line 15, col 52 of module M: 2",
+      ],
+    ],
+    [
+      "Call(F, z) = F(z)",
+      [
+        "line 20, col 8 to line 20, col 12 of module M: 2",
+        "|line 17, col 31 to line 17, col 31 of module M: 2",
+        "|line 15, col 8 to line 15, col 52 of module M: 2",
+        "||line 15, col 18 to line 15, col 32 of module M: 2",
+        "|||line 8, col 18 to line 8, col 34 of module M: 2",
+        "||||line 8, col 18 to line 8, col 27 of module M: 2",
+        "|||||line 7, col 18 to line 7, col 21 of module M: 4",
+        "||||line 8, col 31 to line 8, col 34 of module M: 4",
+        "||line 15, col 37 to line 15, col 44 of module M: 2",
+        "|||line 15, col 39 to line 15, col 39 of module M: 2",
+        "||||line 15, col 18 to line 15, col 32 of module M: 4",
+        "|||line 15, col 42 to line 15, col 42 of module M: 2",
+        "||line 15, col 49 to line 15, col 52 of module M: 2",
+      ],
+    ],
+  ])(
+    "counts the substitutes of an instance again for every call of its operator that %s passes on, as TLC does",
+    async (body, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE s\nOp(z) == s\nCall(F(_), z) == F(z)\nPass(F(_), z) == ${body}\n====\n---- MODULE Outer ----\nVARIABLE t\nSame(z) == z\nWhole(z) == t\nJ == INSTANCE Inner WITH s <- t\nVal == (LET w == J!Pass(J!Op, 1) IN <<w, t>>) # <<>>\n====\nI == INSTANCE Outer WITH t <- x\nInit == x = 1\nNext == x' = 3 - x\nInv == I!Val\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("counts both substitutes of an operator of nested instances that is an argument, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x\n---- MODULE N1 ----\nVARIABLES b1\n---- MODULE N0 ----\nVARIABLE a1\nZero == a1\nCond(z) == IF z = a1 THEN a1 ELSE 7\n====\nD == INSTANCE N0 WITH a1 <- b1\n====\nI == INSTANCE N1 WITH b1 <- x\nInit == x = 0\nNext == I!D!Cond(I!D!Zero) = 1 /\\ x' = 1 - x\n====`,
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 15, col 9 to line 15, col 30 of module M: 1",
+      "|line 15, col 9 to line 15, col 26 of module M: 1",
+      "||line 9, col 12 to line 9, col 35 of module M: 1",
+      "||line 15, col 18 to line 15, col 25 of module M: 1",
+      "|||line 13, col 29 to line 13, col 29 of module M: 2",
+      "|||line 11, col 29 to line 11, col 30 of module M: 2",
+      "|||line 8, col 9 to line 8, col 10 of module M: 1",
+      "line 15, col 35 to line 15, col 44 of module M: 0",
+    ]);
+  });
+
+  it("counts the substitutes that a guard of a nested instance's action reads for every read, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE N1 ----\nVARIABLE b1\n---- MODULE N0 ----\nVARIABLE a1\nZero == a1\nTest == a1 = Zero\n====\nD == INSTANCE N0 WITH a1 <- b1\n====\nI == INSTANCE N1 WITH b1 <- -x\nInit == x = 0\nNext == I!D!Test /\\ x' = 1 - x\n====`,
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 13, col 29 to line 13, col 30 of module M: 4",
+      "line 11, col 29 to line 11, col 30 of module M: 4",
+      "line 9, col 9 to line 9, col 17 of module M: 4",
+      "|line 9, col 9 to line 9, col 10 of module M: 2",
+      "|line 9, col 14 to line 9, col 17 of module M: 2",
+      "line 15, col 21 to line 15, col 30 of module M: 2",
+    ]);
+  });
+
   it.each(["t", "Whole(1)"])(
     "covers an operator passed to another operator of an instance that replaces s by %s in an outer instance, as TLC does",
     async (substitute) => {

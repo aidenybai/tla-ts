@@ -114,6 +114,8 @@ export const withBoundFrames = (
   if (source) boundSubstitutions.sources.set(framed, source);
   const substitution = substitutedExpressions.get(expression);
   if (substitution) substitutedExpressions.set(framed, substitution);
+  const replaced = boundSubstitutions.replacedBodies.get(expression);
+  if (replaced) boundSubstitutions.replacedBodies.set(framed, replaced);
   return framed;
 };
 

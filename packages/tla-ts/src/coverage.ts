@@ -154,6 +154,7 @@ interface AppliedBody {
 
 interface CoverageFrame {
   frame: Expression;
+  opened: Expression[];
   root: number;
   isCached: boolean;
   counted: Substitution[];
@@ -1326,21 +1327,30 @@ export const enterFrames = (
   node: number,
   isCached: boolean,
 ) => {
+  const outer = coverage.frames.at(-1);
+  if (outer?.isCached === false && outer.opened === frames) return 0;
   const root = node < 0 ? -1 : coverage.roots[node];
   let entered = 0;
   for (let index = 0; index < frames.length; index++) {
     const frame = frames[index];
-    if (!frameSubstitutions.has(frame) || findFrame(coverage, frame, root)) continue;
-    coverage.frames.push({ frame, root, isCached, counted: [], countedWithoutNext: [] });
+    if (!frameSubstitutions.has(frame)) continue;
+    coverage.frames.push({
+      frame,
+      opened: frames,
+      root,
+      isCached,
+      counted: [],
+      countedWithoutNext: [],
+    });
     entered++;
   }
   return entered;
 };
 
-const findFrame = (coverage: Coverage, frame: Expression, root: number | undefined) => {
+const findFrame = (coverage: Coverage, frame: Expression) => {
   for (let index = coverage.frames.length - 1; index >= 0; index--) {
     const entry = coverage.frames[index];
-    if (entry.frame === frame && (root === undefined || entry.root === root)) return entry;
+    if (entry.frame === frame) return entry;
   }
   return undefined;
 };
@@ -1394,7 +1404,7 @@ export const getSubstitutionNode = (
   substitution: Substitution,
   isPrimed: boolean,
 ) => {
-  const entry = findFrame(coverage, substitution.frame, undefined);
+  const entry = findFrame(coverage, substitution.frame);
   if (!entry) return -1;
   const substitutionNode = coverage.substitutionNodes.get(entry.root)?.get(substitution) ?? -1;
   if (!entry.isCached || isPrimed) return substitutionNode;
