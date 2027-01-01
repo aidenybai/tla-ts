@@ -15,6 +15,7 @@ import {
   type ArrayBase,
   type ClassField,
   type JsValue,
+  type Key,
   type MemberKey,
   type PrivateMethod,
   type Stored,
@@ -167,21 +168,44 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return undefined;
   };
 
-  /** Adds a field that only the type of another argument declares, where both arguments may be one object. */
+  /** Finds the type of a key that an index signature of an object's types covers. */
+  const findIndexed = (object: JsObject, key: string) => {
+    if (key in Object.prototype) return undefined;
+    const own = known.find((other) => other.object === object)?.type;
+    for (const type of [...(own === undefined ? [] : [own]), ...(sharedTypes.get(object) ?? [])]) {
+      const index = checker
+        .getIndexInfosOfType(type)
+        .find((info) =>
+          (info.keyType.flags & ts.TypeFlags.NumberLike) === 0
+            ? checker.isTypeAssignableTo(checker.getStringLiteralType(key), info.keyType)
+            : String(Number(key)) === key,
+        );
+      if (index !== undefined) return index.type;
+    }
+    return undefined;
+  };
+
+  /** Adds a field that an index signature covers, or that only the type of another argument declares, where both arguments may be one object. */
   const declareShared = (object: JsObject, key: Key) => {
     if (typeof key !== "string" || object.className !== "Object" || object.properties.has(key)) {
       return;
     }
-    const property = findShared(object, key);
     const keys = declaredKeys.get(object) ?? new Set();
-    if (property === undefined || keys.has(key)) return;
+    if (keys.has(key)) return;
+    const property = findShared(object, key);
+    const indexed = property === undefined ? findIndexed(object, key) : undefined;
+    if (property === undefined && indexed === undefined) return;
+    const create = (place: string) =>
+      property === undefined
+        ? createOptionalField(indexed ?? checker.getUndefinedType(), place)
+        : createField(property, place);
     declaredKeys.set(object, keys.add(key));
     const path = object.opened ?? "";
     const isWritable =
       object.isExtensible ||
       heap.test(heap.getUnknown(`${path}.${key} is writable`, `${path}_isWritable`));
     const field = {
-      ...createField(property, `${hasReopened ? heap.nameUnknown(path) : path}.${key}`),
+      ...create(`${hasReopened ? heap.nameUnknown(path) : path}.${key}`),
       isWritable,
       isConfigurable: object.isExtensible,
     };
@@ -190,20 +214,21 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       object,
       path,
       fill: (place) => {
-        object.properties.set(key, createField(property, `${place}.${key}`));
+        object.properties.set(key, create(`${place}.${key}`));
       },
     });
   };
 
-  const createField = (property: ts.Symbol, path: string): Property & { kind: "data" } => {
-    const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
+  const createOptionalField = (type: ts.Type, path: string): Property & { kind: "data" } => ({
+    ...createDataProperty(open(checker.getNullableType(type, ts.TypeFlags.Undefined), path)),
+    optionalPath: path,
+  });
+
+  const createField = (property: ts.Symbol, path: string) => {
     const type = checker.getTypeOfSymbol(property);
-    return {
-      ...createDataProperty(
-        open(isOptional ? checker.getNullableType(type, ts.TypeFlags.Undefined) : type, path),
-      ),
-      optionalPath: isOptional ? path : undefined,
-    };
+    return (property.flags & ts.SymbolFlags.Optional) === 0
+      ? { ...createDataProperty(open(type, path)), optionalPath: undefined }
+      : createOptionalField(type, path);
   };
 
   const findAlias = (

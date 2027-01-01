@@ -291,6 +291,81 @@ describe("contracts on a list that a caller passes", () => {
   });
 });
 
+describe("contracts on a list or a record that a caller passes", () => {
+  const TYPES = [
+    "interface User { id: number; age?: number }",
+    "type User = { id: number; readonly age: number };",
+    "export class User { id = 0; age = 0; }",
+  ];
+  const createUse = (parameters: string, body: string, claim: string, type = TYPES[0]) => `
+${type}
+export const run = (${parameters}): any => { ${body} };
+TLA.contract(run, ({ args, exit }) => exit.ok && (${claim}));
+`;
+
+  it.each([
+    ["users: User[]", "return users[0];", "exit.value === args[0][0]"],
+    ["users: User[]", "return users[0]?.id ?? 7;", "exit.value === (args[0][0]?.id ?? 7)"],
+    [
+      "users: User[], user: User",
+      "const first = users[0]; user.id = 2; return user.id;",
+      "exit.value === 2",
+    ],
+    ["users: User[]", "return users[0];", "args[0].length > 0 || exit.value === undefined"],
+    ["values: number[]", "return values[0];", "exit.value === args[0][0]"],
+    ["counts: { [key: string]: number }", "counts.a = 1; return counts.a;", "exit.value === 1"],
+    ["counts: { [key: string]: number }", "return counts.a;", "exit.value === args[0].a"],
+    ["counts: { [key: number]: User }", "return counts[1];", "exit.value === args[0][1]"],
+    [
+      "counts: { a: number; [key: string]: number }",
+      "counts.b = 1; return counts.a;",
+      "exit.value === args[0].a",
+    ],
+  ])("with %s, prove what %s does", (parameters, body, claim) => {
+    for (const type of TYPES) {
+      expect(isProved(createUse(parameters, body, claim, type))).toBe(true);
+    }
+  });
+
+  it.each([
+    ["users: User[]", "return users[0];", "exit.value !== undefined"],
+    ["users: User[], user: User", "return users[0];", "exit.value !== args[1]"],
+    ["counts: { [key: string]: number }", "return counts.a;", "exit.value === undefined"],
+    ["counts: { [key: string]: number }", "return counts.a;", "exit.value !== undefined"],
+    ["counts: { [key: string]: number }", "return 'a' in counts;", "exit.value"],
+    ["counts: { [key: string]: number }", "return 'a' in counts;", "!exit.value"],
+    ["counts: { [key: string]: number }", "return Object.hasOwn(counts, 'a');", "!exit.value"],
+    [
+      "counts: { [key: string]: number }, other: { a: number }",
+      "counts.a = 1; return other.a;",
+      "exit.value !== 1",
+    ],
+    [
+      "counts: { [key: `x${string}`]: number }",
+      "return (counts as any).y;",
+      "typeof exit.value !== 'bigint'",
+    ],
+  ])("with %s, refuse what %s doesn't do", (parameters, body, claim) => {
+    expect(isProved(createUse(parameters, body, claim))).toBe(false);
+  });
+
+  it("read a method that every object has next to an index signature", () => {
+    const parameters = "counts: { [key: string]: number }";
+    const read = "return counts.toString;";
+    expect(isProved(createUse(parameters, read, "exit.value !== undefined"))).toBe(true);
+    expect(isProved(createUse(parameters, read, "exit.value === undefined"))).toBe(false);
+  });
+
+  it("don't compare a value of any type with itself, which may be NaN", () => {
+    const createBox = (claim: string) => `
+export const read = <Value,>(box: { value: Value }): Value => box.value;
+TLA.contract(read, ({ args, exit }) => exit.ok && ${claim});
+`;
+    expect(isProved(createBox("exit.value === args[0].value"))).toBe(false);
+    expect(isProved(createBox("Object.is(exit.value, args[0].value)"))).toBe(true);
+  });
+});
+
 describe("contracts on an argument of any kind", () => {
   const createCheck = (type: string, body: string, claim: string) => `
 const kept = {};
