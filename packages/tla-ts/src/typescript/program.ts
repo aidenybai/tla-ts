@@ -1243,6 +1243,8 @@ export interface Library {
   texts: ReadonlyMap<string, string> | undefined;
 }
 
+const isDeclarationPath = (path: string) => /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path);
+
 const LIBRARY_PARSE_OPTIONS: ts.CreateSourceFileOptions = {
   languageVersion: ts.ScriptTarget.ESNext,
   jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
@@ -1736,6 +1738,7 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
     composite: false,
     incremental: false,
     preserveConstEnums: true,
+    noCheck: true,
   };
   const host = ts.createCompilerHost(emitOptions);
   const program = ts.createProgram({
@@ -1749,7 +1752,13 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
           isParsedAlike(parsed, given) &&
           parsed.text === host.readFile(fileName)
           ? parsed
-          : host.getSourceFile(fileName, given, onError);
+          : host.getSourceFile(
+              fileName,
+              isDeclarationPath(fileName) && typeof given === "object"
+                ? { ...given, jsDocParsingMode: ts.JSDocParsingMode.ParseNone }
+                : given,
+              onError,
+            );
       },
     },
   });
@@ -1948,7 +1957,7 @@ export const getCompiledText = (path: string, text: string, system = getHostSyst
     }
     return emit(path, text, { ...options, module: ts.ModuleKind.CommonJS }, system);
   }
-  return /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path)
+  return /\.[cm]?ts$/.test(path) && !isDeclarationPath(path)
     ? compileTypeScript(path, text, system)
     : text;
 };
@@ -2338,7 +2347,7 @@ const createRootsProgram = (
       if (file !== undefined) library.files.set(fileName, file);
       return file;
     }
-    if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
+    if (isDeclarationPath(fileName)) {
       const text = host.readFile(fileName);
       if (text !== undefined) {
         const reused = tryReuseOldFile(fileName, text, LIBRARY_PARSE_OPTIONS);
