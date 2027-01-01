@@ -587,6 +587,9 @@ const shareSites = (
   shareChildSites(coverage, environment, source, body);
 };
 
+const getWrittenChildren = (expression: Expression) =>
+  getChildren(expression).filter((child) => !syntheticIdentifiers.has(child));
+
 const shareChildSites = (
   coverage: Coverage,
   environment: Environment,
@@ -594,8 +597,8 @@ const shareChildSites = (
   copy: Expression,
 ) => {
   if (original.kind !== copy.kind) return;
-  const children = getChildren(copy);
-  const originals = getChildren(original);
+  const children = getWrittenChildren(copy);
+  const originals = getWrittenChildren(original);
   if (children.length !== originals.length) return;
   for (const [index, child] of originals.entries()) {
     shareSites(coverage, environment, child, children[index]);
