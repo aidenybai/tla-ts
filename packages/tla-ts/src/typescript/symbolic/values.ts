@@ -310,7 +310,7 @@ export const isFromCaller = (value: JsValue): value is JsObject =>
   value instanceof JsObject && (value.opened !== undefined || value.openedTuple !== undefined);
 
 /** Whether a caller may pass a list, a function or an object of any class for an object that it gives. */
-export const isOfOpenKind = (value: JsValue): value is JsObject =>
+export const isOfOpenKind = (value: JsValue): boolean =>
   value instanceof JsObject &&
   value.opened !== undefined &&
   value.className === "Object" &&
@@ -318,8 +318,7 @@ export const isOfOpenKind = (value: JsValue): value is JsObject =>
   !value.isInstance;
 
 /** Whether an object may be a Proxy of the caller or have any prototype. */
-export const isMaybeProxy = (value: JsValue): value is JsObject =>
-  isFromCaller(value) && !value.isInstance;
+export const isMaybeProxy = (value: JsValue): boolean => isFromCaller(value) && !value.isInstance;
 
 /** Whether an object may be one of JavaScript's own, such as a RegExp or a Number object. */
 export const isMaybeBuiltin = (value: JsValue): value is JsObject =>

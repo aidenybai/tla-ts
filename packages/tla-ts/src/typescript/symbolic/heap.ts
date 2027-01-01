@@ -1897,6 +1897,7 @@ export const createHeap = (
   };
 
   const findOwn = (object: JsObject, key: Key) => {
+    if (object.opened !== undefined) heap.declareShared(object, key);
     const isHidden = isUndeclared(object, key, object.properties.get(key));
     if (object.opened !== undefined) runCallerGetter(object, key);
     if (isHidden && heap.unread === undefined) {
@@ -2400,7 +2401,8 @@ export const createHeap = (
     heap.isMaybeSame(left, right);
 
   const askSameKind = (record: JsValue, other: JsValue) => {
-    if (!isOfOpenKind(record) || !(other instanceof JsObject)) return [];
+    const isOpen = record instanceof JsObject && isOfOpenKind(record);
+    if (!isOpen || !(other instanceof JsObject)) return [];
     const isOfKind = other.call === undefined ? isList : isFunction;
     return [
       {

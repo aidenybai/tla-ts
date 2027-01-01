@@ -31,6 +31,12 @@ describe("the proof of a key that every object inherits", () => {
   it.each([
     [COUNTS, "return typeof counts.toString;", 'exit.value === "function"'],
     [COUNTS, "return typeof counts.toString;", 'exit.value === "number"'],
+    [
+      COUNTS,
+      "const kind = typeof counts.toString; return kind === 'function' || kind === 'number';",
+      "exit.value === true",
+    ],
+    [VALUE, 'return value.hasOwnProperty("a");', "exit.value === true"],
     [COUNTS, 'return typeof counts["constructor"];', 'exit.value === "function"'],
     [COUNTS, 'return Object.hasOwn(counts, "toString");', "exit.value === false"],
     [COUNTS, 'return Object.hasOwn(counts, "toString");', "exit.value === true"],
@@ -127,11 +133,6 @@ describe("the proof of a key that every object inherits", () => {
     expect(isProved(createClaim(given, body, "exit.value === 1"))).toBe(false);
   });
 
-  it("takes the method of every object where the type has no index signature", () => {
-    const claim = createClaim(VALUE, 'return value.hasOwnProperty("a");', "exit.value === true");
-    expect(isProved(claim)).toBe(true);
-  });
-
   it.each([
     [COUNTS, "(counts as any).toString = 1; return counts.toString;", "exit.value === 1"],
     [
@@ -147,7 +148,7 @@ describe("the proof of a key that every object inherits", () => {
     [COUNTS, "counts.a = 2; (counts as any).toString = 1; return counts.a;", "exit.value === 2"],
     [
       COUNTS,
-      "const kind = typeof counts.toString; return kind === 'function' || kind === 'number';",
+      "const kind = typeof counts.toString; return kind === 'function' || kind === 'number' || kind === 'undefined';",
       "exit.value === true",
     ],
     [

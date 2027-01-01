@@ -1106,7 +1106,9 @@ export const createInterpreter = (
       assignPart(parameter.name, parameter.initializer, value, scope, "initialize");
     }
     if (isGenerator(node)) frame.generator?.start();
-    if (!ts.isBlock(body)) return evaluate(body, scope);
+    if (!ts.isBlock(body)) {
+      return isSubject ? evaluateSubject(body, scope) : evaluate(body, scope);
+    }
     declareVariables(body, scope);
     declareStatements(body.statements, scope);
     const completion = isSubject ? executeSubject(body, scope) : executeAll(body.statements, scope);
@@ -2730,11 +2732,15 @@ export const createInterpreter = (
     !(ts.isStatement(part) && isUsing(part)) &&
     !isSuspending(part);
 
-  const skipFailed = (part: ts.Statement, scope: Scope, error: unknown): Completion | undefined => {
+  const requireSkipped = (part: ts.Statement | ts.Expression, scope: Scope, error: unknown) => {
     if (!(error instanceof TlaTypeScriptError) || open.length === 0 || !isSkippable(part, scope)) {
       throw error;
     }
     skip(part, scope, error);
+  };
+
+  const skipFailed = (part: ts.Statement, scope: Scope, error: unknown): Completion | undefined => {
+    requireSkipped(part, scope, error);
     for (const name of listDeclaredNames(part)) {
       const isInitialized = scope.bindings.get(name)?.isInitialized;
       if (isInitialized === false) {
@@ -2805,6 +2811,19 @@ export const createInterpreter = (
     } catch (error) {
       skipExpression(condition, scope, error);
       return heap.test(heap.createUnknown("boolean"));
+    }
+  };
+
+  const evaluateSubject = (body: ts.Expression, scope: Scope) => {
+    open.push("subject");
+    try {
+      return evaluate(body, scope);
+    } catch (error) {
+      requireSkipped(body, scope, error);
+      if (heap.test(heap.createUnknown("boolean"))) return createResult(body, scope);
+      throw new Thrown(heap.createSkipped("what skipped code throws"), body);
+    } finally {
+      open.pop();
     }
   };
 
