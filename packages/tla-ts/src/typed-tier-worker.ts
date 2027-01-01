@@ -28,6 +28,7 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
     if (message.kind === "program") {
       buffers.length = 0;
       expander = createChunkExpander(message.program, replaceSearch);
+      if ((process.env.MP_HGC ?? '').includes('c')) (globalThis as any).Bun.gc(true);
       Atomics.store(data.control, data.position + 1, message.generation);
       return;
     }

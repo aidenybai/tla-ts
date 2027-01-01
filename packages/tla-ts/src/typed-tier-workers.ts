@@ -229,6 +229,7 @@ export const createTypedWorkers = (
           workerData: { port: channel.port2, control, position } satisfies TypedWorkerData,
           transferList: [channel.port2],
           resourceLimits: { stackSizeMb: CHECK_STACK_MB },
+          ...(process.env.MP_SMOL === '1' ? { smol: true } : {}),
         });
         worker.unref();
         channel.port1.unref();

@@ -15994,7 +15994,7 @@ const search = (
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     const parties = isMainExpanding ? active.count + 1 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
-    let unmergedLimit = MAXIMUM_UNMERGED_CHUNKS;
+    let unmergedLimit = process.env.MP_UNMERGED === undefined ? MAXIMUM_UNMERGED_CHUNKS : Number(process.env.MP_UNMERGED);
     let recordCount = getRecordCount();
     let base = first;
     let dispatched = first;
@@ -16438,12 +16438,13 @@ const search = (
         const chunkEnd = mergeChunk(merged, helpWhileWaiting);
         if (waits > 0 && waitExpander === undefined) {
           waitedMs += performance.now() - waitedFrom;
-          if (waitedMs > WAITING_EXPANDER_MS) waitExpander = createWaitExpander();
+          if (waitedMs > WAITING_EXPANDER_MS && process.env.MP_WAIT !== '0') waitExpander = createWaitExpander();
         }
         if (chunks.has(merged)) break;
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
       }
+      if (process.env.MP_LOG !== undefined) { const total = (pick: (result: TypedChunkResult) => number) => freeChunks.reduce((sum, result) => sum + pick(result), 0) >> 10; (process.getBuiltinModule('node:fs') as any).appendFileSync(process.env.MP_LOG, `slots ${slots} free ${freeChunks.length} input ${total((result) => result.inputBytes.byteLength)}K records ${total((result) => result.records.byteLength)}K output ${total((result) => result.bytes.byteLength)}K wait ${waitExpander !== undefined} distinct ${statistics.distinct} keys ${keys.pages.length} table ${table.mask + 1} heap ${JSON.stringify((process.getBuiltinModule('bun:jsc' as any) as any).memoryUsage())}\n`); }
       finishThreads(active, merged);
       mergeAt = -1;
       return merged;

@@ -2932,9 +2932,9 @@ const createExpand = (
     for (const value of chunk.hashedValues ?? []) packedStates?.values.add(value);
     const knownValues = packedStates?.values.list.length;
     const knownEscapes = packedStates?.escapes ?? 0;
-    records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
+    records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(process.env.MP_SMALLBUF === '1' ? 1 << 14 : 1 << 17));
     records.size = 0;
-    bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
+    bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(process.env.MP_SMALLBUF === '1' ? 1 << 14 : 1 << 19));
     bytes.size = 0;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     workerCtx.found = 0;
