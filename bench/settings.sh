@@ -1,4 +1,4 @@
-VARIANTS="51c8132 51c8132,TLA_TS_SECOND_THREAD=0"
+VARIANTS="a3fa7c9 a3fa7c9,TLA_TS_SECOND_THREAD=0"
 ROUNDS=7
 MINUTES=20
 JOBS_a="bench/MCBakery/MCBakery:1 bench/MCBakery/MCBakery:4 bench/MCLamportMutex/MCLamportMutex:4"
