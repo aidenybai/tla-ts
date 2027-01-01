@@ -113,6 +113,8 @@ holder = 'b'
 
 A state that violates an invariant exits with 12, as in a search. A trace file that TLA-ts can't read, or that names an unknown variable or action, exits with 255.
 
+TLA-ts doesn't know where on the page a click happened. If a step of the trace can only match an event where a package in `node_modules` tests that position, `tla` exits with 75 and names the package, the property and the step. `typeof event.clientX` is such a test.
+
 `--trace` takes one spec. It doesn't combine with `-simulate`, `-generate`, `-dfid` or `-dump`.
 
 #### Trace a service

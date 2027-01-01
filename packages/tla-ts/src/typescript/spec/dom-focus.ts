@@ -300,7 +300,7 @@ const getText = `,
   ],
 ];
 
-const applyEdits = (text: string, edits: [string, string][]) =>
+export const applyEdits = (text: string, edits: [string, string][]) =>
   edits.reduce((edited, edit) => {
     if (!edited.includes(edit[0])) {
       throw new TlaError(`The DOM model no longer reads as the focus model edits it: ${edit[0]}`);

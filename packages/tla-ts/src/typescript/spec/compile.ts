@@ -266,6 +266,8 @@ interface JsTlaSteps {
   typeChecks?: ProgramTypeChecks;
   domModel?: (packageCoordinates: readonly string[]) => string;
   domTables?: DomTables;
+  /** Has the DOM model record the first test that a package runs on where a click happened. */
+  isTraced?: boolean;
   /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
   /** Resolves tla-ts:io, whose requests a service's model completes. */
@@ -7570,7 +7572,9 @@ export const compileToJsTla = (
         ? pruneModuleGraph(loadedFirst, model.entries)
         : undefined;
     const coordinates = shaken === undefined ? undefined : findPackageNames(shaken, COORDINATES);
-    const isStopped = coordinates !== undefined && coordinates.tested.length > 0;
+    const isMarked =
+      model.isTraced === true && coordinates !== undefined && coordinates.packages.size > 0;
+    const isStopped = !isMarked && coordinates !== undefined && coordinates.tested.length > 0;
     const loaded = isStopped ? loadProgram(coordinates.tested) : loadedFirst;
     if (
       coordinates !== undefined &&
@@ -7711,6 +7715,7 @@ export const compileToJsTla = (
         isClockCompared,
         getNativePath: system.getNativePath,
         typeChecks: model.typeChecks,
+        isMarked,
         scriptOffset: model.isStrict === true ? STRICT_WRAPPER[0].length : 0,
       },
     );

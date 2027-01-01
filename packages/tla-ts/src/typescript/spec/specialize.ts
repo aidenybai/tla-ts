@@ -16,7 +16,7 @@ import {
 } from "./locals";
 import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
-import { HOOKS } from "./library";
+import { HOOKS, PLACE_OPERATORS } from "./library";
 import { UNNAMED_STOP } from "./stop";
 import { UNREAD_PREFIX } from "./unread-exports";
 import {
@@ -88,6 +88,7 @@ import {
   tuple,
 } from "./code-store";
 import { type CodeDefinition, printCode } from "./code-tree";
+import { getMarkedPackage, getPlaceTestDefinitions, isPlaceTested } from "./place-tests";
 import { getCastKey, getFunctionPosition, type ProgramTypeChecks } from "./type-checks";
 import { getPushedArrays } from "./pushed-arrays";
 import { getSourceUnits } from "./units";
@@ -1511,6 +1512,8 @@ interface SpecializeOptions {
   isClockCompared: boolean;
   getNativePath: (path: string) => string;
   typeChecks: ProgramTypeChecks | undefined;
+  /** Hands the values that packages test to the DOM model. */
+  isMarked: boolean;
   scriptOffset: number;
 }
 
@@ -1805,6 +1808,11 @@ export const specialize = (
   globals: ReadonlySet<string>,
   options: SpecializeOptions,
 ): SpecializedProgram => {
+  const markedFiles = options.isMarked ? files.map((file) => getMarkedPackage(file.path)) : [];
+  const markedPackages = [...new Set(markedFiles.flatMap((name) => name ?? []))];
+  const markedNumbers = markedFiles.map((name) =>
+    name === undefined ? 0 : markedPackages.indexOf(name) + 1,
+  );
   installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
   const occurrences = new Map<string, number>();
@@ -1862,8 +1870,9 @@ export const specialize = (
       const file = files[index];
       if (file.kind !== "commonjs" && file.kind !== "module" && file.kind !== "json") continue;
       const baseRawHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
-      const rawHash =
+      const prunedHash =
         file.prunedHash === undefined ? baseRawHash : `${baseRawHash}#${file.prunedHash}`;
+      const rawHash = options.isMarked ? `${prunedHash}#marked${markedNumbers[index]}` : prunedHash;
       const sortedTargets = [...file.targets]
         .map(([spec, target]) => [spec, target === 0 ? 0 : fileIds[target - 1]] as const)
         .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
@@ -3725,7 +3734,20 @@ export const specialize = (
     return (state, context, assigned) => apply(operator, [state, context, assigned]);
   };
 
+  const getMark = (node: ts.Expression) => {
+    const packageNumber = markedNumbers[currentFile - 1] ?? 0;
+    return packageNumber > 0 && isPlaceTested(node) ? numeral(packageNumber) : undefined;
+  };
+
   const value = (node: ts.Expression, scope: Scope): Code => {
+    const mark = getMark(node);
+    const code = castValue(node, scope);
+    return mark === undefined || isTypeOfExpression(node.parent)
+      ? code
+      : (state, context) => apply(PLACE_OPERATORS.tested, [code(state, context), mark]);
+  };
+
+  const castValue = (node: ts.Expression, scope: Scope): Code => {
     if (options.typeChecks === undefined) return uncheckedValue(node, scope);
     const file = getFileTypeChecks(node);
     const cast =
@@ -3746,7 +3768,19 @@ export const specialize = (
         );
   };
 
+  const typeOf = (node: ts.TypeOfExpression, scope: Scope): Code => {
+    const operand = reference(node.expression, scope);
+    const mark = getMark(getUnwrapped(node.expression));
+    return defineCode(
+      "Typeof",
+      mark === undefined
+        ? apply("TypeofThen", [operand("s", "ctx")])
+        : apply(PLACE_OPERATORS.typeOf, [operand("s", "ctx"), mark]),
+    );
+  };
+
   const uncheckedValue = (node: ts.Expression, scope: Scope): Code => {
+    if (isTypeOfExpression(node)) return typeOf(node, scope);
     switch (node.kind) {
       case SK.Identifier: {
         const idNode = node as ts.Identifier;
@@ -3906,10 +3940,6 @@ export const specialize = (
           recordGlobalRead(node);
         }
         return (state, context) => apply("ResolveThisBinding", [state, context]);
-      case SK.TypeOfExpression: {
-        const operand = reference((node as ts.TypeOfExpression).expression, scope);
-        return defineCode("Typeof", apply("TypeofThen", [operand("s", "ctx")]));
-      }
       case SK.VoidExpression: {
         const operand = value((node as ts.VoidExpression).expression, scope);
         return defineCode("Void", apply("UnaryThen", [string("void"), operand("s", "ctx")]));
@@ -8474,6 +8504,7 @@ export const specialize = (
       ),
     ),
     bases: [
+      ...(options.isMarked ? getPlaceTestDefinitions(markedPackages) : []),
       ...getBaseLines("Code", codes),
       ...getBaseLines("Loop", loops),
       ...getBaseLines("Body", bodyOrigins),
