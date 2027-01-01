@@ -401,6 +401,26 @@ TLA.contract(isSame, ({ exit }) => exit.ok && !exit.value);`);
     expect(result.status).toBe(12);
   });
 
+  it.each([
+    [
+      "a law",
+      "export const isOther = TLA.forall((left: Key, right: Key) => compare(left, right));",
+      "isOther",
+    ],
+    [
+      "a private contract",
+      `export const start = () => compare(0n, { a: 1 });
+TLA.contract(compare, ({ exit }) => exit.ok && exit.value);`,
+      "compareContract",
+    ],
+  ])("breaks %s whose parameters are a union of a bigint and an object", (_title, claim, name) => {
+    const result = checkProgram(`type Key = bigint | { a: 1 };
+const compare = (left: Key, right: Key) => left !== right || typeof left === "bigint";
+${claim}`);
+    expect(result.output).toContain(`Error: Invariant ${name} is violated`);
+    expect(result.status).toBe(12);
+  });
+
   it("gets a line when a rest parameter of a generic function has values that it can't list", () => {
     const result = checkProgram(`interface Key { id: 0 | 1 }
 export const isSame = <Item extends Key>(

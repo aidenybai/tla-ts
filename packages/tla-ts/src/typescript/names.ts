@@ -113,6 +113,8 @@ const RESERVED = new Set([
 export interface Names {
   getFresh: (base: string) => string;
   getFreshIndex: (base: string) => number;
+  getNextIndices: () => ReadonlyMap<string, number>;
+  setNextIndices: (indices: ReadonlyMap<string, number>) => void;
 }
 
 const FIELD_NAME = /^(?![SW]F_)\w*[A-Za-z]\w*$/;
@@ -135,7 +137,7 @@ export const getFreshName = (base: string, index: number) =>
   getNumberedName(getNameBase(base), index);
 
 export const createNames = (reserved: ReadonlySet<string>): Names => {
-  const nextIndices = new Map<string, number>();
+  let nextIndices = new Map<string, number>();
   const numberedBases = new Set<string>();
   const addNumberedBase = (name: string) => {
     const numbered = NUMBERED_NAME.exec(name);
@@ -170,5 +172,9 @@ export const createNames = (reserved: ReadonlySet<string>): Names => {
       return getNumberedName(name, takeIndex(name));
     },
     getFreshIndex: (base) => takeIndex(getNameBase(base)),
+    getNextIndices: () => new Map(nextIndices),
+    setNextIndices: (indices) => {
+      nextIndices = new Map(indices);
+    },
   };
 };

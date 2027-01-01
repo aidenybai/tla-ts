@@ -60,6 +60,7 @@ import {
   SKIPPED_EXPORT,
   type TestedCollection,
   UNKNOWN_VALUES,
+  VALUE_KINDS,
 } from "./frame";
 import { getFileGlobalUse, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
 import { foldNames } from "./library";
@@ -999,6 +1000,8 @@ const isTagged = (domain: Expression, field: string) =>
   domain.expression.fields.length === 1 &&
   domain.expression.fields[0].name === field;
 
+const MEMBER_TAG = new RegExp(`^(?:number|string|(?:${VALUE_KINDS.join("|")})\\d+)$`);
+
 const getConstructed = (domain: Expression) => {
   const record =
     domain.kind === "SetMap"
@@ -1024,10 +1027,8 @@ const getTagPath = (domain: Expression) => {
     domain.expression.fields.length === 1
       ? domain.expression.fields[0]
       : undefined;
-  if (field?.name === "number" || field?.name === "string") return field.name;
-  return field?.name === "listed" &&
-    field.value.kind === "Record" &&
-    field.value.fields.length === 1
+  if (field === undefined || MEMBER_TAG.test(field.name)) return field?.name;
+  return field.name === "listed" && field.value.kind === "Record" && field.value.fields.length === 1
     ? `listed.${field.value.fields[0].name}`
     : undefined;
 };

@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
@@ -2158,13 +2158,13 @@ ${Array.from(
     });
   });
 
-  const getNodeThrows = (directory: string, inputs: string) =>
+  const getNodeThrows = (directory: string, inputs: string, name = "check") =>
     spawnSync(
       process.execPath,
       [
         "--input-type=module",
         "-e",
-        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.check(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
+        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconst thrown = new Set();\nfor (const input of ${inputs}) {\n  try {\n    model.${name}(input);\n  } catch (error) {\n    thrown.add(error.message);\n  }\n}\nconsole.log(JSON.stringify([...thrown]));`,
       ],
       { cwd: directory, encoding: "utf8" },
     ).stdout.trim();
@@ -3476,6 +3476,131 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain('"check throws: [1]"\n');
     });
 
+    it.each([
+      ['["a"] | { 1: "a" }', '["a"], { 1: "a" }'],
+      ["[1, 1] | { 1: 1; 2: 1 }", "[1, 1], { 1: 1, 2: 1 }"],
+      ["[] | { a?: 1 }", "[], {}, { a: 1 }, { a: undefined }"],
+      ['Map<1, "a"> | ["a"]', 'new Map(), new Map([[1, "a"]]), ["a"]'],
+      ['Map<"a", 1> | { a: 1 }', 'new Map(), new Map([["a", 1]]), { a: 1 }'],
+      [
+        'Map<"record", Map<"a", 1>> | Record<string, 1>',
+        `new Map(), new Map([["record", new Map()]]), new Map([["record", new Map([["a", 1]])]]),
+          ...[[], ["a"], ["b"], [""], ["a", "b"], ["", "a"], ["", "b"], ["", "a", "b"]]
+            .map((keys) => Object.fromEntries(keys.map((key) => [key, 1])))`,
+      ],
+      [
+        "Record<string, 1> | Map<string, 1>",
+        `...[[], ["a"], ["b"], [""], ["a", "b"], ["", "a"], ["", "b"], ["", "a", "b"]].flatMap(
+          (keys) => [Object.fromEntries(keys.map((key) => [key, 1])), new Map(keys.map((key) => [key, 1]))],
+        )`,
+      ],
+      ['Set<["a"]> | Set<{ 1: "a" }>', 'new Set(), new Set([["a"]]), new Set([{ 1: "a" }])'],
+      [
+        "((key: 1) => 1) | { callback: Map<1, 1> }",
+        "() => 1, { callback: new Map() }, { callback: new Map([[1, 1]]) }",
+      ],
+      ["bigint | { a: 1 }", "-3n, -2n, -1n, 0n, 1n, 2n, 3n, { a: 1 }"],
+      ["bigint | { bigint: 1 }", "-3n, -2n, -1n, 0n, 1n, 2n, 3n, { bigint: 1 }"],
+      [
+        '{ x: ["a"] } | { x: { 1: "a" } } | { b: 1 } | null',
+        '{ x: ["a"] }, { x: { 1: "a" } }, { b: 1 }, null',
+      ],
+      ['["a"] | { 1: "a" } | { array1: ["a"] }', '["a"], { 1: "a" }, { array1: ["a"] }'],
+      [
+        '{ x: ["a"] | { 1: "a" } } | { x: { array1: ["a"] } } | { x: { object2: { 1: "a" } } }',
+        '{ x: ["a"] }, { x: { 1: "a" } }, { x: { array1: ["a"] } }, { x: { object2: { 1: "a" } } }',
+      ],
+      [
+        "{ x: number | string } | { x: { number: 1 } }",
+        '...[-3, -2, -1, 0, 1, 2, 3, "", "a", "b"].map((x) => ({ x })), { x: { number: 1 } }',
+      ],
+    ])("passes every value of %s", (union, values) => {
+      const directory = copyFixtures("passing");
+      const model = `const describe = (value) =>
+  value instanceof Map || value instanceof Set
+    ? \`\${value.constructor.name}\${describe([...value].sort())}\`
+    : Array.isArray(value)
+      ? \`[\${value.map(describe).join()}]\`
+      : typeof value === "object" && value !== null
+        ? \`{\${describe(Object.entries(value).sort())}}\`
+        : typeof value === "function"
+          ? "function"
+          : String(value);
+let last = "none";
+export const read = (value) => { last = describe(value); };
+`;
+      writeFileSync(
+        join(directory, "model.ts"),
+        model
+          .replace("describe = (value)", "describe = (value: unknown): string")
+          .replace("read = (value)", `read = (value: ${union})`),
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `${model}console.log(JSON.stringify([...new Set([${values}].map((value) => (read(value), last)))]));`,
+        ],
+        { encoding: "utf8" },
+      ).stdout.trim();
+      appendFileSync(
+        join(directory, "model.ts"),
+        `export const isPassedInNode = (): boolean => last === "none" || ${node}.includes(last);\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(` ${JSON.parse(node).length + 1} distinct states found`);
+    });
+
+    it.each([
+      '["a"] | { 1: "a" } | "a"',
+      "bigint | [1]",
+      '{ a: 1 } | { a: "a" }',
+      "{ a: bigint } | { a: 1 }",
+      '"a" | 1',
+      'null | "a" | 1',
+    ])("calls no function on %s, whose values TLC can't compare", (union) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const one = (): number => 1;\nexport const read = (value: ${union}): boolean => value === undefined;\n`,
+      );
+      const stdout = runCli(directory, ["model.ts"]).stdout;
+      expect(stdout).toContain("tla-ts calls no read: its parameter value ");
+      expect(stdout).toContain("TLC can't compare");
+    });
+
+    it("passes both values of a union inside another union whose members TLC compares", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `export const read = (value: { a: ["a"] | { 1: "a" } } | { a: ["b"] }): number => {\n  if (!Array.isArray(value.a)) throw new Error("read");\n  return 0;\n};\n`,
+      );
+      expect(
+        getNodeThrows(directory, '[{ a: ["a"] }, { a: { 1: "a" } }, { a: ["b"] }]', "read"),
+      ).toBe('["read"]');
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"read throws: read"');
+    });
+
+    it("calls no function on unions nested 12 levels deep whose members share types", () => {
+      const levels = Array.from(
+        { length: 12 },
+        (_value, level) =>
+          `type Left${level + 1} = { next: Left${level} } | { next: Right${level} };\ntype Right${level + 1} = { next: Left${level} } | { next: Right${level} };\n`,
+      );
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `type Left0 = { left: 1 } | { right: 1 };\ntype Right0 = { left: 1 } | { right: 1 };\n${levels.join("")}export const one = (): number => 1;\nexport const read = (value: Left12): boolean => value === undefined;\n`,
+      );
+      const stdout = runCli(directory, ["model.ts"]).stdout;
+      expect(stdout).toContain("tla-ts calls no read: its parameter value ");
+      expect(stdout).toContain("its type nests more than 24 types");
+    });
+
     it("passes each numeric key its own value", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -3491,6 +3616,452 @@ export const measure = (box: Box) => {
       const result = runCli(directory, ["-strictThrows", "model.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain(String.raw`"check throws: {\"1\":\"x\",\"2\":\"y\"}"`);
+    });
+  });
+
+  describe("leaves out the values it can't pass, with a note", () => {
+    const runModel = (model: string, values: string, name: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), model);
+      return {
+        thrown: getNodeThrows(directory, values, name),
+        result: runCli(directory, ["-strictThrows", "model.ts"]),
+      };
+    };
+
+    it("leaves out a constructor whose arguments TLC can't compare where it can call the function without it", () => {
+      const checks = runModel(
+        `interface Version {
+  readonly major: number;
+  isSame(other: Version): boolean;
+}
+interface Fields { major: number; minor: number; patch: number; prerelease?: (string | number)[] }
+const create = (major: number): Version => ({ major, isSame: (other) => other.major === major });
+export const make = (fields: Fields): Version => create(fields.major);
+export const parse = (input: "1" | "2"): Version => create(Number(input));
+export const next = (version: Version): number => {
+  if (version.major === 2) throw new Error("next");
+  return version.major + 1;
+};
+`,
+        '["1", "2"].map((input) => model.parse(input))',
+        "next",
+      );
+      expect(checks.thrown).toBe('["next"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"next throws: next"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls next with Version := parse(input), without make(fields), whose arguments mix values that TLC can't compare\n",
+      );
+    });
+
+    it("keeps a large constructor beside one whose arguments TLC can't compare", () => {
+      const checks = runModel(
+        `interface Hub<Value> {
+  readonly total: number;
+  readonly first: Value | undefined;
+  has(value: Value): boolean;
+}
+interface Options<Value> { first: Value; a: number; b: number; c: number; d: number; e: number; f: number; g: number }
+const create = <Value>(total: number, first: Value | undefined): Hub<Value> => ({ total, first, has: (value) => value === first });
+export const make = <Value>(options: Options<Value>): Hub<Value> =>
+  create(options.a + options.b + options.c + options.d + options.e + options.f + options.g, options.first);
+export const tag = <Value>(names: (string | number)[] | undefined): Hub<Value> => create(names === undefined ? 0 : 1, undefined);
+export const read = <Value>(hub: Hub<Value>): number => {
+  if (hub.total === 7) throw new Error("read");
+  return hub.total;
+};
+`,
+        "[model.make({ first: 0, a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }), model.tag(undefined)]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"read throws: read"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read with Value := {0, 1, 2}; Hub<Value> := make(options), without tag(names), whose arguments mix values that TLC can't compare; numbers in Options<Value> as -1..1\n",
+      );
+    });
+
+    it("calls a function on fewer values where its union inside another union makes too many argument lists", () => {
+      const checks = runModel(
+        `interface Entry { labels?: (string | number)[] }
+export const compare = (left: Entry, right: Entry): number => {
+  if (left.labels?.[0] === "a") throw new Error("compare");
+  return 0;
+};
+`,
+        '[{ labels: ["a"] }]',
+        "compare",
+      );
+      expect(checks.thrown).toBe('["compare"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"compare throws: compare"');
+    });
+
+    it("calls no function whose union inside another union makes too many argument lists", () => {
+      const checks = runModel(
+        `interface Entry { major: number; labels?: (string | number)[] }
+export const compare = (left: Entry, right: Entry, base: Entry): number => {
+  if (left.major + right.major + base.major === 3) throw new Error("compare");
+  return 0;
+};
+export const count = (left: number, entry?: Entry, other?: Entry, base?: Entry): number => {
+  if (left === 1) throw new Error("count");
+  return entry === undefined ? 0 : 1;
+};
+`,
+        "[0, 1]",
+        "count",
+      );
+      expect(checks.thrown).toBe('["count"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"count throws: count"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls no compare: its parameter left takes values it can't list: (string | number)[] | undefined mixes values that TLC can't compare, such as a string and a number\n",
+      );
+      expect(checks.result.stdout).toContain(
+        ["entry", "other", "base"]
+          .map(
+            (name) =>
+              `tla-ts calls count without ${name}: its parameter ${name} takes values it can't list: (string | number)[] | undefined mixes values that TLC can't compare, such as a string and a number\n`,
+          )
+          .join(""),
+      );
+    });
+
+    it("keeps every value of a required parameter where an optional one holds values that TLC can't compare", () => {
+      const checks = runModel(
+        `interface Options {
+  count?: number;
+  size?: number;
+  limit?: number;
+  seed?: string | number;
+}
+export const sample = <Value>(value: Value, options?: Options): number => {
+  if (value === 2) throw new Error("sample");
+  return options?.count ?? 0;
+};
+`,
+        "[0, 1, 2]",
+        "sample",
+      );
+      expect(checks.thrown).toBe('["sample"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"sample throws: sample"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls sample without options: its parameter options takes values it can't list: Options | undefined mixes values that TLC can't compare, such as a string and a number\n",
+      );
+    });
+
+    it("constructs a class without an optional parameter whose union inside another union has too many values", () => {
+      const checks = runModel(
+        `interface Options { width: number; height: number; labels?: (string | number)[] }
+export class Panel {
+  readonly size: 1 | 2;
+  readonly options: Options | undefined;
+  constructor(size: 1 | 2, options?: Options) {
+    this.size = size;
+    this.options = options;
+  }
+  measure() {
+    if (this.size === 2) throw new Error("measure");
+    return this.size;
+  }
+}
+export const measure = (panel: Panel): number => panel.measure();
+`,
+        "[new model.Panel(1), new model.Panel(2)]",
+        "measure",
+      );
+      expect(checks.thrown).toBe('["measure"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('throws: measure"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls new Panel without options: (string | number)[] | undefined mixes values that TLC can't compare, such as a string and a number\n",
+      );
+    });
+
+    it("constructs a class whose required parameter holds a union inside another union", () => {
+      const checks = runModel(
+        `export class Panel {
+  readonly label: [string | number] | undefined;
+  constructor(label: [string | number] | undefined) {
+    this.label = label;
+  }
+}
+export const measure = (panel: Panel): number => {
+  if (panel.label?.[0] === "a") throw new Error("measure");
+  return 1;
+};
+`,
+        '[new model.Panel(["a"])]',
+        "measure",
+      );
+      expect(checks.thrown).toBe('["measure"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('throws: measure"');
+    });
+
+    const boxes = `interface Box { readonly kind: string; open(): string }
+const create = (kind: string): Box => ({ kind, open: () => kind });
+export const fromText = (text: "a"): Box => create(text);
+export const fromCount = (count: 1 | 2): Box => create(String(count));
+`;
+
+    it("names every constructor that it leaves out as TLC can't compare its arguments", () => {
+      const checks = runModel(
+        `${boxes}export const fromList = (list: (string | number)[] | undefined): Box => create("list");
+export const fromPair = (first: 1, pair?: [] | { a?: 1 }): Box => create("pair");
+export const read = (box: Box): number => {
+  if (box.kind === "list") throw new Error("read");
+  return 0;
+};
+`,
+        "[model.fromList([])]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(0);
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read with Box := fromText(text), fromCount(count), fromPair(first), without fromList(list), fromPair(first, pair), whose arguments mix values that TLC can't compare\n",
+      );
+    });
+
+    it("names no constructor as left out where it passes them all", () => {
+      const checks = runModel(
+        `${boxes}export const read = (box: Box): number => {
+  if (box.kind === "2") throw new Error("read");
+  return 0;
+};
+`,
+        "[model.fromCount(2)]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read with Box := fromText(text), fromCount(count)\n",
+      );
+      expect(checks.result.stdout).not.toContain("without");
+    });
+
+    it("marks the values of a required parameter where an optional one takes values that it can't list", () => {
+      const checks = runModel(
+        `export const read = (value: [] | { a?: 1 }, ratio?: 0.5): number => {
+  if (!Array.isArray(value)) throw new Error("read");
+  return 0;
+};
+`,
+        "[[], {}, { a: 1 }]",
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"read throws: read"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read without ratio: its parameter ratio takes values it can't list: 0.5 isn't an integer, and tla-ts lists only integers\n",
+      );
+    });
+
+    it("marks a field's values for each function that takes it, beside a constructor that it leaves out", () => {
+      const checks = runModel(
+        `${boxes}export const fromList = (list: (string | number)[] | undefined): Box => create("list");
+interface Fields { box: Box; value: [] | { a?: 1 } }
+interface Options { fields: Fields }
+export const first = (options: Options): number => (Array.isArray(options.fields.value) ? 0 : 1);
+export const second = (options: Options): number => {
+  if (!Array.isArray(options.fields.value)) throw new Error("second");
+  return 0;
+};
+`,
+        '[{ fields: { box: model.fromText("a"), value: {} } }]',
+        "second",
+      );
+      expect(checks.thrown).toBe('["second"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"second throws: second"');
+    });
+
+    const partlyMade = `export interface Box<out A> { readonly value: A; read(): A }
+export const make = (): Box<number> => ({ value: 99, read: () => 99 });
+`;
+
+    it.each([
+      ["a listed box", '"value" in item && item.value === "a"', '{ value: "a", read: () => "a" }'],
+      ["a made box", '"value" in item && item.value === 99', "model.make()"],
+      ["the array", "Array.isArray(item)", '["a"]'],
+      ["the object", '"1" in item && !Array.isArray(item)', '{ 1: "a" }'],
+    ])("marks a type that a function makes only in part, and passes %s", (_value, test, value) => {
+      const checks = runModel(
+        `${partlyMade}export const pick = <A extends string | number>(item: Box<A> | ["a"] | { 1: "a" }): number => {
+  if (${test}) throw new Error("pick");
+  return 0;
+};
+`,
+        `[${value}]`,
+        "pick",
+      );
+      expect(checks.thrown).toBe('["pick"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"pick throws: pick"');
+    });
+
+    it.each([
+      [
+        "an unknown field and an array, beside a field that tells them apart",
+        '{ kind: "x"; item: unknown } | { kind: "y"; item: number[] }',
+        '{ kind: "y", item: [1] }',
+        'value.kind === "y" && value.item.length === 1',
+      ],
+      [
+        "an unknown field and an array that TLC compares first",
+        "{ done: true; value: unknown } | { done?: false; value: number[] }",
+        "{ value: [1] }",
+        "value.done !== true && value.value.length === 1",
+      ],
+      [
+        "two records whose values TLC can't compare",
+        '{ item: Record<string, 1> } | { item: Record<string, "x"> }',
+        '{ item: { "": "x" } }',
+        'value.item[""] === "x"',
+      ],
+      [
+        "a number and two records whose values TLC can't compare",
+        '{ item: number | Record<string, 1> | Record<string, "x"> }',
+        '{ item: { "": "x" } }',
+        'typeof value.item !== "number" && value.item[""] === "x"',
+      ],
+      [
+        "a tuple and an object whose first values TLC can't compare",
+        '{ kind: "x"; item: ["x"] } | { kind: "y"; item: { 1: 1 } }',
+        '{ kind: "y", item: { 1: 1 } }',
+        'value.kind === "y"',
+      ],
+      [
+        "two callbacks whose results TLC can't compare",
+        '{ item: () => 1 } | { item: () => "x" }',
+        '{ item: () => "x" }',
+        'value.item() === "x"',
+      ],
+      [
+        "a field with a Set and one with null",
+        "{ item: Set<1> } | { item: null }",
+        "{ item: null }",
+        "value.item === null",
+      ],
+      [
+        "arrays of a Set and of null",
+        "Set<1>[] | null[]",
+        "[null]",
+        "value.length === 1 && value[0] === null",
+      ],
+      [
+        "Maps of a Set and of null",
+        "Map<1, Set<1>> | Map<1, null>",
+        "new Map([[1, null]])",
+        "value.get(1) === null",
+      ],
+      [
+        "Sets of a Set and of null",
+        "Set<Set<1>> | Set<null>",
+        "new Set([null])",
+        "[...value][0] === null",
+      ],
+    ])("calls a function on %s", (_value, type, thrown, test) => {
+      const checks = runModel(
+        `export const read = (value: ${type}): number => {
+  if (${test}) throw new Error("read");
+  return 0;
+};
+`,
+        `[${thrown}]`,
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"read throws: read"');
+    });
+
+    it("calls a function on an object whose field TLC can't compare with the tag of a listed box", () => {
+      const checks = runModel(
+        `${partlyMade}export const pick = <A extends string | number>(item: Box<A> | { listed: 1 }): number => {
+  if ("listed" in item) throw new Error("pick");
+  return 0;
+};
+`,
+        "[{ listed: 1 }]",
+        "pick",
+      );
+      expect(checks.thrown).toBe('["pick"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"pick throws: pick"');
+    });
+
+    it("calls a function on an object whose field TLC can't compare with the tag of a made box", () => {
+      const checks = runModel(
+        `export interface Box { readonly kind: string; open(): string }
+export const make = (): Box => ({ kind: "box", open: () => "box" });
+export const pick = (item: Box | { constructed: 1 }): number => {
+  if ("constructed" in item) throw new Error("pick");
+  return 0;
+};
+`,
+        "[{ constructed: 1 }]",
+        "pick",
+      );
+      expect(checks.thrown).toBe('["pick"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"pick throws: pick"');
+    });
+
+    it("numbers no name for a function that it doesn't call", () => {
+      const checks = runModel(
+        `interface Box { readonly kind: string; open(): string }
+interface Entry { major: number; labels?: (string | number)[] }
+const create = (kind: string): Box => ({ kind, open: () => kind });
+export const fromText = (text: "a" | "b"): Box => create(text);
+export const compare = (box: Box, left: Entry, right: Entry, base: Entry): number =>
+  left.major + right.major + base.major;
+export const keep = <Kept extends Box>(kept: Kept): string => {
+  if (kept.kind === "b") throw new Error("keep");
+  return kept.open();
+};
+`,
+        '["a", "b"].map((text) => model.fromText(text))',
+        "keep",
+      );
+      expect(checks.thrown).toBe('["keep"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain(
+        'Kept := ({[constructed |-> [fromText |-> <<argument_1>>]] : argument_1 \\in (({"a", "b"}))})\n',
+      );
+    });
+
+    it("keeps the call of a function at the limit of argument lists when it marks a union inside two constructors", () => {
+      const checks = runModel(
+        `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+interface Crate { readonly held: string; open(): string }
+interface Box { readonly crate: Crate; unpack(): Crate }
+export const pack = (value: ["a"] | { 1: "a" }): Crate => {
+  const held = Array.isArray(value) ? "array" : "object";
+  return { held, open: () => held };
+};
+export const wrap = (crate: Crate): Box => ({ crate, unpack: () => crate });
+export const read = (box: Box, first: Digit, second: Digit, third: Digit, fourth: 0 | 1 | 2 | 3 | 4): number => {
+  if (box.crate.held === "object") throw new Error("read");
+  return first + second + third + fourth;
+};
+`,
+        '[model.wrap(model.pack({ 1: "a" }))]',
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"read throws: read"');
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls read with Crate := pack(value); Box := wrap(crate)\n",
+      );
     });
   });
 

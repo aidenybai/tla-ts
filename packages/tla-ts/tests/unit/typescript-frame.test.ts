@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
+import { join } from "node:path";
 import { frameModel } from "../../src/typescript/spec/frame";
 import { getClassInstances, getInstanceText } from "../../src/typescript/spec/instances";
 
@@ -122,6 +123,129 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
     );
     if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     expect([...frame.constructors.keys()]).toEqual(fields);
+  });
+});
+
+describe("keep nothing of the values listed for a function that it then doesn't call", () => {
+  const box = `export class Box<T> {
+  constructor(readonly value: T) {}
+}
+type Labels = (string | number)[] | undefined;
+`;
+  const getFields = (text: string) =>
+    text
+      .split("\n")
+      .flatMap((line) => /^(\w+) == .*?\[constructed \|-> \[(\w+) \|->/.exec(line)?.slice(1) ?? []);
+
+  it("numbers the constructors and the type terms of the other functions without it", () => {
+    const frame = frameModel(
+      `${box}interface Options { labels: Labels; isShown: (value: unknown) => value is { a: 1 } }
+export const compare = (left: Box<Labels>, right: Box<Labels>, base: Box<Labels>, options: Options) => 0;
+export const readBit = (box: Box<0 | 1>) => box.value;
+export const readLabels = (box: Box<Labels>) => box.value;
+`,
+      "/project/box.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    expect(getFields(frame.text)).toEqual(["readBit", "new_Box", "readLabels", "new_Box_1"]);
+    expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1"]);
+    expect(frame.text).not.toContain("TypeTerm");
+  });
+
+  it("searches again for the values of a constructor that it calls without an optional parameter", () => {
+    const frame = frameModel(
+      `${box}export class Shelf {
+  constructor(readonly box: Box<Labels>, readonly sizes?: [number, number, number, number, number]) {}
+}
+export const compare = (left: Shelf, right: Shelf, base: Shelf) => 0;
+export const readBit = (box: Box<0 | 1>) => box.value;
+export const readShelf = (shelf: Shelf) => shelf.box.value;
+`,
+      "/project/shelf.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    expect(getFields(frame.text)).toEqual(["readBit", "new_Box", "readShelf", "new_Shelf"]);
+    expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1", "new_Shelf"]);
+  });
+
+  it("numbers the listed values of the other functions' types without it", () => {
+    const frame = frameModel(
+      `interface Crate<out A> { readonly held: A; open(): A }
+interface Box<out A> { readonly value: A; read(): A }
+interface Options<A> { labels: (string | number)[] | undefined; crate: Crate<A> }
+export const makeCrate = (): Crate<number> => ({ held: 9, open: () => 9 });
+export const makeBox = (): Box<number> => ({ value: 9, read: () => 9 });
+export const compare = <A extends string | number>(left: Options<A>, right: Options<A>) => 0;
+export const decode = <A extends string | number>(item: Box<A>) => item.value;
+`,
+      "/project/box.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a type that it lists");
+    expect(frame.notes.join("\n")).toContain("tla-ts calls no compare: ");
+    expect(frame.text).toContain("[listed |-> [type0 |-> ");
+    expect(frame.text).not.toContain("[listed |-> [type1 |-> ");
+  });
+
+  it("says nothing about a type that only its values read", () => {
+    const getNotes = (label: string) =>
+      frameModel(
+        `type Rows<T> = readonly Rows<T[]>[];
+interface Options { label: ${label}; isRows: (value: unknown) => value is Rows<number> }
+export const compare = (options: Options) => 0;
+`,
+        "/project/rows.ts",
+      ).notes?.join("\n");
+    expect(getNotes("{ a: 1 }")).toContain("levels deep");
+    const notes = getNotes("bigint | { a: 1 }");
+    expect(notes).toContain("tla-ts calls no compare: ");
+    expect(notes).not.toContain("levels deep");
+  });
+
+  it("names no constructor as left out that a later pass calls", () => {
+    const notes = frameModel(
+      `interface Wrapped<Value> { readonly value: Value; isWrapped(): boolean }
+interface Part { readonly a: string; name(): string }
+interface Box { readonly kind: string; open(): string }
+const wrap = <Value>(value: Value): Wrapped<Value> => ({ value, isWrapped: () => true });
+export const run = <Value>(wrapped: Wrapped<Value>): Value => wrapped.value;
+export const makePart = (text: "a"): Wrapped<Part> => wrap({ a: text, name: () => text });
+export const fromPart = (part: { a: 1 } | Part): Box => ({ kind: String(part.a), open: () => "box" });
+export const read = (box: Box): number => box.kind.length;
+`,
+      "/project/box.ts",
+    ).notes?.join("\n");
+    expect(notes).toContain("Box := fromPart(part)");
+    expect(notes).not.toContain("without fromPart");
+  });
+});
+
+describe("choose a component's props from the largest sample", () => {
+  it("leaves out the same prop after a function that needs a smaller sample", () => {
+    const parameters = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    const frame = frameModel(
+      `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+interface Page { rows: { tens: Digit; ones: Digit }[]; title?: "a" }
+export const count = <Value,>(${parameters.map((name) => `${name}: Value`).join(", ")}) => 0;
+export const Sheet = ({ page }: { page?: Page }) => <p>{page?.title}</p>;
+`,
+      join(import.meta.dirname, "../fixtures/typescript/react/components/sheet.tsx"),
+      { react: { isReactJsx: true, isMountable: true } },
+    );
+    expect(frame.notes).toContain("tla-ts calls count with Value := {0, 1}");
+    expect(frame.notes).toContain(
+      "tla-ts renders Sheet without its prop page: its prop page is Page | undefined, whose values tla-ts can't list",
+    );
+  });
+
+  it("names the sample of a prop that it lists only a second time", () => {
+    const frame = frameModel(
+      `export const Sheet = ({ part }: { part: bigint | { a: string } }) => <p>{String(part)}</p>;\n`,
+      join(import.meta.dirname, "../fixtures/typescript/react/components/sheet.tsx"),
+      { react: { isReactJsx: true, isMountable: true } },
+    );
+    expect(frame.notes?.map((note) => note.replaceAll(/integer_\d+/g, "integer"))).toContain(
+      String.raw`tla-ts renders Sheet with its prop part only from ({[bigint |-> integer] : integer \in -3..3}) \cup ([a : ({"", "a", "b"})]), a sample of the values of bigint | { a: string; }`,
+    );
   });
 });
 
@@ -358,6 +482,52 @@ export const run = () => { const counter = create(); counter.add(); return count
   });
 });
 
+describe("number the values of a type as if no union before it were marked", () => {
+  it.each([
+    ["a function without a call", '["a"] | { 1: "a" }', ", other: symbol", ["value", "value_1"]],
+    ["a function with a call", '["a"] | { 1: "a" }', "", ["value", "value_1"]],
+    [
+      "a union that it lists only a second time",
+      '["a", string | number] | { 1: "a" }',
+      ", other: symbol",
+      ["value_2", "value_3"],
+    ],
+  ])("after %s", (_label, union, parameters, names) => {
+    const frame = frameModel(
+      `export const skip = (value: ${union}${parameters}) => 0;
+export const keep = <Kept extends string | number>(kept: Kept) => 0;
+`,
+      "/project/keep.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a function it can't call");
+    const note = frame.notes.find((line) => line.startsWith("tla-ts calls keep"));
+    expect(note?.match(/value\w*(?= \\in)/g)).toEqual(names);
+  });
+});
+
+describe("choose the start values of a variable without an initializer", () => {
+  it.each([
+    ["on at most 10,000 values of a union that TLC compares", "", []],
+    [
+      "at undefined where such a union has more values",
+      " fourth: Digit;",
+      [
+        "tla-ts starts entry at undefined, as Node does: { first: Digit; second: Digit; third: Digit; fourth: Digit; item: Item; } isn't finite: it has 80,000 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union",
+      ],
+    ],
+  ])("starts it %s", (_label, field, notes) => {
+    const frame = frameModel(
+      `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+type Item = bigint | { a: 1 };
+let entry: { first: Digit; second: Digit; third: Digit;${field} item: Item };
+export const clear = () => { entry.first = 0; };
+`,
+      "/project/entry.ts",
+    );
+    expect(frame.kind === "framed" && frame.notes).toEqual(notes);
+  });
+});
+
 describe("choose the arguments of an exported class's constructor", () => {
   const frameClass = (parameters: string) => {
     const path = "/project/form.ts";
@@ -396,6 +566,36 @@ describe("choose the arguments of an exported class's constructor", () => {
     expect(
       frameModel(`export const make = (${parameters}) => 1;\n`, "/project/make.ts"),
     ).toMatchObject({ notes: [`tla-ts calls no make: its parameters ${lists}`] });
+  });
+
+  const mixed = "(string | number)[] | undefined";
+  const mixes = `${mixed} mixes values that TLC can't compare, such as a string and a number`;
+
+  it.each([
+    ["every parameter", `first: ${mixed}, second: ${mixed}, third: ${mixed}`, []],
+    [
+      "the required parameters",
+      `first: number, second?: ${mixed}`,
+      [`tla-ts calls new Form without second: ${mixes}`],
+    ],
+  ])("passes %s where unions hold values that TLC can't compare", (_value, parameters, notes) => {
+    const frame = frameClass(parameters);
+    expect(frame.kind === "framed" && frame.notes).toEqual(notes);
+  });
+
+  it("skips a class as it skips a function whose unions make too many argument lists", () => {
+    const parameters = ["first", "second", "third", "fourth"]
+      .map((name) => `${name}: ${mixed}`)
+      .join(", ");
+    const frame = frameClass(parameters);
+    expect(frame.kind === "unbuilt" && [...frame.unbuilt]).toEqual([
+      ["Form", `tla-ts can't choose every value of the parameter first of new Form: ${mixes}`],
+    ]);
+    expect(
+      frameModel(`export const make = (${parameters}) => 1;\n`, "/project/make.ts"),
+    ).toMatchObject({
+      notes: [`tla-ts calls no make: its parameter first takes values it can't list: ${mixes}`],
+    });
   });
 
   it("builds no class whose arrays make more lists than TLC can list", () => {

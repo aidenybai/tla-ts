@@ -10,6 +10,23 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("renders a component without an optional prop whose values TLC can't compare", () => {
+    const outcome = checkComponents(
+      "tags.tsx",
+      [],
+      [
+        [
+          'start }: { isRemovable: boolean; start?: "one" | "two" }',
+          "start, labels }: { isRemovable: boolean; isLarge: boolean; start?: string; labels?: (string | number)[] }",
+        ],
+      ],
+    );
+    expect(outcome.notes).toContain(
+      "tla-ts renders Tags without its prop labels: its prop labels is (string | number)[] | undefined, whose values tla-ts can't list",
+    );
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("renders no component whose required prop takes values it can't list", () => {
     const outcome = checkComponents(
       "tags.tsx",

@@ -47,6 +47,7 @@ import {
   VALUE_TAGS,
 } from "./tags";
 import { getUnitsOf } from "./units";
+import { CONSTRUCTED, createListedValues, type ListedValues } from "./listed-values";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
 import { CALL_NAME, listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
@@ -69,6 +70,7 @@ import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
   type ClassInstance,
+  type InstanceParameter,
   type LimitedInstance,
   getEndlessGrowth,
   isReadOnly,
@@ -325,6 +327,7 @@ type PropsPlan = ListedProps | StoppedProps | NarrowedProps;
 interface Domain {
   text: string;
   size: number;
+  values: ListedValues;
   isTagged?: boolean;
 }
 
@@ -373,8 +376,29 @@ interface ExportFacts {
   domains: (Domain | Infinite)[];
   nameStarts: readonly number[];
   assumed: string[];
+  hasMixed: boolean;
+  isMixed: boolean;
   isPartial: boolean;
   guarded: ReadonlyMap<Parameter, Guard>;
+}
+
+interface RungWalk {
+  getFacts: (index: number) => ExportFacts;
+  unsure: number;
+  isMixable: boolean;
+  fields: readonly (readonly DeferredField[])[];
+}
+
+interface SampledFacts {
+  facts: ExportFacts;
+  isFitting: boolean;
+}
+
+interface ChosenValues {
+  plan: PropsPlan;
+  facts: ExportFacts;
+  isFitting: boolean;
+  omissions: readonly string[];
 }
 
 interface ReachedModule {
@@ -445,6 +469,22 @@ interface DeferredField {
   domains: readonly Domain[];
 }
 
+interface ConstructedParameter {
+  binding: string;
+  parameter: InstanceParameter;
+  domain: string | Infinite;
+  taken: string[];
+  unchosen: string | undefined;
+  size: number;
+}
+
+interface ConstructedLists {
+  parameters: ConstructedParameter[];
+  taken: string[];
+  count: number;
+  most: number;
+}
+
 interface UntypedCall {
   node: ts.Node;
   names: ReadonlySet<string>;
@@ -466,7 +506,7 @@ interface Expansion {
 
 type DomainEffect =
   | { kind: "note"; group: number; note: string }
-  | { kind: "unsure"; group: number }
+  | { kind: "unsure" | "mixed"; group: number }
   | { kind: "field"; index: number; deferred: DeferredField };
 
 interface DomainFrame {
@@ -538,6 +578,7 @@ interface DomainRowTree extends DomainRowNode {
   isMethod: boolean;
   props: ReadonlySet<string> | undefined;
   isSampling: boolean;
+  isMixing: boolean;
   eagerRung: number;
   numberRung: number;
   isRunAllowed: boolean;
@@ -628,7 +669,6 @@ export const DATE_VALUES = [
 const TAGGED_KINDS = new Set(["number", "string", "bigint"]);
 
 const MODEL_LITERALS = new Set(["Null", "Undefined"]);
-
 const TAGGED_SHAPE: Shape = { kind: "function", keys: "string", values: new Map() };
 
 const MOST_TYPE_CHARACTERS = 320;
@@ -661,18 +701,39 @@ const UNLISTED_KINDS = [
   "an object with methods",
 ];
 
-const VALUE_KINDS = ["string", "number", "bigint", "boolean", "array", "Set", "Map", "object"];
+export const VALUE_KINDS = [
+  "string",
+  "number",
+  "bigint",
+  "boolean",
+  "array",
+  "Set",
+  "Map",
+  "object",
+];
 
 interface Rung {
   values: readonly number[];
   length: number;
-  numbers: Domain;
+  numbers: NumberRange;
 }
 
+interface NumberRange {
+  text: string;
+  least: number;
+  size: number;
+}
+
+const getNumberRange = (least: number, most: number): NumberRange => ({
+  text: `${least}..${most}`,
+  least,
+  size: most - least + 1,
+});
+
 const RUNGS: readonly Rung[] = [
-  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: { text: "-3..3", size: 7 } },
-  { values: [0, 1], length: 2, numbers: { text: "-1..1", size: 3 } },
-  { values: [0], length: 1, numbers: { text: "0..1", size: 2 } },
+  { values: [0, 1, 2], length: MAX_ARRAY_LENGTH, numbers: getNumberRange(-3, 3) },
+  { values: [0, 1], length: 2, numbers: getNumberRange(-1, 1) },
+  { values: [0], length: 1, numbers: getNumberRange(0, 1) },
 ];
 
 const ALL_RUNGS = (1 << RUNGS.length) - 1;
@@ -750,6 +811,7 @@ const BOUND_PREFIXES = [
   "signals",
   "table",
   "value",
+  "marked_value",
 ] as const;
 
 type BoundPrefix = (typeof BOUND_PREFIXES)[number];
@@ -1906,14 +1968,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     fieldSearch: FieldSearch = {},
   ) => {
     let found = RUNGS.map((): Domain[] | Infinite => NO_DOMAINS);
+    const outerMixed = flagged.mixed;
+    const effectStart = domainEffects.length;
+    let mixed = 0;
     for (let position = 0; position < types.length; position++) {
       const listing = getRungMask(mask, (index) => Array.isArray(found[index]));
       if (listing === 0) break;
+      flagged.mixed = 0;
       const domains = findSizedDomain(types[position], listing, {
         node: nodes[position],
         isHeldOptional: fieldSearch.isHeldOptional?.(position),
         isMethod: fieldSearch.isMethod,
       });
+      if (mixed !== 0) {
+        const unlistable =
+          getRungMask(listing, (index) => isUnlisted(domains[index])) & ~flagged.mixed;
+        dropMixed(effectStart, unlistable);
+        mixed &= ~unlistable;
+      }
+      mixed |= flagged.mixed;
       const previous = found;
       found = mapRungs(mask, [previous, domains], (index) => {
         const before = previous[index];
@@ -1922,6 +1995,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return isUnlisted(domain) ? domain : [...before, domain];
       });
     }
+    flagged.mixed = outerMixed | mixed;
     return found;
   };
   const getLiteral = (type: ts.Type): string | undefined => {
@@ -2122,11 +2196,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     infinite.type === undefined
       ? infinite.reason
       : `${printType(infinite.type)} ${infinite.reason}`;
+  const valueStore = createListedValues();
+  const numberDomains = RUNGS.map((sampled) => ({
+    text: sampled.numbers.text,
+    size: sampled.numbers.size,
+    values: valueStore.getPrimitives(
+      Array.from({ length: sampled.numbers.size }, (_value, index) =>
+        String(sampled.numbers.least + index),
+      ),
+    ),
+  }));
   let rung = RUNGS[0];
   let numberRung = 0;
   let isSampling = true;
+  let isMixing = false;
   let eagerRung = 0;
-  let unsureRungs = 0;
+  const flagged = { unsure: 0, mixed: 0 };
   const getArrayDomain = (
     element: Domain,
     shortest: number,
@@ -2140,6 +2225,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         { length: RUNGS[index].length + 1 - shortest },
         (_value, count) => element.size ** (shortest + count),
       ).reduce((sum, count) => sum + count, 0),
+      values: valueStore.getSequence(
+        Array.from({ length: RUNGS[index].length }, () => element.values),
+        shortest,
+      ),
     };
   };
   const numberTypes = new Set<ts.Type>();
@@ -2263,9 +2352,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
   };
-  const addUnsure = (group: number) => {
-    unsureRungs |= group;
-    addEffect({ kind: "unsure", group });
+  const addFlag = (kind: keyof typeof flagged, group: number) => {
+    flagged[kind] |= group;
+    addEffect({ kind, group });
+  };
+  const dropMixed = (effectStart: number, group: number) => {
+    for (let index = effectStart; index < domainEffects.length; index++) {
+      const effect = domainEffects[index];
+      if (effect.kind === "mixed") {
+        domainEffects[index] = { ...effect, group: effect.group & ~group };
+      }
+    }
   };
   const isMissing = (type: ts.Type) =>
     program.options.exactOptionalPropertyTypes === true &&
@@ -2900,7 +2997,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.path.join(".") === constructor.path.join(".") &&
     known.runner?.module?.binding === constructor.runner?.module?.binding &&
     known.runner?.path.join(".") === constructor.runner?.path.join(".");
-  const getField = (constructor: Constructor, domains: readonly Domain[]) => {
+  const getField = (constructor: Constructor, domains: readonly Omit<Domain, "values">[]) => {
     const base = getFieldBase(constructor);
     const domainKey = hideBoundNames(domains.map((domain) => domain.text).join("\n"));
     const keyed = keyedFields.get(domainKey);
@@ -2948,8 +3045,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const resolveFields = (text: string) =>
     replaceTokens(text, FIELD_MARK, (token) => resolvedFields.get(token) ?? token);
-  const replayFields = (index: number) => {
-    for (const deferred of deferredFields[index]) {
+  const replayFields = (fields: readonly DeferredField[]) => {
+    for (const deferred of fields) {
       resolvedFields.set(
         deferred.token,
         getField(
@@ -3125,6 +3222,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           (sum, part) => sum + part.domains.reduce((product, domain) => product * domain.size, 1),
           0,
         ),
+        values: CONSTRUCTED,
         isTagged: true,
       };
     });
@@ -3181,6 +3279,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return {
       text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
       size: strings.size,
+      values: CONSTRUCTED,
       isTagged: true,
     };
   };
@@ -3224,6 +3323,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return {
       text: `${getCalled("any", "signals", checker.getTypeOfSymbol(signals), "{<<>>}")} \\cup ${getCalled("abort", "reason", checker.getStringType(), '{"aborted"}')}`,
       size: 2,
+      values: CONSTRUCTED,
       isTagged: true,
     };
   };
@@ -3336,13 +3436,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     for (const effect of row.effects) {
       if (effect.kind === "note") {
         addAssumed(effect.group, copyBoundNames(effect.note, offset));
-      } else if (effect.kind === "unsure") {
-        addUnsure(effect.group);
-      } else {
+      } else if (effect.kind === "field") {
         addDeferred(effect.index, {
           ...effect.deferred,
           domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, offset)),
         });
+      } else {
+        addFlag(effect.kind, effect.group);
       }
     }
     const copied = new Map<Domain | Infinite, Domain | Infinite>();
@@ -3372,6 +3472,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             tree.isMethod === isMethod &&
             tree.props === search.props &&
             tree.isSampling === isSampling &&
+            tree.isMixing === isMixing &&
             tree.eagerRung === eagerRung &&
             tree.numberRung === numberRung &&
             tree.isRunAllowed === isRunAllowed,
@@ -3452,6 +3553,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           isMethod,
           props: search.props,
           isSampling,
+          isMixing,
           eagerRung,
           numberRung,
           isRunAllowed,
@@ -3525,6 +3627,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return {
         text: `(${built.text}) \\cup ({[listed |-> [type${listedId} |-> ${value}]] : ${value} \\in (${listed.text})})`,
         size: built.size + listed.size,
+        values: valueStore.getUnion([
+          built.values,
+          valueStore.getTagged("listed", valueStore.getTagged(`type${listedId}`, listed.values)),
+        ]),
         isTagged: true,
       };
     });
@@ -3608,6 +3714,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ? RUNGS.map((sampled) => ({
               text: `{${sampled.values.join(", ")}}`,
               size: sampled.values.length,
+              values: valueStore.getPrimitives(sampled.values.map(String)),
             }))
           : findSizedDomain(constraint, mask);
       return mapRungs(mask, [domains], (index, group) => {
@@ -3626,10 +3733,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
         size: UNKNOWN_VALUES.length,
+        values: valueStore.getTagged(
+          "unknown",
+          valueStore.getPrimitives(UNKNOWN_VALUES.map((_value, position) => String(position + 1))),
+        ),
         isTagged: true,
       });
     }
-    if (type.flags & ts.TypeFlags.Boolean) return getUniform({ text: "BOOLEAN", size: 2 });
+    if (type.flags & ts.TypeFlags.Boolean) {
+      return getUniform({
+        text: "BOOLEAN",
+        size: 2,
+        values: valueStore.getPrimitives(["TRUE", "FALSE"]),
+      });
+    }
     if (type.isUnion()) {
       const members = search.isHeldOptional
         ? type.types.filter((member) => !isMissing(member))
@@ -3683,45 +3800,62 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return mapRungs(mask, [listedOthers], (index, group): Domain | Infinite => {
         const others = listedOthers[index];
         if (!Array.isArray(others)) return others;
+        const enumerated = literalTypes.flatMap((member) => getLiteral(member) ?? []);
+        const literals = enumerated.length > 0 ? [valueStore.getPrimitives(enumerated)] : [];
         const getUnionKind = (taggedTypes: readonly ts.Type[]) =>
           getCommonKind(
             type.types.map((member) => (taggedTypes.includes(member) ? "function" : member)),
           );
-        const constructed = otherTypes.flatMap((inner, position) =>
-          others[position].isTagged === true ? [inner.member] : [],
+        const isTagged = (position: number) => others[position].isTagged === true;
+        const taggedTypes = otherTypes.flatMap((inner, position) =>
+          isTagged(position) ? [inner.member] : [],
         );
-        const isTaggable =
-          getUnionKind(constructed) === undefined &&
-          literalTypes.every((member) => MODEL_LITERALS.has(getLiteral(member) ?? "")) &&
+        const hasModelLiterals = enumerated.every((member) => MODEL_LITERALS.has(member));
+        const isTaggedByKind =
+          getUnionKind(taggedTypes) === undefined &&
+          hasModelLiterals &&
           otherTypes.every(
-            (inner, position) =>
-              others[position].isTagged === true || TAGGED_KINDS.has(getValueKind(inner.member)),
+            (inner, position) => isTagged(position) || TAGGED_KINDS.has(getValueKind(inner.member)),
           );
-        const tagged = isTaggable
-          ? others.map((other, position) => {
-              const kind = getValueKind(otherTypes[position].member);
-              if (other.isTagged === true || kind === "bigint") return other;
-              const value = getBoundName("value", group);
-              return {
-                text: `{[${kind} |-> ${value}] : ${value} \\in (${other.text})}`,
-                size: other.size,
-              };
-            })
-          : others;
         const unionKind = getUnionKind(
-          isTaggable ? otherTypes.map((inner) => inner.member) : constructed,
+          isTaggedByKind ? otherTypes.map((inner) => inner.member) : taggedTypes,
         );
         if (unionKind === "endless") {
           return { type, reason: "holds types that grow without end" };
         }
-        if (unionKind === undefined) {
+        const getKindTag = (position: number) => {
+          const kind = getValueKind(otherTypes[position].member);
+          return !isTaggedByKind || isTagged(position) || kind === "bigint" ? undefined : kind;
+        };
+        const values = others.map((other, position) => {
+          const tag = getKindTag(position);
+          return tag === undefined ? other.values : valueStore.getTagged(tag, other.values);
+        });
+        const areAllComparable = valueStore.areComparable([...literals, ...values]);
+        const hasSharedValue = valueStore.areAmbiguous(values);
+        const isMixed = unionKind === undefined;
+        const isMarked = hasModelLiterals && (hasSharedValue || (!isMixed && !areAllComparable));
+        const isRefused = !isMarked && !areAllComparable;
+        if (isMixed && !isRefused) addFlag("mixed", group);
+        if (isRefused || (isMixed && !isMixing)) {
           return {
             type,
             reason: "mixes values that TLC can't compare, such as a string and a number",
             isIncomparable: true,
           };
         }
-        const enumerated = literalTypes.flatMap((member) => getLiteral(member) ?? []);
+        const tagged = others.map((other, position) => {
+          const tag = isMarked
+            ? `${getValueKind(otherTypes[position].member)}${position + 1}`
+            : getKindTag(position);
+          if (tag === undefined) return other;
+          const value = getBoundName(isMarked ? "marked_value" : "value", group);
+          return {
+            text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
+            size: other.size,
+            values: valueStore.getTagged(tag, other.values),
+          };
+        });
         return {
           text: [
             ...(enumerated.length > 0 ? [`{${enumerated.join(", ")}}`] : []),
@@ -3730,11 +3864,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             .map((domain) => `(${domain})`)
             .join(" \\cup "),
           size: tagged.reduce((size, other) => size + other.size, enumerated.length),
+          values: valueStore.getUnion([...literals, ...tagged.map((other) => other.values)]),
         };
       });
     }
     const literal = getLiteral(type);
-    if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
+    if (literal !== undefined) {
+      return getUniform({
+        text: `{${literal}}`,
+        size: 1,
+        values: valueStore.getPrimitives([literal]),
+      });
+    }
     if (type.isNumberLiteral()) {
       return getUniform({
         type,
@@ -3753,17 +3894,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return getUniform({
         text: `{[bigint |-> ${integer}] : ${integer} \\in {${value}}}`,
         size: 1,
+        values: valueStore.getTagged("bigint", valueStore.getPrimitives([String(value)])),
       });
     }
-    if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
+    if (type.flags & ts.TypeFlags.Number) return getUniform(numberDomains[numberRung]);
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = getBoundName("integer", mask);
-      return getUniform({ text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 });
+      const integers = numberDomains[0];
+      return getUniform({
+        text: `{[bigint |-> ${integer}] : ${integer} \\in ${integers.text}}`,
+        size: integers.size,
+        values: valueStore.getTagged("bigint", integers.values),
+      });
     }
     if (type.flags & ts.TypeFlags.String) {
+      const texts = STRING_VALUES.map(formatString);
       return getUniform({
-        text: `{${STRING_VALUES.map(formatString).join(", ")}}`,
-        size: STRING_VALUES.length,
+        text: `{${texts.join(", ")}}`,
+        size: texts.length,
+        values: valueStore.getPrimitives(texts),
       });
     }
     if (
@@ -3791,13 +3940,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           const elements = listedElements[index];
           if (!Array.isArray(elements)) return elements;
           if (isSetType(checker, type)) {
-            return { text: `SUBSET (${elements[0].text})`, size: 2 ** elements[0].size };
+            return {
+              text: `SUBSET (${elements[0].text})`,
+              size: 2 ** elements[0].size,
+              values: valueStore.getSet(elements[0].values),
+            };
           }
           if (isMapType(checker, type)) {
             const keys = getBoundName("keys", group);
             return {
               text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
               size: (1 + elements[1].size) ** elements[0].size,
+              values: valueStore.getMap(elements[0].values, elements[1].values),
             };
           }
           if (isRestShaped && flags.length <= RUNGS[index].length + 1) {
@@ -3811,12 +3965,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             return getInfinite(type, "tuples with optional or rest elements can have any length");
           }
           const size = elements.reduce((product, element) => product * element.size, 1);
-          if (elements.length === 0) return { text: "{<<>>}", size };
+          const values = valueStore.getSequence(elements.map((element) => element.values));
+          if (elements.length === 0) return { text: "{<<>>}", size, values };
           if (elements.length > 1) {
-            return { text: elements.map((element) => `(${element.text})`).join(" \\X "), size };
+            return {
+              text: elements.map((element) => `(${element.text})`).join(" \\X "),
+              size,
+              values,
+            };
           }
           const element = getBoundName("element", group);
-          return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size };
+          return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size, values };
         },
       );
     }
@@ -3851,7 +4010,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               ),
             )
           : keyType === undefined
-            ? getUniform({ text: "{Undefined}", size: 1 })
+            ? getUniform({
+                text: "{Undefined}",
+                size: 1,
+                values: valueStore.getPrimitives(["Undefined"]),
+              })
             : findSizedDomain(keyType, mask);
       const keys = mapRungs(mask, [listedKeys], (index) => {
         const keyDomain = listedKeys[index];
@@ -3874,6 +4037,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return {
             text: `{[guard |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> {${guard}}]}`,
             size: 1,
+            values: valueStore.getTagged(
+              "guard",
+              valueStore.getTable(keyDomain.values, valueStore.getPrimitives([guard])),
+            ),
           };
         });
       }
@@ -3903,6 +4070,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return {
             text: `{[promised |-> ${inner}] : ${inner} \\in ${domain.text}}`,
             size: domain.size,
+            values: valueStore.getTagged("promised", domain.values),
           };
         };
         if (isUnlisted(keyDomain)) {
@@ -3914,6 +4082,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           return getPromised({
             text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
             size: values.size,
+            values: valueStore.getTagged("constant", values.values),
           });
         }
         addAssumed(
@@ -3924,6 +4093,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return getPromised({
           text: `{[callback |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> (${values.text})]}`,
           size: values.size ** keyDomain.size,
+          values: valueStore.getTagged(
+            "callback",
+            valueStore.getTable(keyDomain.values, values.values),
+          ),
         });
       });
     }
@@ -3946,7 +4119,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               compareNames(left.name, right.name),
           );
     if (search.props !== undefined && properties.length === 0) {
-      return getUniform({ text: `{[${getBoundName("field", mask)} \\in {} |-> TRUE]}`, size: 1 });
+      return getUniform({
+        text: `{[${getBoundName("field", mask)} \\in {} |-> TRUE]}`,
+        size: 1,
+        values: valueStore.getObject([], [], []),
+      });
     }
     const keyedValue = getKeyedValue(type);
     if (keyedValue !== undefined) {
@@ -3954,14 +4131,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return mapRungs(mask, [values, RUNGS], (index, group): Domain | Infinite => {
         const value = values[index];
         if (isUnlisted(value)) return value;
-        const strings = STRING_VALUES.slice(0, RUNGS[index].length);
-        const keys = `{${strings.map(formatString).join(", ")}}`;
+        const strings = STRING_VALUES.slice(0, RUNGS[index].length).map(formatString);
+        const keys = `{${strings.join(", ")}}`;
         addAssumed(group, `string keys as ${keys}`);
         const record = getBoundName("record", group);
         const keySet = getBoundName("keys", group);
         return {
           text: `{[record |-> ${record}] : ${record} \\in UNION {[${keySet} -> (${value.text})] : ${keySet} \\in SUBSET ${keys}}}`,
           size: (1 + value.size) ** strings.length,
+          values: valueStore.getTagged(
+            "record",
+            valueStore.getTable(valueStore.getPrimitives(strings), value.values, true),
+          ),
           isTagged: true,
         };
       });
@@ -4036,6 +4217,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       if (!isNarrowed) break;
     }
+    const keys = properties.map((property) => property.name);
+    const fieldKeys = keys.map((key) => (isNumericKey(key) ? key : formatString(key)));
+    const optional = properties.flatMap((property, position) =>
+      property.flags & ts.SymbolFlags.Optional ? [position] : [],
+    );
     return mapRungs(mask, [listedFields, narrowedNumbers], (index, group): Domain | Infinite => {
       const fields = listedFields[index];
       if (!Array.isArray(fields)) return fields;
@@ -4050,12 +4236,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         }
         addAssumed(group, `numbers in ${printType(type)} as ${numbers}`);
       }
-      const keys = properties.map((property) => property.name);
       const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
       if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
-      const optional = properties.flatMap((property, position) =>
-        property.flags & ts.SymbolFlags.Optional ? [position] : [],
-      );
+      const values = valueStore.getObject(fieldKeys, fields, optional);
       if (optional.length > 0 && keys.some(isNumericKey)) {
         return getInfinite(
           type,
@@ -4073,7 +4256,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           );
         }
         if (getRecordLength(keys, fields, optional, MOST_FIELD_SUFFIX) > MOST_DOMAIN_CHARACTERS) {
-          addUnsure(group);
+          addFlag("unsure", group);
         }
         const parts = Array.from({ length: 2 ** optional.length }, (_value, held) => {
           const shown = keys.flatMap((_innerValue, position) => {
@@ -4090,6 +4273,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return {
           text: parts.map((part) => `(${part.text})`).join(" \\cup "),
           size: parts.reduce((sum, part) => sum + part.size, 0),
+          values,
         };
       }
       const size = fields.reduce((product, field) => product * field.size, 1);
@@ -4097,6 +4281,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return {
           text: `[${keys.map((key, position) => `${key} : (${fields[position].text})`).join(", ")}]`,
           size,
+          values,
         };
       }
       if (
@@ -4114,6 +4299,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           .sort((left, right) => left - right)
           .join(", ")}} -> (${fields[0].text})]`,
         size,
+        values,
       };
     });
   };
@@ -4131,7 +4317,30 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     getListedText(type, findRungDomain(type, search));
   const getType = (node: ts.ParameterDeclaration | ts.VariableDeclaration) =>
     checker.getTypeAtLocation(node.name);
-  // The values that a parameter of an exported function ranges over, which TLC lists.
+  const findStartDomain = (declaration: ts.VariableDeclaration) => {
+    const type = getType(declaration);
+    const variableNotes = assumed[RUNGS.indexOf(rung)];
+    const list = () => {
+      variableNotes.clear();
+      return findRungDomain(type, { node: declaration.type });
+    };
+    flagged.mixed = 0;
+    const plain = list();
+    isMixing = flagged.mixed !== 0 && isUnlisted(plain);
+    const listed = isMixing ? list() : plain;
+    const domain =
+      isMixing && !isUnlisted(listed) && listed.size > INSTANTIATED_LISTS
+        ? getInfinite(
+            type,
+            `it has ${listed.size.toLocaleString("en-US")} values, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} that tla-ts lists for a union of mixed values inside another union`,
+          )
+        : getListedText(type, listed);
+    isMixing = false;
+    return {
+      domain: isInfinite(domain) ? domain : writeBoundNames(domain),
+      taken: getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames),
+    };
+  };
   const getDomain = (facts: ExportFacts, parameter: Parameter, index: number) => {
     const node = parameter.node;
     const domain = getListedText(parameter.type, facts.domains[index]);
@@ -5203,6 +5412,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getUnlistedPropReason = (property: ts.Symbol) =>
     `its prop ${property.name} is ${printType(checker.getTypeOfSymbol(property))}, whose values tla-ts can't list`;
   const planProps = (definition: Exported): PropsPlan => {
+    rung = RUNGS[0];
+    keptProps.delete(definition);
     const props = getParameters(definition).at(0);
     if (props === undefined) return LISTED_PROPS;
     const properties = props.type.getProperties();
@@ -5264,14 +5475,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? []
       : getParameters(definition);
     eagerRung = getLowestRung(mask);
-    unsureRungs = 0;
+    flagged.unsure = 0;
     for (let index = 0; index < RUNGS.length; index++) {
       if ((mask & (1 << index)) === 0) continue;
       assumed[index].clear();
       deferredFields[index] = [];
     }
     const nameStarts = [boundNames.length];
+    const mixedRungs: number[] = [];
     const domains = parameters.map((parameter) => {
+      flagged.mixed = 0;
       const found =
         parameter.node.dotDotDotToken === undefined
           ? findSizedDomain(parameter.type, mask, {
@@ -5280,12 +5493,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             })
           : findListedDomain(parameter.type, mask, { node: parameter.node.type });
       nameStarts.push(boundNames.length);
+      mixedRungs.push(flagged.mixed);
       return found;
     });
     const guarded: ReadonlyMap<Parameter, Guard> = isStep
       ? readGuards(definition, parameters)
       : new Map();
-    return (index: number): ExportFacts => ({
+    const getRungFacts = (index: number): ExportFacts => ({
       rung: RUNGS[index],
       parameters,
       domains: domains.map((domain) => domain[index]),
@@ -5293,9 +5507,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       assumed: [
         ...new Set(getAssumed(index).map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
+      hasMixed: mixedRungs.some((group) => (group & (1 << index)) !== 0),
+      isMixed: isMixing,
       isPartial: assumed[index].has(PARTIAL_NOTE),
       guarded,
     });
+    return { parameters, domains, mixedRungs, guarded, getRungFacts };
   };
   const hasSampleNote = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
@@ -5303,6 +5520,154 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     taken.some(
       (entry) => !entry.startsWith("arrays up to length") && !entry.startsWith("numbers in "),
     );
+  const isWithinLimit = (facts: ExportFacts) =>
+    getListCount(facts) <= INSTANTIATED_LISTS ||
+    (!(isMixing && facts.hasMixed) && !isInstantiated(facts.assumed));
+  const walkRungs = (definition: Exported, isStep: boolean): RungWalk => {
+    rung = RUNGS[0];
+    const walked = getFacts(definition, isStep, ALL_RUNGS);
+    return {
+      getFacts: walked.getRungFacts,
+      unsure: flagged.unsure,
+      isMixable:
+        walked.mixedRungs.some((group) => group !== 0) &&
+        walked.parameters.every(
+          (parameter, position) =>
+            walked.mixedRungs[position] !== 0 ||
+            walked.guarded.has(parameter) ||
+            checker.isOptionalParameter(parameter.node) ||
+            walked.domains[position].some((domain) => !isUnlisted(domain)),
+        ),
+      fields: deferredFields.slice(),
+    };
+  };
+  const sampleFacts = (definition: Exported, isStep: boolean, walk: RungWalk): SampledFacts => {
+    let facts = walk.getFacts(0);
+    let isRewalked = false;
+    const fitting = RUNGS.find((candidate, index) => {
+      if (index > 0) {
+        rung = candidate;
+        isRewalked ||= (walk.unsure & (1 << index)) !== 0;
+        if (isRewalked) {
+          facts = getFacts(definition, isStep, 1 << index).getRungFacts(index);
+        } else {
+          replayFields(walk.fields[index]);
+          facts = walk.getFacts(index);
+        }
+      }
+      return isWithinLimit(facts);
+    });
+    return { facts, isFitting: fitting !== undefined };
+  };
+  const chooseEvery = (
+    definition: Exported,
+    sampled: SampledFacts,
+    isShortenable: boolean,
+  ): ChosenValues => {
+    const facts = sampled.facts;
+    let listed = facts.parameters.length;
+    while (isShortenable && listed > 0 && isLeftOut(facts, listed - 1)) listed--;
+    return {
+      plan: LISTED_PROPS,
+      facts: {
+        ...facts,
+        parameters: facts.parameters.slice(0, listed),
+        domains: facts.domains.slice(0, listed),
+      },
+      isFitting: sampled.isFitting,
+      omissions: facts.parameters
+        .slice(listed)
+        .map(
+          (parameter, position) =>
+            `tla-ts calls ${getShownName(definition)} without ${parameter.name}: ${getUnlistedReason(parameter, facts.domains[listed + position])}`,
+        ),
+    };
+  };
+  const isCalled = (chosen: ChosenValues) =>
+    chosen.plan.kind !== "stopped" &&
+    chosen.isFitting &&
+    findUnlisted(chosen.facts) === undefined &&
+    getListCount(chosen.facts) <= setBound;
+  const saveOutput = () => {
+    const nextIndices = names.getNextIndices();
+    const fields = new Set(constructors.keys());
+    const terms = new Map(openRules.known);
+    const termCount = typeTermBodies.length;
+    const listedCount = listedIds.size;
+    const levels = new Map(cutLevels);
+    return () => {
+      names.setNextIndices(nextIndices);
+      for (const field of constructors.keys()) if (!fields.has(field)) constructors.delete(field);
+      for (const keyed of keyedFields.values()) {
+        for (const [base, added] of keyed) {
+          keyed.set(
+            base,
+            added.filter((field) => fields.has(field)),
+          );
+        }
+      }
+      for (const type of openRules.known.keys()) {
+        const known = terms.get(type);
+        if (known === undefined) openRules.known.delete(type);
+        else openRules.known.set(type, known);
+      }
+      for (const body of typeTermBodies.splice(termCount)) typeTermIndexes.delete(body);
+      for (const [type, listedId] of listedIds) {
+        if (listedId >= listedCount) listedIds.delete(type);
+      }
+      cutLevels.clear();
+      for (const [name, level] of levels) cutLevels.set(name, level);
+      for (const [type, trees] of domainRows) {
+        domainRows.set(
+          type,
+          trees.filter((tree) => !tree.isMixing),
+        );
+      }
+    };
+  };
+  const chooseMixed = (choose: () => ChosenValues) => {
+    const restoreOutput = saveOutput();
+    isMixing = true;
+    const chosen = choose();
+    isMixing = false;
+    if (isCalled(chosen)) return chosen;
+    restoreOutput();
+    return undefined;
+  };
+  const chooseValues = (
+    definition: Exported,
+    isStep: boolean,
+    isShortenable: boolean,
+  ): ChosenValues => {
+    const walk = walkRungs(definition, isStep);
+    const plain = sampleFacts(definition, isStep, walk);
+    const every = chooseEvery(definition, plain, isShortenable);
+    if (isCalled(every)) return every;
+    const mixed = walk.isMixable
+      ? chooseMixed(() => {
+          const sampled = sampleFacts(definition, isStep, walkRungs(definition, isStep));
+          return chooseEvery(definition, sampled, isShortenable);
+        })
+      : undefined;
+    return mixed ?? every;
+  };
+  const chooseProps = (definition: Exported, isStep: boolean): ChosenValues => {
+    flagged.mixed = 0;
+    const plan = planProps(definition);
+    const isMixedPlan = flagged.mixed !== 0;
+    const walk = walkRungs(definition, isStep);
+    const every = {
+      ...chooseEvery(definition, sampleFacts(definition, isStep, walk), false),
+      plan,
+    };
+    if (isCalled(every) || !(isMixedPlan || walk.isMixable)) return every;
+    const mixed = chooseMixed(() => {
+      const mixedPlan = planProps(definition);
+      const sampled = sampleFacts(definition, isStep, walkRungs(definition, isStep));
+      return { ...chooseEvery(definition, sampled, false), plan: mixedPlan };
+    });
+    return mixed ?? every;
+  };
   const factsByExport = new Map<Exported, ExportFacts>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
@@ -5383,7 +5748,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? `only the loaded module can build ${taken.join("; ")}`
       : undefined;
   };
-  const getConstructedLists = (instance: ClassInstance) => {
+  const getConstructedLists = (instance: ClassInstance): ConstructedLists => {
     const parameters = variables.flatMap((variable) => {
       const constructed = instanceParameters.get(variable.declared.name);
       const declaration = variable.declared.declaration;
@@ -5417,19 +5782,32 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       parameters,
       taken,
       count: parameters.reduce((product, constructed) => product * constructed.size, 1),
-      most: isInstantiated(taken) ? INSTANTIATED_LISTS : setBound,
+      most: isMixing || isInstantiated(taken) ? INSTANTIATED_LISTS : setBound,
     };
   };
+  const findSizedLists = (instance: ClassInstance) => {
+    let lists = getConstructedLists(instance);
+    for (const candidate of RUNGS.slice(1)) {
+      if (lists.most !== INSTANTIATED_LISTS || lists.count <= lists.most) break;
+      rung = candidate;
+      lists = getConstructedLists(instance);
+    }
+    rung = RUNGS[0];
+    return lists;
+  };
+  const findUnchosen = (lists: ConstructedLists) =>
+    lists.parameters.find(
+      (constructed) => constructed.parameter.isRequired && constructed.unchosen !== undefined,
+    );
   const constructedLists = new Map(
     instances.map((instance) => {
-      let lists = getConstructedLists(instance);
-      for (const candidate of RUNGS.slice(1)) {
-        if (!isInstantiated(lists.taken) || lists.count <= lists.most) break;
-        rung = candidate;
-        lists = getConstructedLists(instance);
-      }
-      rung = RUNGS[0];
-      return [instance, lists] as const;
+      flagged.mixed = 0;
+      const lists = findSizedLists(instance);
+      isMixing = flagged.mixed !== 0 && findUnchosen(lists) !== undefined;
+      const mixedLists = isMixing ? findSizedLists(instance) : lists;
+      isMixing = false;
+      const isBuilt = findUnchosen(mixedLists) === undefined && mixedLists.count <= mixedLists.most;
+      return [instance, isBuilt ? mixedLists : lists] as const;
     }),
   );
   const constructedDomains = new Map(
@@ -5445,9 +5823,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   );
   for (const [instance, lists] of constructedLists) {
     if (unbuilt.has(instance)) continue;
-    const required = lists.parameters.find(
-      (constructed) => constructed.parameter.isRequired && constructed.unchosen !== undefined,
-    );
+    const required = findUnchosen(lists);
     if (required !== undefined) {
       unbuilt.set(
         instance,
@@ -5489,52 +5865,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const isStep = isStepExport(definition);
     const isComponent = components.has(definition);
     const isHook = hooks.has(definition);
-    rung = RUNGS[0];
-    const propsPlan = isComponent ? planProps(definition) : LISTED_PROPS;
-    const getRungFacts = getFacts(definition, isStep, ALL_RUNGS);
-    const unsure = unsureRungs;
-    let facts = getRungFacts(0);
-    let isRewalked = false;
-    const fitting = RUNGS.find((candidate, index) => {
-      if (index > 0) {
-        rung = candidate;
-        isRewalked ||= (unsure & (1 << index)) !== 0;
-        if (isRewalked) {
-          facts = getFacts(definition, isStep, 1 << index)(index);
-        } else {
-          replayFields(index);
-          facts = getRungFacts(index);
-        }
-      }
-      return !isInstantiated(facts.assumed) || getListCount(facts) <= INSTANTIATED_LISTS;
-    });
-    rung = fitting ?? RUNGS[RUNGS.length - 1];
-    factsByExport.set(definition, facts);
     const isShortenable =
       !isComponent &&
       !isHook &&
       getTag(definition) === undefined &&
       definition.signature?.isArityDispatched !== true;
-    let kept = facts.parameters.length;
-    while (isShortenable && kept > 0 && isLeftOut(facts, kept - 1)) kept--;
+    const chosen = isComponent
+      ? chooseProps(definition, isStep)
+      : chooseValues(definition, isStep, isShortenable);
+    const propsPlan = chosen.plan;
+    const facts = chosen.facts;
+    rung = facts.rung;
+    factsByExport.set(definition, facts);
     const shownName = getShownName(definition);
-    const leftOut = facts.parameters
-      .slice(kept)
-      .map(
-        (parameter, index) =>
-          `tla-ts calls ${shownName} without ${parameter.name}: ${getUnlistedReason(parameter, facts.domains[kept + index])}`,
-      );
-    if (kept < facts.parameters.length) {
-      facts = {
-        rung: facts.rung,
-        parameters: facts.parameters.slice(0, kept),
-        domains: facts.domains.slice(0, kept),
-        nameStarts: facts.nameStarts,
-        assumed: facts.assumed,
-        isPartial: facts.isPartial,
-        guarded: facts.guarded,
-      };
-    }
+    const kept = facts.parameters.length;
     const taken = facts.assumed;
     const count = getListCount(facts);
     const reason =
@@ -5544,7 +5888,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : unbuilt.get(definition.method.instance)) ??
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
-      (fitting === undefined
+      (!chosen.isFitting
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined) ??
       ((isComponent || isHook) && react?.isMountable !== true
@@ -5595,12 +5939,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
     if (reason === undefined && facts.isPartial) partlyCalled.add(definition);
-    if (reason === undefined && leftOut.length > 0) {
+    if (reason === undefined && chosen.omissions.length > 0) {
       keptCounts.set(definition, kept);
-      notes.push(...leftOut);
+      notes.push(...chosen.omissions);
     }
     if (reason === undefined && propsPlan.kind === "narrowed") {
+      isMixing = facts.isMixed;
       notes.push(...getPropsNotes(shownName, propsPlan));
+      isMixing = false;
     }
     if (reason === undefined && isStep && !isPartlyChecked(definition)) steps.push(definition);
     return reason === undefined || untypedCalls.has(definition);
@@ -5734,9 +6080,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         init.push(`${variable.name} \\in ${constructed.domain}`);
       }
     } else if (isVariableDeclaration(declaration) && declaration.initializer === undefined) {
-      assumed[RUNGS.indexOf(rung)].clear();
-      const domain = findDomain(getType(declaration), { node: declaration.type });
-      const taken = getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames);
+      const found = findStartDomain(declaration);
+      const domain = found.domain;
+      const taken = found.taken;
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
@@ -5746,7 +6092,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
       } else {
-        init.push(`${variable.name} \\in ${writeBoundNames(domain)}`);
+        init.push(`${variable.name} \\in ${domain}`);
       }
     }
   }
@@ -6003,7 +6349,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           : type,
       );
   };
-  const addSharedContract = (definition: Exported, subject: ts.Expression, contractRung: Rung) => {
+  const addSharedContract = (
+    definition: Exported,
+    subject: ts.Expression,
+    contractFacts: ExportFacts,
+  ) => {
     const signature = checker.getTypeAtLocation(subject).getCallSignatures().at(-1);
     const node = signature?.getDeclaration();
     if (signature === undefined || node === undefined) return;
@@ -6015,11 +6365,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       signature: { value: signature, note: "", isArityDispatched: false },
     };
     contractedTypes.set(action, readContractedTypes(definition));
-    const index = RUNGS.indexOf(contractRung);
+    const index = RUNGS.indexOf(contractFacts.rung);
     addSharedCalls(
       definition,
       action,
-      () => getFacts(action, false, 1 << index)(index),
+      () => {
+        isMixing = contractFacts.isMixed;
+        const facts = getFacts(action, false, 1 << index).getRungFacts(index);
+        isMixing = false;
+        return facts;
+      },
       (name, dropped, facts) => listCheck(name, action, facts, undefined, dropped),
     );
   };
@@ -6043,7 +6398,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           `tla-ts doesn't check the contract of ${contracted?.name} with ${getHeldText(test.collection)} as ${test.parameter}: it tries them only for a function that the file itself exports`,
         );
       }
-      addSharedContract(definition, subject, contractFacts.rung);
+      addSharedContract(definition, subject, contractFacts);
       return;
     }
     rung = facts.rung;
@@ -6056,7 +6411,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       )
     ) {
       rung = contractFacts.rung;
-      addSharedContract(definition, subject, contractFacts.rung);
+      addSharedContract(definition, subject, contractFacts);
       return;
     }
     addSharedCalls(
