@@ -465,6 +465,32 @@ TLA.contract(half, ({ args, exit }) => {
     expect(results.proved.status).toBe(3);
   });
 
+  it("proves that a class can extend a class that the caller gives, and not that it throws", async () => {
+    const code = `class Base {}
+const extend = (Parent: typeof Base) => {
+  try {
+    class Child extends Parent {}
+    return typeof Child;
+  } catch {
+    return "thrown";
+  }
+};
+TLA.contract(extend, ({ exit }) => exit.ok && exit.value === "function");
+`;
+    const proveSource = (source: string) => {
+      const folder = writeFiles({ "main.ts": source });
+      return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    };
+    const [proved, refuted] = await Promise.all([
+      proveSource(code),
+      proveSource(code.replace('=== "function"', '=== "thrown"')),
+    ]);
+    expect(proved.output).toContain("All 1 obligation proved.");
+    expect(proved.status).toBe(0);
+    expect(refuted.output).toMatch(/\[ERROR\]: 1\/1 obligation failed\./);
+    expect(refuted.status).toBe(3);
+  });
+
   it("checks and proves a law whose inner TLA.exists assumes away some values", async () => {
     const results = await runBoth({
       "main.ts": `export const law = TLA.forall(
