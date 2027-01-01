@@ -94,6 +94,45 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     );
     opened.opened = path;
     types.set(opened, type);
+    for (const [key, valueType, domain] of [
+      ["name", "string", "STRING"],
+      ["length", "number", "Nat"],
+    ] as const) {
+      const place = `${path}.${key}`;
+      const value = createChoice(
+        () => new Symbolic(valueType, simple(options.createParameter(place, domain))),
+      );
+      opened.properties.set(key, {
+        ...createDataProperty(value),
+        isWritable: false,
+        isEnumerable: false,
+      });
+    }
+    return opened;
+  };
+
+  const openClass = (type: ts.Type, path: string) => {
+    const opened = openFunction(type, path);
+    opened.isConstructor = true;
+    options.addAssumption("a class that the caller gives has an object as its prototype");
+    const prototype = heap.createObject("Object", heap.getPrototype("Object"));
+    prototype.opened = `${path}.prototype`;
+    opened.properties.set("prototype", createDataProperty(prototype));
+    for (const property of type.getProperties()) {
+      const isHidden = property.name.startsWith("__@") || property.name.startsWith("__#");
+      if (isHidden || (property.flags & ts.SymbolFlags.Accessor) !== 0) continue;
+      const fieldType = checker.getTypeOfSymbol(property);
+      const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
+      opened.properties.set(
+        property.name,
+        createDataProperty(
+          open(
+            isOptional ? checker.getNullableType(fieldType, ts.TypeFlags.Undefined) : fieldType,
+            `${path}.${property.name}`,
+          ),
+        ),
+      );
+    }
     return opened;
   };
 
@@ -297,6 +336,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       );
       if (primitive !== undefined) return openPrimitive([primitive], path);
     }
+    if (type.getConstructSignatures().length > 0) return openClass(type, path);
     if (type.getCallSignatures().length > 0) return openFunction(type, path);
     if (checker.isTupleType(type)) {
       const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));

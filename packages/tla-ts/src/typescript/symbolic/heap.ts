@@ -919,7 +919,8 @@ export const createHeap = (
       }
       object = getPrototypeOf(object);
     }
-    if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
+    const isListed = opened?.className === "Array" || opened?.isKnownClass === true;
+    if (opened !== undefined && !isListed && typeof key === "string") {
       const added = createOpaque(`${opened.opened}.${String(key)}`);
       opened.properties.set(key, createDataProperty(added));
       return added;
