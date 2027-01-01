@@ -66,6 +66,8 @@ import {
   type State,
   type UnchangedVariable,
   isComplete,
+  createTailCallOverflow,
+  TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { forEachChild } from "./instances";
 import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
@@ -248,7 +250,7 @@ const getRuntimeVariableIndex = (
   let expression = givenExpression;
   let scope = givenScope;
   let isPrimed = isGivenPrimed;
-  for (;;) {
+  for (let link = 0; link < TAIL_CALL_LIMIT; link++) {
     if (expression.kind === "Prime" && isPrimed) {
       expression = expression.expression;
       isPrimed = false;
@@ -301,6 +303,7 @@ const getRuntimeVariableIndex = (
     expression = definition.body;
     scope = undefined;
   }
+  throw createTailCallOverflow();
 };
 
 const isPossiblyAssignable = (target: Expression, isInit: boolean) =>

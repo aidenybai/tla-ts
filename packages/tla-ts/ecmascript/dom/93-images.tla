@@ -118,13 +118,14 @@ ImageParted(answer) ==
      ELSE [kind |-> answer.kind, bytes |-> WebFrom(part, head + 4), list |-> IF type = Absent THEN <<>> ELSE <<<<N("content-type"), type>>>>]
 ImageMarks(bytes, mark, i, acc) ==
   LET at == FetchFind(bytes, mark, i) IN IF at = 0 THEN acc ELSE ImageMarks(bytes, mark, at + Len(mark), Append(acc, at))
+ImageOptions(s, element) ==
+  LET isShared == WebHasAttr(s, element, N("crossorigin")) IN
+  [mode |-> IF isShared THEN N("cors") ELSE N("no-cors"), isImageSet |-> ImageUsesSet(s, element)]
+  @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = IF isShared THEN @ ELSE N("include"), !.destination = N("image"), !.integrity = <<>>]
 ImageFetch(s, element, url, job, isDelaying) ==
   LET key == ImageKey(s, element, WebWriteUrl(url))
-      options == ScriptElementOptions(s, element)
-      asked == [mode |-> IF key.mode = "none" THEN N("no-cors") ELSE N("cors")]
-               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>] @@ [isImageSet |-> ImageUsesSet(s, element)]
       now == WebState(s).time
-      got == ScriptGet(s, url, asked, now)
+      got == ScriptGet(s, url, ImageOptions(s, element), now)
       shown == ImageParted(got.r)
       own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown, WebWriteUrl(url))
       data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", url |-> IF got.r.urls = <<>> THEN WebWriteUrl(url) ELSE WebWriteUrl(got.r.urls[Len(got.r.urls)])] @@ own

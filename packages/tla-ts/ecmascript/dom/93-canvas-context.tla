@@ -53,7 +53,7 @@ CanvasGetContext(s, canvas, kind, options, iface) ==
   LET name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
       given == WebConvert(s, IF IsObject(options) THEN options ELSE Null, [k |-> "dictionary", name |-> name])
       dict == Val(given)
-      \* The getters of the options can change the mode of the canvas.
+      \* The options' getters can have given the canvas a context.
       own == CanvasOf(given.s, canvas)
       isAlpha == dict["alpha"] = True
       settings == [space |-> dict["colorSpace"].value, isRounded |-> dict["colorType"].value = N("unorm8"), isOpaque |-> ~isAlpha]
@@ -184,8 +184,10 @@ CssGivenColor(text, inks) ==
       isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] \notin {CssWord(word) : word \in {N("currentcolor")} \cup CssAccentWords}
       units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
+      isLegacy == color.space \in {N("hsl"), N("hwb")} \/ (parts[1].t = "color" /\ ts[1].t = "function" /\ WebLower(ts[1].v) \in {N("rgb"), N("rgba")} /\ color.alpha # Absent)
+      rgb == CssConverted(color, N("srgb"))
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
-     ELSE IF color = Absent THEN Absent ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
+     ELSE IF color = Absent THEN Absent ELSE IF color.space # N("rgb") /\ isLegacy THEN CssColorOf(N("rgb"), [i \in 1..3 |-> IF rgb.c[i] = Absent THEN PosZero ELSE NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
 \* A color's text with HTML's own form for the opaque ones of sRGB (CSS Color 4 §15.1).
 CanvasColorText(color) ==
   LET Octet(i) == LET n == NumToInt(MathRound(CssClamp(color.c[i], 0, 255))) IN <<HexDigits[(n \div 16) + 1], HexDigits[(n % 16) + 1]>> IN

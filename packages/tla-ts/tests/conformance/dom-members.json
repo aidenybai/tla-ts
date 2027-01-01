@@ -1208,14 +1208,8 @@
   },
   "html": {
     "members": 1477,
-    "implemented": 1453,
+    "implemented": 1459,
     "missing": [
-      "Document.execCommand",
-      "Document.queryCommandEnabled",
-      "Document.queryCommandIndeterm",
-      "Document.queryCommandState",
-      "Document.queryCommandSupported",
-      "Document.queryCommandValue",
       "Window.getter",
       "NotRestoredReasonDetails.reason",
       "NotRestoredReasons.src",
