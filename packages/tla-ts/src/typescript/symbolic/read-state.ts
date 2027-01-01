@@ -325,7 +325,6 @@ const getMemberName = (member: ts.ClassElement) =>
     ? member.name.text
     : member.name && getFixedKey(member.name);
 
-/** Lists the class members that may run when code that names these members does. */
 const listLive = (
   mentions: ReadonlyMap<ts.ClassElement | undefined, ReadonlySet<string>>,
   started: ReadonlySet<ts.ClassElement | undefined>,

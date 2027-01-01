@@ -69,7 +69,6 @@ const CALLBACK_METHODS = new Map([
 const isUnusedResult = (node: ts.Node) =>
   ts.isExpressionStatement(node.parent) || ts.isVoidExpression(node.parent);
 
-/** Whether a class inherits from another one, or from something that isn't known. */
 const isMaybeBelow = (owner: ts.ClassLikeDeclaration, parent: ts.Node, checker: ts.TypeChecker) => {
   const seen = new Set<ts.Node>([owner]);
   for (let base = getBase(owner); base !== undefined;) {
@@ -167,22 +166,29 @@ export const createFieldFinder = (checker: ts.TypeChecker) => {
     return READING_METHODS.has(name) && (isSettled || isHoldingPrimitives(held)) ? "read" : "open";
   };
 
-  const readUse = (access: ts.Node): UseKind => {
-    const node = getOutermostCast(access);
+  const findDirectUse = (node: ts.Node): UseKind | undefined => {
     const user = node.parent;
     if (getWrittenTarget(user) === node) {
       const isValueFresh =
         !isAssignmentTarget(node) || (ts.isBinaryExpression(user) && isFresh(user.right));
       return isValueFresh || isPrimitive(node) ? "write" : "open";
     }
-    if (isPrimitive(node)) return isPatternTarget(node) ? "write" : "read";
-    const isMember =
-      (ts.isPropertyAccessExpression(user) || ts.isElementAccessExpression(user)) &&
-      user.expression === node;
-    if (isMember) {
+    if (!isPrimitive(node)) return undefined;
+    return isPatternTarget(node) ? "write" : "read";
+  };
+
+  const readUse = (access: ts.Node): UseKind => {
+    let node = getOutermostCast(access);
+    let direct = findDirectUse(node);
+    while (direct === undefined && isHolder(node) && !isCalled(getOutermostCast(node.parent))) {
+      node = getOutermostCast(node.parent);
+      direct = findDirectUse(node);
+    }
+    if (direct !== undefined) return direct;
+    const user = node.parent;
+    if (isHolder(node)) {
       const member = getOutermostCast(user);
       const key = getReadKey(node);
-      if (!isCalled(member)) return readUse(user);
       return ts.isCallExpression(member.parent) && key !== undefined
         ? readCall(member.parent, node, key)
         : "open";
@@ -220,7 +226,6 @@ export const createFieldFinder = (checker: ts.TypeChecker) => {
   const isOwner = (field: ts.PropertyDeclaration) => (owner: ts.ClassLikeDeclaration | undefined) =>
     owner === undefined || owner === field.parent || isMaybeBelow(owner, field.parent, checker);
 
-  /** Finds a field that the claims read and that this code may change, with what the rest of the program runs. */
   const findChangedField = (
     claims: StateUse,
     modelled: readonly StateUse[],
@@ -319,18 +324,22 @@ const COMPARISONS = new Set([
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsToken,
 ]);
-const isPatternTarget = (node: ts.Node): boolean => {
-  const user = node.parent;
-  if ((ts.isForOfStatement(user) || ts.isForInStatement(user)) && user.initializer === node) {
-    return true;
-  }
-  if (getWrittenTarget(user) === node) return true;
-  return (
-    (ts.isArrayLiteralExpression(user) ||
-      ts.isObjectLiteralExpression(user) ||
-      ts.isSpreadElement(user) ||
-      ts.isSpreadAssignment(user) ||
-      (ts.isPropertyAssignment(user) && user.initializer === node)) &&
-    isPatternTarget(user)
-  );
+const isHolder = (node: ts.Node) =>
+  (ts.isPropertyAccessExpression(node.parent) || ts.isElementAccessExpression(node.parent)) &&
+  node.parent.expression === node;
+
+const isPatternPart = (node: ts.Node) =>
+  ts.isArrayLiteralExpression(node.parent) ||
+  ts.isObjectLiteralExpression(node.parent) ||
+  ts.isSpreadElement(node.parent) ||
+  ts.isSpreadAssignment(node.parent) ||
+  (ts.isPropertyAssignment(node.parent) && node.parent.initializer === node);
+
+const isPatternTarget = (node: ts.Node) => {
+  let target = node;
+  while (isPatternPart(target)) target = target.parent;
+  const user = target.parent;
+  const isLoopTarget =
+    (ts.isForOfStatement(user) || ts.isForInStatement(user)) && user.initializer === target;
+  return isLoopTarget || getWrittenTarget(user) === target;
 };
