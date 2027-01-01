@@ -275,7 +275,16 @@ export const createGlobals = (
       if (newTarget !== undefined && newTarget !== objects.constructor) {
         return heap.createObject("Object", tools.getNewPrototype(newTarget, "Object"));
       }
-      if (args[0] instanceof JsObject) return args[0];
+      if (args[0] instanceof JsObject) {
+        if (["object", "function"].includes(heap.readTypeName(args[0]))) return args[0];
+        const wrapper = heap.createObject("Wrapper", heap.getPrototype("Object"));
+        wrapper.unknownKeys = {
+          source: "a value whose type says nothing about it",
+          missing: new Set(),
+          isPrototypeUnknown: true,
+        };
+        return wrapper;
+      }
       if (args[0] !== undefined && args[0] !== null) throw heap.refuse("a primitive's object");
       return heap.createPlain();
     },

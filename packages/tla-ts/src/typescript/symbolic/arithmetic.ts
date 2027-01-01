@@ -26,6 +26,7 @@ import {
   createUnknown,
   getIntegerTerm,
   getIdentity,
+  getOpaqueName,
   isOpaque,
   isPrimitive,
   isUnknown,
@@ -172,7 +173,7 @@ const toNumber = (value: JsValue, node: ts.Node): JsValue => {
   }
   if (value.type === "opaque") {
     throw new TlaUnknownValueError(
-      `tla-ts can't prove arithmetic on ${value.value.text.slice(1)}, whose type says nothing about it`,
+      `tla-ts can't prove arithmetic on ${getOpaqueName(value)}, whose type says nothing about it`,
       node,
     );
   }

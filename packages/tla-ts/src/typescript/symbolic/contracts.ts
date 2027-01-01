@@ -615,6 +615,7 @@ export const createContracts = (options: ContractsOptions) => {
       copied.isOpenedTuple = value.isOpenedTuple;
       copied.isKnownClass = value.isKnownClass;
       copied.isPlain = value.isPlain;
+      copied.described = value.described;
       copied.unknownKeys = value.unknownKeys;
       copied.time = value.time;
       copied.primitive = value.primitive;

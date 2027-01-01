@@ -1547,9 +1547,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         listPushed(value.code, isFixed).some(
           (name) => isContents(name) && stopping.every((part) => isNeverStopped(part, name)),
         ) ||
-        listPushedAnywhere(value.code).some(
-          (name) => isContents(name) && files.every((file) => isOnlyPushedTo(file, name)),
-        )
+        (listPushedAnywhere(value.code).some(isContents) &&
+          files.every((file) => isOnlyPushedTo(file, isContents)))
       );
     };
 

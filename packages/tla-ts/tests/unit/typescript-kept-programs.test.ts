@@ -18,6 +18,17 @@ const compileSource = (source: string) =>
     fileName: "spec.ts",
   }).source;
 
+const isTrue = (source: string) => {
+  try {
+    return /Contract[^\n]* ==\n\s*TRUE\n/.test(
+      compileSource(`import { TLA } from "tla";\n${source}`),
+    );
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return false;
+    throw error;
+  }
+};
+
 const compile = (program: Program, claim: string) =>
   compileSource(`import { TLA } from "tla";
 let count = 0;
@@ -926,17 +937,6 @@ TLA.contract(go, ({ args: [value], exit }) => exit.ok || value === 4);
   );
 
   describe("Object as a function", () => {
-    const isTrue = (source: string) => {
-      try {
-        return /Contract[^\n]* ==\n\s*TRUE\n/.test(
-          compileSource(`import { TLA } from "tla";\n${source}`),
-        );
-      } catch (error) {
-        if (error instanceof TlaTypeScriptError) return false;
-        throw error;
-      }
-    };
-
     it.each(["Object(value)", "new Object(value)", "(Object as any)(value)"])(
       "gives back an object that the caller passes: %s",
       (call) => {
@@ -962,5 +962,43 @@ TLA.contract(top, ({ exit }) => exit.ok && exit.value === 2);
         expect(isTrue(source.replace(write, "Object(value);"))).toBe(true);
       },
     );
+
+    it.each([
+      ["object", "typeof Object(value)", '"object"', '"function"'],
+      ["{}", "typeof Object(value)", '"object"', '"function"'],
+      ["{}", "Object(value) === value", "true", "false"],
+    ])("knows that a value of type %s may be something else: %s", (type, result, first, second) => {
+      const createClaim = (claim: string) => `
+export const put = (value: ${type}) => ${result};
+TLA.contract(put, ({ exit }) => exit.ok && (${claim}));
+`;
+      expect(isTrue(createClaim(`exit.value === ${first}`))).toBe(false);
+      expect(isTrue(createClaim(`exit.value === ${first} || exit.value === ${second}`))).toBe(true);
+    });
+
+    it("gives a wrapper whose methods aren't known where the argument may be a number", () => {
+      const source = `
+export const put = (value: {}): any => Object(value).toFixed;
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === undefined);
+`;
+      expect(isTrue(source)).toBe(false);
+    });
+  });
+
+  it.each([
+    ["TLA.eq(exit.value[0], exit.value[1])", "[one, two]"],
+    ["exit.value === 1", "new Set([one, two]).size"],
+    ["exit.value === true", "[one].includes(two)"],
+  ])("tells two objects that it can't follow apart: %s of %s", (claim, result) => {
+    const createPair = (second: string) => `
+export const put = (): any => {
+  const one = new Number(1);
+  const two = ${second};
+  return ${result};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`;
+    expect(isTrue(createPair("new Number(2)"))).toBe(false);
+    expect(isTrue(createPair("one"))).toBe(true);
   });
 });

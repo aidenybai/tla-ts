@@ -297,14 +297,14 @@ export const listPushedAnywhere = (code: ts.Node) => {
   return names;
 };
 
-/** Whether the code only pushes to a list of this name, so that nothing depends on what it holds. */
-export const isOnlyPushedTo = (node: ts.Node, name: string): boolean => {
-  if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
+/** Whether the code only pushes to the list that these names hold, so that nothing depends on what it holds. */
+export const isOnlyPushedTo = (node: ts.Node, isList: (name: string) => boolean): boolean => {
+  if (ts.isIdentifier(node) && !isPropertyName(node) && isList(node.text)) {
     return (
       (ts.isVariableDeclaration(node.parent) && node.parent.name === node) || isPushedSomehow(node)
     );
   }
-  return ts.forEachChild(node, (child) => !isOnlyPushedTo(child, name)) !== true;
+  return ts.forEachChild(node, (child) => !isOnlyPushedTo(child, isList)) !== true;
 };
 
 const isBlindTo = (callback: ts.Expression | undefined, seen: number) =>

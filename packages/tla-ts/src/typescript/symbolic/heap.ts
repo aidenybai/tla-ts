@@ -24,7 +24,9 @@ import {
   isSame,
   isSameProperty,
   getTypeName,
+  createSkippedValue,
   getIdentity,
+  getOpaqueName,
   hasSameKey,
   isFromCaller,
   isOpaque,
@@ -322,6 +324,7 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
 ]);
 
 const TYPE_NAMES = ["object", "function", "string", "number", "boolean", "symbol"] as const;
+const OTHER_TYPE_NAMES = ["function", "string", "number", "boolean", "symbol", "bigint"] as const;
 
 const HOST_STACK = Symbol("stack");
 
@@ -782,7 +785,7 @@ export const createHeap = (
   };
 
   const createSkipped = (name: string) => {
-    const value = createOpaque(name);
+    const value = createSkippedValue(name, unknownCount++);
     fromSkipped.add(value);
     return value;
   };
@@ -790,7 +793,7 @@ export const createHeap = (
   const requireDescribed = (value: JsValue) => {
     if (isOpaque(value)) {
       if (value === heap.pending) throw new Pending();
-      throw refuseValue(`a use of ${value.value.text.slice(1)}, whose type says nothing about it`);
+      throw refuseValue(`a use of ${getOpaqueName(value)}, whose type says nothing about it`);
     }
   };
 
@@ -2120,18 +2123,28 @@ export const createHeap = (
     );
   };
 
+  const readDescribedName = (value: JsObject) => {
+    const names = value.described === "nothing" ? OTHER_TYPE_NAMES : OTHER_TYPE_NAMES.slice(0, 1);
+    return (
+      names.find((name) => test(getUnknown(`${getLabel(value)} is a ${name}`, "isType"))) ??
+      "object"
+    );
+  };
+
   const readTypeName = (value: JsValue) =>
-    isOpaque(value)
-      ? test(equals(value, undefined))
-        ? "undefined"
-        : (TYPE_NAMES.find((name) =>
-            test(
-              getUnknown(`${getLabel(value)} is a ${name}`, "isType", [
-                ask(value.key, (held) => typeof held === name),
-              ]),
-            ),
-          ) ?? "bigint")
-      : getTypeName(value);
+    value instanceof JsObject && value.described !== "object"
+      ? readDescribedName(value)
+      : isOpaque(value)
+        ? test(equals(value, undefined))
+          ? "undefined"
+          : (TYPE_NAMES.find((name) =>
+              test(
+                getUnknown(`${getLabel(value)} is a ${name}`, "isType", [
+                  ask(value.key, (held) => typeof held === name),
+                ]),
+              ),
+            ) ?? "bigint")
+        : getTypeName(value);
 
   const testObject = (value: JsValue) =>
     isOpaque(value)

@@ -211,6 +211,9 @@ interface UnknownKeys {
   isPrototypeUnknown: boolean;
 }
 
+/** What the type of an opened value says of it: that it is a plain object, that it is an object or a function, or nothing, as {} does. */
+export type Described = "object" | "object or function" | "nothing";
+
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -239,6 +242,7 @@ export class JsObject {
   isOpenedTuple = false;
   isKnownClass = false;
   isPlain = false;
+  described: Described = "object";
   unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
@@ -300,6 +304,11 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
   type === "number"
     ? new Quotient(simple(`${UNKNOWN}${id}`), 1n)
     : new Symbolic(type, simple(`${UNKNOWN}${id}`));
+
+export const createSkippedValue = (name: string, id: number) =>
+  new Symbolic("opaque", simple(`?${name}${UNKNOWN}${id}`));
+
+export const getOpaqueName = (value: Symbolic) => value.value.text.slice(1).split(UNKNOWN)[0];
 
 export const isOpaque = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.type === "opaque";
