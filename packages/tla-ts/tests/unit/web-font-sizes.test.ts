@@ -32,3 +32,22 @@ it("puts the asked share in place of the font's own size-adjust", async () => {
   const checks = [`${getScale(face, "none")} = N("1.5")`, `${getScale(face, "0.8")} = N("1")`];
   expect(await print(checks, false)).toEqual(["TRUE", "TRUE"]);
 });
+
+// https://w3c.github.io/mathml-core/#the-math-script-level-property
+it("scales scripts in math by the constants of their font", async () => {
+  const getShare = (above: number, depth: number, scripts: string) =>
+    `CssNumberText(FontDeeper(NumFromInt(${above}), NumFromInt(${depth}), ${scripts})) = `;
+  const scripts = '<<StrToNum(N("0.8")), StrToNum(N("0.4"))>>';
+  expect(
+    await print(
+      [
+        `${getShare(0, 1, scripts)}N("0.8")`,
+        `${getShare(0, 2, scripts)}N("0.4")`,
+        `${getShare(1, 2, scripts)}N("0.5")`,
+        `${getShare(2, 3, scripts)}N("0.71")`,
+        `${getShare(0, 2, "Absent")}N("0.5041")`,
+      ],
+      true,
+    ),
+  ).toEqual(Array.from({ length: 5 }, () => "TRUE"));
+});

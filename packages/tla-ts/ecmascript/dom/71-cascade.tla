@@ -901,8 +901,10 @@ CssAdjusted(s, cx, target, name, parts) ==
       Specified(axis) == CssSpecifiedWord(s, cx, target, axis)
       \* How deep in nested math an element is, and what that does to its font (MathML Core §4.5 and §4.6).
       Depth(node) == IF node = Absent THEN PosZero ELSE StrToNum(CssComputed(s, cx, node, N("math-depth")))
-      deeper == NumSub(Depth(target), Depth(parent))
-      Scaled == NumMul(parentSize, NumExp(StrToNum(N("0.71")), deeper))
+      depth == Depth(target)
+      above == Depth(parent)
+      scripts == IF parent = Absent THEN Absent ELSE FontScripts(s, cx, parent)
+      Scaled == IF depth = above THEN parentSize ELSE IF NumLess(above, depth) THEN NumMul(parentSize, FontDeeper(above, depth, scripts)) ELSE NumDiv(parentSize, FontDeeper(depth, above, scripts))
   IN CASE name = N("position-area") -> AnchorPlain(parts)
        [] name = N("content") /\ target.pseudo \in {N("::before"), N("::after")} /\ parts = <<CssWord(N("normal"))>> -> <<CssWord(N("none"))>>
        [] parts = <<>> -> parts

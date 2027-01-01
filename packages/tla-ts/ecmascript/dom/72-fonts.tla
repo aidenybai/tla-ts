@@ -27,7 +27,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF "), N("VORG")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF "), N("MATH"), N("VORG")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -588,6 +588,20 @@ FontUsed(s, cx, target, families) ==
   IN FontFacesOf(s, IF set = Absent \/ ~WebFieldOr(cx, "hasFonts", TRUE) THEN <<>> ELSE FontOrdered(s, cx, set), families, FontWish(s, cx, target))
 \* What from-font stands for.
 FontMeant(s, cx, target, basis) == FontMetric(FontMain(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family"))))), basis)
+\* How much smaller scripts and scripts in them are by the MATH table of a font, or Absent without one.
+\* https://w3c.github.io/mathml-core/#the-math-script-level-property
+FontScripts(s, cx, target) ==
+  LET faces == FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family"))))
+      font == FontMain(faces).font
+      at == font.tables[N("MATH")].at
+      start == at + FontShort(font.bytes, at + 4)
+      Share(i, default) == LET n == FontSigned(font.bytes, start + 2 * i) IN NumDiv(NumFromInt(IF n = 0 THEN default ELSE 100 * n), NumFromInt(10000))
+  IN IF faces = <<>> THEN Absent ELSE IF font = Absent THEN Absent ELSE IF N("MATH") \notin DOMAIN font.tables THEN Absent ELSE <<Share(0, 7100), Share(1, 5041)>>
+\* What a font's size is multiplied by from a depth of math to another one that is greater.
+FontDeeper(from, to, scripts) ==
+  LET two == NumFromInt(2)
+      step == IF scripts = Absent THEN <<OneNum, 0>> ELSE IF ~NumLess(PosZero, from) /\ ~NumLess(to, two) THEN <<scripts[2], 2>> ELSE IF from = OneNum THEN <<NumDiv(scripts[2], scripts[1]), 1>> ELSE IF to = OneNum THEN <<scripts[1], 1>> ELSE <<OneNum, 0>>
+  IN NumMul(step[1], NumExp(StrToNum(N("0.71")), NumSub(NumSub(to, from), NumFromInt(step[2]))))
 \* The fonts of a layout's text, or none where they are the host's own.
 FontFacesFor(s, cx, target, families) ==
   LET used == FontUsed(s, cx, target, families)

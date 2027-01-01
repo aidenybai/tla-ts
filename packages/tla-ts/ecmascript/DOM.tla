@@ -5799,6 +5799,8 @@ RECURSIVE FontMetric(_, _)
 RECURSIVE FontAdjusted(_, _)
 RECURSIVE FontUsed(_, _, _, _)
 RECURSIVE FontMeant(_, _, _, _)
+RECURSIVE FontScripts(_, _, _)
+RECURSIVE FontDeeper(_, _, _)
 RECURSIVE FontFacesFor(_, _, _, _)
 RECURSIVE FontShare(_, _, _, _)
 RECURSIVE FontFacesOf(_, _, _, _)
@@ -71505,8 +71507,10 @@ CssAdjusted(s, cx, target, name, parts) ==
       Specified(axis) == CssSpecifiedWord(s, cx, target, axis)
       \* How deep in nested math an element is, and what that does to its font (MathML Core §4.5 and §4.6).
       Depth(node) == IF node = Absent THEN PosZero ELSE StrToNum(CssComputed(s, cx, node, N("math-depth")))
-      deeper == NumSub(Depth(target), Depth(parent))
-      Scaled == NumMul(parentSize, NumExp(StrToNum(N("0.71")), deeper))
+      depth == Depth(target)
+      above == Depth(parent)
+      scripts == IF parent = Absent THEN Absent ELSE FontScripts(s, cx, parent)
+      Scaled == IF depth = above THEN parentSize ELSE IF NumLess(above, depth) THEN NumMul(parentSize, FontDeeper(above, depth, scripts)) ELSE NumDiv(parentSize, FontDeeper(depth, above, scripts))
   IN CASE name = N("position-area") -> AnchorPlain(parts)
        [] name = N("content") /\ target.pseudo \in {N("::before"), N("::after")} /\ parts = <<CssWord(N("normal"))>> -> <<CssWord(N("none"))>>
        [] parts = <<>> -> parts
@@ -73628,7 +73632,7 @@ FontWoff(bytes) ==
             size == FontLong(bytes, at + 12)
             raw == SubSeq(bytes, from + 1, from + packed)
             plain == IF packed = size THEN raw ELSE FontUnpacked("deflate", raw)
-        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF "), N("VORG")} THEN acc
+        IN IF acc = Absent THEN Absent ELSE IF FontTag(bytes, at) \notin FontNeeded \cup {N("OS/2"), N("fvar"), N("name"), N("COLR"), N("CPAL"), N("GSUB"), N("GPOS"), N("GDEF"), N("BASE"), N("vhea"), N("vmtx"), N("HVAR"), N("MVAR"), N("avar"), N("kern"), N("glyf"), N("loca"), N("gvar"), N("CFF "), N("MATH"), N("VORG")} THEN acc
            ELSE IF from > Len(bytes) \/ packed > Len(bytes) - from THEN Absent ELSE IF plain = Absent THEN Absent ELSE IF Len(plain) # size THEN Absent
            ELSE [bytes |-> acc.bytes \o plain, tables |-> (FontTag(bytes, at) :> [at |-> Len(acc.bytes), size |-> size]) @@ acc.tables]
   IN IF Len(bytes) < 44 THEN Absent ELSE IF Len(bytes) < 44 + 20 * count THEN Absent ELSE WebFold(Step, [bytes |-> <<>>, tables |-> <<>>], [i \in 1..count |-> i] \o <<>>)
@@ -74103,6 +74107,17 @@ FontUsed(s, cx, target, families) ==
   LET set == WebSlotOr(s, cx.doc, "fonts", Absent)
   IN FontFacesOf(s, IF set = Absent \/ ~WebFieldOr(cx, "hasFonts", TRUE) THEN <<>> ELSE FontOrdered(s, cx, set), families, FontWish(s, cx, target))
 FontMeant(s, cx, target, basis) == FontMetric(FontMain(FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family"))))), basis)
+FontScripts(s, cx, target) ==
+  LET faces == FontUsed(s, cx, target, FontFamilies(CssComputed(s, cx, target, N("font-family"))))
+      font == FontMain(faces).font
+      at == font.tables[N("MATH")].at
+      start == at + FontShort(font.bytes, at + 4)
+      Share(i, default) == LET n == FontSigned(font.bytes, start + 2 * i) IN NumDiv(NumFromInt(IF n = 0 THEN default ELSE 100 * n), NumFromInt(10000))
+  IN IF faces = <<>> THEN Absent ELSE IF font = Absent THEN Absent ELSE IF N("MATH") \notin DOMAIN font.tables THEN Absent ELSE <<Share(0, 7100), Share(1, 5041)>>
+FontDeeper(from, to, scripts) ==
+  LET two == NumFromInt(2)
+      step == IF scripts = Absent THEN <<OneNum, 0>> ELSE IF ~NumLess(PosZero, from) /\ ~NumLess(to, two) THEN <<scripts[2], 2>> ELSE IF from = OneNum THEN <<NumDiv(scripts[2], scripts[1]), 1>> ELSE IF to = OneNum THEN <<scripts[1], 1>> ELSE <<OneNum, 0>>
+  IN NumMul(step[1], NumExp(StrToNum(N("0.71")), NumSub(NumSub(to, from), NumFromInt(step[2]))))
 FontFacesFor(s, cx, target, families) ==
   LET used == FontUsed(s, cx, target, families)
       hasFonts == WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent)
