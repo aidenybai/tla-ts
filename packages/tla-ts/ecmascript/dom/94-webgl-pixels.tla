@@ -205,6 +205,8 @@ GlStatus(s, this, frame) ==
        [] points = {} -> GLenum.FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT
        [] \E point \in points : ~GlFits(s, version, frame, point) -> GLenum.FRAMEBUFFER_INCOMPLETE_ATTACHMENT
        [] IF version = 1 THEN Cardinality(apart) > 1 ELSE Cardinality(apart) = 2 /\ held[GLenum.DEPTH_ATTACHMENT] # held[GLenum.STENCIL_ATTACHMENT] -> GLenum.FRAMEBUFFER_UNSUPPORTED
+       [] \E one \in points, other \in points : one < other /\ other < GLenum.DEPTH_ATTACHMENT /\ held[one] = held[other] -> GLenum.FRAMEBUFFER_UNSUPPORTED
+       [] Cardinality({GlSamplesOf(s, held[point].object) : point \in points}) > 1 -> GLenum.FRAMEBUFFER_INCOMPLETE_MULTISAMPLE
        [] Cardinality(sides) > 1 -> GLenum.FRAMEBUFFER_INCOMPLETE_DIMENSIONS
        [] OTHER -> GLenum.FRAMEBUFFER_COMPLETE
 GlCanUse(s, this, name) == GlStatus(s, this, GlGet(s, this, name)) = GLenum.FRAMEBUFFER_COMPLETE
@@ -329,7 +331,7 @@ GlReadError(s, this, box, format, type) ==
        [] type \notin (DOMAIN GlTypesOf(s, this) \ {GLenum.UNSIGNED_INT_24_8, GLenum.FLOAT_32_UNSIGNED_INT_24_8_REV}) -> GLenum.INVALID_ENUM
        [] box[3] < 0 \/ box[4] < 0 -> GLenum.INVALID_VALUE
        [] ~GlCanUse(s, this, GlReadName(s, this)) -> GLenum.INVALID_FRAMEBUFFER_OPERATION
-       [] place = Absent -> GLenum.INVALID_OPERATION
+       [] place = Absent \/ GlIsMany(s, this) -> GLenum.INVALID_OPERATION
        [] <<format, type>> # way /\ (isWhole \/ <<format, type>> # <<GLenum.RGBA, GLenum.UNSIGNED_BYTE>>) -> GLenum.INVALID_OPERATION
        [] OTHER -> Absent
 GlReadPixels(s, this, a, view, skipped) ==

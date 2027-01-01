@@ -478,7 +478,7 @@ GlDraw(s, this, mode, elements, instances) ==
       whole == IF isJoined THEN deep ELSE Put(deep, job.places.stencil, done.frame.stencil)
   IN IF error # Absent THEN GlFail(s, this, error) ELSE IF elements.list = <<>> \/ instances = 0 THEN Ok(s, Undefined)
      ELSE IF GlIsCaptureShort(s, this, program, mode, instances * Len(elements.corners)) THEN GlFail(s, this, GLenum.INVALID_OPERATION)
-     ELSE Ok(IF job.isIdle THEN done.s ELSE GlEnded(whole, this), Undefined)
+     ELSE Ok(IF job.isIdle THEN done.s ELSE GlEnded(GlCounted(whole, this, done.frame.passed), this), Undefined)
 GlArraysDraw(s, this, mode, first, count, instances) ==
   LET error == GlCaptureError(s, this, mode, FALSE) IN
   CASE mode \notin GlModesDrawn -> GlFail(s, this, GLenum.INVALID_ENUM)

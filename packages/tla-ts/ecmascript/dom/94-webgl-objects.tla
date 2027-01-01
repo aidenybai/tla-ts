@@ -41,7 +41,7 @@ WebGLRenderingContextBase_deleteBuffer(s, this, a) ==
       freed == WebFold(Free, GlDelete(s, a[1]), SetToSeqFrom(DOMAIN GlBindingsOf(s, this), <<>>))
       arrays == GlArrays(freed, this)
       list == [i \in DOMAIN arrays.list |-> IF arrays.list[i].buffer = a[1] THEN [arrays.list[i] EXCEPT !.buffer = Null] ELSE arrays.list[i]] \o <<>>
-  IN Ok(IF ~GlIsLive(s, a[1]) THEN s ELSE GlPutArrays(freed, this, [arrays EXCEPT !.list = list]), Undefined)
+  IN Ok(IF ~GlIsLive(s, a[1]) THEN s ELSE GlUnpointed(GlPutArrays(freed, this, [arrays EXCEPT !.list = list]), this, a[1]), Undefined)
 GlUsages == {GLenum.STREAM_DRAW, GLenum.STATIC_DRAW, GLenum.DYNAMIC_DRAW}
 GlMoreUsages == GlUsages \cup {GLenum.STREAM_READ, GLenum.STREAM_COPY, GLenum.STATIC_READ, GLenum.STATIC_COPY, GLenum.DYNAMIC_READ, GLenum.DYNAMIC_COPY}
 \* The bytes of a buffer source: [buffer, offset, length, size], with the bytes of an element in size.

@@ -44,7 +44,7 @@ GlLimitRows ==
      <<GLenum.SUBPIXEL_BITS, "int", 4>> >>
 GlTable(rows) == WebFold(LAMBDA held, row : (row[1] :> row[3]) @@ held, <<>>, rows)
 GlKindTable(rows) == WebFold(LAMBDA held, row : (row[1] :> row[2]) @@ held, <<>>, rows)
-GlStateKinds == GlKindTable(GlRows(<<1, 1>>) \o GlMoreRows)
+GlStateKinds == GlKindTable(GlRows(<<1, 1>>) \o GlMoreRows \o GlTwoRows)
 GlLimitKinds == GlKindTable(GlLimitRows)
 GlLimits == GlTable(GlLimitRows)
 
@@ -53,8 +53,8 @@ GlAttributeStart == [buffer |-> Null, isEnabled |-> FALSE, size |-> 4, type |-> 
 GlArraysStart == [elements |-> Null, list |-> Repeat(GlAttributeStart, GlAttributes) \o <<>>]
 \* What a context is at first, and again once it is restored.
 GlStart(version, attributes, format, size) ==
-  [errors |-> <<>>, extensions |-> <<>>, state |-> GlTable(GlRows(size) \o (IF version = 2 THEN GlMoreRows ELSE <<>>)), units |-> Repeat(<<>>, GlUnits) \o <<>>, arrays |-> GlArraysStart, array |-> Null,
-   currents |-> Repeat([kind |-> "float", list |-> <<PosZero, PosZero, PosZero, OneNum>>], GlAttributes) \o <<>>, buffers |-> GlBuffersOf(attributes, format, size), size |-> size, format |-> format, shownIn |-> Absent]
+  [errors |-> <<>>, extensions |-> <<>>, state |-> GlTable(GlRows(size) \o (IF version = 2 THEN GlMoreRows \o GlTwoRows ELSE <<>>)), units |-> Repeat(<<>>, GlUnits) \o <<>>, arrays |-> GlArraysStart, array |-> Null,
+   currents |-> Repeat([kind |-> "float", list |-> <<PosZero, PosZero, PosZero, OneNum>>], GlAttributes) \o <<>>, buffers |-> GlBuffersOf(attributes, format, size), size |-> size, format |-> format, shownIn |-> Absent] @@ (IF version = 2 THEN GlTwoStart ELSE <<>>)
 GlModes == [webgl |-> 1, webgl2 |-> 2]
 GlGetContext(s, canvas, mode, options) ==
   LET Is(name) == options[name] = True
@@ -152,6 +152,7 @@ WebGLRenderingContextBase_getParameter(s, this, a) ==
       bindings == IF isTwo THEN GlMoreTextureQueries @@ GlTextureQueries ELSE GlTextureQueries
       reading == GlReadWay(s, this)
       Text(units) == Ok(s, Str(units))
+      more == IF isTwo THEN GlTwoFact(s, this, name) ELSE Absent
   IN CASE name \in DOMAIN slots.state -> GlValue(s, GlStateKinds[name], slots.state[name])
        [] name \in DOMAIN GlLimits -> GlValue(s, GlLimitKinds[name], GlLimits[name])
        [] name \in DOMAIN bindings -> Ok(s, GlBound(s, this, GlUnit(s, this), bindings[name]))
@@ -162,7 +163,7 @@ WebGLRenderingContextBase_getParameter(s, this, a) ==
        [] name \in DOMAIN GlStrings -> Text(GlStrings[name])
        [] name = GLenum.VERSION -> Text(IF isTwo THEN N("WebGL 2.0") ELSE N("WebGL 1.0"))
        [] name = GLenum.SHADING_LANGUAGE_VERSION -> Text(IF isTwo THEN N("WebGL GLSL ES 3.00") ELSE N("WebGL GLSL ES 1.0"))
-       [] OTHER -> GlFailNull(s, this, GLenum.INVALID_ENUM)
+       [] OTHER -> IF more = Absent THEN GlFailNull(s, this, GLenum.INVALID_ENUM) ELSE more
 
 WebGLRenderingContextBase_get_canvas(s, this) == Ok(s, Slots(s, this).canvas)
 WebGLRenderingContextBase_get_drawingBufferWidth(s, this) == Ok(s, IntV(Slots(s, this).size[1]))
@@ -307,5 +308,5 @@ GlRunTask(s, task) ==
       size == GlSize(s, slots.canvas)
       attributes == slots.attributes
       fresh == SetSlots(s, task.context, [loss |-> Absent, era |-> slots.era + 1] @@ [GlStart(slots.version, attributes, IF attributes["alpha"] = True THEN GLenum.RGBA8 ELSE GLenum.RGB8, size) EXCEPT !.extensions = slots.extensions])
-  IN IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE]]) ELSE told.s
+  IN IF task.step = "ready" THEN GlMakeReady(s, task.context) ELSE IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE]]) ELSE told.s
      ELSE GlFire(GlShow(fresh, task.context), task.context, N("webglcontextrestored")).s

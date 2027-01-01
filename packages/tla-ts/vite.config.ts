@@ -166,6 +166,8 @@ const SLOW_TESTS = [
   "web-pages-webgl-drawing",
   "web-pages-webgl-images",
   "web-pages-webgl-shaders",
+  "web-pages-webgl2",
+  "web-pages-webgl2-buffers",
   "website-recorded-runs",
 ].map((innerName) => `tests/unit/${innerName}.test.ts`);
 

@@ -159,7 +159,7 @@ CanvasRunTask(s, task) ==
       r == WebLeaveScript(Call(WebEnterCallback(made.s, task.callback, N("BlobCallback")), task.callback, Undefined, <<made.v>>))
   IN CASE task.step = "file" -> IF r.c.type = "throw" THEN WebReportFor(r.s, task.callback, r.c.value) ELSE r.s
        [] task.step = "blob" -> StreamResolve(made.s, task.promise, made.v)
-       [] task.step \in {"lost", "restored"} -> GlRunTask(s, task)
+       [] task.step \in {"lost", "restored", "ready"} -> GlRunTask(s, task)
        [] OTHER -> CanvasBitmapOf(s, task)
 
 \* Offscreen canvases (§4.12.5.3), with slots sides and canvas, and for one that a canvas element shows, shower.

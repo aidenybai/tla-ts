@@ -47,3 +47,10 @@ const setArray = (place, size, numbers) => {
 `;
 
 export const checkShaders = (script: string) => checkScript(`${SHADERS}${script}`);
+
+const SHADERS2 = `${SHADERS.replace('"webgl"', () => '"webgl2", { antialias: false }')}
+const inNew = (body, head = "") => "#version 300 es\\nprecision highp float; precision highp int; out vec4 color; " + head + " void main() { " + body + " }";
+const POINT = "#version 300 es\\nvoid main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 16.0; }";
+`;
+
+export const checkShaders2 = (script: string) => checkScript(`${SHADERS2}${script}`);

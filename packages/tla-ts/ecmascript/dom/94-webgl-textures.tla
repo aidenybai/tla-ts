@@ -327,7 +327,7 @@ GlCopyInto(s, this, image, layer, at, box) ==
       Row(y) == GlConverted(from.format, image.format, GlRun(from, "plane", place.layer, met[1], met[2] + y, met[3]))
   IN IF met = Absent THEN image ELSE GlWithRows(image, "plane", layer, <<at[1] + met[1] - box[1], at[2] + met[2] - box[2], met[3], met[4]>>, Row)
 GlCopyError(s, this) ==
-  IF ~GlCanUse(s, this, GlReadName(s, this)) THEN GLenum.INVALID_FRAMEBUFFER_OPERATION ELSE IF GlSource(s, this) = Absent THEN GLenum.INVALID_OPERATION ELSE Absent
+  IF ~GlCanUse(s, this, GlReadName(s, this)) THEN GLenum.INVALID_FRAMEBUFFER_OPERATION ELSE IF GlSource(s, this) = Absent \/ GlIsMany(s, this) THEN GLenum.INVALID_OPERATION ELSE Absent
 \* A copy from an image of a texture to itself ("Feedback Loops Between Textures and the Framebuffer").
 GlIsLoop(s, this, texture, key, layer) == LET place == GlSource(s, this) IN place.way = "level" /\ place.holder = texture /\ place.key = key /\ place.layer = layer
 WebGLRenderingContextBase_copyTexImage2D(s, this, a) ==
