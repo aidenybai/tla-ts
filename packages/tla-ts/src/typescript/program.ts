@@ -11,7 +11,14 @@ import {
 } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
-import { canNodeRead, isScriptFile, USUALLY_READ_CODES } from "./early-errors";
+import {
+  canNodeRead,
+  findEarlyError,
+  findSuspiciousModules,
+  getNodeKind,
+  isScriptFile,
+  USUALLY_READ_CODES,
+} from "./early-errors";
 import { getParseErrors, isMisread, readJavaScript } from "./spec/javascript-syntax";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
@@ -2139,6 +2146,53 @@ export const readNodeNames = (
   return read ?? file;
 };
 
+const createUnreadError = (error: ts.Diagnostic) =>
+  new TlaUnreadProgramError(
+    ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+    error.file,
+    error.start,
+  );
+
+const hasNoDuplicateName = () => false;
+
+interface NodeReadOptions {
+  isScript: boolean;
+  original?: ts.SourceFile;
+  hasDuplicateName?: () => boolean;
+}
+
+/** Throws if Node reads a file neither as it's written nor as tsc compiles it. */
+const checkNodeReads = (file: ts.SourceFile, options: NodeReadOptions) => {
+  const hasDuplicateName = options.hasDuplicateName ?? hasNoDuplicateName;
+  const error = findEarlyError(file, options.isScript, hasDuplicateName);
+  const parseErrors = isJavaScriptFile(file.fileName) ? [] : (getParseErrors(file) ?? []);
+  if (error === undefined && parseErrors.length === 0) return;
+  if (canNodeRead(file, parseErrors, hasDuplicateName)) return;
+  const reported = getReportedErrors(options.original ?? file)[0] ?? parseErrors[0];
+  throw reported === undefined && error !== undefined
+    ? new TlaUnreadProgramError(error.message)
+    : createUnreadError(reported);
+};
+
+/** Reads a CommonJS file as Node does, and throws where Node can't read it. */
+export const readCommonJsFile = (file: ts.SourceFile) => {
+  const read = readNodeNames(file, { isScript: true });
+  checkNodeReads(read, { isScript: true, original: file });
+  return read;
+};
+
+/** Throws if Node can't read one of the ES modules. */
+export const checkModulesRead = (modules: readonly ts.SourceFile[]) => {
+  const isJavaScript = (module: ts.SourceFile) => isJavaScriptFile(module.fileName);
+  const suspicious = [
+    ...modules.filter((module) => !isJavaScript(module)),
+    ...findSuspiciousModules(modules.filter(isJavaScript)),
+  ];
+  for (const module of suspicious) checkNodeReads(module, { isScript: false });
+};
+
+const DUPLICATE_NAME_CODES = new Set([2300, 2323, 2440, 2451, 2484]);
+
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -2589,12 +2643,16 @@ export const createProgram = (
     checker,
     options: program.getCompilerOptions(),
     hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
-    getMisreadFiles: () =>
-      program
-        .getSourceFiles()
-        .filter((file) => !file.isDeclarationFile && !program.isSourceFileFromExternalLibrary(file))
-        .map((file) => ({ file, errors: program.getSyntacticDiagnostics(file) }))
-        .filter((misread) => misread.errors.length > 0),
+    hasDuplicateName: (file: ts.SourceFile) =>
+      program.getSemanticDiagnostics(file).some((error) => DUPLICATE_NAME_CODES.has(error.code)),
+    ownFiles: program
+      .getSourceFiles()
+      .filter(
+        (file) =>
+          !file.isDeclarationFile &&
+          !file.fileName.endsWith(".json") &&
+          !program.isSourceFileFromExternalLibrary(file),
+      ),
   };
 };
 
@@ -2605,24 +2663,19 @@ export const createProofProgram = (
 ) => {
   const library = getProgramLibrary(options);
   const program = createProgram(options.source, path, library, system);
-  const misreadFiles = program.getMisreadFiles();
-  if (misreadFiles.length === 0) return program;
-  const renamed = misreadFiles.some((misread) => getReportedErrors(misread.file).length > 0)
+  const originals = new Map(program.ownFiles.map((file) => [file.fileName, file]));
+  const renamed = program.ownFiles.some((file) => getReportedErrors(file).length > 0)
     ? createProgram(options.source, path, library, system, { isReadingNodeNames: true })
     : program;
-  const remaining = new Map(
-    renamed.getMisreadFiles().map((misread) => [misread.file.fileName, misread.errors]),
-  );
-  for (const misread of misreadFiles) {
-    const fileName = misread.file.fileName;
-    const file = renamed.sourceFiles.find((candidate) => candidate.fileName === fileName);
-    if (canNodeRead(file ?? misread.file, remaining.get(fileName) ?? [])) continue;
-    const error = misread.errors[0];
-    throw new TlaUnreadProgramError(
-      ts.flattenDiagnosticMessageText(error.messageText, "\n"),
-      error.file,
-      error.start,
-    );
+  for (const file of renamed.ownFiles) {
+    const isScript =
+      getNodeKind(file.fileName) === "commonjs" ||
+      (getNodeKind(file.fileName) === "open" && !ts.isExternalModule(file));
+    checkNodeReads(file, {
+      isScript,
+      original: originals.get(file.fileName),
+      hasDuplicateName: () => renamed.hasDuplicateName(file),
+    });
   }
   return renamed;
 };

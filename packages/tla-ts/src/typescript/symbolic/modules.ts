@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isNodeModule } from "../common-js";
 import { getBoundNames, hasModifier } from "../context";
-import { parseFile, readNodeNames } from "../program";
+import { checkModulesRead, parseFile, readCommonJsFile, readNodeNames } from "../program";
 import { parseCommonJs } from "../spec/cjs-lexer";
 import { createModuleResolver, getModuleFormat } from "../spec/resolve";
 import type { ProgramSystem } from "../system";
@@ -83,10 +83,15 @@ const createRequireLiteral = (path: string, specifier: string) => {
   return getPresent(literal !== undefined && ts.isStringLiteral(literal) ? literal : undefined);
 };
 
+interface ModuleFiles {
+  sourceFiles: readonly ts.SourceFile[];
+  ownFiles: readonly ts.SourceFile[];
+}
+
 /** Runs a program's module and every module that it imports, and gives the entry's exports. */
 export const runModules = (
   entry: ts.SourceFile,
-  sourceFiles: readonly ts.SourceFile[],
+  program: ModuleFiles,
   system: ProgramSystem,
   heap: Heap,
   realm: Realm,
@@ -129,10 +134,11 @@ export const runModules = (
     return !path.endsWith(".json") && getModuleFormat(path, text, system) === "module"
       ? load(
           path,
-          readNodeNames(
-            sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text),
-            { isScript: false },
-          ),
+          program.ownFiles.find((file) => file.fileName === path) ??
+            readNodeNames(
+              program.sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text),
+              { isScript: false },
+            ),
         )
       : addCommonJs(path);
   };
@@ -242,17 +248,13 @@ export const runModules = (
       const initial = heap.get(module.object, "exports");
       const require = createRequire(module.path);
       if (initial instanceof JsObject) {
-        interpreter.executeCommonJs(
-          readNodeNames(parseFile(module.path, text), { isScript: true }),
-          initial,
-          [
-            ["exports", initial],
-            ["require", require],
-            ["module", module.object],
-            ["__filename", module.path],
-            ["__dirname", module.path.slice(0, module.path.lastIndexOf("/"))],
-          ],
-        );
+        interpreter.executeCommonJs(readCommonJsFile(parseFile(module.path, text)), initial, [
+          ["exports", initial],
+          ["require", require],
+          ["module", module.object],
+          ["__filename", module.path],
+          ["__dirname", module.path.slice(0, module.path.lastIndexOf("/"))],
+        ]);
       }
     }
     heap.set(module.object, "loaded", true);
@@ -460,6 +462,9 @@ export const runModules = (
   const linkPending = () => {
     const added = pending;
     pending = [];
+    checkModulesRead(
+      added.map((module) => module.file).filter((file) => !program.ownFiles.includes(file)),
+    );
     for (const module of added) addExports(module);
     for (const module of added) linkImports(module);
   };

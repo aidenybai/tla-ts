@@ -4,9 +4,12 @@ import { splitNodeLines } from "../paths";
 import { isErrorNamed } from "../realm-checks";
 import { isJavaScriptFile } from "./context";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
+import { stripTypes } from "./spec/strip-types";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
+const IS_MODULE = true;
 const IS_NOT_MODULE = false;
+const IS_STRICT = true;
 const IS_SCRIPT = true;
 
 const SK = ts.SyntaxKind;
@@ -27,7 +30,7 @@ const SK_PARENTHESIZED_EXPRESSION = SK.ParenthesizedExpression;
 const SK_VARIABLE_STATEMENT = SK.VariableStatement;
 const SK_WITH_STATEMENT = SK.WithStatement;
 
-const createRejection = (message: string, node: ts.Node) =>
+const createRejection = (message: string, node?: ts.Node) =>
   new TlaTypeScriptError(`SyntaxError: ${message}`, node);
 
 const rejectLexicalWithBody = (node: ts.Node) => {
@@ -141,6 +144,9 @@ export const markVmAcceptedScript = (sourceFile: ts.SourceFile) => {
   VM_ACCEPTED_SCRIPTS.add(sourceFile);
 };
 
+const getErrorLine = (error: Error) =>
+  Number(/:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1] ?? 1);
+
 // Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
 const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
@@ -154,8 +160,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
       return { error: undefined };
     } catch (error) {
       if (!isErrorNamed(error, "SyntaxError")) throw error;
-      const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
-      return { error: { message: error.message, line: Number(line ?? 1), arrow: undefined } };
+      return { error: { message: error.message, line: getErrorLine(error), arrow: undefined } };
     }
   }
   const run = host
@@ -193,7 +198,7 @@ const strip = () => {
     return stripTypeScriptTypes(written);
   } catch (error) {
     // Node gives this code to an enum or a namespace, once it has parsed the whole file.
-    process.exit(error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? 0 : 1);
+    process.exit(error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? 2 : 1);
   }
 };
 const code = language === "js" ? written : strip();
@@ -212,7 +217,7 @@ const isRead = Object.keys(readers).some((name) => {
 });
 process.exit(isRead ? 0 : 1);`;
 
-const getNodeKind = (fileName: string) => {
+export const getNodeKind = (fileName: string) => {
   if (/\.m[jt]s$/.test(fileName)) return "module";
   return /\.c[jt]s$/.test(fileName) ? "commonjs" : "open";
 };
@@ -263,28 +268,123 @@ const getTextWithoutJsx = (root: ts.Node): string => {
 // TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node reads in all but a few places.
 export const USUALLY_READ_CODES = new Set([1385, 1387, 1477, 18030]);
 
+const getReadStatus = (text: string, language: "js" | "ts", fileName: string) => {
+  const host = globalThis.process;
+  const run = host
+    ?.getBuiltinModule?.("node:child_process")
+    ?.spawnSync(
+      host.versions.bun === undefined ? host.execPath : "node",
+      [
+        "--experimental-vm-modules",
+        "--no-warnings",
+        "-e",
+        READ_CHECK,
+        language,
+        getNodeKind(fileName),
+      ],
+      { input: text, encoding: "utf8" },
+    );
+  return run === undefined || run.error !== undefined ? undefined : run.status;
+};
+
+const getCompiledText = (sourceFile: ts.SourceFile, options: { isVerbatim: boolean }) =>
+  ts.transpileModule(sourceFile.text, {
+    fileName: sourceFile.fileName,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module:
+        getNodeKind(sourceFile.fileName) === "commonjs"
+          ? ts.ModuleKind.CommonJS
+          : ts.ModuleKind.ESNext,
+      jsx: ts.JsxEmit.React,
+      experimentalDecorators: true,
+      verbatimModuleSyntax: options.isVerbatim,
+    },
+  }).outputText;
+
+const isUnusual = (error: ts.Diagnostic) => !USUALLY_READ_CODES.has(error.code);
+
+/** Whether Node reads a file as it's written or as tsc compiles it, which drops a name declared twice. */
 export const canNodeRead = (
   sourceFile: ts.SourceFile,
-  errors: readonly ts.DiagnosticWithLocation[],
+  errors: readonly ts.Diagnostic[],
+  hasDuplicateName: () => boolean,
 ) => {
-  const host = globalThis.process;
-  const childProcess = host?.getBuiltinModule?.("node:child_process");
-  const unusual = errors.filter((error) => !USUALLY_READ_CODES.has(error.code));
-  if (childProcess === undefined) return unusual.length === 0;
-  if (unusual.some((error) => isInJsxMarkup(sourceFile, error.start))) return false;
-  const run = childProcess.spawnSync(
-    host.versions.bun === undefined ? host.execPath : "node",
-    [
-      "--experimental-vm-modules",
-      "--no-warnings",
-      "-e",
-      READ_CHECK,
-      isJavaScriptFile(sourceFile.fileName) ? "js" : "ts",
-      getNodeKind(sourceFile.fileName),
-    ],
-    { input: getTextWithoutJsx(sourceFile), encoding: "utf8" },
+  const unusual = errors.filter(isUnusual);
+  if (unusual.some((error) => isInJsxMarkup(sourceFile, error.start ?? 0))) return false;
+  const isJavaScript = isJavaScriptFile(sourceFile.fileName);
+  const status = getReadStatus(
+    getTextWithoutJsx(sourceFile),
+    isJavaScript ? "js" : "ts",
+    sourceFile.fileName,
   );
-  return run.error === undefined ? run.status === 0 : unusual.length === 0;
+  if (status === undefined) return unusual.length === 0;
+  if (status === 0 || isJavaScript) return status === 0;
+  if (errors.length > 0) return status === 2;
+  return (
+    !hasStrictCallAssignment(sourceFile, IS_STRICT) &&
+    getReadStatus(
+      getCompiledText(sourceFile, { isVerbatim: hasDuplicateName() }),
+      "js",
+      sourceFile.fileName,
+    ) === 0
+  );
+};
+
+const getStrippedText = (sourceFile: ts.SourceFile) =>
+  stripTypes(
+    sourceFile.fileName.endsWith(".tsx")
+      ? ts.createSourceFile(
+          sourceFile.fileName,
+          getTextWithoutJsx(sourceFile),
+          ts.ScriptTarget.ESNext,
+          true,
+        )
+      : sourceFile,
+  );
+
+const getCodeParse = (fileName: string, code: string, isScript: boolean) =>
+  isScript ? { error: getCommonJsError(fileName, code) } : getPortedTextParse(code, IS_MODULE);
+
+const findError = (run: () => void) => {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return error;
+    throw error;
+  }
+};
+
+/** Finds an error that Node may report as it loads a file. canNodeRead tells whether it does. */
+export const findEarlyError = (
+  sourceFile: ts.SourceFile,
+  isScript: boolean,
+  hasDuplicateName: () => boolean,
+) => {
+  const fileName = sourceFile.fileName;
+  const isJavaScript = isJavaScriptFile(fileName);
+  const written = findError(() => {
+    const code = isJavaScript ? sourceFile.text : getStrippedText(sourceFile);
+    rejectEarlyErrors(sourceFile, getCodeParse(fileName, code, isScript), !isScript);
+  });
+  if (written === undefined || isJavaScript || hasStrictCallAssignment(sourceFile, IS_STRICT)) {
+    return written;
+  }
+  const findCompiledError = (options: { isVerbatim: boolean }) =>
+    findError(() => {
+      const error = getCodeParse(fileName, getCompiledText(sourceFile, options), isScript).error;
+      if (error !== undefined) throw createRejection(error.message);
+    });
+  const verbatim = findCompiledError({ isVerbatim: true });
+  const compiled =
+    verbatim === undefined || hasDuplicateName()
+      ? verbatim
+      : findCompiledError({ isVerbatim: false });
+  if (compiled === undefined) return undefined;
+  return written.message.endsWith(compiled.message)
+    ? written
+    : new TlaTypeScriptError(`${fileName} ${compiled.message}`);
 };
 
 export const getModuleSyntaxError = (path: string, text: string) =>
@@ -406,9 +506,19 @@ export const getNodeParses = (
   );
 };
 
-const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sourceFile)) => {
+/** Finds the ES modules that Node may refuse. */
+export const findSuspiciousModules = (modules: readonly ts.SourceFile[]) => {
+  const length = modules.reduce((total, module) => total + module.text.length, 0);
+  const parser = length > PORTED_PARSE_MAX_LENGTH ? createModulesParser() : undefined;
+  const accepted = parser?.parse(modules.map((module) => module.text));
+  return modules.filter((module, index) =>
+    accepted === undefined ? hasPortedEarlyError(module.text) : accepted[index] !== true,
+  );
+};
+
+const getPortedTextParse = (text: string, isModule: boolean, sourceFile?: ts.SourceFile) => {
   try {
-    return { error: getV8SyntaxError(sourceFile.text, { isModule }) };
+    return { error: getV8SyntaxError(text, { isModule }) };
   } catch (error) {
     if (!isStackOverflow(error)) throw error;
     throw new TlaTypeScriptError(
@@ -417,6 +527,9 @@ const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sour
     );
   }
 };
+
+const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sourceFile)) =>
+  getPortedTextParse(sourceFile.text, isModule, sourceFile);
 
 export const hasPortedEarlyError = (text: string) => {
   try {
@@ -473,9 +586,13 @@ const hasPositionInRange = (positions: readonly number[], start: number, end: nu
   return low < positions.length && positions[low] < end;
 };
 
+interface EarlyErrorParse {
+  error: { message: string; line: number } | undefined;
+}
+
 export const rejectEarlyErrors = (
   sourceFile: ts.SourceFile,
-  parse = getNodeParse(sourceFile),
+  parse: EarlyErrorParse | undefined = getNodeParse(sourceFile),
   isModule = !isScriptFile(sourceFile),
 ) => {
   const error = (parse ?? getPortedParse(sourceFile, isModule)).error;
@@ -585,10 +702,10 @@ const getCommonJsError = (fileName: string, code: string) => {
   const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
   if (vm === undefined) {
     const wrapped = `(function (${COMMON_JS_PARAMETERS.join(", ")}) { ${code.replace(/^#!.*/, "")}\n});`;
-    const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ESNext, false);
-    return getPortedParse(sourceFile, IS_NOT_MODULE).error?.message;
+    return getPortedTextParse(wrapped, IS_NOT_MODULE).error;
   }
-  return compileCommonJs(vm, fileName, code)?.message;
+  const error = compileCommonJs(vm, fileName, code);
+  return error === undefined ? undefined : { message: error.message, line: getErrorLine(error) };
 };
 
 export const getCommonJsErrorSource = (fileName: string, code: string) =>
@@ -597,7 +714,7 @@ export const getCommonJsErrorSource = (fileName: string, code: string) =>
   )[0];
 
 export const containsModuleSyntax = (fileName: string, code: string) => {
-  const message = getCommonJsError(fileName, code);
+  const message = getCommonJsError(fileName, code)?.message;
   if (message === undefined) return false;
   const text = `SyntaxError: ${message}`;
   if (MODULE_SYNTAX_ERRORS.some((error) => text.includes(error))) return true;
