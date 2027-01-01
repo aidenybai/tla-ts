@@ -51,6 +51,8 @@ export interface EncodedGraph {
   streamBytes?: Uint8Array;
   isBinaryStream?: boolean;
   rawBytes?: Uint8Array;
+  loadStream?: (start: number, end: number) => void;
+  loadRawBytes?: (start: number, end: number) => void;
 }
 
 export interface BinaryStreamConversion {
@@ -685,7 +687,9 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
 };
 
 const isPositionTable = (value: unknown): value is PositionTable =>
-  isObject(value) && "lines" in value && value.lines instanceof Int32Array;
+  isObject(value) &&
+  Object.keys(value).join("\0") === POSITION_TABLE_SHAPE_KEY &&
+  !Array.isArray(value);
 
 export interface GraphReviver {
   keys: readonly string[];
@@ -705,6 +709,7 @@ interface DeferredKeyEntry {
 
 const OPERATOR_DEF_SHAPE_KEY =
   "kind\0name\0params\0head\0body\0bodyRange\0isLocal\0isRecursive\0location";
+const POSITION_TABLE_SHAPE_KEY = "module\0lines\0columns\0endColumns";
 const PARAM_SHAPE_KEY = "name\0arity\0location";
 const DEF_UNIT_SHAPE_KEY = "kind\0definition";
 const REC_UNIT_SHAPE_KEY = "kind\0declarations\0location";
@@ -1229,6 +1234,7 @@ export const decodeGraph = (
     encoded.tables;
   const onDeferred = options?.onDeferred;
   const deferredObjects = options?.deferredObjects;
+  const loadRawBytes = encoded.loadRawBytes;
   const isDeferredShape = new Uint8Array(shapes.length);
   const isDeferredOpShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) {
@@ -1240,6 +1246,7 @@ export const decodeGraph = (
   const revivedKeys = reviver === undefined ? undefined : JSON.stringify(reviver.keys);
   const isRevivedShape = new Uint8Array(shapes.length);
   const hotShape = new Uint8Array(shapes.length);
+  const isTableShape = new Uint8Array(shapes.length);
   for (let shape = 0; shape < shapes.length; shape++) {
     if (isDeferredShape[shape] !== 0) continue;
     if (revivedKeys !== undefined && JSON.stringify(shapes[shape]) === revivedKeys) {
@@ -1247,6 +1254,9 @@ export const decodeGraph = (
       continue;
     }
     const keys = shapes[shape];
+    if (loadRawBytes !== undefined && keys.join("\0") === POSITION_TABLE_SHAPE_KEY) {
+      isTableShape[shape] = 1;
+    }
     if (keys.length === 2 || keys.length === 3) {
       const joined = keys.join("\0");
       if (joined === PARAM_SHAPE_KEY) hotShape[shape] = 1;
@@ -1262,6 +1272,9 @@ export const decodeGraph = (
   const isLazyDecoded = new Uint8Array(lazyPoolStarts.length);
   const streamBytes = encoded.streamBytes;
   const isBinaryStream = encoded.isBinaryStream === true && streamBytes !== undefined;
+  const streamEnd = streamBytes?.length ?? 0;
+  const loadStream = encoded.loadStream;
+  loadStream?.(0, segmentStarts[0] ?? lazyPoolStarts[0] ?? streamEnd);
   const digits = encoded.stream;
   const templates: (object | undefined)[] = [];
   templates.length = shapes.length;
@@ -1334,6 +1347,16 @@ export const decodeGraph = (
       Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
     return rawBytes;
   };
+  const getRawArray = (arrayTag: number, offset: number, length: number) => {
+    const view = getRawBytes();
+    const byteOffset = view.byteOffset + offset;
+    loadRawBytes?.(offset, offset + length * (arrayTag === UINT8_ARRAY ? 1 : 4));
+    return arrayTag === INT32_ARRAY
+      ? new Int32Array(view.buffer, byteOffset, length)
+      : arrayTag === UINT32_ARRAY
+        ? new Uint32Array(view.buffer, byteOffset, length)
+        : new Uint8Array(view.buffer, byteOffset, length);
+  };
   const shared: unknown[] = [];
   let local: unknown[] = shared;
   let position = 0;
@@ -1396,6 +1419,7 @@ export const decodeGraph = (
       const outerPosition = position;
       const outerLocal = local;
       position = segmentStarts[segment];
+      loadStream?.(position, segmentStarts[segment + 1] ?? lazyPoolStarts[0] ?? streamEnd);
       local = [];
       segmentValues[segment] = readRoot();
       isDecoded[segment] = 1;
@@ -1409,6 +1433,7 @@ export const decodeGraph = (
       const outerPosition = position;
       const outerLocal = local;
       position = lazyPoolStarts[index];
+      loadStream?.(position, lazyPoolStarts[index + 1] ?? streamEnd);
       local = [];
       lazyPoolValues[index] = readRoot();
       isLazyDecoded[index] = 1;
@@ -1486,6 +1511,36 @@ export const decodeGraph = (
         map.set(strings[stringId], intValue);
       }
       return map;
+    };
+    const readPositionsBinary = (): (() => unknown) => {
+      if (streamBytes[position] !== BYTES) {
+        const value = readBinary();
+        return () => value;
+      }
+      position++;
+      const arrayTag = nextBinary();
+      const offset = nextBinary();
+      const length = nextBinary();
+      let array: unknown;
+      return () => (array ??= getRawArray(arrayTag, offset, length));
+    };
+    const readTableBinary = () => {
+      const module = readBinary();
+      const readLines = readPositionsBinary();
+      const readColumns = readPositionsBinary();
+      const readEndColumns = readPositionsBinary();
+      return {
+        module,
+        get lines() {
+          return readLines();
+        },
+        get columns() {
+          return readColumns();
+        },
+        get endColumns() {
+          return readEndColumns();
+        },
+      };
     };
     const readPosTableBinary = (): PositionTable => {
       if (streamBytes[position] === REFERENCE) {
@@ -1616,6 +1671,11 @@ export const decodeGraph = (
             const revived = reviver.revive(getMaker(shape)(readBinary));
             local[slot] = revived;
             return revived;
+          }
+          if (isTableShape[shape] === 1) {
+            const slot = local.length;
+            local.push(undefined);
+            return (local[slot] = readTableBinary());
           }
           if (isDeferredShape[shape] === 0) {
             const maker = sharedMakers[shape] ?? getSharedMaker(shape);
@@ -1749,14 +1809,7 @@ export const decodeGraph = (
           const arrayTag = nextBinary();
           const offset = nextBinary();
           const length = nextBinary();
-          const view = getRawBytes();
-          const byteOffset = view.byteOffset + offset;
-          const array =
-            arrayTag === INT32_ARRAY
-              ? new Int32Array(view.buffer, byteOffset, length)
-              : arrayTag === UINT32_ARRAY
-                ? new Uint32Array(view.buffer, byteOffset, length)
-                : new Uint8Array(view.buffer, byteOffset, length);
+          const array = getRawArray(arrayTag, offset, length);
           local.push(array);
           return array;
         }
@@ -1990,13 +2043,7 @@ export const decodeGraph = (
           const arrayTag = nextBinary();
           const offset = nextBinary();
           const length = nextBinary();
-          const view = getRawBytes();
-          const byteOffset = view.byteOffset + offset;
-          return arrayTag === INT32_ARRAY
-            ? new Int32Array(view.buffer, byteOffset, length)
-            : arrayTag === UINT32_ARRAY
-              ? new Uint32Array(view.buffer, byteOffset, length)
-              : new Uint8Array(view.buffer, byteOffset, length);
+          return getRawArray(arrayTag, offset, length);
         }
         default:
           throw new TlaGraphError(`A graph has no tag ${tag}`);
@@ -2140,14 +2187,7 @@ export const decodeGraph = (
         const arrayTag = next();
         const offset = next();
         const length = next();
-        const view = getRawBytes();
-        const byteOffset = view.byteOffset + offset;
-        const array =
-          arrayTag === INT32_ARRAY
-            ? new Int32Array(view.buffer, byteOffset, length)
-            : arrayTag === UINT32_ARRAY
-              ? new Uint32Array(view.buffer, byteOffset, length)
-              : new Uint8Array(view.buffer, byteOffset, length);
+        const array = getRawArray(arrayTag, offset, length);
         if (isShared) local.push(array);
         return array;
       }

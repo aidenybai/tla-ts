@@ -548,6 +548,38 @@ const getPreparedRealm = (prepared: PreparedHost, globals: readonly HostGlobal[]
   return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
 };
 
+const BLOCK_SIZE = 1 << 14;
+
+const openStreams = (path: string) => {
+  const fileSystem = process.getBuiltinModule("node:fs");
+  const descriptor = fileSystem.openSync(path, "r");
+  const size = fileSystem.fstatSync(descriptor).size;
+  const buffer = Buffer.allocUnsafeSlow(size);
+  const isBlockRead = new Uint8Array(Math.ceil(size / BLOCK_SIZE));
+  const read = (first: number, last: number) => {
+    const end = Math.min((last + 1) * BLOCK_SIZE, size);
+    for (let position = first * BLOCK_SIZE; position < end;) {
+      const count = fileSystem.readSync(descriptor, buffer, position, end - position, position);
+      if (count === 0) throw new TlaError(`${path} ends before its last byte`);
+      position += count;
+    }
+    isBlockRead.fill(1, first, last + 1);
+  };
+  return {
+    buffer,
+    load: (start: number, end: number) => {
+      const last = Math.floor((end - 1) / BLOCK_SIZE);
+      for (let block = Math.floor(start / BLOCK_SIZE); block <= last; block++) {
+        if (isBlockRead[block] === 1) continue;
+        let stop = block;
+        while (stop < last && isBlockRead[stop + 1] === 0) stop++;
+        read(block, stop);
+        block = stop;
+      }
+    },
+  };
+};
+
 export const readPreparedHost = (
   forDifferential = false,
 ):
@@ -564,12 +596,14 @@ export const readPreparedHost = (
   const written: WrittenPreparedHost = JSON.parse(
     fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8"),
   );
-  const buffer = fileSystem.readFileSync(getPath(STREAMS_FILE));
+  const streams = openStreams(getPath(STREAMS_FILE));
+  const buffer = streams.buffer;
   const layout = written.binaryLayout;
   const textSlices = written.textSlices ?? [];
   const sliceBytes = (index: number, align = 4): Uint8Array | undefined => {
     const [offset, length] = layout[index];
     if (length === 0) return undefined;
+    streams.load(offset, offset + length);
     const view = buffer.subarray(offset, offset + length);
     return (view.byteOffset & (align - 1)) === 0 ? view : Uint8Array.from(view);
   };
@@ -613,11 +647,13 @@ export const readPreparedHost = (
   const readExtTables = (): EncodedGraph["tables"] => {
     if (layout.length > 9 && layout[9][1] > 0) {
       const [offset, length] = layout[9];
+      streams.load(offset, offset + length);
       return JSON.parse(buffer.toString("utf8", offset, offset + length)) as EncodedGraph["tables"];
     }
     return written.extensions.tables;
   };
   if (forDifferential) {
+    streams.load(0, buffer.length);
     const graphStrings = graphStringsBin.slice();
     for (const [stringIndex, offset, length] of textSlices) {
       graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
@@ -691,11 +727,18 @@ export const readPreparedHost = (
       oobTexts: [],
     };
   }
-  const oobTexts = textSlices.map(
-    ([_stringIndex, offset, length]) =>
-      () =>
-        buffer.toString("utf8", offset, offset + length),
-  );
+  const oobTexts = textSlices.map(([_stringIndex, offset, length]) => () => {
+    streams.load(offset, offset + length);
+    return buffer.toString("utf8", offset, offset + length);
+  });
+  const getLoader = (index: number) => {
+    const start = layout[index][0];
+    return (from: number, to: number) => streams.load(start + from, start + to);
+  };
+  const getRawBytes = (index: number): Uint8Array | undefined => {
+    const [offset, length] = layout[index];
+    return length === 0 ? undefined : buffer.subarray(offset, offset + length);
+  };
   const [gStreamOff, gStreamLen] = layout[0];
   const [eStreamOff, eStreamLen] = layout[2];
   const isBinaryStream = written.binaryStream === true;
@@ -713,7 +756,9 @@ export const readPreparedHost = (
       stream: "",
       streamBytes: buffer.subarray(eStreamOff, eStreamOff + eStreamLen),
       isBinaryStream,
-      rawBytes: sliceBytes(3),
+      rawBytes: getRawBytes(3),
+      loadStream: getLoader(2),
+      loadRawBytes: getLoader(3),
     };
   };
   return {
@@ -731,7 +776,9 @@ export const readPreparedHost = (
         stream: "",
         streamBytes: buffer.subarray(gStreamOff, gStreamOff + gStreamLen),
         isBinaryStream,
-        rawBytes: sliceBytes(1),
+        rawBytes: getRawBytes(1),
+        loadStream: getLoader(0),
+        loadRawBytes: getLoader(1),
       },
       extensions: {
         tables: [[], [], []],

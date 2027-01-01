@@ -132,20 +132,7 @@ export class TokenLocation implements SourceLocation {
     const table = this.#table;
     const start = this.#startToken;
     const end = this.#endToken;
-    return end < 0
-      ? undefined
-      : {
-          module: table.module,
-          start: {
-            line: table.getLine !== undefined ? table.getLine(start) : table.lines[start],
-            column: table.getColumn !== undefined ? table.getColumn(start) : table.columns[start],
-          },
-          end: {
-            line: table.getLine !== undefined ? table.getLine(end) : table.lines[end],
-            column:
-              table.getEndColumn !== undefined ? table.getEndColumn(end) : table.endColumns[end],
-          },
-        };
+    return end < 0 ? undefined : new TokenRange(table.module, table, start, end);
   }
 
   setRange(startToken: number, endToken: number) {
@@ -209,11 +196,15 @@ export class TokenRange implements SourceRange {
 export const withRangeStart = (range: SourceRange, start: SourceLocation): SourceRange => ({
   module: range.module,
   start,
-  end: range.end,
+  get end() {
+    return range.end;
+  },
 });
 
 export const withRangeEnd = (range: SourceRange, end: SourceLocation): SourceRange => ({
   module: range.module,
-  start: range.start,
+  get start() {
+    return range.start;
+  },
   end,
 });

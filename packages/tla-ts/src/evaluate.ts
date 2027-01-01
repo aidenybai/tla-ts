@@ -1511,7 +1511,9 @@ const getLazyFunctionTemplate = (bounds: Bound[], body: Expression) => {
             },
           ],
     ),
-    body: describeNode(body),
+    get body() {
+      return describeNode(body);
+    },
   };
 };
 
@@ -1527,7 +1529,9 @@ const getLazyFunctionSource = (
       name: parameter.name,
       domain: domains ? domains[parameter.index] : domain,
     })),
-    body: template.body,
+    get body() {
+      return template.body;
+    },
   };
 };
 
@@ -5265,10 +5269,11 @@ export const getLazyFilter = (
 ) => {
   const predicate = getEvaluator(expression.predicate, environment);
   const pattern = expression.bound.pattern;
-  const predicateNode = describeNode(expression.predicate);
   const source = expression.predicate.location.range && {
     names: pattern.kind === "Name" ? pattern.name : pattern.names.join(", "),
-    predicate: predicateNode,
+    get predicate() {
+      return describeNode(expression.predicate);
+    },
   };
   const coverage = environment.coverage;
   const isTestObserved = isBodyVarying(
@@ -5294,7 +5299,7 @@ export const getLazyFilter = (
           : evaluator(bound);
       if (typeof value !== "boolean") {
         throw new TlaEvaluationError(
-          `${isMember ? "The evaluation of predicate" : "Evaluating predicate"} ${predicateNode} yielded non-Boolean value.`,
+          `${isMember ? "The evaluation of predicate" : "Evaluating predicate"} ${describeNode(expression.predicate)} yielded non-Boolean value.`,
         );
       }
       return value;
