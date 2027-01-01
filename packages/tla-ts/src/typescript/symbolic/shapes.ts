@@ -66,8 +66,8 @@ export interface Listing {
   isListed: (origin: Origin) => boolean;
   /** Starts the proof again with a part listed. */
   list: (origin: Origin) => never;
-  /** Starts the proof again with a text measured, where only its length made the proof list it and its value has no list. */
-  measure: (origin: Origin, text: string) => void;
+  /** Starts the proof again with a text measured, where only its length or a join made the proof list it and its value has no list. */
+  measure: (origin: Origin, text?: string) => void;
   /** Keeps which part a term of the proof reads. */
   addTerm: (term: string, origin: Origin) => void;
   addRecord: (term: string, origin: Origin) => void;
@@ -332,6 +332,7 @@ export const createShapes = (
     if (left.kind === "choice" && right.kind === "choice") {
       const members = joinMembers(left.members, right.members);
       if (members.length > MOST_MEMBERS) {
+        listing.measure(origin);
         throw new Overflow(
           heap.refuse(
             `a place of the state that takes more than ${MOST_MEMBERS} values, each of which the program's code needs`,

@@ -2,7 +2,17 @@ import type ts from "@typescript/typescript6";
 import { ENGINE_OVERFLOW, TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
-import { getBinary, getLength, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
+import { formatProofString } from "../proof-domains";
+import {
+  CONCATENATION,
+  getBinary,
+  getLength,
+  getNumber,
+  MINUS,
+  PLUS,
+  simple,
+  type Value,
+} from "../proof-values";
 import { createUnknownTest, getEquality, getRelation, getTruth } from "./arithmetic";
 import {
   createDataProperty,
@@ -1366,6 +1376,29 @@ export const createHeap = (
   const isText = (value: JsValue) =>
     typeof value === "string" || (value instanceof Symbolic && value.type === "string");
 
+  const readText = (value: JsValue): string | Symbolic => {
+    const primitive = toPrimitive(value, "string");
+    if (!(primitive instanceof Symbolic) || primitive.type !== "string") return toText(primitive);
+    requireKnown(primitive);
+    listMeasured(primitive.value.text);
+    return primitive;
+  };
+
+  const getTextTerm = (text: string | Symbolic) =>
+    typeof text === "string" ? simple(formatProofString(text, heap.node)) : text.value;
+
+  const joinTexts = (values: readonly JsValue[]) =>
+    values.map(readText).reduce((left, right) => {
+      if (left === "") return right;
+      if (right === "") return left;
+      if (typeof left === "string" && typeof right === "string") return left + right;
+      heap.hasMeasuredText = true;
+      return new Symbolic(
+        "string",
+        getBinary(CONCATENATION, getTextTerm(left), getTextTerm(right)),
+      );
+    }, "");
+
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
     const primitive = toPrimitive(value, "string");
@@ -1524,6 +1557,7 @@ export const createHeap = (
     findEntry,
     toPrimitive,
     toText,
+    joinTexts,
     isText,
     toKey,
     setBinding,

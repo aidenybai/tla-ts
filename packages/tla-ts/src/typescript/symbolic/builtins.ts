@@ -694,11 +694,12 @@ export const createGlobals = (
       }
       return receiver;
     },
-    join: (receiver, args) =>
-      tools
-        .list(receiver)
-        .map((value) => (value === undefined || value === null ? "" : heap.toText(value)))
-        .join(args[0] === undefined ? "," : heap.toText(args[0])),
+    join: (receiver, args) => {
+      const separator = args[0] === undefined ? "," : heap.joinTexts([args[0]]);
+      return heap.joinTexts(
+        tools.list(receiver).flatMap((value, index) => [index === 0 ? "" : separator, value ?? ""]),
+      );
+    },
     toString: (receiver: JsValue) => {
       const join = heap.get(receiver, "join");
       heap.requireDescribed(join);
