@@ -155,10 +155,11 @@ HTMLCanvasElement_toBlob(s, this, a) ==
       isNone == own.image.width = 0 \/ own.image.height = 0
   IN IF ~own.isClean THEN WebThrow(s, "SecurityError") ELSE Ok(CanvasTask(s, [step |-> "file", callback |-> a[1], image |-> IF isNone THEN Absent ELSE own.image]), Undefined)
 CanvasRunTask(s, task) ==
-  LET made == IF task.image = Absent THEN [s |-> s, v |-> Null] ELSE BlobMake(s, CanvasFile(task.image), N("image/png"))
+  LET made == IF WebFieldOr(task, "image", Absent) = Absent THEN [s |-> s, v |-> Null] ELSE BlobMake(s, CanvasFile(task.image), N("image/png"))
       r == WebLeaveScript(Call(WebEnterCallback(made.s, task.callback, N("BlobCallback")), task.callback, Undefined, <<made.v>>))
   IN CASE task.step = "file" -> IF r.c.type = "throw" THEN WebReportFor(r.s, task.callback, r.c.value) ELSE r.s
        [] task.step = "blob" -> StreamResolve(made.s, task.promise, made.v)
+       [] task.step \in {"lost", "restored"} -> GlRunTask(s, task)
        [] OTHER -> CanvasBitmapOf(s, task)
 
 \* Offscreen canvases (§4.12.5.3), with slots sides and canvas, and for one that a canvas element shows, shower.
@@ -171,7 +172,7 @@ OffscreenCanvas_new(s, this, a) == Ok(SetSlots(s, this, [sides |-> <<CanvasExten
 OffscreenCanvas_get_width(s, this) == Ok(s, IntV(CanvasSides(s, this)[1]))
 OffscreenCanvas_get_height(s, this) == Ok(s, IntV(CanvasSides(s, this)[2]))
 CanvasSetSides(s, this, sides) ==
-  LET s1 == SetSlots(s, this, [sides |-> sides]) IN Ok(IF WebSlotOr(s, this, "canvas", Absent) = Absent THEN s1 ELSE CanvasReset(s1, this), Undefined)
+  LET s1 == SetSlots(s, this, [sides |-> sides]) IN Ok(IF WebSlotOr(s, this, "canvas", Absent) = Absent THEN s1 ELSE IF GlIsMode(CanvasOf(s, this).mode) THEN GlResized(s1, this) ELSE CanvasReset(s1, this), Undefined)
 OffscreenCanvas_set_width(s, this, v) == CanvasSetSides(s, this, <<CanvasExtent(v.value), CanvasSides(s, this)[2]>>)
 OffscreenCanvas_set_height(s, this, v) == CanvasSetSides(s, this, <<CanvasSides(s, this)[1], CanvasExtent(v.value)>>)
 OffscreenCanvas_getContext(s, this, a) == IF CanvasIsGone(s, this) THEN WebThrow(s, "InvalidStateError") ELSE CanvasGetContext(s, this, a[1].value, a[2], "OffscreenCanvasRenderingContext2D")
@@ -179,7 +180,8 @@ CanvasNewBitmap(s, image, isClean) == WebAlloc(s, "ImageBitmap", [image |-> imag
 OffscreenCanvas_transferToImageBitmap(s, this, a) ==
   LET own == CanvasOf(s, this)
       made == CanvasNewBitmap(s, own.image, own.isClean)
-  IN IF CanvasIsGone(s, this) \/ own.mode = "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasPutOn(made.s, this, [image |-> [own.image EXCEPT !.ops = <<>>], isClean |-> TRUE]), made.v)
+  IN IF CanvasIsGone(s, this) \/ own.mode = "none" THEN WebThrow(s, "InvalidStateError") ELSE IF GlIsMode(own.mode) THEN Ok(GlResized(made.s, this), made.v)
+     ELSE Ok(CanvasPutOn(made.s, this, [image |-> [own.image EXCEPT !.ops = <<>>], isClean |-> TRUE]), made.v)
 OffscreenCanvas_convertToBlob(s, this, a) ==
   LET own == CanvasOf(s, this)
       promise == StreamNewPromise(s)
@@ -251,7 +253,8 @@ CanvasBitmapOf(s, task) ==
       picture == PictureDecode(task.bytes)
       error == WebException(s, "InvalidStateError", N("The file isn't an image"))
       image == IF task.image # Absent THEN task.image ELSE CanvasFormatted(picture, task.box, task.options)
-      made == CanvasNewBitmap(s, image, task.isClean)
+      bitmap == CanvasNewBitmap(s, image, task.isClean)
+      made == [bitmap EXCEPT !.s = SetSlots(@, bitmap.v, [isStraight |-> task.options["premultiplyAlpha"].value = N("none")])]
   IN IF task.image = Absent /\ (IF sized = Absent THEN TRUE ELSE sized.width = Absent \/ sized.height = Absent \/ picture = Absent \/ CanvasIsHuge(image)) THEN StreamReject(error.s, task.promise, error.v) ELSE StreamResolve(made.s, task.promise, made.v)
 
 \* Bitmaps and offscreen canvases between realms (§4.12.5.3 and §8.11.2).

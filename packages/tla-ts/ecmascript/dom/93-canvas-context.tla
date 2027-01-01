@@ -37,7 +37,9 @@ CanvasReset(s, canvas) ==
       image == [k |-> "ops", ops |-> <<>>, width |-> sides[1], height |-> sides[2]] @@ own.image
       s1 == CanvasPutOn(s, canvas, [image |-> image, isClean |-> TRUE])
   IN IF own.mode = "2d" THEN SetSlots(s1, own.context, CanvasFresh) ELSE s1
-CanvasAttrChanged(s, element) == IF WebSlotOr(s, element, "canvas", Absent) = Absent THEN s ELSE IF CanvasOf(s, element).mode \in {"2d", "bitmaprenderer"} THEN CanvasReset(s, element) ELSE s
+CanvasAttrChanged(s, element) ==
+  LET mode == CanvasOf(s, element).mode IN
+  IF WebSlotOr(s, element, "canvas", Absent) = Absent THEN s ELSE IF GlIsMode(mode) THEN GlResized(s, element) ELSE IF mode \in {"2d", "bitmaprenderer"} THEN CanvasReset(s, element) ELSE s
 HTMLCanvasElement_get_width(s, this) == Ok(s, IntV(CanvasSides(s, this)[1]))
 HTMLCanvasElement_get_height(s, this) == Ok(s, IntV(CanvasSides(s, this)[2]))
 CanvasSetSide(s, this, name, v, default) ==
@@ -45,7 +47,8 @@ CanvasSetSide(s, this, name, v, default) ==
 HTMLCanvasElement_set_width(s, this, v) == CanvasSetSide(s, this, N("width"), v, 300)
 HTMLCanvasElement_set_height(s, this, v) == CanvasSetSide(s, this, N("height"), v, 150)
 
-\* Contexts (§4.12.5.1). This host has no graphics processor, so it has no WebGL and no WebGPU.
+\* Contexts (§4.12.5.1). This host has no graphics processor, so it has no WebGPU. A context of WebGL has the older name experimental-webgl
+\* too, as in every browser.
 CanvasGetContext(s, canvas, kind, options, iface) ==
   LET own == CanvasOf(s, canvas)
       name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
@@ -56,11 +59,10 @@ CanvasGetContext(s, canvas, kind, options, iface) ==
       sides == CanvasSides(s, canvas)
       made == IF kind = N("2d") THEN WebAlloc(given.s, iface, [canvas |-> canvas, settings |-> dict] @@ CanvasFresh) ELSE WebAlloc(given.s, "ImageBitmapRenderingContext", [canvas |-> canvas, isOpaque |-> ~isAlpha])
       image == CanvasImage(sides[1], sides[2], IF kind = N("2d") THEN settings ELSE [CanvasPlain EXCEPT !.isOpaque = ~isAlpha])
-      mode == IF kind = N("2d") THEN "2d" ELSE "bitmaprenderer"
-  IN IF kind \notin {N("2d"), N("bitmaprenderer"), N("webgl"), N("webgl2")} THEN Ok(s, Null) ELSE IF IsAbrupt(given) THEN given
-     ELSE IF kind \in {N("webgl"), N("webgl2")} THEN IF own.mode = "placeholder" THEN WebThrow(given.s, "InvalidStateError") ELSE Ok(given.s, Null)
+      mode == CASE kind = N("2d") -> "2d" [] kind = N("bitmaprenderer") -> "bitmaprenderer" [] kind = N("webgl2") -> "webgl2" [] OTHER -> "webgl"
+  IN IF kind \notin {N("2d"), N("bitmaprenderer"), N("webgl"), N("experimental-webgl"), N("webgl2")} THEN Ok(s, Null) ELSE IF IsAbrupt(given) THEN given
      ELSE IF own.mode = "placeholder" THEN WebThrow(given.s, "InvalidStateError") ELSE IF own.mode = mode THEN Ok(given.s, own.context) ELSE IF own.mode # "none" THEN Ok(given.s, Null)
-     ELSE Ok(CanvasPutOn(made.s, canvas, [mode |-> mode, context |-> made.v, image |-> image]), made.v)
+     ELSE IF GlIsMode(mode) THEN GlGetContext(given.s, canvas, mode, dict) ELSE Ok(CanvasPutOn(made.s, canvas, [mode |-> mode, context |-> made.v, image |-> image]), made.v)
 HTMLCanvasElement_getContext(s, this, a) == CanvasGetContext(s, this, a[1].value, a[2], "CanvasRenderingContext2D")
 CanvasSettings_getContextAttributes(s, this, a) ==
   LET settings == Slots(s, this).settings
