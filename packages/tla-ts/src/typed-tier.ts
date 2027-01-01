@@ -982,6 +982,7 @@ interface Plains {
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
+  isFixedDomainTested: boolean;
 }
 
 const createRecComparator = (
@@ -5595,7 +5596,9 @@ const compileMembership = (
     }
     if (isInnerBuiltin && operator === "DOMAIN") {
       const target = compileValue(program, setExpression.args[0], frame);
-      if (compileKeys(target) || resolveType(target.type).kind === "Fn") {
+      const isFixedDomain = !compileKeys(target) && resolveType(target.type).kind === "Fn";
+      if (isFixedDomain) program.plains.isFixedDomainTested = true;
+      if (isFixedDomain || compileKeys(target)) {
         return compileSetMembership(
           program,
           element,
@@ -11393,6 +11396,7 @@ const runPasses = <Result>(
           recPools: new Map(),
           recPoolList: [],
           isInitCompiled: false,
+          isFixedDomainTested: false,
           statistics: createSearchCounts(),
           ...flags,
         });
@@ -11436,6 +11440,7 @@ const runPasses = <Result>(
       isVaried: false,
       isGuessed: false,
       isInitCompiled: true,
+      isFixedDomainTested: false,
     });
   } catch (error) {
     if (
@@ -11528,6 +11533,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
+const LATE_HANDOFF_STATES = 50_000;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -12299,6 +12305,7 @@ const search = (
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
+    if (plains.isFixedDomainTested && statistics.generated < LATE_HANDOFF_STATES) return index;
     if (!isPoolLoaded) {
       const fingerprinter = isFingerprinted ? getStateFingerprinter().code : undefined;
       if (isFingerprinted && fingerprinter === undefined) {
