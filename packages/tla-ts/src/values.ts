@@ -11153,6 +11153,8 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
 
 const isFieldName = (name: string) =>
   /^[\p{L}\p{Nd}_]*$/u.test(name) &&
+  // TLC tests each UTF-16 unit, and a surrogate is no letter.
+  !/[\u{10000}-\u{10FFFF}]/u.test(name) &&
   /\p{L}/u.test(name) &&
   (name.length < 4 || !/^[WS]F_/.test(name));
 

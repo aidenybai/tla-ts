@@ -28,6 +28,8 @@ const checkWithObservedFilter = async (expression: string) => {
 describe("printing matches TLC", () => {
   it.each([
     ["3..1", "{}"],
+    ['"𝒜" :> 1', '("𝒜" :> 1)'],
+    ['"é" :> 1', "[é |-> 1]"],
     ["<<3..1>>", "<<{}>>"],
     ["SUBSET {1}", "{{}, {1}}"],
     ["SUBSET (1..7)", "SUBSET (1..7)"],
