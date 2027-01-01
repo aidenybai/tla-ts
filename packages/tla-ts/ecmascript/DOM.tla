@@ -49486,7 +49486,8 @@ WebNetworkInformationBuiltin(s, f, m, this, args, nt) ==
     [] m = "get saveData" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformationSaveData_get_saveData(s, this)
     [] OTHER -> WebStop(<<"NetworkInformation", m>>)
 WebNodeFilterBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"NodeFilter", m>>)
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"NodeFilter", m>>)
 WebNodeIteratorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get root" -> IF ~WebIs(s, this, "NodeIterator") THEN ThrowTypeError(s) ELSE NodeIterator_get_root(s, this)
