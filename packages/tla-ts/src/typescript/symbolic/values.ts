@@ -239,6 +239,7 @@ export class JsObject {
   opened: string | undefined = undefined;
   isOpenedTuple = false;
   isKnownClass = false;
+  isExit = false;
   isPlain = false;
   unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
@@ -294,7 +295,7 @@ export const getIntegerTerm = (value: JsValue): Value | undefined =>
       ? getNumber(BigInt(value))
       : undefined;
 
-const UNKNOWN = "\0";
+export const UNKNOWN = "\0";
 
 /** A value that the host picks, which a program can carry but not test. */
 export const createUnknown = (id: number | string, type: SymbolicType) =>

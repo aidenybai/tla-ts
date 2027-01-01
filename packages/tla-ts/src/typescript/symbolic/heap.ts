@@ -42,6 +42,7 @@ import {
   PrivateName,
   Quotient,
   Symbolic,
+  UNKNOWN,
   type ArrayBase,
   type Binding,
   Choice,
@@ -1571,6 +1572,7 @@ export const createHeap = (
         }
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
+      if (object.isExit && (key === "value" || key === "error")) return undefined;
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
@@ -2023,7 +2025,7 @@ export const createHeap = (
     ];
   };
 
-  const forgetReachable = (handed: readonly JsValue[]) => {
+  const forgetReachable = (handed: readonly JsValue[], changed: readonly string[]) => {
     const known = interruption?.reach ?? createReach();
     const state = heap.listState();
     const held = listHeld([
@@ -2036,7 +2038,7 @@ export const createHeap = (
       }),
     ]);
     const own = [...held].filter((object) => object.id >= boundary);
-    const changes = createChanges([ANY_KEY]);
+    const changes = createChanges(changed);
     hasShown ||= isLent || own.length > 0;
     if (
       isLent ||
@@ -2062,11 +2064,11 @@ export const createHeap = (
     );
   };
 
-  const runCallerCode = (handed: readonly JsValue[]) => {
+  const runCallerCode = (handed: readonly JsValue[], changed: readonly string[] = [ANY_KEY]) => {
     if (heap.isCallRunning?.() !== true) return;
     heap.noteCallerRead();
     if (!heap.isSkipping) runSkippedActions();
-    forgetReachable(handed);
+    forgetReachable(handed, changed);
   };
 
   const runCallerGetter = (object: JsObject, key: Key) => {
@@ -2180,7 +2182,7 @@ export const createHeap = (
 
   const testInstance = (value: Symbolic, constructor: JsValue) => {
     if (hasSkipped() && interruption?.hasOpened === true) throw createUnread();
-    if (!described.has(value)) runCallerCode([]);
+    if (!described.has(value)) runCallerCode([], []);
     const isDefault = constructor instanceof JsObject && hasDefaultInstanceTest(constructor);
     const relation = isDefault ? "instanceof" : "passes the test of";
     return getUnknown(
@@ -2314,7 +2316,7 @@ export const createHeap = (
     }
     const first = getEnds(left);
     const second = getEnds(right);
-    const joined = createUnknown(unknownCount++, "string");
+    const joined = new Symbolic("string", simple(`${UNKNOWN}${unknownCount++}`));
     endsOfTexts.set(joined.value.text, {
       start: isPrimitive(left) ? first.start + second.start : first.start,
       end: isPrimitive(right) ? first.end + second.end : second.end,

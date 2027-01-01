@@ -2008,6 +2008,7 @@ export const createInterpreter = (
         object.properties.set(key, createDataProperty(value));
       } else defineMember(object, property, scope, true);
     }
+    object.isExit = object.properties.has("ok") && isInHelper(node);
     heap.keep(object);
     return object;
   };

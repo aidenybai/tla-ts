@@ -1004,7 +1004,7 @@ export const createGlobals = (
       for (let step = 0; step < count; step++) {
         const offset = isOverlapping ? count - 1 - step : step;
         const source = String(start + offset);
-        if (heap.has(receiver, source)) {
+        if (heap.has(heap.getObject(receiver), source)) {
           heap.set(receiver, String(target + offset), heap.get(receiver, source));
         } else removeElement(receiver, target + offset);
       }

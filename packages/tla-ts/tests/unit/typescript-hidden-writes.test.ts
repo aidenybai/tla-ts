@@ -2093,7 +2093,6 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
     "given * 2;",
     'two + "";',
     "[1].includes(1, given);",
-    "given instanceof Object;",
     '"n" in given;',
     "String(given);",
     "[given].join();",
@@ -2102,6 +2101,14 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
       expect(isProved(createConverted(before + statement, "Math.max(1, 0)"))).toBe(false);
       expect(isProved(createConverted(before + statement, "count"))).toBe(false);
       expect(isProved(createConverted(before + statement, "mine.n"))).toBe(true);
+    }
+  });
+
+  it("let instanceof change the program's state", () => {
+    for (const before of ["", "structuredClone(1); ", "[1].includes(1); "]) {
+      const statement = `${before}given instanceof Object;`;
+      expect(isProved(createConverted(statement, "count"))).toBe(false);
+      expect(isProved(createConverted(statement, "mine.n"))).toBe(true);
     }
   });
 
