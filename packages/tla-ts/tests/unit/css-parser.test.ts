@@ -49,3 +49,21 @@ it("tells a feature's word in a view from the same word of another feature", asy
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
 });
+
+it("compares aspect ratios of zeros and of numbers below zero", async () => {
+  const getValue = (feature: string) =>
+    `CssMediaFeature(CssTokensOf(N("${feature}")), CssViewport).value`;
+  expect(
+    await print(
+      [
+        getValue("min-aspect-ratio: 0/0"),
+        getValue("max-aspect-ratio: 0/0"),
+        getValue("aspect-ratio: 0/0"),
+        getValue("min-aspect-ratio: calc(-1)/2"),
+        getValue("max-aspect-ratio: 2/calc(-1)"),
+        `CssMediaFeature(CssTokensOf(N("aspect-ratio > -1")), CssViewport) = Absent`,
+      ],
+      true,
+    ),
+  ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE", "TRUE", "TRUE"]);
+});

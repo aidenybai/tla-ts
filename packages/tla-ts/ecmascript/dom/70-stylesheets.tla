@@ -407,9 +407,12 @@ CssMediaSize(kind, ts, view) ==
         LET r == CssMatchNumber([name |-> name, least |-> Absent, most |-> Absent], list, 1)
             part == r[1].v[1]
             node == IF part.t = "math" THEN CssSimplified(part.tree, CssMediaUnits(view)) ELSE CssCanonical(CssMediaUnits(view), part.n, part.unit)
-        IN IF Len(list) # 1 \/ r = <<>> THEN Absent ELSE IF node.k # "num" THEN Absent ELSE [n |-> IF part.t = "math" THEN CssCensored(node.n, node.unit) ELSE node.n, text |-> CssPartText(part)]
+            worked == IF part.t = "math" THEN CssCensored(node.n, node.unit) ELSE node.n
+        \* The numbers of a ratio are at least 0, which a calc() is clamped to (https://drafts.csswg.org/css-values-4/#calc-range).
+        IN IF Len(list) # 1 \/ r = <<>> THEN Absent ELSE IF node.k # "num" THEN Absent ELSE [n |-> IF part.t = "math" /\ name = "number" THEN MathMax2(PosZero, worked) ELSE worked, text |-> CssPartText(part)]
       sides == [i \in DOMAIN slash |-> Of("number", slash[i])]
-      Ratio(a, b) == NumDiv(a, b)
+      \* The drafts don't tell how 0/0 compares. Browsers take it as infinite.
+      Ratio(a, b) == IF NumIsZero(a) /\ NumIsZero(b) THEN NumDiv(OneNum, PosZero) ELSE NumDiv(a, b)
   IN IF kind # "ratio" THEN Of(kind, ts)
      ELSE IF Len(slash) > 2 \/ \E i \in DOMAIN sides : (IF sides[i] = Absent THEN TRUE ELSE NumLess(sides[i].n, PosZero)) THEN Absent
      ELSE IF Len(sides) = 1 THEN [n |-> sides[1].n, text |-> sides[1].text \o N(" / 1")] ELSE [n |-> Ratio(sides[1].n, sides[2].n), text |-> sides[1].text \o N(" / ") \o sides[2].text]
