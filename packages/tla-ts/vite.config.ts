@@ -117,6 +117,7 @@ const SLOW_TESTS = [
   "typescript-same-mutants",
   "typescript-zlib-counter",
   "vm-context",
+  "web-instructions",
   "web-module",
   "web-pages",
   "website-recorded-runs",
