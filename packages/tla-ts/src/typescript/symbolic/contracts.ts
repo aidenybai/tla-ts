@@ -589,9 +589,7 @@ export const createContracts = (options: ContractsOptions) => {
         : copy(heap.resolve(stored));
 
     const copy = (value: JsValue): JsValue => {
-      if (!(value instanceof JsObject) || value.call !== undefined || changed.size === 0) {
-        return value;
-      }
+      if (!(value instanceof JsObject) || changed.size === 0) return value;
       const known = copies.get(value);
       if (known !== undefined) return known;
       if (!isTouched(value)) {
@@ -609,6 +607,18 @@ export const createContracts = (options: ContractsOptions) => {
       copied.unknownKeys = value.unknownKeys;
       copied.time = value.time;
       copied.primitive = value.primitive;
+      copied.pattern = value.pattern;
+      copied.call = value.call;
+      copied.isConstructor = value.isConstructor;
+      copied.source = value.source;
+      copied.getClosure = value.getClosure;
+      copied.code = value.code;
+      copied.listCaptured = value.listCaptured;
+      copied.findBinding = value.findBinding;
+      copied.boundTarget = value.boundTarget;
+      if (value.typed !== undefined) {
+        copied.typed = { elements: value.typed.elements.slice(), owner: copied };
+      }
       const base = value.base;
       if (base !== undefined) {
         for (const element of base.elements.values()) {
@@ -622,7 +632,9 @@ export const createContracts = (options: ContractsOptions) => {
       for (const [key, property] of value.properties) {
         copied.properties.set(
           key,
-          property.kind === "data" ? { ...property, value: copyStored(property.value) } : property,
+          property.kind === "data" && !(key === "prototype" && value.call !== undefined)
+            ? { ...property, value: copyStored(property.value) }
+            : property,
         );
       }
       if (value.entries !== undefined) {
@@ -642,8 +654,18 @@ export const createContracts = (options: ContractsOptions) => {
     }
   };
 
-  const isPlainObject = (value: JsValue) =>
-    value instanceof JsObject && value.call === undefined && !isOpaque(value);
+  const listPrivateFields = (object: JsObject) => {
+    const fields: JsValue[] = [];
+    for (const [key, property] of object.properties) {
+      if (!(key instanceof PrivateName) || key.text === "stack") continue;
+      if (property.kind === "data" && property.isWritable) {
+        fields.push(key.id, heap.resolve(property.value));
+      }
+    }
+    return fields;
+  };
+
+  const isKnownObject = (value: JsValue) => value instanceof JsObject && !isOpaque(value);
 
   const requireComparable = (left: JsValue, right: JsValue) => {
     if (!heap.isInterrupted()) return;
@@ -665,7 +687,12 @@ export const createContracts = (options: ContractsOptions) => {
     if (first === second) return true;
     if (!(first instanceof JsObject) || !(second instanceof JsObject))
       return isEqual(first, second);
-    if (first.call !== undefined || second.call !== undefined) return isEqual(first, second);
+    if (
+      (first.call !== undefined || second.call !== undefined) &&
+      (first.origin ?? first) !== (second.origin ?? second)
+    ) {
+      return false;
+    }
     if (first.className !== second.className || first.prototype !== second.prototype) return false;
     if (seen.some((pair) => pair[0] === first && pair[1] === second)) return true;
     const isSameInner = (innerLeft: Stored, innerRight: Stored) =>
@@ -1143,7 +1170,7 @@ export const createContracts = (options: ContractsOptions) => {
     if (name === "one") {
       heap.requireUnchanged(args[0]);
       heap.requireUnchanged(args[1]);
-      return args.every(isPlainObject)
+      return args.every(isKnownObject)
         ? args[0] === args[1]
         : heap.equalsStrictly(args[0], args[1]);
     }
@@ -1154,6 +1181,12 @@ export const createContracts = (options: ContractsOptions) => {
       isMet = true;
       return undefined;
     }
+    if (name === "private") {
+      const holder = args[0];
+      heap.requireUnchanged(holder);
+      return heap.createArray(holder instanceof JsObject ? listPrivateFields(holder) : []);
+    }
+    if (name === "refuse") throw heap.refuse(String(args[0]));
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
     if (name === "enter") return enter(args);
     if (name === "leave") {
