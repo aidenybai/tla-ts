@@ -1,3 +1,4 @@
+import { collectGarbage } from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -464,6 +465,7 @@ interface TypedLasso extends Lasso {
 
 const PACKED_SEARCH_STATES = 1 << 15;
 const PACKED_SAMPLE_STATES = 1 << 13;
+const KEPT_SAMPLE_STEP = 8;
 const MAXIMUM_PACKED_SEARCH_STATES = 1 << 17;
 const MINIMUM_ESCAPES = 1 << 10;
 const MAXIMUM_ESCAPED_SHARE = 1 / 8;
@@ -1147,19 +1149,6 @@ interface Plains {
   packings: number;
 }
 
-const mpProbe = (stage: string) => {
-  const path = process.env.MEMPROBE;
-  if (path === undefined) return;
-  const jsc: any = process.getBuiltinModule("bun:jsc" as any);
-  const h = jsc.heapStats();
-  (process.getBuiltinModule("node:fs") as any).appendFileSync(path, `${stage} at ${performance.now().toFixed(0)} rss ${(process.memoryUsage().rss / 1048576).toFixed(1)} heap ${(h.heapSize / 1048576).toFixed(1)} capacity ${(h.heapCapacity / 1048576).toFixed(1)} extra ${(h.extraMemorySize / 1048576).toFixed(1)}\n`);
-};
-const mpCollect = (stage: string, flag: string) => {
-  if (!(process.env.MP_GC ?? "").includes(flag)) return;
-  const started = performance.now();
-  (globalThis as any).Bun?.gc(true);
-  mpProbe(`${stage} collected in ${(performance.now() - started).toFixed(2)}`);
-};
 class PackedRowsFound {
   readonly rows: RowPlan | undefined;
   readonly states: Plain[][];
@@ -12817,7 +12806,7 @@ const compileSpec = (
       isStateSliceUsed = true;
       const from = `X[${index}]`;
       const target = `X[${index + 1}]`;
-      return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
+      return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W, t + ${RESERVED_BYTES}); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
     })
     .join(" ");
   const getInlineScalar = (type: Type, value: string): string | undefined => {
@@ -13900,7 +13889,6 @@ const touchSlots = (
 };
 
 const growTable = (table: StateTable) => {
-  mpProbe(`grow ${table.mask + 1}`);
   const grown = table.memory && growSlots(table.memory, table.mask);
   if (grown !== undefined) {
     table.hashes = grown;
@@ -13994,7 +13982,7 @@ const mergeStates = (
   reserveWords(pageIndexes, total);
   const startData = starts.data;
   const pageData = pageIndexes.data;
-  const limit = (keys.data.length - RESERVED_BYTES) >> 2;
+  let limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let hashes = table.hashes;
   let mask = table.mask | 0;
   let wrap = (mask << 1) | 1;
@@ -14039,8 +14027,9 @@ const mergeStates = (
       if (((size + length) | 0) > limit) {
         keys.size = size << 2;
         keys.start = keys.size;
-        addPage(keys);
+        addPage(keys, (length << 2) + RESERVED_BYTES);
         target = keys.words;
+        limit = (keys.data.length - RESERVED_BYTES) >> 2;
         size = 0;
         page = (page + 1) | 0;
       }
@@ -14160,9 +14149,8 @@ const runPasses = <Result>(
       if (error === INIT) return retry({});
       if (error instanceof PackedRowsFound) {
         const rows = error.rows;
-        const states = process.env.MP_DROP === '1' ? [] : error.states;
-        if (process.env.MP_DROP === '1') (error as any).states = [];
-        mpCollect('restart', 'p');
+        const states = error.states;
+        collectGarbage();
         return retry({
           rows,
           packedStates: states,
@@ -15996,6 +15984,7 @@ const search = (
     const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
+    let slots = 0;
     let summaries = new Int32Array(SUMMARY_WORDS * CHUNK_STATES);
     const claims = createStateClaims();
     const words = liveWords;
@@ -16102,6 +16091,7 @@ const search = (
         count: end - dispatched,
         depth: dispatched < level.end ? level.depth : level.depth + 1,
         isFingerprinted: isFingerprintedOnRead,
+        slot: buffers?.slot ?? slots++,
         bytes: inputBytes,
         coordHashes: table.sharedHashes,
         coordMask: table.mask,
@@ -16318,7 +16308,8 @@ const search = (
           }
           if (isNew) {
             keys.start = keys.size;
-            if (keys.size + Math.max(length, RESERVED_BYTES) > keys.data.length) addPage(keys);
+            const most = Math.max(length, RESERVED_BYTES);
+            if (keys.size + most > keys.data.length) addPage(keys, most);
             const dstWords = keys.words;
             const wDst = keys.size >> 2;
             const wSrc = byte >> 2;
@@ -16482,9 +16473,8 @@ const search = (
     const isSharingRows = isMainExpanding && compiled.packedStates !== undefined;
     if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
-      mpProbe('load workers');
-      mpCollect('load workers', 'w');
       workerProgram = createWorkerProgram();
+      collectGarbage();
       active.load(workerProgram);
       sentRules = 0;
       if (active.count >= MINIMUM_PREPARED_WORKERS) {
@@ -16596,9 +16586,7 @@ const search = (
       if (compiled.stateBytes !== undefined) return;
       if (statistics.distinct > MAXIMUM_PACKED_SEARCH_STATES) return;
     }
-    mpProbe('before samples');
     const states = [...plains.packedStates, ...sampleStates(first)];
-    mpProbe(`samples ${states.length}`);
     const rows =
       plains.packings === MAXIMUM_PACKINGS
         ? undefined
@@ -16609,8 +16597,10 @@ const search = (
             compiled,
             states,
           );
-    mpProbe('rows');
-    if (isPacked || rows !== undefined) throw new PackedRowsFound(rows, states);
+    if (isPacked || rows !== undefined) {
+      const kept = states.filter((_state, index) => index % KEPT_SAMPLE_STEP === 0);
+      throw new PackedRowsFound(rows, kept);
+    }
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
   const packingCheck =

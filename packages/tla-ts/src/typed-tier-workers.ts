@@ -42,11 +42,108 @@ export interface TypedRulesMessage {
   fasterRules: FasterRule[];
 }
 
+/** The shared buffers of a slot, which a message leaves out when the other thread has them. */
+export interface ChunkBuffers {
+  input?: Uint8Array<SharedArrayBuffer>;
+  records?: Int32Array<SharedArrayBuffer>;
+  output?: Uint8Array<SharedArrayBuffer>;
+}
+
+export interface TypedChunkMessage
+  extends Omit<TypedChunk, "bytes" | "recycledRecords" | "recycledBytes">, ChunkBuffers {}
+
+export interface TypedResultMessage
+  extends Omit<TypedChunkResult, "records" | "bytes" | "inputBytes">, ChunkBuffers {}
+
 export type TypedWorkerMessage =
   | TypedProgramMessage
   | TypedRecordsMessage
   | TypedFingerprintsMessage
-  | TypedChunk;
+  | TypedChunkMessage;
+
+const NO_BYTES = new Uint8Array(new SharedArrayBuffer(0));
+const NO_WORDS = new Int32Array(new SharedArrayBuffer(0));
+
+const noteBuffers = (known: ChunkBuffers[], slot: number, buffers: ChunkBuffers): ChunkBuffers => {
+  const old = known[slot];
+  const noted: ChunkBuffers = {
+    input: buffers.input ?? old?.input,
+    records: buffers.records ?? old?.records,
+    output: buffers.output ?? old?.output,
+  };
+  known[slot] = noted;
+  return noted;
+};
+
+const takeUnsent = (known: ChunkBuffers[], slot: number, buffers: ChunkBuffers): ChunkBuffers => {
+  const old = known[slot];
+  noteBuffers(known, slot, buffers);
+  return {
+    input: buffers.input === old?.input ? undefined : buffers.input,
+    records: buffers.records === old?.records ? undefined : buffers.records,
+    output: buffers.output === old?.output ? undefined : buffers.output,
+  };
+};
+
+const createChunkMessage = (known: ChunkBuffers[], chunk: TypedChunk): TypedChunkMessage => ({
+  kind: chunk.kind,
+  isInitial: chunk.isInitial,
+  first: chunk.first,
+  count: chunk.count,
+  depth: chunk.depth,
+  isFingerprinted: chunk.isFingerprinted,
+  slot: chunk.slot,
+  coordHashes: chunk.coordHashes,
+  coordMask: chunk.coordMask,
+  claims: chunk.claims,
+  hashedValues: chunk.hashedValues,
+  ...takeUnsent(known, chunk.slot, {
+    input: chunk.bytes,
+    records: chunk.recycledRecords,
+    output: chunk.recycledBytes,
+  }),
+});
+
+/** Gives the chunk of a message, with the buffers that earlier messages of its slot brought. */
+export const readChunk = (known: ChunkBuffers[], message: TypedChunkMessage): TypedChunk => {
+  const buffers = noteBuffers(known, message.slot, message);
+  return {
+    ...message,
+    bytes: buffers.input ?? NO_BYTES,
+    recycledRecords: buffers.records,
+    recycledBytes: buffers.output,
+  };
+};
+
+/** Gives the message for a result, without the buffers that the main thread has. */
+export const createResultMessage = (
+  known: ChunkBuffers[],
+  result: TypedChunkResult,
+): TypedResultMessage => ({
+  first: result.first,
+  count: result.count,
+  isFailed: result.isFailed,
+  isRecordMissing: result.isRecordMissing,
+  isFingerprinted: result.isFingerprinted,
+  slot: result.slot,
+  hashedValues: result.hashedValues,
+  escapes: result.escapes,
+  ...takeUnsent(known, result.slot, {
+    input: result.inputBytes,
+    records: result.records,
+    output: result.bytes,
+  }),
+});
+
+const readResult = (known: ChunkBuffers[], message: TypedResultMessage): TypedChunkResult => {
+  const buffers = noteBuffers(known, message.slot, message);
+  return {
+    ...message,
+    records: buffers.records ?? NO_WORDS,
+    bytes: buffers.output ?? NO_BYTES,
+    inputBytes: buffers.input ?? NO_BYTES,
+  };
+};
 
 export interface TypedWorkers {
   count: number;
@@ -82,7 +179,8 @@ export const createTypedWorkers = (
   const results = new Map<number, TypedChunkResult>();
   const pending = new Int32Array(count);
   const workers: { worker: import("node:worker_threads").Worker; port: MessagePort }[] = [];
-  // HACK: Bun counts a shared buffer as new memory each time a thread gets it, and collects garbage early.
+  // HACK: Bun counts a shared buffer as new memory each time a thread gets it, and collects garbage at the wrong times.
+  const sentBuffers: ChunkBuffers[][] = [];
   const sentTables: Pick<TypedChunk, "coordHashes" | "claims">[] = [];
   const found: PlacedRange[][] = [];
   const fasterRules: FasterRule[] = [];
@@ -93,11 +191,11 @@ export const createTypedWorkers = (
     for (let position = 0; position < workers.length; position++) {
       let packet = threads.receiveMessageOnPort(workers[position].port);
       while (packet) {
-        const result: TypedChunkResult | TypedRangesMessage | TypedRulesMessage = packet.message;
+        const result: TypedResultMessage | TypedRangesMessage | TypedRulesMessage = packet.message;
         if ("ranges" in result) found.push(result.ranges);
         else if ("fasterRules" in result) fasterRules.push(...result.fasterRules);
         else {
-          results.set(result.first, result);
+          results.set(result.first, readResult(sentBuffers[position], result));
           pending[position]--;
         }
         received++;
@@ -131,7 +229,6 @@ export const createTypedWorkers = (
           workerData: { port: channel.port2, control, position } satisfies TypedWorkerData,
           transferList: [channel.port2],
           resourceLimits: { stackSizeMb: CHECK_STACK_MB },
-          ...(process.env.MP_SMOL === '1' ? { smol: true } : {}),
         });
         worker.unref();
         channel.port1.unref();
@@ -139,7 +236,9 @@ export const createTypedWorkers = (
       }
       generation++;
       sentTables.length = 0;
+      sentBuffers.length = 0;
       for (const worker of workers) {
+        sentBuffers.push([]);
         worker.worker.postMessage({
           kind: "program",
           program,
@@ -164,10 +263,10 @@ export const createTypedWorkers = (
       sentTables[worker] = { coordHashes: chunk.coordHashes, claims: chunk.claims };
       // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
       workers[worker].worker.postMessage({
-        ...chunk,
+        ...createChunkMessage(sentBuffers[worker], chunk),
         coordHashes: chunk.coordHashes === sent?.coordHashes ? undefined : chunk.coordHashes,
         claims: chunk.claims === sent?.claims ? undefined : chunk.claims,
-      } satisfies TypedChunk);
+      } satisfies TypedChunkMessage);
     },
     getPending: (worker) => {
       drain();

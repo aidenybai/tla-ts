@@ -39,6 +39,6 @@ jobs:
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
       - env:
-          ONLY: "test-model/examples/cf1s-folklore/cf1s_folklore.cfg@1,Percolator/Test2.cfg@4,MCNanoSmall@4,SlidingPuzzles.cfg@4,MCCheckpointCoordinationFailure@1,MCDisruptor_MPMC_liveliness@1,SingleLaneBridge/MC.cfg@1,SlushSmall@1,pcal/MacroQuicksort@1,MCLiveWriteThroughCache@1,suite/test27.cfg@4,BufferedRandomAccessFile.cfg@1,ElevatorSafetySmall@1"
-          SETS: "base:;one:TLA_TS_SECOND_THREAD=0;smol:MP_SMOL=1;gcw:MP_GC=w;gcwp:MP_GC=wp;drop:MP_DROP=1+MP_GC=p;main:BUN_OPTIONS=--smol;both:BUN_OPTIONS=--smol+MP_SMOL=1;all:MP_SMOL=1+MP_GC=wp+MP_DROP=1;heap8:BUN_JSC_largeHeapSize=8388608;grow:BUN_JSC_smallHeapGrowthFactor=1.25;purge:MIMALLOC_PURGE_DELAY=0"
+          ONLY: "test-model/examples/cf1s-folklore/cf1s_folklore.cfg@1,Percolator/Test2.cfg@4,MCNanoSmall@4,SlidingPuzzles.cfg@4,MCCheckpointCoordinationFailure@1,MCDisruptor_MPMC_liveliness@1,SingleLaneBridge/MC.cfg@1,SlushSmall@1,pcal/MacroQuicksort@1,MCLiveWriteThroughCache@1,suite/test27.cfg@4,BufferedRandomAccessFile.cfg@1"
+          SETS: "base:;one:TLA_TS_SECOND_THREAD=0;grow:BUN_JSC_smallHeapGrowthFactor=1.25;grow15:BUN_JSC_smallHeapGrowthFactor=1.5;purge:MIMALLOC_PURGE_DELAY=0"
         run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 7
