@@ -61453,7 +61453,7 @@ FetchPlan(s, request, bytes) ==
 FetchPlanOf(s, slots, bytes) ==
   [urls |-> <<slots.url>>, blob |-> WebFieldOr(slots, "blob", Absent), space |-> WebFieldOr(slots, "space", Absent), method |-> slots.method, list |-> LET list == FetchList(s, slots.headers) IN list,
    body |-> bytes, hasSource |-> IF slots.body = Null THEN TRUE ELSE slots.body.source # Absent, mode |-> slots.mode.value, credentials |-> slots.credentials.value, cache |-> slots.cache.value,
-   redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
+   redirect |-> slots.redirect.value, referrer |-> slots.referrer, policy |-> IF slots.referrerPolicy.value = <<>> THEN WebPage(s).referring ELSE slots.referrerPolicy.value, destination |-> slots.destination.value, integrity |-> slots.integrity.value,
    keepalive |-> slots.keepalive, origin |-> WebOriginUrl(s), taint |-> "basic", isTainted |-> FALSE, isUntimed |-> FALSE, isPassword |-> FALSE, isUpload |-> FALSE, count |-> 0, inFlight |-> 0, mayHold |-> TRUE]
 FetchStart(s, a) ==
   LET made == WebAlloc(s, "Request", <<>>) IN Request_new(made.s, made.v, a)
