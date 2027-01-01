@@ -468,11 +468,11 @@ UserPicked(s, pointer, isWord) ==
         IN IF WebPage(t).selected = Null THEN Ok(t, Undefined) ELSE IF got.cx = Absent THEN Ok(t, Undefined) ELSE IF lines = <<>> THEN Ok(t, Undefined) ELSE IF span[1] = span[2] THEN Ok(t, Undefined)
            ELSE WebSelectPoints(got.s, Val(selection), items[span[1] + 1].from, items[span[2]].to, FALSE, FALSE)
   IN IF hit.node = Null THEN s ELSE IF EditIsText(hit.s, hit.node) THEN InField ELSE IF UserOf(s).isSelecting THEN WebInPage(hit.s, hit.id, InPage).s ELSE s
-\* Whether user-select keeps a node from selection: its own none, or that of its parents while it's auto (CSS UI 4 §6.1).
+\* Whether user-select keeps a node from selection: its own none, or that of its parents while it's auto. What the user can edit ignores it (CSS UI 4 §6.1).
 UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)
       word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")
-  IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ ~WebIsEditingHost(s, node) /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
+  IN IF node = Null THEN FALSE ELSE IF WebIsEditingHost(s, node) THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
 \* What a wheel turns over: that of the last one while its transaction goes on, which here is for 1.5 s at the same point or until the element
 \* leaves its place or isn't rendered.
 UserWheelLasts(last, top, x, y, time) == IF last = Absent THEN FALSE ELSE last.top = top /\ last.x = x /\ last.y = y /\ time <= last.until
