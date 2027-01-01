@@ -385,7 +385,7 @@ export const MINIMUM_INTEGER = -2147483648;
 /** Stands for a field that a record doesn't have, or whose value a word can't hold. */
 export const MISSING_FIELD = MINIMUM_INTEGER;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
-const FIRST_PAGE_SIZE = 1 << 19;
+const FIRST_PAGE_SIZE = 1 << 21;
 const PAGE_SIZE = 1 << 24;
 export const RESERVED_BYTES = 1 << 18;
 const REC_POOL_SLOTS = 64;
