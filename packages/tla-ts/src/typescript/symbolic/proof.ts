@@ -1343,6 +1343,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       } catch (error) {
         if (!(error instanceof TlaTypeScriptError)) throw error;
         heap.lostState = error;
+        heap.isLostByContract = true;
         heap.loseBuiltins(programFunction.node, error);
         throw new Restart();
       }
@@ -1682,6 +1683,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         const isOwnExport =
           programFunction.member === undefined && programFunction.isLawStep !== true;
         if (isOwnExport && !isLenient) throw cause;
+        if (contracts.isSubject(programFunction.value)) heap.isLostByContract = true;
         return skipUnread(programFunction.held, label, cause);
       }
     };

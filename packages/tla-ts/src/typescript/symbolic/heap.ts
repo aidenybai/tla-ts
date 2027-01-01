@@ -226,6 +226,8 @@ interface Interruption extends Loss {
   reach: Reach | undefined;
   /** The items written since, with the epoch of the first write. */
   kept: Map<Binding | JsObject | LostField, number>;
+  /** The fields of an object that are the only ones that the skipped code may have set. */
+  split: Map<JsObject, ReadonlyMap<string, LostField>>;
 }
 
 interface Skipped {
@@ -264,11 +266,19 @@ interface Hooks {
   /** Lists what an exported function may change between two steps of a call. */
   listState: () => StateItems;
   lostState: TlaTypeScriptError | undefined;
+  /** Whether the function of a contract left the state unknown, and not an export that the prover can't read. */
+  isLostByContract: boolean;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
   createUnknownText: ((place: string) => JsValue) | undefined;
   createUnknownCount: ((place: string, width: number) => JsValue) | undefined;
   unknownTextLengths: Map<string, JsValue>;
+}
+
+interface Ends {
+  start: string;
+  end: string;
+  least: number;
 }
 
 interface Visit {
@@ -382,6 +392,8 @@ export const createHeap = (
   let lostCause: TlaUnknownValueError | undefined;
   const fromSkipped = new Set<Stored>();
   const typesOfSkipped = new Map<string, string>();
+  const primitivesOfSkipped = new Map<string, JsValue>();
+  const endsOfTexts = new Map<string, Ends>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
 
@@ -842,16 +854,31 @@ export const createHeap = (
         (item.id < interruption.count ||
           (interruption.reach !== undefined && isReached(item, interruption.reach)))));
 
+  const getLostFields = (object: JsObject) =>
+    interruption?.split.get(object) ?? interruption?.reach?.fields.get(object);
+
   const getUnreadField = (object: JsObject, name: string) => {
-    const field = interruption?.reach?.fields.get(object)?.get(name);
+    const field = getLostFields(object)?.get(name);
     return field === undefined || interruption?.kept.has(field) === true ? undefined : field;
   };
 
   const isUnreadField = (object: JsObject, name: string) =>
     getUnreadField(object, name) !== undefined;
 
+  const splitObject = (object: JsObject, names: readonly string[]) => {
+    interruption?.split.set(object, new Map(names.map((name) => [name, { object, name }])));
+    keep(object);
+  };
+
+  const keepField = (object: JsObject, name: string, value: JsValue) => {
+    const field = getUnreadField(object, name);
+    if (field === undefined) return;
+    setProperty(object, name, createDataProperty(value));
+    keep(field);
+  };
+
   const hasUnreadFields = (object: JsObject) => {
-    const fields = interruption?.reach?.fields.get(object);
+    const fields = getLostFields(object);
     return fields !== undefined && [...fields.keys()].some((name) => isUnreadField(object, name));
   };
 
@@ -892,6 +919,7 @@ export const createHeap = (
       reach,
       hasOpened: known.hasOpened || interruption?.hasOpened === true,
       kept: new Map(),
+      split: new Map(),
     };
   };
 
@@ -2061,7 +2089,7 @@ export const createHeap = (
         ])
       );
     }
-    if (getTypeName(left) !== getTypeName(right)) return false;
+    if (getTypeName(left) !== getTypeName(right) || areTextsApart(left, right)) return false;
     if (isUnknown(left) || isUnknown(right)) {
       const isEqual = getBooleanEquality(left, right);
       if (isEqual !== undefined) return isEqual;
@@ -2175,7 +2203,21 @@ export const createHeap = (
     return isPrimitive(key) && entries.has(key) ? { key } : undefined;
   };
 
+  const readSkippedPrimitive = (value: Symbolic): JsValue => {
+    const type = readTypeName(value);
+    if (type === "undefined") return undefined;
+    if (type === "object" && test(equals(value, null))) return null;
+    if (type === "object" || type === "function") requireDescribed(value);
+    if (type === "symbol") return Symbol("what skipped code gives");
+    if (type === "boolean") return test(equals(value, true));
+    if (type !== "number" && type !== "string") return value;
+    const known = primitivesOfSkipped.get(value.key) ?? createUnknown(unknownCount++, type);
+    primitivesOfSkipped.set(value.key, known);
+    return known;
+  };
+
   const toPrimitive = (value: JsValue, hint: "number" | "string" | "default"): JsValue => {
+    if (isOpaque(value) && isUnknown(value)) return readSkippedPrimitive(value);
     if (!(value instanceof JsObject)) return value;
     const exotic = get(value, Symbol.toPrimitive);
     if (exotic !== undefined && exotic !== null) {
@@ -2203,8 +2245,47 @@ export const createHeap = (
   const isText = (value: JsValue) =>
     typeof value === "string" || (value instanceof Symbolic && value.type === "string");
 
+  const getEnds = (value: JsValue): Ends => {
+    const text = isPrimitive(value) ? toText(value) : undefined;
+    if (text !== undefined) return { start: text, end: text, least: text.length };
+    const known = value instanceof Symbolic ? endsOfTexts.get(value.value.text) : undefined;
+    return known ?? { start: "", end: "", least: 0 };
+  };
+
+  const areTextsApart = (left: JsValue, right: JsValue) => {
+    if (endsOfTexts.size === 0 || !isText(left) || !isText(right)) return false;
+    const first = getEnds(left);
+    const second = getEnds(right);
+    return !(
+      (first.start.startsWith(second.start) || second.start.startsWith(first.start)) &&
+      (first.end.endsWith(second.end) || second.end.endsWith(first.end)) &&
+      (typeof left !== "string" || left.length >= second.least) &&
+      (typeof right !== "string" || right.length >= first.least)
+    );
+  };
+
+  const joinTexts = (left: JsValue, right: JsValue): JsValue => {
+    const isKnown = [left, right].every((value) => isPrimitive(value) || !isUnknownText(value));
+    if (isKnown || typeof left === "symbol" || typeof right === "symbol") {
+      return toText(left) + toText(right);
+    }
+    const first = getEnds(left);
+    const second = getEnds(right);
+    const joined = createUnknown(unknownCount++, "string");
+    endsOfTexts.set(joined.value.text, {
+      start: isPrimitive(left) ? first.start + second.start : first.start,
+      end: isPrimitive(right) ? first.end + second.end : second.end,
+      least: first.least + second.least,
+    });
+    return joined;
+  };
+
+  const isUnknownText = (value: JsValue) =>
+    isUnknown(value) || (heap.partMode === "refuse" && hasSkipped());
+
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
+    requireDescribed(value);
     const primitive = toPrimitive(value, "string");
     return typeof primitive === "symbol" ? primitive : toText(primitive);
   };
@@ -2274,6 +2355,7 @@ export const createHeap = (
     listChanges: () => createChanges(),
     isRewritten: () => true,
     lostState: undefined,
+    isLostByContract: false,
     listState: (): StateItems => ({ items: [], fields: [] }),
     claimedArguments: undefined,
     createUnknownList: undefined,
@@ -2306,6 +2388,8 @@ export const createHeap = (
     requireDescribed,
     isUnread,
     isUnreadField,
+    splitObject,
+    keepField,
     hasUnreadFields,
     requireRead,
     requireUnchanged,
@@ -2421,6 +2505,11 @@ export const createHeap = (
     createSkipped,
     isFromSkipped: (value: Stored) => fromSkipped.has(value),
     listSkipped: () => interruption?.skipped ?? [],
+    isRunningUnread: () =>
+      hasSkipped() ||
+      heap.isLostByContract ||
+      (interruption !== undefined &&
+        (heap.lostState ?? interruption.cause ?? lostCellCause) === undefined),
     keep,
     isStateLost: () => heap.lostState !== undefined || lost !== undefined || hasSkipped(),
     lose,
@@ -2498,6 +2587,7 @@ export const createHeap = (
     isOld,
     listRecord,
     findEntry,
+    joinTexts,
     toPrimitive,
     toText,
     isText,
@@ -2555,6 +2645,8 @@ export const createHeap = (
       epochs = [];
       fromSkipped.clear();
       typesOfSkipped.clear();
+      primitivesOfSkipped.clear();
+      endsOfTexts.clear();
       frozenSince.clear();
       heap.handed.reset();
       keysOfCallers.clear();

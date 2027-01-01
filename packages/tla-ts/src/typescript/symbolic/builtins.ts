@@ -555,6 +555,7 @@ export const createGlobals = (
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
     if (isPrimitive(primitive)) return Number(primitive);
+    heap.requireDescribed(primitive);
     if (heap.isText(primitive)) {
       return Number(heap.toConcrete(primitive, "a string's conversion to a number"));
     }

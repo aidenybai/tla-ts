@@ -951,11 +951,250 @@ const CALLBACK_PROGRAMS: CallbackProgram[] = [
     right: 'typeof value === "number"',
     wrong: "value !== 5",
   },
+  {
+    setup:
+      "let n: any = 1; const bump = () => { (function again(one: any) { n = one; if (one < 5) again(one + 3); })(2); };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: 'value !== "never"',
+    wrong: "value !== 5",
+  },
+  {
+    setup:
+      "let n: any = 1; const go = function again(one: any) { n = one; if (one < 5) again(one + 3); }; const bump = () => { go(2); };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: 'value !== "never"',
+    wrong: "value !== 5",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { -n; n = 5; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 5",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { typeof n; n = 5; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 5",
+    wrong: "value === 1",
+  },
+  {
+    setup:
+      "let n: any = 1; const go = function (this: any, one: any) { n = one; }; const bump = () => { go(5); };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 5",
+    wrong: "value === 1",
+  },
+  {
+    setup:
+      "let n: any = 1; const box: any = { held: 0, set(this: any) { this.held = 5; } }; const bump = () => { box.set``; n = box.held; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 0 || value === 1 || value === 5",
+    wrong: "value !== 5",
+  },
+  {
+    setup:
+      "let n: any = 1; const bump = () => { try { throw 2; } catch (error) { error = 5; n = error; } };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: 'value !== "never"',
+    wrong: "value !== 5",
+  },
+  {
+    setup:
+      "let n: any = 5; let kept: any = 0; const keep = () => { kept = n; }; keep(); n = 7; const bump = () => { n = kept; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: 'value !== "never"',
+    wrong: "value !== 5",
+  },
+  {
+    setup:
+      "let n: any = 5; const box: any = { held: 0 }; const keep = () => { box.held = n; }; keep(); n = 7; const bump = () => { n = box.held; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: 'value !== "never"',
+    wrong: "value !== 5",
+  },
+  {
+    setup:
+      "let n: any = 5; let kept: any = 0; const keep = (one: any) => { kept = one; }; keep(n); n = 7; const bump = () => { n = kept; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: 'value !== "never"',
+    wrong: "value !== 5",
+  },
+  {
+    setup: "let n: any = 5; const first = n; n = 7; const bump = () => { n = first; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 5 || value === 7",
+    wrong: "value === 7",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = n + 1; };",
+    work: "Array.isArray(bump);",
+    result: "`n ${n}`",
+    right: 'value !== "never"',
+    wrong: 'value !== "n 3"',
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = n + 1; };",
+    work: "Array.isArray(bump);",
+    result: '"n " + n + "!"',
+    right: 'value !== "n 1"',
+    wrong: 'value !== "n 1!"',
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = n + 1; };",
+    work: "Array.isArray(bump);",
+    result: "`aba${n}aba`",
+    right: 'value !== "aba"',
+    wrong: 'value !== "aba2aba"',
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = n + 1; };",
+    work: "Array.isArray(bump);",
+    result: "`a${n}` === `b${n}`",
+    right: "value === false",
+    wrong: "value === true",
+  },
+  {
+    setup: 'let n: any = ""; const bump = () => { n += "b"; };',
+    work: "Array.isArray(bump);",
+    result: "`a${n}b`",
+    right: 'value !== "never"',
+    wrong: 'value !== "ab"',
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { [n] = [null as any]; };",
+    work: "Array.isArray(bump);",
+    result: "n === null",
+    right: 'value !== "never"',
+    wrong: "value === false",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { [n] = [0 as any]; };",
+    work: "Array.isArray(bump);",
+    result: "n ? 1 : 2",
+    right: "value === 1 || value === 2",
+    wrong: "value === 1",
+  },
+  {
+    setup: "const box: any = { held: 0, other: 1 }; const bump = () => { box.held = 5; };",
+    work: "Array.isArray(bump);",
+    result: "box.held",
+    right: "value === 0 || value === 5",
+    wrong: "value === 0",
+  },
+  {
+    setup: "const box: any = { held: 0, other: 1 }; const bump = () => { box.held = 5; };",
+    work: "Array.isArray(bump);",
+    result: 'box["held"]',
+    right: "value === 0 || value === 5",
+    wrong: "value === 0",
+  },
+  {
+    setup: "const box: any = { held: 0, other: 1 }; const bump = () => { box.held = 5; };",
+    work: "Array.isArray(bump);",
+    result: "box.held === box.held",
+    right: "value === true",
+    wrong: "value === false",
+  },
+  {
+    setup: "const box: any = { held: 0, other: 1 }; const bump = () => { box.held = 5; };",
+    work: "Array.isArray(bump);",
+    result: "box.other",
+    right: "value === 1",
+    wrong: "value !== 1",
+  },
+  {
+    setup: "const box: any = { held: 0, other: 1 }; const bump = () => { box.held = 5; };",
+    work: "Array.isArray(bump);",
+    result: "(box.held > 1 ? box.held : 5)",
+    right: "value === 5",
+    wrong: "value === 0",
+  },
+  {
+    setup: "const box: any = { held: 0, other: 1 }; const bump = () => { box.held = 5; };",
+    work: "Array.isArray(bump); box.held = 7;",
+    result: "box.held",
+    right: "value === 7",
+    wrong: "value === 5",
+  },
+  {
+    setup: "const box: any = { held: 0, other: 1 }; const bump = () => { box.held = 5; };",
+    work: "Array.isArray(bump); box.held = 7; Array.isArray(bump);",
+    result: "box.held",
+    right: "value !== 1",
+    wrong: "value === 7",
+  },
+  {
+    setup:
+      "const box: any = { held: 0, side: 0 }; const bump = () => { box.side = box.held; box.held = 5; };",
+    work: "Array.isArray(bump);",
+    result: "box.side",
+    right: "value === 0 || value === 5",
+    wrong: "value === 0",
+  },
+  {
+    setup:
+      "const box: any = { held: 0, set(this: any) { this.held = 5; } }; const bump = () => { box.set(); };",
+    work: "Array.isArray(bump);",
+    result: "box.held",
+    right: "value === 0 || value === 5",
+    wrong: "value === 0",
+  },
+  {
+    setup:
+      "const box: any = { held: 0, set: function (this: any) { this.held = 5; } }; const bump = () => { box.set(); };",
+    work: "Array.isArray(bump);",
+    result: "box.held",
+    right: "value === 0 || value === 5",
+    wrong: "value === 0",
+  },
+  {
+    setup:
+      "const box: any = { held: 0, set() { [1].forEach(() => { this.held = 5; }); } }; const bump = () => { box.set(); };",
+    work: "Array.isArray(bump);",
+    result: "box.held",
+    right: "value === 0 || value === 5",
+    wrong: "value === 0",
+  },
+  {
+    setup:
+      "const box: any = { held: 0, go(this: any) { this.set(); }, set(this: any) { this.held = 5; } }; const bump = () => { box.go(); };",
+    work: "Array.isArray(bump);",
+    result: "box.held",
+    right: "value === 0 || value === 5",
+    wrong: "value === 0",
+  },
 ];
+
+const BOX = `const box: any = {
+    held: 0,
+    go() {},
+    self(this: any) { return this; },
+    set(this: any) { this.held = 5; },
+    steal(this: any) { const same = this; same.held = 5; },
+    fill(this: any, key: string) { this[key] = 5; },
+    upper() { (super.held as any) = 5; },
+    given(this: any, _value: any = (this.held = 5)) {},
+    parts(this: any) { [this.held] = [5]; },
+  };`;
 
 const CALL_ORDERS = [[], [0], [0, 0], [0, 0, 0], [1], [0, 1], [1, 0], [0, 0, 1, 0, 0, 0, 0]];
 
-const listResults = (program: CallbackProgram, order: readonly number[], size: number) => {
+const listResults = (
+  program: Pick<CallbackProgram, "setup" | "work" | "result">,
+  order: readonly number[],
+  size: number,
+) => {
   const run = (part: unknown) => {
     const parts = Array.isArray(part) ? part : [part];
     for (const index of order) {
@@ -1509,6 +1748,65 @@ TLA.contract(put, ({ args, exit }) => !exit.ok || ${claim.replaceAll("value", "e
       expect(await isSourceProved(createClaim(program.wrong))).toBe(false);
     },
   );
+
+  it.each([
+    "`${kept}`",
+    '"a" + kept',
+    "-kept",
+    "kept * 2",
+    "kept < 2",
+    "kept == 2",
+    "String(kept)",
+    "Number(kept)",
+    "[...kept]",
+    "({} as any)[kept]",
+  ])("knows that a value from a caller's code may not convert: %s", async (work) => {
+    const createClaim = (claim: string) => () =>
+      compileSource(`import { TLA } from "tla";
+export const put = (given: any): any => {
+  let kept: any = 1;
+  try { kept = given(); } catch {}
+  ${work};
+  return 1;
+};
+TLA.contract(put, ({ exit }) => ${claim});
+`);
+    expect(await isSourceProved(createClaim("!exit.ok || exit.value === 1"))).toBe(true);
+    expect(await isSourceProved(createClaim("exit.ok"))).toBe(false);
+  });
+
+  it.each([
+    "const same = box; const bump = () => { same.held = 5; };",
+    "const all = [box]; const bump = () => { all[0].held = 5; };",
+    "const bump = () => { box.self().held = 5; };",
+    "const bump = () => { box.valueOf().held = 5; };",
+    "const bump = () => { box.steal(); };",
+    'const bump = () => { box.fill("held"); };',
+    "box.go = function (this: any) { this.held = 5; }; const bump = () => { box.go(); };",
+    "const bump = () => { box.upper(); };",
+    "const bump = () => { box.given(); };",
+    "const bump = () => { box.parts(); };",
+    "const bump = () => { delete box.held; };",
+    "const bump = () => { box.__proto__ = null; box.held = 5; };",
+    "const other: any = { held: 0, go: box.set }; const bump = () => { other.go(); box.held = other.held; };",
+  ])("knows that code can set a field of an object in another way: %s", async (setup) => {
+    const program = { setup: `${BOX} ${setup}`, work: "Array.isArray(bump);", result: "box.held" };
+    const isHeld = CALL_ORDERS.every((order) =>
+      listResults(program, order, 1).every((value) => value === 0),
+    );
+    expect(isHeld).toBe(false);
+    const createSource = () =>
+      compileSource(`import { TLA } from "tla";
+export const put = (given: any): any => {
+  ${program.setup}
+  "a" in given;
+  ${program.work}
+  return ${program.result};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 0);
+`);
+    expect(await isSourceProved(createSource)).toBe(false);
+  });
 
   describe("an export that the prover skips and that sets a static field of another class", () => {
     const createClasses = (key: string, field: string, code: string, others = "", above = "") => `

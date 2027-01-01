@@ -105,7 +105,7 @@ const getNumberRange = (value: JsValue): Range | undefined => {
   }
   if (typeof value !== "number" || Object.is(value, -0)) return undefined;
   const scale = getScale(value);
-  return scale && { ...ANY_INTEGER, low: value, high: value, scale };
+  return scale === undefined ? undefined : { ...ANY_INTEGER, low: value, high: value, scale };
 };
 
 const getDistance = (value: JsValue, start: JsValue): Range | undefined => {
@@ -238,13 +238,16 @@ const createRange = (range: Range): readonly Part[] => {
 };
 
 const addRanges = (left: Range, right: Range, isTaken: boolean): readonly Part[] => {
-  if (right.start !== undefined && (isTaken || left.start !== undefined)) return [ANY_INTEGER];
+  const scale = Math.max(left.scale, right.scale);
+  if (right.start !== undefined && (isTaken || left.start !== undefined)) {
+    return [{ ...ANY_INTEGER, scale }];
+  }
   const range = {
     ...ANY_INTEGER,
     start: left.start ?? right.start,
     low: isTaken ? left.low - right.high : left.low + right.low,
     high: isTaken ? left.high - right.low : left.high + right.high,
-    scale: Math.max(left.scale, right.scale),
+    scale,
   };
   const isMeeting = (first: number, second: number) =>
     !Number.isFinite(first) && !Number.isFinite(second);
@@ -258,8 +261,13 @@ const addRanges = (left: Range, right: Range, isTaken: boolean): readonly Part[]
 };
 
 const multiplyRanges = (left: Range, right: Range): readonly Part[] => {
+  const scale = left.scale * right.scale;
   if (left.start !== undefined || right.start !== undefined) {
-    return [ANY_INTEGER, createConstant(-0), ...listInfinities(true, true)];
+    return [
+      ...createRange({ ...ANY_INTEGER, scale }),
+      createConstant(-0),
+      ...listInfinities(true, true),
+    ];
   }
   const products = [left.low, left.high].flatMap((first) =>
     [right.low, right.high].map((second) => (first === 0 || second === 0 ? 0 : first * second)),
@@ -268,7 +276,7 @@ const multiplyRanges = (left: Range, right: Range): readonly Part[] => {
   const high = Math.max(...products);
   const isNegative = left.low < 0 || right.low < 0;
   return [
-    ...createRange({ ...ANY_INTEGER, low, high, scale: left.scale * right.scale }),
+    ...createRange({ ...ANY_INTEGER, low, high, scale }),
     ...(isNegative && low <= 0 && high >= 0 ? [createConstant(-0)] : []),
     ...listInfinities(low === -Infinity, high === Infinity),
   ];

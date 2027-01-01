@@ -48,6 +48,31 @@ export interface Assigned {
   rows: readonly (readonly Part[])[];
 }
 
+interface Analysis {
+  readPlace: (symbol: ts.Symbol) => Values;
+  readField: (access: ts.PropertyAccessExpression | ts.ElementAccessExpression) => Values;
+  solve: (read: ReadValues) => Values;
+  listPartners: (symbol: ts.Symbol) => readonly ts.Symbol[];
+  listWritten: (holder: ts.Identifier) => readonly string[] | undefined;
+  getTogether: (symbols: readonly ts.Symbol[]) => Assigned | undefined;
+}
+
+interface FieldWrite {
+  access: ts.Expression;
+  key: string;
+}
+
+interface FollowedObject {
+  literal: ts.ObjectLiteralExpression;
+  writes: readonly FieldWrite[];
+}
+
+interface AssignedField {
+  written: readonly string[];
+  /** What the field can hold, or nothing where that isn't known. */
+  values: readonly Part[] | undefined;
+}
+
 type Current = ReadonlyMap<ts.Symbol, Values>;
 
 const COMPOUND_OPERATORS = new Map<ts.SyntaxKind, ts.SyntaxKind>([
@@ -127,12 +152,42 @@ const isPatternDefault = (node: ts.BinaryExpression) =>
 const getStatementExpression = (statement: ts.Statement) =>
   ts.isExpressionStatement(statement) ? skipCasts(statement.expression) : undefined;
 
-const getTarget = (node: ts.Expression) =>
-  ts.isBinaryExpression(node) && isInTarget(node.left)
-    ? skipCasts(node.left)
+const getTarget = (node: ts.Expression) => {
+  const target = ts.isBinaryExpression(node)
+    ? node.left
     : ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)
-      ? skipCasts(node.operand)
+      ? node.operand
       : undefined;
+  return target !== undefined && isInTarget(target) ? skipCasts(target) : undefined;
+};
+
+const listParameters = (code: ts.SignatureDeclaration) =>
+  code.parameters.filter(
+    (parameter) => !(ts.isIdentifier(parameter.name) && parameter.name.text === "this"),
+  );
+
+const isOwnCode = (member: ts.ObjectLiteralElementLike) => {
+  if (ts.isMethodDeclaration(member)) return true;
+  const value = ts.isPropertyAssignment(member) ? skipCasts(member.initializer) : undefined;
+  return value !== undefined && (ts.isFunctionExpression(value) || ts.isArrowFunction(value));
+};
+
+const listReceivers = (literal: ts.ObjectLiteralExpression) => {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    if (node.kind === Kind.ThisKeyword || node.kind === Kind.SuperKeyword) found.push(node);
+    if (!ts.isFunctionLike(node) || ts.isArrowFunction(node)) ts.forEachChild(node, visit);
+  };
+  for (const member of literal.properties) {
+    const code = ts.isPropertyAssignment(member) ? skipCasts(member.initializer) : member;
+    if (isOwnCode(member) && !ts.isArrowFunction(code)) ts.forEachChild(code, visit);
+  }
+  return found;
+};
+
+const isCalledWithHolder = (access: ts.Node) =>
+  isCalled(access) ||
+  (ts.isTaggedTemplateExpression(access.parent) && access.parent.tag === access);
 
 const listReturned = (node: ts.Node): readonly ts.ReturnStatement[] => {
   const found: ts.ReturnStatement[] = [];
@@ -147,13 +202,14 @@ const listReturned = (node: ts.Node): readonly ts.ReturnStatement[] => {
 const joinValues = (values: readonly Values[]): Values =>
   values.includes(undefined) ? undefined : values.flatMap((found) => found ?? []);
 
-/** Gets what a variable can hold once code that isn't followed has run any of its assignments, in any order and however often, or nothing where a value isn't known. Variables that only change together come together. */
-export const getAssigned = (used: ts.Identifier, program: Program): Assigned | undefined => {
+const createAnalysis = (program: Program, root: ts.Symbol | undefined): Analysis => {
   const places = new Map<ts.Symbol | ts.Node, Place>();
 
-  const getSymbol = (node: ts.Identifier) => getValueSymbol(program.checker, node);
+  const past = root === undefined ? undefined : createAnalysis(program, undefined);
 
-  const root = getSymbol(used);
+  let settledCount = 0;
+
+  const getSymbol = (node: ts.Identifier) => getValueSymbol(program.checker, node);
 
   const listUses = (symbol: ts.Symbol) => {
     const names = program.listNames(symbol.name);
@@ -259,7 +315,9 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
     }
     const isStatic = literal.properties.every(
       (property) =>
-        (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
+        (ts.isPropertyAssignment(property) ||
+          ts.isShorthandPropertyAssignment(property) ||
+          ts.isMethodDeclaration(property)) &&
         getFieldName(property) !== undefined,
     );
     const found = literal.properties.findLast((property) => getFieldName(property) === name);
@@ -282,11 +340,18 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
       : undefined;
   };
 
-  const listFunctionUses = (code: ts.Node) => {
-    const name = getFunctionName(code);
+  const listOtherUses = (name: ts.Identifier | undefined) => {
     const symbol = name && getSymbol(name);
     const uses = symbol && listUses(symbol);
     return uses && uses.filter((node) => node !== name);
+  };
+
+  const listFunctionUses = (code: ts.Node) => listOtherUses(getFunctionName(code));
+
+  const listCallees = (code: ts.Node) => {
+    const inner = ts.isFunctionExpression(code) && code.name ? listOtherUses(code.name) : [];
+    const outer = isCalled(getOutermostCast(code)) ? [code] : listFunctionUses(code);
+    return inner && outer && [...inner, ...outer];
   };
 
   const isNeverRun = (code: ts.Node) => {
@@ -336,8 +401,8 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
   const readParameter = (parameter: ts.ParameterDeclaration): Values => {
     const code = parameter.parent;
     if (parameter.dotDotDotToken !== undefined) return [createTyped("object")];
-    const index = code.parameters.indexOf(parameter);
-    const callees = isCalled(getOutermostCast(code)) ? [code] : listFunctionUses(code);
+    const index = listParameters(code).indexOf(parameter);
+    const callees = listCallees(code);
     const given = callees && joinValues(callees.map((callee) => readGiven(callee, index)));
     return addDefault(given, parameter.initializer);
   };
@@ -505,10 +570,10 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
       if (targets === undefined || listSources(symbol) === undefined) return undefined;
       for (const target of targets) {
         const runner = getRunner(target);
-        if (runner === undefined || runners.has(runner)) continue;
+        if (runner !== undefined && runners.has(runner)) continue;
         const sequence = getSequence(runner, symbols);
         if (sequence?.includes(target) !== true) return undefined;
-        runners.add(runner);
+        if (runner !== undefined) runners.add(runner);
         sequences.add(sequence);
       }
     }
@@ -571,11 +636,7 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
     return sources;
   };
 
-  const listFieldSources = (
-    symbol: ts.Symbol,
-    place: ts.Node,
-    name: string,
-  ): readonly ReadValues[] | undefined => {
+  const followObject = (symbol: ts.Symbol): FollowedObject | undefined => {
     const declaration = symbol.valueDeclaration;
     if (
       declaration === undefined ||
@@ -586,11 +647,12 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
     ) {
       return undefined;
     }
-    const initial = findField(declaration.initializer, name);
+    const literal = skipCasts(declaration.initializer);
     const uses = listUses(symbol);
-    if (initial === undefined || uses === undefined) return undefined;
-    const sources: ReadValues[] = [() => evaluate(initial)];
-    for (const node of uses) {
+    if (!ts.isObjectLiteralExpression(literal) || uses === undefined) return undefined;
+    const called = new Set<string>();
+    const writes: FieldWrite[] = [];
+    for (const node of [...uses, ...listReceivers(literal)]) {
       if (node === declaration.name) continue;
       const access = getOutermostCast(node).parent;
       const key = isMemberAccess(access) ? getKey(access) : undefined;
@@ -600,16 +662,46 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
         skipCasts(access.expression) !== node ||
         key === undefined ||
         key === "__proto__" ||
-        isCalled(outer) ||
+        node.kind === Kind.SuperKeyword ||
         ts.isDeleteExpression(outer.parent)
       ) {
         return undefined;
       }
-      if (key === name && isInTarget(access)) {
-        sources.push(() => assign(access, places.get(place)?.collected.list()));
-      }
+      if (isCalledWithHolder(outer)) called.add(key);
+      if (isInTarget(access)) writes.push({ access, key });
+    }
+    const isFollowed = [...called].every((key) => {
+      const member = literal.properties.findLast((property) => getFieldName(property) === key);
+      return (
+        member !== undefined && isOwnCode(member) && writes.every((write) => write.key !== key)
+      );
+    });
+    return isFollowed ? { literal, writes } : undefined;
+  };
+
+  const listFieldSources = (
+    symbol: ts.Symbol,
+    initial: ts.Expression,
+    name: string,
+  ): readonly ReadValues[] | undefined => {
+    const followed = followObject(symbol);
+    if (followed === undefined) return undefined;
+    const sources: ReadValues[] = [() => evaluate(initial)];
+    for (const write of followed.writes) {
+      if (write.key !== name) continue;
+      sources.push(() => assign(write.access, places.get(initial)?.collected.list()));
     }
     return sources;
+  };
+
+  const listWritten = (holder: ts.Identifier) => {
+    const symbol = getSymbol(holder);
+    const followed = symbol && followObject(symbol);
+    if (followed === undefined) return undefined;
+    const names = new Set(followed.writes.map((write) => write.key));
+    return [...names].every((name) => findField(followed.literal, name) !== undefined)
+      ? [...names]
+      : undefined;
   };
 
   const listResults = (code: ts.Node): readonly ReadValues[] | undefined => {
@@ -646,9 +738,12 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
   const listKnown = (place: Place) => (place.isKnown ? place.collected.list() : undefined);
 
   const readPlace = (symbol: ts.Symbol): Values =>
-    listKnown(places.get(symbol) ?? addPlace(symbol, listSources(symbol)));
+    past !== undefined && symbol !== root
+      ? past.solve(() => past.readPlace(symbol))
+      : listKnown(places.get(symbol) ?? addPlace(symbol, listSources(symbol)));
 
   const readField = (access: ts.PropertyAccessExpression | ts.ElementAccessExpression): Values => {
+    if (past !== undefined) return past.solve(() => past.readField(access));
     const holder = skipCasts(access.expression);
     const symbol = ts.isIdentifier(holder) ? getSymbol(holder) : undefined;
     const name = getKey(access);
@@ -753,8 +848,9 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
       : undefined;
   };
 
-  const findValues = (symbol: ts.Symbol): Values => {
-    readPlace(symbol);
+  const solve = (read: ReadValues): Values => {
+    const first = read();
+    if (first === undefined || places.size === settledCount) return first;
     for (let isChanging = true; isChanging;) {
       isChanging = false;
       for (const place of places.values()) {
@@ -770,14 +866,33 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
         }
         isChanging ||= places.size > before;
       }
-      if (places.get(symbol)?.isKnown !== true) return undefined;
     }
-    return readPlace(symbol);
+    settledCount = places.size;
+    return read();
   };
 
+  return { readPlace, readField, solve, listPartners, listWritten, getTogether };
+};
+
+/** Gets what a field of a local object can hold, and the names of all its fields that code sets. */
+export const getAssignedField = (
+  holder: ts.Identifier,
+  access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+  program: Program,
+): AssignedField | undefined => {
+  const analysis = createAnalysis(program, undefined);
+  const written = analysis.listWritten(holder);
+  return written && { written, values: analysis.solve(() => analysis.readField(access)) };
+};
+
+/** Gets what a variable can hold once code that isn't followed has run any of its assignments, in any order and however often, or nothing where a value isn't known. Variables that only change together come together. */
+export const getAssigned = (used: ts.Identifier, program: Program): Assigned | undefined => {
+  const root = getValueSymbol(program.checker, used);
   if (root === undefined) return undefined;
-  const partners = listPartners(root);
-  const together = partners.length > 1 ? getTogether(partners) : undefined;
-  const values = together === undefined ? findValues(root) : undefined;
-  return together ?? (values && { symbols: [root], rows: values.map((part) => [part]) });
+  const analysis = createAnalysis(program, root);
+  const partners = analysis.listPartners(root);
+  const together = partners.length > 1 ? analysis.getTogether(partners) : undefined;
+  if (together !== undefined) return together;
+  const values = analysis.solve(() => analysis.readPlace(root));
+  return values && { symbols: [root], rows: values.map((part) => [part]) };
 };

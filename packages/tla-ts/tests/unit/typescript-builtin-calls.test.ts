@@ -162,7 +162,7 @@ const createRealm = () => {
     () => undefined,
   );
   const realm = createGlobals(heap, undefined, (texts) => interpreter.compileFunction(texts));
-  const interpreter = createInterpreter(heap, realm);
+  const interpreter = createInterpreter(heap, realm, ts.createProgram([], {}).getTypeChecker());
   heap.settleBuiltins();
   const show = heap.call(interpreter.compileFunction([`return ${SHOW};`]), undefined, []);
 
