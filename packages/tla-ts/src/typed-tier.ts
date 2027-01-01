@@ -11775,9 +11775,9 @@ const search = (
       keys.spares.push(keys.pages[reader.page]);
       keys.pages[reader.page] = EMPTY_PAGE;
       reader.page++;
-      reader.data = keys.pages[reader.page];
       reader.position = 0;
     }
+    reader.data = keys.pages[reader.page];
     if (
       !isFingerprintedOnRead &&
       isFingerprinted &&
@@ -12091,7 +12091,7 @@ const search = (
     }
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
-    const cursor = { data: reader.data, position: reader.position };
+    const cursor = { data: keys.pages[reader.page], position: reader.position };
     for (let page = reader.page; starts.size < statistics.distinct - first;) {
       if (cursor.position === keys.ends[page]) {
         page++;
@@ -12375,9 +12375,9 @@ const search = (
         keys.spares.push(keys.pages[reader.page]);
         keys.pages[reader.page] = EMPTY_PAGE;
         reader.page++;
-        reader.data = keys.pages[reader.page];
         reader.position = 0;
       }
+      reader.data = keys.pages[reader.page];
       if (
         !isFingerprintedOnRead &&
         isFingerprinted &&

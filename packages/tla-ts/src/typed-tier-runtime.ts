@@ -1002,10 +1002,17 @@ export const createArena = (): Arena => {
 };
 
 export const addPage = (arena: Arena) => {
+  if (arena.data.length < PAGE_SIZE) {
+    const page = new Uint8Array(PAGE_SIZE);
+    page.set(arena.data);
+    arena.pages = [page];
+    arena.data = page;
+    arena.words = new Int32Array(page.buffer);
+    return;
+  }
   const length = arena.size - arena.start;
   if (length + RESERVED_BYTES > PAGE_SIZE) throw DEOPT;
-  const spare = arena.spares.pop();
-  const page = spare?.length === PAGE_SIZE ? spare : new Uint8Array(PAGE_SIZE);
+  const page = arena.spares.pop() ?? new Uint8Array(PAGE_SIZE);
   page.set(arena.data.subarray(arena.start, arena.size));
   arena.ends.push(arena.start);
   arena.pages.push(page);
