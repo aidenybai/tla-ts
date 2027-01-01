@@ -126,7 +126,9 @@ LanesStacked(g, box, items, plan, sizes, hold, way) ==
       other == 3 - axis
       gap == plan.gaps[other]
       starting == LanesStarts(box, plan, sizes, hold)
-      slack == LanesSlack(box, hold[axis])
+      \* Without a size of its own, the grid axis is as long as its tracks, within the limits on a height.
+      reached == LanesWide(plan.tracks, sizes, 1, Len(sizes), plan.gaps[axis])
+      slack == LanesSlack(box, IF hold[axis] # Absent THEN hold[axis] ELSE IF axis = 1 THEN reached ELSE LayoutClampTall(box.v, reached, reached, Absent, FlexExtra(LayoutEdges(box.v, 0))[2]))
       isDense == N("dense") \in Range(WebSplit(box.v[N("grid-auto-flow")], 1, 1, <<>>))
       Wide(first, last) == LanesWide(plan.tracks, sizes, first, last, plan.gaps[axis])
       Peak(run, first, last) == WebFold(LAMBDA acc, k : LayoutMax(acc, run[k]), 0, [k \in 1..(last - first + 1) |-> first + k - 1] \o <<>>)

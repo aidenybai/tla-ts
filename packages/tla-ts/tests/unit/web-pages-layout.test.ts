@@ -22,6 +22,7 @@ td i { display: inline-block; width: 30px; height: 5px }
 <div style="width: 0"><div id="floored" style="float: left"><div style="min-width: calc(160px + 10%); height: 5px"></div></div></div>
 <div style="position: relative; width: 400px; height: 20px; clear: both"><svg id="filled" viewBox="0 0 100 10" style="position: absolute; left: 100px; right: 100px"></svg></div>
 <input id="trimmed" value="xx" style="display: block; field-sizing: content; appearance: none; border: 0; padding: 0; text-box: trim-both cap alphabetic; font: 20px/40px Ahem">
+<div style="display: grid-lanes; fit-tolerance: 10%; grid-template-rows: repeat(2, 200px); position: absolute; width: 150px"><p style="margin: 0; width: 60px"></p><p style="margin: 0; width: 30px"></p><p id="lane" style="margin: 0; width: 20px"></p></div>
 <div style="position: absolute; top: 2000px; left: 0; width: 50px; height: 50px; anchor-name: --far"></div>
 <div style="position: fixed; position-anchor: --far; top: anchor(top); left: 0"><button id="link">link</button></div>
 <script>
@@ -37,6 +38,7 @@ Expect("the split anchor", [around.offsetLeft, around.offsetTop, around.offsetWi
 Expect("the minimum with a percentage", floored.offsetWidth, "160");
 Expect("the picture between its insets", filled.getBoundingClientRect().width, "200");
 Expect("the trimmed field", trimmed.offsetHeight, "16");
+Expect("the lane within the tolerance", [lane.offsetLeft, lane.offsetTop], "60,0");
 link.focus();
 Expect("focusing", scrollY > 1300, "true");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
