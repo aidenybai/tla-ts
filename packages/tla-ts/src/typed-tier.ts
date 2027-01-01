@@ -14909,7 +14909,9 @@ const WAITING_EXPANDER_MS = 40;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
-const MAXIMUM_UNMERGED_CHUNKS = 64;
+const MAXIMUM_UNMERGED_CHUNKS = process.env.XU === undefined ? 64 : Number(process.env.XU);
+const probeSlots = new Map<number, number>();
+const probePeak = { unmerged: 0 };
 const GROWTH_BEFORE_COLLECTION = 4;
 
 const search = (
@@ -15776,6 +15778,12 @@ const search = (
       merged === statistics.distinct &&
       merged >= LEAST_SHARED_FINGERPRINTS &&
       isActualProbabilityShown(merged, statistics.generated);
+    if (process.env.XD !== undefined) {
+      let total = 0;
+      for (const size of probeSlots.values()) total += size;
+      const use = process.memoryUsage();
+      console.error("PROBE slots", probeSlots.size, "KB", total >> 10, "unmerged", probePeak.unmerged, "peak", (process.resourceUsage().maxRSS / 1024) | 0, "external", (use.external / 1048576) | 0, "ms", performance.now() | 0);
+    }
     if (!isWaitingForDistance) threads.stop();
   };
   const addLastFingerprints = () => {
@@ -16116,6 +16124,7 @@ const search = (
         recycledBytes: buffers?.bytes,
       };
       chunks.set(dispatched, end);
+      if (chunks.size > probePeak.unmerged) probePeak.unmerged = chunks.size;
       dispatched = end;
       return chunk;
     };
@@ -16181,6 +16190,9 @@ const search = (
     let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
+      if (process.env.XD !== undefined) {
+        probeSlots.set(result.slot, result.bytes.buffer.byteLength + result.records.buffer.byteLength + result.inputBytes.buffer.byteLength);
+      }
       if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
         collectGarbage();
         collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
