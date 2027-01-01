@@ -2199,6 +2199,19 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
     for (const read of READS) expect(isProved(createBytes(skipped, read, "0"))).toBe(false);
   });
 
+  it("don't forget the input that a TextDecoder keeps", () => {
+    const body = `
+const decoder = new TextDecoder();
+export const put = (size: number): any => {
+  try { decoder.decode(new Uint8Array([0xe2, 0x82]), { stream: true }); } catch {}
+  return decoder.decode(new Uint8Array([65]));
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === "A");
+`;
+    expect(isProved(body)).toBe(false);
+    expect(isProved(body.replace("stream: true", "stream: false"))).toBe(true);
+  });
+
   it("keep the bytes of a buffer that the code doesn't change", () => {
     const skipped = createUsing("new DataView(one.buffer).setInt8(0, 6)");
     expect(isProved(createBytes(skipped, "other.getInt8(0)", "0"))).toBe(true);
