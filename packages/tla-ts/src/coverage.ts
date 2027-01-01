@@ -758,10 +758,14 @@ export const buildCoverage = (
     resolved?.definition.kind === "Operator" && resolved.definition.params.length > 0;
 
   // SANY gives an instance's operator a SubstInNode body, which CostModelCreator connects to no application.
-  const getConnectedBody = (definition: Definition | undefined) =>
-    definition?.kind === "Operator" && getActionPredicate(definition.body) === definition.body
-      ? getUnboundBody(definition.body, environment)
-      : undefined;
+  const getConnectedBody = (definition: Definition | undefined) => {
+    if (definition?.kind !== "Operator") return undefined;
+    const body = getUnboundBody(definition.body, environment);
+    for (let outer = definition.body; outer !== body && outer.kind === "Let"; outer = outer.body) {
+      if (getInstanceFrame(outer)) return undefined;
+    }
+    return getInstanceFrame(body) ? undefined : body;
+  };
 
   const getOperatorBody = (argument: Expression, locals: Local | undefined) => {
     // SANY's OpArgNode names the operator constant an instance substitutes, so CostModelCreator connects no body to it.

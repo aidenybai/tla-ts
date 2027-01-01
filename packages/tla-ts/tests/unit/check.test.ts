@@ -3217,6 +3217,26 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each(["t", "Whole(1)"])(
+    "covers an operator passed to another operator of an instance that replaces s by %s in an outer instance, as TLC does",
+    async (substitute) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE s\nOp(z) == s\nCall(F(_), z) == F(z)\nPass(F(_), z) == Call(F, z)\n====\n---- MODULE Outer ----\nVARIABLE t\nSame(z) == z\nWhole(z) == t\nJ == INSTANCE Inner WITH s <- ${substitute}\nVal == (LET w == J!Pass(J!Op, 1) IN <<w, t>>) # <<>>\n====\nI == INSTANCE Outer WITH t <- [f |-> x]\nInit == x = 1\nNext == x' = 3 - x\nInv == I!Val\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        "line 20, col 8 to line 20, col 12 of module M: 2",
+        "|line 17, col 31 to line 17, col 39 of module M: 2",
+        "|line 15, col 8 to line 15, col 52 of module M: 2",
+        "||line 15, col 18 to line 15, col 32 of module M: 2",
+        "|||line 8, col 18 to line 8, col 27 of module M: 2",
+        "||||line 7, col 18 to line 7, col 21 of module M: 4",
+        "||line 15, col 37 to line 15, col 44 of module M: 2",
+        "||line 15, col 49 to line 15, col 52 of module M: 2",
+      ]);
+    },
+  );
+
   it.each([
     [
       "an instance binds",
