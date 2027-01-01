@@ -9016,6 +9016,7 @@ const FINGERPRINT_PAGE_SIZE = 1 << 15;
 const FINGERPRINT_RUNS = 256;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
+const DOUBLED_TABLE_MASK = (1 << 20) - 1;
 const EMPTY_PAGE = new Uint8Array(0);
 
 const writeScalar = (bytes: Bytes, scalar: number) => {
@@ -11333,13 +11334,14 @@ const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
+  const growth = table.mask < DOUBLED_TABLE_MASK ? 4 : 2;
   const sharedHashes =
     table.sharedHashes !== undefined
-      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * 2))
+      ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * growth))
       : undefined;
-  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
-  const indices = oldIndices && new Int32Array(oldIndices.length * 2);
-  const mask = table.mask * 2 + 1;
+  const hashes = sharedHashes ?? new Int32Array(oldHashes.length * growth);
+  const indices = oldIndices && new Int32Array(oldIndices.length * growth);
+  const mask = (table.mask + 1) * growth - 1;
   const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
   table.sharedHashes = sharedHashes;
