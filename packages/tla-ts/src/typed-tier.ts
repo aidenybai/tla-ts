@@ -1,4 +1,9 @@
-import { COLLECTION_STATES, collectGarbage, isBun } from "./collect-garbage";
+import {
+  COLLECTION_STATES,
+  GROWTH_BEFORE_COLLECTION,
+  collectGarbage,
+  isBun,
+} from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -14142,8 +14147,9 @@ const runPasses = <Result>(
     try {
       return runUnsorted(plains);
     } catch (error) {
-      const retry = (flags: Partial<Plains>) =>
-        run({
+      const retry = (flags: Partial<Plains>) => {
+        if (plains.statistics.distinct >= LEAST_DISCARDED_STATES) collectGarbage();
+        return run({
           ...plains,
           ids: new Map(),
           values: [],
@@ -14153,11 +14159,11 @@ const runPasses = <Result>(
           statistics: createSearchCounts(),
           ...flags,
         });
+      };
       if (error === INIT) return retry({});
       if (error instanceof PackedRowsFound) {
         const rows = error.rows;
         const states = error.states;
-        collectGarbage();
         return retry({
           rows,
           packedStates: states,
@@ -14910,7 +14916,7 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
-const GROWTH_BEFORE_COLLECTION = 4;
+const LEAST_DISCARDED_STATES = 1 << 10;
 
 const search = (
   environment: Environment,
@@ -15515,6 +15521,7 @@ const search = (
       isLong: () => performance.now() - initialsStartedAt >= LEAST_MS_BEFORE_THREADS,
     });
   program.level.value = 1;
+  let collectInitialAt = COLLECTION_STATES;
   try {
     forEachInitial((state) => {
       const values =
@@ -15529,7 +15536,10 @@ const search = (
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
-      if ((statistics.distinct & (COLLECTION_STATES - 1)) === 0) collectGarbage();
+      if (statistics.distinct >= collectInitialAt) {
+        collectGarbage();
+        collectInitialAt += COLLECTION_STATES;
+      }
     });
     initialChecks?.finish();
     if (initialChecks?.isLoaded() === true) {
@@ -16177,7 +16187,7 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
-    let collectAt = 2 * statistics.distinct;
+    let collectAt = (GROWTH_BEFORE_COLLECTION / 2) * statistics.distinct;
     let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
