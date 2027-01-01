@@ -216,6 +216,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "front" -> FocusFront(s, task.top)
     [] task.kind = "traverse" -> WebRunTraverse(s, task)
     [] task.kind = "traverseTo" -> NaviRunTraverse(s, task)
+    [] task.kind = "prune" -> NaviPruned(s)
     [] task.kind = "resume" -> NavTraverseTo(s, task.step, 0, FALSE)
     [] task.kind = "toggling" -> WebRunToggling(s, task)
     [] task.kind = "full" -> FullAnswered(s, task.ask)

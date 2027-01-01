@@ -10909,6 +10909,7 @@ RECURSIVE NaviFail(_, _, _, _)
 RECURSIVE NaviSucceed(_, _, _, _)
 RECURSIVE NaviCommit(_, _, _, _)
 RECURSIVE NaviMove(_, _, _, _, _)
+RECURSIVE NaviPruned(_)
 RECURSIVE NaviUpdate(_, _)
 RECURSIVE NaviFinish(_, _, _, _)
 RECURSIVE NavigateEvent_get_navigationType(_, _)
@@ -56678,6 +56679,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "front" -> FocusFront(s, task.top)
     [] task.kind = "traverse" -> WebRunTraverse(s, task)
     [] task.kind = "traverseTo" -> NaviRunTraverse(s, task)
+    [] task.kind = "prune" -> NaviPruned(s)
     [] task.kind = "resume" -> NavTraverseTo(s, task.step, 0, FALSE)
     [] task.kind = "toggling" -> WebRunToggling(s, task)
     [] task.kind = "full" -> FullAnswered(s, task.ask)
@@ -99159,7 +99161,8 @@ NavPutAs(start, given, id, isReplacing) ==
       Cut(state, page) ==
         LET t == EnterRealm(state, page)
             kept == SelectSeq(WebHistoryOf(t), LAMBDA x : x.step <= step)
-        IN EnterRealm(IF Len(kept) = Len(WebHistoryOf(t)) THEN t ELSE SetWebPage(t, [entries |-> kept, entry |-> IF WebEntryAt(t) > Len(kept) THEN Len(kept) ELSE WebEntryAt(t)]), state.realmId)
+            told == IF page = start.realmId \/ NaviOf(t) = Null THEN t ELSE WebAddTimer(t, NumFromInt(0), [kind |-> "prune"]).s
+        IN EnterRealm(IF Len(kept) = Len(WebHistoryOf(t)) THEN t ELSE SetWebPage(told, [entries |-> kept, entry |-> IF WebEntryAt(t) > Len(kept) THEN Len(kept) ELSE WebEntryAt(t)]), state.realmId)
       cut == WebFold(Cut, s, NavTree(s, top))
       s1 == SetWebPageAt(cut, top, [step |-> step + 1, lost |-> {x \in WebPageAt(s, top).lost : x <= step}])
       mine == SelectSeq(entries, LAMBDA x : x.step <= step)
@@ -100208,6 +100211,14 @@ NaviMove(given, url, classic, type, saved) ==
       s1 == SetSlots(NavPut(TrailCommit(s, units, IF type = "replace" THEN N("replace") ELSE N("push")), entry, type = "replace" \/ WebPage(s).isInitial), doc, [url |-> units] @@ (IF WebDocumentUrl(s, doc).fragment = cut.url.fragment THEN <<>> ELSE [pointed |-> WebTarget(s, doc)]))
       s2 == NoteWebPage(s1, [passage |-> [WebPage(s1).passage EXCEPT !.state = directive]])
   IN NaviUpdate(IF classic = <<>> THEN s2 ELSE WebShowState(s2, classic[1]), type)
+NaviPruned(s) ==
+  LET nav == NaviOf(s)
+      slots == O(s, nav).slots
+      entries == WebHistoryOf(s)
+      IsGone(i) == i > slots.at /\ \A k \in DOMAIN entries : entries[k].id # NaviGet(s, slots.list[i], "entry").id
+      gone == SelectSeq([i \in DOMAIN slots.list |-> i], IsGone)
+      kept == NaviSet(s, nav, [list |-> SelectSeq(slots.list, LAMBDA object : \A k \in DOMAIN gone : slots.list[gone[k]] # object)])
+  IN WebFold(LAMBDA t, i : WebFire(t, slots.list[i], N("dispose")).s, kept, gone)
 NaviUpdate(s, type) ==
   LET nav == NaviOf(s)
       slots == O(s, nav).slots

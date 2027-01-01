@@ -244,6 +244,15 @@ NaviMove(given, url, classic, type, saved) ==
       s1 == SetSlots(NavPut(TrailCommit(s, units, IF type = "replace" THEN N("replace") ELSE N("push")), entry, type = "replace" \/ WebPage(s).isInitial), doc, [url |-> units] @@ (IF WebDocumentUrl(s, doc).fragment = cut.url.fragment THEN <<>> ELSE [pointed |-> WebTarget(s, doc)]))
       s2 == NoteWebPage(s1, [passage |-> [WebPage(s1).passage EXCEPT !.state = directive]])
   IN NaviUpdate(IF classic = <<>> THEN s2 ELSE WebShowState(s2, classic[1]), type)
+\* Drops the entries that a navigation in another frame took out of the session history. HTML doesn't tell of it, and every browser does it.
+NaviPruned(s) ==
+  LET nav == NaviOf(s)
+      slots == O(s, nav).slots
+      entries == WebHistoryOf(s)
+      IsGone(i) == i > slots.at /\ \A k \in DOMAIN entries : entries[k].id # NaviGet(s, slots.list[i], "entry").id
+      gone == SelectSeq([i \in DOMAIN slots.list |-> i], IsGone)
+      kept == NaviSet(s, nav, [list |-> SelectSeq(slots.list, LAMBDA object : \A k \in DOMAIN gone : slots.list[gone[k]] # object)])
+  IN WebFold(LAMBDA t, i : WebFire(t, slots.list[i], N("dispose")).s, kept, gone)
 \* Updates the entries for a navigation in the same document.
 NaviUpdate(s, type) ==
   LET nav == NaviOf(s)

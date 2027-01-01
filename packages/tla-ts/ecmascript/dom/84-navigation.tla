@@ -436,7 +436,8 @@ NavPutAs(start, given, id, isReplacing) ==
       Cut(state, page) ==
         LET t == EnterRealm(state, page)
             kept == SelectSeq(WebHistoryOf(t), LAMBDA x : x.step <= step)
-        IN EnterRealm(IF Len(kept) = Len(WebHistoryOf(t)) THEN t ELSE SetWebPage(t, [entries |-> kept, entry |-> IF WebEntryAt(t) > Len(kept) THEN Len(kept) ELSE WebEntryAt(t)]), state.realmId)
+            told == IF page = start.realmId \/ NaviOf(t) = Null THEN t ELSE WebAddTimer(t, NumFromInt(0), [kind |-> "prune"]).s
+        IN EnterRealm(IF Len(kept) = Len(WebHistoryOf(t)) THEN t ELSE SetWebPage(told, [entries |-> kept, entry |-> IF WebEntryAt(t) > Len(kept) THEN Len(kept) ELSE WebEntryAt(t)]), state.realmId)
       cut == WebFold(Cut, s, NavTree(s, top))
       s1 == SetWebPageAt(cut, top, [step |-> step + 1, lost |-> {x \in WebPageAt(s, top).lost : x <= step}])
       mine == SelectSeq(entries, LAMBDA x : x.step <= step)
