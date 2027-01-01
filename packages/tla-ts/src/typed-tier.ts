@@ -97,6 +97,8 @@ import {
   mapBoundSets,
   type Environment,
   type Scope,
+  createTailCallOverflow,
+  TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { freeArray } from "./free-array";
 import { getContext } from "./search";
@@ -8886,7 +8888,7 @@ const getVariable = (
 ): number | undefined => {
   let expression = givenExpression;
   let scope = givenScope;
-  for (;;) {
+  for (let link = 0; link < TAIL_CALL_LIMIT; link++) {
     if (expression.kind !== "Identifier") return undefined;
     const operator = getNamedOperator(program, expression.name, scope);
     if (operator) {
@@ -8898,6 +8900,7 @@ const getVariable = (
     const global = findGlobalName(expression.name, program.environment);
     return global?.kind === "Variable" ? global.index : undefined;
   }
+  throw createTailCallOverflow();
 };
 
 const getPrimedVariable = (
