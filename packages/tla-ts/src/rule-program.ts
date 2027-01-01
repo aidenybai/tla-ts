@@ -292,7 +292,9 @@ interface Loop {
 
 const MAXIMUM_CODE = 1 << 17;
 const MAXIMUM_WORK = 1 << 19;
-const MAXIMUM_TURNS = [64, 8, 3, 0];
+const MAXIMUM_TURNS = [64, 8, 3, 0, 0, 0];
+const SHORT_TURN_OPERATIONS = [0, 0, 0, 24, 12, 0];
+const MAXIMUM_SHORT_TURNS = 3;
 const UNROLLED_CODE = 1 << 15;
 const MAXIMUM_RESTARTS = 400;
 const UNKNOWN_ARRAY: ArrayShape = { kind: "array", item: undefined, fields: [] };
@@ -358,6 +360,8 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["pack", { kind: "word" }],
   ["withRecord", { kind: "word" }],
   ["withoutRecord", { kind: "word" }],
+  ["withRecords", { kind: "word" }],
+  ["withoutRecords", { kind: "word" }],
   ["functionsOn", MIXED],
   ["sequences", MIXED],
 ]);
@@ -671,6 +675,9 @@ const isOnlyIndexed = (nodes: RuleNode[], name: string): boolean => {
     if (node.kind === "index" && node.object.kind === "name" && node.index.kind === "constant") {
       return false;
     }
+    if (node.kind === "member" && node.object.kind === "name" && node.property === "length") {
+      return false;
+    }
     return someChild(node, isOther);
   };
   return !someNode(nodes, isOther);
@@ -749,6 +756,54 @@ const getBitLoop = (statement: RuleStatement & { kind: "for" }) => {
   return isTested && isCounted && isStepped && isOwn
     ? { bits, position, body: inner.pass }
     : undefined;
+};
+
+interface Range {
+  low: number;
+  high: number;
+}
+
+const getSteppedRange = (statement: RuleStatement & { kind: "for" }) => {
+  const start = statement.start?.kind === "declare" ? statement.start.declarations : [];
+  const test = statement.test;
+  if (start.length !== 1 || test?.kind !== "binary" || statement.step === undefined) {
+    return undefined;
+  }
+  const name = start[0].name;
+  const first = start[0].value;
+  const last = test.right;
+  const step = statement.step;
+  const counted = step.kind === "binary" && step.operator === "-" ? step.left : step;
+  const isCounted =
+    isStep(counted, name, "+") &&
+    test.left.kind === "name" &&
+    test.left.name === name &&
+    (test.operator === "<=" || test.operator === "<") &&
+    !getAssigned(statement.body).has(name);
+  if (!isCounted || first?.kind !== "constant" || last.kind !== "constant") return undefined;
+  if (!isWord(first.value) || !isWord(last.value)) return undefined;
+  const high = test.operator === "<" ? last.value - 1 : last.value;
+  return { name, range: { low: first.value, high } };
+};
+
+const compareRange = (operator: string, range: Range, value: number) => {
+  const isBelow = range.high < value;
+  const isAbove = range.low > value;
+  switch (operator) {
+    case "===":
+      return isBelow || isAbove ? false : undefined;
+    case "!==":
+      return isBelow || isAbove ? true : undefined;
+    case "<":
+      return isBelow ? true : range.low >= value ? false : undefined;
+    case "<=":
+      return range.high <= value ? true : isAbove ? false : undefined;
+    case ">":
+      return isAbove ? true : range.high <= value ? false : undefined;
+    case ">=":
+      return range.low >= value ? true : isBelow ? false : undefined;
+  }
+  return undefined;
 };
 
 const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
@@ -949,6 +1004,7 @@ class RuleCompiler {
   evaluation: ConstantScope;
   level: { value: number } | undefined;
   levelRegister: number;
+  ranges: Map<number, Range>;
   readonly width: number;
   escaped: Label;
   missing: Label;
@@ -998,6 +1054,7 @@ class RuleCompiler {
     this.placed = -1;
     this.named = new Set();
     this.namedReferences = new Set();
+    this.ranges = new Map();
     this.work = 0;
     this.unrolling = 0;
     this.evaluation = { helpers: Object(scope.constants.H), names: CONSTANT_HELPERS, steps: 0 };
@@ -1089,6 +1146,7 @@ class RuleCompiler {
     }
     this.level = undefined;
     this.levelRegister = -1;
+    this.ranges = new Map();
     this.words = new Map();
     this.constants = new Map();
     this.tables = [];
@@ -1737,6 +1795,8 @@ class RuleCompiler {
     }
     const register = this.getRegister();
     this.add(Operation.Move, register, value.register);
+    const range = this.ranges.get(value.register);
+    if (range !== undefined) this.ranges.set(register, range);
     return { kind: "register", register, isBoolean: value.isBoolean, isVariable: false };
   }
 
@@ -1899,8 +1959,12 @@ class RuleCompiler {
 
   unroll(statement: RuleStatement & { kind: "for" }) {
     const exit = this.createLabel();
+    const start = this.code.length;
     for (let turn = 0; ; turn++) {
-      if (turn > MAXIMUM_TURNS[this.unrolling]) {
+      const shortCode = SHORT_TURN_OPERATIONS[this.unrolling] * OP_STRIDE;
+      const isShort =
+        turn > 0 && turn <= MAXIMUM_SHORT_TURNS && this.code.length - start <= turn * shortCode;
+      if (turn > MAXIMUM_TURNS[this.unrolling] && !isShort) {
         this.addDynamic(statement);
         this.compileLoop(statement);
         return;
@@ -1971,6 +2035,8 @@ class RuleCompiler {
     const exit = this.createLabel();
     const next = this.createLabel();
     const start = this.createLabel();
+    const stepped = getSteppedRange(statement);
+    const counter = stepped === undefined ? -1 : this.find(stepped.name).register;
     this.place(start);
     this.joinedVersion = ++this.version;
     this.branch(() => {
@@ -1980,7 +2046,9 @@ class RuleCompiler {
         exit.jumps.push(...test.fail.jumps);
       }
       this.loops.push({ exit, next });
+      if (stepped !== undefined && counter !== -1) this.ranges.set(counter, stepped.range);
       this.compileStatement(statement.body);
+      this.ranges.delete(counter);
       this.loops.pop();
       this.place(next);
       if (statement.step !== undefined) this.evaluate(statement.step);
@@ -2889,6 +2957,14 @@ class RuleCompiler {
       this.addJump(isYes ? pass : fail, Operation.Jump);
       return;
     }
+    if (left.kind === "register" && right.kind === "constant" && typeof right.value === "number") {
+      const range = this.ranges.get(left.register);
+      const isYes = range && compareRange(operator, range, right.value);
+      if (isYes !== undefined) {
+        this.addJump(isYes ? pass : fail, Operation.Jump);
+        return;
+      }
+    }
     if (left.kind === "array" && left.shape.isOptional === true && isMissing(right)) {
       this.addWordComparison(operator, left, { kind: "constant", value: MISSING }, pass, fail);
       return;
@@ -3169,6 +3245,9 @@ class RuleCompiler {
         }
         if (object.kind === "packed" && expression.property === "length") {
           return this.getPackedLength(object);
+        }
+        if (object.kind === "tuple" && expression.property === "length") {
+          return { kind: "constant", value: object.items.length };
         }
         if (object.kind === "draft" && expression.property === "length") {
           return { kind: "constant", value: object.items.length };

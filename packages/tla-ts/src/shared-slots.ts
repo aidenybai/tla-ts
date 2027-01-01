@@ -1,0 +1,74 @@
+import { freeArray } from "./free-array";
+import { getNextSlot } from "./state-slots";
+
+const PAGE_BYTES = 1 << 16;
+const MAXIMUM_PAGES = 1 << 16;
+const SLOT_BYTES = 8;
+
+/** Shared memory for a table that can grow where it is, or undefined if the process can't reserve it. */
+export const reserveSlots = (count: number): WebAssembly.Memory | undefined => {
+  const pages = (count * SLOT_BYTES) / PAGE_BYTES;
+  if (typeof WebAssembly === "undefined" || pages > MAXIMUM_PAGES) return undefined;
+  try {
+    return new WebAssembly.Memory({ initial: pages, maximum: MAXIMUM_PAGES, shared: true });
+  } catch {
+    return undefined;
+  }
+};
+
+/** The table in the memory, as large as the memory is now. */
+export const getSharedSlots = (
+  memory: WebAssembly.Memory | undefined,
+): Int32Array<SharedArrayBuffer> | undefined => {
+  const buffer: unknown = memory?.buffer;
+  return buffer instanceof SharedArrayBuffer ? new Int32Array(buffer) : undefined;
+};
+
+/** Moves the hashes of the first half of a table to where the whole table has them. */
+export const spreadSlots = (slots: Int32Array, mask: number) => {
+  const wrap = (mask << 1) | 1;
+  const placed = new Int32Array((mask + 1) >>> 5);
+  const half = (mask + 1) | 0;
+  for (let position = 0; position < half; position = (position + 2) | 0) {
+    let low = slots[position] | 0;
+    let high = slots[position + 1] | 0;
+    if ((low | high) === 0) continue;
+    if (((placed[position >>> 6] >>> ((position >>> 1) & 31)) & 1) !== 0) continue;
+    slots[position] = 0;
+    slots[position + 1] = 0;
+    while ((low | high) !== 0) {
+      let base = (low & mask) << 1;
+      for (
+        let step = 2;
+        ((placed[base >>> 6] >>> ((base >>> 1) & 31)) & 1) !== 0;
+        step = (step + 2) | 0
+      ) {
+        base = getNextSlot(base, step, wrap);
+      }
+      placed[base >>> 6] |= 1 << ((base >>> 1) & 31);
+      const nextLow = slots[base] | 0;
+      const nextHigh = slots[base + 1] | 0;
+      slots[base] = low;
+      slots[base + 1] = high;
+      low = nextLow;
+      high = nextHigh;
+    }
+  }
+  freeArray(placed);
+};
+
+/** Doubles the memory of a table and gives the table in it, or undefined if the memory can't grow. */
+export const growSlots = (
+  memory: WebAssembly.Memory,
+  mask: number,
+): Int32Array<SharedArrayBuffer> | undefined => {
+  try {
+    memory.grow(((mask + 1) * SLOT_BYTES) / PAGE_BYTES);
+  } catch {
+    return undefined;
+  }
+  const slots = getSharedSlots(memory);
+  if (slots === undefined) return undefined;
+  spreadSlots(slots, mask * 2 + 1);
+  return slots;
+};
