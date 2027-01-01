@@ -12,7 +12,6 @@ import {
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { canNodeRead } from "./early-errors";
-import { NODE_KEEPING_CODES } from "./spec/javascript-syntax";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
@@ -2526,6 +2525,9 @@ export const parseFile = (path: string, text: string) =>
   getRunSourceFile(path, text)?.file ??
   ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
 
+// TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node always reads, yet Node can't read the JSX beside them.
+const NODE_READ_CODES = new Set([1385, 1387, 1477, 18030]);
+
 export const createProgram = (
   source: string,
   path: string,
@@ -2555,7 +2557,7 @@ export const createProgram = (
         if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
         const errors = program
           .getSyntacticDiagnostics(file)
-          .filter((error) => !NODE_KEEPING_CODES.has(error.code));
+          .filter((error) => !NODE_READ_CODES.has(error.code));
         if (errors.length > 0 && !canNodeRead(file)) return errors[0];
       }
       return undefined;

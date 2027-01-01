@@ -186,8 +186,11 @@ const vm = require("node:vm");
 const [language, kind] = process.argv.slice(1);
 const written = require("node:fs").readFileSync(0, "utf8");
 const strip = () => {
+  const { stripTypeScriptTypes } = require("node:module");
+  // Node 22.12 and older can't tell whether a TypeScript file parses.
+  if (stripTypeScriptTypes === undefined) process.exit(0);
   try {
-    return require("node:module").stripTypeScriptTypes(written);
+    return stripTypeScriptTypes(written);
   } catch (error) {
     // Node gives this code to an enum or a namespace, once it has parsed the whole file.
     process.exit(error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? 0 : 1);

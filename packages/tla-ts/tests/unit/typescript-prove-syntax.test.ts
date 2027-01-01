@@ -85,6 +85,32 @@ describe("prove refuses a program that doesn't parse", () => {
     await expect(getProof(source, undefined, "/spec.mjs")).rejects.toThrow("Expression expected.");
   });
 
+  it.each(["/spec.mjs", "/spec.ts"])("refuses a legacy octal in the ES module %s", async (path) => {
+    const source = `const eight = 010;\nlet size = 0;\nexport const step = () => { size += 1; };\n${CLAIM}`;
+    await expect(getProof(source, undefined, path)).rejects.toThrow(
+      "Octal literals are not allowed.",
+    );
+  });
+
+  const getImporting = (start: string) => {
+    const source = `import { bump } from "./bump.cjs";\nlet size = 0;\nexport const step = () => { size = bump(size); };\n${CLAIM}`;
+    const bump = `${start}const eight = 010; exports.bump = (by) => by + 1;\n`;
+    return getProof(source, new Map([["/bump.cjs", bump]]), "/spec.mjs");
+  };
+
+  it("proves a program that imports a CommonJS file with a legacy octal", async () => {
+    await expect(getImporting("")).resolves.toBeDefined();
+  });
+
+  it("refuses a legacy octal in an imported strict CommonJS file", async () => {
+    await expect(getImporting('"use strict"; ')).rejects.toThrow("SyntaxError");
+  });
+
+  it("proves a function type in a union beside JSX, which Node can't read", async () => {
+    const source = `const view = () => <b>hi</b>;\nlet last: null | () => void = null;\nlet size = 0;\nexport const step = () => { size += 1; };\n${CLAIM}`;
+    await expect(getProof(source, undefined, "/spec.tsx")).resolves.toBeDefined();
+  });
+
   it("refuses a missing parenthesis beside an enum", async () => {
     const source = `enum Mode { on, off }\nlet size = 0;\nexport const add = () => { size = Math.max(size, 1 };\n${CLAIM}`;
     await expect(getProof(source)).rejects.toThrow("/spec.ts:3:52 ',' expected.");
