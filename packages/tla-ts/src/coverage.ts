@@ -9,6 +9,7 @@ import {
 } from "./ast";
 import { formatRange, TlaSetBoundError } from "./errors";
 import {
+  copySubstitute,
   frameSubstitutions,
   getActionPredicate,
   getInstanceFrame,
@@ -828,7 +829,11 @@ export const buildCoverage = (
     const original = substitution.replacement;
     for (const frame of frames) {
       const rewritten = environment.boundSubstitutions.rewritten.get(frame)?.get(substitution);
-      if (rewritten) return rewritten;
+      if (rewritten) {
+        return isSubstitutedOccurrence(rewritten, substitution)
+          ? copySubstitute(rewritten)
+          : rewritten;
+      }
       const name =
         original.kind === "Identifier"
           ? environment.boundSubstitutions.copies.get(frame)?.get(original.name)
