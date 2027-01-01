@@ -19163,5 +19163,10 @@
     "test": "css/css-paint-api/paint2d-filter.https.html",
     "subtest": "looks like its reference",
     "reason": "A paint context has no filter attribute, since PaintRenderingContext2D doesn't include CanvasFilters. https://drafts.css-houdini.org/css-paint-api-1/#paintrenderingcontext2d"
+  },
+  {
+    "test": "dom/lists/DOMTokenList-coverage-for-attributes.html",
+    "subtest": "a.relList in http://www.w3.org/1998/Math/MathML namespace should be DOMTokenList.",
+    "reason": "MathMLAnchorElement has only the attributes href and target and those of HyperlinkElementUtils, and no relList. https://w3c.github.io/mathml-core/#dom-mathmlanchorelement"
   }
 ]
