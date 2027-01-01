@@ -163,6 +163,7 @@ import {
 } from "./evaluate";
 import { divideFingerprints, joinRanges } from "./fingerprint-gap";
 import { freeArray } from "./free-array";
+import { getSharedSlots, growSlots, reserveSlots } from "./shared-slots";
 import { createIdentifier, getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
 import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
@@ -4079,7 +4080,8 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
       )
     ] = position;
   }
-  const table = `D[${program.indexes.push(index) - 1}]`;
+  const isOrdered = Array.isArray(keys[0]) && index.every((place, position) => place === position);
+  const table = isOrdered ? "" : `D[${program.indexes.push(index) - 1}]`;
   if (!Array.isArray(keys[0])) return `H.index(${table}, (${code}) - ${columns[0].low})`;
   const key = getBinding(program, "k", code);
   const isInBox = columns.map(
@@ -4089,8 +4091,9 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
   const offset = columns.map(
     (column, position) => `(${key.name}[${position}] - ${column.low}) * ${strides[position]}`,
   );
+  const sum = offset.join(" + ");
   return key.wrap(
-    `${key.name}.length === ${columns.length} && ${isInBox.join(" && ")} ? ${table}[${offset.join(" + ")}] : -1`,
+    `${key.name}.length === ${columns.length} && ${isInBox.join(" && ")} ? ${isOrdered ? sum : `${table}[${sum}]`} : -1`,
   );
 };
 
@@ -10844,6 +10847,7 @@ const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
 const SMALL_TABLE_MASK = (1 << 20) - 1;
+const LEAST_RESERVED_SLOTS = 1 << 22;
 const EMPTY_PAGE = new Uint8Array(0);
 const NO_STATE: Plain[] = [];
 
@@ -13872,16 +13876,29 @@ const touchSlots = (
 };
 
 const growTable = (table: StateTable) => {
+  const grown = table.memory && growSlots(table.memory, table.mask);
+  if (grown !== undefined) {
+    table.hashes = grown;
+    table.sharedHashes = grown;
+    table.mask = table.mask * 2 + 1;
+    table.capacity = getTableCapacity(table.mask);
+    return;
+  }
   const growth = table.mask < SMALL_TABLE_MASK ? 4 : 2;
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
+  const count = (table.mask + 1) * growth;
+  const isReserved =
+    table.sharedHashes !== undefined && oldIndices === undefined && count >= LEAST_RESERVED_SLOTS;
+  table.memory = isReserved ? reserveSlots(count) : undefined;
   const sharedHashes =
-    table.sharedHashes !== undefined
+    getSharedSlots(table.memory) ??
+    (table.sharedHashes !== undefined
       ? new Int32Array(new SharedArrayBuffer(oldHashes.byteLength * growth))
-      : undefined;
+      : undefined);
   const hashes = sharedHashes ?? new Int32Array(oldHashes.length * growth);
   const indices = oldIndices && new Int32Array(oldIndices.length * growth);
-  const mask = (table.mask + 1) * growth - 1;
+  const mask = count - 1;
   const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
   table.sharedHashes = sharedHashes;
@@ -15053,6 +15070,7 @@ const search = (
     capacity: getTableCapacity(INITIAL_TABLE_MASK),
     zeroIndex: -1,
     touched: 0,
+    memory: undefined,
   };
   const keyHash = new Int32Array(2);
   const statistics = plains.statistics;

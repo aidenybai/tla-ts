@@ -136,6 +136,8 @@ export interface StateTable {
   zeroIndex: number;
   /** The slots of a chunk's states, read together so that the CPU loads them at the same time, and combined so that the compiler keeps the reads. */
   touched: number;
+  /** The memory of the shared hashes of a large table, which then grows where it is. */
+  memory: WebAssembly.Memory | undefined;
 }
 
 export interface FastEmitContext {
