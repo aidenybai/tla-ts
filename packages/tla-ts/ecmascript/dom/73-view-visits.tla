@@ -36,6 +36,6 @@ Visited(got) ==
   LET s == got.s
       known == got.cx.known
       urls == VisitUrls(s, got.doc)
-      links == {target.node : target \in {one \in DOMAIN known : one.pseudo = <<>> /\ VisitLink(s, one.node) = one.node /\ VisitIs(s, one.node, urls)}}
+      links == {target.node : target \in {one \in DOMAIN known : one.pseudo = <<>> /\ WebIs(s, one.node, "Element") /\ CssMatchesPseudo(s, "any-link", one.node, one.node) /\ VisitIs(s, one.node, urls)}}
       inner == {target \in DOMAIN known : VisitLink(s, target.node) \in links}
   IN IF got.cx = Absent THEN got ELSE IF links = {} THEN got ELSE [got EXCEPT !.cx = WebFold(VisitStyled, [s |-> s, before |-> got.cx, cx |-> got.cx, left |-> inner, moved |-> {}], SetToSeqFrom(inner, <<>>)).cx]
