@@ -7,7 +7,7 @@ import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import type { JsTlaSpec } from "../src/typescript/spec/compile";
 import { type EvalKey, getLearnedSource } from "../src/typescript/spec/eval-code";
-import type { PageResource } from "../src/typescript/spec/page";
+import type { Page, PageResource } from "../src/typescript/spec/page";
 import { getScriptSteps } from "../src/typescript/spec/prepare";
 import { createWebRuntime } from "../src/typescript/spec/web-program";
 import {
@@ -220,7 +220,7 @@ const createRunner = () => {
       const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
       if (printed === undefined || !printed.includes('type |-> "string"')) {
         const reason = `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`;
-        return await retry(id, learned, sources, reason);
+        return await retry(id, page, learned, sources, reason);
       }
       const report = JSON.parse(getPrintedText(printed));
       const observed = getObservedUrls(id);
@@ -236,6 +236,7 @@ const createRunner = () => {
   };
   const retry = async (
     id: string,
+    page: Page,
     learned: readonly PageResource[],
     sources: (Value | undefined)[],
     reason: string,
@@ -243,7 +244,7 @@ const createRunner = () => {
     const missing = getMissingResource(reason, id);
     return missing === undefined || learned.some((resource) => resource.url === missing.url)
       ? { kind: "stopped", id, reason }
-      : run(id, [...learned, missing, ...getFolderResources(missing, id)], sources);
+      : run(id, [...learned, missing, ...getFolderResources(missing, page)], sources);
   };
   return (id: string) => {
     const isWritten = (getObservedMarkup(id) ?? getOwnMarkup(id)) !== undefined;

@@ -84,7 +84,9 @@ FieldLine(g, kid) ==
 \* What a field shows, which starts with the button of a file field, as in browsers.
 FieldBox(g, kid) ==
   LET line == FieldLine(g, kid)
-  IN IF FieldIsFile(g.s, kid.node) THEN [line EXCEPT !.kids = LayoutRuns(FieldButton(g, kid.node, line.v[N("writing-mode")]) \o @, line.v)] ELSE line
+      block == IF FieldIsFile(g.s, kid.node) THEN [line EXCEPT !.kids = LayoutRuns(FieldButton(g, kid.node, line.v[N("writing-mode")]) \o @, line.v)] ELSE line
+      begun == IF TrimAsks(kid, TRUE) THEN TrimLead(block, TRUE) ELSE block
+  IN IF ~FieldIsFree(g, kid.node) THEN block ELSE IF TrimAsks(kid, FALSE) THEN TrimLead(begun, FALSE) ELSE begun
 \* Whether an input shows its placeholder, past which it doesn't scroll.
 FieldIsHinted(s, node) == IF WebIsHtml(s, node, {N("input")}) THEN FieldName(s, node) = N("::placeholder") ELSE FALSE
 \* Whether a box is of a form control, which its insets stretch (CSS Positioned Layout 3 §4.1).
@@ -111,4 +113,7 @@ FieldFilled(g, box, x, y, w, floats) ==
       centered == (N("text-align") :> N("center")) @@ (N("text-indent") :> N("0px")) @@ block.v
       sign == LayoutPlace(free, [block EXCEPT !.v = centered, !.kids = <<[k |-> "text", node |-> LayoutPseudo(box.node, N("::marker")), v |-> centered, start |-> 1, units |-> TallyArrowsIn(CssComputed(g.s, g.cx, LayoutTarget(box.node), N("writing-mode")), isRight)[2]]>>], IF isRight THEN x ELSE x + w - arrow, y, arrow, Absent, <<>>, arrow)
   IN LayoutDone(placed.frags \o (IF arrow = 0 THEN <<>> ELSE sign.frags), <<>>, floats, IF arrow = 0 THEN placed.bottom ELSE LayoutMax(placed.bottom, sign.bottom), LayoutNoMargin, Absent, Absent)
-FieldTall(g, kid, w) == LayoutMax(LayoutFont(kid.v).line, LayoutPlace(StripFree(g), FieldBox(g, kid), 0, 0, w, Absent, <<>>, w).bottom)
+FieldTall(g, kid, w) ==
+  LET block == FieldBox(g, kid)
+      placed == LayoutPlace(StripFree(g), block, 0, 0, w, Absent, <<>>, w)
+  IN IF "trims" \in DOMAIN block THEN placed.bottom ELSE LayoutMax(LayoutFont(kid.v).line, placed.bottom)

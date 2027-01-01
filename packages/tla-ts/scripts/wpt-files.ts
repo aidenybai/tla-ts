@@ -696,11 +696,12 @@ export const getListedSources = (page: Page) => [
   ),
 ];
 
-export const getFolderResources = (missing: PageResource, id: string): PageResource[] => {
+export const getFolderResources = (missing: PageResource, page: Page): PageResource[] => {
   const folder = dirname(decodeURIComponent(new URL(missing.url).pathname.slice(1)));
-  return readSource(getTestFile(id.replace(/[?#].*$/, ""))).includes(`${basename(folder)}/"`)
+  const isListed = page.source.toString().includes(`${basename(folder)}/"`);
+  return isListed && existsSync(getFilePath(folder))
     ? readdirSync(getFilePath(folder))
-        .flatMap((name) => readResource(`${folder}/${name}`, getOrigin(id)))
+        .flatMap((name) => readResource(`${folder}/${name}`, new URL(page.url).origin))
         .filter((resource) => resource.url !== missing.url)
     : [];
 };
