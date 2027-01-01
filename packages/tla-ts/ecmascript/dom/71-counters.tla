@@ -1,6 +1,6 @@
 
 \* Counters (CSS Lists 3 §4), counter styles (CSS Counter Styles 3) and the content that styles generate (CSS Content 3 §1 and §2).
-\* A counter style is a table of its descriptors' tokens. Three systems have algorithms of their own, which -native names.
+\* A counter style is a table of its descriptors' tokens. Some styles have algorithms of their own, which -native names.
 TallyMost == 2147483647
 TallyLeast == (0 - TallyMost) - 1
 TallyNegate(n) == IF n = TallyLeast THEN TallyMost ELSE 0 - n
@@ -18,7 +18,7 @@ TallyLonghand ==
      @@ (N("japanese") :> Of(plain, <<<<20740>>, <<19975>>>>, "marks", <<>>)) @@ (N("japanese-formal") :> Of(<<<<38433>>, <<30334>>, <<25342>>>>, usual, "none", <<>>))
      @@ (N("korean-hangul") :> Of(<<<<52380>>, <<48177>>, <<49901>>>>, <<<<50613>>, <<47564>>>>, "none", <<32>>))
      @@ (N("korean-hanja") :> Of(plain, usual, "groups", <<32>>)) @@ (N("korean-hanja-formal") :> Of(<<<<20191>>, <<30334>>, <<25342>>>>, usual, "none", <<32>>))
-TallyNatives == DOMAIN TallyLonghand \cup {N("ethiopic-numeric"), N("nko-ordinal")}
+TallyNatives == DOMAIN TallyLonghand \cup {N("ethiopic-numeric"), N("nko-ordinal"), N("hebrew")}
 \* Styles whose symbol is an arrow that follows the writing mode (§6.3).
 TallyArrows == {N("-disclosure-open"), N("-disclosure-closed")}
 \* Whether a rule may define a style of a name (§3).
@@ -113,6 +113,8 @@ TallyLong(n, symbols, style) ==
             made == WebFold(Put, [text |-> <<>>, isZero |-> acc.isZero], <<1, 2, 3, 4>>).text
         IN IF value = 0 THEN [acc EXCEPT !.isZero = style.hasZeros /\ acc.text # <<>>] ELSE [isZero |-> FALSE, text |-> acc.text \o (IF acc.text = <<>> THEN <<>> ELSE style.gap) \o made \o style.groups[i]]
   IN IF n = 0 THEN symbols[1] ELSE WebFold(Group, [text |-> <<>>, isZero |-> FALSE], <<1, 2, 3>>).text
+\* Hebrew numbers, whose range may go past that of the draft's symbols (https://drafts.csswg.org/css-counter-styles-3/#hebrew).
+TallyHebrew(n, tokens) == IF n < 11000 THEN TallySummed(n, tokens) ELSE TallySummed(n \div 1000, tokens) \o <<1523>> \o (IF n % 1000 = 0 THEN <<>> ELSE TallySummed(n % 1000, tokens))
 \* Ethiopic numbers (§7.2) from the pair of digits at an index, the least significant pair being the last one.
 TallyEthiopic(n, i) ==
   LET pair == n % 100
@@ -135,6 +137,7 @@ TallyMade(cx, style, system, given, isSigned) ==
       below == IF given < 0 THEN given ELSE 0 - given
   IN CASE native = N("ethiopic-numeric") -> IF n = 0 THEN Absent ELSE IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
        [] native = N("nko-ordinal") -> TallyDigits(below, symbols) \o (IF TallyLast(below, 10) = 1 THEN <<775>> ELSE <<803>>)
+       [] native = N("hebrew") -> TallyHebrew(n, style[N("additive-symbols")])
        [] native # <<>> -> TallyLong(below, symbols, TallyLonghand[native])
        [] system = N("cyclic") -> symbols[((n - 1) % count) + 1]
        [] system = N("fixed") -> IF ~isNear THEN Absent ELSE IF n - first < count THEN symbols[(n - first) + 1] ELSE Absent

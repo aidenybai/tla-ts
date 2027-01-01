@@ -169,7 +169,7 @@
 }
 @counter-style hebrew {
   system: additive;
-  range: 1 10999;
+  range: 1 999999;
   additive-symbols:
     10000 \5D9\5F3,
     9000 \5D8\5F3,
