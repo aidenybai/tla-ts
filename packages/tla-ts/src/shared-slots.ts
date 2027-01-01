@@ -4,6 +4,9 @@ import { getNextSlot } from "./state-slots";
 const PAGE_BYTES = 1 << 16;
 const MAXIMUM_PAGES = 1 << 16;
 const SLOT_BYTES = 8;
+const PAGE_WORDS = PAGE_BYTES / 4;
+const PAGE_SLOTS = PAGE_BYTES / SLOT_BYTES;
+const LEAST_RESERVED_WORDS = 1 << 20;
 
 /** Shared memory for a table that can grow where it is, or undefined if the process can't reserve it. */
 export const reserveSlots = (count: number): WebAssembly.Memory | undefined => {
@@ -14,6 +17,26 @@ export const reserveSlots = (count: number): WebAssembly.Memory | undefined => {
   } catch {
     return undefined;
   }
+};
+
+const growMemory = (memory: WebAssembly.Memory, length: number) => {
+  try {
+    memory.grow(Math.ceil((4 * length - memory.buffer.byteLength) / PAGE_BYTES));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** An array of zeros that grows where it is once it is large, if the process can reserve memory for it. */
+export const createWordGrower = () => {
+  let memory: WebAssembly.Memory | undefined;
+  return (length: number): Int32Array => {
+    if (length < LEAST_RESERVED_WORDS) return new Int32Array(length);
+    if (memory === undefined) memory = reserveSlots(Math.ceil(length / PAGE_WORDS) * PAGE_SLOTS);
+    else if (!growMemory(memory, length)) return new Int32Array(length);
+    return getSharedSlots(memory) ?? new Int32Array(length);
+  };
 };
 
 /** The table in the memory, as large as the memory is now. */
