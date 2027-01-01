@@ -242,9 +242,9 @@ export const createContracts = (options: ContractsOptions) => {
         ...[...(object.entries ?? [])].flat(),
         ...(object.base?.added ?? []),
         ...(object.base?.elements.values() ?? []),
-        object.typed?.owner,
       ];
       for (const part of parts) add(part);
+      if (object.typed !== undefined) add(object.typed.owner);
     }
     return found;
   };
