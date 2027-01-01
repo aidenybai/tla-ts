@@ -39,6 +39,6 @@ jobs:
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
       - env:
-          ONLY: "test-model/examples/cf1s-folklore/cf1s_folklore.cfg@1,Percolator/Test2.cfg@4,MCNanoSmall@4,SlidingPuzzles.cfg@4,MCCheckpointCoordinationFailure@1,SlushSmall@1,MCLiveWriteThroughCache@1,BufferedRandomAccessFile.cfg@1"
-          SETS: "base:;one:TLA_TS_SECOND_THREAD=0;nowait:MP_WAIT=0;un2:MP_UNMERGED=2;un4:MP_UNMERGED=4;un8:MP_UNMERGED=8;hgc:MP_HGC=c;smol:MP_SMOL=1;smallbuf:MP_SMALLBUF=1;mix:MP_WAIT=0+MP_UNMERGED=4+MP_HGC=c+MP_SMOL=1+MP_SMALLBUF=1"
-        run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 7
+          ONLY: "test-model/examples/cf1s-folklore/cf1s_folklore.cfg@1,test-model/examples/cf1s-folklore/cf1s_folklore.cfg@4,Percolator/Test2.cfg@4,MCNanoSmall@4,SlidingPuzzles.cfg@4,MCCheckpointCoordinationFailure@1,SlushSmall@1,SlushSmall@4,MCLiveWriteThroughCache@1,BufferedRandomAccessFile.cfg@1,suite/test27.cfg@4"
+          SETS: "base:;bun:MP_GCK=bun;bunm:MP_GCK=bun+MP_GCM=1;late100:MP_GCK=bun+MP_LATE=100+MP_LATE4=100;late200:MP_GCK=bun+MP_LATE=200+MP_LATE4=200;late300:MP_GCK=bun+MP_LATE=300+MP_LATE4=300"
+        run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 9
