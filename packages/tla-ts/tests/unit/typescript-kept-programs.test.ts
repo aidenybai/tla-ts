@@ -1855,6 +1855,7 @@ export const raiseLater = async () => { Other.raise(); };
 export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
 `;
     const field = 'static "count" = 0;';
+    const ASSUMPTION = "raiseLater changes nothing that the laws and the contracts read";
 
     it.each(['"count"', '["count"]'])("keeps a law that doesn't read it: %s", (key) => {
       expect(
@@ -1919,35 +1920,38 @@ export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
         'Other["count"] = 5',
         'const Same = Other; export const copy = () => { Tool["count"] = Same["count"]; };',
       ],
-    ])("refuses a law that it may reach: %s %s %s %s", (held, code, others, above = "") => {
-      expect(() => compileSource(createClasses('"count"', held, code, others, above))).toThrow(
-        "which suspends",
-      );
+    ])("prints what it assumes for a law: %s %s %s %s", (held, code, others, above = "") => {
+      const spec = compileSymbolicProofSpec({
+        source: desugar(createClasses('"count"', held, code, others, above), "/spec.ts", "prove"),
+        fileName: "/spec.ts",
+      });
+      expect(spec.source).toContain("isSmall");
+      expect(spec.assumptions).toContain(ASSUMPTION);
     });
 
-    it("refuses a law that a class of another file under another name may reach", () => {
-      const createSource = (copied: string) =>
-        compileSymbolicProofSpec({
-          source: desugar(
-            `import { TLA } from "tla";
+    it("prints what it assumes for a class of another file under another name", () => {
+      const spec = compileSymbolicProofSpec({
+        source: desugar(
+          `import { TLA } from "tla";
 import Same from "./other.ts";
 class Tool { static "count" = 0; }
 export const raiseLater = async () => { Same.raise(); };
-export const copy = () => { Tool["count"] = ${copied}; };
+export const copy = () => { Tool["count"] = Same["count"]; };
 export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
 `,
-            "spec.ts",
-            "prove",
-          ),
-          fileName: "/spec.ts",
-          files: new Map([
-            [
-              "/other.ts",
-              'export default class Other { static "count" = 0; static raise() { Other["count"] = 5; } }',
-            ],
-          ]),
-        });
-      expect(() => createSource('Same["count"]')).toThrow("which suspends");
+          "spec.ts",
+          "prove",
+        ),
+        fileName: "/spec.ts",
+        files: new Map([
+          [
+            "/other.ts",
+            'export default class Other { static "count" = 0; static raise() { Other["count"] = 5; } }',
+          ],
+        ]),
+      });
+      expect(spec.source).toContain("isSmall");
+      expect(spec.assumptions).toContain(ASSUMPTION);
     });
   });
 });
