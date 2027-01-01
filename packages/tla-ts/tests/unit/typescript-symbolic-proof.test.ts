@@ -1061,6 +1061,18 @@ return isRefused && encodeURIComponent("a b/\u00e9") === "a%20b%2F%C3%A9" && dec
     new TextEncoder().encode("\u00e9").join() === "195,169";`,
   ],
   [
+    "passes options that an object inherits or hides",
+    `class Options {
+    minimumFractionDigits = 1;
+    get maximumFractionDigits() { return 3; }
+    describe() { return "digits"; }
+}
+const format = (options) => new Intl.NumberFormat("en", options).format(1);
+return format(Object.create({ minimumFractionDigits: 2 })) === "1.00" && format(Object.defineProperty({}, "minimumFractionDigits", { value: 2 })) === "1.00" &&
+    format(new Options()) === "1.0" && new Intl.NumberFormat("en", new Options()).format(1.23456) === "1.235" &&
+    format(Object.create({ minimumFractionDigits: 2 }, { minimumFractionDigits: { value: 1 } })) === "1.0" && format(Object.create(null)) === "1";`,
+  ],
+  [
     "executes patterns",
     `const pattern = /(?<key>[a-z])(\\d)?/dg;
 const first = pattern.exec("a1b");
@@ -1920,6 +1932,11 @@ export const holds = (): boolean =>
     [
       "whether the host's object has a getter",
       `export const holds = (): boolean => Object.hasOwn(ArrayBuffer.prototype, "detached");`,
+    ],
+    [
+      "an option that the program adds to Object.prototype",
+      `Object.defineProperty(Object.prototype, "minimumFractionDigits", { value: 2 });
+export const holds = (): boolean => new Intl.NumberFormat("en", {}).format(1) === "1.00";`,
     ],
   ])("reads %s as Node does", (_title, source) => {
     expect(compileProgram(`${COUNTER}${source}\n`)).toContain("\nholds ==\n  TRUE\n");

@@ -9,6 +9,7 @@ import {
   type Call,
   type JsValue,
   type Key,
+  type Property,
   type SymbolicType,
 } from "./values";
 
@@ -132,6 +133,11 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     return object;
   };
 
+  const isOwnBuiltin = (property: Property | undefined) => {
+    const value = property?.kind === "data" ? property.value : property?.get;
+    return value instanceof JsObject && heap.isBuiltin(value);
+  };
+
   const toHost = (value: JsValue, depth = 0): unknown => {
     const concrete = heap.toConcrete(value);
     if (!(concrete instanceof JsObject)) return concrete;
@@ -152,12 +158,32 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     if (concrete.className !== "Object" || concrete.proxy !== undefined || depth >= MOST_NESTED) {
       throw heap.refuse("a call of one of JavaScript's own functions with an object");
     }
-    return Object.fromEntries(
-      heap
-        .getKeys(concrete)
-        .filter((key) => heap.getOwn(concrete, key)?.isEnumerable === true)
-        .map((key) => [key, toHost(heap.get(concrete, key), depth + 1)]),
-    );
+    const host = {};
+    const shared = heap.getPrototype("Object");
+    for (let holder: JsObject | null = concrete; holder !== null; holder = holder.prototype) {
+      if (holder.proxy !== undefined) {
+        throw heap.refuse("a call of one of JavaScript's own functions with an object");
+      }
+      const keys =
+        holder === shared
+          ? [...shared.properties.keys()].filter(
+              (key) => typeof key === "string" || typeof key === "symbol",
+            )
+          : heap.getKeys(holder);
+      for (const key of keys) {
+        if (Object.hasOwn(host, key)) continue;
+        const property = heap.getOwn(holder, key);
+        if (holder === shared && key in Object.prototype && isOwnBuiltin(property)) continue;
+        const read = () => toHost(heap.get(concrete, key), depth + 1);
+        const isListed = holder === concrete && property?.isEnumerable === true;
+        Object.defineProperty(
+          host,
+          key,
+          isListed ? { value: read(), enumerable: true } : { get: read },
+        );
+      }
+    }
+    return host;
   };
 
   const isPattern = (value: JsObject) => {
