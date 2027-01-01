@@ -11,7 +11,13 @@ import { getParentDirectory, getSlashPath } from "../paths";
 import { Checker, type CheckerProgram, type ProgramParams } from "./checker";
 import { createDiagnostic, type Diagnostic } from "./diagnostics";
 import { type ParentNode, SourceFile, SyntaxNode } from "./nodes";
-import { BUNDLED_SCHEME, getHostPath, getRemoteName, getRemotePath } from "./remote-paths";
+import {
+  BUNDLED_SCHEME,
+  getHostPath,
+  getRemoteName,
+  getRemotePath,
+  getScriptPath,
+} from "./remote-paths";
 import {
   getEmitScriptTarget,
   getImpliedNodeFormatForFile,
@@ -138,6 +144,8 @@ const getImportKey = (moduleName: string, mode: number | undefined) =>
 
 class ProgramFiles {
   readonly files: Map<string, SourceFile>;
+  hasMixedFolder: boolean;
+  private readonly getProgramPath: (remotePath: string) => string;
   private readonly session: Session;
   private readonly host: CompilerHost;
   private readonly options: GivenOptions;
@@ -157,8 +165,11 @@ class ProgramFiles {
     roots: ReadonlyMap<string, string>,
     directory: string,
     referencedOptions: ReadonlyMap<string, GivenOptions> | undefined,
+    getProgramPath: (remotePath: string) => string,
   ) {
     this.files = new Map();
+    this.hasMixedFolder = false;
+    this.getProgramPath = getProgramPath;
     this.session = session;
     this.host = host;
     this.options = options;
@@ -216,7 +227,7 @@ class ProgramFiles {
       );
     }
     if (!this.files.has(name)) {
-      const directory = getParentDirectory(path);
+      const directory = getParentDirectory(this.getProgramPath(getRemotePath(path)));
       const folder = this.folders.get(directory) ?? {
         sources: [],
         declarations: [],
@@ -253,17 +264,18 @@ class ProgramFiles {
     const key = getImportKey(moduleName, mode);
     const folder = this.folders.get(directory);
     const found = new Map(folder === undefined ? [] : this.findImport(folder, key, moduleName));
-    if (found.size > 1) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't check the files of ${directory}, which name different modules by ${moduleName}`,
-      );
-    }
+    this.hasMixedFolder ||= found.size > 1;
     const [resolved] =
       found.size === 0
-        ? [this.resolutions.resolve(moduleName, directory, mode, this.host).resolvedModule]
+        ? [
+            this.resolutions.resolve(moduleName, getHostPath(directory), mode, this.host)
+              .resolvedModule,
+          ]
         : found.values();
     if (resolved === undefined) return {};
-    const resolvedFileName = getRemoteName(resolved.resolvedFileName, this.directory);
+    const resolvedFileName = this.getProgramPath(
+      getRemoteName(resolved.resolvedFileName, this.directory),
+    );
     return {
       resolvedFileName,
       // HACK: tsrs loads no JavaScript from a package, and tells a package's file by its first path.
@@ -318,6 +330,72 @@ const isAlone = (given: CreateProgramOptions) =>
   given.options.noLib === true &&
   !isNodeResolution(given.options);
 
+const loadProgram = (
+  session: Session,
+  given: CreateProgramOptions,
+  getProgramPath: (remotePath: string) => string,
+) => {
+  const directory = getSlashPath(given.host?.getCurrentDirectory?.() || process.cwd());
+  const names = given.rootNames.map((name) => getProgramPath(getRemoteName(name, directory)));
+  const hasOneFile = isAlone(given);
+  // HACK: tsrs looks for a package.json in each folder above a file, so a file that is checked alone gets a name at the root.
+  const remoteNames = hasOneFile ? names.map((name) => name.slice(name.lastIndexOf("/"))) : names;
+  const roots = new Map(
+    given.rootNames.map((name, index) => [getHostPath(remoteNames[index]), name]),
+  );
+  const options = getRemoteOptions(given.options);
+  const files =
+    given.host === undefined
+      ? undefined
+      : new ProgramFiles(
+          session,
+          given.host,
+          given.options,
+          options,
+          roots,
+          directory,
+          given.referencedOptions,
+          getProgramPath,
+        );
+  const resolver =
+    given.host?.resolveModuleNameLiterals === undefined
+      ? undefined
+      : session.ask("createModuleResolver", {
+          compilerOptions: options,
+          resolveModuleNameCallback: RESOLVE_QUESTION,
+        });
+  const answer = session.runWithHost(files?.getHost(), () =>
+    session.ask("createSnapshot", {
+      createPrograms: [
+        {
+          rootFiles: remoteNames,
+          compilerOptions: options,
+          options: {
+            moduleResolver: hasOneFile ? session.getEmptyResolver() : resolver,
+            projectReferences:
+              given.projectReferences === undefined ? undefined : [...given.projectReferences],
+          },
+        },
+      ],
+    }),
+  );
+  if (resolver !== undefined) session.ask("releaseModuleResolver", { resolver });
+  return { answer, files, getProgramPath, remoteNames, roots };
+};
+
+const loadSeparately = (session: Session, given: CreateProgramOptions) => {
+  const mixed = loadProgram(session, given, (path) => path);
+  if (mixed.files?.hasMixedFolder !== true) return mixed;
+  const separate = loadProgram(session, given, getScriptPath);
+  session.ask("release", { snapshot: mixed.answer.snapshot });
+  if (separate.files?.hasMixedFolder === true) {
+    throw new TlaTypeScriptError(
+      "tla-ts can't check this program, where two files of a folder name different modules alike",
+    );
+  }
+  return separate;
+};
+
 export class Program implements CheckerProgram {
   private readonly session: Session;
   private readonly snapshot: number;
@@ -326,6 +404,7 @@ export class Program implements CheckerProgram {
   private readonly references: readonly ProjectReference[] | undefined;
   private readonly rootNames: readonly string[];
   private readonly aliases: ReadonlyMap<string, string>;
+  private readonly getProgramPath: (remotePath: string) => string;
   private readonly remoteNames: ReadonlyMap<string, string>;
   private readonly hostFiles: ReadonlyMap<string, SourceFile>;
   private readonly files: Map<string, SourceFile>;
@@ -335,50 +414,8 @@ export class Program implements CheckerProgram {
   private checker: Checker | undefined;
 
   constructor(session: Session, given: CreateProgramOptions) {
-    const directory = getSlashPath(given.host?.getCurrentDirectory?.() || process.cwd());
-    const names = given.rootNames.map((name) => getRemoteName(name, directory));
-    const hasOneFile = isAlone(given);
-    // HACK: tsrs looks for a package.json in each folder above a file, so a file that is checked alone gets a name at the root.
-    const remoteNames = hasOneFile ? names.map((name) => name.slice(name.lastIndexOf("/"))) : names;
-    const roots = new Map(
-      given.rootNames.map((name, index) => [getHostPath(remoteNames[index]), name]),
-    );
-    const options = getRemoteOptions(given.options);
-    const files =
-      given.host === undefined
-        ? undefined
-        : new ProgramFiles(
-            session,
-            given.host,
-            given.options,
-            options,
-            roots,
-            directory,
-            given.referencedOptions,
-          );
-    const resolver =
-      given.host?.resolveModuleNameLiterals === undefined
-        ? undefined
-        : session.ask("createModuleResolver", {
-            compilerOptions: options,
-            resolveModuleNameCallback: RESOLVE_QUESTION,
-          });
-    const answer = session.runWithHost(files?.getHost(), () =>
-      session.ask("createSnapshot", {
-        createPrograms: [
-          {
-            rootFiles: remoteNames,
-            compilerOptions: options,
-            options: {
-              moduleResolver: hasOneFile ? session.getEmptyResolver() : resolver,
-              projectReferences:
-                given.projectReferences === undefined ? undefined : [...given.projectReferences],
-            },
-          },
-        ],
-      }),
-    );
-    if (resolver !== undefined) session.ask("releaseModuleResolver", { resolver });
+    const loaded = loadSeparately(session, given);
+    const answer = loaded.answer;
     const id = answer.operation.createdPrograms?.[0];
     const project = answer.projects.find((innerProject) => innerProject.id === id);
     if (project === undefined) throw new TlaTypeScriptError("tsrs made no program");
@@ -388,9 +425,12 @@ export class Program implements CheckerProgram {
     this.options = given.options;
     this.references = given.projectReferences;
     this.rootNames = given.rootNames;
-    this.aliases = roots;
-    this.remoteNames = new Map(given.rootNames.map((name, index) => [name, remoteNames[index]]));
-    this.hostFiles = files?.files ?? new Map();
+    this.aliases = loaded.roots;
+    this.getProgramPath = loaded.getProgramPath;
+    this.remoteNames = new Map(
+      given.rootNames.map((name, index) => [name, loaded.remoteNames[index]]),
+    );
+    this.hostFiles = loaded.files?.files ?? new Map();
     this.files = new Map();
     this.filesById = new Map();
     this.fileIds = new Map();
@@ -407,7 +447,7 @@ export class Program implements CheckerProgram {
     const known = this.files.get(name);
     if (known !== undefined) return known;
     const remote = this.getNames().get(
-      this.getKey(this.remoteNames.get(name) ?? getRemotePath(name)),
+      this.getKey(this.remoteNames.get(name) ?? this.getProgramPath(getRemotePath(name))),
     );
     if (remote === undefined) return undefined;
     const hostName = this.getHostName(remote);
@@ -554,7 +594,7 @@ export class Program implements CheckerProgram {
   }
 
   private getRemoteName(file: SourceFile) {
-    return this.remoteNames.get(file.fileName) ?? getRemotePath(file.fileName);
+    return this.remoteNames.get(file.fileName) ?? this.getProgramPath(getRemotePath(file.fileName));
   }
 
   private getKey(name: string) {

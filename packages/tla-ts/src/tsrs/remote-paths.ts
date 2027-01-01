@@ -5,6 +5,9 @@ export const BUNDLED_SCHEME = "bundled:";
 
 // HACK: tsrs refuses the path of a file on a Windows share, so it gets one under this folder instead.
 const SHARE_DIRECTORY = "/tla-shares/";
+// HACK: tsrs names only the folder of an import, so a folder's JavaScript moves here where its declarations name other files.
+const SCRIPT_DIRECTORY = "/tla-scripts";
+const JAVASCRIPT_EXTENSION = /\.[cm]?jsx?$/;
 const ROOT_EXTENSION = /\.(?:[cm]?[jt]sx?|json)$/;
 const ROOTED_PATH = /^(?:\/|[a-zA-Z]:\/)/;
 
@@ -16,8 +19,20 @@ export const isSharePath = (path: string) => path.startsWith("//");
 export const getRemotePath = (path: string) =>
   isSharePath(path) ? `${SHARE_DIRECTORY}${path.slice(2)}` : path;
 
-export const getHostPath = (path: string) =>
-  path.startsWith(SHARE_DIRECTORY) ? `//${path.slice(SHARE_DIRECTORY.length)}` : path;
+export const isScriptPath = (path: string) => path.startsWith(`${SCRIPT_DIRECTORY}/`);
+
+export const getScriptPath = (path: string) => {
+  if (!JAVASCRIPT_EXTENSION.test(path)) return path;
+  return `${SCRIPT_DIRECTORY}${path.startsWith("/") ? "" : "/"}${path}`;
+};
+
+const getPathOfScript = (path: string) =>
+  path.slice(SCRIPT_DIRECTORY.length).replace(/^\/(?=[a-zA-Z]:\/)/, "");
+
+export const getHostPath = (path: string): string => {
+  if (isScriptPath(path)) return getHostPath(getPathOfScript(path));
+  return path.startsWith(SHARE_DIRECTORY) ? `//${path.slice(SHARE_DIRECTORY.length)}` : path;
+};
 
 export const getRemotePaths = (options: CompilerOptions): CompilerOptions =>
   JSON.parse(JSON.stringify(options).replaceAll('"//', `"${SHARE_DIRECTORY}`));

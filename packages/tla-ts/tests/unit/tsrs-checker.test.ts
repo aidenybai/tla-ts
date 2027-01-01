@@ -190,3 +190,33 @@ it("finds a package's own imports after a relative import read its package.json"
   const variable = statement.declarationList.declarations[0];
   expect(program.checker.typeToString(program.checker.getTypeAtLocation(variable.name))).toBe("7");
 });
+
+it("checks a package whose JavaScript and declarations name different files alike", () => {
+  const files = new Map([
+    [
+      "/node_modules/typed/package.json",
+      '{ "name": "typed", "type": "module", "main": "./index.js", "types": "./index.d.ts" }',
+    ],
+    ["/node_modules/typed/index.js", 'export { part } from "./part.js";\n'],
+    ["/node_modules/typed/index.d.ts", 'export { part } from "./part.js";\n'],
+    ["/node_modules/typed/part.js", "export const part = (value) => [value];\n"],
+    ["/node_modules/typed/part.d.ts", "export declare const part: (value: 3) => 7;\n"],
+    [
+      "/node_modules/plain/package.json",
+      '{ "name": "plain", "type": "module", "main": "./index.js" }',
+    ],
+    [
+      "/node_modules/plain/index.js",
+      'import { part } from "typed";\nexport const own = part(3);\n',
+    ],
+  ]);
+  const source =
+    'import { part } from "typed";\nimport { own } from "plain";\nexport const both = [part(3), own] as const;\n';
+  const system = getProgramSystem({ files, source }, "/model.ts");
+  const program = createProgram(source, "/model.ts", undefined, system);
+  const statement = program.sourceFile.statements[2];
+  if (!ts.isVariableStatement(statement)) throw new Error("The model declares no variable");
+  const variable = statement.declarationList.declarations[0];
+  const type = program.checker.getTypeAtLocation(variable.name);
+  expect(program.checker.typeToString(type)).toBe("readonly [7, any[]]");
+});

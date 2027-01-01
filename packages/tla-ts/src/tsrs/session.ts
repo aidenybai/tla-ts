@@ -1,5 +1,6 @@
 import { type APIMethodInfo, CaseSensitivity, type StaticModuleResolution } from "tsrs/proto";
-import { getHostPath, getRemotePath } from "./remote-paths";
+import { getHostPath, getRemotePath, isScriptPath } from "./remote-paths";
+import { directoryExists, fileExists, readFile } from "./system";
 
 export const ON_DISK = Symbol("on disk");
 
@@ -37,6 +38,8 @@ export const FILE_QUESTIONS: readonly FileQuestion[] = [
 ];
 
 export const RESOLVE_QUESTION = "resolveModuleName";
+
+const DISK = { readFile, fileExists, directoryExists, getAccessibleEntries: () => undefined };
 
 export interface ResolveQuestion {
   moduleName: string;
@@ -131,11 +134,11 @@ export class Session {
 
   private getConnection() {
     return (this.connection ??= this.open({
-      answerFile: (question, path) => this.answerFile(question, getHostPath(path)),
+      answerFile: (question, path) => this.answerFile(question, path),
       resolveModule: (question) =>
         this.host?.resolveModule?.(
           question.moduleName,
-          getHostPath(question.containingDirectory),
+          question.containingDirectory,
           question.resolutionMode,
           question.inProgressSnapshot,
         ) ?? {},
@@ -152,13 +155,16 @@ export class Session {
     }
   }
 
-  private answerFile(question: FileQuestion, path: string): FileAnswer {
+  private answerFile(question: FileQuestion, remotePath: string): FileAnswer {
+    const path = getHostPath(remotePath);
     const host = this.nestedHost?.rootPaths?.has(path) === true ? this.nestedHost : this.host;
     if (question === "realpath") {
+      if (isScriptPath(remotePath)) return remotePath;
       const realpath = host?.realpath;
       return realpath === undefined ? ON_DISK : getRemotePath(realpath(path));
     }
-    const answer = host?.[question];
-    return answer === undefined ? ON_DISK : answer(path);
+    const ask = host?.[question];
+    const answer = ask === undefined ? ON_DISK : ask(path);
+    return answer === ON_DISK && isScriptPath(remotePath) ? DISK[question](path) : answer;
   }
 }
