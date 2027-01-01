@@ -2470,7 +2470,7 @@ interface HeapWalk {
   flags: Uint8Array;
   starts: Int32Array;
   ends: Int32Array;
-  located: (Int32Array | undefined)[];
+  locatedAt: Int32Array;
   renamed: Int32Array;
   renamedCount: number;
 }
@@ -2481,7 +2481,7 @@ const createHeapWalk = (size: number): HeapWalk => ({
   flags: new Uint8Array(size),
   starts: new Int32Array(size),
   ends: new Int32Array(size),
-  located: Array.from<Int32Array | undefined>({ length: size }),
+  locatedAt: new Int32Array(size),
   renamed: new Int32Array(4 * size),
   renamedCount: 0,
 });
@@ -3431,8 +3431,11 @@ const canonicalStateOf = (
     walk.renamedCount = offset;
     return isEveryUnmoved ? EDGES_UNMOVED : 0;
   };
-  const walkedObjLocations = objectWalk.located;
-  const walkedEnvLocations = environmentWalk.located;
+  const walkedLocations: (Int32Array | undefined)[] = [];
+  const objectLocatedAt = objectWalk.locatedAt;
+  const environmentLocatedAt = environmentWalk.locatedAt;
+  const getWalkedAt = (node: number) =>
+    node > 0 ? objectLocatedAt[node] : environmentLocatedAt[-node];
   const refs: number[] = [];
   const nodeLocations: number[] = [];
   const path: Path = { steps: [], located: nodeLocations };
@@ -3482,8 +3485,9 @@ const canonicalStateOf = (
       }
       const located = sortLocated(nodeLocations);
       nodeLocations.length = 0;
-      if (node > 0) walkedObjLocations[node] = located;
-      else walkedEnvLocations[-node] = located;
+      if (node > 0) objectLocatedAt[node] = walkedLocations.length;
+      else environmentLocatedAt[-node] = walkedLocations.length;
+      walkedLocations.push(located);
       flags =
         BY_RECORD |
         reachEdges(walk, number, refs, 0, refs.length) |
@@ -4296,11 +4300,7 @@ const canonicalStateOf = (
   let pageScratch = sharedPageScratch;
   let pageAt = EDGE_NODES;
   const getLocated = (node: number, isByRecord: boolean, page: CanonicalPage | undefined) =>
-    isByRecord
-      ? node > 0
-        ? walkedObjLocations[node]
-        : walkedEnvLocations[-node]
-      : page?.locations[getSlot(node)];
+    isByRecord ? walkedLocations[getWalkedAt(node)] : page?.locations[getSlot(node)];
   const reserveScratch = (length: number) => {
     if (pageAt + length <= pageScratch.length) return;
     const grown = new Int32Array(2 * (pageAt + length));
@@ -4478,9 +4478,8 @@ const canonicalStateOf = (
     }
     isEveryPositionKept = true;
     const renamed = markCanonical(renameRecord(record));
-    if (!isEveryPositionKept) {
-      if (node > 0) walkedObjLocations[node] = undefined;
-      else walkedEnvLocations[-node] = undefined;
+    if (!isEveryPositionKept && (flags & BY_RECORD) !== 0) {
+      walkedLocations[getWalkedAt(node)] = undefined;
     }
     const hash = ensureValueHashAndFingerprint(renamed);
     const fp = getFingerprintOf(renamed, hash);
@@ -4680,9 +4679,7 @@ const canonicalStateOf = (
         }
         locations[slot] =
           (flags & BY_RECORD) !== 0
-            ? node > 0
-              ? walkedObjLocations[node]
-              : walkedEnvLocations[absNode]
+            ? walkedLocations[getWalkedAt(node)]
             : (isKeptPage ? keptPage : nodePage)?.locations[nodeSlot];
         if (isWalked) {
           if ((flags & HAS_CLOCK) !== 0) setSlotBit(pageScratch, CLOCK_BITS, slot);

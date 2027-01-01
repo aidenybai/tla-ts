@@ -522,15 +522,6 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
       graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
     }
   }
-  const wideStrings: WrittenPreparedHost["wideStrings"] = [];
-  const stringEnds: number[] = [];
-  let latinText = "";
-  for (let index = 0; index < graphStrings.length; index++) {
-    const value = graphStrings[index];
-    if (Buffer.from(value, "latin1").toString("latin1") === value) latinText += value;
-    else wideStrings.push([index, value]);
-    stringEnds.push(latinText.length);
-  }
   const extDeferred = prepared.extensions.tables[4];
   const extTables: EncodedGraph["tables"] =
     extDeferred !== undefined
@@ -557,14 +548,12 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
     encodeInt32Chunk(extBinary.lazyStarts),
     encodeFloat64Chunk(prepared.graph.tables[2]),
     pushChunk(Buffer.from(JSON.stringify(extTables), "utf8")),
-    encodeInt32Chunk(stringEnds),
-    pushChunk(Buffer.from(latinText, "latin1")),
   ];
   const graphDeferred = prepared.graph.tables[4];
   const graphTables: EncodedGraph["tables"] =
     graphDeferred !== undefined
-      ? [[], prepared.graph.tables[1], [], [], graphDeferred]
-      : [[], prepared.graph.tables[1], []];
+      ? [graphStrings, prepared.graph.tables[1], [], [], graphDeferred]
+      : [graphStrings, prepared.graph.tables[1], []];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
@@ -574,7 +563,6 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
       binaryLayout,
       binaryStream: true,
       textSlices,
-      wideStrings,
     } satisfies WrittenPreparedHost),
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));

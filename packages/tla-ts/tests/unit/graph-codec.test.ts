@@ -118,7 +118,7 @@ describe("graphs", () => {
     expect(encoded.tables[1].filter((keys) => keys.includes("endColumns"))).toHaveLength(1);
   });
 
-  it("load the texts and bytes of a deferred value and of a module's positions as they are first read", () => {
+  it("load the bytes of a deferred value and of a module's positions as they are first read", () => {
     const module = parseModule(
       `---- MODULE M ----\n${Array.from({ length: 900 }, (_value, index) => `A${index} == ${index} + 1`).join("\n")}\n====\n`,
     );
@@ -131,12 +131,11 @@ describe("graphs", () => {
     const [strings, shapes, numbers, , deferredShapes] = encoded.tables;
     const streamBytes = new Uint8Array(converted.bytes.length);
     const loadedRawBytes = new Uint8Array(rawBytes.length);
-    const readStrings: string[] = [];
     let loadedCount = 0;
     let loadedRawCount = 0;
     const decoded = decodeGraph({
       tables: [
-        [],
+        strings,
         shapes,
         numbers,
         converted.starts ?? [],
@@ -148,10 +147,6 @@ describe("graphs", () => {
       streamBytes,
       isBinaryStream: true,
       rawBytes: loadedRawBytes,
-      readString: (index) => {
-        readStrings.push(strings[index]);
-        return strings[index];
-      },
       loadStream: (start, end) => {
         streamBytes.set(converted.bytes.subarray(start, end), start);
         loadedCount += end - start;
@@ -164,18 +159,14 @@ describe("graphs", () => {
     const read = readArray(decoded)[0];
     const readCount = loadedCount;
     expect(readCount).toBeLessThan(streamBytes.length);
-    expect(readStrings).toContain("A899");
-    expect(readStrings).not.toContain("+");
     const definition = read.definitions[899];
     expect(definition.body.kind).toBe("Apply");
-    expect(readStrings).toContain("+");
     expect(loadedCount).toBeGreaterThan(readCount);
     expect(definition.body.location.line).toBe(901);
     expect(loadedRawCount).toBe(0);
     expect(definition.body.location.range?.end).toEqual({ line: 901, column: 15 });
     expect(loadedRawCount).toBeGreaterThan(0);
     expect(JSON.stringify(read)).toBe(JSON.stringify(module));
-    expect(new Set(readStrings).size).toBe(readStrings.length);
   });
 
   it("read back every range of a module at the tokens of the module's positions", () => {

@@ -88,7 +88,6 @@ export interface WrittenPreparedHost extends Omit<PreparedHost, "graph" | "exten
   ];
   binaryStream?: boolean;
   textSlices: [stringIndex: number, offset: number, length: number][];
-  wideStrings: [stringIndex: number, text: string][];
 }
 
 interface PreparedGraph {
@@ -644,15 +643,7 @@ export const readPreparedHost = (
   const extensionLazyStarts = hasBinaryStarts ? readInt32Slice(7) : written.extensions.tables[5];
   const graphNumbers =
     (layout.length > 8 ? readFloat64Slice(8) : undefined) ?? written.graph.tables[2];
-  const stringEnds = readInt32Slice(10) ?? new Int32Array(0);
-  const [latinOffset, latinLength] = layout[11];
-  streams.load(latinOffset, latinOffset + latinLength);
-  const latinText = buffer.toString("latin1", latinOffset, latinOffset + latinLength);
-  const readString = (index: number) =>
-    latinText.slice(index === 0 ? 0 : stringEnds[index - 1], stringEnds[index]);
-  const graphStrings: string[] = [];
-  graphStrings.length = stringEnds.length;
-  for (const wide of written.wideStrings) graphStrings[wide[0]] = wide[1];
+  const graphStringsBin = written.graph.tables[0];
   const readExtTables = (): EncodedGraph["tables"] => {
     if (layout.length > 9 && layout[9][1] > 0) {
       const [offset, length] = layout[9];
@@ -663,9 +654,7 @@ export const readPreparedHost = (
   };
   if (forDifferential) {
     streams.load(0, buffer.length);
-    for (let index = 0; index < graphStrings.length; index++) {
-      graphStrings[index] ??= readString(index);
-    }
+    const graphStrings = graphStringsBin.slice();
     for (const [stringIndex, offset, length] of textSlices) {
       graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
     }
@@ -777,7 +766,7 @@ export const readPreparedHost = (
       ...written,
       graph: {
         tables: buildTables(
-          graphStrings,
+          graphStringsBin,
           written.graph.tables[1],
           graphNumbers,
           graphStarts,
@@ -790,7 +779,6 @@ export const readPreparedHost = (
         rawBytes: getRawBytes(1),
         loadStream: getLoader(0),
         loadRawBytes: getLoader(1),
-        readString,
       },
       extensions: {
         tables: [[], [], []],

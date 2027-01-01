@@ -53,7 +53,6 @@ export interface EncodedGraph {
   rawBytes?: Uint8Array;
   loadStream?: (start: number, end: number) => void;
   loadRawBytes?: (start: number, end: number) => void;
-  readString?: (index: number) => string;
 }
 
 export interface BinaryStreamConversion {
@@ -1236,9 +1235,6 @@ export const decodeGraph = (
   const onDeferred = options?.onDeferred;
   const deferredObjects = options?.deferredObjects;
   const loadRawBytes = encoded.loadRawBytes;
-  const readString = encoded.readString;
-  const getString = (index: number) =>
-    readString === undefined ? strings[index] : (strings[index] ??= readString(index));
   const isDeferredShape = new Uint8Array(shapes.length);
   const isDeferredOpShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) {
@@ -1487,7 +1483,7 @@ export const decodeGraph = (
               ? (stringId & 127) | (secondByte << 7)
               : readVarintSlow(stringId, secondByte);
         }
-        array[index] = getString(stringId);
+        array[index] = strings[stringId];
       }
       return array;
     };
@@ -1512,7 +1508,7 @@ export const decodeGraph = (
               ? (intValue & 127) | (secondByte << 7)
               : readVarintSlow(intValue, secondByte);
         }
-        map.set(getString(stringId), intValue);
+        map.set(strings[stringId], intValue);
       }
       return map;
     };
@@ -1558,7 +1554,7 @@ export const decodeGraph = (
       const nextTag = streamBytes[position];
       if (nextTag === STRING) {
         position++;
-        return getString(nextBinary());
+        return strings[nextBinary()];
       }
       if (nextTag === REFERENCE) {
         position++;
@@ -1618,7 +1614,7 @@ export const decodeGraph = (
     const readStrOrValBinary = (): unknown => {
       if (streamBytes[position] === STRING) {
         position++;
-        return getString(nextBinary());
+        return strings[nextBinary()];
       }
       return readBinary();
     };
@@ -1840,7 +1836,7 @@ export const decodeGraph = (
                 ? (index & 127) | (secondByte << 7)
                 : readVarintSlow(index, secondByte);
           }
-          return getString(index);
+          return strings[index];
         }
         case REFERENCE: {
           let index = streamBytes[position++];
@@ -2009,7 +2005,7 @@ export const decodeGraph = (
         case NUMBER:
           return numbers[nextBinary()];
         case BIGINT:
-          return BigInt(getString(nextBinary()));
+          return BigInt(strings[nextBinary()]);
         case DEFERRED:
           return new LazyCell(decodeSegment, nextBinary());
         case MAP: {
@@ -2111,9 +2107,9 @@ export const decodeGraph = (
       case NUMBER:
         return numbers[next()];
       case STRING:
-        return getString(next());
+        return strings[next()];
       case BIGINT:
-        return BigInt(getString(next()));
+        return BigInt(strings[next()]);
       case REFERENCE:
         return shared[next()];
       case LOCAL:
@@ -2129,14 +2125,14 @@ export const decodeGraph = (
         const array: string[] = [];
         array.length = length;
         if (isShared) local.push(array);
-        for (let index = 0; index < length; index++) array[index] = getString(next());
+        for (let index = 0; index < length; index++) array[index] = strings[next()];
         return array;
       }
       case STRING_INT_MAP: {
         const size = next();
         const map = new Map<string, number>();
         if (isShared) local.push(map);
-        for (let index = 0; index < size; index++) map.set(getString(next()), next());
+        for (let index = 0; index < size; index++) map.set(strings[next()], next());
         return map;
       }
       case ARRAY: {
