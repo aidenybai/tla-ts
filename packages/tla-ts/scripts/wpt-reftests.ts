@@ -112,10 +112,11 @@ const settle = () => draw().then(draw);
     const page = frame.contentDocument;
     if (page.activeElement === page.body) page.querySelector("[autofocus]")?.focus({ preventScroll: true });
     await page.fonts.ready;
-    await settle();
     const isWaiting = () => /(?:^|\\s)(?:reftest|ref-test)-wait(?:\\s|$)/.test(frame.contentDocument.documentElement.getAttribute("class") ?? "");
-    if (isWaiting()) {
-      frame.contentDocument.documentElement.dispatchEvent(new frame.contentWindow.Event("TestRendered", { bubbles: true }));
+    const hasWaited = isWaiting();
+    await settle();
+    if (hasWaited || isWaiting()) {
+      if (isWaiting()) frame.contentDocument.documentElement.dispatchEvent(new frame.contentWindow.Event("TestRendered", { bubbles: true }));
       for (let count = 0; count < 600 && isWaiting(); count += 1) await draw();
       await settle();
     }
