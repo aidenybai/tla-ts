@@ -5,6 +5,9 @@ import { isErrorNamed } from "../realm-checks";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
+const IS_NOT_MODULE = false;
+const IS_SCRIPT = true;
+
 const SK = ts.SyntaxKind;
 const NF = ts.NodeFlags;
 const forEachChild = ts.forEachChild;
@@ -156,7 +159,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
   }
   if (isBun) {
     try {
-      return { error: getV8SyntaxError(sourceFile.text, !isScript) };
+      return { error: getV8SyntaxError(sourceFile.text, { isModule: !isScript }) };
     } catch (error) {
       if (!isStackOverflow(error)) throw error;
     }
@@ -309,7 +312,7 @@ export const getNodeParses = (
 
 const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sourceFile)) => {
   try {
-    return { error: getV8SyntaxError(sourceFile.text, isModule) };
+    return { error: getV8SyntaxError(sourceFile.text, { isModule }) };
   } catch (error) {
     if (!isStackOverflow(error)) throw error;
     throw new TlaTypeScriptError(
@@ -321,7 +324,7 @@ const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sour
 
 export const hasPortedEarlyError = (text: string) => {
   try {
-    return getV8SyntaxError(text, true) !== undefined;
+    return getV8SyntaxError(text, { isModule: true }) !== undefined;
   } catch (error) {
     if (!isStackOverflow(error)) throw error;
     return true;
@@ -455,7 +458,7 @@ export const rejectEarlyErrors = (
 };
 
 export const rejectScriptEarlyErrors = (sourceFile: ts.SourceFile) =>
-  rejectEarlyErrors(sourceFile, getNodeParse(sourceFile, true), false);
+  rejectEarlyErrors(sourceFile, getNodeParse(sourceFile, IS_SCRIPT), IS_NOT_MODULE);
 
 const COMMON_JS_PARAMETERS = ["exports", "require", "module", "__filename", "__dirname"];
 
@@ -489,8 +492,9 @@ const getPortedCommonJsError = (fileName: string, code: string) =>
       fileName,
       `${COMMON_JS_START}${code.replace(/^#!.*/, "")}\n});`,
       ts.ScriptTarget.ESNext,
+      false,
     ),
-    false,
+    IS_NOT_MODULE,
   ).error;
 
 const getNodeVm = () => {

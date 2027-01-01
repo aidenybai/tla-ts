@@ -2936,6 +2936,7 @@ const createExpand = (
         if (!holdsInvariants(compiled, compiled.decode(cursor))) throw DEOPT;
       }
     } catch {
+      // HACK: the main thread stops using this tier after a failed chunk and reports the error itself
       isFailed = true;
     }
     return {

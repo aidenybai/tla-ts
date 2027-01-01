@@ -143,12 +143,16 @@ export const readStateUse = (
     isConst(declaration) &&
     (isFunctionValue(declaration.initializer) || getKind(declaration) === "primitive");
 
-  const visitDeclaration = (declaration: ts.Declaration, name: string, isAssigned: boolean) => {
+  const visitDeclaration = (
+    declaration: ts.Declaration,
+    name: string,
+    options: { isAssigned: boolean },
+  ) => {
     if (isLibraryNode(declaration)) return;
     if (declaration.getSourceFile().isDeclarationFile) {
-      use.states.push({ name, kind: "object", isAssigned });
+      use.states.push({ name, kind: "object", isAssigned: options.isAssigned });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned });
+      use.states.push({ name, kind: getKind(declaration), isAssigned: options.isAssigned });
     } else if (
       ts.isFunctionLike(declaration) ||
       ts.isClassLike(declaration) ||
@@ -166,7 +170,7 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
-      use.states.push({ name, kind: getKind(declaration), isAssigned });
+      use.states.push({ name, kind: getKind(declaration), isAssigned: options.isAssigned });
     }
   };
 
@@ -185,7 +189,7 @@ export const readStateUse = (
         }
         continue;
       }
-      visitDeclaration(declaration, node.text, isAssignmentTarget(node));
+      visitDeclaration(declaration, node.text, { isAssigned: isAssignmentTarget(node) });
     }
   };
 
@@ -210,7 +214,9 @@ export const readStateUse = (
   };
 
   for (const root of roots) {
-    visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", false);
+    visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", {
+      isAssigned: false,
+    });
   }
   return use;
 };

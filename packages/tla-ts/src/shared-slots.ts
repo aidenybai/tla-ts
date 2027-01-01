@@ -15,6 +15,7 @@ export const reserveSlots = (count: number): WebAssembly.Memory | undefined => {
   try {
     return new WebAssembly.Memory({ initial: pages, maximum: MAXIMUM_PAGES, shared: true });
   } catch {
+    // HACK: a process that can reserve no memory copies its tables instead
     return undefined;
   }
 };
@@ -24,6 +25,7 @@ const growMemory = (memory: WebAssembly.Memory, length: number) => {
     memory.grow(Math.ceil((4 * length - memory.buffer.byteLength) / PAGE_BYTES));
     return true;
   } catch {
+    // HACK: a process that can reserve no memory copies its arrays instead
     return false;
   }
 };
@@ -88,6 +90,7 @@ export const growSlots = (
   try {
     memory.grow(((mask + 1) * SLOT_BYTES) / PAGE_BYTES);
   } catch {
+    // HACK: a process that can reserve no memory copies its tables instead
     return undefined;
   }
   const slots = getSharedSlots(memory);

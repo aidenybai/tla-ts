@@ -135,6 +135,7 @@ export class StepChecks {
     try {
       return compiled(state, next);
     } catch {
+      // HACK: a step that is not held runs again in the interpreter, which raises the error
       this.keepStep(this.missed++, state, next);
       if (this.missed % KEPT_STEPS === 0) this.recompile();
       return false;

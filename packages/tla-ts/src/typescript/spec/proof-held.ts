@@ -60,7 +60,7 @@ export const writeHeldStep = (
   formulas: readonly HeldFormula[],
 ) => {
   const parameter = loop.parameter;
-  const family = args.replaceAll(loop.counter, parameter);
+  const family = args.replaceAll(loop.counter, () => parameter);
   const substitute = (text: string, argument: string) => substituteText(text, parameter, argument);
   const after = `${parameter} + 1`;
   const range = `\\A ${parameter} \\in Nat`;

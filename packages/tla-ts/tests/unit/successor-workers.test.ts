@@ -118,6 +118,8 @@ import {
   updateFunction,
 } from "../../src/values";
 
+const IS_NOT_REPEAT_SKIPPED = false;
+
 const describeValue = (value: Value): unknown => {
   if (typeof value !== "object") return value;
   if (value.kind === "ModelValue" || value.kind === "Interval") return value;
@@ -1303,7 +1305,7 @@ const getNamedDefinition = (environment: Environment, name: string) => {
 };
 
 const expandGridState = async (
-  isPlainPosted: boolean,
+  options: { isPlainPosted: boolean },
   getReached: (
     environment: Environment,
     next: Expression,
@@ -1372,7 +1374,7 @@ const expandGridState = async (
     },
     transferList: [channel.port2],
   });
-  postPlainRecord([channel.port1], isPlainPosted ? records[0] : undefined);
+  postPlainRecord([channel.port1], options.isPlainPosted ? records[0] : undefined);
   channel.port1.postMessage({
     isRepeatSkipped: false,
     values: values.values,
@@ -1671,7 +1673,7 @@ export const isIntact = () => !isBroken;
   });
 
   it("expand a state with the plain record the search posts after their launch", async () => {
-    expect(await expandGridState(true)).toEqual({
+    expect(await expandGridState({ isPlainPosted: true })).toEqual({
       status: WORKER_READY,
       index: 0,
       events: undefined,
@@ -1681,7 +1683,7 @@ export const isIntact = () => !isBroken;
   });
 
   it("send the notes of a state's calls with its successors", async () => {
-    const expanded = await expandGridState(true, getWorkerReach, "notes.ts");
+    const expanded = await expandGridState({ isPlainPosted: true }, getWorkerReach, "notes.ts");
     expect(expanded.events).toEqual(["task wake", "throw read"]);
     expect(expanded.successors).toEqual([true]);
   });
@@ -1774,7 +1776,7 @@ export const isIntact = () => !isBroken;
     }) satisfies WorkerMessage;
 
   const expandToOne = (state: Value[]): StateExpansion => {
-    const successors = createSuccessorList(new Int32Array(2), false);
+    const successors = createSuccessorList(new Int32Array(2), IS_NOT_REPEAT_SKIPPED);
     successors.add([Number(state[0]) + 10]);
     return {
       successors,
@@ -1939,7 +1941,9 @@ export const isIntact = () => !isBroken;
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
-    expect((await expandGridState(true, getReachWithout(DROPPED))).withheld).toBe(DROPPED);
+    expect(
+      (await expandGridState({ isPlainPosted: true }, getReachWithout(DROPPED))).withheld,
+    ).toBe(DROPPED);
   });
 
   it("start with the check's heap budget", async () => {
@@ -1993,7 +1997,7 @@ export const isIntact = () => !isBroken;
   });
 
   it("stop rather than check the program's code again where the search posts no plain record", async () => {
-    expect(await expandGridState(false)).toEqual({
+    expect(await expandGridState({ isPlainPosted: false })).toEqual({
       status: WORKER_GONE,
       index: undefined,
       successors: undefined,

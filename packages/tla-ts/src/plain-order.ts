@@ -7,6 +7,13 @@ import {
   type RecPool,
 } from "./typed-tier-runtime";
 
+const IS_COMMON_KEPT = true;
+const IS_LEFT_KEPT = true;
+const IS_RIGHT_KEPT = true;
+const IS_LEFT_DROPPED = false;
+const IS_RIGHT_DROPPED = false;
+const IS_COMMON_DROPPED = false;
+
 interface PackedItems {
   len: number;
   bits: number;
@@ -609,7 +616,9 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
   const unite = (left: Plain[], right: Plain[]) => {
     if (left.length + right.length > HELPERS.maximumSetSize()) throw DEOPT;
     if (right.length === 1) return add(left, right[0]);
-    return left.length === 1 ? add(right, left[0]) : merge(left, right, true, true, true);
+    return left.length === 1
+      ? add(right, left[0])
+      : merge(left, right, IS_COMMON_KEPT, IS_LEFT_KEPT, IS_RIGHT_KEPT);
   };
   const normalizeMany = (items: Plain[]) => {
     let ascending = 1;
@@ -692,7 +701,7 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
     [
       "intersect",
       new PlainFunction("first", (left, right) =>
-        merge(getItems(left), getItems(right), true, false, false),
+        merge(getItems(left), getItems(right), IS_COMMON_KEPT, IS_LEFT_DROPPED, IS_RIGHT_DROPPED),
       ),
     ],
     [
@@ -701,7 +710,7 @@ export const createSetFunctions = (ranks: Int32Array, order: PlainOrder) => {
         const removed = getItems(right);
         return removed.length === 1
           ? remove(getItems(left), removed[0])
-          : merge(getItems(left), removed, false, true, false);
+          : merge(getItems(left), removed, IS_COMMON_DROPPED, IS_LEFT_KEPT, IS_RIGHT_DROPPED);
       }),
     ],
     [

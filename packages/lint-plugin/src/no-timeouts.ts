@@ -2,7 +2,15 @@ import { defineRule } from "vite-plus/lint/plugins";
 import { getCalleeName } from "./syntax";
 
 const TIMERS = new Set(["setTimeout", "globalThis.setTimeout", "window.setTimeout"]);
-const TEST_CALLS = new Set(["it", "test", "describe", "beforeAll", "beforeEach", "afterAll"]);
+const TEST_CALLS = new Set([
+  "it",
+  "test",
+  "describe",
+  "beforeAll",
+  "beforeEach",
+  "afterAll",
+  "afterEach",
+]);
 
 export const noTimeouts = defineRule({
   meta: {

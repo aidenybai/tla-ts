@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { check, type CheckOptions, formatValue } from "../../src";
 import { checkOnTier } from "./check-harness";
+
+const IS_TIER_USED = false;
+const IS_TIER_DECLINED = true;
 
 // TLC's default set bound, given explicitly, keeps the search on the interpreter.
 const INTERPRETED_SET_SIZE = 1_000_000;
@@ -48,7 +51,7 @@ Next == \\/ \\E v \\in 0..2 : r' = [r EXCEPT !.a = v] /\\ UNCHANGED <<q, s>>
 
 describe("typed tier", () => {
   it("checks a field that holds integers and strings", async () => {
-    const report = await expectSame(`${MIXED}Inv == Cardinality(s) < 2`, false);
+    const report = await expectSame(`${MIXED}Inv == Cardinality(s) < 2`, IS_TIER_USED);
     expect(report.status).toBe("success");
   });
 
@@ -65,7 +68,7 @@ describe("typed tier", () => {
     ["a union", "Cardinality({r.a} \\cup {0}) > 0"],
     ["an order", "r.a < 5 \\/ TRUE"],
   ])("reports TLC's error where %s compares an integer with a string", async (_name, invariant) => {
-    const report = await expectSame(`${MIXED}Inv == ${invariant}`, true);
+    const report = await expectSame(`${MIXED}Inv == ${invariant}`, IS_TIER_DECLINED);
     expect(report.status).toBe("error");
     expect(report.message).toMatch(/Attempted to |should be an integer/);
   });
@@ -79,7 +82,7 @@ describe("typed tier", () => {
     '\\E w \\in {{"x", "y"}} : {r.a} \\subseteq w',
     "\\E w \\in [a : {1}] : r.a \\in DOMAIN w",
   ])("leaves %s to the interpreter, as TLC's sets decide what it compares", async (invariant) => {
-    await expectSame(`${MIXED}Inv == (${invariant}) \\/ TRUE`, true);
+    await expectSame(`${MIXED}Inv == (${invariant}) \\/ TRUE`, IS_TIER_DECLINED);
   });
 
   it.each([
@@ -98,6 +101,7 @@ describe("typed tier", () => {
     "gives the same error, trace and exit code with four workers where %s compares the kinds",
     (_name, exitCode, definition, step, option) => {
       const directory = mkdtempSync(join(tmpdir(), "tla-kinds-"));
+      onTestFinished(() => rmSync(directory, { recursive: true }));
       const body = `VARIABLES r, n, s
 Init == r = [a |-> 0, b |-> "x"] /\\ n = 0 /\\ s = {}
 Next == \\/ n < 6 /\\ n' = n + 1 /\\ r' = [r EXCEPT !.a = n % 3] /\\ s' = s
@@ -172,7 +176,7 @@ Init == msgs = {} /\\ chosen = {}
 Next == \\/ \\E a \\in 0..3, i \\in 1..3 : Cardinality(msgs) < 3 /\\ msgs' = msgs \\cup {[type |-> 1, acc |-> a, bal |-> i]} /\\ UNCHANGED chosen
         \\/ ${step}
 Inv == ${invariant}`,
-      false,
+      IS_TIER_USED,
     );
   });
 
@@ -183,6 +187,7 @@ Inv == ${invariant}`,
     "finds that a short invariant %s where few steps change what it reads",
     (_name, limit, exitCode) => {
       const directory = mkdtempSync(join(tmpdir(), "tla-kinds-"));
+      onTestFinished(() => rmSync(directory, { recursive: true }));
       const body = `VARIABLES left, right, seen
 Init == left = 0 /\\ right = 0 /\\ seen = {}
 Next == \\/ left < 40 /\\ left' = left + 1 /\\ UNCHANGED <<right, seen>>
@@ -231,7 +236,7 @@ Init == x = 0 /\\ s \\in {{1, 2}, {1, 2, 3}}
 Next == \\/ Some(s, x % 3) /\\ x' = (x + Odd(x)) % 7 /\\ UNCHANGED s
         \\/ x' = Even(x) % 7 /\\ s' = {1, 2, 3}
 Inv == \\A n \\in s : Even(n) < 90`,
-      false,
+      IS_TIER_USED,
     );
     expect(report.counts[0]).toBeGreaterThan(20);
   });
@@ -244,7 +249,7 @@ Low[n \\in 0..9] == IF n < x THEN n ELSE Low[n - 1] + 1
 Init == x \\in 1..3 /\\ y = 0
 Next == y' = (Sum[y % 10] + Low[(y + x) % 10]) % 10 /\\ x' = (x % 4) + 1
 Inv == Sum[y] >= 0`,
-      false,
+      IS_TIER_USED,
     );
   });
 
@@ -255,7 +260,7 @@ Some[n \\in 0..4] == n = 0 \\/ n = 2 \\/ (n > 0 /\\ Some[n - 1]) \\/ n > 1
 Init == x = 0
 Next == Some[x] /\\ x' = (x + 1) % 5
 Inv == TRUE`,
-      true,
+      IS_TIER_DECLINED,
     );
   });
 
@@ -266,7 +271,7 @@ Sum[n \\in 0..9] == IF n = 0 THEN 0 ELSE n + Sum[n - 2]
 Init == x = 0
 Next == x' = x + Sum[x + 2]
 Inv == TRUE`,
-      true,
+      IS_TIER_DECLINED,
     );
     expect(report.status).toBe("error");
   });
@@ -285,7 +290,7 @@ Seen == ${view}
 Init == f = [p \\in P |-> 0] /\\ n = 0
 Next == \\E p \\in P : f' = [f EXCEPT ![p] = (@ + 1) % 3] /\\ n' = (n + 1) % 4
 Inv == n < 4`,
-      false,
+      IS_TIER_USED,
       `${CONFIG}VIEW Seen\n${symmetry}CONSTANT P = {p1, p2, p3}\n`,
     );
   });
@@ -304,7 +309,7 @@ Next == \\E p, q \\in P : \\/ own = None /\\ own' = p /\\ UNCHANGED bag
 Spec == Init /\\ [][Next]_<<own, bag>> /\\ WF_<<own, bag>>(Next)
 Inv == TRUE
 Full == []<>(bag = {})`,
-        false,
+        IS_TIER_USED,
         `SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Full\nCHECK_DEADLOCK FALSE\n${symmetry}CONSTANTS P = {p1, p2, p3} None = None\n`,
       );
       expect(report.status).toBe("liveness-violation");
@@ -321,7 +326,7 @@ Next == \\E p, o \\in P : \\/ t[p][2] = None /\\ t' = [t EXCEPT ![p][2] = o]
                         \\/ t[p][2] = o /\\ t' = [t EXCEPT ![p] = <<1, 0>>]
                         \\/ t[p][1] = 1 /\\ t' = [t EXCEPT ![p][2] = None, ![o][1] = 2]
 Inv == \\A p \\in P : t[p][1] < 3`,
-      false,
+      IS_TIER_USED,
       `${CONFIG}CONSTANTS P = {p1, p2, p3} None = None\n`,
     );
   });

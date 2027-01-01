@@ -2,6 +2,8 @@ import { PlanKind } from "./rule-plans";
 import type { StatePlan } from "./state-codec";
 import { ESCAPED, type Plain } from "./typed-tier-runtime";
 
+const IS_GROWTH_UNEXPECTED = false;
+
 /** The bits of a word that packed values use, so that a word of them is never negative. */
 export const PACKED_BITS = 31;
 
@@ -171,7 +173,7 @@ const SPARES = [
 ];
 
 const getSpareLayout = (sample: Sample): PackedLayout | undefined => {
-  const least = getLayout(sample, 0, 0, false, new Map());
+  const least = getLayout(sample, 0, 0, IS_GROWTH_UNEXPECTED, new Map());
   if (least === undefined || getWordCount(least.bits) > MAXIMUM_WORDS) return undefined;
   const words = Math.max(1, getWordCount(least.bits));
   for (const isGrowthExpected of [true, false]) {

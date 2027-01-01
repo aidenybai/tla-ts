@@ -454,6 +454,7 @@ class WordBatch {
       }
       return true;
     } catch {
+      // HACK: the search takes these states one at a time next, which raises the error in order
       this.isPlainUsed = false;
       return false;
     }
@@ -684,6 +685,7 @@ class WordBatch {
       }
       return true;
     } catch {
+      // HACK: the search tests these states one at a time next, which raises the error in order
       return false;
     }
   }
@@ -770,6 +772,7 @@ class OutsideStates {
         this.testConstraint(index, count);
       }
     } catch {
+      // HACK: another engine searches again and raises the error
       throw DEOPT;
     }
     let kept = 0;

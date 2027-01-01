@@ -7,6 +7,11 @@ import { MIXED, RuleLevel } from "../../src/rule-plans";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { HELPERS, RecPool, type Plain } from "../../src/typed-tier-runtime";
 
+const IS_CLOSURE = false;
+const IS_PLAIN = false;
+const IS_RULE = true;
+const IS_FASTER = true;
+
 const TABLE = Int32Array.from({ length: 64 }, (_value, index) => (index * 37) % 19);
 
 const createRandom = (seed: number) => {
@@ -926,9 +931,9 @@ describe("rule engine", () => {
       const random = createRandom(size);
       for (let round = 0; round < 20; round++) {
         const order = Array.from({ length: size }, () => random(16));
-        const expected = run(false, false, order);
-        expect(run(true, false, order)).toEqual(expected);
-        expect(run(true, true, order)).toEqual(expected);
+        const expected = run(IS_CLOSURE, IS_PLAIN, order);
+        expect(run(IS_RULE, IS_PLAIN, order)).toEqual(expected);
+        expect(run(IS_RULE, IS_FASTER, order)).toEqual(expected);
       }
     }
   });

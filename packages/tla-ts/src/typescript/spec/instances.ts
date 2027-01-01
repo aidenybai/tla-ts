@@ -100,29 +100,32 @@ const getFieldGrowth = (
 const hasDecorator = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.Decorator);
 
 const isBuiltInPlace = (statement: ts.ClassLikeDeclaration, names: ReadonlySet<string>) => {
-  const isUntouched = (node: ts.Node, isNested: boolean): boolean => {
+  const isUntouched = (node: ts.Node, options: { isNested: boolean }): boolean => {
     if (node.kind === ts.SyntaxKind.ThisKeyword) {
       const access = node.parent;
       return (
-        !isNested &&
+        !options.isNested &&
         ts.isPropertyAccessExpression(access) &&
         !names.has(access.name.text) &&
         !(ts.isCallExpression(access.parent) && access.parent.expression === access)
       );
     }
-    const isInner = isNested || ts.isFunctionLike(node) || ts.isClassLike(node);
-    return ts.forEachChild(node, (child) => !isUntouched(child, isInner) || undefined) !== true;
+    const isInner = options.isNested || ts.isFunctionLike(node) || ts.isClassLike(node);
+    return (
+      ts.forEachChild(node, (child) => !isUntouched(child, { isNested: isInner }) || undefined) !==
+      true
+    );
   };
   return (
     statement.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword) !==
       true &&
     statement.members.every((member) =>
       ts.isConstructorDeclaration(member)
-        ? member.parameters.every((parameter) => isUntouched(parameter, false)) &&
-          (member.body === undefined || isUntouched(member.body, false))
+        ? member.parameters.every((parameter) => isUntouched(parameter, { isNested: false })) &&
+          (member.body === undefined || isUntouched(member.body, { isNested: false }))
         : !ts.isPropertyDeclaration(member) ||
           member.initializer === undefined ||
-          isUntouched(member.initializer, ts.isFunctionLike(member.initializer)),
+          isUntouched(member.initializer, { isNested: ts.isFunctionLike(member.initializer) }),
     )
   );
 };
@@ -341,8 +344,12 @@ export const getClassInstances = (file: ts.SourceFile): ClassInstance[] => {
     ts.forEachChild(node, collect);
   };
   collect(file);
-  const getPrefix = (base: string): string =>
-    [...taken].some((name) => name.startsWith(base)) ? getPrefix(`${base}$`) : base;
+  const isPrefixTaken = (prefix: string) => [...taken].some((name) => name.startsWith(prefix));
+  const getPrefix = (base: string): string => {
+    let prefix = base;
+    while (isPrefixTaken(prefix)) prefix = `${prefix}$`;
+    return prefix;
+  };
   return classes.map((statement) => {
     const prefix = getPrefix(`${statement.name.text}$`);
     const constructor = statement.members.find(
@@ -392,11 +399,18 @@ const getParameterType = (instance: ClassInstance, parameter: InstanceParameter)
     ? `ConstructorParameters<typeof ${instance.name}>`
     : `[ConstructorParameters<typeof ${instance.name}>[${instance.parameters.indexOf(parameter)}]]`;
 
-export const getInstanceText = (instances: readonly ClassInstance[], isTyped: boolean) =>
+interface InstanceTextOptions {
+  isTyped: boolean;
+}
+
+export const getInstanceText = (
+  instances: readonly ClassInstance[],
+  options: InstanceTextOptions,
+) =>
   instances
     .map((instance) => {
       const declarations = instance.parameters.map((parameter) =>
-        isTyped
+        options.isTyped
           ? `\nlet ${parameter.binding}: ${getParameterType(instance, parameter)};`
           : `\n/** @type {${getParameterType(instance, parameter)}} */\nlet ${parameter.binding};`,
       );
