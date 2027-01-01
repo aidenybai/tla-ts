@@ -1,5 +1,5 @@
 import type ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
+import { ENGINE_OVERFLOW, TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
@@ -189,6 +189,9 @@ export const listNothing = () => [];
 const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
 const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
+
+// V8 overflows its stack after some 4,800 proxies in a prototype chain, and only a proxy can make the chain a circle.
+const PROXY_CHAIN_LIMIT = 1 << 13;
 
 /** Makes an empty heap. The caller sets node to what it evaluates, for an error to name. */
 export const createHeap = (
@@ -919,6 +922,7 @@ export const createHeap = (
     }
     let object: JsObject | null = getObject(value);
     const opened = object.opened === undefined ? undefined : object;
+    let proxies = 0;
     while (object !== null) {
       const trap = getTrap(object, "get");
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
@@ -927,6 +931,8 @@ export const createHeap = (
         if (own.kind === "data") return resolve(own.value);
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
+      if (object.proxy !== undefined) proxies++;
+      if (proxies === PROXY_CHAIN_LIMIT) throw createError("RangeError", ENGINE_OVERFLOW);
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
@@ -949,7 +955,9 @@ export const createHeap = (
 
   const has = (object: JsObject, key: Key): boolean => {
     let current = object;
-    for (;;) {
+    let proxies = 0;
+    while (proxies < PROXY_CHAIN_LIMIT) {
+      if (current.proxy !== undefined) proxies++;
       const trap = getTrap(current, "has");
       if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
       if (getOwn(current, key) !== undefined) return true;
@@ -958,6 +966,7 @@ export const createHeap = (
       if (prototype === null) return false;
       current = prototype;
     }
+    throw createError("RangeError", ENGINE_OVERFLOW);
   };
 
   const getHostKeys = (object: JsObject, host: object): Key[] => {
@@ -1071,7 +1080,9 @@ export const createHeap = (
 
   const trySet = (object: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
     let current = object;
-    for (;;) {
+    let proxies = 0;
+    while (proxies < PROXY_CHAIN_LIMIT) {
+      if (current.proxy !== undefined) proxies++;
       const trap = getTrap(current, "set");
       if (trap !== undefined) return isTrue(runTrap(current, trap, [key, value, receiver]));
       if (current.proxy !== undefined) {
@@ -1110,6 +1121,7 @@ export const createHeap = (
         ? define(receiver, key, createDataProperty(value))
         : known.kind === "data" && known.isWritable && define(receiver, key, { ...known, value });
     }
+    throw createError("RangeError", ENGINE_OVERFLOW);
   };
 
   const set = (object: JsValue, key: Key, value: JsValue) => {
