@@ -7,6 +7,9 @@ const Kind = ts.SyntaxKind;
 /** The length that every write to an array keeps, and the lengths inside it. */
 export interface Lengths {
   length?: number;
+  /** The shortest length of an array that writes past its end only make longer. */
+  least?: number;
+  isGrown?: boolean;
   elements?: Lengths;
   fields?: ReadonlyMap<string, Lengths>;
 }
@@ -24,8 +27,15 @@ const ELEMENT = "[]";
 
 const RESIZERS: ReadonlySet<string> = new Set(["push", "pop", "shift", "unshift"]);
 
+const getLeast = (lengths: Lengths) => lengths.length ?? lengths.least;
+
+const joinLeast = (left: number | undefined, right: number | undefined) =>
+  left === undefined || right === undefined ? undefined : Math.min(left, right);
+
 const joinLengths = (left: Lengths, right: Lengths): Lengths => ({
   length: left.length === right.length ? left.length : undefined,
+  least: joinLeast(getLeast(left), getLeast(right)),
+  isGrown: left.isGrown === true || right.isGrown === true,
   elements:
     left.elements === undefined || right.elements === undefined
       ? undefined
@@ -91,7 +101,7 @@ const getWrittenLengths = (node: ts.Expression, target: string, current: Lengths
     ts.isPropertyAccessExpression(inner.expression) &&
     inner.expression.name.text === "map" &&
     inner.expression.expression.getText() === target
-    ? { length: current.length }
+    ? { length: current.length, least: current.least }
     : UNKNOWN;
 };
 
@@ -176,7 +186,9 @@ export const findLengths = (
     if (key === "length") change(path, container, () => UNKNOWN);
     if (index !== undefined) {
       change(path, container, (current) =>
-        canGrow(index, current.length) ? { ...current, length: undefined } : current,
+        canGrow(index, getLeast(current))
+          ? { ...current, length: undefined, least: getLeast(current), isGrown: true }
+          : current,
       );
     }
     change(path, path.keys, (current) =>

@@ -131,3 +131,52 @@ export const isPair = () => grid.length === 2 && grid[0].length === 2;
     expect(isProved).toBe(true);
   });
 });
+
+const createGrowing = (start: string, write: string, claim: string) => `let items = ${start};
+export const put = (value: number) => {
+  ${write};
+};
+export const holds = () => ${claim};
+`;
+
+describe("prove reads an element of an array that only grows", () => {
+  it.each([
+    ["[7]", "items[items.length] = value", "items[0] === 7"],
+    ["[7]", "items[items.length] = value", "items[0] > 0"],
+    ["[7]", "items[items.length] = value", "items[0] !== 8"],
+    ["[7, 8]", "items[items.length] = value", "items[1] === 8"],
+    ["[7]", "if (value > 0) items[items.length] = value", "items[0] === 7"],
+    ["[7]", "if (items.length < 3) items[items.length] = value", "items[0] === 7"],
+    ["[{ id: 7 }]", "items[items.length] = { id: value }", "items[0].id === 7"],
+    ["[[7]]", "items[0][items[0].length] = value", "items[0][0] === 7"],
+    ["{ list: [7] }", "items.list[items.list.length] = value", "items.list[0] === 7"],
+  ])("proves from %s after %s that %s", async (start, write, claim) => {
+    expect(await proveProgram(createGrowing(start, write, claim))).toBe(true);
+  });
+
+  it.each([
+    ["[7]", "items[0] = value", "items[0] === 7"],
+    ["[7]", "items[items.length] = value", "items.length < 2 || items[1] === 7"],
+    ["[7]", "items[items.length] = value", "items.length === 1"],
+    ["[7]", "if (value > 0) items[items.length] = value; else items = []", "items.length >= 1"],
+  ])("rejects from %s after %s that %s", async (start, write, claim) => {
+    expect(await proveProgram(createGrowing(start, write, claim))).toBe(false);
+  });
+
+  it.each([
+    ["items[items.length] = value", "SeqFrom(Int, 1)"],
+    ["if (value > 0) items[items.length] = value; else items = [1, 2]", "SeqFrom(Int, 1)"],
+    ["if (value > 0) items = [1, 2]; else items[items.length] = value", "SeqFrom(Int, 1)"],
+    ["if (value > 0) items[items.length] = value; else items.pop()", "Seq(Int)"],
+    ["if (value > 0) items[items.length] = value; else items.length = 0", "Seq(Int)"],
+    ["if (value > 0) items[items.length] = value; else items = []", "Seq(Int)"],
+    ["items = value > 0 ? [1] : [1, 2]", "Seq(Int)"],
+  ])(
+    "claims the shortest length only where no write shortens the array: %s",
+    async (write, domain) => {
+      const source = createGrowing("[7]", write, "items.length >= 0");
+      const spec = await tlaTs.compile({ source, fileName: "items.ts" });
+      expect(spec.source).toContain(`TypeOK == items \\in ${domain}\n`);
+    },
+  );
+});
