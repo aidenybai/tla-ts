@@ -608,7 +608,13 @@ export const createHeap = (
     return concrete instanceof JsObject || Boolean(concrete);
   };
 
+  const isGivenPrototype = (object: JsObject) =>
+    object.opened !== undefined && object.prototype === null;
+
   const getPrototypeOf = (object: JsObject): JsObject | null => {
+    if (isGivenPrototype(object)) {
+      throw refuse(`the prototype of ${object.opened}, which its type doesn't give`);
+    }
     const trap = getTrap(object, "getPrototypeOf");
     if (trap !== undefined) {
       const prototype = runTrap(object, trap, []);
@@ -908,7 +914,7 @@ export const createHeap = (
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
     let object: JsObject | null = getObject(value);
-    const opened = object.opened === undefined ? undefined : object;
+    let opened: JsObject | undefined;
     while (object !== null) {
       const trap = getTrap(object, "get");
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
@@ -917,10 +923,15 @@ export const createHeap = (
         if (own.kind === "data") return resolve(own.value);
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
-      object = getPrototypeOf(object);
+      const isOpen =
+        object.opened !== undefined &&
+        object.className !== "Array" &&
+        !object.isKnownClass &&
+        (object.call === undefined || typeof key === "string");
+      if (isOpen) opened ??= object;
+      object = isGivenPrototype(object) ? null : getPrototypeOf(object);
     }
-    const isListed = opened?.className === "Array" || opened?.isKnownClass === true;
-    if (opened !== undefined && !isListed && typeof key === "string") {
+    if (opened !== undefined) {
       const added = createOpaque(`${opened.opened}.${String(key)}`);
       opened.properties.set(key, createDataProperty(added));
       return added;
@@ -1168,12 +1179,14 @@ export const createHeap = (
       ? decide(getUnknown(`${value.value.text} is -0`, "isNegativeZero"))
       : Object.is(value, -0);
 
-  const areOpenedFunctions = (left: JsValue, right: JsValue) =>
+  const isMaybeSame = (left: JsValue, right: JsValue) =>
     left instanceof JsObject &&
     right instanceof JsObject &&
-    left.call !== undefined &&
-    right.call !== undefined &&
-    (left.opened !== undefined || right.opened !== undefined);
+    (isGivenPrototype(left) ||
+      isGivenPrototype(right) ||
+      (left.call !== undefined &&
+        right.call !== undefined &&
+        (left.opened !== undefined || right.opened !== undefined)));
 
   const isNullish = (value: JsValue) =>
     value === undefined ||
@@ -1185,7 +1198,7 @@ export const createHeap = (
     if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
       throw new Pending();
     }
-    if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
+    if (isOpaque(left) || isOpaque(right) || isMaybeSame(left, right)) {
       const names = [getLabel(left), getLabel(right)].sort();
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
     }
@@ -1417,6 +1430,7 @@ export const createHeap = (
     addPrivate,
     getPrototype,
     getPrototypeOf,
+    isGivenPrototype,
     refuse,
     touch,
     setProperty,

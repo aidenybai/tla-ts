@@ -176,7 +176,7 @@ export class JsObject {
   entries: Map<JsValue, JsValue> | undefined = undefined;
   call: Call | undefined = undefined;
   isConstructor = false;
-  source: (() => string) | undefined = undefined;
+  source: (() => JsValue) | undefined = undefined;
   getClosure: (() => Closure) | undefined = undefined;
   code: ts.Node | undefined = undefined;
   origin: JsObject | undefined = undefined;

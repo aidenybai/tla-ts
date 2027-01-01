@@ -108,6 +108,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         isEnumerable: false,
       });
     }
+    const text = createChoice(
+      () => new Symbolic("string", simple(options.createParameter(`${path} as text`, "STRING"))),
+    );
+    opened.source = () => heap.resolve(text);
     return opened;
   };
 
@@ -115,11 +119,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const opened = openFunction(type, path);
     opened.isConstructor = true;
     options.addAssumption("a class that the caller gives has an object as its prototype");
-    const prototype = heap.createObject("Object", heap.getPrototype("Object"));
+    const prototype = heap.createObject("Object", null);
     prototype.opened = `${path}.prototype`;
     opened.properties.set("prototype", createDataProperty(prototype));
     for (const property of type.getProperties()) {
-      const isHidden = property.name.startsWith("__@") || property.name.startsWith("__#");
+      const isHidden =
+        property.name === "prototype" ||
+        property.name.startsWith("__@") ||
+        property.name.startsWith("__#");
       if (isHidden || (property.flags & ts.SymbolFlags.Accessor) !== 0) continue;
       const fieldType = checker.getTypeOfSymbol(property);
       const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
