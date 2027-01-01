@@ -724,9 +724,13 @@ export const createGlobals = (
   const isRecord = (value: JsObject) => value.className === "Object" && value.call === undefined;
 
   const isMaybeSpread = (value: JsValue): value is JsObject =>
-    isFromCaller(value) && !isRecord(value) && findSpreadable(value) === null;
+    isFromCaller(value) && findSpreadable(value) === null;
 
   const runHiddenSpread = (value: JsObject) => {
+    if (isRecord(value)) {
+      heap.runCallerCode([], []);
+      return [value];
+    }
     heap.runHiddenCode("what a concat throws");
     if (!heap.test(heap.createUnknown("boolean"))) return [value];
     return value.base === undefined && isArray(value) ? listFilled(value) : undefined;

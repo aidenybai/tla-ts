@@ -285,3 +285,140 @@ describe("laws next to a use of globalThis", () => {
     expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(false);
   });
 });
+
+const HIDING_CALL =
+  'import { pad } from "pad"; export const load = async (text: any, key: any) => pad(text, key);';
+
+const isKept = (law: string, code: string) =>
+  isProved(
+    `${HIDING_CALL} ${law}`,
+    { "index.cjs": `exports.pad = (text, key) => { ${code}\nreturn text; };` },
+    false,
+  );
+
+describe("laws next to a package that hides what it writes", () => {
+  it.each([
+    "Math/* a. */.// b\n max/* c */= () => 5;",
+    "// the end.\nMath.max = () => 5;",
+    "Math\n  // a 'note\n  .max = () => 5;",
+    "Math['max'/* a */] = () => 5;",
+    "Math[`max`] = () => 5;",
+    "Math[key] >>>= 1;",
+    "Math[key] **= 1;",
+    "Math.max/* a *//= 2;",
+    "(Math.max) = () => 5;",
+    "(Math[key])++;",
+    "++Math[key];",
+    "--(Math).max;",
+    "delete (Math).max;",
+    "delete Math?.[key];",
+    "if (key) delete Math[key];",
+    "[Math[key]] = [5];",
+    "[, Math.max] = [5, 5];",
+    "({ text: Math. max } = { text: 5 });",
+    "({ text: Math.// a\n max } = { text: 5 });",
+    "({ text: [Math[key]] } = { text: [5] });",
+    "if (key) [Math[key]] = [5];",
+    "for (Math[key] of [5]);",
+    "for (Math.max in { a: 1 });",
+    "for (Math[key.slice(0)] of [5]);",
+    "for ((Math.max) of [5]);",
+    "const all = Math; all[key] = 5;",
+    "const all = text || Math; all[key] = 5;",
+    "const all = text ? [] : Math; all[key] = 5;",
+    "const all = text ?? Math; all[key] = 5;",
+    "const all = Math ?? text; all[key] = 5;",
+    "const all = (text, 0) || Math; all[key] = 5;",
+    "const first = 1, all = (Math); all[key] = 5;",
+    "const all = function () { return '}' + /[}]/; } && Math; all[key] = 5;",
+    "const all = (() => 1) && Math; all[key] = 5;",
+    "const all = /[/]/ && Math; all[key] = 5;",
+    "const all = `${1}` && Math; all[key] = 5;",
+    "const one = Math, all = one; all[key] = 5;",
+    "let other; const all = other = Math; all[key] = 5;",
+    "const all = globalThis.Math; all[key] = 5;",
+    "const all\n  // a\n  = Math; all[key] = 5;",
+    "const held = { all: 1 }; (text || Math)[key] = 5;",
+    "if (key) return (Math)[key] = 5;",
+    "((all) => { all[key] = 5; })(Math);",
+    "((all) => all[key] = 5)(Math);",
+    "(function (one, all) { all[key] = 5; })(1, Math);",
+    "(function (all) { all[key] = 5; }(Math));",
+    "Object.defineProperty(Math, 'max', { value: 5 });",
+    "Object.defineProperty(Math, key, { value: 5 });",
+    "Object . defineProperty /* a */ (/* b */ Math, 'max', { value: 5 });",
+    "(Object).defineProperty(Math, key, { value: 5 });",
+    "Object?.defineProperty?.(Math, key, { value: 5 });",
+    "Object.assign(key && Math, { max: 5 });",
+    "Object.assign(Math, { [key]: 5 });",
+    "Reflect.set(Math, key, 5);",
+    "Reflect.deleteProperty(Math, key);",
+    "Math = { max: () => 5 };",
+  ])("may break when the package runs %j", (code) => {
+    expect(isKept(MAX_LAW, code)).toBe(false);
+  });
+
+  it.each([
+    "[].constructor.prototype[key] = 5;",
+    "[]['constructor'].prototype[key] = 5;",
+    "[][`__proto__`][key] = 5;",
+    "const name = 'constructor'; [][name].prototype[key] = 5;",
+    "const held = []; held/* a. */.__proto__[key] = 5;",
+    "const held = []; held[/* a */ '__proto__'][key] = 5;",
+    "++[].__proto__[key];",
+    "const one = [], held = one; held.__proto__[key] = 5;",
+    "const held = text || [], other = held.__proto__; other[key] = 5;",
+    "const held = text ? { a: 1 } : [1]; held.__proto__[key] = 5;",
+    "((held) => { held[key] = 5; })([].__proto__);",
+    "((held) => { held[key] = 5; })([]/* a */['__proto__']);",
+    "Object.assign([].__proto__, { [key]: 5 });",
+    "Object.assign(([]).__proto__, { [key]: 5 });",
+    "Object.getPrototypeOf([])[key] = 5;",
+    "const held = Object.getPrototypeOf([]); held[key] = 5;",
+  ])("about a list may break when the package runs %j", (code) => {
+    expect(isKept(LIST_LAW, code)).toBe(false);
+  });
+
+  it.each([
+    "'a'[0]['constructor'].prototype[key] = () => 5;",
+    "const held = ''; held.__proto__[key] = () => 5;",
+    "const held = 'ab'; held[1].__proto__[key] = () => 5;",
+    "delete 'a'.__proto__[key];",
+    "delete 'a'.__proto__.trim;",
+  ])("about a text may break when the package runs %j", (code) => {
+    const law =
+      'export const isIn = TLA.forall((step: 0 | 1) => "ab".trim() === "ab" || step > 1);';
+    expect(isKept(law, code)).toBe(false);
+  });
+
+  it.each([
+    "Math.__proto__ = text;",
+    "Math['__proto__'] = text;",
+    "({ text: Math.__proto__ } = { text });",
+    "[Math.__proto__] = [text];",
+    "Object.setPrototypeOf(Math, text);",
+    "const held = Math; held.__proto__ = text;",
+  ])("about an inherited member may break when the package runs %j", (code) => {
+    const law =
+      "export const isIn = TLA.forall((step: 0 | 1) => Math.valueOf() === Math || step > 1);";
+    expect(isKept(law, code)).toBe(false);
+  });
+
+  it.each([
+    "const held = {}; held[key] = 5; Error.prepareStackTrace = undefined;",
+    "const held = []; held[key] = 5; held.length = 0; Error.stackTraceLimit = 0;",
+    "const held = new Map(); held.max = Math.min; Error.stackTraceLimit = 0;",
+    "const held = key + Math; held[key] = 5;",
+    "const held = typeof Math; held[key] = 5;",
+    "const held = Math ? {} : []; held[key] = 5;",
+    "const held = Object.create(Math); held[key] = 5;",
+    "const held = (Math, {}); held[key] = 5;",
+    "const held = { max: Math }; held[key] = 5;",
+    "// Math.\nconst held = {}; // Math.\nheld[key] = Math;",
+    "((held) => { held[key] = 5; })({}); const all = Math;",
+    "Object.assign({}, Math);",
+  ])("hold when the package only runs %j", (code) => {
+    expect(isKept(MAX_LAW, code)).toBe(true);
+    expect(isKept(LIST_LAW, code)).toBe(true);
+  });
+});

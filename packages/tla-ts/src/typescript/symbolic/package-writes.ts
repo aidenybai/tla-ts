@@ -5,6 +5,7 @@ import { isInTarget } from "../same/top-level";
 import { createModuleResolver } from "../spec/resolve";
 import type { ProgramSystem } from "../system";
 import { createRequireLiteral, type FileParser } from "./modules";
+import { findPossibleWrites, isNamingBuiltin, isSharedName } from "./possible-writes";
 import { getOutermostCast, getWrittenTarget } from "./read-state";
 import { isMemberAccess } from "./skipped-writes";
 import { ANY_KEY, type Key } from "./values";
@@ -14,15 +15,24 @@ interface Named {
   isShared: boolean;
 }
 
-interface FileWrites {
-  keys: ReadonlySet<Key>;
+type Value = Named | undefined;
+
+interface PackageFile {
+  /** The file's text, if it names one of JavaScript's own objects. */
+  text: string | undefined;
   /** The other files that the file loads. */
   loaded: readonly string[];
+  possible: ReadonlySet<Key> | undefined;
+  written: ReadonlySet<Key> | undefined;
 }
 
-const OUTSIDE_NAMES = new Set(["console", "localStorage", "process", "sessionStorage"]);
-
 const SCRIPT = /\.[cm]?[jt]sx?$/;
+
+const SCRIPT_WITHOUT_TYPES = /\.[cm]?js$/;
+
+const NO_KEYS: ReadonlySet<Key> = new Set();
+
+const ANY_KEYS: ReadonlySet<Key> = new Set([ANY_KEY]);
 
 const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
 
@@ -111,49 +121,53 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
       : undefined;
   };
 
-  const findNamed = (expression: ts.Expression, seen: ReadonlySet<ts.Node>): Named | undefined => {
+  const listNamed = (expression: ts.Expression, seen: ReadonlySet<ts.Node>): readonly Value[] => {
     const node = skipCasts(expression);
-    if (seen.has(node)) return undefined;
+    if (seen.has(node)) return [];
     const inner = new Set([...seen, node]);
     if (ts.isIdentifier(node)) {
       const declaration = findDeclared(node);
       if (declaration === undefined) {
-        const isKnown =
-          node.text !== "undefined" && !OUTSIDE_NAMES.has(node.text) && node.text in globalThis;
-        return isKnown ? { value: readMember(globalThis, node.text), isShared: true } : undefined;
+        const isKnown = node.text !== "undefined" && isSharedName(node.text);
+        return [isKnown ? { value: readMember(globalThis, node.text), isShared: true } : undefined];
       }
       const given = ts.isParameter(declaration) ? findGiven(declaration) : undefined;
       const source =
         given ?? (ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined);
-      return source && findNamed(source, inner);
+      return source === undefined ? [undefined] : listNamed(source, inner);
     }
     if (isMemberAccess(node)) {
-      const holder = findNamed(node.expression, inner);
       const key = getKey(node);
-      if (holder === undefined || typeof key !== "string") return undefined;
-      const target: unknown = Object(holder.value);
-      if (!isHolding(target) || !(key in target)) return undefined;
-      const isOutside = target === globalThis && OUTSIDE_NAMES.has(key);
-      const isOwn = !holder.isShared && Object.hasOwn(target, key);
-      return isOutside ? undefined : { value: readMember(target, key), isShared: !isOwn };
+      return typeof key === "string"
+        ? listNamed(node.expression, inner).map((holder) => holder && findMember(holder, key))
+        : [undefined];
     }
     if (ts.isCallExpression(node) && getMethod(node, ["Object", "Reflect"]) === "getPrototypeOf") {
-      const held = node.arguments.length === 1 ? findNamed(node.arguments[0], inner) : undefined;
-      return held && { value: Object.getPrototypeOf(Object(held.value)), isShared: true };
+      return node.arguments.length === 1
+        ? listNamed(node.arguments[0], inner).map(
+            (held) => held && { value: Object.getPrototypeOf(Object(held.value)), isShared: true },
+          )
+        : [undefined];
     }
-    for (const side of listSides(node)) {
-      const found = findNamed(side, inner);
-      if (found !== undefined) return found;
-    }
-    return findLiteral(node);
+    const sides = listSides(node);
+    return sides.length > 0 ? sides.flatMap((side) => listNamed(side, inner)) : [findLiteral(node)];
+  };
+
+  const findMember = (holder: Named, key: string): Value => {
+    const target: unknown = Object(holder.value);
+    if (!isHolding(target) || !(key in target)) return undefined;
+    if (target === globalThis && !isSharedName(key)) return undefined;
+    const isOwn = !holder.isShared && Object.hasOwn(target, key);
+    return { value: readMember(target, key), isShared: !isOwn };
   };
 
   const getMethod = (node: ts.CallExpression, holders: readonly string[]) => {
     const callee = skipCasts(node.expression);
-    return ts.isPropertyAccessExpression(callee) &&
-      ts.isIdentifier(callee.expression) &&
-      holders.includes(callee.expression.text) &&
-      findDeclared(callee.expression) === undefined
+    const holder = ts.isPropertyAccessExpression(callee) && skipCasts(callee.expression);
+    return holder !== false &&
+      ts.isIdentifier(holder) &&
+      holders.includes(holder.text) &&
+      findDeclared(holder) === undefined
       ? callee.name.text
       : undefined;
   };
@@ -172,16 +186,20 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
   const getKey = (node: ts.PropertyAccessExpression | ts.ElementAccessExpression) =>
     ts.isPropertyAccessExpression(node) ? node.name.text : getConstant(node.argumentExpression);
 
-  const findPresent = (node: ts.Expression) => findNamed(node, new Set());
+  const listValues = (node: ts.Expression) => listNamed(node, new Set());
+
+  const isEveryShared = (node: ts.Expression, isMatching: (value: unknown) => boolean) => {
+    const held = listValues(node);
+    return held.length > 0 && held.every((found) => found?.isShared && isMatching(found.value));
+  };
 
   const isPresent = (expression: ts.Expression): boolean => {
     const node = skipCasts(expression);
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InKeyword) {
-      const held = findPresent(node.right);
       const key = getConstant(node.left);
-      return held?.isShared === true && key !== undefined && key in Object(held.value);
+      return key !== undefined && isEveryShared(node.right, (value) => key in Object(value));
     }
-    return findPresent(node)?.isShared === true;
+    return isEveryShared(node, () => true);
   };
 
   const isNamingMissing = (node: ts.Expression) => {
@@ -219,10 +237,11 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
       if (isEqual && isNamingMissing(other)) {
         return isPresent(ts.isTypeOfExpression(side) ? side.expression : side);
       }
-      const held =
-        isNegated && ts.isTypeOfExpression(side) ? findPresent(side.expression) : undefined;
       return (
-        held?.isShared === true && ts.isStringLiteralLike(other) && typeof held.value === other.text
+        isNegated &&
+        ts.isTypeOfExpression(side) &&
+        ts.isStringLiteralLike(other) &&
+        isEveryShared(side.expression, (value) => typeof value === other.text)
       );
     });
   };
@@ -273,9 +292,11 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
   };
 
   const listWritten = (holder: ts.Expression, keys: readonly Key[]): readonly Key[] => {
-    const held = findPresent(holder);
-    if (held?.isShared !== true || !isHolding(held.value)) return [];
-    const isWhole = held.value === globalThis;
+    const held = listValues(holder).flatMap((found) =>
+      found?.isShared && isHolding(found.value) ? [found.value] : [],
+    );
+    if (held.length === 0) return [];
+    const isWhole = held.every((value) => value === globalThis);
     return keys.flatMap((key) => {
       if (isWhole && (typeof key !== "string" || !(key in globalThis))) return [];
       return key === "__proto__" ? [ANY_KEY] : [key];
@@ -305,7 +326,7 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
     const isWritten = isInTarget(node) || ts.isDeleteExpression(getOutermostCast(node).parent);
     if (!isWritten || isKeeping(node)) return [];
     if (isMemberAccess(node)) return listWritten(node.expression, [getKey(node) ?? ANY_KEY]);
-    return findDeclared(node) === undefined && findPresent(node) !== undefined ? [node.text] : [];
+    return findDeclared(node) === undefined && isSharedName(node.text) ? [node.text] : [];
   };
 
   return writes.flatMap((node) => (isNeverRun(node) ? [] : listNodeWrites(node)));
@@ -335,8 +356,6 @@ const NAMING_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
 ]);
 
 const isNaming = (node: ts.Node): node is ts.NamedDeclaration => NAMING_KINDS.has(node.kind);
-
-const isSharedName = (name: string) => name in globalThis && !OUTSIDE_NAMES.has(name);
 
 type Origin = "fresh" | "other" | "shared";
 
@@ -433,24 +452,13 @@ const findWriting = (file: ts.SourceFile) => {
   return { writes, declarations };
 };
 
-const PRIMITIVE_NAMES = new Set(["Infinity", "NaN", "undefined"]);
-
-const GLOBAL_NAMES = Object.getOwnPropertyNames(globalThis)
-  .filter((name) => !PRIMITIVE_NAMES.has(name) && !OUTSIDE_NAMES.has(name))
-  .join("|");
-
-const MENTION = new RegExp(
-  `(?<![\\w$.#])(?:${GLOBAL_NAMES})(?![\\w$])|__proto__|getPrototypeOf|\\bconstructor\\b(?!\\()`,
-);
-
-const HARMLESS_MENTION = new RegExp(
-  `(?<![\\w$.#])(?:(?:extends|instanceof|new|typeof)\\s+(?:${GLOBAL_NAMES})(?![\\w$])|(?:${GLOBAL_NAMES})(?:\\.(?!getPrototypeOf\\b|constructor\\b|__proto__\\b)[\\w$]+)*\\(|Symbol\\.[\\w$]+(?![\\w$]|\\s*=[^=]))`,
-  "g",
-);
-
 const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(["'])([^"'\n]+)\1/g;
 
-export type PackageSearch = (specifier: ts.StringLiteralLike) => Iterable<Key>;
+export interface PackageSearch {
+  /** Lists the keys that the text of a package, and of the packages that it loads, leaves open. Every key that `listWrites` lists is among them. */
+  listPossible: (specifier: ts.StringLiteralLike) => Iterable<Key>;
+  listWrites: (specifier: ts.StringLiteralLike) => Iterable<Key>;
+}
 
 /** Creates a search for the members of JavaScript's own objects that a package's code, and the packages that it loads, write by name. */
 export const createPackageSearch = (
@@ -459,7 +467,7 @@ export const createPackageSearch = (
   parse: FileParser,
 ): PackageSearch => {
   const resolveModule = createModuleResolver(entry, system);
-  const files = new Map<string, FileWrites>();
+  const files = new Map<string, PackageFile>();
 
   const findPath = (specifier: ts.StringLiteralLike, isRequire: boolean) => {
     const path = isNodeModule(specifier.text)
@@ -478,33 +486,62 @@ export const createPackageSearch = (
       : findPath(createRequireLiteral(from, text), isRequire);
   };
 
-  const readWrites = (path: string): FileWrites => {
+  const readFile = (path: string): PackageFile => {
     const known = files.get(path);
     if (known !== undefined) return known;
     const text = system.readFile(path) ?? "";
-    const code = MENTION.test(text.replaceAll(HARMLESS_MENTION, ""))
-      ? findWriting(parse(path, text))
-      : undefined;
     const found = {
-      keys: new Set(code && listFileWrites(code.writes, code.declarations)),
+      text: isNamingBuiltin(text) ? text : undefined,
       loaded: [...text.matchAll(SPECIFIER)].flatMap(
         (match) => findLoaded(path, match[2], match[0].startsWith("require")) ?? [],
       ),
+      possible: undefined,
+      written: undefined,
     };
     files.set(path, found);
     return found;
   };
 
-  return (specifier) => {
-    if (isNodeModule(specifier.text)) return [ANY_KEY];
+  const findPossible = (path: string, file: PackageFile) => {
+    if (file.text === undefined) return NO_KEYS;
+    return (SCRIPT_WITHOUT_TYPES.test(path) && findPossibleWrites(file.text)) || ANY_KEYS;
+  };
+
+  const findWritten = (path: string, file: PackageFile) => {
+    if (file.text === undefined) return NO_KEYS;
+    const code = findWriting(parse(path, file.text));
+    return new Set(listFileWrites(code.writes, code.declarations));
+  };
+
+  const listPaths = (specifier: ts.StringLiteralLike) => {
     const first = findPath(specifier, false);
-    const keys = new Set<Key>();
     const paths = new Set(first === undefined ? [] : [first]);
     for (const path of paths) {
-      const found = readWrites(path);
-      for (const key of found.keys) keys.add(key);
-      for (const loaded of found.loaded) paths.add(loaded);
+      for (const loaded of readFile(path).loaded) paths.add(loaded);
     }
-    return keys;
+    return paths;
+  };
+
+  return {
+    listPossible: (specifier) => {
+      if (isNodeModule(specifier.text)) return [ANY_KEY];
+      const keys = new Set<Key>();
+      for (const path of listPaths(specifier)) {
+        const file = readFile(path);
+        file.possible ??= findPossible(path, file);
+        for (const key of file.possible) keys.add(key);
+      }
+      return keys;
+    },
+    listWrites: (specifier) => {
+      if (isNodeModule(specifier.text)) return [ANY_KEY];
+      const keys = new Set<Key>();
+      for (const path of listPaths(specifier)) {
+        const file = readFile(path);
+        file.written ??= findWritten(path, file);
+        for (const key of file.written) keys.add(key);
+      }
+      return keys;
+    },
   };
 };

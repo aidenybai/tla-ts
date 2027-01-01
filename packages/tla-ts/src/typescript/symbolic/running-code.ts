@@ -116,7 +116,7 @@ const isOwner = (node: ts.Node) =>
 export const createChangeSearch = (
   sourceFiles: readonly ts.SourceFile[],
   checker: ts.TypeChecker,
-  listPackageWrites: PackageSearch,
+  listPackageWrites: PackageSearch["listWrites"],
 ) => {
   const files = sourceFiles.filter((file) => !isPackageFile(file));
   const uses = createBuiltinUses(files, checker, listPackageWrites);

@@ -224,10 +224,24 @@ describe("contracts that read a field which the type of an argument doesn't decl
 
 describe("contracts that join lists", () => {
   it("run what an argument hides behind Symbol.isConcatSpreadable", () => {
-    for (const type of ["[number]", "number[]", "() => void"]) {
+    const types = [
+      "[number]",
+      "number[]",
+      "() => void",
+      "{ n: number }",
+      "{ n: number; kind?: number }",
+    ];
+    for (const type of types) {
       const body = "total = 1; ([7] as any[]).concat(held); return total;";
-      expect(isProved(createPut(`held: ${type}`, body, "exit.value === 1"))).toBe(false);
+      const program = createPut(`held: ${type}`, body, "exit.value === 1");
+      expect(isProved(program)).toBe(false);
     }
+  });
+
+  it("keep a variable that no export writes", () => {
+    const body = "total = 1; ([7] as any[]).concat(held); return total;";
+    const program = createPut("held: { n: number }", body, "exit.value === 1");
+    expect(isProved(program.replace("total = 5", "total"))).toBe(true);
   });
 
   it("don't know whether an argument is spread", () => {

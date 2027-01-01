@@ -87,6 +87,7 @@ import {
 } from "./shapes";
 import { createSnapshots } from "./snapshots";
 import {
+  ANY_KEY,
   Choice,
   createDataProperty,
   isPrimitive,
@@ -99,6 +100,7 @@ import {
   type Binding,
   type ChangedKeys,
   type JsValue,
+  type Key,
   type Member,
   type MemberKey,
   type Stored,
@@ -671,15 +673,17 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const changesOfParts = new Map<ts.Node, ChangedKeys>();
   const changesOfFiles = new Map<ts.Node, ChangedKeys>();
   const lostParts: LostPart[] = [];
-  let packages: "read" | "unread" | "waiting" = "unread";
-  const searchPackages = createPackageSearch(entry.fileName, system, parse);
+  let hasReadPackages = false;
+  const waitingPackages: ts.StringLiteralLike[] = [];
+  const possibleWrites = new Set<Key>();
+  const packages = createPackageSearch(entry.fileName, system, parse);
   heap.listChanges = (part, isWhole) => {
     const changes = isWhole ? changesOfFiles : changesOfParts;
     const known = changes.get(part);
     if (known !== undefined) return known;
     findChanges ??= createChangeSearch(files, checker, (specifier) => {
-      if (packages === "read") return searchPackages(specifier);
-      packages = "waiting";
+      if (hasReadPackages) return packages.listWrites(specifier);
+      waitingPackages.push(specifier);
       return [];
     });
     const found = findChanges(part, isWhole);
@@ -690,9 +694,14 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     lostParts.push(part);
     heap.loseBuiltins(part.node, part.cause);
   };
-  heap.readPackages = () => {
-    if (packages !== "waiting") return;
-    packages = "read";
+  heap.readPackages = (key) => {
+    for (const specifier of waitingPackages.splice(0)) {
+      for (const possible of packages.listPossible(specifier)) possibleWrites.add(possible);
+    }
+    if (possibleWrites.size === 0) return;
+    if (key !== ANY_KEY && !possibleWrites.has(key) && !possibleWrites.has(ANY_KEY)) return;
+    hasReadPackages = true;
+    possibleWrites.clear();
     changesOfParts.clear();
     changesOfFiles.clear();
     for (const part of lostParts) heap.loseBuiltins(part.node, part.cause);

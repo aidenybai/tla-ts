@@ -837,7 +837,7 @@ const readNames = (files: readonly ts.SourceFile[]) => {
 export const createBuiltinUses = (
   files: readonly ts.SourceFile[],
   checker: ts.TypeChecker,
-  listPackageWrites: PackageSearch,
+  listPackageWrites: PackageSearch["listWrites"],
 ) => {
   const writers = listWriters(files);
   const names = readNames(files);
