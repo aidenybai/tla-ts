@@ -309,7 +309,7 @@ export const`,
       assumed: Numbers are integers, and no result passes 2^53
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
-      JS.tla ran start, finish through 6 states
+      JS.tla ran start, finish through 7 states
       exit 13"
     `);
   });
@@ -342,7 +342,7 @@ export const`,
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish while it can change the state
-      JS.tla ran start, finish through 6 states
+      JS.tla ran start, finish through 7 states
       exit 12"
     `);
   });
@@ -369,7 +369,7 @@ export const`,
       assumed: Only this module's exported functions change its state
       assumed: Something keeps calling start while it can change the state
       assumed: Something keeps calling finish while it can change the state
-      JS.tla ran start, finish through 6 states
+      JS.tla ran start, finish through 7 states
       exit 13"
     `);
   });
@@ -395,5 +395,79 @@ export const`,
       JS.tla skipped reset, whose contracts it can't evaluate
       exit 12"
     `);
+  });
+});
+
+describe("the replay of one call after another", () => {
+  const RESET = "export const reset = () => {\n  count = 0;\n};";
+  const NON_NEGATIVE = "export const NonNegative = () => counter.count >= 0;";
+
+  const runCounterWith = (code: string, contracts: string) =>
+    runContracts("counter", [
+      { file: "counter.ts", from: RESET, to: `${RESET}\n${code}` },
+      { file: "counter.tla.ts", from: NON_NEGATIVE, to: `${NON_NEGATIVE}\n${contracts}` },
+    ]);
+
+  it("finds a bug after one certain first call", () => {
+    expect(
+      runCounterWith(
+        "export const read = () => (count === 2 ? 0 : count);",
+        "export const Read = TLA.contract(counter.read, (_args, pre: State, _post: State, exit) => exit.ok && exit.value === pre.count);",
+      ),
+    ).toContain(
+      "A run of the module breaks Read: increment(2) returns undefined, then read() returns 0\n",
+    );
+  });
+
+  it("finds a bug in state that an error's class keeps to itself", () => {
+    expect(
+      runCounterWith(
+        `export class FullError extends Error {
+  static thrown = 0;
+  constructor(message: string) {
+    super(message);
+    FullError.thrown += 1;
+    if (FullError.thrown > 1) throw new TypeError(message);
+  }
+}
+export const reject = (): void => {
+  throw new FullError("Full");
+};`,
+        "export const Reject = TLA.contract(counter.reject, (_args, pre: State, post: State, exit) => !exit.ok && exit.error instanceof counter.FullError && post.count === pre.count);",
+      ),
+    ).toContain(
+      'A run of the module breaks Reject: reject() throws "FullError", then reject() throws "TypeError"\n',
+    );
+  });
+
+  it("finds a bug in an argument that the module keeps", () => {
+    expect(
+      runContracts("counter", [
+        {
+          file: "counter.ts",
+          from: RESET,
+          to: `${RESET}
+export let last: { readonly size: number } = { size: 0 };
+export const keep = (value: { readonly size: number }) => {
+  last = value;
+};
+export const read = () => (last.size === 2 ? 0 : last.size);`,
+        },
+        {
+          file: "counter.tla.ts",
+          from: "state.count === 0",
+          to: "state.count === 0 && state.last.size === 0",
+        },
+        {
+          file: "counter.tla.ts",
+          from: NON_NEGATIVE,
+          to: `${NON_NEGATIVE}
+export const Keep = TLA.contract(counter.keep, ([value], pre: State, post: State) => TLA.eq(post, { ...pre, last: value }));
+export const Read = TLA.contract(counter.read, (_args, pre: State, _post: State, exit) => exit.ok && exit.value === pre.last.size);`,
+        },
+      ]),
+    ).toContain(
+      "A run of the module breaks Read: keep([size |-> 2]) returns undefined, then read() returns 0\n",
+    );
   });
 });

@@ -4,7 +4,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates curl git python3 unzip z3 \
   && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL https://bun.sh/install | bash
+RUN curl -fsSL https://bun.sh/install | bash -s bun-v1.5.0
 ENV PATH="/root/.bun/bin:${PATH}"
 
 RUN arch="$(uname -m)"; \
@@ -16,13 +16,11 @@ RUN arch="$(uname -m)"; \
     fi
 ENV PATH="/opt/tlaps/lib/tlaps/bin:/opt/tlaps/bin:${PATH}"
 
-RUN npm install -g pnpm@10.12.1
-
 WORKDIR /artifact
 COPY . /artifact
 
-RUN pnpm install --frozen-lockfile \
-  && pnpm --filter tla build
+RUN bun install --frozen-lockfile \
+  && bun run --cwd packages/tla-ts build
 
 ENV PATH="/artifact/packages/paper/artifact:${PATH}"
 WORKDIR /artifact

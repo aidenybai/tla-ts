@@ -25,7 +25,7 @@ const getLengths = (getBodies: () => [string, CodeNode][]) => {
     code: defineOperator(entry[0], [], entry[1]),
   }));
   const least = getLeastLengths(definitions).reduce((total, size) => total + size, -1);
-  const exact = compactCode(definitions, false).reduce(
+  const exact = compactCode(definitions, { isRowsMoved: false }).reduce(
     (total, item) =>
       total +
       1 +

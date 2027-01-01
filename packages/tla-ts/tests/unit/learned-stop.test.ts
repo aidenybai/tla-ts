@@ -16,11 +16,11 @@ ${definitions}
 
 const SPECIFICATION = "SPECIFICATION Spec\nCHECK_DEADLOCK FALSE";
 
-const checkStops = (definitions: string, config: string, isLearned = true) =>
+const checkStops = (definitions: string, config: string, options: { isLearned?: boolean } = {}) =>
   check({
     source: getSource(definitions),
     config: `${SPECIFICATION}\n${config}`,
-    shouldLearnStop: (message) => isLearned && message.endsWith('"stop"'),
+    shouldLearnStop: (message) => options.isLearned !== false && message.endsWith('"stop"'),
     onPrint: () => {},
   });
 
@@ -62,7 +62,9 @@ describe("a failed Assert that the check learns from", () => {
   });
 
   it("stays an error where the check has nothing to learn from its message", async () => {
-    const result = await checkStops(`Check == AtTwo(${STOP})`, "INVARIANT Check", false);
+    const result = await checkStops(`Check == AtTwo(${STOP})`, "INVARIANT Check", {
+      isLearned: false,
+    });
     expect(result.failure?.message).toMatch(/"stop"$/);
   });
 

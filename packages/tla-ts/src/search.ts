@@ -193,6 +193,12 @@ import {
   type Value,
 } from "./values";
 
+const SHOULD_SHARE_INT_BUFFERS = true;
+const IS_NOT_PROPERTY = false;
+const IS_PROPERTY = true;
+const IS_NOT_DEFINED = false;
+const IS_STRICT = true;
+
 export interface CliSettings {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
@@ -540,7 +546,7 @@ export const reportStartup = (
           const decoded =
             createStateDecoder(
               totalWidth,
-              true,
+              SHOULD_SHARE_INT_BUFFERS,
             )({
               words: image.words,
               strings: image.strings,
@@ -580,7 +586,7 @@ export const reportStartup = (
             loadedFromCache = true;
           }
         } catch {
-          // Corrupt or incompatible startup snapshot; fall back to normal evaluation.
+          // HACK: a damaged startup snapshot falls back to evaluating the initial states
         }
       }
     }
@@ -871,7 +877,12 @@ const getSpecification = (
   const definition = getConfigOperator("name", config.specification, environment);
   const property = config.properties.length === 1 ? config.properties[0] : undefined;
   let isUntaggedFound = false;
-  for (const item of expandTemporal(getOpDefBody(definition), undefined, environment, false)) {
+  for (const item of expandTemporal(
+    getOpDefBody(definition),
+    undefined,
+    environment,
+    IS_NOT_PROPERTY,
+  )) {
     const conjunct = item.expression;
     if (item.theorem) throw createTheoremError(item.theorem, "spec");
     // TLC's SpecProcessor#processConfigSpec rejects <<>> and {} as $Tuple and $SetEnumerate, whose arity isn't 0.
@@ -1031,7 +1042,7 @@ const getProperties = (
       onProgress?.({ kind: "state-level-property", name });
     }
     const bodyFrames = substitutionFrames.get(body) ?? [];
-    for (const item of expandTemporal(body, undefined, environment, true)) {
+    for (const item of expandTemporal(body, undefined, environment, IS_PROPERTY)) {
       const conjunct = item.expression;
       if (item.theorem) throw createTheoremError(item.theorem, "property");
       if (isConstantTrue(item, environment, "property")) continue;
@@ -1750,7 +1761,7 @@ export const reportAssumptionViolation = (
   message(
     MESSAGE_CODE.assumptionEvaluationError,
     text,
-    formatInnerMessage(MESSAGE_CODE.assumptionEvaluationError, text, true),
+    formatInnerMessage(MESSAGE_CODE.assumptionEvaluationError, text, { isTool: true }),
   );
   return EXIT_STATUS.assumptionViolation;
 };
@@ -1766,7 +1777,7 @@ export const reportPostconditionViolation = (
   message(
     postcondition.code,
     postcondition.message,
-    formatInnerMessage(postcondition.code, postcondition.message, true),
+    formatInnerMessage(postcondition.code, postcondition.message, { isTool: true }),
   );
   return postcondition;
 };
@@ -1894,13 +1905,21 @@ export const createSearch = (
   };
   const coveredInvariants = [
     ...getCoveredChecks("invariant", configInvariants),
-    ...getCoveredChecks("invariant", properties.invariants, false),
+    ...getCoveredChecks("invariant", properties.invariants, IS_NOT_DEFINED),
   ];
   // Deviation from TLC: CostModelCreator replaces the tool object of a constraint's definition with an Action, so under -coverage TLC reports any other use of the operator as undefined, and crashes on the cast when one operator is both kinds of constraint.
   const coveredActionConstraints = getCoveredChecks("constraint", actionConstraints);
   const coveredConstraints = getCoveredChecks("constraint", namedConstraints);
-  const coveredInitialPredicates = getCoveredChecks("implied", properties.initialPredicates, false);
-  const coveredActionProperties = getCoveredChecks("implied", properties.actionProperties, false);
+  const coveredInitialPredicates = getCoveredChecks(
+    "implied",
+    properties.initialPredicates,
+    IS_NOT_DEFINED,
+  );
+  const coveredActionProperties = getCoveredChecks(
+    "implied",
+    properties.actionProperties,
+    IS_NOT_DEFINED,
+  );
   const evaluateCovered = (
     covered: Coverage,
     check: CoveredCheck,
@@ -2138,7 +2157,7 @@ export const createSearch = (
       name: unwitnessed.name,
       code: MESSAGE_CODE.possibleUnwitnessed,
       message: `The _POSSIBLE predicate ${name}${location} was never witnessed.\nOthers may be unwitnessed too; only witnessed predicates appear with a\nnon-zero count in the record printed above.\nSee https://explain.tlapl.us/possible-conditions for additional details.`,
-      counts: prettyPrintT(formatValue(getPossibleCounts(runtime), true), runtime.hasUserFile),
+      counts: prettyPrintT(formatValue(getPossibleCounts(runtime), IS_STRICT), runtime.hasUserFile),
     };
   };
   // Deviation from TLC: a tuple VIEW prints as a state only when its elements are distinct variables, since TLC mislabels <<y, x>> and <<x + 1>>.
@@ -2201,7 +2220,7 @@ export const createSearch = (
       const failure = toProgramError(error, environment.runtimeModules);
       return {
         ...toRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, runtime.isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, { isTool: runtime.isTool }),
       };
     }
   };
@@ -2555,6 +2574,7 @@ export const createSearch = (
     },
     findFalsePeriodic: () =>
       periodic !== undefined &&
+      // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
       isEqualLikeTlc(false, evaluate(periodic, getContext(environment, PERIODIC_STATE, undefined)))
         ? periodic
         : undefined,
