@@ -18,3 +18,25 @@ it("limits a width that comes from a height by what the ratio makes of the heigh
     ),
   ).toEqual(["32000", "640", "640"]);
 });
+
+// https://drafts.csswg.org/css-lists-3/#image-markers
+it("gives the image of a marker what it lacks of a size from a square as wide as the font", async () => {
+  const getSize = (width: string, height: string, ratio: string) => {
+    const getSide = (side: string) => (side === "" ? "Absent" : `StrToNum(N("${side}"))`);
+    const data = `[width |-> ${getSide(width)}, height |-> ${getSide(height)}, ratio |-> ${getSide(ratio)}]`;
+    const size = `ImageSizeOver(${data}, OneNum, NumFromInt(16), NumFromInt(16))`;
+    return `<<NumToInt(${size}.width), NumToInt(${size}.height)>>`;
+  };
+  expect(
+    await print(
+      [
+        getSize("", "", ""),
+        getSize("", "", "2"),
+        getSize("", "", "0.25"),
+        getSize("30", "", ""),
+        getSize("30", "", "2"),
+      ],
+      true,
+    ),
+  ).toEqual(["<<16, 16>>", "<<16, 8>>", "<<4, 16>>", "<<30, 16>>", "<<30, 15>>"]);
+});

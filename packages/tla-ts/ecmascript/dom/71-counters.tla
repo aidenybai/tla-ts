@@ -245,7 +245,7 @@ TallyMarked(g, acc, target) ==
       content == TallyContent(g, mark, set, acc.depth)
       image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE StandImage(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
       hasImage == IF image = Absent THEN FALSE ELSE image.k = "paint" \/ (IF image.k = "paint" THEN FALSE ELSE StandRequest(g, image).data # Absent)
-      side == LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0))
+      side == NumDiv(LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0)), v[N("-zoom")])
       text == TallyMarker(TallyAimed(g, target), CssNoSpace(CssTokensOf(v[N("list-style-type")]))[1], LayoutOr(set[at].value, 0))
       Of(pieces) == (mark :> [counters |-> set, pieces |-> pieces]) @@ acc.made
       word == g.cx.known[mark].used[N("content")]

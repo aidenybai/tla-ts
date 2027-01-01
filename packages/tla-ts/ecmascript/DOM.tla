@@ -11848,6 +11848,7 @@ RECURSIVE ImageVector(_, _, _)
 RECURSIVE ImageVectorSides(_, _, _)
 RECURSIVE ImageNatural(_, _)
 RECURSIVE ImageSizeOf(_, _)
+RECURSIVE ImageSizeOver(_, _, _, _)
 RECURSIVE ImageIsText(_, _)
 RECURSIVE ImageIsLost(_, _)
 RECURSIVE ImageBox(_, _)
@@ -72192,7 +72193,7 @@ TallyMarked(g, acc, target) ==
       content == TallyContent(g, mark, set, acc.depth)
       image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE StandImage(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
       hasImage == IF image = Absent THEN FALSE ELSE image.k = "paint" \/ (IF image.k = "paint" THEN FALSE ELSE StandRequest(g, image).data # Absent)
-      side == LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0))
+      side == NumDiv(LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0)), v[N("-zoom")])
       text == TallyMarker(TallyAimed(g, target), CssNoSpace(CssTokensOf(v[N("list-style-type")]))[1], LayoutOr(set[at].value, 0))
       Of(pieces) == (mark :> [counters |-> set, pieces |-> pieces]) @@ acc.made
       word == g.cx.known[mark].used[N("content")]
@@ -78462,8 +78463,10 @@ StandOf(node, v) ==
 StandMark(target) == [target EXCEPT !.pseudo = @ \o N("::-image")]
 StandSize(g, node, image) ==
   LET data == ImageFacing(g, LayoutTarget(node), StandRequest(g, image).data)
-  IN IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> WebFieldOr(image, "side", NumFromInt(300)), height |-> WebFieldOr(image, "side", NumFromInt(150))] 
-     ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, StandRequest(g, image).density)
+      wide == WebFieldOr(image, "side", NumFromInt(300))
+      tall == WebFieldOr(image, "side", NumFromInt(150))
+  IN IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> wide, height |-> tall] 
+     ELSE IF data = Absent THEN Absent ELSE (IF "side" \in DOMAIN image THEN [isFilling |-> FALSE] ELSE <<>>) @@ ImageSizeOver(data, StandRequest(g, image).density, wide, tall)
 StandBoxes(g, node, image) ==
   LET mark == StandMark(LayoutTarget(node))
       v == LayoutValues(g, LayoutPseudo(mark.node, mark.pseudo))
@@ -104966,20 +104969,21 @@ ImageVectorSides(s, element, aim) ==
       ratio == IF IsPositive(width) /\ IsPositive(height) THEN NumDivide(width, height) ELSE IF IsPositive(sides[1]) /\ IsPositive(sides[2]) THEN NumDivide(sides[1], sides[2]) ELSE Absent
   IN IF root.ns # SanitizerSvg \/ root.local # N("svg") THEN Absent ELSE [width |-> width, height |-> height, ratio |-> ratio]
 ImageNatural(s, element) == LET request == ImageOf(s, element).current IN IF request.data = Absent THEN Absent ELSE ImageSizeOf(request.data, request.density)
-ImageSizeOf(data, density) ==
+ImageSizeOf(data, density) == ImageSizeOver(data, density, NumFromInt(300), NumFromInt(150))
+ImageSizeOver(data, density, wide, tall) ==
   LET Corrected(side) == IF side = Absent THEN Absent ELSE NumDivide(side, density)
       width == Corrected(data.width)
       height == Corrected(data.height)
-      isWide == ~NumLess(data.ratio, NumFromInt(2))
+      isWide == ~NumLess(NumMul(data.ratio, tall), wide)
       Is(side) == IF side = Absent THEN FALSE ELSE ~NumIsZero(side)
       size ==
        CASE data.ratio # Absent /\ Is(width) /\ height # Absent /\ ~Is(height) -> [width |-> width, height |-> NumDivide(width, data.ratio)]
        [] width # Absent /\ height # Absent -> [width |-> width, height |-> height]
-       [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN NumFromInt(150) ELSE NumDivide(width, data.ratio)]
-       [] height # Absent -> [width |-> IF data.ratio = Absent THEN NumFromInt(300) ELSE NumMul(height, data.ratio), height |-> height]
-       [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
-       [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
-       [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
+       [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN tall ELSE NumDivide(width, data.ratio)]
+       [] height # Absent -> [width |-> IF data.ratio = Absent THEN wide ELSE NumMul(height, data.ratio), height |-> height]
+       [] data.ratio = Absent -> [width |-> wide, height |-> tall]
+       [] isWide -> [width |-> wide, height |-> NumDivide(wide, data.ratio)]
+       [] OTHER -> [width |-> NumMul(tall, data.ratio), height |-> tall]
   IN [isScaled |-> data.ratio # Absent, isSized |-> width # Absent /\ height # Absent, isFilling |-> data.ratio # Absent /\ width = Absent /\ height = Absent, ratio |-> data.ratio] @@ size
 ImageIsText(s, element) ==
   IF ~WebIsHtml(s, element, {N("img")}) THEN FALSE ELSE

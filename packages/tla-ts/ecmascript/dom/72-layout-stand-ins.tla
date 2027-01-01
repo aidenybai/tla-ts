@@ -21,12 +21,14 @@ StandOf(node, v) ==
       image == StandImage(shown[1])
   IN IF ~StandHasImage(v[N("content")]) THEN Absent ELSE IF Len(shown) # 1 \/ image = Absent THEN Absent ELSE IF node.type = "pseudo" /\ image.k = "image" THEN Absent ELSE image
 StandMark(target) == [target EXCEPT !.pseudo = @ \o N("::-image")]
-\* The natural size of an image, as that of an img element. One that isn't there has none, and what is drawn from text fills the square
-\* that a marker has for its image (CSS Lists 3 §3.3).
+\* The natural size of an image, as that of an img element. One that isn't there has none. The image of a marker that lacks
+\* a size gets it from a square as wide as the font (CSS Lists 3 §3.3).
 StandSize(g, node, image) ==
   LET data == ImageFacing(g, LayoutTarget(node), StandRequest(g, image).data)
-  IN IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> WebFieldOr(image, "side", NumFromInt(300)), height |-> WebFieldOr(image, "side", NumFromInt(150))] 
-     ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, StandRequest(g, image).density)
+      wide == WebFieldOr(image, "side", NumFromInt(300))
+      tall == WebFieldOr(image, "side", NumFromInt(150))
+  IN IF image.k = "morph" THEN [isScaled |-> image.ratio # Absent, isSized |-> TRUE, isFilling |-> FALSE, ratio |-> image.ratio, width |-> image.w, height |-> image.h] ELSE IF image.k = "paint" THEN [isScaled |-> FALSE, isSized |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> wide, height |-> tall] 
+     ELSE IF data = Absent THEN Absent ELSE (IF "side" \in DOMAIN image THEN [isFilling |-> FALSE] ELSE <<>>) @@ ImageSizeOver(data, StandRequest(g, image).density, wide, tall)
 \* The box of an image among other content.
 StandBoxes(g, node, image) ==
   LET mark == StandMark(LayoutTarget(node))

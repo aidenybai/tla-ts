@@ -423,20 +423,22 @@ ImageVectorSides(s, element, aim) ==
 
 \* The density-corrected natural size (§4.8.4.3.1), by the default sizing algorithm (CSS Images §5.2).
 ImageNatural(s, element) == LET request == ImageOf(s, element).current IN IF request.data = Absent THEN Absent ELSE ImageSizeOf(request.data, request.density)
-ImageSizeOf(data, density) ==
+ImageSizeOf(data, density) == ImageSizeOver(data, density, NumFromInt(300), NumFromInt(150))
+\* The same with another default object size.
+ImageSizeOver(data, density, wide, tall) ==
   LET Corrected(side) == IF side = Absent THEN Absent ELSE NumDivide(side, density)
       width == Corrected(data.width)
       height == Corrected(data.height)
-      isWide == ~NumLess(data.ratio, NumFromInt(2))
+      isWide == ~NumLess(NumMul(data.ratio, tall), wide)
       Is(side) == IF side = Absent THEN FALSE ELSE ~NumIsZero(side)
       size ==
        CASE data.ratio # Absent /\ Is(width) /\ height # Absent /\ ~Is(height) -> [width |-> width, height |-> NumDivide(width, data.ratio)]
        [] width # Absent /\ height # Absent -> [width |-> width, height |-> height]
-       [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN NumFromInt(150) ELSE NumDivide(width, data.ratio)]
-       [] height # Absent -> [width |-> IF data.ratio = Absent THEN NumFromInt(300) ELSE NumMul(height, data.ratio), height |-> height]
-       [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
-       [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
-       [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
+       [] width # Absent -> [width |-> width, height |-> IF data.ratio = Absent THEN tall ELSE NumDivide(width, data.ratio)]
+       [] height # Absent -> [width |-> IF data.ratio = Absent THEN wide ELSE NumMul(height, data.ratio), height |-> height]
+       [] data.ratio = Absent -> [width |-> wide, height |-> tall]
+       [] isWide -> [width |-> wide, height |-> NumDivide(wide, data.ratio)]
+       [] OTHER -> [width |-> NumMul(tall, data.ratio), height |-> tall]
   IN [isScaled |-> data.ratio # Absent, isSized |-> width # Absent /\ height # Absent, isFilling |-> data.ratio # Absent /\ width = Absent /\ height = Absent, ratio |-> data.ratio] @@ size
 \* Whether an image that won't come represents its alternative text (§4.8.3), and is no replaced element then (§15.4.2).
 ImageIsText(s, element) ==

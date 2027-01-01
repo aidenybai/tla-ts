@@ -19263,5 +19263,10 @@
     "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-005.tentative.html",
     "subtest": "looks like its reference",
     "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-lists/outside-marker-taller-than-content.html",
+    "subtest": "looks like its reference",
+    "reason": "A space follows the image of a marker, which is 10px wide in the test's font. The reference leaves 7px. https://drafts.csswg.org/css-lists-3/#content-property"
   }
 ]
