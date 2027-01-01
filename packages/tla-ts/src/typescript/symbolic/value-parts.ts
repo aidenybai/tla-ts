@@ -22,7 +22,15 @@ export interface Range {
 }
 
 /** Some of the values that a variable can hold: one value, a range of numbers, or any value of a type. */
-export type Part = { kind: "constant"; value: JsValue } | Range | { kind: "type"; type: PartType };
+export type Part =
+  | { kind: "constant"; value: JsValue }
+  | Range
+  | {
+      kind: "type";
+      type: PartType;
+      /** Whether every one of the values is a bigint of at least 0 or a text of digits only. */
+      isNatural: boolean;
+    };
 
 /** The values that an expression can have, or nothing where they aren't known. */
 export type Values = readonly Part[] | undefined;
@@ -75,7 +83,25 @@ const BIT_OPERATORS = new Set<ts.SyntaxKind>([
 
 export const createConstant = (value: JsValue): Part => ({ kind: "constant", value });
 
-export const createTyped = (type: PartType): Part => ({ kind: "type", type });
+export const createTyped = (type: PartType): Part => ({ kind: "type", type, isNatural: false });
+
+const isNaturalValue = (value: JsValue) =>
+  typeof value === "bigint"
+    ? value >= 0n
+    : typeof value === "number"
+      ? Number.isSafeInteger(value) && value >= 0
+      : typeof value === "string" && /^\d*$/.test(value);
+
+const isNatural = (part: Part) =>
+  part.kind === "constant" ? isNaturalValue(part.value) : part.kind === "type" && part.isNatural;
+
+const combineBigInts = (kind: ts.SyntaxKind, left: Part, right: Part): Part => {
+  const isGrowing =
+    kind === Kind.MinusToken
+      ? right.kind === "constant" && typeof right.value === "bigint" && right.value <= 0n
+      : isNatural(right);
+  return { kind: "type", type: "bigint", isNatural: isNatural(left) && isGrowing };
+};
 
 const isHeldObject = (part: Part) =>
   part.kind === "constant" && (part.value instanceof JsObject || isOpaque(part.value));
@@ -146,22 +172,23 @@ const isWithin = (inner: Range, outer: Range) =>
 export const createCollector = () => {
   const constants = new Map<JsValue | typeof MINUS_ZERO, JsValue>();
   const ranges = new Map<Symbolic | undefined, Range>();
-  const types = new Set<PartType>();
+  const naturalTypes = new Map<PartType, boolean>();
 
   const dropConstants = (isDropped: (value: JsValue) => boolean) => {
     for (const [key, value] of constants) if (isDropped(value)) constants.delete(key);
   };
 
-  const addType = (type: PartType) => {
-    if (types.has(type)) return false;
-    types.add(type);
+  const addType = (type: PartType, isNaturalPart: boolean) => {
+    const isEveryNatural = isNaturalPart && naturalTypes.get(type) !== false;
+    if (naturalTypes.get(type) === isEveryNatural) return false;
+    naturalTypes.set(type, isEveryNatural);
     dropConstants((value) => isPrimitive(value) && getTypeName(value) === type);
     if (type === "number") ranges.clear();
     return true;
   };
 
   const addRange = (range: Range) => {
-    if (types.has("number")) return false;
+    if (naturalTypes.has("number")) return false;
     const known = ranges.get(range.start);
     if (known !== undefined) {
       if (isWithin(range, known)) return false;
@@ -194,8 +221,9 @@ export const createCollector = () => {
   const addConstant = (value: JsValue) => {
     const type = getTypeName(value);
     const key = Object.is(value, -0) ? MINUS_ZERO : value;
-    if (constants.has(key) || (isPartType(type) && !isOpaque(value) && types.has(type))) {
-      return false;
+    if (constants.has(key)) return false;
+    if (isPartType(type) && !isOpaque(value) && naturalTypes.has(type)) {
+      return addType(type, isNaturalValue(value));
     }
     const range = type === "number" ? findRange(value) : undefined;
     if (range !== undefined && ranges.has(range.start)) return addRange(range);
@@ -206,7 +234,7 @@ export const createCollector = () => {
       return true;
     }
     if (range !== undefined) addRange(range);
-    else addType(type);
+    else addType(type, isNaturalValue(value));
     return true;
   };
 
@@ -216,11 +244,15 @@ export const createCollector = () => {
         ? addConstant(part.value)
         : part.kind === "range"
           ? addRange(part)
-          : addType(part.type),
+          : addType(part.type, part.isNatural),
     list: (): readonly Part[] => [
       ...[...constants.values()].map(createConstant),
       ...ranges.values(),
-      ...[...types].map(createTyped),
+      ...[...naturalTypes].map((entry): Part => ({
+        kind: "type",
+        type: entry[0],
+        isNatural: entry[1],
+      })),
     ],
   };
 };
@@ -324,9 +356,11 @@ export const combineParts = (
   if (isHeldObject(left) || isHeldObject(right)) return undefined;
   const kinds = [getType(left), getType(right)];
   if (kinds.includes("object") || kinds.includes("function")) return undefined;
-  if (kind === Kind.PlusToken && kinds.includes("string")) return [createTyped("string")];
+  if (kind === Kind.PlusToken && kinds.includes("string")) {
+    return [{ kind: "type", type: "string", isNatural: isNatural(left) && isNatural(right) }];
+  }
   if (kinds.includes("bigint")) {
-    return kinds[0] === kinds[1] ? [createTyped("bigint")] : [];
+    return kinds[0] === kinds[1] ? [combineBigInts(kind, left, right)] : [];
   }
   return combineNumbers(kind, left, right);
 };

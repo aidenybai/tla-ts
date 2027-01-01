@@ -153,6 +153,8 @@ const RELATIONS = new Map<ts.SyntaxKind, Relation>([
   [Kind.GreaterThanEqualsToken, ">="],
 ]);
 
+const MIRRORED: Record<Relation, Relation> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
+
 const COMPOUND = new Map<ts.SyntaxKind, ts.SyntaxKind>([
   [Kind.PlusEqualsToken, Kind.PlusToken],
   [Kind.MinusEqualsToken, Kind.MinusToken],
@@ -672,7 +674,10 @@ export const createInterpreter = (
 
   const choosePart = (part: Part): JsValue => {
     if (part.kind === "constant") return part.value;
-    return part.kind === "range" ? createInRange(part) : createOfType(part.type);
+    if (part.kind === "range") return createInRange(part);
+    const value = createOfType(part.type);
+    if (part.isNatural) heap.keepNatural(value);
+    return value;
   };
 
   const choose = <Item>(items: readonly Item[]) =>
@@ -1544,6 +1549,12 @@ export const createInterpreter = (
       }
       return applyBigInt(kind, first, second);
     }
+    if (relation !== undefined) {
+      const known =
+        compareNatural(relation, first, second) ??
+        compareNatural(MIRRORED[relation], second, first);
+      if (known !== undefined) return known;
+    }
     if (isPrimitive(first) && isPrimitive(second)) {
       if (kind === Kind.PlusToken) {
         return typeof first === "string" || typeof second === "string"
@@ -1650,6 +1661,14 @@ export const createInterpreter = (
         : relation === ">"
           ? first > second
           : first >= second;
+  };
+
+  const compareNatural = (relation: Relation, natural: JsValue, bound: JsValue) => {
+    if (!heap.isNatural(natural) || !(typeof bound === "number" || typeof bound === "bigint")) {
+      return undefined;
+    }
+    const isBelow = relation === ">=" || relation === "<" ? bound <= 0 : bound < 0;
+    return isBelow ? relation === ">=" || relation === ">" : undefined;
   };
 
   const readKey = (

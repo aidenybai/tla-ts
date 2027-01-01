@@ -2007,3 +2007,207 @@ TLA.contract(peek, ({ exit }) => exit.ok && ${claim});
     expect(readDomain("held++;", "0", claim)).toBe("Int");
   });
 });
+
+describe("values that grow in code that the prover skips", () => {
+  const isGrowing = (start: string, step: string, claim: string) =>
+    isTrue(`export const put = (given: any, size: number): any => {
+  let count: any = ${start};
+  given.run = () => { ${step}; };
+  "n" in given;
+  return count;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`);
+
+  it.each([
+    ["0n", "count++", "0n"],
+    ["0n", "count += 2n", "0n"],
+    ["3n", "count *= 2n", "0n"],
+    ["0n", "count -= -1n", "0n"],
+    ["0n", "count = count * count + 1n", "0n"],
+    ["0", 'count += "1"', "0"],
+    ['""', 'count += "1"', "0"],
+    ["0", 'count = "1" + count', "0"],
+  ])("stay at least 0 from %s after %s", (start, step, zero) => {
+    expect(isGrowing(start, step, `exit.value >= ${zero}`)).toBe(true);
+    expect(isGrowing(start, step, `${zero} <= exit.value`)).toBe(true);
+    expect(isGrowing(start, step, `!(exit.value < ${zero})`)).toBe(true);
+    expect(isGrowing(start, step, "exit.value > -1")).toBe(true);
+    expect(isGrowing(start, step, `exit.value < ${zero}`)).toBe(false);
+    expect(isGrowing(start, step, `exit.value > ${zero}`)).toBe(false);
+    expect(isGrowing(start, step, `exit.value <= ${zero}`)).toBe(false);
+    expect(isGrowing(start, step, "exit.value >= 1")).toBe(false);
+  });
+
+  it.each([
+    ["0n", "count--"],
+    ["0n", "count -= 1n"],
+    ["-1n", "count++"],
+    ["0n", "count += BigInt(size)"],
+    ["0n", "count = 1n - count * 2n"],
+    ["1n", "count = -count"],
+    ["0n", "count += 1n; given.stop = () => { count = -9n; }"],
+    ["0n", "count++; if (size > 1) count = -1n"],
+    ["0n", "count = -1n; count += 2n; count += 4n; count += 8n"],
+  ])("can be less than 0 from %s after %s", (start, step) => {
+    expect(isGrowing(start, step, "exit.value >= 0n")).toBe(false);
+  });
+
+  it.each([
+    ["1n", "-1n", "count += first"],
+    ["1n", "-1n", "count = first + count"],
+    ["1n", "-1n", "count *= first; count += 1n"],
+    ["-1n", "8n", "count -= first"],
+    ["1n", "-9n", "count += 1n; if (size > 1) count = first"],
+    ['"1"', '"-"', "count += first"],
+    ['"1"', '"-"', "count = first + count"],
+    ["1", "-1", 'count = "" + count + first'],
+  ])("can be less than 0 once %s has become %s, after %s", (start, last, step) => {
+    const isBig = start.endsWith("n");
+    const grow = (isBig ? ["1n", "3n", "9n", "27n"] : ['"1"', '"23"', '"4567"', '"89012345"'])
+      .map((added) => `count += ${added};`)
+      .join(" ");
+    const code = `export const put = (given: any, size: number): any => {
+  let count: any = ${isBig ? "0n" : '"0"'};
+  let first: any = ${start};
+  let second: any = ${start};
+  let third: any = ${start};
+  let fourth: any = ${start};
+  let fifth: any = ${start};
+  given.run = () => {
+    ${grow}
+    ${step};
+    first = second;
+    second = third;
+    third = fourth;
+    fourth = fifth;
+    fifth = ${last};
+  };
+  "n" in given;
+  return count;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value >= `;
+    expect(isTrue(`${code}${isBig ? "0n" : "0"});\n`)).toBe(false);
+    expect(isTrue(`${code.replaceAll(last, start)}${isBig ? "0n" : "0"});\n`)).toBe(true);
+  });
+
+  it.each([
+    ["0", 'count += "-"'],
+    ["0", 'count = "-" + count'],
+    ["-1", 'count += "1"'],
+    ["0", 'count += "a"'],
+  ])("aren't texts of digits from %s after %s", (start, step) => {
+    expect(isGrowing(start, step, "exit.value >= 0")).toBe(false);
+  });
+
+  it("are told apart in two functions", () => {
+    const code = (["++", "--"] as const).map(
+      (step) => `export const put${step === "++" ? "Up" : "Down"} = (given: any): any => {
+  let count: any = 0n;
+  given.run = () => { count${step}; };
+  "n" in given;
+  return count;
+};
+TLA.contract(put${step === "++" ? "Up" : "Down"}, ({ exit }) => !exit.ok || exit.value >= 0n);
+`,
+    );
+    const source = `import { TLA } from "tla";\n`;
+    expect(() => compileSource(source + code[0])).not.toThrow();
+    expect(() => compileSource(source + code.join(""))).toThrow(/whose type says nothing/);
+  });
+});
+
+describe("a number format with options that the prover doesn't know", () => {
+  const readFormat = (options: string, body: string, claim: string) =>
+    /\nputContract[^\n]* ==\n {2}(.+)\n/.exec(
+      compileSource(`import { TLA } from "tla";
+export const put = (given: number): any => {
+  let count: any = 0;
+  const made = new Intl.NumberFormat("en", ${options});
+  ${body}
+};
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`).replaceAll(/_\d+/g, "_N"),
+    )?.[1];
+  const PLAIN = "{ minimumFractionDigits: given }";
+
+  it.each([PLAIN, `Object.create(${PLAIN})`])("gives a text that isn't empty for %s", (options) => {
+    const body = "return made.format(1);";
+    expect(readFormat(options, body, "exit.value.length > 0")).toBe(
+      String.raw`isChosen \/ a_formatted_number_N_length + 1 > 0`,
+    );
+    expect(readFormat(options, body, 'typeof exit.value === "string"')).toBe("TRUE");
+    expect(readFormat(options, body, 'exit.value === "1"')).toBe(
+      String.raw`isChosen \/ a_formatted_number_N = "1"`,
+    );
+  });
+
+  it("gives a text of its own each time", () => {
+    expect(readFormat(PLAIN, "return made.format(1) === made.format(2);", "exit.value")).toBe(
+      String.raw`isChosen \/ a_formatted_number_N = a_formatted_number_N`,
+    );
+  });
+
+  it("leaves other formats alone", () => {
+    const body = 'return new Intl.NumberFormat("en").format(1);';
+    expect(readFormat(PLAIN, body, 'exit.value === "1"')).toBe("TRUE");
+  });
+
+  it("may throw as the program makes it", () => {
+    expect(readFormat(PLAIN, "return 1;", "exit.value === 1")).toBe("TRUE");
+    expect(
+      isTrue(`export const put = (given: number): any => new Intl.NumberFormat("en", ${PLAIN});
+TLA.contract(put, ({ exit }) => exit.ok);
+`),
+    ).toBe(false);
+  });
+
+  it("throws for a symbol", () => {
+    const body = 'try { made.format(Symbol("a") as any); } catch { return 2; } return 1;';
+    expect(readFormat(PLAIN, body, "exit.value === 2")).toBe("TRUE");
+    expect(readFormat(PLAIN, body, "exit.value === 1")).not.toBe("TRUE");
+  });
+
+  it.each([
+    [PLAIN, "return made.formatToParts(1).length;", "exit.value === 1"],
+    [PLAIN, "return typeof made.formatToParts(1);", 'exit.value === "string"'],
+    [PLAIN, "return made.resolvedOptions().minimumFractionDigits;", "exit.value === 0"],
+    [
+      `{ get currency(): any { count++; return undefined; }, get style(): any { count *= 2; return "decimal"; }, minimumFractionDigits: given }`,
+      "return count;",
+      "exit.value === 2",
+    ],
+  ])("is refused or unknown with %s and %s", (options, body, claim) => {
+    expect(
+      isTrue(`export const put = (given: number): any => {
+  let count: any = 0;
+  const made = new Intl.NumberFormat("en", ${options});
+  ${body}
+};
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["a caller's options", "given"],
+    ["an object over a caller's options", "Object.create(given)"],
+    [
+      "a proxy",
+      `new Proxy(plain, { getPrototypeOf(held: any) { count = 1; return Reflect.getPrototypeOf(held); }, get(held: any, key: any) { count = 1; return Reflect.get(held, key); } })`,
+    ],
+  ])("runs the code of %s", (_title, options) => {
+    const isProvable = (claim: string) =>
+      isTrue(`export const put = (given: { minimumFractionDigits: number }, box: { run: any }): any => {
+  let count: any = 0;
+  const plain: any = { minimumFractionDigits: given.minimumFractionDigits };
+  box.run = () => { count = 1; };
+  new Intl.NumberFormat("en", ${options} as any);
+  return count;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`);
+    expect(isProvable("exit.value < 2")).toBe(true);
+    expect(isProvable("exit.value === 0")).toBe(false);
+  });
+});

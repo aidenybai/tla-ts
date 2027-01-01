@@ -1,13 +1,22 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Hash } from "node:crypto";
 import { format } from "node:path";
+import { getPresent } from "../../get-present";
 import { isUint8Array } from "../../realm-checks";
-import { getRelation } from "./arithmetic";
+import { getArithmetic, getRelation } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import { createChannels } from "./channels";
-import { listNothing, type Heap } from "./heap";
+import { listNothing, Thrown, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
-import { createDataProperty, JsObject, Symbolic, type JsValue } from "./values";
+import {
+  createDataProperty,
+  isIncomplete,
+  isOpaque,
+  JsObject,
+  PrivateName,
+  Symbolic,
+  type JsValue,
+} from "./values";
 
 const listClasses = (host: object) =>
   Object.getOwnPropertyNames(host).flatMap((name) => {
@@ -37,6 +46,43 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     throw heap.createError("TypeError", "Method called on an incompatible receiver");
   };
 
+  const unknownFormats = new Set<object>();
+
+  const isUnknownFormat = (options: JsValue) => {
+    let isUnknown = false;
+    let holder = options instanceof JsObject ? options : null;
+    while (holder !== null && !heap.isBuiltin(holder)) {
+      if (isIncomplete(holder) || holder.proxy !== undefined) return false;
+      for (const [key, property] of holder.properties) {
+        if (property.kind !== "data" || key instanceof PrivateName) return false;
+        const value = heap.get(holder, key);
+        if (value instanceof JsObject || isOpaque(value)) return false;
+        isUnknown ||= value instanceof Symbolic;
+      }
+      holder = heap.getPrototypeOf(holder);
+    }
+    return isUnknown;
+  };
+
+  const createUnknownFormat = (locales: unknown) => {
+    const host = tools.runHost("NumberFormat", () =>
+      Reflect.construct(Intl.NumberFormat, [locales]),
+    );
+    if (heap.test(heap.createUnknown("boolean"))) {
+      throw new Thrown(heap.createOpaque("what a NumberFormat throws"), heap.node);
+    }
+    unknownFormats.add(host);
+    return host;
+  };
+
+  const createFormatted = () => {
+    const text = getPresent(heap.createUnknownText)(heap.nameUnknown("a formatted number"));
+    if (!(text instanceof Symbolic)) return text;
+    const length = getPresent(heap.unknownTextLengths.get(text.value.text));
+    heap.unknownTextLengths.set(text.value.text, getArithmetic("+", length, 1, heap.node));
+    return text;
+  };
+
   const createMethod = (name: string, method: Function, bound?: object) =>
     heap.createFunction(
       name,
@@ -48,6 +94,11 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
           throw heap.refuseValue("a read of the time now");
         }
         const inputs = args.map(tools.toHost);
+        if (unknownFormats.has(host)) {
+          if (name !== "format") throw heap.refuseValue("a format that depends on the state");
+          tools.runHost(name, () => Reflect.apply(method, host, inputs));
+          return createFormatted();
+        }
         const options = args[1];
         if (host instanceof TextDecoder && options instanceof JsObject) {
           inputs[1] = {
@@ -74,11 +125,13 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     hosted.call = (_receiver, args, newTarget) => {
       const inputs = args.map(tools.toHost);
       const made = fromHost(
-        tools.runHost(name, () =>
-          newTarget === undefined
-            ? Reflect.apply(constructor, undefined, inputs)
-            : Reflect.construct(constructor, inputs),
-        ),
+        constructor === Intl.NumberFormat && isUnknownFormat(args[1])
+          ? createUnknownFormat(inputs[0])
+          : tools.runHost(name, () =>
+              newTarget === undefined
+                ? Reflect.apply(constructor, undefined, inputs)
+                : Reflect.construct(constructor, inputs),
+            ),
         name,
       );
       if (newTarget !== undefined && made instanceof JsObject) {

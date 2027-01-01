@@ -404,6 +404,7 @@ export const createHeap = (
   const described = new Set<Symbolic>();
   const fromSkipped = new Set<Stored>();
   const typesOfSkipped = new Map<string, string>();
+  const naturals = new Set<string>();
   const primitivesOfSkipped = new Map<string, JsValue>();
   const endsOfTexts = new Map<string, Ends>();
   const frozenSince = new Set<JsObject>();
@@ -2627,6 +2628,10 @@ export const createHeap = (
       );
     },
     createSkipped,
+    keepNatural: (value: JsValue) => {
+      if (value instanceof Symbolic) naturals.add(getIdentity(value));
+    },
+    isNatural: (value: JsValue) => value instanceof Symbolic && naturals.has(getIdentity(value)),
     createDescribed,
     isFromSkipped: (value: Stored) => fromSkipped.has(value),
     listSkipped: () => interruption?.skipped ?? [],
@@ -2772,6 +2777,7 @@ export const createHeap = (
       epochs = [];
       fromSkipped.clear();
       typesOfSkipped.clear();
+      naturals.clear();
       primitivesOfSkipped.clear();
       endsOfTexts.clear();
       frozenSince.clear();
