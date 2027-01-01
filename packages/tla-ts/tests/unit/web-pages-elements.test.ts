@@ -43,3 +43,18 @@ document.body.append(frame);
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://www.w3.org/TR/pointerevents4/#mouse-events-and-interfaces
+it("measures the layer offset of a mouse event from the box as it's drawn", async () => {
+  expect(
+    await checkPage(`<div style="transform: scale(2); transform-origin: 0 0; padding: 10px">
+<div style="transform: scale(2); transform-origin: 0 0; width: 50px"><p id="target">one</p></div></div>
+<script>
+const box = target.parentNode.getBoundingClientRect();
+let seen = "";
+target.addEventListener("click", (event) => { seen = event.layerX + ", " + event.layerY; }, { once: true });
+target.dispatchEvent(new MouseEvent("click", { clientX: box.x + 30, clientY: box.y + 40 }));
+if (seen !== "30, 40") throw new Error("the offset is " + seen);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

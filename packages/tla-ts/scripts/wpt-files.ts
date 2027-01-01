@@ -683,6 +683,28 @@ ${[...above, ...items].join("\n")}
 `;
 };
 
+export const getListedSources = (page: Page) => [
+  ...new Set(
+    [
+      page.source,
+      ...page.resources.flatMap((resource) =>
+        resource.type === "text/javascript" ? [resource.source] : [],
+      ),
+    ].flatMap((source) =>
+      [...source.toString().matchAll(/^ *"([^"\n]+)",$/gm)].map((match) => match[1]),
+    ),
+  ),
+];
+
+export const getFolderResources = (missing: PageResource, id: string): PageResource[] => {
+  const folder = dirname(decodeURIComponent(new URL(missing.url).pathname.slice(1)));
+  return readSource(getTestFile(id.replace(/[?#].*$/, ""))).includes(`${basename(folder)}/"`)
+    ? readdirSync(getFilePath(folder))
+        .flatMap((name) => readResource(`${folder}/${name}`, getOrigin(id)))
+        .filter((resource) => resource.url !== missing.url)
+    : [];
+};
+
 export const getMissingResource = (reason: string, id: string): PageResource | undefined => {
   const address = /a fetch of (\S+), which/.exec(reason)?.[1];
   if (address === undefined) return undefined;

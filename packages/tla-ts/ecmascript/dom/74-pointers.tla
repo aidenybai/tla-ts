@@ -224,12 +224,17 @@ UserMouseAgain(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       hit == UserFind(s, pointer)
   IN IF ~pointer.isPrimary \/ pointer.isMuted \/ pointer.kind = N("touch") \/ pointer.capture # Null \/ WebState(s).pointerLock # Absent THEN s ELSE UserMouseTo(hit.s, pointer, hit.node)
+\* The last press, with the presses of the same button at the same place shortly before it. It counts toward no more once the pointer has left the place.
+UserPressLeft(last, x, y) == IF last = Absent THEN Absent ELSE IF last.at = <<x, y>> THEN last ELSE [last EXCEPT !.at = <<>>]
+UserPressCount(last, button, x, y, time) == IF last = Absent THEN 1 ELSE IF last.button = button /\ last.at = <<x, y>> /\ time - last.time < 500 THEN last.count + 1 ELSE 1
 UserMove(s, i, act) ==
   LET was == UserOf(s).pointers[i]
       isLocked == WebState(s).pointerLock # Absent /\ was.kind = N("mouse")
       moving == [raw |-> <<act.x, act.y>>, movement |-> <<NumSub(act.x, was.raw[1]), NumSub(act.y, was.raw[2])>>] @@ (IF isLocked THEN <<>> ELSE [x |-> act.x, y |-> act.y])
       how == [UserPlain EXCEPT !.button = -1]
-      came == UserArrive(SetPointer(s, i, moving), i, act)
+      placed == SetPointer(s, i, moving)
+      now == UserOf(placed).pointers[i]
+      came == UserArrive(SetUser(placed, [clicked |-> UserPressLeft(UserOf(s).clicked, now.x, now.y)]), i, act)
       ready == UserMouseArrive(UserRaws(came, i, act, -1), i)
       pointer == UserOf(ready).pointers[i]
       sent == UserSend(ready, pointer, UserAim(ready, i), N("pointermove"), how).s
@@ -247,8 +252,7 @@ UserMayPoint(s, target) ==
 \* The mouse's button that goes down on a target, with what it does unless a listener cancels it.
 UserMouseDown(s, pointer, target, button) ==
   LET user == UserOf(s)
-      count == IF user.clicked = Absent THEN 1
-               ELSE IF user.clicked.button = button /\ user.clicked.at = <<pointer.x, pointer.y>> /\ WebState(s).time - user.clicked.time < 500 THEN user.clicked.count + 1 ELSE 1
+      count == UserPressCount(user.clicked, button, pointer.x, pointer.y, WebState(s).time)
       s1 == SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), active |-> IF user.active = Null THEN target ELSE user.active,
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
@@ -468,11 +472,11 @@ UserPicked(s, pointer, isWord) ==
         IN IF WebPage(t).selected = Null THEN Ok(t, Undefined) ELSE IF got.cx = Absent THEN Ok(t, Undefined) ELSE IF lines = <<>> THEN Ok(t, Undefined) ELSE IF span[1] = span[2] THEN Ok(t, Undefined)
            ELSE WebSelectPoints(got.s, Val(selection), items[span[1] + 1].from, items[span[2]].to, FALSE, FALSE)
   IN IF hit.node = Null THEN s ELSE IF EditIsText(hit.s, hit.node) THEN InField ELSE IF UserOf(s).isSelecting THEN WebInPage(hit.s, hit.id, InPage).s ELSE s
-\* Whether user-select keeps a node from selection: its own none, or that of its parents while it's auto (CSS UI 4 §6.1).
+\* Whether user-select keeps a node from selection: its own none, or that of its parents while it's auto. What the user can edit ignores it (CSS UI 4 §6.1).
 UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)
       word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")
-  IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ ~WebIsEditingHost(s, node) /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
+  IN IF node = Null THEN FALSE ELSE IF WebIsEditingHost(s, node) THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
 \* What a wheel turns over: that of the last one while its transaction goes on, which here is for 1.5 s at the same point or until the element
 \* leaves its place or isn't rendered.
 UserWheelLasts(last, top, x, y, time) == IF last = Absent THEN FALSE ELSE last.top = top /\ last.x = x /\ last.y = y /\ time <= last.until

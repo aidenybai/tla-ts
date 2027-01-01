@@ -149,12 +149,16 @@ CaretMoved(got, lines, caret, isForward, unit) ==
        [] unit = N("lineboundary") -> [caret EXCEPT !.at = IF isForward THEN row[2] ELSE row[1]]
        [] unit = N("paragraphboundary") -> [caret EXCEPT !.at = IF isForward THEN size ELSE 0]
        [] OTHER -> IF isForward THEN [line |-> Len(lines), at |-> Len(lines[Len(lines)].items)] ELSE [line |-> 1, at |-> 0]
-\* Whether the text at a caret runs from the left to the right. Units other than words ask for the direction of the block.
+\* Whether the text at a caret runs from the left to the right. Units other than words ask for the direction of the block. The
+\* ends of a line in a plaintext one are on the sides that its first strong character tells.
 CaretIsLtr(got, lines, caret, unit, node) ==
   LET units == CaretUnits(lines[caret.line])
       side == IF unit # N("word") \/ units = <<>> THEN Absent ELSE WebStrongSide(<<units[IF caret.at < Len(units) THEN caret.at + 1 ELSE caret.at]>>)
       ups == SelectSeq(LayoutUps(got.s, node), LAMBDA up : LayoutTarget(up) \in DOMAIN got.cx.known)
-  IN IF side # Absent THEN side = N("ltr") ELSE IF ups = <<>> THEN TRUE ELSE got.cx.known[LayoutTarget(ups[1])].used[N("direction")] = N("ltr")
+      Used(up) == got.cx.known[LayoutTarget(up)].used
+      blocks == SelectSeq(ups, LAMBDA up : Used(up)[N("display")] \notin {N("inline"), N("contents")})
+      first == IF unit # N("lineboundary") \/ blocks = <<>> THEN Absent ELSE IF Used(blocks[1])[N("unicode-bidi")] = N("plaintext") THEN WebStrongSide(units) ELSE Absent
+  IN IF side # Absent THEN side = N("ltr") ELSE IF first # Absent THEN first = N("ltr") ELSE IF ups = <<>> THEN TRUE ELSE Used(ups[1])[N("direction")] = N("ltr")
 \* Whether each character of a line runs from the left to the right, where a neutral one follows both of its neighbors or else the block.
 CaretSides(units, isLtr) ==
   LET all == [i \in DOMAIN units |-> LET side == WebStrongSide(<<units[i]>>) IN IF side # Absent THEN side = N("ltr") ELSE IF units[i] \in 48..57 THEN TRUE ELSE Absent] \o <<>>
