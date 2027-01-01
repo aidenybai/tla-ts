@@ -29,6 +29,7 @@ const HOST_FILES = [
 const HOST_LANGUAGE_DIRECTORY = "typescript";
 const HOST_DIRECTORY = `${HOST_LANGUAGE_DIRECTORY}/spec`;
 const LIBRARY_DIRECTORY = "typescript-lib";
+const ORDER_DIRECTORY = "native-order";
 const LANGUAGE_DIRECTORY = "contracts-language";
 const LANGUAGE_FILES = ["language.ts", "operators.ts"];
 
@@ -39,6 +40,8 @@ export interface NativeBuildOptions {
   units: ReadonlyMap<string, GeneratedUnit>;
   /** Whether the units are all that one model needs. */
   isModelCompiled: boolean;
+  /** Whether the executable writes the order in which it runs its code, for a later build. */
+  isOrderRecorded?: boolean;
 }
 
 export const readUnits = (path: string): Map<string, GeneratedUnit> => {
@@ -149,6 +152,13 @@ export const requireNativeBuild = (bun: string): void => {
   }
 };
 
+const getOrderFlag = (source: string, options: NativeBuildOptions) => {
+  if (options.isOrderRecorded === true) return "--aot-record-order";
+  const names = fileSystem.readdirSync(join(source, ORDER_DIRECTORY), { encoding: "utf8" });
+  const paths = names.sort().map((name) => `./${ORDER_DIRECTORY}/${name}`);
+  return `--aot-order=${paths.join(",")}`;
+};
+
 export const buildNative = (options: NativeBuildOptions): number => {
   requireNativeBuild(options.bun);
   const directory = fileSystem.realpathSync(fileSystem.mkdtempSync(join(tmpdir(), "tla-native-")));
@@ -159,6 +169,7 @@ export const buildNative = (options: NativeBuildOptions): number => {
       LANGUAGE_DIRECTORY,
       ...HOST_FILES.map((name) => `${HOST_DIRECTORY}/${name}`),
     ];
+    const source = writeStage(directory, options);
     const build = spawnSync(
       options.bun,
       [
@@ -166,6 +177,7 @@ export const buildNative = (options: NativeBuildOptions): number => {
         "--compile",
         "--aot",
         "--minify",
+        getOrderFlag(source, options),
         "--root=.",
         "--no-compile-autoload-dotenv",
         "--no-compile-autoload-bunfig",
@@ -175,7 +187,7 @@ export const buildNative = (options: NativeBuildOptions): number => {
         `--outfile=${resolve(options.outfile)}`,
         ...ENTRIES.map((entry) => `./${entry}.ts`),
       ],
-      { cwd: writeStage(directory, options), stdio: "inherit" },
+      { cwd: source, stdio: "inherit" },
     );
     return build.status ?? 1;
   } finally {
