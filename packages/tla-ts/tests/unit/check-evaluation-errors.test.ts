@@ -6266,6 +6266,7 @@ describe("evaluation errors match TLC", () => {
     ["A", "RECURSIVE A\nA == A"],
     ["A", "RECURSIVE A\nRECURSIVE B\nA == B\nB == A"],
     ["A", "RECURSIVE A\nA == LET one == 1 IN A"],
+    ["Op(1)", "RECURSIVE Op(_)\nOp(number) == Op(number)"],
     ["(LET RECURSIVE A\n             A == A IN A)", ""],
     [
       "I!A",
