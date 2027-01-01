@@ -18953,5 +18953,25 @@
     "test": "css/css-overflow/scrollable-overflow-height-with-flex-item-margin-inline-end-rtl.html",
     "subtest": "Check scrollHeight with overflowX: visible, overflowY: clip",
     "reason": "The draft counts the margin areas of flex items in the scrollable overflow of every box, not only of scroll containers (https://drafts.csswg.org/css-overflow-3/#scrollable)."
+  },
+  {
+    "test": "css/motion/offset-path-ray-019.html",
+    "subtest": "looks like its reference: 10000 pixels differ, the first at 8,8",
+    "reason": "A ray whose starting point is on the boundary of the containing block has a length of zero for sides (https://drafts.csswg.org/motion-1/#size-sides)."
+  },
+  {
+    "test": "css/filter-effects/filter-region-transformed-child-001.html",
+    "subtest": "looks like its reference: 5050 pixels differ, the first at 28,8",
+    "reason": "The CSSWG resolved that the filter region of a CSS box is about its border box, without the boxes in it (https://github.com/w3c/csswg-drafts/issues/13964)."
+  },
+  {
+    "test": "css/filter-effects/filter-region-transformed-composited-child-001.html",
+    "subtest": "looks like its reference: 2500 pixels differ, the first at 162,25",
+    "reason": "The CSSWG resolved that the filter region of a CSS box is about its border box, without the boxes in it (https://github.com/w3c/csswg-drafts/issues/13964)."
+  },
+  {
+    "test": "css/filter-effects/svg-empty-hidden-foreignobject-with-filter-001.html",
+    "subtest": "looks like its reference: 10000 pixels differ, the first at 8,8",
+    "reason": "A width or height of zero disables the rendering of a foreignObject, and with it its filter (https://w3c.github.io/svgwg/svg2-draft/embedded.html#Placement)."
   }
 ]

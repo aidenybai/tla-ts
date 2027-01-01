@@ -170,7 +170,7 @@ ShapeKids(g, node) ==
 \* and has the use elements that the box is in.
 \* host turns the element's coordinates into the outer svg element's, for strokes that keep their width there.
 ShapeHow == [fill |-> TRUE, stroke |-> FALSE, markers |-> FALSE, clipped |-> FALSE, users |-> {}, host |-> MatrixIdentity]
-\* A size of zero disables the rendering of an image or a foreignObject (SVG 2 §8.10).
+\* A size of zero disables the rendering of an image or a foreignObject (https://w3c.github.io/svgwg/svg2-draft/embedded.html#Placement).
 ShapeIsFlat(g, node, view) == ShapeLocal(g.s, node) \in {N("image"), N("foreignObject")} /\ \E side \in {N("width"), N("height")} : NumIsZero(ShapeExtent(g, node, side, view))
 ShapeBoxIn(g, node, view, m, how) ==
   LET local == ShapeLocal(g.s, node)

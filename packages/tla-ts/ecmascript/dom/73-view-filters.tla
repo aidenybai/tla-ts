@@ -34,14 +34,16 @@ FilterLength(got, element, text, base) ==
       tree == CssWorkedOut(CssSimplified(CssMathOf(token, "percentage"), (<<37>> :> <<NumDiv(base, NumFromInt(100)), N("px")>>) @@ (N("em") :> <<ShapeFontSize(got, element), N("px")>>) @@ CssAbsolute))
       isMath == IF text = <<>> THEN FALSE ELSE IF token.t # "function" THEN FALSE ELSE IF WebLower(token.v) \notin CssMathNames THEN FALSE ELSE CssMathOf(token, "percentage") # Absent
   IN IF length # Absent THEN ShapeMeasured(got, element, length.n, length.unit, base) ELSE IF ~isMath THEN Absent ELSE IF tree.k = "num" THEN tree.n ELSE Absent
-\* What the lengths of a filter are measured by. A box's own coordinates start at its border box.
+\* What the lengths of a filter are measured by. A box's own coordinates start at its border box, or at the corner of all of them for a split inline
+\* (https://github.com/w3c/csswg-drafts/issues/13964).
 FilterSpace(got, node, filter) ==
   LET zoom == IF InkIsShape(got, node) THEN OneNum ELSE LayoutValues(got, node)[N("-zoom")]
       full == InkView(got, node)
       view == <<NumDiv(full[1], zoom), NumDiv(full[2], zoom)>>
-      matrix == MatrixTimes(InkWhole(got, node), MatrixScale(zoom, zoom, OneNum))
+      edge == IF InkIsShape(got, node) THEN <<PosZero, PosZero>> ELSE InkBox(got, node, Absent)
+      matrix == MatrixTimes(InkWhole(got, node), MatrixTimes(MatrixMove(edge[1], edge[2], PosZero), MatrixScale(zoom, zoom, OneNum)))
       whole == matrix.m
-      box == IF InkIsShape(got, node) THEN InkBox(got, node, view) ELSE LET own == InkBox(got, node, Absent) IN [i \in 1..4 |-> NumDiv(own[i], zoom)] \o <<>>
+      box == IF InkIsShape(got, node) THEN InkBox(got, node, view) ELSE [i \in 1..4 |-> NumDiv(NumSub(edge[i], edge[2 - (i % 2)]), zoom)] \o <<>>
       isBoxed == SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")
   IN [matrix |-> matrix, whole |-> whole, view |-> view, box |-> IF box = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE box, isBoxed |-> isBoxed,
       isFlat |-> NumIsZero(whole[2]) /\ NumIsZero(whole[5]) /\ ~NumIsZero(whole[1]) /\ ~NumIsZero(whole[6])]
