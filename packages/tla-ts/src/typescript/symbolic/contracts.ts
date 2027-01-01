@@ -1183,7 +1183,6 @@ export const createContracts = (options: ContractsOptions) => {
     }
     if (name === "private") {
       const holder = args[0];
-      heap.requireUnchanged(holder);
       return heap.createArray(holder instanceof JsObject ? listPrivateFields(holder) : []);
     }
     if (name === "refuse") throw heap.refuse(String(args[0]));

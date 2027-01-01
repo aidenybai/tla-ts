@@ -1893,6 +1893,32 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
   });
 });
 
+describe("contracts on a hidden field that skipped code changes", () => {
+  it.each([
+    ["this.#count = 1 - this.#count;", "box"],
+    ["Box.total = 1 - Box.total;", "Box"],
+    ["tick.total = 1 - tick.total;", "tick"],
+  ])("see the change in %s", (change, changed) => {
+    const createHidden = (claim: string) => `
+const tick: any = () => 1;
+tick.total = 0;
+class Box {
+  static total = 0;
+  #count = 0;
+  step() { ${change} return 1; }
+  read() { return this.#count; }
+}
+const box = new Box();
+const spare = { count: 1 };
+export const put = () => { try { "a".localeCompare("b", box.step() as any); } catch {} };
+TLA.contract(put, ({ exit, pre }) => exit.ok && ${claim});
+`;
+    expect(isProved(createHidden(`TLA.unchanged(() => ${changed})`))).toBe(false);
+    expect(isProved(createHidden(`TLA.eq(${changed}, pre(() => ${changed}))`))).toBe(false);
+    expect(isProved(createHidden("TLA.unchanged(() => spare)"))).toBe(true);
+  });
+});
+
 describe("contracts that read a built-in after the caller's code", () => {
   const createAfter = (body: string, result: string) => `
 const list: number[] = [];
