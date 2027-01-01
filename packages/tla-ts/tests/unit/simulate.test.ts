@@ -1113,7 +1113,7 @@ it.each(
   },
 );
 
-const generateSubsets = (next: string, isCovered: boolean) => {
+const generateSubsets = (next: string, options: { isCovered: boolean }) => {
   const traces: string[][] = [];
   const status = simulate({
     source: `---- MODULE M ----\nEXTENDS Integers, TLC, FiniteSetsExt\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == ${next}\nInv == n < 2\n====`,
@@ -1126,7 +1126,7 @@ const generateSubsets = (next: string, isCovered: boolean) => {
     aril: 0n,
     isGenerating: true,
     scheduler: "random",
-    coverage: isCovered ? 1 : undefined,
+    coverage: options.isCovered ? 1 : undefined,
     onSimulation: (output) => {
       if (output.kind === "behavior") {
         traces.push(output.trace.map((step) => formatValue(step.state.x)));
@@ -1177,7 +1177,7 @@ it.each(
 )(
   "draws the subsets of a kSubset in -generate as TLC's RandomSubsetGenerator does (%s gives %j, covered: %s)",
   (next, picks, isCovered) => {
-    expect(generateSubsets(next, isCovered)).toEqual([12, ["0", ...picks]]);
+    expect(generateSubsets(next, { isCovered })).toEqual([12, ["0", ...picks]]);
   },
 );
 
@@ -1186,11 +1186,11 @@ it.each([
   "x' \\in kSubset(1, 1..2) /\\ RandomElement(1..3) = 7 /\\ n' = n + 1",
   "n >= 0 /\\ \\E e \\in kSubset(1, 1..2), f \\in kSubset(1, 1..3) : x' = e \\cup f /\\ 9 \\in x' /\\ n' = n + 1",
 ])("ends -generate over a kSubset whose subsets give no state (%s)", (next) => {
-  expect(generateSubsets(next, false)).toEqual([11, ["0"]]);
+  expect(generateSubsets(next, { isCovered: false })).toEqual([11, ["0"]]);
 });
 
 it("draws the empty set from kSubset(0, Nat) in -generate", () => {
-  expect(generateSubsets("x' \\in kSubset(0, Nat) /\\ n' = n + 1", false)).toEqual([
+  expect(generateSubsets("x' \\in kSubset(0, Nat) /\\ n' = n + 1", { isCovered: false })).toEqual([
     12,
     ["0", "{}", "{}"],
   ]);
@@ -1348,7 +1348,7 @@ it.each([
   },
 );
 
-const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
+const getDiffTraceOutputs = (definitions: string, options: { isDiffTrace: boolean }) => {
   const outputs: string[] = [];
   const status = simulate({
     source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES y, z\nInit == y = 0 /\\ z = 0\n${definitions}\n====`,
@@ -1359,7 +1359,7 @@ const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
-    isDiffTrace,
+    isDiffTrace: options.isDiffTrace,
     onSimulation: (output) => {
       if (
         output.kind === "message" &&
@@ -1379,7 +1379,7 @@ const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
 it("drops a step under -difftrace whose VIEW keeps the same filter of Nat, where TLC's Simulator#printBehavior fingerprints the filter and crashes", () => {
   const definitions =
     "Next == y' = y + 1 /\\ z' = IF y = 0 THEN {m \\in Nat : m > 1} ELSE z\nInv == y < 3\nView == z";
-  expect(getDiffTraceOutputs(definitions, true)).toEqual([
+  expect(getDiffTraceOutputs(definitions, { isDiffTrace: true })).toEqual([
     12,
     [
       "Invariant Inv is violated.",
@@ -1422,7 +1422,7 @@ it("leaves out of each -difftrace state a filter of Nat that the step keeps, as 
 
 it("drops a step under -difftrace whose VIEW repeats the last one's, as TLC's Simulator#printBehavior does", () => {
   const definitions = "Next == y' = y + 1 /\\ z' = 1 - z\nInv == y < 4\nView == y \\div 2";
-  expect(getDiffTraceOutputs(definitions, true)).toEqual([
+  expect(getDiffTraceOutputs(definitions, { isDiffTrace: true })).toEqual([
     12,
     [
       "Invariant Inv is violated.",
@@ -1434,7 +1434,11 @@ it("drops a step under -difftrace whose VIEW repeats the last one's, as TLC's Si
   ]);
 });
 
-const getPrintedViewOutputs = (definitions: string, config: string, isDiffTrace: boolean) => {
+const getPrintedViewOutputs = (
+  definitions: string,
+  config: string,
+  options: { isDiffTrace: boolean },
+) => {
   const printed: string[] = [];
   const outputs: unknown[][] = [];
   const status = simulate({
@@ -1446,7 +1450,7 @@ const getPrintedViewOutputs = (definitions: string, config: string, isDiffTrace:
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
-    isDiffTrace,
+    isDiffTrace: options.isDiffTrace,
     onSimulation: (output) => {
       if (output.kind === "behavior") {
         outputs.push(...output.trace.map((step) => step.aliasOutput ?? []));
@@ -1459,7 +1463,9 @@ const getPrintedViewOutputs = (definitions: string, config: string, isDiffTrace:
 
 it("evaluates the VIEW of both states once per -difftrace comparison, then of the state it prints, before the state, as TLC's Simulator#printBehavior does", () => {
   expect(
-    getPrintedViewOutputs("Next == x' = x + 1\nInv == x < 2", `${SAFETY_CONFIG}\nVIEW View`, true),
+    getPrintedViewOutputs("Next == x' = x + 1\nInv == x < 2", `${SAFETY_CONFIG}\nVIEW View`, {
+      isDiffTrace: true,
+    }),
   ).toEqual([
     12,
     [],
@@ -1490,7 +1496,8 @@ it("prints what the VIEW prints in the -difftrace comparison that fails, after t
           isTool: false,
           isDiffTrace: true,
           version: "master",
-          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          print: (code, level, text) =>
+            lines.push(formatMessage({ isTool: false }, code, level, text)),
           printOutput: (text) => lines.push(text),
         },
         output,
@@ -1533,7 +1540,7 @@ it.each([
 ])(
   "evaluates the VIEW of each state it prints for %s, after the ALIAS and at level 1 on the alias's state, as TLC's StatePrinter fingerprints it",
   (definitions, config, outputs) => {
-    expect(getPrintedViewOutputs(definitions, config, false)[2]).toEqual(outputs);
+    expect(getPrintedViewOutputs(definitions, config, { isDiffTrace: false })[2]).toEqual(outputs);
   },
 );
 
@@ -1541,7 +1548,7 @@ const FAILING_VIEW =
   "Next == y' = y + 1 /\\ z' = z\nInv == y < 3\nView == IF y < 2 THEN y ELSE y = \"s\"";
 
 it("stops at a step whose VIEW fails under -difftrace, as TLC's Simulator#printBehavior does", () => {
-  expect(getDiffTraceOutputs(FAILING_VIEW, true)).toEqual([
+  expect(getDiffTraceOutputs(FAILING_VIEW, { isDiffTrace: true })).toEqual([
     255,
     [
       "Invariant Inv is violated.",
@@ -1553,7 +1560,7 @@ it("stops at a step whose VIEW fails under -difftrace, as TLC's Simulator#printB
 });
 
 it("prints each step whose VIEW fails without -difftrace, where TLC's StatePrinter fingerprints the step and crashes", () => {
-  expect(getDiffTraceOutputs(FAILING_VIEW, false)).toEqual([
+  expect(getDiffTraceOutputs(FAILING_VIEW, { isDiffTrace: false })).toEqual([
     12,
     ["Invariant Inv is violated.", "1: 0", "2: 1", "3: 2", "4: 3"],
   ]);
@@ -1653,7 +1660,8 @@ it.each([
             isTool: false,
             isDiffTrace: false,
             version: "master",
-            print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+            print: (code, level, text) =>
+              lines.push(formatMessage({ isTool: false }, code, level, text)),
             printOutput: (text) => lines.push(text),
           },
           output,
@@ -1728,7 +1736,7 @@ it("counts the successor that exceeds -maxSetSize, as TLC's SimulationWorker doe
 it("keeps the incomplete step of a successor error under -difftrace, where TLC's TLCStateMut#fingerPrint crashes", () => {
   const definitions =
     "Next == \\/ y < 2 /\\ y' = y + 1 /\\ z' = z\n        \\/ y = 2 /\\ y' = y + 1\nInv == TRUE\nView == y \\div 2";
-  const outputs = getDiffTraceOutputs(definitions, true);
+  const outputs = getDiffTraceOutputs(definitions, { isDiffTrace: true });
   expect(outputs[1]).toEqual([
     "Successor state is not completely specified by action Next of the next-state relation. The following variable is not defined: z.\n",
     "1: 0",
@@ -1796,7 +1804,7 @@ const getStopTotals = (
   config: string,
   traceDepth: number,
   traceCount: bigint,
-  isContinued: boolean,
+  options: { isContinued: boolean },
 ) => {
   let summary: SimulationStatistics | undefined;
   const status = simulate({
@@ -1808,7 +1816,7 @@ const getStopTotals = (
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
-    isContinued,
+    isContinued: options.isContinued,
     onSimulation: (output) => {
       if (output.kind === "summary") summary = output.statistics;
     },
@@ -1822,7 +1830,7 @@ it("stops simulating about 150 states after a deadlock, as TLC's worker does unt
     "INIT Init\nNEXT Next",
     15,
     20000n,
-    false,
+    { isContinued: false },
   );
   expect(totals).toEqual([11, 154, 30]);
 });
@@ -1833,7 +1841,7 @@ it("finishes every behavior when fewer than 150 states remain after a deadlock, 
     "SPECIFICATION Spec\nPROPERTY Prop",
     30,
     8n,
-    false,
+    { isContinued: false },
   );
   expect(totals).toEqual([11, 161, 8]);
 });
@@ -1871,7 +1879,7 @@ it("stops simulating about 150 states after an error that -continue can't contin
     "INIT Init\nNEXT Next\nINVARIANT Inv",
     6,
     2000n,
-    true,
+    { isContinued: true },
   );
   expect(totals).toEqual([76, 153, 77]);
 });
@@ -1884,7 +1892,7 @@ const getWorkerLines = (
   workers: number,
   traceCount: bigint,
   traceDepth: number,
-  isContinued = false,
+  options: { isContinued?: boolean } = {},
 ) => {
   const lines: string[] = [];
   const status = simulate({
@@ -1897,7 +1905,7 @@ const getWorkerLines = (
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
-    isContinued,
+    isContinued: options.isContinued === true,
     onPrint: (text) => lines.push(text),
     onSimulation: (output) =>
       printSimulation(
@@ -1905,7 +1913,8 @@ const getWorkerLines = (
           isTool: false,
           isDiffTrace: false,
           version: "master",
-          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          print: (code, level, text) =>
+            lines.push(formatMessage({ isTool: false }, code, level, text)),
           printOutput: (text) => lines.push(text),
         },
         output,
@@ -2121,7 +2130,9 @@ it('counts the behaviors of every worker in TLCGet("config")', () => {
 });
 
 it("prints the violations of every worker in turn under -continue", () => {
-  const simulated = getWorkerLines("INIT Init\nNEXT Next\nINVARIANT Inv", 2, 2n, 10, true);
+  const simulated = getWorkerLines("INIT Init\nNEXT Next\nINVARIANT Inv", 2, 2n, 10, {
+    isContinued: true,
+  });
   const getViolation = (values: number[]) => [
     "Error: Invariant Inv is violated.",
     "Error: The behavior up to this point is:",
@@ -2217,7 +2228,8 @@ const getSimulatedLines = (config: string, traceCount: bigint, clock?: Clock) =>
           isTool: false,
           isDiffTrace: false,
           version: "master",
-          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          print: (code, level, text) =>
+            lines.push(formatMessage({ isTool: false }, code, level, text)),
           printOutput: (text) => lines.push(text),
         },
         output,
@@ -2371,7 +2383,7 @@ it("prints the coverage with every second progress report under -coverage 2, as 
 const STALL =
   '---- MODULE D ----\nEXTENDS Naturals, TLC\nCONSTANT N\nVARIABLE x\nInit == x = 0\nStall == x = 0 /\\ TLCGet("stats").traces = 12 => \\A i \\in 1..N : \\A j \\in 1..N : i + j > 1\nNext == x\' = x + 1 /\\ Stall\nInv == x < 9\nView == IF x < 2 THEN x ELSE x = "s"\n====';
 
-const getStalledLines = (config: string, isDiffTrace: boolean) => {
+const getStalledLines = (config: string, options: { isDiffTrace: boolean }) => {
   let now = 0;
   const lines: string[] = [];
   const status = simulate({
@@ -2385,15 +2397,16 @@ const getStalledLines = (config: string, isDiffTrace: boolean) => {
     isGenerating: false,
     scheduler: "random",
     isContinued: true,
-    isDiffTrace,
+    isDiffTrace: options.isDiffTrace,
     onPrint: (text) => lines.push(text),
     onSimulation: (output) =>
       printSimulation(
         {
           isTool: false,
-          isDiffTrace,
+          isDiffTrace: options.isDiffTrace,
           version: "master",
-          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          print: (code, level, text) =>
+            lines.push(formatMessage({ isTool: false }, code, level, text)),
           printOutput: (text) => lines.push(text),
         },
         output,
@@ -2422,7 +2435,7 @@ it("prints the violations found before a progress report under -continue before 
     ...getStalledStates(10),
     `The number of states generated: ${states}\nSimulation using seed 4 and aril 0`,
   ];
-  expect(getStalledLines("", false)).toEqual([
+  expect(getStalledLines("", { isDiffTrace: false })).toEqual([
     12,
     [
       ...Array.from({ length: 11 }, () => getViolation(100)).flat(),
@@ -2434,7 +2447,7 @@ it("prints the violations found before a progress report under -continue before 
 });
 
 it("stops at a VIEW that fails under -difftrace -continue in a violation a progress report prints, as TLC's Simulator does", () => {
-  expect(getStalledLines("\nVIEW View", true)).toEqual([
+  expect(getStalledLines("\nVIEW View", { isDiffTrace: true })).toEqual([
     255,
     [
       ...getStalledStates(2),
@@ -2443,7 +2456,11 @@ it("stops at a VIEW that fails under -difftrace -continue in a violation a progr
   ]);
 });
 
-const getPostconditionLines = (definition: string, config: string, isContinued: boolean) => {
+const getPostconditionLines = (
+  definition: string,
+  config: string,
+  options: { isContinued: boolean },
+) => {
   const lines: string[] = [];
   const status = simulate({
     source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x\nInv == x # 1\n${definition}\n====`,
@@ -2454,7 +2471,7 @@ const getPostconditionLines = (definition: string, config: string, isContinued: 
     aril: 0n,
     isGenerating: false,
     scheduler: "random",
-    isContinued,
+    isContinued: options.isContinued,
     onPrint: (text) => lines.push(text),
     onSimulation: (output) =>
       printSimulation(
@@ -2462,7 +2479,8 @@ const getPostconditionLines = (definition: string, config: string, isContinued: 
           isTool: false,
           isDiffTrace: false,
           version: "master",
-          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          print: (code, level, text) =>
+            lines.push(formatMessage({ isTool: false }, code, level, text)),
           printOutput: (text) => lines.push(text),
         },
         output,
@@ -2507,7 +2525,7 @@ const POSTCONDITION_PROGRESS =
 it.each(POSTCONDITION_FAILURES)(
   "exits with the status of a failed %s after violations under -continue, as TLC's Simulator does",
   (_title, definition, config, failure) => {
-    expect(getPostconditionLines(definition, config, true)).toEqual([
+    expect(getPostconditionLines(definition, config, { isContinued: true })).toEqual([
       10,
       [...POSTCONDITION_VIOLATION, ...POSTCONDITION_VIOLATION, ...failure, POSTCONDITION_PROGRESS],
     ]);
@@ -2517,7 +2535,7 @@ it.each(POSTCONDITION_FAILURES)(
 it.each(POSTCONDITION_FAILURES)(
   "exits with the violation's status over a failed %s without -continue, as TLC's Simulator does",
   (_title, definition, config, failure) => {
-    expect(getPostconditionLines(definition, config, false)).toEqual([
+    expect(getPostconditionLines(definition, config, { isContinued: false })).toEqual([
       12,
       [...POSTCONDITION_VIOLATION, ...failure, POSTCONDITION_PROGRESS],
     ]);
@@ -2541,7 +2559,8 @@ const getOverflowLines = (definitions: string, config: string) => {
           isTool: false,
           isDiffTrace: false,
           version: "master",
-          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          print: (code, level, text) =>
+            lines.push(formatMessage({ isTool: false }, code, level, text)),
           printOutput: (text) => lines.push(text),
         },
         output,

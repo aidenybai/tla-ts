@@ -127,7 +127,7 @@ const generalizeInteger = (
   first: Value,
   after: readonly Value[],
   later: Value | undefined,
-  isNumber: boolean,
+  options: { isNumber: boolean },
 ): Value | undefined => {
   const linear = findLinear(symbols, first);
   const others = after.flatMap((value) => findLinear(symbols, value) ?? []);
@@ -139,8 +139,8 @@ const generalizeInteger = (
       return createLinear(symbols, addLinear(linear, getVariableLinear(places.parameter), change));
     }
   }
-  return addPlace(places, first, isNumber ? "JsIntRange" : "Int", (term) => {
-    places.intervals.set(term, isNumber ? symbols.range : EVERY_INTEGER);
+  return addPlace(places, first, options.isNumber ? "JsIntRange" : "Int", (term) => {
+    places.intervals.set(term, options.isNumber ? symbols.range : EVERY_INTEGER);
     return createInteger(symbols, term);
   });
 };
@@ -210,7 +210,7 @@ export const generalize = (
       integer,
       integers,
       later === undefined ? undefined : getInteger(later),
-      true,
+      { isNumber: true },
     );
     if (inner !== undefined) return createJsInteger(symbols, inner);
   }
@@ -266,7 +266,7 @@ export const generalize = (
   }
   const sequence = generalizeSequence(symbols, places, first, after);
   if (sequence !== undefined) return sequence;
-  const stepped = generalizeInteger(symbols, places, first, after, later, false);
+  const stepped = generalizeInteger(symbols, places, first, after, later, { isNumber: false });
   if (stepped !== undefined) return stepped;
   if ([first, ...after].every((value) => isBoolean(symbols, value))) {
     return generalizeBoolean(symbols, places, first, after);
