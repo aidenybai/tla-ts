@@ -82,7 +82,7 @@ const RECEIVERS = new Map([
   ["Symbol", ['Symbol("a")']],
   ["RegExp", ["/a/g", "/b/"]],
   ["Int8Array", ["new Int8Array([3, 1, 2, 1])", "new Int8Array(0)"]],
-  ["BigUint64Array)", ["new Int8Array([3, 1, 2, 1])", "new Int8Array(0)"]],
+  ["Float16Array)", ["new Int8Array([3, 1, 2, 1])", "new Int8Array(0)"]],
   ["TextEncoder", ["new TextEncoder()"]],
   ["Date", ["new Date(0)"]],
   ["Error", ['new TypeError("a")']],
@@ -138,8 +138,8 @@ const UNCOMPARED = new Map([
   ["Math.random", "depends on chance"],
   ["crypto.randomUUID", "depends on chance"],
   ["TextEncoder.prototype.encode", "refused, since Node makes the bytes"],
-  ["BigUint64Array.of", "refused, like every list of BigInts"],
-  ["BigUint64Array.from", "refused, like every list of BigInts"],
+  ["Float16Array.of", "refused, since the prover has no class of 16-bit floats"],
+  ["Float16Array.from", "refused, since the prover has no class of 16-bit floats"],
 ]);
 
 const runInNode = (code: string): unknown => Function(`"use strict"; return (${code});`)();
@@ -546,7 +546,7 @@ describe("built-in functions", () => {
       .listBuiltIns()
       .filter(
         (builtIn) =>
-          /\b(Array|Map|Set|BigUint64Array\))(\.prototype)?$/.test(builtIn.owner) &&
+          /\b(Array|Map|Set|Float16Array\))(\.prototype)?$/.test(builtIn.owner) &&
           (builtIn.kind === "method" || builtIn.kind === "function") &&
           isCallingArgument(builtIn),
       )

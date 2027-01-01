@@ -13,6 +13,7 @@ import {
   type MemberKey,
   type Property,
   type Stored,
+  setElements,
 } from "./values";
 
 const MOST_NESTED = 100;
@@ -165,7 +166,7 @@ export const createSnapshots = (heap: Heap) => {
     if (object.typed !== undefined) {
       const elements = object.typed.elements.slice();
       if (target.typed === undefined) target.typed = { elements, owner: target };
-      else target.typed.elements.set(elements);
+      else setElements(target.typed.elements, elements);
       parts.push(`${elements.constructor.name} ${elements.join()}`);
     }
     if (object.className === "Date") {

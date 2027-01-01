@@ -136,7 +136,20 @@ export type TypedArray =
   | Int32Array
   | Uint32Array
   | Float32Array
-  | Float64Array;
+  | Float64Array
+  | BigInt64Array
+  | BigUint64Array;
+
+export const isBigArray = (elements: TypedArray) =>
+  elements instanceof BigInt64Array || elements instanceof BigUint64Array;
+
+export const setElements = (
+  target: TypedArray,
+  source: TypedArray | readonly (number | bigint)[],
+  offset = 0,
+) => {
+  Reflect.apply(target.set, target, [source, offset]);
+};
 
 /** The numbers of a typed array, and the object that its buffer was made for. */
 export interface TypedParts {
