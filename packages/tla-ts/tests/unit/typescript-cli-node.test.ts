@@ -2564,7 +2564,7 @@ if (seen !== "${expected}") throw new Error(seen);
 import { workerData } from "node:worker_threads";
 registerHooks({
   resolve: (specifier, context, next) => {
-    if (specifier === "@typescript/typescript6") {
+    if (specifier === "./typescript/typescript.cjs") {
       console.error(workerData?.sharedGroup === undefined ? "parent" : "group");
     }
     return next(specifier, context);
