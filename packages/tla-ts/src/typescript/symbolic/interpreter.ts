@@ -924,12 +924,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const parent =
       heritage === undefined ? undefined : evaluate(heritage.types[0].expression, scope);
     heap.requireDescribed(parent);
-    const isGiven = parent instanceof JsObject && parent.opened !== undefined;
     if (
       heritage !== undefined &&
       parent !== null &&
-      !isGiven &&
-      !(parent instanceof JsObject && parent.isConstructor)
+      !(parent instanceof JsObject && heap.testConstructor(parent))
     ) {
       throw heap.createError("TypeError", "Class extends value is not a constructor or null");
     }
@@ -939,13 +937,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         : parent instanceof JsObject
           ? heap.get(parent, "prototype")
           : null;
-    if (!isGiven && parentPrototype !== null && !(parentPrototype instanceof JsObject)) {
+    if (parentPrototype !== null && !(parentPrototype instanceof JsObject)) {
       throw heap.createError("TypeError", "Class extends value does not have valid prototype");
     }
-    const prototype = heap.createObject(
-      "Object",
-      parentPrototype instanceof JsObject ? parentPrototype : null,
-    );
+    const prototype = heap.createObject("Object", parentPrototype);
     const declared = node.members.find(
       (member) => ts.isConstructorDeclaration(member) && member.body !== undefined,
     );

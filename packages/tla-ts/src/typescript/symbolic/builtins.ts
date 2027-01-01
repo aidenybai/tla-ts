@@ -391,16 +391,22 @@ export const createGlobals = (
     },
   });
   const isInstance = (constructor: JsValue, value: JsValue) => {
-    const prototype = heap.get(constructor, "prototype");
-    if (!(prototype instanceof JsObject)) throw heap.refuse("instanceof of a bound function");
     if (!(value instanceof JsObject)) return false;
+    const prototype = heap.get(constructor, "prototype");
+    const label = heap.getLabel(constructor);
+    if (!(prototype instanceof JsObject)) {
+      if (!(constructor instanceof JsObject) || constructor.opened === undefined) {
+        throw heap.refuse("instanceof of a bound function");
+      }
+      if (!heap.test(heap.getUnknown(`${label} is bound`, "isBound"))) {
+        throw heap.createError("TypeError", "The function has no prototype object");
+      }
+      return heap.getUnknown(`${heap.getLabel(value)} instanceof ${label}`, "isInstance");
+    }
     let object = heap.getPrototypeOf(value);
     while (object !== null && object !== prototype) object = heap.getPrototypeOf(object);
     return object === null && heap.isGivenPrototype(prototype)
-      ? heap.getUnknown(
-          `${heap.getLabel(value)} instanceof ${heap.getLabel(constructor)}`,
-          "isInstance",
-        )
+      ? heap.getUnknown(`${heap.getLabel(value)} instanceof ${label}`, "isInstance")
       : object !== null;
   };
   heap.defineHidden(

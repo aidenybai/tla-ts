@@ -18,7 +18,13 @@ const listLoadedParts = (holder: Holder, changes: Changes) => {
   return listParts(
     before === undefined
       ? holder
-      : { ...before, proxy: holder.proxy, typed: holder.typed, bytes: holder.bytes },
+      : {
+          ...before,
+          givenPrototype: holder.givenPrototype,
+          proxy: holder.proxy,
+          typed: holder.typed,
+          bytes: holder.bytes,
+        },
   );
 };
 

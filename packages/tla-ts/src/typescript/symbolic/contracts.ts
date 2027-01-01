@@ -574,6 +574,7 @@ export const createContracts = (options: ContractsOptions) => {
       copied.listCaptured = value.listCaptured;
       copied.findBinding = value.findBinding;
       copied.boundTarget = value.boundTarget;
+      copied.givenPrototype = value.givenPrototype;
       if (value.typed !== undefined) {
         copied.typed = { elements: value.typed.elements.slice(), owner: copied };
       }

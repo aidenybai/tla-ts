@@ -191,6 +191,7 @@ export class JsObject {
   host: object | undefined = undefined;
   term: string | undefined = undefined;
   opened: string | undefined = undefined;
+  givenPrototype: Stored = undefined;
   isKnownClass = false;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
@@ -205,13 +206,17 @@ export class JsObject {
 
 /** The values that an object refers to, apart from those that its function captures. */
 export const listParts = (
-  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed" | "bytes">,
+  object: Pick<
+    JsObject,
+    "properties" | "entries" | "prototype" | "givenPrototype" | "proxy" | "typed" | "bytes"
+  >,
 ): Stored[] => [
   ...[...object.properties.values()].flatMap((property) =>
     property.kind === "data" ? [property.value] : [property.get, property.set],
   ),
   ...[...(object.entries ?? [])].flat(),
   object.prototype,
+  object.givenPrototype,
   object.proxy?.target,
   object.proxy?.handler,
   object.typed?.owner,

@@ -110,16 +110,19 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     }
     const text = createChoice(() => heap.createUnknown("string"));
     opened.source = () => heap.resolve(text);
+    opened.givenPrototype = createChoice(() => {
+      const place = `${path}.prototype`;
+      if (!heap.test(heap.getUnknown(`${place} is an object`, "hasPrototype"))) return undefined;
+      const prototype = heap.createObject("Object", null);
+      prototype.opened = place;
+      return prototype;
+    });
     return opened;
   };
 
   const openClass = (type: ts.Type, path: string) => {
     const opened = openFunction(type, path);
     opened.isConstructor = true;
-    options.addAssumption("a class that the caller gives has an object as its prototype");
-    const prototype = heap.createObject("Object", null);
-    prototype.opened = `${path}.prototype`;
-    opened.properties.set("prototype", createDataProperty(prototype));
     for (const property of type.getProperties()) {
       const isHidden =
         property.name === "prototype" ||

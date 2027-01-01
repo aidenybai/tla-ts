@@ -558,12 +558,22 @@ export const createHeap = (
     }
   };
 
+  const testConstructor = (callee: JsObject): boolean => {
+    if (callee.isConstructor) return true;
+    if (callee.boundTarget !== undefined) return testConstructor(callee.boundTarget);
+    return (
+      callee.opened !== undefined &&
+      callee.call !== undefined &&
+      test(getUnknown(`${callee.opened} is a constructor`, "isConstructor"))
+    );
+  };
+
   const construct = (callee: JsValue, args: readonly JsValue[], newTarget = callee): JsValue => {
     requireDescribed(callee);
     if (
       !(callee instanceof JsObject && newTarget instanceof JsObject) ||
       callee.call === undefined ||
-      !callee.isConstructor
+      !testConstructor(callee)
     ) {
       throw createError("TypeError", "a value is not a constructor");
     }
@@ -938,6 +948,7 @@ export const createHeap = (
       object = isGivenPrototype(object) ? null : getPrototypeOf(object);
     }
     if (opened !== undefined) {
+      if (key === "prototype" && opened.call !== undefined) return resolve(opened.givenPrototype);
       const added = createOpaque(`${opened.opened}.${String(key)}`);
       opened.properties.set(key, createDataProperty(added));
       return added;
@@ -1438,6 +1449,7 @@ export const createHeap = (
     getPrototype,
     getPrototypeOf,
     isGivenPrototype,
+    testConstructor,
     getListedOwn,
     refuse,
     touch,

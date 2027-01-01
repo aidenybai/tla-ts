@@ -479,38 +479,36 @@ TLA.contract(half, ({ args, exit }) => {
     expect(results.proved.status).toBe(3);
   });
 
-  it("proves that a class can extend a class that the caller gives, and not that it throws", async () => {
-    const code = `class Base {}
-const extend = (Parent: typeof Base) => {
+  it("proves neither that a class can extend every class that a caller gives, nor that it can't", async () => {
+    const extend = `(Parent: typeof Base) => {
   try {
     class Child extends Parent {}
     return typeof Child;
   } catch {
     return "thrown";
   }
-};
-TLA.contract(extend, ({ exit }) => exit.ok && exit.value === "function");
-`;
-    const [proved, refuted] = await Promise.all([
-      proveSource(code),
-      proveSource(code.replace('=== "function"', '=== "thrown"')),
-    ]);
-    expect(proved.output).toContain("All 1 obligation proved.");
-    expect(proved.status).toBe(0);
-    expect(refuted.output).toMatch(/\[ERROR\]: 1\/1 obligation failed\./);
-    expect(refuted.status).toBe(3);
+}`;
+    const result = await proveSource(
+      writeClaims([
+        `(Parent: typeof Base) => (${extend})(Parent) === "function"`,
+        `(Parent: typeof Base) => (${extend})(Parent) === "thrown"`,
+      ]),
+    );
+    expect(result.output).toMatch(/\[ERROR\]: 2\/2 obligations failed\./);
+    expect(result.status).toBe(3);
   });
 
   it("proves what holds for every class and function that a caller gives", async () => {
     const code = [
       "(Parent: typeof Base) => typeof Parent === 'function' && Parent instanceof Function",
-      "(Parent: typeof Base) => Object.create(Parent.prototype) instanceof Parent",
-      "(Parent: typeof Base) => { class Child extends Parent {} return Object.getPrototypeOf(Child.prototype) === Parent.prototype; }",
+      "(Parent: typeof Base) => Parent.prototype === undefined || Object.create(Parent.prototype) instanceof Parent",
+      "(Parent: typeof Base) => { if (Parent.prototype === undefined) return true; class Child extends Parent {} return Object.getPrototypeOf(Child.prototype) === Parent.prototype; }",
+      "(items: number[]) => { try { class Child extends (items as any) {} return !Child; } catch { return true; } }",
       "(run: Run) => run.length >= 0 && typeof run.name === 'string' && typeof run.bind(undefined, 1) === 'function'",
       "(run: Run) => String(run) === String(run) && typeof `${run}` === 'string'",
     ];
     const result = await proveSource(writeClaims(code));
-    expect(result.output).toContain("All 5 obligations proved.");
+    expect(result.output).toContain("All 6 obligations proved.");
     expect(result.status).toBe(0);
   });
 
@@ -519,6 +517,8 @@ TLA.contract(extend, ({ exit }) => exit.ok && exit.value === "function");
       "(Parent: typeof Base) => Parent !== Base",
       "(Parent: typeof Base) => Parent.prototype !== Base.prototype",
       "(Parent: typeof Base) => !(new Base() instanceof Parent)",
+      "(Parent: typeof Base) => Parent.prototype !== undefined",
+      "(run: Run) => { try { class Child extends (run as any) {} return !Child; } catch { return true; } }",
       "(Parent: typeof Base) => { try { new Parent(); return false; } catch { return true; } }",
       "(Parent: typeof Base) => { class Child extends Parent {} return Reflect.get(Child.prototype, 'extra') === undefined; }",
       "(run: Run) => run.name === 'run'",
@@ -527,7 +527,7 @@ TLA.contract(extend, ({ exit }) => exit.ok && exit.value === "function");
       "(run: Run) => run.bind(undefined).name === 'bound run'",
     ];
     const result = await proveSource(writeClaims(code));
-    expect(result.output).toMatch(/\[ERROR\]: 9\/9 obligations failed\./);
+    expect(result.output).toMatch(/\[ERROR\]: 11\/11 obligations failed\./);
     expect(result.status).toBe(3);
   });
 
