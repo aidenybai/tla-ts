@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { check } from "../../src";
 import { getSanyParseError } from "../../src/sany/parse-error";
 
 const formatParseError = (lines: string[]) =>
@@ -29,6 +30,30 @@ Small == x <= Limit
         "Module body starting at line 3, column 1.",
       ]),
     );
+  });
+
+  it("ends at a symbol or a part of one that ends the file", () => {
+    const images =
+      "! !! # ## $ $$ % %% & && ' ( (+ (+) (- (-) (. (.) (/ (/) (\\ ) * ** + ++ , - -+ -+- -+-> -- -. -> -| -|- . .. ... / // /= /\\ : :: ::= := :> < <- <: << <= <=> <> = =< == => =| > >= >> >>_ ? ?? @ @@ [ [] \\ \\/ ] ]_ ^ ^# ^* ^+ ^^ _ { | |- |-> |= || } ~ ~>".split(
+        " ",
+      );
+    const lexicalErrors = images.flatMap((image) => {
+      const error = getSanyParseError(`---- MODULE M ----\nA == 1 ${image}`);
+      return error?.startsWith("Lexical error") ? [[image, error]] : [];
+    });
+    expect(lexicalErrors).toEqual([
+      ["?", 'Lexical error at line 2, column 9.  Encountered: <EOF> after : ""'],
+    ]);
+  });
+
+  it("ends at a ? that ends an extended module", async () => {
+    await expect(
+      check({
+        source: "---- MODULE M ----\nEXTENDS Lib\n====\n",
+        config: "",
+        loadModule: () => "---- MODULE Lib ----\nB == 1 ?",
+      }),
+    ).rejects.toThrow("Could not parse module Lib from file Lib.tla");
   });
 
   it.each([
