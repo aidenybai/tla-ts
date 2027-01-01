@@ -5098,6 +5098,7 @@ RECURSIVE CSSFontPaletteValuesRule_get_basePalette(_, _)
 RECURSIVE CSSFontPaletteValuesRule_get_overrideColors(_, _)
 RECURSIVE CssFeatureEntries(_, _, _)
 RECURSIVE CssFeatureKey(_)
+RECURSIVE CssFeatureDisplay(_)
 RECURSIVE CssFeatureTexts(_, _)
 RECURSIVE CssFeatureMap(_, _, _)
 RECURSIVE CSSFontFeatureValuesRule_get_annotation(_, _)
@@ -5628,6 +5629,7 @@ RECURSIVE FontShown(_, _, _, _)
 RECURSIVE FontEach(_, _)
 RECURSIVE FontSettings(_)
 RECURSIVE FontNumbered(_, _)
+RECURSIVE FontFactsOf(_, _)
 RECURSIVE FontAlternates(_, _, _)
 RECURSIVE FontTongueOf(_)
 RECURSIVE FontTongue(_, _, _, _)
@@ -5740,7 +5742,7 @@ RECURSIVE FontFace_get_loaded(_, _)
 RECURSIVE FontFace_load(_, _, _)
 RECURSIVE FontTry(_, _, _, _)
 RECURSIVE FontLoad(_, _)
-RECURSIVE FontSummon(_, _)
+RECURSIVE FontSummon(_, _, _)
 RECURSIVE FontOverdue(_, _)
 RECURSIVE FontSetsOf(_, _)
 RECURSIVE FontBegun(_, _)
@@ -38697,7 +38699,7 @@ CssMargins ==
   {N("top-left-corner"), N("top-left"), N("top-center"), N("top-right"), N("top-right-corner"), N("bottom-left-corner"), N("bottom-left"), N("bottom-center"), N("bottom-right"),
    N("bottom-right-corner"), N("left-top"), N("left-middle"), N("left-bottom"), N("right-top"), N("right-middle"), N("right-bottom")}
 CssDescriptorTables == HtmlTable(CssDescriptorList, 1, Len(CssDescriptorList))
-CssFeatureKinds == {N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset"), N("historical-forms")}
+CssFeatureKinds == {N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset")}
 CssCondition(ts, Test(_)) ==
   LET ands == CssJoined(ts, N("and"))
       ors == CssJoined(ts, N("or"))
@@ -70042,10 +70044,16 @@ CssFeatureValues(in, i, end, acc) ==
             list == CssFeatureList(kind, CssNoSpace(one.value))
         IN IF one = Absent THEN <<>> ELSE IF one.isImportant \/ list = Absent THEN <<>> ELSE <<[name |-> one.name, values |-> list]>>
       parts == CssEntries(in, stop + 1, body.to)
+      text == SubSeq(in, i, stop - 1)
+      given == CssDeclaration(CssTokens(text, 1, 0, <<>>).v, text)
+      \* The one descriptor of the rule (CSS Fonts 4 §4.9.2), which has no entries.
+      display == IF given = Absent THEN Absent ELSE IF WebLower(given.name) # N("font-display") \/ given.isImportant THEN Absent ELSE CssDescriptorValue("@font-face", N("font-display"), given.value)
   IN CASE i > end -> acc
        [] token.v = Absent -> CssFeatureValues(in, token.i, end, acc)
        [] token.v.t = "at" /\ stop <= end /\ in[stop] = 123 -> CssFeatureValues(in, body.i, end, IF kind \in CssFeatureKinds THEN Append(acc, [kind |-> kind, entries |-> ConcatMap(parts, Entry)]) ELSE acc)
-       [] OTHER -> CssFeatureValues(in, token.i, end, acc)
+       [] token.v.t = "space" \/ CssIsChar(<<token.v>>, 1, 59) -> CssFeatureValues(in, token.i, end, acc)
+       [] stop <= end /\ in[stop] = 123 -> CssFeatureValues(in, body.i, end, acc)
+       [] OTHER -> CssFeatureValues(in, stop + 1, end, IF display = Absent THEN acc ELSE Append(acc, [kind |-> N("font-display"), entries |-> <<>>, text |-> display]))
 CssNot(value) == IF value = Empty THEN value ELSE ~value
 CssAnd(list) == IF \E i \in DOMAIN list : list[i] = FALSE THEN FALSE ELSE IF \E i \in DOMAIN list : list[i] = Empty THEN Empty ELSE TRUE
 CssOr(list) == IF \E i \in DOMAIN list : list[i] = TRUE THEN TRUE ELSE IF \E i \in DOMAIN list : list[i] = Empty THEN Empty ELSE FALSE
@@ -70678,12 +70686,14 @@ CssFeatureEntries(s, rule, kind) ==
   IN IF kept # Absent THEN [i \in DOMAIN items |-> [name |-> items[i].key.value, values |-> Numbers(items[i].value)]] \o <<>>
      ELSE WebFold(LAMBDA acc, block : IF block.kind = kind THEN WebFold(Put, acc, block.entries) ELSE acc, <<>>, all)
 CssFeatureKey(kind) == CASE kind = N("annotation") -> "annotation" [] kind = N("ornaments") -> "ornaments" [] kind = N("stylistic") -> "stylistic" [] kind = N("swash") -> "swash" [] kind = N("styleset") -> "styleset" [] OTHER -> "characterVariant"
+CssFeatureDisplay(values) == LET given == SelectSeq(values, LAMBDA one : one.kind = N("font-display")) IN IF given = <<>> THEN Absent ELSE given[Len(given)].text
 CssFeatureTexts(s, rule) ==
-  LET Of(kind) ==
+  LET display == CssFeatureDisplay(O(s, rule).slots.values)
+      Of(kind) ==
         LET entries == CssFeatureEntries(s, rule, kind)
             Text(entry) == CssIdentText(entry.name) \o N(": ") \o SvgJoin([i \in DOMAIN entry.values |-> NumToString(entry.values[i])], <<32>>) \o N("; ")
         IN IF entries = <<>> THEN <<>> ELSE <<<<64>> \o kind \o N(" { ") \o ConcatMap(entries, Text) \o <<125>>>>
-  IN ConcatMap(<<N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset")>>, Of)
+  IN (IF display = Absent THEN <<>> ELSE <<N("font-display: ") \o display \o <<59>>>>) \o ConcatMap(<<N("swash"), N("stylistic"), N("ornaments"), N("annotation"), N("character-variant"), N("styleset")>>, Of)
 CssFeatureMap(s, rule, kind) ==
   LET entries == CssFeatureEntries(s, rule, kind)
       made == WebSame(s, rule, CssFeatureKey(kind), "CSSFontFeatureValuesMap", [kind |-> kind])
@@ -73178,9 +73188,11 @@ FontNumbered(kind, values) ==
        [] kind = N("ornaments") -> N("ornm") :> first [] kind = N("annotation") -> N("nalt") :> first
        [] kind = N("styleset") -> LET sets == {NumToInt(values[i]) : i \in DOMAIN values} \cap (1..20) IN FontEach({Tagged(N("ss"), n) : n \in sets}, 1)
        [] OTHER -> IF first \notin 1..99 THEN <<>> ELSE Tagged(N("cv"), first) :> (IF Len(values) = 1 THEN 1 ELSE NumToInt(values[2]))
-FontAlternates(cx, family, text) ==
+FontFactsOf(facts, family) ==
   LET IsOwn(fact) == IF fact.k # "font-feature-values" THEN FALSE ELSE \E i \in DOMAIN FontFamilies(fact.family) : WebLower(FontFamilies(fact.family)[i].name) = WebLower(family)
-      blocks == ConcatMap(SelectSeq(cx.facts, IsOwn), LAMBDA fact : fact.values)
+  IN ConcatMap(SelectSeq(facts, IsOwn), LAMBDA fact : fact.values)
+FontAlternates(cx, family, text) ==
+  LET blocks == FontFactsOf(cx.facts, family)
       Named(kind, name) ==
         LET entries == SelectSeq(ConcatMap(SelectSeq(blocks, LAMBDA block : block.kind = kind), LAMBDA block : block.entries), LAMBDA entry : entry.name = name)
         IN IF entries = <<>> THEN <<>> ELSE FontNumbered(kind, entries[Len(entries)].values)
@@ -73859,8 +73871,11 @@ FontLoad(s, face) ==
   LET slots == O(s, face).slots
       got == FontTry(FontBegun(s, face), face, CssCommas(CssTokensOf(slots.src)), WebState(s).time)
   IN WebAddTimer(got.s, NumFromInt(got.ready - WebState(s).time), [kind |-> "font", face |-> face, font |-> got.font, error |-> "NetworkError"]).s
-FontSummon(s, face) ==
-  LET display == FontValue(s, face, "display")
+FontSummon(s, face, facts) ==
+  LET rule == O(s, face).slots.rule
+      isSilent == IF rule = Null THEN FALSE ELSE WebStyleFind(O(s, rule).slots.block, N("font-display")) = Absent
+      given == IF isSilent /\ facts # <<>> THEN CssFeatureDisplay(FontFactsOf(facts, FontName(FontValue(s, face, "family")))) ELSE Absent
+      display == IF given = Absent THEN FontValue(s, face, "display") ELSE given
       period == CASE display = N("optional") -> 100 [] display = N("fallback") -> 3100 [] OTHER -> 0
       s1 == FontLoad(s, face)
   IN IF period = 0 THEN s1 ELSE WebAddTimer(s1, NumFromInt(period), [kind |-> "fontOverdue", face |-> face]).s
@@ -74072,7 +74087,7 @@ FontNeeds(s, set) ==
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})
-  IN IF fresh = <<>> THEN [s |-> s, v |-> <<>>] ELSE [s |-> got.s, v |-> SelectSeq(fresh, LAMBDA face : face \in wanted)]
+  IN IF fresh = <<>> THEN [s |-> s, v |-> <<>>, facts |-> <<>>] ELSE [s |-> got.s, v |-> SelectSeq(fresh, LAMBDA face : face \in wanted), facts |-> got.cx.facts]
 FontReach(s, faces, families, i, codes, wish) ==
   LET picked == FontPicked(s, faces, families[i].name, wish)
       \* A loaded face leaves the letters that it has no glyphs for to the next one.
@@ -74089,7 +74104,7 @@ FontReach(s, faces, families, i, codes, wish) ==
 FontSettle(s, set) ==
   LET synced == FontSetSync(s, set)
       needs == FontNeeds(synced, set)
-      s1 == WebFold(FontSummon, needs.s, needs.v)
+      s1 == WebFold(LAMBDA t, face : FontSummon(t, face, needs.facts), needs.s, needs.v)
       slots == O(s1, set).slots
       isDocument == WebIs(s, slots.source, "Document")
       t == IF isDocument THEN s1 ELSE s

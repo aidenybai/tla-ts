@@ -227,6 +227,21 @@ it("splits a block of font feature values at its semicolons, but not at an escap
   ).toEqual(["TRUE"]);
 });
 
+// https://drafts.csswg.org/css-fonts-4/#font-display-font-feature-values
+it("keeps the last valid font-display of a block of font feature values", async () => {
+  const getDisplay = (text: string) =>
+    `LET in == N("${text}") IN CssFeatureDisplay(CssFeatureValues(in, 1, Len(in), <<>>))`;
+  expect(
+    await print(
+      [
+        `(${getDisplay("font-display: swap; @swash { a: 1 } Font-Display: fallback; font-display: no")}) = N("fallback")`,
+        `(${getDisplay("x font-display: swap; y { font-display: swap } @swash { font-display: 1 }")}) = Absent`,
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE"]);
+});
+
 // https://drafts.csswg.org/css-variables-1/#using-variables
 it("takes no value with a variable that has a mark or semicolon of its own", () =>
   checkRows([

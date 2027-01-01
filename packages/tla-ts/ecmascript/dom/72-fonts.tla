@@ -301,8 +301,13 @@ FontLoad(s, face) ==
       got == FontTry(FontBegun(s, face), face, CssCommas(CssTokensOf(slots.src)), WebState(s).time)
   IN WebAddTimer(got.s, NumFromInt(got.ready - WebState(s).time), [kind |-> "font", face |-> face, font |-> got.font, error |-> "NetworkError"]).s
 \* Loads a face for a text, which goes without it once its block and swap periods are over (https://drafts.csswg.org/css-fonts-4/#font-display-timeline).
-FontSummon(s, face) ==
-  LET display == FontValue(s, face, "display")
+\* A rule without font-display has the one that @font-feature-values gives its family
+\* (https://drafts.csswg.org/css-fonts-4/#font-display-font-feature-values).
+FontSummon(s, face, facts) ==
+  LET rule == O(s, face).slots.rule
+      isSilent == IF rule = Null THEN FALSE ELSE WebStyleFind(O(s, rule).slots.block, N("font-display")) = Absent
+      given == IF isSilent /\ facts # <<>> THEN CssFeatureDisplay(FontFactsOf(facts, FontName(FontValue(s, face, "family")))) ELSE Absent
+      display == IF given = Absent THEN FontValue(s, face, "display") ELSE given
       period == CASE display = N("optional") -> 100 [] display = N("fallback") -> 3100 [] OTHER -> 0
       s1 == FontLoad(s, face)
   IN IF period = 0 THEN s1 ELSE WebAddTimer(s1, NumFromInt(period), [kind |-> "fontOverdue", face |-> face]).s
@@ -541,7 +546,7 @@ FontNeeds(s, set) ==
             wish == FontWish(got.s, got.cx, target)
         IN IF \A i \in DOMAIN families : WebLower(families[i].name) \notin names THEN {} ELSE FontReach(got.s, faces, families, 1, codes, wish)
       wanted == UNION ({Wanted(node, TRUE) : node \in texts} \cup {Wanted(node, FALSE) : node \in holders})
-  IN IF fresh = <<>> THEN [s |-> s, v |-> <<>>] ELSE [s |-> got.s, v |-> SelectSeq(fresh, LAMBDA face : face \in wanted)]
+  IN IF fresh = <<>> THEN [s |-> s, v |-> <<>>, facts |-> <<>>] ELSE [s |-> got.s, v |-> SelectSeq(fresh, LAMBDA face : face \in wanted), facts |-> got.cx.facts]
 \* The faces that a text uses, from the families in order until one covers all of it.
 FontReach(s, faces, families, i, codes, wish) ==
   LET picked == FontPicked(s, faces, families[i].name, wish)
@@ -559,7 +564,7 @@ FontReach(s, faces, families, i, codes, wish) ==
 FontSettle(s, set) ==
   LET synced == FontSetSync(s, set)
       needs == FontNeeds(synced, set)
-      s1 == WebFold(FontSummon, needs.s, needs.v)
+      s1 == WebFold(LAMBDA t, face : FontSummon(t, face, needs.facts), needs.s, needs.v)
       slots == O(s1, set).slots
       isDocument == WebIs(s, slots.source, "Document")
       t == IF isDocument THEN s1 ELSE s

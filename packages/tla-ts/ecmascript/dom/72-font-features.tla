@@ -257,9 +257,12 @@ FontNumbered(kind, values) ==
        [] kind = N("ornaments") -> N("ornm") :> first [] kind = N("annotation") -> N("nalt") :> first
        [] kind = N("styleset") -> LET sets == {NumToInt(values[i]) : i \in DOMAIN values} \cap (1..20) IN FontEach({Tagged(N("ss"), n) : n \in sets}, 1)
        [] OTHER -> IF first \notin 1..99 THEN <<>> ELSE Tagged(N("cv"), first) :> (IF Len(values) = 1 THEN 1 ELSE NumToInt(values[2]))
-FontAlternates(cx, family, text) ==
+\* What the rules for a family's feature values hold.
+FontFactsOf(facts, family) ==
   LET IsOwn(fact) == IF fact.k # "font-feature-values" THEN FALSE ELSE \E i \in DOMAIN FontFamilies(fact.family) : WebLower(FontFamilies(fact.family)[i].name) = WebLower(family)
-      blocks == ConcatMap(SelectSeq(cx.facts, IsOwn), LAMBDA fact : fact.values)
+  IN ConcatMap(SelectSeq(facts, IsOwn), LAMBDA fact : fact.values)
+FontAlternates(cx, family, text) ==
+  LET blocks == FontFactsOf(cx.facts, family)
       Named(kind, name) ==
         LET entries == SelectSeq(ConcatMap(SelectSeq(blocks, LAMBDA block : block.kind = kind), LAMBDA block : block.entries), LAMBDA entry : entry.name = name)
         IN IF entries = <<>> THEN <<>> ELSE FontNumbered(kind, entries[Len(entries)].values)

@@ -290,7 +290,7 @@ CssPropertyStatement(prelude) ==
       isBad == type = Absent \/ CssIsBroken(value)
   IN IF ~CssIsType(prelude, 1, "ident") THEN Absent ELSE IF ~WebIsCustomStyle(prelude[1].v) \/ isBad THEN Absent
      ELSE CssPropertyRule(<<prelude[1].v>>, <<[name |-> N("syntax"), ts |-> <<[t |-> "string", v |-> type.text]>>]>> \o (IF colons = {} THEN <<>> ELSE <<[name |-> N("initial-value"), ts |-> value]>>))
-CssFeatureKinds == {N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset"), N("historical-forms")}
+CssFeatureKinds == {N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset")}
 \* The most numbers that a name of each kind can stand for (CSS Fonts 4 §6.9).
 CssFeatureMost(kind) == CASE kind = N("styleset") -> 2147483647 [] kind = N("character-variant") -> 2 [] OTHER -> 1
 CssFeatureList(kind, ts) ==
@@ -310,10 +310,16 @@ CssFeatureValues(in, i, end, acc) ==
             list == CssFeatureList(kind, CssNoSpace(one.value))
         IN IF one = Absent THEN <<>> ELSE IF one.isImportant \/ list = Absent THEN <<>> ELSE <<[name |-> one.name, values |-> list]>>
       parts == CssEntries(in, stop + 1, body.to)
+      text == SubSeq(in, i, stop - 1)
+      given == CssDeclaration(CssTokens(text, 1, 0, <<>>).v, text)
+      \* The one descriptor of the rule (CSS Fonts 4 §4.9.2), which has no entries.
+      display == IF given = Absent THEN Absent ELSE IF WebLower(given.name) # N("font-display") \/ given.isImportant THEN Absent ELSE CssDescriptorValue("@font-face", N("font-display"), given.value)
   IN CASE i > end -> acc
        [] token.v = Absent -> CssFeatureValues(in, token.i, end, acc)
        [] token.v.t = "at" /\ stop <= end /\ in[stop] = 123 -> CssFeatureValues(in, body.i, end, IF kind \in CssFeatureKinds THEN Append(acc, [kind |-> kind, entries |-> ConcatMap(parts, Entry)]) ELSE acc)
-       [] OTHER -> CssFeatureValues(in, token.i, end, acc)
+       [] token.v.t = "space" \/ CssIsChar(<<token.v>>, 1, 59) -> CssFeatureValues(in, token.i, end, acc)
+       [] stop <= end /\ in[stop] = 123 -> CssFeatureValues(in, body.i, end, acc)
+       [] OTHER -> CssFeatureValues(in, stop + 1, end, IF display = Absent THEN acc ELSE Append(acc, [kind |-> N("font-display"), entries |-> <<>>, text |-> display]))
 
 \* Conditions, whose value is TRUE, FALSE or Empty where nothing can tell, with not, and and or (CSS Conditional §3).
 CssNot(value) == IF value = Empty THEN value ELSE ~value
@@ -1057,12 +1063,15 @@ CssFeatureEntries(s, rule, kind) ==
   IN IF kept # Absent THEN [i \in DOMAIN items |-> [name |-> items[i].key.value, values |-> Numbers(items[i].value)]] \o <<>>
      ELSE WebFold(LAMBDA acc, block : IF block.kind = kind THEN WebFold(Put, acc, block.entries) ELSE acc, <<>>, all)
 CssFeatureKey(kind) == CASE kind = N("annotation") -> "annotation" [] kind = N("ornaments") -> "ornaments" [] kind = N("stylistic") -> "stylistic" [] kind = N("swash") -> "swash" [] kind = N("styleset") -> "styleset" [] OTHER -> "characterVariant"
+CssFeatureDisplay(values) == LET given == SelectSeq(values, LAMBDA one : one.kind = N("font-display")) IN IF given = <<>> THEN Absent ELSE given[Len(given)].text
+\* In the order of the draft (https://drafts.csswg.org/css-fonts-4/#serializing-at-rules).
 CssFeatureTexts(s, rule) ==
-  LET Of(kind) ==
+  LET display == CssFeatureDisplay(O(s, rule).slots.values)
+      Of(kind) ==
         LET entries == CssFeatureEntries(s, rule, kind)
             Text(entry) == CssIdentText(entry.name) \o N(": ") \o SvgJoin([i \in DOMAIN entry.values |-> NumToString(entry.values[i])], <<32>>) \o N("; ")
         IN IF entries = <<>> THEN <<>> ELSE <<<<64>> \o kind \o N(" { ") \o ConcatMap(entries, Text) \o <<125>>>>
-  IN ConcatMap(<<N("annotation"), N("ornaments"), N("stylistic"), N("swash"), N("character-variant"), N("styleset")>>, Of)
+  IN (IF display = Absent THEN <<>> ELSE <<N("font-display: ") \o display \o <<59>>>>) \o ConcatMap(<<N("swash"), N("stylistic"), N("ornaments"), N("annotation"), N("character-variant"), N("styleset")>>, Of)
 CssFeatureMap(s, rule, kind) ==
   LET entries == CssFeatureEntries(s, rule, kind)
       made == WebSame(s, rule, CssFeatureKey(kind), "CSSFontFeatureValuesMap", [kind |-> kind])
