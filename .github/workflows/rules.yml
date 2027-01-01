@@ -11,7 +11,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04]
         part: [0, 1, 2, 3]
-        workers: ["1"]
+        workers: ["1", "4"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     steps:
@@ -38,7 +38,4 @@ jobs:
           for folder in . packages/tla-ts packages/lint-plugin packages/conformance; do [ -d $folder/node_modules ] && ln -s "$PWD/$folder/node_modules" ../main/$folder/node_modules; done
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
-      - env:
-          ONLY: "test-model/examples/cf1s-folklore/cf1s_folklore.cfg@1,test-model/examples/cf1s-folklore/cf1s_folklore.cfg@4,Percolator/Test2.cfg@4,MCNanoSmall@4,SlidingPuzzles.cfg@4,MCCheckpointCoordinationFailure@1,SlushSmall@1,SlushSmall@4,MCLiveWriteThroughCache@1,BufferedRandomAccessFile.cfg@1,suite/test27.cfg@4"
-          SETS: "base:;bun:MP_GCK=bun;bunm:MP_GCK=bun+MP_GCM=1;late100:MP_GCK=bun+MP_LATE=100+MP_LATE4=100;late200:MP_GCK=bun+MP_LATE=200+MP_LATE4=200;late300:MP_GCK=bun+MP_LATE=300+MP_LATE4=300"
-        run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 9
+      - run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 5

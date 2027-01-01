@@ -1,4 +1,4 @@
-import { collectGarbage } from "./collect-garbage";
+import { collectGarbage, isBun } from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -14884,6 +14884,7 @@ const NEAR_GROWTH_STATES = 8 * CHUNK_STATES;
 const GROWTH_STATE_MS = 8e-5;
 const MAXIMUM_GROWTH_CHUNKS = 64;
 const SECOND_THREAD_HANDOFF = 512;
+const LEAST_MS_BEFORE_THREADS = isBun ? 300 : 0;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
 const SHARED_ROWS_HANDOFF = 1 << 15;
@@ -16473,7 +16474,7 @@ const search = (
     const isSharingRows = isMainExpanding && compiled.packedStates !== undefined;
     if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
-      if (elapsed < Number((isMainExpanding ? process.env.MP_LATE : process.env.MP_LATE4) ?? 0)) return index;
+      if (elapsed < LEAST_MS_BEFORE_THREADS) return index;
       workerProgram = createWorkerProgram();
       collectGarbage();
       active.load(workerProgram);
@@ -16503,8 +16504,10 @@ const search = (
       isMainExpanding && live
         ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
         : undefined;
-    mainExpander?.loadRecords(recPools);
-    if (mainExpander !== undefined && process.env.MP_GCM === '1') collectGarbage();
+    if (mainExpander !== undefined) {
+      mainExpander.loadRecords(recPools);
+      collectGarbage();
+    }
     pool = undefined;
     if (livePlan !== undefined) {
       liveWords = readLiveWords(livePlan);
