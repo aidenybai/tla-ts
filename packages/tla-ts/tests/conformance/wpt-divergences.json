@@ -21053,5 +21053,35 @@
     "test": "selection/fire-selectionchange-event-on-document-if-textcontrol-element-is-in-shadow-tree.html",
     "subtest": "selectionchange event fired on the document in case TextControl element is in Shadow Tree",
     "reason": "The selectionchange event of a text control fires at the control, in a shadow tree too. The test expects it at the document instead. https://www.w3.org/TR/selection-api/#selectionchange-event"
+  },
+  {
+    "test": "webgl/idlharness.any.js",
+    "subtest": "WebGLRenderingContext includes WebGLRenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.js",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextBase: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.js",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.worker.html",
+    "subtest": "WebGLRenderingContext includes WebGLRenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.worker.html",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextBase: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
+  },
+  {
+    "test": "webgl/idlharness.any.worker.html",
+    "subtest": "WebGL2RenderingContext includes WebGL2RenderingContextOverloads: member names are unique",
+    "reason": "The subtest reads only the IDL of the WebGL specifications, whose mixins overload methods of each other, as with bufferData. Web IDL forbids that (https://webidl.spec.whatwg.org/#idl-overloading), so the specifications disagree and no implementation can pass."
   }
 ]
