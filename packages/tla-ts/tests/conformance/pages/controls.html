@@ -81,7 +81,8 @@
       const sum = () => {
         const out = document.getElementById("sum");
         const total =
-          document.getElementById("seats").valueAsNumber + document.getElementById("level").valueAsNumber;
+          document.getElementById("seats").valueAsNumber +
+          document.getElementById("level").valueAsNumber;
         if (out.value !== String(total)) out.value = total;
       };
       document.getElementById("all").addEventListener("input", (event) => {
@@ -98,7 +99,9 @@
         document.getElementById("text").setRangeText("three", 4, 7, "select");
         sum();
         observed.push(`sum ${document.getElementById("sum").value}`);
-        observed.push(`tags ${[...document.getElementById("tags").selectedOptions].map((one) => one.text)}`);
+        observed.push(
+          `tags ${[...document.getElementById("tags").selectedOptions].map((one) => one.text)}`,
+        );
         observed.push(`valid ${document.getElementById("all").checkValidity()}`);
       });
       document.getElementById("more").click();
