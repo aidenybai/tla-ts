@@ -2101,22 +2101,53 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     ["const own = { a: 1, b: Math.max(size, 1) }; return own.a;", isOne],
     ["return [1, Math.max(size, 1)].length;", "!exit.ok || exit.value === 2"],
     ['if (size > 3) throw new Error("large"); return 1;', "args[1] <= 3 || !exit.ok"],
-    ["const list = [1]; list.push(Math.max(size, 1)); return list[0];", isOne],
-    ["const own: any = { a: 1 }; own.b = Math.max(size, 1); return own.a;", isOne],
   ])("keep what holds for any result: %s", (body, claim) => {
     for (const code of CODES) expect(isProved(createLater(code, body, claim))).toBe(true);
   });
 
   it.each([
     ["const own = [1];", "own.map((one) => one)[0]"],
+    ["const own: number[] = [];", "own.push(1)"],
     ["const own = [1].values();", "own.next().value"],
     ["const own = new Uint8Array([1]);", "own.at(0)"],
     ["const own: any = {};", "((own.a = 1), own.a)"],
     ["const own = new Date(1);", "own.getTime()"],
     ["const own = () => 1;", "own.call(undefined)"],
-  ])("keep a method of a prototype: %s %s", (setup, read) => {
-    for (const code of [...CODES, "({ ...given }); Math.max(1, 0);"]) {
-      expect(isProved(createLater(`${setup} ${code}`, `return ${read};`, isOne)), code).toBe(true);
+  ])("forget a method of a prototype: %s %s", (setup, read) => {
+    for (const code of CODES) {
+      expect(isProved(createLater(`${setup} ${code}`, `return ${read};`, isOne)), code).toBe(false);
+    }
+    expect(isProved(createLater(setup, `return ${read};`, isOne))).toBe(true);
+  });
+
+  it.each([
+    "const bump = () => { got = 2; }; CODE Array.isArray(bump);",
+    "const bump = () => { got = 2; }; CODE Array.isArray(bump); Math.max(1, 0);",
+    "CODE [1].forEach(() => { got = 2; });",
+    "CODE [1].forEach(() => { got = 2 as any; });",
+  ])("know the values that a function gives a variable: %s", (body) => {
+    const createGot = (code: string, claim: string) =>
+      createLater(`let got: any = 1; ${body.replace("CODE", code)}`, "return got;", claim);
+    for (const code of CODES) {
+      expect(isProved(createGot(code, isOneOrTwo)), code).toBe(true);
+      expect(isProved(createGot(code, isOne)), code).toBe(false);
+      expect(isProved(createGot(code, "!exit.ok || exit.value === 2")), code).toBe(false);
+    }
+  });
+
+  it.each([
+    "let got: any = 1; CODE [1].forEach(() => { got++; }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { got += 1; }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { [got = 2] = [3]; }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { [got] = [3]; }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { for (got of [3]) {} }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { got = size; }); return got;",
+    'let got: any = 1; CODE [1].forEach(() => { eval("got = 3"); }); return got;',
+  ])("don't guess another value that a function gives a variable: %s", (body) => {
+    for (const code of CODES) {
+      const later = body.replace("CODE", code);
+      expect(isProved(createLater("", later, isOneOrTwo)), code).toBe(false);
+      expect(isProved(createLater("", later, "!exit.ok || exit.value !== 3")), code).toBe(false);
     }
   });
 

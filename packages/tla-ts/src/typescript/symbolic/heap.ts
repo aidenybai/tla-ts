@@ -195,7 +195,7 @@ const getKeyText = (key: MemberKey) =>
   typeof key === "object" ? key.text : typeof key === "string" ? key : undefined;
 
 const isPrototype = (host: object) =>
-  typeof host === "object" && (Object.hasOwn(host, "constructor") || "next" in host);
+  typeof host === "object" && Object.hasOwn(host, "constructor");
 
 interface Epoch {
   bindings: Map<Binding, Stored>;
@@ -947,7 +947,7 @@ export const createHeap = (
     const changes = createChanges(reach?.builtinKeys);
     addChanges(changes, listChangedKeys(skipped.part));
     addChanges(lostKeys, changes);
-    if (isCallerReached) changes.named.add(ANY_KEY);
+    if (isCallerReached) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
     const hasOpened = reach === undefined || reach.isCallerReached;
     if (heap.isCallRunning?.() === true) heap.noteSkip();
@@ -1232,13 +1232,6 @@ export const createHeap = (
     return maker?.kind === "data" && maker.value instanceof JsObject;
   };
 
-  const isNamed = (changes: ChangedKeys | undefined, key: Key) =>
-    changes !== undefined &&
-    (changes.named.has(key) || (typeof key === "string" && changes.named.has(ANY_KEY)));
-
-  const isBuiltinPrototype = (object: JsObject) =>
-    intrinsics.has(object) || (object.host !== undefined && isPrototype(object.host));
-
   const isMaybeReplaced = (object: JsObject, key: Key) => {
     if (object.id >= builtinCount) {
       return (
@@ -1251,8 +1244,8 @@ export const createHeap = (
     const isChanged =
       isIn(heap.unread?.changes.builtins, key) ||
       isIn(interruption?.changes.builtins, key) ||
-      (!isBuiltinPrototype(object) &&
-        (isNamed(heap.unread?.changes, key) || isNamed(interruption?.changes, key))) ||
+      isIn(heap.unread?.changes.named, key) ||
+      isIn(interruption?.changes.named, key) ||
       (keysOfCallers.size > 0 && keysOfCallers.has(key));
     if (!isChanged || isInHelper(heap.node)) return false;
     if (key === "getBuiltinModule" || (object.host === globalThis && FIXED_GLOBALS.has(key))) {
@@ -1978,9 +1971,7 @@ export const createHeap = (
       }),
     ]);
     const own = [...held].filter((object) => object.id >= boundary);
-    const changes = createChanges();
-    changes.named.add(ANY_KEY);
-    changes.functions.add(ANY_KEY);
+    const changes = createChanges([ANY_KEY]);
     if (
       isLent ||
       (interruption !== undefined && interruption.reach === undefined) ||

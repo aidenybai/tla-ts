@@ -450,6 +450,22 @@ const isRunningText = (node: ts.Node, name: string) => {
   );
 };
 
+const getFixedValue = (node: ts.Identifier) => {
+  const parent = node.parent;
+  const isAssigned =
+    ts.isBinaryExpression(parent) &&
+    parent.operatorToken.kind === Kind.EqualsToken &&
+    !isInTarget(parent);
+  if (!isAssigned && !ts.isVariableDeclaration(parent)) return undefined;
+  const given = isAssigned ? parent.right : parent.initializer;
+  const value = given === undefined ? undefined : skipCasts(given);
+  if (value === undefined) return undefined;
+  if (ts.isNumericLiteral(value)) return Number(value.text);
+  if (ts.isStringLiteralLike(value)) return value.text;
+  if (value.kind === Kind.TrueKeyword) return true;
+  return value.kind === Kind.FalseKeyword ? false : undefined;
+};
+
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
@@ -534,6 +550,24 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return skipped.every((part) => !isMaybeAssigned(nodes, part));
   };
 
+  const chooseFixed = (binding: Binding) => {
+    const isHidden =
+      heap.unread !== undefined ||
+      heap.isOld(binding) ||
+      [...files].some((file) => isReadingCode(file, binding.name));
+    if (isHidden) throw heap.createUnread();
+    const nodes = [...files].flatMap((file) => listNamed(file, binding.name));
+    const given = [
+      ...new Set(nodes.filter((node) => isDeclared(node) || isInTarget(node)).map(getFixedValue)),
+    ];
+    if (given.includes(undefined)) throw heap.createUnread();
+    const chosen = given.find(
+      (_value, index) => index === given.length - 1 || heap.test(heap.createUnknown("boolean")),
+    );
+    heap.setBinding(binding, chosen);
+    return chosen;
+  };
+
   const readBinding = (binding: Binding) => {
     requireInitialized(binding);
     const value = heap.resolve(binding.value);
@@ -543,7 +577,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       !isDeclaration(value, binding) &&
       !isKeptBySkipped(binding)
     ) {
-      throw heap.createUnread();
+      return chooseFixed(binding);
     }
     return value;
   };
