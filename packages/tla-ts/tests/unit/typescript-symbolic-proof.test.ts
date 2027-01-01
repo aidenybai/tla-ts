@@ -6,6 +6,341 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "converts a key to a symbol",
+    `const mark = Symbol("mark");
+const key = { [Symbol.toPrimitive]: (hint) => (hint === "string" ? mark : "wrong") };
+const owner = { [key]: 1, toString: () => "own" };
+owner[key] += 1;
+owner[key]++;
+const { [key]: part } = owner;
+const isKnown = key in owner && Object.hasOwn(owner, key) && owner[key] === 3 && part === 3;
+delete owner[key];
+Object.defineProperty(owner, key, { value: 4 });
+const describe = (run) => { try { return run(); } catch (error) { return error.name; } };
+return isKnown && owner[mark] === 4 && Object.keys(owner).join() === "toString" && describe(() => String(key)) === "TypeError";`,
+  ],
+  [
+    "converts the key of a compound assignment twice",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("key", "part") };
+const owner = { part: 1 };
+owner[key] += note("value", 1);
+owner[key]++;
+owner[key] ??= note("skipped", 1);
+const other = {};
+other[key] ??= note("other", 1);
+let count = 0;
+const moving = { x: 2 };
+moving[{ toString: () => (count++ === 0 ? "x" : "y") }] += 1;
+return log.join() === "key,value,key,key,key,key,key,other,key" && owner.part === 3 && moving.x === 2 && moving.y === 3;`,
+  ],
+  [
+    "sets a prototype without naming it",
+    `const owner = { __proto__: () => 1 };
+const other = { "__proto__": class {} };
+const own = { ["__proto__"]: () => 1 };
+return Object.getPrototypeOf(owner).name === "" && Object.getPrototypeOf(other).name === "" && own.__proto__.name === "__proto__";`,
+  ],
+  [
+    "takes a value after the target of an array pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+[note("target", {}).first = note("default", 1)] = source;
+return log.join() === "target,next,default";`,
+  ],
+  [
+    "takes the rest after the target of an array pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+[...note("target", {}).first] = source;
+return log.join() === "target,next";`,
+  ],
+  [
+    "reads a property after the target of an object pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+({ [note("key", "part")]: note("target", {}).part = note("default", 1) } = { get part() { return note("get"); } });
+return log.join() === "key,target,get,default";`,
+  ],
+  [
+    "copies the rest after the target of an object pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+({ ...note("target", {}).rest } = { get part() { return note("get"); } });
+return log.join() === "target,get";`,
+  ],
+  [
+    "takes a default before the targets of a nested pattern",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+[{ part: note("target", {}).part } = note("default", { get part() { return note("get"); } })] = source;
+return log.join() === "next,default,target,get";`,
+  ],
+  [
+    "assigns to a property in the head of a loop",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", { done: log.length > 3, value: 1 }) }) };
+for (note("target", {}).part of source) note("body");
+return log.join() === "next,target,body,next,target,body,next";`,
+  ],
+  [
+    "names the default functions of a declaration",
+    `const { first = () => 1, second: other = function () {}, third = class {} } = {};
+const [fourth = () => 1, fifth = (() => 1)] = [];
+return [first, other, third, fourth, fifth].map((made) => made.name).join() === "first,other,third,fourth,fifth";`,
+  ],
+  [
+    "names the default functions of an assignment",
+    `let first, other, third;
+const owner = {};
+({ first = () => 1, second: other = () => 1, part: owner.part = () => 1 } = {});
+[third = () => 1] = [];
+return [first, other, owner.part, third].map((made) => made.name).join() === "first,other,,third";`,
+  ],
+  [
+    "names the default functions of parameters",
+    `const describe = (first = () => 1, { second = () => 1 } = {}, [third = () => 1] = []) => [first.name, second.name, third.name].join();
+return describe() === "first,second,third";`,
+  ],
+  [
+    "converts the key of an assignment after the value",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("key", "part") };
+note("object", {})[key] = note("value", 1);
+return log.join() === "object,value,key";`,
+  ],
+  [
+    "converts the key of a pattern's target after the value",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("key", "part") };
+[note("object", {})[key]] = { [Symbol.iterator]: () => ({ next: () => note("next", { done: true }) }) };
+return log.join() === "object,next,key";`,
+  ],
+  [
+    "accesses null with a key that has a toString method",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const key = { toString: () => note("text", "part") };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => null[key]);
+describe(() => { null[key] = 1; });
+describe(() => { null[key]++; });
+return log.join() === "TypeError,TypeError,TypeError";`,
+  ],
+  [
+    "deletes with a key that has a toString method",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+const key = { toString: () => note("text", "part") };
+describe(() => delete null[key]);
+describe(() => delete ({})[key]);
+describe(() => key in note("right", {}));
+return log.join() === "TypeError,text,right,text";`,
+  ],
+  [
+    "names a function in parentheses, but not for a target in parentheses",
+    `let first, second, third;
+(first) = () => 1;
+second = ((() => 1));
+[(third) = () => 1] = [];
+const { fourth = (() => 1), fifth = class { static name = "own"; } } = {};
+return [first, second, third, fourth, fifth].map((made) => made.name).join() === ",second,,fourth,own";`,
+  ],
+  [
+    "names a function after a symbol",
+    `const key = Symbol("mark");
+const owner = { [key]: () => 1, plain: (() => 1) };
+return owner[key].name + owner.plain.name === "[mark]plain";`,
+  ],
+  [
+    "closes an iterator when a target throws",
+    `const log = [];
+const note = (text, value) => { log.push(text); return value; };
+const source = { [Symbol.iterator]: () => ({ next: () => note("next", {}), return: () => note("close", {}) }) };
+const fail = () => { throw new RangeError("target"); };
+try { [fail().first] = source; } catch (error) { log.push(error.name); }
+return log.join() === "close,RangeError";`,
+  ],
+  [
+    "assigns to a private field in a pattern",
+    `class Counter { #count = 0; fill(list) { [this.#count] = list; ({ part: this.#count = this.#count + 5 } = {}); return this.#count; } }
+return new Counter().fill([3]) === 8;`,
+  ],
+  [
+    "gives a failing iterator to a built-in",
+    `const log = [];
+const describe = (next, run) => {
+  const source = { [Symbol.iterator]: () => ({ next, return: () => { log.push("closed"); return {}; } }) };
+  try { run(source); } catch (error) { log.push(error.name); }
+};
+const steps = [
+  () => { throw new RangeError("next"); },
+  () => 5,
+  () => ({ get done() { throw new RangeError("done"); } }),
+  () => ({ get value() { throw new RangeError("value"); } }),
+];
+for (const next of steps) {
+  describe(next, (source) => new Map(source));
+  describe(next, (source) => Array.from(source));
+  describe(next, (source) => { const [first] = source; });
+  describe(next, (source) => Object.fromEntries({ [Symbol.iterator]: () => ({ next }) }));
+}
+const names = ["RangeError", "TypeError", "RangeError", "RangeError"];
+return log.join() === names.flatMap((name) => [name, name, name, name]).join();`,
+  ],
+  [
+    "reads the entries of Object.fromEntries one at a time",
+    `const log = [];
+let count = 0;
+const pair = {
+  get 0() { log.push("key"); return { toString: () => { log.push("text"); return "key" + count; } }; },
+  get 1() { log.push("value"); return count; },
+};
+const source = { [Symbol.iterator]: () => ({ next: () => { count += 1; log.push("next"); return { done: count > 2, value: pair }; } }) };
+const keys = Object.keys(Object.fromEntries(source)).join();
+return keys + " " + log.join() === "key1,key2 next,key,value,text,next,key,value,text,next";`,
+  ],
+  [
+    "makes instances of a subclass of Array",
+    `class Range extends Array {
+  constructor(low, size) { super(size); this.low = low; for (let index = 0; index < size; index++) this[index] = low + index; }
+  getFirst() { return this[0]; }
+}
+class Doubled extends Array {
+  [Symbol.iterator]() { return [this[0] * 2, this[1] * 2].values(); }
+  toString() { return "doubled"; }
+}
+const range = new Range(4, 2);
+const doubled = new Doubled(3, 4);
+const [first] = doubled;
+const isMade = range.length === 2 && range.getFirst() === 4 && range[1] === 5 && Object.keys(range).join() === "0,1,low" &&
+  Array.isArray(range) && range instanceof Range && Object.getPrototypeOf(range) === Range.prototype && Object.getPrototypeOf([]) === Array.prototype;
+range.push(9);
+return isMade && range.length === 3 && range.pop() === 9 && range.includes(5) && first === 6 && Math.max(...doubled) === 8 &&
+  String(doubled) === "doubled" && doubled.join() === "3,4" && new Set(doubled).has(8) && new Doubled(3).length === 3 &&
+  Reflect.construct(Array, [1, 2], Range).getFirst() === 1;`,
+  ],
+  [
+    "gives the results of an array's methods the class that Symbol.species names",
+    `class Range extends Array {
+  static get [Symbol.species]() { return Array; }
+}
+const range = new Range(3, 4);
+const results = [range.map((value) => value * 2), range.filter((value) => value > 3), range.slice(1), range.concat([5]), range.flatMap((value) => [value, value]), range.splice(0, 1)];
+return results.every((result) => !(result instanceof Range) && Object.getPrototypeOf(result) === Array.prototype) &&
+  results.map((result) => result.join()).join(";") === "6,8;4;4;3,4,5;3,3,4,4;3" && range.join() === "4" && range instanceof Range && Array[Symbol.species] === Array;`,
+  ],
+  [
+    "groups values with Map.groupBy",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Map.groupBy(source, () => { throw new RangeError("key"); }));
+describe(() => Map.groupBy(null, () => 1));
+describe(() => Map.groupBy([1], 1));
+const groups = Map.groupBy([3, 1, 4, 1, 5], (value, index) => { log.push(index); return value % 2 === 1; });
+const zeros = Map.groupBy([-0, 0, NaN, NaN], (value) => value);
+const shared = {};
+return log.join() === "closed,RangeError,TypeError,TypeError,0,1,2,3,4" &&
+  groups instanceof Map && [...groups.keys()].join() === "true,false" && groups.get(true).join() === "3,1,1,5" && groups.get(false).join() === "4" &&
+  Object.is([...zeros.keys()][0], 0) && zeros.size === 2 && zeros.get(NaN).length === 2 &&
+  Map.groupBy([1, 2], () => shared).get(shared).length === 2 && Map.groupBy.length === 2 && Map.groupBy.name === "groupBy";`,
+  ],
+  [
+    "passes one entry object to Object.fromEntries many times",
+    `const pair = ["", 0];
+let count = 0;
+const source = { [Symbol.iterator]: () => ({ next: () => {
+  count += 1;
+  pair[0] = "key" + count;
+  pair[1] = count;
+  return { done: count > 2, value: pair };
+} }) };
+const { key1, key2 } = Object.fromEntries(source);
+return key1 === 1 && key2 === 2;`,
+  ],
+  [
+    "keeps the error of an iterator that fails in Object.fromEntries",
+    `const fail = () => { throw new RangeError("next"); };
+const describe = (next, close) => {
+  let closed = 0;
+  const source = { [Symbol.iterator]: () => ({ next, return: () => { closed += 1; return close(); } }) };
+  try { Object.fromEntries(source); } catch (error) { return error.name + (closed <= 1); }
+};
+const source = { [Symbol.iterator]: () => ({ next: fail, return: 5 }) };
+let name = "";
+try { Object.fromEntries(source); } catch (error) { name = error.name; }
+return name === "RangeError" && describe(fail, () => ({})) === "RangeErrortrue" && describe(() => 5, () => ({})) === "TypeErrortrue" &&
+  describe(fail, () => { throw new TypeError("close"); }) === "RangeErrortrue" && describe(fail, () => 5) === "RangeErrortrue";`,
+  ],
+  [
+    "gives a wrong entry of an endless iterator to a built-in",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Object.fromEntries(source));
+describe(() => new Map(source));
+describe(() => Array.from(source, () => { throw new RangeError("mapped"); }));
+return log.join() === "closed,TypeError,closed,TypeError,closed,RangeError";`,
+  ],
+  [
+    "ends an iterator with any truthy done",
+    `const list = (done) => {
+  let count = 0;
+  const source = { [Symbol.iterator]: () => ({ next: () => { count += 1; return { done: count > 5 || (count > 2 && done), value: count }; } }) };
+  return [...source].length;
+};
+return [list(1), list("yes"), list({}), list(0), list(""), list(null)].join() === "2,2,2,5,5,5";`,
+  ],
+  [
+    "gets a primitive from an iterator's methods",
+    `const describe = (first, next, close) => {
+  const source = { [Symbol.iterator]: () => first ?? { next: () => next, return: close } };
+  try { for (const value of source) break; } catch (error) { return error.name; }
+  return "closed";
+};
+const result = { done: false, value: 1 };
+return [describe(5), describe(undefined, 5), describe(undefined, result, () => 5), describe(undefined, result, () => ({})),
+  describe(undefined, result, null), describe(undefined, result, 5)].join() === "TypeError,TypeError,TypeError,closed,closed,TypeError";`,
+  ],
+  [
+    "throws in a loop over an iterator that can't close",
+    `const describe = (run) => {
+  const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { throw new RangeError("close"); } }) };
+  try { run(source); } catch (error) { return error.name; }
+  return "none";
+};
+return [describe((source) => { for (const value of source) throw new TypeError("body"); }),
+  describe((source) => { for (const value of source) break; }),
+  describe((source) => { const [value = 1] = source; }),
+  describe((source) => { const [{ missing: { deep } }] = source; }),
+].join() === "TypeError,RangeError,RangeError,TypeError";`,
+  ],
+  [
+    "destructures an iterator with an empty pattern",
+    `const log = [];
+const source = { [Symbol.iterator]: () => { log.push("start"); return { next: () => { log.push("next"); return { done: true }; }, return: () => { log.push("close"); return {}; } }; } };
+const [] = source;
+const [first] = source;
+const [, second, ...rest] = source;
+return log.join() === "start,close,start,next,start,next";`,
+  ],
+  [
+    "gets an error from an iterator's next",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => { throw new RangeError("next"); }, return: () => { log.push("close"); return {}; } }) };
+try { for (const value of source) log.push("body"); } catch (error) { log.push(error.name); }
+return log.join() === "RangeError";`,
+  ],
+  [
     "writes an error's stack",
     `const error = new Error("failed");
 error.stack = undefined;
@@ -134,6 +469,29 @@ if (before) {
     var late = 1;
 }
 return before === "undefined" && late === 1;`,
+  ],
+  [
+    "hoists var out of every statement",
+    `const hoisted = [block, then, otherwise, first, counted, key, element, looped, repeated, one, other, tried, caught, last, labelled];
+if (hoisted.length === 0) {
+    { var block = 1; }
+    if (hoisted) var then = 1;
+    else var otherwise = 1;
+    for (var first = 1; first < 1;) var counted = 1;
+    for (var key in hoisted);
+    for (var element of hoisted);
+    while (hoisted.length) var looped = 1;
+    do var repeated = 1; while (hoisted.length);
+    switch (hoisted.length) {
+        case 1: var one = 1;
+        default: var other = 1;
+    }
+    try { var tried = 1; }
+    catch { var caught = 1; }
+    finally { var last = 1; }
+    label: var labelled = 1;
+}
+return hoisted.length === 15 && hoisted.every((value) => value === undefined);`,
   ],
   [
     "hoists functions",
@@ -691,6 +1049,29 @@ return bytes.join() === "1,9,44" && words[0] === 4294967295 && words[2] === unde
     bytes instanceof Uint8Array && ArrayBuffer.isView(bytes) && [...bytes.slice(0, 2)].join() === "1,9";`,
   ],
   [
+    "reads and writes the bytes of an ArrayBuffer through views",
+    `const buffer = new ArrayBuffer(8);
+const view = new DataView(buffer);
+const bytes = new Uint8Array(buffer);
+const words = new Uint16Array(buffer, 2, 2);
+view.setFloat64(0, -1.5);
+const isShared = view.getBigUint64(0) === 0xbff8000000000000n && bytes.join() === "191,248,0,0,0,0,0,0";
+view.setUint16(2, 258);
+view.setInt32(4, 7, true);
+bytes[7] = 1;
+const part = new DataView(buffer, 4, 2);
+const copy = buffer.slice(2, 4);
+bytes[2] = 9;
+const names = [];
+for (const run of [() => view.getInt8(8), () => new DataView(buffer, 9), () => new DataView(bytes), () => DataView(buffer), () => new Uint16Array(buffer, 1), () => view.setInt8()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return isShared && words[1] === 7 && part.getUint8(0) === 7 && part.byteOffset === 4 && part.byteLength === 2 && view.getUint32(4, true) === 16777223 &&
+    new Uint8Array(copy).join() === "1,2" && copy.byteLength === 2 && bytes[2] === 9 && buffer[0] === undefined && Object.keys(buffer).length === 0 &&
+    ArrayBuffer.isView(view) && !ArrayBuffer.isView(buffer) && buffer instanceof ArrayBuffer && Object.prototype.toString.call(view) === "[object DataView]" &&
+    names.join() === "RangeError,RangeError,TypeError,TypeError,RangeError,none";`,
+  ],
+  [
     "encodes text",
     `let isRefused = false;
 try {
@@ -701,6 +1082,36 @@ catch (error) {
 }
 return isRefused && encodeURIComponent("a b/\u00e9") === "a%20b%2F%C3%A9" && decodeURIComponent("%C3%A9") === "\u00e9" &&
     new TextEncoder().encode("\u00e9").join() === "195,169";`,
+  ],
+  [
+    "calls and extends the classes of the host as JavaScript does",
+    `class Coder extends TextEncoder {
+    count(text) { return this.encode(text).length; }
+}
+class Numbers extends Intl.NumberFormat {
+    double(value) { return this.format(2 * value); }
+}
+class Work extends Function {
+    twice(value) { return this(this(value)); }
+}
+const names = [];
+for (const run of [() => TextEncoder(), () => Intl.Segmenter(), () => Intl.PluralRules("en"), () => Intl.NumberFormat("en"), () => Intl.Collator()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+const coder = new Coder();
+return names.join() === "TypeError,TypeError,TypeError,none,none" && coder.count("\u00e9") === 2 && coder instanceof Coder && coder instanceof TextEncoder &&
+    new Numbers("en").double(1000) === "2,000" && Intl.NumberFormat("en").format(1000) === "1,000" && new Work("value", "return value + 1").twice(1) === 3;`,
+  ],
+  [
+    "extends only constructors with a prototype",
+    `const names = [];
+for (const Parent of [undefined, 1, {}, () => 1, Math.max, function () {}.bind(null), function* () {}, Proxy, Object.assign(function () {}, { prototype: 1 }), null, function () {}, class {}, Map]) {
+    try { class Child extends Parent {} names.push("none"); } catch (error) { names.push(error.name); }
+}
+class Plain {}
+class Bare extends null {}
+return names.slice(0, 9).every((name) => name === "TypeError") && names.slice(9).join() === "none,none,none,none" &&
+    Object.getPrototypeOf(Plain.prototype) === Object.prototype && Object.getPrototypeOf(Bare.prototype) === null;`,
   ],
   [
     "executes patterns",
@@ -1639,10 +2050,89 @@ export const isCounted = () => Object.keys(store.table).length === store.count;
     expect(result.status).toBe("success");
     expect(result.distinctStates).toBe(26);
   });
+  it("captures no variable that a function's own parameter shadows", async () => {
+    const result = await checkModule(
+      compileProgram(`let total = 0;
+let scale = (value: number) => value;
+const createScale = (value: number, factor: number) => {
+  total = value > 2 ? 0 : value + 1;
+  return (value: number) => ((factor: number) => factor)(value) * factor;
+};
+export const step = () => {
+  scale = createScale(total, 2);
+};
+export const reset = () => {
+  total = 0;
+};
+export const isScaled = () => scale(3) === 3 || scale(3) === 6;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(5);
+  });
+
   it.each(FEATURES)("runs code that %s as Node does", (_name, body) => {
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
     const source = `${COUNTER}export const holds = (): boolean => {\n${body}\n};\n`;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("groups values with Map.groupBy by a key that depends on the state", () => {
+    const source = `${COUNTER}export const holds = () => {
+  const groups = Map.groupBy([1, 2, 3], (value) => value === count);
+  return groups.get(false)?.length === (count >= 1 && count <= 3 ? 2 : 3);
+};
+`;
+    expect(getDefinitions(compileProgram(source))).toMatchInlineSnapshot(`
+      "TypeOK == count \\in Int
+
+      Init == count = 0
+
+      step ==
+        /\\ count' = count + 1
+
+      Next == step
+
+      Spec == Init /\\ [][Next]_vars
+
+      holds ==
+        IF (count = 1) = (count = 2)
+          THEN IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ (count < 1 \\/ count > 3)
+                 ELSE count # 1 /\\ count >= 1 /\\ count <= 3
+          ELSE IF (count = 1) = (count = 3)
+                 THEN count # 1 /\\ count >= 1 /\\ count <= 3
+                 ELSE (count = 2) = (count = 3) /\\ count = 1 /\\ count # 2 /\\ count >= 1 /\\ count <= 3
+
+      Inv == /\\ TypeOK
+             /\\ holds"
+    `);
+  });
+
+  it("allows for both a closed and an open iterator after Object.fromEntries fails", () => {
+    const source = `${COUNTER}export const holds = () => {
+  let closed = 0;
+  const source: Iterable<[string, number]> = {
+    [Symbol.iterator]: () => ({
+      next: () => {
+        throw new RangeError("next");
+      },
+      return: () => {
+        closed += 1;
+        return { done: true, value: undefined };
+      },
+    }),
+  };
+  try {
+    Object.fromEntries(source);
+  } catch {}
+  return closed === 1;
+};
+`;
+    const module = compileProgram(source);
+    expect(module).toContain("\nholds(isClosed) ==\n  isClosed\n");
+    expect(module).toContain("\\A isClosed \\in BOOLEAN : holds(isClosed)");
   });
 
   it("reads the platform that Node runs on", () => {
@@ -1651,6 +2141,18 @@ export const holds = (): boolean => platform === "${process.platform}";
 export const isOther = (): boolean => platform === "none";
 `;
     expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisOther ==\n  FALSE\n/);
+  });
+
+  it.each([
+    ["declare var", "declare var limit: number | undefined;"],
+    ["declare global", "declare global { var limit: number | undefined; }"],
+  ])("reads a variable of a %s from globalThis", (_name, declaration) => {
+    const source = `${COUNTER}${declaration}
+Object.assign(globalThis, { limit: 1 });
+export const holds = (): boolean => limit === 1;
+export const isUnset = (): boolean => limit === undefined;
+`;
+    expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisUnset ==\n  FALSE\n/);
   });
 
   it.each(FORMULAS)("translates %s to what Node computes", async (_name, expression) => {
@@ -1810,6 +2312,25 @@ export const isAlwaysOpen = () => isOpen;
     });
     expect(result.failure).toBeUndefined();
     expect(result.violation?.name).toBe("isAlwaysOpen");
+  });
+
+  it("hoists var out of a with statement", () => {
+    const files = {
+      "/node_modules/loose/package.json":
+        '{"name":"loose","exports":"./index.js","types":"index.d.ts"}',
+      "/node_modules/loose/index.js": `exports.isHoisted = function () {
+  if (hidden !== undefined) with ({}) { var hidden = 1; }
+  return hidden === undefined;
+};
+`,
+      "/node_modules/loose/index.d.ts": "export declare const isHoisted: () => boolean;\n",
+    };
+    const proof = compileSymbolicProofSpec({
+      source: `import { isHoisted } from "loose";\n${COUNTER}export const holds = () => isHoisted();\n`,
+      fileName: "/spec.ts",
+      files: new Map(Object.entries(files)),
+    });
+    expect(proof.source).toContain("\nholds ==\n  TRUE\n");
   });
 
   it("runs CommonJS packages, whose modules import each other", async () => {
@@ -2178,6 +2699,16 @@ export const isRead = () => read() >= 0;
       "a state that holds only times and random values, which the host picks",
     ],
     [
+      "a call of the host with an array that has its own iterator",
+      `${COUNTER}export const isListed = () => {
+  const list = ["a", "b"];
+  Object.defineProperty(list, Symbol.iterator, { value: () => ["x", "y"].values() });
+  return count >= 0 && new Intl.ListFormat("en").format(list) === "a and b";
+};
+`,
+      "a call of one of JavaScript's own functions with an array that has its own methods",
+    ],
+    [
       "text of a random value",
       `${COUNTER}export const isLong = () => String(Math.random()).length > 1 && count >= 0;\n`,
       "a use of a time or a random value that the host picks",
@@ -2274,6 +2805,7 @@ export const isCounted = () => store.getState().count >= 0;
     expect(() => compileProofSpec(program)).toThrow();
     expect(await getProgramProof(program)).toEqual({
       ...compileSymbolicProofSpec(program),
+      assumptions: ["Numbers are integers, and no result passes 2^53"],
       modules: new Map(),
       isCompiled: false,
     });

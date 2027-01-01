@@ -1024,6 +1024,37 @@ TLA.contract(climb, ({ args: [limit], exit }) => {
     ["an array", "[0]", "held[0] = 1;"],
     ["a Map", 'new Map([["total", 0]])', 'held.set("total", 1);'],
     ["an object in a Set", "new Set([{ total: 0 }])", "for (const item of held) item.total = 1;"],
+    [
+      "a private field",
+      "new (class { #total = 0; write() { this.#total = 1; } })()",
+      "held.write();",
+    ],
+    [
+      "an object in a private field",
+      "new (class { #items = [0]; write() { this.#items[0] = 1; } })()",
+      "held.write();",
+    ],
+    ["a typed array", "new Uint8Array(1)", "held[0] = 1;"],
+    ["a view of another typed array", "new Uint8Array(2).subarray(1)", "held[0] = 1;"],
+    ["a typed array in an object", "{ bytes: new Uint8Array(1) }", "held.bytes[0] = 1;"],
+    ["the lastIndex of a pattern", "/a/g", "held.lastIndex = 1;"],
+    [
+      "a property that isn't enumerable",
+      'Object.defineProperty({ total: 0 }, "total", { enumerable: false })',
+      "held.total = 1;",
+    ],
+    ["a static property", "class { static total = 0; }", "held.total = 1;"],
+    [
+      "a static private field",
+      "class { static #total = 0; static write() { this.#total = 1; } }",
+      "held.write();",
+    ],
+    ["an object in a static property", "class { static items = [0]; }", "held.items[0] = 1;"],
+    [
+      "a property of a function in an object",
+      "{ run: Object.assign(() => 1, { calls: 0 }) }",
+      "held.run.calls = 1;",
+    ],
   ])("sees a write to %s that TLA.unchanged rules out", async (_title, held, write) => {
     const results = await runBoth({
       "main.ts": `const held = ${held};
@@ -1042,6 +1073,36 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
   });
 
   it.each([
+    ["an array of its bytes", "bytes", /\[ERROR\]: 1\/\d+ obligations? failed\./, 3],
+    ["an ArrayBuffer", "buffer", "pre or post of an ArrayBuffer or a DataView", 255],
+    ["a DataView", "view", "pre or post of an ArrayBuffer or a DataView", 255],
+  ])(
+    "never proves that %s is unchanged after a write through a DataView",
+    async (_title, held, refusal, status) => {
+      const getProgram = (claim: string) => `const buffer = new ArrayBuffer(2);
+const view = new DataView(buffer);
+const bytes = new Uint8Array(buffer);
+export const write = (index: 0 | 1, value: 5 | 6) => {
+  view.setUint8(index, value);
+};
+TLA.contract(write, ({ args: [index, value], pre, exit }) => exit.ok && ${claim});
+`;
+      const [wrong, right] = await Promise.all([
+        runBoth({ "main.ts": getProgram(`TLA.unchanged(() => ${held})`) }),
+        runBoth({
+          "main.ts": getProgram(
+            "bytes[index] === value && pre(() => bytes[1 - index]) === bytes[1 - index]",
+          ),
+        }),
+      ]);
+      expect(wrong.checked.output).toContain("Error: Invariant writeContract is violated");
+      expect(wrong.proved.output).toMatch(refusal);
+      expect(wrong.proved.status).toBe(status);
+      expect([right.checked.status, right.proved.status]).toEqual([0, 0]);
+    },
+  );
+
+  it.each([
     [
       "Sets that hold a value different numbers of times",
       "new Set([{ size: 1 }, { size: 1 }])",
@@ -1053,10 +1114,161 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
       "new Map([[{ size: 1 }, 0], [{ size }, 0]])",
     ],
     ["errors with other messages", 'new RangeError("1")', "new RangeError(String(size))"],
+    ["errors with other causes", 'new Error("1", { cause: 1 })', 'new Error("1", { cause: size })'],
+    [
+      "errors with and without a cause",
+      'new Error("1")',
+      'size === 1 ? new Error("1") : new Error("1", { cause: undefined })',
+    ],
+    ["dates that hold no time", "new Date(NaN)", "new Date(size === 1 ? NaN : 0)"],
+    ["patterns with other text", "/1/", "size === 1 ? /1/ : /2/"],
+    ["patterns with other flags", "/1/g", "size === 1 ? /1/g : /1/"],
+    ["patterns that start elsewhere", "/1/g", "Object.assign(/1/g, { lastIndex: size - 1 })"],
+    [
+      "dates with other fields",
+      "Object.assign(new Date(0), { size: 1 })",
+      "Object.assign(new Date(0), { size })",
+    ],
+    [
+      "properties that aren't enumerable",
+      'Object.defineProperty({}, "size", { value: 1 })',
+      'Object.defineProperty({}, "size", { value: size })',
+    ],
   ])("tells apart %s with TLA.eq", async (_title, left, right) => {
     const results = await runBoth({
       "main.ts": `export const isSame = TLA.forall(
   (size: 1 | 2) => TLA.eq(${left}, ${right}) === (size === 1),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["errors that hold others", "new AggregateError([1])", "new AggregateError([size])"],
+    ["the objects of numbers", "Object(1)", "Object(size)"],
+    [
+      "the objects of numbers with the same valueOf",
+      "Object.assign(Object(1), { valueOf: Math.abs })",
+      "Object.assign(Object(size), { valueOf: Math.abs })",
+    ],
+    ["the objects of booleans", "Object(true)", "Object(size === 1)"],
+    [
+      "the objects of symbols",
+      "Object(Symbol.iterator)",
+      "Object(size === 1 ? Symbol.iterator : Symbol.match)",
+    ],
+    ["the objects of BigInts", "Object(1n)", "Object(BigInt(size))"],
+    ["the bytes of buffers", "new Uint8Array([1]).buffer", "new Uint8Array([size]).buffer"],
+    [
+      "the bytes of views",
+      "new DataView(new Uint8Array([1]).buffer)",
+      "new DataView(new Uint8Array([size]).buffer)",
+    ],
+  ])("tells apart %s with TLA.eq in tla", async (_title, left, right) => {
+    const folder = writeFiles({
+      "main.ts": `export const isSame = TLA.forall(
+  (size: 1 | 2) => TLA.eq(${left}, ${right}) === (size === 1),
+);
+`,
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(0);
+  });
+
+  it("compares private fields with TLA.eq and in what a contract reads", async () => {
+    const results = await runBoth({
+      "main.ts": `class Counter {
+  #total: number;
+  #steps = [0];
+  constructor(total: number) {
+    this.#total = total;
+  }
+  set(total: number) {
+    this.#total = total;
+    this.#steps[0] = total;
+  }
+  read() {
+    return this.#total + this.#steps[0];
+  }
+}
+const held = new Counter(0);
+export const isSame = TLA.forall(
+  (size: 1 | 2) => TLA.eq(new Counter(size), new Counter(1)) === (size === 1),
+);
+export const set = (total: 0 | 1) => held.set(total);
+TLA.contract(set, ({ args, pre, post, exit }) =>
+  exit.ok &&
+  post(() => held).read() === args[0] * 2 &&
+  TLA.unchanged(() => held) === (pre(() => held).read() === args[0] * 2),
+);
+export const flip = () => {
+  held.set(1 - held.read() / 2);
+  held.set(1 - held.read() / 2);
+};
+TLA.contract(flip, ({ exit }) => exit.ok && TLA.unchanged(() => held));
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it("reads a class and a function as they were before a call", async () => {
+    const results = await runBoth({
+      "main.ts": `class Counter {
+  static total = 0;
+  static items = [0];
+}
+const one = new Counter();
+const run = Object.assign(() => 7, { calls: 0 });
+export const flip = () => {
+  Counter.total = 1 - Counter.total;
+  run.calls = 1 - run.calls;
+};
+TLA.contract(flip, ({ exit, pre, post }) =>
+  exit.ok &&
+  pre(() => Counter).total === 1 - post(() => Counter).total &&
+  pre(() => Counter) === Counter &&
+  one instanceof pre(() => Counter) &&
+  pre(() => run)() === 7 &&
+  pre(() => run).calls === 1 - run.calls &&
+  !TLA.unchanged(() => Counter) &&
+  TLA.unchanged(() => [Counter.items, one]),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it("refuses TLA.eq of two WeakMaps", async () => {
+    const results = await runBoth({
+      "main.ts": `export const isSame = TLA.forall(
+  (size: 1 | 2) => TLA.eq(new WeakMap([[Array, 1]]), new WeakMap([[Array, size]])),
+);
+`,
+    });
+    expect(results.checked.output).toContain("TLA.eq of a value that JavaScript can't read");
+    expect(results.checked.status).not.toBe(0);
+    expect(results.proved.output).toContain("tla-ts can't prove TLA.eq of a value that JavaScript");
+    expect(results.proved.status).toBe(255);
+  });
+
+  it.each([
+    ["dates", "new Date(1)", "new Date(2)"],
+    ["patterns", "/1/", "/2/"],
+    ["typed arrays", "new Uint8Array([1])", "new Uint8Array([2])"],
+  ])("tells apart %s in lists of any length with TLA.eq", async (_title, left, right) => {
+    const results = await runBoth({
+      "main.ts": `const add = (list: readonly unknown[], item: unknown) => {
+  const copy = list.slice();
+  copy.push(item);
+  return copy;
+};
+export const isSame = TLA.forall((list: number[]) =>
+  list.length > 1 ||
+  TLA.eq(add(list, ${left}), add(list, ${left})) && !TLA.eq(add(list, ${left}), add(list, ${right})),
 );
 `,
     });

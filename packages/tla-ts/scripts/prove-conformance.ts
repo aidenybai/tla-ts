@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { type ProofObligation, TlaError } from "../src";
+import type { ProofObligation } from "../src";
 import { findMethods, type Method } from "../src/prover/prep/methods";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, writeResults } from "./corpora";
 import { tlaTs } from "./dist";

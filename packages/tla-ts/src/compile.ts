@@ -15,6 +15,10 @@ export interface CompileOptions {
   files?: ReadonlyMap<string, string>;
 }
 
+interface ProgramSettings {
+  isLowerable: boolean;
+}
+
 export interface CompiledSpec {
   name: string;
   source: string;
@@ -134,17 +138,23 @@ export const getJsTlaRuntime = async () => {
   const fast = await import("./typescript/spec/prepare-fast");
   const host = fast.readBuiltHost(directory);
   const globals = await fast.getHostGlobals(host?.prepared);
-  const built = fast.readBuiltRuntime(directory, globals, host);
-  jsTlaRuntime = built?.isRealmRecorded
-    ? fast.createJsTlaRuntime(built.parts, built.realm)
-    : (await import("./typescript/spec/prepare")).prepareRuntime(directory, globals, built);
+  jsTlaRuntime =
+    host === undefined
+      ? (await import("./typescript/spec/prepare")).prepareRuntime(directory, globals)
+      : fast.startBuiltRuntime(host, globals);
   return jsTlaRuntime;
 };
 
-export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
+export const compileProgram = async (
+  options: CompileOptions,
+  settings: ProgramSettings,
+): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
-  const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
+  const compiled = api.compileJsTla(options, runtime, {
+    isLowerable: settings.isLowerable,
+    isEnvironmentLearned: true,
+  });
   const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
   if (accepted !== undefined) {
     const fileName = getSlashPath(options.fileName ?? "spec.ts");
@@ -160,3 +170,5 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   }
   return compiled;
 };
+
+export const compile = (options: CompileOptions) => compileProgram(options, { isLowerable: true });

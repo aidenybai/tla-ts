@@ -1540,13 +1540,13 @@ const planModel = (
   }
   const sharedCallCode: string[] = [];
   for (const [name, shared] of today.sharedCalls) {
-    const action = exported.get(bindings.get(shared.action) ?? shared.action);
     const checked = exported.get(bindings.get(shared.called) ?? shared.called);
-    if (action === undefined || checked === undefined) {
-      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
+    if (checked === undefined) {
+      throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.called}`);
     }
+    const action = getTaken(shared.node);
     const restIndex =
-      action.node.parameters.at(-1)?.dotDotDotToken === undefined
+      shared.node.parameters.at(-1)?.dotDotDotToken === undefined
         ? -1
         : action.parameters.length - 1;
     const passed = action.parameters
@@ -1557,7 +1557,7 @@ const planModel = (
     const wrapper = getBoundText(name);
     exported.set(wrapper, {
       ...checked,
-      node: action.node,
+      node: shared.node,
       parameters: action.parameters.filter(isTaken),
       types: action.types.filter(isTaken),
     });
@@ -3380,6 +3380,14 @@ const planModel = (
   };
   const isFree = (name: string) =>
     [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
+  const getShownArguments = (name: string, values: string[]) => {
+    const shared = today.sharedCalls.get(name);
+    if (shared === undefined) return `arguments |-> <<${values.join(", ")}>>`;
+    const parameters = getTaken(shared.node).parameters;
+    const positions = [shared.kept, shared.dropped].toSorted((left, right) => left - right);
+    const kept = values[shared.kept > shared.dropped ? shared.kept - 1 : shared.kept];
+    return `arguments |-> <<${values.toSpliced(shared.dropped, 0, kept).join(", ")}>>, oneObject |-> ${JSON.stringify(positions.map((position) => parameters[position]).join(" and "))}`;
+  };
   const defineInvariant = (name: string) => {
     if (defined.has(name)) return;
     defined.add(name);
@@ -3435,7 +3443,7 @@ const planModel = (
       isInitial && !isStateless
         ? `TLCGet("level") > 1 \\/ ${holdsAt(state, values)}`
         : isFree(name) && values.length > 0
-          ? `(${holdsAt(state, values)} \\/ ~PrintT([function |-> ${JSON.stringify(getShownName(name))}, arguments |-> <<${values.join(", ")}>>]))`
+          ? `(${holdsAt(state, values)} \\/ ~PrintT([function |-> ${JSON.stringify(getShownName(name))}, ${getShownArguments(name, values)}]))`
           : holdsAt(state, values);
     if (isStateless && config.invariants.includes(name)) {
       defineAssumed(name, skipUnbuilt(name, bounds, quantify(bounds, check(started, names))));
@@ -3730,11 +3738,21 @@ const planModel = (
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
-    const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
-    const viewOp = define("ViewOf", (operatorName) => {
-      const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
-    });
+    const defineShownView = () => {
+      const viewValue = abstractValues?.view ?? defineViewValue(define, useViewSymmetry);
+      return define("ViewOf", (operatorName) => {
+        const value = `${viewValue}(r.s, Val(r), 0)`;
+        return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      });
+    };
+    const viewOp =
+      exported.get(viewName)?.tags.get("view") === "after"
+        ? define(
+            "ViewOf",
+            (operatorName) =>
+              `${operatorName}(m) == StepEnd(Completed(ModelCall(StepStart(${getState("m")}), ${getBinding(viewName)}, <<>>)).s)`,
+          )
+        : defineShownView();
     if (options.isService === true) serviceView = viewOp;
     steps.push(
       `${viewName} == ${options.isService === true ? calls : `ApplyTo(${viewOp}, ${variable})`}`,
