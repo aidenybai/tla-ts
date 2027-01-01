@@ -51,7 +51,8 @@ ParentNode_moveBefore(s, this, a) ==
             LET slots == O(s, node).slots
                 s1 == WebRangesInserted(WebDropLink(IF MediaIs(s, slots.parent) THEN MediaLosing(WebBeforeRemove(s, node), slots.parent, node) ELSE WebBeforeRemove(s, node), node), this, child, 1)
                 before == IF child = Null THEN O(s1, this).slots.last ELSE O(s1, child).slots.prev
-                s2 == WebQueueTree(WebPutLink(s1, node, this, child), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
+                watched == IF WebState(s1).hasObservers THEN WebAddTransient(s1, node, slots.parent) ELSE s1
+                s2 == WebQueueTree(WebPutLink(watched, node, this, child), slots.parent, <<>>, <<node>>, slots.prev, slots.next)
                 s3 == IF WebState(s2).hasShadows THEN WebSlotsInserted(WebSlotsRemoved(s2, node, slots.parent), node, this) ELSE s2
                 s4 == IF WebState(s3).definitions = <<>> \/ ~WebIsConnected(s3, this) THEN s3 ELSE WebCustomMoved(s3, WebIncludingDescendants(s3, node))
                 s5 == IF WebState(s4).hasForms THEN WebControlsMoved(s4, node) ELSE s4

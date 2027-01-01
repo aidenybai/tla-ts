@@ -153,10 +153,10 @@ WebRemoveQuietly(s, node) ==
       left == IF WebState(s0).hasGates THEN GateClose(s0, WebIncludingDescendants(s0, node)) ELSE s0
       lost == IF MediaIs(s, parent) THEN MediaLosing(left, parent, node) ELSE left
       s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(lost, node), node), node), node)
-      s2 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, parent) ELSE s1
-      s3 == WebStyleChanged(IF WebState(s2).hasShadows THEN WebSlotsRemoved(s2, node, parent) ELSE s2, parent)
-      s4 == IF WebState(s3).definitions = <<>> THEN s3 ELSE IF WebIsConnected(s3, parent)
-            THEN WebCallbackEach(s3, WebIncludingDescendants(s3, node), "disconnectedCallback", <<>>) ELSE s3
+      s2 == IF WebState(s1).definitions = <<>> THEN s1 ELSE IF WebIsConnected(s1, parent)
+            THEN WebCallbackEach(s1, WebIncludingDescendants(s1, node), "disconnectedCallback", <<>>) ELSE s1
+      s3 == IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s2, node, parent) ELSE s2
+      s4 == WebStyleChanged(IF WebState(s3).hasShadows THEN WebSlotsRemoved(s3, node, parent) ELSE s3, parent)
       shown == IF WebState(s4).hasOverlays THEN WebOverlaysRemoved(BlocksRemoved(s4, O(s4, node).slots.doc), WebIncludingDescendants(s4, node)) ELSE BlocksRemoved(s4, O(s4, node).slots.doc)
       s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
       s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
@@ -195,14 +195,15 @@ WebInsertWith(s, node, parent, child, isSuppressed) ==
       before == IF child = Null THEN O(s, parent).slots.last ELSE O(s, child).slots.prev
       emptied == IF isFragment THEN WebQueueTree(WebRemoveEachQuietly(s, nodes), node, <<>>, nodes, Null, Null) ELSE s
       s0 == WebInsertEach(WebRangesInserted(emptied, parent, child, Len(nodes)), nodes, parent, child, doc)
-      s1 == LET placed == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
-            IN IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
-      entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s1, x))
-      noted == IF WebState(s1).hasScoped THEN WebNoteScoped(s1, entered) ELSE s1
-      met == IF WebState(s1).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
-      s2 == WebFold(TrailMarked, WebConnectMarked(WebConnect(met, entered), entered), nodes)
-  IN IF nodes = <<>> THEN s ELSE IF ~WebIsConnected(s1, parent) THEN s1
-     ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(met, parent), entered) ELSE WebStyleChanged(IF WebState(s2).hasSmil THEN SmilEntered(s2, entered) ELSE s2, parent)
+      isConnected == WebIsConnected(s0, parent)
+      entered == ConcatMap(nodes, LAMBDA x : WebIncludingDescendants(s0, x))
+      noted == IF isConnected /\ WebState(s0).hasScoped THEN WebNoteScoped(s0, entered) ELSE s0
+      met == IF ~isConnected \/ WebState(s0).definitions = <<>> THEN noted ELSE WebCustomConnected(noted, entered)
+      placed == IF WebState(met).hasForms THEN WebControlsInserted(met, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(met, x))) ELSE met
+      s1 == IF isSuppressed THEN placed ELSE WebQueueTree(placed, parent, nodes, <<>>, before, child)
+      s2 == WebFold(TrailMarked, WebConnectMarked(WebConnect(s1, entered), entered), nodes)
+  IN IF nodes = <<>> THEN s ELSE IF ~isConnected THEN s1
+     ELSE IF WebIsScript(s1, parent) THEN WebConnect(WebConnectScript(s1, parent), entered) ELSE WebStyleChanged(IF WebState(s2).hasSmil THEN SmilEntered(s2, entered) ELSE s2, parent)
 \* The steps of a style element or a text area whose text or children changed (HTML §4.2.6, §4.10.11).
 WebStyleChanged(s, node) == IF WebIsHtml(s, node, {N("textarea")}) THEN (IF WebSlotOr(s, node, "selection", Absent) = Absent THEN s ELSE SetSlots(s, node, [selection |-> WebSelectionOf(s, node)])) ELSE IF WebIsHtml(s, node, {N("style")}) /\ WebIsConnected(s, node) THEN WebLoadStyle(s, node) ELSE s
 WebInsertEach(s, nodes, parent, child, doc) ==
