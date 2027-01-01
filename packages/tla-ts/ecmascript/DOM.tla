@@ -5361,7 +5361,7 @@ RECURSIVE TallyNoted(_, _, _, _, _)
 RECURSIVE TallyEnter(_, _, _, _, _)
 RECURSIVE QuoteMarks(_)
 RECURSIVE TallyQuotes(_, _)
-RECURSIVE TallyContent(_, _, _, _)
+RECURSIVE TallyContent(_, _, _, _, _)
 RECURSIVE TallyMarkOf(_)
 RECURSIVE TallyMarked(_, _, _)
 RECURSIVE TallyGenerated(_, _, _, _)
@@ -6438,6 +6438,7 @@ RECURSIVE LayoutInkers(_)
 RECURSIVE LayoutTurnArea(_, _)
 RECURSIVE LayoutWrapped(_, _, _)
 RECURSIVE LayoutTurnOf(_, _, _, _)
+RECURSIVE LayoutTurnOne(_, _, _, _)
 RECURSIVE LayoutPassed(_, _, _)
 RECURSIVE LayoutTurnDeep(_, _, _, _)
 RECURSIVE LayoutPointAt(_, _, _)
@@ -6651,7 +6652,7 @@ RECURSIVE LayoutWideOf(_, _, _, _, _)
 RECURSIVE LayoutBoundWide(_, _, _, _, _, _)
 RECURSIVE LayoutClampWide(_, _, _, _, _, _)
 RECURSIVE LayoutLean(_, _, _)
-RECURSIVE LayoutAsked(_, _)
+RECURSIVE LayoutAsked(_, _, _)
 RECURSIVE LayoutBlockWidth(_, _, _, _, _, _)
 RECURSIVE LayoutBlockHeight(_, _, _, _, _)
 RECURSIVE LayoutEmbeddedSize(_, _, _, _, _)
@@ -7527,6 +7528,8 @@ RECURSIVE ViewInsets(_, _, _, _)
 RECURSIVE ViewPort(_, _)
 RECURSIVE ViewStickBy(_, _, _, _, _)
 RECURSIVE ViewReveal(_, _, _, _, _)
+RECURSIVE ViewFollows(_, _, _, _)
+RECURSIVE ViewRefers(_, _, _, _, _)
 RECURSIVE ViewRevealIn(_, _, _, _, _)
 RECURSIVE ViewRevealFrame(_, _, _, _)
 RECURSIVE Element_scrollIntoView(_, _, _)
@@ -10117,6 +10120,44 @@ RECURSIVE VoucherAsk(_, _, _, _)
 RECURSIVE VoucherAnswer(_, _)
 RECURSIVE Document_hasPrivateToken(_, _, _)
 RECURSIVE Document_hasRedemptionRecord(_, _, _)
+RECURSIVE RoleTable(_)
+RECURSIVE RoleWord(_, _, _)
+RECURSIVE RoleSays(_)
+RECURSIVE RoleAims(_, _, _)
+RECURSIVE RoleIsNamed(_, _)
+RECURSIVE RoleHasGlobal(_, _)
+RECURSIVE RoleStays(_, _)
+RECURSIVE RoleGiven(_, _)
+RECURSIVE RoleCells(_, _)
+RECURSIVE RoleOfHeader(_, _, _)
+RECURSIVE RoleIsDrawn(_, _)
+RECURSIVE RoleIsFirst(_, _, _)
+RECURSIVE RoleNative(_, _)
+RECURSIVE RoleIsListed(_, _)
+RECURSIVE RoleIsTaken(_, _)
+RECURSIVE RoleIsLost(_, _)
+RECURSIVE RoleLeast(_, _, _)
+RECURSIVE RoleOf(_, _)
+RECURSIVE RoleReady(_, _)
+RECURSIVE RoleIsAside(_, _)
+RECURSIVE RoleIsOpen(_, _)
+RECURSIVE RoleIsSeen(_, _)
+RECURSIVE RoleIsHidden(_, _)
+RECURSIVE RoleApart(_, _)
+RECURSIVE RoleGenerated(_, _, _)
+RECURSIVE RoleNothing(_)
+RECURSIVE RoleContent(_, _, _, _)
+RECURSIVE RoleValue(_, _, _, _, _)
+RECURSIVE RoleHost(_, _, _, _)
+RECURSIVE RoleText(_, _, _, _)
+RECURSIVE RoleNamed(_, _, _, _)
+RECURSIVE RoleTold(_, _)
+RECURSIVE RoleNameTold(_, _)
+RECURSIVE RoleBelow(_, _)
+RECURSIVE RoleAbove(_, _)
+RECURSIVE RoleAboveTold(_, _)
+RECURSIVE RoleBelowTold(_, _)
+RECURSIVE RoleStateTold(_, _, _)
 RECURSIVE Window_requestIdleCallback(_, _, _)
 RECURSIVE Window_cancelIdleCallback(_, _, _)
 RECURSIVE IdleCall(_, _, _, _)
@@ -40025,11 +40066,13 @@ LayoutBeside(g, box, kid, edges, given, y, x, w, h, whole, Placed(_, _)) ==
       floats == SelectSeq(given, LAMBDA one : one.w > 0)
       isBack == box.v[N("direction")] = N("rtl")
       \* A margin at the end of the line may run past its container, and an automatic width takes up negative margins.
-      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF kid.v[N("width")] \in {N("auto"), N("stretch")} THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
+      isOpen == kid.v[N("width")] \in {N("auto"), N("stretch")}
+      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF isOpen THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
       isShare == FetchFind(kid.v[N("width")], <<37>>, 1) # 0
       width == LayoutLength(N("width"), kid.v[N("width")], w)
       own == IF ~isShare \/ width = Absent THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(width)) \o N("px")) @@ @]
-      Left(margin, taken) == IF margin = Absent \/ taken = 0 THEN margin ELSE LayoutMax(margin - taken, 0)
+      \* Beside a float, an automatic width only fills what is left in the container, even where a negative margin would take it further.
+      Left(margin, taken) == IF margin = Absent THEN margin ELSE IF taken = 0 /\ (margin >= 0 \/ ~isOpen) THEN margin ELSE LayoutMax(margin - taken, 0)
       reaching == IF kid.display # N("embedded") THEN {} ELSE FlexReaching([node |-> kid.node, v |-> LayoutValues(g, kid.node)], 1)
       Reached(sides, space) == IF reaching = {} THEN own ELSE FlexLined(own, reaching, sides, 1, space)
       Wide(from, to) == LET sides == [edges EXCEPT !.margin[4] = Left(@, from - x), !.margin[2] = Left(@, x + w - to)] IN LayoutBlockWidth(g, box, Reached(sides, to - from), sides, to - from, h)
@@ -40958,6 +41001,34 @@ HostSensorKeys ==
     <<"distance", SV("distance")>>, <<"max", SV("max")>>, <<"width", SV("width")>>, <<"height", SV("height")>>>>
 HostPlaceKeys ==
   <<<<"latitude", SV("latitude")>>, <<"longitude", SV("longitude")>>, <<"accuracy", SV("accuracy")>>, <<"altitude", SV("altitude")>>, <<"altitudeAccuracy", SV("altitudeAccuracy")>>, <<"heading", SV("heading")>>, <<"speed", SV("speed")>>>>
+RoleNamedByContent ==
+  Range(WebSplit(N("button cell checkbox columnheader comment gridcell heading link menuitem menuitemcheckbox menuitemradio option radio row rowheader switch tab text treeitem html-summary"), 1, 1, <<>>))
+RoleUnnamed ==
+  Range(WebSplit(N("caption code definition deletion emphasis generic insertion mark none paragraph strong subscript suggestion superscript term time tooltip"), 1, 1, <<>>))
+RoleKnown ==
+  (RoleNamedByContent \ {N("html-summary")}) \cup RoleUnnamed \cup Range(WebSplit(N("alert alertdialog application article banner blockquote combobox complementary contentinfo dialog directory document feed figure form graphics-document graphics-object graphics-symbol grid group image img list listbox listitem log main marquee math menu menubar meter navigation note presentation progressbar radiogroup region rowgroup scrollbar search searchbox sectionfooter sectionheader separator slider spinbutton status table tablist tabpanel textbox timer toolbar tree treegrid"), 1, 1, <<>>))
+    \cup Range(WebSplit(N("doc-abstract doc-acknowledgments doc-afterword doc-appendix doc-backlink doc-biblioentry doc-bibliography doc-biblioref doc-chapter doc-colophon doc-conclusion doc-cover doc-credit doc-credits doc-dedication doc-endnote doc-endnotes doc-epigraph doc-epilogue doc-errata doc-example doc-footnote doc-foreword doc-glossary doc-glossref doc-index doc-introduction doc-noteref doc-notice doc-pagebreak doc-pagefooter doc-pageheader doc-pagelist doc-part doc-preface doc-prologue doc-pullquote doc-qna doc-subtitle doc-tip doc-toc"), 1, 1, <<>>))
+RoleSynonyms == RoleTable(<<<<N("image"), N("img")>>, <<N("none"), N("presentation")>>, <<N("list"), N("directory")>>>>)
+RoleOfHtml ==
+  RoleTable(<<<<N("article"), N("article")>>, <<N("blockquote"), N("blockquote")>>, <<N("button"), N("button")>>, <<N("caption"), N("caption figcaption")>>, <<N("code"), N("code")>>, <<N("definition"), N("dd")>>, <<N("deletion"), N("del s")>>,
+    <<N("dialog"), N("dialog")>>, <<N("emphasis"), N("em")>>, <<N("figure"), N("figure")>>, <<N("form"), N("form")>>, <<N("group"), N("address details fieldset hgroup optgroup")>>, <<N("heading"), N("h1 h2 h3 h4 h5 h6")>>, <<N("html-abbr"), N("abbr")>>,
+    <<N("html-audio"), N("audio")>>, <<N("html-canvas"), N("canvas")>>, <<N("html-cite"), N("cite")>>, <<N("html-embed"), N("embed")>>, <<N("html-iframe"), N("iframe")>>, <<N("html-kbd"), N("kbd")>>, <<N("html-label"), N("label")>>, <<N("html-legend"), N("legend")>>,
+    <<N("html-map"), N("map")>>, <<N("html-object"), N("object")>>, <<N("html-rp"), N("rp")>>, <<N("html-rt"), N("rt")>>, <<N("html-ruby"), N("ruby")>>, <<N("html-var"), N("var")>>, <<N("html-video"), N("video")>>, <<N("insertion"), N("ins")>>,
+    <<N("list"), N("dir dl menu ol ul")>>, <<N("listbox"), N("datalist")>>, <<N("listitem"), N("li")>>, <<N("main"), N("main")>>, <<N("mark"), N("mark")>>, <<N("meter"), N("meter")>>, <<N("navigation"), N("nav")>>, <<N("option"), N("option")>>, <<N("paragraph"), N("p")>>,
+    <<N("progressbar"), N("progress")>>, <<N("row"), N("tr")>>, <<N("rowgroup"), N("tbody tfoot thead")>>, <<N("search"), N("search")>>, <<N("separator"), N("hr")>>, <<N("status"), N("output")>>, <<N("strong"), N("strong")>>, <<N("subscript"), N("sub")>>,
+    <<N("superscript"), N("sup")>>, <<N("table"), N("table")>>, <<N("term"), N("dfn dt")>>, <<N("textbox"), N("textarea")>>, <<N("time"), N("time")>>>>)
+RoleOfInput ==
+  RoleTable(<<<<N("button"), N("button image reset submit")>>, <<N("html-input-color"), N("color")>>, <<N("html-input-date"), N("date")>>, <<N("html-input-datetime-local"), N("datetime-local")>>, <<N("html-input-file"), N("file")>>,
+    <<N("html-input-month"), N("month")>>, <<N("html-input-password"), N("password")>>, <<N("html-input-time"), N("time")>>, <<N("html-input-week"), N("week")>>, <<N("radio"), N("radio")>>, <<N("searchbox"), N("search")>>, <<N("slider"), N("range")>>,
+    <<N("spinbutton"), N("number")>>, <<N("textbox"), N("email tel text url")>>>>)
+RoleOfSvg ==
+  RoleTable(<<<<N("graphics-document"), N("svg")>>, <<N("graphics-object"), N("symbol use")>>, <<N("graphics-symbol"), N("circle ellipse line path polygon polyline rect")>>, <<N("group"), N("a foreignObject g text textPath tspan")>>, <<N("image"), N("image")>>>>)
+RoleGlobals ==
+  Range(WebSplit(N("aria-atomic aria-braillelabel aria-brailleroledescription aria-busy aria-controls aria-current aria-describedby aria-description aria-details aria-dropeffect aria-flowto aria-grabbed aria-hidden aria-keyshortcuts aria-label aria-labelledby aria-live aria-owns aria-relevant aria-roledescription"), 1, 1, <<>>))
+RoleSections == {N("article"), N("aside"), N("nav"), N("section")}
+RoleTexts(at, seen, nodes, gap, Of(_, _)) ==
+  WebFold(LAMBDA acc, node : LET got == Of(acc.seen, node) IN [text |-> acc.text \o (IF acc.text = <<>> \/ got.text = <<>> THEN <<>> ELSE gap) \o got.text, seen |-> got.seen], RoleNothing(seen), nodes)
+RoleControls == {N("combobox"), N("listbox"), N("meter"), N("progressbar"), N("scrollbar"), N("searchbox"), N("slider"), N("spinbutton"), N("textbox")}
 SpeechPatience == NumFromInt(8000)
 CredTypes == [digital |-> SV("digital"), federated |-> SV("federated"), identity |-> SV("identity"), otp |-> SV("otp"), password |-> SV("password"), publicKey |-> SV("public-key")]
 CredBound == {"digital", "federated", "password"}
@@ -49486,7 +49557,8 @@ WebNetworkInformationBuiltin(s, f, m, this, args, nt) ==
     [] m = "get saveData" -> IF ~WebIs(s, this, "NetworkInformation") THEN ThrowTypeError(s) ELSE NetworkInformationSaveData_get_saveData(s, this)
     [] OTHER -> WebStop(<<"NetworkInformation", m>>)
 WebNodeFilterBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"NodeFilter", m>>)
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"NodeFilter", m>>)
 WebNodeIteratorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get root" -> IF ~WebIs(s, this, "NodeIterator") THEN ThrowTypeError(s) ELSE NodeIterator_get_root(s, this)
@@ -72197,10 +72269,11 @@ TallyQuotes(g, target) ==
       parent == O(g.s, target.node).slots.parent
       isInner == WebIs(g.s, parent, "Element") \/ WebIsShadowRoot(g.s, parent)
   IN IF text = N("auto") THEN QuoteMarks(WebLower(WebLanguage(g.s, IF isInner THEN parent ELSE target.node))) ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
-TallyContent(g, target, counters, depth) ==
+TallyContent(g, target, counters, depth, isTold) ==
   LET tokens == CssNoSpace(CssTokensOf(g.cx.known[target].used[N("content")]))
       slash == {i \in DOMAIN tokens : CssIsChar(tokens, i, 47)}
-      shown == IF slash = {} THEN tokens ELSE SubSeq(tokens, 1, (CHOOSE i \in slash : \A j \in slash : i <= j) - 1)
+      cut == CHOOSE i \in slash : \A j \in slash : i <= j
+      shown == IF slash = {} THEN tokens ELSE IF isTold THEN SubSeq(tokens, cut + 1, Len(tokens)) ELSE SubSeq(tokens, 1, cut - 1)
       quotes == TallyQuotes(g, target)
       Mark(level, isClose) == IF quotes = <<>> THEN <<>> ELSE quotes[2 * LayoutMin(level + 1, Len(quotes) \div 2) - (IF isClose THEN 0 ELSE 1)]
       Text(acc, units) == [acc EXCEPT !.pieces = Append(@, [k |-> "text", units |-> units])]
@@ -72231,7 +72304,7 @@ TallyMarked(g, acc, target) ==
       v == g.cx.known[target].used
       set == acc.made[target].counters
       at == TallyAt(set, N("list-item"))
-      content == TallyContent(g, mark, set, acc.depth)
+      content == TallyContent(g, mark, set, acc.depth, FALSE)
       image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE StandImage(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
       hasImage == IF image = Absent THEN FALSE ELSE image.k = "paint" \/ (IF image.k = "paint" THEN FALSE ELSE StandRequest(g, image).data # Absent)
       side == NumDiv(LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0)), v[N("-zoom")])
@@ -72244,7 +72317,7 @@ TallyMarked(g, acc, target) ==
 TallyGenerated(g, acc, target, place) ==
   LET v == g.cx.known[target].used
       entered == TallyEnter(g, acc, target, place, FALSE)
-      content == TallyContent(g, target, entered.last, entered.depth)
+      content == TallyContent(g, target, entered.last, entered.depth, FALSE)
       put == [entered EXCEPT !.last = content.counters, !.depth = content.depth, !.made = (target :> [counters |-> content.counters, pieces |-> content.pieces]) @@ @]
   IN IF target \notin DOMAIN g.cx.known THEN acc ELSE IF v[N("content")] \in {N("none"), N("normal")} \/ v[N("display")] = N("none") THEN acc ELSE TallyMarked(g, put, target)
 TallyWalk(g, acc, node, place) ==
@@ -74580,7 +74653,7 @@ AnchorBounds(query, node) ==
       own == ViewPieces([s |-> g.s, cx |-> g.cx, own |-> found, frags |-> Append(laid, outside)], node)
       turn == LayoutTurnOf(g, laid, node, holder.node)
       Seen(one) ==
-        LET around == LayoutAround(LayoutCorners(turn, one))
+        LET around == LayoutAround(LayoutCorners(LayoutTurnOne(g, laid, one, holder.node), one))
             left == LayoutUnits(around[1])
             top == LayoutUnits(around[2])
         IN [x |-> left, y |-> top, w |-> LayoutUnits(around[3]) - left, h |-> LayoutUnits(around[4]) - top]
@@ -76684,7 +76757,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
       most == IF isRow \/ h # Absent THEN given ELSE LayoutClamp(v, LayoutLimit, N("height"), Absent, FlexExtra(extra)[2])
       lines == FlexLines(items, isWrapped, most, gaps[m])
       Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps[m] * (Len(line) - 1)
-      size == IF given # Absent THEN given ELSE LayoutClamp(v, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines), N("height"), Absent, FlexExtra(extra)[2])
+      size == IF given # Absent THEN given ELSE LayoutClamp(v, LayoutCalced(v, N("height"), WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines), Absent, FlexExtra(extra)[2]), N("height"), Absent, FlexExtra(extra)[2])
       sized == [i \in DOMAIN lines |-> FlexSized(g, box, lines[i], FlexResolve(g, lines[i], m, room, size, gaps[m]), m, room)] \o <<>>
       crosses == IF ~isWrapped /\ room[c] # Absent THEN <<room[c]>> ELSE [i \in DOMAIN sized |-> IF isWrapped \/ isRow = FALSE THEN FlexLineTall(sized[i], c) ELSE LayoutClamp(v, FlexLineTall(sized[i], c), N("height"), Absent, FlexExtra(extra)[2])] \o <<>>
       used == LayoutSum(crosses) + gaps[c] * LayoutMax(Len(lines) - 1, 0)
@@ -78156,6 +78229,9 @@ TableRims(box, grid) ==
       Taken(cell) == (cell.row..(cell.row + cell.rows - 1)) \X (cell.col..(cell.col + cell.cols - 1))
       owner == WebFold(LAMBDA acc, i : [slot \in Taken(grid.cells[i]) |-> i] @@ acc, <<>>, [i \in DOMAIN grid.cells |-> i] \o <<>>)
       At(row, col) == IF <<row, col>> \in DOMAIN owner THEN owner[<<row, col>>] ELSE 0
+      \* No border crosses a cell, even where another one covers a part of it.
+      lapped == {i \in DOMAIN grid.cells : \E slot \in Taken(grid.cells[i]) : owner[slot] # i}
+      IsInside(slots) == \E i \in lapped : slots \subseteq Taken(grid.cells[i])
       isRight == box.v[N("direction")] = N("rtl")
       begin == IF isRight THEN 2 ELSE 4
       end == IF isRight THEN 4 ELSE 2
@@ -78172,10 +78248,10 @@ TableRims(box, grid) ==
       Columned(col, side) == Strips(col, N("table-column"), side) \o Strips(col, N("table-column-group"), side)
       Outer(isOuter, col, side) == IF isOuter THEN Columned(col, side) \o TableRim(box, side) ELSE <<>>
       Across(line, col) ==
-        IF At(line, col) # 0 /\ At(line, col) = At(line + 1, col) THEN Absent
+        IF At(line, col) # 0 /\ At(line, col) = At(line + 1, col) THEN Absent ELSE IF IsInside({<<line, col>>, <<line + 1, col>>}) THEN Absent
         ELSE TableWinner(Cell(line, col, 3) \o Cell(line + 1, col, 1) \o Row(line, 3) \o Row(line + 1, 1) \o Group(line, 3) \o Group(line + 1, 1) \o Outer(line = 0, col, 1) \o Outer(line = rows, col, 3))
       Along(line, row) ==
-        IF At(row, line) # 0 /\ At(row, line) = At(row, line + 1) THEN Absent
+        IF At(row, line) # 0 /\ At(row, line) = At(row, line + 1) THEN Absent ELSE IF IsInside({<<row, line>>, <<row, line + 1>>}) THEN Absent
         ELSE TableWinner(Cell(row, line, end) \o Cell(row, line + 1, begin) \o (IF line = 0 THEN Row(row, begin) \o Group(row, begin) ELSE <<>>) \o (IF line = cols THEN Row(row, end) \o Group(row, end) ELSE <<>>)
                          \o Columned(line, end) \o Columned(line + 1, begin) \o (IF line = 0 THEN TableRim(box, begin) ELSE <<>>) \o (IF line = cols THEN TableRim(box, end) ELSE <<>>))
   IN [across |-> [at \in (0..rows) \X (1..cols) |-> Across(at[1], at[2])], along |-> [at \in (0..cols) \X (1..rows) |-> Along(at[1], at[2])]]
@@ -78777,6 +78853,10 @@ LayoutWrapped(frags, node, v) ==
      ELSE [own EXCEPT !.x = x, !.y = y, !.w = Most(LAMBDA one : one.x + one.w) - x, !.h = Most(LAMBDA one : one.y + one.h) - y, !.border = <<0, 0, 0, 0>>, !.padding = <<0, 0, 0, 0>>]
 LayoutTurnOf(g, frags, node, stop) ==
   IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
+LayoutTurnOne(g, frags, one, stop) ==
+  LET own == IF g.turners = {} \/ one.k # "box" THEN <<>> ELSE SelectSeq(frags, LAMBDA frag : frag.node = one.node /\ frag.k = "box")
+      isSplit == Len(own) > 1 /\ one \in Range(own) /\ (IF Len(own) > 1 THEN LayoutValues(g, one.node)[N("display")] \notin {N("table"), N("inline-table")} ELSE FALSE)
+  IN LayoutTurnOf(g, IF isSplit THEN SelectSeq(frags, LAMBDA frag : frag.node # one.node \/ frag.k # "box" \/ frag = one) ELSE frags, one.node, stop)
 LayoutPassed(g, node, turn) == IF turn.is2D THEN turn ELSE IF (IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutIsDeep(LayoutValues(g, node)) ELSE FALSE) THEN turn ELSE LayoutFlat(turn)
 LayoutTurnDeep(g, frags, node, stop) ==
   LET ups == LayoutUps(g.s, node)
@@ -79282,7 +79362,9 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             size == LayoutBlockWidth(g, box, [boxed EXCEPT !.flow = "flow"], margins, whole, Absent)
             placed == LayoutPlace(g, boxed, x + size.x, state.y + LayoutOr(margins.margin[1], 0), size.w, LayoutBlockHeight(g, boxed, margins, size.w, Absent), <<>>, whole)
             joined == IF box.node = Null \/ left # left THEN <<>> ELSE LET one == placed.frags[1] IN <<LayoutBorderBox(box.node, one.x - one.margin[4], one.y - one.margin[1], one.w + one.margin[2] + one.margin[4], one.h + one.margin[1] + one.margin[3])>>
-            moved == LayoutMoved(boxed, placed, whole, Absent)
+            spare == whole - size.x - size.w - LayoutInset(margins, 2) - LayoutInset(margins, 4)
+            sides == <<LayoutOr(margins.margin[1], 0), LayoutOr(margins.margin[2], spare), LayoutOr(margins.margin[3], 0), LayoutOr(margins.margin[4], size.x)>>
+            moved == LayoutMoved(boxed, [placed EXCEPT !.frags = LayoutMargined(@, sides)], whole, Absent)
         IN [y |-> placed.bottom + LayoutOr(margins.margin[3], 0), frags |-> state.frags \o moved.frags, own |-> state.own \o joined, pending |-> state.pending \o moved.pending]
       IsLow(caption) == caption.v[N("caption-side")] = N("bottom")
       none == [y |-> y, frags |-> <<>>, own |-> <<>>, pending |-> <<>>]
@@ -79432,12 +79514,14 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
         <<Grounded(LayoutFrame(strip.box.node, strip.box.v, ColumnLeft(strip.from, strip.to - strip.from + 1) - (IF strip.to >= strip.from THEN 0 ELSE IF isRight THEN 0 - gaps[1] ELSE gaps[1]), start + gaps[2], TableAcross(widths, gone.cols, strip.from, strip.to - strip.from + 1, gaps[1]), deep, TableNone), "col", strip.from, strip.to)>>)
       \* Rows and their groups hold the positioned boxes in them, and move with what they hold (CSS Positioned Layout 3 §2.1).
       GroupOf(row) == LET i == CHOOSE k \in DOMAIN grid.ends : grid.ends[k] >= row /\ \A other \in DOMAIN grid.ends : grid.ends[other] >= row => k <= other IN [i |-> i, box |-> grid.sections[i].box, first |-> grid.ends[i] - Len(grid.sections[i].rows) + 1, last |-> grid.ends[i]]
-      Carried(moving, holder, begin, depth) ==
+      \* The insets of a row are shares of the height that its group asks for.
+      RowBelow(row) == LET group == GroupOf(row).box IN IF group.node = Null \/ group.display = N("table-row") THEN h ELSE LayoutSize(group.v, N("height"), h, 0)
+      Carried(moving, holder, begin, depth, share) ==
         LET port == <<left + gaps[1], begin, full, depth>>
             mine == IF moving.pending = <<>> \/ ~LayoutHolds(holder.v) THEN [frags |-> <<>>, pending |-> moving.pending] ELSE LayoutHeld(g, holder, moving.pending, port[1], port[2], port[3], port[4], Absent, [frags |-> moving.frags, port |-> Absent])
-        IN IF holder.node = Null THEN moving ELSE LayoutMoved(holder, [frags |-> moving.frags \o mine.frags, pending |-> mine.pending], full, h)
-      InGroup(moving, row) == LET group == GroupOf(row) IN IF group.box.display = N("table-row") THEN moving ELSE Carried(moving, group.box, RowTop(group.first), Deep(group.first, group.last - group.first + 1))
-      InRow(moving, row) == InGroup(Carried(moving, grid.rows[row], RowTop(row), Deep(row, 1)), row)
+        IN IF holder.node = Null THEN moving ELSE LayoutMoved(holder, [frags |-> moving.frags \o mine.frags, pending |-> mine.pending], full, share)
+      InGroup(moving, row) == LET group == GroupOf(row) IN IF group.box.display = N("table-row") THEN moving ELSE Carried(moving, group.box, RowTop(group.first), Deep(group.first, group.last - group.first + 1), h)
+      InRow(moving, row) == InGroup(Carried(moving, grid.rows[row], RowTop(row), Deep(row, 1), RowBelow(row)), row)
       Loose(kids, from) == LET mine == SelectSeq(kids, LayoutIsLoose) IN [frags |-> <<>>, pending |-> [i \in DOMAIN mine |-> [box |-> mine[i], x |-> left, y |-> from, right |-> left + inner, isRight |-> isRight, within |-> Null, rect |-> Absent]] \o <<>>]
       rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE InRow([frags |-> <<Grounded(LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, Deep(row, 1), TableNone), "row", row, row)>>, pending |-> <<>>], row).frags)
       groupFrags == ConcatMap([i \in DOMAIN grid.sections |-> i] \o <<>>, LAMBDA i :
@@ -79449,7 +79533,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       rowed == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : LET group == GroupOf(row) IN
         <<InRow(Loose(grid.rows[row].kids, RowTop(row)), row)>> \o (IF row # group.first \/ group.box.display = N("table-row") THEN <<>> ELSE <<InGroup(Loose(group.box.kids, RowTop(row)), row)>>))
       bare == SelectSeq(grid.sections, LAMBDA section : section.rows = <<>> /\ section.box.node # Null)
-      emptied == [i \in DOMAIN bare |-> Carried(Loose(bare[i].box.kids, start + gaps[2]), bare[i].box, start + gaps[2], 0)] \o <<>>
+      emptied == [i \in DOMAIN bare |-> Carried(Loose(bare[i].box.kids, start + gaps[2]), bare[i].box, start + gaps[2], 0, h)] \o <<>>
       placed == ([i \in DOMAIN cells |-> InRow(Celled(cells[i]), cells[i].row)] \o <<>>) \o rowed \o emptied
       height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall + grown - LayoutSum([row \in DOMAIN grid.rows |-> IF row \in gone.rows THEN heights[row] + gaps[2] ELSE 0] \o <<>>)
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
@@ -79673,7 +79757,7 @@ LayoutGenerated(g, node, name) ==
   LET target == [node |-> node, pseudo |-> name]
       made == LayoutPseudo(node, name)
       v == LayoutValues(g, made)
-      pieces == IF target \in DOMAIN g.tallies THEN g.tallies[target].pieces ELSE TallyContent(g, target, <<>>, 0).pieces
+      pieces == IF target \in DOMAIN g.tallies THEN g.tallies[target].pieces ELSE TallyContent(g, target, <<>>, 0, FALSE).pieces
   IN IF target \notin DOMAIN g.cx.known THEN <<>> ELSE IF v[N("content")] \in {N("none"), N("normal")} THEN <<>>
      ELSE LayoutBoxesOf(g, made, v, LayoutValues(g, node)[N("writing-mode")], (IF TallyIsInside(v) THEN TallyMark(g, made) ELSE <<>>) \o TallyBoxes(g, made, v, pieces))
 LayoutIsUnsummed(s, node) == IF WebIsHtml(s, node, {N("details")}) THEN WebHtmlFrom(s, O(s, node).slots.first, {N("summary")}) = Null ELSE FALSE
@@ -80098,7 +80182,9 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
       isEnded == LayoutIsScroller(g, kid) /\ ~ModeIsCrossed(kid) /\ ~LayoutIsFlex(kid) /\ ~LayoutIsGrid(kid)
       movedTo == LayoutMoved(kid, placed, w, h)
       placedAt == IF g.strip = Absent \/ isAnonymous THEN movedTo ELSE [movedTo EXCEPT !.frags = StripNudged(@, LayoutNudge(kid.v, w, h)[2])]
-      settled == <<LayoutOr(edges.margin[1], 0), w - used.x - used.w - LayoutInset(edges, 2) - LayoutInset(edges, 4), LayoutOr(edges.margin[3], 0), used.x>>
+      \* An automatic margin reaches the container's edge, also past a float (CSS 2 §10.3.3).
+      before == set.fit.left - x + used.x
+      settled == <<LayoutOr(edges.margin[1], 0), w - before - used.w - LayoutInset(edges, 2) - LayoutInset(edges, 4), LayoutOr(edges.margin[3], 0), before>>
       moved == IF edges.margin[2] # Absent /\ edges.margin[4] # Absent THEN placedAt ELSE [placedAt EXCEPT !.frags = LayoutMargined(@, [settled EXCEPT ![2] = LayoutOr(edges.margin[2], @), ![4] = LayoutOr(edges.margin[4], @)])]
   IN CASE kid.k = "text" -> acc
        [] kid.flow = "positioned" -> [acc EXCEPT !.pending = Append(@, IF FetchStarts(kid.v[N("-display")], N("inline")) THEN LayoutStaticInline(box, kid, acc.floats, x, acc.bottom + (IF acc.isOpen THEN 0 ELSE above), w) ELSE LayoutStatic(box, kid, x, acc.bottom + (IF acc.isOpen THEN 0 ELSE above), w))]
@@ -80176,7 +80262,10 @@ LayoutLean(s, box, node) ==
       isOwn == node.type # "pseudo" /\ WebIsHtml(s, node, {N("table"), N("hr")}) /\ WebHasAttr(s, node, N("align"))
       above == SelectSeq(Tail(LayoutUps(s, node)), LAMBDA up : Told(up) # Absent)
   IN IF FetchStarts(word, N("-webkit-")) THEN SubSeq(word, 9, Len(word)) ELSE IF isOwn \/ above = <<>> THEN Absent ELSE Told(above[1])
-LayoutAsked(box, kid) == IF kid.node = Null THEN N("normal") ELSE IF box.node = Null /\ kid.v[N("justify-self")] = N("auto") THEN N("normal") ELSE GridAlign(box, kid, 1).word
+LayoutAsked(g, box, kid) ==
+  LET word == IF kid.node = Null THEN N("normal") ELSE GridAlign(box, kid, 1).word
+      up == SelectSeq(Tail(LayoutUps(g.s, kid.node)), LAMBDA one : LayoutValues(g, one)[N("display")] # N("contents"))[1]
+  IN IF word = N("normal") \/ kid.v[N("justify-self")] # N("auto") THEN word ELSE IF box.node = Null THEN N("normal") ELSE IF LayoutValues(g, up)[N("display")] = N("inline") THEN N("normal") ELSE word
 LayoutBlockWidth(g, box, kid, edges, room, h) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       left == edges.margin[4]
@@ -80186,7 +80275,7 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
       asked == IF kid.node = Null THEN Absent ELSE LayoutWideOf(g, kid, room, extra, free)
       given == IF natural # Absent THEN natural ELSE asked
       span == LayoutPlacedSpan(g, ModeEdged(kid, edges))
-      word == LayoutAsked(box, kid)
+      word == LayoutAsked(g, box, kid)
       isStretched == word = N("stretch") /\ left # Absent /\ right # Absent
       isFit == IF word = N("normal") THEN LayoutIsTable(kid) \/ ModeIsCrossed(kid) ELSE ~isStretched
       stretched == IF isFit THEN LayoutMin(LayoutMax(span[1], free), span[2]) ELSE free
@@ -80511,7 +80600,9 @@ LayoutPinned(g, holder, one, area, limits, sways, isTop) ==
         LayoutToward(holder, IF own = N("auto") THEN [box EXCEPT !.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")] = N("normal")] ELSE box, axis)
       \* The width that's left from the static position on (Appendix A and §6.5).
       begin == one.x - left
-      reach == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin [] OTHER -> Within(1, wide, begin)
+      open == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin [] OTHER -> Within(1, wide, begin)
+      \* A table never has more room than its containing block is wide (https://drafts.csswg.org/css-tables-3/#abspos).
+      reach == IF LayoutIsTable(box) THEN LayoutMin(open, wide) ELSE open
       \* The lines of a box that crosses its container's take what's left of the height.
       deep == CASE ~ModeIsCrossed(box) -> tall [] c # Absent \/ d # Absent -> tall - Zero(c) - Zero(d) [] one.rect = Absent -> tall - (one.y - top) [] OTHER -> Within(2, tall, one.y - top)
       inner == [g EXCEPT !.across = LayoutMax(deep, 0)]
@@ -85177,7 +85268,23 @@ ViewStickBy(got, holder, node, i, by) ==
       goal == by - how.shift
   IN IF stuck = <<>> \/ by = 0 THEN by ELSE IF how.from # Absent /\ goal >= begins THEN IF goal = begins THEN Kept(begins, begins + how.down) ELSE goal + how.down
      ELSE IF how.to # Absent /\ goal <= stops THEN IF goal = stops THEN Kept(stops - how.up, stops) ELSE goal - how.up ELSE goal
-ViewReveal(state, got, node, rect, how) == IF ViewIsPinned(got.s, got, node) THEN ViewRevealFrame(state, got, rect, how) ELSE ViewRevealIn(state, got, ViewHolder(got.s, got, node), rect, how)
+ViewReveal(state, got, node, rect, how) ==
+  LET anchor == IF ViewIsPinned(got.s, got, node) THEN AnchorDefault(got, got.frags, node) ELSE Null
+      still == {axis \in 1..2 : ~ViewFollows(got, node, anchor, axis)}
+  IN IF ~ViewIsPinned(got.s, got, node) THEN ViewRevealIn(state, got, ViewHolder(got.s, got, node), rect, how)
+     ELSE IF anchor = Null \/ still = {1, 2} THEN ViewRevealFrame(state, got, rect, how)
+     ELSE ViewReveal(state, got, anchor, rect, [still |-> still \cup WebFieldOr(how, "still", {})] @@ how)
+ViewFollows(got, node, anchor, axis) ==
+  LET own == LayoutValues(got, node)
+      isTurned == ModeIsTall(LayoutValues(got, WebDocumentElement(got.s, got.doc))[N("writing-mode")])
+      insets == IF axis = 1 THEN <<N("left"), N("right")>> ELSE <<N("top"), N("bottom")>>
+  IN IF anchor = Null THEN FALSE
+     ELSE CssComputed(got.s, got.cx, LayoutTarget(node), N("position-area")) # N("none") \/ LayoutWord(own, IF (axis = 1) # isTurned THEN N("justify-self") ELSE N("align-self")) = N("anchor-center")
+          \/ \E i \in 1..2 : ViewRefers(got, node, anchor, insets[i], CssTokensOf(own[insets[i]]))
+ViewRefers(got, node, anchor, name, ts) ==
+  LET Found(args) == LET told == AnchorRead(args).name IN IF told = Absent THEN anchor ELSE AnchorFound(got, got.frags, node, told, AnchorTreeOf(got, node, name))
+      Fits(found) == IF found = Null THEN FALSE ELSE found = anchor \/ SnapNear(got, found) = SnapNear(got, anchor)
+  IN \E i \in DOMAIN ts : IF ts[i].t \notin {"function", "block"} THEN FALSE ELSE IF ts[i].t = "function" /\ (IF ts[i].t = "function" THEN WebLower(ts[i].v) = N("anchor") ELSE FALSE) THEN Fits(Found(ts[i].args)) ELSE ViewRefers(got, node, anchor, name, ts[i].args)
 ViewRevealIn(state, got, holder, rect, how) ==
   LET isScroller == IF holder = Null THEN TRUE ELSE ViewIsScroller(got, holder)
       port == ViewPort(got, holder)
@@ -85187,7 +85294,7 @@ ViewRevealIn(state, got, holder, rect, how) ==
       area == WebFieldOr(how, "area", Null)
       \* A call's own alignment wins over the target's where the container doesn't snap.
       snapped == IF WebFieldOr(how, "isTold", FALSE) /\ style[N("scroll-snap-type")] = N("none") THEN Null ELSE area
-      By(i, amount) == ViewStickBy(got, holder, area, i, amount)
+      By(i, amount) == IF i \in WebFieldOr(how, "still", {}) THEN 0 ELSE ViewStickBy(got, holder, area, i, amount)
       x == own.scroll[1] + By(1, ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1]))
       y == own.scroll[2] + By(2, ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2]))
       target == IF holder = Null THEN got.doc ELSE holder
@@ -85211,7 +85318,7 @@ ViewRevealFrame(state, got, rect, how) ==
       corner == EmbedCorner(outer, container)
       dx == LayoutUnits(corner[1])
       dy == LayoutUnits(corner[2])
-  IN IF container = Null THEN state ELSE IF ~isSame \/ outer.own = <<>> THEN state ELSE ViewReveal([state EXCEPT !.s = outer.s], outer, container, <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>, how)
+  IN IF container = Null THEN state ELSE IF ~isSame \/ outer.own = <<>> THEN state ELSE ViewReveal([state EXCEPT !.s = outer.s], outer, container, <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>, [still |-> {}] @@ how)
 Element_scrollIntoView(s, this, a) ==
   LET arg == a[1]
       isBoolean == arg \in {True, False}
@@ -85289,7 +85396,7 @@ SketchIsPast(got, node, frag) ==
       Depth(p) == NumAdd(NumAdd(NumMul(turn.m[4], p[1]), NumMul(turn.m[8], p[2])), turn.m[16])
   IN IF turn = Absent THEN FALSE ELSE IF turn.is2D THEN FALSE ELSE LET corners == LayoutCorners(Absent, frag) IN \E i \in 1..4 : ~NumLess(PosZero, Depth(corners[i]))
 SketchPlace(got, node, frag) ==
-  LET turn == LayoutTurnOf(got, got.frags, node, Null)
+  LET turn == IF WebFieldOr(frag, "node", Null) = node THEN LayoutTurnOne(got, got.frags, frag, Null) ELSE LayoutTurnOf(got, got.frags, node, Null)
       view == got.cx.view
       corners == IF "spin" \in DOMAIN frag THEN [i \in 1..4 |-> SketchTurned(got, node, PathMapped(frag.spin, LayoutCorners(Absent, frag)[i]))] \o <<>> ELSE LayoutCorners(turn, frag)
   IN IF SketchIsPast(got, node, frag) THEN SketchNumbers(<<PosZero, PosZero, view[1], PosZero, view[1], view[2], PosZero, view[2]>>) ELSE
@@ -86015,7 +86122,7 @@ ViewOf(s, node) ==
       laid == LayoutFor(s, doc)
   IN IF isLaid THEN laid @@ [own |-> SelectSeq(laid.frags, LAMBDA one : one.node = node /\ one.k # "marker" /\ (one.k # "text" \/ ~LayoutIsPseudo(node))), doc |-> doc]
      ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, inks |-> {}, spread |-> {}, isReordered |-> FALSE, own |-> <<>>, doc |-> doc]
-ViewAround(got, frag) == LayoutBounds(LayoutTurnOf(got, got.frags, frag.node, Null), LayoutCorners(Absent, frag))
+ViewAround(got, frag) == LayoutBounds(LayoutTurnOne(got, got.frags, frag, Null), LayoutCorners(Absent, frag))
 ViewRects(s, boxes) ==
   LET made == WebFold(LAMBDA acc, box : LET rect == ViewRect(acc.s, box) IN [s |-> rect.s, list |-> Append(acc.list, rect.v)], [s |-> s, list |-> <<>>], boxes) IN GeometryMake(made.s, "DOMRectList", [rects |-> made.list])
 ViewBoxes(got, frags) == [i \in DOMAIN frags |-> ViewAround(got, frags[i])] \o <<>>
@@ -96492,6 +96599,11 @@ HostAct(s, id, key, name, state, data) ==
        [] key = N("cookies") -> WebInPage(s, id, HostCookies)
        [] key = N("cookie") -> WebInPage(s, id, LAMBDA t : HostNamedCookie(t, name))
        [] key = N("sketch") -> SketchOf(s, id)
+       [] key = N("role") -> RoleTold(s, data)
+       [] key = N("label") -> RoleNameTold(s, data)
+       [] key \in {N("checked"), N("pressed")} -> RoleStateTold(s, data, key)
+       [] key = N("below") -> RoleBelowTold(s, data)
+       [] key = N("above") -> RoleAboveTold(s, data)
        [] key = N("dropCookies") -> WebInPage(s, id, LAMBDA t : LET dropped == WebCookies(t, WebOriginUrl(t)) IN Ok(SetWebState(t, [cookies |-> SelectSeq(WebState(t).cookies, LAMBDA cookie : ~\E i \in DOMAIN dropped : dropped[i] = cookie)]), Undefined))
        [] key = N("createSensor") -> SensorMake(s, name, fields)
        [] key = N("updateSensor") -> SensorUpdate(s, name, fields)
@@ -96636,6 +96748,228 @@ VoucherAsk(s, this, units, isQuery) ==
 VoucherAnswer(s, task) == IF task.isFull THEN DeviceRefusal(s, task.promise, "NotAllowedError") ELSE StreamResolve(s, task.promise, False)
 Document_hasPrivateToken(s, this, a) == VoucherAsk(s, this, a[1].value, FALSE)
 Document_hasRedemptionRecord(s, this, a) == VoucherAsk(s, this, a[1].value, TRUE)
+RoleTable(rows) ==
+  LET pairs == ConcatMap(rows, LAMBDA row : LET names == WebSplit(row[2], 1, 1, <<>>) IN [i \in DOMAIN names |-> <<names[i], row[1]>>] \o <<>>)
+  IN [name \in {pairs[i][1] : i \in DOMAIN pairs} |-> pairs[CHOOSE i \in DOMAIN pairs : pairs[i][1] = name][2]]
+RoleWord(s, node, name) == WebAttrOr(s, node, name, <<>>)
+RoleSays(text) == \E i \in DOMAIN text : text[i] \notin WebSpaces
+RoleAims(s, node, name) == LayoutOr(WebLinked(s, node, [name |-> name, t |-> [k |-> "nullable", t |-> [k |-> "array", t |-> [k |-> "interface", name |-> "Element"]]]], "Element"), <<>>)
+RoleIsNamed(s, node) == RoleSays(RoleWord(s, node, N("aria-label"))) \/ RoleAims(s, node, N("aria-labelledby")) # <<>> \/ RoleSays(RoleWord(s, node, N("title")))
+RoleHasGlobal(s, node) == LET attrs == O(s, node).slots.attrs IN \E i \in DOMAIN attrs : attrs[i].ns = Null /\ attrs[i].local \in RoleGlobals /\ RoleSays(attrs[i].value)
+RoleStays(s, node) == RoleHasGlobal(s, node) \/ WebIsFocusable(s, node)
+RoleGiven(s, node) ==
+  LET words == WebSplit(WebLower(RoleWord(s, node, N("role"))), 1, 1, <<>>)
+      fit == SelectSeq(words, LAMBDA word : word \in RoleKnown /\ (word \notin {N("form"), N("region")} \/ RoleIsNamed(s, node)))
+  IN IF fit = <<>> THEN <<>> ELSE IF fit[1] \in DOMAIN RoleSynonyms THEN RoleSynonyms[fit[1]] ELSE fit[1]
+RoleCells(s, table) ==
+  LET rows == SelectSeq(WebDescendants(s, table), LAMBDA node : WebIsHtml(s, node, {N("tr")}) /\ WebAncestor(s, node, {N("table")}) = table)
+      Put(row, state, cell) ==
+        LET width == TableSpanOf([s |-> s], [node |-> cell], N("colspan"))
+            tall == TableSpanOf([s |-> s], [node |-> cell], N("rowspan"))
+            height == IF tall = 0 THEN Len(rows) + 1 - row ELSE LayoutMin(tall, Len(rows) + 1 - row)
+            Next[col \in 1..100000] == IF <<row, col>> \in state.taken THEN Next[col + 1] ELSE col
+            col == Next[state.at]
+        IN [cells |-> Append(state.cells, [node |-> cell, row |-> row, col |-> col, rows |-> height, cols |-> width]), taken |-> state.taken \cup ((row..(row + height - 1)) \X (col..(col + width - 1))), at |-> col + width]
+  IN WebFold(LAMBDA acc, row : WebFold(LAMBDA state, cell : Put(row, state, cell), [acc EXCEPT !.at = 1], SelectSeq(WebChildren(s, rows[row]), LAMBDA kid : WebIsHtml(s, kid, {N("td"), N("th")}))),
+             [cells |-> <<>>, taken |-> {}, at |-> 1], [row \in DOMAIN rows |-> row] \o <<>>).cells
+RoleOfHeader(s, node, plain) ==
+  LET scope == WebLower(RoleWord(s, node, N("scope")))
+      table == WebAncestor(s, node, {N("table")})
+      cells == RoleCells(s, table)
+      own == SelectSeq(cells, LAMBDA cell : cell.node = node)[1]
+      data == SelectSeq(cells, LAMBDA cell : WebIsHtml(s, cell.node, {N("td")}))
+      HasRow == \E i \in DOMAIN data : data[i].row < own.row + own.rows /\ own.row < data[i].row + data[i].rows
+      HasCol == \E i \in DOMAIN data : data[i].col < own.col + own.cols /\ own.col < data[i].col + data[i].cols
+  IN CASE scope \in {N("col"), N("colgroup")} -> N("columnheader")
+       [] scope \in {N("row"), N("rowgroup")} -> N("rowheader")
+       [] table = Null \/ (IF table = Null THEN TRUE ELSE \A i \in DOMAIN cells : cells[i].node # node) -> plain
+       [] ~HasRow -> N("columnheader") [] ~HasCol -> N("rowheader") [] OTHER -> plain
+RoleIsDrawn(s, node) ==
+  LET told == SelectSeq(WebChildren(s, node), LAMBDA kid : ShapeLocal(s, kid) \in {N("title"), N("desc")}) IN
+  RoleStays(s, node) \/ \E i \in DOMAIN told : RoleSays(Val(Node_get_textContent(s, told[i])).value)
+RoleIsFirst(s, node, parents) == LET parent == O(s, node).slots.parent IN WebIsHtml(s, parent, parents) /\ WebHtmlFrom(s, WebLink(s, parent, "first"), {O(s, node).slots.local}) = node
+RoleNative(s, node) ==
+  LET local == O(s, node).slots.local
+      type == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) ELSE <<>>
+      list == WebById(s, WebRoot(s, node), RoleWord(s, node, N("list")))
+      holder == WebAncestor(s, node, {N("table")})
+      cell == IF holder = Null THEN N("cell") ELSE IF RoleGiven(s, holder) \in {N("grid"), N("treegrid")} THEN N("gridcell") ELSE N("cell")
+      part == IF WebAncestor(s, node, RoleSections \cup {N("main")}) = Null THEN <<N("banner"), N("contentinfo")>> ELSE <<N("sectionheader"), N("sectionfooter")>>
+  IN CASE WebIsHtml(s, node, {N("a"), N("area")}) -> IF WebLinkHref(s, node) = Absent THEN N("generic") ELSE N("link")
+       [] WebIsHtml(s, node, {N("img")}) ->
+            LET Holds(name) == RoleSays(RoleWord(s, node, name))
+                \* An image without a source and a name represents nothing (HTML §4.8.3).
+                isNothing == ~Holds(N("alt")) /\ (WebHasAttr(s, node, N("alt")) \/ ~(Holds(N("title")) \/ Holds(N("src")) \/ Holds(N("srcset"))))
+            IN IF isNothing /\ ~Holds(N("aria-label")) /\ ~RoleSays(ConcatMap(RoleAims(s, node, N("aria-labelledby")), LAMBDA one : Val(Node_get_textContent(s, one)).value)) THEN N("none") ELSE N("image")
+       [] WebIsHtml(s, node, {N("input")}) ->
+            IF type = N("checkbox") THEN IF WebHasAttr(s, node, N("switch")) THEN N("switch") ELSE N("checkbox") ELSE
+            IF type \in {N("email"), N("search"), N("tel"), N("text"), N("url")} /\ (IF list = Null THEN FALSE ELSE WebIsHtml(s, list, {N("datalist")})) THEN N("combobox") ELSE IF type \in DOMAIN RoleOfInput THEN RoleOfInput[type] ELSE N("generic")
+       [] WebIsHtml(s, node, {N("aside")}) ->
+            LET above == WebAncestor(s, node, RoleSections \cup {N("main")}) IN IF above = Null \/ WebIsHtml(s, above, {N("main")}) \/ RoleIsNamed(s, node) THEN N("complementary") ELSE N("generic")
+       [] WebIsHtml(s, node, {N("li")}) -> IF RoleIsListed(s, O(s, node).slots.parent) \/ RoleIsTaken(s, node) THEN N("listitem") ELSE N("generic")
+       [] WebIsHtml(s, node, {N("section")}) -> IF RoleIsNamed(s, node) THEN N("region") ELSE N("generic")
+       [] WebIsHtml(s, node, {N("header")}) -> part[1]
+       [] WebIsHtml(s, node, {N("footer")}) -> part[2]
+       [] WebIsHtml(s, node, {N("summary")}) -> IF RoleIsFirst(s, node, {N("details")}) THEN N("html-summary") ELSE N("generic")
+       [] WebIsHtml(s, node, {N("select")}) -> IF PickIsList(s, node) THEN N("listbox") ELSE N("combobox")
+       [] WebIsHtml(s, node, {N("td")}) -> cell
+       [] WebIsHtml(s, node, {N("th")}) -> RoleOfHeader(s, node, cell)
+       [] WebIs(s, node, "HTMLElement") -> IF local \in DOMAIN RoleOfHtml THEN RoleOfHtml[local] ELSE N("generic")
+       [] ShapeLocal(s, node) = N("a") /\ WebLinkHref(s, node) # Absent -> N("link")
+       [] WebIs(s, node, "SVGElement") -> IF local \in DOMAIN RoleOfSvg /\ (local \in {N("svg"), N("text")} \/ RoleIsDrawn(s, node)) THEN RoleOfSvg[local] ELSE N("none")
+       [] WebIs(s, node, "MathMLElement") /\ local = N("math") -> N("math")
+       [] OTHER -> N("generic")
+RoleIsListed(s, up) ==
+  IF up = Null THEN FALSE ELSE IF ~WebIs(s, up, "Element") THEN FALSE
+  ELSE LET role == RoleOf(s, up) IN role = N("list") \/ (role \in {N("generic"), N("none")} /\ RoleIsListed(s, O(s, up).slots.parent))
+RoleIsTaken(s, node) ==
+  \E one \in Range(WebDescendants(s, WebRoot(s, node))) :
+    IF ~WebIs(s, one, "Element") \/ WebIsHtml(s, one, {N("li")}) THEN FALSE ELSE WebHasAttr(s, one, N("aria-owns")) /\ node \in Range(RoleAims(s, one, N("aria-owns"))) /\ RoleOf(s, one) = N("list")
+RoleIsLost(s, node) ==
+  LET holder == IF WebIsHtml(s, node, {N("caption"), N("tbody"), N("td"), N("tfoot"), N("th"), N("thead"), N("tr")}) THEN WebAncestor(s, node, {N("table")}) ELSE Null
+  IN IF holder = Null THEN FALSE ELSE RoleOf(s, holder) = N("none") /\ ~RoleStays(s, node)
+RoleLeast(s, node, role) ==
+  IF role \in {N("generic"), N("none")} /\ WebIs(s, node, "HTMLElement") /\ (WebHasAttr(s, node, N("autofocus")) \/ WebHasAttr(s, node, N("popover")) \/ (WebHasAttr(s, node, N("draggable")) /\ WebLower(RoleWord(s, node, N("draggable"))) # N("false"))) THEN N("group") ELSE role
+RoleOf(s, node) ==
+  LET given == RoleGiven(s, node)
+      isNative == given = <<>> \/ (given = N("none") /\ RoleStays(s, node))
+  IN RoleLeast(s, node, IF ~isNative THEN given ELSE IF given = <<>> /\ RoleIsLost(s, node) THEN N("none") ELSE RoleNative(s, node))
+RoleReady(s, node) ==
+  LET ready == TextReady(s, O(s, node).slots.doc)
+      bare == [root |-> WebDocumentElement(s, O(s, node).slots.doc), frags |-> ready.frags, s |-> ready.s, cx |-> ready.cx]
+      owners == SelectSeq(WebDescendants(s, WebRoot(s, node)), LAMBDA one : IF ~WebIs(s, one, "Element") THEN FALSE ELSE WebHasAttr(s, one, N("aria-owns")) /\ RoleIsOpen([g |-> bare], one) /\ ~RoleIsAside(s, one))
+      Own(acc, owner) == WebFold(LAMBDA map, one : IF one \in DOMAIN map \/ WebIsInclusiveAncestor(s, one, owner) THEN map ELSE (one :> owner) @@ map, acc, RoleAims(s, owner, N("aria-owns")))
+  IN [g |-> [tallies |-> TallyAll(bare)] @@ bare, root |-> node, owned |-> WebFold(Own, <<>>, owners)]
+RoleIsAside(s, node) == WebLower(RoleWord(s, node, N("aria-hidden"))) = N("true")
+RoleIsOpen(at, node) ==
+  LET target == LayoutTarget(node) IN
+  IF WebIsHtml(at.g.s, node, {N("area")}) THEN MapIsShown(at.g.s, node) ELSE CssHasStyle(at.g.s, target) /\ CssIsShown(at.g.s, at.g.cx, target) /\ SkipStyled(at.g.s, at.g.cx, target) # "hidden"
+RoleIsSeen(at, node) == CssComputed(at.g.s, at.g.cx, LayoutTarget(node), N("visibility")) = N("visible")
+RoleIsHidden(at, node) ==
+  ~RoleIsOpen(at, node) \/ (~WebIsHtml(at.g.s, node, {N("area")}) /\ ~RoleIsSeen(at, node)) \/ \E up \in Range(WebFlatLine(at.g.s, node)) : WebIs(at.g.s, up, "Element") /\ (IF WebIs(at.g.s, up, "Element") THEN RoleIsAside(at.g.s, up) ELSE FALSE)
+RoleApart(display, text) == IF text = <<>> \/ display \in {N("inline"), N("contents")} THEN text ELSE <<32>> \o text \o <<32>>
+RoleGenerated(at, node, name) ==
+  LET target == [node |-> node, pseudo |-> name]
+      v == at.g.cx.known[target].used
+      word == v[N("content")]
+      isTallied == target \in DOMAIN at.g.tallies
+      tally == at.g.tallies[target]
+      pieces == IF name = N("::marker") /\ word = N("normal") THEN tally.pieces
+                ELSE IF word \in {N("none"), N("normal")} THEN <<>> ELSE TallyContent(at.g, target, IF isTallied THEN tally.counters ELSE <<>>, 0, TRUE).pieces
+      text == ConcatMap(pieces, LAMBDA piece : IF piece.k = "text" THEN piece.units ELSE <<>>)
+      \* A summary's triangle stands for its state, which isn't part of its name.
+      isArrow == name = N("::marker") /\ word = N("normal") /\ CssComputed(at.g.s, at.g.cx, LayoutTarget(node), N("list-style-type")) \in {N("disclosure-open"), N("disclosure-closed")}
+  IN IF target \notin DOMAIN at.g.cx.known \/ isArrow THEN <<>> ELSE IF v[N("display")] = N("none") \/ v[N("visibility")] # N("visible") \/ (name = N("::marker") /\ ~isTallied) THEN <<>>
+     ELSE RoleApart(IF name = N("::marker") THEN N("inline") ELSE v[N("display")], text)
+RoleNothing(seen) == [text |-> <<>>, seen |-> seen]
+RoleContent(at, seen, node, how) ==
+  LET s == at.g.s
+      owned == at.owned
+      kids == SelectSeq(IF TextIsReplaced(s, node) THEN <<>> ELSE LayoutKids(s, node), LAMBDA kid : kid \notin DOMAIN owned)
+      moved == SelectSeq(RoleAims(s, node, N("aria-owns")), LAMBDA one : IF one \in DOMAIN owned THEN owned[one] = node ELSE FALSE)
+      got == RoleTexts(at, seen, kids \o moved, <<>>, LAMBDA now, kid : IF kid \in now \cup how.open THEN RoleNothing(now) ELSE RoleText(at, now, kid, [how EXCEPT !.isIn = TRUE]))
+      Made(name) == IF LayoutTarget(node) \in DOMAIN at.g.cx.known THEN RoleGenerated(at, node, name) ELSE <<>>
+  IN [got EXCEPT !.text = Made(N("::marker")) \o Made(N("::before")) \o @ \o Made(N("::after"))]
+RoleValue(at, seen, node, role, how) ==
+  LET s == at.g.s
+      isField == WebIsHtml(s, node, {N("input"), N("textarea")})
+      picked == SelectSeq(WebDescendants(s, node), LAMBDA one : IF ~WebIs(s, one, "Element") THEN FALSE ELSE RoleGiven(s, one) = N("option") /\ RoleWord(s, one, N("aria-selected")) = N("true"))
+      Told(text) == [text |-> text, seen |-> seen]
+  IN CASE role \in {N("combobox"), N("listbox")} /\ WebIsHtml(s, node, {N("select")}) -> Told(WebJoined(LET chosen == WebSelected(s, node) IN [i \in DOMAIN chosen |-> PickLabel(s, chosen[i])] \o <<>>))
+       [] role \in {N("combobox"), N("listbox")} /\ ~isField /\ picked # <<>> -> RoleTexts(at, seen, picked, <<32>>, LAMBDA now, one : RoleText(at, now, one, [how EXCEPT !.isIn = TRUE]))
+       [] role = N("listbox") -> Told(<<>>)
+       [] role \in {N("combobox"), N("searchbox"), N("textbox")} -> IF isField THEN Told(WebTextOf(s, node)) ELSE RoleContent(at, seen, node, how)
+       [] RoleSays(RoleWord(s, node, N("aria-valuetext"))) -> Told(RoleWord(s, node, N("aria-valuetext")))
+       [] RoleSays(RoleWord(s, node, N("aria-valuenow"))) -> Told(RoleWord(s, node, N("aria-valuenow")))
+       [] isField -> Told(WebTextOf(s, node))
+       [] WebIsHtml(s, node, {N("meter"), N("progress")}) -> Told(RoleWord(s, node, N("value")))
+       [] OTHER -> RoleContent(at, seen, node, how)
+RoleHost(at, seen, node, how) ==
+  LET s == at.g.s
+      type == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) ELSE <<>>
+      Word(name) == [text |-> RoleWord(s, node, name), seen |-> seen]
+      Of(nodes) == RoleTexts(at, seen, nodes, <<32>>, LAMBDA now, one : IF one \in how.open \cup now THEN RoleNothing(now) ELSE RoleText(at, now, one, [how EXCEPT !.isIn = TRUE, !.open = @ \cup {node}]))
+      Kid(name) == LET kids == SelectSeq(WebChildren(s, node), LAMBDA kid : WebIsHtml(s, kid, {name}) /\ ~RoleIsHidden(at, kid)) IN IF kids = <<>> THEN <<>> ELSE <<kids[1]>>
+      labels == IF WebIsLabelable(s, node) THEN SelectSeq(WebFormNodes(s, node, [kind |-> "labels"]), LAMBDA label : ~RoleIsHidden(at, label)) ELSE <<>>
+      titles == SelectSeq(WebChildren(s, node), LAMBDA kid : ShapeLocal(s, kid) = N("title"))
+      first == WebElementChildren(s, node)
+      links == SelectSeq(O(s, node).slots.attrs, LAMBDA attr : attr.ns = HtmlXlink /\ attr.local = N("title"))
+      figure == WebAncestor(s, node, {N("figure")})
+      Told(text) == [text |-> text, seen |-> seen]
+      isLone == IF figure = Null THEN FALSE ELSE WebStripSpaces(Val(Node_get_textContent(s, figure)).value) = WebStripSpaces(ConcatMap(SelectSeq(WebChildren(s, figure), LAMBDA kid : WebIsHtml(s, kid, {N("figcaption")})), LAMBDA kid : Val(Node_get_textContent(s, kid)).value))
+                  /\ Len(SelectSeq(WebDescendants(s, figure), LAMBDA one : TextIsReplaced(s, one))) = 1
+  IN CASE type = N("image") -> <<Of(labels), Word(N("alt")), Word(N("title")), Told(N("Submit"))>>
+       [] type \in {N("button"), N("reset"), N("submit")} -> <<Of(labels), Told(FieldTold(s, node)), Word(N("title"))>>
+       [] type # <<>> \/ WebIsHtml(s, node, {N("textarea")}) -> <<Of(labels), Word(N("title")), Word(N("placeholder")), Word(N("aria-placeholder"))>>
+       [] labels # <<>> -> <<Of(labels)>>
+       [] WebIsHtml(s, node, {N("fieldset")}) -> <<Of(Kid(N("legend")))>>
+       [] WebIsHtml(s, node, {N("table")}) -> <<Of(Kid(N("caption")))>>
+       [] WebIsHtml(s, node, {N("area")}) -> <<Word(N("alt"))>>
+       [] WebIsHtml(s, node, {N("img")}) -> IF WebHasAttr(s, node, N("alt")) THEN <<Word(N("alt"))>> ELSE <<Word(N("title"))>> \o (IF isLone THEN LET told == SelectSeq(WebChildren(s, figure), LAMBDA kid : WebIsHtml(s, kid, {N("figcaption")})) IN <<Of(told)>> ELSE <<>>)
+       [] WebIsHtml(s, node, {N("optgroup")}) -> IF (IF first = <<>> THEN FALSE ELSE WebIsHtml(s, first[1], {N("legend")})) THEN <<Of(<<first[1]>>)>> ELSE <<Word(N("label"))>>
+       [] WebIsHtml(s, node, {N("option")}) -> <<Word(N("label"))>>
+       [] WebIs(s, node, "SVGElement") -> (IF titles = <<>> THEN <<>> ELSE <<Told(Val(Node_get_textContent(s, titles[1])).value)>>) \o (IF links = <<>> \/ ShapeLocal(s, node) # N("a") THEN <<>> ELSE <<Told(links[1].value)>>)
+       [] OTHER -> <<>>
+RoleText(at, seen, node, how) ==
+  LET s == at.g.s
+      isText == WebIs(s, node, "Text")
+      up == LayoutTarget(WebFlatParent(s, node))
+      isStyled == up \in DOMAIN at.g.cx.known
+      data == O(s, node).slots.data
+  IN IF isText THEN [text |-> IF ~isStyled THEN data ELSE IF ~how.isBare /\ at.g.cx.known[up].used[N("visibility")] # N("visible") THEN <<>> ELSE TextDrawn(s, at.g.cx, at.g, 1, Len(data), node, at.g.cx.known[up].used), seen |-> seen \cup {node}]
+     ELSE IF ~WebIs(s, node, "Element") THEN RoleNothing(seen)
+     ELSE LET got == RoleNamed(at, seen, node, [how EXCEPT !.open = @ \cup {node}])
+              display == IF LayoutTarget(node) \in DOMAIN at.g.cx.known THEN at.g.cx.known[LayoutTarget(node)].used[N("display")] ELSE N("inline")
+          IN [text |-> IF WebIsHtml(s, node, {N("br")}) THEN <<32>> ELSE RoleApart(display, got.text), seen |-> got.seen \cup {node}]
+RoleNamed(at, seen, node, how) ==
+  LET s == at.g.s
+      role == RoleOf(s, node)
+      isRoot == node = at.root
+      isGone == IF how.isBare THEN FALSE ELSE RoleIsAside(s, node) \/ (IF isRoot \/ node \in DOMAIN at.owned THEN ~RoleIsOpen(at, node) \/ (isRoot /\ RoleIsHidden(at, node)) ELSE ~RoleIsOpen(at, node))
+      isFaint == IF how.isBare THEN FALSE ELSE ~WebIsHtml(s, node, {N("area")}) /\ ~RoleIsSeen(at, node)
+      aims == IF how.isHeld THEN <<>> ELSE RoleAims(s, node, N("aria-labelledby"))
+      held == RoleTexts(at, seen, aims, <<32>>, LAMBDA now, one : IF one \in now THEN RoleNothing(now) ELSE RoleText(at, now, one, [how EXCEPT !.isHeld = TRUE, !.isIn = TRUE, !.isBare = RoleIsHidden(at, one)]))
+      label == RoleWord(s, node, N("aria-label"))
+      hosts == IF role = N("none") /\ ~WebIsHtml(s, node, {N("caption"), N("label"), N("legend")}) THEN <<>> ELSE RoleHost(at, seen, node, how)
+      good == SelectSeq(hosts, LAMBDA one : RoleSays(one.text))
+      \* HTML-AAM names the cells and rows of a table by attributes only.
+      isCell == RoleGiven(s, node) = <<>> /\ WebIsHtml(s, node, {N("td"), N("th"), N("tr")})
+      content == RoleContent(at, seen, node, how)
+  IN CASE isGone -> RoleNothing(seen)
+       [] isFaint -> RoleContent(at, seen, node, how)
+       [] RoleSays(held.text) -> held
+       [] ~isRoot /\ how.isIn /\ role \in RoleControls -> RoleValue(at, seen, node, role, how)
+       [] RoleSays(label) /\ ~WebIsSlot(s, node) -> [text |-> label, seen |-> seen]
+       [] good # <<>> -> good[1]
+       [] ShapeLocal(s, node) \in TextUndrawn -> RoleNothing(seen)
+       [] (how.isIn \/ (role \in RoleNamedByContent /\ ~isCell)) /\ RoleSays(content.text) -> content
+       [] WebIsHtml(s, node, {N("img")}) /\ role = N("none") -> RoleNothing(seen)
+       [] RoleSays(RoleWord(s, node, N("title"))) -> [text |-> RoleWord(s, node, N("title")), seen |-> seen]
+       [] OTHER -> IF how.isIn THEN content ELSE RoleNothing(seen)
+RoleTold(s, node) == Ok(s, Str(IF WebIsConnected(s, node) THEN RoleOf(s, node) ELSE <<>>))
+RoleNameTold(s, node) ==
+  LET at == RoleReady(s, node)
+      got == RoleNamed(at, {}, node, [isHeld |-> FALSE, isBare |-> FALSE, isIn |-> FALSE, open |-> {node}])
+  IN Ok(s, Str(IF ~WebIsConnected(s, node) \/ (RoleGiven(s, node) \in RoleUnnamed /\ RoleOf(s, node) = RoleGiven(s, node)) THEN <<>> ELSE WebStripSpaces(got.text)))
+RoleBelow(at, node) ==
+  LET s == at.g.s
+      kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : kid \notin DOMAIN at.owned)
+      moved == SelectSeq(RoleAims(s, node, N("aria-owns")), LAMBDA one : IF one \in DOMAIN at.owned THEN at.owned[one] = node ELSE FALSE)
+  IN ConcatMap(SelectSeq(kids \o moved, LAMBDA kid : WebIs(s, kid, "Element")), LAMBDA kid :
+       IF ~RoleIsOpen(at, kid) \/ RoleIsAside(s, kid) THEN <<>> ELSE IF RoleIsSeen(at, kid) /\ RoleOf(s, kid) \notin {N("generic"), N("none")} THEN <<kid>> ELSE RoleBelow(at, kid))
+RoleAbove(at, node) ==
+  LET up == IF node \in DOMAIN at.owned THEN at.owned[node] ELSE WebFlatParent(at.g.s, node) IN
+  IF up = Null THEN Null ELSE IF ~WebIs(at.g.s, up, "Element") THEN Null ELSE IF RoleIsSeen(at, up) /\ RoleOf(at.g.s, up) \notin {N("generic"), N("none")} THEN up ELSE RoleAbove(at, up)
+RoleAboveTold(s, node) == Ok(s, RoleAbove(RoleReady(s, node), node))
+RoleBelowTold(s, node) == LET at == RoleReady(s, node) IN CreateArrayFromList(at.g.s, RoleBelow(at, node))
+RoleStateTold(s, node, key) ==
+  LET role == RoleOf(s, node)
+      isInput == WebIsHtml(s, node, {N("input")}) /\ role \in {N("checkbox"), N("radio"), N("switch")}
+      word == WebLower(RoleWord(s, node, IF key = N("checked") THEN N("aria-checked") ELSE N("aria-pressed")))
+      has == role \in (IF key = N("checked") THEN {N("checkbox"), N("menuitemcheckbox"), N("menuitemradio"), N("radio"), N("switch")} ELSE {N("button")})
+  IN Ok(s, IF ~has THEN Undefined
+           ELSE IF key = N("checked") /\ isInput THEN Str(IF WebFlag(s, node, "isIndeterminate") THEN N("mixed") ELSE IF WebFlag(s, node, "isChecked") THEN N("true") ELSE N("false"))
+           ELSE IF word \in {N("false"), N("mixed"), N("true")} THEN Str(word) ELSE IF key = N("checked") THEN Str(N("false")) ELSE Undefined)
 Window_requestIdleCallback(s, this, a) ==
   LET page == WebPage(s)
       handle == page.nextIdle

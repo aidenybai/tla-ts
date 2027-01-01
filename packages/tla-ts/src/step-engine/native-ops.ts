@@ -6276,18 +6276,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (!(first instanceof NObj) || !(second instanceof NObj)) {
         return crossing("ThrowTypeError", ["state"], [STATE]);
       }
-      return heap().getRef(
-        heap().allocObject(
-          null,
-          "proxy",
-          createRecord([
-            ["callable", isCallable(first)],
-            ["constructor", isConstructor(first)],
-            ["handler", toTla(second)],
-            ["target", toTla(first)],
-          ]),
-        ),
-      );
+      return createProxy(first, toTla(second));
     }
     if (builtin === "Symbol") {
       if (newTarget !== undefined) return NONE;
@@ -7855,6 +7844,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().putOwn(objectId, "name", dataDesc(name, false, false, true));
     return heap().getRef(objectId);
   };
+  const createProxy = (target: NObj, handler: Value) =>
+    heap().getRef(
+      heap().allocObject(
+        null,
+        "proxy",
+        createRecord([
+          ["callable", isCallable(target)],
+          ["constructor", isConstructor(target)],
+          ["handler", handler],
+          ["realm", heap().realmId],
+          ["target", toTla(target)],
+        ]),
+      ),
+    );
   const createStoppingProxy = (
     target: NObj,
     name: string,
@@ -7879,17 +7882,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       heap().putOwn(handlerId, entry.trap, dataDesc(trapFn, true, true, true));
     }
     const handler = heap().getRef(handlerId);
-    const proxyId = heap().allocObject(
-      null,
-      "proxy",
-      createRecord([
-        ["callable", isCallable(target)],
-        ["constructor", isConstructor(target)],
-        ["handler", toTla(handler)],
-        ["target", toTla(target)],
-      ]),
-    );
-    return heap().getRef(proxyId);
+    return createProxy(target, toTla(handler));
   };
   const noPrivateEnvironment = createRecord([
     ["names", emptyTuple()],
@@ -9489,18 +9482,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             heap().putOwn(handlerId, domTraps[i][0], dataDesc(trapFn, true, true, true));
           }
           const handler = heap().getRef(handlerId);
-          return heap().getRef(
-            heap().allocObject(
-              null,
-              "proxy",
-              createRecord([
-                ["callable", false],
-                ["constructor", false],
-                ["handler", toTla(handler)],
-                ["target", toTla(heap().getRef(targetId))],
-              ]),
-            ),
-          );
+          return createProxy(heap().getRef(targetId), toTla(handler));
         }
         if (modName === "tla-ts:object") {
           return isNodeType(values[1], values[2]);
@@ -9597,18 +9579,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                 createRecord([["hostName", nameUnits]]),
               );
               const instanceRef = heap().getRef(instanceId);
-              return heap().getRef(
-                heap().allocObject(
-                  null,
-                  "proxy",
-                  createRecord([
-                    ["callable", false],
-                    ["constructor", false],
-                    ["handler", heap().getField(FIELDS.hostHandler)],
-                    ["target", toTla(instanceRef)],
-                  ]),
-                ),
-              );
+              return createProxy(instanceRef, heap().getField(FIELDS.hostHandler));
             }
             if (name === "TextDecoder") {
               const label =
@@ -9633,18 +9604,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                   createRecord([["hostName", nameUnits]]),
                 );
                 const instanceRef = heap().getRef(instanceId);
-                return heap().getRef(
-                  heap().allocObject(
-                    null,
-                    "proxy",
-                    createRecord([
-                      ["callable", false],
-                      ["constructor", false],
-                      ["handler", heap().getField(FIELDS.hostHandler)],
-                      ["target", toTla(instanceRef)],
-                    ]),
-                  ),
-                );
+                return createProxy(instanceRef, heap().getField(FIELDS.hostHandler));
               }
             }
           }
