@@ -118,17 +118,17 @@ const isCallingAtLoad = (node: ts.Node): boolean => {
 };
 
 const isLiteral = (written: ts.Expression): boolean => {
-  const node = skipCasts(written);
+  let node = skipCasts(written);
+  while (ts.isPrefixUnaryExpression(node) && node.operator === SK_MINUS_TOKEN) {
+    node = skipCasts(node.operand);
+  }
   return (
     ts.isNumericLiteral(node) ||
     ts.isBigIntLiteral(node) ||
     ts.isStringLiteralLike(node) ||
     node.kind === SK_TRUE_KEYWORD ||
     node.kind === SK_FALSE_KEYWORD ||
-    node.kind === SK_NULL_KEYWORD ||
-    (ts.isPrefixUnaryExpression(node) &&
-      node.operator === SK_MINUS_TOKEN &&
-      isLiteral(node.operand))
+    node.kind === SK_NULL_KEYWORD
   );
 };
 
