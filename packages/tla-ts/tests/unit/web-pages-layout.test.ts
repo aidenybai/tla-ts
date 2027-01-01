@@ -24,7 +24,7 @@ td i { display: inline-block; width: 30px; height: 5px }
 <script>
 const wrong = [];
 const Expect = (name, got, wanted) => { if (String(got) !== wanted) wrong.push(name + " gives " + got); };
-Expect("calc-size()", [flex.offsetHeight, second.offsetLeft - flex.offsetLeft], "100,0");
+Expect("calc-size()", [flex.offsetHeight, second.offsetTop - flex.offsetTop, second.offsetHeight], "100,50,50");
 Expect("the pinned table", pinned.offsetWidth, "100");
 Expect("the row", row.getBoundingClientRect().top - grouped.getBoundingClientRect().top, "10");
 Expect("the caption", [getComputedStyle(caption).marginLeft, getComputedStyle(caption).marginTop], "40px,75px");
