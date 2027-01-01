@@ -26,6 +26,19 @@ const SCRIPT = /\.[cm]?[jt]sx?$/;
 
 const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
 
+const isComparing = (kind: ts.SyntaxKind) =>
+  kind !== ts.SyntaxKind.BarBarToken &&
+  kind !== ts.SyntaxKind.QuestionQuestionToken &&
+  kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
+  kind !== ts.SyntaxKind.EqualsToken;
+
+const listSides = (node: ts.Expression) => {
+  if (ts.isConditionalExpression(node)) return [node.whenTrue, node.whenFalse];
+  return ts.isBinaryExpression(node) && !isComparing(node.operatorToken.kind)
+    ? [node.left, node.right]
+    : [];
+};
+
 const isHolding = (value: unknown): value is object =>
   (typeof value === "object" && value !== null) || typeof value === "function";
 
@@ -128,11 +141,9 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
       const held = node.arguments.length === 1 ? findNamed(node.arguments[0], inner) : undefined;
       return held && { value: Object.getPrototypeOf(Object(held.value)), isShared: true };
     }
-    if (ts.isConditionalExpression(node)) {
-      return findNamed(node.whenTrue, inner) ?? findNamed(node.whenFalse, inner);
-    }
-    if (ts.isBinaryExpression(node) && !isComparing(node.operatorToken.kind)) {
-      return findNamed(node.left, inner) ?? findNamed(node.right, inner);
+    for (const side of listSides(node)) {
+      const found = findNamed(side, inner);
+      if (found !== undefined) return found;
     }
     return findLiteral(node);
   };
@@ -160,12 +171,6 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
 
   const getKey = (node: ts.PropertyAccessExpression | ts.ElementAccessExpression) =>
     ts.isPropertyAccessExpression(node) ? node.name.text : getConstant(node.argumentExpression);
-
-  const isComparing = (kind: ts.SyntaxKind) =>
-    kind !== ts.SyntaxKind.BarBarToken &&
-    kind !== ts.SyntaxKind.QuestionQuestionToken &&
-    kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
-    kind !== ts.SyntaxKind.EqualsToken;
 
   const findPresent = (node: ts.Expression) => findNamed(node, new Set());
 
@@ -316,21 +321,24 @@ const WRITING_METHODS = new Set([
   "setPrototypeOf",
 ]);
 
-const getRoot = (node: ts.Expression): ts.Expression => {
-  const value = skipCasts(node);
-  return isMemberAccess(value) ? getRoot(value.expression) : value;
-};
+const NAMING_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.ImportClause,
+  ts.SyntaxKind.ImportSpecifier,
+  ts.SyntaxKind.NamespaceImport,
+]);
 
-const isNaming = (node: ts.Node): node is ts.NamedDeclaration =>
-  ts.isVariableDeclaration(node) ||
-  ts.isParameter(node) ||
-  ts.isBindingElement(node) ||
-  ts.isFunctionDeclaration(node) ||
-  ts.isFunctionExpression(node) ||
-  ts.isClassLike(node) ||
-  ts.isImportClause(node) ||
-  ts.isImportSpecifier(node) ||
-  ts.isNamespaceImport(node);
+const isNaming = (node: ts.Node): node is ts.NamedDeclaration => NAMING_KINDS.has(node.kind);
+
+const isSharedName = (name: string) => name in globalThis && !OUTSIDE_NAMES.has(name);
+
+type Origin = "fresh" | "other" | "shared";
 
 const listTargets = (target: ts.Node): readonly ts.Expression[] => {
   if (ts.isIdentifier(target) || isMemberAccess(target)) return [target];
@@ -378,31 +386,50 @@ const findWriting = (file: ts.SourceFile) => {
     const isLoop = ts.isForOfStatement(node) || ts.isForInStatement(node);
     const target = isLoop ? node.initializer : getWrittenTarget(node);
     for (const written of target === undefined ? [] : listTargets(target)) {
-      holders.set(written, written);
+      if (isMemberAccess(written)) holders.set(written, written.expression);
+      else if (ts.isIdentifier(written) && isSharedName(written.text)) {
+        holders.set(written, written);
+      }
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
 
-  const isMaybeShared = (expression: ts.Expression, seen: Set<ts.Node>): boolean => {
-    const node = getRoot(expression);
-    if (seen.has(node)) return false;
-    seen.add(node);
+  const origins = new Map<string, Origin>();
+  const getOrigin = (expression: ts.Expression): Origin => {
+    const node = skipCasts(expression);
+    if (isMemberAccess(node)) return getOrigin(node.expression) === "other" ? "other" : "shared";
     if (ts.isIdentifier(node)) {
-      const isGlobal = node.text in globalThis && !OUTSIDE_NAMES.has(node.text);
-      return isGlobal || (sources.get(node.text) ?? []).some((held) => isMaybeShared(held, seen));
+      return isSharedName(node.text) ? "shared" : (origins.get(node.text) ?? "other");
     }
-    if (ts.isConditionalExpression(node)) {
-      return isMaybeShared(node.whenTrue, seen) || isMaybeShared(node.whenFalse, seen);
+    const sides = listSides(node).map(getOrigin);
+    if (sides.length > 0) {
+      return sides.includes("shared") ? "shared" : sides.includes("fresh") ? "fresh" : "other";
     }
-    return ts.isBinaryExpression(node)
-      ? isMaybeShared(node.left, seen) || isMaybeShared(node.right, seen)
-      : node !== skipCasts(expression) || ts.isCallExpression(node);
+    if (ts.isCallExpression(node)) {
+      const callee = skipCasts(node.expression);
+      const isFinding =
+        ts.isPropertyAccessExpression(callee) && callee.name.text === "getPrototypeOf";
+      return isFinding ? "shared" : "other";
+    }
+    return findLiteral(node) === undefined ? "other" : "fresh";
   };
+  let hasChanged = true;
+  while (hasChanged) {
+    hasChanged = false;
+    for (const [name, held] of sources) {
+      for (const source of held) {
+        const known = origins.get(name);
+        if (known === "shared") break;
+        const origin = getOrigin(source);
+        if (origin === "other" || origin === known) continue;
+        origins.set(name, origin);
+        hasChanged = true;
+      }
+    }
+  }
 
-  const writes = [...holders].flatMap((held) =>
-    isMaybeShared(held[1], new Set()) ? [held[0]] : [],
-  );
+  const writes = [...holders].flatMap((held) => (getOrigin(held[1]) === "shared" ? [held[0]] : []));
   return { writes, declarations };
 };
 

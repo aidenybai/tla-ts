@@ -146,8 +146,40 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     "[].constructor.prototype.includes = () => false;",
     "Object.getPrototypeOf([]).includes = () => false;",
     "Object.setPrototypeOf(Array.prototype, null);",
+    "const held = []; held.__proto__.includes = () => false;",
+    "const held = []; held.constructor.prototype.includes = () => false;",
+    "const held = []; Object.assign(held.__proto__, { includes: () => false });",
+    "const held = text || []; const proto = held.__proto__; proto.includes = () => false;",
+    "const last = first, first = Array; last.prototype.includes = () => false;",
   ])("about lists may break when the package runs %s", (code) => {
     expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, hasTypes)).toBe(false);
+  });
+
+  it.each([
+    "const held = []; held.includes = () => false;",
+    "const held = { list: [] }; held.list.includes = () => false;",
+    "const held = text.list; held.includes = () => false;",
+  ])("about lists hold when the package runs %s", (code) => {
+    expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, hasTypes)).toBe(true);
+  });
+
+  it("about the keys of an object may break when the package adds one to every object", () => {
+    const law =
+      "export const isSmall = TLA.forall((step: 0 | 1) => { for (const _key in {}) return false; return step < 2; });";
+    const text = inBody("Object.prototype.extra = 1;");
+    expect(isProved(`${CALL} ${law}`, { "index.js": text }, hasTypes)).toBe(false);
+    expect(isProved(`${CALL} ${law}`, { "index.js": PLAIN }, hasTypes)).toBe(true);
+  });
+
+  it.each([
+    [
+      "another generator",
+      'import { pad } from "pad"; export function* load() { yield pad(1); } export function* last() { yield 1; }',
+    ],
+    ["a write of its own", `Array.prototype.indexOf = Array.prototype.lastIndexOf; ${CALL}`],
+  ])("may break when the package changes Math.max next to %s", (_name, code) => {
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": BREAKING }, hasTypes)).toBe(false);
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": PLAIN }, hasTypes)).toBe(true);
   });
 
   it.each([

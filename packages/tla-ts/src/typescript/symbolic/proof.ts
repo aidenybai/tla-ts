@@ -115,6 +115,11 @@ const MOST_PUSHES = 8;
 
 class Restart {}
 
+interface LostPart {
+  node: ts.Node | undefined;
+  cause: TlaTypeScriptError;
+}
+
 class RunAgain extends Restart {}
 
 interface Decision {
@@ -664,18 +669,33 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   let findChanges: ReturnType<typeof createChangeSearch> | undefined;
   const changesOfParts = new Map<ts.Node, ChangedKeys>();
   const changesOfFiles = new Map<ts.Node, ChangedKeys>();
+  const lostParts: LostPart[] = [];
+  let packages: "read" | "unread" | "waiting" = "unread";
+  const searchPackages = createPackageSearch(entry.fileName, system, parse);
   heap.listChanges = (part, isWhole) => {
     const changes = isWhole ? changesOfFiles : changesOfParts;
     const known = changes.get(part);
     if (known !== undefined) return known;
-    findChanges ??= createChangeSearch(
-      files,
-      checker,
-      createPackageSearch(entry.fileName, system, parse),
-    );
+    findChanges ??= createChangeSearch(files, checker, (specifier) => {
+      if (packages === "read") return searchPackages(specifier);
+      packages = "waiting";
+      return [];
+    });
     const found = findChanges(part, isWhole);
     changes.set(part, found);
     return found;
+  };
+  const loseBuiltins = (part: LostPart) => {
+    lostParts.push(part);
+    heap.loseBuiltins(part.node, part.cause);
+  };
+  heap.readPackages = () => {
+    if (packages !== "waiting") return;
+    packages = "read";
+    changesOfParts.clear();
+    changesOfFiles.clear();
+    for (const part of lostParts) heap.loseBuiltins(part.node, part.cause);
+    throw new Restart();
   };
   let rewritten: ReadonlySet<string> | undefined;
   heap.isRewritten = (name) => {
@@ -852,10 +872,10 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           `tla-ts can't prove that ${label} leaves ${reads[0].name} alone, which a law, a contract or an invariant reads: ${cause.message}`,
         );
       }
-      heap.loseBuiltins(
-        declaration ?? ts.findAncestor(held.symbol.declarations?.[0], ts.isStatement),
+      loseBuiltins({
+        node: declaration ?? ts.findAncestor(held.symbol.declarations?.[0], ts.isStatement),
         cause,
-      );
+      });
       skipped.set(held.path, "unread");
       throw new Restart();
     };
@@ -1354,7 +1374,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         if (!(error instanceof TlaTypeScriptError)) throw error;
         heap.lostState = error;
         heap.isLostByContract = true;
-        heap.loseBuiltins(programFunction.node, error);
+        loseBuiltins({ node: programFunction.node, cause: error });
         throw new Restart();
       }
     };

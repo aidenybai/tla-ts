@@ -263,6 +263,8 @@ interface Hooks {
   /** Whether a claim reads how many arguments a call passes to a rest parameter. */
   isRestCounted: boolean;
   listChanges: (part: ts.Node, isWhole: boolean) => ChangedKeys;
+  /** Reads what the packages that skipped code loads write, before something depends on it. */
+  readPackages: () => void;
   isRewritten: (name: string) => boolean;
   /** Lists what an exported function may change between two steps of a call. */
   listState: () => StateItems;
@@ -1325,6 +1327,7 @@ export const createHeap = (
   };
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
+    if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages();
     if (object.id >= builtinCount) {
       return (
         isOld(object) &&
@@ -1348,6 +1351,7 @@ export const createHeap = (
   };
 
   const isMaybeExtended = (object: JsObject) => {
+    if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages();
     const isOwn = object.id >= builtinCount;
     if (isInHelper(heap.node) || (isOwn && !(isOld(object) && isOwnFunction(object)))) return false;
     const kind = isOwn ? "functions" : "builtins";
@@ -2465,6 +2469,7 @@ export const createHeap = (
     skippedCause: undefined,
     isRestCounted: false,
     listChanges: () => createChanges(),
+    readPackages: () => {},
     isRewritten: () => true,
     lostState: undefined,
     isLostByContract: false,
@@ -2610,12 +2615,16 @@ export const createHeap = (
     hasUnknownHostKeys,
     hasAddedToHosts: () => addedToHosts.size > 0,
     isInterrupted: () => interruption !== undefined,
-    isHostUnread: () =>
-      interruption !== undefined &&
-      (interruption.hasOpened ||
-        interruption.changes.builtins.size > 0 ||
-        interruption.changes.named.size > 0 ||
-        interruption.reach?.isHostReached !== false),
+    isHostUnread: () => {
+      heap.readPackages();
+      return (
+        interruption !== undefined &&
+        (interruption.hasOpened ||
+          interruption.changes.builtins.size > 0 ||
+          interruption.changes.named.size > 0 ||
+          interruption.reach?.isHostReached !== false)
+      );
+    },
     createSkipped,
     createDescribed,
     isFromSkipped: (value: Stored) => fromSkipped.has(value),
