@@ -154,7 +154,11 @@ CssCompounds(ts, i, comb, acc, ctx) ==
       next == CssPast(ts, read.i)
       \* In quirks mode, :active and :hover match only links in a compound selector that has nothing else (Quirks Mode §4.1).
       isIdle == ~ctx.isReal /\ \A j \in DOMAIN read.v : (read.v[j].k = "type" /\ (IF read.v[j].k = "type" THEN read.v[j].name = Absent ELSE FALSE)) \/ (read.v[j].k = "pseudo" /\ (IF read.v[j].k = "pseudo" THEN read.v[j].name \in {"active", "hover"} ELSE FALSE))
-      parts == Append(acc, [comb |-> comb, simple |-> IF ~isIdle THEN read.v ELSE [j \in DOMAIN read.v |-> IF read.v[j].k = "pseudo" THEN read.v[j] @@ [isIdle |-> TRUE] ELSE read.v[j]] \o <<>>])
+      names == IF "names" \in DOMAIN ctx THEN ctx.names ELSE <<>>
+      \* A compound without a type is in the default namespace, but not where it's the subject of a selector in :is(), :where() or :not().
+      isSpaced == read.v # Absent /\ <<>> \in DOMAIN names /\ ~("isInner" \in DOMAIN ctx /\ next > Len(ts))
+                  /\ \A j \in DOMAIN read.v : read.v[j].k \notin {"type", "nest"} /\ (IF read.v[j].k = "pseudo" THEN read.v[j].name \notin {"host", "host()", "host-context()"} ELSE TRUE)
+      parts == Append(acc, [comb |-> comb, simple |-> IF ~isIdle THEN read.v ELSE [j \in DOMAIN read.v |-> IF read.v[j].k = "pseudo" THEN read.v[j] @@ [isIdle |-> TRUE] ELSE read.v[j]] \o <<>>] @@ (IF isSpaced THEN [space |-> names[<<>>]] ELSE <<>>))
       isLast == \E j \in DOMAIN read.v : read.v[j].k = "element"
   IN CASE read.v = Absent -> Absent
        [] read.v = <<>> -> Absent
@@ -294,11 +298,12 @@ CssPseudoFunction(token, ctx) ==
       Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list, word |-> name]
       words == CssSplit(args, 1, 1, <<>>)
       host == CssCompound(args, 1, <<>>, [isCompound |-> TRUE] @@ real)
-  IN CASE name = N("not") -> Listed("not", CssList(args, real))
-       [] name \in {N("is"), N("where"), N("-webkit-any")} -> LET got == CssForgivingList(args, real) IN IF got.list = Absent THEN Absent ELSE (IF got.hasNest THEN [told |-> got.told, hasNest |-> TRUE] ELSE [told |-> got.told]) @@ Listed("is", got.list)
+      inner == [isInner |-> TRUE] @@ real
+  IN CASE name = N("not") -> Listed("not", CssList(args, inner))
+       [] name \in {N("is"), N("where"), N("-webkit-any")} -> LET got == CssForgivingList(args, inner) IN IF got.list = Absent THEN Absent ELSE (IF got.hasNest THEN [told |-> got.told, hasNest |-> TRUE] ELSE [told |-> got.told]) @@ Listed("is", got.list)
        [] name = N("heading") ->
             IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t # "number" \/ words[i][1].value = Absent THEN Absent ELSE [k |-> "heading", levels |-> {words[i][1].value : i \in DOMAIN words}, args |-> args]
-       [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE] @@ [field \in DOMAIN ctx \ {"isCompound", "after"} |-> ctx[field]]))
+       [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE] @@ [field \in DOMAIN ctx \ {"isCompound", "after", "isInner"} |-> ctx[field]]))
        [] name = N("nth-child") -> CssNth(args, FALSE, FALSE, real)
        [] name = N("nth-last-child") -> CssNth(args, TRUE, FALSE, real)
        [] name = N("nth-of-type") -> CssNth(args, FALSE, TRUE, real)
@@ -356,7 +361,8 @@ CssMatches(s, list, node, scope) == \E i \in DOMAIN list : CssMatchesFrom(s, lis
 CssMatchesFrom(s, parts, k, node, scope) ==
   LET part == parts[k]
       slots == O(s, node).slots
-  IN /\ \A i \in DOMAIN part.simple : CssMatchesSimple(s, part.simple[i], node, scope)
+  IN /\ "space" \notin DOMAIN part \/ "ns" \notin DOMAIN slots \/ slots.ns = CssNamespace(part.space)
+     /\ \A i \in DOMAIN part.simple : CssMatchesSimple(s, part.simple[i], node, scope)
      /\ (IF part.simple = <<>> THEN FALSE ELSE part.simple[1].k = "has") => ~WebIsShadowRoot(s, node) \/ CssMayHost(<<<<part>>>>)
      /\ \/ k = 1
         \/ CASE part.comb = 32 -> CssMatchesAbove(s, parts, k - 1, slots.parent, scope)

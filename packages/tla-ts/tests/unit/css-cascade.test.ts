@@ -24,6 +24,24 @@ it("leaves out of a nesting selector what it can't stand for", async () => {
   ).toEqual(["TRUE", "TRUE"]);
 });
 
+// https://drafts.csswg.org/selectors-4/#type-nmsp
+it("puts a compound without a type in the default namespace, but not the subject of :is()", async () => {
+  const getSpaces = (selector: string) =>
+    `LET ctx == [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE, names |-> (<<>> :> N("urn:a"))]
+         HasSpace(parts) == [i \\in DOMAIN parts |-> "space" \\in DOMAIN parts[i]] \\o <<>>
+         list == CssList(CssTokensOf(N("${selector}")), ctx)
+         inner == SelectSeq(list[1][1].simple, LAMBDA one : one.k = "is")
+     IN <<HasSpace(list[1]), IF inner = <<>> THEN <<>> ELSE HasSpace(inner[1].list[1])>>`;
+  const selectors = [".one b .two", "*|*.one", "*|*:is(.one .two)", ":is(.one)", ":host(.one)"];
+  expect(await print(selectors.map(getSpaces), false)).toEqual([
+    "<<<<TRUE, FALSE, TRUE>>, <<>>>>",
+    "<<<<FALSE>>, <<>>>>",
+    "<<<<FALSE>>, <<TRUE, FALSE>>>>",
+    "<<<<TRUE>>, <<FALSE>>>>",
+    "<<<<FALSE>>, <<>>>>",
+  ]);
+});
+
 const getMatch = (layer: string, inline: number) =>
   `[origin |-> 2, depth |-> 0, inline |-> ${inline}, layers |-> <<<<"low">>, <<"high">>>>, layer |-> ${layer}, spec |-> <<0, 0, 0>>, near |-> 0, order |-> 0, base |-> Absent, spaces |-> <<>>, tree |-> Null, names |-> <<>>`;
 
