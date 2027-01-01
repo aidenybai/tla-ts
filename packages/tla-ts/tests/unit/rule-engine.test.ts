@@ -509,6 +509,68 @@ describe("rule engine", () => {
     }
   });
 
+  it("compares a loop variable with constants around its range", () => {
+    for (const start of [-2, 0, 3]) {
+      for (const [header, last] of [
+        [`for (let i = ${start}; i <= 90; i++)`, 90],
+        [`for (let i = ${start}; i < 90; i += 1)`, 89],
+      ] as const) {
+        for (const operator of ["===", "!==", "<", "<=", ">", ">="]) {
+          const bounds = [start - 1, start, start + 1, 40, last - 1, last, last + 1];
+          const source = `const a = (state[0] | 0); ${header} { ${bounds
+            .map((bound) => `if (i ${operator} ${bound}) emit(i, a, ${bound}, false);`)
+            .join(" ")} }`;
+          expect(runRule(source, [5, 0, 0]), source).toEqual(runCode(source, [5, 0, 0]));
+        }
+      }
+    }
+  });
+
+  it("gives no range to a loop variable that its body changes or that steps down", () => {
+    for (const source of [
+      "for (let i = 0; i <= 90; i++) { if (i === 7) i = 200; if (i < 100) emit(i, 0, 0, false); else emit(i, 1, 0, false); }",
+      "for (let i = 90; i > 0; i--) { if (i <= 90) emit(i, 0, 0, false); if (i < 50) emit(i, 1, 0, false); }",
+      "for (let i = 0; i <= 90; i += 2) { if (i < 90) emit(i, 0, 0, false); }",
+      "let i = 95; for (let j = 0; j <= 90; j++) { if (i < 91) emit(i, j, 0, false); if (j < 91) emit(i, j, 1, false); i = j; }",
+    ]) {
+      expect(runRule(source, [0, 0, 0]), source).toEqual(runCode(source, [0, 0, 0]));
+    }
+  });
+
+  it("finds the place of a pair without building it", () => {
+    const place =
+      "((k) => k.length === 2 && k[0] >= 0 && k[0] < 3 && k[1] >= 0 && k[1] < 70 ? (k[0] - 0) * 70 + (k[1] - 0) * 1 : -1)";
+    const source = `const a = (state[0] | 0), b = (state[1] | 0); for (let i = 0; i <= 69; i++) { emit(${place}([a, i]), ${place}([i, b]), i, false); if (${place}([a, i]) === -1) emit(a, i, 0, false); }`;
+    for (const state of [0, 2, 3, -1].flatMap((first) =>
+      [0, 69, 70].map((second) => [first, second, 0]),
+    )) {
+      expect(runRule(source, state), source).toEqual(runCode(source, state));
+    }
+    const program = compileRule(source, {
+      constants: { H: HELPERS, T: TABLE, Math },
+      states: ["state"],
+      shapes: [{ kind: "word" }, { kind: "word" }, { kind: "word" }],
+    });
+    const made = new Set<number>([Operation.NewArray, Operation.MakeArray, Operation.Length]);
+    expect(
+      program.code.filter((word, offset) => offset % OP_STRIDE === 0 && made.has(word)),
+    ).toEqual([]);
+  });
+
+  it("unrolls only short loops of a rule that is too large to unroll the rest", () => {
+    for (const count of [30, 200, 900]) {
+      const loops = Array.from(
+        { length: count },
+        (_item, index) =>
+          `for (let i = 0; i < 6; i++) { for (let j = 0; j < 3; j++) { if (T[(i * 3 + j + ${index}) & 63] === b) emit(i, j, ${index}, false); } }`,
+      ).join(" ");
+      const source = `const b = (state[1] | 0); ${loops}`;
+      for (const word of [0, 7, 18]) {
+        expect(runRule(source, [0, word, 0])).toEqual(runCode(source, [0, word, 0]));
+      }
+    }
+  });
+
   it("computes the same arrays as the generated code", () => {
     const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
     const lists = { kind: "array" as const, item: list, fields: [] };
@@ -1590,6 +1652,36 @@ describe("rule engine", () => {
     const copy = new RecPool(3, undefined, structuredClone(pool.getWorkerData()));
     expect(copy.getField(indexes, second)).toBe(2);
     expect(copy.selectIds(set, filter)).toEqual([first, third]);
+  });
+
+  it("adds records to a set and removes them without a change to the set it started from", () => {
+    const pool = new RecPool(
+      2,
+      (left, right) => Number(left[0]) - Number(right[0]) || Number(left[1]) - Number(right[1]),
+      undefined,
+      2,
+    );
+    const random = createRandom(5);
+    const getRecords = () =>
+      Array.from({ length: 40 }, (_item, index) => [index >> 3, index & 7]).filter(
+        () => random(3) === 0,
+      );
+    for (let round = 0; round < 50; round++) {
+      const left = getRecords();
+      const right = getRecords();
+      const set = pool.pack(left);
+      const before = set.slice();
+      const isIn = (records: number[][], record: number[]) =>
+        records.some((item) => item.join() === record.join());
+      const added = right.filter((record) => !isIn(left, record));
+      const kept = left.filter((record) => !isIn(right, record));
+      expect(pool.withRecords(set, right)).toEqual(pool.pack([...left, ...added]));
+      expect(pool.withoutRecords(set, right)).toEqual(pool.pack(kept));
+      expect(set).toEqual(before);
+      expect(pool.withRecords(set, left)).toBe(set);
+      expect(pool.withoutRecords(set, [...added, [9, 9]])).toBe(set);
+    }
+    expect(pool.lookup([9, 9])).toBe(-1);
   });
 
   it.each([1, 3])(
