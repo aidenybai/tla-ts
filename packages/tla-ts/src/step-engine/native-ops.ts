@@ -163,6 +163,7 @@ type Result = NativeValue | typeof ABRUPT;
 
 const CALLABLE = new Set(["function", "builtin", "bound", "proxy", "wrapped"]);
 const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string", "exotic"]);
+const PROTO_EXOTIC = new Set(["proxy", "exotic"]);
 const OWN_EXOTIC = new Set(["proxy", "string", "arguments", "typedArray", "namespace", "exotic"]);
 const DEFINE_EXOTIC = new Set([
   "proxy",
@@ -6128,7 +6129,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (isWrapped(target)) return target;
     if (!(target instanceof NObj)) return NONE;
     const targetClass = heap().getClass(target.id);
-    if (targetClass === "proxy" || targetClass === "exotic") return NONE;
+    if (PROTO_EXOTIC.has(targetClass)) return NONE;
     if (heap().getProto(target.id) === proto) return target;
     if (!heap().isExtensible(target.id) || targetClass === "immutableProto") return NONE;
     for (
@@ -9796,7 +9797,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             return createArrayFromList(heap().getOwnKeys(first.id, kind));
           }
           case "getPrototypeOf":
-            return first instanceof NObj && heap().getClass(first.id) !== "proxy"
+            return first instanceof NObj && !PROTO_EXOTIC.has(heap().getClass(first.id))
               ? heap().getProto(first.id)
               : NONE;
           case "create": {

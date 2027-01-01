@@ -118,6 +118,7 @@ const SLOW_TESTS = [
   "typescript-zlib-counter",
   "vm-context",
   "web-module",
+  "web-pages",
   "website-recorded-runs",
 ].map((innerName) => `tests/unit/${innerName}.test.ts`);
 
