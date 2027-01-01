@@ -16,6 +16,9 @@ expectSame("the viewport", gl.getParameter(gl.VIEWPORT), "0,0,4,2");
 canvas.width = 3;
 expectSame("the new size", [gl.drawingBufferWidth, gl.drawingBufferHeight], "3,2");
 expectSame("the old viewport", gl.getParameter(gl.VIEWPORT), "0,0,4,2");
+const changed = document.createElement("canvas");
+const options = { get alpha() { changed.getContext("2d"); return true; } };
+expectSame("the context after its options took another", changed.getContext("webgl", options), null);
 expectSame("the strictest attribute", document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true }), null);
 `),
   ).toEqual([undefined, undefined]);

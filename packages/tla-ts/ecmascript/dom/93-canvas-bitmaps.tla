@@ -175,7 +175,7 @@ CanvasSetSides(s, this, sides) ==
   LET s1 == SetSlots(s, this, [sides |-> sides]) IN Ok(IF WebSlotOr(s, this, "canvas", Absent) = Absent THEN s1 ELSE IF GlIsMode(CanvasOf(s, this).mode) THEN GlResized(s1, this) ELSE CanvasReset(s1, this), Undefined)
 OffscreenCanvas_set_width(s, this, v) == CanvasSetSides(s, this, <<CanvasExtent(v.value), CanvasSides(s, this)[2]>>)
 OffscreenCanvas_set_height(s, this, v) == CanvasSetSides(s, this, <<CanvasSides(s, this)[1], CanvasExtent(v.value)>>)
-OffscreenCanvas_getContext(s, this, a) == IF CanvasIsGone(s, this) THEN WebThrow(s, "InvalidStateError") ELSE CanvasGetContext(s, this, a[1].value, a[2], "OffscreenCanvasRenderingContext2D")
+OffscreenCanvas_getContext(s, this, a) == CanvasGetContext(s, this, a[1].value, a[2], "OffscreenCanvasRenderingContext2D")
 CanvasNewBitmap(s, image, isClean) == WebAlloc(s, "ImageBitmap", [image |-> image, isClean |-> isClean, detached |-> FALSE])
 OffscreenCanvas_transferToImageBitmap(s, this, a) ==
   LET own == CanvasOf(s, this)

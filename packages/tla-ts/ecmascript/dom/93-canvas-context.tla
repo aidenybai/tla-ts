@@ -50,18 +50,19 @@ HTMLCanvasElement_set_height(s, this, v) == CanvasSetSide(s, this, N("height"), 
 \* Contexts (§4.12.5.1). This host has no graphics processor, so it has no WebGPU. A context of WebGL has the older name experimental-webgl
 \* too, as in every browser.
 CanvasGetContext(s, canvas, kind, options, iface) ==
-  LET own == CanvasOf(s, canvas)
-      name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
+  LET name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
       given == WebConvert(s, IF IsObject(options) THEN options ELSE Null, [k |-> "dictionary", name |-> name])
       dict == Val(given)
+      \* The getters of the options can change the mode of the canvas.
+      own == CanvasOf(given.s, canvas)
       isAlpha == dict["alpha"] = True
       settings == [space |-> dict["colorSpace"].value, isRounded |-> dict["colorType"].value = N("unorm8"), isOpaque |-> ~isAlpha]
-      sides == CanvasSides(s, canvas)
+      sides == CanvasSides(given.s, canvas)
       made == IF kind = N("2d") THEN WebAlloc(given.s, iface, [canvas |-> canvas, settings |-> dict] @@ CanvasFresh) ELSE WebAlloc(given.s, "ImageBitmapRenderingContext", [canvas |-> canvas, isOpaque |-> ~isAlpha])
       image == CanvasImage(sides[1], sides[2], IF kind = N("2d") THEN settings ELSE [CanvasPlain EXCEPT !.isOpaque = ~isAlpha])
       mode == CASE kind = N("2d") -> "2d" [] kind = N("bitmaprenderer") -> "bitmaprenderer" [] kind = N("webgl2") -> "webgl2" [] OTHER -> "webgl"
-  IN IF kind \notin {N("2d"), N("bitmaprenderer"), N("webgl"), N("experimental-webgl"), N("webgl2")} THEN Ok(s, Null) ELSE IF IsAbrupt(given) THEN given
-     ELSE IF own.mode = "placeholder" THEN WebThrow(given.s, "InvalidStateError") ELSE IF own.mode = mode THEN Ok(given.s, own.context) ELSE IF own.mode # "none" THEN Ok(given.s, Null)
+  IN IF kind \notin {N("2d"), N("bitmaprenderer"), N("webgl"), N("experimental-webgl"), N("webgl2")} THEN IF CanvasIsGone(s, canvas) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Null) ELSE IF IsAbrupt(given) THEN given
+     ELSE IF own.mode = "placeholder" \/ CanvasIsGone(given.s, canvas) THEN WebThrow(given.s, "InvalidStateError") ELSE IF own.mode = mode THEN Ok(given.s, own.context) ELSE IF own.mode # "none" THEN Ok(given.s, Null)
      ELSE IF GlIsMode(mode) THEN GlGetContext(given.s, canvas, mode, dict) ELSE Ok(CanvasPutOn(made.s, canvas, [mode |-> mode, context |-> made.v, image |-> image]), made.v)
 HTMLCanvasElement_getContext(s, this, a) == CanvasGetContext(s, this, a[1].value, a[2], "CanvasRenderingContext2D")
 CanvasSettings_getContextAttributes(s, this, a) ==
