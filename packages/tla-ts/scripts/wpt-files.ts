@@ -15,9 +15,11 @@ import { decodePicture } from "./wpt-pictures";
 import type { Picture, ReadPicture } from "./wpt-turns";
 
 export const getOrigin = (id: string) =>
-  /\.https\.|\.any\.serviceworker/.test(id)
-    ? "https://web-platform.test:8443"
-    : "http://web-platform.test:8000";
+  /\.h2\./.test(id)
+    ? "https://web-platform.test:9000"
+    : /\.https\.|\.any\.serviceworker/.test(id)
+      ? "https://web-platform.test:8443"
+      : "http://web-platform.test:8000";
 const getGlobalScript = (isWindow: boolean) => `
 self.GLOBAL = {
   isWindow: function() { return ${isWindow}; },
@@ -578,6 +580,7 @@ const SERVER_TEXT = [
   "wpt-server-isolation.tla",
   "wpt-server-preloads.tla",
   "wpt-server-fetch.tla",
+  "wpt-server-headers.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
