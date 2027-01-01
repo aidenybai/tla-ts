@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { formatString } from "../printer";
 import { isGlobalType, isTypeReference } from "./context";
+import type { Lengths } from "./proof-lengths";
 import { isTlaString } from "./spec/units";
 
 export const formatProofString = (value: string, node: ts.Node) => {
@@ -76,8 +77,13 @@ const getLiteral = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node) => {
 
 export const INTEGER_ASSUMPTION = "Numbers are integers, and no result passes 2^53";
 
-/** The TLA+ set of the values a TypeScript type takes, with number as Int. */
-export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node): string => {
+/** The TLA+ set of the values a TypeScript type takes, with number as Int, where the arrays that keep a length have it. */
+export const getDomain = (
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  node: ts.Node,
+  lengths?: Lengths,
+): string => {
   if (type.flags & ts.TypeFlags.Boolean) return "BOOLEAN";
   const literal = getLiteral(checker, type, node);
   if (literal !== undefined) return `{${literal}}`;
@@ -94,7 +100,12 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
       ? "{<<>>}"
       : typeArguments.map((element) => getDomain(checker, element, node)).join(" \\X ");
   }
-  if (checker.isArrayType(type)) return `Seq(${getDomain(checker, typeArguments[0], node)})`;
+  if (checker.isArrayType(type)) {
+    const elements = getDomain(checker, typeArguments[0], node, lengths?.elements);
+    return lengths?.length === undefined
+      ? `Seq(${elements})`
+      : `[1..${lengths.length} -> ${elements}]`;
+  }
   if (isSetType(checker, type)) {
     if (!isPrimitiveType(typeArguments[0])) {
       throw new TlaTypeScriptError(
@@ -124,7 +135,13 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
         node,
       );
     }
-    return `${property.name}: ${getDomain(checker, checker.getTypeOfSymbol(property), node)}`;
+    const domain = getDomain(
+      checker,
+      checker.getTypeOfSymbol(property),
+      node,
+      lengths?.fields?.get(property.name),
+    );
+    return `${property.name}: ${domain}`;
   });
   return `[${fields.join(", ")}]`;
 };
