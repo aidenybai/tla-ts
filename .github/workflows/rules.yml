@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        os: [ubuntu-24.04-arm]
         part: [0, 1, 2, 3]
         workers: ["1"]
     runs-on: ${{ matrix.os }}
@@ -39,6 +39,6 @@ jobs:
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
       - env:
-          ONLY: "summerset/tla+/paxos/Paxos_MC.cfg@1,MCTxnsMoveRange.cfg@1,TokenRing.cfg@1,TokenRing.cfg@4,SlushSmall@1,SlidingPuzzles.cfg@4,SlidingPuzzles.cfg@1,SingleLaneBridge/MC.cfg@1,MCDisruptor_MPMC_liveliness@1,acp/ACP_SB_TLC.cfg@1,pcal/MacroQuicksort@1,EmptySetEqAssume@1,TransitiveClosure@1,VoucherIssue.cfg@1"
-          SETS: "native:;one:TLA_TS_SECOND_THREAD=0"
+          ONLY: "summerset/tla+/paxos/Paxos_MC.cfg@1,MCTxnsMoveRange.cfg@1,SlushSmall@1,SlidingPuzzles.cfg@4,SingleLaneBridge/MC.cfg@1,MCDisruptor_MPMC_liveliness@1,acp/ACP_SB_TLC.cfg@1,pcal/MacroQuicksort@1,pcal/MacroQuicksort@4,MCCheckpointCoordinationFailure@1,EWD840/MC06.cfg@4"
+          SETS: "l300:;l400:MP_LATE=400;l500:MP_LATE=500"
         run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 9
