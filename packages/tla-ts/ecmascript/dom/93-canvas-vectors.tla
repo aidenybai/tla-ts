@@ -211,7 +211,7 @@ VectorOps(g, node, view, m, users, image) ==
       clips == VectorClips(g, node, view, m, {})
       Layer(inner) == [k |-> "image", image |-> [image EXCEPT !.ops = inner], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
       filter == ShapeValue(g, node, N("filter"))
-      isFiltered == filter # N("none") /\ "isInk" \notin DOMAIN image
+      isFiltered == filter # N("none") /\ ("isInk" \notin DOMAIN image \/ "isVeil" \in DOMAIN image)
       filtered == IF isFiltered THEN VectorFiltered(g, node, view, m, filter, VectorDraw(box, Layer(ops), OneNum), image) ELSE ops
       clipped == IF clips = <<>> THEN filtered ELSE [i \in DOMAIN filtered |-> [filtered[i] EXCEPT !.clips = @ \o clips]] \o <<>>
       layer == Layer(clipped)
@@ -230,7 +230,10 @@ VectorFiltered(g, node, view, m, text, drawn, image) ==
       box == IF own = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE own
       filters == [i \in DOMAIN urls |-> CanvasGraph(g, found[i], m, view, box, image)] \o <<>>
       isFlat == NumIsZero(m.m[2]) /\ NumIsZero(m.m[5]) /\ ~NumIsZero(m.m[1]) /\ ~NumIsZero(m.m[6])
+      space == [matrix |-> m, whole |-> m.m, view |-> view, box |-> box, isFlat |-> isFlat]
+      ink == [k |-> "filtered", text |-> text, axes |-> <<m.m[1], m.m[2], m.m[5], m.m[6]>>, references |-> [i \in DOMAIN found |-> FilterReferenceIn(g, found[i], space)] \o <<>>, ops |-> drawn[1].paint.image.ops]
   IN IF \E i \in DOMAIN found : found[i] = Null THEN drawn[1].paint.image.ops
+     ELSE IF "isVeil" \in DOMAIN image THEN <<[drawn[1] EXCEPT !.paint = ink]>>
      ELSE IF Len(tokens) # Len(urls) \/ ~isFlat THEN WebStopWhere("a canvas with an SVG image that has filter functions or a turned filter")
      ELSE [i \in DOMAIN drawn |-> [drawn[i] EXCEPT !.filters = filters, !.reach = CanvasReach(drawn[i].shape, filters, Absent)]] \o <<>>
 \* The mask elements that the layers of a mask name, with Null for a layer that names none.

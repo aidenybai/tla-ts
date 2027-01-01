@@ -17740,41 +17740,6 @@
     "reason": "The HTML standard has no absbottom value for align (https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images)."
   },
   {
-    "test": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-extended-range.optional.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal-extended-range.optional.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/korean-hangul-formal/css3-counter-styles-054.html",
-    "subtest": "looks like its reference",
-    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/korean-hanja-informal/css3-counter-styles-059.html",
-    "subtest": "looks like its reference",
-    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/korean-hanja-formal/css3-counter-styles-064.html",
-    "subtest": "looks like its reference",
-    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
     "test": "css/css-borders/border-image-image-type-003.htm",
     "subtest": "looks like its reference",
     "reason": "A gradient has no natural size, so an auto width is the width of the border. The page expects the slice. See https://drafts.csswg.org/css-backgrounds-3/#border-image-width."
@@ -19796,7 +19761,12 @@
   },
   {
     "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-003.tentative.html",
-    "subtest": "#gridLanes 2: assert_equals:",
+    "subtest": "#gridLanes 2",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-003.tentative.html",
+    "subtest": "#gridLanes 3",
     "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
   },
   {
@@ -20071,23 +20041,428 @@
   },
   {
     "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
-    "subtest": "e.style['grid-lanes-direction'] = \"row\" should set the property value:",
+    "subtest": "e.style['grid-lanes-direction'] = \"row\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row track-reverse fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"row fill-reverse track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column track-reverse fill-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"column fill-reverse track-reverse\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-valid.html",
+    "subtest": "e.style['grid-lanes-direction'] = \"normal\" should set the property value",
     "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
   },
   {
     "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-valid.html",
-    "subtest": "e.style['grid-lanes-pack'] = \"normal\" should set the property value: a",
+    "subtest": "e.style['grid-lanes-pack'] = \"normal\" should set the property value",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-valid.html",
+    "subtest": "e.style['grid-lanes-pack'] = \"dense\" should set the property value",
     "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
   },
   {
     "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
-    "subtest": "grid-template-rows: none,",
-    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+    "subtest": "grid-template-rows: none,\n        grid-template-columns: none,\n        grid-template-areas: none,\n        grid-lanes-direction: column should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 10px,\n        grid-template-columns: none,\n        grid-template-areas: none,\n        grid-lanes-direction: column should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 10px 20px,\n        grid-template-columns: 10% 20%,\n        grid-template-areas: none,\n        grid-lanes-direction: row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: none,\n        grid-template-columns: 1fr 1fr 3fr,\n        grid-template-areas: \"a a b\",\n        grid-lanes-direction: column should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 20% 40%,\n        grid-template-columns: none,\n        grid-template-areas: \"b\" \"a\",\n        grid-lanes-direction: row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: none,\n        grid-template-columns: fit-content(calc(0.5em + 10px)),\n        grid-template-areas: none,\n        grid-lanes-direction: column track-reverse fill-reverse should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: 10% 20% 40%,\n        grid-template-columns: none,\n        grid-template-areas: \"a\" \"b\" \"c\",\n        grid-lanes-direction: row fill-reverse track-reverse should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-rows: repeat(2, 1fr),\n        grid-template-columns: 10px 20px,\n        grid-template-areas: \"a b\",\n        grid-lanes-direction: normal should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: normal 100px, then grid-template-rows: 200px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: normal 100px, then grid-template-columns: 200px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: row 100px, then grid-lanes-direction: normal",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: column 100px, then grid-lanes-direction: normal",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes-direction: column, then grid-lanes: row 100px 200px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-lanes: \"a b\" 100px column, then grid-template-areas: \"c d\"",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-serialization.html",
+    "subtest": "grid-template-columns: 10px, grid-lanes-direction: column, then grid-lanes: row 100px",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
   },
   {
     "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
-    "subtest": "grid-lanes followed by !important: assert_equals: expected (string) \"\\",
-    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+    "subtest": "grid-lanes followed by !important",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: column fill-reverse \"a\" calc(10px) should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: minmax(calc(30% + 5px), 200px) should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: minmax(10px, 20px) row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: 1px 2px should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: \"a\" 10px should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: \"a b\" 10px 20px row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: \"a b c\" 10% 20% 30% row track-reverse should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: repeat(5, auto) row should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: row 10px 20px \"a b\" should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: 10px 20px \"a b\" should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "grid-lanes: column fill-reverse repeat(4, 10px) should be valid.",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"none\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"10px\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% column\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b b a\\\" 1fr 2fr 3fr row\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"repeat(2, auto) row track-reverse fill-reverse\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"b a\\\" 20% 40% normal\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"row fill-reverse 20% 40% \\\"b a\\\"\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"column track-reverse repeat(5, auto)\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-lanes-direction",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-template-areas",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-template-columns",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should set grid-template-rows",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-valid.html",
+    "subtest": "e.style['grid-lanes'] = \"\\\"a b c\\\" row track-reverse 1fr 2fr 3fr\" should not set unrelated longhands",
+    "reason": "The draft has no \"grid-lanes\" shorthand, and no property yet that orients grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation)."
   },
   {
     "test": "css/css-anchor-position/scroll-to-anchored-fixed-004.html",
@@ -20573,5 +20948,55 @@
     "test": "wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html",
     "subtest": "presentational roles conflict - table.with-style[role=none] td[aria-describedby]",
     "reason": "WAI-ARIA lets an element with a global attribute keep its role inside a list or table whose role is none (https://w3c.github.io/aria/#conflict_resolution_presentation_none). The test follows an open pull request (https://github.com/w3c/aria/pull/2237)."
+  },
+  {
+    "test": "css/cssom/link-element-stylesheet-title.html",
+    "subtest": "StyleSheet.title",
+    "reason": "The test expects a style sheet for a link whose fetch fails. The standard creates one only when the fetch succeeds (https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet)."
+  },
+  {
+    "test": "css/cssom/link-element-stylesheet-title.html",
+    "subtest": "Executing setAttribute('title', '') results in the title being set to null",
+    "reason": "The test expects a style sheet for a link whose fetch fails. The standard creates one only when the fetch succeeds (https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet)."
+  },
+  {
+    "test": "css/css-ui/accent-color-currentcolor-color-accentcolor.html",
+    "subtest": "accent-color: currentColor and color: AccentColor results in AccentColor being the parent's color",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-masking/clip-path/clip-path-reference-box-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference shows only the first line of an inline box that wraps. With box-decoration-break: slice, the reference box is that of the unbroken box, so the polygon holds both lines. See https://drafts.csswg.org/css-masking-1/#the-clip-path and https://drafts.csswg.org/css-break-4/#valdef-box-decoration-break-slice"
+  },
+  {
+    "test": "css/css-counter-styles/ready-made/counter-urdu.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference has a space after the suffix. The published style is suffix: '\\06D4 ', where the space only ends the escape (https://w3c.github.io/predefined-counter-styles/#urdu, https://drafts.csswg.org/css-syntax-3/#consume-escaped-code-point)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-019.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-020.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-021.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/webkit-line-clamp-035.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/webkit-line-clamp-054.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference shows the block that follows the clamp point. The -webkit-legacy value behaves identically to collapse, which hides everything after that point (https://drafts.csswg.org/css-overflow-4/#valdef-continue--webkit-legacy)."
   }
 ]

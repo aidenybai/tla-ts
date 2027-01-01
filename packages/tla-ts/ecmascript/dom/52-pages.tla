@@ -65,6 +65,10 @@ WebQueueFire(s, element, type) ==
   WebAddTimer(SetWebPage(s, [delays |-> WebPage(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
 \* The document of the parser that made a script, or the script's own.
 ScriptMaker(s, element) == IF WebFlag(s, element, "isParserInserted") THEN WebSlotOr(s, element, "madeBy", O(s, element).slots.doc) ELSE O(s, element).slots.doc
+\* How a classic script's file is asked for.
+ScriptOwnOptions(s, element) ==
+  LET options == ScriptElementOptions(s, element) IN
+  IF WebHasAttr(s, element, N("crossorigin")) THEN [mode |-> N("cors")] @@ options ELSE [mode |-> N("no-cors")] @@ [options EXCEPT !.credentials = N("include")]
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET doc == ScriptMaker(s, element)
       isPlain == EncodingGet(WebAttrOr(s, element, N("charset"), <<>>)) \in {Absent, "UTF-8"}
@@ -72,7 +76,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isFar == WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) /\ url.url.scheme # N("data")
       isShared == WebHasAttr(s, element, N("crossorigin"))
       options == ScriptElementOptions(s, element)
-      asked == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ (IF isShared THEN options ELSE [options EXCEPT !.credentials = N("include")])
+      asked == ScriptOwnOptions(s, element)
       query == ScriptQuery(s, url.url, asked)
       isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
       resource == IF ~isPlain \/ file = Absent \/ isMoved \/ WebIsServed(s) \/ LanMinds(s, url.url) \/ SealMinds(s, file) THEN Absent ELSE IF NetIsSpurned(N("script"), <<<<N("Content-Type"), file.type>>>> \o file.list) THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
@@ -162,6 +166,11 @@ WebPrefer(s, element) ==
       isPlain == WebIsHtml(s, element, {N("link")}) /\ N("stylesheet") \notin SheetRels(s, element)
   IN IF title = <<>> \/ isPlain \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in SheetRels(s, element) \/ isDisabled \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
      ELSE SetSlots(s, doc, [preferred |-> title])
+\* Whether a link names a sheet that its document uses.
+WebIsSheetLink(s, element) ==
+  LET rels == WebRels(s, element) IN
+  /\ N("stylesheet") \in rels /\ WebLower(WebAttrOr(s, element, N("type"), N("text/css"))) \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled"))
+  /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>)
 WebLoadStyleIn(s, element) ==
   LET rels == WebRels(s, element)
       href == WebAttrOr(s, element, N("href"), <<>>)
@@ -170,7 +179,7 @@ WebLoadStyleIn(s, element) ==
       isSheet == N("stylesheet") \in rels
       given == IF CspIsGated(s) \/ WebIsServed(s) \/ LanMinds(s, url.url) \/ WebHasAttr(s, element, N("charset")) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
       resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) \/ SealMinds(s, given) THEN Absent ELSE given
-      isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE N("prefetch") \in rels
+      isWanted == IF isSheet THEN WebIsSheetLink(s, element) ELSE N("prefetch") \in rels
       Loaded == IF isSheet /\ (resource.status # 200 \/ resource.type # N("text/css")) THEN N("error") ELSE N("load")
   IN CASE WebPageOfNode(s, element) = 0 /\ ~WebFlag(s, element, "isSent") ->
             IF WebIsHtml(s, element, {N("style")}) /\ type \in {<<>>, N("text/css")} THEN SheetAwait(s, element, TRUE, N("load"), 0) ELSE s

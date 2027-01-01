@@ -126,3 +126,34 @@ it("turns the letters of a vertical line, but not those that stand upright", () 
   expect(getInks(standing, 1)).toEqual([false, true, false, false, false]);
   expect(getInks(standing, 29)).toEqual([false, true, true, false, false]);
 });
+
+// https://drafts.csswg.org/css-counter-styles-3/#simple-symbolic
+it("leaves the look of a bullet to the browser, and its place within the marker", () => {
+  const row = {
+    ...getBox(20, 20, 20, "transparent"),
+    ...TEXT,
+    letters: "\u2022",
+    quad: [20, 20, 30, 20, 30, 40, 20, 40],
+    size: [10, 20],
+    rise: 16,
+  };
+  const canvas = paintSketch(JSON.stringify([row]), () => undefined, { hasBoxLetters: true });
+  const isUnknown = (across: number) => canvas.pixels[30 * WIDTH + across] < 0;
+  expect([9, 10, 19, 30, 39, 40].map(isUnknown)).toEqual([false, true, true, true, true, false]);
+});
+
+it("draws the letters of a page's own font in the browser's comparison", () => {
+  const outline = { scale: [0.02, 0.02], contours: [getTriangle(1000, 1500)] };
+  const row = {
+    ...TEXT,
+    letters: "A",
+    isAhem: false,
+    advances: [20],
+    outlines: [outline],
+    rise: 40,
+  };
+  const sketch = JSON.stringify([{ ...getBox(0, 0, 60, "transparent"), ...row }]);
+  const canvas = paintSketch(sketch, () => undefined, { hasBoxLetters: true });
+  const inks = [1, 18].map((across) => canvas.pixels[15 * WIDTH + across].toString(16));
+  expect(inks).toEqual([INK.replace(/^0+/, () => ""), PAPER]);
+});

@@ -55,7 +55,7 @@ SketchMasks(got, frag) == LET ups == MorphUps(got, frag.node) IN SketchMasksOf(g
 SketchContours(got, frag, edge, outs, corner) ==
   LET pairs == RimRadii(got, frag, RimSize(edge))
       curves == RimCurves(got, frag.node)
-  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare \/ RimIsRound(pairs, curves) THEN Absent
+  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare THEN Absent ELSE IF RimIsRound(pairs, curves) /\ RimIsNested(pairs, RimSize(edge), outs) THEN Absent
      ELSE [i \in DOMAIN outs |-> LET points == RimOutline(edge, pairs, curves, outs[i]) IN [k \in DOMAIN points |-> PathMinus(points[k], corner)] \o <<>>] \o <<>>
 SketchHole(got, frag, edge, outs, corner) ==
   LET loops == PathSubpaths(RimContour(got, frag, edge, outs)) IN SketchList([i \in DOMAIN loops |-> SketchLoop([k \in DOMAIN loops[i].points |-> PathMinus(loops[i].points[k], corner)] \o <<>>)] \o <<>>)
@@ -321,7 +321,7 @@ SketchIsHollow(got, frag) ==
        /\ ~\E i \in DOMAIN got.frags : got.frags[i].node # frag.node /\ frag.node \in Range(LayoutUps(got.s, got.frags[i].node))
 SketchOf(s, id) ==
   LET held == MorphHeld(s, id)
-      shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
+      shown == GlossShown(EllipsisShown(Visited(ViewOf(s, WebPageAt(s, id).document))), id)
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown

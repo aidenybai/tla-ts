@@ -1,4 +1,7 @@
+import { getInkColor } from "./wpt-canvas";
+import type { Canvas } from "./wpt-canvas";
 import type { Shade } from "./wpt-colors";
+import type { Reference } from "./wpt-filters";
 import type { Area } from "./wpt-gradients";
 import type { Picture, ReadPicture } from "./wpt-turns";
 
@@ -43,11 +46,21 @@ interface GradientPaint {
   stops: number[][];
 }
 
+export interface FilteredPaint {
+  kind: "filtered";
+  filter: string;
+  axes: number[];
+  references: (Reference | null)[];
+  drawing: Drawing;
+}
+
 export type Paint =
   | { kind: "color"; color: number[] }
   | { kind: "unknown"; what: string }
   | { kind: "image"; inverse: number[]; isRepeated: boolean; drawing: Drawing }
   | { kind: "picture"; inverse: number[]; size: number[]; source: string }
+  | FilteredPaint
+  | { kind: "layer"; layer: Canvas }
   | GradientPaint;
 
 const NEARLY_ZERO = 1e-9;
@@ -133,6 +146,14 @@ export const getPictureShade = (picture: Picture, area: Area, across: number, do
   };
 };
 
+const getLayerShade = (layer: Canvas, pointX: number, pointY: number): Shade | undefined => {
+  const column = Math.floor(pointX) - layer.left;
+  const row = Math.floor(pointY) - layer.top;
+  if (column < 0 || row < 0 || column >= layer.width || row >= layer.height) return undefined;
+  const spot = row * layer.width + column;
+  return { value: getInkColor(layer, layer.pixels[spot]), alpha: layer.alphas?.[spot] ?? 1 };
+};
+
 export const getPaintShade = (
   paint: Paint,
   pointX: number,
@@ -142,7 +163,8 @@ export const getPaintShade = (
   if (paint.kind === "color") {
     return { value: getValue(paint.color.slice(0, 3)), alpha: paint.color[3] / 255 };
   }
-  if (paint.kind === "unknown") return undefined;
+  if (paint.kind === "unknown" || paint.kind === "filtered") return undefined;
+  if (paint.kind === "layer") return getLayerShade(paint.layer, pointX, pointY);
   if (paint.kind !== "image" && paint.kind !== "picture") {
     return getGradientShade(paint, pointX, pointY);
   }

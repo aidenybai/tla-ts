@@ -157,3 +157,38 @@ describe("the painter's contours", () => {
     });
   });
 });
+
+// https://drafts.csswg.org/css-masking-1/#the-clip-path
+it("has the boxes of an inline box that one line holds", async () => {
+  const getOuts = (word: string, ends: string) =>
+    `[i \\in 1..4 |-> NumToInt(RimOuts([k |-> "inline", ends |-> ${ends}, edges |-> [margin |-> <<64, 0, 0, 0>>, border |-> <<128, 0, 0, 0>>, padding |-> <<192, 0, 0, 0>>]], N("${word}"))[i])] = `;
+  const whole = "<<TRUE, TRUE>>";
+  expect(
+    await print(
+      [
+        `${getOuts("margin-box", whole)}<<1, 0, 0, 0>>`,
+        `${getOuts("padding-box", whole)}<<-2, 0, 0, 0>>`,
+        `${getOuts("content-box", whole)}<<-5, 0, 0, 0>>`,
+        `${getOuts("content-box", "<<TRUE, FALSE>>")}<<0, 0, 0, 0>>`,
+      ],
+      { isNative: true },
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
+});
+
+// https://drafts.csswg.org/css-ui-4/#outline-props
+it("tells when an outline's inner curve isn't its outer one less its width", async () => {
+  const getNested = (outs: readonly number[]) =>
+    `LET four(side) == <<side, side, side, side>>
+     IN RimIsNested(four(<<NumFromInt(10), NumFromInt(10)>>), <<NumFromInt(50), NumFromInt(50)>>, <<${outs.map((out) => `four(NumFromInt(${out}))`).join(", ")}>>)`;
+  expect(
+    await print(
+      [
+        [200, 0],
+        [2, 0],
+        [0, -5, -20],
+      ].map(getNested),
+      { isNative: false },
+    ),
+  ).toEqual(["FALSE", "TRUE", "TRUE"]);
+});

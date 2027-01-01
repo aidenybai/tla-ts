@@ -66,12 +66,17 @@ GlossStyles(got, element, pseudos, color) ==
       Of(pseudo, below) ==
         LET target == [node |-> element, pseudo |-> pseudo]
             pair == CASE pseudo = N("::selection") -> <<N("highlighttext"), N("highlight")>> [] pseudo = N("::target-text") -> <<N("marktext"), N("mark")>> [] OTHER -> Absent
-            isUsual == pair # Absent /\ ~GlossIsAuthored(got.s, got.cx, target)
+            own == VisitGloss(got, target)
+            isUsual == pair # Absent /\ ~GlossIsAuthored(own.s, own.cx, target)
             System(name, word) == CssComputedText(got.s, got.cx, target, name, word, WebBaseUrl(got.s, got.cx.doc))
             Settled(name, text, ink) == IF CssNeedsInk(name, text) THEN CssInkSettled(name, text, CssColorOfText(ink, CssAbsolute)) ELSE text
-            raw == IF isUsual THEN System(N("color"), pair[1]) ELSE CssComputed(got.s, got.cx, target, N("color"))
-            ink == Settled(N("color"), raw, below.ink)
-            Told(name) == LET text == Settled(name, CssComputed(got.s, got.cx, target, name), ink) IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+            Tint(name, under) ==
+              LET now == Settled(name, CssComputed(own.s, own.cx, target, name), under)
+                  was == Settled(name, CssComputed(got.s, got.cx, target, name), under)
+              IN IF own.isVisited /\ name \in VisitNames THEN VisitMixed(now, was, was) ELSE was
+            raw == IF isUsual THEN System(N("color"), pair[1]) ELSE CssComputed(own.s, own.cx, target, N("color"))
+            ink == IF isUsual THEN Settled(N("color"), raw, below.ink) ELSE Tint(N("color"), below.ink)
+            Told(name) == LET text == Tint(name, ink) IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
             inks == CaretInks(got, element, TRUE, below.ink)
             told == (N("text-decoration-inset") :> N("0px")) @@ (N("color") :> ink) @@ [name \in GlossDecorNames |-> Told(name)]
         IN IF pseudo = N("-caret") THEN [ink |-> IF inks.ink = Absent THEN below.ink ELSE inks.ink, isInked |-> below.isInked \/ inks.ink # Absent, fill |-> inks.fill, shadow |-> N("none"), line |-> [node |-> element, told |-> <<>>, lines |-> {}]]

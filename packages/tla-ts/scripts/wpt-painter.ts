@@ -24,6 +24,7 @@ import {
   getBounds,
   getGaps,
   getPlacement,
+  getPoint,
   getSpread,
   getWinding,
   growBounds,
@@ -37,6 +38,7 @@ import { isInLetter, placeLetter } from "./wpt-glyphs";
 import type { LetterOutline, PlacedLetter } from "./wpt-glyphs";
 import type { Clip, Mask, Outline, Placed } from "./wpt-regions";
 import { toLinear } from "./wpt-rasters";
+import { MOST_MOVED, runDrawing } from "./wpt-sieves";
 import { createVeil, joinAlphas } from "./wpt-veils";
 import type { Veil } from "./wpt-veils";
 
@@ -115,6 +117,8 @@ interface BoxRow extends SketchRow {
   paddings: number[];
   styles: string[];
   colors: string[];
+  /** How far a wavy line has come before the box. */
+  phase?: number;
   backdrop: Backdrop | null;
   frame: Frame | null;
   content: Content | null;
@@ -191,12 +195,19 @@ const getUnknownInk = (canvas: Canvas, what: string, row: Placed) =>
 
 type GetVeil = (pointX: number, pointY: number) => number;
 
-const createOwnVeil = (veil: Veil, readPicture: ReadPicture): GetVeil | undefined => {
+const createOwnVeil = (
+  canvas: Canvas,
+  veil: Veil,
+  readPicture: ReadPicture,
+): GetVeil | undefined => {
   if (veil.kind === "drawing") {
-    return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY, readPicture);
+    const drawing = runDrawing(veil.drawing, canvas, readPicture);
+    if (drawing === undefined) return undefined;
+    const drawn = { ...veil, drawing };
+    return (pointX, pointY) => getDrawingAlpha(drawn, pointX, pointY, readPicture);
   }
   if (veil.kind !== "images") {
-    const parts = veil.veils.map((part) => createOwnVeil(part, readPicture));
+    const parts = veil.veils.map((part) => createOwnVeil(canvas, part, readPicture));
     const known = parts.filter((part) => part !== undefined);
     if (known.length < parts.length) return undefined;
     return (pointX, pointY) =>
@@ -215,8 +226,12 @@ const createOwnVeil = (veil: Veil, readPicture: ReadPicture): GetVeil | undefine
   };
 };
 
-const createGetVeil = (given: readonly Veil[], readPicture: ReadPicture): GetVeil | undefined => {
-  const veils = given.map((veil) => createOwnVeil(veil, readPicture));
+const createGetVeil = (
+  canvas: Canvas,
+  given: readonly Veil[],
+  readPicture: ReadPicture,
+): GetVeil | undefined => {
+  const veils = given.map((veil) => createOwnVeil(canvas, veil, readPicture));
   const known = veils.filter((veil) => veil !== undefined);
   if (known.length < veils.length) return undefined;
   return (pointX, pointY) => known.reduce((product, getOwn) => product * getOwn(pointX, pointY), 1);
@@ -251,11 +266,6 @@ const visitPixels = (
 
 const getFullVeil = () => 1;
 
-const getPoint = (canvas: Canvas, spot: number) => [
-  canvas.left + (spot % canvas.width) + canvas.sample.across,
-  canvas.top + Math.floor(spot / canvas.width) + canvas.sample.down,
-];
-
 const getInk = (canvas: Canvas, color: Color, row: Row) =>
   color.kind === "plain" ? color.value : getUnknownInk(canvas, color.what, row);
 
@@ -276,7 +286,7 @@ const GLYPHS_RE = /[^\p{Mn}\p{Me}][\p{Mn}\p{Me}]*|[\p{Mn}\p{Me}]+/gsu;
 const AHEM_RE =
   /[ -&(-~\u00a0-\u00ff\u0131\u0152\u0153\u0178\u0192\u02c6\u02c7\u02c9\u02d8-\u02dd\u0394\u03a5\u03a7\u03a9\u03bc\u03c0\u2002-\u2006\u2009-\u200d\u2010\u2011\u2013\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u2044\u2122\u2126\u2202\u2206\u220f\u2211\u2212\u2219\u221a\u221e\u222b\u2248\u2260\u2264\u2265\u22f2\u25ca\u3000\u3007\u4e00\u4e03\u4e09\u4e5d\u4e8c\u4e94\u516b\u516d\u5341\u56d7\u56db\u571f\u6728\u6a2a\u6c34\u706b\u7eb5\u91d1\uf000-\uf002]/;
 
-const STANDING_RE = /^[0-9A-IK-PR-Za-fhik-or-xz]$/;
+const STANDING_RE = /^[0-9A-IK-PR-Za-fhik-or-xz\u2022]$/;
 
 const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
 
@@ -295,6 +305,18 @@ const getLengthened = (row: TextRow, added: number): TextRow => {
     return place + (place - near) * share;
   });
   return { ...row, quad, size: grown };
+};
+
+const getWidened = (row: TextRow): TextRow => {
+  const [width, height] = row.size;
+  const partners = row.isTall ? [6, 4, 2, 0] : [2, 0, 6, 4];
+  return {
+    ...row,
+    size: row.isTall ? [width, height * 3] : [width * 3, height],
+    quad: row.quad.map(
+      (place, index) => place * 2 - row.quad[partners[Math.floor(index / 2)] + (index % 2)],
+    ),
+  };
 };
 
 const getTallness = (row: TextRow) => Number.parseFloat(row.font) * (row.stretch ?? 1);
@@ -396,7 +418,8 @@ const mapPoint = (matrix: readonly number[], across: number, down: number) => [
 ];
 
 const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
-  const row = hasBoxLetters && !given.isAhem ? given : getLetterRow(given);
+  const isOutlined = given.outlines !== undefined && !given.outlines.includes(null);
+  const row = hasBoxLetters && !isOutlined && !given.isAhem ? given : getLetterRow(given);
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
   const isSquare = (letter: string) => row.isAhem && AHEM_RE.test(letter);
   const glyphs = row.letters.match(GLYPHS_RE) ?? [];
@@ -450,7 +473,7 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   const starts = [begin];
   for (const [index, width] of widths.entries())
     starts.push(starts[index] + width + gaps[index] + spare / letters.length);
-  if (row.outlines !== undefined && !hasBoxLetters) {
+  if (row.outlines !== undefined && (isOutlined || !hasBoxLetters)) {
     const placed = outlined.map((one) =>
       placeLetter(
         one.outline,
@@ -479,7 +502,8 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   const rising = getTallness(row) * 0.8;
   if (hasBoxLetters && BULLET_RE.test(row.letters)) {
     const ink = getUnknownInk(canvas, "a list's bullet", row);
-    visitPixels(canvas, row, getVeil, (spot, _across, _down, veil) =>
+    // https://drafts.csswg.org/css-counter-styles-3/#simple-symbolic
+    visitPixels(canvas, getWidened(row), getVeil, (spot, _across, _down, veil) =>
       putInk(canvas, spot, ink, veil),
     );
     return;
@@ -809,6 +833,7 @@ const BORDER_STYLES = new Set([
   "double",
   "dotted",
   "dashed",
+  "wavy",
   "inset",
   "outset",
   "groove",
@@ -830,10 +855,16 @@ const isInStroke = (
   depth: number,
   along: number,
   length: number,
+  phase: number,
 ) => {
   if (style === "double") {
     const line = Math.max(1, Math.round(thickness / 3));
     return depth < line || depth >= thickness - line;
+  }
+  if (style === "wavy") {
+    const turns = (phase + along) / (2 * thickness);
+    const middle = thickness / 2 + (Math.sin(turns * 2 * Math.PI) * thickness) / 3;
+    return Math.abs(depth - middle) <= thickness / 6;
   }
   if (style !== "dotted" && style !== "dashed") return true;
   const isThick = thickness >= 3;
@@ -858,7 +889,14 @@ const getStroke = (row: BoxRow, gaps: readonly number[], across: number, down: n
   }
   const thickness = row.borders[nearest];
   const [along, length] = nearest % 2 === 0 ? [across, row.size[0]] : [down, row.size[1]];
-  return isInStroke(row.styles[nearest], thickness, share * thickness, along, length)
+  return isInStroke(
+    row.styles[nearest],
+    thickness,
+    share * thickness,
+    along,
+    length,
+    row.phase ?? 0,
+  )
     ? { side: nearest, share }
     : undefined;
 };
@@ -1114,8 +1152,6 @@ const applyFilter = (
   }
 };
 
-const MOST_MOVED = 800;
-
 const MOST_HAZE = 100;
 
 const getMirrored = (place: number, start: number, size: number) => {
@@ -1205,7 +1241,7 @@ const paintGroup = (
       : createGlass(canvas, group, group.box, readPicture);
   if (drawn !== layer) putLayer(drawn, layer, getFullVeil, "normal");
   applyFilter(drawn, `filter:${group.filter}`, steps, readPicture);
-  const getOwn = createGetVeil(group.veils, readPicture) ?? getFullVeil;
+  const getOwn = createGetVeil(canvas, group.veils, readPicture) ?? getFullVeil;
   const getVeil: GetVeil = (pointX, pointY) =>
     group.clips.every((clip) => isInClip(clip, pointX, pointY)) &&
     group.masks.every((mask) => isInMask(mask, pointX, pointY))
@@ -1287,7 +1323,7 @@ const paintRows = (
     return letters;
   };
   const paintRow = (canvas: Canvas, row: Row) => {
-    const getVeil = createGetVeil(row.veils, readPicture);
+    const getVeil = createGetVeil(canvas, row.veils, readPicture);
     if (row.cover !== "" || getVeil === undefined) {
       const ink = getUnknownInk(canvas, row.cover || "a mask", row);
       visitPixels(canvas, row, getFullVeil, (spot) => putInk(canvas, spot, ink, 1));

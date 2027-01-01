@@ -18,7 +18,9 @@ ViewPlaces(s, got, node) ==
       \* A positioned child counts as one with the order 0 (§4.1).
       isApart == own.used[N("position")] \in {N("absolute"), N("fixed")}
   IN IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN above ELSE above \o <<IF ~isApart /\ ViewIsItem(s, got, node) THEN LayoutWhole(own.used[N("order")]) ELSE 0, own.order>>
-ViewPlace(s, got, node) == IF got.isReordered THEN ViewPlaces(s, got, node) \o <<0 - MaxOrder - 1>> ELSE <<got.cx.known[LayoutTarget(node)].order>>
+\* A marker comes before all else in its list item (https://drafts.csswg.org/css-pseudo-4/#marker-pseudo).
+ViewPlace(s, got, node) == IF (IF node.type = "pseudo" THEN PseudoLast(node.name) = N("marker") ELSE FALSE) THEN ViewPlaceOf(s, got, LayoutOwner(s, node)) \o <<-1>> ELSE ViewPlaceOf(s, got, node)
+ViewPlaceOf(s, got, node) == IF got.isReordered THEN ViewPlaces(s, got, node) \o <<0 - MaxOrder - 1>> ELSE <<got.cx.known[LayoutTarget(node)].order>>
 \* Whether an element is an inline-level box whose parts paint together (CSS 2 Appendix E).
 ViewIsAtom(s, node, v) == v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ (IF v[N("display")] = N("inline") /\ node.type # "pseudo" THEN LayoutIsReplaced(s, node) ELSE FALSE)
 \* What a replaced block shows paints with the lines, above the backgrounds of the blocks after it.

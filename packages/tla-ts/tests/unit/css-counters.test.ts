@@ -38,7 +38,31 @@ it("leaves out the digit of ten and joins zeros in Chinese numbers", () =>
     { style: "simp-chinese-informal", value: 15, text: "十五" },
     { style: "simp-chinese-formal", value: 1005, text: "壹仟零伍" },
     { style: "simp-chinese-formal", value: 7865, text: "柒仟捌佰陆拾伍" },
-    { style: "korean-hanja-formal", value: 10_000, text: "一〇〇〇〇" },
+  ]));
+
+// https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional
+it("writes numbers past four digits in the long styles", () =>
+  checkTexts([
+    { style: "korean-hanja-formal", value: 10_000, text: "壹萬" },
+    { style: "simp-chinese-informal", value: 20_010, text: "二万零十" },
+    { style: "trad-chinese-informal", value: -10_000, text: "負一萬" },
+  ]));
+
+// https://drafts.csswg.org/css-counter-styles-3/#hebrew
+it("writes Hebrew numbers up to six digits", () =>
+  checkTexts([
+    { style: "hebrew", value: 10_999, text: "י׳תתקצט" },
+    { style: "hebrew", value: 15_000, text: "טו׳" },
+    { style: "hebrew", value: 999_999, text: "תתקצט׳תתקצט" },
+    { style: "hebrew", value: 1_000_000, text: "1000000" },
+  ]));
+
+// https://drafts.csswg.org/css-counter-styles-3/#additional-predefined
+it("knows the ready-made counter styles", () =>
+  checkTexts([
+    { style: "fullwidth-decimal", value: 12, text: "１２" },
+    { style: "hangul", value: 15, text: "가가" },
+    { style: "urdu", value: 10, text: "۱۰" },
   ]));
 
 // https://drafts.csswg.org/css-counter-styles-3/#counter-style-system

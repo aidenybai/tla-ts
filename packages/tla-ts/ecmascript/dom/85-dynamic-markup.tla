@@ -21,7 +21,7 @@ MarkupDuring(h, Run(_)) ==
 \* Goes on with a document's parser when the script that it waits for is there.
 MarkupUnblockLater(s, doc) ==
   LET wait == MarkupParser(s, doc).blocking.ready - WebState(s).time IN
-  WebInPage(s, WebSlotOr(s, doc, "home", WebPageOf(s, doc)), LAMBDA t : WebAddTimer(t, NumFromInt(IF wait > 0 THEN wait ELSE 0), [kind |-> "unblock", doc |-> doc])).s
+  WebInPage(IF wait > 0 THEN GuessAhead(s, doc) ELSE s, WebSlotOr(s, doc, "home", WebPageOf(s, doc)), LAMBDA t : WebAddTimer(t, NumFromInt(IF wait > 0 THEN wait ELSE 0), [kind |-> "unblock", doc |-> doc])).s
 MarkupScript(h, element) == MarkupDuring(h, LAMBDA t : WebPrepareScript(t, element))
 MarkupUnblock(h, queued) == MarkupDuring(h, LAMBDA t : WebExecuteScript(t, queued.element, queued.code))
 \* Whether a script that would block the parser has to wait, since another script or no parser's script wrote it.

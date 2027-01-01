@@ -47,13 +47,14 @@ HTMLCanvasElement_set_height(s, this, v) == CanvasSetSide(s, this, N("height"), 
 
 \* Contexts (§4.12.5.1). This host has no graphics processor, so it has no WebGL and no WebGPU.
 CanvasGetContext(s, canvas, kind, options, iface) ==
-  LET own == CanvasOf(s, canvas)
-      name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
+  LET name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
       given == WebConvert(s, IF IsObject(options) THEN options ELSE Null, [k |-> "dictionary", name |-> name])
       dict == Val(given)
+      \* The options' getters can have given the canvas a context.
+      own == CanvasOf(given.s, canvas)
       isAlpha == dict["alpha"] = True
       settings == [space |-> dict["colorSpace"].value, isRounded |-> dict["colorType"].value = N("unorm8"), isOpaque |-> ~isAlpha]
-      sides == CanvasSides(s, canvas)
+      sides == CanvasSides(given.s, canvas)
       made == IF kind = N("2d") THEN WebAlloc(given.s, iface, [canvas |-> canvas, settings |-> dict] @@ CanvasFresh) ELSE WebAlloc(given.s, "ImageBitmapRenderingContext", [canvas |-> canvas, isOpaque |-> ~isAlpha])
       image == CanvasImage(sides[1], sides[2], IF kind = N("2d") THEN settings ELSE [CanvasPlain EXCEPT !.isOpaque = ~isAlpha])
       mode == IF kind = N("2d") THEN "2d" ELSE "bitmaprenderer"
@@ -163,25 +164,28 @@ CanvasTextDrawingStyles_set_wordSpacing(s, this, v) == CanvasSetLength(s, this, 
 
 \* Colors and styles (§4.12.5.1.10 and §4.12.5.1.11).
 CanvasIsStyled(s, element) == IF element = Null THEN FALSE ELSE WebIsConnected(s, element) /\ WebPageOfNode(s, element) # 0
-\* What currentcolor and light-dark() give for a canvas.
+\* What currentcolor, AccentColor and light-dark() give for a canvas.
 CanvasInks(s, canvas) ==
   LET element == CanvasStyler(s, canvas)
       ready == CssReady(s, element)
       target == [node |-> element, pseudo |-> <<>>]
       isStyled == CanvasIsStyled(s, element)
       ink == IF isStyled THEN CssColorOfText(CssComputed(ready.s, ready.cx, target, N("color")), CssAbsolute) ELSE CanvasBlack
-  IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1)
+      accent == IF isStyled THEN CssAccentOf(ready.s, ready.cx, target, N("fill")) ELSE Absent
+  IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1) @@ (IF accent = Absent THEN <<>> ELSE CssAccentKey :> accent)
 \* The color of a text, where currentcolor is the one of the canvas element.
 CanvasColorOf(s, canvas, text) == CssGivenColor(text, CanvasInks(s, canvas) @@ CssAbsolute)
 \* The color that a text gives by itself, or Absent.
 CssGivenColor(text, inks) ==
   LET ts == CssNoSpace(CssTokensOf(text))
       parts == CssGivenParts(N("color"), ts)
-      isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] # CssWord(N("currentcolor"))
+      isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] \notin {CssWord(word) : word \in {N("currentcolor")} \cup CssAccentWords}
       units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
+      isLegacy == color.space \in {N("hsl"), N("hwb")} \/ (parts[1].t = "color" /\ ts[1].t = "function" /\ WebLower(ts[1].v) \in {N("rgb"), N("rgba")} /\ color.alpha # Absent)
+      rgb == CssConverted(color, N("srgb"))
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
-     ELSE IF color = Absent THEN Absent ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
+     ELSE IF color = Absent THEN Absent ELSE IF color.space # N("rgb") /\ isLegacy THEN CssColorOf(N("rgb"), [i \in 1..3 |-> IF rgb.c[i] = Absent THEN PosZero ELSE NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
 \* A color's text with HTML's own form for the opaque ones of sRGB (CSS Color 4 §15.1).
 CanvasColorText(color) ==
   LET Octet(i) == LET n == NumToInt(MathRound(CssClamp(color.c[i], 0, 255))) IN <<HexDigits[(n \div 16) + 1], HexDigits[(n % 16) + 1]>> IN

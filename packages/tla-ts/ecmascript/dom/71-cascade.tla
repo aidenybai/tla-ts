@@ -724,7 +724,7 @@ CssComputedText(s, cx, target, name, text, base) ==
 CssTreeUnits(node) == CASE node.k = "num" -> IF node.unit = Absent THEN {} ELSE {node.unit} [] node.k = "channel" -> {CssChannelKey(node.v)} [] node.k = "part" -> {CssAnchorKey} \cup CssPartUnits(node.part.args) [] node.k \in {"negate", "invert"} -> CssTreeUnits(node.item) [] OTHER -> (UNION {CssTreeUnits(node.items[i]) : i \in DOMAIN node.items}) \cup (IF node.k = "call" THEN IF node.name = N("random") THEN {CssChannelKey(node.name)} ELSE {} ELSE {})
 CssPartUnits(parts) ==
   UNION {CASE parts[i].t = "number" -> {parts[i].unit} [] parts[i].t = "math" -> CssTreeUnits(parts[i].tree) [] parts[i].t \in {"function", "block"} -> CssPartUnits(parts[i].args)
-          [] parts[i].t = "tint" -> CssTintUnits(parts[i]) [] OTHER -> {} : i \in DOMAIN parts}
+          [] parts[i].t = "tint" -> CssTintUnits(parts[i]) [] parts[i].t = "word" -> IF parts[i].v \in CssAccentWords THEN {CssAccentKey} ELSE {} [] OTHER -> {} : i \in DOMAIN parts}
 CssTintUnits(tint) ==
   LET Of(part) == IF part = Absent THEN {} ELSE CssPartUnits(<<part>>) IN
   Of(tint.from) \cup CssPartUnits(tint.args) \cup Of(tint.alpha) \cup UNION {IF tint.k = "mix" THEN Of(tint.list[i].color) \cup Of(tint.list[i].share) ELSE Of(tint.list[i]) : i \in DOMAIN tint.list}
@@ -799,6 +799,14 @@ CssSchemeWords(s, doc) ==
 CssSchemeOf(s, cx, target) ==
   LET own == WebSplit(CssComputed(s, cx, target, N("color-scheme")), 1, 1, <<>>)
   IN IF CssIsDarkUsed(IF own = <<N("normal")>> THEN WebFieldOr(cx, "schemes", <<>>) ELSE own, WebFieldOr(cx, "isDark", FALSE)) THEN 2 ELSE 1
+\* The accent color that AccentColor stands for in a property of an element, or Absent for the browser's own. It's the parent's in
+\* "accent-color", and its currentcolor is the parent's in "color" (https://drafts.csswg.org/css-color-4/#css-system-colors).
+CssAccentOf(s, cx, target, name) ==
+  LET parent == CssParentOf(s, target)
+      source == IF name = N("accent-color") THEN parent ELSE target
+      own == IF source = Absent THEN N("auto") ELSE CssComputed(s, cx, source, N("accent-color"))
+      ink == IF name # N("color") THEN PseudoInk(s, cx, source) ELSE IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE PseudoInk(s, cx, parent)
+  IN IF own = N("auto") THEN Absent ELSE CssColorOfText(own, (CssChannelKey(N("currentcolor")) :> ink) @@ CssAbsolute)
 CssPartsComputed(s, cx, target, name, parts, base) ==
   LET all == CssPartUnits(parts)
       used == all \cap CssRelativeUnits
@@ -808,7 +816,8 @@ CssPartsComputed(s, cx, target, name, parts, base) ==
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
       colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") /\ ~PseudoIsPassed(target, name) THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
-      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ (IF CssAnchorKey \in all THEN CssAnchorKey :> TRUE ELSE <<>>) @@ (IF CssShareUnit \in all THEN CssShareUnit :> <<OneNum, CssShareUnit>> ELSE <<>>) @@ CssAbsolute
+      accent == IF CssAccentKey \in all THEN CssAccentOf(s, cx, target, name) ELSE Absent
+      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ (IF accent = Absent THEN <<>> ELSE CssAccentKey :> accent) @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ (IF CssAnchorKey \in all THEN CssAnchorKey :> TRUE ELSE <<>>) @@ (IF CssShareUnit \in all THEN CssShareUnit :> <<OneNum, CssShareUnit>> ELSE <<>>) @@ CssAbsolute
   IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
 CssIsLength(unit) == unit \in WebLengthUnits
 \* What an infinite calculation is clamped to, which is whole turns for an angle (CSS Values 4 §7.1).
