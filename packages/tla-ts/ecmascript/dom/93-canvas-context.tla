@@ -181,7 +181,7 @@ CssGivenColor(text, inks) ==
       units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
-     ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
+     ELSE IF color = Absent THEN Absent ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
 \* A color's text with HTML's own form for the opaque ones of sRGB (CSS Color 4 §15.1).
 CanvasColorText(color) ==
   LET Octet(i) == LET n == NumToInt(MathRound(CssClamp(color.c[i], 0, 255))) IN <<HexDigits[(n \div 16) + 1], HexDigits[(n % 16) + 1]>> IN

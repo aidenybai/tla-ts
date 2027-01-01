@@ -11347,6 +11347,7 @@ RECURSIVE CanvasTask(_, _)
 RECURSIVE HTMLCanvasElement_toBlob(_, _, _)
 RECURSIVE CanvasRunTask(_, _)
 RECURSIVE HTMLCanvasElement_transferControlToOffscreen(_, _, _)
+RECURSIVE CanvasExtent(_)
 RECURSIVE OffscreenCanvas_new(_, _, _)
 RECURSIVE OffscreenCanvas_get_width(_, _)
 RECURSIVE OffscreenCanvas_get_height(_, _)
@@ -102016,7 +102017,7 @@ CanvasUsable(given, v, room) ==
        [] request.state = "broken" -> WebThrow(s, "InvalidStateError")
        [] request.data = Absent \/ request.state = "partial" -> Ok(s, Absent)
        [] NumIsZero(natural.width) \/ NumIsZero(natural.height) -> Ok(s, Absent)
-       [] request.data.isVector -> Ok(s, IF size = Absent THEN Absent ELSE [image |-> CanvasVector(s, v, request, size), sides |-> size, isClean |-> request.data.isShared])
+       [] request.data.isVector -> Ok(s, IF size = Absent THEN Absent ELSE [image |-> [CanvasVector(s, v, request, size) EXCEPT !.isStretched = FALSE], sides |-> size, isClean |-> request.data.isShared])
        [] kept # Absent -> Ok(s, [image |-> kept, sides |-> <<natural.width, natural.height>>, isClean |-> request.data.isShared])
        [] picture = Absent -> WebThrow(s, "InvalidStateError")
        [] OTHER -> Ok(s1, [image |-> picture, sides |-> <<natural.width, natural.height>>, isClean |-> request.data.isShared])
@@ -102151,13 +102152,14 @@ HTMLCanvasElement_transferControlToOffscreen(s, this, a) ==
   LET sides == CanvasSides(s, this)
       made == WebAlloc(s, "OffscreenCanvas", [sides |-> sides, shower |-> this, heir |-> CanvasHeir(s, this)])
   IN IF CanvasOf(s, this).mode # "none" THEN WebThrow(s, "InvalidStateError") ELSE Ok(CanvasPutOn(made.s, this, [mode |-> "placeholder", source |-> made.v]), made.v)
-OffscreenCanvas_new(s, this, a) == Ok(SetSlots(s, this, [sides |-> <<CanvasWhole(a[1].value), CanvasWhole(a[2].value)>>, heir |-> CanvasHeir(s, Null)]), this)
+CanvasExtent(n) == IF NumLess(NumFromInt(2147483647), n) THEN 2147483647 ELSE NumToInt(n)
+OffscreenCanvas_new(s, this, a) == Ok(SetSlots(s, this, [sides |-> <<CanvasExtent(a[1].value), CanvasExtent(a[2].value)>>, heir |-> CanvasHeir(s, Null)]), this)
 OffscreenCanvas_get_width(s, this) == Ok(s, IntV(CanvasSides(s, this)[1]))
 OffscreenCanvas_get_height(s, this) == Ok(s, IntV(CanvasSides(s, this)[2]))
 CanvasSetSides(s, this, sides) ==
   LET s1 == SetSlots(s, this, [sides |-> sides]) IN Ok(IF WebSlotOr(s, this, "canvas", Absent) = Absent THEN s1 ELSE CanvasReset(s1, this), Undefined)
-OffscreenCanvas_set_width(s, this, v) == CanvasSetSides(s, this, <<CanvasWhole(v.value), CanvasSides(s, this)[2]>>)
-OffscreenCanvas_set_height(s, this, v) == CanvasSetSides(s, this, <<CanvasSides(s, this)[1], CanvasWhole(v.value)>>)
+OffscreenCanvas_set_width(s, this, v) == CanvasSetSides(s, this, <<CanvasExtent(v.value), CanvasSides(s, this)[2]>>)
+OffscreenCanvas_set_height(s, this, v) == CanvasSetSides(s, this, <<CanvasSides(s, this)[1], CanvasExtent(v.value)>>)
 OffscreenCanvas_getContext(s, this, a) == IF CanvasIsGone(s, this) THEN WebThrow(s, "InvalidStateError") ELSE CanvasGetContext(s, this, a[1].value, a[2], "OffscreenCanvasRenderingContext2D")
 CanvasNewBitmap(s, image, isClean) == WebAlloc(s, "ImageBitmap", [image |-> image, isClean |-> isClean, detached |-> FALSE])
 OffscreenCanvas_transferToImageBitmap(s, this, a) ==
@@ -102398,7 +102400,7 @@ CssGivenColor(text, inks) ==
       units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
-     ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
+     ELSE IF color = Absent THEN Absent ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
 CanvasColorText(color) ==
   LET Octet(i) == LET n == NumToInt(MathRound(CssClamp(color.c[i], 0, 255))) IN <<HexDigits[(n \div 16) + 1], HexDigits[(n % 16) + 1]>> IN
   IF color.space = N("rgb") /\ color.alpha = OneNum THEN <<35>> \o Octet(1) \o Octet(2) \o Octet(3) ELSE CssColorText(color)
@@ -103676,7 +103678,7 @@ CanvasFontOf(s, canvas, text) ==
       sized == CssPartsOfText(N("font-size"), Of(N("font-size")))
       size == CssEachComputed(sized, held.units, Empty, FALSE)[1]
       word == IF sized[1].t = "word" THEN sized[1].v ELSE <<>>
-      pixels == CASE word = N("larger") -> NumMul(held.size, CssRatio(6, 5)) [] word = N("smaller") -> NumDiv(held.size, CssRatio(6, 5)) [] word = N("math") -> held.size [] word \in DOMAIN CssFontSizes -> NumFromInt(CssFontSizes[word])
+      pixels == CASE word = N("larger") -> NumMul(held.size, CssRatio(6, 5)) [] word = N("smaller") -> NumDiv(held.size, CssRatio(6, 5)) [] word = N("math") /\ CanvasIsStyled(s, CanvasStyler(s, canvas)) -> held.size [] word = N("math") -> NumFromInt(CssFontSizes[N("medium")]) [] word \in DOMAIN CssFontSizes -> NumFromInt(CssFontSizes[word])
                   [] size.unit = <<37>> -> NumMul(held.size, NumDiv(size.n, NumFromInt(100))) [] OTHER -> size.n
       Less(than) == NumLess(held.weight, NumFromInt(than))
       asked == Of(N("font-weight"))
@@ -103689,7 +103691,7 @@ CanvasFontOf(s, canvas, text) ==
       Part(shown, units) == IF shown THEN units \o <<32>> ELSE <<>>
       family == Of(N("font-family"))
       isBad == words \cap (WebStyleWide \cup {N("default")}) # {} \/ CssHasSubstitution(tokens)
-  IN IF isBad THEN Absent ELSE IF list = Absent THEN Absent
+  IN IF isBad THEN Absent ELSE IF list = Absent THEN Absent ELSE IF size.t = "math" THEN Absent
      ELSE [size |-> pixels, style |-> style, weight |-> weight, width |-> width, isSmall |-> isSmall, family |-> family,
            text |-> Part(style # N("normal"), style) \o Part(isSmall, N("small-caps")) \o Part(weight # N("400"), IF weight = N("700") THEN N("bold") ELSE weight) \o Part(width # N("normal"), width)
                     \o CssNumberText(pixels) \o N("px ") \o family]

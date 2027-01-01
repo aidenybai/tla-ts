@@ -27,7 +27,7 @@ CanvasFontOf(s, canvas, text) ==
       sized == CssPartsOfText(N("font-size"), Of(N("font-size")))
       size == CssEachComputed(sized, held.units, Empty, FALSE)[1]
       word == IF sized[1].t = "word" THEN sized[1].v ELSE <<>>
-      pixels == CASE word = N("larger") -> NumMul(held.size, CssRatio(6, 5)) [] word = N("smaller") -> NumDiv(held.size, CssRatio(6, 5)) [] word = N("math") -> held.size [] word \in DOMAIN CssFontSizes -> NumFromInt(CssFontSizes[word])
+      pixels == CASE word = N("larger") -> NumMul(held.size, CssRatio(6, 5)) [] word = N("smaller") -> NumDiv(held.size, CssRatio(6, 5)) [] word = N("math") /\ CanvasIsStyled(s, CanvasStyler(s, canvas)) -> held.size [] word = N("math") -> NumFromInt(CssFontSizes[N("medium")]) [] word \in DOMAIN CssFontSizes -> NumFromInt(CssFontSizes[word])
                   [] size.unit = <<37>> -> NumMul(held.size, NumDiv(size.n, NumFromInt(100))) [] OTHER -> size.n
       Less(than) == NumLess(held.weight, NumFromInt(than))
       asked == Of(N("font-weight"))
@@ -40,7 +40,7 @@ CanvasFontOf(s, canvas, text) ==
       Part(shown, units) == IF shown THEN units \o <<32>> ELSE <<>>
       family == Of(N("font-family"))
       isBad == words \cap (WebStyleWide \cup {N("default")}) # {} \/ CssHasSubstitution(tokens)
-  IN IF isBad THEN Absent ELSE IF list = Absent THEN Absent
+  IN IF isBad THEN Absent ELSE IF list = Absent THEN Absent ELSE IF size.t = "math" THEN Absent
      ELSE [size |-> pixels, style |-> style, weight |-> weight, width |-> width, isSmall |-> isSmall, family |-> family,
            text |-> Part(style # N("normal"), style) \o Part(isSmall, N("small-caps")) \o Part(weight # N("400"), IF weight = N("700") THEN N("bold") ELSE weight) \o Part(width # N("normal"), width)
                     \o CssNumberText(pixels) \o N("px ") \o family]

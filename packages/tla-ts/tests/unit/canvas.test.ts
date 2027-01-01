@@ -89,3 +89,20 @@ it("covers the pixels that a shape's edges cross in part", async () => {
   );
   expect(getNumbers(cover)).toEqual([256, 256, 192, 64, 192, 64, 0, 0]);
 });
+
+// https://html.spec.whatwg.org/multipage/canvas.html#dom-context-2d-fillstyle
+it("has no color for a text whose units need an element", async () => {
+  const getColor = (text: string) =>
+    `CssGivenColor(N("${text}"), (CssChannelKey(N("scheme")) :> 1) @@ CssAbsolute)`;
+  expect(
+    await print(
+      [
+        `${getColor("light-dark(rgb(calc(255 * 1em / 1px) 0 0), blue)")} = Absent`,
+        `${getColor("light-dark(rgb(calc(255 * 2px / 1px) 0 0), blue)")} = Absent`,
+        'CanvasExtent(StrToNum(N("2147483647")))',
+        'CanvasExtent(StrToNum(N("9007199254740991")))',
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "FALSE", "2147483647", "2147483647"]);
+});
