@@ -9,17 +9,36 @@ export const HELPER_PREFIX = "$tla";
 
 type StateKind = "primitive" | "constant" | "object";
 
-interface NamedState {
+export interface NamedState {
   name: string;
   kind: StateKind;
   isAssigned: boolean;
   isWritten: boolean;
+  declaration?: ts.Declaration;
+  node?: ts.Node;
+}
+
+/** A mention of a static field whose name is private, a string or computed. */
+export interface FieldAccess {
+  field: ts.PropertyDeclaration;
+  node: ts.Node;
+  /** Whether only the key fits, so the code names this field if the object is the class. */
+  isByKey: boolean;
+  /** Whether the code that names the field may run with the code that was asked about. */
+  isLive: boolean;
 }
 
 /** What a piece of code does with state, through every function that it names. */
 export interface StateUse {
   states: NamedState[];
   isWriting: boolean;
+  fields: FieldAccess[];
+  /** Whether the part that may run writes into an object or calls the host. */
+  isLiveWriting: boolean;
+  /** The classes that this code may hand out, and undefined for one that isn't known. */
+  shown: (ts.ClassLikeDeclaration | undefined)[];
+  /** The same for code that runs only while the module loads. */
+  stored: (ts.ClassLikeDeclaration | undefined)[];
 }
 
 export const isFunctionValue = (node: ts.Expression | undefined) =>
@@ -44,7 +63,7 @@ export const isAssignmentTarget = (node: ts.Node) =>
   node.parent.left === node &&
   node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
 
-const isPrimitiveType = (type: ts.Type): boolean =>
+export const isPrimitiveType = (type: ts.Type): boolean =>
   type.isUnion()
     ? type.types.every(isPrimitiveType)
     : (type.flags &
@@ -247,6 +266,111 @@ export const getReadKey = (node: ts.Node) => {
     : undefined;
 };
 
+const IMPLICIT_NAMES = new Set([
+  "constructor",
+  "next",
+  "return",
+  "then",
+  "throw",
+  "toJSON",
+  "toLocaleString",
+  "toString",
+  "valueOf",
+]);
+
+const isStaticField = (node: ts.Node): node is ts.PropertyDeclaration =>
+  ts.isPropertyDeclaration(node) && isStatic(node);
+
+const getFixedKey = (node: ts.Node) =>
+  ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) ? node.text : undefined;
+
+const listQuotedFields = (files: readonly ts.SourceFile[]) => {
+  const fields: { field: ts.PropertyDeclaration; key: string }[] = [];
+  const visit = (node: ts.Node) => {
+    if (isStaticField(node)) {
+      const name = ts.isComputedPropertyName(node.name) ? node.name.expression : node.name;
+      const key = getFixedKey(name);
+      if (key !== undefined) fields.push({ field: node, key });
+    }
+    ts.forEachChild(node, visit);
+  };
+  for (const file of files) visit(file);
+  return fields;
+};
+
+const findPrivateMember = (name: ts.PrivateIdentifier) => {
+  const getMember = (owner: ts.ClassLikeDeclaration) =>
+    owner.members.find(
+      (member) =>
+        member.name !== undefined &&
+        ts.isPrivateIdentifier(member.name) &&
+        member.name.text === name.text,
+    );
+  const owner = ts.findAncestor(
+    name,
+    (outer): outer is ts.ClassLikeDeclaration =>
+      ts.isClassLike(outer) && getMember(outer) !== undefined,
+  );
+  return owner && getMember(owner);
+};
+
+const findMember = (node: ts.Node) =>
+  ts.findAncestor(
+    node,
+    (outer): outer is ts.ClassElement => ts.isClassElement(outer) && ts.isClassLike(outer.parent),
+  );
+
+const getMemberName = (member: ts.ClassElement) =>
+  member.name !== undefined && (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name))
+    ? member.name.text
+    : member.name && getFixedKey(member.name);
+
+/** Lists the class members that may run when code that names these members does. */
+const listLive = (
+  mentions: ReadonlyMap<ts.ClassElement | undefined, ReadonlySet<string>>,
+  started: ReadonlySet<ts.ClassElement | undefined>,
+) => {
+  const live = new Set<ts.ClassElement | undefined>();
+  const names = new Set<string>();
+  const isMaybeRun = (member: ts.ClassElement | undefined) => {
+    const name = member && getMemberName(member);
+    return started.has(member) || name === undefined || names.has(name) || IMPLICIT_NAMES.has(name);
+  };
+  let known = -1;
+  while (known !== live.size) {
+    known = live.size;
+    for (const [member, used] of mentions) {
+      if (live.has(member) || !isMaybeRun(member)) continue;
+      live.add(member);
+      for (const name of used) names.add(name);
+    }
+  }
+  return live;
+};
+
+const isMaybeClass = (type: ts.Type) =>
+  (type.flags & ts.TypeFlags.Any) !== 0 ||
+  type.getConstructSignatures().length > 0 ||
+  type.symbol?.valueDeclaration?.kind === ts.SyntaxKind.ClassDeclaration;
+
+const isRunAtLoad = (node: ts.Node) =>
+  !ts.isClassLike(node) &&
+  ts.findAncestor(
+    node,
+    (outer) => ts.isFunctionLike(outer) || (ts.isPropertyDeclaration(outer) && !isStatic(outer)),
+  ) === undefined;
+
+const isClassShown = (node: ts.Identifier) =>
+  !isDeclared(node) &&
+  getReadKey(node) === undefined &&
+  !ts.isPartOfTypeNode(node) &&
+  !ts.isExpressionWithTypeArguments(node.parent) &&
+  !ts.isExportSpecifier(node.parent) &&
+  !(
+    ts.isBinaryExpression(node.parent) &&
+    node.parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword
+  );
+
 /** Reads what the code of these declarations may do with the variables and objects of the program's modules. */
 export const readStateUse = (
   checker: ts.TypeChecker,
@@ -256,7 +380,26 @@ export const readStateUse = (
 ): StateUse => {
   const seen = new Set<ts.Node>();
   const unshared = new Set<ts.Node>();
-  const use: StateUse = { states: [], isWriting: false };
+  const fields: Omit<FieldAccess, "isLive">[] = [];
+  const showing: { node: ts.Node; owner: ts.ClassLikeDeclaration | undefined }[] = [];
+  const mentions = new Map<ts.ClassElement | undefined, Set<string>>();
+  const quoted = listQuotedFields(files);
+  const writers: ts.Node[] = [];
+  const use: StateUse = {
+    states: [],
+    isWriting: false,
+    fields: [],
+    isLiveWriting: false,
+    shown: [],
+    stored: [],
+  };
+
+  const mention = (node: ts.Node, name: string) => {
+    const member = findMember(node);
+    const known = mentions.get(member);
+    if (known === undefined) mentions.set(member, new Set([name]));
+    else known.add(name);
+  };
 
   const getKind = (declaration: ts.Declaration): StateKind => {
     const value = values.get(declaration)?.value;
@@ -318,19 +461,26 @@ export const readStateUse = (
   const visitDeclaration = (
     declaration: ts.Declaration,
     name: string,
-    options: { isAssigned: boolean; isWritten: boolean },
+    options: { isAssigned: boolean; isWritten: boolean; node?: ts.Node },
   ) => {
     if (isLibraryNode(declaration)) return;
     if (ts.isExportAssignment(declaration)) return visit(declaration.expression);
+    if (ts.isSourceFile(declaration)) return visit(declaration);
     if (unshared.has(declaration)) return;
     if (isUnshared(declaration)) {
       unshared.add(declaration);
       return;
     }
     if (declaration.getSourceFile().isDeclarationFile) {
-      use.states.push({ name, kind: "object", ...options });
+      use.states.push({ name, kind: "object", ...options, declaration });
     } else if (ts.isPropertyDeclaration(declaration) && isStatic(declaration)) {
-      use.states.push({ name, kind: getKind(declaration), ...options, isWritten: true });
+      use.states.push({
+        name,
+        kind: getKind(declaration),
+        ...options,
+        isWritten: true,
+        declaration,
+      });
     } else if (
       ts.isFunctionLike(declaration) ||
       ts.isClassLike(declaration) ||
@@ -348,7 +498,7 @@ export const readStateUse = (
       !ts.isEnumMember(declaration) &&
       !isInFunction(declaration)
     ) {
-      use.states.push({ name, kind: getKind(declaration), ...options });
+      use.states.push({ name, kind: getKind(declaration), ...options, declaration });
     }
   };
 
@@ -359,8 +509,15 @@ export const readStateUse = (
       symbol?.declarations?.every((held) => held.getSourceFile().isDeclarationFile) !== false;
     if (isOfHost && isScheduling(node)) return;
     if (symbol === undefined && isPropertyName(node) && node.text !== "constructor") return;
-    if (symbol === undefined || ["constructor", "eval", "globalThis"].includes(node.text)) {
-      use.states.push({ name: node.text, kind: "object", isAssigned: false, isWritten: true });
+    const isRunningAny = ["constructor", "eval", "globalThis"].includes(node.text);
+    if (symbol === undefined || isRunningAny) {
+      use.states.push({
+        name: node.text,
+        kind: "object",
+        isAssigned: false,
+        isWritten: true,
+        node: isRunningAny ? undefined : node,
+      });
       return;
     }
     for (const declaration of symbol.declarations ?? []) {
@@ -370,10 +527,71 @@ export const readStateUse = (
         }
         continue;
       }
+      if (ts.isClassLike(declaration) && isClassShown(node)) {
+        showing.push({ node, owner: declaration });
+      }
       visitDeclaration(declaration, node.text, {
         isAssigned: isAssignmentTarget(node),
         isWritten: isInWrittenTarget(node),
+        node,
       });
+    }
+  };
+
+  const visitKey = (
+    access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+    key: string,
+  ) => {
+    const member = checker.getSymbolAtLocation(
+      ts.isPropertyAccessExpression(access) ? access.name : access.argumentExpression,
+    );
+    for (const held of quoted) {
+      if (held.key !== key) continue;
+      const isByKey = member?.declarations?.includes(held.field) !== true;
+      fields.push({ field: held.field, node: access, isByKey });
+    }
+  };
+
+  const showTarget = (node: ts.Node, target: ts.Expression) => {
+    if (!isMaybeClass(checker.getTypeAtLocation(target))) return;
+    const declaration = getValueSymbol(checker, skipCasts(target))?.valueDeclaration;
+    const owner =
+      declaration !== undefined && ts.isClassLike(declaration) ? declaration : undefined;
+    showing.push({ node, owner });
+  };
+
+  const visitElement = (node: ts.ElementAccessExpression) => {
+    const key = getFixedKey(node.argumentExpression);
+    if (key !== undefined) return visitKey(node, key);
+    const isIndex =
+      (checker.getTypeAtLocation(node.argumentExpression).flags & ts.TypeFlags.NumberLike) !== 0;
+    if (!isIndex) showTarget(node, node.expression);
+  };
+
+  const visitPrivateName = (node: ts.PrivateIdentifier) => {
+    const member = findPrivateMember(node);
+    if (member === undefined || member.name === node) return;
+    if (isStaticField(member)) fields.push({ field: member, node: node.parent, isByKey: false });
+    else visit(member);
+  };
+
+  const noteMembers = (node: ts.Node) => {
+    const name =
+      ts.isIdentifier(node) || ts.isPrivateIdentifier(node) ? node.text : getFixedKey(node);
+    if (name !== undefined) mention(node, name);
+    if (ts.isPropertyAccessExpression(node) && !ts.isPrivateIdentifier(node.name)) {
+      visitKey(node, node.name.text);
+    }
+    if (ts.isElementAccessExpression(node)) visitElement(node);
+    if (isNamed(node, WRITING_NAMES)) {
+      const call = getOutermostCast(node.parent).parent;
+      const target = ts.isCallExpression(call) ? call.arguments.at(0) : undefined;
+      if (target === undefined || ts.isSpreadElement(target)) {
+        showing.push({ node, owner: undefined });
+      } else showTarget(node, target);
+    }
+    if (node.kind === ts.SyntaxKind.ThisKeyword && getReadKey(node) === undefined) {
+      showing.push({ node, owner: undefined });
     }
   };
 
@@ -389,24 +607,36 @@ export const readStateUse = (
   const visit = (node: ts.Node) => {
     if (seen.has(node) || isLocalsTypeNode(node)) return;
     seen.add(node);
-    if (isObjectWrite(node) || isLibraryCall(node)) use.isWriting = true;
+    if (isObjectWrite(node) || isLibraryCall(node)) writers.push(node);
+    noteMembers(node);
     if (node.kind === ts.SyntaxKind.ImportKeyword) {
       use.states.push({
         name: "an imported module",
         kind: "object",
         isAssigned: false,
         isWritten: true,
+        node,
       });
     }
     if (ts.isIdentifier(node)) visitName(node);
+    else if (ts.isPrivateIdentifier(node)) visitPrivateName(node);
     else ts.forEachChild(node, visit);
   };
 
   for (const root of roots) {
+    if (ts.isClassLike(root)) showing.push({ node: root, owner: root });
     visitDeclaration(root, ts.getNameOfDeclaration(root)?.getText() ?? "a value", {
       isAssigned: false,
       isWritten: false,
     });
+  }
+  const live = listLive(mentions, new Set(roots.map(findMember)));
+  use.fields = fields.map((access) => ({ ...access, isLive: live.has(findMember(access.node)) }));
+  use.isWriting = writers.length > 0;
+  use.isLiveWriting = writers.some((node) => live.has(findMember(node)));
+  for (const shown of showing) {
+    if (!live.has(findMember(shown.node))) continue;
+    (isRunAtLoad(shown.node) ? use.stored : use.shown).push(shown.owner);
   }
   return use;
 };

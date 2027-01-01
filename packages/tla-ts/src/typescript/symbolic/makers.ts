@@ -154,6 +154,17 @@ export const createMakerFinder = (
       : { kind: "object" };
   };
 
+  const findGiven = (call: ts.CallExpression, uses: FunctionUses) => {
+    if (!ts.isIdentifier(call.expression) || uses.assigned.has(call.expression.text)) {
+      return undefined;
+    }
+    const declaration = getValueSymbol(checker, call.expression)?.valueDeclaration;
+    const isFixed =
+      declaration !== undefined && ts.isVariableDeclaration(declaration) && isConst(declaration);
+    const made = isFixed && declaration.initializer && skipCasts(declaration.initializer);
+    return made && ts.isArrowFunction(made) && !ts.isBlock(made.body) ? made.body : undefined;
+  };
+
   return (holder: ts.Expression): Maker | undefined => {
     known ??= readUses(files, isTakingAny);
     const visited = new Set<ts.Node>();
@@ -180,6 +191,11 @@ export const createMakerFinder = (
         return isPlain ? { kind: "object" } : undefined;
       }
       if (ts.isCallExpression(current)) {
+        const given = findGiven(current, known);
+        if (given !== undefined) {
+          current = skipCasts(given);
+          continue;
+        }
         const method = current.expression;
         const isGiving =
           ts.isPropertyAccessExpression(method) &&
