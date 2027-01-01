@@ -167,6 +167,10 @@ describe("prove reads an element of an array that only grows", () => {
     ["items[items.length] = value", "SeqFrom(Int, 1)"],
     ["if (value > 0) items[items.length] = value; else items = [1, 2]", "SeqFrom(Int, 1)"],
     ["if (value > 0) items = [1, 2]; else items[items.length] = value", "SeqFrom(Int, 1)"],
+    [
+      "if (value > 0) items[items.length] = value; else items = items.map((item) => item + 1)",
+      "SeqFrom(Int, 1)",
+    ],
     ["if (value > 0) items[items.length] = value; else items.pop()", "Seq(Int)"],
     ["if (value > 0) items[items.length] = value; else items.length = 0", "Seq(Int)"],
     ["if (value > 0) items[items.length] = value; else items = []", "Seq(Int)"],

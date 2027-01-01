@@ -103,7 +103,7 @@ export const getDomain = (
   if (checker.isArrayType(type)) {
     const elements = getDomain(checker, typeArguments[0], node, lengths?.elements);
     if (lengths?.length !== undefined) return `[1..${lengths.length} -> ${elements}]`;
-    return lengths?.isGrown === true && lengths.least !== undefined && lengths.least > 0
+    return lengths?.isGrown === true && lengths.least !== undefined
       ? `SeqFrom(${elements}, ${lengths.least})`
       : `Seq(${elements})`;
   }
