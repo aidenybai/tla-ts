@@ -18,6 +18,8 @@ interface InitialStates {
   decode: (cursor: Cursor) => Plain[];
   /** Throws if an initial state breaks an invariant. */
   check: (state: Plain[]) => void;
+  /** Whether the search has run for long enough to start other threads. */
+  isLong: () => boolean;
 }
 
 interface Part {
@@ -42,6 +44,7 @@ export const createInitialChecks = (
   let found = 0;
   let received = 0;
   let sent = 0;
+  let isLoaded = false;
   let isStarted = false;
   const checkPart = (checked: Part) => {
     const cursor = { data: keys.pages[checked.page], position: checked.start };
@@ -96,9 +99,13 @@ export const createInitialChecks = (
     add: (): boolean => {
       const first = found++;
       if (!isStarted) {
-        if (first === FIRST_STATES) workers.load(program);
-        const isDue = first > FIRST_STATES && first % PART_STATES === 0;
-        if (!isDue || !workers.isReady()) return false;
+        if (first < FIRST_STATES || first % PART_STATES !== 0) return false;
+        if (!isLoaded) {
+          isLoaded = states.isLong();
+          if (isLoaded) workers.load(program);
+          return false;
+        }
+        if (!workers.isReady()) return false;
         isStarted = true;
       }
       const page = keys.pages.length - 1;
@@ -128,6 +135,6 @@ export const createInitialChecks = (
         finishPart(result);
       }
     },
-    isLoaded: () => found > FIRST_STATES,
+    isLoaded: () => isLoaded,
   };
 };
