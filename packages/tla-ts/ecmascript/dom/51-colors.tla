@@ -122,15 +122,18 @@ CssLayersCall(ts) ==
       list == [i \in DOMAIN items |-> IF Len(items[i]) = 1 THEN CssColorAt(items[i], 1) ELSE Absent]
   IN IF ts = <<>> \/ items = <<>> \/ \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE CssTint("layers", [way |-> IF isBlended THEN WebLower(layers[1][1].v) ELSE N("normal"), list |-> list])
 
+CssAccentWords == {N("accentcolor"), N("accentcolortext")}
+CssAccentKey == CssChannelKey(N("accentcolor"))
 \* The color of a part, where units say what depends on an element, or Absent where they don't say enough.
 CssTintColor(part, units) ==
   CASE part.t = "color" -> part.color
-    [] part.t = "word" -> IF part.v = N("currentcolor") THEN IF CssChannelKey(part.v) \in DOMAIN units THEN units[CssChannelKey(part.v)] ELSE Absent ELSE IF part.v \notin DOMAIN CssNamedColors THEN Absent ELSE IF part.v \in CssSystemNames /\ CssHasDark(units) THEN CssDarkColors[part.v] ELSE CssNamedColors[part.v]
+    [] part.t = "word" -> IF part.v = N("currentcolor") THEN IF CssChannelKey(part.v) \in DOMAIN units THEN units[CssChannelKey(part.v)] ELSE Absent ELSE IF part.v \notin DOMAIN CssNamedColors THEN Absent
+         ELSE IF part.v \in CssAccentWords /\ CssAccentKey \in DOMAIN units THEN IF part.v = N("accentcolor") THEN units[CssAccentKey] ELSE CssAccentInk(units[CssAccentKey]) ELSE IF part.v \in CssSystemNames /\ CssHasDark(units) THEN CssDarkColors[part.v] ELSE CssNamedColors[part.v]
     [] part.t # "tint" -> Absent
     [] part.k = "call" -> CssCallColor(part, units)
     [] part.k = "mix" -> CssMixColor(part, units)
     [] part.k = "scheme" -> IF CssChannelKey(N("scheme")) \in DOMAIN units THEN CssTintColor(part.list[units[CssChannelKey(N("scheme"))]], units) ELSE Absent
-    [] part.k = "contrast" -> LET color == CssTintColor(part.from, units) IN IF color = Absent THEN Absent ELSE CssColorOf(N("rgb"), LET n == NumFromInt(IF CssIsDark(color) THEN 255 ELSE 0) IN <<n, n, n>>, OneNum)
+    [] part.k = "contrast" -> LET color == CssTintColor(part.from, units) IN IF color = Absent THEN Absent ELSE CssContrasting(color)
     [] part.k = "alpha" ->
          LET from == CssTintColor(part.from, units)
              color == IF from.space = N("rgb") THEN CssConverted(from, IF from.own = Absent THEN N("srgb") ELSE from.own.space) ELSE from
@@ -235,6 +238,11 @@ CssIsDark(color) ==
   LET y == CssConverted(color, N("xyz-d65")).c[2]
       light == NumAdd(IF y = Absent THEN PosZero ELSE y, StrToNum(N("0.05")))
   IN ~NumLess(NumMul(StrToNum(N("1.05")), StrToNum(N("0.05"))), NumMul(light, light))
+\* What is readable on an accent color, where the browser's own has a color of its own for that.
+CssAccentInk(color) ==
+  LET IsOf(table) == CssColorText(color) = CssColorText(table[N("accentcolor")])
+  IN IF IsOf(CssNamedColors) THEN CssNamedColors[N("accentcolortext")] ELSE IF IsOf(CssDarkColors) THEN CssDarkColors[N("accentcolortext")] ELSE CssContrasting(color)
+CssContrasting(color) == LET n == NumFromInt(IF CssIsDark(color) THEN 255 ELSE 0) IN CssColorOf(N("rgb"), <<n, n, n>>, OneNum)
 \* Layers composite over each other in srgb, the first on top (CSS Color 6 §4).
 CssLayersColor(part, units) ==
   LET colors == [i \in DOMAIN part.list |-> CssTintColor(part.list[i], units)]

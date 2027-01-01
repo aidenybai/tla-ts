@@ -1,7 +1,8 @@
-\* The parts of gauges, sliders and color wells (HTML §15.5.8, §15.5.9, §15.5.14 and §15.5.15). HTML leaves how they look to the host.
+\* The parts of gauges, sliders, color wells, checkboxes and radio buttons (HTML §15.5.8, §15.5.9, §15.5.14, §15.5.15 and
+\* https://html.spec.whatwg.org/multipage/rendering.html#the-input-element-as-a-checkbox-and-radio-button-widgets). HTML leaves how they look to the host.
 GaugeKind(s, node) ==
   CASE WebIsHtml(s, node, {N("meter")}) -> "meter" [] WebIsHtml(s, node, {N("progress")}) -> "progress"
-    [] WebIsHtml(s, node, {N("input")}) -> (LET type == WebInputType(s, node) IN IF type = N("range") /\ ~WebHasAttr(s, node, N("list")) THEN "range" ELSE IF type = N("color") THEN "color" ELSE "none")
+    [] WebIsHtml(s, node, {N("input")}) -> (LET type == WebInputType(s, node) IN IF type = N("range") /\ ~WebHasAttr(s, node, N("list")) THEN "range" ELSE IF type = N("color") THEN "color" ELSE IF GaugeIsTick(s, node) /\ ~WebHasAttr(s, node, N("switch")) THEN "tick" ELSE "none")
     [] OTHER -> "none"
 \* The properties that take a gauge's native look away where a page declares them (CSS UI 4 §7.2.1).
 GaugeStyled ==
@@ -36,14 +37,15 @@ GaugeShare(s, node, kind) ==
   IN CASE kind = "meter" -> Between(meter.min, meter.max, meter.value)
        [] kind = "progress" -> IF WebHasAttr(s, node, N("value")) THEN Between(PosZero, WebProgressMax(s, node), WebProgressValue(s, node)) ELSE Absent
        [] OTHER -> Between(WebBound(s, node, N("min")), WebBound(s, node, N("max")), StrToNum(WebControlValue(s, node)))
-\* The parts in a box of a size, as [part, x, y, w, h]. The least value is at the start of the line. A bar without a value is filled in its middle.
+\* The parts in a box of a size, as [part, round, x, y, w, h]. The least value is at the start of the line. A bar without a value is filled in its middle.
 GaugeParts(kind, share, size, thumb, isTall, isBack) ==
   LET long == IF isTall THEN size[2] ELSE size[1]
       thick == IF isTall THEN size[1] ELSE size[2]
       Part(part, from, to, wide) ==
         LET start == IF isBack THEN long - to ELSE from
             side == (thick - wide) \div 2
-        IN IF to <= from \/ wide <= 0 THEN <<>> ELSE <<IF isTall THEN [part |-> part, x |-> side, y |-> start, w |-> wide, h |-> to - from] ELSE [part |-> part, x |-> start, y |-> side, w |-> to - from, h |-> wide]>>
+                    round == IF part = "thumb" THEN wide \div 2 ELSE 0
+        IN IF to <= from \/ wide <= 0 THEN <<>> ELSE <<IF isTall THEN [part |-> part, round |-> round, x |-> side, y |-> start, w |-> wide, h |-> to - from] ELSE [part |-> part, round |-> round, x |-> start, y |-> side, w |-> to - from, h |-> wide]>>
       knob == LayoutMin(LayoutMin(thumb, thick), long)
       at == LayoutUnits(NumMul(share, LayoutNum(long - knob)))
       groove == LayoutMin(knob, thick) \div 4
@@ -51,6 +53,16 @@ GaugeParts(kind, share, size, thumb, isTall, isBack) ==
        [] kind = "range" -> Part("track", 0, long, groove) \o Part("fill", 0, at + knob \div 2, groove) \o Part("thumb", at, at + knob, knob)
        [] share = Absent -> Part("track", 0, long, thick) \o Part("fill", long \div 4, long - long \div 4, thick)
        [] OTHER -> Part("track", 0, long, thick) \o Part("fill", 0, LayoutUnits(NumMul(share, LayoutNum(long))), thick)
+\* A checkbox or a radio button is the largest square that fits. What one that is on has in it is a smaller one, or a bar for a mixed state.
+GaugeTicked(s, node, size, unit) ==
+  LET side == LayoutMin(size[1], size[2])
+      isRadio == WebInputType(s, node) = N("radio")
+      isMixed == ~isRadio /\ WebFlag(s, node, "isIndeterminate")
+      Part(part, inset, high) ==
+        LET wide == side - 2 * inset IN [part |-> part, round |-> IF isRadio THEN wide \div 2 ELSE LayoutMax(2 * unit - inset, 0), x |-> ((size[1] - side) \div 2) + inset, y |-> (size[2] - high) \div 2, w |-> wide, h |-> high]
+      within == side - 2 * unit
+  IN IF within <= 0 THEN <<>> ELSE IF isMixed \/ WebFlag(s, node, "isChecked") THEN <<Part("canvas", 0, side), Part("fill", 0, side), Part("mark", side \div 4, IF isMixed THEN side \div 8 ELSE side - 2 * (side \div 4))>>
+     ELSE <<Part("edge", 0, side), Part("canvas", unit, within)>>
 \* Whether a meter's value is in the region of its optimum, next to it, or in the one past that (HTML §4.10.14).
 GaugeMerit(meter) ==
   LET Region(value) == IF NumLess(value, meter.low) THEN 1 ELSE IF NumLess(meter.high, value) THEN 3 ELSE 2
@@ -58,16 +70,24 @@ GaugeMerit(meter) ==
   IN IF far = 0 THEN "best" ELSE IF far \in {-1, 1} THEN "fair" ELSE "poor"
 GaugeColor(got, node, kind, part, Value(_)) ==
   LET isDark == CssSchemeOf(got.s, got.cx, LayoutTarget(node)) = 2
-      accent == Value(N("accent-color"))
+      given == CssColorOfText(Value(N("accent-color")), (CssChannelKey(N("currentcolor")) :> CssColorOfText(Value(N("color")), CssAbsolute)) @@ CssAbsolute)
+      Shade(color) == [t |-> "color", color |-> color]
+      \* One that is partly transparent is over the canvas of its scheme (https://drafts.csswg.org/css-ui-4/#widget-accent).
+      accent == IF given = Absent THEN Absent ELSE IF given.alpha = OneNum THEN given ELSE CssLayersColor([way |-> N("normal"), list |-> <<Shade(given), Shade((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("canvas")])>>], CssAbsolute)
       merit == GaugeMerit(WebMeter(got.s, node))
       isBare == Value(N("appearance")) = N("none") \/ GaugeIsDevolved(got, node, kind)
+      isOff == kind \in {"range", "tick"} /\ WebIsDisabled(got.s, node)
+      System(name) == CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[name])
   IN CASE part = "well" -> CssColorText(CssColorOfText(WebControlValue(got.s, node), CssAbsolute))
        [] part = "track" -> IF isBare THEN N("transparent") ELSE IF isDark THEN N("rgb(59, 59, 59)") ELSE N("rgb(239, 239, 239)")
        [] isBare -> Value(N("color"))
-       [] kind = "range" /\ WebIsDisabled(got.s, node) -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("graytext")])
+       [] part = "canvas" -> System(N("canvas"))
+       [] isOff -> IF part = "mark" THEN System(N("canvas")) ELSE System(N("graytext"))
+       [] part = "edge" -> GaugeFramed("field", N("auto"), isDark).ink
+       [] part = "mark" -> IF accent = Absent THEN System(N("accentcolortext")) ELSE CssColorText(CssAccentInk(accent))
        [] kind = "meter" -> (CASE merit = "best" -> N("rgb(16, 124, 16)") [] merit = "fair" -> N("rgb(255, 185, 0)") [] OTHER -> N("rgb(216, 59, 1)"))
-       [] accent = N("auto") -> CssColorText((IF isDark THEN CssDarkColors ELSE CssNamedColors)[N("accentcolor")])
-       [] OTHER -> IF accent = N("currentcolor") THEN Value(N("color")) ELSE accent
+       [] accent = Absent -> System(N("accentcolor"))
+       [] OTHER -> CssColorText(accent)
 SketchGauge(got, frag, common, Value(_)) ==
   LET node == frag.node
       kind == GaugeKind(got.s, node)
@@ -76,11 +96,10 @@ SketchGauge(got, frag, common, Value(_)) ==
       top == frag.border[1] + frag.padding[1]
       size == <<frag.w - left - frag.border[2] - frag.padding[2], frag.h - top - frag.border[3] - frag.padding[3]>>
       thumb == LayoutUnits(NumMul(NumFromInt(16), LayoutValues(got, node)[N("-zoom")]))
-      parts == GaugeParts(kind, IF kind = "color" THEN PosZero ELSE GaugeShare(got.s, node, kind), size, thumb, ModeIsTall(mode), (Value(N("direction")) = N("rtl")) # (mode = N("sideways-lr")))
+      parts == IF kind = "tick" THEN IF Value(N("appearance")) = N("none") THEN <<>> ELSE GaugeTicked(got.s, node, size, thumb \div 16) ELSE GaugeParts(kind, IF kind = "color" THEN PosZero ELSE GaugeShare(got.s, node, kind), size, thumb, ModeIsTall(mode), (Value(N("direction")) = N("rtl")) # (mode = N("sideways-lr")))
       Shown(one) ==
-        LET round == LayoutNum(one.w \div 2)
-        IN SketchBare(got, node, common, [frag EXCEPT !.x = @ + left + one.x, !.y = @ + top + one.y, !.w = one.w, !.h = one.h],
-             (N("fill") :> QuoteJSONString(GaugeColor(got, node, kind, one.part, Value))) @@ (IF one.part = "thumb" THEN N("radii") :> SketchNumbers([i \in 1..8 |-> round] \o <<>>) ELSE <<>>))
+        SketchBare(got, node, common, [frag EXCEPT !.x = @ + left + one.x, !.y = @ + top + one.y, !.w = one.w, !.h = one.h],
+             (N("fill") :> QuoteJSONString(GaugeColor(got, node, kind, one.part, Value))) @@ (IF one.round = 0 THEN <<>> ELSE N("radii") :> SketchNumbers([i \in 1..8 |-> LayoutNum(one.round)] \o <<>>)))
   IN IF kind = "none" THEN <<>> ELSE [i \in DOMAIN parts |-> Shown(parts[i])] \o <<>>
 GaugeIsTick(s, node) == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("checkbox"), N("radio")} ELSE FALSE
 \* What a control that the sketch doesn't paint shows, such as whether it's checked.
