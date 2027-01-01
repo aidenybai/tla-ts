@@ -326,10 +326,10 @@ WebPutHandler(s, target, name, v) ==
      ELSE IF isKnown THEN SetSlots(s, target, [handlers |-> [handlers EXCEPT ![name].value = v]])
      ELSE LET added == WebAddListener(s, target, WebListener(IF name \in SmilHandlers /\ SmilIs(s, target) THEN name \o N("Event") ELSE WebHandlerType(name), [type |-> "handler", name |-> name], Absent))
           IN SetSlots(added.s, target, [handlers |-> (name :> [value |-> v, id |-> added.v]) @@ handlers])
-\* What a beforeunload handler returns is the event's text, unless a listener gave it one.
+\* What a beforeunload handler returns becomes a string, which is the event's text unless a listener gave it one. Another class of event ignores it.
 WebAskToStay(s, event, value) ==
   LET text == ToStr(s, value) IN
-  IF IsAbrupt(text) THEN text ELSE Ok(WebCancel(IF WebSlotOr(text.s, event, "text", EmptyStr) = EmptyStr THEN SetSlots(text.s, event, [text |-> Val(text)]) ELSE text.s, event), Undefined)
+  IF IsAbrupt(text) THEN text ELSE IF ~WebIs(s, event, "BeforeUnloadEvent") THEN Ok(text.s, Undefined) ELSE Ok(WebCancel(IF WebSlotOr(text.s, event, "text", EmptyStr) = EmptyStr THEN SetSlots(text.s, event, [text |-> Val(text)]) ELSE text.s, event), Undefined)
 BeforeUnloadEvent_get_returnValue(s, this) == Ok(s, WebSlotOr(s, this, "text", EmptyStr))
 BeforeUnloadEvent_set_returnValue(s, this, v) == Ok(SetSlots(s, this, [text |-> v]), Undefined)
 \* The event handler processing algorithm.
@@ -342,7 +342,7 @@ WebRunHandler(s, target, name, event) ==
       args == IF isError THEN <<Field("message"), Field("filename"), Field("lineno"), Field("colno"), Field("error")>> ELSE <<event>>
       page == WebPageOfCallback(handler.s, Val(handler))
       called == Call(WebEnterIn(LoafListener(handler.s, Val(handler), event, slots.current), page), Val(handler), slots.current, args)
-      isAsking == IF IsAbrupt(called) THEN FALSE ELSE WebIs(called.s, event, "BeforeUnloadEvent") /\ slots.type = N("beforeunload") /\ Val(called) \notin {Undefined, Null}
+      isAsking == IF IsAbrupt(called) THEN FALSE ELSE name = N("beforeunload") /\ Val(called) \notin {Undefined, Null}
       \* The text is taken while the callback's script still counts as the one that runs.
       asked == WebAskToStay(SetWebState(called.s, [scriptPage |-> page]), event, Val(called))
       r == WebLeaveScript(IF isAsking THEN [asked EXCEPT !.s = SetWebState(@, [scriptPage |-> WebState(called.s).scriptPage])] ELSE called)
