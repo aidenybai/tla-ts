@@ -25,6 +25,7 @@ import {
   type ProofStep,
   type SourceLocation,
   type SourceRange,
+  type StepBody,
   type Theorem,
 } from "./ast";
 import { formatRange, TlaSyntaxError, type CodedSanyError, type SanyError } from "./errors";
@@ -512,6 +513,9 @@ const SQUARE_ACT_LEVELS = createSignature("$SquareAct", 2, [2, 1], [0, 0]);
 const ANGLE_ACT_LEVELS = createSignature("$AngleAct", 2, [2, 1], [0, 0]);
 const WF_LEVELS = createSignature("$WF", 3, [1, 2], [0, 0]);
 const SF_LEVELS = createSignature("$SF", 3, [1, 2], [0, 0]);
+const WITNESS_LEVELS = createSignature("$Witness", 0, [2], [1]);
+const TAKE_LEVELS = createSignature("$Take", 0, [3], [1]);
+const PICK_LEVELS = createSignature("$Pick", 0, [3], [1]);
 
 export const getSignatureLevels = (name: string) =>
   CORE_SIGNATURES.get(name) ?? STANDARD_LEVELS.get(name);
@@ -1481,6 +1485,23 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     }
     return data;
   };
+
+  const analyzeStep = (
+    body: StepBody & { kind: "Witness" | "Take" | "Pick" },
+    range: SourceRange,
+    scope: Scope,
+  ) =>
+    reportAt(range, () =>
+      body.kind === "Witness"
+        ? applyBuiltin(WITNESS_LEVELS, body.expressions, scope)
+        : applyBuiltin(
+            body.kind === "Take" ? TAKE_LEVELS : PICK_LEVELS,
+            body.kind === "Take" ? [] : [body.body],
+            scope,
+            body.bounds,
+            [...body.names, ...getBoundNames(body.bounds)],
+          ),
+    );
 
   const applyResolved = (
     resolved: Resolved,
@@ -3143,6 +3164,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     analyzeInstance,
     analyzeOriginal,
     analyzeStatement,
+    analyzeStep,
     checkPrimedArguments,
     checkRecursiveSection,
     constants: context.constants,
@@ -3243,19 +3265,8 @@ export const createProofChecker = (
   const getStepData = (step: ProofStep, scope: Scope) => {
     const body = step.body;
     if (body.kind === "Have" || body.kind === "Case") return getData([body.expression], scope);
-    if (body.kind === "Witness") {
-      const data = getData(body.expressions, scope);
-      for (const param of data.params) putConstraint(data.constraints, param, ACTION_LEVEL);
-      return data;
-    }
-    if (body.kind === "Take")
-      return getData(
-        body.bounds.map((bound) => bound.set),
-        scope,
-      );
-    if (body.kind === "Pick") {
-      return getData([body.body, ...body.bounds.map((bound) => bound.set)], scope);
-    }
+    if (body.kind === "Witness" || body.kind === "Take" || body.kind === "Pick")
+      return analyzer.analyzeStep(body, step.statement, scope);
     if (body.kind !== "Assert") return createData();
     return body.statement.kind === "AssumeProve"
       ? analyzeAssumeProve(body.statement, scope, analyzer)

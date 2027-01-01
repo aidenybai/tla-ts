@@ -1529,6 +1529,24 @@ describe("level checking matches SANY", () => {
       [["line 3, col 32 to line 3, col 42", "Level error:\nTemporal formula used as set."]],
     ],
     [
+      "THEOREM TRUE\n<1>1. WITNESS []x, x\n<1>2. TAKE y \\in []x\n<1>3. PICK z \\in []x : z = 1\n<1>4. QED",
+      [
+        [
+          "line 4, col 7 to line 4, col 20",
+          "Level error in applying operator $Witness:\nThe level of argument 1 exceeds the maximum level allowed by the operator.",
+        ],
+        [
+          "line 5, col 7 to line 5, col 20",
+          "Level error in applying operator $Take:\nThe level of the range for the bounded variable line 5, col 12 to line 5, col 12 of module M \nexceeds the maximum level allowed by the operator.",
+        ],
+        [
+          "line 6, col 7 to line 6, col 28",
+          "Level error in applying operator $Pick:\nThe level of the range for the bounded variable line 6, col 12 to line 6, col 12 of module M \nexceeds the maximum level allowed by the operator.",
+        ],
+        ["line 6, col 18 to line 6, col 20", "Non-constant bound of temporal PICK."],
+      ],
+    ],
+    [
       "Spec == x = 0 /\\ [][x' = x]_x\nL == []Spec!2!1\nE == <>Spec!2!1",
       [
         ["line 4, col 6 to line 4, col 15", "[] followed by action not of form [A]_v."],
