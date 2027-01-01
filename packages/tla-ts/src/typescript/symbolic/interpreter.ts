@@ -251,16 +251,18 @@ const STATEMENT_HOLDERS: ReadonlySet<ts.SyntaxKind> = new Set([
 const findBlockFunctions = (
   node: ts.Node,
   hidden: readonly string[],
-  isNested: boolean,
+  options: { isNested: boolean },
 ): ts.FunctionDeclaration[] => {
   if (ts.isFunctionDeclaration(node)) {
-    return isNested && node.name !== undefined && !hidden.includes(node.name.text) ? [node] : [];
+    return options.isNested && node.name !== undefined && !hidden.includes(node.name.text)
+      ? [node]
+      : [];
   }
   if (!STATEMENT_HOLDERS.has(node.kind)) return [];
   const names = [...hidden, ...getLexicalNames(node)];
   const found: ts.FunctionDeclaration[] = [];
   ts.forEachChild(node, (child) => {
-    found.push(...findBlockFunctions(child, names, true));
+    found.push(...findBlockFunctions(child, names, { isNested: true }));
   });
   return found;
 };
@@ -293,21 +295,21 @@ const readUsage = (root: FunctionLike): Usage => {
   let hasThis = false;
   let hasSuper = false;
   let isCallRead = false;
-  const visit = (node: ts.Node, isOwn: boolean, names: Set<string>) => {
+  const visit = (node: ts.Node, names: Set<string>, options: { isOwn: boolean }) => {
     if (ts.isIdentifier(node) && !isPropertyName(node)) names.add(node.text);
     if (node.kind === Kind.SuperKeyword) hasSuper = true;
-    if (isOwn) {
+    if (options.isOwn) {
       if (node.kind === Kind.ThisKeyword) hasThis = true;
       if (ts.isMetaProperty(node) || (ts.isIdentifier(node) && node.text === "arguments")) {
         isCallRead = true;
       }
     }
     const isInnerOwn =
-      isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
+      options.isOwn && (node === root || !ts.isFunctionLike(node) || ts.isArrowFunction(node));
     const isFunction =
       ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
     const inner = isFunction ? new Set<string>() : names;
-    ts.forEachChild(node, (child) => visit(child, isInnerOwn, inner));
+    ts.forEachChild(node, (child) => visit(child, inner, { isOwn: isInnerOwn }));
     if (!isFunction) return;
     for (const parameter of node.parameters) {
       for (const name of getBoundNames(parameter.name)) inner.delete(name.text);
@@ -315,7 +317,7 @@ const readUsage = (root: FunctionLike): Usage => {
     for (const name of inner) names.add(name);
   };
   const names = new Set<string>();
-  visit(root, true, names);
+  visit(root, names, { isOwn: true });
   return { names, hasThis, hasSuper, isCallRead };
 };
 
@@ -997,7 +999,7 @@ export const createInterpreter = (
     if (!scope.frame.isStrict) {
       const lexical = ts.isSourceFile(node) ? [] : getLexicalNames(node);
       ts.forEachChild(node, (child) => {
-        for (const declaration of findBlockFunctions(child, lexical, false)) {
+        for (const declaration of findBlockFunctions(child, lexical, { isNested: false })) {
           const name = getPresent(declaration.name).text;
           if (scope.bindings.has(name)) continue;
           hoisted.add(declaration);
@@ -1248,7 +1250,7 @@ export const createInterpreter = (
     object: JsObject,
     member: ts.MethodDeclaration | ts.AccessorDeclaration,
     scope: Scope,
-    isEnumerable: boolean,
+    options: { isEnumerable: boolean },
   ) => {
     const key = readPropertyName(member.name, scope);
     const method = createFunction(member, scope, {
@@ -1257,7 +1259,10 @@ export const createInterpreter = (
       isStrict: ts.isClassLike(member.parent),
     });
     if (ts.isMethodDeclaration(member)) {
-      heap.define(object, key, { ...createDataProperty(method), isEnumerable });
+      heap.define(object, key, {
+        ...createDataProperty(method),
+        isEnumerable: options.isEnumerable,
+      });
       return;
     }
     const known = object.properties.get(key);
@@ -1266,7 +1271,7 @@ export const createInterpreter = (
       kind: "accessor",
       get: ts.isGetAccessor(member) ? method : old?.get,
       set: ts.isSetAccessor(member) ? method : old?.set,
-      isEnumerable,
+      isEnumerable: options.isEnumerable,
       isConfigurable: true,
     });
   };
@@ -1413,11 +1418,11 @@ export const createInterpreter = (
     const privateMembers = node.members.filter(
       (member) => ts.isMethodDeclaration(member) || ts.isAccessor(member),
     );
-    const getPrivateMethods = (isStatic: boolean, home: JsObject) =>
+    const getPrivateMethods = (options: { isStatic: boolean }, home: JsObject) =>
       createPrivateMethods(
         privateMembers.filter(
           (member) =>
-            hasModifier(member, Kind.StaticKeyword) === isStatic && isPrivateMethod(member),
+            hasModifier(member, Kind.StaticKeyword) === options.isStatic && isPrivateMethod(member),
         ),
         scope,
         home,
@@ -1427,7 +1432,7 @@ export const createInterpreter = (
       const isStatic = hasModifier(member, Kind.StaticKeyword);
       if (ts.isMethodDeclaration(member) || ts.isAccessor(member)) {
         if (member.body === undefined || isPrivateMethod(member)) continue;
-        defineMember(isStatic ? created : prototype, member, scope, false);
+        defineMember(isStatic ? created : prototype, member, scope, { isEnumerable: false });
       } else if (ts.isPropertyDeclaration(member)) {
         if (hasModifier(member, Kind.DeclareKeyword)) continue;
         const key = ts.isPrivateIdentifier(member.name)
@@ -1456,13 +1461,13 @@ export const createInterpreter = (
     }
     classes.set(created, {
       node,
-      methods: getPrivateMethods(false, prototype),
+      methods: getPrivateMethods({ isStatic: false }, prototype),
       fields,
       scope,
       home: prototype,
     });
     if (node.name !== undefined) initialize(scope, node.name.text, created);
-    for (const method of getPrivateMethods(true, created)) {
+    for (const method of getPrivateMethods({ isStatic: true }, created)) {
       heap.addPrivate(created, method.name, method.property);
     }
     const staticScope = createScope(scope, createStaticFrame(created, created));
@@ -1623,6 +1628,7 @@ export const createInterpreter = (
     try {
       return run(left, right);
     } catch {
+      // HACK: V8 throws here only for a BigInt division by zero
       throw heap.createError("RangeError", "Division by zero");
     }
   };
@@ -2003,7 +2009,7 @@ export const createInterpreter = (
         }
         const value = evaluateNamed(property.initializer, getMemberName(key), scope);
         object.properties.set(key, createDataProperty(value));
-      } else defineMember(object, property, scope, true);
+      } else defineMember(object, property, scope, { isEnumerable: true });
     }
     object.isExit = object.properties.has("ok") && isInHelper(node);
     heap.keep(object);

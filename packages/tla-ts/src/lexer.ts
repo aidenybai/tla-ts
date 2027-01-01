@@ -505,7 +505,11 @@ class Lexer {
   }
 }
 
-export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
+interface ScanTokensOptions {
+  isTlapm: boolean;
+}
+
+export const scanTokens = (input: string, options: ScanTokensOptions): Token[] => {
   const headerMatch = MODULE_HEADER.exec(input);
   if (!headerMatch) {
     // SANY skips the text before a module header, so it fails at the end of the file.
@@ -518,7 +522,7 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
       isEnd: true,
     });
   }
-  const tab = isTlapm ? input.indexOf("\t", headerMatch.index) : -1;
+  const tab = options.isTlapm ? input.indexOf("\t", headerMatch.index) : -1;
   const source = tab === -1 ? input : input.slice(0, tab);
   const lineRest = /[^\n\r]*/y;
   const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
@@ -554,20 +558,20 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
         lexer.index = lineRest.lastIndex;
         continue;
       }
-      const basedLength = matchBasedNumber(source, index, isTlapm);
+      const basedLength = matchBasedNumber(source, index, options.isTlapm);
       if (basedLength > 0) {
         const numeral = source.slice(index, index + basedLength);
         // Deviation from tlapm: int_of_string wraps based integers above 2^62 − 1 or fails.
         lexer.pushToken(
           "Number",
-          isTlapm ? BigInt(getBasedLiteral(numeral)).toString() : numeral,
+          options.isTlapm ? BigInt(getBasedLiteral(numeral)).toString() : numeral,
           basedLength,
         );
         continue;
       }
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
-      if (isTlapm && source[index + 2] === "{") {
+      if (options.isTlapm && source[index + 2] === "{") {
         lexer.pushToken("Operator", "(*{", 3);
         continue;
       }
@@ -618,7 +622,7 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
     if (code === CODE_QUOTE) {
       const startLine = lexer.line;
       const column = lexer.getColumn();
-      const characters: string[] | undefined = isTlapm ? undefined : [];
+      const characters: string[] | undefined = options.isTlapm ? undefined : [];
       lexer.advanceOver(1);
       while (source.charCodeAt(lexer.index) !== CODE_QUOTE) {
         const next = source.charCodeAt(lexer.index);
@@ -676,7 +680,7 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
           }
           const end = skipClass(source, start, DIGIT);
           const fractionEnd =
-            isTlapm && source.charCodeAt(end) === CODE_DOT
+            options.isTlapm && source.charCodeAt(end) === CODE_DOT
               ? skipClass(source, end + 1, DIGIT)
               : end;
           const isDecimal = fractionEnd > end + 1;
@@ -697,7 +701,10 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
       continue;
     }
     const character = source[index];
-    if (isTlapm && (character === ";" || (character === "}" && source.startsWith("}*)", index)))) {
+    if (
+      options.isTlapm &&
+      (character === ";" || (character === "}" && source.startsWith("}*)", index)))
+    ) {
       const text = character === ";" ? ";" : "}*)";
       lexer.pushToken("Operator", text, text.length);
       continue;
@@ -708,7 +715,7 @@ export const scanTokens = (input: string, isTlapm: boolean): Token[] => {
       continue;
     }
     if (code === CODE_LESS_THAN) {
-      const stepLength = matchStep(source, index, isTlapm);
+      const stepLength = matchStep(source, index, options.isTlapm);
       if (stepLength > 0) {
         lexer.pushToken("Step", source.slice(index, index + stepLength), stepLength);
         continue;
@@ -764,5 +771,5 @@ const readStoredTokens = (stored: string): Token[] => {
 
 export const tokenize = (source: string, isTlapm = false): Token[] => {
   const stored = isTlapm ? undefined : getStoredStandardTokens(source);
-  return stored === undefined ? scanTokens(source, isTlapm) : readStoredTokens(stored);
+  return stored === undefined ? scanTokens(source, { isTlapm }) : readStoredTokens(stored);
 };

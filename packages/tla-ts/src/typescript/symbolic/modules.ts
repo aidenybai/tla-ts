@@ -12,6 +12,8 @@ import { listNothing, type Heap } from "./heap";
 import type { createInterpreter, Scope } from "./interpreter";
 import { createDataProperty, JsObject, type Binding, type JsValue } from "./values";
 
+const IS_REQUIRE = true;
+
 const Kind = ts.SyntaxKind;
 
 interface LocalExport {
@@ -126,12 +128,15 @@ export const runModules = (
     return { kind: "host", object };
   };
 
-  const getModule = (literal: ts.StringLiteral, isRequire: boolean): Module | undefined => {
+  const getModule = (
+    literal: ts.StringLiteral,
+    options: { isRequire: boolean },
+  ): Module | undefined => {
     if (isNodeModule(literal.text)) return addHostModule(literal);
-    const resolved = resolveModule(literal, isRequire);
+    const resolved = resolveModule(literal, options.isRequire);
     const path = resolved.file;
     if (path === undefined) {
-      if (isRequire && resolved.failure !== undefined) return undefined;
+      if (options.isRequire && resolved.failure !== undefined) return undefined;
       throw new TlaTypeScriptError(`tla-ts can't load the module ${literal.text}`, literal);
     }
     const known = modules.get(path);
@@ -142,7 +147,8 @@ export const runModules = (
       : addCommonJs(path);
   };
 
-  const getImported = (literal: ts.StringLiteral) => getPresent(getModule(literal, false));
+  const getImported = (literal: ts.StringLiteral) =>
+    getPresent(getModule(literal, { isRequire: false }));
 
   const getCommonJsNames = (path: string, seen = new Set<string>()): string[] => {
     if (seen.has(path) || path.endsWith(".json")) return [];
@@ -153,7 +159,7 @@ export const runModules = (
       ...analysis.reexports.flatMap((specifier) => {
         const target = isNodeModule(specifier)
           ? undefined
-          : resolveModule(createRequireLiteral(path, specifier), true).file;
+          : resolveModule(createRequireLiteral(path, specifier), IS_REQUIRE).file;
         return target === undefined ? [] : getCommonJsNames(target, seen);
       }),
     ];
@@ -187,7 +193,7 @@ export const runModules = (
         if (typeof args[0] !== "string") throw heap.refuse("a require of a computed name");
         const literal = createRequireLiteral(path, args[0]);
         const node = heap.node;
-        const module = getModule(literal, true);
+        const module = getModule(literal, { isRequire: true });
         if (module === undefined) {
           const missing = heap.createError("Error", `Cannot find module '${args[0]}'`);
           heap.set(missing.value, "code", "MODULE_NOT_FOUND");

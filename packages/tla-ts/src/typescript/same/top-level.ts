@@ -44,26 +44,30 @@ export const getSymbol = (checker: ts.TypeChecker, node: ts.Identifier) =>
     : checker.getSymbolAtLocation(node);
 
 export const isInTarget = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (ts.isBinaryExpression(parent) && isAssignment(parent.operatorToken.kind)) {
-    if (parent.left === node) return true;
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (ts.isBinaryExpression(parent) && isAssignment(parent.operatorToken.kind)) {
+      if (parent.left === current) return true;
+    }
+    if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
+      return parent.operator === Kind.PlusPlusToken || parent.operator === Kind.MinusMinusToken;
+    }
+    if (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) {
+      return parent.initializer === current;
+    }
+    const isOutside =
+      ts.isStatement(parent) ||
+      ts.isSourceFile(parent) ||
+      ts.isFunctionLike(parent) ||
+      ts.isClassLike(parent) ||
+      ts.isCallExpression(parent) ||
+      ts.isNewExpression(parent) ||
+      ts.isPropertyAccessExpression(parent) ||
+      ts.isElementAccessExpression(parent);
+    if (isOutside) return false;
+    current = parent;
   }
-  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
-    return parent.operator === Kind.PlusPlusToken || parent.operator === Kind.MinusMinusToken;
-  }
-  if (ts.isForOfStatement(parent) || ts.isForInStatement(parent)) {
-    return parent.initializer === node;
-  }
-  const isOutside =
-    ts.isStatement(parent) ||
-    ts.isSourceFile(parent) ||
-    ts.isFunctionLike(parent) ||
-    ts.isClassLike(parent) ||
-    ts.isCallExpression(parent) ||
-    ts.isNewExpression(parent) ||
-    ts.isPropertyAccessExpression(parent) ||
-    ts.isElementAccessExpression(parent);
-  return !isOutside && isInTarget(parent);
 };
 
 const isReadingCall = (method: ts.Node) =>
@@ -82,18 +86,22 @@ const isReadingCall = (method: ts.Node) =>
     ));
 
 const isValueRead = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (
-    ts.isParenthesizedExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isSatisfiesExpression(parent)
-  ) {
-    return isValueRead(parent);
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (
+      ts.isParenthesizedExpression(parent) ||
+      ts.isNonNullExpression(parent) ||
+      ts.isAsExpression(parent) ||
+      ts.isSatisfiesExpression(parent)
+    ) {
+      current = parent;
+      continue;
+    }
+    return ts.isCallExpression(parent)
+      ? parent.expression !== current
+      : READING_PARENTS.has(parent.kind) && !isInTarget(current);
   }
-  return ts.isCallExpression(parent)
-    ? parent.expression !== node
-    : READING_PARENTS.has(parent.kind) && !isInTarget(node);
 };
 
 const isReadOnlyUse = (node: ts.Identifier) => {

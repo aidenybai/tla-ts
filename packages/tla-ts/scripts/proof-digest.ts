@@ -122,18 +122,18 @@ export const digestSany = (document: XmlElement, moduleName: string): ModuleDige
         .map(digestStep),
     };
   };
-  const digestTheorem = (theorem: XmlElement, isStep: boolean): TheoremDigest => {
+  const digestTheorem = (theorem: XmlElement, options: { isStep: boolean }): TheoremDigest => {
     const definition = getChild(theorem, "definition")?.children[0];
     return {
-      kind: getStepKind(theorem, isStep),
+      kind: getStepKind(theorem, options.isStep),
       name: definition ? getName(definition) : undefined,
       range: getRange(theorem),
       proof: digestProof(theorem),
     };
   };
   const digestStep = (step: XmlElement): StepDigest => {
-    if (step.name === "TheoremNodeRef") return digestTheorem(resolve(step), true);
-    if (step.name === "TheoremNode") return digestTheorem(step, true);
+    if (step.name === "TheoremNodeRef") return digestTheorem(resolve(step), { isStep: true });
+    if (step.name === "TheoremNode") return digestTheorem(step, { isStep: true });
     if (step.name === "UseOrHideNode") return digestUse(step);
     if (step.name === "DefStepNode") {
       return {
@@ -157,7 +157,7 @@ export const digestSany = (document: XmlElement, moduleName: string): ModuleDige
       units: module.children.flatMap((child): (TheoremDigest | UseDigest)[] => {
         const node = child.name === "TheoremNodeRef" ? resolve(child) : child;
         if (getFilename(node) !== filename) return [];
-        if (node.name === "TheoremNode") return [digestTheorem(node, false)];
+        if (node.name === "TheoremNode") return [digestTheorem(node, { isStep: false })];
         if (node.name === "UseOrHideNode") return [digestUse(node)];
         return [];
       }),
