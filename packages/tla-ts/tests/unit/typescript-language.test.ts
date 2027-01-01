@@ -1437,7 +1437,7 @@ export const isSmall = TLA.forall((step: 0 | 1) => read() + step < 2);
     ],
     [
       "that its constructor takes",
-      "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; }",
+      "box: { count: number }; constructor(box: { count: number }) { this.box = box; } evil() { this.box.count = 2; } static make() { return new Api(state); }",
     ],
   ])("refuses a law on an object that a class holds %s", async (_title, members) => {
     const folder = writeFiles({
