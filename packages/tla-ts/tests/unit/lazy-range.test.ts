@@ -21,6 +21,7 @@ import {
   truncatePage,
   valuesEqual,
   VALUE_LAZY_RANGE,
+  writePageRecords,
   type FunctionValue,
   type Value,
 } from "../../src/values";
@@ -28,6 +29,7 @@ import {
   attachWalkLogs,
   canonicalizeWithWalkLog,
   createCanonicalOut,
+  isCheckKept,
 } from "../../src/js-tla-canonical";
 
 const buildRecord = () =>
@@ -392,4 +394,71 @@ describe("compares two heaps by the hashes of their pages first", () => {
     const sorted = createSet(heaps).elements;
     expect(sorted.map((heap) => heaps.findIndex((item) => item === heap))).toEqual([1, 2, 0]);
   });
+});
+
+describe("tests whether a call kept the objects of two stored pages", () => {
+  const createObject = (size: number) =>
+    createRecord([
+      ["class", "object"],
+      ["size", size],
+    ]);
+  const createPage = (sizes: number[]) => {
+    const records = sizes.map(createObject);
+    return new CanonicalPage(
+      new Int32Array(0),
+      [],
+      [],
+      records,
+      records,
+      new Int32Array(sizes.length),
+      new Int32Array(sizes.length),
+      0,
+      (_page, slot) => records[slot],
+      undefined,
+    );
+  };
+  const createState = (page: CanonicalPage, mark: number) =>
+    createRecord([
+      [
+        "envs",
+        createRecord([
+          ["pages", createTuple([])],
+          ["size", 0],
+        ]),
+      ],
+      [
+        "objs",
+        createRecord([
+          ["pages", createTuple([page])],
+          ["size", page.records.length],
+        ]),
+      ],
+      [
+        "writeMark",
+        createRecord([
+          ["environments", 0],
+          ["objects", mark],
+        ]),
+      ],
+    ]);
+  const isKept = (before: CanonicalPage, after: CanonicalPage, mark: number) =>
+    isCheckKept(createState(before, mark), createState(after, mark));
+
+  it("finds a change between pages with different origins that wrote no slot", () => {
+    expect(isKept(createPage([1, 2, 3]), createPage([1, 9, 3]), 3)).toBe(false);
+    expect(isKept(createPage([1, 2, 3]), createPage([1, 2, 3]), 3)).toBe(true);
+  });
+
+  it.each([
+    ["no slot", (page: CanonicalPage) => page],
+    ["another slot", (page: CanonicalPage) => writePageRecords(page, [0], [createObject(1)])],
+  ])(
+    "finds a change that only the earlier page wrote, where the later one wrote %s",
+    (_title, write) => {
+      const origin = createPage([1, 2, 3]);
+      const before = writePageRecords(origin, [1], [createObject(9)]);
+      expect(isKept(before, write(origin), 2)).toBe(false);
+      expect(isKept(before, write(origin), 1)).toBe(true);
+    },
+  );
 });
