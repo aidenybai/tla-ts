@@ -194,7 +194,6 @@ const findHolder = (heap: Heap, object: JsObject, key: Key) => {
   return holder;
 };
 
-/** Whether reading a key of an object gives a value that the object holds, and runs no code. */
 const isHeld = (heap: Heap, object: JsObject, key: Key) => {
   const holder = findHolder(heap, object, key);
   return (
@@ -219,9 +218,9 @@ export const delegate = (heap: Heap, value: JsValue, give: Give): JsValue => {
   const next = heap.get(iterator, "next");
   const readResult = (method: JsValue) => {
     const result = callForObject(heap, method, iterator, [undefined]);
-    if (!(
-      result instanceof JsObject && ["done", "value"].every((key) => isHeld(heap, result, key))
-    )) {
+    const isPlain =
+      result instanceof JsObject && ["done", "value"].every((key) => isHeld(heap, result, key));
+    if (!isPlain) {
       throw heap.refuseValue("a yield* whose iterator gives results that run code");
     }
     const isDone = heap.test(getTruth(heap.get(result, "done")));
