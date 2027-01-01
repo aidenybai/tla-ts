@@ -589,7 +589,12 @@ export const createContracts = (options: ContractsOptions) => {
       copied.findBinding = value.findBinding;
       copied.boundTarget = value.boundTarget;
       if (value.typed !== undefined) {
-        copied.typed = new TypedParts(value.typed.elements.slice(), copied, undefined);
+        copied.typed = new TypedParts(
+          value.typed.elements.slice(),
+          copied,
+          undefined,
+          value.typed.isPooled,
+        );
       }
       const base = value.base;
       if (base !== undefined) {

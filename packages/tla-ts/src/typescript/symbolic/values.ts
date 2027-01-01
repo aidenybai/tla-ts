@@ -143,10 +143,12 @@ export class TypedParts {
   readonly view: TypedArray;
   readonly owner: JsObject;
   readonly buffer: JsObject | undefined;
-  constructor(view: TypedArray, owner: JsObject, buffer: JsObject | undefined) {
+  readonly isPooled: boolean;
+  constructor(view: TypedArray, owner: JsObject, buffer: JsObject | undefined, isPooled: boolean) {
     this.view = view;
     this.owner = owner;
     this.buffer = buffer;
+    this.isPooled = isPooled;
   }
   get elements(): TypedArray {
     if (!this.owner.isDetached) return this.view;

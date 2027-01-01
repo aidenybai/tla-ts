@@ -166,7 +166,8 @@ export const createSnapshots = (heap: Heap) => {
     if (object.typed !== undefined) {
       heap.requireBuffer(object, "a copy");
       const elements = object.typed.elements.slice();
-      if (target.typed === undefined) target.typed = new TypedParts(elements, target, undefined);
+      if (target.typed === undefined)
+        target.typed = new TypedParts(elements, target, undefined, object.typed.isPooled);
       else target.typed.elements.set(elements);
       parts.push(`${elements.constructor.name} ${elements.join()}`);
     }

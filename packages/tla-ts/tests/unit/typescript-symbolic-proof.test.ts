@@ -2874,6 +2874,11 @@ export const isCounted = () => count >= 0;
         "the buffer of a typed array that Node made or a step copied",
       ],
       [
+        "the place of a Buffer in Node's pool",
+        'Buffer.from("abc").subarray(1).byteOffset === 1',
+        "the byteOffset of a Buffer, whose bytes Node places",
+      ],
+      [
         "a loop over an array that loses its buffer",
         "(() => { const bytes = new Uint8Array(2); for (const value of bytes) bytes.buffer.transfer(); return true; })()",
         "an iterator of a typed array that lost its buffer",

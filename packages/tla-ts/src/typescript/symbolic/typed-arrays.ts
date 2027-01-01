@@ -102,8 +102,8 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     const created = heap.createObject("TypedArray", heap.getHosted(prototype, "a typed array"));
     created.typed =
       source === undefined
-        ? new TypedParts(elements, created, createBuffer(elements, created))
-        : new TypedParts(elements, source.owner, source.buffer);
+        ? new TypedParts(elements, created, createBuffer(elements, created), false)
+        : new TypedParts(elements, source.owner, source.buffer, source.isPooled);
     return created;
   };
 
@@ -153,7 +153,11 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
 
   tools.addAccessor(common, "length", (receiver) => requireTyped(receiver).elements.length);
   tools.addAccessor(common, "byteLength", (receiver) => requireTyped(receiver).elements.byteLength);
-  tools.addAccessor(common, "byteOffset", (receiver) => requireTyped(receiver).elements.byteOffset);
+  tools.addAccessor(common, "byteOffset", (receiver) => {
+    const typed = requireTyped(receiver);
+    if (typed.isPooled) throw heap.refuse("the byteOffset of a Buffer, whose bytes Node places");
+    return typed.elements.byteOffset;
+  });
   tools.addAccessor(common, "buffer", (receiver) => {
     const buffer = requireTyped(receiver).buffer;
     if (buffer === undefined)
@@ -393,7 +397,12 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   const createCopy = (bytes: Uint8Array) => {
     const prototype = heap.getHosted(Object.getPrototypeOf(bytes), "a typed array");
     const created = heap.createObject("TypedArray", prototype);
-    created.typed = new TypedParts(new Uint8Array(bytes), created, undefined);
+    created.typed = new TypedParts(
+      new Uint8Array(bytes),
+      created,
+      undefined,
+      Object.getPrototypeOf(bytes) !== Uint8Array.prototype,
+    );
     return created;
   };
 
