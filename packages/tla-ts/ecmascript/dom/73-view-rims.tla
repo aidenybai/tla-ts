@@ -70,6 +70,15 @@ RimGrown(pairs, size, outs) ==
             coverage == NumMul(NumFromInt(2), MathMin2(NumDiv(pair[1], size[1]), NumDiv(pair[2], size[2])))
         IN IF NumIsZero(pair[1]) \/ NumIsZero(pair[2]) THEN pair ELSE <<Side(pair[1], outs[IF i \in {1, 4} THEN 4 ELSE 2], coverage), Side(pair[2], outs[IF i <= 2 THEN 1 ELSE 3], coverage)>>
   IN [i \in 1..4 |-> Corner(i)] \o <<>>
+\* Whether the radii at the first of some edges, less how far the others are in it, are those at the others.
+RimIsNested(pairs, size, edges) ==
+  LET first == RimGrown(pairs, size, edges[1])
+      Fits(outs, corner, axis) ==
+        LET side == IF axis = 1 THEN IF corner \in {1, 4} THEN 4 ELSE 2 ELSE IF corner <= 2 THEN 1 ELSE 3
+            inner == MathMax2(PosZero, NumSub(first[corner][axis], NumSub(edges[1][side], outs[side])))
+        IN NumLess(NumAbs(NumSub(RimGrown(pairs, size, outs)[corner][axis], inner)), NumDiv(OneNum, NumFromInt(64)))
+      IsSquare(corner) == NumIsZero(pairs[corner][1]) \/ NumIsZero(pairs[corner][2])
+  IN \A corner \in 1..4 : IsSquare(corner) \/ \A outs \in Range(edges) : Fits(outs, corner, 1) /\ Fits(outs, corner, 2)
 \* The parameter of a corner's superellipse.
 RimCurve(text) ==
   LET token == CssTokensOf(text)[1]

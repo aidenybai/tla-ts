@@ -97,11 +97,12 @@ TextWalk(s, cx, acc, node) ==
       Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
       fresh == [acc EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
   IN CASE ~isKnown \/ isOut -> acc
-       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}))) \/ (units = <<>>) \/ isBarred THEN acc
+       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}))) \/ (units = <<>>) \/ (isBarred /\ isBlank) THEN acc
+                    ELSE IF isBarred THEN [TextFlush(acc) EXCEPT !.isStart = LayoutIsSpace(units[Len(units)])]
                     ELSE IF collapse \in {N("preserve"), N("break-spaces")} THEN [TextPut(TextFlush(acc), units) EXCEPT !.isStart = units[Len(units)] = 10] ELSE TextCollapse(acc, units, 1, collapse = N("preserve-breaks"))
        [] display = N("none") -> acc
        [] isHidden /\ ~TextIsReplaced(s, node) -> Inside(acc)
-       [] WebIsHtml(s, node, {N("br")}) -> TextBreak(acc, <<10>>)
+       [] WebIsHtml(s, node, {N("br")}) -> IF isBarred THEN acc ELSE TextBreak(acc, <<10>>)
        [] WebIs(s, node, "SVGForeignObjectElement") -> TextLines(Inside(TextLines(acc, 1)), 1)
        [] WebIs(s, node, "SVGElement") ->
             IF acc.range # Absent /\ ShapeTextRoot(s, node) # Null THEN Inside(acc) ELSE IF O(s, node).slots.local = N("text") THEN IF isBarred THEN acc ELSE TextCollapse(acc, TextOfSvg(s, node), 1, FALSE)

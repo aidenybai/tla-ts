@@ -369,7 +369,17 @@ ServerBeacon(request, store, q) ==
        [] OTHER -> ServerReply(store, 200, list \o <<<<N("Access-Control-Allow-Headers"), N("content-type")>>, <<N("Access-Control-Allow-Methods"), N("POST")>>>>, <<>>)
 \* The address space of a port, 1 for loopback, 2 for local and 3 for public.
 PageAddressSpace(url) == IF WebUrlPart(url.port) \in {N("8002"), N("8445")} THEN 2 ELSE IF WebUrlPart(url.port) \in {N("8003"), N("8446")} THEN 3 ELSE 1
-PageAnswer(request, store) ==
+\* A header's value without the spaces and tabs around it, which its receiver drops (RFC 9110 §5.5).
+ServerTrimmed(units) ==
+  LET used == SelectSeq([i \in DOMAIN units |-> i], LAMBDA i : units[i] \notin {9, 32}) IN IF used = <<>> THEN <<>> ELSE SubSeq(units, used[1], used[Len(used)])
+\* A WebSocket's frame is answered with a list of frames.
+PageAnswer(request, store) == LET received == ServerReceived(request, store) IN IF "frame" \in DOMAIN request THEN received ELSE ServerSent(request, received)
+ServerSent(request, received) ==
+  LET trimmed == IF received.response = Absent THEN received ELSE [received EXCEPT !.response.list = [i \in DOMAIN @ |-> <<@[i][1], ServerTrimmed(@[i][2])>>]]
+      \* HTTP/2 has no reason phrase (RFC 9113 §8.3.2).
+      isSecond == trimmed.response # Absent /\ request.url.port = N("9000")
+  IN IF isSecond THEN [trimmed EXCEPT !.response.text = <<>>] ELSE trimmed
+ServerReceived(request, store) ==
   LET answer == ServerAnswer(request, store)
       isPiped == request.url.query # Empty /\ answer.response # Absent /\ FetchFind(WebWritePath(request.url), N(".py"), 1) # 0
       piped == IF ~isPiped THEN answer ELSE ServerPiped(request, ServerQuery(request), answer)
@@ -461,7 +471,9 @@ ServerAnswer(request, store) ==
        [] IsXhr(N("echo-headers.py")) -> ServerReply(store, 200, ServerPlain, ConcatMap(request.list, LAMBDA x : x[1] \o N(": ") \o x[2] \o <<13, 10>>))
        [] IsXhr(N("echo-content-type.py")) -> ServerReply(store, 200, ServerPlain, ServerHeader(request, N("content-type"), <<>>))
        [] IsXhr(N("form.py")) ->
-            LET form == WebParseForm(request.body) IN ServerReply(store, 200, open, N("id:") \o ServerFirst(form, N("id"), <<>>) \o N(";value:") \o ServerFirst(form, N("value"), <<>>) \o <<59>>)
+            LET posted == ServerPosted(request)
+                form == [i \in DOMAIN posted |-> <<posted[i].name, posted[i].bytes>>]
+            IN ServerReply(store, 200, open, N("id:") \o ServerFirst(form, N("id"), <<>>) \o N(";value:") \o ServerFirst(form, N("value"), <<>>) \o <<59>>)
        [] IsXhr(N("headers.py")) ->
             ServerReply(store, 200, ServerPlain \o <<<<N("X-Custom-Header"), N("test")>>, <<N("Set-Cookie"), N("test")>>, <<N("Set-Cookie2"), N("test")>>, <<N("X-Custom-Header-Empty"), <<>>>>,
                                                      <<N("X-Custom-Header-Comma"), N("1")>>, <<N("X-Custom-Header-Comma"), N("2")>>, <<N("X-Custom-Header-Bytes"), <<226, 128, 166>>>>>>, N("TEST"))
@@ -470,4 +482,5 @@ ServerAnswer(request, store) ==
        [] FetchStarts(path, N("/xhr/resources/")) -> ServerXhr(request, store, q, SubSeq(path, 16, Len(path)))
        [] OTHER ->
             LET cookied == IF FetchStarts(path, N("/cookies/resources/")) THEN ServerCookiePages(request, store, q, WebFrom(path, 20)) ELSE [response |-> Absent, store |-> store]
-            IN IF cookied.response # Absent THEN cookied ELSE ServerCookieOthers(request, store, q, path)
+                headed == ServerToldHeaders(request, store, q, path)
+            IN IF cookied.response # Absent THEN cookied ELSE IF headed.response # Absent THEN headed ELSE ServerCookieOthers(request, store, q, path)

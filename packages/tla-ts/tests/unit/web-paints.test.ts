@@ -1,6 +1,9 @@
 import { expect, it } from "vite-plus/test";
 import { getDrawingShade, getPaintShade } from "../../scripts/wpt-paints";
+import { runDrawing } from "../../scripts/wpt-sieves";
+import type { Reference } from "../../scripts/wpt-filters";
 import type { Drawing, Paint } from "../../scripts/wpt-paints";
+import type { Primitive } from "../../scripts/wpt-primitives";
 import { print } from "./web-harness";
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -162,4 +165,42 @@ it("takes the light and the region of a shape's mask", () => {
   };
   expect(getMasked(false)).toEqual([0, 1, 0]);
   expect(getMasked(true)).toEqual([0, 0, 0]);
+});
+
+// https://drafts.csswg.org/filter-effects-1/#FilterEffectsRegion
+it("runs the filters in a drawing, or finds nothing where one is unknown", () => {
+  const sheet = {
+    left: 0,
+    top: 0,
+    width: 10,
+    height: 10,
+    pixels: new Float64Array(100),
+    alphas: null,
+    unknown: new Map(),
+    letters: new Map(),
+    sample: { across: 0.5, down: 0.5 },
+    matrix: [1, 0, 0, 1, 0, 0],
+    guards: null,
+  };
+  const inner: Drawing = { size: [1, 1], pixels: [1, 1], shapes: [] };
+  const flood: Primitive = {
+    kind: "flood",
+    ink: { color: "red", opacity: 1 },
+    inputs: [],
+    region: [2, 0, 6, 10],
+    isLinear: false,
+  };
+  const getAlphas = (references: (Reference | null)[]) => {
+    const drawn = getBox(0, 10, {
+      kind: "filtered",
+      filter: 'url("#f")',
+      axes: [1, 0, 0, 1],
+      references,
+      drawing: inner,
+    });
+    const ready = runDrawing({ ...inner, shapes: [drawn] }, sheet, readNothing);
+    return ready && [1, 3, 7].map((across) => getDrawingShade(ready, across, 5, readNothing).alpha);
+  };
+  expect(getAlphas([{ region: [0, 0, 10, 10], primitives: [flood] }])).toEqual([0, 1, 0]);
+  expect(getAlphas([null])).toBeUndefined();
 });

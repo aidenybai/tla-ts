@@ -158,11 +158,13 @@ const SLOW_TESTS = [
   "web-instructions",
   "web-module",
   "web-pages",
+  "web-pages-apis",
   "web-pages-dom",
   "web-pages-elements",
   "web-pages-insertion",
   "web-pages-layout",
   "web-pages-margins",
+  "web-pages-media",
   "web-pages-scrolls",
   "web-pages-webgl",
   "web-pages-webgl-drawing",
@@ -172,6 +174,9 @@ const SLOW_TESTS = [
   "web-pages-webgl2",
   "web-pages-webgl2-buffers",
   "web-roles",
+  "web-pages-policies",
+  "web-pages-scrolls",
+  "web-pages-selections",
   "website-recorded-runs",
 ].map((innerName) => `tests/unit/${innerName}.test.ts`);
 

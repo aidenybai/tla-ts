@@ -27,8 +27,8 @@ ViewMouseLayer(s, this, i) ==
       Holding(node) == IF ~WebIs(s, node, "Element") THEN FALSE ELSE IF ~CssHasStyle(s, LayoutTarget(node)) THEN FALSE ELSE LayoutIsStacked(LayoutValues(got, node)) \/ LayoutValues(got, node)[N("position")] # N("static")
       holder == ViewFirst(s, target, Holding)
       boxes == SelectSeq(got.frags, LAMBDA frag : frag.node = holder)
-      start == IF boxes = <<>> THEN 0 ELSE IF i = 1 THEN boxes[1].x ELSE boxes[1].y
-  IN IF ~O(s, this).slots.isDispatched \/ ~isNode THEN Ok(s, IntV(0)) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE IF holder = Null \/ boxes = <<>> THEN ViewMousePage(got.s, this, i) ELSE Ok(got.s, Num(MathFloor(NumSub(ViewMouse(s, this, i), LayoutNum(start)))))
+      start == ViewAround(got, boxes[1])[i]
+  IN IF ~O(s, this).slots.isDispatched \/ ~isNode THEN Ok(s, IntV(0)) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE IF holder = Null \/ boxes = <<>> THEN ViewMousePage(got.s, this, i) ELSE Ok(got.s, Num(MathFloor(NumSub(ViewMouse(s, this, i), start))))
 MouseEvent_get_layerX(s, this) == ViewMouseLayer(s, this, 1)
 MouseEvent_get_layerY(s, this) == ViewMouseLayer(s, this, 2)
 \* The coordinates of a mouse event are whole numbers, but those of a pointer are not where it isn't a click (Pointer Events §3.1).

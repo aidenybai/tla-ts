@@ -43,3 +43,42 @@ document.body.append(frame);
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://www.w3.org/TR/pointerevents4/#mouse-events-and-interfaces
+it("measures the layer offset of a mouse event from the box as it's drawn", async () => {
+  expect(
+    await checkPage(`<div style="transform: scale(2); transform-origin: 0 0; padding: 10px">
+<div style="transform: scale(2); transform-origin: 0 0; width: 50px"><p id="target">one</p></div></div>
+<script>
+const box = target.parentNode.getBoundingClientRect();
+let seen = "";
+target.addEventListener("click", (event) => { seen = event.layerX + ", " + event.layerY; }, { once: true });
+target.dispatchEvent(new MouseEvent("click", { clientX: box.x + 30, clientY: box.y + 40 }));
+if (seen !== "30, 40") throw new Error("the offset is " + seen);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://github.com/w3c/csswg-drafts/issues/12392
+it("finds no offset parent in a shadow tree that an element is only assigned to", async () => {
+  expect(
+    await checkPage(`<div id="holder" style="position: relative"></div>
+<script>
+const slotted = (mode, inner, style = "") => {
+  holder.innerHTML = '<div><p style="margin: 0; ' + style + '"></p></div>';
+  holder.firstChild.attachShadow({ mode }).innerHTML = inner;
+  return holder.querySelector("p");
+};
+const pinned = '<div style="position: fixed; padding-left: 85px"><slot></slot></div>';
+const moved = '<div style="transform: translate(10px)">' + pinned + "</div>";
+for (const mode of ["open", "closed"]) {
+  const near = '<div style="position: relative; padding-left: 85px"><slot></slot></div>';
+  for (const [inner, style] of [[near], [moved], [moved, "position: fixed"]]) {
+    const element = slotted(mode, inner, style);
+    if (element.offsetParent !== holder || element.offsetLeft !== 85) throw new Error(mode + inner);
+  }
+  if (slotted(mode, pinned).offsetParent !== null) throw new Error(mode);
+}
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

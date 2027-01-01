@@ -1,4 +1,4 @@
-import type { Bounds } from "./wpt-canvas";
+import type { Bounds, Canvas } from "./wpt-canvas";
 
 /** A box that a page shows, by its corners in the viewport and its own size. */
 export interface Placed {
@@ -157,3 +157,9 @@ export const meetBounds = (one: Bounds, other: Bounds): Bounds => {
     height: Math.max(0, Math.min(one.top + one.height, other.top + other.height) - top),
   };
 };
+
+/** Where a canvas takes the color of one of its pixels. */
+export const getPoint = (canvas: Canvas, spot: number) => [
+  canvas.left + (spot % canvas.width) + canvas.sample.across,
+  canvas.top + Math.floor(spot / canvas.width) + canvas.sample.down,
+];

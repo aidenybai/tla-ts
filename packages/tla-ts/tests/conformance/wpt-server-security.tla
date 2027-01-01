@@ -111,6 +111,8 @@ SecurityAnswer(request, store, q, name) ==
        [] name = N("worker.py") -> Answer(script, N("postMessage({\n  \"headers\": ") \o headers \o N("\n});\n"))
        [] name = N("shared-worker.py") -> Answer(script, N("onconnect = function(e) {\n  e.ports[0].postMessage({\n    \"headers\": ") \o headers \o N("\n  });\n};\n"))
        [] name = N("image.py") -> Answer(N("image/bmp"), SecurityImage(data))
+       [] name = N("audio.py") -> Answer(N("audio/wav"), ServerText(N("/webaudio/resources/sin_440Hz_-6dBFS_1s.wav")))
+       [] name = N("video.py") -> Answer(N("video/webm"), ServerText(N("/media/movie_5.webm")))
        [] name = N("font.py") -> Answer(N("application/x-font-truetype"), SecurityFont)
        [] name = N("svg.py") /\ ~Asks(N("embedded-svg")) -> Answer(N("image/svg+xml"), N("<svg xmlns='http://www.w3.org/2000/svg'></svg>"))
        [] name = N("svg.py") ->

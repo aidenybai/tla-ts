@@ -48,6 +48,15 @@ it("writes numbers past four digits in the long styles", () =>
     { style: "trad-chinese-informal", value: -10_000, text: "負一萬" },
   ]));
 
+// https://drafts.csswg.org/css-counter-styles-3/#hebrew
+it("writes Hebrew numbers up to six digits", () =>
+  checkTexts([
+    { style: "hebrew", value: 10_999, text: "י׳תתקצט" },
+    { style: "hebrew", value: 15_000, text: "טו׳" },
+    { style: "hebrew", value: 999_999, text: "תתקצט׳תתקצט" },
+    { style: "hebrew", value: 1_000_000, text: "1000000" },
+  ]));
+
 // https://drafts.csswg.org/css-counter-styles-3/#additional-predefined
 it("knows the ready-made counter styles", () =>
   checkTexts([

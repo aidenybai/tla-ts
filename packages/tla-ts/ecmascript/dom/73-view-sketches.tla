@@ -55,7 +55,7 @@ SketchMasks(got, frag) == LET ups == MorphUps(got, frag.node) IN SketchMasksOf(g
 SketchContours(got, frag, edge, outs, corner) ==
   LET pairs == RimRadii(got, frag, RimSize(edge))
       curves == RimCurves(got, frag.node)
-  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare \/ RimIsRound(pairs, curves) THEN Absent
+  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare THEN Absent ELSE IF RimIsRound(pairs, curves) /\ RimIsNested(pairs, RimSize(edge), outs) THEN Absent
      ELSE [i \in DOMAIN outs |-> LET points == RimOutline(edge, pairs, curves, outs[i]) IN [k \in DOMAIN points |-> PathMinus(points[k], corner)] \o <<>>] \o <<>>
 SketchHole(got, frag, edge, outs, corner) ==
   LET loops == PathSubpaths(RimContour(got, frag, edge, outs)) IN SketchList([i \in DOMAIN loops |-> SketchLoop([k \in DOMAIN loops[i].points |-> PathMinus(loops[i].points[k], corner)] \o <<>>)] \o <<>>)

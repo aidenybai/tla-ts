@@ -102,12 +102,13 @@ ServerEchoShared(request, store, q) ==
                                <<N("X-Request-Content-Type"), ServerHeader(request, N("content-type"), N("NO"))>>, <<N("Access-Control-Allow-Credentials"), N("true")>>>> \o ServerPlain
                  \o ServerIf(origin # Absent, N("Access-Control-Allow-Origin"), origin) \o ServerIf(headers # Absent, N("Access-Control-Allow-Headers"), headers)
                  \o (IF method = Absent THEN <<>> ELSE ServerMethods(N("OPTIONS, ") \o method)), request.body)
-ServerForm(request, store) ==
-  LET type == ServerHeader(request, N("content-type"), <<>>)
-      mime == MimeParse(type)
+ServerPosted(request) ==
+  LET mime == MimeParse(ServerHeader(request, N("content-type"), <<>>))
       isParts == IF mime = Absent THEN FALSE ELSE MimeEssence(mime) = N("multipart/form-data")
       form == WebParseForm(request.body)
-      pairs == IF isParts THEN FetchParts(request.body, <<45, 45>> \o MimeParameter(mime, N("boundary")), 1, <<>>) ELSE [i \in DOMAIN form |-> [name |-> form[i][1], filename |-> Absent, type |-> Absent, bytes |-> form[i][2]]]
+  IN IF isParts THEN FetchParts(request.body, <<45, 45>> \o MimeParameter(mime, N("boundary")), 1, <<>>) ELSE [i \in DOMAIN form |-> [name |-> form[i][1], filename |-> Absent, type |-> Absent, bytes |-> form[i][2]]]
+ServerForm(request, store) ==
+  LET pairs == ServerPosted(request)
       plain == SelectSeq(pairs, LAMBDA part : part.filename = Absent)
       files == SelectSeq(pairs, LAMBDA part : part.filename # Absent)
       Sorted(list) == LET names == SortCodeUnits({list[i].name : i \in DOMAIN list}) IN [i \in DOMAIN names |-> SelectSeq(list, LAMBDA part : part.name = names[i])[1]]
@@ -195,6 +196,15 @@ ServerXhr(request, store, q, name) ==
       Kept(units) == units \o (IF ServerFirst(q, N("clear"), Absent) = Absent THEN <<>> ELSE N("; expires=Thu, 01 Jan 1970 00:00:00 GMT")) \o N("; Path=/")
   IN CASE FetchStarts(name, prefix) -> ServerXhrShared(request, store, q, SubSeq(name, Len(prefix) + 1, Len(name)))
        [] name = N("corsenabled.py") -> ServerEnabled(request, store, q)
+       [] name \in {N("auth2/corsenabled.py"), N("auth7/corsenabled.py"), N("auth8/corsenabled-no-authorize.py")} ->
+            LET answer == IF request.method = N("OPTIONS") THEN ServerReply(store, 200, <<>>, <<>>) ELSE ServerXhrLogin(request, store)
+                allowed == (IF name = N("auth8/corsenabled-no-authorize.py") THEN <<>> ELSE N("authorization, ")) \o N("x-user, x-pass")
+            IN [answer EXCEPT !.response.list = @ \o ServerAllow(request) \o <<<<N("Access-Control-Allow-Credentials"), N("true")>>, <<N("Access-Control-Allow-Methods"), N("GET")>>,
+                                                                              <<N("Access-Control-Allow-Headers"), allowed>>, <<N("Access-Control-Expose-Headers"), N("x-challenge, xhr-user, ses-user")>>>>]
+       [] name = N("trickle.py") ->
+            LET trickled == ServerTrickle(request, store, q)
+                size == 13 * ServerNumber(ServerFirst(q, N("count"), N("50")))
+            IN IF ServerFirst(q, N("specifylength"), Absent) = Absent THEN trickled ELSE [trickled EXCEPT !.response.list = Append(@, <<N("Content-Length"), IntUnits(size)>>)]
        [] name = N("reset-token.py") -> ServerReply(ServerDrop(store, token), 200, ServerAllow(request), N("PASS"))
        [] name = N("infinite-redirects.py") -> ServerRedirectForever(request, store, q)
        [] name = N("win-1252-xml.py") -> ServerTyped(N("application/xml;charset=windows-1252"), <<60, 255, 47, 62>>, store)

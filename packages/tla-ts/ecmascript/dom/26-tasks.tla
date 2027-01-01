@@ -187,9 +187,10 @@ WebRunFrameTask(s) ==
 
 \* Whether something delays a page's load, as the fonts of its text do. A page that is on its way to another document loads once it stays.
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id) \/ \E i \in DOMAIN WebState(s).tasks : WebState(s).tasks[i].page = id /\ WebState(s).tasks[i].task.kind = "font"
-\* The first task that can run. A page's load keeps its place while something holds it.
+\* A page's load keeps its place among the tasks while something holds it, and the first task that can run comes before it.
+WebTaskWaits(s, timer) == timer.task.kind = "load" /\ ~WebPageAt(s, timer.page).isClosed /\ WebIsHeld(s, timer.page)
 WebNextTask(s, tasks, i) ==
-  IF i > Len(tasks) THEN i ELSE IF tasks[i].task.kind # "load" THEN i ELSE IF WebPageAt(s, tasks[i].page).isClosed \/ ~WebIsHeld(s, tasks[i].page) THEN i ELSE WebNextTask(s, tasks, i + 1)
+  IF i > Len(tasks) THEN i ELSE IF WebTaskWaits(s, tasks[i]) THEN WebNextTask(s, tasks, i + 1) ELSE i
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
@@ -257,6 +258,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "embed" -> EmbedRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
+    [] task.kind = "peer" -> PeerRun(s, task)
     [] task.kind \in {"worker", "serve"} -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
@@ -285,6 +287,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "wasm" -> WasmRunTask(s, task)
     [] task.kind = "canvas" -> CanvasRunTask(s, task)
     [] task.kind = "media" -> MediaRunTask(s, task)
+    [] task.kind = "mse" -> MseRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)

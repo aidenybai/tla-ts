@@ -15,6 +15,8 @@ export interface PageResource {
   statusText?: string;
   /** The response's headers other than its Content-Type and Content-Length. */
   headers?: readonly (readonly [string, string])[];
+  /** Whether a module that only the page's server writes imports this script. */
+  isModule?: boolean;
 }
 
 export interface Page {
@@ -84,6 +86,7 @@ const getModuleFileNames = (page: Page) =>
   );
 
 const isHidden = (script: TextResource, moduleFileNames: ReadonlySet<string>) =>
+  script.isModule !== true &&
   script.source.length > MOST_SHOWN_UNITS &&
   !MODULE_SYNTAX_RE.test(script.source) &&
   !moduleFileNames.has(getFileName(script.url));
@@ -119,9 +122,12 @@ export const getScriptStarts = (page: Page) =>
 export const getPageScripts = (page: Page): PageScript[] => {
   const scripts = page.resources.filter(isScript);
   const moduleFileNames = getModuleFileNames(page);
-  const hasModules = [page, ...page.resources.filter(isText)].some(
-    (resource) => resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
-  );
+  const hasModules =
+    scripts.some((script) => script.isModule === true) ||
+    [page, ...page.resources.filter(isText)].some(
+      (resource) =>
+        resource.source.length <= MOST_SHOWN_UNITS && MODULE_USE_RE.test(resource.source),
+    );
   return [
     ...getInlineScripts(page).map((script) => ({
       url: page.url,

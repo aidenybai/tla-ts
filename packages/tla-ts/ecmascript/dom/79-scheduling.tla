@@ -12,9 +12,10 @@ IdleCall(s, one, deadline, didTimeout) ==
   LET made == WebAlloc(NoteWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : x.handle # one.handle)]), "IdleDeadline", [deadline |-> deadline, didTimeout |-> didTimeout])
       r == WebLeaveScript(Call(WebEnterCallback(TrailFrame(made.s, one.trail), one.callback, N("IdleRequestCallback")), one.callback, Undefined, <<made.v>>))
   IN WebContinue(IF r.c.type = "throw" THEN WebReportFor(r.s, one.callback, r.c.value) ELSE r.s, s)
+IdleRivals(s) == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind # "idle" /\ ~WebTaskWaits(s, x))
 IdleRun(s) ==
   LET state == WebState(s)
-      others == SelectSeq(state.tasks, LAMBDA x : x.task.kind # "idle")
+      others == IdleRivals(s)
       next == IF others = <<>> THEN state.time + 50 ELSE others[1].at
       deadline == IF next < state.time + 50 THEN next ELSE state.time + 50
       s1 == IdleEach(s, WebPage(s).nextIdle, deadline)
@@ -29,7 +30,7 @@ IdleEach(s, last, deadline) ==
 IdleTimedOut(s, task) == WebFold(LAMBDA state, one : IdleCall(state, one, WebState(state).time, TRUE), s, SelectSeq(WebPage(s).idle, LAMBDA x : x.handle = task.handle))
 IdleDeadline_timeRemaining(s, this, a) ==
   LET s1 == WebClockTick(s)
-      others == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind # "idle")
+      others == IdleRivals(s)
       deadline == O(s, this).slots.deadline
       \* A timer's task may come up to a millisecond after the timer is due.
       left == NumSubtract(NumFromInt(IF others = <<>> THEN deadline ELSE IF others[1].at < deadline THEN others[1].at - 1 ELSE deadline), WebClockNumber(s1))
