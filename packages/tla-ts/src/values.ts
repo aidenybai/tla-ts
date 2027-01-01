@@ -2299,7 +2299,13 @@ export const getRecordShape = (names: Value[]) => {
   shapeKeyFingerprints[shape] = fingerprints;
   shapeKeyFingerprintMuls[shape] = fingerprintMuls;
   node.shape = shape;
-  for (const [field, slots] of fieldSlots) slots[shape] = fields.indexOf(field);
+  fieldSlots.forEach((slots) => {
+    slots[shape] = -1;
+  });
+  for (let slot = 0; slot < length; slot++) {
+    const slots = fieldSlots.get(fields[slot]);
+    if (slots !== undefined) slots[shape] = slot;
+  }
   return shape;
 };
 
