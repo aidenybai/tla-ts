@@ -222,38 +222,54 @@ const readScan = (
   }
 };
 
-const WAVES = Array.from({ length: 64 }, (_value, index) => {
-  const place = index >> 3;
-  const rate = index & 7;
-  return (rate === 0 ? Math.SQRT1_2 : 1) * 0.5 * Math.cos(((2 * place + 1) * rate * Math.PI) / 16);
-});
+// https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jidctint.c
+const runPass = (
+  input: Int32Array,
+  output: Int32Array,
+  from: number,
+  step: number,
+  bits: number,
+) => {
+  const half = 1 << (bits - 1);
+  const read = (place: number) => input[from + place * step];
+  const shared = (read(2) + read(6)) * 4433;
+  const low = shared - read(6) * 15137;
+  const high = shared + read(2) * 6270;
+  const sum = (read(0) + read(4)) * 8192;
+  const gap = (read(0) - read(4)) * 8192;
+  const evens = [sum + high, gap + low, gap - low, sum - high];
+  const all = (read(7) + read(3) + read(5) + read(1)) * 9633;
+  const outer = -(read(7) + read(1)) * 7373;
+  const inner = -(read(5) + read(3)) * 20995;
+  const first = all - (read(7) + read(3)) * 16069;
+  const second = all - (read(5) + read(1)) * 3196;
+  const odds = [
+    read(1) * 12299 + outer + second,
+    read(3) * 25172 + inner + first,
+    read(5) * 16819 + inner + second,
+    read(7) * 2446 + outer + first,
+  ];
+  for (let place = 0; place < 4; place += 1) {
+    output[from + place * step] = (evens[place] + odds[place] + half) >> bits;
+    output[from + (7 - place) * step] = (evens[place] - odds[place] + half) >> bits;
+  }
+};
 
 const getPlane = (component: Component, table: readonly number[]) => {
   const width = component.stride * 8;
   const plane = new Uint8ClampedArray(component.blocks.length);
-  const halves = new Float64Array(64);
+  const values = new Int32Array(64);
   for (let base = 0; base < component.blocks.length; base += 64) {
-    for (let row = 0; row < 8; row += 1) {
-      for (let place = 0; place < 8; place += 1) {
-        let sum = 0;
-        for (let rate = 0; rate < 8; rate += 1) {
-          const spot = row * 8 + rate;
-          sum += component.blocks[base + spot] * table[spot] * WAVES[place * 8 + rate];
-        }
-        halves[row * 8 + place] = sum;
-      }
+    for (let spot = 0; spot < 64; spot += 1) {
+      values[spot] = component.blocks[base + spot] * table[spot];
     }
+    for (let column = 0; column < 8; column += 1) runPass(values, values, column, 8, 11);
+    for (let row = 0; row < 8; row += 1) runPass(values, values, row * 8, 1, 18);
     const block = base / 64;
     const left = (block % component.stride) * 8;
     const top = Math.floor(block / component.stride) * 8;
-    for (let row = 0; row < 8; row += 1) {
-      for (let column = 0; column < 8; column += 1) {
-        let sum = 128;
-        for (let rate = 0; rate < 8; rate += 1) {
-          sum += halves[rate * 8 + column] * WAVES[row * 8 + rate];
-        }
-        plane[(top + row) * width + left + column] = sum;
-      }
+    for (let spot = 0; spot < 64; spot += 1) {
+      plane[(top + (spot >> 3)) * width + left + (spot & 7)] = values[spot] + 128;
     }
   }
   return plane;
@@ -285,6 +301,34 @@ const readFrame = (segment: Buffer, isProgressive: boolean): Frame => {
   return { width, height, isProgressive, across, down, unitsWide, unitsTall, components };
 };
 
+// https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdsample.c
+const getSample = (
+  frame: Frame,
+  component: Component,
+  plane: Uint8ClampedArray,
+  column: number,
+  row: number,
+) => {
+  const wide = frame.across / component.across;
+  const tall = frame.down / component.down;
+  const stride = component.stride * 8;
+  const lastColumn = Math.ceil(frame.width / wide) - 1;
+  const lastRow = plane.length / stride - 1;
+  const inColumn = Math.floor(column / wide);
+  const inRow = Math.floor(row / tall);
+  if (wide !== 2 || tall > 2) return plane[inRow * stride + inColumn];
+  const aside = inColumn + (column % 2 === 0 ? -1 : 1);
+  const beside = aside < 0 || aside > lastColumn ? inColumn : aside;
+  if (tall === 1) {
+    const sum = 3 * plane[row * stride + inColumn] + plane[row * stride + beside];
+    return (sum + 1 + (column % 2)) >> 2;
+  }
+  const near = Math.min(lastRow, Math.max(0, inRow + (row % 2 === 0 ? -1 : 1)));
+  const getSum = (place: number) =>
+    3 * plane[inRow * stride + place] + plane[near * stride + place];
+  return (3 * getSum(inColumn) + getSum(beside) + 8 - (column % 2)) >> 4;
+};
+
 const getColors = (frame: Frame, tables: Map<number, number[]>, isMixed: boolean) => {
   const planes = frame.components.map((component) =>
     getPlane(component, tables.get(component.table) ?? []),
@@ -293,17 +337,20 @@ const getColors = (frame: Frame, tables: Map<number, number[]>, isMixed: boolean
   for (let spot = 0; spot < frame.width * frame.height; spot += 1) {
     const row = Math.floor(spot / frame.width);
     const column = spot % frame.width;
-    const values = frame.components.map((component, index) => {
-      const inRow = Math.floor((row * component.down) / frame.down);
-      const inColumn = Math.floor((column * component.across) / frame.across);
-      return planes[index][inRow * component.stride * 8 + inColumn];
-    });
+    const values = frame.components.map((component, index) =>
+      getSample(frame, component, planes[index], column, row),
+    );
     const light = values[0];
     const blue = (values[1] ?? 128) - 128;
     const red = (values[2] ?? 128) - 128;
     octets.set(
       isMixed
-        ? [light + 1.402 * red, light - 0.344136 * blue - 0.714136 * red, light + 1.772 * blue, 255]
+        ? [
+            light + ((91881 * red + 32768) >> 16),
+            light + ((32768 - 22554 * blue - 46802 * red) >> 16),
+            light + ((116130 * blue + 32768) >> 16),
+            255,
+          ]
         : [...values, 255],
       spot * 4,
     );

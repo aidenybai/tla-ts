@@ -1,5 +1,6 @@
 import { inflateSync } from "node:zlib";
 import { expect, it } from "vite-plus/test";
+import { decodePicture } from "../../scripts/wpt-pictures";
 import { getSequence, print } from "./web-harness";
 
 const getNumbers = (text: string) => (text.match(/\d+/g) ?? []).map(Number);
@@ -44,10 +45,14 @@ it("decodes baseline and progressive JPEGs as libjpeg's djpeg does", async () =>
     ),
     true,
   );
-  const colors = printed.map((read) =>
-    Buffer.from(getNumbers(read).filter((_value, index) => index % 4 !== 3)).toString("hex"),
+  const octets = [
+    ...printed.map(getNumbers),
+    ...[JPEG, PROGRESSIVE_JPEG].map((file) => [...(decodePicture(file)?.octets ?? [])]),
+  ];
+  const colors = octets.map((all) =>
+    Buffer.from(all.filter((_value, index) => index % 4 !== 3)).toString("hex"),
   );
-  expect(colors).toEqual([JPEG_COLORS, JPEG_COLORS]);
+  expect(colors).toEqual([JPEG_COLORS, JPEG_COLORS, JPEG_COLORS, JPEG_COLORS]);
 });
 
 // https://www.w3.org/TR/compositing-1/#porterduffcompositingoperators
