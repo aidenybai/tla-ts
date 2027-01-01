@@ -14910,11 +14910,6 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
-const probe = (name: string) => {
-  if (process.env.XD === undefined) return;
-  const use = process.memoryUsage();
-  console.error("PROBE", name, "ms", performance.now() | 0, "rss", (use.rss / 1048576) | 0, "peak", (process.resourceUsage().maxRSS / 1024) | 0, "heap", (use.heapTotal / 1048576) | 0, "used", (use.heapUsed / 1048576) | 0, "external", (use.external / 1048576) | 0);
-};
 const GROWTH_BEFORE_COLLECTION = 4;
 
 const search = (
@@ -15534,6 +15529,7 @@ const search = (
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
+      if ((statistics.distinct & (COLLECTION_STATES - 1)) === 0) collectGarbage();
     });
     initialChecks?.finish();
     if (initialChecks?.isLoaded() === true) {
@@ -15549,7 +15545,6 @@ const search = (
     initialStarts.data = new Int32Array(0);
   }
   const initialStates = { generated: statistics.generated, distinct: statistics.distinct };
-  probe("INIT " + statistics.distinct);
   check.reportInitialStates(
     initialStates,
     live && {
@@ -15781,7 +15776,6 @@ const search = (
       merged === statistics.distinct &&
       merged >= LEAST_SHARED_FINGERPRINTS &&
       isActualProbabilityShown(merged, statistics.generated);
-    probe("DONE");
     if (!isWaitingForDistance) threads.stop();
   };
   const addLastFingerprints = () => {
@@ -16187,11 +16181,8 @@ const search = (
     let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
-      if (chunkEnd >> 15 !== (chunkEnd - 1024) >> 15) probe("AT " + chunkEnd + " of " + statistics.distinct);
       if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
-        probe("MERGED " + chunkEnd + " of " + statistics.distinct);
         collectGarbage();
-        probe("SWEPT");
         collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
         collectAfter = chunkEnd + COLLECTION_STATES;
       }
@@ -16507,9 +16498,7 @@ const search = (
     if (workerProgram === undefined) {
       if (elapsed < LEAST_MS_BEFORE_THREADS) return index;
       workerProgram = createWorkerProgram();
-      probe("LOAD " + index);
       collectGarbage();
-      probe("COLLECTED");
       active.load(workerProgram);
       sentRules = 0;
       if (active.count >= MINIMUM_PREPARED_WORKERS) {
@@ -16519,7 +16508,6 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
-    probe("READY " + index + " of " + statistics.distinct);
     const recPools = sendRecords(active);
     const loadedProgram = workerProgram;
     const createWaitExpander = () => {
@@ -16528,7 +16516,6 @@ const search = (
       if (ownProgram.rules !== undefined && compiled.rules !== undefined) {
         ownProgram.rules.fasterRules = compiled.rules.fasterRules;
       }
-      probe("WAIT EXPANDER");
       const expander = createChunkExpander(ownProgram, check.engine?.replaceSearch);
       expander.loadRecords(
         structuredClone(program.plains.recPoolList.map((recPool) => recPool.getWorkerData())),
@@ -16861,9 +16848,7 @@ const search = (
       if (index + 1 === mergeAt) index = skipMerged(index);
     }
   }
-  probe("LASSO");
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
-  probe("SOLVED");
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
