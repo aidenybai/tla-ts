@@ -195,7 +195,25 @@ ViewStickBy(got, holder, node, i, by) ==
   IN IF stuck = <<>> \/ by = 0 THEN by ELSE IF how.from # Absent /\ goal >= begins THEN IF goal = begins THEN Kept(begins, begins + how.down) ELSE goal + how.down
      ELSE IF how.to # Absent /\ goal <= stops THEN IF goal = stops THEN Kept(stops - how.up, stops) ELSE goal - how.up ELSE goal
 \* Scrolls what holds a node, for a rectangle in the node's viewport. The state is [s, promises].
-ViewReveal(state, got, node, rect, how) == IF ViewIsPinned(got.s, got, node) THEN ViewRevealFrame(state, got, rect, how) ELSE ViewRevealIn(state, got, ViewHolder(got.s, got, node), rect, how)
+ViewReveal(state, got, node, rect, how) ==
+  LET anchor == IF ViewIsPinned(got.s, got, node) THEN AnchorDefault(got, got.frags, node) ELSE Null
+      still == {axis \in 1..2 : ~ViewFollows(got, node, anchor, axis)}
+  IN IF ~ViewIsPinned(got.s, got, node) THEN ViewRevealIn(state, got, ViewHolder(got.s, got, node), rect, how)
+     ELSE IF anchor = Null \/ still = {1, 2} THEN ViewRevealFrame(state, got, rect, how)
+     ELSE ViewReveal(state, got, anchor, rect, [still |-> still \cup WebFieldOr(how, "still", {})] @@ how)
+\* Whether a box that is fixed to the viewport moves with the scrolling of its anchor on an axis (https://drafts.csswg.org/css-anchor-position-1/#scroll).
+ViewFollows(got, node, anchor, axis) ==
+  LET own == LayoutValues(got, node)
+      isTurned == ModeIsTall(LayoutValues(got, WebDocumentElement(got.s, got.doc))[N("writing-mode")])
+      insets == IF axis = 1 THEN <<N("left"), N("right")>> ELSE <<N("top"), N("bottom")>>
+  IN IF anchor = Null THEN FALSE
+     ELSE CssComputed(got.s, got.cx, LayoutTarget(node), N("position-area")) # N("none") \/ LayoutWord(own, IF (axis = 1) # isTurned THEN N("justify-self") ELSE N("align-self")) = N("anchor-center")
+          \/ \E i \in 1..2 : ViewRefers(got, node, anchor, insets[i], CssTokensOf(own[insets[i]]))
+\* Whether an inset's tokens refer to an anchor that scrolls with a box's own one.
+ViewRefers(got, node, anchor, name, ts) ==
+  LET Found(args) == LET told == AnchorRead(args).name IN IF told = Absent THEN anchor ELSE AnchorFound(got, got.frags, node, told, AnchorTreeOf(got, node, name))
+      Fits(found) == IF found = Null THEN FALSE ELSE found = anchor \/ SnapNear(got, found) = SnapNear(got, anchor)
+  IN \E i \in DOMAIN ts : IF ts[i].t \notin {"function", "block"} THEN FALSE ELSE IF ts[i].t = "function" /\ (IF ts[i].t = "function" THEN WebLower(ts[i].v) = N("anchor") ELSE FALSE) THEN Fits(Found(ts[i].args)) ELSE ViewRefers(got, node, anchor, name, ts[i].args)
 \* Scrolls a box, or the viewport where it is Null, and what holds that.
 ViewRevealIn(state, got, holder, rect, how) ==
   LET isScroller == IF holder = Null THEN TRUE ELSE ViewIsScroller(got, holder)
@@ -206,7 +224,7 @@ ViewRevealIn(state, got, holder, rect, how) ==
       area == WebFieldOr(how, "area", Null)
       \* A call's own alignment wins over the target's where the container doesn't snap.
       snapped == IF WebFieldOr(how, "isTold", FALSE) /\ style[N("scroll-snap-type")] = N("none") THEN Null ELSE area
-      By(i, amount) == ViewStickBy(got, holder, area, i, amount)
+      By(i, amount) == IF i \in WebFieldOr(how, "still", {}) THEN 0 ELSE ViewStickBy(got, holder, area, i, amount)
       x == own.scroll[1] + By(1, ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1]))
       y == own.scroll[2] + By(2, ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2]))
       target == IF holder = Null THEN got.doc ELSE holder
@@ -231,7 +249,7 @@ ViewRevealFrame(state, got, rect, how) ==
       corner == EmbedCorner(outer, container)
       dx == LayoutUnits(corner[1])
       dy == LayoutUnits(corner[2])
-  IN IF container = Null THEN state ELSE IF ~isSame \/ outer.own = <<>> THEN state ELSE ViewReveal([state EXCEPT !.s = outer.s], outer, container, <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>, how)
+  IN IF container = Null THEN state ELSE IF ~isSame \/ outer.own = <<>> THEN state ELSE ViewReveal([state EXCEPT !.s = outer.s], outer, container, <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>, [still |-> {}] @@ how)
 Element_scrollIntoView(s, this, a) ==
   LET arg == a[1]
       isBoolean == arg \in {True, False}
