@@ -2305,7 +2305,7 @@ RECURSIVE WebAncestor(_, _, _)
 RECURSIVE WebById(_, _, _)
 RECURSIVE WebFormOwner(_, _)
 RECURSIVE WebAssociate(_, _, _, _)
-RECURSIVE WebDissociate(_, _)
+RECURSIVE WebDissociate(_, _, _)
 RECURSIVE DropSlot(_, _, _)
 RECURSIVE WebInputType(_, _)
 RECURSIVE WebTypeOf(_)
@@ -59401,13 +59401,14 @@ WebAssociate(s, node, form, parent) ==
      /\ ~(WebIsHtml(s, node, WebListed) /\ WebAttrAt(s, node, Null, N("form")) # 0)
      /\ WebRoot(s, form) = WebRoot(s, parent)
   THEN SetWebState(SetSlots(SetSlots(s, node, [parserForm |-> form]), form, [parserFields |-> Append(WebSlotOr(s, form, "parserFields", <<>>), node)]), [hasParserForm |-> TRUE]) ELSE s
-WebDissociate(s, nodes) ==
+WebDissociate(s, nodes, moved) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
       form == WebSlotOr(s, node, "parserForm", Null)
-      freed == IF form = Null THEN s ELSE IF WebRoot(s, form) = WebRoot(s, node) THEN s ELSE DropSlot(s, node, "parserForm")
-      Free(acc, field) == IF WebSlotOr(acc, field, "parserForm", Null) # node \/ WebRoot(acc, field) = WebRoot(acc, node) THEN acc ELSE DropSlot(acc, field, "parserForm")
-  IN WebDissociate(WebFold(Free, freed, WebSlotOr(s, node, "parserFields", <<>>)), Tail(nodes))
+      IsTogether(one, other) == IF moved = {} THEN WebRoot(s, one) = WebRoot(s, other) ELSE {one, other} \subseteq moved
+      freed == IF form = Null THEN s ELSE IF IsTogether(form, node) THEN s ELSE DropSlot(s, node, "parserForm")
+      Free(acc, field) == IF WebSlotOr(acc, field, "parserForm", Null) # node \/ IsTogether(field, node) THEN acc ELSE DropSlot(acc, field, "parserForm")
+  IN WebDissociate(WebFold(Free, freed, WebSlotOr(s, node, "parserFields", <<>>)), Tail(nodes), moved)
 DropSlot(s, v, name) == LET o == O(s, v) IN SetO(WebUnlaid(s), v, [o EXCEPT !.slots = [key \in DOMAIN @ \ {name} |-> @[key]]])
 WebInputType(s, node) == HTMLInputElement_get_type(s, node).c.value.value
 WebTypeOf(text) == IF text = Absent \/ WebLower(text) \notin WebInputTypes.words THEN N("text") ELSE WebLower(text)
@@ -59688,7 +59689,7 @@ WebControlsPlaced(s, nodes, placed) ==
   IN WebControlsPlaced(s1, Tail(nodes), placed)
 WebControlsRemoved(s, node, parent) ==
   LET nodes == WebInclusiveDescendants(s, node)
-      s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes) ELSE s
+      s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes, {}) ELSE s
       s2 == IF WebState(s1).hasAssociated THEN WebNoteEach(WebNoteEach(s1, nodes), WebInclusiveDescendants(s1, WebRoot(s1, parent))) ELSE s1
   IN WebOptionsPlaced(s2, nodes, {}, FALSE)
 WebControlsMoved(s, node) ==
@@ -59700,7 +59701,7 @@ WebControlsMoved(s, node) ==
                    isReordered == select # Null /\ select = WebSlotOr(acc, x, "select", Null) /\ select \notin Range(nodes)
                IN IF ~isReordered THEN WebOptionPlaced(acc, x, {x}, FALSE) ELSE IF WebState(acc).hasMirrors /\ WebIsMultiple(acc, select) THEN WebQueueMirrors(acc, select) ELSE acc
           [] OTHER -> WebSettleRadio(acc, x)
-      parsed == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes) ELSE s
+      parsed == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes, Range(nodes)) ELSE s
       s1 == WebFold(Settle, parsed, nodes)
   IN IF WebState(s1).hasAssociated THEN WebNoteEach(s1, nodes) ELSE s1
 WebCloneState(s, node, copy) ==
