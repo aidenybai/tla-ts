@@ -59,6 +59,8 @@ CssNumber(in, i) ==
        [] CssAt(in, end) = 37 -> [i |-> end + 1, v |-> [number EXCEPT !.t = "percentage"]]
        [] OTHER -> [i |-> end, v |-> number]
 CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 2147483647 THEN n.i ELSE 2147483647
+\* The number below zero of some digits, which goes one further.
+CssNegative(digits) == IF NumLess(NumFromInt(2147483647), StrToNum(digits)) THEN -2147483647 - 1 ELSE 0 - CssInteger(digits)
 CssCommentEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 42 /\ CssAt(in, i + 1) = 47 THEN i + 2 ELSE CssCommentEnd(in, i + 1)
 \* Reads an unquoted URL, or what is left of a bad one.
 CssUrlEnd(in, i) == IF i > Len(in) THEN Len(in) + 1 ELSE IF in[i] = 41 THEN i + 1 ELSE CssUrlEnd(in, IF CssIsEscape(in, i) THEN i + 2 ELSE i + 1)
@@ -331,6 +333,7 @@ CssAnB(tokens) ==
       name == WebLower(IF isMinus THEN Tail(ts[1].v) ELSE ts[1].v)
       a == IF ts[1].t = "dimension" THEN ts[1].value ELSE IF isMinus THEN -1 ELSE 1
       digits == SubSeq(name, 3, Len(name))
+      Step(token) == IF token.raw[1] = 45 THEN CssNegative(Tail(token.raw)) ELSE token.value
       IsInteger(i, isSigned) == CssIsType(rest, i, "number") /\ rest[i].value # Absent /\ rest[i].isSigned = isSigned
   IN CASE ts = <<>> -> Absent
        [] ~hasPlus /\ Len(ts) = 1 /\ CssIsWord(ts, 1, N("odd")) -> <<2, 1>>
@@ -339,11 +342,11 @@ CssAnB(tokens) ==
        [] ts[1].t \notin {"ident", "dimension"} -> Absent
        [] ts[1].t = "dimension" /\ ts[1].value = Absent -> Absent
        [] name = <<110>> /\ rest = <<>> -> <<a, 0>>
-       [] name = <<110>> /\ Len(rest) = 1 /\ IsInteger(1, TRUE) -> <<a, rest[1].value>>
+       [] name = <<110>> /\ Len(rest) = 1 /\ IsInteger(1, TRUE) -> <<a, Step(rest[1])>>
        [] name = <<110>> /\ Len(rest) = 2 /\ CssIsChar(rest, 1, 43) /\ IsInteger(2, FALSE) -> <<a, rest[2].value>>
-       [] name = <<110>> /\ Len(rest) = 2 /\ CssIsChar(rest, 1, 45) /\ IsInteger(2, FALSE) -> <<a, 0 - rest[2].value>>
-       [] name = <<110, 45>> /\ Len(rest) = 1 /\ IsInteger(1, FALSE) -> <<a, 0 - rest[1].value>>
-       [] Len(name) > 2 /\ SubSeq(name, 1, 2) = <<110, 45>> /\ rest = <<>> /\ Range(digits) \subseteq WebAsciiDigits -> <<a, 0 - CssInteger(digits)>>
+       [] name = <<110>> /\ Len(rest) = 2 /\ CssIsChar(rest, 1, 45) /\ IsInteger(2, FALSE) -> <<a, CssNegative(rest[2].raw)>>
+       [] name = <<110, 45>> /\ Len(rest) = 1 /\ IsInteger(1, FALSE) -> <<a, CssNegative(rest[1].raw)>>
+       [] Len(name) > 2 /\ SubSeq(name, 1, 2) = <<110, 45>> /\ rest = <<>> /\ Range(digits) \subseteq WebAsciiDigits -> <<a, CssNegative(digits)>>
        [] OTHER -> Absent
 CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, <<>>).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
 
@@ -443,9 +446,10 @@ CssMatchesNth(s, x, node, scope) ==
       Counts(other) ==
         LET its == O(s, other).slots IN
         IF x.isOfType THEN its.local = slots.local /\ its.ns = slots.ns ELSE ~x.hasList \/ CssMatches(s, x.list, other, scope)
-      \* No list of children is as long as a billion.
-      d == Len(SelectSeq(CssSide(s, node, IF x.isLast THEN "next" ELSE "prev", <<>>), Counts)) - LayoutMax(x.b, -1000000000)
-  IN Counts(node) /\ IF x.a = 0 THEN d = 0 ELSE IF x.a > 0 THEN d >= 0 /\ (d % x.a) = 0 ELSE d <= 0 /\ ((0 - d) % (0 - x.a)) = 0
+      n == Len(SelectSeq(CssSide(s, node, IF x.isLast THEN "next" ELSE "prev", <<>>), Counts))
+  IN Counts(node) /\ CssIsNth(x.a, x.b, n)
+\* Whether n is a step a times some natural number from b, where b can be as large as a number gets.
+CssIsNth(a, b, n) == IF a = 0 THEN n = b ELSE IF a > 0 THEN n >= b /\ (((n % a) - (b % a)) % a) = 0 ELSE n <= b /\ ((b - n) % (0 - a)) = 0
 CssSide(s, node, side, acc) ==
   IF node = Null THEN acc ELSE CssSide(s, O(s, node).slots[side], side, IF WebIs(s, node, "Element") THEN Append(acc, node) ELSE acc)
 
@@ -469,9 +473,11 @@ WebLanguage(s, node) ==
 WebSubtags(units, start, i, acc) ==
   IF i > Len(units) THEN Append(acc, SubSeq(units, start, i - 1))
   ELSE IF units[i] = 45 THEN WebSubtags(units, i + 1, i + 1, Append(acc, SubSeq(units, start, i - 1))) ELSE WebSubtags(units, start, i + 1, acc)
+\* A tag with a subtag of more than eight letters is ill-formed, and matches nothing (https://www.rfc-editor.org/rfc/rfc5646#section-2.1).
 CssMatchesLang(ranges, language) ==
   LET tag == WebSubtags(WebLower(language), 1, 1, <<>>) IN
-  \E i \in DOMAIN ranges : LET range == WebSubtags(ranges[i], 1, 1, <<>>) IN
+  /\ \A i \in DOMAIN tag : Len(tag[i]) < 9
+  /\ \E i \in DOMAIN ranges : LET range == WebSubtags(ranges[i], 1, 1, <<>>) IN
     IF ranges[i] = <<>> \/ language = <<>> THEN ranges[i] = language ELSE (range[1] = <<42>> \/ range[1] = tag[1]) /\ CssIsInRange(range, tag, 2, 2)
 CssIsInRange(range, tag, i, j) ==
   CASE i > Len(range) -> TRUE

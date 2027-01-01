@@ -81,3 +81,31 @@ it("reads the legacy name of a placeholder as the standard one", async () => {
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });
+
+// https://drafts.csswg.org/css-syntax-3/#anb-microsyntax
+it("counts children from a step far below zero", async () => {
+  const getFound = (step: string) =>
+    `LET nth == CssAnB(CssTokensOf(N("${step}"))) IN {n \\in 1..3 : CssIsNth(nth[1], nth[2], n)}`;
+  expect(
+    await print(
+      [
+        "3n-2147483647",
+        "3n-2147483648",
+        "3n -2147483648",
+        "3n - 2147483648",
+        "-2147483648n+2",
+        "2n+1",
+        "-n+2",
+      ].map(getFound),
+      true,
+    ),
+  ).toEqual(["{2}", "{1}", "{1}", "{1}", "{2}", "{1, 3}", "{1, 2}"]);
+});
+
+// https://drafts.csswg.org/selectors-4/#the-lang-pseudo
+it("matches no language whose tag has a part of more than eight letters", async () => {
+  const getMatch = (tag: string) => `CssMatchesLang(<<N("fr")>>, N("${tag}"))`;
+  expect(
+    await print([getMatch("fr-standard"), getMatch("fr-ninechars"), getMatch("de")], true),
+  ).toEqual(["TRUE", "FALSE", "FALSE"]);
+});
