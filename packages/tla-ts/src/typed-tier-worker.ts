@@ -19,6 +19,8 @@ const threads: typeof import("node:worker_threads") =
 const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) => {
   let expander: ReturnType<typeof createChunkExpander> | undefined;
   const buffers: ChunkBuffers[] = [];
+  const XW = Number(process.env.XW ?? 1e15);
+  let expanded = 0;
   const answer = (result: TypedResultMessage | TypedRangesMessage | TypedRulesMessage) => {
     // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
     data.port.postMessage(result);
@@ -39,6 +41,8 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
       return answer({ kind: "ranges", ranges: searchParts(message.shared) });
     }
     answer(createResultMessage(buffers, expander.expand(readChunk(buffers, message))));
+    expanded += message.count;
+    if (expanded >= XW) { expanded = 0; collectGarbage(); }
     const fasterRules = expander.takeFasterRules();
     if (fasterRules.length > 0) answer({ kind: "rules", fasterRules });
   });
