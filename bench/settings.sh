@@ -1,4 +1,4 @@
-VARIANTS="b7127f9 fe6d301"
+VARIANTS="b7127f9 46540cc"
 ROUNDS=11
 MINUTES=18
 JOBS_a="narrow/W4:4 narrow/W4:1 bench/MCLamportMutex/MCLamportMutex:4 bench/MCLamportMutex/MCLamportMutex:1"
