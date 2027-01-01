@@ -165,6 +165,11 @@ ServerUrlSupport(request, store, q, path, name) ==
             ServerReply(store, 200, open \o <<<<N("Content-Type"), N("image/svg+xml")>>>>,
                         IF isRight THEN N("<svg width=\"0\" height=\"0\" xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\"><defs><filter id=\"MyFilter\" color-interpolation-filters=\"sRGB\"><feColorMatrix type=\"hueRotate\" values=\"90\"/></filter></defs></svg>") ELSE <<>>)
        [] OTHER -> [response |-> Absent, store |-> store]
+\* A body with its controls, its bytes that aren't ASCII and its backslashes escaped, but for its line ends.
+ServerEscaped(bytes) ==
+  LET IsEnd(i) == (bytes[i] = 13 /\ (IF i < Len(bytes) THEN bytes[i + 1] = 10 ELSE FALSE)) \/ (bytes[i] = 10 /\ (IF i > 1 THEN bytes[i - 1] = 13 ELSE FALSE))
+      Byte(i) == CASE IsEnd(i) -> <<bytes[i]>> [] bytes[i] < 32 \/ bytes[i] > 126 -> N("\\x") \o <<HexDigits[(bytes[i] \div 16) + 1], HexDigits[(bytes[i] % 16) + 1]>> [] bytes[i] = 92 -> <<92, 92>> [] OTHER -> <<bytes[i]>>
+  IN FoldLeftSeq([i \in DOMAIN bytes |-> Byte(i)])
 ServerPages(request, store, q, path) ==
   LET Is(end) == Len(path) >= Len(end) /\ SubSeq(path, Len(path) - Len(end) + 1, Len(path)) = end
       Given(name) == ServerFirst(q, name, <<>>)
@@ -198,6 +203,16 @@ ServerPages(request, store, q, path) ==
        [] Is(N("/slow-png.py")) -> ServerWait(ServerReply(store, 200, <<>>, ServerPixel), 2000)
        [] Is(N("/content-security-policy/support/resource.py")) -> ServerReply(store, 200, star \o ServerHtml, N("{ \"result\": \"success\" }"))
        [] Is(N("/not-embeddable-frame.py")) -> ServerUnembeddable(store, q)
+       [] path = N("/dom/nodes/encoding.py") -> ServerReply(store, 200, <<>>, N("<!doctype html><meta charset=\"") \o ServerEscape(Given(N("label"))) \o N("\">"))
+       [] Is(N("/Document-contentType/support/contenttype_setter.py")) ->
+            LET mime == Given(N("mime"))
+                isTyped == Given(N("type")) # <<>> /\ Given(N("subtype")) # <<>> /\ Given(N("removeContentType")) = <<>>
+            IN ServerReply(store, 200, ServerIf(isTyped, N("Content-Type"), Given(N("type")) \o <<47>> \o Given(N("subtype"))),
+                           N("<head>") \o (IF mime = <<>> THEN <<>> ELSE N("<meta http-equiv=\"Content-Type\" content=\"") \o mime \o N("; charset=utf-8\"/>")) \o N("</head>"))
+       [] path = N("/FileAPI/file/resources/echo-content-escaped.py") ->
+            ServerReply(store, 200, <<<<N("X-Request-Method"), request.method>>, <<N("X-Request-Content-Length"), ServerHeader(request, N("content-length"), N("NO"))>>,
+                                      <<N("X-Request-Content-Type"), ServerHeader(request, N("content-type"), N("NO"))>>, <<N("Content-Type"), N("text/plain; charset=UTF-8")>>>>, ServerEscaped(request.body))
+       [] Is(N("/terminology-0/resources/echo-referrer-text.py")) -> ServerReply(store, 200, ServerPlain, referrer)
        [] Is(N("/redirect-throw-function.sub.py")) -> ServerReply(store, 302, <<<<N("Location"), ServerOrigin \o SubSeq(path, 1, Len(path) - Len(N("redirect-throw-function.sub.py"))) \o N("throw-function.js?secret=1234#ref")>>>>, <<>>)
        [] Is(N("/preload/resources/echo-referrer.py")) -> ServerReply(store, 200, star \o ServerScript, N("\n    window.referrers[\"") \o Given(N("uid")) \o N("\"] = \"") \o referrer \o N("\";\n    "))
        [] Is(N("/reload_post_1-1.py")) ->
