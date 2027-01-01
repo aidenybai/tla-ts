@@ -1,4 +1,4 @@
-VARIANTS="7bdc5a9"
+VARIANTS="d57ba5c"
 ROUNDS=9
 MINUTES=22
 JOBS_a="sv/SlushProtocol/Slush:1:-config:SlushSmall.cfg sv/SlushProtocol/Slush:4:-config:SlushSmall.cfg"
