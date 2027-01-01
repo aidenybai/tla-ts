@@ -1,4 +1,5 @@
 {
+  "tlapm/encodings/smt/arithmetic/disable_arithmetic": "text-mismatch",
   "tlapm/imported/soundness_tests/new_bound_time_stest": "text-mismatch",
   "tlapm/obligations/time/new_bound_state_now": "text-mismatch",
   "tlc/cli/coverage/possible": "message-mismatch",
