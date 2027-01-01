@@ -1,16 +1,35 @@
 
 \* Counters (CSS Lists 3 §4), counter styles (CSS Counter Styles 3) and the content that styles generate (CSS Content 3 §1 and §2).
-\* A counter style is a table of its descriptors' tokens. Three systems have algorithms of their own, which -native names.
+\* A counter style is a table of its descriptors' tokens. Some styles have algorithms of their own, which -native names.
 TallyMost == 2147483647
-TallyNatives == {N("simp-chinese"), N("simp-chinese-formal"), N("trad-chinese"), N("trad-chinese-formal"), N("ethiopic-numeric"), N("nko-ordinal")}
+TallyLeast == (0 - TallyMost) - 1
+TallyNegate(n) == IF n = TallyLeast THEN TallyMost ELSE 0 - n
+\* The longhand East Asian styles, as the marks of a group's digits and those of the groups (https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional). They drop a one before any mark for
+\* "marks", also that of a whole group for "groups", and only the one of ten to nineteen for "teens".
+TallyLonghand ==
+  LET Of(digits, groups, drops, gap) == [digits |-> digits \o <<<<>>>>, groups |-> groups \o <<<<>>>>, drops |-> drops, gap |-> gap, hasZeros |-> FALSE]
+      plain == <<<<21315>>, <<30334>>, <<21313>>>>
+      full == <<<<20191>>, <<20336>>, <<25342>>>>
+      simple == <<<<20159>>, <<19975>>>>
+      usual == <<<<20740>>, <<33836>>>>
+      Chinese(style) == [style EXCEPT !.hasZeros = TRUE]
+  IN (N("simp-chinese") :> Chinese(Of(plain, simple, "teens", <<>>))) @@ (N("simp-chinese-formal") :> Chinese(Of(full, simple, "none", <<>>)))
+     @@ (N("trad-chinese") :> Chinese(Of(plain, usual, "teens", <<>>))) @@ (N("trad-chinese-formal") :> Chinese(Of(full, usual, "none", <<>>)))
+     @@ (N("japanese") :> Of(plain, <<<<20740>>, <<19975>>>>, "marks", <<>>)) @@ (N("japanese-formal") :> Of(<<<<38433>>, <<30334>>, <<25342>>>>, usual, "none", <<>>))
+     @@ (N("korean-hangul") :> Of(<<<<52380>>, <<48177>>, <<49901>>>>, <<<<50613>>, <<47564>>>>, "none", <<32>>))
+     @@ (N("korean-hanja") :> Of(plain, usual, "groups", <<32>>)) @@ (N("korean-hanja-formal") :> Of(<<<<20191>>, <<30334>>, <<25342>>>>, usual, "none", <<32>>))
+TallyNatives == DOMAIN TallyLonghand \cup {N("ethiopic-numeric"), N("nko-ordinal"), N("hebrew")}
 \* Styles whose symbol is an arrow that follows the writing mode (§6.3).
 TallyArrows == {N("-disclosure-open"), N("-disclosure-closed")}
 \* Whether a rule may define a style of a name (§3).
 TallyMayDefine(name) == WebLower(name) \notin WebStyleWide \cup {N("default"), N("none"), N("decimal"), N("disc"), N("square"), N("circle"), N("disclosure-open"), N("disclosure-closed")}
 TallyTable(fact) == WebFold(LAMBDA acc, one : (one.name :> CssNoSpace(CssTokensOf(one.value))) @@ acc, <<>>, fact.block)
-\* The browser's own styles. A hyphen leads the name of one that no rule may define.
-TallyHost ==
-  WebFold(LAMBDA acc, fact : ((IF fact.name[1] = 45 THEN Tail(fact.name) ELSE fact.name) :> ((IF fact.name \in TallyNatives THEN N("-native") :> fact.name ELSE IF fact.name \in TallyArrows THEN N("-arrow") :> fact.name ELSE <<>>) @@ TallyTable(fact))) @@ acc, <<>>, CssLaidEach(CssEmptyLaid, CssRulesOf(CssCounterSheet, FALSE), CssOuterContext).facts)
+\* A hyphen leads the name of a style of the browser that no rule may define.
+TallySheet(sheet) ==
+  WebFold(LAMBDA acc, fact : ((IF fact.name[1] = 45 THEN Tail(fact.name) ELSE fact.name) :> ((IF fact.name \in TallyNatives THEN N("-native") :> fact.name ELSE IF fact.name \in TallyArrows THEN N("-arrow") :> fact.name ELSE <<>>) @@ TallyTable(fact))) @@ acc, <<>>, CssLaidEach(CssEmptyLaid, CssRulesOf(sheet, FALSE), CssOuterContext).facts)
+TallyHost == TallySheet(CssCounterSheet)
+\* The styles that CSS Counter Styles 3 §8 takes from Ready-made Counter Styles.
+TallyReady == TallySheet(CssReadySheet)
 TallyName(units) == IF WebLower(units) \in CssCounterStyleNames THEN WebLower(units) ELSE units
 TallyTokens(style, name) == IF name \in DOMAIN style THEN style[name] ELSE <<>>
 TallySystem(style) == IF N("system") \in DOMAIN style THEN WebLower(style[N("system")][1].v) ELSE N("symbolic")
@@ -22,7 +41,7 @@ TallyIsSound(style) ==
 \* The style that a name's last rule defines, as it's written, or Absent.
 TallyOwn(cx, name) ==
   LET found == SelectSeq(cx.facts, LAMBDA one : IF one.k # "counter-style" THEN FALSE ELSE one.name = name /\ TallyIsSound(TallyTable(one)))
-  IN IF found # <<>> THEN TallyTable(found[Len(found)]) ELSE IF name \in DOMAIN TallyHost THEN TallyHost[name] ELSE Absent
+  IN IF found # <<>> THEN TallyTable(found[Len(found)]) ELSE IF name \in DOMAIN TallyHost THEN TallyHost[name] ELSE IF name \in DOMAIN TallyReady THEN TallyReady[name] ELSE Absent
 \* Whether the styles that a style extends lead back to it (§3.1.7).
 TallyIsLooped(cx, name, at, seen) ==
   LET own == TallyOwn(cx, at)
@@ -47,14 +66,14 @@ TallyNumber(token) ==
       tree == CssWorkedOut(CssSimplified(CssMathOf(token, "number"), units))
   IN IF token.t = "number" THEN StrToNum(token.raw) ELSE IF tree.k = "num" THEN MathRound(tree.n) ELSE WebStopWhere("a counter style whose numbers depend on the page")
 TallyIsNumber(token) == token.t = "number" \/ (IF token.t = "function" THEN WebLower(token.v) \in CssMathNames ELSE FALSE)
-TallyInt(token) == LET n == TallyNumber(token) IN IF NumLess(NumFromInt(TallyMost), n) THEN TallyMost ELSE IF NumLess(n, NumFromInt(0 - TallyMost)) THEN 0 - TallyMost ELSE NumToInt(n)
-TallyAdd(a, b) == IF b > 0 /\ a > TallyMost - b THEN TallyMost ELSE IF b < 0 /\ a < (0 - TallyMost) - b THEN 0 - TallyMost ELSE a + b
+TallyInt(token) == LET n == TallyNumber(token) IN IF NumLess(NumFromInt(TallyMost), n) THEN TallyMost ELSE IF NumLess(n, NumFromInt(TallyLeast)) THEN TallyLeast ELSE NumToInt(n)
+TallyAdd(a, b) == IF b > 0 /\ a > TallyMost - b THEN TallyMost ELSE IF b < 0 /\ a < TallyLeast - b THEN TallyLeast ELSE a + b
 \* The number of grapheme clusters in a text (§3.6).
 TallyLen(units) == IF units = <<>> THEN 0 ELSE Len(BreakClusters(units, 1, Len(units) + 1))
 \* A weight and a symbol, in either order, as [n, text]. The result of math that is below 0 counts as 0
 \* (https://drafts.csswg.org/css-values-4/#calc-range).
 TallyPair(tokens) == LET at == IF TallyIsNumber(tokens[1]) THEN 1 ELSE 2 IN [n |-> LayoutMax(0, TallyInt(tokens[at])), text |-> TallySymbol(tokens[3 - at])]
-TallyBounds(range) == LET Of(token, limit) == IF token.t = "ident" THEN limit ELSE TallyInt(token) IN LET pair == CssNoSpace(range) IN <<Of(pair[1], 0 - TallyMost), Of(pair[2], TallyMost)>>
+TallyBounds(range) == LET Of(token, limit) == IF token.t = "ident" THEN limit ELSE TallyInt(token) IN LET pair == CssNoSpace(range) IN <<Of(pair[1], TallyLeast), Of(pair[2], TallyMost)>>
 TallyIsRanged(style, system, n) ==
   LET tokens == TallyTokens(style, N("range"))
       ranges == CssCommas(tokens)
@@ -66,8 +85,11 @@ TallyIsMisfit(name, tokens) ==
       IsTurned(side) == Len(CssNoSpace(side)) = 2 /\ LET bounds == TallyBounds(side) IN bounds[1] > bounds[2]
       Weight(side) == LET pair == CssNoSpace(side) IN LayoutMax(0, TallyInt(pair[IF TallyIsNumber(pair[1]) THEN 1 ELSE 2]))
   IN CASE name = N("range") -> \E i \in DOMAIN sides : IsTurned(sides[i]) [] name = N("additive-symbols") -> \E i \in 2..Len(sides) : Weight(sides[i]) >= Weight(sides[i - 1]) [] OTHER -> FALSE
-TallyDigits(n, symbols) == (IF n < Len(symbols) THEN <<>> ELSE TallyDigits(n \div Len(symbols), symbols)) \o symbols[(n % Len(symbols)) + 1]
-TallyLetters(n, symbols) == IF n = 0 THEN <<>> ELSE TallyLetters((n - 1) \div Len(symbols), symbols) \o symbols[((n - 1) % Len(symbols)) + 1]
+\* The last digit of a number that isn't above 0 in a base, and the number without it.
+TallyLast(n, base) == (base - (n % base)) % base
+TallyRest(n, base) == (n + TallyLast(n, base)) \div base
+TallyDigits(n, symbols) == LET base == Len(symbols) IN (IF n > 0 - base THEN <<>> ELSE TallyDigits(TallyRest(n, base), symbols)) \o symbols[TallyLast(n, base) + 1]
+TallyLetters(n, symbols) == LET base == Len(symbols) IN IF n = 0 THEN <<>> ELSE TallyLetters(TallyRest(n + 1, base), symbols) \o symbols[TallyLast(n + 1, base) + 1]
 TallySummed(n, tokens) ==
   LET sides == CssCommas(tokens)
       pairs == [i \in DOMAIN sides |-> TallyPair(CssNoSpace(sides[i]))] \o <<>>
@@ -75,15 +97,24 @@ TallySummed(n, tokens) ==
       Take(acc, pair) == IF acc = Absent THEN Absent ELSE IF pair.n = 0 THEN acc ELSE LET count == acc.left \div pair.n IN IF count > 60 THEN Absent ELSE [left |-> acc.left % pair.n, text |-> acc.text \o RepeatUnits(pair.text, count)]
       done == WebFold(Take, [left |-> n, text |-> <<>>], pairs)
   IN IF n = 0 THEN IF none = <<>> THEN Absent ELSE none[1].text ELSE IF done = Absent THEN Absent ELSE IF done.left # 0 THEN Absent ELSE done.text
-\* Chinese numbers (§7.1.3), whose zeros at the end are left out and whose others in a row are one.
-TallyChinese(n, symbols, isFormal) ==
-  LET places == <<1000, 100, 10, 1>>
-      marks == IF isFormal THEN <<<<20191>>, <<20336>>, <<25342>>, <<>>>> ELSE <<<<21315>>, <<30334>>, <<21313>>, <<>>>>
-      Put(acc, i) ==
-        LET digit == (n \div places[i]) % 10
-            isBare == ~isFormal /\ i = 3 /\ n \in 10..19
-        IN IF digit = 0 THEN [acc EXCEPT !.isZero = @ \/ acc.text # <<>>] ELSE [isZero |-> FALSE, text |-> acc.text \o (IF acc.isZero THEN symbols[1] ELSE <<>>) \o (IF isBare THEN <<>> ELSE symbols[digit + 1]) \o marks[i]]
-  IN IF n = 0 THEN symbols[1] ELSE WebFold(Put, [text |-> <<>>, isZero |-> FALSE], <<1, 2, 3, 4>>).text
+\* Longhand numbers by groups of four digits. Zeros at the end of a group are left out, and the others in a row are one or none.
+TallyLong(n, symbols, style) ==
+  LET low == TallyLast(n, 10000)
+      rest == TallyRest(n, 10000)
+      groups == <<0 - TallyRest(rest, 10000), TallyLast(rest, 10000), low>>
+      Group(acc, i) ==
+        LET value == groups[i]
+            Put(state, k) ==
+              LET digit == (value \div <<1000, 100, 10, 1>>[k]) % 10
+                  isBare == digit = 1 /\ CASE style.drops = "none" -> FALSE [] style.drops = "teens" -> k = 3 /\ value < 20 [] OTHER -> k < 4 \/ (style.drops = "groups" /\ i = 2 /\ value = 1)
+                  isAfter == acc.text # <<>> \/ state.text # <<>>
+              IN IF digit = 0 THEN [state EXCEPT !.isZero = style.hasZeros /\ isAfter]
+                 ELSE [isZero |-> FALSE, text |-> state.text \o (IF state.isZero THEN symbols[1] ELSE <<>>) \o (IF isBare THEN <<>> ELSE symbols[digit + 1]) \o style.digits[k]]
+            made == WebFold(Put, [text |-> <<>>, isZero |-> acc.isZero], <<1, 2, 3, 4>>).text
+        IN IF value = 0 THEN [acc EXCEPT !.isZero = style.hasZeros /\ acc.text # <<>>] ELSE [isZero |-> FALSE, text |-> acc.text \o (IF acc.text = <<>> THEN <<>> ELSE style.gap) \o made \o style.groups[i]]
+  IN IF n = 0 THEN symbols[1] ELSE WebFold(Group, [text |-> <<>>, isZero |-> FALSE], <<1, 2, 3>>).text
+\* Hebrew numbers, whose range may go past that of the draft's symbols (https://drafts.csswg.org/css-counter-styles-3/#hebrew).
+TallyHebrew(n, tokens) == IF n < 11000 THEN TallySummed(n, tokens) ELSE TallySummed(n \div 1000, tokens) \o <<1523>> \o (IF n % 1000 = 0 THEN <<>> ELSE TallySummed(n % 1000, tokens))
 \* Ethiopic numbers (§7.2) from the pair of digits at an index, the least significant pair being the last one.
 TallyEthiopic(n, i) ==
   LET pair == n % 100
@@ -93,22 +124,25 @@ TallyEthiopic(n, i) ==
       ones == pair % 10
       digits == IF isBare THEN <<>> ELSE (IF tens = 0 THEN <<>> ELSE <<4977 + tens>>) \o (IF ones = 0 THEN <<>> ELSE <<4968 + ones>>)
   IN (IF n < 100 THEN <<>> ELSE TallyEthiopic(n \div 100, i + 1)) \o digits \o (IF isOdd THEN IF pair = 0 THEN <<>> ELSE <<4987>> ELSE IF i = 0 THEN <<>> ELSE <<4988>>)
-\* What a system makes of a number, or Absent where it can't represent it.
-TallyMade(cx, style, system, n) ==
-  LET symbols == IF N("-arrow") \in DOMAIN style THEN <<cx.arrows[style[N("-arrow")]]>> ELSE TallySymbols(style)
+\* What a system makes of a number, without its sign for isSigned, or Absent where it can't represent it.
+TallyMade(cx, style, system, given, isSigned) ==
+  LET n == IF isSigned THEN TallyNegate(given) ELSE given
+      symbols == IF N("-arrow") \in DOMAIN style THEN <<cx.arrows[style[N("-arrow")]]>> ELSE TallySymbols(style)
       count == Len(symbols)
       native == IF N("-native") \in DOMAIN style THEN style[N("-native")] ELSE <<>>
       words == style[N("system")]
       first == IF Len(words) = 2 THEN TallyInt(words[2]) ELSE 1
       isNear == n >= first /\ (first >= 0 \/ n <= TallyMost + first)
       times == ((n - 1) \div count) + 1
+      below == IF given < 0 THEN given ELSE 0 - given
   IN CASE native = N("ethiopic-numeric") -> IF n = 0 THEN Absent ELSE IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
-       [] native = N("nko-ordinal") -> TallyDigits(n, symbols) \o (IF n % 10 = 1 THEN <<775>> ELSE <<803>>)
-       [] native # <<>> -> TallyChinese(n, symbols, native \in {N("simp-chinese-formal"), N("trad-chinese-formal")})
+       [] native = N("nko-ordinal") -> TallyDigits(below, symbols) \o (IF TallyLast(below, 10) = 1 THEN <<775>> ELSE <<803>>)
+       [] native = N("hebrew") -> TallyHebrew(n, style[N("additive-symbols")])
+       [] native # <<>> -> TallyLong(below, symbols, TallyLonghand[native])
        [] system = N("cyclic") -> symbols[((n - 1) % count) + 1]
        [] system = N("fixed") -> IF ~isNear THEN Absent ELSE IF n - first < count THEN symbols[(n - first) + 1] ELSE Absent
-       [] system = N("alphabetic") -> TallyLetters(n, symbols)
-       [] system = N("numeric") -> TallyDigits(n, symbols)
+       [] system = N("alphabetic") -> TallyLetters(below, symbols)
+       [] system = N("numeric") -> TallyDigits(below, symbols)
        [] system = N("additive") -> TallySummed(n, style[N("additive-symbols")])
        [] OTHER -> IF n < 1 \/ times > 60 THEN Absent ELSE RepeatUnits(symbols[((n - 1) % count) + 1], times)
 \* The representation of a number (§2), where tried has the names of the styles that couldn't represent it. One that needs more than
@@ -116,7 +150,7 @@ TallyMade(cx, style, system, n) ==
 TallyText(cx, style, n, tried) ==
   LET system == TallySystem(style)
       isSigned == n < 0 /\ system \in {N("symbolic"), N("alphabetic"), N("numeric"), N("additive")}
-      made == IF TallyIsRanged(style, system, n) THEN TallyMade(cx, style, system, IF isSigned THEN 0 - n ELSE n) ELSE Absent
+      made == IF TallyIsRanged(style, system, n) THEN TallyMade(cx, style, system, n, isSigned) ELSE Absent
       signs == TallyTokens(style, N("negative"))
       before == IF ~isSigned THEN <<>> ELSE IF signs = <<>> THEN <<45>> ELSE TallySymbol(signs[1])
       after == IF ~isSigned \/ Len(signs) < 2 THEN <<>> ELSE TallySymbol(signs[2])
@@ -164,7 +198,7 @@ TallyStart(set, one) ==
 TallyNoted(sums, one, change, isSet, isBeside) ==
   LET key == <<one.name, one.maker>>
       was == IF key \in DOMAIN sums THEN sums[key] ELSE [n |-> 0, last |-> 0, isDone |-> FALSE]
-      next == IF isSet THEN [was EXCEPT !.n = TallyAdd(@, change), !.isDone = TRUE] ELSE [was EXCEPT !.n = IF isBeside THEN @ ELSE TallyAdd(@, 0 - change), !.last = IF change = 0 THEN @ ELSE 0 - change]
+      next == IF isSet THEN [was EXCEPT !.n = TallyAdd(@, change), !.isDone = TRUE] ELSE [was EXCEPT !.n = IF isBeside THEN @ ELSE TallyAdd(@, TallyNegate(change)), !.last = IF change = 0 THEN @ ELSE TallyNegate(change)]
   IN IF ~one.isReversed \/ one.value # Absent \/ was.isDone THEN sums ELSE (key :> next) @@ sums
 \* Gives a target its counters: those of its sibling or parent, with the last values in the tree, and then what its own styles do.
 TallyEnter(g, acc, target, place, isIdle) ==
@@ -204,11 +238,12 @@ TallyQuotes(g, target) ==
       isInner == WebIs(g.s, parent, "Element") \/ WebIsShadowRoot(g.s, parent)
   IN IF text = N("auto") THEN QuoteMarks(WebLower(WebLanguage(g.s, IF isInner THEN parent ELSE target.node))) ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
 \* What the content property of a target makes, as [pieces, depth, counters], with pieces of [k "text", units] and images. What is
-\* after a slash is only read out.
-TallyContent(g, target, counters, depth) ==
+\* after a slash is only read out, which isTold asks for.
+TallyContent(g, target, counters, depth, isTold) ==
   LET tokens == CssNoSpace(CssTokensOf(g.cx.known[target].used[N("content")]))
       slash == {i \in DOMAIN tokens : CssIsChar(tokens, i, 47)}
-      shown == IF slash = {} THEN tokens ELSE SubSeq(tokens, 1, (CHOOSE i \in slash : \A j \in slash : i <= j) - 1)
+      cut == CHOOSE i \in slash : \A j \in slash : i <= j
+      shown == IF slash = {} THEN tokens ELSE IF isTold THEN SubSeq(tokens, cut + 1, Len(tokens)) ELSE SubSeq(tokens, 1, cut - 1)
       quotes == TallyQuotes(g, target)
       Mark(level, isClose) == IF quotes = <<>> THEN <<>> ELSE quotes[2 * LayoutMin(level + 1, Len(quotes) \div 2) - (IF isClose THEN 0 ELSE 1)]
       Text(acc, units) == [acc EXCEPT !.pieces = Append(@, [k |-> "text", units |-> units])]
@@ -240,7 +275,7 @@ TallyMarked(g, acc, target) ==
       v == g.cx.known[target].used
       set == acc.made[target].counters
       at == TallyAt(set, N("list-item"))
-      content == TallyContent(g, mark, set, acc.depth)
+      content == TallyContent(g, mark, set, acc.depth, FALSE)
       image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE StandImage(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
       hasImage == IF image = Absent THEN FALSE ELSE image.k = "paint" \/ (IF image.k = "paint" THEN FALSE ELSE StandRequest(g, image).data # Absent)
       side == NumDiv(LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0)), v[N("-zoom")])
@@ -253,7 +288,7 @@ TallyMarked(g, acc, target) ==
 TallyGenerated(g, acc, target, place) ==
   LET v == g.cx.known[target].used
       entered == TallyEnter(g, acc, target, place, FALSE)
-      content == TallyContent(g, target, entered.last, entered.depth)
+      content == TallyContent(g, target, entered.last, entered.depth, FALSE)
       put == [entered EXCEPT !.last = content.counters, !.depth = content.depth, !.made = (target :> [counters |-> content.counters, pieces |-> content.pieces]) @@ @]
   IN IF target \notin DOMAIN g.cx.known THEN acc ELSE IF v[N("content")] \in {N("none"), N("normal")} \/ v[N("display")] = N("none") THEN acc ELSE TallyMarked(g, put, target)
 \* Walks the flat tree. A place is [home, source, wall]: the parent, the counters of the sibling before or else of the parent, and what

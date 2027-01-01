@@ -1,6 +1,22 @@
 [
   {
     "kind": "held",
+    "file": "canvas-colors.html",
+    "states": 3
+  },
+  {
+    "kind": "held",
+    "file": "carousel-fixed.html",
+    "states": 12
+  },
+  {
+    "kind": "violated",
+    "file": "carousel.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "click button#next \"Next\"", "image"]
+  },
+  {
+    "kind": "held",
     "file": "debounce.html",
     "states": 5
   },

@@ -37,7 +37,9 @@ CanvasReset(s, canvas) ==
       image == [k |-> "ops", ops |-> <<>>, width |-> sides[1], height |-> sides[2]] @@ own.image
       s1 == CanvasPutOn(s, canvas, [image |-> image, isClean |-> TRUE])
   IN IF own.mode = "2d" THEN SetSlots(s1, own.context, CanvasFresh) ELSE s1
-CanvasAttrChanged(s, element) == IF WebSlotOr(s, element, "canvas", Absent) = Absent THEN s ELSE IF CanvasOf(s, element).mode \in {"2d", "bitmaprenderer"} THEN CanvasReset(s, element) ELSE s
+CanvasAttrChanged(s, element) ==
+  LET mode == CanvasOf(s, element).mode IN
+  IF WebSlotOr(s, element, "canvas", Absent) = Absent THEN s ELSE IF GlIsMode(mode) THEN GlResized(s, element) ELSE IF mode \in {"2d", "bitmaprenderer"} THEN CanvasReset(s, element) ELSE s
 HTMLCanvasElement_get_width(s, this) == Ok(s, IntV(CanvasSides(s, this)[1]))
 HTMLCanvasElement_get_height(s, this) == Ok(s, IntV(CanvasSides(s, this)[2]))
 CanvasSetSide(s, this, name, v, default) ==
@@ -45,22 +47,23 @@ CanvasSetSide(s, this, name, v, default) ==
 HTMLCanvasElement_set_width(s, this, v) == CanvasSetSide(s, this, N("width"), v, 300)
 HTMLCanvasElement_set_height(s, this, v) == CanvasSetSide(s, this, N("height"), v, 150)
 
-\* Contexts (§4.12.5.1). This host has no graphics processor, so it has no WebGL and no WebGPU.
+\* Contexts (§4.12.5.1). This host has no graphics processor, so it has no WebGPU. A context of WebGL has the older name experimental-webgl
+\* too, as in every browser.
 CanvasGetContext(s, canvas, kind, options, iface) ==
-  LET own == CanvasOf(s, canvas)
-      name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
+  LET name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
       given == WebConvert(s, IF IsObject(options) THEN options ELSE Null, [k |-> "dictionary", name |-> name])
       dict == Val(given)
+      \* The options' getters can have given the canvas a context.
+      own == CanvasOf(given.s, canvas)
       isAlpha == dict["alpha"] = True
       settings == [space |-> dict["colorSpace"].value, isRounded |-> dict["colorType"].value = N("unorm8"), isOpaque |-> ~isAlpha]
-      sides == CanvasSides(s, canvas)
+      sides == CanvasSides(given.s, canvas)
       made == IF kind = N("2d") THEN WebAlloc(given.s, iface, [canvas |-> canvas, settings |-> dict] @@ CanvasFresh) ELSE WebAlloc(given.s, "ImageBitmapRenderingContext", [canvas |-> canvas, isOpaque |-> ~isAlpha])
       image == CanvasImage(sides[1], sides[2], IF kind = N("2d") THEN settings ELSE [CanvasPlain EXCEPT !.isOpaque = ~isAlpha])
-      mode == IF kind = N("2d") THEN "2d" ELSE "bitmaprenderer"
-  IN IF kind \notin {N("2d"), N("bitmaprenderer"), N("webgl"), N("webgl2")} THEN Ok(s, Null) ELSE IF IsAbrupt(given) THEN given
-     ELSE IF kind \in {N("webgl"), N("webgl2")} THEN IF own.mode = "placeholder" THEN WebThrow(given.s, "InvalidStateError") ELSE Ok(given.s, Null)
-     ELSE IF own.mode = "placeholder" THEN WebThrow(given.s, "InvalidStateError") ELSE IF own.mode = mode THEN Ok(given.s, own.context) ELSE IF own.mode # "none" THEN Ok(given.s, Null)
-     ELSE Ok(CanvasPutOn(made.s, canvas, [mode |-> mode, context |-> made.v, image |-> image]), made.v)
+      mode == CASE kind = N("2d") -> "2d" [] kind = N("bitmaprenderer") -> "bitmaprenderer" [] kind = N("webgl2") -> "webgl2" [] OTHER -> "webgl"
+  IN IF kind \notin {N("2d"), N("bitmaprenderer"), N("webgl"), N("experimental-webgl"), N("webgl2")} THEN IF CanvasIsGone(s, canvas) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Null) ELSE IF IsAbrupt(given) THEN given
+     ELSE IF own.mode = "placeholder" \/ CanvasIsGone(given.s, canvas) THEN WebThrow(given.s, "InvalidStateError") ELSE IF own.mode = mode THEN Ok(given.s, own.context) ELSE IF own.mode # "none" THEN Ok(given.s, Null)
+     ELSE IF GlIsMode(mode) THEN GlGetContext(given.s, canvas, mode, dict) ELSE Ok(CanvasPutOn(made.s, canvas, [mode |-> mode, context |-> made.v, image |-> image]), made.v)
 HTMLCanvasElement_getContext(s, this, a) == CanvasGetContext(s, this, a[1].value, a[2], "CanvasRenderingContext2D")
 CanvasSettings_getContextAttributes(s, this, a) ==
   LET settings == Slots(s, this).settings
@@ -163,25 +166,28 @@ CanvasTextDrawingStyles_set_wordSpacing(s, this, v) == CanvasSetLength(s, this, 
 
 \* Colors and styles (§4.12.5.1.10 and §4.12.5.1.11).
 CanvasIsStyled(s, element) == IF element = Null THEN FALSE ELSE WebIsConnected(s, element) /\ WebPageOfNode(s, element) # 0
-\* What currentcolor and light-dark() give for a canvas.
+\* What currentcolor, AccentColor and light-dark() give for a canvas.
 CanvasInks(s, canvas) ==
   LET element == CanvasStyler(s, canvas)
       ready == CssReady(s, element)
       target == [node |-> element, pseudo |-> <<>>]
       isStyled == CanvasIsStyled(s, element)
       ink == IF isStyled THEN CssColorOfText(CssComputed(ready.s, ready.cx, target, N("color")), CssAbsolute) ELSE CanvasBlack
-  IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1)
+      accent == IF isStyled THEN CssAccentOf(ready.s, ready.cx, target, N("fill")) ELSE Absent
+  IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1) @@ (IF accent = Absent THEN <<>> ELSE CssAccentKey :> accent)
 \* The color of a text, where currentcolor is the one of the canvas element.
 CanvasColorOf(s, canvas, text) == CssGivenColor(text, CanvasInks(s, canvas) @@ CssAbsolute)
 \* The color that a text gives by itself, or Absent.
 CssGivenColor(text, inks) ==
   LET ts == CssNoSpace(CssTokensOf(text))
       parts == CssGivenParts(N("color"), ts)
-      isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] # CssWord(N("currentcolor"))
+      isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] \notin {CssWord(word) : word \in {N("currentcolor")} \cup CssAccentWords}
       units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
+      isLegacy == color.space \in {N("hsl"), N("hwb")} \/ (parts[1].t = "color" /\ ts[1].t = "function" /\ WebLower(ts[1].v) \in {N("rgb"), N("rgba")} /\ color.alpha # Absent)
+      rgb == CssConverted(color, N("srgb"))
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
-     ELSE IF color = Absent THEN Absent ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
+     ELSE IF color = Absent THEN Absent ELSE IF color.space # N("rgb") /\ isLegacy THEN CssColorOf(N("rgb"), [i \in 1..3 |-> IF rgb.c[i] = Absent THEN PosZero ELSE NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
 \* A color's text with HTML's own form for the opaque ones of sRGB (CSS Color 4 §15.1).
 CanvasColorText(color) ==
   LET Octet(i) == LET n == NumToInt(MathRound(CssClamp(color.c[i], 0, 255))) IN <<HexDigits[(n \div 16) + 1], HexDigits[(n % 16) + 1]>> IN

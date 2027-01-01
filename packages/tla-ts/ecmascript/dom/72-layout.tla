@@ -163,7 +163,7 @@ LayoutGenerated(g, node, name) ==
   LET target == [node |-> node, pseudo |-> name]
       made == LayoutPseudo(node, name)
       v == LayoutValues(g, made)
-      pieces == IF target \in DOMAIN g.tallies THEN g.tallies[target].pieces ELSE TallyContent(g, target, <<>>, 0).pieces
+      pieces == IF target \in DOMAIN g.tallies THEN g.tallies[target].pieces ELSE TallyContent(g, target, <<>>, 0, FALSE).pieces
   IN IF target \notin DOMAIN g.cx.known THEN <<>> ELSE IF v[N("content")] \in {N("none"), N("normal")} THEN <<>>
      ELSE LayoutBoxesOf(g, made, v, LayoutValues(g, node)[N("writing-mode")], (IF TallyIsInside(v) THEN TallyMark(g, made) ELSE <<>>) \o TallyBoxes(g, made, v, pieces))
 LayoutListForms == {N("list-item"), N("flow-root list-item"), N("inline list-item"), N("inline flow-root list-item")}
@@ -376,7 +376,7 @@ LayoutShift(frags, dx, dy) ==
   IF dx = 0 /\ dy = 0 THEN frags ELSE [i \in DOMAIN frags |-> [frags[i] EXCEPT !.x = @ + dx, !.y = @ + dy, !.clip = Clip(@)]] \o <<>>
 \* The color that an inline box has in its line, or Absent where the page styles no first line.
 LayoutWorn(v) == IF N("color") \in DOMAIN v THEN N("color") :> v[N("color")] ELSE Absent
-LayoutBorderBox(node, x, y, w, h) == [node |-> node, k |-> "inline", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, ends |-> <<TRUE, TRUE>>]
+LayoutBorderBox(node, x, y, w, h) == [node |-> node, k |-> "inline", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, ends |-> <<TRUE, TRUE>>, edges |-> Absent]
 LayoutFrame(node, v, x, y, w, h, edges) ==
   [node |-> node, k |-> "box", x |-> x, y |-> y, w |-> w, h |-> h, clip |-> <<>>, border |-> edges.border, padding |-> edges.padding, margin |-> [i \in 1..4 |-> LayoutOr(edges.margin[i], 0)] \o <<>>, after |-> <<0, 0>>,
    area |-> <<w - edges.border[2] - edges.border[4], h - edges.border[1] - edges.border[3]>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, v |-> v]
@@ -740,7 +740,9 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
       isEnded == LayoutIsScroller(g, kid) /\ ~ModeIsCrossed(kid) /\ ~LayoutIsFlex(kid) /\ ~LayoutIsGrid(kid)
       movedTo == LayoutMoved(kid, placed, w, h)
       placedAt == IF g.strip = Absent \/ isAnonymous THEN movedTo ELSE [movedTo EXCEPT !.frags = StripNudged(@, LayoutNudge(kid.v, w, h)[2])]
-      settled == <<LayoutOr(edges.margin[1], 0), w - used.x - used.w - LayoutInset(edges, 2) - LayoutInset(edges, 4), LayoutOr(edges.margin[3], 0), used.x>>
+      \* An automatic margin reaches the container's edge, also past a float (CSS 2 §10.3.3).
+      before == set.fit.left - x + used.x
+      settled == <<LayoutOr(edges.margin[1], 0), w - before - used.w - LayoutInset(edges, 2) - LayoutInset(edges, 4), LayoutOr(edges.margin[3], 0), before>>
       moved == IF edges.margin[2] # Absent /\ edges.margin[4] # Absent THEN placedAt ELSE [placedAt EXCEPT !.frags = LayoutMargined(@, [settled EXCEPT ![2] = LayoutOr(edges.margin[2], @), ![4] = LayoutOr(edges.margin[4], @)])]
   IN CASE kid.k = "text" -> acc
        [] kid.flow = "positioned" -> [acc EXCEPT !.pending = Append(@, IF FetchStarts(kid.v[N("-display")], N("inline")) THEN LayoutStaticInline(box, kid, acc.floats, x, acc.bottom + (IF acc.isOpen THEN 0 ELSE above), w) ELSE LayoutStatic(box, kid, x, acc.bottom + (IF acc.isOpen THEN 0 ELSE above), w))]
@@ -758,11 +760,13 @@ LayoutBeside(g, box, kid, edges, given, y, x, w, h, whole, Placed(_, _)) ==
       floats == SelectSeq(given, LAMBDA one : one.w > 0)
       isBack == box.v[N("direction")] = N("rtl")
       \* A margin at the end of the line may run past its container, and an automatic width takes up negative margins.
-      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF kid.v[N("width")] \in {N("auto"), N("stretch")} THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
+      isOpen == kid.v[N("width")] \in {N("auto"), N("stretch")}
+      Room(margin, isEnd) == LET own == LayoutOr(margin, 0) IN IF own < 0 THEN IF isOpen THEN 0 ELSE own ELSE IF isEnd THEN 0 ELSE own
       isShare == FetchFind(kid.v[N("width")], <<37>>, 1) # 0
       width == LayoutLength(N("width"), kid.v[N("width")], w)
       own == IF ~isShare \/ width = Absent THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(width)) \o N("px")) @@ @]
-      Left(margin, taken) == IF margin = Absent \/ taken = 0 THEN margin ELSE LayoutMax(margin - taken, 0)
+      \* Beside a float, an automatic width only fills what is left in the container, even where a negative margin would take it further.
+      Left(margin, taken) == IF margin = Absent THEN margin ELSE IF taken = 0 /\ (margin >= 0 \/ ~isOpen) THEN margin ELSE LayoutMax(margin - taken, 0)
       reaching == IF kid.display # N("embedded") THEN {} ELSE FlexReaching([node |-> kid.node, v |-> LayoutValues(g, kid.node)], 1)
       Reached(sides, space) == IF reaching = {} THEN own ELSE FlexLined(own, reaching, sides, 1, space)
       Wide(from, to) == LET sides == [edges EXCEPT !.margin[4] = Left(@, from - x), !.margin[2] = Left(@, x + w - to)] IN LayoutBlockWidth(g, box, Reached(sides, to - from), sides, to - from, h)
@@ -823,8 +827,10 @@ LayoutWide(g, box, name, base, extra, free) ==
       Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
       isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
+      \* A percentage of a width that isn't known yet is of zero in a minimum (https://drafts.csswg.org/css-sizing-3/#cyclic-percentage-contribution).
+      whole == IF base = Absent /\ name = N("min-width") THEN IF FetchFind(word, <<37>>, 1) # 0 THEN 0 ELSE base ELSE base
   IN CASE isLed -> Made(AspectWide(box, N("height"), base, extra))
-       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, base, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
+       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, whole, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
        [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
        [] free = Absent -> Absent [] word = N("stretch") -> Made(free) [] OTHER -> Made(Fit(free))
@@ -851,8 +857,11 @@ LayoutLean(s, box, node) ==
       isOwn == node.type # "pseudo" /\ WebIsHtml(s, node, {N("table"), N("hr")}) /\ WebHasAttr(s, node, N("align"))
       above == SelectSeq(Tail(LayoutUps(s, node)), LAMBDA up : Told(up) # Absent)
   IN IF FetchStarts(word, N("-webkit-")) THEN SubSeq(word, 9, Len(word)) ELSE IF isOwn \/ above = <<>> THEN Absent ELSE Told(above[1])
-\* The word of a block's justify-self, which an anonymous box and a box in one don't have.
-LayoutAsked(box, kid) == IF kid.node = Null THEN N("normal") ELSE IF box.node = Null /\ kid.v[N("justify-self")] = N("auto") THEN N("normal") ELSE GridAlign(box, kid, 1).word
+\* The word of a block's justify-self, which an anonymous box and a box in one don't have. The justify-items of an inline box applies to nothing.
+LayoutAsked(g, box, kid) ==
+  LET word == IF kid.node = Null THEN N("normal") ELSE GridAlign(box, kid, 1).word
+      up == SelectSeq(Tail(LayoutUps(g.s, kid.node)), LAMBDA one : LayoutValues(g, one)[N("display")] # N("contents"))[1]
+  IN IF word = N("normal") \/ kid.v[N("justify-self")] # N("auto") THEN word ELSE IF box.node = Null THEN N("normal") ELSE IF LayoutValues(g, up)[N("display")] = N("inline") THEN N("normal") ELSE word
 \* The used width and place of a block in the flow (CSS 2 §10.3.3 and CSS Align 3 §6.1.1).
 LayoutBlockWidth(g, box, kid, edges, room, h) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
@@ -863,7 +872,7 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
       asked == IF kid.node = Null THEN Absent ELSE LayoutWideOf(g, kid, room, extra, free)
       given == IF natural # Absent THEN natural ELSE asked
       span == LayoutPlacedSpan(g, ModeEdged(kid, edges))
-      word == LayoutAsked(box, kid)
+      word == LayoutAsked(g, box, kid)
       isStretched == word = N("stretch") /\ left # Absent /\ right # Absent
       isFit == IF word = N("normal") THEN LayoutIsTable(kid) \/ ModeIsCrossed(kid) ELSE ~isStretched
       stretched == IF isFit THEN LayoutMin(LayoutMax(span[1], free), span[2]) ELSE free
@@ -919,7 +928,7 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       Bounded(size) == LayoutClampTo(v, size, N("width"), IF asked # Absent /\ isScaled THEN Across(LayoutClampTall(v, asked, natural.h, base, tall)) ELSE natural.w, room, wide)
       \* The automatic minimum of a control whose height gives its width.
       isFloored == ratio # Absent /\ w = Absent /\ h # Absent /\ "isField" \in DOMAIN kid /\ v[N("min-width")] = N("auto") /\ ~LayoutScrollsOn(v, 1)
-      usedWide == Bounded(LayoutMax(IF isFloored THEN natural.w ELSE 0, IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w)))
+      usedWide == Bounded(LayoutMax(IF isFloored THEN natural.w ELSE 0, IF isFilling THEN Wide(LayoutMax(0, WebFieldOr(kid, "room", room) - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w)))
       high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled /\ ~((w = Absent \/ N("-natural") \in DOMAIN v) /\ ratio = Absent /\ ~isFilling /\ usedWide = natural.w) THEN Down(usedWide) ELSE IF FieldIsFree(g, kid.node) THEN FieldTall(g, kid, usedWide) ELSE natural.h, base, tall)
       usedTall == LayoutClampTall(v, high, IF isScaled /\ w # Absent THEN Down(usedWide) ELSE natural.h, base, tall)
       \* A limit on the height of an image without a width scales its width too (CSS 2 §10.4).
@@ -1216,11 +1225,14 @@ LayoutPinned(g, holder, one, area, limits, sways, isTop) ==
         LayoutToward(holder, IF own = N("auto") THEN [box EXCEPT !.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")] = N("normal")] ELSE box, axis)
       \* The width that's left from the static position on (Appendix A and §6.5).
       begin == one.x - left
-      reach == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin [] OTHER -> Within(1, wide, begin)
+      open == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin [] OTHER -> Within(1, wide, begin)
+      \* A table never has more room than its containing block is wide (https://drafts.csswg.org/css-tables-3/#abspos).
+      reach == IF LayoutIsTable(box) THEN LayoutMin(open, wide) ELSE open
       \* The lines of a box that crosses its container's take what's left of the height.
       deep == CASE ~ModeIsCrossed(box) -> tall [] c # Absent \/ d # Absent -> tall - Zero(c) - Zero(d) [] one.rect = Absent -> tall - (one.y - top) [] OTHER -> Within(2, tall, one.y - top)
       inner == [g EXCEPT !.across = LayoutMax(deep, 0)]
-      size == LayoutShrunk(inner, box, edges, reach, wide)
+      \* A picture without a size of its own fills what its insets leave (https://drafts.csswg.org/css-position-3/#abspos-auto-size).
+      size == LayoutShrunk(inner, IF box.display = N("embedded") /\ ~ModeIsTurned(box) THEN [room |-> reach] @@ box ELSE box, edges, reach, wide)
       \* The end of an axis that the holder can scroll to without limit.
       Endless(axis) == IF isTop \/ box.v[N("position")] # N("absolute") \/ ~LayoutScrollsOn(holder.v, axis) THEN "none" ELSE IF axis = 1 /\ holder.v[N("direction")] = N("rtl") THEN "low" ELSE "high"
       Start(axis, first, last, base, used, before, after, static) ==
@@ -1707,7 +1719,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
                <<[node |-> part.node, k |-> "text", dot |-> part.dot, case |-> part.case, worn |-> part.worn, line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, hyphen |-> part.hyphen, font |-> part.font, told |-> part.told, from |-> part.from, to |-> part.to, isBack |-> part.isBack,
                  rises |-> [i \in DOMAIN part.ups |-> [node |-> part.ups[i].box.node, by |-> Base(part.ups[i]) + part.ups[i].shift - Base(part) - part.shift]] \o <<>>] @@ (IF "grown" \in DOMAIN part THEN [grown |-> part.grown] ELSE <<>>)>>
           [] part.k = "inline" /\ part.node = Null -> <<>>
-          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(Base(part) + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends] @@ (IF part.worn = Absent THEN <<>> ELSE [worn |-> part.worn])>>
+          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(Base(part) + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends, !.edges = part.edges] @@ (IF part.worn = Absent THEN <<>> ELSE [worn |-> part.worn])>>
           [] OTHER -> LayoutShift(part.item.laid.frags, part.x, Down(Base(part) - part.up, part.item.laid.h))
       \* Spaces that hang are ink overflow (https://github.com/w3c/csswg-drafts/issues/4297), so their boxes don't reach what they pass the line's edge by.
       Reached(frag) ==
@@ -1824,8 +1836,9 @@ LayoutSized(s, doc, sizes, found) ==
             boxed == (IF LayoutValues(g, node)[N("display")] = N("none") THEN <<>> ELSE LayoutBoxesOf(inner, back, LayoutValues(g, back), mode, <<>>)) \o LayoutBoxes(inner, node, Absent)
         IN WebFold(LAMBDA acc, one : acc \o Rooted(one, IF one.v[N("-anchored")] THEN LayoutStood(inner, acc, box, <<0, 0, port[1], port[2]>>, <<0 - LayoutLimit, 0 - LayoutLimit, LayoutLimit, LayoutLimit>>, LayoutFlush) ELSE acc), before, boxed)
       corner == ModeRect(way, 0, 0, port[1], port[2])
-      \* A root that is positioned itself is placed in the initial containing block.
-      begun == IF top[N("position")] \in {N("absolute"), N("fixed")} THEN Rooted([boxes[1] EXCEPT !.flow = "positioned"], <<>>) ELSE LayoutRooted(inner, placed.frags, LayoutMoved(box, placed, port[1], port[2]).frags)
+      \* A root that is positioned itself is placed in the initial containing block, where one that floats goes to a side.
+      afloat == LayoutAlone(inner, boxes[1], port[1], port[2])
+      begun == IF top[N("position")] \in {N("absolute"), N("fixed")} THEN Rooted([boxes[1] EXCEPT !.flow = "positioned"], <<>>) ELSE IF box.flow = "float" THEN LayoutShift(afloat.frags, IF LayoutSideOf(box) = "right" THEN port[1] - afloat.w ELSE 0, 0) ELSE LayoutRooted(inner, placed.frags, LayoutMoved(box, placed, port[1], port[2]).frags)
       morphs == IF WebState(ready.s).morphs = <<>> THEN <<>> ELSE IF [node |-> root, pseudo |-> N("::view-transition")] \notin DOMAIN cx.known THEN <<>> ELSE MorphBoxes(inner, root, N("::view-transition"), mode)
       frags == LayoutShift(ModeFrags(way, WebFold(LAMBDA acc, one : acc \o Rooted(one, acc), WebFold(Topped, begun, tops), morphs)), 0 - corner[1], 0 - corner[2])
       first == frags[1]

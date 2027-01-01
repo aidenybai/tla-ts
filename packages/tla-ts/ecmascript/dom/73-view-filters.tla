@@ -37,7 +37,7 @@ FilterLength(got, element, text, base) ==
   IN IF length # Absent THEN ShapeMeasured(got, element, length.n, length.unit, base) ELSE IF ~isMath THEN Absent ELSE IF tree.k = "num" THEN tree.n ELSE Absent
 \* What the lengths of a filter are measured by. A box's own coordinates start at its border box, or at the corner of all of them for a split inline
 \* (https://github.com/w3c/csswg-drafts/issues/13964).
-FilterSpace(got, node, filter) ==
+FilterSpace(got, node) ==
   LET zoom == IF InkIsShape(got, node) THEN OneNum ELSE LayoutValues(got, node)[N("-zoom")]
       full == InkView(got, node)
       view == <<NumDiv(full[1], zoom), NumDiv(full[2], zoom)>>
@@ -45,8 +45,7 @@ FilterSpace(got, node, filter) ==
       matrix == MatrixTimes(InkWhole(got, node), MatrixTimes(MatrixMove(edge[1], edge[2], PosZero), MatrixScale(zoom, zoom, OneNum)))
       whole == matrix.m
       box == IF InkIsShape(got, node) THEN InkBox(got, node, view) ELSE [i \in 1..4 |-> NumDiv(NumSub(edge[i], edge[2 - (i % 2)]), zoom)] \o <<>>
-      isBoxed == SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")
-  IN [matrix |-> matrix, whole |-> whole, view |-> view, box |-> IF box = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE box, isBoxed |-> isBoxed,
+  IN [matrix |-> matrix, whole |-> whole, view |-> view, box |-> IF box = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE box,
       isFlat |-> NumIsZero(whole[2]) /\ NumIsZero(whole[5]) /\ ~NumIsZero(whole[1]) /\ ~NumIsZero(whole[6])]
 \* A side of a region in pixels, where i is 1 to 4 for x, y, width and height. Room is what a percentage without a box is of.
 FilterSide(got, element, space, isBoxed, i, default) ==
@@ -110,8 +109,9 @@ FilterGraph(got, filter, space, region) ==
                          tile |-> IF inputs = <<>> THEN region ELSE IF inputs[1] < 0 THEN region ELSE done[inputs[1] + 1].region, isLinear |-> linear # N("sRGB") /\ WebLower(linear) # N("srgb"),
                          isTainted |-> isOwn \/ \E i \in DOMAIN named : IsTainted(named[i]), isTelling |-> isOwn \/ \E i \in DOMAIN named : IF named[i] < 0 THEN FALSE ELSE done[named[i] + 1].isTelling])
   IN WebFold(Next, <<>>, SelectSeq(FilterChildren(got.s, filter), LAMBDA kid : ShapeLocal(got.s, kid) \in FilterPrimitives))
-FilterReference(got, node, filter) ==
-  LET space == FilterSpace(got, node, filter)
+FilterReference(got, node, filter) == FilterReferenceIn(got, filter, FilterSpace(got, node))
+FilterReferenceIn(got, filter, given) ==
+  LET space == [isBoxed |-> SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")] @@ given
       region == FilterRegion(got, filter, space)
       list == FilterGraph(got, filter, space, region)
       Text(step) ==

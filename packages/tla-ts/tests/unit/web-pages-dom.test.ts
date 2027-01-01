@@ -66,3 +66,16 @@ popup.onfocus = () => new popup.Function("opener.focus()")();
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://webidl.spec.whatwg.org/#legacy-callback-interface-object
+it("throws a TypeError for a call of a callback interface's object", async () => {
+  expect(
+    await checkPage(`<script>
+for (const make of [() => NodeFilter(), () => new NodeFilter()]) {
+  let thrown = null;
+  try { make(); } catch (error) { thrown = error; }
+  if (!(thrown instanceof TypeError)) throw new Error("no TypeError");
+}
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

@@ -15,9 +15,11 @@ import { decodePicture } from "./wpt-pictures";
 import type { Picture, ReadPicture } from "./wpt-turns";
 
 export const getOrigin = (id: string) =>
-  /\.https\.|\.any\.serviceworker/.test(id)
-    ? "https://web-platform.test:8443"
-    : "http://web-platform.test:8000";
+  /\.h2\./.test(id)
+    ? "https://web-platform.test:9000"
+    : /\.https\.|\.any\.serviceworker/.test(id)
+      ? "https://web-platform.test:8443"
+      : "http://web-platform.test:8000";
 const getGlobalScript = (isWindow: boolean) => `
 self.GLOBAL = {
   isWindow: function() { return ${isWindow}; },
@@ -343,7 +345,10 @@ export const readResource = (path: string, origin: string): PageResource[] => {
   if (charset !== "utf-8" && !isAscii(readBytes(path)))
     return [{ url, type, source: readBytes(path), headers }];
   const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
-  return isMarkup && source.includes("{{location[")
+  const isTemplate = isMarkup
+    ? source.includes("{{location[")
+    : /(?<!\.(?:sub|window))\.js$/.test(path) && source.includes("{{GET[");
+  return isTemplate
     ? [{ url, type, source: Buffer.from(source), headers }]
     : [{ url, type, source, charset, headers }];
 };
@@ -579,6 +584,8 @@ const SERVER_TEXT = [
   "wpt-server-isolation.tla",
   "wpt-server-preloads.tla",
   "wpt-server-fetch.tla",
+  "wpt-server-html.tla",
+  "wpt-server-headers.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
@@ -595,6 +602,10 @@ const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\((?:[^()]|\([^()]*\))*\))? ==)/m).f
         },
       ];
 });
+
+const isImportedByWorker = (resource: PageResource, markup: string) =>
+  resource.url.endsWith("/common/security-features/resources/common.sub.js") &&
+  /"(?:shared)?worker-module\b/.test(markup);
 
 export const getPage = (
   address: string,
@@ -615,7 +626,9 @@ export const getPage = (
     charset: markup === undefined ? getPageCharset(file) : "utf-8",
     resources: [
       ...learned,
-      ...getResources(id, source),
+      ...getResources(id, source).map((resource) =>
+        isImportedByWorker(resource, source) ? { ...resource, isModule: true } : resource,
+      ),
       ...(headers === undefined
         ? []
         : isDocument(file)
@@ -683,11 +696,12 @@ export const getListedSources = (page: Page) => [
   ),
 ];
 
-export const getFolderResources = (missing: PageResource, id: string): PageResource[] => {
+export const getFolderResources = (missing: PageResource, page: Page): PageResource[] => {
   const folder = dirname(decodeURIComponent(new URL(missing.url).pathname.slice(1)));
-  return readSource(getTestFile(id.replace(/[?#].*$/, ""))).includes(`${basename(folder)}/"`)
+  const isListed = page.source.toString().includes(`${basename(folder)}/"`);
+  return isListed && existsSync(getFilePath(folder))
     ? readdirSync(getFilePath(folder))
-        .flatMap((name) => readResource(`${folder}/${name}`, getOrigin(id)))
+        .flatMap((name) => readResource(`${folder}/${name}`, new URL(page.url).origin))
         .filter((resource) => resource.url !== missing.url)
     : [];
 };

@@ -115,6 +115,44 @@ it("names the state of a control that it can't paint", async () => {
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });
 
+// https://html.spec.whatwg.org/multipage/rendering.html#the-input-element-as-a-checkbox-and-radio-button-widgets
+it("draws a checkbox and a radio button as the largest square in their box", async () => {
+  const getTicked = (attributes: Readonly<Record<string, string>>) =>
+    `LET state == ${getState("input", "HTMLInputElement", attributes)}
+         parts == GaugeTicked(state, ${FIELD}, <<20, 16>>, 1)
+     IN <<GaugeKind(state, ${FIELD}), [i \\in DOMAIN parts |-> <<parts[i].part, parts[i].round, parts[i].x, parts[i].y, parts[i].w, parts[i].h>>] \\o <<>>>>`;
+  const printed = await print(
+    [
+      getTicked({ type: "checkbox" }),
+      getTicked({ type: "checkbox", checked: "" }),
+      getTicked({ type: "radio", checked: "" }),
+    ],
+    { isNative: false },
+  );
+  expect(printed.map((text) => text.replaceAll(/\s/g, ""))).toEqual([
+    '<<"tick",<<<<"edge",2,2,0,16,16>>,<<"canvas",1,3,1,14,14>>>>>>',
+    '<<"tick",<<<<"canvas",2,2,0,16,16>>,<<"fill",2,2,0,16,16>>,<<"mark",0,6,4,8,8>>>>>>',
+    '<<"tick",<<<<"canvas",8,2,0,16,16>>,<<"fill",8,2,0,16,16>>,<<"mark",4,6,4,8,8>>>>>>',
+  ]);
+});
+
+// https://drafts.csswg.org/css-color-4/#css-system-colors
+it("resolves the accent colors from what an element's accent color is", async () => {
+  const getTint = (word: string, units: string) =>
+    `CssColorText(CssTintColor([t |-> "word", v |-> N("${word}")], ${units})) = `;
+  const accent = 'CssAccentKey :> CssNamedColors[N("yellow")]';
+  expect(
+    await print(
+      [
+        `${getTint("accentcolor", accent)}N("rgb(255, 255, 0)")`,
+        `${getTint("accentcolortext", accent)}N("rgb(0, 0, 0)")`,
+        `${getTint("accentcolor", "CssAbsolute")}CssColorText(CssNamedColors[N("accentcolor")])`,
+      ],
+      { isNative: true },
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE"]);
+});
+
 // https://drafts.csswg.org/css-ui-4/#appearance-switching
 it("frames a native button or field, but not a select that keeps its border", async () => {
   const getFramed = (kind: string, look: string) =>

@@ -212,17 +212,19 @@ CspFlags(csp) ==
   LET Of(policy) == LET values == CspRule(policy, N("sandbox")) IN IF ~policy.isEnforced \/ values = Absent THEN {} ELSE NavFlagsOf(JoinUnits(values, <<32>>))
   IN UNION {Of(csp.list[i]) : i \in DOMAIN csp.list}
 
-\* A meta element's policy, which the document's head must have (HTML §4.2.5.3), without the directives that only a header gives.
-CspMeta(s, element) ==
+\* A meta element's policy or Absent, which the document's head must have (HTML §4.2.5.3), without the directives that only a header gives.
+CspMetaPolicy(s, element) ==
   LET parent == WebLink(s, element, "parent")
       content == WebAttrOr(s, element, N("content"), <<>>)
       parsed == CspParse(content, TRUE, FALSE)
       policy == [parsed EXCEPT !.rules = SelectSeq(@, LAMBDA rule : rule[1] \notin {N("report-uri"), N("frame-ancestors"), N("sandbox")})]
-      page == WebPageOfNode(s, element)
-      csp == WebPageAt(s, page).csp
-  IN IF page = 0 \/ WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) # N("content-security-policy") \/ content = <<>> THEN s
-     ELSE IF parent = Null THEN s ELSE IF ~WebIsHtml(s, parent, {N("head")}) \/ policy.rules = <<>> THEN s
-     ELSE SetWebPageAt(s, page, [csp |-> [csp EXCEPT !.list = Append(@, policy), !.self = IF @ = Absent THEN NavOriginAt(s, page) ELSE @]])
+  IN IF WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) # N("content-security-policy") \/ content = <<>> \/ parent = Null THEN Absent
+     ELSE IF ~WebIsHtml(s, parent, {N("head")}) \/ policy.rules = <<>> THEN Absent ELSE policy
+CspAdd(s, page, policy) == LET csp == WebPageAt(s, page).csp IN SetWebPageAt(s, page, [csp |-> [csp EXCEPT !.list = Append(@, policy), !.self = IF @ = Absent THEN NavOriginAt(s, page) ELSE @]])
+CspMeta(s, element) ==
+  LET page == WebPageOfNode(s, element)
+      policy == CspMetaPolicy(s, element)
+  IN IF page = 0 THEN s ELSE IF policy = Absent THEN s ELSE CspAdd(s, page, policy)
 \* Hides the nonce of an element that enters a page from what reads attributes (HTML §2.5.2).
 CspIsHiding(s, element) ==
   LET page == WebPageOfNode(s, element) IN

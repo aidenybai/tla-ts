@@ -169,7 +169,7 @@ WebRunFrames(s, last) ==
   IN WebRunFrames(WebContinue(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, s), last)
 WebRunFrameTask(s) ==
   LET isWatching == WebState(s).isWatching
-      begun == AutofocusRun(SwapReveal(ExpectLookPages(s)))
+      begun == AutofocusRun(SwapReveal(ExpectLookPages(GlShown(s))))
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
       frames == WebState(shot).frames
@@ -258,6 +258,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "embed" -> EmbedRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
+    [] task.kind = "peer" -> PeerRun(s, task)
     [] task.kind \in {"worker", "serve"} -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
@@ -286,6 +287,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "wasm" -> WasmRunTask(s, task)
     [] task.kind = "canvas" -> CanvasRunTask(s, task)
     [] task.kind = "media" -> MediaRunTask(s, task)
+    [] task.kind = "mse" -> MseRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)

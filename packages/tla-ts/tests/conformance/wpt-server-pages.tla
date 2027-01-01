@@ -354,4 +354,5 @@ ServerPages(request, store, q, path) ==
                 visitedFrom == WebSplitOn(ServerHeader(request, N("referer"), <<>>), 63)[1]
             IN ServerReply(store, IF hasPolicy /\ visitedFrom = ServerFirst(q, N("expected_referrer"), <<>>) THEN 200 ELSE 404, ServerScript \o ServerStar, <<>>)
        [] FetchStarts(path, N("/common/security-features/subresource/")) -> SecurityAnswer(request, store, q, WebFrom(path, 39))
+       [] FetchStarts(path, N("/html/")) -> ServerMarkup(request, store, q, path)
        [] OTHER -> [response |-> Absent, store |-> store]

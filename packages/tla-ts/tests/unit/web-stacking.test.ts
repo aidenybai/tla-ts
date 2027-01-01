@@ -56,3 +56,15 @@ it("flattens the depth in a box with a mask, a clip or a backdrop filter", async
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
 });
+
+// https://drafts.csswg.org/css-pseudo-4/#marker-pseudo
+it("places a marker right after its list item and before what is in it", async () => {
+  const getPlace = (pseudo: string) =>
+    `LET item == [type |-> "object", id |-> 1]
+         got == [isReordered |-> FALSE, cx |-> [known |-> ([node |-> item, pseudo |-> <<>>] :> [order |-> 3]) @@ ([node |-> item, pseudo |-> N("${pseudo}")] :> [order |-> 9])]]
+     IN ViewPlace(Null, got, LayoutPseudo(item, N("${pseudo}")))`;
+  expect(await print(["::marker", "::before"].map(getPlace), { isNative: false })).toEqual([
+    "<<3, -1>>",
+    "<<9>>",
+  ]);
+});
