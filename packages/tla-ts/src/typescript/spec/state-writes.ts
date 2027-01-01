@@ -52,8 +52,13 @@ const CHOOSING_OPERATORS = new Set([
   ts.SyntaxKind.QuestionQuestionToken,
 ]);
 
-const findCall = (callee: ts.Node, call: Call | undefined): Call | undefined =>
-  call === undefined || call.callee === callee ? call : findCall(callee, call.caller);
+const findCall = (callee: ts.Node, call: Call | undefined): Call | undefined => {
+  let current = call;
+  for (;;) {
+    if (current === undefined || current.callee === callee) return current;
+    current = current.caller;
+  }
+};
 
 const isObjectCall = (node: ts.CallExpression, names: readonly string[]) =>
   ts.isPropertyAccessExpression(node.expression) &&
@@ -86,16 +91,21 @@ export const createStateWrites = (
 ) => {
   const writtenParameters = new Map<FunctionNode, ReadonlySet<ts.Node>>();
 
-  const findOwners = (expression: ts.Expression, isInside: boolean, trail: Trail): Written[] => {
+  const findOwners = (
+    expression: ts.Expression,
+    options: { isInside: boolean },
+    trail: Trail,
+  ): Written[] => {
     const node = skipCasts(expression);
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      return findOwners(node.expression, true, trail);
+      return findOwners(node.expression, { isInside: true }, trail);
     }
-    if (ts.isAwaitExpression(node)) return findOwners(node.expression, isInside, trail);
+    if (ts.isAwaitExpression(node))
+      return findOwners(node.expression, { isInside: options.isInside }, trail);
     if (ts.isConditionalExpression(node)) {
       return [
-        ...findOwners(node.whenTrue, isInside, trail),
-        ...findOwners(node.whenFalse, isInside, trail),
+        ...findOwners(node.whenTrue, { isInside: options.isInside }, trail),
+        ...findOwners(node.whenFalse, { isInside: options.isInside }, trail),
       ];
     }
     if (ts.isBinaryExpression(node)) {
@@ -103,15 +113,22 @@ export const createStateWrites = (
       const isAssigned =
         kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
       return isAssigned || CHOOSING_OPERATORS.has(kind)
-        ? [...findOwners(node.left, isInside, trail), ...findOwners(node.right, isInside, trail)]
+        ? [
+            ...findOwners(node.left, { isInside: options.isInside }, trail),
+            ...findOwners(node.right, { isInside: options.isInside }, trail),
+          ]
         : [];
     }
     if (ts.isCallExpression(node)) {
       if (isObjectCall(node, ["assign", "freeze"])) {
-        return node.arguments.slice(0, 1).flatMap((first) => findOwners(first, isInside, trail));
+        return node.arguments
+          .slice(0, 1)
+          .flatMap((first) => findOwners(first, { isInside: options.isInside }, trail));
       }
       if (isObjectCall(node, ["entries", "values"])) {
-        return isInside ? node.arguments.flatMap((first) => findOwners(first, true, trail)) : [];
+        return options.isInside
+          ? node.arguments.flatMap((first) => findOwners(first, { isInside: true }, trail))
+          : [];
       }
       const callee = ts.isIdentifier(node.expression)
         ? getAnyFunction(getSymbol(node.expression)?.valueDeclaration)
@@ -119,39 +136,45 @@ export const createStateWrites = (
       if (callee?.body !== undefined && !trail.visited.has(node)) {
         trail.visited.add(node);
         return getReturned(callee.body).flatMap((returned) =>
-          findOwners(returned, isInside, { ...trail, call: { callee, node, caller: trail.call } }),
+          findOwners(
+            returned,
+            { isInside: options.isInside },
+            { ...trail, call: { callee, node, caller: trail.call } },
+          ),
         );
       }
       if (!ts.isPropertyAccessExpression(node.expression)) return [];
       const method = node.expression.name.text;
       const receiver = node.expression.expression;
-      if (ELEMENT_METHODS.has(method)) return findOwners(receiver, true, trail);
-      return SAME_METHODS.has(method) || (isInside && COPYING_METHODS.has(method))
-        ? findOwners(receiver, isInside, trail)
+      if (ELEMENT_METHODS.has(method)) return findOwners(receiver, { isInside: true }, trail);
+      return SAME_METHODS.has(method) || (options.isInside && COPYING_METHODS.has(method))
+        ? findOwners(receiver, { isInside: options.isInside }, trail)
         : [];
     }
     if (!ts.isIdentifier(node)) return [];
     const declaration = getSymbol(node)?.valueDeclaration;
-    return declaration === undefined ? [] : findDeclared(declaration, isInside, trail);
+    return declaration === undefined ? [] : findDeclared(declaration, options.isInside, trail);
   };
 
-  const findDeclared = (declaration: ts.Node, isInside: boolean, trail: Trail): Written[] => {
-    if (ts.isBindingElement(declaration) && declaration.dotDotDotToken !== undefined && !isInside) {
-      return [];
-    }
-    if (
+  const findDeclared = (written: ts.Node, isWithin: boolean, trail: Trail): Written[] => {
+    let declaration = written;
+    let isInside = isWithin;
+    while (
       ts.isBindingElement(declaration) ||
       ts.isObjectBindingPattern(declaration) ||
       ts.isArrayBindingPattern(declaration)
     ) {
-      return findDeclared(declaration.parent, true, trail);
+      if (ts.isBindingElement(declaration) && declaration.dotDotDotToken !== undefined && !isInside)
+        return [];
+      declaration = declaration.parent;
+      isInside = true;
     }
     const call = ts.isParameter(declaration) ? findCall(declaration.parent, trail.call) : undefined;
     if (call !== undefined && ts.isParameter(declaration)) {
       const argument = call.node.arguments[getPassedParameters(call.callee).indexOf(declaration)];
       return argument === undefined
         ? []
-        : findOwners(argument, isInside, { ...trail, call: call.caller });
+        : findOwners(argument, { isInside }, { ...trail, call: call.caller });
     }
     if (trail.visited.has(declaration)) return [];
     trail.visited.add(declaration);
@@ -163,21 +186,22 @@ export const createStateWrites = (
       const method = visit.expression.name.text;
       const index = getPassedParameters(declaration.parent).indexOf(declaration);
       if (method === "reduce" && index === 0) {
-        return visit.arguments.slice(1).flatMap((start) => findOwners(start, isInside, trail));
+        return visit.arguments.slice(1).flatMap((start) => findOwners(start, { isInside }, trail));
       }
       return VISITING_METHODS.has(method) && index === (method === "reduce" ? 1 : 0)
-        ? findOwners(visit.expression.expression, true, trail)
+        ? findOwners(visit.expression.expression, { isInside: true }, trail)
         : [];
     }
     if (!ts.isVariableDeclaration(declaration)) return [];
     const list = declaration.parent;
-    if (ts.isForOfStatement(list.parent)) return findOwners(list.parent.expression, true, trail);
+    if (ts.isForOfStatement(list.parent))
+      return findOwners(list.parent.expression, { isInside: true }, trail);
     const isTopLevel = ts.isVariableStatement(list.parent) && isModuleBody(list.parent.parent);
     return [
       ...(isTopLevel ? [declaration] : []),
       ...(declaration.initializer === undefined
         ? []
-        : findOwners(declaration.initializer, isInside, trail)),
+        : findOwners(declaration.initializer, { isInside }, trail)),
     ];
   };
 
@@ -215,7 +239,7 @@ export const createStateWrites = (
 
   const findWrites = (node: ts.Node): Written[] =>
     getChangedObjects(node).flatMap((object) =>
-      findOwners(object, false, { visited: new Set(), call: undefined }),
+      findOwners(object, { isInside: false }, { visited: new Set(), call: undefined }),
     );
 
   return findWrites;

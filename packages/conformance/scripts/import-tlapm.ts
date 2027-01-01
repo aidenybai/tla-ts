@@ -166,7 +166,7 @@ const getCorpusTests = (path: string): PendingTest[] => {
     const moduleName = `${toSnakeCase(corpus)}_${toSnakeCase(match[1])}`;
     const module = match[2]
       .trim()
-      .replace(/-{4,}\s*MODULE\s+\w+\s*-{4,}/, `---- MODULE ${moduleName} ----`);
+      .replace(/-{4,}\s*MODULE\s+\w+\s*-{4,}/, () => `---- MODULE ${moduleName} ----`);
     if (!module.includes(`MODULE ${moduleName}`)) return [];
     return [
       {

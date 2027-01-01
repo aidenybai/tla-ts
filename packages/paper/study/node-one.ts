@@ -22,6 +22,7 @@ const isBrokenAt = (instance) =>
     try {
       return instance[name]() === false;
     } catch {
+      // HACK: an invariant that throws any error is broken
       return true;
     }
   });
@@ -30,6 +31,7 @@ const runSequence = (steps) => {
   try {
     instance = bundle.create();
   } catch {
+    // HACK: a constructor that throws any error fails the sequence
     return 1;
   }
   if (isBrokenAt(instance)) return 1;
@@ -37,6 +39,7 @@ const runSequence = (steps) => {
     try {
       callAction(instance, step);
     } catch {
+      // HACK: callAction throws only the errors that fail the sequence
       return index + 2;
     }
     if (isBrokenAt(instance)) return index + 2;

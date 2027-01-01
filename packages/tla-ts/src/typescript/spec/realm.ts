@@ -1,4 +1,5 @@
 import { TlaError } from "../../errors";
+import { isErrorNamed } from "../../realm-checks";
 import { HOST_BUILTINS } from "./host-builtins";
 import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
@@ -142,7 +143,7 @@ const isConstructor = (value: unknown) => {
     Reflect.construct(String, [], value);
     return true;
   } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
+    if (!isErrorNamed(error, "TypeError")) throw error;
     return false;
   }
 };
