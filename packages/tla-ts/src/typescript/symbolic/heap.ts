@@ -263,7 +263,8 @@ interface Hooks {
   lostState: TlaTypeScriptError | undefined;
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
-  createUnknownText: ((path: string) => JsValue) | undefined;
+  createUnknownText: ((place: string) => JsValue) | undefined;
+  createUnknownCount: ((place: string) => JsValue) | undefined;
   unknownTextLengths: Map<string, JsValue>;
 }
 
@@ -2256,6 +2257,7 @@ export const createHeap = (
     claimedArguments: undefined,
     createUnknownList: undefined,
     createUnknownText: undefined,
+    createUnknownCount: undefined,
     unknownTextLengths: new Map(),
   };
 
@@ -2297,6 +2299,7 @@ export const createHeap = (
     createObject,
     createPrivateName: (text: string) => new PrivateName(count++, text),
     createUnknown: (type: SymbolicType) => createUnknown(unknownCount++, type),
+    nameUnknown: (name: string) => `${name} ${unknownCount++}`,
     isHostTextMethod: (name: string) => {
       const prototype = getPrototype("String");
       if (isMaybeReplaced(prototype, name)) return false;

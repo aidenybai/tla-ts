@@ -1229,7 +1229,9 @@ export const createGlobals = (
       if ((name === undefined || message === undefined) && !tools.isComplete(error)) {
         if (heap.createUnknownText === undefined)
           throw heap.refuseValue("text that depends on the state");
-        return heap.createUnknownText("the text of an error from a caller");
+        return heap.createUnknownText(
+          `the text of an error from a caller ${heap.createObject("Object", null).id}`,
+        );
       }
       return [name === undefined ? "Error" : name, message === undefined ? "" : message]
         .map(heap.toText)

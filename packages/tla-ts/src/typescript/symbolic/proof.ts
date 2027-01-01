@@ -712,13 +712,14 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`);
     return unknownList;
   };
-  heap.createUnknownText = (path) => {
-    const place = `${path} ${heap.createObject("Object", null).id}`;
+  heap.createUnknownText = (place) => {
     const text = simple(createParameter(place, "STRING"));
     const length = simple(createParameter(`${place}.length`, "Nat"));
     heap.unknownTextLengths.set(text.text, new Symbolic("number", length));
     return new Symbolic("string", text);
   };
+  heap.createUnknownCount = (place) =>
+    new Symbolic("number", simple(createParameter(place, "Nat")));
   const loaded = (() => {
     try {
       return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);

@@ -3,12 +3,15 @@ import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
+const compileProof = (body: string) =>
+  compileSymbolicProofSpec({
+    source: desugar(`import { TLA } from "tla";\n${body}`, "spec.ts", "prove"),
+    fileName: "/spec.ts",
+  }).source;
+
 const isProved = (body: string) => {
   try {
-    const source = compileSymbolicProofSpec({
-      source: desugar(`import { TLA } from "tla";\n${body}`, "spec.ts", "prove"),
-      fileName: "/spec.ts",
-    }).source;
+    const source = compileProof(body);
     const claims = [...source.matchAll(/\n\w+Contract[^\n]* ==\n([\s\S]*?)\n\n/g)];
     return claims.length > 0 && claims.every((claim) => claim[1].trim() === "TRUE");
   } catch (error) {
@@ -2170,6 +2173,80 @@ TLA.contract(put, ({ args, exit }) => ${claim});
       expect(isGiven(`!exit.ok || exit.value === 2 || exit.value === ${start}`), code).toBe(true);
       expect(isGiven(`!exit.ok || exit.value === ${start}`), code).toBe(false);
       expect(isGiven("!exit.ok || exit.value === 2"), code).toBe(false);
+    }
+  });
+
+  it.each([
+    ["got++;", ">= 1", "1 \\+ COUNT >= 1"],
+    ["++got;", ">= 1", "1 \\+ COUNT >= 1"],
+    ["got += 2;", ">= 1", "1 \\+ COUNT >= 1"],
+    ["got = got + 1;", ">= 1", "1 \\+ COUNT >= 1"],
+    ["got -= -1;", ">= 1", "1 \\+ COUNT >= 1"],
+    ["got--;", "<= 1", "1 - COUNT <= 1"],
+    ["got -= 3;", "<= 1", "1 - COUNT <= 1"],
+    ["got = got - 1;", "<= 1", "1 - COUNT <= 1"],
+    ["got += -1;", "<= 1", "1 - COUNT <= 1"],
+    ["got += size > 2 ? 2 : -2;", ">= 1", "\\(1 \\+ COUNT\\) - COUNT >= 1"],
+  ])("know that a function only counts a variable up or down: %s", (change, claim, formula) => {
+    const expected = new RegExp(formula.replaceAll("COUNT", "a_count_of_skipped_code_\\d+"));
+    for (const body of [
+      `CODE [1].forEach(() => { ${change} }); return got;`,
+      `CODE for (const one of [1]) { ${change} } return got;`,
+    ]) {
+      for (const code of CODES) {
+        const createCounted = (claimed: string) =>
+          createLater("let got = 1;", body.replace("CODE", code), claimed);
+        const source = compileProof(createCounted(`!exit.ok || exit.value ${claim}`));
+        expect(source, code).toMatch(expected);
+        expect(source, code).toMatch(/a_count_of_skipped_code_\d+ \\in Nat/);
+        expect(isProved(createCounted(isOne)), code).toBe(false);
+      }
+    }
+  });
+
+  it.each(["got += size;", "got += 1;", "got = `${got}b`;", 'got = got + "b";'])(
+    "know that a function only makes a text longer: %s",
+    (change) => {
+      const body = `CODE [1].forEach(() => { ${change} }); return got;`;
+      for (const code of CODES) {
+        const isText = (claim: string) =>
+          isProved(createLater('let got: any = "a";', body.replace("CODE", code), claim));
+        expect(isText('!exit.ok || typeof exit.value === "string"'), code).toBe(true);
+        expect(isText('!exit.ok || exit.value === "a"'), code).toBe(false);
+      }
+    },
+  );
+
+  it.each([
+    ["1", "got += size;"],
+    ["1", 'got += "b";'],
+    ["1", "got += 0.5;"],
+    ["1", "got -= size;"],
+    ["1", "got *= 2;"],
+    ["1", "got = size + 1;"],
+    ["1", "got = `b`; got++;"],
+    ["1.5", "got++;"],
+    ["null", "got++;"],
+    ['"a"', "got++;"],
+    ['"a"', "got -= 1;"],
+    ['"a"', "got += 1; got--;"],
+    ['"a"', "got = 1; got += size;"],
+  ])("don't count a variable that starts as %s and may hold another value: %s", (start, change) => {
+    const body = `CODE [1].forEach(() => { ${change} }); return got;`;
+    for (const code of CODES) {
+      const isGiven = (claim: string) =>
+        isProved(createLater(`let got: any = ${start};`, body.replace("CODE", code), claim));
+      expect(isGiven('!exit.ok || typeof exit.value !== "symbol"'), code).toBe(false);
+    }
+  });
+
+  it("know a variable whose name tla-ts's own code uses too", () => {
+    const body = "CODE [1].forEach(() => { text = 2; }); return text;";
+    for (const code of CODES) {
+      const isGiven = (claim: string) =>
+        isProved(createLater("let text: any = 1;", body.replace("CODE", code), claim));
+      expect(isGiven(isOneOrTwo), code).toBe(true);
+      expect(isGiven(isOne), code).toBe(false);
     }
   });
 

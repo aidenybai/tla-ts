@@ -19,6 +19,7 @@ import { closeAfter, iterate } from "./iteration";
 import { getOutermostCast, isDeclared, isInHelper } from "./read-state";
 import { isVar, listReached, type RunningCode } from "./skipped-code";
 import { isInTarget } from "../same/top-level";
+import { getAssignedValues, type AssignedValues } from "./assigned-values";
 import { hasUseStrict } from "../spec/eval-code";
 import {
   createDataProperty,
@@ -36,6 +37,7 @@ import {
   type JsValue,
   type Key,
   type MemberKey,
+  type Primitive,
   type Property,
   type Stored,
 } from "./values";
@@ -450,50 +452,6 @@ const isRunningText = (node: ts.Node, name: string) => {
   );
 };
 
-const listConstants = (value: ts.Expression): readonly JsValue[] | undefined => {
-  const node = skipCasts(value);
-  if (ts.isConditionalExpression(node)) {
-    const first = listConstants(node.whenTrue);
-    const second = listConstants(node.whenFalse);
-    return first === undefined || second === undefined ? undefined : [...first, ...second];
-  }
-  if (ts.isNumericLiteral(node)) return [Number(node.text)];
-  if (ts.isBigIntLiteral(node)) return [BigInt(node.text.slice(0, -1))];
-  if (ts.isStringLiteralLike(node)) return [node.text];
-  if (node.kind === Kind.TrueKeyword) return [true];
-  if (node.kind === Kind.FalseKeyword) return [false];
-  if (node.kind === Kind.NullKeyword) return [null];
-  if (ts.isIdentifier(node) && node.text === "undefined") return [undefined];
-  const isNegative =
-    ts.isPrefixUnaryExpression(node) &&
-    node.operator === Kind.MinusToken &&
-    ts.isNumericLiteral(node.operand) &&
-    Number(node.operand.text) > 0;
-  return isNegative ? [-Number(node.operand.text)] : undefined;
-};
-
-const KEEPING_ASSIGNMENTS: readonly ts.SyntaxKind[] = [
-  Kind.EqualsToken,
-  Kind.BarBarEqualsToken,
-  Kind.AmpersandAmpersandEqualsToken,
-  Kind.QuestionQuestionEqualsToken,
-];
-
-const listGivenConstants = (name: ts.Identifier) => {
-  const parent = getOutermostCast(name).parent;
-  if (ts.isVariableDeclaration(parent)) {
-    const isPlain =
-      ts.isVariableDeclarationList(parent.parent) && ts.isVariableStatement(parent.parent.parent);
-    if (parent.initializer !== undefined) return listConstants(parent.initializer);
-    return isPlain ? [undefined] : undefined;
-  }
-  const isAssigned =
-    ts.isBinaryExpression(parent) &&
-    KEEPING_ASSIGNMENTS.includes(parent.operatorToken.kind) &&
-    !isInTarget(parent);
-  return isAssigned ? listConstants(parent.right) : undefined;
-};
-
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
@@ -578,25 +536,33 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return skipped.every((part) => !isMaybeAssigned(nodes, part));
   };
 
-  const chooseConstant = (binding: Binding) => {
-    const isHidden =
-      heap.unread !== undefined ||
-      heap.isOld(binding) ||
-      [...files].some((file) => isReadingCode(file, binding.name));
-    if (isHidden) throw heap.createUnread();
-    const nodes = [...files].flatMap((file) => listNamed(file, binding.name));
-    const given = new Set<JsValue>();
-    for (const node of nodes) {
-      if (!isDeclared(node) && !isInTarget(node)) continue;
-      const constants = listGivenConstants(node);
-      if (constants === undefined) throw heap.createUnread();
-      for (const constant of constants) given.add(constant);
-    }
-    const chosen = [...given].find(
-      (_constant, index) => index === given.size - 1 || heap.test(heap.createUnknown("boolean")),
+  const findAssigned = (binding: Binding) =>
+    heap.unread !== undefined ||
+    heap.isOld(binding) ||
+    [...files].some((file) => isReadingCode(file, binding.name))
+      ? undefined
+      : getAssignedValues(
+          [...files]
+            .flatMap((file) => listNamed(file, binding.name))
+            .filter((node) => !isInHelper(node)),
+        );
+
+  const chooseConstant = (constants: readonly Primitive[]) =>
+    constants.find(
+      (_constant, index) =>
+        index === constants.length - 1 || heap.test(heap.createUnknown("boolean")),
     );
-    heap.setBinding(binding, chosen);
-    return chosen;
+
+  const chooseAssigned = (assigned: AssignedValues): JsValue => {
+    if (assigned.kind === "text") {
+      return getPresent(heap.createUnknownText)(heap.nameUnknown("a text of skipped code"));
+    }
+    if (assigned.kind === "constants") return chooseConstant(assigned.constants);
+    const createCount = () =>
+      getPresent(heap.createUnknownCount)(heap.nameUnknown("a count of skipped code"));
+    const start = chooseConstant(assigned.starts);
+    const grown = assigned.isGrowing ? applyBinary(Kind.PlusToken, start, createCount()) : start;
+    return assigned.isShrinking ? applyBinary(Kind.MinusToken, grown, createCount()) : grown;
   };
 
   const readBinding = (binding: Binding) => {
@@ -608,7 +574,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       !isDeclaration(value, binding) &&
       !isKeptBySkipped(binding)
     ) {
-      return chooseConstant(binding);
+      const assigned = findAssigned(binding);
+      if (assigned === undefined) throw heap.createUnread();
+      const chosen = chooseAssigned(assigned);
+      heap.setBinding(binding, chosen);
+      return chosen;
     }
     return value;
   };
