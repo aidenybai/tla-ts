@@ -2167,10 +2167,13 @@ const checkNodeReads = (file: ts.SourceFile, options: NodeReadOptions) => {
   const error = findEarlyError(file, options.isScript, hasDuplicateName);
   const parseErrors = isJavaScriptFile(file.fileName) ? [] : (getParseErrors(file) ?? []);
   if (error === undefined && parseErrors.length === 0) return;
-  if (canNodeRead(file, parseErrors, hasDuplicateName)) return;
+  const isRead = canNodeRead(file, parseErrors, hasDuplicateName);
+  if (isRead === true) return;
   const reported = getReportedErrors(options.original ?? file)[0] ?? parseErrors[0];
   throw reported === undefined && error !== undefined
-    ? new TlaUnreadProgramError(error.message)
+    ? new TlaUnreadProgramError(
+        isRead === undefined ? `${error.message} (Node couldn't check this file)` : error.message,
+      )
     : createUnreadError(reported);
 };
 

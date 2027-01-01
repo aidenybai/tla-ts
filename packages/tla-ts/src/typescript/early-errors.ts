@@ -187,18 +187,22 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
 };
 
 const READ_CHECK = `
+const answer = (verdict) => {
+  require("node:fs").writeSync(1, "\\n" + verdict);
+  process.exit();
+};
 const vm = require("node:vm");
 const [language, kind] = process.argv.slice(1);
 const written = require("node:fs").readFileSync(0, "utf8");
 const strip = () => {
   const { stripTypeScriptTypes } = require("node:module");
   // Node 22.12 and older can't tell whether a TypeScript file parses.
-  if (stripTypeScriptTypes === undefined) process.exit(0);
+  if (stripTypeScriptTypes === undefined) answer("read");
   try {
     return stripTypeScriptTypes(written);
   } catch (error) {
     // Node gives this code to an enum or a namespace, once it has parsed the whole file.
-    process.exit(error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? 2 : 1);
+    answer(error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? "unsupported" : "refused");
   }
 };
 const code = language === "js" ? written : strip();
@@ -215,7 +219,9 @@ const isRead = Object.keys(readers).some((name) => {
     return false;
   }
 });
-process.exit(isRead ? 0 : 1);`;
+answer(isRead ? "read" : "refused");`;
+
+const READ_VERDICTS = ["read", "refused", "unsupported"] as const;
 
 export const getNodeKind = (fileName: string) => {
   if (/\.m[jt]s$/.test(fileName)) return "module";
@@ -268,7 +274,7 @@ const getTextWithoutJsx = (root: ts.Node): string => {
 // TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node reads in all but a few places.
 export const USUALLY_READ_CODES = new Set([1385, 1387, 1477, 18030]);
 
-const getReadStatus = (text: string, language: "js" | "ts", fileName: string) => {
+const getReadVerdict = (text: string, language: "js" | "ts", fileName: string) => {
   const host = globalThis.process;
   const run = host
     ?.getBuiltinModule?.("node:child_process")
@@ -284,7 +290,8 @@ const getReadStatus = (text: string, language: "js" | "ts", fileName: string) =>
       ],
       { input: text, encoding: "utf8" },
     );
-  return run === undefined || run.error !== undefined ? undefined : run.status;
+  const answer = run?.stdout?.trimEnd().split("\n").at(-1);
+  return READ_VERDICTS.find((verdict) => verdict === answer);
 };
 
 const getCompiledText = (sourceFile: ts.SourceFile, options: { isVerbatim: boolean }) =>
@@ -304,7 +311,7 @@ const getCompiledText = (sourceFile: ts.SourceFile, options: { isVerbatim: boole
 
 const isUnusual = (error: ts.Diagnostic) => !USUALLY_READ_CODES.has(error.code);
 
-/** Whether Node reads a file as it's written or as tsc compiles it, which drops a name declared twice. */
+/** Whether Node reads a file as it's written or as tsc compiles it, which drops a name declared twice. It's undefined if Node can't say. */
 export const canNodeRead = (
   sourceFile: ts.SourceFile,
   errors: readonly ts.Diagnostic[],
@@ -313,22 +320,21 @@ export const canNodeRead = (
   const unusual = errors.filter(isUnusual);
   if (unusual.some((error) => isInJsxMarkup(sourceFile, error.start ?? 0))) return false;
   const isJavaScript = isJavaScriptFile(sourceFile.fileName);
-  const status = getReadStatus(
+  const written = getReadVerdict(
     getTextWithoutJsx(sourceFile),
     isJavaScript ? "js" : "ts",
     sourceFile.fileName,
   );
-  if (status === undefined) return unusual.length === 0;
-  if (status === 0 || isJavaScript) return status === 0;
-  if (errors.length > 0) return status === 2;
-  return (
-    !hasStrictCallAssignment(sourceFile, IS_STRICT) &&
-    getReadStatus(
-      getCompiledText(sourceFile, { isVerbatim: hasDuplicateName() }),
-      "js",
-      sourceFile.fileName,
-    ) === 0
+  if (written === undefined) return errors.length === 0 ? undefined : unusual.length === 0;
+  if (written === "read" || isJavaScript) return written === "read";
+  if (errors.length > 0) return written === "unsupported";
+  if (hasStrictCallAssignment(sourceFile, IS_STRICT)) return false;
+  const compiled = getReadVerdict(
+    getCompiledText(sourceFile, { isVerbatim: hasDuplicateName() }),
+    "js",
+    sourceFile.fileName,
   );
+  return compiled === undefined ? undefined : compiled === "read";
 };
 
 const getStrippedText = (sourceFile: ts.SourceFile) =>

@@ -348,7 +348,7 @@ describe("prove refuses a program that doesn't parse", () => {
     [
       "refuses",
       "const last = 1; const last = 2;\n",
-      /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last'/,
+      /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last' has already been declared \(Node couldn't check this file\)/,
     ],
   ])(
     "%s a program with a large module where Node's parser can't start",
