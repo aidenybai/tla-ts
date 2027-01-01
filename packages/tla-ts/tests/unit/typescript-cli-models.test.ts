@@ -1630,6 +1630,26 @@ ${Array.from(
       expect(result.status).toBe(75);
     });
 
+    it.each(
+      ["SearchedNext", "KeptStart", "StartKept", "KeptCheck0"].flatMap((name) => [
+        { name, check: "no repeated check with arguments", source: "" },
+        {
+          name,
+          check: "a repeated check with arguments",
+          source: "export const check = (size: 0 | 1) => new Box(size).read().toFixed();\n",
+        },
+      ]),
+    )("searches every action where one is called $name, beside $check", ({ name, source }) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `class Box {\n  size: number;\n  constructor(size: number) {\n    this.size = size;\n  }\n  read() {\n    return this.size;\n  }\n}\nlet count = 0;\n${source}export const ${name} = () => {\n  if (count < 2) count += 1;\n};\nexport const jump = () => {\n  if (count === 1) count = 7;\n};\nexport const isSmall = () => count !== 7;\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).toContain("Invariant isSmall is violated");
+      expect(result.status).toBe(12);
+    });
+
     it("reports a throw in the start state as before", () => {
       const directory = writeModel(HOLDERS[0].write, HOLDERS[0].read, 0);
       expect(callInNode(directory).stderr).toContain(FAULT);

@@ -13,7 +13,7 @@ export const getSanyName = (name: string) => SANY_NAMES.get(name) ?? name;
 export const getRootKey = (name: string, environment: Environment) =>
   environment.rootKeys.get(name) ?? name;
 
-const SEARCHED_NEXT = "SearchedNext";
+export const SEARCHED_NEXT = "SearchedNext";
 
 export const hasSearchedNext = (environment: Environment): boolean =>
   environment.runtimeModules.size > 0 && environment.rootKeys.has(SEARCHED_NEXT);

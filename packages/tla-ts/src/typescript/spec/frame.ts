@@ -69,6 +69,7 @@ import {
 } from "./shared-arguments";
 import { EITHER_FORMAT, getSkippedMemberNotes, nameSome } from "./skipped-members";
 import { getUnfiredEvents } from "./unfired-handlers";
+import { SEARCHED_NEXT } from "../../root-key";
 import {
   type CalledMember,
   type ClassInstance,
@@ -818,7 +819,7 @@ const INSTANTIATED_LISTS = 10_000;
 const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
 const GUARDED = "GuardedSet";
-const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
+const MODEL_NAMES = new Set(["heap", "model", GUARDED, SEARCHED_NEXT, "KeptStart", "StartKept"]);
 
 const getRoot = (node: ts.Expression): ts.Expression => {
   let current = node;

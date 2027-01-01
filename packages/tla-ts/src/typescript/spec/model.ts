@@ -99,6 +99,7 @@ import {
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getModuleId, getModuleKeys } from "./module-order";
 import { getUnitsOf, isTlaString } from "./units";
+import { SEARCHED_NEXT } from "../../root-key";
 import { FREE_TAGS, getDocumentedErrors, getTags } from "./tags";
 
 export interface LimitedClasses {
@@ -3293,7 +3294,7 @@ const tryPlanModel = (
     const known = keptGuards.get(name);
     if (known !== undefined) return known;
     const printNames = (names: readonly string[]) => `<<${names.map(getUnitsOf).join(", ")}>>`;
-    const kept = `KeptCheck${keptGuards.size}`;
+    const kept = getFreeName(`KeptCheck${keptGuards.size}`);
     const checked = isModule
       ? `<<TRUE, ${printNames(closed.held)}, <<>>, ${printNames(closed.imported)}, <<>>, TRUE>>`
       : `<<FALSE, ${printNames(closed.names)}, ${printNames(closed.functions)}, <<>>, ${printNames(closed.script)}, ${closed.isAlone ? "TRUE" : "FALSE"}>>`;
@@ -4120,7 +4121,7 @@ const tryPlanModel = (
     steps.push(
       printDefinition({
         ...next,
-        name: "SearchedNext",
+        name: SEARCHED_NEXT,
         body: {
           kind: "Or",
           operands: [
