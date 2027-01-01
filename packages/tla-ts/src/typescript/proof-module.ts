@@ -93,7 +93,8 @@ const formatList = (name: string, bullet: string, items: readonly string[]) =>
     : `${name} == ${items.map((item) => `${bullet} ${item}`).join(`\n${" ".repeat(name.length + 4)}`)}`;
 
 const formatStringSequences = (texts: readonly string[]) => {
-  const literals = new Set(texts.flatMap((text) => text.match(/"(?:[^"\\]|\\.)+"/g) ?? []));
+  const literals = new Set(texts.flatMap((text) => text.match(/"(?:[^"\\]|\\.)*"/g) ?? []));
+  literals.delete('""');
   return formatList("AXIOM StringSequences", "/\\", [
     '\\A text \\in STRING : Len(text) \\in Nat /\\ (Len(text) = 0 <=> text = "")',
     "\\A left, right \\in STRING : left \\o right \\in STRING /\\ Len(left \\o right) = Len(left) + Len(right)",
