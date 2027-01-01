@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Controls</title>
+    <script src="observe.js"></script>
+    <style>
+      body {
+        margin: 12px;
+        width: 640px;
+      }
+      .wall {
+        display: grid;
+        grid-template-columns: 140px 1fr;
+        gap: 8px 16px;
+        align-items: start;
+      }
+      input[type="range"] {
+        margin: 0;
+        margin: 0;
+      }
+      .wide {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      select[multiple] {
+        height: 70px;
+      }
+      :disabled {
+        opacity: 0.5;
+      }
+      output {
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="all" class="wall">
+      <label for="plan">Plan</label>
+      <select id="plan">
+        <option value="free">Free</option>
+        <optgroup label="Paid">
+          <option value="team" selected>Team</option>
+          <option value="firm" disabled>Firm</option>
+        </optgroup>
+      </select>
+      <label for="tags">Tags</label>
+      <select id="tags" multiple>
+        <option selected>alpha</option>
+        <option>beta</option>
+        <option selected>gamma</option>
+      </select>
+      <label for="seats">Seats</label>
+      <input id="seats" type="number" min="1" max="20" step="1" value="5" />
+      <label for="level">Level</label>
+      <input id="level" type="range" min="0" max="10" value="3" />
+      <label for="find">Find</label>
+      <input id="find" type="search" class="wide" placeholder="Name or tag" />
+      <label for="code">Code</label>
+      <input id="code" type="password" value="secret" maxlength="8" />
+      <span>Progress</span>
+      <span><progress id="part" value="3" max="10"></progress> <progress></progress></span>
+      <span>Meter</span>
+      <meter id="disk" value="0.8" low="0.3" high="0.7" optimum="0.1"></meter>
+      <label for="text">Text</label>
+      <textarea id="text" cols="30" rows="2" class="wide">one two</textarea>
+      <span>Checks</span>
+      <span>
+        <input type="checkbox" id="some" /> <input type="checkbox" checked disabled />
+        <input type="radio" name="side" checked /> <input type="radio" name="side" />
+      </span>
+      <span>Buttons</span>
+      <span>
+        <button type="button" id="more">More</button> <input type="submit" value="Send" />
+        <input type="reset" /> <button type="button" disabled>Off</button>
+      </span>
+      <label for="sum">Sum</label>
+      <output id="sum" for="seats level">8</output>
+    </form>
+    <script>
+      const sum = () => {
+        const out = document.getElementById("sum");
+        const total =
+          document.getElementById("seats").valueAsNumber + document.getElementById("level").valueAsNumber;
+        if (out.value !== String(total)) out.value = total;
+      };
+      document.getElementById("all").addEventListener("input", (event) => {
+        observed.push(`input ${event.target.id}`);
+        sum();
+      });
+      document.getElementById("more").addEventListener("click", () => {
+        const seats = document.getElementById("seats");
+        seats.stepUp(4);
+        document.getElementById("level").value = 99;
+        document.getElementById("some").indeterminate = true;
+        document.getElementById("plan").selectedIndex = 0;
+        document.getElementById("part").value = 7;
+        document.getElementById("text").setRangeText("three", 4, 7, "select");
+        sum();
+        observed.push(`sum ${document.getElementById("sum").value}`);
+        observed.push(`tags ${[...document.getElementById("tags").selectedOptions].map((one) => one.text)}`);
+        observed.push(`valid ${document.getElementById("all").checkValidity()}`);
+      });
+      document.getElementById("more").click();
+    </script>
+  </body>
+</html>
