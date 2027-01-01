@@ -25,6 +25,10 @@ td i { display: inline-block; width: 30px; height: 5px }
 <div style="display: table; width: 300px; height: 200px; writing-mode: vertical-lr"><div id="caption" style="display: table-caption; height: 50px; width: 120px; writing-mode: horizontal-tb; margin: auto 0 auto 20%">caption</div></div>
 <div style="width: 200px; justify-items: right"><span style="justify-items: center"><div id="stretched" style="min-width: 50px; height: 5px"></div></span></div>
 <div style="width: 125px"><div style="float: left; width: 0; height: 50px"></div><div style="float: right; clear: left; width: 25px; height: 50px"></div><div id="beside" style="overflow: hidden; margin-left: -50px; height: 60px"></div></div>
+<div style="position: relative; display: flow-root; width: 100px; height: 100px">
+  <div style="columns: 5; column-gap: 20px; margin-top: 25px; column-fill: auto; height: 40px"><div style="height: 70px"></div><div style="height: 20px; transform: scale(2); anchor-name: --split"></div></div>
+  <div id="around" style="position: absolute; position-anchor: --split; position-area: center; width: 100%; height: 100%"></div>
+</div>
 <script>
 const wrong = [];
 const Expect = (name, got, wanted) => { if (String(got) !== wanted) wrong.push(name + " gives " + got); };
@@ -34,6 +38,7 @@ Expect("the row", row.getBoundingClientRect().top - grouped.getBoundingClientRec
 Expect("the caption", [getComputedStyle(caption).marginLeft, getComputedStyle(caption).marginTop], "40px,75px");
 Expect("the block in an inline", stretched.offsetWidth, "200");
 Expect("the box beside floats", [beside.offsetLeft, beside.offsetWidth], "0,100");
+Expect("the split anchor", [around.offsetLeft, around.offsetTop, around.offsetWidth, around.offsetHeight], "22,20,32,50");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
 </script>`,
   );
