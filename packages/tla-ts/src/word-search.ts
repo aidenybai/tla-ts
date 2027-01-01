@@ -911,8 +911,12 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
     while (next < end || outer < outsideEnd) {
       const isOutside =
         outer < outsideEnd && (next === end || outside.places[outer] < fresh.places[next]);
-      if (isOutside) testState(outside.places[outer++], parent, statistics.distinct);
-      else addState(fresh.places[next++], parent);
+      if (isOutside) {
+        testState(outside.places[outer++], parent, statistics.distinct);
+      } else {
+        if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
+        addState(fresh.places[next++], parent);
+      }
     }
   };
   const fill = (states: Int32Array, start: number, index: number, following: number) => {
@@ -978,7 +982,6 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
     const end = fresh.ends[parent];
     const count = end - from;
     if (batch.outside?.isChecked === false) {
-      if (count > 0 && level.depth >= statistics.depth) statistics.depth = level.depth + 1;
       addInOrder(parent, batch.outside);
     } else if (count > 0) {
       if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
@@ -1069,10 +1072,10 @@ export const createWordWorkerNext = (
     }
     fresh.check(claim());
   };
-  const testStates = (from: number, end: number, parent: number) => {
+  const testStates = (places: Int32Array, from: number, end: number, parent: number) => {
     for (let place = from; place < end; place++) {
       for (let index = 0; index < invariantCount; index++) {
-        if (!batch.holds(index, fresh.places[place], parent)) throw DEOPT;
+        if (!batch.holds(index, places[place], parent)) throw DEOPT;
       }
     }
   };
@@ -1102,8 +1105,13 @@ export const createWordWorkerNext = (
     const from = parent === 0 ? 0 : fresh.ends[parent - 1];
     const end = fresh.ends[parent];
     if (end > from) {
-      if (!fresh.isChecked) testStates(from, end, parent);
+      if (!fresh.isChecked) testStates(fresh.places, from, end, parent);
       sendStates(from, end);
+    }
+    const outside = batch.outside;
+    if (outside?.isChecked === false) {
+      const first = parent === 0 ? 0 : outside.ends[parent - 1];
+      testStates(outside.places, first, outside.ends[parent], parent);
     }
     context.successors = batch.successors[parent];
     batch.finish(parent);
