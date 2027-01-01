@@ -168,6 +168,7 @@ export const explore = (create, harness, maximumStates = 3000) => {
       try {
         if (instance[name]() === false) return name;
       } catch {
+        // HACK: an invariant that throws any error is broken
         return name;
       }
     }

@@ -284,7 +284,7 @@ export const last = () => jobs.at(-1);
       first == IF Len(jobs) = 0 THEN job ELSE jobs[1]
       current_1 == [current EXCEPT !.id = first.id]
       current_2 == [current_1 EXCEPT !.tags = Append(@, count)]
-      jobs_2 == <<job>> \\o SubSeq(jobs_1, 2, 2) \\o jobs_1
+      jobs_2 == <<job>> \\o SubSeq(jobs_1, 2, Min(2, Len(jobs_1))) \\o jobs_1
       jobs_3 == SubSeq(jobs_2, 1, Len(jobs_2) - 1)
       last_1 == jobs_2[Len(jobs_2)]
   IN  IF Remainder(count, 2) = 0 \\/ FloorDiv(count, 2) > Max(count, 3)
@@ -1147,5 +1147,108 @@ describe("reads a type that a file declares under the name of a built-in one", (
     const source = getSource("Box { size: number }", "Set<1>", "box.size < 0");
     expect(callInNode(source, "take(new Set([1]))")).toBe("true\n");
     expect(compileSource(source).source).toContain("SUBSET {1}");
+  });
+});
+
+describe("the proof compiler treats a read outside an array as undefined, so arithmetic on it is NaN", () => {
+  const getHolds = (claim: string) => {
+    const spec = compileSource(`let items: number[] = [];
+let count = 0;
+export const add = (item: number) => {
+  items = [...items, item];
+  count += item;
+};
+export const holds = () => ${claim};
+`);
+    return getSection(spec.source, "holds ==").replace(/\s+/g, " ");
+  };
+
+  it.each([
+    ["items[0] + 1 === items[0] + 1", "items[1] + 1 = items[1] + 1 /\\ items[1] + 1 \\in Int"],
+    ["items[0] + 1 !== items[0] + 1", "~(items[1] + 1 = items[1] + 1 /\\ items[1] + 1 \\in Int)"],
+    ["items[0] + 0 === items[0]", "items[1] + 0 = items[1]"],
+    ["+items[0] === -items[0]", "items[1] + 0 = -items[1] /\\ items[1] + 0 \\in Int"],
+    ["Math.max(items[0], 1) >= 1", "MaxNumber(items[1], 1) >= 1"],
+    ["Math.min(items[0], count) <= count", "MinNumber(items[1], count) <= count"],
+    [
+      "count % 0 === count % 0",
+      "Remainder(count, 0) = Remainder(count, 0) /\\ Remainder(count, 0) \\in Int",
+    ],
+  ])("claims that %s only where its numbers are integers", (claim, formula) => {
+    expect(getHolds(claim)).toBe(`holds == ${formula}`);
+  });
+
+  it.each([
+    ["items[0] === items[1]", "items[1] = items[2]"],
+    ["count + 1 === count + 1", "count + 1 = count + 1"],
+    ["count + 0 === count", "count = count"],
+    ["count % 2 === items.length", "Remainder(count, 2) = Len(items)"],
+    ["Math.max(count, 1) >= 1", "Max(count, 1) >= 1"],
+    [
+      "items.every((item) => item * 2 === item + item)",
+      "\\A i \\in DOMAIN items : items[i] * 2 = items[i] + items[i]",
+    ],
+  ])("claims %s of numbers that exist without a condition", (claim, formula) => {
+    expect(getHolds(claim)).toBe(`holds == ${formula}`);
+  });
+
+  it("claims that the parameters of a helper are integers, since a call may pass NaN", () => {
+    const spec = compileSource(`let items: number[] = [];
+const isSame = (value: number) => value === value;
+export const add = (item: number) => {
+  items = [...items, item];
+};
+export const holds = () => isSame(items[0] + 1);
+`);
+    expect(getSection(spec.source, "isSame(value) ==")).toBe(
+      "isSame(value) == value = value /\\ value \\in Int",
+    );
+  });
+});
+
+describe("the proof compiler treats a missing boolean as undefined, which && and || can return", () => {
+  const compileClaim = (claim: string) =>
+    compileSource(`let flags: boolean[] = [];
+let count = 0;
+let isOn = false;
+const isBoth = (left: boolean, right: boolean) => left && right;
+const isSmall = (value: number) => value > 0 && value < 5;
+export const add = (flag: boolean) => {
+  flags = [...flags, flag];
+  count += 1;
+  isOn = flag;
+};
+export const holds = () => ${claim};
+`).source;
+
+  it.each([
+    ["(flags[0] && isOn) === true", "(IF flags[1] THEN isOn ELSE flags[1]) = TRUE"],
+    ["(isOn && flags[0]) === true", "(IF isOn THEN flags[1] ELSE FALSE) = TRUE"],
+    ["(isOn || flags[0]) === true", "(IF isOn THEN TRUE ELSE flags[1]) = TRUE"],
+    ["!!flags[0] === flags[0]", "(~(~flags[1])) = flags[1]"],
+  ])("keeps the value that %s compares", (claim, formula) => {
+    expect(getSection(compileClaim(claim), "holds ==").replace(/\s+/g, " ")).toBe(
+      `holds == ${formula}`,
+    );
+  });
+
+  it.each([
+    ["(flags[0] || isOn) === true", "(flags[1] \\/ isOn) = TRUE"],
+    ["(isOn && count > 0) === true", "(isOn /\\ count > 0) = TRUE"],
+    ["(!flags[0] && isOn) === true", "(~flags[1] /\\ isOn) = TRUE"],
+    ["(isSmall(count) && isOn) === true", "(isSmall(count) /\\ isOn) = TRUE"],
+    ["!!isOn === isOn", "isOn = isOn"],
+    ["!(flags[0] && isOn)", "~(flags[1] /\\ isOn)"],
+    ["(flags[0] && isOn ? 1 : 2) === 2", "(IF flags[1] /\\ isOn THEN 1 ELSE 2) = 2"],
+  ])("writes %s as a formula, since it is a boolean or a condition", (claim, formula) => {
+    expect(getSection(compileClaim(claim), "holds ==").replace(/\s+/g, " ")).toBe(
+      `holds == ${formula}`,
+    );
+  });
+
+  it("returns the left parameter of a helper, since a call may pass undefined", () => {
+    expect(getSection(compileClaim("isBoth(isOn, isOn)"), "isBoth(left, right) ==")).toBe(
+      "isBoth(left, right) == IF left THEN right ELSE left",
+    );
   });
 });

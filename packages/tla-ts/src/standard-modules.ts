@@ -143,7 +143,9 @@ const isSubset = (left: Value, right: Value): boolean => {
 };
 
 export const CORE_OPERATORS: Builtin[] = [
+  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   defineConstant("TRUE", true),
+  // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
   defineConstant("FALSE", false),
   defineConstant("BOOLEAN", BOOLEAN_SET),
   overrideWithJava(
