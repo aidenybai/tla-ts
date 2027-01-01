@@ -17740,41 +17740,6 @@
     "reason": "The HTML standard has no absbottom value for align (https://html.spec.whatwg.org/multipage/rendering.html#attributes-for-embedded-content-and-images)."
   },
   {
-    "test": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-extended-range.optional.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal-extended-range.optional.html",
-    "subtest": "looks like its reference",
-    "reason": "The page expects numbers over 9,999, which the draft makes optional. This model writes them in the fallback, cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/korean-hangul-formal/css3-counter-styles-054.html",
-    "subtest": "looks like its reference",
-    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/korean-hanja-informal/css3-counter-styles-059.html",
-    "subtest": "looks like its reference",
-    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
-    "test": "css/css-counter-styles/korean-hanja-formal/css3-counter-styles-064.html",
-    "subtest": "looks like its reference",
-    "reason": "The references write 10,000 in Korean, which the draft makes optional, or in decimal digits. The draft's fallback is cjk-decimal. See https://drafts.csswg.org/css-counter-styles-3/#extended-range-optional."
-  },
-  {
     "test": "css/css-borders/border-image-image-type-003.htm",
     "subtest": "looks like its reference",
     "reason": "A gradient has no natural size, so an auto width is the width of the border. The page expects the slice. See https://drafts.csswg.org/css-backgrounds-3/#border-image-width."
@@ -20983,5 +20948,20 @@
     "test": "wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html",
     "subtest": "presentational roles conflict - table.with-style[role=none] td[aria-describedby]",
     "reason": "WAI-ARIA lets an element with a global attribute keep its role inside a list or table whose role is none (https://w3c.github.io/aria/#conflict_resolution_presentation_none). The test follows an open pull request (https://github.com/w3c/aria/pull/2237)."
+  },
+  {
+    "test": "css/cssom/link-element-stylesheet-title.html",
+    "subtest": "StyleSheet.title",
+    "reason": "The test expects a style sheet for a link whose fetch fails. The standard creates one only when the fetch succeeds (https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet)."
+  },
+  {
+    "test": "css/cssom/link-element-stylesheet-title.html",
+    "subtest": "Executing setAttribute('title', '') results in the title being set to null",
+    "reason": "The test expects a style sheet for a link whose fetch fails. The standard creates one only when the fetch succeeds (https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet)."
+  },
+  {
+    "test": "css/css-ui/accent-color-currentcolor-color-accentcolor.html",
+    "subtest": "accent-color: currentColor and color: AccentColor results in AccentColor being the parent's color",
+    "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
   }
 ]
