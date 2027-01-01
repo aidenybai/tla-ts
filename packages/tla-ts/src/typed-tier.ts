@@ -1,3 +1,4 @@
+import { collectGarbage } from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -464,6 +465,7 @@ interface TypedLasso extends Lasso {
 
 const PACKED_SEARCH_STATES = 1 << 15;
 const PACKED_SAMPLE_STATES = 1 << 13;
+const KEPT_SAMPLE_STEP = 8;
 const MAXIMUM_PACKED_SEARCH_STATES = 1 << 17;
 const MINIMUM_ESCAPES = 1 << 10;
 const MAXIMUM_ESCAPED_SHARE = 1 / 8;
@@ -12804,7 +12806,7 @@ const compileSpec = (
       isStateSliceUsed = true;
       const from = `X[${index}]`;
       const target = `X[${index + 1}]`;
-      return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
+      return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W, t + ${RESERVED_BYTES}); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
     })
     .join(" ");
   const getInlineScalar = (type: Type, value: string): string | undefined => {
@@ -13980,7 +13982,7 @@ const mergeStates = (
   reserveWords(pageIndexes, total);
   const startData = starts.data;
   const pageData = pageIndexes.data;
-  const limit = (keys.data.length - RESERVED_BYTES) >> 2;
+  let limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let hashes = table.hashes;
   let mask = table.mask | 0;
   let wrap = (mask << 1) | 1;
@@ -14025,8 +14027,9 @@ const mergeStates = (
       if (((size + length) | 0) > limit) {
         keys.size = size << 2;
         keys.start = keys.size;
-        addPage(keys);
+        addPage(keys, (length << 2) + RESERVED_BYTES);
         target = keys.words;
+        limit = (keys.data.length - RESERVED_BYTES) >> 2;
         size = 0;
         page = (page + 1) | 0;
       }
@@ -14147,6 +14150,7 @@ const runPasses = <Result>(
       if (error instanceof PackedRowsFound) {
         const rows = error.rows;
         const states = error.states;
+        collectGarbage();
         return retry({
           rows,
           packedStates: states,
@@ -15980,6 +15984,7 @@ const search = (
     const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
+    let slots = 0;
     let summaries = new Int32Array(SUMMARY_WORDS * CHUNK_STATES);
     const claims = createStateClaims();
     const words = liveWords;
@@ -15989,7 +15994,7 @@ const search = (
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     const parties = isMainExpanding ? active.count + 1 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
-    let unmergedLimit = MAXIMUM_UNMERGED_CHUNKS;
+    let unmergedLimit = process.env.MP_UNMERGED === undefined ? MAXIMUM_UNMERGED_CHUNKS : Number(process.env.MP_UNMERGED);
     let recordCount = getRecordCount();
     let base = first;
     let dispatched = first;
@@ -16086,6 +16091,7 @@ const search = (
         count: end - dispatched,
         depth: dispatched < level.end ? level.depth : level.depth + 1,
         isFingerprinted: isFingerprintedOnRead,
+        slot: buffers?.slot ?? slots++,
         bytes: inputBytes,
         coordHashes: table.sharedHashes,
         coordMask: table.mask,
@@ -16302,7 +16308,8 @@ const search = (
           }
           if (isNew) {
             keys.start = keys.size;
-            if (keys.size + Math.max(length, RESERVED_BYTES) > keys.data.length) addPage(keys);
+            const most = Math.max(length, RESERVED_BYTES);
+            if (keys.size + most > keys.data.length) addPage(keys, most);
             const dstWords = keys.words;
             const wDst = keys.size >> 2;
             const wSrc = byte >> 2;
@@ -16431,12 +16438,13 @@ const search = (
         const chunkEnd = mergeChunk(merged, helpWhileWaiting);
         if (waits > 0 && waitExpander === undefined) {
           waitedMs += performance.now() - waitedFrom;
-          if (waitedMs > WAITING_EXPANDER_MS) waitExpander = createWaitExpander();
+          if (waitedMs > WAITING_EXPANDER_MS && process.env.MP_WAIT !== '0') waitExpander = createWaitExpander();
         }
         if (chunks.has(merged)) break;
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
       }
+      if (process.env.MP_LOG !== undefined) { const total = (pick: (result: TypedChunkResult) => number) => freeChunks.reduce((sum, result) => sum + pick(result), 0) >> 10; (process.getBuiltinModule('node:fs') as any).appendFileSync(process.env.MP_LOG, `slots ${slots} free ${freeChunks.length} input ${total((result) => result.inputBytes.byteLength)}K records ${total((result) => result.records.byteLength)}K output ${total((result) => result.bytes.byteLength)}K wait ${waitExpander !== undefined} distinct ${statistics.distinct} keys ${keys.pages.length} table ${table.mask + 1} heap ${JSON.stringify((process.getBuiltinModule('bun:jsc' as any) as any).memoryUsage())}\n`); }
       finishThreads(active, merged);
       mergeAt = -1;
       return merged;
@@ -16467,6 +16475,7 @@ const search = (
     if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
       workerProgram = createWorkerProgram();
+      collectGarbage();
       active.load(workerProgram);
       sentRules = 0;
       if (active.count >= MINIMUM_PREPARED_WORKERS) {
@@ -16589,7 +16598,10 @@ const search = (
             compiled,
             states,
           );
-    if (isPacked || rows !== undefined) throw new PackedRowsFound(rows, states);
+    if (isPacked || rows !== undefined) {
+      const kept = states.filter((_state, index) => index % KEPT_SAMPLE_STEP === 0);
+      throw new PackedRowsFound(rows, kept);
+    }
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
   const packingCheck =
