@@ -16489,9 +16489,12 @@ const search = (
     if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
       if (elapsed < LEAST_MS_BEFORE_THREADS) return index;
+      const before = performance.now();
+      if (process.env.XD !== undefined) console.error("PROBE START ms", before | 0, "elapsed", elapsed | 0, "waiting", waiting, "last", lastWaiting, "expanded", index + 1, "waitingMs", (waiting * stateMs) | 0);
       workerProgram = createWorkerProgram();
       collectGarbage();
       active.load(workerProgram);
+      if (process.env.XD !== undefined) console.error("PROBE LOADED took", (performance.now() - before).toFixed(1));
       sentRules = 0;
       if (active.count >= MINIMUM_PREPARED_WORKERS) {
         compiled.prepareRules?.((statistics.distinct / (index + 1)) ** GROWTH_STEPS);
@@ -16500,6 +16503,7 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
+    if (process.env.XD !== undefined) console.error("PROBE READY ms", performance.now() | 0, "expanded", index + 1, "waitingMs", (waiting * stateMs) | 0);
     const recPools = sendRecords(active);
     const loadedProgram = workerProgram;
     const createWaitExpander = () => {
@@ -16840,6 +16844,7 @@ const search = (
       if (index + 1 === mergeAt) index = skipMerged(index);
     }
   }
+  if (process.env.XD !== undefined) console.error("PROBE END ms", performance.now() | 0, "distinct", statistics.distinct);
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
