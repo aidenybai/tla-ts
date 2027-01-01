@@ -10859,7 +10859,7 @@ const copyPairs = (
 const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
-const SMALL_TABLE_MASK = (1 << 20) - 1;
+const SMALL_TABLE_MASK = (1 << 18) - 1;
 const LEAST_RESERVED_SLOTS = 1 << 22;
 const EMPTY_PAGE = new Uint8Array(0);
 const NO_STATE: Plain[] = [];
@@ -14261,7 +14261,6 @@ export const runTypedSearch = (
     if (result !== undefined) return result;
   } finally {
     workers?.stop();
-    probe("SEARCHED");
   }
   // The interpreter searches again from the start, where TLC hasn't enumerated a lazy function yet.
   for (const value of lazyFunctions) value.enumerated = undefined;
@@ -14904,11 +14903,6 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
-const probe = (name: string) => {
-  if (process.env.XD === undefined) return;
-  const use = process.memoryUsage();
-  console.error("PROBE", name, "ms", performance.now() | 0, "rss", (use.rss / 1048576) | 0, "peak", (process.resourceUsage().maxRSS / 1024) | 0, "heap", (use.heapTotal / 1048576) | 0, "used", (use.heapUsed / 1048576) | 0, "external", (use.external / 1048576) | 0);
-};
 const GROWTH_BEFORE_COLLECTION = 4;
 
 const search = (
@@ -15496,6 +15490,7 @@ const search = (
     compiled.invariants.length > 0 &&
     program.plains.recPoolList.length === 0;
   const initialProgram = areChecksShared ? createWorkerProgram() : undefined;
+  const initialsStartedAt = initialProgram === undefined ? 0 : performance.now();
   const initialChecks =
     pool &&
     initialProgram &&
@@ -15505,6 +15500,7 @@ const search = (
       check: (state) => {
         if (!holdsInvariants(compiled, state)) throw STOP;
       },
+      isLong: () => performance.now() - initialsStartedAt >= LEAST_MS_BEFORE_THREADS,
     });
   program.level.value = 1;
   try {
@@ -15523,7 +15519,10 @@ const search = (
       live?.addInitialState(stateIndex, state);
     });
     initialChecks?.finish();
-    if (initialChecks?.isLoaded() === true) workerProgram = initialProgram;
+    if (initialChecks?.isLoaded() === true) {
+      workerProgram = initialProgram;
+      collectGarbage();
+    }
   } catch (error) {
     if (error === STOP) throw DEOPT;
     throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
@@ -15533,7 +15532,6 @@ const search = (
     initialStarts.data = new Int32Array(0);
   }
   const initialStates = { generated: statistics.generated, distinct: statistics.distinct };
-  probe("INIT " + statistics.distinct);
   check.reportInitialStates(
     initialStates,
     live && {
@@ -15765,9 +15763,7 @@ const search = (
       merged === statistics.distinct &&
       merged >= LEAST_SHARED_FINGERPRINTS &&
       isActualProbabilityShown(merged, statistics.generated);
-    probe("DONE");
     if (!isWaitingForDistance) threads.stop();
-    probe("STOPPED");
   };
   const addLastFingerprints = () => {
     for (let page = reader.page; page < keys.pages.length; page++) {
@@ -16178,7 +16174,6 @@ const search = (
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
       if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
-        probe("MERGED " + chunkEnd + " of " + statistics.distinct + " table " + table.hashes.byteLength / 1048576 + " keys " + keys.pages.map((page) => (page.length / 1048576) | 0).join("+"));
         collectGarbage();
         collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
         collectAfter = chunkEnd + COLLECTION_STATES;
@@ -16378,9 +16373,7 @@ const search = (
     };
     const mergeAll = () => {
       let merged = first;
-      probe("BEFORE STARTS");
       readStarts();
-      probe("AFTER STARTS");
       moveReader(merged);
       while (merged < statistics.distinct) {
         dispatch(merged === dispatched);
@@ -16435,9 +16428,7 @@ const search = (
         expandOwnChunk(waitExpander, chunk);
         return true;
       };
-      probe("BEFORE STARTS");
       readStarts();
-      probe("AFTER STARTS");
       if (merged > ownFirst && ownFirst !== -1) {
         stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
       }
@@ -16499,9 +16490,7 @@ const search = (
     if (workerProgram === undefined) {
       if (elapsed < LEAST_MS_BEFORE_THREADS) return index;
       workerProgram = createWorkerProgram();
-      probe("LOAD");
       collectGarbage();
-      probe("COLLECTED table " + table.hashes.byteLength / 1048576 + " keys " + keys.pages.map((page) => (page.length / 1048576) | 0).join("+"));
       active.load(workerProgram);
       sentRules = 0;
       if (active.count >= MINIMUM_PREPARED_WORKERS) {
@@ -16511,7 +16500,6 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
-    probe("READY " + index);
     const recPools = sendRecords(active);
     const loadedProgram = workerProgram;
     const createWaitExpander = () => {
@@ -16852,9 +16840,7 @@ const search = (
       if (index + 1 === mergeAt) index = skipMerged(index);
     }
   }
-  probe("LASSO");
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
-  probe("SOLVED");
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
