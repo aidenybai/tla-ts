@@ -1667,6 +1667,9 @@ RECURSIVE WebInsertWith(_, _, _, _, _)
 RECURSIVE WebStyleChanged(_, _)
 RECURSIVE WebInsertEach(_, _, _, _, _)
 RECURSIVE WebConnect(_, _)
+RECURSIVE WebIsLate(_, _)
+RECURSIVE WebConnectLate(_, _)
+RECURSIVE WebConnectEach(_, _)
 RECURSIVE WebPreInsert(_, _, _, _)
 RECURSIVE WebReplaceAll(_, _, _)
 RECURSIVE Node_appendChild(_, _, _)
@@ -3220,7 +3223,8 @@ RECURSIVE HtmlDocumentLocation(_)
 RECURSIVE HtmlRootLocation(_)
 RECURSIVE HtmlAttribute(_, _)
 RECURSIVE HtmlAddAttributes(_, _, _, _)
-RECURSIVE HtmlGuard(_, _, _)
+RECURSIVE HtmlGuardOne(_, _, _)
+RECURSIVE HtmlGuard(_, _, _, _)
 RECURSIVE HtmlAction(_, _, _)
 RECURSIVE HtmlCleaned(_, _, _)
 RECURSIVE HtmlIsStopped(_, _)
@@ -4968,6 +4972,7 @@ RECURSIVE SheetLeads(_, _)
 RECURSIVE SheetInstruct(_, _)
 RECURSIVE CssSource(_, _)
 RECURSIVE CssSheetOf(_, _)
+RECURSIVE SheetMeta(_, _)
 RECURSIVE SheetIsIn(_, _)
 RECURSIVE CssOwners(_, _)
 RECURSIVE CssSheetsFrom(_, _, _)
@@ -8105,6 +8110,8 @@ RECURSIVE EditPointAt(_, _, _, _, _)
 RECURSIVE UserCaret(_, _, _)
 RECURSIVE UserPicked(_, _, _)
 RECURSIVE UserIsUnselectable(_, _, _)
+RECURSIVE UserWheelLasts(_, _, _, _, _)
+RECURSIVE UserWheelHit(_, _, _, _)
 RECURSIVE UserWheel(_, _, _)
 RECURSIVE UserScrollInner(_, _, _, _)
 RECURSIVE UserScroll(_, _, _, _)
@@ -9196,9 +9203,10 @@ RECURSIVE XpUp(_, _, _)
 RECURSIVE XpBack(_, _, _)
 RECURSIVE XpAxis(_, _, _, _)
 RECURSIVE XpPasses(_, _, _, _, _)
+RECURSIVE XpHome(_, _)
 RECURSIVE XpRank(_)
 RECURSIVE XpRanked(_, _)
-RECURSIVE XpOrdered(_, _)
+RECURSIVE XpOrdered(_, _, _)
 RECURSIVE XpFilter(_, _, _, _)
 RECURSIVE XpStep(_, _, _, _)
 RECURSIVE XpWalk(_, _, _, _)
@@ -36784,7 +36792,7 @@ WebNumericKinds == {"integer", "float"}
 TroveStart == [entries |-> <<>>, lookups |-> <<>>, writes |-> <<>>]
 ClipStart == [items |-> <<>>, count |-> 0]
 IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty |-> FALSE]
-UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
+UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null, wheeled |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
   [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, filming |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, isSteady |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
@@ -55463,7 +55471,10 @@ WebPageOfPlain(s, v) ==
   LET made == {id \in 1..Len(s.realms) : Intrinsic(EnterRealm(s, id), "ObjectPrototype") = O(s, v).proto} IN
   IF ~IsObject(v) THEN s.realmId ELSE IF s.realmId \in made \/ made = {} THEN s.realmId ELSE CHOOSE id \in made : TRUE
 WebPageOfCallback(s, callback) ==
-  IF ~IsCallable(s, callback) THEN WebPageOfPlain(s, callback) ELSE LET realm == GetFunctionRealm(s, callback) IN IF IsAbrupt(realm) THEN s.realmId ELSE Val(realm)
+  LET realm == GetFunctionRealm(s, callback)
+      isProxy == IF IsObject(callback) THEN O(s, callback).class = "proxy" ELSE FALSE
+  IN IF ~IsCallable(s, callback) THEN IF isProxy THEN O(s, callback).slots.realm ELSE WebPageOfPlain(s, callback)
+     ELSE IF ~IsAbrupt(realm) THEN Val(realm) ELSE IF isProxy THEN O(s, callback).slots.realm ELSE s.realmId
 WebExoticOf(s, v) == WebExotics[O(s, v).slots.iface]
 WebHasItem(s, v, k) == LET index == StrToNum(k.value) IN index.k = "int" /\ index.i < WebItemCount(s, v)
 WebIsOnChain(s, p, k) == IF p = Null THEN FALSE ELSE HasProp(O(s, p), k) \/ WebIsOnChain(s, O(s, p).proto, k)
@@ -56147,7 +56158,7 @@ WebEventSlots(type, init, isTrusted, time) ==
    isPassive |-> FALSE, isComposed |-> Flag("composed"), isInitialized |-> TRUE, isDispatched |-> FALSE,
    isTrusted |-> isTrusted, time |-> time, bubbles |-> Flag("bubbles"), cancelable |-> Flag("cancelable"), init |-> init]
 WebEventNew(s, this, a) ==
-  Ok(SetSlots(s, this, WebEventSlots(a[1].value, a[2], FALSE, WebNowNumber(s))), this)
+  LET ticked == WebClockTick(s) IN Ok(SetSlots(ticked, this, WebEventSlots(a[1].value, a[2], FALSE, WebNowNumber(ticked))), this)
 WebCreateEvent(s, interface, type, fields) ==
   LET d == WebConvertDictionary(s, Undefined, WebDictionaries[IF interface \in DOMAIN WebEventInits THEN WebEventInits[interface] ELSE "EventInit"], 1, <<>>)
       init == fields @@ (IF IsAbrupt(d) THEN <<>> ELSE Val(d))
@@ -56886,7 +56897,8 @@ WebAdoptRegistry(s, node, old, doc) ==
       isLoose == parent = Null \/ ~(WebIs(s, parent, "Element") \/ WebIsShadowRoot(s, parent))
       above == WebRegistryOf(s, parent)
       isNull == own = Null /\ ~isLoose /\ (above = Null \/ WebIsScoped(s, above))
-  IN IF ~(WebIs(s, node, "Element") \/ WebIsShadowRoot(s, node)) \/ WebIsKept(s, node) \/ WebIsScoped(s, own) THEN s
+  IN IF ~(WebIs(s, node, "Element") \/ WebIsShadowRoot(s, node)) \/ WebIsScoped(s, own) THEN s
+     ELSE IF WebIsKept(s, node) THEN IF explicit = Absent THEN SetSlots(s, node, [registry |-> own]) ELSE s
      ELSE IF isNull /\ WebGlobalRegistry(s, doc) # Null THEN SetSlots(s, node, [registry |-> Null])
      ELSE IF explicit = Absent \/ isNull THEN s ELSE SetSlots(s, node, [registry |-> Absent])
 WebInheritedRegistry(s, element) ==
@@ -57294,23 +57306,31 @@ WebInsertEach(s, nodes, parent, child, doc) ==
   LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
       s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), parent) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
-WebConnect(s, nodes) ==
+WebConnect(s, nodes) == WebConnectLate(WebConnectEach(s, nodes), SelectSeq(nodes, LAMBDA x : WebIsLate(s, x)))
+WebIsLate(s, node) ==
+  \/ WebIsHtml(s, node, {N("link"), N("meta"), N("portal")} \cup WebFramers) \/ WebIsScript(s, node)
+  \/ WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("option"), N("selectedcontent")})
+WebConnectLate(s, nodes) ==
   IF nodes = <<>> THEN s
-  ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnect(SheetInstruct(s, Head(nodes)), Tail(nodes))
-  ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
-  ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnect(CspHide(s, Head(nodes)), nodes)
-  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(FitMeta(TongueMeta(RefreshMeta(NetMetaSeen(CspMeta(s, Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebConnect(EmbedQueue(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("portal")}) THEN WebConnect(PortalConnect(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), GateNames) THEN WebConnect(GateOpen(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
-  ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnect(OuterChanged(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(IF ExpectIs(s, Head(nodes)) THEN ExpectLook(s, Head(nodes)) ELSE s, Head(nodes)), Tail(nodes))
-  ELSE WebConnect(s, Tail(nodes))
+  ELSE IF ~WebIsConnected(s, Head(nodes)) THEN WebConnectLate(s, Tail(nodes))
+  ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnectLate(WebConnectScript(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnectLate(SheetMeta(FitMeta(TongueMeta(RefreshMeta(NetMetaSeen(CspMeta(s, Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnectLate(WebConnectFrame(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("portal")}) THEN WebConnectLate(PortalConnect(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("link")}) THEN WebConnectLate(WebLoadStyle(IF ExpectIs(s, Head(nodes)) THEN ExpectLook(s, Head(nodes)) ELSE s, Head(nodes)), Tail(nodes))
+  ELSE WebConnectLate(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
+WebConnectEach(s, nodes) ==
+  IF nodes = <<>> THEN s
+  ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnectEach(SheetInstruct(s, Head(nodes)), Tail(nodes))
+  ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnectEach(s, Tail(nodes))
+  ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnectEach(CspHide(s, Head(nodes)), nodes)
+  ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnectEach(CspBaseSeen(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebConnectEach(EmbedQueue(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), GateNames) THEN WebConnectEach(GateOpen(s, Head(nodes)), Tail(nodes))
+  ELSE IF ImageIs(s, Head(nodes)) THEN WebConnectEach(ImageConnected(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnectEach(OuterChanged(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("style")}) THEN WebConnectEach(WebLoadStyle(s, Head(nodes)), Tail(nodes))
+  ELSE WebConnectEach(s, Tail(nodes))
 WebPreInsert(s, node, parent, child) ==
   LET valid == WebEnsureInsert(s, node, parent, child, {}) IN IF IsAbrupt(valid) THEN valid ELSE
   LET reference == IF child = node THEN O(s, node).slots.next ELSE child IN Ok(WebInsert(s, node, parent, reference), node)
@@ -58671,7 +58691,7 @@ WebContents(s, range, start, end, isClone) ==
        [] OTHER -> Ok(s4, fragment.v)
 WebAppendNodes(s, nodes, parent) == IF nodes = <<>> THEN s ELSE WebAppendNodes(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
 WebContentsPart(s, child, start, end, fragment, isClone) ==
-  LET copy == WebCloneOne(s, child, O(s, child).slots.doc, Null)
+  LET copy == WebClone(s, child, O(s, child).slots.doc, FALSE, Null, Null)
       isData == WebIs(s, child, "CharacterData")
       s1 == IF ~isData THEN copy.s ELSE SetSlots(copy.s, copy.v, [data |-> SubSeq(O(s, child).slots.data, start.offset + 1, end.offset)])
       s2 == WebInsert(s1, copy.v, fragment, Null)
@@ -62429,7 +62449,8 @@ HtmlAttribute(attr, ns) ==
     [] ns = "math" /\ attr.name = N("definitionurl") -> WebAttr(Null, Null, N("definitionURL"), attr.value)
     [] OTHER -> WebAttr(Null, Null, attr.name, attr.value)
 HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
-HtmlGuard(s, doc, n) == SetSlots(s, doc, [guard |-> WebSlotOr(s, doc, "guard", 0) + n])
+HtmlGuardOne(s, doc, n) == SetSlots(s, doc, [guard |-> WebSlotOr(s, doc, "guard", 0) + n])
+HtmlGuard(s, doc, parsed, n) == IF doc = parsed THEN HtmlGuardOne(s, doc, n) ELSE HtmlGuardOne(HtmlGuardOne(s, doc, n), parsed, n)
 HtmlAction(h, t, ns) == IF h.sanitizer = Absent THEN "keep" ELSE SanitizerAction(h.sanitizer, [name |-> t.name, ns |-> HtmlNamespaces[ns]])
 HtmlCleaned(h, t, ns) ==
   IF h.sanitizer = Absent THEN t ELSE [t EXCEPT !.attrs = SelectSeq(@, LAMBDA attr : SanitizerAllows(h.sanitizer, [name |-> t.name, ns |-> HtmlNamespaces[ns]], HtmlAttribute(attr, ns)))]
@@ -62451,12 +62472,12 @@ HtmlCreate(h, given, ns, at) ==
       isKept == ns = "html" /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("customelementregistry")
       registry == IF isKept \/ ~isKeeping THEN Null ELSE above
       isCustom == ns = "html" /\ ~isFragment /\ WebDefinitionAt(s, registry, t.name, is) # 0
-      element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
+      element == WebCreateElement(IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(s)), doc, h.doc, 1) ELSE s, doc, HtmlNamespaces[ns], Null, t.name, is, isCustom, registry)
       s0 == IF isKept THEN SetSlots(element.s, element.v, [isKept |-> TRUE]) ELSE IF HtmlAction(h, given, ns) = "replace" THEN SetSlots(element.s, element.v, [registry |-> above]) ELSE element.s
       s1 == IF t.name = N("script") /\ ns # "mathml" THEN SetSlots(s0, element.v, [isParserInserted |-> TRUE, parserDoc |-> IF h.runs # Null THEN h.runs ELSE h.doc, madeBy |-> h.doc, unread |-> Len(h.in) - h.pos])
             ELSE IF ns # "html" THEN s0 ELSE IF t.tag \in {"select", "object"} THEN SetSlots(s0, element.v, [isParsing |-> TRUE]) ELSE IF t.tag \in {"video", "audio"} THEN MediaPut(s0, element.v, [isBlocked |-> TRUE]) ELSE IF t.tag = "style" THEN SetSlots(s0, element.v, [isOpen |-> TRUE, madeBy |-> h.doc]) ELSE IF t.name = N("link") THEN SetSlots(s0, element.v, [madeBy |-> h.doc]) ELSE s0
       s2 == HtmlAddAttributes(s1, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1)
-  IN [s |-> IF isCustom THEN HtmlGuard(WebReact(Ok(s2, Undefined)).s, doc, -1) ELSE s2, v |-> element.v]
+  IN [s |-> IF isCustom THEN HtmlGuard(WebReact(Ok(s2, Undefined)).s, doc, h.doc, -1) ELSE s2, v |-> element.v]
 HtmlPut(s, node, at) ==
   IF \/ WebLink(s, node, "parent") # Null
      \/ HtmlIsAway(s, at)
@@ -62651,9 +62672,8 @@ HtmlPatch(h, t) ==
       ns == HtmlContentNamespace(h.s, target)
       set == SetSlots(template.s, template.v, [patch |-> [parent |-> parent, start |-> marks[1], end |-> marks[2]], contentNs |-> ns])
       home == O(set, scope).slots.doc
-      Guard(s, n) == IF home = h.doc THEN HtmlGuard(s, home, n) ELSE HtmlGuard(HtmlGuard(s, home, n), h.doc, n)
       gone == IF marks[1] = marks[2] THEN <<>> ELSE HtmlRemoveBetween(set, WebLink(set, marks[1], "next"), marks[2])
-      cleared == IF gone = <<>> THEN set ELSE Guard(WebFold(HtmlRemoveIn, Guard(set, 1), gone), -1)
+      cleared == IF gone = <<>> THEN set ELSE HtmlGuard(WebFold(HtmlRemoveIn, HtmlGuard(set, home, h.doc, 1), gone), home, h.doc, -1)
       mode == IF ns = "html" THEN "in template" ELSE "in body"
   IN IF name = <<>> \/ isCustom THEN Absent ELSE IF marks[1] = Null THEN Absent ELSE IF isMath THEN Absent
      ELSE [HtmlMark(h) EXCEPT !.s = cleared, !.stack = Append(@, [HtmlEntry(template.v, "html", t.name, FALSE) EXCEPT !.ns = ns]), !.isFramesetOk = FALSE, !.mode = mode, !.templates = Append(@, mode)]
@@ -70405,9 +70425,10 @@ CssSource(s, element) ==
       isDisabled == ~isInstruction /\ WebHasAttr(s, element, N("disabled"))
       isNear == NetIsSame(WebOriginUrl(s), url.url) \/ url.url.scheme \in {N("data"), N("blob")}
       Text(text, base, link) == [nodes |-> WebChildren(s, element), notes |-> ConcatMap(WebChildren(s, element), LAMBDA child : IF WebIs(s, child, "Text") THEN <<>> ELSE <<WebSlotOr(s, child, "data", <<>>)>>), text |-> text, encoding |-> WebSlotOr(s, O(s, element).slots.doc, "charset", "UTF-8"), base |-> base, href |-> link, media |-> SheetAttr(s, element, N("media"), <<>>), isClean |-> TRUE, sent |-> Absent]
+      isBegun == fetched # Absent \/ WebSlotOr(s, element, "awaited", Absent) # Absent
   IN CASE ~SheetIsIn(s, element) \/ type \notin {<<>>, N("text/css")} -> Absent
        [] isInline -> Text(WebChildText(s, element), WebBaseUrl(s, O(s, element).slots.doc), Null)
-       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
+       [] N("stylesheet") \notin rels \/ href = <<>> \/ ~url.ok \/ isDisabled \/ ~(isInstruction \/ isBegun) \/ (N("alternate") \in rels /\ SheetAttr(s, element, N("title"), <<>>) = <<>>) \/ (isInstruction /\ ~SheetIsNamed(s, element)) -> Absent
        [] resource = Absent -> IF sent = Absent THEN Absent ELSE [Text(sent.text, sent.base, Str(sent.url)) EXCEPT !.encoding = sent.encoding, !.isClean = sent.isClean, !.sent = sent.sent]
        [] resource.status # 200 \/ resource.type # N("text/css") -> Absent
        [] OTHER -> [Text(resource.text, url.url, Str(WebWriteUrl(url.url))) EXCEPT !.isClean = isNear]
@@ -70423,6 +70444,13 @@ CssSheetOf(from, element) ==
      ELSE IF source = Absent THEN [s |-> IF old = Absent THEN s ELSE SetSlots(dropped, element, [sheet |-> Null, sheetSource |-> Absent]), v |-> Null]
      ELSE IF old = source THEN [s |-> s, v |-> O(s, element).slots.sheet]
      ELSE [s |-> SetSlots(IF old = Absent THEN made.s ELSE SetSlots(made.s, O(s, element).slots.sheet, [owner |-> Null]), element, [sheet |-> made.v, sheetSource |-> source]), v |-> made.v]
+SheetMeta(s, element) ==
+  LET name == WebAttrOr(s, element, N("content"), <<>>)
+      isAsked == WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) = N("default-style") /\ name # <<>>
+      doc == O(s, element).slots.doc
+      got == CssSheets(s, doc)
+      Turn(acc, sheet) == LET title == O(acc, sheet).slots.title IN IF title = Null THEN acc ELSE SetSlots(acc, sheet, [isDisabled |-> title # Str(name)])
+  IN IF ~isAsked THEN s ELSE IF WebSlotOr(s, doc, "preferred", <<>>) = name THEN s ELSE WebFold(Turn, SetSlots(got.s, doc, [preferred |-> name]), got.v)
 SheetIsIn(s, element) == WebIsConnected(s, element) \/ WebFlag(s, element, "isSent")
 CssOwners(s, root) == WebSlotOr(s, root, "sentSheets", <<>>) \o SelectSeq(WebDescendants(s, root), LAMBDA node : O(s, node).slots.iface \in {"HTMLStyleElement", "HTMLLinkElement", "SVGStyleElement", "ProcessingInstruction"} /\ ~WebFlag(s, node, "isOpen") /\ ~WebFlag(s, node, "isRefused") /\ (WebIs(s, node, "ProcessingInstruction") \/ WebIsHtml(s, node, {N("style"), N("link")}) \/ SvgIs(s, node, {N("style")})))
 CssSheetsFrom(s, owners, acc) ==
@@ -85056,7 +85084,9 @@ ViewGlide(s, task) ==
       targets == WebSlotOr(s, target, "snapping", <<Null, Null>>)
       isChanged == targets # WebSlotOr(s, target, "snapped", <<Null, Null>>)
       made == ViewResult(DropSlot(SetSlots(Slid(glide.to), target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
-  IN IF glide = Absent THEN s ELSE IF glide.key # task.key THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
+      \* No scroll ends where the scrolling box is gone.
+      isGone == WebIs(s, target, "Element") /\ ~WebIsRendered(s, target)
+  IN IF glide = Absent THEN s ELSE IF glide.key # task.key THEN s ELSE IF isGone THEN ViewHalt(s, target) ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
 ViewTargetOf(got, this) ==
   LET isView == IF WebIs(got.s, this, "Document") THEN TRUE ELSE ViewStandsFor(got.s, got, this) IN
   IF got.cx = Absent THEN Absent ELSE IF isView THEN got.doc ELSE IF ViewIsIdleRoot(got.s, got, this) \/ ~ViewIsBlock(got) THEN Absent ELSE IF ViewHides(got, this) THEN this ELSE Absent
@@ -87412,7 +87442,8 @@ UserLeft(s, node) ==
       Moved(pointer) ==
         [pointer EXCEPT !.line = Kept(@), !.target = IF Holds(@) THEN Stays(pointer.line) ELSE @, !.isAgain = @ \/ Holds(pointer.target), !.capture = IF Holds(@) THEN pointer.doc ELSE @, !.pending = IF Holds(@) THEN Null ELSE @]
       lock == WebState(s).pointerLock
-      freed == IF lock = Absent THEN s ELSE IF Holds(lock.node) THEN LockLeave(s) ELSE s
+      ended == IF user.wheeled = Absent THEN s ELSE IF Holds(user.wheeled.node) THEN SetUser(s, [wheeled |-> Absent]) ELSE s
+      freed == IF lock = Absent THEN ended ELSE IF Holds(lock.node) THEN LockLeave(ended) ELSE ended
   IN IF user.pointers = <<>> THEN freed
      ELSE SetUser(freed, [pointers |-> [i \in DOMAIN user.pointers |-> Moved(user.pointers[i])] \o <<>>, over |-> IF Holds(user.over) THEN Stays(user.mouseLine) ELSE user.over, mouse |-> IF Holds(user.mouse) THEN Stays(user.mouseLine) ELSE user.mouse, isMouseAgain |-> user.isMouseAgain \/ Holds(user.mouse), mouseLine |-> Kept(user.mouseLine), active |-> IF Holds(user.active) THEN above ELSE user.active])
 UserPointer(s, act, top) ==
@@ -87696,17 +87727,24 @@ UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)
       word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")
   IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ ~WebIsEditingHost(s, node) /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
+UserWheelLasts(last, top, x, y, time) == IF last = Absent THEN FALSE ELSE last.top = top /\ last.x = x /\ last.y = y /\ time <= last.until
+UserWheelHit(s, top, x, y) ==
+  LET last == UserOf(s).wheeled
+      isLasting == UserWheelLasts(last, top, x, y, WebState(s).time) /\ WebIsRendered(s, last.node)
+      at == UserPlace(s, WebPageOfNode(s, last.node), x, y)
+      hit == IF isLasting THEN [s |-> at.s, id |-> WebPageOfNode(s, last.node), node |-> last.node, x |-> at.x, y |-> at.y] ELSE UserHit(s, top, x, y)
+  IN IF hit.node = Null THEN hit ELSE [hit EXCEPT !.s = SetUser(@, [wheeled |-> [node |-> hit.node, top |-> top, x |-> x, y |-> y, until |-> WebState(s).time + 1500]])]
 UserWheel(s, id, act) ==
   LET at == UserRaise(s, id, act.x, act.y)
       top == WebTopPage(s, id)
-      hit == UserHit(at.s, top, at.x, at.y)
+      hit == UserWheelHit(at.s, top, at.x, at.y)
       lock == WebState(s).pointerLock
       target == IF lock = Absent THEN hit.node ELSE lock.node
       fields == [deltaX |-> act.deltaX, deltaY |-> act.deltaY, deltaMode |-> IntV(0), clientX |-> Num(MathFloor(hit.x)), clientY |-> Num(MathFloor(hit.y)), screenX |-> Num(MathFloor(at.x)), screenY |-> Num(MathFloor(at.y)),
                  view |-> WebWindowAt(s, hit.id), bubbles |-> True, cancelable |-> Bool(WebHears(s, target, N("wheel"))), composed |-> True] @@ UserModifiers(s)
       told == WebFireWith(hit.s, target, "WheelEvent", N("wheel"), fields)
       moves == <<LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value)>>
-      inner == IF lock = Absent /\ WebIsActive(told.s, WebPageAt(told.s, hit.id).document) THEN UserScrollInner(told.s, WebPageAt(told.s, hit.id).document, <<hit.x, hit.y>>, moves) ELSE Absent
+      inner == IF lock = Absent /\ UserHit(told.s, hit.id, hit.x, hit.y).node = hit.node /\ WebIsActive(told.s, WebPageAt(told.s, hit.id).document) THEN UserScrollInner(told.s, WebPageAt(told.s, hit.id).document, <<hit.x, hit.y>>, moves) ELSE Absent
   IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE IF inner # Absent THEN inner ELSE UserScroll(told.s, target, moves[1], moves[2])
 UserScrollInner(s, doc, at, moves) ==
   LET got == ViewOf(s, doc)
@@ -92802,16 +92840,16 @@ XmlBuildWith(s, parents, events, isPage) ==
             home == O(acc.s, top).slots.doc
             is == IF given = <<>> THEN Absent ELSE given[1].value
             isKept == event.element.ns = WebHtmlNamespace.value /\ \E attr \in Range(event.attributes) : attr.name = N("customelementregistry")
-            registry == IF isKept THEN Null ELSE WebDocumentRegistry(acc.s, home)
+            registry == IF isKept THEN Null ELSE WebRegistryOf(acc.s, IF WebIs(acc.s, top, "Element") \/ WebIsShadowRoot(acc.s, top) THEN top ELSE home)
             isCustom == isPage /\ event.element.ns = WebHtmlNamespace.value /\ WebDefinitionAt(acc.s, registry, event.element.local, is) # 0
-            begun == IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(acc.s)), home, 1) ELSE acc.s
+            begun == IF isCustom THEN HtmlGuard(WebReactions(WebCheckpoint(acc.s)), home, doc, 1) ELSE acc.s
             created == WebCreateElement(begun, home, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, is, isCustom, registry)
             element == IF isKept THEN [created EXCEPT !.s = SetSlots(@, created.v, [isKept |-> TRUE])] ELSE created
             OwnScript(state, node) == isPage /\ WebIsScript(state, node)
             marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE])
                       ELSE IF isPage /\ WebIsHtml(element.s, element.v, {N("link"), N("style")}) THEN SetSlots(element.s, element.v, [madeBy |-> doc]) ELSE element.s
             named == WebFold(LAMBDA state, attr : WebAppendAttr(state, element.v, WebAttr(XmlOrNull(attr.ns), XmlOrNull(attr.prefix), attr.local, attr.value)), marked, event.attributes)
-            reacted == IF isCustom THEN HtmlGuard(WebReact(Ok(named, Undefined)).s, home, -1) ELSE named
+            reacted == IF isCustom THEN HtmlGuard(WebReact(Ok(named, Undefined)).s, home, doc, -1) ELSE named
             node == CASE event.k = "text" -> WebNewText(acc.s, doc, event.text)
                       [] event.k = "comment" -> WebNewNode(acc.s, "Comment", doc, [data |-> event.text])
                       [] event.k = "section" -> WebNewNode(acc.s, "CDATASection", doc, [data |-> event.text])
@@ -93150,10 +93188,12 @@ XpAxis(s, c, item, axis) ==
       slots == O(s, node).slots
       parent == XpParentOf(s, item)
       isOwn == SelectSeq([i \in DOMAIN slots.attrs |-> i], LAMBDA i : slots.attrs[i].ns # WebXmlnsNamespace)
-      after == IF isWhole THEN WebAfter(s, node, c.root) ELSE WebFollowing(s, node, c.root)
-      place == CHOOSE i \in DOMAIN c.all : c.all[i] = node
+      root == WebRoot(s, node)
+      all == IF root = c.root THEN c.all ELSE WebInclusiveDescendants(s, root)
+      after == IF isWhole THEN WebAfter(s, node, root) ELSE WebFollowing(s, node, root)
+      place == CHOOSE i \in DOMAIN all : all[i] = node
       above == {up[1] : up \in Range(XpUp(s, node, <<>>))}
-      earlier == SelectSeq(SubSeq(c.all, 1, place - 1), LAMBDA x : x \notin above)
+      earlier == SelectSeq(SubSeq(all, 1, place - 1), LAMBDA x : x \notin above)
   IN CASE axis = "self" -> <<item>>
        [] axis = "child" -> IF isWhole THEN XpItems(WebChildren(s, node)) ELSE <<>>
        [] axis = "descendant" -> IF isWhole THEN XpItems(WebDescendants(s, node)) ELSE <<>>
@@ -93163,7 +93203,7 @@ XpAxis(s, c, item, axis) ==
        [] axis = "ancestor-or-self" -> XpUp(s, parent, <<item>>)
        [] axis = "following-sibling" -> IF isWhole THEN XpItems(WebSiblings(s, slots.next, <<>>)) ELSE <<>>
        [] axis = "preceding-sibling" -> IF isWhole THEN XpBack(s, slots.prev, <<>>) ELSE <<>>
-       [] axis = "following" -> XpItems(WebDescendantsFrom(s, after, c.root, <<>>))
+       [] axis = "following" -> XpItems(WebDescendantsFrom(s, after, root, <<>>))
        [] axis = "preceding" -> XpItems(Reverse(earlier))
        [] axis = "attribute" -> IF isElement THEN [i \in DOMAIN isOwn |-> <<node, isOwn[i]>>] ELSE <<>>
        [] axis = "namespace" -> IF isElement THEN [i \in DOMAIN XpScopes(s, node, <<>>) |-> <<node, 0 - i>>] ELSE <<>>
@@ -93182,15 +93222,21 @@ XpPasses(s, c, axis, test, item) ==
        [] ~isPrincipal -> FALSE
        [] test.v = Absent -> test.p = Absent \/ name.ns = ns
        [] OTHER -> name.local = sought /\ name.ns = ns
+XpHome(s, c) == IF WebIsShadowRoot(s, c.root) THEN c.root ELSE O(s, c.root).slots.doc
 XpRank(i) == IF i <= 0 THEN 0 - i ELSE 1000000 + i
 XpRanked(places, acc) ==
   LET next == CHOOSE i \in places : \A j \in places : XpRank(i) <= XpRank(j) IN IF places = {} THEN acc ELSE XpRanked(places \ {next}, Append(acc, next))
-XpOrdered(c, items) ==
+XpOrdered(s, c, items) ==
   LET found == Range(items)
       nodes == {item[1] : item \in found}
-      Of(node) == LET places == XpRanked({item[2] : item \in {one \in found : one[1] = node}}, <<>>) IN [i \in DOMAIN places |-> <<node, places[i]>>]
-      kept == SelectSeq(c.all, LAMBDA node : node \in nodes)
-  IN IF \A item \in found : item[2] = 0 THEN XpItems(kept) ELSE ConcatMap(kept, Of)
+      inner == {item \in found : item[2] # 0}
+      owners == {item[1] : item \in inner}
+      Of(node) ==
+        LET places == XpRanked({item[2] : item \in {one \in inner : one[1] = node}} \cup (IF <<node, 0>> \in found THEN {0} ELSE {}), <<>>)
+        IN IF node \in owners THEN [i \in DOMAIN places |-> <<node, places[i]>>] ELSE <<<<node, 0>>>>
+      near == SelectSeq(c.all, LAMBDA node : node \in nodes)
+      kept == IF Len(near) = Cardinality(nodes) THEN near ELSE near \o SelectSeq(WebInclusiveDescendants(s, XpHome(s, c)), LAMBDA node : node \in nodes)
+  IN IF inner = {} THEN XpItems(kept) ELSE ConcatMap(kept, Of)
 XpFilter(s, c, items, preds) ==
   LET size == Len(items)
       Holds(i) == LET x == XpEval(s, [c EXCEPT !.item = items[i], !.pos = i, !.size = size], Head(preds)) IN IF x.t = "num" THEN NumEqual(x.v, NumFromInt(i)) ELSE XpBool(x)
@@ -93198,7 +93244,7 @@ XpFilter(s, c, items, preds) ==
 XpStep(s, c, items, step) ==
   LET One(item) == XpFilter(s, c, SelectSeq(XpAxis(s, c, item, step.axis), LAMBDA x : XpPasses(s, c, step.axis, step.test, x)), step.preds)
       only == One(items[1])
-  IN IF items = <<>> THEN <<>> ELSE IF Len(items) > 1 THEN XpOrdered(c, ConcatMap(items, One)) ELSE IF step.axis \in XpReversed THEN Reverse(only) ELSE only
+  IN IF items = <<>> THEN <<>> ELSE IF Len(items) > 1 THEN XpOrdered(s, c, ConcatMap(items, One)) ELSE IF step.axis \in XpReversed THEN Reverse(only) ELSE only
 XpWalk(s, c, items, steps) ==
   LET isDeep == Len(steps) > 1 /\ steps[1] = XpInside /\ Len(items) = 1
                 /\ (IF Len(steps) > 1 THEN steps[2].axis = "child" /\ \A i \in DOMAIN steps[2].preds : XpType(steps[2].preds[i]) # "num" /\ ~XpAsks(steps[2].preds[i]) ELSE FALSE)
@@ -93249,7 +93295,7 @@ XpEval(s, c, e) ==
     [] e.k = "here" -> XpSet(<<c.item>>)
     [] e.k = "root" -> XpSet(IF WebIs(s, c.root, "Attr") THEN <<>> ELSE <<<<c.root, 0>>>>)
     [] e.k = "neg" -> XpNumber(NumNeg(XpNum(s, XpEval(s, c, e.e))))
-    [] e.k = "union" -> XpSet(XpOrdered(c, XpEval(s, c, e.l).v \o XpEval(s, c, e.r).v))
+    [] e.k = "union" -> XpSet(XpOrdered(s, c, XpEval(s, c, e.l).v \o XpEval(s, c, e.r).v))
     [] e.k = "filter" -> XpSet(XpFilter(s, c, XpEval(s, c, e.e).v, e.preds))
     [] e.k = "path" -> XpSet(XpWalk(s, c, XpEval(s, c, e.from).v, e.steps))
     [] e.k = "binary" -> CASE e.op = "or" -> XpTruth(XpBool(XpEval(s, c, e.l)) \/ XpBool(XpEval(s, c, e.r)))
@@ -93282,13 +93328,17 @@ XpCall(s, c, id, args) ==
       Changed(point) ==
         LET at == WebFirstOf(old, {point}, 1) IN IF at > Len(old) THEN <<point>> ELSE IF at > Len(new) THEN <<>> ELSE <<new[at]>>
       words == IF first.t = "set" THEN ConcatMap(first.v, LAMBDA item : XpWords(XpValueOf(s, item), 1, <<>>)) ELSE XpWords(text, 1, <<>>)
-      named == SelectSeq([i \in DOMAIN words |-> WebById(s, c.root, words[i])], LAMBDA node : node # Null)
+      wanted == Range(words)
+      IdOf(node) == WebAttrOf(s, node, N("id"))
+      holders == SelectSeq(WebInclusiveDescendants(s, XpHome(s, c)), LAMBDA node : WebIs(s, node, "Element") /\ IdOf(node) \in wanted)
+      isUnique == Cardinality({IdOf(holders[i]) : i \in DOMAIN holders}) = Len(holders)
+      named == IF isUnique THEN holders ELSE FoldLeftSeq([i \in DOMAIN holders |-> IF \E j \in 1..i - 1 : IdOf(holders[j]) = IdOf(holders[i]) THEN <<>> ELSE <<holders[i]>>])
       name == XpNameOf(s, first.v[1])
       Add(sum, item) == NumAdd(sum, XpParse(XpValueOf(s, item)))
   IN CASE id = "last" -> XpNumber(NumFromInt(c.size))
        [] id = "position" -> XpNumber(NumFromInt(c.pos))
        [] id = "count" -> XpNumber(NumFromInt(Len(first.v)))
-       [] id = "id" -> XpSet(XpOrdered(c, XpItems(named)))
+       [] id = "id" -> XpSet(XpOrdered(s, c, XpItems(named)))
        [] id \in {"local-name", "namespace-uri", "name"} -> XpText(IF first.v = <<>> THEN <<>> ELSE IF id = "name" THEN name.name ELSE IF id = "local-name" THEN name.local ELSE name.ns)
        [] id = "string" -> XpText(text)
        [] id = "concat" -> XpText(ConcatMap(args, LAMBDA arg : XpStr(s, arg)))
