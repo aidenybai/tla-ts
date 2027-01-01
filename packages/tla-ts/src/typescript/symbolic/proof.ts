@@ -113,6 +113,8 @@ const MOST_PUSHES = 8;
 
 class Restart {}
 
+class RunAgain extends Restart {}
+
 interface Decision {
   test: Value;
   key: string;
@@ -701,7 +703,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         },
       }),
     restart: () => {
-      throw new Restart();
+      throw new RunAgain();
     },
   });
   heap.runStateMethod = contracts.runStateMethod;
@@ -1360,7 +1362,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       heap.useChannels = () => {
         if (usingChannels.has(label)) return;
         usingChannels.add(label);
-        if (isWithoutChannels) throw new Restart();
+        if (isWithoutChannels) throw new RunAgain();
       };
       heap.listState = listChangingItems;
       heap.isRestCounted = false;
@@ -1373,7 +1375,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         heap.isSkipping = true;
         if (skippingCalls.has(label)) return;
         skippingCalls.add(label);
-        if (hasCallerRead) throw new Restart();
+        if (hasCallerRead) throw new RunAgain();
       };
       const paths = explorer.explore(() => {
         heap.node = programFunction.node;
@@ -1556,6 +1558,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       throw new Restart();
     };
 
+    let widenCount = 0;
+
     const widenPlaces = (paths: readonly Path[], programFunction: ProgramFunction) => {
       const news: News[] = [];
       let isWider = false;
@@ -1581,11 +1585,45 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         }
         place.shape = shape;
         isWider = true;
+        widenCount++;
       }
       return { news, isWider };
     };
 
+    const keepKnown = () => {
+      const known = { names, unknowns, terms, records, infinite };
+      const keptAssumptions = [...assumptions];
+      const keptUndescribed = [...undescribed];
+      const copyKnown = () => {
+        names = known.names.copy();
+        unknowns = new Map(known.unknowns);
+        terms = new Map(known.terms);
+        records = new Map(known.records);
+        infinite = [...known.infinite];
+      };
+      copyKnown();
+      return () => {
+        copyKnown();
+        assumptions.clear();
+        for (const text of keptAssumptions) assumptions.add(text);
+        undescribed.clear();
+        for (const text of keptUndescribed) undescribed.add(text);
+      };
+    };
+
     const runOrSkip = (programFunction: ProgramFunction, news?: News) => {
+      const forget = keepKnown();
+      for (;;) {
+        try {
+          return runOnce(programFunction, news);
+        } catch (error) {
+          if (!(error instanceof RunAgain)) throw error;
+          forget();
+        }
+      }
+    };
+
+    const runOnce = (programFunction: ProgramFunction, news?: News) => {
       try {
         const paths = run(programFunction, news);
         return { paths, widened: widenPlaces(paths, programFunction) };
@@ -1605,7 +1643,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           !ruled.has(label)
         ) {
           ruled.add(label);
-          throw new Restart();
+          throw new RunAgain();
         }
         const isUnusualLaw =
           error instanceof TlaTypeScriptError &&
@@ -1620,7 +1658,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         }
         if (heap.partMode === "offered") {
           skipping.causes.set(label, error);
-          throw new Restart();
+          throw new RunAgain();
         }
         const cause = skipping.causes.get(label) ?? error;
         const isOwnExport =
@@ -1642,16 +1680,21 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
     const runAll = () => {
       let round = 0;
+      const runs = new Map<ProgramFunction, Path[]>();
+      const seen = new Map<ProgramFunction, number>();
       for (;;) {
         const frozenCount = heap.frozen.size;
         const memberCount = countMembers(places);
         let isWider = false;
-        const runs = new Map<ProgramFunction, Path[]>();
         for (const programFunction of functions) {
+          const count = widenCount + heap.frozen.size;
+          if (seen.get(programFunction) === count) continue;
           const result = runOrSkip(programFunction);
+          seen.set(programFunction, count);
           runs.set(programFunction, result.paths);
           if (result.widened.isWider) isWider = true;
           followNews(result.widened.news);
+          if (isStale || heap.countLost() > lostCount) throw new Restart();
         }
         if (!isWider && heap.frozen.size === frozenCount) return runs;
         if (countMembers(places) === memberCount) round++;

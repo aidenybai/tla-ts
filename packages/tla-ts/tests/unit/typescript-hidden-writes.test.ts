@@ -815,15 +815,75 @@ TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === true);
   it.each([
     ["a push", "list.push(1);", "list.length < 300"],
     ["a push in a try", "try { list.push(1); } catch {}", "box.list.length < 300"],
+    ["a push through an alias", "const same = list; same.push(1);", "list.length < 300"],
     ["a new list in a field", "held.items = [...held.items, 1];", "held.items.length < 300"],
   ])("prove where they don't read it: %s", (_name, part, claim) => {
     expect(isProved(createGrowing(part, "held.count === 5"))).toBe(true);
     expect(isProved(createGrowing(part, claim))).toBe(false);
   });
 
+  it.each([
+    "Array.prototype.push.call(list, 1);",
+    "Array.prototype.push.apply(list, [1]);",
+    "Reflect.apply(Array.prototype.push, list, [1]);",
+  ])("prove what it gives after %s", (push) => {
+    const isGiven = (claim: string) =>
+      isProved(`
+const list: number[] = [];
+export const put = (size: number) => { ${push} };
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`);
+    expect(isGiven("exit.value === undefined")).toBe(true);
+    expect(isGiven("list.length < 300")).toBe(false);
+  });
+
+  it.each([
+    ["the alias", "const same = list; same.push(1); if (same.length === 300) held.count = 6;"],
+    ["the result", "if (Array.prototype.push.call(list, 1) === 300) held.count = 6;"],
+  ])("read a length that decides through %s", (_name, part) => {
+    expect(isProved(createGrowing(part, "held.count === 5"))).toBe(false);
+  });
+
   it("read what its length decides", () => {
     const part = "list.push(1); if (list.length === 300) held.count = 6;";
     expect(isProved(createGrowing(part, "held.count === 5"))).toBe(false);
+  });
+});
+
+describe("contracts of functions that share an object", () => {
+  it("run again once a later one freezes it", () => {
+    const createPair = (change: string) => `
+const held = { count: 5 };
+const isWritable = (size: number) => Object.getOwnPropertyDescriptor(held, "count")?.writable;
+const close = (size: number) => { ${change}; };
+TLA.contract(isWritable, ({ exit }) => exit.ok && exit.value === true);
+TLA.contract(close, ({ exit }) => exit.ok);
+`;
+    expect(isProved(createPair("held.count"))).toBe(true);
+    expect(isProved(createPair("Object.freeze(held)"))).toBe(false);
+  });
+});
+
+describe("a loop of an export with an invariant", () => {
+  it("lists what its proof assumes in the order of its code", () => {
+    const source = `import { TLA } from "tla";
+let total = 0;
+export const count = (size: number) => {
+  let index = 0;
+  while (index < size) index += 1;
+  total = index;
+};
+export const isPositive = () => total >= 0;
+TLA.loopInvariant(count, ({ locals }) => locals.index >= 0);
+`;
+    const proof = compileSymbolicProofSpec({
+      source: desugar(source, "spec.ts", "prove"),
+      fileName: "/spec.ts",
+    });
+    expect(proof.assumptions.slice(0, 2)).toEqual([
+      "count: every number is an integer",
+      "count: each loop that has a TLA.loopInvariant ends",
+    ]);
   });
 });
 

@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
 import type { MemberAccess } from "./builtin-uses";
-import { getOutermostCast, isPropertyName } from "./read-state";
+import { getOutermostCast, isConst, isPropertyName } from "./read-state";
 import { getKey, isMemberAccess } from "./skipped-writes";
 import { isPushed } from "./written-only";
 
@@ -149,11 +149,44 @@ export const listPushed = (code: ts.Node) => {
   return names;
 };
 
+const isPushMethod = (node: ts.Expression) =>
+  isMemberAccess(node) && PUSHING_METHODS.has(getKey(node) ?? "");
+
+const isPushedByMethod = (node: ts.Identifier) => {
+  const list = getOutermostCast(node);
+  const call = list.parent;
+  if (!ts.isCallExpression(call) || !ts.isExpressionStatement(call.parent)) return false;
+  const method = skipCasts(call.expression);
+  if (!isMemberAccess(method)) return false;
+  const key = getKey(method);
+  return key === "apply" && method.expression.getText() === "Reflect"
+    ? call.arguments[1] === list && isPushMethod(skipCasts(call.arguments[0]))
+    : (key === "call" || key === "apply") &&
+        call.arguments[0] === list &&
+        isPushMethod(skipCasts(method.expression));
+};
+
+const isPushedDirectly = (node: ts.Identifier) => isPushed(node) || isPushedByMethod(node);
+
+const isAliasPushed = (node: ts.Identifier) => {
+  const declaration = getOutermostCast(node).parent;
+  if (!ts.isVariableDeclaration(declaration) || !isConst(declaration)) return false;
+  const alias = declaration.name;
+  if (!ts.isIdentifier(alias) || alias === node) return false;
+  const isOnlyPushed = (part: ts.Node): boolean =>
+    ts.isIdentifier(part) && part.text === alias.text && !isPropertyName(part)
+      ? part === alias || isPushedDirectly(part)
+      : ts.forEachChild(part, (child) => !isOnlyPushed(child)) !== true;
+  return isOnlyPushed(node.getSourceFile());
+};
+
+const isPushedSomehow = (node: ts.Identifier) => isPushedDirectly(node) || isAliasPushed(node);
+
 /** Lists the names of the lists that a function pushes to anywhere, also in the functions that it holds. */
 export const listPushedAnywhere = (code: ts.Node) => {
   const names: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isIdentifier(node) && isPushed(node)) names.push(node.text);
+    if (ts.isIdentifier(node) && isPushedSomehow(node)) names.push(node.text);
     ts.forEachChild(node, visit);
   };
   visit(code);
@@ -163,7 +196,9 @@ export const listPushedAnywhere = (code: ts.Node) => {
 /** Whether the code only pushes to a list of this name, so that nothing depends on what it holds. */
 export const isOnlyPushedTo = (node: ts.Node, name: string): boolean => {
   if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
-    return (ts.isVariableDeclaration(node.parent) && node.parent.name === node) || isPushed(node);
+    return (
+      (ts.isVariableDeclaration(node.parent) && node.parent.name === node) || isPushedSomehow(node)
+    );
   }
   return ts.forEachChild(node, (child) => !isOnlyPushedTo(child, name)) !== true;
 };
