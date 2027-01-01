@@ -20,6 +20,7 @@ td i { display: inline-block; width: 30px; height: 5px }
   <div id="around" style="position: absolute; position-anchor: --split; position-area: center; width: 100%; height: 100%"></div>
 </div>
 <div style="width: 0"><div id="floored" style="float: left"><div style="min-width: calc(160px + 10%); height: 5px"></div></div></div>
+<div style="position: relative; width: 400px; height: 20px; clear: both"><svg id="filled" viewBox="0 0 100 10" style="position: absolute; left: 100px; right: 100px"></svg></div>
 <div style="position: absolute; top: 2000px; left: 0; width: 50px; height: 50px; anchor-name: --far"></div>
 <div style="position: fixed; position-anchor: --far; top: anchor(top); left: 0"><button id="link">link</button></div>
 <script>
@@ -33,6 +34,7 @@ Expect("the block in an inline", stretched.offsetWidth, "200");
 Expect("the box beside floats", [beside.offsetLeft, beside.offsetWidth], "0,100");
 Expect("the split anchor", [around.offsetLeft, around.offsetTop, around.offsetWidth, around.offsetHeight], "22,20,32,50");
 Expect("the minimum with a percentage", floored.offsetWidth, "160");
+Expect("the picture between its insets", filled.getBoundingClientRect().width, "200");
 link.focus();
 Expect("focusing", scrollY > 1300, "true");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
