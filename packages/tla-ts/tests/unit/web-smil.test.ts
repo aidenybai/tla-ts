@@ -7,7 +7,7 @@ const printTimes = async (operator: string, texts: readonly string[]) =>
       (text) =>
         `LET time == ${operator}(N("${text}")) IN IF time = Absent THEN "wrong" ELSE NumToInt(time)`,
     ),
-    false,
+    { isNative: false },
   );
 
 // https://www.w3.org/TR/SMIL3/smil-timing.html#q22
@@ -30,7 +30,7 @@ it("tells an offset, another animation and an event from each other", async () =
       (text) =>
         `LET one == SmilCondition(N("${text}")) IN IF one = Absent THEN "none" ELSE <<one.k, NumToInt(one.at)>>`,
     ),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual([
     '<<"offset", -2000>>',
@@ -52,7 +52,7 @@ it("keeps an interval between its least and its most time", async () => {
       getEnd(4000, 2000, 9000, "NumFromInt(1100)"),
       getEnd(4000, 0, 3000, "PosInf"),
     ],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["4100", "1100", "2100", "3100"]);
 });
@@ -60,7 +60,7 @@ it("keeps an interval between its least and its most time", async () => {
 it("adds a repeated value as often as it was repeated", async () => {
   const printed = await print(
     [`NumToInt(SmilSummed(NumFromInt(7), NumFromInt(3), NumFromInt(1000), NumAdd))`],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["3007"]);
 });
@@ -70,7 +70,7 @@ const printVertices = async (path: string) =>
     [
       `LET vertices == MarkerVertices(PathPieces(PathParse(N("${path}")))) IN [i \\in DOMAIN vertices |-> NumToInt(MathRound(vertices[i].angle))] \\o <<>>`,
     ],
-    false,
+    { isNative: false },
   );
 
 // https://w3c.github.io/svgwg/svg2-draft/painting.html#RenderingMarkers

@@ -18,7 +18,7 @@ it("counts a name or a class of a view transition as a type, and an asterisk as 
   expect(
     await print(
       rows.map((row) => getSpecificity(row[0])),
-      true,
+      { isNative: true },
     ),
   ).toEqual(rows.map((row) => row[1]));
 });
@@ -39,7 +39,7 @@ it("reads the types of an active view transition", async () => {
         ...texts.map((text) => `CssSelectorText(CssParse(N("${text}"))) = N("${text}")`),
         ...invalid.map((text) => `CssParse(N("${text}")) = Absent`),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual([...texts, ...invalid].map(() => "TRUE"));
 });
@@ -64,7 +64,7 @@ it("moves a group from its old place to its new one, and fades what has one imag
   expect(
     await print(
       holds.map((row) => `FetchFind(${row[0]}, N("${row[1]}"), 1) # 0`),
-      false,
+      { isNative: false },
     ),
   ).toEqual(holds.map(() => "TRUE"));
 });
@@ -80,5 +80,5 @@ it("leaves a name that two elements have at once out of a transition", async () 
   const holds = `LET kept == MorphPaired(${named}, ${taken}) IN
     [i \\in DOMAIN kept |-> <<kept[i].name, kept[i].fresh # Null, kept[i].within, kept[i].cuts[2]>>]
       = <<<<N("one"), TRUE, <<>>, TRUE>>, <<N("three"), FALSE, <<>>, FALSE>>, <<N("four"), TRUE, <<>>, TRUE>>>>`;
-  expect(await print([holds], false)).toEqual(["TRUE"]);
+  expect(await print([holds], { isNative: false })).toEqual(["TRUE"]);
 });

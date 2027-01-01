@@ -16,7 +16,7 @@ it("writes CBOR in the shortest form", async () => {
   expect(
     await print(
       cases.map((entry) => entry[0]),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => entry[1]));
 });
@@ -25,7 +25,7 @@ it("reads base64url without padding only", async () => {
   expect(
     await print(
       ["AQID", "-_8", "+/8", "A", "AQ=="].map((text) => `AuthnDecoded(N("${text}"))`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<1, 2, 3>>", "<<251, 255>>", "Absent", "Absent", "Absent"]);
 });
@@ -35,7 +35,7 @@ it("knows a valid monetary value", async () => {
   expect(
     await print(
       ["1", "-10.50", ".5", "1.", "1,5", "", "-"].map((text) => `PayIsDecimal(N("${text}"))`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE", "FALSE", "FALSE"]);
 });
@@ -47,7 +47,7 @@ it("resolves an address of a provider's file within the provider's origin", asyn
       ["/token", "https://provider.example/a", "https://other.example/token"].map(
         (text) => `IdpManifest(${base}, N("${text}")) # Absent`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE"]);
 });
@@ -87,7 +87,7 @@ it("tells a domain from other relying party identifiers", async () => {
       ["example.com", "localhost", "127.0.0.1", "a..b", "domain with spaces.com"].map(
         (text) => `SpcIsDomain(N("${text}"))`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
 });
@@ -95,5 +95,5 @@ it("tells a domain from other relying party identifiers", async () => {
 it("writes the payment member of client data without the members it lacks", async () => {
   const pairs = '<<<<N("rpId"), SpcQuoted(<<97, 34>>)>>, <<N("payeeName"), SpcOf(Absent)>>>>';
   const text = JSON.stringify(',"payment":{"rpId":"a\\""}');
-  expect(await print([`SpcPart(${pairs}) = N(${text})`], true)).toEqual(["TRUE"]);
+  expect(await print([`SpcPart(${pairs}) = N(${text})`], { isNative: true })).toEqual(["TRUE"]);
 });

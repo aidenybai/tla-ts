@@ -37,14 +37,6 @@ const HELPERS: readonly Definition[] = [
   { name: "TruncDiv", text: "TruncDiv(a, b) == IF a >= 0 THEN a \\div b ELSE -((-a) \\div b)" },
   { name: "FloorDiv", text: "FloorDiv(a, b) == IF b > 0 THEN a \\div b ELSE (-a) \\div (-b)" },
   { name: "CeilDiv", text: "CeilDiv(a, b) == -((-a) \\div b)" },
-  {
-    name: "WriteElement",
-    text: "WriteElement(s, i, v) == IF i \\in DOMAIN s THEN [s EXCEPT ![i] = v] ELSE [k \\in 1..Max(i, Len(s)) |-> IF k = i THEN v ELSE s[k]]",
-  },
-  {
-    name: "WriteKey",
-    text: "WriteKey(r, k, v) == [n \\in DOMAIN r \\cup {k} |-> IF n = k THEN v ELSE r[n]]",
-  },
 ];
 
 /** The names the proof module defines beside the program's own. */

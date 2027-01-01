@@ -18,7 +18,7 @@ it("reads the attributes of an instruction again when a script sets its data to 
         `Len(PiMap(${again}, ${NODE}))`,
         `Len(PiMap(PiPut(${STATE}, ${NODE}, N("a"), N("2")), ${NODE}))`,
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "2", "0", "1"]);
 });
@@ -28,7 +28,7 @@ it("reads no attributes from data with a character that XML doesn't have", async
   expect(
     await print(
       [`PiParse(N("a='") \\o <<0>> \\o N("'"), 1, <<>>)`, `Len(PiParse(N("a='b'"), 1, <<>>))`],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<>>", "1"]);
 });

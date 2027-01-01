@@ -68,7 +68,7 @@ const getFace = (asks: string) => {
 const getGlyphs = (asks: string) =>
   `LET items == FontShaped(<<${getFace(asks)}>>, N("abcdc"), FontAlone) IN [i \\in DOMAIN items |-> <<items[i].glyph, items[i].count>>] \\o <<>>`;
 
-const printAll = (expressions: string[]) => print(expressions, false);
+const printAll = (expressions: string[]) => print(expressions, { isNative: false });
 
 // https://drafts.csswg.org/css-fonts-4/#font-feature-settings-prop
 it("puts a font's other glyphs and ligatures in place of a text's own glyphs", async () => {
@@ -238,7 +238,7 @@ it("names the language of a text for its fonts", async () => {
         `FontTongueOf(<<>>) = <<>>`,
         `<<FontIsMark(97), FontIsMark(769), FontIsMark(8204)>>`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "<<FALSE, TRUE, FALSE>>"]);
 });

@@ -12,7 +12,7 @@ const getPlaces = (size: number, alignments: readonly Alignment[]) =>
       (align) =>
         `LayoutRested(20, 30, 60, ${size}, [way |-> "${align.way}", isSafe |-> ${align.isSafe ? "TRUE" : "FALSE"}, isRight |-> FALSE])`,
     ),
-    false,
+    { isNative: false },
   );
 
 const WAYS = ["low", "middle", "high"] as const;

@@ -107,7 +107,7 @@ export const lightRaster = (
       if (alpha === 0) continue;
       const spot = (top + row) * input.width + left + column;
       const over = lighting.isSpecular ? alpha : 1;
-      setPixel(result, spot, [red / over, green / over, blue / over, alpha], isLinear);
+      setPixel(result, spot, [red / over, green / over, blue / over, alpha], { isLinear });
     }
   }
   return result;

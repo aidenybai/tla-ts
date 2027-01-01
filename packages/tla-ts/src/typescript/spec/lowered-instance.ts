@@ -48,33 +48,40 @@ const isBinding = (node: ts.Identifier) =>
   node.parent.name === node;
 
 export const isWritten = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (ts.isBinaryExpression(parent)) {
-    return (
-      parent.left === node &&
-      parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
-      parent.operatorToken.kind <= SyntaxKind.LastAssignment
-    );
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (ts.isBinaryExpression(parent)) {
+      return (
+        parent.left === current &&
+        parent.operatorToken.kind >= SyntaxKind.FirstAssignment &&
+        parent.operatorToken.kind <= SyntaxKind.LastAssignment
+      );
+    }
+    if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
+      return (
+        parent.operator === SyntaxKind.PlusPlusToken ||
+        parent.operator === SyntaxKind.MinusMinusToken
+      );
+    }
+    if (ts.isForInStatement(parent) || ts.isForOfStatement(parent))
+      return parent.initializer === current;
+    if (ts.isDeleteExpression(parent)) return true;
+    if (
+      !(
+        ts.isParenthesizedExpression(parent) ||
+        ts.isNonNullExpression(parent) ||
+        ts.isAsExpression(parent) ||
+        ts.isArrayLiteralExpression(parent) ||
+        ts.isObjectLiteralExpression(parent) ||
+        ts.isPropertyAssignment(parent) ||
+        ts.isSpreadElement(parent) ||
+        ts.isSpreadAssignment(parent)
+      )
+    )
+      return false;
+    current = parent;
   }
-  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) {
-    return (
-      parent.operator === SyntaxKind.PlusPlusToken || parent.operator === SyntaxKind.MinusMinusToken
-    );
-  }
-  if (ts.isForInStatement(parent) || ts.isForOfStatement(parent))
-    return parent.initializer === node;
-  if (ts.isDeleteExpression(parent)) return true;
-  return (
-    (ts.isParenthesizedExpression(parent) ||
-      ts.isNonNullExpression(parent) ||
-      ts.isAsExpression(parent) ||
-      ts.isArrayLiteralExpression(parent) ||
-      ts.isObjectLiteralExpression(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isSpreadElement(parent) ||
-      ts.isSpreadAssignment(parent)) &&
-    isWritten(parent)
-  );
 };
 
 const isOwningThis = (node: ts.Node) =>
@@ -288,8 +295,8 @@ export const getLoweredInstance = (
   const isObject = instance.kind === "object";
   const isInstance = (node: ts.Node) =>
     ts.isIdentifier(node) && node.text === instance.instance && isReference(node);
-  const isReshaping = (node: ts.Node, isInside: boolean): boolean => {
-    if (isInstance(node) || (isInside && node.kind === SyntaxKind.ThisKeyword)) {
+  const isReshaping = (node: ts.Node, options: { isInside: boolean }): boolean => {
+    if (isInstance(node) || (options.isInside && node.kind === SyntaxKind.ThisKeyword)) {
       const parent = node.parent;
       return ts.isPropertyAccessExpression(parent)
         ? isWritten(parent) &&
@@ -299,19 +306,19 @@ export const getLoweredInstance = (
             !ts.isSpreadAssignment(parent);
     }
     const isIn =
-      isInside ||
+      options.isInside ||
       members.functions.some((method) => method.node === node && !ts.isArrowFunction(method.node));
-    return ts.forEachChild(node, (child) => isReshaping(child, isIn)) ?? false;
+    return ts.forEachChild(node, (child) => isReshaping(child, { isInside: isIn })) ?? false;
   };
-  if (isObject && isReshaping(file, false)) return undefined;
+  if (isObject && isReshaping(file, { isInside: false })) return undefined;
 
   const rewrite = (area: ts.Node): string | undefined => {
     const edits: { start: number; end: number; text: string }[] = [];
-    const isRewritten = (node: ts.Node, isInner: boolean): boolean => {
+    const isRewritten = (node: ts.Node, options: { isInner: boolean }): boolean => {
       if (node.kind === SyntaxKind.ThisKeyword || isInstance(node)) {
         const access = node.parent;
         if (
-          (isInner && node.kind === SyntaxKind.ThisKeyword) ||
+          (options.isInner && node.kind === SyntaxKind.ThisKeyword) ||
           !ts.isPropertyAccessExpression(access) ||
           access.expression !== node ||
           access.questionDotToken !== undefined ||
@@ -354,10 +361,12 @@ export const getLoweredInstance = (
           node.parent.expression.kind === SyntaxKind.ThisKeyword
         );
       }
-      const isOwning = isInner || isOwningThis(node);
-      return !(ts.forEachChild(node, (child) => !isRewritten(child, isOwning)) ?? false);
+      const isOwning = options.isInner || isOwningThis(node);
+      return !(
+        ts.forEachChild(node, (child) => !isRewritten(child, { isInner: isOwning })) ?? false
+      );
     };
-    if (!isRewritten(area, false)) return undefined;
+    if (!isRewritten(area, { isInner: false })) return undefined;
     const start = area.getStart(file);
     return edits.reduceRight(
       (text, edit) => text.slice(0, edit.start - start) + edit.text + text.slice(edit.end - start),

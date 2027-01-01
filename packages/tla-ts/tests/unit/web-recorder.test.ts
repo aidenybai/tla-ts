@@ -45,7 +45,7 @@ describe("the media recorder", () => {
         const units = getUnits(sample.type);
         return `<<MuxIsSupported(${units}, FALSE), MuxIsSupported(${units}, TRUE)>>`;
       }),
-      false,
+      { isNative: false },
     );
     expect(answers).toEqual(
       TYPES.map(
@@ -61,7 +61,7 @@ describe("the media recorder", () => {
         const type = `MuxTypeOf(${getUnits(sample.given)}, ${kinds})`;
         return `IF ${type} = Absent THEN <<>> ELSE ${type}`;
       }),
-      false,
+      { isNative: false },
     );
     expect(answers.map(getText)).toEqual(RECORDINGS.map((sample) => sample.type));
   });
@@ -72,7 +72,7 @@ describe("the media recorder", () => {
         `LET Chunk(at, isKey) == [at |-> at, number |-> 1, isKey |-> isKey, bytes |-> <<7>>]
          IN MuxClusters(<<Chunk(10, TRUE), Chunk(30010, FALSE), Chunk(30011, TRUE)>>, <<>>)`,
       ],
-      false,
+      { isNative: false },
     );
     expect(Buffer.from(getText(clusters[0] ?? ""), "latin1").toString("hex")).toBe(
       [
@@ -92,7 +92,7 @@ describe("the media recorder", () => {
       [
         "MuxMerged(<<<<[at |-> 1], [at |-> 5]>>, <<>>, <<[at |-> 0], [at |-> 5], [at |-> 9]>>>>, <<>>)",
       ],
-      false,
+      { isNative: false },
     );
     expect(chunks[0]?.match(/\d+/g)).toEqual(["0", "1", "5", "5", "9"]);
   });
@@ -103,7 +103,7 @@ describe("the media recorder", () => {
         `LET memory == [first |-> 4, blocks |-> <<<<<<1, 2, 3, 4>>, <<5, 6, 7, 8>>>>, <<<<9, 10, 11, 12>>, <<13, 14, 15, 16>>>>>>]
          IN MuxHeard(memory, 4, 6, 4, 2)`,
       ],
-      false,
+      { isNative: false },
     );
     expect(samples[0]?.replaceAll(/\s/g, "")).toBe("<<<<3,4,9,10>>,<<7,8,13,14>>>>");
   });

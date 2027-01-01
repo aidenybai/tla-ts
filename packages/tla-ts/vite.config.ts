@@ -1,9 +1,13 @@
-import { defineConfig } from "vite-plus";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { defineConfig, minify } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
 import { getBuildId } from "./scripts/build-id";
 
 const TYPESCRIPT = "@typescript/typescript6";
-const TYPESCRIPT_LOADER = "typescript6.js";
+const TYPESCRIPT_BUNDLE = "typescript/typescript.cjs";
 
 const licenseBanner = `/**
  * @license tla-ts
@@ -16,12 +20,46 @@ const licenseBanner = `/**
 
 const TYPESCRIPT_MODULE = "\0typescript";
 
+const getTypeScriptFiles = async () => {
+  const require = createRequire(import.meta.url);
+  const bundlePath = createRequire(require.resolve(TYPESCRIPT)).resolve("@typescript/old");
+  const directory = dirname(bundlePath);
+  const source = readFileSync(bundlePath, "utf8");
+  const license = source.slice(0, source.indexOf("*/") + 2);
+  const minified =
+    process.env.NODE_ENV === "production" &&
+    (await minify(bundlePath, source, {
+      compress: { keepNames: { function: true, class: true } },
+      mangle: { keepNames: true },
+      codegen: { asciiOnly: true },
+    }));
+  return [
+    {
+      fileName: TYPESCRIPT_BUNDLE,
+      source: minified ? `${license}\n${minified.code}` : source,
+    },
+    ...["LICENSE.txt", "ThirdPartyNoticeText.txt"].map((name) => ({
+      fileName: `typescript/${name}`,
+      source: readFileSync(join(directory, "..", name)),
+    })),
+    ...readdirSync(directory)
+      .filter((name) => /^lib\..*\.d\.ts$/.test(name))
+      .map((name) => ({
+        fileName: `typescript/${name}`,
+        source: readFileSync(join(directory, name)),
+      })),
+  ];
+};
+
 const BUILD_ID_NAME = "__TLA_TS_BUILD_ID__";
 
 const stampBuildId = (code: string) =>
   code.includes(BUILD_ID_NAME)
-    ? code.replaceAll(BUILD_ID_NAME, JSON.stringify(getBuildId()))
+    ? code.replaceAll(BUILD_ID_NAME, () => JSON.stringify(getBuildId()))
     : null;
+
+// Node's tmpdir gives a path through macOS's link from /var to /private/var, but a program prints the real one.
+const TEST_ENVIRONMENT = { TMPDIR: realpathSync(tmpdir()), TZ: "UTC" };
 
 const SLOW_TESTS = [
   "compile",
@@ -163,21 +201,6 @@ export default defineConfig({
       if (format !== "es") return;
       options.plugins = [
         {
-          name: "load-typescript",
-          // Node scans TypeScript's entire CommonJS bundle for named exports on an ESM import.
-          resolveId: (specifier, importer) =>
-            specifier === TYPESCRIPT && !importer?.endsWith(".d.ts")
-              ? { id: `./${TYPESCRIPT_LOADER}`, external: true }
-              : undefined,
-          generateBundle() {
-            this.emitFile({
-              type: "asset",
-              fileName: TYPESCRIPT_LOADER,
-              source: `${licenseBanner}\nexport default process.getBuiltinModule("node:module").createRequire(import.meta.url)("${TYPESCRIPT}");\n`,
-            });
-          },
-        },
-        {
           name: "keep-language-module",
           // HACK: Bundlers drop unused calls of a module's namespace, but not calls of the object that inlining makes of it.
           resolveId: (specifier, importer) =>
@@ -195,15 +218,19 @@ export default defineConfig({
       { name: "stamp-build-id", renderChunk: stampBuildId },
       // Node lexes a CommonJS module's whole source to build the namespace an import gets, about 45 ms for TypeScript.
       {
-        name: "require-typescript",
+        name: "ship-typescript",
         resolveId: {
           order: "pre",
-          handler: (id: string) => (id === "@typescript/typescript6" ? TYPESCRIPT_MODULE : null),
+          handler: (id: string) => (id === TYPESCRIPT ? TYPESCRIPT_MODULE : null),
         },
         load: (id: string) =>
           id === TYPESCRIPT_MODULE
-            ? `import { createRequire } from "node:module";\nexport default createRequire(import.meta.url)("@typescript/typescript6");`
+            ? `import { createRequire } from "node:module";\nexport default createRequire(import.meta.url)("./${TYPESCRIPT_BUNDLE}");`
             : null,
+        async generateBundle(options) {
+          if (options.format !== "es") return;
+          for (const file of await getTypeScriptFiles()) this.emitFile({ type: "asset", ...file });
+        },
       },
     ],
     target: "esnext",
@@ -230,7 +257,7 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           exclude: SLOW_TESTS,
-          env: { TZ: "UTC" },
+          env: TEST_ENVIRONMENT,
           testTimeout: 30_000,
         },
       },
@@ -238,7 +265,7 @@ export default defineConfig({
         test: {
           name: "slow",
           include: SLOW_TESTS,
-          env: { TZ: "UTC" },
+          env: TEST_ENVIRONMENT,
           hookTimeout: 600_000,
           testTimeout: 900_000,
         },

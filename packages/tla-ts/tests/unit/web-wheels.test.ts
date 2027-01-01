@@ -14,7 +14,7 @@ const WHEELS: readonly (readonly [string, string])[] = [
 it("continues a wheel event transaction at the same point for some time", async () => {
   const printed = await print(
     WHEELS.map((wheel) => wheel[0]),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(WHEELS.map((wheel) => wheel[1]));
 });

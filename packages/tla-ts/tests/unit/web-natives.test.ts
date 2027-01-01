@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { getSequence, print } from "./web-harness";
 
 const evaluate = async (expressions: readonly string[], isNative: boolean) => {
-  const printed = await print(expressions, isNative);
+  const printed = await print(expressions, { isNative });
   return printed.map((text) => (text.match(/\d+/g) ?? []).map(Number));
 };
 

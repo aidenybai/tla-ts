@@ -18,7 +18,7 @@ it("removes a response's content codings from the last one applied", async () =>
   expect(
     await print(
       cases.map((entry) => `NetUncoded(${entry[0]}, ${getSequence(entry[1])}) = ${entry[2]}`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -40,7 +40,7 @@ it("asks for the images that a style's value names", async () => {
         (entry) =>
           `[i \\in DOMAIN DrawnIn(CssTokensOf(N("${entry[0]}"))) |-> DrawnIn(CssTokensOf(N("${entry[0]}")))[i].url] = <<${entry[1].map((name) => `N("${name}")`).join(", ")}>>`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -62,7 +62,7 @@ it("takes the resolution of the image that a set gives", async () => {
         ),
         nothing,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual([...cases.map(() => "TRUE"), "TRUE"]);
 });
@@ -74,7 +74,9 @@ it("copies the objects of a new page's realm as the module does", async () => {
     '[proto |-> Obj(3), class |-> "ordinary", slots |-> [stackGet |-> Obj(6), stackSet |-> Obj(7)], props |-> <<(N("c") :> [value |-> Str(N("x")), get |-> Absent, set |-> Absent])>>]',
   ];
   const expressions = objects.map((object) => `WebMoveObject(${object}, 100, 2)`);
-  expect(await print(expressions, true)).toEqual(await print(expressions, false));
+  expect(await print(expressions, { isNative: true })).toEqual(
+    await print(expressions, { isNative: false }),
+  );
 });
 
 // https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-the-samesite-attribute
@@ -91,7 +93,7 @@ it("tells whether two addresses are of one site", async () => {
         (entry) =>
           `NetIsNear(WebParseUrl(N("${entry[0]}"), Empty).url, WebParseUrl(N("${entry[1]}"), Empty).url)`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => String(entry[2]).toUpperCase()));
 });
@@ -114,7 +116,7 @@ it("reads the time and address of a refresh", async () => {
   expect(
     await print(
       cases.map((entry) => `RefreshRead(N("${entry[0]}")) = ${entry[1]}`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -131,7 +133,7 @@ it("tells a server the site of a navigation that a service worker passes on", as
         (query, index) =>
           `NetMetadata(${query})[3][2] = N("${["same-origin", "cross-site"][index]}")`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });

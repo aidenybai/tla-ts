@@ -19,7 +19,7 @@ it("shows a page the least of a resource's type", async () => {
   expect(
     await print(
       cases.map((entry) => `NetMinimal(MimeParse(N("${entry[0]}"))) = N("${entry[1]}")`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -38,7 +38,7 @@ it("tells whether redirects left an origin that the request isn't from", async (
   expect(
     await print(
       cases.map((entry) => `NetIsAstray(<<${entry[0].map(getUrl).join(", ")}>>, ${getUrl(here)})`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => String(entry[1]).toUpperCase()));
 });
@@ -57,7 +57,7 @@ it("ends a body where its Content-Length says", async () => {
         (entry) =>
           `NetCut([method |-> N("GET")], [status |-> 200, list |-> <<<<N("Content-Length"), N("${entry[0]}")>>>>, bytes |-> N("abcdef"), rest |-> Absent]).bytes = N("${entry[1]}")`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -87,7 +87,7 @@ it("reads the pixels of a bitmap file", async () => {
   expect(
     await print(
       files.map((file) => `BmpDecode(${file}) = ${picture}`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(files.map(() => "TRUE"));
 });

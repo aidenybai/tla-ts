@@ -78,21 +78,21 @@ const ROWS: readonly (readonly [Field, string])[] = [
   [{ local: "input", value: "", attributes: { type: "submit", value: "" } }, "no text"],
 ];
 
-const getOption = (id: number, text: string, isSelected: boolean) =>
-  `[slots |-> [iface |-> "HTMLOptionElement", ns |-> WebHtmlNamespace, local |-> N("option"), parent |-> [type |-> "object", id |-> 1], next |-> ${id === 3 ? "Null" : `[type |-> "object", id |-> ${id + 1}]`}, first |-> Null, isSelected |-> ${isSelected ? "TRUE" : "FALSE"}, attrs |-> <<[ns |-> Null, local |-> N("label"), value |-> N("${text}")]>>]]`;
+const getOption = (id: number, text: string, options: { isSelected: boolean }) =>
+  `[slots |-> [iface |-> "HTMLOptionElement", ns |-> WebHtmlNamespace, local |-> N("option"), parent |-> [type |-> "object", id |-> 1], next |-> ${id === 3 ? "Null" : `[type |-> "object", id |-> ${id + 1}]`}, first |-> Null, isSelected |-> ${options.isSelected ? "TRUE" : "FALSE"}, attrs |-> <<[ns |-> Null, local |-> N("label"), value |-> N("${text}")]>>]]`;
 
 const getSelect = (attributes: string) =>
   `[slots |-> [iface |-> "HTMLSelectElement", ns |-> WebHtmlNamespace, local |-> N("select"), parent |-> Null, next |-> Null, first |-> [type |-> "object", id |-> 2], attrs |-> <<${attributes}>>]]`;
 
 it("shows the label of a drop-down box's chosen option, and no text of its own in a list box", async () => {
   const getPicked = (attributes: string) =>
-    `LET state == [objs |-> PackHeap(<<${getSelect(attributes)}, ${getOption(2, "One", false)}, ${getOption(3, "Two", true)}>>)]
+    `LET state == [objs |-> PackHeap(<<${getSelect(attributes)}, ${getOption(2, "One", { isSelected: false })}, ${getOption(3, "Two", { isSelected: true })}>>)]
          box == FieldLine([s |-> state, cx |-> [known |-> <<>>]], [node |-> ${FIELD}, v |-> ${FIELD_STYLE}])
      IN IF FieldName(state, ${FIELD}) = Absent THEN "a list" ELSE box.kids[1].units = N("Two")`;
   expect(
     await print(
       [getPicked(""), getPicked('[ns |-> Null, local |-> N("size"), value |-> N("2")]')],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", '"a list"']);
 });
@@ -100,7 +100,7 @@ it("shows the label of a drop-down box's chosen option, and no text of its own i
 it("shows a field's value, or its placeholder in the placeholder's style", async () => {
   const shown = await print(
     ROWS.map((row) => getShown(row[0])),
-    false,
+    { isNative: false },
   );
   expect(
     shown.map((units) =>
@@ -137,7 +137,7 @@ const OVERFLOWS: readonly (readonly [string, string, string])[] = [
 it("scrolls a text field along its line, and clips a drop-down box", async () => {
   const printed = await print(
     OVERFLOWS.map((row) => row[0].replace("__X__", row[1]).replace("__Y__", row[2])),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(OVERFLOWS.map(() => "TRUE"));
 });
@@ -154,7 +154,7 @@ it("shrinks fields with a percentage for their width, but not buttons", async ()
         getShrinking("color"),
         `FieldShrinks(${getControl("select", {})}, ${FIELD})`,
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "TRUE"]);
 });
@@ -171,7 +171,7 @@ it("stretches a positioned form control, but not an image button", async () => {
         getStretched("text", "Null"),
         getStretched("text", `LayoutPseudo(${FIELD}, N("::marker"))`),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "FALSE", "FALSE", "FALSE"]);
 });
@@ -186,7 +186,7 @@ it("keeps an ellipsis and plain text in the anonymous block of a field", async (
         getLent("unicode-bidi", "plaintext"),
         getLent("float", "left"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE"]);
 });
@@ -196,7 +196,7 @@ it("wraps the submitted lines of a hard text area after spaces where it can", as
   expect(
     await print(
       ["one two three", "abcdefgh", "one"].map((line) => `FormLine(N("${line}"), 5)`),
-      false,
+      { isNative: false },
     ),
   ).toEqual(["one \ntwo \nthree", "abcde\nfgh", "one"].map((line) => getUnits(line)));
 });
@@ -209,7 +209,9 @@ it("finds the place in wrapped lines that is nearest to a point", async () => {
          Line(i) == [k |-> "text", node |-> 1, x |-> 0, y |-> (i - 1) * 1280, w |-> 4 * font.advance, h |-> 1280, from |-> 4 * i - 3, to |-> 4 * i + 1, isBack |-> FALSE, isShut |-> FALSE, hyphen |-> 0, case |-> N("none"), mode |-> N("horizontal-tb"), font |-> font]
      IN ViewNearest([objs |-> <<>>], N("abcdefgh"), <<Line(1), Line(2)>>, LayoutNum(${across} * font.advance), NumFromInt(${down}))[2]`;
   expect(
-    await print([getNearest(1, 5), getNearest(3, 25), getNearest(9, 25), getNearest(2, 90)], false),
+    await print([getNearest(1, 5), getNearest(3, 25), getNearest(9, 25), getNearest(2, 90)], {
+      isNative: false,
+    }),
   ).toEqual(["1", "7", "8", "6"]);
 });
 
@@ -227,7 +229,7 @@ it("puts a caret at the end of a field's text where the field's lines end", asyn
         getPlace("sideways-lr", "TRUE"),
         getPlace("horizontal-tb", "TRUE", "FALSE"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual([
     "<<40, 20, 0, 40>>",

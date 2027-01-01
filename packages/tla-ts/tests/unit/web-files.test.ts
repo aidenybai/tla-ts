@@ -42,7 +42,7 @@ describe.each([
           (entry) =>
             `(${entry[0]}) = ${entry[1].replaceAll(/"([^"]+)"/g, (_text, units: string) => getUnits(units))}`,
         ),
-        mode.isNative,
+        { isNative: mode.isNative },
       ),
     ).toEqual(cases.map(() => "TRUE"));
   });
@@ -61,7 +61,7 @@ describe.each([
     expect(
       await print(
         cases.map((entry) => entry[0]),
-        mode.isNative,
+        { isNative: mode.isNative },
       ),
     ).toEqual(cases.map((entry) => entry[1]));
   });
@@ -78,7 +78,7 @@ it("tells the first file of a file input behind a path that isn't real", async (
       `${getPath("<<>>", 1)} = <<>>`,
       `${getPath("<<>>", 4)} = <<>>`,
     ],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["TRUE", "TRUE", "TRUE"]);
 });

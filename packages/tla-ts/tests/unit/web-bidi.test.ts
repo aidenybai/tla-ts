@@ -47,7 +47,7 @@ it("finds the levels of Unicode's own cases", async () => {
   levels == BidiLevels(cells, base)
 IN base = ${row[2]} /\\ \\A i \\in DOMAIN wanted : wanted[i] \\in {-1, levels[i]}`;
     }),
-    true,
+    { isNative: true },
   );
   expect(CASES.filter((_row, index) => printed[index] !== "TRUE")).toEqual([]);
 });
@@ -60,7 +60,7 @@ it("orders the characters of Unicode's own cases", async () => {
       const order = row[4].split(" ").map((index) => places.indexOf(Number(index)) + 1);
       return `BidiOrder(${getSequence(places.map((place) => levels[place]))}) = ${getSequence(order)}`;
     }),
-    true,
+    { isNative: true },
   );
   expect(CASES.filter((_row, index) => printed[index] !== "TRUE")).toEqual([]);
 });

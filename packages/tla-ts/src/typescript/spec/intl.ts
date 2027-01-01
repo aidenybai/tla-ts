@@ -756,6 +756,7 @@ const deserializeFileLiterals = (json: string): FileLiterals | undefined => {
       hasSupportedValuesOf: raw.hasSupportedValuesOf,
     };
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -1021,6 +1022,7 @@ const getCanonical = (locales: string | string[] | undefined) => {
     }
     return result;
   }
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text, and no locale holds the separator
   const listKey = locales.join("\0");
   if (canonicalLocaleListCache.has(listKey)) return canonicalLocaleListCache.get(listKey);
   let result: string[] | undefined;
@@ -1626,12 +1628,14 @@ const getDateEntries = (literals: Literals, words: ReadonlySet<string>, hostTime
     )) {
       const requested = getCanonical(locales);
       if (requested === undefined) continue;
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text, and no locale holds the separator
       const requestedKey = requested.join(",");
       const requestedUnits = requested.map(getUnitsOf).join(", ");
       for (let bi = 0; bi < bags.length; bi++) {
         const read = bagReads[bi];
         if (read === undefined) continue;
         const bag = bags[bi];
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
         const cfgKey = `${method}\0${requestedKey}\0${bagKeys[bi]}`;
         let timeCache = dateFormatConfigCache.get(cfgKey);
         if (timeCache === undefined) {
@@ -2246,6 +2250,7 @@ const getAnswerStrings = (answer: string): readonly string[] => {
 const MAX_BAG_READ_CACHE = 4096;
 const bagReadCache = new Map<string, string | undefined>();
 const getCachedRead = (service: Service, bag: Record<string, unknown>, bagKey: string) => {
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache counts its entries, which nested tables would change
   const key = `${service.name}\0${bagKey}`;
   if (bagReadCache.has(key)) return bagReadCache.get(key);
   const result = getRead(service, bag);
@@ -2306,6 +2311,7 @@ const getCachedAnswerFormatRangeToParts = (
     cache = new Map();
     answerFormatRangeToPartsCache.set(format, cache);
   }
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache counts its entries, which nested tables would change
   const key = `${startKey}\0${endKey}`;
   if (cache.has(key)) return cache.get(key);
   const result = getAnswer(() => getParts(format.formatRangeToParts(start, end)));
@@ -2506,6 +2512,7 @@ const computeHostIntlCacheKey = (
   literals: Literals,
 ): string | undefined => {
   const serviceNames = new Set(services.map((s) => s.name));
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- no service or time zone holds the separator
   let key = `${services.map((s) => s.name).join(",")}|${isNamed ? 1 : 0}|${isLocaleRead ? 1 : 0}|${timeZone}|${hostTimeZone}|`;
   const relevantWords = [
     "compare",
@@ -2753,10 +2760,12 @@ export const getHostIntl = (
     for (const locales of getLocaleCandidates(service, literals)) {
       const requested = getCanonical(locales);
       if (requested === undefined) continue;
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text, and no locale holds the separator
       const requestedKey = requested.join(",");
       if (seenRequested.has(requestedKey)) continue;
       seenRequested.add(requestedKey);
       if (requested.length > 0) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache counts its entries, which nested tables would change
         const supportKey = `${service.name}\0${requestedKey}`;
         let isUnsupported = unsupportedLocaleCache.get(supportKey);
         if (isUnsupported === undefined) {
@@ -2826,6 +2835,7 @@ export const getHostIntl = (
         ) {
           continue;
         }
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
         const constructKey = `${hostTimeZone}\0${service.name}\0${requestedKey}\0${bagKeys[position]}`;
         let cachedConstruct = constructedServiceCache.get(constructKey);
         if (cachedConstruct === undefined) {
@@ -2936,9 +2946,11 @@ export const getHostIntl = (
       if (entries.size > MOST_ENTRIES) break;
       const requested = getCanonical(locales);
       if (requested === undefined || requested.length === 0) continue;
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text, and no locale holds the separator
       const reqKey = requested.join(",");
       const reqUnits = requested.map(getCachedUnitsOf).join(", ");
       const keyPrefix = `<<"String", <<<<${reqUnits}>>>>, "${method}", <<`;
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
       const cacheKey = `${method}\0${reqKey}`;
       let perLocale = stringCaseCache.get(cacheKey);
       if (perLocale === undefined) {

@@ -83,7 +83,7 @@ it("tells when a stored response can answer a request", async () => {
         (entry) =>
           `NetReuse(${getState(entry.seconds)}, ${getList(entry.asked)}, ${getEntry(entry.status, entry.given)})`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => `"${entry.use}"`));
 });
@@ -105,7 +105,7 @@ it("answers a range from a stored response", async () => {
         (entry) =>
           `LET part == NetPart(${response}, NetRange(N("${entry[0]}"))) IN (IF part = Absent THEN Absent ELSE <<FetchGet(part.list, N("content-range")), part.bytes>>) = ${entry[1]}`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });

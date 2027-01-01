@@ -32,22 +32,35 @@ export const findMemberNames = (nodes: readonly ts.Node[], names: readonly strin
 };
 
 const isTested = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (ts.isParenthesizedExpression(parent)) return isTested(parent);
-  if (ts.isPrefixUnaryExpression(parent)) return parent.operator === ts.SyntaxKind.ExclamationToken;
-  if (ts.isIfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent))
-    return parent.expression === node;
-  if (ts.isForStatement(parent) || ts.isConditionalExpression(parent))
-    return parent.condition === node;
-  if (!ts.isBinaryExpression(parent)) return ts.isTypeOfExpression(parent);
-  const operator = parent.operatorToken.kind;
-  if (operator === ts.SyntaxKind.AmpersandAmpersandToken || operator === ts.SyntaxKind.BarBarToken)
-    return parent.left === node || isTested(parent);
-  return (
-    (operator === ts.SyntaxKind.EqualsEqualsEqualsToken ||
-      operator === ts.SyntaxKind.ExclamationEqualsEqualsToken) &&
-    ts.isNumericLiteral(parent.left === node ? parent.right : parent.left)
-  );
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (ts.isParenthesizedExpression(parent)) {
+      current = parent;
+      continue;
+    }
+    if (ts.isPrefixUnaryExpression(parent))
+      return parent.operator === ts.SyntaxKind.ExclamationToken;
+    if (ts.isIfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent))
+      return parent.expression === current;
+    if (ts.isForStatement(parent) || ts.isConditionalExpression(parent))
+      return parent.condition === current;
+    if (!ts.isBinaryExpression(parent)) return ts.isTypeOfExpression(parent);
+    const operator = parent.operatorToken.kind;
+    if (
+      operator === ts.SyntaxKind.AmpersandAmpersandToken ||
+      operator === ts.SyntaxKind.BarBarToken
+    ) {
+      if (parent.left === current) return true;
+      current = parent;
+      continue;
+    }
+    return (
+      (operator === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+        operator === ts.SyntaxKind.ExclamationEqualsEqualsToken) &&
+      ts.isNumericLiteral(parent.left === current ? parent.right : parent.left)
+    );
+  }
 };
 
 const isTestedIn = (scope: ts.Node, name: string): boolean =>

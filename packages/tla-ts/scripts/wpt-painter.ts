@@ -177,8 +177,8 @@ const SAMPLES_ACROSS = 4;
 
 const ROW_SHIFT = 0.003;
 
-const parseColor = (text: string, current = ""): Color => {
-  if (text === "currentcolor") return parseColor(current);
+const parseColor = (given: string, current = ""): Color => {
+  const text = given === "currentcolor" ? current : given;
   if (text === "") return { kind: "plain", value: 0, alpha: 0 };
   const color = readColor(text);
   return color === undefined
@@ -536,7 +536,10 @@ const getImages = (row: BoxRow, readPicture: ReadPicture): ImageLayer[] | string
     row.backdrop === null
       ? []
       : getLayers(
-          { ...row.backdrop, images: row.backdrop.images.replaceAll("currentcolor", row.color) },
+          {
+            ...row.backdrop,
+            images: row.backdrop.images.replaceAll("currentcolor", () => row.color),
+          },
           readPicture,
         );
   if (layers === undefined) return `background-image:${row.backdrop?.images}`;
@@ -1339,10 +1342,14 @@ const getOnCanvas = (row: Row): Row => {
   return { ...row, shot: { ...row.shot, rows } };
 };
 
+interface PaintOptions {
+  hasBoxLetters?: boolean;
+}
+
 export const paintSketch = (
   sketch: string,
   readPicture: ReadPicture,
-  hasBoxLetters = false,
+  options: PaintOptions = {},
   sample = MIDDLE,
 ): Canvas => {
   const page: Canvas = {
@@ -1359,7 +1366,7 @@ export const paintSketch = (
     guards: /"isGuarded":true|"rest":"embed:/.test(sketch) ? new Uint8Array(WIDTH * HEIGHT) : null,
   };
   const rows: Row[] = JSON.parse(sketch);
-  paintRows(page, rows.map(getOnCanvas), readPicture, hasBoxLetters);
+  paintRows(page, rows.map(getOnCanvas), readPicture, options.hasBoxLetters === true);
   return page;
 };
 
@@ -1382,8 +1389,8 @@ const compareSamples = (
 ): Comparison => {
   const sums = new Map<number, number[]>();
   for (const sample of samples) {
-    const painted = paintSketch(test, readPicture, false, sample);
-    const wanted = paintSketch(reference, readPicture, false, sample);
+    const painted = paintSketch(test, readPicture, {}, sample);
+    const wanted = paintSketch(reference, readPicture, {}, sample);
     for (let spot = 0; spot < painted.pixels.length; spot += 1) {
       const ink = painted.pixels[spot];
       const other = wanted.pixels[spot];

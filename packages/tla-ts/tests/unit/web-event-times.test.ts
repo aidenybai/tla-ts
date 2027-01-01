@@ -13,7 +13,7 @@ it("moves the clock when a script makes an event", async () => {
   const later = `WebEventNew(${first}.s, ${EVENT}, ${GIVEN})`;
   const printed = await print(
     [`NumLess(O(${first}.s, ${EVENT}).slots.time, O(${later}.s, ${EVENT}).slots.time)`],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["TRUE"]);
 });

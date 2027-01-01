@@ -29,7 +29,7 @@ it("turns areas and anchor functions around", async () => {
         ? `FallArea(N("${one[2]}"), ${way}, ${HOLD})`
         : `FallText(N("${one[2]}"), ${way}, 2)`;
     }),
-    false,
+    { isNative: false },
   );
   expect(
     printed.map((codes) => String.fromCharCode(...(codes.match(/\d+/g) ?? []).map(Number))),
@@ -47,7 +47,7 @@ const AREAS: readonly (readonly [string, string])[] = [
 it("reads the tracks of a position area", async () => {
   const printed = await print(
     AREAS.map((one) => `AnchorArea(N("${one[0]}"), ${HOLD}, ${HOLD})`),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(AREAS.map((one) => one[1]));
 });
@@ -63,7 +63,7 @@ const ASKING: readonly (readonly [string, string])[] = [
 it("knows which values need a default anchor", async () => {
   const printed = await print(
     ASKING.map((one) => `ShroudAsks(CssTokensOf(N("${one[0]}")))`),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(ASKING.map((one) => one[1]));
 });

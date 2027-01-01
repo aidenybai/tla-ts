@@ -27,7 +27,7 @@ describe("what moved in a frame", () => {
           [10, 0, 20, 10],
         ],
       ].map((rects) => `NumToInt(ShiftArea(${getRects(rects)}))`),
-      true,
+      { isNative: true },
     );
     expect(areas).toEqual(["100", "175", "100", "200"]);
   });
@@ -47,7 +47,7 @@ describe("what moved in a frame", () => {
         (others) =>
           `NumToInt(ShiftArea(ShiftCut(${getRects([[0, 0, 10, 10]])}, ${getRects(others)})))`,
       ),
-      true,
+      { isNative: true },
     );
     expect(left).toEqual(["0", "60", "64", "100", "0"]);
   });
@@ -61,7 +61,7 @@ describe("what a frame shows of an image", () => {
           `SightFit(N("${fit}"), [width |-> NumFromInt(40), height |-> NumFromInt(20)], ${getNumbers([100, 100])})`,
         ),
       ),
-      true,
+      { isNative: true },
     );
     expect(sizes).toEqual([
       "<<100, 100>>",
@@ -81,7 +81,7 @@ describe("what a frame shows of an image", () => {
         "rgb(0, 0, 0)",
         "rgba(0, 0, 0, 0.5)",
       ].map((color) => `SightIsClear(N("${color}"))`),
-      true,
+      { isNative: true },
     );
     expect(answers).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"]);
   });
@@ -94,7 +94,7 @@ describe("a user's interactions", () => {
         "DeedNext([DeedStart EXCEPT !.first = 100]).id",
         "DeedNext(DeedNext([DeedStart EXCEPT !.first = 100]).d).id",
       ],
-      true,
+      { isNative: true },
     );
     expect(ids).toEqual(["107", "114"]);
   });
@@ -104,7 +104,7 @@ describe("a user's interactions", () => {
       [
         "[index \\in 1..2 |-> DeedNamed([DeedStart EXCEPT !.list = <<[key |-> 1, id |-> 0], [key |-> 2, id |-> Absent]>>], 2, 107).list[index].id]",
       ],
-      true,
+      { isNative: true },
     );
     expect(ids).toEqual(["<<0, 107>>"]);
   });
@@ -118,7 +118,7 @@ describe("a user's interactions", () => {
         "TrailLater([count |-> 3], Absent).count",
         "TrailLater(Absent, Absent) = Absent",
       ],
-      true,
+      { isNative: true },
     );
     expect(counts).toEqual(["2", "3", "2", "3", "TRUE"]);
   });
@@ -138,7 +138,7 @@ describe.each([
         'FetchFind(N("abc"), N("c"), 4)',
         'FetchFind(N("ab"), N("abc"), 1)',
       ],
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(places).toEqual(["1", "4", "0", "2", "0", "0"]);
   });
