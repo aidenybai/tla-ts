@@ -73,12 +73,19 @@ const getCalleeName = (call: ts.CallExpression) => {
 };
 
 const isModuleValue = (node: ts.Expression): boolean => {
-  const inner = skipCasts(node);
-  return ts.isAwaitExpression(inner) || ts.isPropertyAccessExpression(inner)
-    ? isModuleValue(inner.expression)
-    : ts.isCallExpression(inner) &&
-        (inner.expression.kind === ts.SyntaxKind.ImportKeyword ||
-          (ts.isIdentifier(inner.expression) && inner.expression.text === "require"));
+  let current = node;
+  for (;;) {
+    const inner = skipCasts(current);
+    if (ts.isAwaitExpression(inner) || ts.isPropertyAccessExpression(inner)) {
+      current = inner.expression;
+      continue;
+    }
+    return (
+      ts.isCallExpression(inner) &&
+      (inner.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(inner.expression) && inner.expression.text === "require"))
+    );
+  }
 };
 
 const getCallerFile = (file: ts.SourceFile): CallerFile => {
@@ -111,12 +118,16 @@ const getCallerFile = (file: ts.SourceFile): CallerFile => {
   return { file, calls, imported };
 };
 
-const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>, isDefaultExported: boolean) => {
+const isCalling = (
+  file: ts.SourceFile,
+  names: ReadonlySet<string>,
+  options: { isDefaultExported: boolean },
+) => {
   const callees = new Set(names);
   const calls: ts.CallExpression[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) calls.push(node);
-    if (ts.isImportClause(node) && node.name !== undefined && isDefaultExported)
+    if (ts.isImportClause(node) && node.name !== undefined && options.isDefaultExported)
       callees.add(node.name.text);
     if (ts.isImportEqualsDeclaration(node)) callees.add(node.name.text);
     if (ts.isImportSpecifier(node) && names.has((node.propertyName ?? node.name).text))
@@ -200,32 +211,35 @@ const canExit = (node: ts.Node): boolean =>
   ts.isThrowStatement(node) ||
   (!ts.isFunctionLike(node) && (ts.forEachChild(node, canExit) ?? false));
 
+const isBehindOwnCondition = (node: ts.Node, parent: ts.Node) =>
+  (ts.isIfStatement(parent) && node !== parent.expression) ||
+  (ts.isWhileStatement(parent) &&
+    node !== parent.expression &&
+    parent.expression.kind !== ts.SyntaxKind.TrueKeyword) ||
+  (ts.isForStatement(parent) &&
+    parent.condition !== undefined &&
+    node !== parent.initializer &&
+    node !== parent.condition) ||
+  ((ts.isForInStatement(parent) || ts.isForOfStatement(parent)) && node === parent.statement) ||
+  (ts.isConditionalExpression(parent) && node !== parent.condition) ||
+  (ts.isBinaryExpression(parent) &&
+    node === parent.right &&
+    SHORT_CIRCUITS.has(parent.operatorToken.kind)) ||
+  (ts.isOptionalChain(parent) && node !== parent.expression) ||
+  ((ts.isParameter(parent) || ts.isBindingElement(parent)) && node === parent.initializer) ||
+  ts.isDefaultClause(parent) ||
+  (ts.isCaseClause(parent) && node !== parent.expression) ||
+  ts.isCatchClause(parent) ||
+  (ts.isBlock(parent) &&
+    parent.statements.some((statement) => statement.end <= node.pos && canExit(statement)));
+
 const isBehindCondition = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (ts.isFunctionLike(node) || ts.isSourceFile(node)) return false;
-  return (
-    (ts.isIfStatement(parent) && node !== parent.expression) ||
-    (ts.isWhileStatement(parent) &&
-      node !== parent.expression &&
-      parent.expression.kind !== ts.SyntaxKind.TrueKeyword) ||
-    (ts.isForStatement(parent) &&
-      parent.condition !== undefined &&
-      node !== parent.initializer &&
-      node !== parent.condition) ||
-    ((ts.isForInStatement(parent) || ts.isForOfStatement(parent)) && node === parent.statement) ||
-    (ts.isConditionalExpression(parent) && node !== parent.condition) ||
-    (ts.isBinaryExpression(parent) &&
-      node === parent.right &&
-      SHORT_CIRCUITS.has(parent.operatorToken.kind)) ||
-    (ts.isOptionalChain(parent) && node !== parent.expression) ||
-    ((ts.isParameter(parent) || ts.isBindingElement(parent)) && node === parent.initializer) ||
-    ts.isDefaultClause(parent) ||
-    (ts.isCaseClause(parent) && node !== parent.expression) ||
-    ts.isCatchClause(parent) ||
-    (ts.isBlock(parent) &&
-      parent.statements.some((statement) => statement.end <= node.pos && canExit(statement))) ||
-    isBehindCondition(parent)
-  );
+  let current = node;
+  while (!ts.isFunctionLike(current) && !ts.isSourceFile(current)) {
+    if (isBehindOwnCondition(current, current.parent)) return true;
+    current = current.parent;
+  }
+  return false;
 };
 
 const getDeclaredValue = (declaration: ts.Declaration): ts.Node | undefined => {
@@ -249,11 +263,15 @@ const getAssignedName = (node: ts.Node) =>
       ? node.text
       : undefined;
 
-const isMemberOf = (node: ts.Expression, owners: ReadonlySet<string>): boolean =>
-  ts.isIdentifier(node)
-    ? owners.has(node.text)
-    : (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
-      isMemberOf(node.expression, owners);
+const isMemberOf = (node: ts.Expression, owners: ReadonlySet<string>): boolean => {
+  let current = node;
+  for (;;) {
+    if (ts.isIdentifier(current)) return owners.has(current.text);
+    if (!(ts.isPropertyAccessExpression(current) || ts.isElementAccessExpression(current)))
+      return false;
+    current = current.expression;
+  }
+};
 
 const isRenaming = (
   file: ts.SourceFile,
@@ -264,11 +282,15 @@ const isRenaming = (
     const name = original === undefined ? undefined : getAssignedName(original);
     return name !== undefined && names.has(name) && name !== getAssignedName(renamed);
   };
-  const isPassed = (value: ts.Expression | undefined, renamed: ts.Node, isMember: boolean) => {
+  const isPassed = (
+    value: ts.Expression | undefined,
+    renamed: ts.Node,
+    options: { isMember: boolean },
+  ) => {
     if (value === undefined) return false;
     const inner = skipCasts(value);
     return (
-      (ts.isIdentifier(inner) ? bound.has(inner.text) : isMember || isModuleValue(inner)) &&
+      (ts.isIdentifier(inner) ? bound.has(inner.text) : options.isMember || isModuleValue(inner)) &&
       isRenamed(inner, renamed)
     );
   };
@@ -284,12 +306,14 @@ const isRenaming = (
         node.initializer !== undefined &&
         isModuleValue(node.initializer) &&
         node.name.elements.some((element) => isRenamed(element.propertyName, element.name))) ||
-      (ts.isVariableDeclaration(node) && isPassed(node.initializer, node.name, false)) ||
-      (ts.isPropertyAssignment(node) && isPassed(node.initializer, node.name, false)) ||
-      (ts.isExportAssignment(node) && isPassed(node.expression, node, true)) ||
+      (ts.isVariableDeclaration(node) &&
+        isPassed(node.initializer, node.name, { isMember: false })) ||
+      (ts.isPropertyAssignment(node) &&
+        isPassed(node.initializer, node.name, { isMember: false })) ||
+      (ts.isExportAssignment(node) && isPassed(node.expression, node, { isMember: true })) ||
       (ts.isBinaryExpression(node) &&
         node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        isPassed(node.right, node.left, isMemberOf(node.left, EXPORTS_NAMES)))
+        isPassed(node.right, node.left, { isMember: isMemberOf(node.left, EXPORTS_NAMES) }))
     )
       return true;
     return ts.forEachChild(node, visit) ?? false;
@@ -298,10 +322,11 @@ const isRenaming = (
 };
 
 const isExtendingScope = (file: ts.SourceFile) => {
-  const visit = (node: ts.Node, isAugmentation: boolean): boolean => {
+  const visit = (node: ts.Node, options: { isAugmentation: boolean }): boolean => {
     if (
       ts.isNamespaceExportDeclaration(node) ||
-      (isAugmentation && (ts.isImportEqualsDeclaration(node) || ts.isExportDeclaration(node))) ||
+      (options.isAugmentation &&
+        (ts.isImportEqualsDeclaration(node) || ts.isExportDeclaration(node))) ||
       (ts.isBinaryExpression(node) &&
         node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
         !ts.isIdentifier(node.left) &&
@@ -310,12 +335,14 @@ const isExtendingScope = (file: ts.SourceFile) => {
     )
       return true;
     const isAugmenting =
-      isAugmentation ||
+      options.isAugmentation ||
       (ts.isModuleDeclaration(node) &&
         (ts.isStringLiteral(node.name) || (node.flags & ts.NodeFlags.GlobalAugmentation) !== 0));
-    return ts.forEachChild(node, (child) => visit(child, isAugmenting)) ?? false;
+    return (
+      ts.forEachChild(node, (child) => visit(child, { isAugmentation: isAugmenting })) ?? false
+    );
   };
-  return visit(file, false);
+  return visit(file, { isAugmentation: false });
 };
 
 export const findCallSites = (search: CallSearch): CallSite[][] => {
@@ -474,12 +501,14 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
       const mayExtend = (isNamed || isOwnFile) && SCOPE_TEXT.test(given.text);
       const mayCall = isNamed && !listed.has(realFile);
       if (!mayExtend && !mayCall) return false;
-      const file = ts.createSourceFile(given.path, given.text, ts.ScriptTarget.Latest);
+      const file = ts.createSourceFile(given.path, given.text, ts.ScriptTarget.Latest, false);
       return (
         (mayExtend && isExtendingScope(file)) ||
         (mayCall &&
           (isRenaming(file, names, getCallerFile(file).imported) ||
-            (isOwnFile && getPackagePath(realFile) === undefined && isCalling(file, names, false))))
+            (isOwnFile &&
+              getPackagePath(realFile) === undefined &&
+              isCalling(file, names, { isDefaultExported: false }))))
       );
     };
     if (
@@ -494,7 +523,7 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
     let isUnsure = false;
     const loaded = load(candidates, (file) => {
       if (isUnsure) return false;
-      const isCaller = isCalling(file, names, false);
+      const isCaller = isCalling(file, names, { isDefaultExported: false });
       isUnsure =
         isRenaming(file, names, getCallerFile(file).imported) ||
         (isCaller && !mentioningModule.has(file.fileName));
@@ -521,6 +550,6 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
   };
   return (
     findNarrowly() ??
-    findAll(load(callers, (file) => isCalling(file, search.names, isDefaultExported)))
+    findAll(load(callers, (file) => isCalling(file, search.names, { isDefaultExported })))
   );
 };

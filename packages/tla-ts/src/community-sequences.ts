@@ -59,6 +59,8 @@ import {
   type Value,
 } from "./values";
 
+const IS_NOT_NORMALIZED = false;
+
 const VALUE = "tlc2.value.impl.Value";
 const OPERATOR = "tlc2.value.impl.OpValue";
 
@@ -190,7 +192,7 @@ const foldOnSet = (
   if (forEachChargedElement(coverage, set, visit)) return result;
   const drawn = shareSubsetBase(set, coverage);
   const elements = getChargedElements(coverage, drawn, () => getStreamedElements(drawn));
-  const draws = createChargedEnumerator(coverage, drawn, elements, false);
+  const draws = createChargedEnumerator(coverage, drawn, elements, IS_NOT_NORMALIZED);
   for (const element of elements) {
     draws.next();
     visit(element);
