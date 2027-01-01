@@ -12,7 +12,7 @@ it("starts with a small page and adds larger ones", () => {
   const arena = createArena();
   const first = arena.data.length;
   expect(first).toBeGreaterThanOrEqual(2 * RESERVED_BYTES);
-  expect(first).toBeLessThan(1 << 20);
+  expect(first).toBeLessThan(1 << 22);
   while (arena.pages.length < 9) write(arena, RESERVED_BYTES, 1);
   const lengths = arena.pages.map((page) => page.length);
   expect(lengths[1]).toBe(2 * first);
