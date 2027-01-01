@@ -67,7 +67,7 @@ export class Session {
   private connection: Connection | undefined;
   private hasCases: boolean | undefined;
   private host: FileHost | undefined;
-  private nestedHost: FileHost | undefined;
+  private readonly nestedHosts: FileHost[];
   private emptyResolver: number | undefined;
   building: number | undefined;
 
@@ -77,7 +77,7 @@ export class Session {
     this.connection = undefined;
     this.hasCases = undefined;
     this.host = undefined;
-    this.nestedHost = undefined;
+    this.nestedHosts = [];
     this.emptyResolver = undefined;
     this.building = undefined;
   }
@@ -146,18 +146,19 @@ export class Session {
   }
 
   private runWithNestedHost<Result>(host: FileHost | undefined, run: () => Result): Result {
-    const outer = this.nestedHost;
-    this.nestedHost = host;
+    if (host === undefined) return run();
+    this.nestedHosts.push(host);
     try {
       return run();
     } finally {
-      this.nestedHost = outer;
+      this.nestedHosts.pop();
     }
   }
 
   private answerFile(question: FileQuestion, remotePath: string): FileAnswer {
     const path = getHostPath(remotePath);
-    const host = this.nestedHost?.rootPaths?.has(path) === true ? this.nestedHost : this.host;
+    const host =
+      this.nestedHosts.findLast((nested) => nested.rootPaths?.has(path) === true) ?? this.host;
     if (question === "realpath") {
       if (isScriptPath(remotePath)) return remotePath;
       const realpath = host?.realpath;

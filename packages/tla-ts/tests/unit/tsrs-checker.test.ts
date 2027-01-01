@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
+import { type FileHost, Session } from "../../src/tsrs/session";
 import { createProgram } from "../../src/typescript/program";
 import { getProgramSystem } from "../../src/typescript/system";
 import { typescript6 } from "./typescript-6";
@@ -219,4 +220,32 @@ it("checks a package whose JavaScript and declarations name different files alik
   const variable = statement.declarationList.declarations[0];
   const type = program.checker.getTypeAtLocation(variable.name);
   expect(program.checker.typeToString(type)).toBe("readonly [7, any[]]");
+});
+
+it("answers for each program that is still loading, and not only for the last one", () => {
+  const found: unknown[] = [];
+  const session = new Session((answers) => ({
+    requestText: () => {
+      for (const path of ["/first.js", "/second.js", "/model.ts", "/missing.js"]) {
+        found.push(answers.answerFile("fileExists", path));
+      }
+      return "";
+    },
+    requestBytes: () => new Uint8Array(),
+  }));
+  const getHost = (path: string): FileHost => ({
+    rootPaths: new Map([[path, path]]),
+    readFile: () => undefined,
+    fileExists: (name) => name === path,
+    directoryExists: undefined,
+    realpath: undefined,
+    getAccessibleEntries: undefined,
+    resolveModule: undefined,
+  });
+  session.runWithHost(getHost("/model.ts"), () =>
+    session.runWithHost(getHost("/first.js"), () =>
+      session.runWithHost(getHost("/second.js"), () => session.ask("initialize", null)),
+    ),
+  );
+  expect(found).toEqual([true, true, true, false]);
 });

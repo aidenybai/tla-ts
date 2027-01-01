@@ -339,7 +339,7 @@ const loadProgram = (
   const names = given.rootNames.map((name) => getProgramPath(getRemoteName(name, directory)));
   const hasOneFile = isAlone(given);
   // HACK: tsrs looks for a package.json in each folder above a file, so a file that is checked alone gets a name at the root.
-  const remoteNames = hasOneFile ? names.map((name) => name.slice(name.lastIndexOf("/"))) : names;
+  const remoteNames = hasOneFile ? names.map((name) => `/${encodeURIComponent(name)}`) : names;
   const roots = new Map(
     given.rootNames.map((name, index) => [getHostPath(remoteNames[index]), name]),
   );
