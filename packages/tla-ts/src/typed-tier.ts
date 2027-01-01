@@ -11596,6 +11596,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
+const LATE_HANDOFF_STATES = 50_000;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -12367,6 +12368,7 @@ const search = (
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
+    if (plains.isPruned && statistics.generated < LATE_HANDOFF_STATES) return index;
     if (!isPoolLoaded) {
       const fingerprinter = isFingerprinted ? getStateFingerprinter().code : undefined;
       if (isFingerprinted && fingerprinter === undefined) {
