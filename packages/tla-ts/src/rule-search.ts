@@ -1,4 +1,5 @@
 import { attempt, FINGERPRINT_BODY, RuleLevel } from "./rule-plans";
+import { once } from "./once";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 
@@ -349,9 +350,12 @@ const createRuleSteps = (
     reads: number[] | undefined,
   ) => {
     const step = createRunner(getBody(source), { states: ["state", "parent"] });
-    const initial = createRunner(getBody(source), {
-      states: ["state"],
-      constants: { ...constants, parent: undefined },
+    const getInitial = once(() => {
+      const runner = createRunner(getBody(source), {
+        states: ["state"],
+        constants: { ...constants, parent: undefined },
+      });
+      return { runner, inputs: new RuleInputs(runner, 0, isArray) };
     });
     if (step !== undefined && step.size <= LARGEST_DIRECT_PREDICATE) {
       if (reads === undefined) return original;
@@ -366,22 +370,22 @@ const createRuleSteps = (
       });
       return holdsDirectly;
     }
-    const initialState = new RuleInputs(initial, 0, isArray);
     const stepState = new RuleInputs(step, 0, isArray);
     const stepParent = new RuleInputs(step, width, isArray);
     const holds = (state: Plain[], parent?: Plain[]) => {
       if (reads !== undefined && parent !== undefined && areSame(reads, state, parent)) {
         return true;
       }
-      const runner = parent === undefined ? initial : step;
-      if (runner === undefined) return original(state, parent);
       if (parent === undefined) {
-        initialState.load(state);
-      } else {
-        stepState.load(state);
-        stepParent.load(parent);
+        const initial = getInitial();
+        if (initial.runner === undefined) return original(state, parent);
+        initial.inputs.load(state);
+        return initial.runner.run() !== 0;
       }
-      return runner.run() !== 0;
+      if (step === undefined) return original(state, parent);
+      stepState.load(state);
+      stepParent.load(parent);
+      return step.run() !== 0;
     };
     if (step === undefined) return holds;
     let changed = new Int32Array(64);
@@ -508,10 +512,13 @@ const createRuleSteps = (
   const firstStep = rules.liveAtoms.length - rules.stepPositions.length;
   const stepResults = new Int8Array(resultCount);
   const init = compiled.init;
-  const emitInitial =
-    init === undefined || rules.init === undefined
+  const initialRule = rules.init;
+  const getInitialEmitter =
+    init === undefined || initialRule === undefined
       ? undefined
-      : createEmitter(rules.init, [], (_state, emit) => init((state) => emit(state, false)));
+      : once(() =>
+          createEmitter(initialRule, [], (_state, emit) => init((state) => emit(state, false))),
+        );
   const property = compiled.actionProperties;
   const propertyRule =
     property === undefined || rules.actionProperties === undefined
@@ -533,7 +540,7 @@ const createRuleSteps = (
     runner.countRuns(successors.length - 1);
     return runner.run() !== 0;
   };
-  const expandState = createEmitter(rules.next, ["state"], compiled.next);
+  const getStepEmitter = once(() => createEmitter(rules.next, ["state"], compiled.next));
   const invariants = compiled.invariants.map((invariant, index) =>
     createStatePredicate(rules.invariants[index], invariant, rules.invariantReads[index]),
   );
@@ -552,12 +559,12 @@ const createRuleSteps = (
       compiled.view && rules.view !== undefined
         ? createEmitter(rules.view.source, ["state"], compiled.view, rules.view.shapes)
         : undefined,
-    init: emitInitial && ((emit) => emitInitial(NO_VALUES, emit)),
+    init: getInitialEmitter && ((emit) => getInitialEmitter()(NO_VALUES, emit)),
     next: (state, emit, emitAll) => {
       expansion.state = state;
       expansion.count = (expansion.count + 1) | 0;
       try {
-        expandState(state, emit, emitAll);
+        getStepEmitter()(state, emit, emitAll);
       } finally {
         expansion.state = NO_VALUES;
       }

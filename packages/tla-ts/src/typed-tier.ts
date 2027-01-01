@@ -161,8 +161,9 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
-import { divideFingerprints, joinRanges } from "./fingerprint-gap";
+import { divideFingerprints, joinRanges, visitRuns } from "./fingerprint-gap";
 import { freeArray } from "./free-array";
+import { once } from "./once";
 import { getSharedSlots, growSlots, reserveSlots } from "./shared-slots";
 import { createIdentifier, getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -3523,14 +3524,6 @@ const getPlainCode = (program: Program, plain: Plain) =>
 
 const getDomainCode = (program: Program, map: MapType, domain: Value[]) =>
   getPlainCode(program, toPlain(createSet(domain), map.keys, program.plains));
-
-const once = <Built>(build: () => Built) => {
-  const built: Built[] = [];
-  return () => {
-    if (built.length === 0) built.push(build());
-    return built[0];
-  };
-};
 
 const getCompareCode = (program: Program, type: Type, left: string, right: string): string => {
   const resolved = closeType(type);
@@ -10862,7 +10855,6 @@ const copyPairs = (
     place = (place + 2) | 0;
   }
 };
-const FINGERPRINT_RUNS = 256;
 const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
@@ -14902,7 +14894,7 @@ const MINIMUM_PREPARED_WORKERS = 3;
 const MINIMUM_CHUNK_STATES = 8;
 const MINIMUM_CHUNK_MS = 0.1;
 const WAITING_CHUNK_MS = 1;
-const WAITING_EXPANDER_MS = 10;
+const WAITING_EXPANDER_MS = 40;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
@@ -15793,33 +15785,7 @@ const search = (
     forEachFingerprintRun: (innerVisit) => {
       addLastFingerprints();
       freeArray(table.hashes);
-      const sizes = new Int32Array(FINGERPRINT_RUNS);
-      for (let position = 0; position < fingerprints.size; position += 2) {
-        const page = fingerprints.pages[Math.floor(position / FINGERPRINT_PAGE_SIZE)];
-        sizes[(page[(position & (FINGERPRINT_PAGE_SIZE - 1)) + 1] >>> 24) ^ 128] += 2;
-      }
-      const runs = Array.from(sizes, (size) => new BigInt64Array(size >> 1));
-      const words = runs.map((run) => new Int32Array(run.buffer));
-      const ends = new Int32Array(FINGERPRINT_RUNS);
-      for (let index = 0; index < fingerprints.pages.length; index++) {
-        const page = fingerprints.pages[index];
-        const size = Math.min(
-          FINGERPRINT_PAGE_SIZE,
-          fingerprints.size - index * FINGERPRINT_PAGE_SIZE,
-        );
-        for (let offset = 0; offset < size; offset += 2) {
-          const run = (page[offset + 1] >>> 24) ^ 128;
-          const end = ends[run];
-          words[run][end] = page[offset];
-          words[run][end + 1] = page[offset + 1];
-          ends[run] = end + 2;
-        }
-        freeArray(page);
-      }
-      for (const run of runs) {
-        innerVisit(run);
-        freeArray(run);
-      }
+      visitRuns(fingerprints, innerVisit);
     },
   });
   const readLiveWords = (plan: LivePlan): LiveWords => {

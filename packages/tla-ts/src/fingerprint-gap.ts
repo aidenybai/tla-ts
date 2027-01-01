@@ -228,63 +228,93 @@ const groupPages = (shared: FingerprintParts) => {
   }
 };
 
-const getRunSize = (shared: FingerprintParts, run: number) => {
-  let size = 0;
-  for (let index = run; index < shared.starts.length; index += STARTS_PER_PAGE) {
-    size += shared.starts[index + 1] - shared.starts[index];
+/** Gathers one run after another from grouped pages, in the same memory. */
+class RunReader {
+  readonly shared: FingerprintParts;
+  values: BigInt64Array;
+  words: Int32Array;
+
+  constructor(shared: FingerprintParts) {
+    this.shared = shared;
+    this.values = new BigInt64Array(0);
+    this.words = new Int32Array(0);
   }
-  return size;
-};
+
+  read(run: number): BigInt64Array {
+    const pages = this.shared.pages;
+    const starts = this.shared.starts;
+    let size = 0;
+    for (let index = run; index < starts.length; index += STARTS_PER_PAGE) {
+      size += starts[index + 1] - starts[index];
+    }
+    if (this.words.length < size) {
+      freeArray(this.values);
+      this.values = new BigInt64Array(size);
+      this.words = new Int32Array(this.values.buffer);
+    }
+    let place = 0;
+    for (let index = 0; index < pages.length; index++) {
+      const first = starts[index * STARTS_PER_PAGE + run];
+      const last = starts[index * STARTS_PER_PAGE + run + 1];
+      this.words.set(pages[index].subarray(first, last), place);
+      place += last - first;
+    }
+    return this.values.subarray(0, size >> 1);
+  }
+
+  free() {
+    freeArray(this.values);
+  }
+}
 
 /** Searches parts of the fingerprints until other threads have taken the rest. */
 export const searchParts = (shared: FingerprintParts): PlacedRange[] => {
   const ranges: PlacedRange[] = [];
   groupPages(shared);
   const memory = new SortMemory();
-  let values = new BigInt64Array(0);
-  let words = new Int32Array(0);
+  const reader = new RunReader(shared);
   for (;;) {
     const part = Atomics.add(shared.next, NEXT_PART, 1);
     if (part >= shared.parts) break;
     const start = Math.floor((FINGERPRINT_RUNS * part) / shared.parts);
     const end = Math.floor((FINGERPRINT_RUNS * (part + 1)) / shared.parts);
     const finder = createGapFinder(memory);
-    for (let run = start; run < end; run++) {
-      const size = getRunSize(shared, run);
-      if (words.length < size) {
-        freeArray(values);
-        values = new BigInt64Array(size);
-        words = new Int32Array(values.buffer);
-      }
-      let place = 0;
-      for (let index = 0; index < shared.pages.length; index++) {
-        const first = shared.starts[index * STARTS_PER_PAGE + run];
-        const last = shared.starts[index * STARTS_PER_PAGE + run + 1];
-        words.set(shared.pages[index].subarray(first, last), place);
-        place += last - first;
-      }
-      finder.visit(values.subarray(0, size >> 1));
-    }
+    for (let run = start; run < end; run++) finder.visit(reader.read(run));
     ranges.push({ ...finder.getRange(), part });
   }
-  freeArray(values);
+  reader.free();
   return ranges;
 };
 
-export const divideFingerprints = (held: FingerprintPages, threads: number): FingerprintParts => {
-  const starts = new Int32Array(new SharedArrayBuffer(4 * STARTS_PER_PAGE * held.pages.length));
+const setPageSizes = (held: FingerprintPages, starts: Int32Array) => {
   let left = held.size;
   for (let index = 0; index < held.pages.length; index++) {
     const size = Math.min(held.pages[index].length, left);
     starts[index * STARTS_PER_PAGE + FINGERPRINT_RUNS] = size;
     left -= size;
   }
+};
+
+export const divideFingerprints = (held: FingerprintPages, threads: number): FingerprintParts => {
+  const starts = new Int32Array(new SharedArrayBuffer(4 * STARTS_PER_PAGE * held.pages.length));
+  setPageSizes(held, starts);
   return {
     ...held,
     parts: Math.min(FINGERPRINT_RUNS, threads * Math.ceil(held.size / 2 / FINGERPRINTS_PER_PART)),
     starts,
     next: new Int32Array(new SharedArrayBuffer(12)),
   };
+};
+
+/** Visits the fingerprints in runs, each below the next, which are only valid during the visit. */
+export const visitRuns = (held: FingerprintPages, visit: (run: BigInt64Array) => void) => {
+  const starts = new Int32Array(STARTS_PER_PAGE * held.pages.length);
+  setPageSizes(held, starts);
+  const parts = { ...held, parts: 1, starts, next: new Int32Array(3) };
+  groupPages(parts);
+  const reader = new RunReader(parts);
+  for (let run = 0; run < FINGERPRINT_RUNS; run++) visit(reader.read(run));
+  reader.free();
 };
 
 export const joinRanges = (ranges: PlacedRange[]): bigint => {
