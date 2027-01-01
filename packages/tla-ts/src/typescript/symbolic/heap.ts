@@ -1,5 +1,5 @@
 import type ts from "@typescript/typescript6";
-import { TlaTypeScriptError, TlaUnknownValueError } from "../../errors";
+import { ENGINE_OVERFLOW, TlaTypeScriptError, TlaUnknownValueError } from "../../errors";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
 import { createHandedObjects } from "./handed-objects";
@@ -373,6 +373,9 @@ const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 const getOpenedPath = (object: JsObject) => object.opened ?? object.openedTuple;
 
 const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
+
+// V8 overflows its stack after some 4,800 proxies in a prototype chain, and only a proxy can make the chain a circle.
+const PROXY_CHAIN_LIMIT = 1 << 13;
 
 /** Makes an empty heap. The caller sets node to what it evaluates, for an error to name. */
 export const createHeap = (
@@ -1630,6 +1633,7 @@ export const createHeap = (
     }
     let object: JsObject | null = getObject(value);
     const opened = getOpenedPath(object) === undefined ? undefined : object;
+    let proxies = 0;
     while (object !== null) {
       if (object === heap.claimedArguments?.list && typeof key === "string" && isNumericKey(key)) {
         const argument = object.properties.get(key);
@@ -1650,6 +1654,8 @@ export const createHeap = (
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
       if (object.isExit && (key === "value" || key === "error")) return undefined;
+      if (object.proxy !== undefined) proxies++;
+      if (proxies === PROXY_CHAIN_LIMIT) throw createError("RangeError", ENGINE_OVERFLOW);
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && isOpenEnded(opened, key)) return reachUndeclared(opened, key);
@@ -1682,14 +1688,21 @@ export const createHeap = (
   };
 
   const has = (object: JsObject, key: Key): boolean => {
-    const trap = getTrap(object, "has");
-    if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
-    if (object.opened !== undefined) runCallerGetter(object, key);
-    const own = getOwn(object, key);
-    if (own !== undefined && isPresent(own)) return true;
-    if (own === undefined && object.opened !== undefined) requireListed(object);
-    const prototype = getPrototypeOf(object);
-    return prototype !== null && has(prototype, key);
+    let current = object;
+    let proxies = 0;
+    while (proxies < PROXY_CHAIN_LIMIT) {
+      if (current.proxy !== undefined) proxies++;
+      const trap = getTrap(current, "has");
+      if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
+      if (current.opened !== undefined) runCallerGetter(current, key);
+      const own = getOwn(current, key);
+      if (own !== undefined && isPresent(own)) return true;
+      if (own === undefined && current.opened !== undefined) requireListed(current);
+      const prototype = getPrototypeOf(current);
+      if (prototype === null) return false;
+      current = prototype;
+    }
+    throw createError("RangeError", ENGINE_OVERFLOW);
   };
 
   const getCopiedKeys = (object: JsObject) =>
@@ -1873,11 +1886,12 @@ export const createHeap = (
 
   const isInherited = (object: JsObject, key: Key) => {
     let holder = getPrototypeOf(object);
-    while (holder !== null && holder.id >= builtinCount) {
+    for (let link = 0; link < PROXY_CHAIN_LIMIT; link++) {
+      if (holder === null || holder.id < builtinCount) return false;
       if (getOwn(holder, key) !== undefined) return true;
       holder = getPrototypeOf(holder);
     }
-    return false;
+    throw createError("RangeError", ENGINE_OVERFLOW);
   };
 
   const isUndeclared = (object: JsObject, key: Key, own: Property | undefined) =>
@@ -1899,71 +1913,83 @@ export const createHeap = (
     return defineOver(object, key, createDataProperty(value), undefined);
   };
 
-  const trySet = (object: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
-    const trap = getTrap(object, "set");
-    if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
-    if (object.proxy !== undefined) return trySet(object.proxy.target, key, value, receiver);
-    if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
-      if (object !== receiver)
-        throw refuse("a write through an object that inherits a typed array");
-      setElement(object, Number(key), toPrimitive(value, "number"));
-      return true;
+  const trySet = (givenObject: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
+    let object = givenObject;
+    let proxies = 0;
+    while (proxies < PROXY_CHAIN_LIMIT) {
+      if (object.proxy !== undefined) proxies++;
+      const trap = getTrap(object, "set");
+      if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
+      if (object.proxy !== undefined) {
+        object = object.proxy.target;
+        continue;
+      }
+      if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) {
+        if (object !== receiver)
+          throw refuse("a write through an object that inherits a typed array");
+        setElement(object, Number(key), toPrimitive(value, "number"));
+        return true;
+      }
+      if (object === receiver && isUncertain(object, key)) {
+        requireInheritedWritable(object, key);
+        return define(object, key, createDataProperty(value));
+      }
+      const field = typeof key === "string" ? getUnreadField(object, key) : undefined;
+      const lostProperty = field && object.properties.get(key);
+      if (field !== undefined && lostProperty?.kind === "data" && lostProperty.isWritable) {
+        if (object !== receiver) throw createUnread();
+        setProperty(object, key, { ...lostProperty, value, optionalPath: undefined });
+        keep(field);
+        return true;
+      }
+      const label = object === receiver ? getAddedLabel(object, key) : undefined;
+      if (label !== undefined && isPrimitive(value)) {
+        addedToHosts.add(label);
+        requireSeparate(label);
+        return true;
+      }
+      const own = getOwn(object, key);
+      if (object === receiver && isUndeclared(object, key, own)) {
+        reachUndeclared(object, key);
+        if (!isPrimitive(value)) runCallerCode([value]);
+        return true;
+      }
+      if (own === undefined) {
+        if (object === receiver && isPlain(object)) return addPlain(object, key, value);
+        const prototype = getPrototypeOf(object);
+        if (prototype !== null) {
+          object = prototype;
+          continue;
+        }
+        const known = object === receiver ? undefined : getOwn(receiver, key);
+        return define(
+          receiver,
+          key,
+          known?.kind === "data"
+            ? { ...known, value, optionalPath: undefined }
+            : createDataProperty(value),
+        );
+      }
+      if (own.kind === "accessor") {
+        if (own.set === undefined) return false;
+        call(own.set, receiver, [value]);
+        return true;
+      }
+      if (!own.isWritable || frozenSince.has(object)) return false;
+      if (object === receiver) {
+        if (object.host !== undefined && own.value === value) return true;
+        const isDefined = define(object, key, { ...own, value, optionalPath: undefined });
+        if (object.opened !== undefined) runCallerGetter(object, key);
+        return isDefined;
+      }
+      const known = getOwn(receiver, key);
+      return known === undefined
+        ? define(receiver, key, createDataProperty(value))
+        : known.kind === "data" &&
+            known.isWritable &&
+            define(receiver, key, { ...known, value, optionalPath: undefined });
     }
-    if (object === receiver && isUncertain(object, key)) {
-      requireInheritedWritable(object, key);
-      return define(object, key, createDataProperty(value));
-    }
-    const field = typeof key === "string" ? getUnreadField(object, key) : undefined;
-    const lostProperty = field && object.properties.get(key);
-    if (field !== undefined && lostProperty?.kind === "data" && lostProperty.isWritable) {
-      if (object !== receiver) throw createUnread();
-      setProperty(object, key, { ...lostProperty, value, optionalPath: undefined });
-      keep(field);
-      return true;
-    }
-    const label = object === receiver ? getAddedLabel(object, key) : undefined;
-    if (label !== undefined && isPrimitive(value)) {
-      addedToHosts.add(label);
-      requireSeparate(label);
-      return true;
-    }
-    const own = getOwn(object, key);
-    if (object === receiver && isUndeclared(object, key, own)) {
-      reachUndeclared(object, key);
-      if (!isPrimitive(value)) runCallerCode([value]);
-      return true;
-    }
-    if (own === undefined) {
-      if (object === receiver && isPlain(object)) return addPlain(object, key, value);
-      const prototype = getPrototypeOf(object);
-      if (prototype !== null) return trySet(prototype, key, value, receiver);
-      const known = object === receiver ? undefined : getOwn(receiver, key);
-      return define(
-        receiver,
-        key,
-        known?.kind === "data"
-          ? { ...known, value, optionalPath: undefined }
-          : createDataProperty(value),
-      );
-    }
-    if (own.kind === "accessor") {
-      if (own.set === undefined) return false;
-      call(own.set, receiver, [value]);
-      return true;
-    }
-    if (!own.isWritable || frozenSince.has(object)) return false;
-    if (object === receiver) {
-      if (object.host !== undefined && own.value === value) return true;
-      const isDefined = define(object, key, { ...own, value, optionalPath: undefined });
-      if (object.opened !== undefined) runCallerGetter(object, key);
-      return isDefined;
-    }
-    const known = getOwn(receiver, key);
-    return known === undefined
-      ? define(receiver, key, createDataProperty(value))
-      : known.kind === "data" &&
-          known.isWritable &&
-          define(receiver, key, { ...known, value, optionalPath: undefined });
+    throw createError("RangeError", ENGINE_OVERFLOW);
   };
 
   const set = (object: JsValue, key: Key, value: JsValue) => {
