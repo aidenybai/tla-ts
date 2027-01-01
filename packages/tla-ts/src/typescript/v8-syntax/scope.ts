@@ -165,19 +165,38 @@ export const createScope = (
     outer !== undefined && outer.type === SCOPE_TYPE.Class && outer.isParsingHeritage,
 });
 
-export const getDeclarationScope = (scope: Scope): Scope =>
-  scope.isDeclarationScope || scope.outer === undefined ? scope : getDeclarationScope(scope.outer);
+export const getDeclarationScope = (scope: Scope): Scope => {
+  let current = scope;
+  for (;;) {
+    if (current.isDeclarationScope || current.outer === undefined) return current;
+    current = current.outer;
+  }
+};
 
-export const getClosureScope = (scope: Scope): Scope =>
-  (scope.isDeclarationScope && scope.type !== SCOPE_TYPE.Block) || scope.outer === undefined
-    ? scope
-    : getClosureScope(scope.outer);
+export const getClosureScope = (scope: Scope): Scope => {
+  let current = scope;
+  for (;;) {
+    if (
+      (current.isDeclarationScope && current.type !== SCOPE_TYPE.Block) ||
+      current.outer === undefined
+    )
+      return current;
+    current = current.outer;
+  }
+};
 
-export const getReceiverScope = (scope: Scope): Scope =>
-  (scope.isDeclarationScope && (scope.type === SCOPE_TYPE.Script || scope.hasThisDeclaration)) ||
-  scope.outer === undefined
-    ? scope
-    : getReceiverScope(scope.outer);
+export const getReceiverScope = (scope: Scope): Scope => {
+  let current = scope;
+  for (;;) {
+    if (
+      (current.isDeclarationScope &&
+        (current.type === SCOPE_TYPE.Script || current.hasThisDeclaration)) ||
+      current.outer === undefined
+    )
+      return current;
+    current = current.outer;
+  }
+};
 
 interface DeclaredVariable {
   variable: Variable;

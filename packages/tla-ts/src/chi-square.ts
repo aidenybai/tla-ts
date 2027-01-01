@@ -14,10 +14,7 @@ const LANCZOS = [
 const HALF_LOG_2_PI = 0.5 * Math.log(2 * Math.PI);
 
 const formatNumber = (value: number) =>
-  new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 3,
-    roundingMode: "halfEven",
-  }).format(value);
+  value.toLocaleString("en-US", { maximumFractionDigits: 3, roundingMode: "halfEven" });
 
 const getLogGamma = (halves: number) => {
   if (halves <= 8) {

@@ -685,16 +685,17 @@ const findAssumeProveLabel = (assumeProve: AssumeProve, name: string) =>
     LabelExpression | AssumeProve | undefined
   >(
     (found, clause, index) =>
-      found ?? findClauseLabel(clause, name, isInScopeOfDeclaration(assumeProve, index)),
+      found ??
+      findClauseLabel(clause, name, { isForbidden: isInScopeOfDeclaration(assumeProve, index) }),
     undefined,
   );
 
 const findClauseLabel = (
   clause: Expression | NewSymbol | AssumeProve,
   name: string,
-  isForbidden: boolean,
+  options: { isForbidden: boolean },
 ): LabelExpression | AssumeProve | undefined => {
-  if (isForbidden) return undefined;
+  if (options.isForbidden) return undefined;
   if (clause.kind === "AssumeProve" && clause.label)
     return clause.label.name === name ? clause : undefined;
   if (clause.kind === "AssumeProve") return findAssumeProveLabel(clause, name);
@@ -702,13 +703,17 @@ const findClauseLabel = (
   return findLabel(clause, name);
 };
 
-const getLabelBody = (expression: Expression): Expression =>
-  expression.kind === "Label" ? getLabelBody(expression.body) : expression;
+const getLabelBody = (expression: Expression): Expression => {
+  let current = expression;
+  while (current.kind === "Label") current = current.body;
+  return current;
+};
 
-const getSelectedBody = (expression: Expression): Expression =>
-  expression.kind === "Let" && !expression.location.range
-    ? getSelectedBody(expression.body)
-    : getLabelBody(expression);
+const getSelectedBody = (expression: Expression): Expression => {
+  let current = expression;
+  while (current.kind === "Let" && !current.location.range) current = current.body;
+  return getLabelBody(current);
+};
 
 const getOperandName = (operand: number | "<<" | ">>") =>
   typeof operand === "number" ? `argument selector ${operand}` : operand;
@@ -760,7 +765,7 @@ const checkSelection = (
           ? clauses
               .map((clause, position) => ({
                 position,
-                label: findClauseLabel(clause, selector.name, false),
+                label: findClauseLabel(clause, selector.name, { isForbidden: false }),
               }))
               .find((item) => item.label !== undefined)
           : {
@@ -1052,7 +1057,7 @@ const getSymbolArity = (
   name: string,
   scope: LocalName | undefined,
   unit: Unit,
-  isOperatorArgument = false,
+  options: { isOperatorArgument?: boolean } = {},
 ) => {
   const location = expression.location;
   if (isSelectionReported(expression, scope, unit)) return undefined;
@@ -1086,7 +1091,11 @@ const getSymbolArity = (
     const count = expression.kind === "Apply" ? expression.args.length : 0;
     const names = name.split("!");
     // SANY counts an instance's arguments only where an expression is expected.
-    if (!isOperatorArgument && instance?.kind === "Instance" && instance.arity !== count) {
+    if (
+      options.isOperatorArgument !== true &&
+      instance?.kind === "Instance" &&
+      instance.arity !== count
+    ) {
       const prefixes = getInstances(names, scope, unit);
       if (expression.kind === "Apply") {
         matchInstanceArguments(
@@ -1107,7 +1116,7 @@ const getSymbolArity = (
       return undefined;
     }
     const range = getSpelledNameRange(expression, name);
-    if (!isOperatorArgument && expression.kind === "Apply") {
+    if (options.isOperatorArgument !== true && expression.kind === "Apply") {
       matchInstanceArguments(
         getSelectors(expression),
         expression.selectorRanges,
@@ -1196,7 +1205,7 @@ const getSymbolArity = (
   const fixity = getFixity(expression);
   const isOperatorApplication = expression.kind === "OperatorReference" || fixity !== undefined;
   if (!isOperatorSymbol(name) || isStepName(name) || !isOperatorApplication) {
-    if (!isOperatorArgument && expression.kind === "Apply") {
+    if (options.isOperatorArgument !== true && expression.kind === "Apply") {
       matchInstanceArguments(
         getSelectors(expression),
         expression.selectorRanges,
@@ -1578,11 +1587,14 @@ const resolveExpressionArgument = (
   } else resolveExpression(argument, scope, unit);
 };
 
-const getSelectorArgumentError = (reference: Expression, isDefEntry = false) => {
+const getSelectorArgumentError = (
+  reference: Expression,
+  options: { isDefEntry?: boolean } = {},
+) => {
   if (!isReference(reference)) return undefined;
   // SANY reads a reference that ends in arguments as an application, not as a selector's arguments, outside a DEF clause.
   const selectors =
-    isDefEntry ||
+    options.isDefEntry === true ||
     reference.kind === "Subexpression" ||
     (reference.kind === "Apply" && reference.argumentCounts?.at(-1) === 0)
       ? getSelectors(reference)
@@ -1709,7 +1721,7 @@ const matchArgument = (
   const name = innerArgument.kind === "Identifier" ? innerArgument.name : innerArgument.operator;
   const binding = findBinding(name, scope, unit);
   const argParams = binding?.kind === "Theorem" ? [] : (binding?.params ?? []);
-  const argArity = getSymbolArity(innerArgument, name, scope, unit, true);
+  const argArity = getSymbolArity(innerArgument, name, scope, unit, { isOperatorArgument: true });
   if (innerArgument.kind === "Identifier" && argArity !== undefined && argArity !== expected) {
     reportAt(
       unit,
@@ -1915,7 +1927,11 @@ const resolveExpression = (
 ): void => {
   if (selections.has(expression) && !unit.isGenerated) {
     const reference = selections.get(expression);
-    if (reference && isReference(reference) && isHeadReported(reference, false, scope, unit)) {
+    if (
+      reference &&
+      isReference(reference) &&
+      isHeadReported(reference, { isDefEntry: false }, scope, unit)
+    ) {
       emptyExpressions.add(expression);
       return;
     }
@@ -2260,7 +2276,7 @@ const isStoppedAtHead = (reference: Reference, scope: LocalName | undefined, uni
 
 const isHeadReported = (
   reference: Reference,
-  isDefEntry: boolean,
+  options: { isDefEntry: boolean },
   scope: LocalName | undefined,
   unit: Unit,
 ) => {
@@ -2270,7 +2286,7 @@ const isHeadReported = (
     head.kind === "Name" &&
     isPendingSelectionReported(
       head.name,
-      isDefEntry ? undefined : head.args,
+      options.isDefEntry ? undefined : head.args,
       reference.selectorRanges?.[0],
       (reference.kind === "Identifier" ? undefined : reference.argumentRanges?.[0]) ??
         reference.location.range,
@@ -2286,7 +2302,7 @@ const isSubexpressionReported = (
   unit: Unit,
 ) => {
   if (
-    isHeadReported(expression, false, scope, unit) ||
+    isHeadReported(expression, { isDefEntry: false }, scope, unit) ||
     isInstanceArityReported(expression, scope, unit) ||
     isSelectionReported(expression, scope, unit)
   ) {
@@ -2402,7 +2418,7 @@ const checkFact = (fact: Fact, reference: Fact, scope: LocalName | undefined, un
   if (
     reference.kind !== "ModuleFact" &&
     isReference(reference) &&
-    (isHeadReported(reference, false, scope, unit) ||
+    (isHeadReported(reference, { isDefEntry: false }, scope, unit) ||
       (isStoppedAtHead(reference, scope, unit) && isSelectionReported(fact, scope, unit)))
   ) {
     return BUILTIN_LOCATION;
@@ -2493,7 +2509,7 @@ const isDefinitionEntry = (
     isReference(reference) &&
     getSelectors(reference).length > 1 &&
     (binding === undefined ||
-      getSelectorArgumentError(reference, true) ||
+      getSelectorArgumentError(reference, { isDefEntry: true }) ||
       isStoppedAtHead(reference, scope, unit))
       ? isDefinitionSelected(def, reference, scope, unit)
       : name === "" || isDefinitionName(name, local, binding, range, unit);
@@ -2538,9 +2554,9 @@ const isDefinitionSelected = (
     if (range) unit.errors.push({ location: formatRange(range), message });
     return false;
   };
-  const argumentError = getSelectorArgumentError(reference, true);
+  const argumentError = getSelectorArgumentError(reference, { isDefEntry: true });
   if (argumentError?.index === 0) return report(argumentError.range, argumentError.message);
-  if (isHeadReported(reference, true, scope, unit)) return false;
+  if (isHeadReported(reference, { isDefEntry: true }, scope, unit)) return false;
   const selectors = getSelectors(reference);
   const ranges = reference.selectorRanges;
   const failed = selectionErrors.get(def);
@@ -2666,7 +2682,7 @@ const resolveAssumeProve = (
   assumeProve: AssumeProve,
   scope: LocalName | undefined,
   unit: Unit,
-  isNested = false,
+  options: { isNested?: boolean } = {},
 ): LocalName | undefined => {
   const isBoxed = assumeProve.isBoxed === true;
   const range = assumeProve.location.range;
@@ -2693,19 +2709,20 @@ const resolveAssumeProve = (
       if (assumption.kind === "NewSymbol") {
         return {
           scope: resolveNewSymbol(assumption, current.scope, current.unit),
-          unit: isNested ? { ...current.unit, isLabelForbidden: true } : current.unit,
+          unit:
+            options.isNested === true ? { ...current.unit, isLabelForbidden: true } : current.unit,
         };
       }
       if (assumption.kind !== "AssumeProve") {
         resolveExpression(assumption, current.scope, current.unit);
       } else if (assumption.label === undefined) {
-        resolveAssumeProve(assumption, current.scope, current.unit, true);
+        resolveAssumeProve(assumption, current.scope, current.unit, { isNested: true });
       } else if (!isLabelReported(assumption.label.location, current.unit)) {
         resolveAssumeProve(
           assumption,
           current.scope,
           { ...current.unit, labelParams: [], labels: new Set() },
-          true,
+          { isNested: true },
         );
         checkLabel({ ...assumption.label, params: [] }, current.scope, current.unit);
       }
@@ -3238,7 +3255,7 @@ const checkSubstitutions = (
       return;
     }
     const name = expression.name;
-    const arity = getSymbolArity(expression, name, scope, unit, true);
+    const arity = getSymbolArity(expression, name, scope, unit, { isOperatorArgument: true });
     if (arity !== undefined && arity !== declaration.arity) {
       unit.errors.push({
         location: formatRange(getSpelledNameRange(expression, name)),
@@ -3527,7 +3544,7 @@ export const resolveModule = (
   const createCheck = (
     location: SourceLocation,
     self: Definition | undefined,
-    hasLabelScope: boolean,
+    options: { hasLabelScope: boolean },
     check: (inner: Unit) => void,
   ): SemanticUnit => ({
     location,
@@ -3545,7 +3562,7 @@ export const resolveModule = (
         recursive,
         errors,
         warnings,
-        hasLabelScope,
+        hasLabelScope: options.hasLabelScope,
         isLabelForbidden: false,
         isInExcept: false,
         labelParams: [],
@@ -3560,7 +3577,7 @@ export const resolveModule = (
     (definitionBodies ??= new Set(module.definitions.map(getBuiltBody))).has(statement);
   const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
     innerDeclarations.map((declaration) =>
-      createCheck(declaration.location, undefined, false, (inner) => {
+      createCheck(declaration.location, undefined, { hasLabelScope: false }, (inner) => {
         bindModuleName(
           bindings,
           declaration.name,
@@ -3611,7 +3628,7 @@ export const resolveModule = (
         ];
       }),
       ...module.instances.map((instance) =>
-        createCheck(instance.location, undefined, false, (inner) =>
+        createCheck(instance.location, undefined, { hasLabelScope: false }, (inner) =>
           bindParams(undefined, instance.params, inner),
         ),
       ),
@@ -3635,7 +3652,7 @@ export const resolveModule = (
       ...bindDeclarations(module.constants, "Constant"),
       ...bindDeclarations(module.variables, "Variable"),
       ...recursiveDeclarations.map((declaration) =>
-        createCheck(declaration.location, undefined, false, (inner) => {
+        createCheck(declaration.location, undefined, { hasLabelScope: false }, (inner) => {
           const binding = getRecursiveBinding(declaration, unit.getKey(declaration));
           const isBound = isBindable(
             declaration.name,
@@ -3651,7 +3668,7 @@ export const resolveModule = (
         }),
       ),
       ...module.definitions.map((definition) =>
-        createCheck(definition.location, definition, true, (inner) => {
+        createCheck(definition.location, definition, { hasLabelScope: true }, (inner) => {
           if (resolved.has(definition)) {
             bindings.set(definition.name, {
               kind: "Definition",
@@ -3672,7 +3689,7 @@ export const resolveModule = (
         }),
       ),
       ...module.instances.map((instance) =>
-        createCheck(instance.location, undefined, false, (inner) => {
+        createCheck(instance.location, undefined, { hasLabelScope: false }, (inner) => {
           for (const [name, symbol] of unit.instanced.get(instance) ?? [])
             bindModuleName(bindings, name, symbol, inner);
           if (instance.name !== undefined) {
@@ -3681,27 +3698,35 @@ export const resolveModule = (
         }),
       ),
       ...module.assumptions.map((assumption) =>
-        createCheck(assumption.location, undefined, assumption.name !== undefined, (inner) => {
-          if (!isDefinitionBody(assumption.expression)) {
-            resolveExpression(assumption.expression, undefined, inner);
-          }
-          if (assumption.name !== undefined) {
-            bindModuleName(
-              bindings,
-              assumption.name,
-              { kind: "Theorem", arity: 0, range: assumption.location.range },
-              inner,
-            );
-          }
-        }),
+        createCheck(
+          assumption.location,
+          undefined,
+          { hasLabelScope: assumption.name !== undefined },
+          (inner) => {
+            if (!isDefinitionBody(assumption.expression)) {
+              resolveExpression(assumption.expression, undefined, inner);
+            }
+            if (assumption.name !== undefined) {
+              bindModuleName(
+                bindings,
+                assumption.name,
+                { kind: "Theorem", arity: 0, range: assumption.location.range },
+                inner,
+              );
+            }
+          },
+        ),
       ),
       ...module.theorems.map((theorem) =>
-        createCheck(theorem.location, undefined, theorem.name !== undefined, (inner) =>
-          resolveTheorem(theorem, inner, bindings, isDefinitionBody(theorem.statement)),
+        createCheck(
+          theorem.location,
+          undefined,
+          { hasLabelScope: theorem.name !== undefined },
+          (inner) => resolveTheorem(theorem, inner, bindings, isDefinitionBody(theorem.statement)),
         ),
       ),
       ...module.uses.map((use) =>
-        createCheck(use.location, undefined, false, (inner) =>
+        createCheck(use.location, undefined, { hasLabelScope: false }, (inner) =>
           checkUseOrHide(use, undefined, inner),
         ),
       ),

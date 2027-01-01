@@ -945,12 +945,14 @@ const compareFunctions = (
   const leftWrittenKeys = left.writtenKeys;
   const rightWrittenKeys = right.writtenKeys;
   const leftShape = left.shape;
-  if (!(
-    leftShape > 0 &&
-    leftShape === right.shape &&
-    leftWrittenKeys === undefined &&
-    rightWrittenKeys === undefined
-  )) {
+  if (
+    !(
+      leftShape > 0 &&
+      leftShape === right.shape &&
+      leftWrittenKeys === undefined &&
+      rightWrittenKeys === undefined
+    )
+  ) {
     if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
       if (literalSort === "building") {
         throw new TlaEvaluationError("The set literal holds a function in written order");
@@ -2916,78 +2918,88 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
     }
     return true;
   };
-  const isSame = (left: Value, right: Value): boolean => {
-    if (left === right) return true;
-    if (typeof left !== "object" || typeof right !== "object") return false;
-    if (left.kind === "Function" && right.kind === "Function") {
-      const bothFlags = left.flags & right.flags;
-      if ((bothFlags & VALUE_TEXT_UNITS) !== 0) {
-        return (left as TextUnits).text === (right as TextUnits).text;
-      }
-      if (
-        ((left.flags | right.flags) & VALUE_TEXT_UNITS) !== 0 &&
-        left.functionClass === "tuple" &&
-        right.functionClass === "tuple"
-      ) {
-        const leftLen =
-          (left.flags & VALUE_TEXT_UNITS) !== 0
-            ? (left as TextUnits).length
-            : (left.flags & VALUE_PAGE) !== 0
-              ? (left as CanonicalPage).records.length
-              : left.domain.length;
-        const rightLen =
-          (right.flags & VALUE_TEXT_UNITS) !== 0
-            ? (right as TextUnits).length
-            : (right.flags & VALUE_PAGE) !== 0
-              ? (right as CanonicalPage).records.length
-              : right.domain.length;
-        if (leftLen !== rightLen) return false;
-      }
-      if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
-      if (
-        left.fingerprint !== 0 &&
-        right.fingerprint !== 0 &&
-        left.fingerprint !== right.fingerprint
-      ) {
-        return false;
-      }
-      if (left.shape > 0 && right.shape > 0) {
-        if (left.shape !== right.shape) return false;
-        if (isClassSensitive && left.functionClass !== right.functionClass) return false;
-        return areSameValues(left.range, right.range);
-      }
-      if (isClassSensitive) {
-        if (left.functionClass !== right.functionClass) return false;
+  const isSame = (leftValue: Value, rightValue: Value): boolean => {
+    let left = leftValue;
+    let right = rightValue;
+    for (;;) {
+      if (left === right) return true;
+      if (typeof left !== "object" || typeof right !== "object") return false;
+      if (left.kind === "Function" && right.kind === "Function") {
+        const bothFlags = left.flags & right.flags;
+        if ((bothFlags & VALUE_TEXT_UNITS) !== 0) {
+          return (left as TextUnits).text === (right as TextUnits).text;
+        }
         if (
-          left.domain !== right.domain &&
-          isIntervalDomain(left.domain) !== isIntervalDomain(right.domain)
+          ((left.flags | right.flags) & VALUE_TEXT_UNITS) !== 0 &&
+          left.functionClass === "tuple" &&
+          right.functionClass === "tuple"
+        ) {
+          const leftLen =
+            (left.flags & VALUE_TEXT_UNITS) !== 0
+              ? (left as TextUnits).length
+              : (left.flags & VALUE_PAGE) !== 0
+                ? (left as CanonicalPage).records.length
+                : left.domain.length;
+          const rightLen =
+            (right.flags & VALUE_TEXT_UNITS) !== 0
+              ? (right as TextUnits).length
+              : (right.flags & VALUE_PAGE) !== 0
+                ? (right as CanonicalPage).records.length
+                : right.domain.length;
+          if (leftLen !== rightLen) return false;
+        }
+        if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
+        if (
+          left.fingerprint !== 0 &&
+          right.fingerprint !== 0 &&
+          left.fingerprint !== right.fingerprint
         ) {
           return false;
         }
+        if (left.shape > 0 && right.shape > 0) {
+          if (left.shape !== right.shape) return false;
+          if (isClassSensitive && left.functionClass !== right.functionClass) return false;
+          return areSameValues(left.range, right.range);
+        }
+        if (isClassSensitive) {
+          if (left.functionClass !== right.functionClass) return false;
+          if (
+            left.domain !== right.domain &&
+            isIntervalDomain(left.domain) !== isIntervalDomain(right.domain)
+          ) {
+            return false;
+          }
+        }
+        if (!areSameValues(left.domain, right.domain)) return false;
+        return (bothFlags & VALUE_PAGE) !== 0 && isCanonicalPage(left) && isCanonicalPage(right)
+          ? areSamePages(left, right)
+          : areSameValues(left.range, right.range);
       }
-      if (!areSameValues(left.domain, right.domain)) return false;
-      return (bothFlags & VALUE_PAGE) !== 0 && isCanonicalPage(left) && isCanonicalPage(right)
-        ? areSamePages(left, right)
-        : areSameValues(left.range, right.range);
-    }
-    if (left.kind === "Set" && right.kind === "Set") {
-      if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
-      if (
-        left.fingerprint !== 0 &&
-        right.fingerprint !== 0 &&
-        left.fingerprint !== right.fingerprint
-      ) {
-        return false;
+      if (left.kind === "Set" && right.kind === "Set") {
+        if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
+        if (
+          left.fingerprint !== 0 &&
+          right.fingerprint !== 0 &&
+          left.fingerprint !== right.fingerprint
+        ) {
+          return false;
+        }
+        return areSameValues(left.elements, right.elements);
       }
-      return areSameValues(left.elements, right.elements);
+      if (left.kind === "Interval" && right.kind === "Interval")
+        return left.low > left.high
+          ? right.low > right.high
+          : left.low === right.low && left.high === right.high;
+      if (left.kind === "LazyFunction" && left.enumerated) {
+        left = left.enumerated;
+        continue;
+      }
+      if (right.kind === "LazyFunction" && right.enumerated) {
+        right = right.enumerated;
+        continue;
+      }
+      return getValueKey(left) === getValueKey(right);
     }
-    if (left.kind === "Interval" && right.kind === "Interval")
-      return left.low > left.high
-        ? right.low > right.high
-        : left.low === right.low && left.high === right.high;
-    if (left.kind === "LazyFunction" && left.enumerated) return isSame(left.enumerated, right);
-    if (right.kind === "LazyFunction" && right.enumerated) return isSame(left, right.enumerated);
-    return getValueKey(left) === getValueKey(right);
   };
   return isSame;
 };
@@ -3381,32 +3393,43 @@ const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => 
   return { elements: getSortedFiniteElements(left), otherElements: getSortedFiniteElements(other) };
 };
 
-const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean): number => {
-  // TLC's UserValue#compareTo puts STRING, Nat, Int and Seq(S) after any model value, typed or not.
-  if (isOverriddenSet(left) && isModelValue(right)) return 1;
-  // TLC's SetOfFcnsValue, SetOfRcdsValue and SetOfTuplesValue compare their elements, though they test equality by component.
-  if (
-    !isEquality &&
-    (left.kind === "FunctionSet" || left.kind === "RecordSet" || left.kind === "ProductSet")
-  ) {
-    return compareSetLikeTlc(convertAndCacheReceiver(left), right, false);
+const compareSetLikeTlc = (
+  givenLeft: ObjectValue,
+  right: Value,
+  isGivenEquality: boolean,
+): number => {
+  let left = givenLeft;
+  let isEquality = isGivenEquality;
+  for (;;) {
+    // TLC's UserValue#compareTo puts STRING, Nat, Int and Seq(S) after any model value, typed or not.
+    if (isOverriddenSet(left) && isModelValue(right)) return 1;
+    // TLC's SetOfFcnsValue, SetOfRcdsValue and SetOfTuplesValue compare their elements, though they test equality by component.
+    if (
+      !isEquality &&
+      (left.kind === "FunctionSet" || left.kind === "RecordSet" || left.kind === "ProductSet")
+    ) {
+      left = convertAndCacheReceiver(left);
+      isEquality = false;
+      continue;
+    }
+    if (isComparedByClass(left, right)) {
+      if (!isEquality) return compareValues(left, right);
+      return valuesEqual(left, right) ? 0 : 1;
+    }
+    if (!isEnumeratedSet(left)) {
+      left = convertAndCacheReceiver(left);
+      continue;
+    }
+    if (!isSetValue(right)) {
+      if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
+      throw createAttemptError(describeSetComparison, isEquality, left, right);
+    }
+    const sets = getSetElementsLikeTlc(left, right);
+    return (
+      sets.elements.length - sets.otherElements.length ||
+      compareElementsLikeTlc(sets.elements, sets.otherElements, isEquality)
+    );
   }
-  if (isComparedByClass(left, right)) {
-    if (!isEquality) return compareValues(left, right);
-    return valuesEqual(left, right) ? 0 : 1;
-  }
-  if (!isEnumeratedSet(left)) {
-    return compareSetLikeTlc(convertAndCacheReceiver(left), right, isEquality);
-  }
-  if (!isSetValue(right)) {
-    if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
-    throw createAttemptError(describeSetComparison, isEquality, left, right);
-  }
-  const sets = getSetElementsLikeTlc(left, right);
-  return (
-    sets.elements.length - sets.otherElements.length ||
-    compareElementsLikeTlc(sets.elements, sets.otherElements, isEquality)
-  );
 };
 
 const hasComponentSetWithin = (set: Value): boolean => {
@@ -9371,45 +9394,51 @@ export const applyFunction = (
   functionValue: Value,
   argument: Value,
   describeMissing?: (functionValue: FunctionValue, argument: Value) => string,
-  isKeepLazy = false,
+  isGivenKeepLazy = false,
 ): Value => {
-  if (typeof functionValue === "object" && functionValue.kind === "LazyFunction") {
-    if (functionValue.enumerated) {
-      return applyFunction(functionValue.enumerated, argument, describeMissing);
+  let currentFunctionValue = functionValue;
+  let isKeepLazy = isGivenKeepLazy;
+  for (;;) {
+    if (typeof currentFunctionValue === "object" && currentFunctionValue.kind === "LazyFunction") {
+      if (currentFunctionValue.enumerated) {
+        currentFunctionValue = currentFunctionValue.enumerated;
+        isKeepLazy = false;
+        continue;
+      }
+      if (isLazyFunctionCopy(currentFunctionValue)) {
+        return applyExcepts(currentFunctionValue, argument, isElementOf, applyLazyBody, isKeepLazy);
+      }
+      const tupleLengths = currentFunctionValue.boundTupleLengths;
+      if (tupleLengths !== undefined) {
+        return currentFunctionValue.apply(
+          checkBoundArguments(currentFunctionValue, tupleLengths, argument),
+          isKeepLazy,
+        );
+      }
+      if (!isElementOf(argument, currentFunctionValue.domain)) {
+        throw new TlaEvaluationError(describeMissingArgument(currentFunctionValue, argument));
+      }
+      return currentFunctionValue.apply(argument, isKeepLazy);
     }
-    if (isLazyFunctionCopy(functionValue)) {
-      return applyExcepts(functionValue, argument, isElementOf, applyLazyBody, isKeepLazy);
-    }
-    const tupleLengths = functionValue.boundTupleLengths;
-    if (tupleLengths !== undefined) {
-      return functionValue.apply(
-        checkBoundArguments(functionValue, tupleLengths, argument),
-        isKeepLazy,
+    if (typeof currentFunctionValue !== "object" || currentFunctionValue.kind !== "Function") {
+      throw new TlaEvaluationError(
+        `Attempted to apply ${formatValue(currentFunctionValue)}, which is not a function`,
       );
     }
-    if (!isElementOf(argument, functionValue.domain)) {
-      throw new TlaEvaluationError(describeMissingArgument(functionValue, argument));
+    if (
+      typeof argument === "number" &&
+      currentFunctionValue instanceof TextUnits &&
+      Number.isInteger(argument) &&
+      argument >= 1 &&
+      argument <= currentFunctionValue.length
+    ) {
+      return currentFunctionValue.text.charCodeAt(argument - 1);
     }
-    return functionValue.apply(argument, isKeepLazy);
+    const describe = describeMissing ?? describeMissingArgument;
+    const position = findKeyIndexLikeTlc(currentFunctionValue, argument, describe);
+    if (position === -1) throw new TlaEvaluationError(describe(currentFunctionValue, argument));
+    return currentFunctionValue.range[position];
   }
-  if (typeof functionValue !== "object" || functionValue.kind !== "Function") {
-    throw new TlaEvaluationError(
-      `Attempted to apply ${formatValue(functionValue)}, which is not a function`,
-    );
-  }
-  if (
-    typeof argument === "number" &&
-    functionValue instanceof TextUnits &&
-    Number.isInteger(argument) &&
-    argument >= 1 &&
-    argument <= functionValue.length
-  ) {
-    return functionValue.text.charCodeAt(argument - 1);
-  }
-  const describe = describeMissing ?? describeMissingArgument;
-  const position = findKeyIndexLikeTlc(functionValue, argument, describe);
-  if (position === -1) throw new TlaEvaluationError(describe(functionValue, argument));
-  return functionValue.range[position];
 };
 
 export const applyFunctionWith = (
@@ -10284,30 +10313,35 @@ const hasEnumerableParameters = (value: LazyFunctionValue) => {
 };
 
 export const getValueHash = (value: Value): number => {
-  if (typeof value === "number") return getNumberHash(value);
-  if (typeof value === "boolean") return value ? 0x2b7e1516 : 0x28aed2a6;
-  if (typeof value === "string") return hashString(value);
-  if (value.kind === "Set" || value.kind === "Function") {
-    // TLC sorts a set in place as it fingerprints it, also a union that inherited its hash, so every lookup marks it.
-    if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
-    if (value.hash === 0) {
-      if ((value.flags & VALUE_UNSORTED) !== 0) return UNFINGERPRINTABLE_HASH;
-      value.hash = computeValueHash(value);
-      if (value.hash !== UNFINGERPRINTABLE_HASH) value.flags |= VALUE_SELF_COMPARED;
+  let current = value;
+  for (;;) {
+    if (typeof current === "number") return getNumberHash(current);
+    if (typeof current === "boolean") return current ? 0x2b7e1516 : 0x28aed2a6;
+    if (typeof current === "string") return hashString(current);
+    if (current.kind === "Set" || current.kind === "Function") {
+      // TLC sorts a set in place as it fingerprints it, also a union that inherited its hash, so every lookup marks it.
+      if (current.kind === "Set") current.flags |= VALUE_NORMALIZED;
+      if (current.hash === 0) {
+        if ((current.flags & VALUE_UNSORTED) !== 0) return UNFINGERPRINTABLE_HASH;
+        current.hash = computeValueHash(current);
+        if (current.hash !== UNFINGERPRINTABLE_HASH) current.flags |= VALUE_SELF_COMPARED;
+      }
+      return current.hash;
     }
-    return value.hash;
+    if (current.kind === "ModelValue") return current.hash;
+    if (current.kind === "LazyFunction") {
+      if (hasEnumerableParameters(current)) {
+        current = toFiniteFunction(current);
+        continue;
+      }
+      return UNFINGERPRINTABLE_HASH;
+    }
+    if (current.kind === "Interval") return getIntervalHash(current);
+    if (!isEnumerable(current)) return UNFINGERPRINTABLE_HASH;
+    const charges = getSetCharges(current);
+    if (charges) charges.hasHashedSet = true;
+    current = convertAndCacheSet(current);
   }
-  if (value.kind === "ModelValue") return value.hash;
-  if (value.kind === "LazyFunction") {
-    return hasEnumerableParameters(value)
-      ? getValueHash(toFiniteFunction(value))
-      : UNFINGERPRINTABLE_HASH;
-  }
-  if (value.kind === "Interval") return getIntervalHash(value);
-  if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
-  const charges = getSetCharges(value);
-  if (charges) charges.hasHashedSet = true;
-  return getValueHash(convertAndCacheSet(value));
 };
 
 // TLC's SubsetValue#elementsNormalized enumerates SUBSET f of an empty function without converting f to a set.
@@ -10476,23 +10510,28 @@ const getIntervalFingerprint = (value: IntervalValue) => {
 };
 
 export const getValueFingerprint = (value: Value): number => {
-  if (typeof value === "number") {
-    return value >= 0 && value < 256
-      ? BYTE_FINGERPRINTS[value]
-      : finalizeFingerprint(value ^ 0x68e31da4);
+  let current = value;
+  for (;;) {
+    if (typeof current === "number") {
+      return current >= 0 && current < 256
+        ? BYTE_FINGERPRINTS[current]
+        : finalizeFingerprint(current ^ 0x68e31da4);
+    }
+    if (typeof current === "boolean") return current ? 0x3b9aca07 : 0x1f123bb5;
+    if (typeof current === "string") return fingerprintString(current);
+    if (current.kind === "Set" || current.kind === "Function") {
+      if (current.fingerprint === 0) current.fingerprint = computeValueFingerprint(current);
+      return current.fingerprint;
+    }
+    if (current.kind === "ModelValue") return current.fingerprint;
+    if (current.kind === "LazyFunction") {
+      current = toFiniteFunction(current);
+      continue;
+    }
+    if (current.kind === "Interval") return getIntervalFingerprint(current);
+    if (!isEnumerable(current)) return fingerprintString(getValueKey(current));
+    current = toFiniteSet(current);
   }
-  if (typeof value === "boolean") return value ? 0x3b9aca07 : 0x1f123bb5;
-  if (typeof value === "string") return fingerprintString(value);
-  if (value.kind === "Set" || value.kind === "Function") {
-    if (value.fingerprint === 0) value.fingerprint = computeValueFingerprint(value);
-    return value.fingerprint;
-  }
-  if (value.kind === "ModelValue") return value.fingerprint;
-  if (value.kind === "LazyFunction") return getValueFingerprint(toFiniteFunction(value));
-  if (value.kind === "Interval") return getIntervalFingerprint(value);
-  return isEnumerable(value)
-    ? getValueFingerprint(toFiniteSet(value))
-    : fingerprintString(getValueKey(value));
 };
 
 const computeHashAndFingerprint = (value: SetValue | FunctionValue): number => {
