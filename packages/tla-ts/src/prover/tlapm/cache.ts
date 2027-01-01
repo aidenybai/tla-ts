@@ -68,7 +68,7 @@ const REASONS = ["false", "timeout"];
 
 const VERSION = `tla-ts ${version}`;
 
-const WRITER = `${VERSION} fp2`;
+const WRITER = `${VERSION} fp3`;
 
 const CHECKED_VERSIONS = new Map([
   [PROVERS.zenon.field, 3],
@@ -223,10 +223,18 @@ const getHistory = (path: string) => {
     .sort((left, right) => fileSystem.statSync(right).mtimeMs - fileSystem.statSync(left).mtimeMs);
 };
 
-export const loadFingerprints = (table: FingerprintTable, path: string, isSafe: boolean) => {
+interface LoadFingerprintsOptions {
+  isSafe: boolean;
+}
+
+export const loadFingerprints = (
+  table: FingerprintTable,
+  path: string,
+  options: LoadFingerprintsOptions,
+) => {
   const getFailure = (file: string) => {
     try {
-      readFingerprints(table, file, isSafe);
+      readFingerprints(table, file, options.isSafe);
       return undefined;
     } catch (error) {
       if (!(error instanceof TlaProofError)) throw error;

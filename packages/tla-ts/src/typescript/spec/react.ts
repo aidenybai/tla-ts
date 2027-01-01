@@ -150,7 +150,7 @@ const skipDomStatement = (
   text: string,
   position: number,
   limit: number,
-  shouldStopAtBrace: boolean,
+  options: { shouldStopAtBrace: boolean },
 ): number => {
   let index = position;
   while (index < limit) {
@@ -158,7 +158,7 @@ const skipDomStatement = (
     if (code === 59) return index + 1;
     if (code === 123) {
       index = skipDomBalanced(text, index, limit, 123, 125);
-      if (shouldStopAtBrace) return index;
+      if (options.shouldStopAtBrace) return index;
     } else if (code === 40) {
       index = skipDomBalanced(text, index, limit, 40, 41);
     } else if (code === 91) {
@@ -222,7 +222,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
           initials: parsed.initials,
         };
       } catch {
-        // Recompute on corrupt cache file.
+        // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
       }
     }
   }
@@ -371,11 +371,11 @@ export const getDomTablesFromText = (text: string): DomTables => {
         globals.add(text.slice(position, end));
         position = end;
       }
-      position = skipDomStatement(text, position, length, true);
+      position = skipDomStatement(text, position, length, { shouldStopAtBrace: true });
     } else {
       const shouldStopAtBrace =
         word === "namespace" || word === "module" || word === "class" || word === "enum";
-      position = skipDomStatement(text, position, length, shouldStopAtBrace);
+      position = skipDomStatement(text, position, length, { shouldStopAtBrace });
     }
   }
 
@@ -462,7 +462,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
           }
           onMember(memberName, isStringName, isOptional, cursor, limit);
         }
-        cursor = skipDomStatement(text, cursor, limit, false);
+        cursor = skipDomStatement(text, cursor, limit, { shouldStopAtBrace: false });
       }
     }
   };
@@ -1623,7 +1623,10 @@ const callListener = (node, listener, event) => {
   else listener.handleEvent(event);
 };
 
+let isScriptRunning = true;
+
 const runListeners = (event, isReported) => {
+  const wasScriptRunning = isScriptRunning;
   const path = [];
   for (let node = event.target; node !== null && node !== undefined; node = node === document ? window : node.parentNode) path.push(node);
   const run = (node, phase, isCapture) => {
@@ -1633,6 +1636,7 @@ const runListeners = (event, isReported) => {
       if (entry.capture !== isCapture || entry.signal?.aborted || !node.listeners[event.type]?.includes(entry)) continue;
       if (entry.isOnce) removeListener(node, event.type, entry);
       event.isInPassive = entry.isPassive;
+      isScriptRunning = true;
       if (!isReported) callListener(node, entry.listener, event);
       else {
         try {
@@ -1641,6 +1645,8 @@ const runListeners = (event, isReported) => {
           reportException(error);
         }
       }
+      if (!wasScriptRunning) process.getBuiltinModule("tla-ts:dom", "jobs");
+      isScriptRunning = wasScriptRunning;
       event.isInPassive = false;
     }
   };
@@ -1734,18 +1740,27 @@ const getControl = (label) => {
   return control !== undefined && isLabelable(control) && !isDisabled(control) ? control : null;
 };
 
-export const fire = (kind, label, value, run) => {
+const fireEvents = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
-  const control = getControl(run(() => act(kind, element, value, run)) ?? null);
-  if (control !== null) run(() => act("click", control));
+  const control = getControl(act(kind, element, value) ?? null);
+  if (control !== null) act("click", control);
 };
 
-const act = (kind, element, value, run) => {
+export const fire = (kind, label, value) => {
+  isScriptRunning = false;
+  try {
+    fireEvents(kind, label, value);
+  } finally {
+    isScriptRunning = true;
+  }
+};
+
+const act = (kind, element, value) => {
   if (kind === "change") {
     if (element.tagName === "TEXTAREA") Reflect.set(Element.prototype, "value", value, element);
     else element.value = value;
     if (element.tagName === "SELECT") {
-      run(() => dispatch(element, "input"));
+      dispatch(element, "input");
       dispatch(element, "change");
     } else dispatch(element, "input");
   } else if (kind === "click" && element.tagName === "INPUT" && (element.type === "checkbox" || element.type === "radio")) {
@@ -1784,8 +1799,7 @@ export const getRenderedHtml = () =>
 `;
 
 export const getDomModel = (readCoordinates: readonly string[]) =>
-  DOM_MODEL.replace(
-    JSON.stringify(COORDINATES),
+  DOM_MODEL.replace(JSON.stringify(COORDINATES), () =>
     JSON.stringify(COORDINATES.filter((name) => !readCoordinates.includes(name))),
   );
 
@@ -1870,7 +1884,7 @@ const ${DRIVER.events} = () => $tlaTsDomEvents();
 const ${DRIVER.fire} = (kind, label, value) => {
   $tlaTsEvent = kind === "change" ? \`change \${label} \${JSON.stringify(value)}\` : \`\${kind} \${label}\`;
   try {
-    $tlaTsDomFire(kind, label, value, $tlaTsFlushSync);
+    $tlaTsDomFire(kind, label, value);
   } finally {
     ${DRIVER.rethrow}();
   }

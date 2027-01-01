@@ -1,3 +1,4 @@
+import { CODE_KINDS } from "../../lazy-body";
 import ts from "@typescript/typescript6";
 import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
@@ -38,7 +39,6 @@ import {
   applyStatic2,
   applyStatic3,
   boundIn,
-  CODE_KINDS,
   CodeStore,
   type CodeStorePrefixSnapshot,
   codeUnits,
@@ -561,15 +561,16 @@ const hasUsing = (statements: readonly ts.Statement[]) =>
 const getVarScoped = (statements: readonly ts.Statement[]) => {
   const names: string[] = [];
   const functions: ts.FunctionDeclaration[] = [];
-  const visitStatement = (statement: ts.Statement, isTopLevel: boolean): void => {
+  const visitStatement = (statement: ts.Statement, options: { isTopLevel: boolean }): void => {
     if (isFunctionDeclaration(statement)) {
-      if (isTopLevel) {
+      if (options.isTopLevel) {
         functions.push(statement);
         names.push(statement.name?.text ?? "*default*");
       }
       return;
     }
-    if (isLabeledStatement(statement)) return visitStatement(statement.statement, isTopLevel);
+    if (isLabeledStatement(statement))
+      return visitStatement(statement.statement, { isTopLevel: options.isTopLevel });
     if (isVariableStatement(statement)) {
       if (!isLexical(statement.declarationList))
         names.push(...getDeclaredNames(statement.declarationList));
@@ -584,7 +585,7 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
       ) {
         names.push(...getDeclaredNames(initializer));
       }
-      visitStatement(statement.statement, false);
+      visitStatement(statement.statement, { isTopLevel: false });
       return;
     }
     if (isClassDeclaration(statement)) return;
@@ -597,22 +598,25 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
         isCatchClause(child)
       ) {
         forEachChild(child, (inner) => {
-          if (isStatement(inner)) visitStatement(inner, false);
+          if (isStatement(inner)) visitStatement(inner, { isTopLevel: false });
           else if (isCaseClause(inner) || isDefaultClause(inner) || isBlock(inner)) {
             inner.forEachChild((clauseChild) => {
-              if (isStatement(clauseChild)) visitStatement(clauseChild, false);
+              if (isStatement(clauseChild)) visitStatement(clauseChild, { isTopLevel: false });
             });
           }
         });
-      } else if (isStatement(child)) visitStatement(child, false);
+      } else if (isStatement(child)) visitStatement(child, { isTopLevel: false });
     });
   };
-  for (const statement of statements) visitStatement(statement, true);
+  for (const statement of statements) visitStatement(statement, { isTopLevel: true });
   return { names, functions };
 };
 
-const getLabeledItem = (statement: ts.Statement): ts.Statement =>
-  isLabeledStatement(statement) ? getLabeledItem(statement.statement) : statement;
+const getLabeledItem = (statement: ts.Statement): ts.Statement => {
+  let current = statement;
+  while (isLabeledStatement(current)) current = current.statement;
+  return current;
+};
 
 const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclaration =>
   node !== undefined &&
@@ -620,7 +624,10 @@ const isPlainFunction = (node: ts.Node | undefined): node is ts.FunctionDeclarat
   node.asteriskToken === undefined &&
   !hasModifier(node, SK.AsyncKeyword);
 
-const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
+const getLexicalDeclarations = (
+  statements: readonly ts.Statement[],
+  options: { isBlock: boolean },
+) =>
   statements.flatMap((statement): LexicalDeclaration[] => {
     const inner = getLabeledItem(statement);
     if (isVariableStatement(inner) && isLexical(inner.declarationList)) {
@@ -638,7 +645,7 @@ const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: bo
     if (isClassDeclaration(inner) && inner.name !== undefined) {
       return [{ names: [inner.name.text], nodes: [inner.name], isConst: false, fn: undefined }];
     }
-    if (isBlock && isFunctionDeclaration(inner)) {
+    if (options.isBlock && isFunctionDeclaration(inner)) {
       return [
         {
           names: [inner.name?.text ?? "*default*"],
@@ -658,7 +665,7 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   ): ts.FunctionDeclaration[] => {
     const around = new Set([
       ...blocked,
-      ...getLexicalDeclarations(items, true).flatMap((declaration) =>
+      ...getLexicalDeclarations(items, { isBlock: true }).flatMap((declaration) =>
         isPlainFunction(declaration.fn) ? [] : declaration.names,
       ),
     ]);
@@ -671,54 +678,66 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   const inClause = (clause: ts.Statement, blocked: ReadonlySet<string>) =>
     isFunctionDeclaration(clause) ? inList([clause], blocked) : inStatement(clause, blocked);
   const inStatement = (
-    node: ts.Statement,
-    blocked: ReadonlySet<string>,
+    givenNode: ts.Statement,
+    givenBlocked: ReadonlySet<string>,
   ): ts.FunctionDeclaration[] => {
-    if (isBlock(node)) return inList(node.statements, blocked);
-    if (isIfStatement(node)) {
-      return [
-        ...inClause(node.thenStatement, blocked),
-        ...(node.elseStatement === undefined ? [] : inClause(node.elseStatement, blocked)),
-      ];
+    let node = givenNode;
+    let blocked = givenBlocked;
+    for (;;) {
+      if (isBlock(node)) return inList(node.statements, blocked);
+      if (isIfStatement(node)) {
+        return [
+          ...inClause(node.thenStatement, blocked),
+          ...(node.elseStatement === undefined ? [] : inClause(node.elseStatement, blocked)),
+        ];
+      }
+      if (isWhileStatement(node) || isDoStatement(node) || isWithStatement(node)) {
+        node = node.statement;
+        continue;
+      }
+      if (isLabeledStatement(node)) {
+        node = node.statement;
+        continue;
+      }
+      if (isForStatement(node) || isForInStatement(node) || isForOfStatement(node)) {
+        const initializer = node.initializer;
+        const names =
+          initializer !== undefined &&
+          isVariableDeclarationList(initializer) &&
+          isLexical(initializer)
+            ? getDeclaredNames(initializer)
+            : [];
+        node = node.statement;
+        blocked = new Set([...blocked, ...names]);
+        continue;
+      }
+      if (isSwitchStatement(node)) {
+        return inList(
+          node.caseBlock.clauses.flatMap((clause) => [...clause.statements]),
+          blocked,
+        );
+      }
+      if (isTryStatement(node)) {
+        const parameter = node.catchClause?.variableDeclaration;
+        const caught =
+          parameter === undefined || isIdentifier(parameter.name)
+            ? []
+            : getBoundNames(parameter.name);
+        return [
+          ...inList(node.tryBlock.statements, blocked),
+          ...(node.catchClause === undefined
+            ? []
+            : inList(node.catchClause.block.statements, new Set([...blocked, ...caught]))),
+          ...(node.finallyBlock === undefined ? [] : inList(node.finallyBlock.statements, blocked)),
+        ];
+      }
+      return [];
     }
-    if (isWhileStatement(node) || isDoStatement(node) || isWithStatement(node)) {
-      return inStatement(node.statement, blocked);
-    }
-    if (isLabeledStatement(node)) return inStatement(node.statement, blocked);
-    if (isForStatement(node) || isForInStatement(node) || isForOfStatement(node)) {
-      const initializer = node.initializer;
-      const names =
-        initializer !== undefined &&
-        isVariableDeclarationList(initializer) &&
-        isLexical(initializer)
-          ? getDeclaredNames(initializer)
-          : [];
-      return inStatement(node.statement, new Set([...blocked, ...names]));
-    }
-    if (isSwitchStatement(node)) {
-      return inList(
-        node.caseBlock.clauses.flatMap((clause) => [...clause.statements]),
-        blocked,
-      );
-    }
-    if (isTryStatement(node)) {
-      const parameter = node.catchClause?.variableDeclaration;
-      const caught =
-        parameter === undefined || isIdentifier(parameter.name)
-          ? []
-          : getBoundNames(parameter.name);
-      return [
-        ...inList(node.tryBlock.statements, blocked),
-        ...(node.catchClause === undefined
-          ? []
-          : inList(node.catchClause.block.statements, new Set([...blocked, ...caught]))),
-        ...(node.finallyBlock === undefined ? [] : inList(node.finallyBlock.statements, blocked)),
-      ];
-    }
-    return [];
   };
   const blocked = new Set(
-    getLexicalDeclarations(statements, false).flatMap((declaration) => declaration.names),
+    getLexicalDeclarations(statements, { isBlock: false }).flatMap(
+      (declaration) => declaration.names,
+    ),
   );
   return statements.flatMap((statement) => inStatement(statement, blocked));
 };
@@ -844,8 +863,14 @@ const getLex = (context: Operand) => {
   );
 };
 
-const hasWithAround = (node: ts.Node): boolean =>
-  node.parent !== undefined && (isWithStatement(node.parent) || hasWithAround(node.parent));
+const hasWithAround = (node: ts.Node): boolean => {
+  let current = node;
+  for (;;) {
+    if (current.parent === undefined) return false;
+    if (isWithStatement(current.parent)) return true;
+    current = current.parent;
+  }
+};
 
 const findReadsThisChild = (child: ts.Node): true | undefined =>
   readsThisWalk(child) ? true : undefined;
@@ -918,10 +943,11 @@ const isAnonymousFunction = (
   ((isFunctionExpression(node) || isClassExpression(node)) && node.name === undefined) ||
   isArrowFunction(node);
 
-const isAnonymousFunctionDefinition = (node: ts.Expression): boolean =>
-  isParenthesizedExpression(node)
-    ? isAnonymousFunctionDefinition(node.expression)
-    : isAnonymousFunction(node);
+const isAnonymousFunctionDefinition = (node: ts.Expression): boolean => {
+  let current = node;
+  while (isParenthesizedExpression(current)) current = current.expression;
+  return isAnonymousFunction(current);
+};
 
 const getDispatch = (
   id: string,
@@ -1052,10 +1078,12 @@ const getCallOffset = (
 ): number | undefined => {
   if (isNewExpression(node)) return node.getStart(sourceFile);
   if (isTaggedTemplateExpression(node)) {
-    const hasCall = (expression: ts.Expression): boolean =>
-      isPropertyAccessExpression(expression) || isElementAccessExpression(expression)
-        ? hasCall(expression.expression)
-        : !isIdentifier(expression) && expression.kind !== SK.ThisKeyword;
+    const hasCall = (expression: ts.Expression): boolean => {
+      let current = expression;
+      while (isPropertyAccessExpression(current) || isElementAccessExpression(current))
+        current = current.expression;
+      return !isIdentifier(current) && current.kind !== SK.ThisKeyword;
+    };
     if (hasCall(node.tag)) return undefined;
     const name = isPropertyAccessExpression(node.tag) ? node.tag.name : node.tag;
     return isCallableName(name) && !CONTEXTUAL_WORDS.has(name.text)
@@ -1081,14 +1109,28 @@ const isPlainBinary = (node: ts.BinaryExpression) =>
   node.operatorToken.kind !== SK.CommaToken &&
   (node.operatorToken.kind < SK.FirstAssignment || node.operatorToken.kind > SK.LastAssignment);
 
-const hasOptionalChain = (node: ts.Expression): boolean =>
-  (isPropertyAccessExpression(node) || isElementAccessExpression(node) || isCallExpression(node)) &&
-  (node.questionDotToken !== undefined || hasOptionalChain(node.expression));
+const hasOptionalChain = (node: ts.Expression): boolean => {
+  let current = node;
+  for (;;) {
+    if (
+      !(
+        isPropertyAccessExpression(current) ||
+        isElementAccessExpression(current) ||
+        isCallExpression(current)
+      )
+    )
+      return false;
+    if (current.questionDotToken !== undefined) return true;
+    current = current.expression;
+  }
+};
 
-const hasCallInChain = (node: ts.Expression): boolean =>
-  isPropertyAccessExpression(node) || isElementAccessExpression(node)
-    ? hasCallInChain(node.expression)
-    : isCallExpression(node) || isTaggedTemplateExpression(node);
+const hasCallInChain = (node: ts.Expression): boolean => {
+  let current = node;
+  while (isPropertyAccessExpression(current) || isElementAccessExpression(current))
+    current = current.expression;
+  return isCallExpression(current) || isTaggedTemplateExpression(current);
+};
 
 const isTypeWrapper = (
   node: ts.Node,
@@ -1098,8 +1140,11 @@ const isTypeWrapper = (
   isNonNullExpression(node) ||
   isTypeAssertionExpression(node);
 
-const getUnwrapped = (node: ts.Expression): ts.Expression =>
-  isParenthesizedExpression(node) || isTypeWrapper(node) ? getUnwrapped(node.expression) : node;
+const getUnwrapped = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (isParenthesizedExpression(current) || isTypeWrapper(current)) current = current.expression;
+  return current;
+};
 
 const COMPARISON_OPERATORS: readonly ts.SyntaxKind[] = [
   SK.EqualsEqualsToken,
@@ -1118,47 +1163,53 @@ const getExpressionOffset = (
   node: ts.Expression,
   sourceFile?: ts.SourceFile,
 ): number | undefined => {
-  if (isParenthesizedExpression(node) || isTypeWrapper(node)) {
-    return getExpressionOffset(getUnwrapped(node), sourceFile);
-  }
-  if (hasOptionalChain(node)) return undefined;
-  if (isPropertyAccessExpression(node)) {
-    return hasCallInChain(node.expression)
-      ? node
-          .getChildren(sourceFile)
-          .find((child) => child.kind === SK.DotToken)
-          ?.getStart(sourceFile)
-      : node.name.getStart(sourceFile);
-  }
-  if (isElementAccessExpression(node)) {
-    return node
-      .getChildren(sourceFile)
-      .find((child) => child.kind === SK.OpenBracketToken)
-      ?.getStart(sourceFile);
-  }
-  if (isCallExpression(node)) return getCallOffset(node, sourceFile);
-  if (isTaggedTemplateExpression(node)) return node.template.getStart(sourceFile);
-  if (isPostfixUnaryExpression(node)) return node.operand.end;
-  if (isPrefixUnaryExpression(node) && isUpdate(node)) return node.operand.getStart(sourceFile);
-  if (isBinaryExpression(node)) {
-    const operator = node.operatorToken.kind;
-    const getLeft = (inner: ts.BinaryExpression) =>
-      operator === SK.CommaToken || operator === SK.QuestionQuestionToken
-        ? inner.left
-        : getUnwrapped(inner.left);
-    let first = getLeft(node);
-    const isChain = isBinaryExpression(first) && first.operatorToken.kind === operator;
-    while (isBinaryExpression(first) && first.operatorToken.kind === operator) {
-      first = getLeft(first);
+  let current = node;
+  for (;;) {
+    if (isParenthesizedExpression(current) || isTypeWrapper(current)) {
+      current = getUnwrapped(current);
+      continue;
     }
-    if (isChain && !COMPARISON_OPERATORS.includes(operator)) {
-      return getExpressionOffset(first, sourceFile);
+    if (hasOptionalChain(current)) return undefined;
+    if (isPropertyAccessExpression(current)) {
+      return hasCallInChain(current.expression)
+        ? current
+            .getChildren(sourceFile)
+            .find((child) => child.kind === SK.DotToken)
+            ?.getStart(sourceFile)
+        : current.name.getStart(sourceFile);
     }
-    return operator === SK.CommaToken || operator === SK.QuestionQuestionToken
-      ? node.right.getStart(sourceFile)
-      : node.operatorToken.getStart(sourceFile);
+    if (isElementAccessExpression(current)) {
+      return current
+        .getChildren(sourceFile)
+        .find((child) => child.kind === SK.OpenBracketToken)
+        ?.getStart(sourceFile);
+    }
+    if (isCallExpression(current)) return getCallOffset(current, sourceFile);
+    if (isTaggedTemplateExpression(current)) return current.template.getStart(sourceFile);
+    if (isPostfixUnaryExpression(current)) return current.operand.end;
+    if (isPrefixUnaryExpression(current) && isUpdate(current))
+      return current.operand.getStart(sourceFile);
+    if (isBinaryExpression(current)) {
+      const operator = current.operatorToken.kind;
+      const getLeft = (inner: ts.BinaryExpression) =>
+        operator === SK.CommaToken || operator === SK.QuestionQuestionToken
+          ? inner.left
+          : getUnwrapped(inner.left);
+      let first = getLeft(current);
+      const isChain = isBinaryExpression(first) && first.operatorToken.kind === operator;
+      while (isBinaryExpression(first) && first.operatorToken.kind === operator) {
+        first = getLeft(first);
+      }
+      if (isChain && !COMPARISON_OPERATORS.includes(operator)) {
+        current = first;
+        continue;
+      }
+      return operator === SK.CommaToken || operator === SK.QuestionQuestionToken
+        ? current.right.getStart(sourceFile)
+        : current.operatorToken.getStart(sourceFile);
+    }
+    return current.getStart(sourceFile);
   }
-  return node.getStart(sourceFile);
 };
 
 const LOGICAL_OPERATORS: readonly ts.SyntaxKind[] = [
@@ -1178,10 +1229,11 @@ const CONSTANT_KINDS: readonly ts.SyntaxKind[] = [
   SK.StringLiteral,
 ];
 
-const isConstant = (node: ts.Expression): boolean =>
-  isParenthesizedExpression(node)
-    ? isConstant(node.expression)
-    : CONSTANT_KINDS.includes(node.kind);
+const isConstant = (node: ts.Expression): boolean => {
+  let current = node;
+  while (isParenthesizedExpression(current)) current = current.expression;
+  return CONSTANT_KINDS.includes(current.kind);
+};
 
 const isReferenceWithBase = (node: ts.Expression) =>
   isPropertyAccessExpression(node) || isElementAccessExpression(node);
@@ -1272,18 +1324,25 @@ const isTestedOperand = (parent: ts.BinaryExpression, node: ts.Node) => {
 };
 
 const isTested = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (isIfStatement(parent) || isWhileStatement(parent) || isDoStatement(parent)) {
-    return parent.expression === node;
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (isIfStatement(parent) || isWhileStatement(parent) || isDoStatement(parent)) {
+      return parent.expression === current;
+    }
+    if (isForStatement(parent) || isConditionalExpression(parent))
+      return parent.condition === current;
+    if (
+      !(
+        isParenthesizedExpression(parent) ||
+        isTypeWrapper(parent) ||
+        (isPrefixUnaryExpression(parent) && parent.operator === SK.ExclamationToken) ||
+        (isBinaryExpression(parent) && isTestedOperand(parent, current))
+      )
+    )
+      return false;
+    current = parent;
   }
-  if (isForStatement(parent) || isConditionalExpression(parent)) return parent.condition === node;
-  return (
-    (isParenthesizedExpression(parent) ||
-      isTypeWrapper(parent) ||
-      (isPrefixUnaryExpression(parent) && parent.operator === SK.ExclamationToken) ||
-      (isBinaryExpression(parent) && isTestedOperand(parent, node))) &&
-    isTested(parent)
-  );
 };
 
 const getPendingOffset = (parent: ts.Node, child: ts.Node, sourceFile?: ts.SourceFile) => {
@@ -1918,7 +1977,7 @@ export const specialize = (
   const scanSourceFile = (
     sourceFile: ts.SourceFile,
     fileIndex: number,
-    mergeProgramCounts: boolean,
+    settings: { mergeProgramCounts: boolean },
   ) => {
     const ranges: { start: number; end: number }[] = [];
     const closures: number[] = [];
@@ -2239,7 +2298,7 @@ export const specialize = (
     } else {
       scanFile(sourceFile);
     }
-    if (mergeProgramCounts) {
+    if (settings.mergeProgramCounts) {
       for (let id = 0; id < refNames.length; id++) {
         const name = refNames[id];
         const count = localOcc[id];
@@ -2357,7 +2416,7 @@ export const specialize = (
       files[fileIndex].ensureSourceFile = undefined;
       sourceFiles[fileIndex] = realSf;
     }
-    scanSourceFile(sourceFiles[fileIndex], fileIndex, true);
+    scanSourceFile(sourceFiles[fileIndex], fileIndex, { mergeProgramCounts: true });
   }
   const strictCodeTrees = globalThis.process?.env?.TLA_TS_CODE_TREES === "1";
   const verifyUnit = (unit: CompiledFileUnit): boolean => {
@@ -2404,7 +2463,7 @@ export const specialize = (
       file.sourceFile = realSf;
       file.ensureSourceFile = undefined;
       sourceFiles[fileIndex] = realSf;
-      scanSourceFile(realSf, fileIndex, false);
+      scanSourceFile(realSf, fileIndex, { mergeProgramCounts: false });
     }
   }
   const inferredNames = getInferredNames(
@@ -2689,7 +2748,7 @@ export const specialize = (
 
   const defineRecord = (
     id: number,
-    isStrict: boolean,
+    flags: { isStrict: boolean },
     length: number,
     sourceText: CodeNode,
     naming: CodeNode,
@@ -2702,7 +2761,7 @@ export const specialize = (
         [],
         recordOf([
           ["id", getBasedNumber("Code", codes[id - 1].file, id, codes[id - 1].number)],
-          ["strict", getBool(isStrict)],
+          ["strict", getBool(flags.isStrict)],
           ["kind", string(flavor)],
           ["length", numeral(length)],
           ["sourceText", sourceText],
@@ -2855,18 +2914,24 @@ export const specialize = (
   };
 
   const reference = (node: ts.Expression, scope: Scope): Code => {
-    if (isIdentifier(node)) {
-      if (isGlobalObject(node)) recordGlobalRead(node);
-      words.add(node.text);
-      if (!moduleNames.has(node.text)) identifiers.add(node.text);
-      return nameReference(node, scope);
+    let current = node;
+    for (;;) {
+      if (isIdentifier(current)) {
+        if (isGlobalObject(current)) recordGlobalRead(current);
+        words.add(current.text);
+        if (!moduleNames.has(current.text)) identifiers.add(current.text);
+        return nameReference(current, scope);
+      }
+      if (isParenthesizedExpression(current)) {
+        current = current.expression;
+        continue;
+      }
+      if (isPropertyAccessExpression(current) || isElementAccessExpression(current)) {
+        return chainRoot(current, member(current, scope));
+      }
+      if (isCallExpression(current)) return chainRoot(current, call(current, scope));
+      return value(current, scope);
     }
-    if (isParenthesizedExpression(node)) return reference(node.expression, scope);
-    if (isPropertyAccessExpression(node) || isElementAccessExpression(node)) {
-      return chainRoot(node, member(node, scope));
-    }
-    if (isCallExpression(node)) return chainRoot(node, call(node, scope));
-    return value(node, scope);
   };
 
   const nameReference = (node: ts.Identifier, scope: Scope): Code => {
@@ -3239,12 +3304,18 @@ export const specialize = (
   };
 
   const named = (node: ts.Expression, scope: Scope, name: Operand): Code => {
-    if (isParenthesizedExpression(node)) return named(node.expression, scope, name);
-    if (!isAnonymousFunction(node)) return value(node, scope);
-    const make = isClassExpression(node)
-      ? classDefinition(node, undefined)
-      : functionExpression(node, scope);
-    return (state, context) => make(state, context, name);
+    let current = node;
+    for (;;) {
+      if (isParenthesizedExpression(current)) {
+        current = current.expression;
+        continue;
+      }
+      if (!isAnonymousFunction(current)) return value(current, scope);
+      const make = isClassExpression(current)
+        ? classDefinition(current, undefined)
+        : functionExpression(current, scope);
+      return (state, context) => make(state, context, name);
+    }
   };
 
   const initialized = (
@@ -4691,7 +4762,7 @@ export const specialize = (
     const isStatic = hasModifier(node, SK.StaticKeyword);
     return defineRecord(
       id,
-      true,
+      { isStrict: true },
       0,
       getSourceText(node),
       isStatic
@@ -4719,12 +4790,12 @@ export const specialize = (
       },
       scope,
     );
-    const create = (state: string, isArrow: boolean, environment: string) =>
+    const create = (state: string, flags: { isArrow: boolean }, environment: string) =>
       apply("CodeFunctionCreate", [
         state,
         apply("Intrinsic", [state, string(prototype)]),
         code,
-        getBool(isArrow),
+        getBool(flags.isArrow),
         environment,
         "ctx.priv",
       ]);
@@ -4733,7 +4804,7 @@ export const specialize = (
           "Arrow",
           ["s", "ctx", "name"],
           letIn(
-            [defineOperator("f", [], create("s", true, "ctx.lex"))],
+            [defineOperator("f", [], create("s", { isArrow: true }, "ctx.lex"))],
             applyStatic2(
               TEXT_OK,
               apply("SetFunctionName", ["f.s", "f.v", "name", tuple([])]),
@@ -4761,7 +4832,7 @@ export const specialize = (
                     "s",
                   ),
                 ),
-                defineOperator("f", [], create("s1", false, "env.e")),
+                defineOperator("f", [], create("s1", { isArrow: false }, "env.e")),
                 defineOperator(
                   "s2",
                   [],
@@ -4786,7 +4857,7 @@ export const specialize = (
             "Closure",
             ["s", "ctx", "name"],
             letIn(
-              [defineOperator("f", [], create("s", false, "ctx.lex"))],
+              [defineOperator("f", [], create("s", { isArrow: false }, "ctx.lex"))],
               applyStatic2(
                 TEXT_OK,
                 apply("GiveFunctionPrototype", [
@@ -4864,7 +4935,7 @@ export const specialize = (
       (parameter) => parameter.initializer !== undefined || containsExpression(parameter.name),
     );
     const varScoped = getVarScoped(statements);
-    const lexical = getLexicalDeclarations(statements, false);
+    const lexical = getLexicalDeclarations(statements, { isBlock: false });
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const functions = getFunctionsToInitialize(varScoped.functions);
     const functionNames = functions.map((declaration) => declaration.name?.text ?? "*default*");
@@ -4899,7 +4970,7 @@ export const specialize = (
               ...(isCounting ? [{ names: ["arguments"], isConst: true }] : []),
               ...lexical,
             ],
-            (items) => getLexicalDeclarations(items, true),
+            (items) => getLexicalDeclarations(items, { isBlock: true }),
             keptByWrapper.get(node),
             currentFileLocalsAnalysis ?? fileLocalsAnalysis.get(node.getSourceFile()),
           );
@@ -5458,7 +5529,7 @@ export const specialize = (
     }
     return defineRecord(
       id,
-      isStrict,
+      { isStrict },
       length === -1 ? parameters.length : length,
       functionNode.kind === "staticBlock" ? tuple([]) : getSourceText(node),
       getFunctionNaming(functionNode),
@@ -6184,7 +6255,7 @@ export const specialize = (
   };
 
   const block = (statements: readonly ts.Statement[], scope: Scope): Code => {
-    const declarations = getLexicalDeclarations(statements, true);
+    const declarations = getLexicalDeclarations(statements, { isBlock: true });
     const list = statementList(statements, scope);
     if (declarations.length === 0) return list;
     const declared = blockDeclarations(declarations, scope);
@@ -6755,7 +6826,7 @@ export const specialize = (
     const discriminant = value(node.expression, scope);
     const declarations = getLexicalDeclarations(
       clauses.flatMap((clause) => [...clause.statements]),
-      true,
+      { isBlock: true },
     );
     const declared = blockDeclarations(declarations, scope);
     const evaluated = discriminant("s", "ctx");
@@ -6861,7 +6932,7 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
     const scope: Scope = { isStrict, isAsyncGenerator: false };
-    const lexical = getLexicalDeclarations(statements, false);
+    const lexical = getLexicalDeclarations(statements, { isBlock: false });
     const lexicalNames = lexical.flatMap((declaration) => declaration.names);
     const varScoped = getVarScoped(statements);
     const functions = getFunctionsToInitialize(varScoped.functions);
@@ -6991,7 +7062,7 @@ export const specialize = (
     const statements = sourceFile.statements;
     const isStrict = isStrictCaller || hasUseStrict(statements);
     const scope: Scope = { isStrict, isAsyncGenerator: false };
-    const lexical = getLexicalDeclarations(statements, false);
+    const lexical = getLexicalDeclarations(statements, { isBlock: false });
     const varScoped = getVarScoped(statements);
     const varNames = dedupe(varScoped.names);
     const functions = getFunctionsToInitialize(varScoped.functions);
@@ -7388,7 +7459,7 @@ export const specialize = (
             ]
           : isExportAssignment(innerStatement)
             ? [{ names: ["*default*"], nodes: [innerStatement], isConst: false, fn: undefined }]
-            : getLexicalDeclarations([innerStatement], false),
+            : getLexicalDeclarations([innerStatement], { isBlock: false }),
     );
     const varNames = dedupe(
       getVarScoped(statements.filter((innerStatement) => !isFunctionDeclaration(innerStatement)))
@@ -8187,6 +8258,7 @@ export const specialize = (
         if ((targetPrefixLen - startOrderPos >= 24 && !isMutatedModule) || isSharedHarnessTail) {
           finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
         } else if (promoteLen - startOrderPos >= 2) {
+          // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text
           const fullUnitKey = Array.from(
             { length: promoteLen },
             (_unused, p) => unitKeys[blitOrder[p]] ?? "",
@@ -8209,6 +8281,7 @@ export const specialize = (
     } else {
       finalizeAndSavePrefix(0, targetPrefixLen);
       if (targetPrefixLen < fullPrefixLen && fullPrefixLen - targetPrefixLen >= 2) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of any length needs one text
         const fullUnitKey = Array.from(
           { length: fullPrefixLen },
           (_unused, p) => unitKeys[blitOrder[p]] ?? "",

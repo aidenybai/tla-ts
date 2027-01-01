@@ -113,8 +113,8 @@ const BUDGET_FORMS =
   'a number of seconds (wall-clock timeout), or a deterministic Z3 rlimit budget of the form "rN" (e.g. "r5")';
 
 const HEX_FLOAT =
-  /^[\t-\r ]*[+-]?0x(?=\.?[\da-f])([\da-f]*)\.?([\da-f]*)(?:p([\t-\r ]*[+-]?\d+))?$/i;
-const DECIMAL_FLOAT = /^[\t-\r ]*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+  /^[\t-\r ]*[+-]?0x(?=\.?[\da-f])([\da-f]*)(?:\.([\da-f]*))?(?:p([\t-\r ]*[+-]?\d+))?$/i;
+const DECIMAL_FLOAT = /^[\t-\r ]*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const SPECIAL_FLOAT = /^[\t-\r ]*[+-]?(?:(inf(?:inity)?)|nan(?:\([^)]*\))?)$/i;
 
 export const parseOcamlFloat = (text: string) => {
@@ -122,8 +122,9 @@ export const parseOcamlFloat = (text: string) => {
   const sign = digits.trimStart().startsWith("-") ? -1 : 1;
   const hex = HEX_FLOAT.exec(digits);
   if (hex) {
-    const mantissa = Number(BigInt(`0x${hex[1]}${hex[2]}`));
-    return mantissa === 0 ? 0 : sign * mantissa * 2 ** (Number(hex[3] ?? 0) - 4 * hex[2].length);
+    const fraction = hex[2] ?? "";
+    const mantissa = Number(BigInt(`0x${hex[1]}${fraction}`));
+    return mantissa === 0 ? 0 : sign * mantissa * 2 ** (Number(hex[3] ?? 0) - 4 * fraction.length);
   }
   const special = SPECIAL_FLOAT.exec(digits);
   if (special) return special[1] === undefined ? NaN : sign * Infinity;

@@ -21,6 +21,8 @@ export interface Value {
   constant?: bigint | boolean | string;
   isFresh?: boolean;
   negated?: Value;
+  /** Whether the value has its declared type, or is a read of such a value that may be undefined. Any other number may be NaN. */
+  known?: "typed" | "read";
 }
 
 export interface Binding {
@@ -73,9 +75,18 @@ export const atom = (text: string): Value => ({ text, precedence: ATOM });
 
 export const simple = (text: string): Value => ({ text, precedence: ATOM, isSimple: true });
 
-export const TRUE: Value = { ...simple("TRUE"), constant: true };
+export const getTyped = (value: Value): Value =>
+  value.known === "typed" ? value : { ...value, known: "typed" };
 
-export const FALSE: Value = { ...simple("FALSE"), constant: false };
+export const getRead = (container: Value, value: Value): Value =>
+  container.known === undefined ? value : { ...value, known: "read" };
+
+export const getArithmetic = (value: Value, operands: readonly Value[]): Value =>
+  operands.every((operand) => operand.known === "typed") ? getTyped(value) : value;
+
+export const TRUE: Value = { ...simple("TRUE"), constant: true, known: "typed" };
+
+export const FALSE: Value = { ...simple("FALSE"), constant: false, known: "typed" };
 
 export const EMPTY_SET = simple("{}");
 
@@ -86,6 +97,7 @@ export const getNumber = (constant: bigint): Value => ({
   precedence: constant < 0n ? PREFIX_MINUS : ATOM,
   isSimple: true,
   constant,
+  known: "typed",
 });
 
 export const getConstant = (constant: bigint | boolean | string, node: ts.Node): Value => {
@@ -110,13 +122,21 @@ export const getBinary = (operator: BinaryOperator, left: Value, right: Value): 
   operator: operator.token,
 });
 
+/** JavaScript's === of two primitive values, where NaN differs from itself. */
+export const getEqual = (left: Value, right: Value, isNumber: boolean): Value => {
+  const equal = getBinary(EQUAL, left, right);
+  return isNumber && left.known === undefined && right.known === undefined
+    ? getBinary(CONJUNCTION, equal, getBinary(MEMBER, left, simple("Int")))
+    : equal;
+};
+
 export const formatEquated = (value: Value) =>
   value.precedence === CONDITIONAL ? value.text : wrap(value, EQUAL.precedence + 1);
 
 export const getApplication = (operator: string, args: readonly Value[]) =>
   atom(`${operator}(${args.map((argument) => argument.text).join(", ")})`);
 
-export const getLength = (value: Value) => atom(`Len(${value.text})`);
+export const getLength = (value: Value) => getTyped(atom(`Len(${value.text})`));
 
 export const getTuple = (values: readonly Value[]) =>
   atom(`<<${values.map((value) => value.text).join(", ")}>>`);
@@ -128,13 +148,22 @@ export const getConditional = (condition: Value, whenTrue: Value, whenFalse: Val
     text: `IF ${condition.text} THEN ${whenTrue.text} ELSE ${whenFalse.text}`,
     precedence: CONDITIONAL,
     conditional: { condition, whenTrue, whenFalse },
+    known: whenTrue.known === whenFalse.known ? whenTrue.known : undefined,
   };
 };
 
-export const getNot = (value: Value): Value => {
-  if (typeof value.constant === "boolean") return value.constant ? FALSE : TRUE;
-  return value.negated ?? { text: `~${wrap(value, ATOM)}`, precedence: PREFIX_NOT, negated: value };
-};
+export const getNot = (value: Value): Value =>
+  typeof value.constant === "boolean" ? getNegation(value) : (value.negated ?? getNegation(value));
+
+/** JavaScript's !, which gives a boolean where the value is undefined, so !! is not the value. */
+export const getNegation = (value: Value): Value =>
+  typeof value.constant === "boolean"
+    ? value.constant
+      ? FALSE
+      : TRUE
+    : value.negated?.known === "typed"
+      ? value.negated
+      : { text: `~${wrap(value, ATOM)}`, precedence: PREFIX_NOT, negated: value, known: "typed" };
 
 export const getAnd = (left: Value, right: Value): Value =>
   left.constant === false || right.constant === true
@@ -194,5 +223,5 @@ export const formatLets = (lets: readonly Binding[], body: string, column: numbe
   const bindings = lets.map(formatBinding);
   return column === undefined
     ? `LET ${bindings.join(" ")} IN ${body}`
-    : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", `\n${pad(4)}`)}`;
+    : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", () => `\n${pad(4)}`)}`;
 };

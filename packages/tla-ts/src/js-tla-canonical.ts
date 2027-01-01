@@ -1275,8 +1275,10 @@ BUILTIN_KINDS.set("Class default", BUILTIN_KIND_DEFAULT_CONSTRUCTOR);
 const getBuiltinKind = (slots: Value): number => {
   const id = getList(get(slots, FIELDS.id));
   if (id.length === 2) {
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- the table's keys are this text
     return BUILTIN_KINDS.get(`${String(id[0])} ${String(id[1])}`) ?? BUILTIN_KIND_NONE;
   }
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the table's keys are this text
   return BUILTIN_KINDS.get(id.map(String).join(" ")) ?? BUILTIN_KIND_NONE;
 };
 

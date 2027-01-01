@@ -281,18 +281,32 @@ const isAccess = (node: ts.Node) =>
 const isCalled = (node: ts.Node) =>
   ts.isCallExpression(node.parent) && node.parent.expression === node;
 
-const isChanged = (node: ts.Node): boolean =>
-  isAccess(node.parent)
-    ? node.parent.expression === node &&
-      (isWritten(node.parent) ||
-        (isCalled(node.parent) &&
-          ts.isPropertyAccessExpression(node.parent) &&
-          LIST_CHANGES.has(node.parent.name.text)) ||
-        isChanged(node.parent))
-    : (ts.isParenthesizedExpression(node.parent) ||
-        ts.isAsExpression(node.parent) ||
-        ts.isNonNullExpression(node.parent)) &&
-      isChanged(node.parent);
+const isChanged = (node: ts.Node): boolean => {
+  let current = node;
+  for (;;) {
+    if (isAccess(current.parent)) {
+      if (current.parent.expression !== current) return false;
+      if (
+        isWritten(current.parent) ||
+        (isCalled(current.parent) &&
+          ts.isPropertyAccessExpression(current.parent) &&
+          LIST_CHANGES.has(current.parent.name.text))
+      )
+        return true;
+      current = current.parent;
+      continue;
+    }
+    if (
+      !(
+        ts.isParenthesizedExpression(current.parent) ||
+        ts.isAsExpression(current.parent) ||
+        ts.isNonNullExpression(current.parent)
+      )
+    )
+      return false;
+    current = current.parent;
+  }
+};
 
 export const isFreezing = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) &&
@@ -305,14 +319,24 @@ const isChangingThis = (node: ts.Node): boolean =>
   (node.kind === SK.ThisKeyword && isChanged(node)) ||
   (forEachChild(node, isChangingThis) ?? false);
 
-const getPlainLiteral = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
-    ? getPlainLiteral(node.expression)
-    : node;
+const getPlainLiteral = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 const getLiteral = (node: ts.Expression): ts.Expression => {
-  const literal = getPlainLiteral(node);
-  return isFreezing(literal) ? getLiteral(literal.arguments[0]) : literal;
+  let current = node;
+  for (;;) {
+    const literal = getPlainLiteral(current);
+    if (!isFreezing(literal)) return literal;
+    current = literal.arguments[0];
+  }
 };
 
 export const getChangedObject = (file: ts.SourceFile): HeldInstance | undefined => {
@@ -387,12 +411,17 @@ const isNew = (node: ts.Expression): boolean => {
           COPYING_METHODS.has(literal.expression.name.text));
 };
 
-const getRootName = (node: ts.Expression): string | undefined =>
-  ts.isIdentifier(node)
-    ? node.text
-    : ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)
-      ? getRootName(node.expression)
-      : undefined;
+const getRootName = (node: ts.Expression): string | undefined => {
+  let current = node;
+  for (;;) {
+    if (ts.isIdentifier(current)) return current.text;
+    if (ts.isPropertyAccessExpression(current) || ts.isElementAccessExpression(current)) {
+      current = current.expression;
+      continue;
+    }
+    return undefined;
+  }
+};
 
 const isWrapper = (node: ts.Node) =>
   ts.isParenthesizedExpression(node) ||
@@ -835,14 +864,20 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
             node.kind === SK.NullKeyword ||
             isFlatMember(node) ||
             (ts.isIdentifier(node) && (node.text === "undefined" || primitives.has(node.text)));
-  const isFlat = (node: ts.Expression): boolean =>
-    ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
-      ? isFlat(node.expression)
-      : ts.isObjectLiteralExpression(node)
-        ? node.properties.every(
-            (property) => ts.isPropertyAssignment(property) && isPrimitive(property.initializer),
-          )
-        : ts.isArrayLiteralExpression(node) && node.elements.every(isPrimitive);
+  const isFlat = (node: ts.Expression): boolean => {
+    let current = node;
+    while (
+      ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current)
+    )
+      current = current.expression;
+    return ts.isObjectLiteralExpression(current)
+      ? current.properties.every(
+          (property) => ts.isPropertyAssignment(property) && isPrimitive(property.initializer),
+        )
+      : ts.isArrayLiteralExpression(current) && current.elements.every(isPrimitive);
+  };
   for (const binding of bindings) {
     if (binding.initializer === undefined || isPrimitive(binding.initializer)) {
       primitives.add(binding.name);

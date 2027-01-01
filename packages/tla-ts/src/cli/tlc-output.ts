@@ -148,11 +148,12 @@ const printTrace = (
   printer: MessagePrinter,
   trace: TraceStep[],
   mode: keyof typeof TRACE_MODES,
-  isFailed: boolean,
+  options: { isFailed: boolean },
 ) => {
   const heading = TRACE_MODES[mode].heading;
   const isRebuiltAfterHeading = heading === COUNTER_EXAMPLE && printer.version === "1.7.4";
-  if (trace.length > 0 || isFailed) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
+  if (trace.length > 0 || options.isFailed)
+    printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
     for (let index = 0; index < trace.length; index++) {
       const step = trace[index];
@@ -162,7 +163,7 @@ const printTrace = (
       const isDiffed =
         printer.isDiffTrace &&
         index > 0 &&
-        (TRACE_MODES[mode].isLastDiffed || isFailed || index < trace.length - 1);
+        (TRACE_MODES[mode].isLastDiffed || options.isFailed || index < trace.length - 1);
       printTraceState(
         printer,
         index + 1,
@@ -457,7 +458,7 @@ const printPostcondition = (printer: MessagePrinter, postcondition: Postconditio
   printer.print(
     postcondition.code,
     MESSAGE_LEVEL.error,
-    formatInnerMessage(postcondition.code, postcondition.message, printer.isTool),
+    formatInnerMessage(postcondition.code, postcondition.message, { isTool: printer.isTool }),
   );
 };
 
@@ -498,7 +499,7 @@ const printViolation = (
           text: formatInnerMessage(
             MESSAGE_CODE.assumptionEvaluationError,
             `Evaluating assumption ${name} failed.\n${violation.message}`,
-            printer.isTool,
+            { isTool: printer.isTool },
           ),
         }
       : { code: MESSAGE_CODE.assumptionFalse, text: `Assumption ${name} is false.` },
@@ -521,7 +522,7 @@ const printViolation = (
       text: formatInnerMessage(
         violation.postcondition?.code ?? MESSAGE_CODE.general,
         violation.message ?? `Postcondition ${name} is false.`,
-        printer.isTool,
+        { isTool: printer.isTool },
       ),
     },
     // TLC returns TLC_ASSUMPTION_FALSE for a FALSE _PERIODIC without printing its message.
@@ -551,7 +552,7 @@ const printViolation = (
         : isProperty
           ? "counter-example"
           : getErrorTraceMode(printer, violation.trace, headline?.code),
-      violation.traceFailure !== undefined,
+      { isFailed: violation.traceFailure !== undefined },
     );
   }
   printTraceFailure(printer, violation.traceFailure);
@@ -650,7 +651,7 @@ const printFailure = (
       print(
         MESSAGE_CODE.fingerprintFailed,
         MESSAGE_LEVEL.error,
-        `TLC was unable to fingerprint.\n\nFingerprint Stack Trace:\n${trace}\nReason:\n${formatNestedMessage(fingerprint.reason, printer.isTool)}`,
+        `TLC was unable to fingerprint.\n\nFingerprint Stack Trace:\n${trace}\nReason:\n${formatNestedMessage(fingerprint.reason, { isTool: printer.isTool })}`,
       );
       return;
     }
@@ -666,12 +667,9 @@ const printFailure = (
     initialState ? `${message}\n${initialState}` : message,
   );
   printTraceOutput(printer, failure.trace[0]?.output);
-  printTrace(
-    printer,
-    failure.trace,
-    getErrorTraceMode(printer, failure.trace, failure.code),
-    failure.traceFailure !== undefined,
-  );
+  printTrace(printer, failure.trace, getErrorTraceMode(printer, failure.trace, failure.code), {
+    isFailed: failure.traceFailure !== undefined,
+  });
   printTraceFailure(printer, failure.traceFailure);
   printTraceOutput(printer, failure.traceOutput);
   printPostcondition(printer, failure.postcondition);
@@ -704,7 +702,7 @@ const printMismatch = (printer: MessagePrinter, mismatch: TraceMismatch) => {
     MESSAGE_LEVEL.none,
     `Step ${mismatch.step} of the trace${action}:\n${values.length === 0 ? "no variables" : values.join("\n")}\n`,
   );
-  printTrace(printer, mismatch.trace, "error-trace", false);
+  printTrace(printer, mismatch.trace, "error-trace", { isFailed: false });
 };
 
 export const printResult = (

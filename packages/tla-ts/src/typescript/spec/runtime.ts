@@ -539,7 +539,7 @@ const DEFINITIONS = [
       stop == CreateBuiltinFunction(handler.s, <<"Module", "hostStop">>, 0, <<>>, name)
   IN ProxyCreate(AllowTraps(DefineTraps(stop.s, Val(handler), Val(stop), CommonJsTraps), Val(handler), allowed),
                  target, Val(handler))`,
-  `DomMissing(s, kind) ==
+  `DomModule(s, kind) == IF HostDomOwners(<<>>, <<>>, Str(<<>>)) = Empty THEN Ok(s, Undefined) ELSE IF kind = SV("jobs") THEN RunJobs(s) ELSE
   LET target == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       handler == OrdinaryObjectCreate(target.s, Null)
       traps == AllowTraps(handler.s, Val(handler),
@@ -2944,7 +2944,7 @@ const HOST_PATCHES = [
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:util") \\/ (Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} /\\ HostBuiltinModule(Arg(Val(list), 1).value) <= 0) THEN UtilModule(list.s)
-         ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomMissing(list.s, Arg(Val(list), 2))
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomModule(list.s, Arg(Val(list), 2))
          ELSE IF Arg(Val(list), 1) \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(list.s)
          ELSE IF ~IsString(Arg(Val(list), 1)) THEN HostStop(N("getBuiltinModule"))
          ELSE LET file == HostBuiltinModule(Arg(Val(list), 1).value) IN
@@ -3125,7 +3125,8 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       const sameType = SAME_TYPE_READERS.has(reader[0]) ? "x.type = y.type /\\ " : "";
       return definition.text.replace(
         " ==",
-        ` ==\n  IF ${sameType}HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`,
+        () =>
+          ` ==\n  IF ${sameType}HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`,
       );
     }),
   ]
@@ -3139,7 +3140,7 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
               `JS.tla's ${entry[0]} no longer reads as the compiled spec patches it`,
             );
           }
-          return current.replace(patch.from, patch.to);
+          return current.replace(patch.from, () => patch.to);
         }, definition?.text ?? "");
         return {
           name: entry[0] === "ParseDate" ? "ParseSpecDate" : entry[0],
@@ -3578,7 +3579,7 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
     return {
       name: patch.name,
       arity: definition.arity,
-      text: definition.text.replace(patch.from, patch.to),
+      text: definition.text.replace(patch.from, () => patch.to),
     };
   }),
   {

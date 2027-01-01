@@ -53,6 +53,7 @@ import { canonicalizeWithWalkLog } from "./js-tla-canonical";
 import {
   type Counter,
   COUNTED_CLOCK_STATES,
+  COUNTED_ORDER_STATES,
   COUNTED_STATES,
   COUNTED_SUCCESSORS,
   type CounterFault,
@@ -211,6 +212,12 @@ import {
   type Value,
 } from "./values";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
+
+const SHOULD_USE_STARTUP_CACHE = true;
+const SHOULD_DEFER_SAVE = true;
+const IS_SUCCESSOR_WRITTEN = true;
+const IS_NOT_EXPANDED = false;
+const IS_EXPANDED = true;
 
 export interface CheckOptions {
   source: string | Module;
@@ -788,8 +795,8 @@ const searchStates = (
     typedTier !== undefined && options.coverage === undefined
       ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
       : undefined,
-    true,
-    true,
+    SHOULD_USE_STARTUP_CACHE,
+    SHOULD_DEFER_SAVE,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
   const environment = getCoverageEnvironment(specification.environment, options.coverage);
@@ -1222,7 +1229,11 @@ const searchStates = (
                     status: violation.status,
                     violation: {
                       name: violation.name,
-                      ...getViolationTrace(index, { state: next, action: action.name }, true),
+                      ...getViolationTrace(
+                        index,
+                        { state: next, action: action.name },
+                        IS_SUCCESSOR_WRITTEN,
+                      ),
                       loopStart: undefined,
                     },
                   });
@@ -1530,10 +1541,9 @@ const searchStates = (
     if (!(error instanceof TlaEvaluationError)) throw error;
     return {
       ...createResult("error", undefined, {
-        ...getFailureMessage(
-          error,
-          failureOptions.phase !== undefined && failureOptions.phase !== "initial",
-        ),
+        ...getFailureMessage(error, {
+          isNextState: failureOptions.phase !== undefined && failureOptions.phase !== "initial",
+        }),
         ...behavior,
         ...(postcondition && { postcondition }),
         initialState:
@@ -2504,11 +2514,11 @@ const searchStates = (
     options.stateGraph ||
     (options.dump?.dot && (options.dump.actionLabels || options.dump.colorize)),
   );
-  const isNextSplit =
-    isNamingEdges ||
-    search.isNextReplayed ||
-    liveness?.isTakingSteps === true ||
-    getDescription().isNextOverlapping;
+  const hasSplitActions = () =>
+    isNamingEdges || liveness?.isTakingSteps === true || getDescription().isNextOverlapping;
+  const isNextSplit = search.isNextReplayed || hasSplitActions();
+  const isOrderPrinted =
+    options.orderView !== undefined && search.isNextReplayed && !hasSplitActions();
   let isWorkerStartDue =
     launchWorkers !== undefined &&
     !isNextSplit &&
@@ -2651,8 +2661,13 @@ const searchStates = (
     }, 0);
   };
   // Deviation from TLC: Worker#doNextCheckLiveness doesn't catch a FingerprintException from its rerun, so TLC prints the behavior without the failure.
-  const getLiveCallStack = (index: number, liveSuccessors: LiveSuccessor[]) => {
-    if (!liveness || is174) return undefined;
+  const getLiveCallStack = (
+    error: TlaEvaluationError,
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+  ) => {
+    // TLC fails to fingerprint an incomplete successor with an exception Worker#doNextCheckLiveness doesn't rerun for a call stack.
+    if (!liveness || is174 || error instanceof TlaIncompleteSuccessorError) return undefined;
     const replay = getReplayFailure(environment, (tracing) =>
       liveness.addState(index, states[index], liveSuccessors, tracing),
     );
@@ -2662,7 +2677,7 @@ const searchStates = (
     const sourceState =
       liveness && stateWriter && getStoredGraphState(index, states[index], depths[index]);
     try {
-      const added = addLiveState(index, liveSuccessors, sourceState, false);
+      const added = addLiveState(index, liveSuccessors, sourceState, IS_NOT_EXPANDED);
       return { kind: "checked", callStack: undefined, additional: added?.violation };
     } catch (error) {
       // TLC's setErrState refuses a StackOverflowError after the first error, except under -continue.
@@ -2672,10 +2687,7 @@ const searchStates = (
           : { kind: "checked", callStack: undefined };
       }
       if (!(error instanceof TlaEvaluationError)) throw error;
-      // TLC fails to fingerprint an incomplete successor with an exception Worker#doNextCheckLiveness doesn't rerun for a call stack.
-      if (error instanceof TlaIncompleteSuccessorError)
-        return { kind: "checked", callStack: undefined };
-      return { kind: "checked", callStack: getLiveCallStack(index, liveSuccessors) };
+      return { kind: "checked", callStack: getLiveCallStack(error, index, liveSuccessors) };
     }
   };
   const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay => {
@@ -2871,7 +2883,7 @@ const searchStates = (
       );
     }
     // Deviation from TLC: ModelChecker#doNextFailed prints no message for the FingerprintException that TupleValue#equals throws when Worker#doNextCheckLiveness compares a subscript, where tla-ts reports the comparison's error.
-    const liveCallStack = getLiveCallStack(index, liveSuccessors);
+    const liveCallStack = getLiveCallStack(error, index, liveSuccessors);
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
     current.isExpanding = true;
     const replayed = captureOutput(() => replayNext(index));
@@ -2910,7 +2922,7 @@ const searchStates = (
         // TLC's ModelChecker#doNextFailed prints nothing for a StackOverflowError or an OutOfMemoryError once an error state is set.
         if (isVirtualMachineError(error)) return { kind: "failed", callStack: undefined };
         if (!(error instanceof TlaEvaluationError)) throw error;
-        return { kind: "failed", callStack: getLiveCallStack(index, liveSuccessors) };
+        return { kind: "failed", callStack: getLiveCallStack(error, index, liveSuccessors) };
       }
     });
   const isSeenFingerprint = (hash: number, first: number, second: number) =>
@@ -2978,7 +2990,7 @@ const searchStates = (
     current.isExpanding = false;
     const result = outcome;
     if (result?.violation && !is174) {
-      const live = addReportedLiveState(index, liveSuccessors, sourceState, false);
+      const live = addReportedLiveState(index, liveSuccessors, sourceState, IS_NOT_EXPANDED);
       const report = live.result;
       return {
         ...result,
@@ -2996,7 +3008,7 @@ const searchStates = (
         name: "deadlock",
         ...traces.getStateTrace(index),
       });
-      const live = addReportedLiveState(index, liveSuccessors, sourceState, true);
+      const live = addReportedLiveState(index, liveSuccessors, sourceState, IS_EXPANDED);
       const violation = deadlock.violation && withTrailingOutput(deadlock.violation, live.lines);
       const report = live.result;
       if (report.kind === "continued") {
@@ -3015,7 +3027,7 @@ const searchStates = (
         : counted;
     }
     try {
-      return addLiveState(index, liveSuccessors, sourceState, true);
+      return addLiveState(index, liveSuccessors, sourceState, IS_EXPANDED);
     } catch (error) {
       return reportLiveFailure(error, index, liveSuccessors);
     }
@@ -3268,7 +3280,7 @@ const searchStates = (
   };
   const provableTries =
     environment.runtimeModules.size > 0 &&
-    !isNextSplit &&
+    (!isNextSplit || isOrderPrinted) &&
     !coverage &&
     !stateWriter &&
     !liveness &&
@@ -3285,6 +3297,10 @@ const searchStates = (
   const counterTries: CounterTries = { left: provableTries, failed: [] };
   const clockCounterTries: CounterTries = {
     left: clockCover === undefined ? 0 : provableTries,
+    failed: [],
+  };
+  const orderCounterTries: CounterTries = {
+    left: isOrderPrinted ? provableTries : 0,
     failed: [],
   };
   const runAside = <Result>(run: () => Result) => {
@@ -3433,6 +3449,12 @@ const searchStates = (
     const fullForm = createFullFormEnvironment(environment);
     return fullForm === undefined ? proof : proveIn(fullForm, counter, first);
   };
+  const proveWithoutFault = (counter: Counter, first: number): CounterProof => {
+    const proof = runtime.runWithoutNotes(() => proveEndlessCounter(counter, first));
+    return proof.kind === "proved" && proof.fault === undefined
+      ? proveEndlessCounter(counter, first)
+      : { kind: "unproved" };
+  };
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
     current.index = index;
@@ -3545,19 +3567,23 @@ const searchStates = (
       const isCounted =
         runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
         runtime.generatedStates >= COUNTED_STATES;
-      const isEarly =
-        !isCounted &&
+      const isClockCounted =
         clockCounterTries.left > 0 &&
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
         clockCover?.hasStates() === true;
-      if (newStateCount > 0 && (isEarly || (isCounted && counterTries.left > 0))) {
-        const tries = isEarly ? clockCounterTries : counterTries;
+      const earlyTries = isClockCounted ? clockCounterTries : orderCounterTries;
+      const tries = isCounted ? counterTries : earlyTries;
+      const isTryDue =
+        isCounted || isClockCounted || runtime.generatedStates >= COUNTED_ORDER_STATES;
+      if (newStateCount > 0 && isTryDue && tries.left > 0) {
         tries.left--;
         for (let position = states.length - newStateCount; position < states.length; position++) {
           const found = findUntriedCounter(states[index], states[position], tries.failed);
           if (found === undefined) continue;
           const counter = found.counter;
-          const proof = proveEndlessCounter(counter, index + 1);
+          const proof = isOrderPrinted
+            ? proveWithoutFault(counter, index + 1)
+            : proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
             return replayCounterFault(index + 1, proof.fault);
           }

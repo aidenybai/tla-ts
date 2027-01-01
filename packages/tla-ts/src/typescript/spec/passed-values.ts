@@ -17,17 +17,20 @@ const ASSIGNMENTS = new Set([
   ts.SyntaxKind.QuestionQuestionEqualsToken,
 ]);
 
+const COLLECTIONS = new Set(["Map", "Set", "WeakMap", "WeakSet"]);
+
+const READS = new Set(["delete", "get", "has", "includes", "length", "size"]);
+
 export interface MissedLookups {
   name: string;
   collections: readonly string[];
 }
 
-const getSources = (node: ts.Expression): ts.Identifier[] => {
+const getSources = (node: ts.Expression): (ts.Identifier | ts.PropertyAccessExpression)[] => {
   const value = skipCasts(node);
   if (ts.isIdentifier(value)) return [value];
-  if (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) {
-    return getSources(value.expression);
-  }
+  if (ts.isPropertyAccessExpression(value)) return [value, ...getSources(value.expression)];
+  if (ts.isElementAccessExpression(value)) return getSources(value.expression);
   if (ts.isConditionalExpression(value)) {
     return [...getSources(value.whenTrue), ...getSources(value.whenFalse)];
   }
@@ -64,36 +67,100 @@ const getAssigned = (declaration: ts.Declaration) =>
 const isInFunction = (declaration: ts.Node) =>
   ts.findAncestor(declaration.parent, ts.isFunctionLike) !== undefined;
 
+const getHolder = (node: ts.Expression): ts.Expression => {
+  let value = skipCasts(node);
+  while (ts.isPropertyAccessExpression(value)) value = skipCasts(value.expression);
+  return value;
+};
+
 export const createPassedLookups = (
   getSymbol: (node: ts.Node) => ts.Symbol | undefined,
   getAliased: (symbol: ts.Symbol) => ts.Symbol,
 ) => {
-  const readFunctions = new Set<ts.Node>();
-  const flows = new Map<ts.Symbol, Set<ts.Symbol>>();
-  const lookups = new Map<ts.Symbol, Lookup[]>();
-  const getLocals = (node: ts.Expression) =>
+  const readScopes = new Set<ts.Node>();
+  const flows = new Map<ts.Declaration, Set<ts.Declaration>>();
+  const lookups = new Map<ts.Declaration, Lookup[]>();
+  const getDeclaration = (node: ts.Node) => {
+    const symbol = getSymbol(node);
+    return symbol?.valueDeclaration ?? symbol?.declarations?.at(0);
+  };
+  const isFileVariable = (node: ts.Expression) => {
+    const declaration = getDeclaration(node);
+    return (
+      declaration !== undefined &&
+      ts.isVariableDeclaration(declaration) &&
+      !isInFunction(declaration) &&
+      !declaration.getSourceFile().isDeclarationFile
+    );
+  };
+  const getFollowed = (node: ts.Expression) =>
     getSources(node).flatMap((source) => {
-      const symbol = getSymbol(source);
-      return symbol?.valueDeclaration !== undefined && isInFunction(symbol.valueDeclaration)
-        ? [symbol]
-        : [];
+      if (isFileVariable(getHolder(source))) {
+        return getDeclaration(ts.isIdentifier(source) ? source : source.name) ?? [];
+      }
+      const declaration = ts.isIdentifier(source) ? getDeclaration(source) : undefined;
+      return declaration !== undefined && isInFunction(declaration) ? [declaration] : [];
     });
-  const connect = (sources: readonly ts.Symbol[], name: ts.BindingName) => {
+  const isEmptyCollection = (node: ts.Expression) => {
+    if (!ts.isNewExpression(node)) {
+      return ts.isArrayLiteralExpression(node) && node.elements.length === 0;
+    }
+    const constructed = getSymbol(node.expression);
+    return (
+      constructed !== undefined &&
+      COLLECTIONS.has(constructed.name) &&
+      (constructed.declarations ?? []).every(
+        (declaration) => declaration.getSourceFile().isDeclarationFile,
+      ) &&
+      (node.arguments ?? []).length === 0
+    );
+  };
+  const isNeverFilled = (collection: ts.Expression) => {
+    const declaration = ts.isIdentifier(collection) ? getDeclaration(collection) : undefined;
+    if (
+      !ts.isIdentifier(collection) ||
+      declaration === undefined ||
+      !ts.isVariableDeclaration(declaration) ||
+      declaration.initializer === undefined ||
+      !isEmptyCollection(skipCasts(declaration.initializer)) ||
+      (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0
+    ) {
+      return false;
+    }
+    const isUsed = (node: ts.Node): boolean =>
+      ts.isIdentifier(node) && node !== declaration.name && node.text === collection.text
+        ? !ts.isPropertyAccessExpression(node.parent) || !READS.has(node.parent.name.text)
+        : (ts.forEachChild(node, (child) => isUsed(child) || undefined) ?? false);
+    return !isUsed(declaration.getSourceFile());
+  };
+  const connect = (sources: readonly ts.Declaration[], targets: readonly ts.Declaration[]) => {
     if (sources.length === 0) return;
-    const targets = getBoundNames(name).flatMap((bound) => getSymbol(bound) ?? []);
     for (const source of sources) {
       const known = flows.get(source) ?? new Set();
       for (const target of targets) known.add(target);
       flows.set(source, known);
     }
   };
+  const getBound = (name: ts.BindingName) =>
+    getBoundNames(name).flatMap((bound) => getDeclaration(bound) ?? []);
   const findFunction = (called: ts.Expression): ts.SignatureDeclaration | undefined => {
     const seen = new Set<ts.Node>();
-    let node = skipCasts(called);
+    let node: ts.Node = skipCasts(called);
     while (!seen.has(node)) {
       seen.add(node);
       const found = getAnyFunction(node);
       if (found !== undefined) return found;
+      if (ts.isClassLike(node)) {
+        for (const member of node.members) {
+          if (ts.isConstructorDeclaration(member) && member.body !== undefined) return member;
+        }
+        const base = node.heritageClauses?.find(
+          (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+        )?.types[0].expression;
+        if (base === undefined) return undefined;
+        node = skipCasts(base);
+        continue;
+      }
       const name = ts.isPropertyAccessExpression(node) ? node.name : node;
       const symbol = ts.isMemberName(name) ? getSymbol(name) : undefined;
       const declarations = symbol === undefined ? [] : (getAliased(symbol).declarations ?? []);
@@ -105,15 +172,18 @@ export const createPassedLookups = (
           return declaration;
         }
       }
-      const value = declarations.flatMap((declaration) => getAssigned(declaration) ?? []).at(0);
+      const value =
+        declarations.find(ts.isClassDeclaration) ??
+        declarations.flatMap((declaration) => getAssigned(declaration) ?? []).at(0);
       if (value === undefined) return undefined;
-      node = skipCasts(value);
+      node = ts.isExpression(value) ? skipCasts(value) : value;
     }
     return undefined;
   };
-  const readCall = (node: ts.CallExpression) => {
-    const passed = node.arguments.map((argument) =>
-      getLocals(ts.isSpreadElement(argument) ? argument.expression : argument),
+  const readCall = (node: ts.CallExpression | ts.NewExpression) => {
+    const given = node.arguments ?? [];
+    const passed = given.map((argument) =>
+      getFollowed(ts.isSpreadElement(argument) ? argument.expression : argument),
     );
     const called = passed.some((sources) => sources.length > 0)
       ? findFunction(node.expression)
@@ -122,55 +192,60 @@ export const createPassedLookups = (
     for (const [index, sources] of passed.entries()) {
       const last = parameters.at(-1);
       const taken = parameters.at(index) ?? (last?.dotDotDotToken === undefined ? undefined : last);
-      if (taken !== undefined) connect(sources, taken.name);
+      if (taken !== undefined) connect(sources, getBound(taken.name));
     }
     const callee = skipCasts(node.expression);
-    const receivers = ts.isPropertyAccessExpression(callee) ? getLocals(callee.expression) : [];
-    for (const argument of receivers.length === 0 ? [] : node.arguments) {
+    const receivers = ts.isPropertyAccessExpression(callee) ? getFollowed(callee.expression) : [];
+    for (const argument of receivers.length === 0 ? [] : given) {
       const callback = findFunction(argument);
       for (const taken of callback === undefined ? [] : getPassedParameters(callback)) {
-        connect(receivers, taken.name);
+        connect(receivers, getBound(taken.name));
       }
     }
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node)) {
-      if (readFunctions.has(node)) return;
-      readFunctions.add(node);
+    if (ts.isFunctionLike(node) || ts.isSourceFile(node)) {
+      if (readScopes.has(node)) return;
+      readScopes.add(node);
     }
     for (const lookup of readLookups(node)) {
-      for (const symbol of getLocals(lookup.value)) {
-        lookups.set(symbol, [...(lookups.get(symbol) ?? []), lookup]);
+      for (const declaration of getFollowed(lookup.value)) {
+        lookups.set(declaration, [...(lookups.get(declaration) ?? []), lookup]);
       }
     }
-    if (ts.isCallExpression(node)) readCall(node);
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) readCall(node);
     if (
       (ts.isVariableDeclaration(node) || ts.isParameter(node)) &&
       node.initializer !== undefined
     ) {
-      connect(getLocals(node.initializer), node.name);
+      connect(getFollowed(node.initializer), getBound(node.name));
     }
     if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) {
       for (const declaration of node.initializer.declarations) {
-        connect(getLocals(node.expression), declaration.name);
+        connect(getFollowed(node.expression), getBound(declaration.name));
       }
     }
     if (ts.isBinaryExpression(node) && ASSIGNMENTS.has(node.operatorToken.kind)) {
       const target = skipCasts(node.left);
-      if (ts.isIdentifier(target)) connect(getLocals(node.right), target);
+      const sources = getFollowed(node.right);
+      const isStored = isFileVariable(getHolder(target));
+      const name = isStored && ts.isPropertyAccessExpression(target) ? target.name : target;
+      const declaration = ts.isMemberName(name) ? getDeclaration(name) : undefined;
+      if (declaration !== undefined) connect(sources, [declaration]);
+      if (isStored && sources.length > 0) visit(node.getSourceFile());
     }
     ts.forEachChild(node, visit);
   };
   return (parameter: ts.ParameterDeclaration): Lookup[] => {
-    const reached = new Set(getBoundNames(parameter.name).flatMap((name) => getSymbol(name) ?? []));
+    const reached = new Set(getBound(parameter.name));
     const found: Lookup[] = [];
-    for (const symbol of reached) {
-      const scope = ts.findAncestor(symbol.valueDeclaration, ts.isFunctionLike);
+    for (const declaration of reached) {
+      const scope = ts.findAncestor(declaration, ts.isFunctionLike);
       if (scope !== undefined) visit(scope);
-      found.push(...(lookups.get(symbol) ?? []));
-      for (const target of flows.get(symbol) ?? []) reached.add(target);
+      found.push(...(lookups.get(declaration) ?? []));
+      for (const target of flows.get(declaration) ?? []) reached.add(target);
     }
-    return found;
+    return found.filter((lookup) => !isNeverFilled(lookup.collection));
   };
 };
 

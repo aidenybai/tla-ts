@@ -27,6 +27,7 @@ import {
 export const COUNTED_SUCCESSORS = 10_000;
 export const COUNTED_STATES = 500_000;
 export const COUNTED_CLOCK_STATES = 100_000;
+export const COUNTED_ORDER_STATES = 100;
 const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
 export const MOST_TRIED_COUNTERS = MOST_UNKNOWN_STATES;
@@ -87,13 +88,16 @@ const toPath = (node: PathNode | undefined) => {
   return path.reverse();
 };
 
-const isBailTest = (condition: Expression): boolean =>
-  condition.kind === "Or"
-    ? isBailTest(condition.operands[0])
-    : condition.kind === "Apply" &&
-      condition.operator === "=" &&
-      condition.args[1].kind === "String" &&
-      condition.args[1].value === "bail";
+const isBailTest = (condition: Expression): boolean => {
+  let current = condition;
+  while (current.kind === "Or") current = current.operands[0];
+  return (
+    current.kind === "Apply" &&
+    current.operator === "=" &&
+    current.args[1].kind === "String" &&
+    current.args[1].value === "bail"
+  );
+};
 
 const getFullForm = (definition: Definition | undefined) => {
   if (definition?.kind !== "Operator" || definition.params.length !== 1) return undefined;
