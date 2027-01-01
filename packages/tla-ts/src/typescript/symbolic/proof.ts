@@ -673,7 +673,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     rewritten ??= listRewritten(files);
     return rewritten.has(name) || rewritten.has(ANY_NAME);
   };
-  const interpreter = createInterpreter(heap, realm);
+  const interpreter = createInterpreter(heap, realm, checker);
   heap.settleBuiltins();
   const values = createOpenedValues({
     heap,
@@ -720,8 +720,11 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     heap.unknownTextLengths.set(text.text, new Symbolic("number", length));
     return new Symbolic("string", text);
   };
-  heap.createUnknownCount = (place) =>
-    new Symbolic("number", simple(createParameter(place, "Nat")));
+  heap.createUnknownCount = (place, width) =>
+    new Symbolic(
+      "number",
+      simple(createParameter(place, Number.isFinite(width) ? `0..${width}` : "Nat")),
+    );
   const loaded = (() => {
     try {
       return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);

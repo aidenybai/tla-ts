@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { stripTypes } from "../spec/strip-types";
 import { TlaTypeScriptError, TlaUnknownValueError } from "../../errors";
 import { getPresent } from "../../get-present";
+import { getValueSymbol } from "../../contracts/subject";
 import type { FoundClass } from "./opened-values";
 import { getBoundNames, getPassedParameters, hasModifier, skipCasts } from "../context";
 import {
@@ -12,6 +13,7 @@ import {
   negate,
   type ArithmeticOperator,
   type Relation,
+  scaleUp,
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
 import { Pending, Thrown, type Heap } from "./heap";
@@ -19,7 +21,8 @@ import { closeAfter, iterate } from "./iteration";
 import { getOutermostCast, isDeclared, isInHelper } from "./read-state";
 import { isVar, listReached, type RunningCode } from "./skipped-code";
 import { isInTarget } from "../same/top-level";
-import { getAssignedValues, type AssignedValues } from "./assigned-values";
+import { getAssigned, type Assigned, type Held } from "./assigned-values";
+import type { Part, PartType, Range } from "./value-parts";
 import { hasUseStrict } from "../spec/eval-code";
 import {
   createDataProperty,
@@ -40,6 +43,7 @@ import {
   type Property,
   type Stored,
   isFromCaller,
+  isMaybeObject,
 } from "./values";
 
 const Kind = ts.SyntaxKind;
@@ -333,6 +337,25 @@ const listIdentifiers = (file: ts.SourceFile): ReadonlyMap<string, readonly ts.I
 
 const getOwner = (node: ts.Node) => ts.findAncestor(node.parent, ts.isFunctionLike);
 
+const isAssigning = (node: ts.Node): boolean =>
+  !ts.isFunctionLike(node) && (isInTarget(node) || ts.forEachChild(node, isAssigning) === true);
+
+const isScopeNode = (node: ts.Node) =>
+  ts.isFunctionLike(node) ||
+  ts.isBlock(node) ||
+  ts.isCaseBlock(node) ||
+  ts.isCatchClause(node) ||
+  ts.isModuleBlock(node) ||
+  ts.isSourceFile(node) ||
+  ts.isForStatement(node) ||
+  ts.isForInStatement(node) ||
+  ts.isForOfStatement(node);
+
+const isVisibleFrom = (declared: ts.Identifier, node: ts.Node) => {
+  const holder = ts.findAncestor(declared.parent.parent, isScopeNode);
+  return ts.findAncestor(node, (outer) => outer === holder) !== undefined;
+};
+
 const isMaybeAssigned = (nodes: readonly ts.Identifier[], part: ts.Node) => {
   const owner = getOwner(part);
   const declared = nodes.filter(isDeclared);
@@ -418,14 +441,14 @@ const getGiven = (part: ts.Statement) => {
 
 const listAssignedNames = (part: ts.Statement) => {
   if (!ts.isExpressionStatement(part)) return [];
-  const names = new Set<string>();
-  const inner = new Set<string>();
-  const visit = (node: ts.Node, found: Set<string>) => {
-    if (ts.isIdentifier(node) && isInTarget(node)) found.add(node.text);
+  const names = new Map<string, ts.Identifier>();
+  const inner = new Map<string, ts.Identifier>();
+  const visit = (node: ts.Node, found: Map<string, ts.Identifier>) => {
+    if (ts.isIdentifier(node) && isInTarget(node)) found.set(node.text, node);
     ts.forEachChild(node, (child) => visit(child, ts.isFunctionLike(node) ? inner : found));
   };
   visit(part, names);
-  return [...names].filter((name) => !inner.has(name));
+  return [...names.values()].filter((node) => !inner.has(node.text));
 };
 
 const isNamingInner = (part: ts.Statement, exit: ts.Node) => {
@@ -453,7 +476,11 @@ const isRunningText = (node: ts.Node, name: string) => {
 };
 
 /** Runs a program's code over a heap, whose values may depend on the state. */
-export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
+export const createInterpreter = (
+  heap: Heap,
+  realm: ReturnType<typeof createGlobals>,
+  checker: ts.TypeChecker,
+) => {
   const globals = realm.globals;
   const classes = new Map<JsObject, ClassParts>();
   const loopRules: { find: GetLoopRule | undefined } = { find: undefined };
@@ -536,34 +563,107 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return skipped.every((part) => !isMaybeAssigned(nodes, part));
   };
 
-  const findAssigned = (binding: Binding) =>
-    heap.unread !== undefined ||
-    heap.isOld(binding) ||
-    [...files].some((file) => isReadingCode(file, binding.name))
+  const listNames = (name: string) =>
+    [...files].some((file) => isReadingCode(file, name))
       ? undefined
-      : getAssignedValues(heap.resolve(binding.value), binding.name, (name) =>
-          [...files].flatMap((file) => listNamed(file, name)).filter((node) => !isInHelper(node)),
-        );
+      : [...files].flatMap((file) => listNamed(file, name)).filter((node) => !isInHelper(node));
 
-  const chooseConstant = (constants: readonly JsValue[]) =>
-    constants.find(
-      (_constant, index) =>
-        index === constants.length - 1 || heap.test(heap.createUnknown("boolean")),
-    );
+  const getHeld = (binding: Binding): Held => ({
+    values: binding.isInitialized ? [heap.resolve(binding.value)] : [],
+  });
 
-  const chooseAssigned = (assigned: AssignedValues): JsValue => {
-    if (assigned.kind === "text") {
-      return getPresent(heap.createUnknownText)(heap.nameUnknown("a text of skipped code"));
+  const applyKnown = (kind: ts.SyntaxKind, left: JsValue, right: JsValue) => {
+    try {
+      return applyBinary(kind, left, right);
+    } catch (error) {
+      if (error instanceof Thrown) return undefined;
+      throw error;
     }
-    if (assigned.kind === "constants") return chooseConstant(assigned.constants);
-    const createCount = () =>
-      getPresent(heap.createUnknownCount)(heap.nameUnknown("a count of skipped code"));
-    const start = chooseConstant(assigned.starts);
-    const grown = assigned.isGrowing ? applyBinary(Kind.PlusToken, start, createCount()) : start;
-    return assigned.isShrinking ? applyBinary(Kind.MinusToken, grown, createCount()) : grown;
   };
 
-  const readBinding = (binding: Binding) => {
+  const findAssigned = (binding: Binding, used: ts.Identifier, scope: Scope) => {
+    if (heap.unread !== undefined || heap.isOld(binding)) return undefined;
+    const own = getValueSymbol(checker, used);
+    const declaration = own?.valueDeclaration;
+    let holder: Scope | undefined = scope;
+    while (holder !== undefined && holder.bindings.get(binding.name) !== binding) {
+      holder = holder.parent;
+    }
+    if (declaration === undefined || holder === undefined) return undefined;
+    const outer = holder;
+    const assigned = getAssigned(used, {
+      checker,
+      skipped: heap.listSkipped(),
+      listNames,
+      apply: applyKnown,
+      getHeld: (symbol) => {
+        if (symbol === own) return getHeld(binding);
+        const visible = (listNames(symbol.name) ?? [])
+          .filter(isDeclared)
+          .filter((node) => isVisibleFrom(node, declaration));
+        const isOnly =
+          visible.length > 0 && visible.every((node) => getValueSymbol(checker, node) === symbol);
+        const other = isOnly ? find(outer, symbol.name) : undefined;
+        return other === undefined || heap.isOld(other) ? undefined : getHeld(other);
+      },
+    });
+    return assigned && { assigned, outer };
+  };
+
+  const createCount = (width: number) =>
+    getPresent(heap.createUnknownCount)(heap.nameUnknown("a count of skipped code"), width);
+
+  const createInRange = (range: Range): JsValue => {
+    const scaled = Number.isFinite(range.low)
+      ? applyBinary(
+          Kind.PlusToken,
+          range.low * range.scale,
+          createCount((range.high - range.low) * range.scale),
+        )
+      : applyBinary(
+          Kind.MinusToken,
+          Number.isFinite(range.high) ? range.high * range.scale : createCount(Infinity),
+          createCount(Infinity),
+        );
+    if (range.start === undefined) {
+      return range.scale === 1 ? scaled : applyBinary(Kind.SlashToken, scaled, range.scale);
+    }
+    const start =
+      range.scale === 1 ? range.start : applyBinary(Kind.AsteriskToken, range.start, range.scale);
+    const moved = applyBinary(Kind.PlusToken, start, scaled);
+    return range.scale === 1 ? moved : applyBinary(Kind.SlashToken, moved, range.scale);
+  };
+
+  const createOfType = (type: PartType): JsValue => {
+    if (type === "string") {
+      return getPresent(heap.createUnknownText)(heap.nameUnknown("a text of skipped code"));
+    }
+    if (type === "boolean") return heap.test(heap.createUnknown("boolean"));
+    return type === "number"
+      ? heap.createUnknown("number")
+      : heap.createSkipped("what skipped code gives", type);
+  };
+
+  const choosePart = (part: Part): JsValue => {
+    if (part.kind === "constant") return part.value;
+    return part.kind === "range" ? createInRange(part) : createOfType(part.type);
+  };
+
+  const setAssigned = (assigned: Assigned, outer: Scope) => {
+    const row = assigned.rows.find(
+      (_row, index) =>
+        index === assigned.rows.length - 1 || heap.test(heap.createUnknown("boolean")),
+    );
+    for (const [index, symbol] of assigned.symbols.entries()) {
+      const part = row?.[index];
+      heap.setBinding(
+        getPresent(outer.bindings.get(symbol.name)),
+        part === undefined ? undefined : choosePart(part),
+      );
+    }
+  };
+
+  const readBinding = (binding: Binding, used: ts.Identifier, scope: Scope) => {
     requireInitialized(binding);
     const value = heap.resolve(binding.value);
     if (
@@ -572,11 +672,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       !isDeclaration(value, binding) &&
       !isKeptBySkipped(binding)
     ) {
-      const assigned = findAssigned(binding);
-      if (assigned === undefined) throw heap.createUnread();
-      const chosen = chooseAssigned(assigned);
-      heap.setBinding(binding, chosen);
-      return chosen;
+      const found = findAssigned(binding, used, scope);
+      if (found === undefined) throw heap.createUnread();
+      setAssigned(found.assigned, found.outer);
+      return heap.resolve(binding.value);
     }
     return value;
   };
@@ -588,7 +687,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const readName = (node: ts.Identifier, scope: Scope): JsValue => {
     const binding = find(scope, node.text);
-    if (binding !== undefined) return readBinding(binding);
+    if (binding !== undefined) return readBinding(binding, node, scope);
     if (node.text !== "arguments" && heap.has(globals, node.text)) {
       return heap.get(globals, node.text);
     }
@@ -1412,6 +1511,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     const symbol = ts.tokenToString(kind);
     if (relation !== undefined) {
+      const scaled = scaleUp(first, second);
+      if (scaled !== undefined) return getRelation(relation, scaled[0], scaled[1], heap.node);
       const isFormula =
         isUnknown(first) ||
         isUnknown(second) ||
@@ -2165,12 +2266,17 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     heap.lose(reach);
   };
 
-  const skip = (part: ts.Statement | ts.Expression, scope: Scope, cause: TlaTypeScriptError) => {
+  const skip = (
+    part: ts.Statement | ts.Expression,
+    scope: Scope,
+    cause: TlaTypeScriptError,
+    held: readonly JsValue[] = [],
+  ) => {
     if (heap.isInheritedUsed()) throw cause;
     const reached = listReached({
       heap,
       code: { node: part, receiver: scope.frame.receiver, find: (name) => find(scope, name) },
-      held: [],
+      held,
       earlier: heap.getReach(),
       getClass: getRunningClass,
     });
@@ -2263,12 +2369,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         initialize(scope, name, createResult(getGiven(part), scope));
       }
     }
-    for (const name of listAssignedNames(part)) {
-      const binding = find(scope, name);
+    for (const node of listAssignedNames(part)) {
+      const binding = find(scope, node.text);
       if (binding?.kind === "variable" && binding.isInitialized && !heap.isOld(binding)) {
-        const assigned = findAssigned(binding);
-        if (assigned !== undefined) {
-          heap.setBinding(binding, chooseAssigned(assigned));
+        const found = findAssigned(binding, node, scope);
+        if (found !== undefined) {
+          setAssigned(found.assigned, found.outer);
           continue;
         }
         const isInteger = getIntegerTerm(heap.resolve(binding.value)) !== undefined;
@@ -2281,7 +2387,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return leaveSkipped(part, scope);
   };
 
-  const skipExpression = (part: ts.Expression, scope: Scope, error: unknown) => {
+  const skipExpression = (
+    part: ts.Expression,
+    scope: Scope,
+    error: unknown,
+    held: readonly JsValue[] = [],
+  ) => {
     if (
       !(error instanceof TlaUnknownValueError) ||
       open.length === 0 ||
@@ -2289,7 +2400,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     ) {
       throw error;
     }
-    skip(part, scope, error);
+    skip(part, scope, error, held);
     if (!heap.test(heap.createUnknown("boolean"))) {
       throw new Thrown(heap.createSkipped("what skipped code throws"), part);
     }
@@ -2304,7 +2415,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const skipCall = (node: ts.CallExpression | ts.NewExpression, scope: Scope, error: unknown) => {
     if (!isGlobalRead(node.expression, scope)) throw error;
-    skipExpression(node, scope, error);
+    const isApart = heap.partMode === "refuse" && node.arguments?.some(isAssigning) === true;
+    if (isApart) skipExpression(node.expression, scope, error);
+    const held = isApart ? evaluateArguments(node.arguments, scope).filter(isMaybeObject) : [];
+    skipExpression(isApart ? node.expression : node, scope, error, held);
     return heap.createSkipped("what skipped code gives");
   };
 
@@ -2462,7 +2576,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const name = getPresent(node.name).text;
       const outer = scope.parent === undefined ? undefined : find(scope.parent, name);
       if (outer !== undefined)
-        heap.setBinding(outer, readBinding(getPresent(scope.bindings.get(name))));
+        heap.setBinding(
+          outer,
+          readBinding(getPresent(scope.bindings.get(name)), getPresent(node.name), scope),
+        );
       return undefined;
     }
     if (

@@ -167,6 +167,45 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
   return integer !== undefined && createEquality(symbolic.value, integer);
 };
 
+const isPowerOfTwo = (value: bigint) => (value & (value - 1n)) === 0n;
+
+const getDivisor = (value: JsValue) =>
+  value instanceof Quotient && !isUnknown(value) && typeof value.divisor === "bigint"
+    ? value.divisor
+    : undefined;
+
+const multiply = (value: JsValue, factor: bigint): JsValue => {
+  if (value instanceof Quotient) {
+    return value.divisor === factor
+      ? createNumber(value.dividend)
+      : createNumber(
+          getBinary(TIMES, value.dividend, getNumber(factor / getPresent(getDivisor(value)))),
+        );
+  }
+  if (typeof value === "number") {
+    const product = value * Number(factor);
+    return Number.isSafeInteger(product) ? product + 0 : undefined;
+  }
+  return value instanceof Symbolic && value.type === "number"
+    ? createNumber(getBinary(TIMES, value.value, getNumber(factor)))
+    : undefined;
+};
+
+/** Multiplies two numbers by what makes both integers, where one is a division by a power of two and so exact. */
+export const scaleUp = (left: JsValue, right: JsValue): readonly [JsValue, JsValue] | undefined => {
+  let factor = 1n;
+  for (const value of [left, right]) {
+    if (!(value instanceof Quotient)) continue;
+    const divisor = getDivisor(value);
+    if (divisor === undefined || !isPowerOfTwo(divisor)) return undefined;
+    if (divisor > factor) factor = divisor;
+  }
+  if (factor === 1n) return undefined;
+  const first = multiply(left, factor);
+  const second = multiply(right, factor);
+  return first === undefined || second === undefined ? undefined : [first, second];
+};
+
 const toNumber = (value: JsValue, node: ts.Node): JsValue => {
   if (!(value instanceof Symbolic) || value.type === "number") {
     return isPrimitive(value) && typeof value !== "number" ? Number(value) : value;

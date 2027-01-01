@@ -14,6 +14,7 @@ import {
   getEquality,
   getRelation,
   negate,
+  scaleUp,
 } from "./arithmetic";
 import {
   createDataProperty,
@@ -266,7 +267,7 @@ interface Hooks {
   claimedArguments: ClaimedArguments | undefined;
   createUnknownList: ((path: string) => JsObject) | undefined;
   createUnknownText: ((place: string) => JsValue) | undefined;
-  createUnknownCount: ((place: string) => JsValue) | undefined;
+  createUnknownCount: ((place: string, width: number) => JsValue) | undefined;
   unknownTextLengths: Map<string, JsValue>;
 }
 
@@ -380,6 +381,7 @@ export const createHeap = (
   let isInheritedUsed = false;
   let lostCause: TlaUnknownValueError | undefined;
   const fromSkipped = new Set<Stored>();
+  const typesOfSkipped = new Map<string, string>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
 
@@ -783,9 +785,10 @@ export const createHeap = (
     }
   };
 
-  const createSkipped = (name: string) => {
+  const createSkipped = (name: string, type?: string) => {
     const value = createSkippedValue(name, unknownCount++);
     fromSkipped.add(value);
+    if (type !== undefined) typesOfSkipped.set(value.key, type);
     return value;
   };
 
@@ -2070,6 +2073,8 @@ export const createHeap = (
       return false;
     }
     if (left instanceof Quotient || right instanceof Quotient) {
+      const scaled = scaleUp(left, right);
+      if (scaled !== undefined) return equals(scaled[0], scaled[1]);
       return equals(toConcrete(left, UNROUNDED), toConcrete(right, UNROUNDED));
     }
     if (!(left instanceof JsObject || right instanceof JsObject)) {
@@ -2122,17 +2127,20 @@ export const createHeap = (
     );
   };
 
+  const readUnknownType = (value: Symbolic) =>
+    test(equals(value, undefined))
+      ? "undefined"
+      : (TYPE_NAMES.find((name) =>
+          test(
+            getUnknown(`${getLabel(value)} is a ${name}`, "isType", [
+              ask(value.key, (held) => typeof held === name),
+            ]),
+          ),
+        ) ?? "bigint");
+
   const readTypeName = (value: JsValue) =>
     isOpaque(value)
-      ? test(equals(value, undefined))
-        ? "undefined"
-        : (TYPE_NAMES.find((name) =>
-            test(
-              getUnknown(`${getLabel(value)} is a ${name}`, "isType", [
-                ask(value.key, (held) => typeof held === name),
-              ]),
-            ),
-          ) ?? "bigint")
+      ? (typesOfSkipped.get(value.key) ?? readUnknownType(value))
       : getTypeName(value);
 
   const testObject = (value: JsValue) =>
@@ -2546,6 +2554,7 @@ export const createHeap = (
       }
       epochs = [];
       fromSkipped.clear();
+      typesOfSkipped.clear();
       frozenSince.clear();
       heap.handed.reset();
       keysOfCallers.clear();

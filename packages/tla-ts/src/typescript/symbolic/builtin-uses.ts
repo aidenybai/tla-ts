@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { createUnreadFields } from "./unread-fields";
 import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isPrimitiveType } from "../proof-domains";
@@ -611,14 +612,18 @@ const isRelinking = (node: ts.Node) =>
   isMemberAccess(node.expression) &&
   getKeyText(node.expression) === "setPrototypeOf";
 
-const listFunctionKeys = (node: ts.Node, checker: ts.TypeChecker): readonly Key[] => {
+const listFunctionKeys = (
+  node: ts.Node,
+  checker: ts.TypeChecker,
+  isUnread: ReturnType<typeof createUnreadFields>,
+): readonly Key[] => {
   if (ts.isIdentifier(node)) {
     return isInTarget(getOutermostCast(node)) && isMadeByProgram(node, checker) ? [ANY_KEY] : [];
   }
   if (isMemberAccess(node)) {
     const value = getOutermostCast(node);
     const isWritten = isInTarget(value) || ts.isDeleteExpression(value.parent);
-    return isWritten && isMaybeFunction(node.expression, checker)
+    return isWritten && isMaybeFunction(node.expression, checker) && !isUnread(node.expression)
       ? [getWrittenKey(node, checker)]
       : [];
   }
@@ -756,6 +761,7 @@ const readNames = (files: readonly ts.SourceFile[]) => {
 export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.TypeChecker) => {
   const writers = listWriters(files);
   const names = readNames(files);
+  const isUnread = createUnreadFields(files, checker);
 
   const isFromCaller = (node: ts.Node) => {
     const declaration = getValueSymbol(checker, node)?.valueDeclaration;
@@ -952,7 +958,7 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     if (isTypeOnly(node) || isHelper(node)) return;
     const taken = findTakenKey(node, checker);
     if (taken !== undefined) changes.builtins.add(taken);
-    for (const key of listFunctionKeys(node, checker)) changes.functions.add(key);
+    for (const key of listFunctionKeys(node, checker, isUnread)) changes.functions.add(key);
     if (isMemberAccess(node) && isThisField(node) && isInUnnamed(node)) {
       for (const key of listWrittenKeys(node, checker) ?? []) changes.builtins.add(key);
     }

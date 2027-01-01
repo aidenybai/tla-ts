@@ -39,7 +39,7 @@ const isLabel = (node: ts.Identifier) =>
   (ts.isLabeledStatement(node.parent) || ts.isBreakOrContinueStatement(node.parent)) &&
   node.parent.label === node;
 
-const isAssignmentTarget = (node: ts.Node) =>
+export const isAssignmentTarget = (node: ts.Node) =>
   ts.isBinaryExpression(node.parent) &&
   node.parent.left === node &&
   node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
@@ -228,6 +228,18 @@ export const isWritingObjects = (node: ts.Node): boolean => {
   );
 };
 
+export const getReadKey = (node: ts.Node) => {
+  const owner = getOutermostCast(node);
+  const read = owner.parent;
+  if (ts.isPropertyAccessExpression(read) && read.expression === owner) return read.name.text;
+  return ts.isElementAccessExpression(read) &&
+    read.expression === owner &&
+    (ts.isStringLiteralLike(read.argumentExpression) ||
+      ts.isNumericLiteral(read.argumentExpression))
+    ? read.argumentExpression.text
+    : undefined;
+};
+
 /** Reads what the code of these declarations may do with the variables and objects of the program's modules. */
 export const readStateUse = (
   checker: ts.TypeChecker,
@@ -283,17 +295,7 @@ export const readStateUse = (
       ) {
         return false;
       }
-      const owner = getOutermostCast(node);
-      const read = owner.parent;
-      const key =
-        ts.isPropertyAccessExpression(read) && read.expression === owner
-          ? read.name.text
-          : ts.isElementAccessExpression(read) &&
-              read.expression === owner &&
-              (ts.isStringLiteralLike(read.argumentExpression) ||
-                ts.isNumericLiteral(read.argumentExpression))
-            ? read.argumentExpression.text
-            : undefined;
+      const key = getReadKey(node);
       return (
         key === undefined || !held.keys.has(key) || (!held.isLocked && isInWrittenTarget(node))
       );

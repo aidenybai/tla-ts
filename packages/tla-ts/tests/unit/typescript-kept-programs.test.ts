@@ -43,10 +43,10 @@ export const put = (${program.parameter}) => {
 TLA.contract(put, ({ args, exit, pre }) => ${claim});
 `);
 
-const isProved = async (program: Program, claim: string) => {
+const isSourceProved = async (createSource: () => string) => {
   const found = (() => {
     try {
-      return /\nputContract[^\n]* ==\n[\s\S]*?\n\nTHEOREM ([^\n]*)\n/.exec(compile(program, claim));
+      return /\nputContract[^\n]* ==\n[\s\S]*?\n\nTHEOREM ([^\n]*)\n/.exec(createSource());
     } catch (error) {
       if (error instanceof TlaTypeScriptError) return null;
       throw error;
@@ -70,6 +70,8 @@ Stay == UNCHANGED turn
   });
   return printed.join("") === "TRUE";
 };
+
+const isProved = (program: Program, claim: string) => isSourceProved(() => compile(program, claim));
 
 const holdsInNode = (program: Program, claim: string) => {
   const put = Function(
@@ -488,6 +490,230 @@ const LANGUAGE_RESULTS = [
   "(dc.tracingChannel('one') as any).tracePromise(() => ({ get then() { return log.push(1); } })).then",
   "(dc.tracingChannel('one') as any).traceCallback(function (this: unknown, ...all: unknown[]) { return [this, all]; }, 0, {}, 7, 8, 9)",
 ];
+
+interface CallbackProgram {
+  setup: string;
+  work: string;
+  result: string;
+  right: string;
+  wrong: string;
+}
+
+const CALLBACK_PROGRAMS: CallbackProgram[] = [
+  {
+    setup: "let n: any = 1; const bump = () => { n = 2; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 2",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n += 2; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value >= 1",
+    wrong: "value <= 3",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n--; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value <= 1",
+    wrong: "value >= 0",
+  },
+  {
+    setup: "let n: any = 0; const bump = () => { n += 0.5; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value >= 0",
+    wrong: "value !== 0.5",
+  },
+  {
+    setup: "let n: any = 0.5; const bump = () => { n++; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value >= 0.5",
+    wrong: "value < 1.5",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n += n; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value >= 1",
+    wrong: "value <= 4",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = null; n ??= 3; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 3",
+    wrong: "value === 1 || value === null",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n &&= 0; n ||= 4; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 4",
+    wrong: "value === 1 || value === 0",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = n === 1 ? 2 : 3; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 2 || value === 3",
+    wrong: "value === 1 || value === 2",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = (n = 4, 5); };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 4 || value === 5",
+    wrong: "value === 1 || value === 4",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = n & 6; };",
+    work: "Array.isArray(bump);",
+    result: "typeof n",
+    right: 'value === "number"',
+    wrong: 'value === "string"',
+  },
+  {
+    setup: 'let text: any = "a"; const bump = () => { text += "b"; };',
+    work: "Array.isArray(bump);",
+    result: "text.length",
+    right: "value >= 0",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = true; const bump = () => { n = !n; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === true || value === false",
+    wrong: "value === true",
+  },
+  {
+    setup: "let n: any = 1; const set = (to: any) => { n = to; }; const bump = () => set(5);",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 5",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; const bump = (to = 5) => { n = to; };",
+    work: "Array.isArray(() => bump());",
+    result: "n",
+    right: "value === 1 || value === 5",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; let m: any = 5; const bump = () => { n = m; };",
+    work: "Array.isArray(bump); m = 7;",
+    result: "n",
+    right: "value === 1 || value === 5 || value === 7",
+    wrong: "value === 1 || value === 7",
+  },
+  {
+    setup:
+      "let n: any = 1; let m: any = 5; const get = () => m; const bump = () => { n = get(); };",
+    work: "Array.isArray(bump); m = 7;",
+    result: "n",
+    right: "value === 1 || value === 5 || value === 7",
+    wrong: "value === 1 || value === 7",
+  },
+  {
+    setup: "let n: any = 1; const box: any = { at: 5 }; const bump = () => { n = box.at; };",
+    work: "Array.isArray(bump); box.at = 7;",
+    result: "n",
+    right: "value === 1 || value === 5 || value === 7",
+    wrong: "value === 1 || value === 7",
+  },
+  {
+    setup: "let n: any = 1; const make = () => class { [(n = 2)]() {} };",
+    work: "Array.isArray(make);",
+    result: "n",
+    right: "value === 1 || value === 2",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; const make = () => { class Box { at = (n = 2); } new Box(); };",
+    work: "Array.isArray(make);",
+    result: "n",
+    right: "value === 1 || value === 2",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; let m: any = 1; const bump = () => { n = 2; m = 2; };",
+    work: "Array.isArray(bump);",
+    result: "n + m",
+    right: "value === 2 || value === 4",
+    wrong: "value === 2",
+  },
+  {
+    setup: "let n: any = 1; let m: any = 1; const bump = () => { n = m; m = 3; };",
+    work: "Array.isArray(bump);",
+    result: "n * 10 + m",
+    right: "value === 11 || value === 13 || value === 33",
+    wrong: "value === 11 || value === 33",
+  },
+  {
+    setup:
+      "let n: any = 1; let m: any = 1; const bump = () => { n = 2; m = 2; }; const drop = () => { m = 1; };",
+    work: "Array.isArray([bump, drop]);",
+    result: "n * 10 + m",
+    right: "value === 11 || value === 21 || value === 22",
+    wrong: "value === 11 || value === 22",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = 2; m = 2; };",
+    work: "try { Array.isArray(bump); } catch {} let m: any = 1; Array.isArray(0);",
+    result: "n + m",
+    right: "value >= 2",
+    wrong: "value === 2 || value === 4",
+  },
+  {
+    setup: "let n: any = 1;",
+    work: "Math.max(1, n++);",
+    result: "n",
+    right: "value === 2",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = 5; };",
+    work: "Array.isArray((n = 2, [bump]));",
+    result: "n",
+    right: "value === 2 || value === 5",
+    wrong: "value === 2",
+  },
+  {
+    setup: "const own: any = { at: 1 };",
+    work: "Math.max((own.at = 2), 1);",
+    result: "own.at",
+    right: "value === 2",
+    wrong: "value === 1",
+  },
+];
+
+const CALL_ORDERS = [[], [0], [0, 0], [0, 0, 0], [1], [0, 1], [1, 0]];
+
+const runCallbacks = (program: CallbackProgram, order: readonly number[]): unknown => {
+  const run = (part: unknown) => {
+    const parts = Array.isArray(part) ? part : [part];
+    for (const index of order) {
+      const item: unknown = parts[index];
+      if (typeof item === "function") item();
+    }
+    return true;
+  };
+  const code = `function put() { "use strict"; ${program.setup} ${program.work} return ${program.result}; }`;
+  return Function(
+    "Array",
+    "Math",
+    `${stripTypeScriptTypes(code)}; return put();`,
+  )({ isArray: run }, { max: run });
+};
+
+const isHolding = (claim: string, value: unknown): unknown =>
+  Function("value", `return ${claim};`)(value);
 
 describe("contracts whose code uses a built-in in an unusual way", () => {
   it.each(listClaims())(
@@ -984,5 +1210,85 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
 `;
     expect(isTrue(createPair("new Number(2)"))).toBe(false);
     expect(isTrue(createPair("one"))).toBe(true);
+  });
+
+  it.each(CALLBACK_PROGRAMS)(
+    "knows what a callback may have set: $setup $work $result",
+    async (program) => {
+      const values = CALL_ORDERS.map((order) => runCallbacks(program, order));
+      expect(values.every((value) => isHolding(program.right, value))).toBe(true);
+      expect(values.every((value) => isHolding(program.wrong, value))).toBe(false);
+      const createClaim = (claim: string) => () =>
+        compileSource(`import { TLA } from "tla";
+export const put = (given: any): any => {
+  ${program.setup}
+  "a" in given;
+  ${program.work}
+  return ${program.result};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim.replaceAll("value", "exit.value")});
+`);
+      expect(await isSourceProved(createClaim(program.right))).toBe(true);
+      expect(await isSourceProved(createClaim(program.wrong))).toBe(false);
+    },
+  );
+
+  describe("an export that the prover skips and that sets a static field of another class", () => {
+    const createClasses = (key: string, field: string, code: string, others = "") => `
+import { TLA } from "tla";
+class Tool { static ${key} = 0; }
+class Other { ${field} static raise() { ${code}; } }
+${others}
+export const raiseLater = async () => { Other.raise(); };
+export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
+`;
+    const field = 'static "count" = 0;';
+
+    it.each(['"count"', '["count"]'])("keeps a law that doesn't read it: %s", (key) => {
+      expect(
+        compileSource(createClasses(key, `static ${key} = 0;`, 'Other["count"] = 5')),
+      ).toContain("isSmall");
+    });
+
+    it.each([
+      [field, 'Tool["count"] = 5', ""],
+      [field, 'Other["count"] = 5; Tool["count"] = Other["count"]', ""],
+      [field, 'Tool["count"] = (Other["count"] += 5)', ""],
+      ['static set "count"(value: number) { Tool["count"] = value; }', 'Other["count"] = 5', ""],
+      [
+        'static "count": any = { set at(value: number) { Tool["count"] = value; } };',
+        'Other["count"].at = 5',
+        "",
+      ],
+      [
+        `${field} static give() { return this["count"]; }`,
+        'Other["count"] = 5',
+        'export const copy = () => { Tool["count"] = Other.give(); };',
+      ],
+      [
+        field,
+        'Other["count"] = 5',
+        'export const copy = () => { Tool["count"] = Other["count"]; };',
+      ],
+      [
+        field,
+        'Other["count"] = 5',
+        'const Same = Other; export const copy = () => { Tool["count"] = Same["count"]; };',
+      ],
+      [
+        field,
+        'Other["count"] = 5',
+        'class Sub extends Other {} export const copy = () => { Tool["count"] = Sub["count"]; };',
+      ],
+      [
+        field,
+        'Other["count"] = 5',
+        'export const copy = () => { Tool["count"] = (new Other() as any).constructor["count"]; };',
+      ],
+    ])("refuses a law that it may reach: %s %s %s", (held, code, others) => {
+      expect(() => compileSource(createClasses('"count"', held, code, others))).toThrow(
+        "which suspends",
+      );
+    });
   });
 });
