@@ -749,14 +749,30 @@ const isInUnnamed = (node: ts.Node) => {
   return owner !== undefined && ts.isFunctionExpression(owner) && !getDeclaredName(owner);
 };
 
+const isKnownKey = (type: ts.Type) =>
+  type.isStringLiteral()
+    ? !LINK_NAMES.has(type.value)
+    : (type.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.ESSymbolLike)) !== 0;
+
+const findAssignedBefore = (node: ts.Expression, checker: ts.TypeChecker) => {
+  const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
+  const isBefore =
+    declaration !== undefined &&
+    declaration.getSourceFile() === node.getSourceFile() &&
+    declaration.end <= node.pos;
+  return isBefore && ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
+};
+
 const isUnknownKey = (node: ts.Expression, checker: ts.TypeChecker) => {
-  if (ts.isStringLiteralLike(node)) return false;
-  const type = checker.getTypeAtLocation(node);
-  const isKnown = (part: ts.Type) =>
-    part.isStringLiteral()
-      ? !LINK_NAMES.has(part.value)
-      : (part.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.ESSymbolLike)) !== 0;
-  return !(type.isUnion() ? type.types.every(isKnown) : isKnown(type));
+  let value: ts.Expression | undefined = node;
+  while (value !== undefined) {
+    const key: ts.Expression = skipCasts(value);
+    if (ts.isStringLiteralLike(key)) return false;
+    const type = checker.getTypeAtLocation(key);
+    if (!(type.isUnion() ? type.types.every(isKnownKey) : isKnownKey(type))) return true;
+    value = findAssignedBefore(key, checker);
+  }
+  return false;
 };
 
 const isPlainOwn = (node: ts.Expression, checker: ts.TypeChecker) => {
@@ -764,9 +780,19 @@ const isPlainOwn = (node: ts.Expression, checker: ts.TypeChecker) => {
   return isLiteral(value, checker) || (isMadeHere(value) && !ts.isFunctionLike(value));
 };
 
+const DEFAULTING_OPERATORS = new Set([
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
+const isGivingBefore = (target: ts.Node) =>
+  ts.isBinaryExpression(target.parent) &&
+  target.parent.left === target &&
+  DEFAULTING_OPERATORS.has(target.parent.operatorToken.kind);
+
 const CLASS_LINKS = new Set(["__proto__", "constructor", "getPrototypeOf", "prototype"]);
 
-/** Whether code names a prototype, or uses a class as a value other than to make or test objects. */
 const isHoldingClasses = (node: ts.Node, checker: ts.TypeChecker): boolean => {
   if (isTypeOnly(node) || isHelper(node)) return false;
   if (isName(node) && CLASS_LINKS.has(node.text)) return true;
@@ -796,7 +822,7 @@ export const findTakenKey = (node: ts.Node, checker: ts.TypeChecker) => {
   if (ts.isElementAccessExpression(node)) {
     const isTaking =
       isUnknownKey(node.argumentExpression, checker) &&
-      !isInTarget(getOutermostCast(node)) &&
+      (!isInTarget(getOutermostCast(node)) || isGivingBefore(getOutermostCast(node))) &&
       !isPrimitiveType(checker.getTypeAtLocation(node));
     if (!isTaking) return undefined;
     return isPlainOwn(node.expression, checker) ? OWN_TAKEN_KEY : TAKEN_KEY;
@@ -907,9 +933,9 @@ export const createBuiltinUses = (
 
   let isHoldingClass: boolean | undefined;
 
-  const isOfParameter = (node: ts.Expression): boolean => {
-    const value = skipCasts(node);
-    if (isMemberAccess(value)) return isOfParameter(value.expression);
+  const isOfParameter = (node: ts.Expression) => {
+    let value = skipCasts(node);
+    while (isMemberAccess(value)) value = skipCasts(value.expression);
     const declaration = getValueSymbol(checker, value)?.valueDeclaration;
     return declaration !== undefined && ts.isParameter(declaration);
   };
@@ -1110,6 +1136,7 @@ export const createBuiltinUses = (
     if (isName(node) && node.text === "getPrototypeOf" && !isOnlyCompared(node.parent)) {
       changes.builtins.add(HELD_KEY);
     }
+    if (findTakenKey(node, checker) !== undefined) changes.builtins.add(OWN_TAKEN_KEY);
     const use = ts.isIdentifier(node) ? findGlobal(node) : undefined;
     if (use !== undefined && isHeld(use)) {
       const found = ts.isIdentifier(use.node) ? getImport(use.node, checker) : undefined;

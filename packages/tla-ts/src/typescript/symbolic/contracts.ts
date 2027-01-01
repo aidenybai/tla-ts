@@ -911,7 +911,7 @@ export const createContracts = (options: ContractsOptions) => {
       count: heap.getCount(),
       changes: heap.getChangedKeys(
         activation.subject instanceof JsObject ? activation.subject.code : undefined,
-        false,
+        { isAssumed: false },
       ),
     };
     const call = heap.createPlain([

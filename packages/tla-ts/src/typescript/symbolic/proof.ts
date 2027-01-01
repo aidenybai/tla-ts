@@ -674,17 +674,17 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const waitingPackages: ts.StringLiteralLike[] = [];
   const possibleWrites = new Set<Key>();
   const packages = createPackageSearch(entry.fileName, system, parse);
-  heap.listChanges = (part, options) => {
-    const changes = options.isWhole ? changesOfFiles : changesOfParts;
-    const known = options.isAssumed ? undefined : changes.get(part);
+  heap.listChanges = (part, search) => {
+    const changes = search.isWhole ? changesOfFiles : changesOfParts;
+    const known = search.isAssumed ? undefined : changes.get(part);
     if (known !== undefined) return known;
     findChanges ??= createChangeSearch(files, checker, (specifier) => {
       if (hasReadPackages) return packages.listWrites(specifier);
       waitingPackages.push(specifier);
       return [];
     });
-    const found = findChanges(part, options);
-    if (!options.isAssumed) changes.set(part, found);
+    const found = findChanges(part, search);
+    if (!search.isAssumed) changes.set(part, found);
     return found;
   };
   const loseBuiltins = (part: LostPart) => {

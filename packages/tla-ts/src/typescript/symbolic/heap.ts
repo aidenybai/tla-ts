@@ -1131,19 +1131,19 @@ export const createHeap = (
     });
   };
 
-  const listChangedKeys = (part: ts.Node | undefined, isAssumed: boolean) =>
+  const listChangedKeys = (part: ts.Node | undefined, search: { isAssumed: boolean }) =>
     part === undefined
       ? createChanges([ANY_KEY])
-      : heap.listChanges(part, { isWhole: hasChangedBuiltins, isAssumed });
+      : heap.listChanges(part, { isWhole: hasChangedBuiltins, isAssumed: search.isAssumed });
 
   const loseBuiltins = (part: LostPart) => {
     lostCause ??= new TlaUnknownValueError(part.cause.message);
-    addChanges(lostKeys, listChangedKeys(part.node, part.isAssumed));
+    addChanges(lostKeys, listChangedKeys(part.node, part));
   };
 
   const skip = (skipped: Skipped, reach: Reach | undefined, isCallerReached: boolean) => {
     const changes = createChanges(reach?.builtinKeys);
-    addChanges(changes, listChangedKeys(skipped.part, false));
+    addChanges(changes, listChangedKeys(skipped.part, { isAssumed: false }));
     addChanges(lostKeys, changes);
     if (isCallerReached) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
