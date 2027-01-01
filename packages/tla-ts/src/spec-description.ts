@@ -1066,8 +1066,9 @@ export const getSpecDescription = (
   configStrings: string[],
   flags?: { isSearched: boolean },
 ) => {
+  const isSearched = flags?.isSearched === true;
   const getNext = (expression: Expression) =>
-    flags?.isSearched === true ? getSearchedNext(expression, environment) : expression;
+    isSearched ? getSearchedNext(expression, environment) : expression;
   const description: SpecDescription = {
     inits: [],
     actions: [],
