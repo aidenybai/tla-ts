@@ -565,6 +565,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   });
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
+  const lengthReads = new Map<object, Map<string, "listed" | "measured">>();
   let names = createNames(PROOF_NAMES);
   let unknowns = new Map<string, Parameter>();
   let terms = new Map<string, Origin>();
@@ -588,6 +589,32 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   };
   const list = (origin: Origin): never => {
     addListed(origin);
+    throw new Restart();
+  };
+
+  const findListable = (text: string) =>
+    infinite.some((term) => mentions(text, term))
+      ? []
+      : [...terms].flatMap((term) => (mentions(text, term[0]) ? [term[1]] : []));
+
+  const listMeasured = (text: string) => {
+    const origins = findListable(text).filter(
+      (origin) => lengthReads.get(origin.owner)?.get(origin.path) !== "measured",
+    );
+    if (origins.length === 0) return;
+    for (const origin of origins) {
+      const reads = lengthReads.get(origin.owner) ?? new Map();
+      lengthReads.set(origin.owner, reads.set(origin.path, "listed"));
+      addListed(origin);
+    }
+    throw new Restart();
+  };
+
+  const measure = (origin: Origin, text: string) => {
+    const reads = lengthReads.get(origin.owner);
+    if (reads?.get(origin.path) !== "listed" || findListable(text).length > 0) return;
+    reads.set(origin.path, "measured");
+    listed.get(origin.owner)?.delete(origin.path);
     throw new Restart();
   };
 
@@ -622,11 +649,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return new Symbolic("boolean", simple(known.name));
     },
     (text) => {
-      const found = [...terms].filter((term) => mentions(text, term[0]));
-      if (found.length === 0 || infinite.some((term) => mentions(text, term))) return;
-      for (const term of found) addListed(term[1]);
+      const origins = findListable(text);
+      if (origins.length === 0) return;
+      for (const origin of origins) addListed(origin);
       throw new Restart();
     },
+    listMeasured,
     (term) => {
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
@@ -689,6 +717,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const shapes = createShapes(heap, snapshots, {
       isListed,
       list,
+      measure,
       addTerm: (term, origin) => terms.set(term, origin),
       addRecord: (term, origin) => records.set(term, origin),
     });
@@ -1461,7 +1490,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     assuming.push({
       name: programFunction.name,
       node: programFunction.node,
-      source: formatLawModule("Unmet", [theorem]),
+      source: formatLawModule({
+        name: "Unmet",
+        theorems: [theorem],
+        hasStringSequences: heap.hasMeasuredText,
+      }),
       example: formatExampleModule(theorem),
     });
   };
@@ -1596,6 +1629,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       invariants,
       theorems,
       isEachInvariantProved: true,
+      hasStringSequences: heap.hasMeasuredText,
     }),
   };
 };

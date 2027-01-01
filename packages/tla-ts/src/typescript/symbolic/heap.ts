@@ -2,7 +2,7 @@ import type ts from "@typescript/typescript6";
 import { ENGINE_OVERFLOW, TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
-import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
+import { getBinary, getLength, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
 import { createUnknownTest, getEquality, getRelation, getTruth } from "./arithmetic";
 import {
   createDataProperty,
@@ -131,6 +131,7 @@ interface Hooks {
   replaceCall: ReplaceCall | undefined;
   pending: Symbolic | undefined;
   runStateMethod: StateMethod | undefined;
+  hasMeasuredText: boolean;
 }
 
 interface Visit {
@@ -199,6 +200,7 @@ export const createHeap = (
   decideKnown: (test: Symbolic) => boolean,
   getUnknown: (fact: string, name: string) => Symbolic,
   listPlaces: (text: string) => void,
+  listMeasured: (text: string) => void,
   listRecord: (term: string) => void,
   addPinned?: (name: string, value: number | string) => void,
 ) => {
@@ -606,6 +608,13 @@ export const createHeap = (
     throw refuse(what);
   };
 
+  const measureText = (text: Symbolic) => {
+    requireKnown(text);
+    listMeasured(text.value.text);
+    heap.hasMeasuredText = true;
+    return new Symbolic("number", getLength(text.value));
+  };
+
   const isTrue = (value: JsValue) => {
     const concrete = toConcrete(value);
     return concrete instanceof JsObject || Boolean(concrete);
@@ -918,6 +927,7 @@ export const createHeap = (
     if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
       const known = getPrototype("String").properties.get(key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
+      if (key === "length") return measureText(value);
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
     let object: JsObject | null = getObject(value);
@@ -1406,7 +1416,12 @@ export const createHeap = (
     setProperty(object, name, property);
   };
 
-  const hooks: Hooks = { replaceCall: undefined, pending: undefined, runStateMethod: undefined };
+  const hooks: Hooks = {
+    replaceCall: undefined,
+    pending: undefined,
+    runStateMethod: undefined,
+    hasMeasuredText: false,
+  };
 
   const heap = {
     node: start,

@@ -66,6 +66,8 @@ export interface Listing {
   isListed: (origin: Origin) => boolean;
   /** Starts the proof again with a part listed. */
   list: (origin: Origin) => never;
+  /** Starts the proof again with a text measured, where only its length made the proof list it and its value has no list. */
+  measure: (origin: Origin, text: string) => void;
   /** Keeps which part a term of the proof reads. */
   addTerm: (term: string, origin: Origin) => void;
   addRecord: (term: string, origin: Origin) => void;
@@ -202,6 +204,9 @@ export const createShapes = (
   const settle = (stored: Stored, origin: Origin): Stored => {
     const value = heap.resolve(stored);
     if (listing.isListed(origin)) {
+      if (value instanceof Symbolic && value.type === "string" && !isUnknown(value)) {
+        listing.measure(origin, value.value.text);
+      }
       const member = snapshots.copyValue(value);
       return stored instanceof Choice && stored.member?.text === member.text
         ? stored

@@ -158,6 +158,7 @@ const createRealm = () => {
     (_fact, name) => new Symbolic("boolean", simple(name)),
     () => undefined,
     () => undefined,
+    () => undefined,
   );
   const realm = createGlobals(heap, undefined, (texts) => interpreter.compileFunction(texts));
   const interpreter = createInterpreter(heap, realm);

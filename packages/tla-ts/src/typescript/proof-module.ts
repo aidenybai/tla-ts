@@ -109,6 +109,16 @@ const STRING_JOINS =
 
 const hasJoin = (texts: readonly string[]) => texts.some((text) => text.includes("\\o"));
 
+const getStringAxioms = (texts: readonly string[], domains: readonly string[]) => [
+  formatStringSequences([...texts, ...domains]),
+  ...(hasJoin(texts) ? [STRING_JOINS] : []),
+];
+
+const getStringFacts = (texts: readonly string[]) => [
+  "StringSequences",
+  ...(hasJoin(texts) ? ["StringJoins"] : []),
+];
+
 const formatBounds = (operator: Operator) =>
   operator.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", ");
 
@@ -117,23 +127,39 @@ export const formatCall = (operator: Operator) =>
     ? operator.name
     : `${operator.name}(${operator.parameters.map((parameter) => parameter.name).join(", ")})`;
 
-const formatTheorem = (theorem: Theorem, helpers: readonly string[]) => {
+const formatTheorem = (theorem: Theorem, helpers: readonly string[], facts: readonly string[]) => {
   const claim =
     theorem.parameters.length === 0
       ? formatCall(theorem)
       : `\\A ${formatBounds(theorem)} : ${formatCall(theorem)}`;
   const premise = theorem.scope === "typed" ? "TypeOK" : theorem.scope === "initial" ? "Init" : "";
   const names = [theorem.name, ...(premise === "" ? [] : [premise]), ...helpers];
-  return `${theorem.text}\n\nTHEOREM ${premise === "" ? claim : `${premise} => ${theorem.parameters.length === 0 ? claim : `(${claim})`}`}\n  BY ${theorem.method === undefined ? "" : `${theorem.method} `}DEF ${names.join(", ")}`;
+  const cited = [...(theorem.method === undefined ? [] : [theorem.method]), ...facts];
+  return `${theorem.text}\n\nTHEOREM ${premise === "" ? claim : `${premise} => ${theorem.parameters.length === 0 ? claim : `(${claim})`}`}\n  BY ${cited.length === 0 ? "" : `${cited.join(", ")} `}DEF ${names.join(", ")}`;
 };
 
-export const formatLawModule = (name: string, theorems: readonly Theorem[]) => {
+export const formatLawModule = (
+  parts: Pick<ModuleParts, "name" | "theorems" | "hasStringSequences">,
+) => {
+  const theorems = parts.theorems ?? [];
   const helpers = getHelpers(theorems.map((theorem) => theorem.text));
+  const helperTexts = helpers.map((helper) => helper.text);
+  const texts = [...helperTexts, ...theorems.map((theorem) => theorem.text)];
+  const domains = theorems.flatMap((theorem) =>
+    theorem.parameters.map((parameter) => parameter.domain),
+  );
   const names = helpers.map((helper) => helper.name);
   return `${[
-    `---- MODULE ${name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
-    ...helpers.map((helper) => helper.text),
-    ...theorems.map((theorem) => formatTheorem(theorem, names)),
+    `---- MODULE ${parts.name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
+    ...(parts.hasStringSequences === true ? getStringAxioms(texts, domains) : []),
+    ...helperTexts,
+    ...theorems.map((theorem) =>
+      formatTheorem(
+        theorem,
+        names,
+        parts.hasStringSequences === true ? getStringFacts([...helperTexts, theorem.text]) : [],
+      ),
+    ),
     "====",
   ].join("\n\n")}\n`;
 };
@@ -167,7 +193,7 @@ export const formatExampleModule = (theorem: Theorem) => {
 
 /** Writes a module whose theorems state that each invariant holds in every state of the program. */
 export const formatProofModule = (parts: ModuleParts) => {
-  if (parts.variables.length === 0) return formatLawModule(parts.name, parts.theorems ?? []);
+  if (parts.variables.length === 0) return formatLawModule(parts);
   const actions = parts.actions;
   const theorems = parts.theorems ?? [];
   const definitions = [
@@ -187,11 +213,14 @@ export const formatProofModule = (parts: ModuleParts) => {
     (definition) => definition.text,
   );
   const initTexts = parts.variables.map((variable) => variable.init);
-  const moduleTexts = [...sharedTexts, ...actions.map((action) => action.text), ...initTexts];
+  const moduleTexts = [
+    ...sharedTexts,
+    ...actions.map((action) => action.text),
+    ...theorems.map((theorem) => theorem.text),
+    ...initTexts,
+  ];
   const getFacts = (texts: readonly string[]) =>
-    parts.hasStringSequences === true
-      ? ["StringSequences", ...(hasJoin([...sharedTexts, ...texts]) ? ["StringJoins"] : [])]
-      : [];
+    parts.hasStringSequences === true ? getStringFacts([...sharedTexts, ...texts]) : [];
   const invariantTexts = parts.invariants.map((invariant) =>
     invariant.parameters.length === 0
       ? invariant.name
@@ -222,13 +251,10 @@ export const formatProofModule = (parts: ModuleParts) => {
   const sections = [
     `---- MODULE ${parts.name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
     ...(parts.hasStringSequences === true
-      ? [
-          formatStringSequences([
-            ...moduleTexts,
-            ...parts.variables.map((variable) => variable.domain),
-          ]),
-          ...(hasJoin(moduleTexts) ? [STRING_JOINS] : []),
-        ]
+      ? getStringAxioms(
+          moduleTexts,
+          parts.variables.map((variable) => variable.domain),
+        )
       : []),
     `VARIABLE${variableNames.length === 1 ? "" : "S"} ${variableNames.join(", ")}`,
     `vars == <<${variableNames.join(", ")}>>`,
@@ -275,6 +301,7 @@ export const formatProofModule = (parts: ModuleParts) => {
       formatTheorem(
         theorem,
         definitions.map((definition) => definition.name),
+        getFacts([theorem.text]),
       ),
     ),
     "====",
