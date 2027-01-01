@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getParentDirectory, isRootDirectory, joinPath } from "../../paths";
 import { isNodeModule } from "../common-js";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
@@ -24,6 +25,11 @@ interface PackageFile {
   loaded: readonly string[];
   possible: ReadonlySet<Key> | undefined;
   written: ReadonlySet<Key> | undefined;
+}
+
+interface ResolvedNames {
+  imported: Map<string, string | undefined>;
+  required: Map<string, string | undefined>;
 }
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
@@ -476,6 +482,7 @@ export const createPackageSearch = (
 ): PackageSearch => {
   const resolveModule = createModuleResolver(entry, system);
   const files = new Map<string, PackageFile>();
+  const folders = new Map<string, ResolvedNames>();
 
   const findPath = (specifier: ts.StringLiteralLike, options: { isRequire: boolean }) => {
     const path = isNodeModule(specifier.text)
@@ -484,12 +491,33 @@ export const createPackageSearch = (
     return path !== undefined && SCRIPT.test(path) ? path : undefined;
   };
 
+  const findFolder = (from: string) => {
+    let folder = getParentDirectory(from);
+    while (
+      !isRootDirectory(folder) &&
+      !system.fileExists(`${folder}/package.json`) &&
+      !system.directoryExists(`${folder}/node_modules`)
+    ) {
+      folder = getParentDirectory(folder);
+    }
+    return folder;
+  };
+
+  const findNamed = (from: string, text: string, isRequire: boolean) => {
+    const folder = findFolder(from);
+    const resolved = folders.get(folder) ?? { imported: new Map(), required: new Map() };
+    folders.set(folder, resolved);
+    const names = isRequire ? resolved.required : resolved.imported;
+    if (!names.has(text))
+      names.set(text, findPath(createRequireLiteral(from, text), { isRequire }));
+    return names.get(text);
+  };
+
   const findLoaded = (from: string, text: string, isRequire: boolean) => {
-    const named =
-      text.startsWith(".") && SCRIPT.test(text)
-        ? system.resolvePath(`${from.slice(0, from.lastIndexOf("/"))}/${text}`)
-        : undefined;
-    return named !== undefined && system.fileExists(named)
+    if (isNodeModule(text)) return undefined;
+    if (!text.startsWith(".") && !text.startsWith("/")) return findNamed(from, text, isRequire);
+    const named = SCRIPT.test(text) ? joinPath(getParentDirectory(from), text) : undefined;
+    return named !== undefined && (files.has(named) || system.fileExists(named))
       ? named
       : findPath(createRequireLiteral(from, text), { isRequire });
   };

@@ -10,17 +10,11 @@ const GLOBAL_NAMES = Object.getOwnPropertyNames(globalThis)
   .join("|");
 
 const MENTION = new RegExp(
-  `(?<![\\w$.#])(?:${GLOBAL_NAMES})(?![\\w$])|__proto__|getPrototypeOf|\\bconstructor\\b(?!\\()`,
-);
-
-const HARMLESS_MENTION = new RegExp(
-  `(?<![\\w$.#])(?:(?:extends|instanceof|new|typeof)\\s+(?:${GLOBAL_NAMES})(?![\\w$])|(?:${GLOBAL_NAMES})(?:\\.(?!getPrototypeOf\\b|constructor\\b|__proto__\\b)[\\w$]+)*\\(|Symbol\\.[\\w$]+(?![\\w$]|\\s*=[^=]))`,
-  "g",
+  `(?<![\\w$.#])(?!Symbol\\.[\\w$]+(?![\\w$]|\\s*=[^=]))(?:${GLOBAL_NAMES})(?![\\w$]|(?:\\.(?!getPrototypeOf\\b|constructor\\b|__proto__\\b)[\\w$]+)*\\()(?<!(?<![\\w$.#])(?:extends|instanceof|new|typeof)\\s+(?:${GLOBAL_NAMES}))|__proto__|getPrototypeOf|\\bconstructor\\b(?!\\()`,
 );
 
 /** Whether a text names one of JavaScript's own objects outside a call, a check or a class that extends it. */
-export const isNamingBuiltin = (text: string) =>
-  MENTION.test(text.replaceAll(HARMLESS_MENTION, ""));
+export const isNamingBuiltin = (text: string) => MENTION.test(text);
 
 const SPACE = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\n]*\n)*`;
 
@@ -69,6 +63,8 @@ const LITERAL =
 const PATTERN_NAME = new RegExp(String.raw`(\.${SPACE})?([\w$]+)`, "g");
 
 const DECLARING = /(?:,|(?<![\w$.])(?:const|let|using|var))$/;
+
+const DECLARING_WORD = /(?<![\w$.])(?:const|let|using|var)$/;
 
 const FIRST_MEMBER = /^[^\w$[]*(?:([\w$]+)|\[([^[\]]*)\])/;
 
@@ -590,6 +586,15 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
     return end === UNCLEAR ? UNCLEAR : skipMembers(end);
   };
 
+  const addNamed = (name: string, position: number) => {
+    const known = named.get(name);
+    if (known === undefined) named.set(name, [position]);
+    else known.push(position);
+  };
+
+  const isAfterDeclaring = (end: number) =>
+    DECLARING_WORD.test(text.slice(Math.max(0, end - 6), end));
+
   const addTarget = (written: number): boolean => {
     const end = skipBack(written);
     if (end === UNCLEAR) return false;
@@ -598,9 +603,10 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
     if (character === "}" || character === "]") {
       const opening = findOpening(end);
       if (opening === UNCLEAR) return false;
+      const before = skipBack(opening);
+      if (before !== UNCLEAR && isAfterDeclaring(before)) return true;
       if (character === "}") return addPattern(opening, end);
       const constant = CONSTANT_KEY.exec(text.slice(opening + 1, end - 1));
-      const before = skipBack(opening);
       if (before === UNCLEAR) return false;
       const start = getWordStart(before);
       if (start === UNCLEAR) return false;
@@ -611,8 +617,10 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
           ? !WORDS_BEFORE_VALUE.has(word)
           : before > 0 && /[)\]]/.test(text[before - 1]);
       if (!isMember) return addPattern(opening, end);
-      if (constant === null || constant[2] === "__proto__") computed.push(opening);
-      else keys.add(constant[2] ?? constant[3]);
+      const key = constant === null ? "__proto__" : (constant[2] ?? constant[3]);
+      if (key === "__proto__") computed.push(opening);
+      else if (BUILTIN_KEYS.has(key)) addNamed(key, opening);
+      else keys.add(key);
       return true;
     }
     const start = getWordStart(end);
@@ -625,10 +633,9 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
       if (isMember === true && before !== UNCLEAR) computed.push(before - 1);
       return isMember === true && before !== UNCLEAR;
     }
+    if (isMember === false && before !== UNCLEAR && isAfterDeclaring(before)) return true;
     if (isMember === true && before !== UNCLEAR && BUILTIN_KEYS.has(name)) {
-      const known = named.get(name);
-      if (known === undefined) named.set(name, [before - 1]);
-      else known.push(before - 1);
+      addNamed(name, before - 1);
     } else if (isMember !== false || isSharedName(name)) keys.add(name);
     return true;
   };
