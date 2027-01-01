@@ -827,8 +827,10 @@ LayoutWide(g, box, name, base, extra, free) ==
       Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
       isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
+      \* A percentage of a width that isn't known yet is of zero in a minimum (https://drafts.csswg.org/css-sizing-3/#cyclic-percentage-contribution).
+      whole == IF base = Absent /\ name = N("min-width") THEN IF FetchFind(word, <<37>>, 1) # 0 THEN 0 ELSE base ELSE base
   IN CASE isLed -> Made(AspectWide(box, N("height"), base, extra))
-       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, base, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
+       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, whole, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
        [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
        [] free = Absent -> Absent [] word = N("stretch") -> Made(free) [] OTHER -> Made(Fit(free))
