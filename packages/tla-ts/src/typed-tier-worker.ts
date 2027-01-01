@@ -1,15 +1,16 @@
+import { collectGarbage } from "./collect-garbage";
 import { searchParts } from "./fingerprint-gap";
 import { isRuleEngineLoaded } from "./rule-plans";
+import { createChunkExpander, type ReplaceSearch } from "./typed-tier-runtime";
 import {
-  createChunkExpander,
-  type ReplaceSearch,
-  type TypedChunkResult,
-} from "./typed-tier-runtime";
-import type {
-  TypedRangesMessage,
-  TypedRulesMessage,
-  TypedWorkerData,
-  TypedWorkerMessage,
+  type ChunkBuffers,
+  createResultMessage,
+  readChunk,
+  type TypedRangesMessage,
+  type TypedResultMessage,
+  type TypedRulesMessage,
+  type TypedWorkerData,
+  type TypedWorkerMessage,
 } from "./typed-tier-workers";
 
 const threads: typeof import("node:worker_threads") =
@@ -17,7 +18,8 @@ const threads: typeof import("node:worker_threads") =
 
 const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) => {
   let expander: ReturnType<typeof createChunkExpander> | undefined;
-  const answer = (result: TypedChunkResult | TypedRangesMessage | TypedRulesMessage) => {
+  const buffers: ChunkBuffers[] = [];
+  const answer = (result: TypedResultMessage | TypedRangesMessage | TypedRulesMessage) => {
     // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
     data.port.postMessage(result);
     Atomics.add(data.control, 0, 1);
@@ -25,7 +27,9 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
   };
   threads.parentPort?.on("message", (message: TypedWorkerMessage) => {
     if (message.kind === "program") {
+      buffers.length = 0;
       expander = createChunkExpander(message.program, replaceSearch);
+      collectGarbage();
       Atomics.store(data.control, data.position + 1, message.generation);
       return;
     }
@@ -34,7 +38,7 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
     if (message.kind === "fingerprints") {
       return answer({ kind: "ranges", ranges: searchParts(message.shared) });
     }
-    answer(expander.expand(message));
+    answer(createResultMessage(buffers, expander.expand(readChunk(buffers, message))));
     const fasterRules = expander.takeFasterRules();
     if (fasterRules.length > 0) answer({ kind: "rules", fasterRules });
   });

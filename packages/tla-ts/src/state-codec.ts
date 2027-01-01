@@ -197,7 +197,7 @@ export class StateWriter {
   reserve(length: number) {
     if ((((this.offset | 0) + length + RESERVED_BYTES) | 0) <= this.data.length) return;
     this.arena.size = this.offset;
-    addPage(this.arena);
+    addPage(this.arena, length + RESERVED_BYTES);
     this.data = this.arena.data;
     this.words = this.arena.words;
     this.offset = this.arena.size | 0;
