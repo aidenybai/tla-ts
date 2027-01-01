@@ -36,6 +36,12 @@ const INVALID_CHARACTER_CODE = 1127;
 // TypeScript reports legacy octals, \8, \9 and o?.#x, yet builds the node and value that V8 does.
 const NODE_KEEPING_CODES = new Set([1121, 1487, 1488, 1489, 18030]);
 
+// HACK: TypeScript's types leave out the errors that its parser keeps on a file.
+export const getParseErrors = (sourceFile: ts.SourceFile): readonly ts.Diagnostic[] | undefined =>
+  "parseDiagnostics" in sourceFile && Array.isArray(sourceFile.parseDiagnostics)
+    ? sourceFile.parseDiagnostics
+    : undefined;
+
 const getCookedName = (text: string) =>
   text.replace(new RegExp(ESCAPE, "g"), (escape) =>
     String.fromCodePoint(Number.parseInt(escape.replace(/^\\u\{?|\}$/g, ""), 16)),

@@ -8,6 +8,7 @@ import {
   formatProofString,
   getDomain,
   getIndexValueType,
+  getRecordField,
   isBooleanType,
   isNumberType,
   isPrimitiveType,
@@ -1508,7 +1509,7 @@ export const createTranslator = (module: ProofModule) => {
       const value = ts.isPropertyAssignment(property)
         ? translateExpression(property.initializer, scope)
         : translateIdentifier(property.name, scope);
-      return [{ name: name.text, value }];
+      return [{ name: getRecordField(name.text, name), value }];
     });
     const spread = node.properties[0];
     if (spread !== undefined && ts.isSpreadAssignment(spread)) {

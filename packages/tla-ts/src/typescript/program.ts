@@ -11,7 +11,8 @@ import {
 } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
-import { canNodeRead } from "./early-errors";
+import { canNodeRead, isScriptFile, USUALLY_READ_CODES } from "./early-errors";
+import { getParseErrors, readJavaScript } from "./spec/javascript-syntax";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
@@ -1918,6 +1919,8 @@ interface TypeLoading {
   isLoadingTypes?: boolean;
   /** Whether to load the files that the entry imports, though its own text checks without them. */
   isLoadingImports?: boolean;
+  /** Whether to read the names that Node reads and TypeScript doesn't. */
+  isReadingNodeNames?: boolean;
 }
 
 interface RunProject extends TypeLoading {
@@ -2114,6 +2117,27 @@ export interface ProgramText {
   text: string;
 }
 
+const getReportedErrors = (file: ts.SourceFile) =>
+  (getParseErrors(file) ?? []).filter((error) => !USUALLY_READ_CODES.has(error.code));
+
+const readNodeNames = (
+  file: ts.SourceFile,
+  languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
+  system: ProgramSystem,
+) => {
+  const errors = getReportedErrors(file);
+  if (file.isDeclarationFile || errors.length === 0) return file;
+  const read = readJavaScript(
+    { sourceFile: file, errors },
+    { isScript: isScriptFile(file) },
+    (text) => {
+      const sourceFile = createFile(file.fileName, text, languageVersion, system);
+      return { sourceFile, errors: getReportedErrors(sourceFile) };
+    },
+  );
+  return read ?? file;
+};
+
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -2129,7 +2153,8 @@ const createRootsProgram = (
     ts.sys !== undefined &&
     roots.length === 1 &&
     project?.projectReferences === undefined &&
-    loading.isLoadingImports !== true
+    loading.isLoadingImports !== true &&
+    loading.isReadingNodeNames !== true
   ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
@@ -2310,6 +2335,10 @@ const createRootsProgram = (
     getSourceFile: (fileName, given) => {
       const nodeOptions = getNodeOptions(given);
       const languageVersion = fileName === roots[0] ? parseAllJsDoc(nodeOptions) : nodeOptions;
+      if (loading.isReadingNodeNames === true) {
+        const file = getSourceFile(fileName, languageVersion);
+        return file && readNodeNames(file, languageVersion, system);
+      }
       if (runFiles !== undefined) {
         // oxlint-disable-next-line tla-ts/no-joined-keys -- JSON text holds no line break, so it ends at the separator
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
@@ -2393,6 +2422,10 @@ const createRootsProgram = (
         : undefined,
   };
   const programOptions = getProgramOptions(project);
+  const isReusable =
+    !system.isHost &&
+    project?.projectReferences === undefined &&
+    loading.isReadingNodeNames !== true;
   let oldProgram: ts.Program | undefined = reusedOldProgram;
   if (
     libraries === undefined &&
@@ -2415,7 +2448,7 @@ const createRootsProgram = (
           withoutTypes.getSemanticDiagnostics(rootFile).length === 0)) &&
       areImportsResolvedWithoutTypes(withoutTypes, rootFile)
     ) {
-      if (!system.isHost && project?.projectReferences === undefined) {
+      if (isReusable) {
         const mergedPkgJsons = new Map<string, string | undefined>(
           canReuseNodeModulesResolutions && reusedEntry !== undefined
             ? reusedEntry.pkgJsons
@@ -2445,7 +2478,7 @@ const createRootsProgram = (
     host: programHost,
     oldProgram,
   });
-  if (!system.isHost && project?.projectReferences === undefined) {
+  if (isReusable) {
     const mergedPkgJsons = new Map<string, string | undefined>(
       canReuseNodeModulesResolutions && reusedEntry !== undefined
         ? reusedEntry.pkgJsons
@@ -2533,7 +2566,9 @@ export const createProgram = (
   loading: TypeLoading = {},
 ) => {
   const run =
-    library === defaultLibrary && system.isHost ? getRunProgram(path, loading, system) : undefined;
+    library === defaultLibrary && system.isHost && loading.isReadingNodeNames !== true
+      ? getRunProgram(path, loading, system)
+      : undefined;
   const runFile = run?.getSourceFile(path);
   const project = getCallerProject(path, library, system);
   const program =
@@ -2549,14 +2584,12 @@ export const createProgram = (
     checker,
     options: program.getCompilerOptions(),
     hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
-    findSyntaxError: () => {
-      for (const file of program.getSourceFiles()) {
-        if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
-        const errors = program.getSyntacticDiagnostics(file);
-        if (errors.length > 0 && !canNodeRead(file, errors)) return errors[0];
-      }
-      return undefined;
-    },
+    getMisreadFiles: () =>
+      program
+        .getSourceFiles()
+        .filter((file) => !file.isDeclarationFile && !program.isSourceFileFromExternalLibrary(file))
+        .map((file) => ({ file, errors: program.getSyntacticDiagnostics(file) }))
+        .filter((misread) => misread.errors.length > 0),
   };
 };
 
@@ -2565,14 +2598,28 @@ export const createProofProgram = (
   path: string,
   system: ProgramSystem,
 ) => {
-  const program = createProgram(options.source, path, getProgramLibrary(options), system);
-  const error = program.findSyntaxError();
-  if (error === undefined) return program;
-  throw new TlaUnreadProgramError(
-    ts.flattenDiagnosticMessageText(error.messageText, "\n"),
-    error.file,
-    error.start,
+  const library = getProgramLibrary(options);
+  const program = createProgram(options.source, path, library, system);
+  const misreadFiles = program.getMisreadFiles();
+  if (misreadFiles.length === 0) return program;
+  const renamed = misreadFiles.some((misread) => getReportedErrors(misread.file).length > 0)
+    ? createProgram(options.source, path, library, system, { isReadingNodeNames: true })
+    : program;
+  const remaining = new Map(
+    renamed.getMisreadFiles().map((misread) => [misread.file.fileName, misread.errors]),
   );
+  for (const misread of misreadFiles) {
+    const fileName = misread.file.fileName;
+    const file = renamed.sourceFiles.find((candidate) => candidate.fileName === fileName);
+    if (canNodeRead(file ?? misread.file, remaining.get(fileName) ?? [])) continue;
+    const error = misread.errors[0];
+    throw new TlaUnreadProgramError(
+      ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+      error.file,
+      error.start,
+    );
+  }
+  return renamed;
 };
 
 const getCallerProject = (path: string, library: Library, system: ProgramSystem) =>

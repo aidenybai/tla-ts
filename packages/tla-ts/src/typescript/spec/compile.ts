@@ -48,7 +48,7 @@ import {
 } from "../host-env";
 import { getHostSystem, type LearnedLibrary, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
-import { isMisread, readJavaScript } from "./javascript-syntax";
+import { getParseErrors, isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
 import {
   CLOCK_BUILTINS,
@@ -2974,13 +2974,7 @@ const getParsed = (
       true,
       ts.ScriptKind.JS,
     );
-    const parseDiagnostics = (sourceFile as { parseDiagnostics?: readonly ts.Diagnostic[] })
-      .parseDiagnostics;
-    if (
-      parseDiagnostics !== undefined &&
-      parseDiagnostics.length === 0 &&
-      canFastParseJsScript(code, fileName)
-    ) {
+    if (getParseErrors(sourceFile)?.length === 0 && canFastParseJsScript(code, fileName)) {
       markVmAcceptedScript(sourceFile);
       return { sourceFile, errors: [] };
     }

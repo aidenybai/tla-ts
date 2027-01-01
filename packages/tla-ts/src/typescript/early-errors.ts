@@ -132,7 +132,7 @@ require("node:worker_threads").parentPort.on("message", (request) => {
   Atomics.notify(request.done, 0);
 });`;
 
-const isScriptFile = (sourceFile: ts.SourceFile) =>
+export const isScriptFile = (sourceFile: ts.SourceFile) =>
   sourceFile.impliedNodeFormat !== ts.ModuleKind.ESNext && !ts.isExternalModule(sourceFile);
 
 const VM_ACCEPTED_SCRIPTS = new WeakSet<ts.SourceFile>();
@@ -261,7 +261,7 @@ const getTextWithoutJsx = (root: ts.Node): string => {
 };
 
 // TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node reads in all but a few places.
-const USUALLY_READ_CODES = new Set([1385, 1387, 1477, 18030]);
+export const USUALLY_READ_CODES = new Set([1385, 1387, 1477, 18030]);
 
 export const canNodeRead = (
   sourceFile: ts.SourceFile,
