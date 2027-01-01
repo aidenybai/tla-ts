@@ -19168,5 +19168,40 @@
     "test": "dom/lists/DOMTokenList-coverage-for-attributes.html",
     "subtest": "a.relList in http://www.w3.org/1998/Math/MathML namespace should be DOMTokenList.",
     "reason": "MathMLAnchorElement has only the attributes href and target and those of HyperlinkElementUtils, and no relList. https://w3c.github.io/mathml-core/#dom-mathmlanchorelement"
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-valid.html",
+    "subtest": "e.style['background'] = \"none\" should not set unrelated longhands",
+    "reason": "The background shorthand also resets background-blend-mode, which the test doesn't count as one of its longhands. https://drafts.csswg.org/compositing-1/#background-blend-mode"
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-valid.html",
+    "subtest": "e.style['background'] = \"url(\\\"https://example.com/\\\") 1px 2px / 3px 4px space round local padding-box content-box, rgb(5, 6, 7) url(\\\"https://example.com/\\\") 1px 2px / 3px 4px space round local padding-box content-box\" should not set unrelated longhands",
+    "reason": "The background shorthand also resets background-blend-mode, which the test doesn't count as one of its longhands. https://drafts.csswg.org/compositing-1/#background-blend-mode"
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-valid.html",
+    "subtest": "e.style['background'] = \"border-box content-box\" should not set unrelated longhands",
+    "reason": "The background shorthand also resets background-blend-mode, which the test doesn't count as one of its longhands. https://drafts.csswg.org/compositing-1/#background-blend-mode"
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-valid.html",
+    "subtest": "e.style['background'] = \"border-area\" should not set unrelated longhands",
+    "reason": "The background shorthand also resets background-blend-mode, which the test doesn't count as one of its longhands. https://drafts.csswg.org/compositing-1/#background-blend-mode"
+  },
+  {
+    "test": "css/css-backgrounds/parsing/background-valid.html",
+    "subtest": "e.style['background'] = \"border-area text\" should not set unrelated longhands",
+    "reason": "The background shorthand also resets background-blend-mode, which the test doesn't count as one of its longhands. https://drafts.csswg.org/compositing-1/#background-blend-mode"
+  },
+  {
+    "test": "css/css-fonts/font-feature-values-serialization-order.html",
+    "subtest": "The historical-forms block serializes after the other block types",
+    "reason": "The draft no longer has a block for historical forms, since they take no index. https://drafts.csswg.org/css-fonts-4/#serializing-at-rules"
+  },
+  {
+    "test": "dom/nodes/processing-instruction-attributes.html",
+    "subtest": "U+0000 NULL in processing instruction data is replaced with U+FFFD in HTML parser",
+    "reason": "The tokenizer appends any character but ? and > to the data of a processing instruction, NULL too. https://html.spec.whatwg.org/multipage/parsing.html#processing-instruction-data-state"
   }
 ]
