@@ -198,7 +198,7 @@ GlSourceError(s, this, source, format, type, size, isDeep) ==
       sheet == IF Skip(GLenum.UNPACK_IMAGE_HEIGHT) = 0 THEN size[2] ELSE Of(GLenum.UNPACK_IMAGE_HEIGHT)
       rows == Skip(GLenum.UNPACK_SKIP_ROWS) + (IF isDeep THEN (Of(GLenum.UNPACK_SKIP_IMAGES) + size[3] - 1) * sheet ELSE 0) + size[2]
   IN CASE source.way = "none" -> IF buffer = Null THEN Absent ELSE GLenum.INVALID_OPERATION
-       [] (source.way = "stored") # (buffer # Null) -> GLenum.INVALID_OPERATION
+       [] (source.way = "stored") # (buffer # Null) \/ GlIsTangled(s, this, buffer) -> GLenum.INVALID_OPERATION
        [] source.way = "image" ->
             IF type \in {GLenum.UNSIGNED_INT_24_8, GLenum.UNSIGNED_INT, GLenum.UNSIGNED_SHORT, GLenum.BYTE, GLenum.SHORT, GLenum.INT} \/ format = GLenum.DEPTH_COMPONENT THEN GLenum.INVALID_OPERATION
             ELSE IF size[1] > 0 /\ size[2] > 0 /\ (Skip(GLenum.UNPACK_SKIP_PIXELS) + size[1] > image.width \/ rows > image.height) THEN GLenum.INVALID_OPERATION ELSE Absent

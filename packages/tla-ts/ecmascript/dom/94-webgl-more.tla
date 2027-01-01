@@ -181,7 +181,7 @@ WebGL2RenderingContextBase_copyBufferSubData(s, this, a) ==
       kinds == {Slots(s, one).kind, Slots(s, other).kind}
   IN CASE ~(Range(names) \subseteq DOMAIN GlBindingsOf(s, this)) -> GlFail(s, this, GLenum.INVALID_ENUM)
        [] n[1] < 0 \/ n[2] < 0 \/ n[3] < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
-       [] one = Null \/ other = Null -> GlFail(s, this, GLenum.INVALID_OPERATION)
+       [] one = Null \/ other = Null \/ GlIsTangled(s, this, one) \/ GlIsTangled(s, this, other) -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] n[1] + n[3] > from.size \/ n[2] + n[3] > to.size -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] one = other /\ n[1] < n[2] + n[3] /\ n[2] < n[1] + n[3] -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] "elements" \in kinds /\ "other" \in kinds -> GlFail(s, this, GLenum.INVALID_OPERATION)
@@ -193,10 +193,9 @@ WebGL2RenderingContextBase_getBufferSubData(s, this, a) ==
       buffer == GlBuffer(s, this, target)
       block == Slots(s, buffer).block
       held == BufferBlock(s, view.buffer)
-      isBusy == GlIsCapturing(s, this, Absent) /\ target = GLenum.TRANSFORM_FEEDBACK_BUFFER
   IN CASE target \notin DOMAIN GlBindingsOf(s, this) -> GlFail(s, this, GLenum.INVALID_ENUM)
        [] at < 0 \/ view.length < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
-       [] buffer = Null \/ isBusy -> GlFail(s, this, GLenum.INVALID_OPERATION)
+       [] buffer = Null \/ GlIsTangled(s, this, buffer) -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] at + view.length > block.size -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] OTHER -> Ok(SetBufferBlock(s, view.buffer, BlockCopy(held, view.offset, block, at, view.length)), Undefined)
 
@@ -362,7 +361,7 @@ WebGL2RenderingContextOverloads_readPixels(s, this, a) ==
       begun == GlBegun(s, this, GlReadName(s, this))
       place == GlSource(s, this)
       block == Slots(s, buffer).block
-  IN IF isView = (buffer # Null) THEN GlFail(s, this, GLenum.INVALID_OPERATION) ELSE IF error = Absent /\ isNarrow THEN GlFail(s, this, GLenum.INVALID_OPERATION)
+  IN IF isView = (buffer # Null) \/ GlIsTangled(s, this, buffer) THEN GlFail(s, this, GLenum.INVALID_OPERATION) ELSE IF error = Absent /\ isNarrow THEN GlFail(s, this, GLenum.INVALID_OPERATION)
      ELSE IF isView THEN GlReadPixels(s, this, a, a[7], IF Len(a) > 7 THEN GlBytes(a[8]) ELSE 0) ELSE IF offset < 0 THEN GlFail(s, this, GLenum.INVALID_VALUE) ELSE IF error # Absent THEN GlFail(s, this, error)
      ELSE IF offset % ElementSize(GlMoreTypes[type].type) # 0 \/ offset + lay.need > block.size THEN GlFail(s, this, GLenum.INVALID_OPERATION)
      ELSE Ok(SetSlots(begun, buffer, [block |-> GlReadInto(block, offset, GlImageAt(begun, place), place.layer, lay, box, type)]), Undefined)

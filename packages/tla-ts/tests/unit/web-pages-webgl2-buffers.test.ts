@@ -57,3 +57,34 @@ expectSame("the mirrored row", [...readPixel(gl, 0, 0), ...readPixel(gl, 3, 0)],
 `),
   ).toEqual([undefined, undefined]);
 });
+
+// https://registry.khronos.org/webgl/specs/latest/2.0/#5.1
+it("refuses buffers that are bound for two purposes", async () => {
+  expect(
+    await checkShaders2(`
+use("#version 300 es\\nout float one; void main() { one = 1.0; gl_Position = vec4(0.0); gl_PointSize = 1.0; }", inNew("color = vec4(1.0);"), (program) => gl.transformFeedbackVaryings(program, ["one"], gl.SEPARATE_ATTRIBS));
+const buffer = gl.createBuffer();
+gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer);
+gl.bufferData(gl.COPY_WRITE_BUFFER, 16, gl.STATIC_DRAW);
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+expectSame("the error for indices after a copy", gl.getError(), gl.INVALID_OPERATION);
+const feedback = gl.createTransformFeedback();
+gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, feedback);
+gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, buffer);
+gl.bufferSubData(gl.COPY_WRITE_BUFFER, 0, new Float32Array(1));
+expectSame("the error while transform feedback has the buffer too", gl.getError(), gl.INVALID_OPERATION);
+gl.beginTransformFeedback(gl.POINTS);
+gl.drawArrays(gl.POINTS, 0, 1);
+expectSame("the error of the draw", gl.getError(), gl.INVALID_OPERATION);
+gl.pauseTransformFeedback();
+gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+gl.bufferData(gl.COPY_WRITE_BUFFER, 8, gl.STATIC_DRAW);
+expectSame("the error while it is paused", gl.getError(), gl.INVALID_OPERATION);
+gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, feedback);
+gl.endTransformFeedback();
+gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+gl.bufferData(gl.COPY_WRITE_BUFFER, 8, gl.STATIC_DRAW);
+expectSame("the error at the end", gl.getError(), gl.NO_ERROR);
+`),
+  ).toEqual([undefined, undefined]);
+});

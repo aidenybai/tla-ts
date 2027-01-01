@@ -83,14 +83,24 @@ GlBlockValues(s, this, slots, code, uni) ==
               LET per == GlslSize(member.type) IN WebFold(LAMBDA all, n : [all EXCEPT ![start + member.at + n] = GlMemberLane(room, member, (n - 1) \div per, (n - 1) % per)], uniforms, GlslSpan(1, per * member.size))
         IN IF ~one.users[IF code.stage = "vertex" THEN 1 ELSE 2] \/ one.base \notin code.used THEN held ELSE WebFold(Member, held, one.members)
   IN WebFold(Put, uni, GlslSpan(1, Len(blocks)))
-\* A block whose buffer is missing or too small makes a draw fail, and so does a buffer that transform feedback writes to.
+\* A buffer that transform feedback may write to can't be used while it's also bound elsewhere ("Preventing undefined behavior with Transform Feedback"). Browsers
+\* refuse every use while an active transform feedback object has it, even one that is paused and no longer bound. captors counts those objects.
+GlFed(s, this) == LET points == GlFeedback(s, this).points IN {points[i].buffer : i \in DOMAIN points} \ {Null}
+GlIsElsewhere(s, this, buffer) ==
+  LET list == GlArrays(s, this).list
+      points == Slots(s, this).points
+  IN \/ \E target \in DOMAIN GlBindingsOf(s, this) \ {GLenum.TRANSFORM_FEEDBACK_BUFFER} : GlBuffer(s, this, target) = buffer
+     \/ \E i \in DOMAIN list : list[i].buffer = buffer
+     \/ \E i \in DOMAIN points : points[i].buffer = buffer
+GlIsTangled(s, this, buffer) == IF ~GlIsTwo(s, this) \/ buffer = Null THEN FALSE ELSE Slots(s, buffer).captors > 0 \/ (buffer \in GlFed(s, this) /\ GlIsElsewhere(s, this, buffer))
+GlCaptorsChanged(s, this, change) == WebFold(LAMBDA held, buffer : SetSlots(held, buffer, [captors |-> Slots(held, buffer).captors + change]), s, SetToSeqFrom(GlFed(s, this), <<>>))
+\* A block whose buffer is missing or too small makes a draw fail, and so does a buffer that transform feedback may write to.
 GlBlockErrorOf(s, this, slots) ==
   LET blocks == slots.made.blocks
-      feedback == GlFeedback(s, this)
-      written == IF feedback.isActive /\ ~feedback.isPaused THEN {feedback.points[i].buffer : i \in DOMAIN feedback.points} \ {Null} ELSE {}
-      arrays == GlArrays(s, this)
-      read == {arrays.elements} \cup {arrays.list[i].buffer : i \in {k \in DOMAIN arrays.list : arrays.list[k].isEnabled}} \cup {Slots(s, this).points[slots.bindings[k] + 1].buffer : k \in DOMAIN blocks}
-  IN IF Slots(s, this).version = 1 THEN Absent ELSE IF \E k \in DOMAIN blocks : GlBlockPoint(s, this, slots, k).size < blocks[k].size THEN GLenum.INVALID_OPERATION ELSE IF written \cap read # {} THEN GLenum.INVALID_OPERATION ELSE Absent
+      list == GlArrays(s, this).list
+      read == {list[i].buffer : i \in {k \in DOMAIN list : list[k].isEnabled}} \cup {Slots(s, this).points[slots.bindings[k] + 1].buffer : k \in DOMAIN blocks}
+  IN IF Slots(s, this).version = 1 THEN Absent ELSE IF \E k \in DOMAIN blocks : GlBlockPoint(s, this, slots, k).size < blocks[k].size THEN GLenum.INVALID_OPERATION ELSE IF \E buffer \in read : GlIsTangled(s, this, buffer) THEN GLenum.INVALID_OPERATION
+     ELSE IF GlIsCapturing(s, this, Absent) /\ \E buffer \in GlFed(s, this) : GlIsElsewhere(s, this, buffer) THEN GLenum.INVALID_OPERATION ELSE Absent
 WebGL2RenderingContextBase_getUniformBlockIndex(s, this, a) ==
   LET made == Slots(s, a[1]).made
       at == GlslPlaceIn([k \in DOMAIN made.blocks |-> made.blocks[k].name], a[2].value)
@@ -204,9 +214,10 @@ WebGL2RenderingContextBase_beginTransformFeedback(s, this, a) ==
        [] IF made = Absent THEN TRUE ELSE made.feedback = <<>> -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] Null \in Range(buffers) -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] \E j \in DOMAIN buffers, k \in DOMAIN buffers : j < k /\ buffers[j] = buffers[k] -> GlFail(s, this, GLenum.INVALID_OPERATION)
-       [] OTHER -> Ok(GlPutFeedback(s, this, [feedback EXCEPT !.isActive = TRUE, !.isPaused = FALSE, !.mode = mode, !.program = program, !.written = 0]), Undefined)
+       [] OTHER -> Ok(GlPutFeedback(GlCaptorsChanged(s, this, 1), this, [feedback EXCEPT !.isActive = TRUE, !.isPaused = FALSE, !.mode = mode, !.program = program, !.written = 0]), Undefined)
 GlChangeFeedback(s, this, isGood, fields) == IF isGood THEN Ok(GlPutFeedback(s, this, fields @@ GlFeedback(s, this)), Undefined) ELSE GlFail(s, this, GLenum.INVALID_OPERATION)
-WebGL2RenderingContextBase_endTransformFeedback(s, this, a) == GlChangeFeedback(s, this, GlFeedback(s, this).isActive, [isActive |-> FALSE, isPaused |-> FALSE, program |-> Null])
+WebGL2RenderingContextBase_endTransformFeedback(s, this, a) ==
+  LET isActive == GlFeedback(s, this).isActive IN GlChangeFeedback(IF isActive THEN GlCaptorsChanged(s, this, -1) ELSE s, this, isActive, [isActive |-> FALSE, isPaused |-> FALSE, program |-> Null])
 WebGL2RenderingContextBase_pauseTransformFeedback(s, this, a) == LET feedback == GlFeedback(s, this) IN GlChangeFeedback(s, this, feedback.isActive /\ ~feedback.isPaused, [isPaused |-> TRUE])
 WebGL2RenderingContextBase_resumeTransformFeedback(s, this, a) ==
   LET feedback == GlFeedback(s, this) IN GlChangeFeedback(s, this, feedback.isActive /\ feedback.isPaused /\ feedback.program = GlGet(s, this, GLenum.CURRENT_PROGRAM), [isPaused |-> FALSE])

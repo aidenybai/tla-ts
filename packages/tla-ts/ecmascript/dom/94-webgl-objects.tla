@@ -23,15 +23,15 @@ GlBindingsOf(s, this) == IF GlIsTwo(s, this) THEN GlMoreBindings ELSE GlBindings
 GlBuffer(s, this, target) == IF target = GLenum.ELEMENT_ARRAY_BUFFER THEN GlArrays(s, this).elements ELSE GlGet(s, this, GlBindingsOf(s, this)[target])
 GlPutBuffer(s, this, target, buffer) ==
   IF target = GLenum.ELEMENT_ARRAY_BUFFER THEN GlPutArrays(s, this, [GlArrays(s, this) EXCEPT !.elements = buffer]) ELSE SetSlots(s, this, [state |-> (GlBindingsOf(s, this)[target] :> buffer) @@ Slots(s, this).state])
-WebGLRenderingContextBase_createBuffer(s, this, a) == LET made == GlMake(s, this, "WebGLBuffer", [isBound |-> FALSE, kind |-> "none", block |-> ZeroBlock(0), usage |-> GLenum.STATIC_DRAW]) IN Ok(made.s, made.v)
+WebGLRenderingContextBase_createBuffer(s, this, a) == LET made == GlMake(s, this, "WebGLBuffer", [isBound |-> FALSE, kind |-> "none", block |-> ZeroBlock(0), usage |-> GLenum.STATIC_DRAW, captors |-> 0]) IN Ok(made.s, made.v)
 WebGLRenderingContextBase_isBuffer(s, this, a) == Ok(s, GlIsKnown(s, this, a[1]))
-\* The kind that binding to a target gives a buffer. Those of copies take any ("Buffer Object Binding" of WebGL 2.0).
-GlKindOf(target) == IF target = GLenum.ELEMENT_ARRAY_BUFFER THEN "elements" ELSE IF target \in {GLenum.COPY_READ_BUFFER, GLenum.COPY_WRITE_BUFFER} THEN "none" ELSE "other"
+\* The kind that binding to a target gives a buffer that has none. The targets of copies take any ("Buffer Object Binding" of WebGL 2.0).
+GlKindOf(target) == IF target = GLenum.ELEMENT_ARRAY_BUFFER THEN "elements" ELSE "other"
 GlBindError(s, this, target, buffer) ==
   IF target \notin DOMAIN GlBindingsOf(s, this) THEN GLenum.INVALID_ENUM ELSE IF GlIsSpent(s, buffer) THEN GLenum.INVALID_OPERATION
-  ELSE IF buffer = Null \/ GlKindOf(target) = "none" THEN Absent ELSE IF Slots(s, buffer).kind \in {"none", GlKindOf(target)} THEN Absent ELSE GLenum.INVALID_OPERATION
+  ELSE IF buffer = Null \/ target \in {GLenum.COPY_READ_BUFFER, GLenum.COPY_WRITE_BUFFER} THEN Absent ELSE IF Slots(s, buffer).kind \in {"none", GlKindOf(target)} THEN Absent ELSE GLenum.INVALID_OPERATION
 \* Notes that a buffer was bound to a target.
-GlTaken(s, target, buffer) == IF buffer = Null THEN s ELSE SetSlots(s, buffer, [isBound |-> TRUE, kind |-> IF GlKindOf(target) = "none" THEN Slots(s, buffer).kind ELSE GlKindOf(target)])
+GlTaken(s, target, buffer) == IF buffer = Null THEN s ELSE SetSlots(s, buffer, [isBound |-> TRUE, kind |-> IF Slots(s, buffer).kind = "none" THEN GlKindOf(target) ELSE Slots(s, buffer).kind])
 WebGLRenderingContextBase_bindBuffer(s, this, a) ==
   LET target == GlInt(a[1])
       error == GlBindError(s, this, target, a[2])
@@ -56,7 +56,7 @@ GlBufferData(s, this, a, source, size) ==
   IN CASE target \notin DOMAIN GlBindingsOf(s, this) -> GlFail(s, this, GLenum.INVALID_ENUM)
        [] size < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] usage \notin (IF GlIsTwo(s, this) THEN GlMoreUsages ELSE GlUsages) -> GlFail(s, this, GLenum.INVALID_ENUM)
-       [] buffer = Null -> GlFail(s, this, GLenum.INVALID_OPERATION)
+       [] buffer = Null \/ GlIsTangled(s, this, buffer) -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] size > GlLargest -> GlFail(s, this, GLenum.OUT_OF_MEMORY)
        [] OTHER -> Ok(SetSlots(s, buffer, [block |-> block, usage |-> usage]), Undefined)
 \* A part of a view of WebGL 2.0, from an element on and for a number of elements, where none means the rest. Its length is less than none where the view is too short.
@@ -77,7 +77,7 @@ GlSubData(s, this, a) ==
       block == Slots(s, buffer).block
   IN CASE target \notin DOMAIN GlBindingsOf(s, this) -> GlFail(s, this, GLenum.INVALID_ENUM)
        [] at < 0 \/ source.length < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
-       [] buffer = Null -> GlFail(s, this, GLenum.INVALID_OPERATION)
+       [] buffer = Null \/ GlIsTangled(s, this, buffer) -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] at + source.length > block.size -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] OTHER -> Ok(SetSlots(s, buffer, [block |-> BlockCopy(block, at, BufferBlock(s, source.buffer), source.offset, source.length)]), Undefined)
 WebGLRenderingContextOverloads_bufferSubData(s, this, a) == GlSubData(s, this, a)
