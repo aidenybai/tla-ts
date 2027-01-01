@@ -15,6 +15,11 @@ import {
   type Term,
 } from "./terms";
 
+const IS_NOT_READING_VALUES = false;
+const IS_READING_VALUES = true;
+const IS_NOT_EXACT = false;
+const IS_EXACT = true;
+
 export type Answer =
   | { kind: "impossible" }
   | { kind: "possible"; assignment: Assignment }
@@ -114,13 +119,13 @@ export const createSolver = (workLimit: number, subject: string) => {
       "(check-sat)",
       "(get-info :rlimit)\n",
     ].join("\n");
-    const checked = await runZ3(script, false);
+    const checked = await runZ3(script, IS_NOT_READING_VALUES);
     workLeft -= checked.work;
     if (checked.status === "unsat") return { kind: "impossible" };
     if (checked.status === "unknown") return { kind: "unknown" };
     const symbols = terms.filter((term) => term.kind === "symbol");
     const reads = symbols.map((symbol) => `(get-value (${getName(symbol)}))\n`);
-    const valued = await runZ3(script + reads.join(""), true);
+    const valued = await runZ3(script + reads.join(""), IS_READING_VALUES);
     return valued.status === "sat"
       ? { kind: "possible", assignment: readAssignment(valued.rest, symbols) }
       : { kind: "unknown" };
@@ -129,14 +134,14 @@ export const createSolver = (workLimit: number, subject: string) => {
   const solve: Solve = async (claims) => {
     const terms = getSubterms(claims);
     if (hasCostlyTerms(terms)) {
-      const answer = await run(claims, terms, false);
+      const answer = await run(claims, terms, IS_NOT_EXACT);
       if (answer.kind === "impossible") return answer;
       if (answer.kind === "possible") {
         const values = evaluateTerms(terms, answer.assignment);
         if (claims.every((claim) => values.get(claim) === true)) return answer;
       }
     }
-    return run(claims, terms, true);
+    return run(claims, terms, IS_EXACT);
   };
 
   return { solve, close: workspace.close };

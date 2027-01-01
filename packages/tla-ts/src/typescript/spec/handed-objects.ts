@@ -5,22 +5,30 @@ import { COMPARISONS } from "./replaced-builtins";
 type SymbolReader = (node: ts.Node) => ts.Symbol | undefined;
 
 const isSameReference = (
-  left: ts.Expression,
-  right: ts.Expression,
+  givenLeft: ts.Expression,
+  givenRight: ts.Expression,
   getSymbol: SymbolReader,
 ): boolean => {
-  const first = skipCasts(left);
-  const second = skipCasts(right);
-  if (ts.isIdentifier(first) && ts.isIdentifier(second)) {
-    const symbol = getSymbol(first);
-    return symbol !== undefined && symbol === getSymbol(second);
+  let left = givenLeft;
+  let right = givenRight;
+  for (;;) {
+    const first = skipCasts(left);
+    const second = skipCasts(right);
+    if (ts.isIdentifier(first) && ts.isIdentifier(second)) {
+      const symbol = getSymbol(first);
+      return symbol !== undefined && symbol === getSymbol(second);
+    }
+    if (
+      !(
+        ts.isPropertyAccessExpression(first) &&
+        ts.isPropertyAccessExpression(second) &&
+        first.name.text === second.name.text
+      )
+    )
+      return false;
+    left = first.expression;
+    right = second.expression;
   }
-  return (
-    ts.isPropertyAccessExpression(first) &&
-    ts.isPropertyAccessExpression(second) &&
-    first.name.text === second.name.text &&
-    isSameReference(first.expression, second.expression, getSymbol)
-  );
 };
 
 const findReturned = (body: ts.ConciseBody): ts.Expression[] => {

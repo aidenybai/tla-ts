@@ -100,7 +100,7 @@ const internal = {
 ${getNodeModules(
   ENCODING_PARTS.ids,
   parts.sources.map((source) =>
-    source.replace(PARSE_INPUT, `${PARSE_INPUT}  if (isPlainBuffer(input)) return input;\n`),
+    source.replace(PARSE_INPUT, () => `${PARSE_INPUT}  if (isPlainBuffer(input)) return input;\n`),
   ),
 )}module.exports = requireInternal("internal/encoding");
 `;

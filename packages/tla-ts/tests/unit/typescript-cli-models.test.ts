@@ -14,7 +14,7 @@ describe("the CLI with TypeScript files", () => {
 import { isMainThread } from "node:worker_threads";
 registerHooks({
   resolve: (specifier, context, next) => {
-    if (specifier === "@typescript/typescript6") {
+    if (specifier === "./typescript/typescript.cjs") {
       const mode = [...context.conditions].includes("require") ? "require" : "import";
       console.error(isMainThread ? "main" : "worker", mode);
     }

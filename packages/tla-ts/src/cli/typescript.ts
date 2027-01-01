@@ -744,6 +744,7 @@ const listSubdirectories = (dirPath: string): string[] => {
     dirs.sort();
     return dirs;
   } catch {
+    // HACK: a directory that can't be read counts as empty, as in ts.sys
     return [];
   }
 };
@@ -753,6 +754,7 @@ const isDirectoryPresent = (dirPath: string): boolean => {
     const stat = fileSystem.statSync(dirPath, { throwIfNoEntry: false });
     return stat !== undefined && stat.isDirectory();
   } catch {
+    // HACK: a path that can't be read counts as missing, as in ts.sys
     return false;
   }
 };
@@ -762,6 +764,7 @@ const isFilePresent = (filePath: string): boolean => {
     const stat = fileSystem.statSync(filePath, { throwIfNoEntry: false });
     return stat !== undefined && stat.isFile();
   } catch {
+    // HACK: a path that can't be read counts as missing, as in ts.sys
     return false;
   }
 };
@@ -784,6 +787,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
       try {
         if (hashString(fileSystem.readFileSync(entry.path, "utf8")) !== entry.sha256) return false;
       } catch {
+        // HACK: a file that can't be read makes the cached entry stale
         return false;
       }
     }
@@ -812,7 +816,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
     try {
       actual = getSlashPath(fileSystem.realpathSync(rawPath));
     } catch {
-      // Missing path falls back to rawPath, matching ts.sys.realpath.
+      // HACK: a missing path keeps its own name, as in ts.sys.realpath
     }
     if (actual !== expected) return false;
   }
@@ -1402,12 +1406,17 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
 const compileTypeScriptFileUncached = (
   resolvedPath: string,
   options: EntryOptions,
-  allowSaveEntryCache = false,
+  flags: { allowSaveEntryCache?: boolean } = {},
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) =>
     program
       .shareParsedFiles((releaseParsedFiles) =>
-        compileJsTlaEntry(resolvedPath, options, allowSaveEntryCache, releaseParsedFiles),
+        compileJsTlaEntry(
+          resolvedPath,
+          options,
+          flags.allowSaveEntryCache === true,
+          releaseParsedFiles,
+        ),
       )
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
@@ -1429,7 +1438,7 @@ export const compileTypeScriptFile = async (
   const resolvedPath = getSlashPath(realPath === resolve(path) ? normalize(path) : realPath);
   const cached = await tryLoadCachedEntry(resolvedPath, options);
   if (cached !== undefined) return cached;
-  return compileTypeScriptFileUncached(resolvedPath, options, true);
+  return compileTypeScriptFileUncached(resolvedPath, options, { allowSaveEntryCache: true });
 };
 
 const SERVICE_ENTRY = "tla-ts-service.ts";

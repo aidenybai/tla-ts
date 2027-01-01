@@ -161,6 +161,8 @@ describe("check runs CommunityModules' IOUtils file operators in Java when its j
     ["e2 82 61", 3],
     ["f0 9f 98 61", 4],
     ["c3 28", 1],
+    ["61 e0 80", 2],
+    ["e2 41", 2],
     ["ed a0 80", 3],
     ["f4 90 80 80", 4],
   ])("gives the length Java reports for the malformed text %s", async (hex, length) => {

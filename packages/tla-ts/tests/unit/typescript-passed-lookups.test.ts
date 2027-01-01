@@ -51,7 +51,7 @@ const getLines = (source: string, start?: string) => {
     ts.createSourceFile(written.fileName, written.program, ts.ScriptTarget.Latest, true),
   );
   const frame = frameModel(
-    `${written.program}${getInstanceText(instances, true)}`,
+    `${written.program}${getInstanceText(instances, { isTyped: true })}`,
     written.fileName,
     {
       instances,

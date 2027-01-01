@@ -167,9 +167,9 @@ const MESSAGE_ARGUMENT = /\bsuper\(([^;]+)\);/g;
 
 const getChangedSource = (source: string, declarations: readonly (readonly [string, string])[]) =>
   ASSERTION_CHANGES.reduce(
-    (text, change) => text.replace(change[0], change[1]),
+    (text, change) => text.replace(change[0], () => change[1]),
     declarations.reduce(
-      (text, change) => text.replace(getDeclaration(text, change[0]) ?? change[0], change[1]),
+      (text, change) => text.replace(getDeclaration(text, change[0]) ?? change[0], () => change[1]),
       source,
     ),
   ).replace(MESSAGE_ARGUMENT, "super(getReadMessage($1));");
