@@ -1064,10 +1064,10 @@ export const getSpecDescription = (
   environment: Environment,
   instanceActions: Map<string, InstanceAction>,
   configStrings: string[],
-  isSearched = false,
+  flags?: { isSearched: boolean },
 ) => {
   const getNext = (expression: Expression) =>
-    isSearched ? getSearchedNext(expression, environment) : expression;
+    flags?.isSearched === true ? getSearchedNext(expression, environment) : expression;
   const description: SpecDescription = {
     inits: [],
     actions: [],

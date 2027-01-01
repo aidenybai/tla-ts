@@ -811,7 +811,7 @@ const searchStates = (
       environment,
       specification.instanceActions,
       getCheckerConfigStrings(runtime.seed),
-      true,
+      { isSearched: true },
     ));
   const getNamedDescription = () => {
     if (!hasSearchedNext(environment)) return getDescription();
