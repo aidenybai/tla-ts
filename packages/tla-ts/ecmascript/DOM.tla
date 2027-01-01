@@ -68642,7 +68642,7 @@ FormEntriesOf(s, controls, submitter, charset, acc) ==
       isAuto == WebIsHtml(s, field, {N("textarea")}) \/ type \in WebAutoDirTypes
       side == IF dirname = <<>> \/ ~isAuto THEN <<>> ELSE <<Entry(dirname, WebDirection(s, field))>>
       s1 == IF type = N("file") /\ files = <<>> /\ ~isSkipped /\ name # <<>> THEN empty.s ELSE s
-  IN FormEntriesOf(s1, Tail(controls), submitter, charset, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> -> <<>> [] OTHER -> found \o side))
+  IN FormEntriesOf(s1, Tail(controls), submitter, charset, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> /\ ~WebIsAssociated(s, field) -> <<>> [] OTHER -> found \o side))
 FilePathOf(s, input) ==
   LET chosen == WebSlotOr(s, input, "files", Null)
       files == IF chosen = Null THEN <<>> ELSE Slots(s, chosen).files
