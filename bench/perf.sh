@@ -14,7 +14,7 @@ print('PROF',sys.argv[1],round(T/1e6,2),'s')
 for k,v in X.most_common(42):
     t=sum(L[k].values()) or 1; print(f'PROF   {v/1e3:8.0f} ms {100*v/T:5.1f}% {k}  ',' '.join(f'{l}:{100*x/t:.0f}' for l,x in L[k].most_common(4)))
 Q
-for path in ${!J}; do s=$(basename $path); cd $P/bench/specs/$(dirname $path); A="-workers 1 -fp 0 -seed 0 -noTE $s.tla"
+for path in ${!J}; do s=$(basename $path); cd $P/bench/specs/$(dirname $path); A="-workers 1 -fp 0 -seed 0 -noTE -lncheck final $s.tla"
   for h in 0 1; do rm -rf /tmp/pr; TLA_TS_SECOND_THREAD=$h BUN_OPTIONS="--cpu-prof --cpu-prof-dir=/tmp/pr" $V $A > /dev/null 2>&1; python3 /tmp/top.py "$s helpers=$h" /tmp/pr; done
   rm -rf /tmp/pr; node --cpu-prof --cpu-prof-dir=/tmp/pr $P/packages/tla-ts/dist-main/cli.js $A > /dev/null 2>&1; python3 /tmp/top.py "$s node" /tmp/pr
 done

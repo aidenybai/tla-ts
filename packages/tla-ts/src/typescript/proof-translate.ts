@@ -14,8 +14,6 @@ import {
   isSetType,
   isStringType,
 } from "./proof-domains";
-import { hasLooseCheck } from "./proof-checks";
-import type { Lengths } from "./proof-lengths";
 import {
   applyEffect,
   closeDelta,
@@ -113,7 +111,6 @@ import {
   wrap,
   type BinaryOperator,
   type Binding,
-  type BoundedWrite,
   type Value,
 } from "./proof-values";
 
@@ -149,7 +146,6 @@ export interface ProofModule {
   /** The names the module defines at its top level, which a parameter or a bound name avoids. */
   takenNames: ReadonlySet<string>;
   written: ReadonlySet<ts.Symbol>;
-  lengths: ReadonlyMap<ts.Symbol, Lengths>;
 }
 
 interface Loop {
@@ -167,10 +163,7 @@ interface Scope {
   loop: Loop | undefined;
 }
 
-type PathKey =
-  | { kind: "field"; name: string }
-  | { kind: "index"; value: Value }
-  | { kind: "element"; value: Value; index: Value; isLoose: boolean };
+type PathKey = { kind: "field"; name: string } | { kind: "index"; value: Value };
 
 type Target =
   | {
@@ -1953,17 +1946,12 @@ export const createTranslator = (module: ProofModule) => {
           node,
         );
       }
-      const key: PathKey = isArray(node.expression)
-        ? {
-            kind: "element",
-            value: getIndex(node.argumentExpression, scope),
-            index: requireNumber(node.argumentExpression, scope),
-            isLoose: hasLooseCheck(node.argumentExpression, ts.isNumericLiteral),
-          }
-        : { kind: "index", value: translateExpression(node.argumentExpression, scope) };
+      const value = isArray(node.expression)
+        ? getIndex(node.argumentExpression, scope)
+        : translateExpression(node.argumentExpression, scope);
       return {
         ...base,
-        keys: [...base.keys, key],
+        keys: [...base.keys, { kind: "index", value }],
         shape: base.shape === undefined ? undefined : `${base.shape}[]`,
       };
     }
@@ -2008,64 +1996,6 @@ export const createTranslator = (module: ProofModule) => {
       }
     }
     return { ...environment, values };
-  };
-
-  const getClaimedLength = (target: Target & { kind: "value" }) =>
-    target.keys
-      .slice(0, -1)
-      .reduce(
-        (lengths: Lengths | undefined, key) =>
-          key.kind === "field"
-            ? lengths?.fields?.get(key.name)
-            : key.kind === "element"
-              ? lengths?.elements
-              : undefined,
-        module.lengths.get(target.symbol),
-      )?.length;
-
-  const writeTarget = (
-    target: Target & { kind: "value" },
-    environment: Environment,
-    change: (old: Value) => Value,
-  ): Environment => {
-    const key = target.keys.at(-1);
-    if (key === undefined || key.kind === "field") return updateTarget(target, environment, change);
-    const length = getClaimedLength(target);
-    const index = Number(key.value.text);
-    if (length !== undefined && Number.isInteger(index) && index >= 1 && index <= length) {
-      return updateTarget(target, environment, change);
-    }
-    const grown = updateTarget(
-      { ...target, keys: target.keys.slice(0, -1) },
-      environment,
-      (container) => ({
-        ...getApplication(key.kind === "element" ? "WriteElement" : "WriteKey", [
-          container,
-          key.value,
-          change(atom(`${wrap(container, ATOM)}[${key.value.text}]`)),
-        ]),
-        isFresh: target.isFresh,
-      }),
-      true,
-    );
-    if (length === undefined || key.kind === "index") return grown;
-    const bounded = {
-      // Z3 often runs out of time unless the condition has the form of the program's own check, < or <=.
-      isInside: key.isLoose
-        ? getBinary(AT_MOST, key.index, getNumber(BigInt(length - 1)))
-        : getBinary(LESS, key.index, getNumber(BigInt(length))),
-      kept: getPresent(updateTarget(target, environment, change).values.get(target.symbol)),
-    };
-    const values = new Map(grown.values).set(target.symbol, {
-      ...getConditional(
-        getBinary(AT_MOST, key.value, getNumber(BigInt(length))),
-        bounded.kept,
-        getPresent(grown.values.get(target.symbol)),
-      ),
-      isFresh: target.isFresh,
-      bounded,
-    });
-    return { ...grown, values };
   };
 
   const recordDelta = (
@@ -2740,7 +2670,7 @@ export const createTranslator = (module: ProofModule) => {
           node,
           false,
         )
-      : writeTarget(target, environment, () => value);
+      : updateTarget(target, environment, () => value);
 
   const countTarget = (
     target: Target,
@@ -2750,7 +2680,7 @@ export const createTranslator = (module: ProofModule) => {
     node: ts.Node,
   ) => {
     if (target.kind === "value") {
-      return writeTarget(target, scope.environment, (old) =>
+      return updateTarget(target, scope.environment, (old) =>
         translateArithmetic(operator, old, operand, node),
       );
     }
@@ -2819,7 +2749,9 @@ export const createTranslator = (module: ProofModule) => {
             );
           }
           return rest(
-            writeTarget(target, scope.environment, (old) => getBinary(CONCATENATION, old, operand)),
+            updateTarget(target, scope.environment, (old) =>
+              getBinary(CONCATENATION, old, operand),
+            ),
           );
         }
         if (!isNumberType(getType(node.left))) {
@@ -3597,12 +3529,7 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getVariableDomain = (variable: StateVariable) =>
-    getDomain(
-      checker,
-      variable.type,
-      variable.node.type ?? variable.node,
-      module.lengths.get(variable.symbol),
-    );
+    getDomain(checker, variable.type, variable.node.type ?? variable.node);
 
   const getInit = (variable: StateVariable) => {
     const initializer = variable.node.initializer;
@@ -3613,9 +3540,6 @@ export const createTranslator = (module: ProofModule) => {
     );
     return `${variable.name} = ${formatEquated(value)}`;
   };
-
-  const formatBoundedWrite = (prefix: string, write: BoundedWrite) =>
-    `(${write.isInside.text} => ${prefix}${formatEquated(write.kept)})`;
 
   const formatStep = (environment: Environment, column: number | undefined) => {
     const changed = module.variables.filter(
@@ -3629,7 +3553,6 @@ export const createTranslator = (module: ProofModule) => {
       ...changed.map((variable) => {
         const prefix = `${variable.name}' = `;
         const value = getPresent(environment.values.get(variable.symbol));
-        if (value.bounded !== undefined) return formatBoundedWrite(prefix, value.bounded);
         return `${prefix}${column === undefined || value.precedence !== CONDITIONAL ? formatEquated(value) : formatValue(value, bullet + prefix.length)}`;
       }),
       ...(unchanged.length === 0

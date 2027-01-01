@@ -10,7 +10,7 @@ const variants = (process.env.VARIANTS ?? "").split(" ").map((text): [string, st
 const commands = [node, ...variants];
 console.log("CPU:", cpus()[0]!.model, availableParallelism());
 const median = (list: number[]) => list.toSorted((left, right) => left - right)[list.length >> 1]!;
-const clean = (text: string) => text.split("\n").filter((line) => /distinct states found,|depth|outdegree|val =|rror|iolat/.test(line) && !line.startsWith("Progress")).join("\n");
+const clean = (text: string) => text.split("\n").filter((line) => /distinct states found,|^The number of states|depth|outdegree|val =|rror|iolat/.test(line) && !line.startsWith("Progress")).join("\n");
 const deadline = Date.now() + Number(process.env.MINUTES) * 60_000;
 for (const job of (process.env.JOBS ?? "").split(" ")) {
   const [path = "", workers = "", ...extra] = job.split(":");

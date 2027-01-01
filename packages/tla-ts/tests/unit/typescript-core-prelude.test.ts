@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { createCorePrelude } from "../../scripts/core-prelude";
 import { fileSystem } from "../../src/file-system";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "../../src/typescript/core-prelude";
+import { createProgram } from "../../src/typescript/program";
 import { runCli, runNode } from "./typescript-cli-harness";
 
 describe("the small library for a file in a tsconfig.json project", () => {
@@ -28,6 +29,33 @@ describe("the small library for a file in a tsconfig.json project", () => {
     expect(ts.getPreEmitDiagnostics(program).map((diagnostic) => diagnostic.messageText)).toEqual(
       [],
     );
+  });
+});
+
+describe("the library that a file reads", () => {
+  it.each([
+    ["a class named as a global", "class Date {}\nexport const made = new Date();"],
+    ["a parameter named as a global", "export const read = (process: string) => process.length;"],
+    ["a loop variable named as a global", "for (const URL of ['a']) console.log(URL.length);"],
+    ["the arguments of a function", "export function first(size: number) { return arguments[0]; }"],
+    ["a field named as a global", "const box = { Date: 1 };\nexport const day = box.Date;"],
+    ["globalThis", "export const size = globalThis.parseInt('1');"],
+    ["process without types for Node", "process.exit(0);"],
+  ])("is the small one for %s", (_title, source) => {
+    expect(createProgram(source, "/model.ts").options.noLib).toBe(true);
+  });
+
+  it.each([
+    ["a call of a global", "setTimeout(() => {}, 1);"],
+    ["a global as an argument", "console.log(Date);"],
+    ["a class of the host", "export const made = new Date();"],
+    ["a member of a global", "export const now = performance.now();"],
+    [
+      "a global beside a field of its name",
+      "const box = { a: Date };\nexport const now = Date.now();",
+    ],
+  ])("is the full one for %s", (_title, source) => {
+    expect(createProgram(source, "/model.ts").options.noLib).not.toBe(true);
   });
 });
 
