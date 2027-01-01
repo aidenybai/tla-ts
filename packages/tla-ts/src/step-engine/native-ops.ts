@@ -327,6 +327,32 @@ const MATH_OTHERS = new Set([
   "sumPrecise",
 ]);
 
+interface TypePair {
+  value: NativeValue;
+  term: Value;
+  isWrong: boolean;
+  isPending: boolean;
+  isSeen: boolean;
+  users: TypePair[];
+}
+
+interface TypeWalk {
+  types: readonly Value[];
+  pairs: Map<number, TypePair>;
+  pending: TypePair[];
+}
+
+interface StrayPath {
+  outer: StrayPath | undefined;
+  key: NKey;
+}
+
+interface StrayPart {
+  value: NativeValue;
+  term: Value;
+  path: StrayPath | undefined;
+}
+
 const DESCRIPTOR_FIELDS = ["enumerable", "configurable", "value", "writable", "get", "set"];
 
 const COLLECTIONS = new Map([
@@ -1349,9 +1375,31 @@ export const createNativePorts = (program: Program): NativePorts => {
       current = proto;
     }
   };
-  const isAt = (value: NObj, key: NKey, term: Value) => {
+  const getTypePair = (walk: TypeWalk, value: NObj, id: number) => {
+    const key = value.id * walk.types.length + id - 1;
+    const known = walk.pairs.get(key);
+    if (known !== undefined) return known;
+    const pair = {
+      value,
+      term: walk.types[id - 1],
+      isWrong: false,
+      isPending: true,
+      isSeen: false,
+      users: [],
+    };
+    walk.pairs.set(key, pair);
+    walk.pending.push(pair);
+    return pair;
+  };
+  const isAt = (
+    value: NObj,
+    key: NKey,
+    term: Value,
+    walk: TypeWalk | undefined,
+    user: TypePair | undefined,
+  ) => {
     const found = getChainValue(value, key);
-    return found === EMPTY || isOfType(found, term);
+    return found === EMPTY || isOfTerm(found, term, walk, user);
   };
   const getArrayLength = (value: NObj) => {
     if (heap().getClass(value.id) !== "array") return -1;
@@ -1360,7 +1408,12 @@ export const createNativePorts = (program: Program): NativePorts => {
       throw new TlaStepEngineFallback("an array length of another rep");
     return length;
   };
-  const isOfType = (value: NativeValue, term: Value): boolean => {
+  const isOfTerm = (
+    value: NativeValue,
+    term: Value,
+    walk: TypeWalk | undefined,
+    user: TypePair | undefined,
+  ): boolean => {
     const kind = getString(getFieldOf(term, FIELDS.kind));
     if (kind === "any") return true;
     if (kind === "kind") {
@@ -1370,11 +1423,22 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     if (kind === "literal") return isStrictlyEqual(value, fromTla(getFieldOf(term, FIELDS.value)));
+    if (kind === "ref") {
+      if (walk === undefined || user === undefined) {
+        throw new TlaStepEngineFallback("a type term's reference outside its table");
+      }
+      const id = getNumber(getFieldOf(term, FIELDS.id));
+      if (!(value instanceof NObj)) return isOfTerm(value, walk.types[id - 1], walk, user);
+      const pair = getTypePair(walk, value, id);
+      if (pair.isWrong) return false;
+      pair.users.push(user);
+      return true;
+    }
     if (kind === "union" || kind === "all") {
       const types = getList(getFieldOf(term, FIELDS.types));
       const isUnion = kind === "union";
       for (let index = 0; index < types.length; index++) {
-        if (isOfType(value, types[index]) === isUnion) return isUnion;
+        if (isOfTerm(value, types[index], walk, user) === isUnion) return isUnion;
       }
       return !isUnion;
     }
@@ -1387,7 +1451,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const element = getFieldOf(term, FIELDS.element);
       if (length < 0) return false;
       for (let index = 0; index < length; index++) {
-        if (!isAt(value, String(index), element)) return false;
+        if (!isAt(value, String(index), element, walk, user)) return false;
       }
       return true;
     }
@@ -1395,7 +1459,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const types = getList(getFieldOf(term, FIELDS.types));
       if (getArrayLength(value) !== types.length) return false;
       for (let index = 0; index < types.length; index++) {
-        if (!isAt(value, String(index), types[index])) return false;
+        if (!isAt(value, String(index), types[index], walk, user)) return false;
       }
       return true;
     }
@@ -1405,15 +1469,178 @@ export const createNativePorts = (program: Program): NativePorts => {
       const key = fromTla(keys[index]);
       if (typeof key !== "string")
         throw new TlaStepEngineFallback("a type term's key of another rep");
-      if (!isAt(value, key, types[index])) return false;
+      if (!isAt(value, key, types[index], walk, user)) return false;
     }
     return true;
+  };
+  const settleTypes = (walk: TypeWalk) => {
+    for (let pair = walk.pending.pop(); pair !== undefined; pair = walk.pending.pop()) {
+      pair.isPending = false;
+      if (pair.isWrong || isOfTerm(pair.value, pair.term, walk, pair)) continue;
+      pair.isWrong = true;
+      for (const user of pair.users) {
+        if (user.isWrong || user.isPending) continue;
+        user.isPending = true;
+        walk.pending.push(user);
+      }
+    }
+  };
+  const createTypeWalk = (value: NativeValue, term: Value) => {
+    const isTable = getString(getFieldOf(term, FIELDS.kind)) === "table";
+    const root: TypePair = {
+      value,
+      term: isTable ? getFieldOf(term, FIELDS.type) : term,
+      isWrong: false,
+      isPending: true,
+      isSeen: false,
+      users: [],
+    };
+    const walk: TypeWalk = {
+      types: isTable ? getList(getFieldOf(term, FIELDS.types)) : [],
+      pairs: new Map(),
+      pending: [root],
+    };
+    return { root, walk };
+  };
+  const isOfType = (value: NativeValue, term: Value): boolean => {
+    if (getString(getFieldOf(term, FIELDS.kind)) !== "table") {
+      return isOfTerm(value, term, undefined, undefined);
+    }
+    const checked = createTypeWalk(value, term);
+    settleTypes(checked.walk);
+    return !checked.root.isWrong;
+  };
+  const getReturnedText = (value: NativeValue): Value =>
+    value instanceof NObj
+      ? heap().getClass(value.id) === "array"
+        ? "an array"
+        : isCallable(value)
+          ? "a function"
+          : "an object"
+      : callTla(program, "ReturnedText@ProgramCode", [emptyTuple(), toTla(value)]);
+  const getStrayText = (value: NativeValue, term: Value, outerPath: Value): string => {
+    const checked = createTypeWalk(value, term);
+    const walk = checked.walk;
+    const types = walk.types;
+    const isHeld = (part: NativeValue, partTerm: Value) => {
+      for (;;) {
+        settleTypes(walk);
+        const isInside = isOfTerm(part, partTerm, walk, checked.root);
+        if (walk.pending.length === 0) return isInside;
+      }
+    };
+    const isStray = (part: NObj, key: NKey, partTerm: Value) => {
+      const found = getChainValue(part, key);
+      return found !== EMPTY && !isHeld(found, partTerm);
+    };
+    const getKey = (key: Value): NKey => {
+      const native = fromTla(key);
+      if (!isKey(native)) throw new TlaStepEngineFallback("a type term's key of another rep");
+      return native;
+    };
+    const isNear = (part: NObj, partTerm: Value) => {
+      const written =
+        getString(getFieldOf(partTerm, FIELDS.kind)) === "ref"
+          ? types[getNumber(getFieldOf(partTerm, FIELDS.id)) - 1]
+          : partTerm;
+      const kind = getString(getFieldOf(written, FIELDS.kind));
+      if (kind !== "object") return kind === "all" || kind === "array" || kind === "tuple";
+      const keyTypes = getList(getFieldOf(written, FIELDS.types));
+      return !getList(getFieldOf(written, FIELDS.keys)).some(
+        (key, index) =>
+          getString(getFieldOf(keyTypes[index], FIELDS.kind)) === "literal" &&
+          isStray(part, getKey(key), keyTypes[index]),
+      );
+    };
+    const getInnerParts = (part: StrayPart, inner: NObj, kind: string): StrayPart[] => {
+      const parts: StrayPart[] = [];
+      const addPart = (key: NKey, innerTerm: Value) => {
+        if (!isStray(inner, key, innerTerm)) return;
+        parts.push({
+          value: getChainValue(inner, key),
+          term: innerTerm,
+          path: { outer: part.path, key },
+        });
+      };
+      if (kind === "array") {
+        const element = getFieldOf(part.term, FIELDS.element);
+        const length = getArrayLength(inner);
+        for (let index = 0; index < length; index++) addPart(String(index), element);
+        return parts;
+      }
+      const innerTerms = getList(getFieldOf(part.term, FIELDS.types));
+      if (kind === "tuple") {
+        if (getArrayLength(inner) !== innerTerms.length) return parts;
+        for (let index = 0; index < innerTerms.length; index++) {
+          addPart(String(index), innerTerms[index]);
+        }
+        return parts;
+      }
+      const keys = getList(getFieldOf(part.term, FIELDS.keys));
+      for (let index = 0; index < keys.length; index++) {
+        addPart(getKey(keys[index]), innerTerms[index]);
+      }
+      return parts;
+    };
+    const getStrayParts = (part: StrayPart): StrayPart[] => {
+      const kind = getString(getFieldOf(part.term, FIELDS.kind));
+      if (kind === "ref") {
+        const id = getNumber(getFieldOf(part.term, FIELDS.id));
+        if (part.value instanceof NObj) getTypePair(walk, part.value, id).isSeen = true;
+        return [{ value: part.value, term: types[id - 1], path: part.path }];
+      }
+      const isUnion = kind === "union";
+      if (isUnion || kind === "all") {
+        const inner = part.value;
+        if (isUnion && !(inner instanceof NObj)) return [];
+        const found = getList(getFieldOf(part.term, FIELDS.types)).filter((innerTerm) =>
+          isUnion ? inner instanceof NObj && isNear(inner, innerTerm) : !isHeld(inner, innerTerm),
+        );
+        if (isUnion && found.length !== 1) return [];
+        return found.map((innerTerm) => ({ value: inner, term: innerTerm, path: part.path }));
+      }
+      return part.value instanceof NObj &&
+        (kind === "array" || kind === "tuple" || kind === "object")
+        ? getInnerParts(part, part.value, kind)
+        : [];
+    };
+    const isSeen = (part: StrayPart) =>
+      part.value instanceof NObj &&
+      getString(getFieldOf(part.term, FIELDS.kind)) === "ref" &&
+      getTypePair(walk, part.value, getNumber(getFieldOf(part.term, FIELDS.id))).isSeen;
+    let last: StrayPart = { value, term: checked.root.term, path: undefined };
+    const todo = [last];
+    for (let part = todo.pop(); part !== undefined; part = todo.pop()) {
+      if (isSeen(part)) continue;
+      last = part;
+      const parts = getStrayParts(part);
+      if (parts.length === 0) break;
+      for (let index = parts.length - 1; index >= 0; index--) todo.push(parts[index]);
+    }
+    const keys: NKey[] = [];
+    for (let path = last.path; path !== undefined; path = path.outer) keys.push(path.key);
+    let written = getString(outerPath);
+    for (let index = keys.length - 1; index >= 0; index--) {
+      const name = getString(callTla(program, "PathWith@ProgramCode", ["", toTla(keys[index])]));
+      written += written === "" || name.startsWith("[") ? name : `.${name}`;
+    }
+    return written === "" ? "" : ` whose ${written} is ${getString(getReturnedText(last.value))}`;
   };
   define(
     "IsOfType",
     ["state", "n", "raw"],
     "raw",
     (_state: unknown, value: NativeValue, term: Value) => isOfType(value, term),
+  );
+  define("ReturnedText", ["state", "n"], "raw", (_state: unknown, value: NativeValue) =>
+    getReturnedText(value),
+  );
+  define(
+    "StrayText",
+    ["state", "n", "raw", "raw"],
+    "raw",
+    (_state: unknown, value: NativeValue, term: Value, outerPath: Value) =>
+      getStrayText(value, term, outerPath),
   );
   const isKey = (key: NativeValue): key is NKey => typeof key === "string" || key instanceof NSym;
   const toKey = (name: NativeValue): NKey | undefined =>

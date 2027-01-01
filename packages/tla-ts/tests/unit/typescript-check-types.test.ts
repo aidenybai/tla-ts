@@ -415,6 +415,20 @@ describe("-checkTypes", () => {
     },
   );
 
+  it.each(["default", "differential"] as const)(
+    "compiles a type that refers to itself to such a spec, with %s native steps",
+    async (mode) => {
+      const result = await harness.checkModel(
+        'interface List { value: number; next: List | null }\nconst parse = (text: string): List => JSON.parse(text);\nexport const read = () => parse(\'{"value":1,"next":{"value":"2","next":null}}\').value;\n',
+        mode,
+        "spec.ts",
+        undefined,
+        { isTypeChecked: true },
+      );
+      expect(result.message).toContain('whose next.value is \\"2\\", outside its return type List');
+    },
+  );
+
   it("fails where only a class's check returned a promise that a later step settles", () => {
     const directory = writeModel(
       'export class Store {\n  private release = (_value: any) => {};\n  private stored: Promise<any> = new Promise<any>((resolve) => {\n    this.release = resolve;\n  });\n  private isDone = false;\n  private load(): Promise<number> {\n    return this.stored;\n  }\n  finish() {\n    if (this.isDone) return;\n    this.isDone = true;\n    this.release("1");\n    this.stored = Promise.resolve(1);\n  }\n  isFine(): boolean {\n    void this.load();\n    return true;\n  }\n}\n',

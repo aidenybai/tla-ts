@@ -65,6 +65,7 @@ import {
   type Fragment,
   type NativePorts,
   type Slot,
+  toValue,
 } from "./step-engine/native-code";
 import { ConversionTable } from "./step-engine/conversion-table";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
@@ -869,6 +870,30 @@ const createStepOperator = (
 
 const sharedEnginePrograms = new WeakMap<Environment, EngineProgram>();
 
+const TYPE_WALKS: [string, number, string][] = [
+  ["TabledIsOfType", 3, "IsOfType"],
+  ["TabledStrayText", 4, "StrayText"],
+];
+
+const runTypeWalk = (stepEngine: StepEngine, portName: string, args: Value[], context: Context) => {
+  const engine = getProgram(stepEngine, context);
+  const callerHeap = engine.nativeDepth > 0 ? registers.nativeHeap : undefined;
+  const callerState = callerHeap?.state;
+  const result = runNative(
+    engine,
+    args[0],
+    (natives) => {
+      const port = natives.ports.get(portName);
+      if (port === undefined) return NOT_COMPILED;
+      addCount(counts.entries, portName);
+      return port.run(STATE, fromTla(args[1]), ...args.slice(2));
+    },
+    toValue,
+  );
+  if (callerState !== undefined && callerState !== args[0]) callerHeap?.rebase(callerState);
+  return result;
+};
+
 const HOOKS: [string, number][] = [
   ["Program", 1],
   ["ProgramCallCode", 5],
@@ -1032,7 +1057,7 @@ export const createStepEngineOperators = (
   const operators = [
     ...hooks.map((hook): [string, number, ConvertedStep | undefined] => [...hook, undefined]),
     ...convertedSteps,
-  ].map((hook, hookIndex) => {
+  ].map((hook, hookIndex): Builtin => {
     const isHookConverter = isConverter(hook[0]);
     const isHookConstructor = isConstructor(hook[0]);
     const step = hook[2];
@@ -1126,6 +1151,32 @@ export const createStepEngineOperators = (
   });
   return [
     ...operators,
+    ...TYPE_WALKS.map((walk): Builtin => ({
+      kind: "Builtin",
+      name: walk[0],
+      arity: walk[1],
+      evaluate: (args, context) => {
+        const native =
+          STEP_ENGINE_MODE === "off" || context === undefined || isComparing(stepEngine, context)
+            ? undefined
+            : runTypeWalk(stepEngine, walk[2], args, context);
+        if (context === undefined || native === undefined) return replaced(walk[0], args, context);
+        return STEP_ENGINE_MODE === "on" ||
+          (STEP_ENGINE_MODE === "differential" && stepEngine.hookDepth > 0) ||
+          context.environment.callStack !== undefined
+          ? native
+          : compareWithTla(
+              stepEngine,
+              walk[0],
+              native,
+              () => replaced(walk[0], args, context),
+              context,
+            );
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: false,
+    })),
     createFaultTest(replaced),
     createStepOperator(stepEngine, "FaultActionOf", 7, replaced),
     createStepOperator(stepEngine, "StepOf", 6, replaced),

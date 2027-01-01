@@ -1821,7 +1821,7 @@ export const nest = (): Level0 => (${"{ next: [".repeat(12)}{ value: 1 as never 
       expect(result.stdout).not.toContain("levels deep");
     });
 
-    it("says that it cuts a chain of more than eight generic interfaces", () => {
+    it("checks every level of a chain of more than eight generic interfaces", () => {
       const directory = copyFixtures("passing");
       const levels = Array.from({ length: 12 }, (_level, index) => index);
       writeFileSync(
@@ -1835,9 +1835,9 @@ export const nest = (): Level0<string> => (${"{ next: [".repeat(12)}{ value: 1 a
       const result = runCli(directory, ["chain.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
-        "tla-ts checks values of the type List only 8 levels deep: it accepts any value nested deeper\n",
+        `"nest returns an object whose ${"next[0].".repeat(12)}value is 1, outside its declared return type Level0<string>"`,
       );
-      expect(result.stdout).not.toContain("outside its declared return type");
+      expect(result.stdout).not.toContain("levels deep");
     });
 
     it("says that it accepts any value below the eighth level of a type that grows", () => {
@@ -2159,17 +2159,19 @@ export const right = (size: 1 | 2): Right => ({ left: size, size }) as unknown a
         [
           "--input-type=module",
           "--eval",
-          'import { left, right } from "./pair.ts"; console.log(typeof left(1).right.left, typeof right(1).left);',
+          'import { left, right } from "./pair.ts"; console.log(typeof left(1).right.left, typeof left(1).right.left.right, typeof right(1).left);',
         ],
         { cwd: directory, encoding: "utf8" },
       );
-      expect(node.stdout.trim()).toBe("object number");
+      expect(node.stdout.trim()).toBe("object number number");
       const result = runCli(directory, ["pair.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
         '"right returns an object whose left is 1, outside its declared return type Right"',
       );
-      expect(result.stdout).not.toContain("left returns");
+      expect(result.stdout).toContain(
+        '"left returns an object whose right.left.right is 1, outside its declared return type Left"',
+      );
     });
 
     it("checks a type predicate next to a state variable named TypeTerm", () => {

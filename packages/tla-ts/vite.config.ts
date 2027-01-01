@@ -110,6 +110,7 @@ const SLOW_TESTS = [
   "typescript-react-select",
   "typescript-react-trees",
   "typescript-react-types",
+  "typescript-recursive-types",
   "typescript-same",
   "typescript-same-checks",
   "typescript-same-cli",

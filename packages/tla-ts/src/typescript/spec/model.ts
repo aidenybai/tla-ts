@@ -698,6 +698,135 @@ const parseStaticBlocks = (source: string): readonly StaticBlock[] => {
 const MODEL_BLOCKS = parseStaticBlocks(MODEL_DEFINITIONS);
 const LOWERED_BLOCKS = parseStaticBlocks(LOWERED_DEFINITIONS);
 
+const RECURSIVE_TYPE_DEFINITIONS = new Map([
+  [
+    "IsOfType",
+    String.raw`\* Whether v, a value of s, is of the type that t writes, where types lists the types that hold
+\* themselves and wrong the pairs <<object, index in types>> known to be outside theirs.
+RECURSIVE IsOfTerm(_, _, _, _, _)
+IsOfTerm(s, v, t, types, wrong) ==
+  LET IsAt(k, u) == LET c == ChainValue(s, v, k) IN c = <<>> \/ IsOfTerm(s, c[1], u, types, wrong)
+      length == IF O(s, v).class = "array" THEN NumToInt(ChainValue(s, v, SV("length"))[1].value) ELSE -1
+      key(i) == Str(NumToString(NumFromInt(i)))
+  IN CASE t.kind = "any" -> TRUE
+       [] t.kind = "kind" -> ReturnedKind(s, v) \in t.kinds
+       [] t.kind = "literal" -> IsStrictlyEqual(v, t.value)
+       [] t.kind = "ref" -> IF IsObject(v) THEN <<v, t.id>> \notin wrong ELSE IsOfTerm(s, v, types[t.id], types, wrong)
+       [] t.kind = "union" -> \E i \in DOMAIN t.types : IsOfTerm(s, v, t.types[i], types, wrong)
+       [] t.kind = "all" -> \A i \in DOMAIN t.types : IsOfTerm(s, v, t.types[i], types, wrong)
+       [] ~IsObject(v) -> t.kind = "object" /\ v.type \in t.primitives
+       [] O(s, v).class = "proxy" -> TRUE
+       [] t.kind = "array" -> length >= 0 /\ \A i \in 0..(length - 1) : IsAt(key(i), t.element)
+       [] t.kind = "tuple" -> length = Len(t.types) /\ \A i \in DOMAIN t.types : IsAt(key(i - 1), t.types[i])
+       [] t.kind = "object" -> \A i \in DOMAIN t.keys : IsAt(t.keys[i], t.types[i])
+\* The pairs <<object, index in types>> that whether v is of the type t depends on.
+RECURSIVE TermPairs(_, _, _, _)
+TermPairs(s, v, t, types) ==
+  LET At(k, u) == LET c == ChainValue(s, v, k) IN IF c = <<>> THEN {} ELSE TermPairs(s, c[1], u, types)
+      length == NumToInt(ChainValue(s, v, SV("length"))[1].value)
+      key(i) == Str(NumToString(NumFromInt(i)))
+  IN CASE ~IsObject(v) \/ t.kind \in {"any", "kind", "literal"} -> {}
+       [] t.kind = "ref" -> {<<v, t.id>>}
+       [] t.kind \in {"union", "all"} -> UNION {TermPairs(s, v, t.types[i], types) : i \in DOMAIN t.types}
+       [] O(s, v).class = "proxy" -> {}
+       [] t.kind = "object" -> UNION {At(t.keys[i], t.types[i]) : i \in DOMAIN t.keys}
+       [] O(s, v).class # "array" -> {}
+       [] t.kind = "array" -> UNION {At(key(i), t.element) : i \in 0..(length - 1)}
+       [] t.kind = "tuple" -> UNION {At(key(i - 1), t.types[i]) : i \in 1..(IF length < Len(t.types) THEN length ELSE Len(t.types))}
+\* waves, each the pairs that the wave before leads to first, with those that next leads to. seen
+\* holds the pairs of waves.
+RECURSIVE ReachedWaves(_, _, _, _, _)
+ReachedWaves(s, types, next, waves, seen) ==
+  IF next = {} THEN waves ELSE
+  LET reached == seen \cup next
+  IN ReachedWaves(s, types, (UNION {TermPairs(s, p[1], types[p[2]], types) : p \in next}) \ reached, Append(waves, next), reached)
+\* wrong with the pairs of waves[1..i] outside their types, the last wave first as most pairs lead to
+\* a later one.
+RECURSIVE SweptPairs(_, _, _, _, _)
+SweptPairs(s, types, waves, i, wrong) ==
+  IF i = 0 THEN wrong ELSE
+  SweptPairs(s, types, waves, i - 1, wrong \cup {p \in waves[i] \ wrong : ~IsOfTerm(s, p[1], types[p[2]], types, wrong)})
+\* wrong with every other pair whose object is outside its type once those are. What is left holds,
+\* since each of its pairs depends only on others that are left.
+RECURSIVE RejectedPairs(_, _, _, _)
+RejectedPairs(s, types, waves, wrong) ==
+  LET swept == SweptPairs(s, types, waves, Len(waves), wrong)
+  IN IF swept = wrong THEN wrong ELSE RejectedPairs(s, types, waves, swept)
+\* The type that t writes and the types it lists that hold themselves.
+TabledType(t) == IF t.kind = "table" THEN t.type ELSE t
+TabledTypes(t) == IF t.kind = "table" THEN t.types ELSE <<>>
+WrongPairs(s, v, t) ==
+  LET types == TabledTypes(t)
+  IN IF types = <<>> THEN {} ELSE RejectedPairs(s, types, ReachedWaves(s, types, TermPairs(s, v, TabledType(t), types), <<>>, {}), {})
+TabledIsOfType(s, v, t) == IsOfTerm(s, v, t.type, t.types, WrongPairs(s, v, t))
+IsOfType(s, v, t) == IF t.kind = "table" THEN TabledIsOfType(s, v, t) ELSE IsOfTerm(s, v, t, <<>>, {})`,
+  ],
+  [
+    "StrayText",
+    String.raw`\* The first part, in the order of its type, that keeps a value outside its type. todo lists the parts
+\* outside theirs still to look into, each <<value, type, path from the returned value>>, and seen the
+\* pairs looked into. A union leads to a part only where one of its types has the literals that the
+\* value has.
+RECURSIVE StrayPart(_, _, _, _, _)
+StrayPart(s, todo, types, wrong, seen) ==
+  LET v == todo[1][1]
+      t == todo[1][2]
+      at == todo[1][3]
+      isStray(k, u) == LET c == ChainValue(s, v, k) IN c # <<>> /\ ~IsOfTerm(s, c[1], u, types, wrong)
+      Within(k, u) == <<ChainValue(s, v, k)[1], u, PathWith(at, k)>>
+      key(i) == Str(NumToString(NumFromInt(i)))
+      Written(u) == IF u.kind = "ref" THEN types[u.id] ELSE u
+      isNear(u) ==
+        u.kind \in {"all", "array", "tuple", "object"} /\
+        (u.kind = "object" => ~\E i \in DOMAIN u.keys : u.types[i].kind = "literal" /\ isStray(u.keys[i], u.types[i]))
+      near == {i \in DOMAIN t.types : isNear(Written(t.types[i]))}
+      length == NumToInt(ChainValue(s, v, SV("length"))[1].value)
+      whole == IF at = "" THEN "" ELSE " whose " \o at \o " is " \o ReturnedText(s, v)
+      Into(parts, pairs) == StrayPart(s, parts \o Tail(todo), types, wrong, seen \cup pairs)
+      Listed(indexes, IsPart(_), Part(_)) == LET kept == SelectSeq(indexes, IsPart) IN [i \in DOMAIN kept |-> Part(kept[i])]
+  IN CASE t.kind = "ref" /\ IsObject(v) /\ <<v, t.id>> \in seen -> Into(<<>>, {})
+       [] t.kind = "ref" -> Into(<<<<v, types[t.id], at>>>>, {<<v, t.id>>})
+       [] t.kind = "all" ->
+            Into(Listed([i \in DOMAIN t.types |-> i], LAMBDA i : ~IsOfTerm(s, v, t.types[i], types, wrong), LAMBDA i : <<v, t.types[i], at>>), {})
+       [] ~IsObject(v) -> whole
+       [] t.kind = "union" -> IF Cardinality(near) = 1 THEN Into(<<<<v, t.types[CHOOSE i \in near : TRUE], at>>>>, {}) ELSE whole
+       [] t.kind = "object" ->
+            Into(Listed([i \in DOMAIN t.keys |-> i], LAMBDA i : isStray(t.keys[i], t.types[i]), LAMBDA i : Within(t.keys[i], t.types[i])), {})
+       [] O(s, v).class # "array" -> whole
+       [] t.kind = "array" ->
+            Into(Listed([i \in 1..length |-> i], LAMBDA i : isStray(key(i - 1), t.element), LAMBDA i : Within(key(i - 1), t.element)), {})
+       [] t.kind = "tuple" /\ length = Len(t.types) ->
+            Into(Listed([i \in DOMAIN t.types |-> i], LAMBDA i : isStray(key(i - 1), t.types[i]), LAMBDA i : Within(key(i - 1), t.types[i])), {})
+       [] OTHER -> whole
+\* The first part inside v, a value outside the type t, that keeps it there, or "" where that is the
+\* whole value. at is the path from the returned value to v.
+TabledStrayText(s, v, t, at) == StrayPart(s, <<<<v, TabledType(t), at>>>>, TabledTypes(t), WrongPairs(s, v, t), {})
+StrayText(s, v, t, at) == TabledStrayText(s, v, t, at)`,
+  ],
+]);
+
+const foldStaticBlock = (text: string, lines: number) =>
+  foldNames(text)
+    .split("\n")
+    .filter((line) => !STATIC_COMMENT.test(line))
+    .map((line) => line.trim())
+    .join(" ") + "\n".repeat(lines - 1);
+
+const RECURSIVE_MODEL_BLOCKS = MODEL_BLOCKS.map((block): StaticBlock => {
+  const definition =
+    block.name === undefined || block.text.startsWith("RECURSIVE ")
+      ? undefined
+      : RECURSIVE_TYPE_DEFINITIONS.get(block.name);
+  if (definition === undefined) return block;
+  const text = foldStaticBlock(definition, block.lines);
+  return {
+    name: block.name,
+    lines: block.lines,
+    text,
+    references: [...new Set(text.match(CAPITALIZED_WORD))],
+  };
+});
+
 const VALUE_CONSTANTS = ["TsNull", "TsUndefined"];
 
 const getConstants = (names: readonly string[]) =>
@@ -4142,11 +4271,12 @@ const planModel = (
             ),
         );
   const typeCheckSteps = typeChecks === undefined ? [] : getTypeCheckSteps(typeChecks);
-  const preludeNames = getReachedNames([MODEL_BLOCKS], typeCheckSteps);
+  const checkBlocks = today.hasRecursiveTypes ? RECURSIVE_MODEL_BLOCKS : MODEL_BLOCKS;
+  const preludeNames = getReachedNames([checkBlocks], typeCheckSteps);
   const isInPrelude = (block: StaticBlock) =>
     block.name !== undefined && preludeNames.has(block.name);
   const modelBlocks =
-    typeChecks === undefined ? MODEL_BLOCKS : MODEL_BLOCKS.filter((block) => !isInPrelude(block));
+    typeChecks === undefined ? checkBlocks : checkBlocks.filter((block) => !isInPrelude(block));
   const augmented = [
     replaced,
     ...appended,
@@ -4292,7 +4422,7 @@ const planModel = (
             );
             return [keptModel, "", keptStepOf];
           })()
-        : filterStaticBlocks([MODEL_BLOCKS, LOWERED_BLOCKS, STEP_OF_BLOCKS], roots);
+        : filterStaticBlocks([checkBlocks, LOWERED_BLOCKS, STEP_OF_BLOCKS], roots);
     return [
       ...modelHeader,
       filteredModel,
@@ -4508,7 +4638,7 @@ const planModel = (
             files: typeChecks.files,
             prelude: [
               ...getConstants(VALUE_CONSTANTS),
-              ...MODEL_BLOCKS.filter(isInPrelude).map((block) => block.text),
+              ...checkBlocks.filter(isInPrelude).map((block) => block.text),
               ...typeCheckSteps,
             ],
           },
