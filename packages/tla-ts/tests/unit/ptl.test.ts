@@ -3,10 +3,10 @@ import { TlaProverError } from "../../src/errors";
 import { getObligations } from "../../src/obligations";
 import { encodeForBackend, proveObligations } from "../../src/prover/prove";
 
-const getCitingObligation = (theorem: string[]) => {
+const getCitingObligation = (theorem: string[], library: string[] = [], extended = "Naturals") => {
   const source = [
     "---- MODULE M ----",
-    "EXTENDS Naturals",
+    `EXTENDS ${extended}`,
     'PTL == TRUE (*{ by (prover: "ls4") }*)',
     'ExpandENABLED == TRUE (*{ by (prover: "expandenabled") }*)',
     "VARIABLE x",
@@ -18,7 +18,11 @@ const getCitingObligation = (theorem: string[]) => {
     ...theorem,
     "====",
   ].join("\n");
-  const obligations = getObligations([{ file: "M.tla", source }], () => undefined)[0].obligations;
+  const obligations = getObligations([{ file: "M.tla", source }], (name) =>
+    name === "Library"
+      ? { file: "Library.tla", source: ["---- MODULE Library ----", ...library, "===="].join("\n") }
+      : undefined,
+  ).flatMap((module) => module.obligations);
   const cited = obligations.find((obligation) => obligation.text.includes("PTL \nPROVE"));
   if (!cited) throw new Error("expected an obligation that cites PTL");
   return cited;
@@ -27,8 +31,8 @@ const getCitingObligation = (theorem: string[]) => {
 const getInput = (theorem: string[]) =>
   encodeForBackend(getCitingObligation(theorem), "ls4", { caseErrors: 0 });
 
-const getVerdict = async (theorem: string[]) => {
-  const [report] = await proveObligations([getCitingObligation(theorem)], {});
+const getVerdict = async (theorem: string[], library?: string[], extended?: string) => {
+  const [report] = await proveObligations([getCitingObligation(theorem, library, extended)], {});
   const attempt = report.attempts.find((innerAttempt) => innerAttempt.method.prover === "ls4");
   return attempt?.kind === "decided" ? attempt.verdict : attempt?.kind;
 };
@@ -119,6 +123,104 @@ describe("PTL backend matches tlapm with LS4", () => {
       await getVerdict(["THEOREM ASSUME NEW CONSTANT c, c = 1 PROVE [](c = 1)", "  BY PTL"]),
     ).toBe("unsat");
     expect(await getVerdict(["THEOREM ASSUME x = 1 PROVE [](x = 1)", "  BY PTL"])).toBe("sat");
+  });
+
+  it.each([
+    ["a theorem about a variable", "x = 1", "ASSUME x = 1 PROVE [](x = 1)", "<1>1, T", "sat"],
+    [
+      "a theorem that only a hidden assumption proves",
+      "x = 1",
+      "ASSUME x = 1 PROVE [](x = 1)",
+      "T",
+      "sat",
+    ],
+    ["a theorem about constants", "0 = 0", "ASSUME x = 1 PROVE [](0 = 0)", "T", "unsat"],
+    ["a theorem about every state", "[](x = 1)", "ASSUME x = 2 PROVE [](x = 1)", "T", "unsat"],
+  ])("lets a step cite %s in its own proof", async (_case, theorem, step, facts, expected) => {
+    const verdict = await getVerdict([
+      `THEOREM T == ${theorem}`,
+      `<1>1. ${step}`,
+      `  BY ${facts}, PTL`,
+      "<1>2. QED",
+      "  OMITTED",
+    ]);
+    expect(verdict).toBe(expected);
+  });
+
+  const DECLARED = ["EXTENDS Naturals", "VARIABLE z", "THEOREM T == z \\in Nat", "  OMITTED"];
+
+  it.each([
+    {
+      from: "its module",
+      library: [],
+      theorem: ["THEOREM T == x \\in Nat", "  OMITTED"],
+      name: "T",
+    },
+    {
+      from: "an extended module",
+      library: DECLARED,
+      extended: "Library",
+      theorem: [],
+      name: "T",
+      variable: "z",
+    },
+    {
+      from: "an instance",
+      library: DECLARED,
+      theorem: ["I == INSTANCE Library WITH z <- x"],
+      name: "I!T",
+    },
+    {
+      from: "an instance with an assumption",
+      library: [DECLARED[0], "CONSTANT d", "ASSUME A == d = 0", ...DECLARED.slice(1)],
+      theorem: ["I == INSTANCE Library WITH z <- x, d <- 0"],
+      name: "I!A, I!T",
+    },
+    {
+      from: "an unnamed instance",
+      library: DECLARED,
+      theorem: ["INSTANCE Library WITH z <- x"],
+      name: "T",
+    },
+    {
+      from: "an instance of a nested module",
+      library: [],
+      theorem: ["---- MODULE Inner ----", ...DECLARED, "====", "I == INSTANCE Inner WITH z <- x"],
+      name: "I!T",
+    },
+  ])("takes a proved theorem from $from for every state", async (example) => {
+    const variable = example.variable ?? "x";
+    const getClaimVerdict = (claim: string) =>
+      getVerdict(
+        [
+          ...example.theorem,
+          `THEOREM ASSUME ${variable} = 1 PROVE ${claim}`,
+          `  BY ${example.name}, PTL`,
+        ],
+        example.library,
+        example.extended,
+      );
+    expect(await getClaimVerdict(`[](${variable} \\in Nat)`)).toBe("unsat");
+    expect(await getClaimVerdict(`[](${variable} = 1)`)).toBe("sat");
+  });
+
+  it.each([
+    ["a variable", "x", "sat"],
+    ["a constant", "c", "unsat"],
+  ])("lets a step cite an instance's assumption about %s", async (_case, name, expected) => {
+    const verdict = await getVerdict([
+      "CONSTANT c",
+      "---- MODULE Inner ----",
+      "CONSTANT d",
+      "ASSUME A == d = 0",
+      "====",
+      `I == INSTANCE Inner WITH d <- ${name}`,
+      `THEOREM ASSUME x = 0 PROVE [](${name} = 0)`,
+      "<1> USE I!A",
+      "<1> QED",
+      "  BY PTL",
+    ]);
+    expect(verdict).toBe(expected);
   });
 
   it("fails to split on constant cases under an assumption about an operator a proof defines", async () => {

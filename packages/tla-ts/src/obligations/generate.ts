@@ -1,6 +1,7 @@
 import { TlapmBugError, TlaProofError } from "../errors";
 import { isEqualExpr } from "./equality";
 import {
+  adjoinAll,
   AT_NOWHERE,
   placeAt,
   exprifySequent,
@@ -33,7 +34,7 @@ import {
   type Usable,
 } from "./proof";
 import { shiftExpr } from "./substitution";
-import { getScopeTime } from "./temporal";
+import { getScopeTime, isConstantDefinition } from "./temporal";
 
 const isAnonymous = (step: StepNumber | undefined) => step?.kind === "Named" && step.isAnonymous;
 
@@ -104,10 +105,18 @@ export const useAssertion = (context: Hyp[], goal: Expr, step: Assertion, time: 
 
 const getFactTime = (context: Hyp[], fact: Expr, time: Time): Time => {
   if (fact.kind !== "Ix") return time;
-  const hyp = context[context.length - fact.index];
+  const index = context.length - fact.index;
+  const hyp = context[index];
   if (hyp?.kind === "Fact") return hyp.time;
-  return hyp?.kind === "Defn" && typeof hyp.whereDefined === "object"
-    ? hyp.whereDefined.time
+  if (hyp?.kind !== "Defn" || typeof hyp.whereDefined !== "object") return time;
+  const next = context[index + 1];
+  if (next?.kind === "Fact" && next.expression.kind === "Ix" && next.expression.index === 1)
+    return next.time;
+  // Deviation from tlapm: it gives the time Always to a theorem in its own proof and to an assumption of an instance, which a step may prove only for the first state.
+  return time === "Now" &&
+    hyp.definition.kind === "Operator" &&
+    isConstantDefinition(hyp.definition.body, () => adjoinAll(undefined, context.slice(0, index)))
+    ? "Always"
     : time;
 };
 
