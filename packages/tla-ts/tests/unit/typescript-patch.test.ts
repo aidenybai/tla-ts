@@ -142,7 +142,28 @@ describe("patch TypeScript", () => {
   );
 });
 
-describe("skip the members of a library", () => {
+const listShapeMembers = (compiler: typeof ts, text: string) => {
+  const file = compiler.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS);
+  const host: ts.CompilerHost = {
+    ...compiler.createCompilerHost({}),
+    getSourceFile: (fileName) => (fileName === "shape.d.ts" ? file : undefined),
+  };
+  const program = compiler.createProgram(["shape.d.ts"], { noLib: true, types: [] }, host);
+  const checker = program.getTypeChecker();
+  const names: string[] = [];
+  const listNames = (node: ts.Node) => {
+    if (compiler.isInterfaceDeclaration(node)) {
+      const properties = checker.getPropertiesOfType(checker.getTypeAtLocation(node));
+      names.push(...properties.map((property) => property.name));
+      return;
+    }
+    compiler.forEachChild(node, listNames);
+  };
+  listNames(file);
+  return names;
+};
+
+describe("skip the members of a declaration file", () => {
   it("parses them when something reads them, to the nodes that upstream makes", () => {
     const file = patched.createSourceFile("lib.dom.d.ts", DOM, LIBRARY_OPTIONS);
     const upstream = ts.createSourceFile("lib.dom.d.ts", DOM, LIBRARY_OPTIONS);
@@ -159,12 +180,37 @@ describe("skip the members of a library", () => {
     expect(lines).toEqual(describeDom(ts, isReversed));
   });
 
-  it("parses all of a declaration file that the build didn't trim", () => {
-    const text = "interface Shape {\n  side: {\n}\n}\n";
+  it.each([
+    [
+      "a brace in a comment",
+      "interface Shape {\n  // }\n  /* } */ side: 1; /**/\n}\nvar next: 1;\n",
+    ],
+    ["a brace in a string", "interface Shape { \"}\": 1; '{': 2 }\nvar next: 1;\n"],
+    ["an escaped quote", 'interface Shape { "\\"}": 1 }\nvar next: 1;\n'],
+    ["a template type", "interface Shape { side: `}${string}` }\nvar next: 1;\n"],
+    ["an imported type", 'interface Shape { side: import("./side").Side }\n'],
+    ["a module", 'declare module "shape" {\n  export interface Shape { side: 1 }\n}\n'],
+    ["no closing brace", "interface Shape { side: 1\n"],
+  ])("parses %s to the nodes that upstream makes", (_name, text) => {
     const file = patched.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS);
-    expect(describeNodes(patched, file)).toEqual(
-      describeNodes(ts, ts.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS)),
-    );
+    const upstream = ts.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS);
+    expect(file.flags).toBe(upstream.flags);
+    expect(describeNodes(patched, file)).toEqual(describeNodes(ts, upstream));
+  });
+
+  it.each([
+    ["two interfaces", "interface Shape { b: 1 }\ninterface Shape { a: 1 }\n"],
+    [
+      "an interface that is parsed at once",
+      "interface Shape { b: 1 }\ninterface Shape { a: `${1}` }\ninterface Shape { c: 1 }\n",
+    ],
+    ["a class", "interface Shape { b: 1 }\ndeclare class Shape { a: 1 }\n"],
+    [
+      "a class in a module",
+      "declare namespace Shapes { export interface Shape { b: 1 } export class Shape { a: 1 } }\n",
+    ],
+  ])("keeps the order of the members of an interface merged with %s", (_name, text) => {
+    expect(listShapeMembers(patched, text)).toEqual(listShapeMembers(ts, text));
   });
 });
 

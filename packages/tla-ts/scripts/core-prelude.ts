@@ -1,5 +1,4 @@
 import ts from "@typescript/typescript6";
-import { LIBRARY_MARK } from "./patch-typescript";
 
 const ROOT_NAMES = [
   "Object",
@@ -190,7 +189,7 @@ export const createCorePrelude = () => {
     .map((entry) => printer.printNode(ts.EmitHint.Unspecified, entry.statement, entry.file))
     .join("\n");
   return {
-    text: `${LIBRARY_MARK}\n${text}\n${HOST_TEXT}`,
+    text: `${text}\n${HOST_TEXT}`,
     omittedMembers: [
       ...new Set(
         [...omittedMembers]
