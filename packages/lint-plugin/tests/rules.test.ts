@@ -411,7 +411,7 @@ runRule(
 runRule(
   "no-joined-keys",
   [
-    "const value = table.get(`${module}.${name}`);",
+    "const nameKey = names.join(String(depth));",
     "seen.add(`file ${index}`);",
     "const value = table.get(key);",
     "const value = table.get(`${name}`);",
@@ -420,6 +420,10 @@ runRule(
     "const value = table.get(`${left},${right}`);": ["joined"],
     "pairs.set(`${from}|${to}|${depth}`, edge);": ["joined"],
     "if (seen.has(`${row}:${column}`)) return;": ["joined"],
+    "const value = table.get(`${module}.${name}`);": ["joined"],
+    "const key = `${path}\\0${name}`;": ["joined"],
+    'const shapeKey = keys.join("\\n");': ["joined"],
+    "const edgeId = `${from} ${to}`;": ["joined"],
   },
 );
 
@@ -564,4 +568,154 @@ runRule(
       "spread",
     ],
   },
+);
+
+runRule(
+  "no-bare-catch",
+  [
+    "try { run(); } catch (error) { if (!isExpected(error)) throw error; }",
+    "try { run(); } catch {\n  // HACK: a damaged file counts as missing\n  return undefined; }",
+  ],
+  {
+    "try { run(); } catch { return undefined; }": ["bare"],
+    "try { run(); } catch {\n  // Ignore errors.\n}": ["bare"],
+  },
+);
+
+runRule(
+  "no-chain-recursion",
+  [
+    "const visit = (node: Node): void => { visit(node.left); visit(node.right); };",
+    "const count = (node?: Node): number => (node ? 1 + count(node.next) : 0);",
+    "const find = (node: Node): Node => { while (node.next) node = node.next; return node; };",
+    "const read = async (path: string): Promise<string> => (path ? read(getParent(path)) : path);",
+    "const isAny = (node: Node): boolean => node.parts.some((part) => isAny(part));",
+    "const isAny = (node: Node): boolean => (node.body ? isAny(node.body) : node.parts.some(isAny));",
+    "const run = (node: Node): boolean => { try { return run(node.next); } finally { leave(node); } };",
+  ],
+  {
+    "const getRoot = (node: Node): Node => (node.parent ? getRoot(node.parent) : node);": ["chain"],
+    "function getBody(node: Node): Node { if (node.body) return getBody(node.body); return node; }":
+      ["chain"],
+    "const isIn = (inner: Scope, outer?: Scope): boolean => outer !== undefined && (outer === inner || isIn(inner, outer.parent));":
+      ["chain"],
+  },
+);
+
+runRule(
+  "no-context-spread",
+  [
+    "evaluate(body, { ...context, next });",
+    "const program = { context: { environment: context.environment, scope: undefined } };",
+    "const step = { context: [...context, fact] };",
+  ],
+  { "const program = { context: { ...context, scope: undefined } };": ["spread"] },
+);
+
+runRule(
+  "no-direct-spawns",
+  [
+    'import { execFileSync } from "node:child_process";',
+    'import type { ChildProcess } from "node:child_process";',
+    'process.getBuiltinModule("node:child_process").execFileSync("node");',
+    "pattern.exec(text);",
+  ],
+  {
+    'import { spawn } from "node:child_process";': ["spawn"],
+    'import { spawn as start } from "node:child_process";': ["spawn"],
+    'process.getBuiltinModule("node:child_process").spawn("z3");': ["spawn"],
+  },
+);
+
+runRule(
+  "no-leftover-directories",
+  ['const directory = mkdtempSync("a-"); afterAll(() => rmSync(directory, { recursive: true }));'],
+  { 'const directory = mkdtempSync("a-"); it("writes", () => write(directory));': ["leftover"] },
+);
+
+runRule(
+  "no-message-matching",
+  [
+    "if (isStackOverflow(error)) throw error;",
+    'const isOwn = (error: TlaError) => error.message.startsWith("class ");',
+    'const isOwn = (error: unknown) => error instanceof TlaError && error.message === "text";',
+    'const hasText = (failure: Failure) => failure.message.includes("text");',
+  ],
+  {
+    'const isDeep = (error: Error) => error.message.includes("call stack");': ["match"],
+    "const isDeep = (error: Error) => /call stack/.test(error.message);": ["match"],
+    'const isDeep = (error: Error) => error.message === "Invalid string length";': ["match"],
+  },
+);
+
+runRule(
+  "no-newer-node-apis",
+  [
+    'const toBase64 = Reflect.get(Uint8Array.prototype, "toBase64");',
+    "const round = precision === 11 ? Math.f16round : Math.fround;",
+    "const text = toBase64?.call(bytes) ?? btoa(binary);",
+    "const text = bytes.toBase64?.();",
+  ],
+  {
+    "const text = bytes.toBase64();": ["newer"],
+    "const text = RegExp.escape(name);": ["newer"],
+    'const format = new Intl.DurationFormat("en");': ["newer"],
+    "const values = new Float16Array(2);": ["newer"],
+  },
+);
+
+runRule(
+  "no-positional-flags",
+  [
+    "const createFile = write; createFile(path, { isStrict: true });",
+    "const setOpen = write; setOpen(true);",
+    'cells.set("a", true);',
+    'addEventListener("resize", fitView, true);',
+    'import { freeze } from "immer"; freeze(state, true);',
+    'import ts from "typescript"; const { isIterationStatement } = ts; isIterationStatement(node, false);',
+  ],
+  {
+    "const createFile = write; createFile(path, text, true);": ["flag"],
+    "const visit = (node, isFirst, isLast) => {}; visit(node, true, false);": ["flag", "flag"],
+    'import { visit } from "./visit"; visit(node, true);': ["flag"],
+  },
+);
+
+runRule(
+  "no-replacement-strings",
+  [
+    'text.replace("a", () => name);',
+    'text.replace(/(a)/g, "$1b");',
+    'const NAME = "b"; text.replace("a", NAME);',
+    'const getName = () => "b"; text.replace("a", getName);',
+  ],
+  {
+    'text.replace("a", name);': ["replacement"],
+    'html.replace("root", `<div>${body}</div>`);': ["replacement"],
+    'text.replaceAll("a", patch.to);': ["replacement"],
+  },
+);
+
+runRule(
+  "no-whole-env",
+  [
+    "const path = process.env.PATH;",
+    'spawnSync("tlc", [], { env: { ...process.env, PATH: path } });',
+    "const solvers = findSolvers(process.env);",
+  ],
+  {
+    "const saved = { ...process.env };": ["whole"],
+    "write(JSON.stringify(process.env));": ["whole"],
+    "const entries = Object.entries(process.env);": ["whole"],
+  },
+);
+
+runRule(
+  "require-parent-nodes",
+  [
+    "ts.createSourceFile(path, text, target, true);",
+    "ts.createSourceFile(path, text, target, false);",
+    "createSourceFile(name, source);",
+  ],
+  { "ts.createSourceFile(path, text, target);": ["parents"] },
 );

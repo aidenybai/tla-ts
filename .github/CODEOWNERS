@@ -4,7 +4,8 @@
 /skills/ @aidenybai
 AGENTS.md @aidenybai
 package.json @aidenybai
-pnpm-lock.yaml @aidenybai
-pnpm-workspace.yaml @aidenybai
+bun.lock @aidenybai
+bunfig.toml @aidenybai
 vercel.json @aidenybai
-vite.config.ts @aidenybai
+.oxfmtrc.json @aidenybai
+oxlint.config.ts @aidenybai

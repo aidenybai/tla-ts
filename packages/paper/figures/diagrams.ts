@@ -1,7 +1,8 @@
 import { COLORS, getArrow, getBox, getSvg, getText, WIDTH, type Figure } from "#figures/style";
 
 const ARCHITECTURE_HEIGHT = 221;
-const HEAP_HEIGHT = 122;
+const HEAP_HEIGHT = 128;
+const HEAP_WIDTH = 176;
 
 interface Part {
   posX: number;
@@ -71,7 +72,7 @@ export const architecture: Figure = {
     getBox(340, 1, 122, 20, { isDashed: true, stroke: COLORS.line }),
     getText(401, 15, "Step engine", { anchor: "middle" }),
     getArrow("M401 23V42", 401, 48, 90),
-    getText(472, 15, "native operators for JS.tla", { style: "muted" }),
+    getText(468, 15, "native JS.tla operators", { style: "muted" }),
     getBox(322, 199, 158, 20, { isDashed: true, stroke: COLORS.line }),
     getText(401, 213, "Z3, Zenon, Isabelle, LS4", { anchor: "middle" }),
     getArrow("M401 186V190", 401, 179, -90),
@@ -88,24 +89,24 @@ interface Cell {
 }
 
 const getHeap = (posX: number, title: string, list: number, cells: Cell[]) => [
-  getText(posX, 12, title, { style: "strong" }),
-  getText(posX + 159, 12, `list = #${list}`, { style: "mono", anchor: "end" }),
-  getBox(posX, 21, 160, 25 + cells.length * 25, { radius: 8 }),
-  `<path d="M${posX + 0.5} 45V29q0 -7.5 7.5 -7.5h144q7.5 0 7.5 7.5V45z" fill="${COLORS.fill}"/>`,
-  getText(posX + 10, 37, "address", { style: "muted" }),
-  getText(posX + 84, 37, "value", { style: "muted" }),
-  getText(posX + 124, 37, "next", { style: "muted" }),
+  getText(posX, 14, title, { style: "strong" }),
+  getText(posX + HEAP_WIDTH - 2, 14, `list = #${list}`, { style: "mono", anchor: "end" }),
+  getBox(posX, 23, HEAP_WIDTH, 25 + cells.length * 25, { radius: 8 }),
+  `<path d="M${posX + 0.5} 47V31q0 -7.5 7.5 -7.5h${HEAP_WIDTH - 16}q7.5 0 7.5 7.5V47z" fill="${COLORS.fill}"/>`,
+  getText(posX + 10, 39, "address", { style: "muted" }),
+  getText(posX + 92, 39, "value", { style: "muted" }),
+  getText(posX + 136, 39, "next", { style: "muted" }),
   ...cells.flatMap((cell, index) => {
-    const posY = 46 + index * 25;
+    const posY = 48 + index * 25;
     const color = cell.isGarbage ? "#a3a3a3" : COLORS.ink;
     return [
-      `<path d="M${posX} ${posY - 0.5}h160" stroke="${COLORS.border}"/>`,
+      `<path d="M${posX} ${posY - 0.5}h${HEAP_WIDTH}" stroke="${COLORS.border}"/>`,
       cell.isGarbage
         ? ""
-        : `<circle cx="${posX + 38}" cy="${posY + 12.5}" r="4" fill="${cell.value === 1 ? COLORS.blue : "white"}" stroke="${COLORS.blue}" stroke-width="1.5"/>`,
+        : `<circle cx="${posX + 42}" cy="${posY + 12.5}" r="4" fill="${cell.value === 1 ? COLORS.blue : "white"}" stroke="${COLORS.blue}" stroke-width="1.5"/>`,
       getText(posX + 10, posY + 16.5, `#${cell.address}`, { style: "mono", fill: color }),
-      getText(posX + 84, posY + 16.5, `${cell.value}`, { style: "mono", fill: color }),
-      getText(posX + 124, posY + 16.5, cell.next === undefined ? "–" : `#${cell.next}`, {
+      getText(posX + 92, posY + 16.5, `${cell.value}`, { style: "mono", fill: color }),
+      getText(posX + 136, posY + 16.5, cell.next === undefined ? "–" : `#${cell.next}`, {
         style: "mono",
         fill: color,
       }),
@@ -116,19 +117,19 @@ const getHeap = (posX: number, title: string, list: number, cells: Cell[]) => [
 export const heap: Figure = {
   height: HEAP_HEIGHT,
   html: getSvg(HEAP_HEIGHT, [
-    ...getHeap(1, "One order", 3, [
+    ...getHeap(0, "One order", 3, [
       { address: 3, value: 1, next: 5 },
       { address: 4, value: 9, isGarbage: true },
       { address: 5, value: 2 },
     ]),
-    ...getHeap(185, "Another order", 7, [
+    ...getHeap(186, "Another order", 7, [
       { address: 6, value: 2 },
       { address: 7, value: 1, next: 6 },
     ]),
-    getArrow("M358 71H438", 446, 71),
-    getText(402, 62, "visit and", { style: "muted", anchor: "middle" }),
-    getText(402, 88, "renumber", { style: "muted", anchor: "middle" }),
-    ...getHeap(459, "Canonical form", 1, [
+    getArrow("M368 73H436", 444, 73),
+    getText(404, 64, "visit and", { style: "muted", anchor: "middle" }),
+    getText(404, 90, "renumber", { style: "muted", anchor: "middle" }),
+    ...getHeap(444, "Canonical form", 1, [
       { address: 1, value: 1, next: 2 },
       { address: 2, value: 2 },
     ]),

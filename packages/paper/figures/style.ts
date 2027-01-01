@@ -39,20 +39,20 @@ ${FONTS.map(
     `@font-face { font-family: "${font.family}"; font-weight: ${font.weight}; src: url("file://${join(WEBSITE, font.file)}"); }`,
 ).join("\n")}
 * { box-sizing: border-box; margin: 0; }
-body { width: ${WIDTH}px; font: 12px/16px Inter; color: ${COLORS.ink}; }
+body { width: ${WIDTH}px; font: 13.5px/18px Inter; color: ${COLORS.ink}; }
 section { position: relative; overflow: hidden; break-after: page; }
 section:last-child { break-after: auto; }
 svg { position: absolute; inset: 0; overflow: visible; }
-svg text { font: 12px Inter; fill: ${COLORS.ink}; }
+svg text { font: 13.5px Inter; fill: ${COLORS.ink}; }
 svg text.muted { fill: ${COLORS.muted}; }
-svg text.mono { font-family: OpenMono; font-size: 11.2px; font-feature-settings: "calt" 0; }
+svg text.mono { font-family: OpenMono; font-size: 12.6px; font-feature-settings: "calt" 0; }
 svg text.strong { font-weight: 500; }
-svg text.title { font-size: 15px; font-weight: 500; }
-svg text.hand { font: 600 18px Caveat; fill: ${COLORS.muted}; }
+svg text.title { font-size: 16.5px; font-weight: 500; }
+svg text.hand { font: 600 19px Caveat; fill: ${COLORS.muted}; }
 .card { position: absolute; border: 1px solid ${COLORS.border}; border-radius: 10px; background: white; box-shadow: 0 1.5px 0 #0000000d; overflow: hidden; }
-.bar { height: 29px; padding: 4px 6px; border-bottom: 1px solid ${COLORS.border}; }
-.tab { display: inline-block; padding: 0 9px; border: 1px solid ${COLORS.border}; border-radius: 10px; font-size: 11px; line-height: 18px; box-shadow: 0 1px 0 #0000000d; }
-pre { padding: 6px 11px; font: 11.6px/15.2px OpenMono; font-feature-settings: "calt" 0; }
+.bar { height: 31px; padding: 4px 6px; border-bottom: 1px solid ${COLORS.border}; }
+.tab { display: inline-block; padding: 0 9px; border: 1px solid ${COLORS.border}; border-radius: 10px; font-size: 12.6px; line-height: 20px; box-shadow: 0 1px 0 #0000000d; }
+pre { padding: 6px 11px; font: 13px/17px OpenMono; font-feature-settings: "calt" 0; }
 .keyword { color: ${COLORS.purple}; } .number { color: ${COLORS.blue}; } .string { color: ${COLORS.green}; }
 `;
 

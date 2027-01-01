@@ -9,9 +9,9 @@ import {
   type Figure,
 } from "#figures/style";
 
-const HEIGHT = 236;
+const HEIGHT = 248;
 const CARD_WIDTH = 110;
-const CARD_HEIGHT = 72;
+const CARD_HEIGHT = 84;
 const CHIP_WIDTH = 24;
 const CHIP_HEIGHT = 11;
 const TRACE = [
@@ -86,8 +86,8 @@ const cards = TRACE.flatMap((state, depth) => {
       isFailing ? { fill: COLORS.redFill, stroke: COLORS.red } : {},
     ),
     ...rows.flatMap((row, index) => [
-      getText(posX + 9, 17.5 + index * 15.5, `${row[0]}`, { style: "mono muted" }),
-      getText(posX + CARD_WIDTH - 9, 17.5 + index * 15.5, `${row[1]}`, {
+      getText(posX + 6, 18 + index * 17, `${row[0]}`, { style: "mono muted" }),
+      getText(posX + CARD_WIDTH - 6, 18 + index * 17, `${row[1]}`, {
         style: "mono",
         anchor: "end",
         fill: isFailing ? COLORS.red : undefined,
@@ -127,10 +127,10 @@ const links = LINKS.map((link) => {
   );
 });
 
-const getChip = (posX: number, posY: number, isDirty: boolean) =>
+const getChip = (posX: number, posY: number, options: { isDirty: boolean }) =>
   getBox(posX, posY - CHIP_HEIGHT / 2, CHIP_WIDTH, CHIP_HEIGHT, {
     radius: 4,
-    fill: isDirty ? "#cfcfcf" : "white",
+    fill: options.isDirty ? "#cfcfcf" : "white",
     stroke: COLORS.line,
   });
 
@@ -145,10 +145,10 @@ export const stateGraph: Figure = {
     getArrow(`M${editsX + 5} 197V151`, editsX + 5, 145, -90),
     getArrow(`M${secondDraftX} 76V79`, secondDraftX, 85, 90),
     ...cards,
-    ...CHIPS.map((chip) => getChip(getChipX(chip.depth), chip.posY, chip.isDirty)),
-    getChip(1, 206, false),
+    ...CHIPS.map((chip) => getChip(getChipX(chip.depth), chip.posY, { isDirty: chip.isDirty })),
+    getChip(1, 206, { isDirty: false }),
     getText(32, 210, "not dirty", { style: "muted" }),
-    getChip(1, 224, true),
+    getChip(1, 224, { isDirty: true }),
     getText(32, 228, "dirty", { style: "muted" }),
     getText(556, 117, "the edit", { style: "hand" }),
     getText(560, 132, "is lost", { style: "hand" }),
