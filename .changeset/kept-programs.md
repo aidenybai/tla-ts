@@ -20,7 +20,10 @@ These false claims no longer prove:
 - a claim about an iterator that one export stores and another one reads, such as `list.values()`
 - a claim that an argument is never a certain object of the module, where an export gives that object to the caller
 - a claim that `new` always throws for a constructor that the caller passes
+- a claim that a class can always extend a constructor that the caller passes, which fails for a bound one such as `Shape.bind(null)`
 - a claim that depends on a built-in such as `Math.max` or `Array.prototype.push` after `{ ...value }`, where nothing is known about the type of `value` and its getters may replace the built-in
+
+The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`.
 
 A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. The prover now follows a `using` declaration. It still stops where an error from the disposal hides another error.
 

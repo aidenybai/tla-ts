@@ -2151,8 +2151,37 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${claim});
     },
   );
 
+  it("know that a bound constructor fits its type and can't be extended", () => {
+    const given = class {}.bind(null);
+    expect(() => class extends given {}).toThrow(TypeError);
+    for (const member of ["", "static one = 1;", "one = 1;", "one() {}"]) {
+      const extend = (claim: string) =>
+        createClass("new () => object", "given", claim).replace(
+          "{} return 6",
+          `{ ${member} } return 6`,
+        );
+      expect(isProved(extend("5"))).toBe(false);
+      expect(isProved(extend("6"))).toBe(false);
+      expect(isProved(extend("6 || exit.value === 5"))).toBe(true);
+    }
+  });
+
+  it("give one answer for one constructor", () => {
+    const extendTwice = (claim: string) => `
+export const put = (given: new () => object): any => {
+  let one = 0;
+  let two = 0;
+  try { class Own extends given {} one = 1; } catch {}
+  try { class Own extends given {} two = 1; } catch {}
+  return one === two;
+};
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${claim});
+`;
+    expect(isProved(extendTwice("true"))).toBe(true);
+    expect(isProved(extendTwice("false"))).toBe(false);
+  });
+
   it("know which values can be extended", () => {
-    expect(isProved(createClass("new () => object", "given", "6"))).toBe(true);
     expect(isProved(createClass("number", "undefined", "5"))).toBe(true);
     expect(isProved(createClass("number", "plain", "5"))).toBe(true);
   });
@@ -2192,6 +2221,51 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
     for (const read of READS) {
       expect(isProved(createBytes(createUsing(write), read, "0"))).toBe(false);
     }
+  });
+
+  it.each([
+    "view.getUint8(note(1, 2), note(2, 0))",
+    "view.getUint8(note(1, -1), note(2, 0))",
+    "view.getUint16(note(1, 0), note(2, 0), note(3, 0))",
+    "view.getUint8(0n)",
+    "view.getUint16(0, NaN)",
+    "view.setUint8(note(1, -1), note(2, 5))",
+    "view.setUint8(note(1, 100), note(2, 5))",
+    "view.setUint16(note(1, 0), note(2, 5), note(3, 0), note(4, 0))",
+    "view.setUint8(0, note(1, undefined))",
+    "view.setUint8(0, { valueOf() { view.setUint8(0, 8); view.setUint8(1, 9); return 7; } })",
+    "view.setUint8.call({}, note(1, 0), note(2, 5))",
+    "view.setBigInt64(0, note(1, 5))",
+    "new DataView(buffer, note(1, -1), note(2, 1)).byteLength",
+    "new DataView(buffer, note(1, 9), note(2, 1)).byteLength",
+    "new DataView(buffer, note(1, 2), note(2, undefined)).byteLength",
+    "new DataView({}, note(1, 0)).byteLength",
+    "new Uint16Array(buffer, note(1, 1), note(2, 1)).length",
+    "new Uint8Array(buffer, note(1, 1), note(2, 1)).length",
+    "new Uint8Array(buffer, 0n).length",
+    "new SharedArrayBuffer(note(1, -1)).byteLength",
+    "new ArrayBuffer(2n).byteLength",
+    "buffer.slice(note(1, 1), note(2, undefined)).byteLength",
+    "buffer.slice(1n).byteLength",
+  ])("convert the arguments of %s in the order of the host", (call) => {
+    const body = `
+  const buffer = new ArrayBuffer(8);
+  const view = new DataView(buffer);
+  let order = "";
+  const note = (place, value) => ({
+    valueOf() { order += place; view.setUint8(3, view.getUint8(3) + 1); return value; },
+  });
+  let result = "";
+  try { result += ${call}; } catch (error) { result = error instanceof RangeError ? "range" : "type"; }
+  return order + " " + result + " " + view.getUint8(0) + view.getUint8(1) + view.getUint8(3);`;
+    const expected: unknown = new Function(body)();
+    const claim = (operator: string) => `
+export const put = (size: number): any => {${body}
+};
+TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringify(expected)});
+`;
+    expect(isProved(claim("==="))).toBe(true);
+    expect(isProved(claim("!=="))).toBe(false);
   });
 
   it("see a write beside syntax that the prover doesn't know", () => {
