@@ -1164,10 +1164,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const isText = kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second));
       return heap.createUnknown(isText ? "string" : "number");
     }
-    if (
-      ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) ||
-      (operator === undefined && relation === undefined)
-    ) {
+    const isKnownText =
+      (heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second);
+    if (isKnownText && kind === Kind.PlusToken) return heap.joinTexts([first, second]);
+    if (isKnownText || (operator === undefined && relation === undefined)) {
       return applyConcrete(kind, first, second, "text that depends on the state");
     }
     const symbol = ts.tokenToString(kind);
@@ -1644,7 +1644,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         heap.node = span.expression;
         return isUnknown(text) || isUnknown(value)
           ? heap.createUnknown("string")
-          : `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
+          : heap.joinTexts([text, value, span.literal.text]);
       }, node.head.text);
     }
     if (ts.isNewExpression(node)) {

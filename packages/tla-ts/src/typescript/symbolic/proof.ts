@@ -610,7 +610,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     throw new Restart();
   };
 
-  const measure = (origin: Origin, text: string) => {
+  const measure = (origin: Origin, text = "") => {
     const reads = lengthReads.get(origin.owner);
     if (reads?.get(origin.path) !== "listed" || findListable(text).length > 0) return;
     reads.set(origin.path, "measured");
