@@ -6,6 +6,7 @@ import type {
   CheckOptions,
   CheckStatus,
   EndlessCounter,
+  EndlessTime,
   LearnedSpec,
   ModuleOperator,
   Violation,
@@ -591,7 +592,7 @@ const checkSpec = async (
       return EXIT_STATUS.specParseError;
     }
     let isSanyPrinted = deferredSany === undefined;
-    let endlessCounter: EndlessCounter | undefined;
+    let endless: EndlessCounter | EndlessTime | undefined;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
       const compiledHeader =
@@ -704,8 +705,8 @@ const checkSpec = async (
         version,
         onProgress: (progress) => {
           if (progress.kind === "one-worker" && !args.hasWorkersOption) return;
-          if (progress.kind === "endless-counter") {
-            endlessCounter = progress;
+          if (progress.kind === "endless-counter" || progress.kind === "endless-time") {
+            endless = progress;
             return;
           }
           if (
@@ -953,7 +954,7 @@ const checkSpec = async (
         },
         printer,
         timing,
-        endlessCounter,
+        endless,
         trace?.length,
       );
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);

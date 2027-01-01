@@ -183,3 +183,21 @@ export const pick = () => {
     expect(result.stdout).not.toContain("for ever");
   });
 });
+
+it("says that a stored time moves later for ever, with 1 and 4 workers", () => {
+  const source = `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+let last = 0;
+export const keep = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  const now = Date.now();
+  if (now - last < 100) last = now;
+};
+`;
+  const single = check(source, 1);
+  expect(single).toMatchObject({ status: 0, stderr: "" });
+  expect(single.stdout).toContain("Model checking completed. No error has been found.");
+  expect(single.stdout).toContain(
+    "tla-ts stopped because a stored time moves later for ever. It checked every later value that the time can have, so the result holds for all of them.",
+  );
+  expect(single.stdout).not.toContain("states generated");
+  expect(check(source, 4)).toEqual(single);
+});
