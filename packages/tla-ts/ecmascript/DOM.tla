@@ -88734,7 +88734,7 @@ MotionOn(cx, target, name) ==
   IN IF PseudoIsBarred(target, name) THEN <<>> ELSE SelectSeq(MotionAllOn(cx, target), LAMBDA move : \E other \in move.names : May(other))
 MotionWinning(name, moves, candidates) ==
   LET rank == Head(candidates).key[1] IN IF moves = <<>> \/ candidates = <<>> THEN moves ELSE IF rank < 4 THEN moves ELSE IF rank = 6 THEN SelectSeq(moves, LAMBDA move : move.isFirm /\ name = N("overlay") /\ move.moved = name) ELSE SelectSeq(moves, LAMBDA move : move.isFirm)
-MotionRival(d) == [d |-> d, match |-> [inline |-> 1], base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
+MotionRival(d) == [d |-> d, match |-> [inline |-> 1], base |-> Absent, tree |-> IF "tree" \in DOMAIN d THEN d.tree ELSE Absent, spaces |-> IF "spaces" \in DOMAIN d THEN d.spaces ELSE <<>>, names |-> <<>>, order |-> 0, key |-> <<9>>, origin |-> 2, layer |-> <<9, 0, 0, <<>>>>]
 MotionPicked(move, names) ==
   LET Holds(value) == \E one \in Range(value.list) : one.name \in names
       Rank(value) == <<IF WebIsCustomStyle(value.name) THEN 0 ELSE Len(WebStyles[value.name].longhands), IF value.name \in CssLogicalNames THEN 1 ELSE 0>> \o MotionAttribute(value.name)
@@ -90097,7 +90097,7 @@ MotionKeyEasing(block, shown) ==
 MotionRuleFrames(s, cx, target, rule, easing) ==
   LET Value(d) == CssValued(s, cx, target, d.name, CssSettled(s, cx, target, <<MotionRival(d)>>))
       Latest(block, name, default) == LET own == SelectSeq(block, LAMBDA d : d.name = name) IN IF own = <<>> THEN default ELSE Value(own[Len(own)])
-      Of(d) == LET name == IF WebIsCustomStyle(d.name) THEN d.name ELSE CssPhysicalName(s, cx, target, d.name) IN [name |-> name, text |-> d.value, list |-> <<[tree |-> rule.tree] @@ (IF d.from = Absent THEN [d EXCEPT !.name = name] ELSE d)>>]
+      Of(d) == LET name == IF WebIsCustomStyle(d.name) THEN d.name ELSE CssPhysicalName(s, cx, target, d.name) IN [name |-> name, text |-> d.value, list |-> <<[tree |-> rule.tree, spaces |-> rule.spaces] @@ (IF d.from = Absent THEN [d EXCEPT !.name = name] ELSE d)>>]
       Moves(d) == d.name \notin MotionProperties /\ (WebIsCustomStyle(d.name) \/ (IF WebIsCustomStyle(d.name) THEN TRUE ELSE d.name \in DOMAIN WebStyles /\ MotionCanMove(d.name)))
       Each(frame) ==
         LET block == SelectSeq(frame.block, Moves) IN

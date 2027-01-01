@@ -30,7 +30,7 @@ setTimeout(() => {
 });
 
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
-it("lays out rows of vertical items, a table part in a line, boxes that have no room and sizes from a ratio", async () => {
+it("lays out rows of vertical items, a table part in a line, boxes that have no room, sizes from a ratio and keyframes with references", async () => {
   expect(
     await checkPage(`<style>
 body { margin: 0; font: 16px/1 monospace }
@@ -44,9 +44,14 @@ body { margin: 0; font: 16px/1 monospace }
 #side { left: 0; width: 50px; position-try-fallbacks: --near }
 @position-try --near { left: 20px }
 </style>
+<style>
+@namespace z url(names);
+@keyframes wide { from, to { width: var(--far); height: attr(z|tall px) } }
+#key { position: absolute; --far: 30px; animation: wide 1000s }
+</style>
 <div class="rows" style="display: grid"><div>This is some text</div><div>The cat is separated</div></div>
 <div class="rows" style="display: grid-lanes"><div>This is some text</div><div>The cat is separated</div></div>
-<div id="anchor"></div><div id="tip"></div><div id="note"></div>
+<div id="anchor"></div><div id="tip"></div><div id="note"></div><div id="key"></div>
 <div style="position: relative; width: 100px"><div id="side"></div></div>
 <span id="item" style="display: inline list-item">B<b style="display: table-cell">T</b>C</span>
 <div class="led" style="aspect-ratio: 1/2; height: 100px; width: calc-size(auto, size + 50px)"></div>
@@ -63,6 +68,9 @@ anchor.style.top = "40px";
 side.style.left = "80px";
 const moving = [note.offsetTop, side.offsetLeft];
 if (String(moving) !== "40,10") throw new Error("the transitions are at " + moving);
+key.setAttributeNS("names", "z:tall", "40");
+const keyed = [key.offsetWidth, key.offsetHeight];
+if (String(keyed) !== "30,40") throw new Error("the keyframes give " + keyed);
 </script>`),
   ).toEqual([undefined, undefined]);
 });

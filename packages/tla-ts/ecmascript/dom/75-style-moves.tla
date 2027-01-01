@@ -275,7 +275,7 @@ MotionKeyEasing(block, shown) ==
 MotionRuleFrames(s, cx, target, rule, easing) ==
   LET Value(d) == CssValued(s, cx, target, d.name, CssSettled(s, cx, target, <<MotionRival(d)>>))
       Latest(block, name, default) == LET own == SelectSeq(block, LAMBDA d : d.name = name) IN IF own = <<>> THEN default ELSE Value(own[Len(own)])
-      Of(d) == LET name == IF WebIsCustomStyle(d.name) THEN d.name ELSE CssPhysicalName(s, cx, target, d.name) IN [name |-> name, text |-> d.value, list |-> <<[tree |-> rule.tree] @@ (IF d.from = Absent THEN [d EXCEPT !.name = name] ELSE d)>>]
+      Of(d) == LET name == IF WebIsCustomStyle(d.name) THEN d.name ELSE CssPhysicalName(s, cx, target, d.name) IN [name |-> name, text |-> d.value, list |-> <<[tree |-> rule.tree, spaces |-> rule.spaces] @@ (IF d.from = Absent THEN [d EXCEPT !.name = name] ELSE d)>>]
       Moves(d) == d.name \notin MotionProperties /\ (WebIsCustomStyle(d.name) \/ (IF WebIsCustomStyle(d.name) THEN TRUE ELSE d.name \in DOMAIN WebStyles /\ MotionCanMove(d.name)))
       Each(frame) ==
         LET block == SelectSeq(frame.block, Moves) IN
