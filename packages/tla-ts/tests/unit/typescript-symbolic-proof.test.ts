@@ -1350,6 +1350,9 @@ const FORMULAS: [string, string][] = [
 const compileProgram = (source: string) =>
   compileSymbolicProofSpec({ source, fileName: "spec.ts" }).source;
 
+const compileLaw = async (source: string) =>
+  (await getProgramProof({ source, fileName: "spec.ts" })).source;
+
 const getDefinitions = (source: string) =>
   source.slice(source.indexOf("TypeOK =="), source.indexOf("THEOREM Invariance")).trim();
 
@@ -2282,6 +2285,118 @@ export const isWaiting = () => count < 2;
   ])("finds the state of %s that breaks an invariant", async (_name, source) => {
     const result = await checkModule(compileProgram(source));
     expect(result.status).toBe("invariant-violation");
+  });
+
+  it.each([
+    ["a template", "void `${Math.random()}${value as string}`;"],
+    ["a template with text before", "void `${String(1)}${Date.now()} ${value as string}`;"],
+    ["Math.pow", "void Math.pow(Math.random(), value as number);"],
+    ["Math.atan2", "void Math.atan2(value as number, Math.random());"],
+    ["Math.hypot", "void Math.hypot(Math.random(), 1, 2, value as number);"],
+  ])("throws for a symbol beside a random value in %s", async (_name, statement) => {
+    const getSource = (claim: string) => `let isSymbol = false;
+export const turn = () => {
+  isSymbol = !isSymbol;
+};
+export const holds = () => {
+  const value: unknown = isSymbol ? Symbol("a") : "1";
+  let isThrown = false;
+  try {
+    ${statement}
+  } catch (error) {
+    isThrown = error instanceof TypeError;
+  }
+  return ${claim};
+};
+`;
+    const right = await checkModule(compileProgram(getSource("isThrown === isSymbol")));
+    expect(right.status).toBe("success");
+    const wrong = await checkModule(compileProgram(getSource("!isThrown")));
+    expect(wrong.status).toBe("invariant-violation");
+  });
+
+  it("runs each conversion beside a random value once and in order", async () => {
+    const getSource = (claim: string) => `let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+export const holds = () => {
+  const log: string[] = [];
+  const create = (name: string) => ({
+    toString: () => (log.push(name + " text"), name),
+    valueOf: () => (log.push(name + " value"), 1),
+  });
+  const exact = { [Symbol.toPrimitive]: (hint: string) => (log.push(hint), 2) };
+  void \`\${create("a")}\${Math.random()}\${create("b")}\${exact}\`;
+  void (Math.random() + (create("c") as unknown as number));
+  void Math.hypot(Math.random(), create("d") as unknown as number, exact as unknown as number);
+  void Math.pow(Math.random(), 1, ...([create("e")] as unknown as []));
+  return count >= 0 && log.join() === "${claim}";
+};
+`;
+    const order = "a text,b text,string,c value,d value,number";
+    expect((await checkModule(compileProgram(getSource(order)))).status).toBe("success");
+    const wrong = await checkModule(compileProgram(getSource("a text")));
+    expect(wrong.status).toBe("invariant-violation");
+  });
+
+  it("stops at a BigInt beside a random value", async () => {
+    const getSource = (claim: string) => `import { TLA } from "tla";
+TLA.forall((isOn: boolean) => {
+  let count = 0;
+  let isThrown = false;
+  const held = { valueOf: () => (count += 1) } as unknown as number;
+  try {
+    void Math.hypot(Math.random(), 1n as unknown as number, held);
+  } catch {
+    isThrown = true;
+  }
+  return isOn || ${claim};
+});
+`;
+    expect(await compileLaw(getSource("(isThrown && count === 0)"))).toMatch(/ ==\s+TRUE/);
+    expect(await compileLaw(getSource("!isThrown"))).not.toMatch(/ ==\s+TRUE/);
+  });
+
+  it("asks for the type of an unknown value beside a random one", async () => {
+    const getSource = (type: string) => `import { TLA } from "tla";
+TLA.forall((value: unknown) => {
+  if (typeof value !== "${type}") return true;
+  const sum = Math.random() + (value as string);
+  return typeof sum === "string" && typeof \`\${Math.random()}\${value as string}\` === "string";
+});
+`;
+    expect(await compileLaw(getSource("string"))).toMatch(/ ==\s+TRUE/);
+    expect(await compileLaw(getSource("number"))).not.toMatch(/ ==\s+TRUE/);
+    await expect(compileLaw(getSource("object"))).rejects.toThrow(
+      "whose type says nothing about it",
+    );
+  });
+
+  it.each([
+    ["never throws", "true", "!isThrown"],
+    ["changes nothing", "true", "held.size === before"],
+    ["changes nothing in a sum", "false", "held.size === before"],
+  ])("doesn't prove that the conversion of an unknown value %s", async (_name, isText, claim) => {
+    const source = `import { TLA } from "tla";
+const held = { size: 0 };
+export const grow = () => {
+  held.size += 1;
+};
+TLA.forall((value: unknown) => {
+  const before = held.size;
+  let isThrown = false;
+  try {
+    void (${isText} ? \`\${Math.random()}\${value as string}\` : Math.random() + (value as number));
+  } catch {
+    isThrown = true;
+  }
+  return ${claim};
+});
+`;
+    await expect(compileLaw(source)).rejects.toThrow(
+      "a use of value, whose type says nothing about it",
+    );
   });
 
   it("lets a test of the time or of a random value go either way", () => {

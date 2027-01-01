@@ -1120,8 +1120,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return isTruthy(heap.call(method, right, [left]));
     }
     const hint = kind === Kind.PlusToken ? "default" : "number";
-    const first = heap.toPrimitive(left, hint);
-    const second = heap.toPrimitive(right, hint);
+    const leftPrimitive = heap.toPrimitive(left, hint);
+    const rightPrimitive = heap.toPrimitive(right, hint);
+    const first = isUnknown(rightPrimitive) ? heap.describePrimitive(leftPrimitive) : leftPrimitive;
+    const second = isUnknown(first) ? heap.describePrimitive(rightPrimitive) : rightPrimitive;
     const relation = RELATIONS.get(kind);
     if (typeof first === "symbol" || typeof second === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
@@ -1642,9 +1644,13 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return node.templateSpans.reduce<JsValue>((text, span) => {
         const value = heap.toPrimitive(evaluate(span.expression, scope), "string");
         heap.node = span.expression;
-        return isUnknown(text) || isUnknown(value)
-          ? heap.createUnknown("string")
-          : `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
+        if (!isUnknown(text) && !isUnknown(value)) {
+          return `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
+        }
+        if (typeof heap.describePrimitive(value) === "symbol") {
+          throw heap.createError("TypeError", "Cannot convert a Symbol value to a string");
+        }
+        return heap.createUnknown("string");
       }, node.head.text);
     }
     if (ts.isNewExpression(node)) {

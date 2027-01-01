@@ -183,8 +183,18 @@ export const createTools = (heap: Heap, globals: JsObject) => {
           const what = `${name} of a value that depends on the state`;
           const source = isStatic ? host : heap.toConcrete(receiver, what);
           if (source instanceof JsObject) throw heap.refuse(`${name} of an object`);
-          if (resultType !== undefined && args.some(isUnknown))
+          if (resultType !== undefined && args.some(isUnknown)) {
+            for (const value of name === "hypot" ? args : args.slice(0, method.length)) {
+              const number = heap.describePrimitive(heap.toPrimitive(value, "number"));
+              if (typeof number === "symbol" || typeof number === "bigint") {
+                throw heap.createError(
+                  "TypeError",
+                  `Cannot convert a ${typeof number} to a number`,
+                );
+              }
+            }
             return heap.createUnknown(resultType);
+          }
           const inputs = args.map((value) =>
             value instanceof JsObject
               ? {

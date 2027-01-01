@@ -1310,6 +1310,19 @@ export const createHeap = (
         "undefined")
       : getTypeName(value);
 
+  const describePrimitive = (value: JsValue): JsValue => {
+    if (!isOpaque(value)) return value;
+    const type = readTypeName(value);
+    if (type === "undefined") return undefined;
+    if (type === "symbol") return Symbol.iterator;
+    if (type === "bigint") return 0n;
+    if (type === "string" || type === "number" || type === "boolean") {
+      return createUnknown(unknownCount++, type);
+    }
+    requireDescribed(value);
+    return value;
+  };
+
   const testObject = (value: JsValue): boolean => {
     if (!isOpaque(value)) return value instanceof JsObject;
     if ((instanceTests.get(getLabel(value)) ?? []).some(decide)) return true;
@@ -1502,6 +1515,7 @@ export const createHeap = (
     equals,
     test,
     readTypeName,
+    describePrimitive,
     testInstance,
     testObject,
     isOld,
