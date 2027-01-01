@@ -85,13 +85,21 @@ export const getThisParameter = (node: ts.SignatureDeclaration) =>
 export const getPassedParameters = (node: ts.SignatureDeclaration) =>
   node.parameters.filter((parameter) => !isThisParameter(parameter));
 
-export const isCast = (node: ts.Expression): boolean =>
-  ts.isAsExpression(node) ||
-  ts.isTypeAssertionExpression(node) ||
-  ((ts.isParenthesizedExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isSatisfiesExpression(node)) &&
-    isCast(node.expression));
+export const isCast = (node: ts.Expression): boolean => {
+  let current = node;
+  for (;;) {
+    if (ts.isAsExpression(current) || ts.isTypeAssertionExpression(current)) return true;
+    if (
+      !(
+        ts.isParenthesizedExpression(current) ||
+        ts.isNonNullExpression(current) ||
+        ts.isSatisfiesExpression(current)
+      )
+    )
+      return false;
+    current = current.expression;
+  }
+};
 
 export const isObjectType = (type: ts.Type): type is ts.ObjectType =>
   (type.flags & ts.TypeFlags.Object) !== 0;
@@ -99,28 +107,52 @@ export const isObjectType = (type: ts.Type): type is ts.ObjectType =>
 export const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
 
-export const skipCasts = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ||
-  ts.isNonNullExpression(node) ||
-  ts.isAsExpression(node) ||
-  ts.isSatisfiesExpression(node) ||
-  ts.isTypeAssertionExpression(node)
-    ? skipCasts(node.expression)
-    : node;
+export const skipCasts = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 export const isPlain = (node: FunctionNode | ts.MethodDeclaration) =>
   node.asteriskToken === undefined &&
   !(node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
-export const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined =>
-  node !== undefined &&
-  (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node))
-    ? node
-    : node !== undefined && ts.isVariableDeclaration(node) && node.initializer !== undefined
-      ? getAnyFunction(skipCasts(node.initializer))
-      : node !== undefined && ts.isExportAssignment(node) && node.isExportEquals !== true
-        ? getAnyFunction(skipCasts(node.expression))
-        : undefined;
+export const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined => {
+  let current = node;
+  for (;;) {
+    if (
+      current !== undefined &&
+      (ts.isFunctionDeclaration(current) ||
+        ts.isArrowFunction(current) ||
+        ts.isFunctionExpression(current))
+    )
+      return current;
+    if (
+      current !== undefined &&
+      ts.isVariableDeclaration(current) &&
+      current.initializer !== undefined
+    ) {
+      current = skipCasts(current.initializer);
+      continue;
+    }
+    if (
+      current !== undefined &&
+      ts.isExportAssignment(current) &&
+      current.isExportEquals !== true
+    ) {
+      current = skipCasts(current.expression);
+      continue;
+    }
+    return undefined;
+  }
+};
 
 export const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
   if (!ts.isBlock(body)) return [body];

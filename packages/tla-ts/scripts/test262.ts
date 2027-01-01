@@ -407,7 +407,7 @@ const runSyntaxTest = (id: string, source: string, metadata: Metadata): TestRun 
       : "";
   const program = `${strict}${source}`;
   try {
-    getEmitted(program, metadata.isModule);
+    getEmitted(program, { isModule: metadata.isModule });
     compileToJsTla(program, "test262.js", RUNTIME, { isModule: metadata.isModule });
   } catch (error) {
     return getSyntaxRun(id, error);
@@ -507,7 +507,7 @@ const hasImportCall = (source: string) => {
   const visit = (node: ts.Node): boolean =>
     (ts.isCallExpression(node) && isImportCallee(node.expression)) ||
     ts.forEachChild(node, visit) === true;
-  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest));
+  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest, false));
 };
 
 const MODULE_DIRECTORY = mkdtempSync(join(tmpdir(), "test262-"));
@@ -657,7 +657,7 @@ const getCandidates = (path: string, source: string) => {
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       !(node.arguments.length > 0 && ts.isStringLiteralLike(node.arguments[0]))) ||
     ts.forEachChild(node, visit) === true;
-  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest))
+  return visit(ts.createSourceFile(PROGRAM_PATH, source, ts.ScriptTarget.Latest, false))
     ? readdirSync(dirname(path))
         .filter((name) => name.endsWith("_FIXTURE.js"))
         .map((name) => join(dirname(path), name))
@@ -691,13 +691,15 @@ const LIVE_RUNTIME =
     ? undefined
     : prepareDifferentialRuntime(join(import.meta.dirname, "../ecmascript"));
 
-const getEmitted = (program: string, isModule: boolean) => {
+const getEmitted = (program: string, options: { isModule: boolean }) => {
   const transpiled = ts.transpileModule(program, {
     compilerOptions: {
       target: ts.ScriptTarget.ESNext,
-      module: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
-      moduleDetection: isModule ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
-      verbatimModuleSyntax: isModule,
+      module: options.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
+      moduleDetection: options.isModule
+        ? ts.ModuleDetectionKind.Force
+        : ts.ModuleDetectionKind.Legacy,
+      verbatimModuleSyntax: options.isModule,
       alwaysStrict: false,
       ignoreDeprecations: "6.0",
     },
@@ -955,7 +957,9 @@ const runTest = async (path: string): Promise<TestRun> => {
   if (isLinked) mkdirSync(dirname(programPath), { recursive: true });
   const isRaw = metadata.flags.includes("raw");
   const isAsync = metadata.flags.includes("async");
-  const body = isRaw ? source : `${getEmitted(getHarness(id, metadata, source), false)}\n${source}`;
+  const body = isRaw
+    ? source
+    : `${getEmitted(getHarness(id, metadata, source), { isModule: false })}\n${source}`;
   const isSloppy = isRaw || metadata.flags.includes("noStrict");
   const program = isSloppy ? body : `"use strict"; ${body}`;
   const nodeError = metadata.isModule
