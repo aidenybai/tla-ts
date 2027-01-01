@@ -13,10 +13,11 @@ const LANCZOS = [
 
 const HALF_LOG_2_PI = 0.5 * Math.log(2 * Math.PI);
 
-const NUMBER_FORMAT = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 3,
-  roundingMode: "halfEven",
-});
+const formatNumber = (value: number) =>
+  new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 3,
+    roundingMode: "halfEven",
+  }).format(value);
 
 const getLogGamma = (halves: number) => {
   if (halves <= 8) {
@@ -82,26 +83,26 @@ export const isChiSquareRejected = (expected: number[], observed: number[], alph
   // Deviation from TLC: Commons Math accepts the significance level NaN, which passes every distribution.
   if (!(alpha > 0 && alpha <= 0.5)) {
     throw new TlaEvaluationError(
-      `out of bounds significance level ${NUMBER_FORMAT.format(alpha)}, must be between 0 and 0.5`,
+      `out of bounds significance level ${formatNumber(alpha)}, must be between 0 and 0.5`,
     );
   }
   const shape = (expected.length - 1) / 2;
   if (shape <= 0) throw new TlaEvaluationError(`shape (${shape})`);
   if (expected.length !== observed.length) {
     throw new TlaEvaluationError(
-      `${NUMBER_FORMAT.format(expected.length)} != ${NUMBER_FORMAT.format(observed.length)}`,
+      `${formatNumber(expected.length)} != ${formatNumber(observed.length)}`,
     );
   }
   const invalidExpected = expected.find((count) => count <= 0);
   if (invalidExpected !== undefined) {
     throw new TlaEvaluationError(
-      `${NUMBER_FORMAT.format(invalidExpected)} is smaller than, or equal to, the minimum (0)`,
+      `${formatNumber(invalidExpected)} is smaller than, or equal to, the minimum (0)`,
     );
   }
   const invalidObserved = observed.find((count) => count < 0);
   if (invalidObserved !== undefined) {
     throw new TlaEvaluationError(
-      `${NUMBER_FORMAT.format(invalidObserved)} is smaller than the minimum (0)`,
+      `${formatNumber(invalidObserved)} is smaller than the minimum (0)`,
     );
   }
   return 1 - getRegularizedGammaP(shape, getChiSquare(expected, observed) / 2) < alpha;
