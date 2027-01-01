@@ -1492,7 +1492,7 @@ LayoutTall(g, box, acc, x, w) ==
   IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
 \* Ends a line, below which the floats go that had no room beside it, and the positioned boxes that would start a line.
 LayoutEnded(g, box, acc, x, w, h, isLast) ==
-  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast))) ELSE StripFinish(g, box, acc, x, w, isLast)
+  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast), FALSE, FALSE)) ELSE StripFinish(g, box, acc, x, w, isLast)
       Step(got, item) ==
         IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
         ELSE LET by == LayoutNudged(item.box, w, h) IN [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + by[1], y |-> got.bottom + by[2], right |-> x + w + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]

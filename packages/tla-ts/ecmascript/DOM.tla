@@ -6505,11 +6505,16 @@ RECURSIVE TrimWords(_)
 RECURSIVE TrimReach(_, _, _)
 RECURSIVE TrimInline(_, _)
 RECURSIVE TrimIsHeld(_, _)
+RECURSIVE TrimOf(_)
+RECURSIVE TrimAsks(_, _)
+RECURSIVE TrimIsCloned(_)
+RECURSIVE TrimHasSpanner(_)
+RECURSIVE TrimEach(_, _)
 RECURSIVE TrimLead(_, _)
 RECURSIVE TrimClamped(_, _)
 RECURSIVE TrimFitted(_)
 RECURSIVE TrimNoted(_, _, _, _)
-RECURSIVE TrimLine(_, _, _)
+RECURSIVE TrimLine(_, _, _, _, _)
 RECURSIVE LayoutUnits(_)
 RECURSIVE LayoutNum(_)
 RECURSIVE LayoutMax(_, _)
@@ -75647,7 +75652,13 @@ StripPaged(g, rows, start) ==
       done == StripRetried(Len(rows), RowsPassed)
   IN [done EXCEPT !.early = IF @ = 0 THEN Absent ELSE @] @@ [by |-> IF rows = <<>> THEN 0 ELSE LET last == done.rows[Len(rows)] IN last.by + last.grow, asks |-> <<UNION {Words(i, N("break-before")) : i \in firsts}, UNION {Words(i, N("break-after")) : i \in lasts}>>]
 StripFinish(g, box, acc, x, w, isLast) ==
-  LET made == BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast)))
+  LET Ended(was) ==
+        LET line == LayoutFinish(g, box, was, x, w, isLast)
+            column == StripAt(g.strip, was.bottom)
+            isBegun == column.i > 0 /\ was.bottom = column.from
+            plain == TrimLine(box, was, line, isBegun, FALSE)
+        IN BalanceNoted(was, IF plain.bottom <= column.to THEN plain ELSE TrimLine(box, was, line, isBegun, TRUE))
+      made == Ended(acc)
       tall == made.bottom - acc.bottom
       at == StripAt(g.strip, acc.bottom)
       isTold == Len(acc.rows) + 1 = acc.told[1] /\ acc.bottom > at.from
@@ -75657,11 +75668,12 @@ StripFinish(g, box, acc, x, w, isLast) ==
       lack == IF isExact THEN tall ELSE IF end = Absent THEN Absent ELSE IF isTold THEN acc.told[2] ELSE StripLack(g.strip, acc.bottom, made.bottom)
       top == IF end = Absent THEN acc.bottom ELSE end
       column == StripAt(g.strip, top)
-      done == IF end = Absent THEN made ELSE LET moved == [acc EXCEPT !.bottom = end] IN BalanceNoted(moved, TrimLine(box, moved, LayoutFinish(g, box, moved, x, w, isLast)))
+      done == IF end = Absent THEN made ELSE Ended([acc EXCEPT !.bottom = end])
+      size == done.bottom - top
       from == Len(acc.frags)
-      over == IF g.strip.isWhole THEN 0 ELSE LayoutMax(top + tall - column.next, 0)
+      over == IF g.strip.isWhole THEN 0 ELSE LayoutMax(top + size - column.next, 0)
   IN IF tall = 0 THEN [done EXCEPT !.frags = acc.frags \o StripTied(SubSeq(@, from + 1, Len(@)), top)]
-     ELSE [done EXCEPT !.frags = acc.frags \o (IF lack = Absent THEN <<>> ELSE <<StripCut(top, "plain", lack)>>) \o StripFlaws(g.strip, top, top + tall, <<0, 0>>, TRUE) \o StripLong(g.strip, top, top + tall) \o <<StripNote("line", top, "plain", done.last)>> \o StripTied(SubSeq(@, from + 1, Len(@)), top),
+     ELSE [done EXCEPT !.frags = acc.frags \o (IF lack = Absent THEN <<>> ELSE <<StripCut(top, "plain", lack)>>) \o StripFlaws(g.strip, top, top + size, <<0, 0>>, TRUE) \o StripLong(g.strip, top, top + size) \o <<StripNote("line", top, "plain", done.last)>> \o StripTied(SubSeq(@, from + 1, Len(@)), top),
                  !.bottom = @ - over, !.rows = Append(@, [y |-> top, lack |-> lack])]
 StripFloat(g, acc, kid, x, y, w, h) ==
   LET alone == LayoutAlone(g, kid, w, h)
@@ -79466,9 +79478,21 @@ TrimInline(v, font) ==
   IN IF how = N("none") THEN font
      ELSE [font EXCEPT !.ascent = IF Is(~isFlipped) THEN TrimReach(v, v, ~isFlipped) ELSE @, !.descent = IF Is(isFlipped) THEN TrimReach(v, v, isFlipped) ELSE @]
 TrimIsHeld(kid, isStart) == LayoutInset(LayoutEdges(kid.v, LayoutLimit), IF isStart THEN 1 ELSE 3) # 0
+TrimOf(box) == IF "trims" \in DOMAIN box THEN box.trims ELSE [start |-> FALSE, end |-> FALSE, each |-> <<FALSE, FALSE>>]
+TrimAsks(box, isStart) == box.v[N("text-box-trim")] \in {N("trim-both"), IF isStart THEN N("trim-start") ELSE N("trim-end")}
+TrimIsCloned(box) == IF box.node = Null THEN FALSE ELSE box.v[N("box-decoration-break")] = N("clone")
+TrimHasSpanner(kid) == ColumnsIsSpanner(kid) \/ (IF ~LetterIsPlain(kid) THEN FALSE ELSE ~ColumnsIsHolder(kid) /\ \E i \in DOMAIN kid.kids : TrimHasSpanner(kid.kids[i]))
+TrimEach(box, each) ==
+  LET spanners == {i \in DOMAIN box.kids : TrimHasSpanner(box.kids[i])}
+      Keeps(at, isStart) ==
+        LET kid == box.kids[at] IN
+        each[IF isStart THEN 1 ELSE 2] /\ ~TrimAsks(kid, isStart) /\ ~(TrimIsCloned(kid) /\ TrimIsHeld(kid, isStart)) /\ ~\E i \in spanners : IF isStart THEN i < at ELSE i > at
+      Of(at, kid) == IF ~LetterIsPlain(kid) \/ ColumnsIsHolder(kid) \/ ColumnsIsSpanner(kid) THEN kid ELSE TrimEach(kid, <<Keeps(at, TRUE), Keeps(at, FALSE)>>)
+  IN IF each = <<FALSE, FALSE>> THEN box ELSE IF LayoutHasLines(box) THEN [trims |-> [TrimOf(box) EXCEPT !.each = <<@[1] \/ each[1], @[2] \/ each[2]>>]] @@ box
+     ELSE [box EXCEPT !.kids = [i \in DOMAIN @ |-> Of(i, @[i])] \o <<>>]
 TrimLead(box, isStart) ==
   LET name == IF isStart THEN "start" ELSE "end"
-      old == IF "trims" \in DOMAIN box THEN box.trims ELSE [start |-> FALSE, end |-> FALSE]
+      old == TrimOf(box)
       Step(acc, kid) ==
         LET inner == TrimLead(kid, isStart)
             kept == [acc EXCEPT !.kids = Append(@, kid)]
@@ -79478,17 +79502,17 @@ TrimLead(box, isStart) ==
   IN IF LayoutHasLines(box) THEN [trims |-> [old EXCEPT ![name] = TRUE]] @@ box ELSE [box EXCEPT !.kids = Turned(done.kids)]
 TrimClamped(clamp, kid) == IF ~clamp.isTrimmed \/ ~LetterIsPlain(kid) \/ ~LayoutHasLines(kid) THEN kid ELSE IF TrimIsHeld(kid, FALSE) THEN kid ELSE TrimLead(kid, FALSE)
 TrimFitted(box) ==
-  LET how == box.v[N("text-box-trim")]
-      begun == IF how = N("trim-end") THEN box ELSE TrimLead(box, TRUE)
-  IN IF box.k \notin {"block", "atom", "part"} THEN box ELSE IF box.display \notin LetterBlocks THEN box ELSE IF how = N("trim-start") THEN begun ELSE TrimLead(begun, FALSE)
+  LET begun == IF TrimAsks(box, TRUE) THEN TrimLead(box, TRUE) ELSE box
+      ended == IF TrimAsks(box, FALSE) THEN TrimLead(begun, FALSE) ELSE begun
+  IN IF box.k \notin {"block", "atom", "part"} THEN box ELSE IF box.display \notin LetterBlocks THEN box ELSE IF ColumnsIsHolder(box) \/ TrimIsCloned(box) THEN TrimEach(ended, <<TrimAsks(box, TRUE), TrimAsks(box, FALSE)>>) ELSE ended
 TrimNoted(box, items, i, acc) == IF "trims" \notin DOMAIN box THEN acc ELSE [acc EXCEPT !.isFinal = ~LayoutIsFilled(SubSeq(items, i, Len(items)))]
-TrimLine(box, was, done) ==
+TrimLine(box, was, done, isBegun, isEnded) ==
   LET v == LetterRoot(box, was)
-      by == IF box.trims.start /\ was.first = Absent THEN was.bottom + TrimReach(v, box.v, TRUE) - done.first ELSE 0
+      by == IF (box.trims.start /\ was.first = Absent) \/ (box.trims.each[1] /\ isBegun) THEN was.bottom + TrimReach(v, box.v, TRUE) - done.last ELSE 0
       moved == IF by = 0 THEN done ELSE [done EXCEPT !.frags = LayoutShift(@, 0, by), !.pending = LayoutShiftWaiting(@, 0, by), !.floats = [i \in DOMAIN @ |-> IF i <= was.outer THEN @[i] ELSE [@[i] EXCEPT !.y = @ + by]] \o <<>>,
-                                                 !.bottom = @ + by, !.first = @ + by, !.last = @ + by]
+                                                 !.bottom = @ + by, !.first = IF was.first = Absent THEN @ + by ELSE @, !.last = @ + by]
   IN IF "trims" \notin DOMAIN box THEN done ELSE IF ~LayoutIsFilled(LayoutHung(was.line)) THEN done
-     ELSE IF was.isFinal /\ box.trims.end THEN [moved EXCEPT !.bottom = moved.last + TrimReach(v, box.v, FALSE)] ELSE moved
+     ELSE IF (was.isFinal /\ box.trims.end) \/ (box.trims.each[2] /\ isEnded) THEN [moved EXCEPT !.bottom = moved.last + TrimReach(v, box.v, FALSE)] ELSE moved
 LayoutUnits(n) ==
   LET scaled == NumMul(n, NumFromInt(64)) IN
   IF NumIsNaN(n) THEN 0 ELSE IF ~NumLess(scaled, NumFromInt(LayoutLimit)) THEN LayoutLimit ELSE IF ~NumLess(NumFromInt(0 - LayoutLimit), scaled) THEN 0 - LayoutLimit ELSE NumToInt(MathFloor(scaled))
@@ -80706,7 +80730,7 @@ LayoutTall(g, box, acc, x, w) ==
       isPlain == acc.open = <<>> /\ Len(LayoutFont(box.v).faces) < 2 /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
   IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
 LayoutEnded(g, box, acc, x, w, h, isLast) ==
-  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast))) ELSE StripFinish(g, box, acc, x, w, isLast)
+  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast), FALSE, FALSE)) ELSE StripFinish(g, box, acc, x, w, isLast)
       Step(got, item) ==
         IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
         ELSE LET by == LayoutNudged(item.box, w, h) IN [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + by[1], y |-> got.bottom + by[2], right |-> x + w + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]

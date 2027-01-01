@@ -267,7 +267,13 @@ StripPaged(g, rows, start) ==
   IN [done EXCEPT !.early = IF @ = 0 THEN Absent ELSE @] @@ [by |-> IF rows = <<>> THEN 0 ELSE LET last == done.rows[Len(rows)] IN last.by + last.grow, asks |-> <<UNION {Words(i, N("break-before")) : i \in firsts}, UNION {Words(i, N("break-after")) : i \in lasts}>>]
 \* Ends a line, which goes to the next column where it doesn't fit or where a break was asked for.
 StripFinish(g, box, acc, x, w, isLast) ==
-  LET made == BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast)))
+  LET Ended(was) ==
+        LET line == LayoutFinish(g, box, was, x, w, isLast)
+            column == StripAt(g.strip, was.bottom)
+            isBegun == column.i > 0 /\ was.bottom = column.from
+            plain == TrimLine(box, was, line, isBegun, FALSE)
+        IN BalanceNoted(was, IF plain.bottom <= column.to THEN plain ELSE TrimLine(box, was, line, isBegun, TRUE))
+      made == Ended(acc)
       tall == made.bottom - acc.bottom
       at == StripAt(g.strip, acc.bottom)
       isTold == Len(acc.rows) + 1 = acc.told[1] /\ acc.bottom > at.from
@@ -277,11 +283,12 @@ StripFinish(g, box, acc, x, w, isLast) ==
       lack == IF isExact THEN tall ELSE IF end = Absent THEN Absent ELSE IF isTold THEN acc.told[2] ELSE StripLack(g.strip, acc.bottom, made.bottom)
       top == IF end = Absent THEN acc.bottom ELSE end
       column == StripAt(g.strip, top)
-      done == IF end = Absent THEN made ELSE LET moved == [acc EXCEPT !.bottom = end] IN BalanceNoted(moved, TrimLine(box, moved, LayoutFinish(g, box, moved, x, w, isLast)))
+      done == IF end = Absent THEN made ELSE Ended([acc EXCEPT !.bottom = end])
+      size == done.bottom - top
       from == Len(acc.frags)
-      over == IF g.strip.isWhole THEN 0 ELSE LayoutMax(top + tall - column.next, 0)
+      over == IF g.strip.isWhole THEN 0 ELSE LayoutMax(top + size - column.next, 0)
   IN IF tall = 0 THEN [done EXCEPT !.frags = acc.frags \o StripTied(SubSeq(@, from + 1, Len(@)), top)]
-     ELSE [done EXCEPT !.frags = acc.frags \o (IF lack = Absent THEN <<>> ELSE <<StripCut(top, "plain", lack)>>) \o StripFlaws(g.strip, top, top + tall, <<0, 0>>, TRUE) \o StripLong(g.strip, top, top + tall) \o <<StripNote("line", top, "plain", done.last)>> \o StripTied(SubSeq(@, from + 1, Len(@)), top),
+     ELSE [done EXCEPT !.frags = acc.frags \o (IF lack = Absent THEN <<>> ELSE <<StripCut(top, "plain", lack)>>) \o StripFlaws(g.strip, top, top + size, <<0, 0>>, TRUE) \o StripLong(g.strip, top, top + size) \o <<StripNote("line", top, "plain", done.last)>> \o StripTied(SubSeq(@, from + 1, Len(@)), top),
                  !.bottom = @ - over, !.rows = Append(@, [y |-> top, lack |-> lack])]
 \* A float is cut only where it has a place for a break and doesn't ask to be kept in one column.
 StripFloat(g, acc, kid, x, y, w, h) ==

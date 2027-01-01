@@ -30,7 +30,7 @@ setTimeout(() => {
 });
 
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
-it("lays out rows of vertical items, a table part in a line, boxes that have no room, sizes from a ratio and keyframes with references", async () => {
+it("lays out rows of vertical items, a table part in a line, boxes that have no room, sizes from a ratio, keyframes with references and trimmed columns", async () => {
   expect(
     await checkPage(`<style>
 body { margin: 0; font: 16px/1 monospace }
@@ -52,6 +52,7 @@ body { margin: 0; font: 16px/1 monospace }
 <div class="rows" style="display: grid"><div>This is some text</div><div>The cat is separated</div></div>
 <div class="rows" style="display: grid-lanes"><div>This is some text</div><div>The cat is separated</div></div>
 <div id="anchor"></div><div id="tip"></div><div id="note"></div><div id="key"></div>
+<div id="cut" style="position: absolute; columns: 2; column-fill: auto; width: 200px; height: 52px; line-height: 32px; text-box-trim: trim-both; orphans: 1; widows: 1"><i>a</i><br><i>b</i><br><i>c</i></div>
 <div style="position: relative; width: 100px"><div id="side"></div></div>
 <span id="item" style="display: inline list-item">B<b style="display: table-cell">T</b>C</span>
 <div class="led" style="aspect-ratio: 1/2; height: 100px; width: calc-size(auto, size + 50px)"></div>
@@ -71,6 +72,8 @@ if (String(moving) !== "40,10") throw new Error("the transitions are at " + movi
 key.setAttributeNS("names", "z:tall", "40");
 const keyed = [key.offsetWidth, key.offsetHeight];
 if (String(keyed) !== "30,40") throw new Error("the keyframes give " + keyed);
+const lines = [...cut.children].filter((box) => box.localName === "i").map((box) => box.getBoundingClientRect().top - cut.getBoundingClientRect().top);
+if (String(lines) !== "0,32,0") throw new Error("the columns have lines at " + lines);
 </script>`),
   ).toEqual([undefined, undefined]);
 });

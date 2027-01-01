@@ -26,10 +26,25 @@ TrimInline(v, font) ==
      ELSE [font EXCEPT !.ascent = IF Is(~isFlipped) THEN TrimReach(v, v, ~isFlipped) ELSE @, !.descent = IF Is(isFlipped) THEN TrimReach(v, v, isFlipped) ELSE @]
 \* Whether a box has padding or a border between its lines and the box that it's in.
 TrimIsHeld(kid, isStart) == LayoutInset(LayoutEdges(kid.v, LayoutLimit), IF isStart THEN 1 ELSE 3) # 0
+\* A box's trims, of which each tells whether the first and the last line in every column are trimmed.
+TrimOf(box) == IF "trims" \in DOMAIN box THEN box.trims ELSE [start |-> FALSE, end |-> FALSE, each |-> <<FALSE, FALSE>>]
+TrimAsks(box, isStart) == box.v[N("text-box-trim")] \in {N("trim-both"), IF isStart THEN N("trim-start") ELSE N("trim-end")}
+TrimIsCloned(box) == IF box.node = Null THEN FALSE ELSE box.v[N("box-decoration-break")] = N("clone")
+TrimHasSpanner(kid) == ColumnsIsSpanner(kid) \/ (IF ~LetterIsPlain(kid) THEN FALSE ELSE ~ColumnsIsHolder(kid) /\ \E i \in DOMAIN kid.kids : TrimHasSpanner(kid.kids[i]))
+\* A box in the columns that asks for a trim itself has it only once. Only the columns before the first spanner and after the last are trimmed.
+\* https://github.com/w3c/csswg-drafts/issues/11363#issuecomment-2578257911
+TrimEach(box, each) ==
+  LET spanners == {i \in DOMAIN box.kids : TrimHasSpanner(box.kids[i])}
+      Keeps(at, isStart) ==
+        LET kid == box.kids[at] IN
+        each[IF isStart THEN 1 ELSE 2] /\ ~TrimAsks(kid, isStart) /\ ~(TrimIsCloned(kid) /\ TrimIsHeld(kid, isStart)) /\ ~\E i \in spanners : IF isStart THEN i < at ELSE i > at
+      Of(at, kid) == IF ~LetterIsPlain(kid) \/ ColumnsIsHolder(kid) \/ ColumnsIsSpanner(kid) THEN kid ELSE TrimEach(kid, <<Keeps(at, TRUE), Keeps(at, FALSE)>>)
+  IN IF each = <<FALSE, FALSE>> THEN box ELSE IF LayoutHasLines(box) THEN [trims |-> [TrimOf(box) EXCEPT !.each = <<@[1] \/ each[1], @[2] \/ each[2]>>]] @@ box
+     ELSE [box EXCEPT !.kids = [i \in DOMAIN @ |-> Of(i, @[i])] \o <<>>]
 \* A box that knows that its first or its last line is trimmed.
 TrimLead(box, isStart) ==
   LET name == IF isStart THEN "start" ELSE "end"
-      old == IF "trims" \in DOMAIN box THEN box.trims ELSE [start |-> FALSE, end |-> FALSE]
+      old == TrimOf(box)
       Step(acc, kid) ==
         LET inner == TrimLead(kid, isStart)
             kept == [acc EXCEPT !.kids = Append(@, kid)]
@@ -40,16 +55,17 @@ TrimLead(box, isStart) ==
 \* The block on the way to a clamp point, whose last line is before it.
 TrimClamped(clamp, kid) == IF ~clamp.isTrimmed \/ ~LetterIsPlain(kid) \/ ~LayoutHasLines(kid) THEN kid ELSE IF TrimIsHeld(kid, FALSE) THEN kid ELSE TrimLead(kid, FALSE)
 TrimFitted(box) ==
-  LET how == box.v[N("text-box-trim")]
-      begun == IF how = N("trim-end") THEN box ELSE TrimLead(box, TRUE)
-  IN IF box.k \notin {"block", "atom", "part"} THEN box ELSE IF box.display \notin LetterBlocks THEN box ELSE IF how = N("trim-start") THEN begun ELSE TrimLead(begun, FALSE)
+  LET begun == IF TrimAsks(box, TRUE) THEN TrimLead(box, TRUE) ELSE box
+      ended == IF TrimAsks(box, FALSE) THEN TrimLead(begun, FALSE) ELSE begun
+  IN IF box.k \notin {"block", "atom", "part"} THEN box ELSE IF box.display \notin LetterBlocks THEN box ELSE IF ColumnsIsHolder(box) \/ TrimIsCloned(box) THEN TrimEach(ended, <<TrimAsks(box, TRUE), TrimAsks(box, FALSE)>>) ELSE ended
 \* Notes whether nothing in a box's items from one on makes a line.
 TrimNoted(box, items, i, acc) == IF "trims" \notin DOMAIN box THEN acc ELSE [acc EXCEPT !.isFinal = ~LayoutIsFilled(SubSeq(items, i, Len(items)))]
 \* A line that is done without what is over its text, if it's the first, and what is under it, if it's the last. The floats in it move with it.
-TrimLine(box, was, done) ==
+\* The line may also start or end a column other than the first.
+TrimLine(box, was, done, isBegun, isEnded) ==
   LET v == LetterRoot(box, was)
-      by == IF box.trims.start /\ was.first = Absent THEN was.bottom + TrimReach(v, box.v, TRUE) - done.first ELSE 0
+      by == IF (box.trims.start /\ was.first = Absent) \/ (box.trims.each[1] /\ isBegun) THEN was.bottom + TrimReach(v, box.v, TRUE) - done.last ELSE 0
       moved == IF by = 0 THEN done ELSE [done EXCEPT !.frags = LayoutShift(@, 0, by), !.pending = LayoutShiftWaiting(@, 0, by), !.floats = [i \in DOMAIN @ |-> IF i <= was.outer THEN @[i] ELSE [@[i] EXCEPT !.y = @ + by]] \o <<>>,
-                                                 !.bottom = @ + by, !.first = @ + by, !.last = @ + by]
+                                                 !.bottom = @ + by, !.first = IF was.first = Absent THEN @ + by ELSE @, !.last = @ + by]
   IN IF "trims" \notin DOMAIN box THEN done ELSE IF ~LayoutIsFilled(LayoutHung(was.line)) THEN done
-     ELSE IF was.isFinal /\ box.trims.end THEN [moved EXCEPT !.bottom = moved.last + TrimReach(v, box.v, FALSE)] ELSE moved
+     ELSE IF (was.isFinal /\ box.trims.end) \/ (box.trims.each[2] /\ isEnded) THEN [moved EXCEPT !.bottom = moved.last + TrimReach(v, box.v, FALSE)] ELSE moved
