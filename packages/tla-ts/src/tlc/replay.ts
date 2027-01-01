@@ -112,6 +112,12 @@ import { MESSAGE_CODE } from "./messages";
 import { nextPrime, someRandomElement } from "./random";
 import { withRangeEnd } from "../source-location";
 
+const IS_NOT_WALKED = false;
+const IS_NOT_CACHED = false;
+const IS_PRIMED = true;
+const IS_NOT_NORMALIZED = false;
+const IS_NOT_KEEP_LAZY = false;
+
 interface ReplayAction {
   expression: Expression;
   scope: Scope | undefined;
@@ -282,87 +288,101 @@ const resolveEnteredOperator = (name: string, environment: Environment) =>
 
 const getVariable = (
   environment: Environment,
-  expression: Expression,
-  scope: Scope | undefined,
+  givenExpression: Expression,
+  givenScope: Scope | undefined,
   frames?: Expression[],
 ): number | undefined => {
-  const occurrence = frames && getNamedOccurrence(expression, frames);
-  if (occurrence) return environment.variableIndex.get(occurrence.name);
-  if (expression.kind === "Label") return getVariable(environment, expression.body, scope, frames);
-  if (expression.kind === "Let") {
-    return getVariable(
-      environment,
-      expression.body,
-      bindLetDefinitions(environment, expression, scope),
-      frames,
-    );
-  }
-  if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
-    const closure = getSubstituteClosure(expression, scope);
-    return closure
-      ? getVariable(
+  let expression = givenExpression;
+  let scope = givenScope;
+  for (;;) {
+    const occurrence = frames && getNamedOccurrence(expression, frames);
+    if (occurrence) return environment.variableIndex.get(occurrence.name);
+    if (expression.kind === "Label") {
+      expression = expression.body;
+      continue;
+    }
+    if (expression.kind === "Let") {
+      scope = bindLetDefinitions(environment, expression, scope);
+      expression = expression.body;
+      continue;
+    }
+    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
+      const closure = getSubstituteClosure(expression, scope);
+      if (closure) {
+        scope = bindOperatorArguments(closure, expression.args, {
           environment,
-          closure.body,
-          bindOperatorArguments(closure, expression.args, {
-            environment,
-            scope,
-            state: undefined,
-            next: undefined,
-          }),
-          frames,
-        )
-      : undefined;
+          scope,
+          state: undefined,
+          next: undefined,
+        });
+        expression = closure.body;
+        continue;
+      }
+      return undefined;
+    }
+    const name = getIdentifierName(expression);
+    if (name === undefined) {
+      return expression.kind === "EnabledVariable"
+        ? environment.variableIndex.get(expression.name)
+        : undefined;
+    }
+    const binding = lookupScope(scope, name);
+    if (binding?.kind === "Thunk") {
+      expression = binding.expression;
+      scope = binding.scope;
+      continue;
+    }
+    if (binding?.kind === "Value") return undefined;
+    const index = binding ? undefined : environment.variableIndex.get(name);
+    if (index !== undefined) return index;
+    const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
+    if (operator?.kind === "Closure" && operator.params.length === 0) {
+      expression = operator.body;
+      scope = operator.scope;
+      continue;
+    }
+    return undefined;
   }
-  const name = getIdentifierName(expression);
-  if (name === undefined) {
-    return expression.kind === "EnabledVariable"
-      ? environment.variableIndex.get(expression.name)
-      : undefined;
-  }
-  const binding = lookupScope(scope, name);
-  if (binding?.kind === "Thunk") {
-    return getVariable(environment, binding.expression, binding.scope, frames);
-  }
-  if (binding?.kind === "Value") return undefined;
-  const index = binding ? undefined : environment.variableIndex.get(name);
-  if (index !== undefined) return index;
-  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
-  return operator?.kind === "Closure" && operator.params.length === 0
-    ? getVariable(environment, operator.body, operator.scope, frames)
-    : undefined;
 };
 
 const getPrimedVariable = (
   environment: Environment,
-  expression: Expression,
-  scope: Scope | undefined,
+  givenExpression: Expression,
+  givenScope: Scope | undefined,
   frames?: Expression[],
 ): number | undefined => {
-  if (expression.kind === "Prime") {
-    return getVariable(environment, expression.expression, scope, frames);
+  let expression = givenExpression;
+  let scope = givenScope;
+  for (;;) {
+    if (expression.kind === "Prime") {
+      return getVariable(environment, expression.expression, scope, frames);
+    }
+    if (expression.kind === "Label") {
+      expression = expression.body;
+      continue;
+    }
+    if (expression.kind === "Let") {
+      scope = bindLetDefinitions(environment, expression, scope);
+      expression = expression.body;
+      continue;
+    }
+    const name = getIdentifierName(expression);
+    if (name === undefined) return undefined;
+    const binding = lookupScope(scope, name);
+    if (binding?.kind === "Thunk") {
+      expression = binding.expression;
+      scope = binding.scope;
+      continue;
+    }
+    if (binding?.kind === "Value") return undefined;
+    const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
+    if (operator?.kind === "Closure" && operator.params.length === 0) {
+      expression = operator.body;
+      scope = operator.scope;
+      continue;
+    }
+    return undefined;
   }
-  if (expression.kind === "Label") {
-    return getPrimedVariable(environment, expression.body, scope, frames);
-  }
-  if (expression.kind === "Let") {
-    return getPrimedVariable(
-      environment,
-      expression.body,
-      bindLetDefinitions(environment, expression, scope),
-      frames,
-    );
-  }
-  const name = getIdentifierName(expression);
-  if (name === undefined) return undefined;
-  const binding = lookupScope(scope, name);
-  if (binding?.kind === "Thunk") {
-    return getPrimedVariable(environment, binding.expression, binding.scope, frames);
-  }
-  if (binding?.kind === "Value") return undefined;
-  const operator = binding ? binding.operator : resolveEnteredOperator(name, environment);
-  return operator?.kind === "Closure" && operator.params.length === 0
-    ? getPrimedVariable(environment, operator.body, operator.scope, frames)
-    : undefined;
 };
 
 const getComputation = (run: RunKind) =>
@@ -623,7 +643,7 @@ const proceedAssigned = (
             replay,
             item.expression,
             evaluateAt(replay, item.node, item.expression, getContext(replay, item.scope, partial)),
-            false,
+            IS_NOT_WALKED,
           );
     if (!isHeld) {
       if (coverage && replay.isInit) coverage.costs.secondary[coverage.roots[node]]++;
@@ -662,7 +682,7 @@ const visitAt = (
   }
   const coverage = replay.coverage;
   const frames = coverage && substitutionFrames.get(expression);
-  const entered = coverage && frames ? enterFrames(coverage, frames, node, false) : 0;
+  const entered = coverage && frames ? enterFrames(coverage, frames, node, IS_NOT_CACHED) : 0;
   if (!coverage || entered === 0)
     return visitFramed(replay, expression, items, scope, partial, node);
   try {
@@ -703,7 +723,9 @@ const visitFramed = (
         : undefined;
     const entered = substitution && getEnteredReplacement(expression, substitution.replacement);
     const substitutionNode =
-      coverage && substitution && entered ? getSubstitutionNode(coverage, substitution, true) : -1;
+      coverage && substitution && entered
+        ? getSubstitutionNode(coverage, substitution, IS_PRIMED)
+        : -1;
     if (entered && substitutionNode !== -1 && substitutionNode !== node) {
       return visitApplication(replay, entered, items, scope, partial, substitutionNode);
     }
@@ -992,7 +1014,7 @@ const visitAssignment = (
     typeof drawn === "object" && drawn.kind === "Interval"
       ? drawn
       : getChargedElements(coverage, drawn, () => getStreamedElements(drawn));
-  const enumerator = createChargedEnumerator(coverage, drawn, elements, false);
+  const enumerator = createChargedEnumerator(coverage, drawn, elements, IS_NOT_NORMALIZED);
   // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
   const count =
     !Array.isArray(elements) && elements.kind === "Interval"
@@ -1271,7 +1293,7 @@ const visitApplication = (
             argument,
             getMissingArgumentDescriber(replay.environment.runtime.version),
             isMember,
-            false,
+            IS_NOT_KEEP_LAZY,
           ),
         );
         sets?.pop();
