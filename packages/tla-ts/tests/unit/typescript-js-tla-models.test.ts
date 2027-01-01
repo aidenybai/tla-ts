@@ -828,6 +828,36 @@ export const isRight = () => sold + stock === 2;
     });
   });
 
+  describe("lists the index keys of an object in the order of their numbers", () => {
+    const getSource = (last: string) => `const list: number[] = [];
+for (const index of [205, 7, 100, 99, 12, 8, 0]) list[index] = index;
+delete list[7];
+const record: Record<string, number> = {};
+for (const key of ["100", "x", "01", "4294967295", "42", "-0", "4294967294", "1.0", "7", "100000"]) {
+  record[key] = record["7"] ?? 0;
+}
+delete record["42"];
+record["42"] = 1;
+export const order = () => {
+  const visited: string[] = [];
+  for (const key in record) visited.push(key);
+  const texts = [Object.keys(list), Object.keys({ ...record }), visited].map((keys) => keys.join());
+  if (texts[0] !== "0,8,12,99,100,205") throw new Error(texts[0]);
+  if (texts[1] !== "7,42,100,100000,4294967294,x,01,4294967295,-0,1.0") throw new Error(texts[1]);
+  if (texts[2] !== \`\${texts[1]}${last}\`) throw new Error(texts[2]);
+  return texts.length;
+};
+`;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource(""))).toEqual(["success", 0, 0]);
+    });
+
+    it("rejects another order", async () => {
+      expect((await checkModel(getSource(",7"))).status).toBe("assumption-violation");
+    });
+  });
+
   describe("calls a function with each BigInt from -3n to 3n", () => {
     const STATE = `let count!: bigint;\nexport const bump = () => {\n  if (count >= 3n) return;\n  count = count + 1n;\n};\nexport const isSmall = () => typeof count === "bigint" && count <= 3n;\n`;
     const getSource = (thrown: string) =>

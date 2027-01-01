@@ -1889,6 +1889,18 @@ const getBucket = (units: number[]) =>
       ? 0
       : units.slice(0, -2).reduce((value, unit) => value * 10 + unit - 48, 0);
 
+const getBucketKeys = (bucket: Value | undefined, number: Value | undefined) => {
+  if (!isFunctionValue(bucket) || number === undefined) return undefined;
+  const keys = bucket.domain;
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index];
+    if (!isFunctionValue(key) || key.domain.length !== 2) return undefined;
+    const units = getIndexUnits(key);
+    if (units === undefined || units.length === 0 || getBucket(units) !== number) return undefined;
+  }
+  return createTuple(keys.slice());
+};
+
 const getConstant = (context: Context | undefined, name: string) =>
   context?.environment.constants.get(`${name}@ESRuntime`);
 
@@ -2903,6 +2915,7 @@ const createEsRuntimeOperators = (
       const units = getIndexUnits(getValue(args[0]));
       return units === undefined ? undefined : getBucket(units);
     }),
+    define("BucketIndexKeys", 2, (args) => getBucketKeys(getValue(args[0]), getValue(args[1]))),
     define("OrdinaryGetOwnProperty", 2, (args, context) =>
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
