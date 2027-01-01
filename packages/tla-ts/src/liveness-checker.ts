@@ -13,6 +13,7 @@ import {
   type Scope,
 } from "./evaluate";
 import { freeArray } from "./free-array";
+import { createWordGrower } from "./shared-slots";
 import {
   compileMasks,
   MASK_WORDS,
@@ -315,8 +316,12 @@ const createPool = <Data extends Int32Array | Uint8Array>(
 const reservePool = <Data extends Int32Array | Uint8Array>(pool: Pool<Data>, end: number) => {
   if (end > pool.data.length) {
     const data = pool.create(Math.max(2 * pool.data.length, end));
-    data.set(pool.data);
-    freeArray(pool.data);
+    const isGrownInPlace =
+      pool.data.buffer instanceof SharedArrayBuffer && data.buffer instanceof SharedArrayBuffer;
+    if (!isGrownInPlace) {
+      data.set(pool.data);
+      freeArray(pool.data);
+    }
     pool.data = data;
   }
   pool.length = Math.max(pool.length, end);
@@ -1483,8 +1488,8 @@ export const createLiveGraph = <State>(
     edgeStarts: createPool(createNodes),
     edgeCounts: createPool((length) => new Int32Array(length)),
     selfEdges: createPool((length) => new Int32Array(length)),
-    edgeTargets: createPool((length) => new Int32Array(length)),
-    edgeActions: createPool((length) => new Int32Array(length)),
+    edgeTargets: createPool(createWordGrower()),
+    edgeActions: createPool(createWordGrower()),
     fulfillments: Uint8Array.from(
       (solution.tableau?.nodes ?? []).flatMap((node) =>
         solution.promises.map((promise) => (solution.isFulfilling(node.particle, promise) ? 1 : 0)),

@@ -2356,6 +2356,34 @@ const growSharedBytes = (bytes: { data: Uint8Array<SharedArrayBuffer>; size: num
   bytes.data = grown;
 };
 
+const LEAST_SHARED_BYTES = 1 << 12;
+
+const createSharedBuffer = (least: number) => {
+  let size = LEAST_SHARED_BYTES;
+  while (size < least) size *= 2;
+  return new SharedArrayBuffer(size);
+};
+
+const shareWords = (
+  words: { data: Int32Array<SharedArrayBuffer>; size: number },
+  recycled: Int32Array<SharedArrayBuffer> | undefined,
+) => {
+  const isReused = recycled !== undefined && recycled.length >= words.size;
+  const shared = isReused ? recycled : new Int32Array(createSharedBuffer(words.size * 4));
+  shared.set(words.data.subarray(0, words.size));
+  return shared;
+};
+
+const shareBytes = (
+  bytes: { data: Uint8Array<SharedArrayBuffer>; size: number },
+  recycled: Uint8Array<SharedArrayBuffer> | undefined,
+) => {
+  const isReused = recycled !== undefined && recycled.length >= bytes.size;
+  const shared = isReused ? recycled : new Uint8Array(createSharedBuffer(bytes.size));
+  shared.set(bytes.data.subarray(0, bytes.size));
+  return shared;
+};
+
 /** What a worker runs in place of the generated code. */
 export interface WorkerSearch {
   compiled: CompiledSpec;
@@ -2508,8 +2536,8 @@ const createExpand = (
   const fingerprint = search?.fingerprint ?? (code && runFingerprinter(code, [], words, recPools));
   const scratch = createArena();
   const hash = new Int32Array(2);
-  const records = { data: new Int32Array(new SharedArrayBuffer(0)), size: 0 };
-  const bytes = { data: new Uint8Array(new SharedArrayBuffer(0)), size: 0 };
+  const records = { data: new Int32Array(new SharedArrayBuffer(1 << 17)), size: 0 };
+  const bytes = { data: new Uint8Array(new SharedArrayBuffer(1 << 19)), size: 0 };
   const sent: HashSetTable = {
     slots: new Int32Array(2 << 14),
     mask: (1 << 14) - 1,
@@ -2614,7 +2642,7 @@ const createExpand = (
     ends: [],
     spares: [],
     data: bytes.data,
-    words: new Int32Array(0),
+    words: new Int32Array(bytes.data.buffer),
     size: 0,
     start: 0,
   };
@@ -2917,8 +2945,8 @@ const createExpand = (
       isRecordMissing: false,
       isFingerprinted: false,
       slot: chunk.slot,
-      records: records.data,
-      bytes: bytes.data,
+      records: new Int32Array(new SharedArrayBuffer(0)),
+      bytes: new Uint8Array(new SharedArrayBuffer(0)),
       inputBytes: chunk.bytes,
     };
   };
@@ -2932,9 +2960,7 @@ const createExpand = (
     for (const value of chunk.hashedValues ?? []) packedStates?.values.add(value);
     const knownValues = packedStates?.values.list.length;
     const knownEscapes = packedStates?.escapes ?? 0;
-    records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
-    bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
     bytes.size = 0;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     workerCtx.found = 0;
@@ -3044,8 +3070,8 @@ const createExpand = (
       isRecordMissing,
       isFingerprinted: chunk.isFingerprinted,
       slot: chunk.slot,
-      records: records.data,
-      bytes: bytes.data,
+      records: shareWords(records, chunk.recycledRecords),
+      bytes: shareBytes(bytes, chunk.recycledBytes),
       inputBytes: chunk.bytes,
       hashedValues: packedStates?.values.list.slice(knownValues),
       escapes: (packedStates?.escapes ?? 0) - knownEscapes,
