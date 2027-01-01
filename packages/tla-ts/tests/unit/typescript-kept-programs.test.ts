@@ -1599,9 +1599,16 @@ TLA.contract(put, ({ args, exit }) => {
   });
 
   it.each([
-    ['typeof exit.value === "string"', "TRUE"],
-    ["exit.value.length >= 0", "the_text_of_an_error_from_a_caller_N_length >= 0"],
-    ['exit.value === "Error"', 'the_text_of_an_error_from_a_caller_N = "Error"'],
+    ['!exit.ok || typeof exit.value === "string"', "TRUE"],
+    [
+      "!exit.ok || exit.value.length >= 0",
+      String.raw`~isChosen \\/ the_text_of_an_error_from_a_caller_N_length >= 0`,
+    ],
+    [
+      '!exit.ok || exit.value === "Error"',
+      String.raw`~isChosen \\/ the_text_of_an_error_from_a_caller_N = "Error"`,
+    ],
+    ['typeof exit.value === "string"', "isChosen"],
   ])("follows Error.prototype.toString of a caller's list: %s", (claim, formula) => {
     const source = compileSource(`import { TLA } from "tla";
 export const put = (list: number[]): string => Error.prototype.toString.call(list);
@@ -1611,6 +1618,22 @@ TLA.contract(put, ({ exit }) => ${claim});
       new RegExp(`\nputContract[^\n]* ==\n  ${formula}\n`),
     );
   });
+
+  it.each(["{ name: string }", "{ message: string }"])(
+    "runs the accessor that Error.prototype.toString reads on a caller's %s",
+    (type) => {
+      const isProvable = (body: string, claim: string) =>
+        isTrue(`export const put = (given: ${type}): any => { ${body} };
+TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
+`);
+      const count =
+        "let count = 0; Object.assign(given, { run: () => { count = 1; } }); Error.prototype.toString.call(given); return count;";
+      expect(isProvable(count, "exit.value < 2")).toBe(true);
+      expect(isProvable(count, "exit.value === 0")).toBe(false);
+      const text = "return Error.prototype.toString.call(given);";
+      expect(isProvable(text, 'typeof exit.value === "string"')).toBe(true);
+    },
+  );
 
   it.each([
     ["JSON.stringify({ a: 1 }, null, text); return 1;", "exit.value === 1", "exit.value === 2"],
@@ -1924,5 +1947,63 @@ export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
         });
       expect(() => createSource('Same["count"]')).toThrow("which suspends");
     });
+  });
+});
+
+describe("the numbers that a claimed variable can hold", () => {
+  const readDomain = (body: string, start = "0", claim = "exit.value >= 0") =>
+    /held \\in (.+)/.exec(
+      compileSymbolicProofSpec({
+        source: desugar(
+          `import { TLA } from "tla";
+let held: number = ${start};
+let more: number = 0;
+export const lower = (): void => { more--; };
+export const put = (given: number): void => { ${body} };
+export const peek = (): number => held;
+TLA.contract(peek, ({ exit }) => exit.ok && ${claim});
+`,
+          "/spec.ts",
+          "prove",
+        ),
+        fileName: "/spec.ts",
+      }).source,
+    )?.[1];
+
+  it.each([
+    ["held = 1;", "0", "{0, 1}"],
+    ["held = 1;", "5", "{5, 1}"],
+    ["held = given > 0 ? 3 : -4;", "0", "{0, 3, -4}"],
+    ["held = given > 0 ? 1e21 : -0;", "0", "{0, 1000000000000000000000}"],
+    ["held++;", "0", "Nat"],
+    ["held += 2;", "3", "Nat"],
+    ["if (given > 0) held += 2; else held = 0;", "0", "Nat"],
+    ["held += 2; held--;", "0", "Nat"],
+  ])("are known after %s from %s", (body, start, domain) => {
+    expect(readDomain(body, start)).toBe(domain);
+  });
+
+  it.each([
+    ["held--;", "0"],
+    ["held++;", "-1"],
+    ["held = given;", "0"],
+    ["held += given;", "0"],
+    ["held = held * 2;", "1"],
+    ["if (given > 0) held = -1; else held++;", "0"],
+    ["held++; held -= 2;", "0"],
+    ["held = more + 1;", "0"],
+  ])("are any after %s from %s", (body, start) => {
+    expect(readDomain(body, start)).toBe("Int");
+  });
+
+  it("stay any when no claim reads the variable", () => {
+    expect(readDomain("held++;", "0", "1 > 0")).toBe("Int");
+  });
+
+  it.each([
+    "1 > 0);\nTLA.assume(() => held >= 0",
+    "1 > 0);\nexport const isKept = TLA.forall(() => held >= 0",
+  ])("stay any when only this reads the variable: %s", (claim) => {
+    expect(readDomain("held++;", "0", claim)).toBe("Int");
   });
 });

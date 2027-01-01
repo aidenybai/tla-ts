@@ -63,6 +63,7 @@ import { createFileParser, runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
+import { findNumberDomain } from "./number-domains";
 import { createOpenedValues } from "./opened-values";
 import { readModuleValues } from "./module-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
@@ -1926,6 +1927,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     });
   };
   const unproved: string[] = [];
+  const written = new Map(variables.map((place): [Place, JsValue[]] => [place, []]));
   for (const [programFunction, paths] of proof.runs) {
     const isWriting = paths.some((path) =>
       path.outcome?.changes.some((change) =>
@@ -2020,6 +2022,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     const steps = variables.map((place) => {
       const next = joinPaths(paths, (outcome) => {
         const change = outcome?.changes.find((inner) => proof.findPlace(inner.cell) === place);
+        if (change !== undefined) written.get(place)?.push(heap.resolve(change.value));
         return change === undefined
           ? simple(place.name)
           : shapes.getTerm(place.shape, change.value, place.name, getOrigin(place.cell));
@@ -2037,6 +2040,23 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     if (reason === "temporal") unproved.push(name);
     else assumptions.add(`${name} changes nothing that the laws and the contracts read`);
   }
+  const getVariableDomain = (place: Place) => {
+    const link = proof.links.get(place);
+    if (link !== undefined) return `{${link}}`;
+    const isClaimed = theorems.some(
+      (theorem) => theorem.scope === "typed" && mentions(theorem.text, place.name),
+    );
+    const isNumber = place.shape.kind === "primitive" && place.shape.type === "number";
+    const found =
+      isClaimed && isNumber
+        ? findNumberDomain(
+            place.name,
+            heap.resolve(proof.readCell(place.cell)),
+            written.get(place) ?? [],
+          )
+        : undefined;
+    return found ?? shapes.getDomain(place.shape);
+  };
   return {
     name: getModuleName(fileName),
     assumptions: [...pinned, ...assumptions],
@@ -2048,9 +2068,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       name: getModuleName(fileName),
       variables: variables.map((place) => ({
         name: place.name,
-        domain: proof.links.has(place)
-          ? `{${proof.links.get(place)}}`
-          : shapes.getDomain(place.shape),
+        domain: getVariableDomain(place),
         init: `${place.name} = ${formatEquated(shapes.getTerm(place.shape, proof.readCell(place.cell), "", getOrigin(place.cell)))}`,
       })),
       definitions: [],
