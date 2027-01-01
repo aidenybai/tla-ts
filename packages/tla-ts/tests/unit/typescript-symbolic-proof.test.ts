@@ -2898,10 +2898,10 @@ export const isCounted = () => count >= 0;
         "(() => { const bytes = new Uint8Array(2); bytes.buffer.transfer(); return Object.isFrozen(Object.freeze(bytes)); })()",
         "Object.freeze of a typed array that lost its buffer",
       ],
-    ].map(([name, claim, message]): [string, string, string] => [
-      name,
-      `${COUNTER}export const holds = () => count >= 0 && ${claim};\n`,
-      message,
+    ].map((refusal): [string, string, string] => [
+      refusal[0],
+      `${COUNTER}export const holds = () => count >= 0 && ${refusal[1]};\n`,
+      refusal[2],
     ]),
     [
       "a state that loses its buffer",
