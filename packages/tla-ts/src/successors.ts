@@ -2100,25 +2100,17 @@ export const findIncompleteSuccessor = (
   scope?: Scope,
 ) => {
   let incomplete: State | undefined;
-  const run: Run = {
-    environment,
-    isInit: false,
-    isEnabled: false,
-    current: state,
-    isStopped: false,
-    generator: undefined,
-    successors: 0,
-    initPredicates: undefined,
-  };
   // TLC's Tool#getState generates every successor of the action before it compares them.
-  getRunner(expression, environment, false)(
-    run,
+  forEachSuccessor(
+    expression,
+    state,
+    environment,
+    () => false,
     scope,
-    getEmptyState(environment),
     undefined,
-    false,
+    undefined,
     (partial) => {
-      if (!isComplete(partial)) incomplete ??= [...partial];
+      incomplete ??= [...partial];
     },
   );
   return incomplete;
