@@ -531,6 +531,33 @@ export const createContracts = (options: ContractsOptions) => {
     const isTouched = (value: JsObject) =>
       [...listReachable([value])].some((object) => changed.has(object));
 
+    const isPrototypeChanged = (prototype: JsObject | null): boolean =>
+      prototype !== null &&
+      !heap.isBuiltin(prototype) &&
+      (changed.has(prototype) ||
+        [...prototype.properties].some(
+          (entry) =>
+            entry[0] !== "constructor" &&
+            entry[0] !== "prototype" &&
+            entry[1].kind === "data" &&
+            [...listReachable([entry[1].value])].some((object) => changed.has(object)),
+        ) ||
+        isPrototypeChanged(prototype.prototype));
+
+    const requireShown = (value: JsValue, seen: Set<JsObject>) => {
+      for (const object of listReachable([value])) {
+        if (seen.has(object)) continue;
+        seen.add(object);
+        const parts = object.proxy === undefined ? [] : [object.proxy.target, object.proxy.handler];
+        if (isPrototypeChanged(object.prototype) || parts.some(isTouched)) {
+          throw heap.refuse(
+            "pre, post or TLA.unchanged of an object whose prototype or proxied object the call changed",
+          );
+        }
+        for (const part of parts) requireShown(part, seen);
+      }
+    };
+
     const pin = (value: JsObject) => {
       for (const object of listReachable([value])) {
         for (const property of object.properties.values()) {
@@ -597,7 +624,11 @@ export const createContracts = (options: ContractsOptions) => {
       }
       return copied;
     };
-    return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
+    return heap.runAt(from, () => {
+      const value = heap.call(reader, undefined, []);
+      if (changed.size > 0) requireShown(value, new Set());
+      return copy(value);
+    });
   };
 
   const listPrivateFields = (object: JsObject) => {

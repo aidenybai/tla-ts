@@ -55,6 +55,13 @@ StateFrame(s, before, after, list, names) ==
 ReplaceCall(s, f, g) ==
   IF ~IsCallable(s, f) THEN Assert(FALSE, "TLA.assumes takes a function") ELSE
   LET a == Alloc(s, O(s, f)) IN Ok(SetO(a.s, f, [O(s, f) EXCEPT !.class = "function", !.slots = O(s, g).slots]), a.v)
+ChangedCall(s, mark, v) ==
+  LET o == O(s, v)
+      changed == Bool(StateChanged(s, mark, v))
+      isPlain == o.proto = Null \/ o.proto.id <= Len(Intrinsics)
+  IN IF isPlain /\ o.class # "proxy" THEN Ok(s, changed) ELSE
+     CreateArrayFromList(s, <<changed, IF isPlain THEN Undefined ELSE o.proto>> \o
+       (IF o.class = "proxy" THEN SelectSeq(<<o.slots.target, o.slots.handler>>, LAMBDA part : part # Null) ELSE <<>>))
 PrivateCall(s, v) ==
   CreateArrayFromList(s, ConcatMap(O(s, v).privs, LAMBDA e : IF e.kind = "field" THEN <<IntV(e.key.id), e.value>> ELSE <<>>))
 ConcealCall(s, copy, v, list) ==
@@ -68,7 +75,7 @@ MetCall(s, name) == Ok(s, Undefined)
 MarkCall(s, m, args) ==
   CASE m = "mark" -> StateMark(s)
     [] m = "at" -> StateAt(s, Arg(args, 1), Arg(args, 2))
-    [] m = "changed" -> Ok(s, Bool(StateChanged(s, Arg(args, 1), Arg(args, 2))))
+    [] m = "changed" -> ChangedCall(s, Arg(args, 1), Arg(args, 2))
     [] m = "frame" -> Ok(s, Bool(StateFrame(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))))
     [] m = "replace" -> ReplaceCall(s, Arg(args, 1), Arg(args, 2))
     [] m = "private" -> PrivateCall(s, Arg(args, 1))

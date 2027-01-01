@@ -1146,6 +1146,43 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    [
+      "the target of a Proxy",
+      "const inner = { total: 0 };\nconst held = new Proxy(inner, {});",
+      "inner.total = total;",
+    ],
+    [
+      "a prototype",
+      "const base = { total: 0 };\nconst held: { total: number } = Object.create(base);",
+      "base.total = total;",
+    ],
+    [
+      "an inherited static property",
+      "class Base {\n  static total = 0;\n}\nclass Counter extends Base {}\nconst held = Counter;",
+      "Base.total = total;",
+    ],
+  ])("refuses a copy of an object after a write to %s", async (_title, held, write) => {
+    const getProgram = (claim: string) => `${held}
+export const change = (total: 1 | 2) => {
+  ${write}
+};
+TLA.contract(change, ({ args, pre, exit }) => exit.ok && ${claim});
+`;
+    const [copied, read] = await Promise.all([
+      runBoth({ "main.ts": getProgram("pre(() => held).total === held.total") }),
+      runBoth({
+        "main.ts": getProgram(
+          "held.total === args[0] && (pre(() => held.total) === args[0]) === (pre(() => held.total) === held.total)",
+        ),
+      }),
+    ]);
+    const refusal = "an object whose prototype or proxied object the call changed";
+    expect(copied.checked.output).toContain(refusal);
+    expect(copied.proved.output).toContain(refusal);
+    expect([read.checked.status, read.proved.status]).toEqual([0, 0]);
+  });
+
   it("compares private fields with TLA.eq and in what a contract reads", async () => {
     const results = await runBoth({
       "main.ts": `class Counter {

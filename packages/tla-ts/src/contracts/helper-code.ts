@@ -120,10 +120,18 @@ function $tlaUnchanged(call, read) {
 }`;
 
 const CHECK_CONTRACT_CODE = `
+function $tlaIsPrototypeChanged(prototype, other, seen) {
+  if (prototype === undefined) return false;
+  const change = process.getBuiltinModule("tla-ts:state", "changed", other, prototype);
+  const [isChanged, parent] = typeof change === "object" ? change : [change];
+  return isChanged || $tlaKeys(prototype).some((key) => key !== "constructor" && $tlaIsChanged(prototype[key], other, seen)) || $tlaIsPrototypeChanged(parent, other, seen);
+}
 function $tlaIsChanged(value, other, seen) {
   if ((typeof value !== "object" && typeof value !== "function") || value === null || seen.includes(value)) return false;
   seen.push(value);
-  if (process.getBuiltinModule("tla-ts:state", "changed", other, value)) return true;
+  const change = process.getBuiltinModule("tla-ts:state", "changed", other, value);
+  if (typeof change === "object" && ($tlaIsPrototypeChanged(change[1], other, seen) || change.slice(2).some((part) => $tlaIsChanged(part, other, seen)))) process.getBuiltinModule("tla-ts:state", "refuse", "pre, post or TLA.unchanged of an object whose prototype or proxied object the call changed");
+  if (change === true || change[0] === true) return true;
   if (value instanceof Map) return [...value].some((entry) => $tlaIsChanged(entry[0], other, seen) || $tlaIsChanged(entry[1], other, seen));
   if (value instanceof Set) return [...value].some((item) => $tlaIsChanged(item, other, seen));
   if (ArrayBuffer.isView(value) && $tlaIsChanged(value.buffer, other, seen)) return true;
