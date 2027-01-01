@@ -1072,6 +1072,22 @@ return isShared && words[1] === 7 && part.getUint8(0) === 7 && part.byteOffset =
     names.join() === "RangeError,RangeError,TypeError,TypeError,RangeError,none";`,
   ],
   [
+    "shares the bytes of a SharedArrayBuffer",
+    `const buffer = new SharedArrayBuffer(8);
+const words = new Int32Array(buffer);
+const bytes = new Uint8Array(buffer, 4);
+words[1] = 7;
+const copy = buffer.slice(4);
+bytes[0] = 9;
+const readLength = (prototype, value) => Object.getOwnPropertyDescriptor(prototype, "byteLength").get.call(value);
+const names = [];
+for (const run of [() => SharedArrayBuffer(1), () => new SharedArrayBuffer(-1), () => readLength(ArrayBuffer.prototype, buffer), () => readLength(SharedArrayBuffer.prototype, new ArrayBuffer(1))]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return words[1] === 9 && new DataView(buffer).getInt32(4, true) === 9 && new Int32Array(copy)[0] === 7 && copy instanceof SharedArrayBuffer && copy.byteLength === 4 &&
+    !(buffer instanceof ArrayBuffer) && !ArrayBuffer.isView(buffer) && Object.prototype.toString.call(buffer) === "[object SharedArrayBuffer]" && names.join() === "TypeError,RangeError,TypeError,TypeError";`,
+  ],
+  [
     "encodes text",
     `let isRefused = false;
 try {
