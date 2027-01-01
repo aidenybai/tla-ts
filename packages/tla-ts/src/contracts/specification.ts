@@ -5,14 +5,8 @@ import { EQUAL, getAnd, getBinary, getOr, simple, type Value } from "../typescri
 import type { ContractFormulas } from "./contract-formula";
 import { getValueDomain } from "./domains";
 import type { Claim } from "./execute";
-import {
-  getImplication,
-  getState,
-  type Lowering,
-  type Scope,
-  type Term,
-  FINGERPRINTS,
-} from "./lower";
+import { getImplication, getState, type Lowering, type Scope, type Term } from "./lower";
+import { MIXED_EQUAL } from "../mixed-equality";
 import { createWriter } from "./module-writer";
 import {
   type Contract,
@@ -69,19 +63,12 @@ export const assumeBounds = (bounds: readonly Bound[]) =>
     (bound) => `NEW ${bound.name}${bound.domain === undefined ? "" : ` \\in ${bound.domain}`}`,
   );
 
-interface SpecificationOptions {
-  erasedGhosts?: ReadonlySet<string>;
-  isTraced?: boolean;
-  /** Compares fingerprints before thrown values. That costs time, so a check does it only after the plain formulas stopped. */
-  isComparingKinds?: boolean;
-}
-
 export const createSpecification = (
   contractModule: ContractModule,
   formulas: ContractFormulas,
-  options: SpecificationOptions = {},
+  erasedGhosts?: ReadonlySet<string>,
+  isTraced = false,
 ): Specification => {
-  const erasedGhosts = options.erasedGhosts;
   const checker = contractModule.checker;
   const variables = contractModule.variables.filter(
     (variable) => erasedGhosts?.has(variable.field) !== true,
@@ -98,7 +85,6 @@ export const createSpecification = (
     specFile: contractModule.main,
     variables,
     erasedGhosts,
-    isComparingKinds: options.isComparingKinds,
     getStepName: (definition) => {
       throw new TlaTypeScriptError(
         "A contract's name stands for its step only in Fairness",
@@ -160,7 +146,7 @@ export const createSpecification = (
     const body =
       erasedGhosts === undefined
         ? getAnd(precondition, promise)
-        : (options.isTraced === true ? getAnd : getImplication)(
+        : (isTraced ? getAnd : getImplication)(
             precondition,
             args.reduce<Value>(
               (joined, argument, index) => {
@@ -225,7 +211,7 @@ export const createSpecification = (
   } else {
     for (const definition of [
       contractModule.init,
-      ...(options.isTraced === true ? contractModule.invariants : []),
+      ...(isTraced ? contractModule.invariants : []),
     ]) {
       if (definition !== undefined && formulas.isReplayable(definition.lambda.body, erasedGhosts)) {
         moduleWriter.writer.define(definition);
@@ -234,11 +220,8 @@ export const createSpecification = (
   }
   return {
     definitions: [
-      ...(moduleWriter.isUsingFingerprints()
-        ? [
-            `${FINGERPRINTS} == INSTANCE TLCExt`,
-            ...(moduleWriter.isUsingReals() ? ["LOCAL INSTANCE Reals"] : []),
-          ]
+      ...(moduleWriter.isComparingMixed()
+        ? [`${MIXED_EQUAL}(tlaTsLeft, tlaTsRight) == tlaTsLeft = tlaTsRight`]
         : []),
       ...moduleWriter.getSections(),
     ].join("\n\n"),

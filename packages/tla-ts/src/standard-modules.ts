@@ -30,6 +30,7 @@ import {
   type EvaluateReplaced,
   type FileSystem,
 } from "./json";
+import { MIXED_EQUAL_OPERATOR } from "./mixed-equality";
 import { createTlcTraceOperators } from "./tlc/value-stream";
 import { createRandomizationOperators, createRandomSubsetSet } from "./randomization";
 import {
@@ -641,6 +642,7 @@ export const getJavaOverrides = (
     runtime.maxHeapObjects,
   );
   if (nativeOverrides) return nativeOverrides;
+  if (name === "TlaTsContract" || name === "TlaTsContractTrace") return [MIXED_EQUAL_OPERATOR];
   if (name === "AnySet") {
     return [
       overrideWithJava(

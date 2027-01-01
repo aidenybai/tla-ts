@@ -23,7 +23,6 @@ interface WriterOptions {
   specFile: SpecFile;
   variables: readonly ModuleVariable[];
   erasedGhosts?: ReadonlySet<string>;
-  isComparingKinds?: boolean;
   getStepName: (definition: Definition) => string;
 }
 
@@ -40,7 +39,7 @@ export const createWriter = (options: WriterOptions) => {
   const finished = new Set<Definition>();
   const recursive = new Set<Definition>();
   let isUsingReals = false;
-  let isUsingFingerprints = false;
+  let isComparingMixed = false;
   const importedNames = specFile.file.statements.flatMap((statement) => {
     const bindings = ts.isImportDeclaration(statement)
       ? statement.importClause?.namedBindings
@@ -108,8 +107,8 @@ export const createWriter = (options: WriterOptions) => {
     useReals: () => {
       isUsingReals = true;
     },
-    useFingerprints: () => {
-      isUsingFingerprints = true;
+    useMixedEquality: () => {
+      isComparingMixed = true;
     },
   };
 
@@ -120,7 +119,6 @@ export const createWriter = (options: WriterOptions) => {
     moduleState: writer.current,
     writer,
     erasedGhosts: options.erasedGhosts,
-    isComparingKinds: options.isComparingKinds,
   });
 
   const lowerOperator = (definition: OperatorDefinition, scope: Scope) => {
@@ -260,7 +258,7 @@ export const createWriter = (options: WriterOptions) => {
       ),
     getInstancedFiles: (): ReadonlySet<SpecFile> => instancedFiles,
     isUsingReals: () => isUsingReals,
-    isUsingFingerprints: () => isUsingFingerprints,
+    isComparingMixed: () => isComparingMixed,
   };
 };
 

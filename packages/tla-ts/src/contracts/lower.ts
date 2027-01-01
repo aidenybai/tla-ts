@@ -42,6 +42,7 @@ import {
   type Value,
   wrap,
 } from "../typescript/proof-values";
+import { MIXED_EQUAL } from "../mixed-equality";
 import { getKeySet, isHoldingUnknown } from "./domains";
 import {
   type Definition,
@@ -85,7 +86,7 @@ export interface Writer {
   define: (definition: Definition) => string;
   defineInstance: (instance: Instance) => string;
   useReals: () => void;
-  useFingerprints: () => void;
+  useMixedEquality: () => void;
 }
 
 export interface Scope {
@@ -96,7 +97,6 @@ export interface Scope {
   state?: Terms;
   writer?: Writer;
   erasedGhosts?: ReadonlySet<string>;
-  isComparingKinds?: boolean;
   prefix?: { length: string; end: Term };
   evaluated?: ReadonlyMap<ts.Node, Term>;
   onIndex?: (claim: Term, node: ts.Node) => void;
@@ -143,8 +143,6 @@ const COMPARISONS = new Map<ts.SyntaxKind, BinaryOperator>([
   [ts.SyntaxKind.GreaterThanToken, MORE],
   [ts.SyntaxKind.GreaterThanEqualsToken, AT_LEAST],
 ]);
-
-export const FINGERPRINTS = "TlaTsFingerprints";
 
 const STANDARD_ERRORS = [
   "AggregateError",
@@ -200,11 +198,16 @@ const getParts = (term: Term) =>
     ? undefined
     : new Map(term.elements.map((element, index) => [String(index), element])));
 
-export const getEqual = (left: Term, right: Term): Term => {
+const getMixedEqual = (left: Term, right: Term): Term => {
+  const isEqual = getPlainEqual(left, right);
+  return isEqual.constant === undefined ? getApplication(MIXED_EQUAL, [left, right]) : isEqual;
+};
+
+export const getEqual = (left: Term, right: Term, compare = getPlainEqual): Term => {
   const leftParts = getParts(left);
   const rightParts = getParts(right);
   if (leftParts === undefined || rightParts === undefined || leftParts.size === 0) {
-    return getPlainEqual(left, right);
+    return compare(left, right);
   }
   const pairs = Array.from(leftParts).flatMap((entry): [Term, Term][] => {
     const other = rightParts.get(entry[0]);
@@ -214,18 +217,8 @@ export const getEqual = (left: Term, right: Term): Term => {
   const kept = pairs.filter((pair) => isPrimeOf(pair[0], pair[1]));
   const changed = pairs
     .filter((pair) => !kept.includes(pair))
-    .reduce<Term>((joined, pair) => getAnd(joined, getEqual(pair[0], pair[1])), TRUE);
+    .reduce<Term>((joined, pair) => getAnd(joined, getEqual(pair[0], pair[1], compare)), TRUE);
   return kept.length === 0 ? changed : getAnd(changed, getUnchanged(kept.map((pair) => pair[1])));
-};
-
-const getFingerprint = (value: Term) => atom(`${FINGERPRINTS}!TLCFP(${value.text})`);
-
-// TLC raises an error when it compares a number with a string, and a function can throw either. Their fingerprints differ.
-const getMixedEqual = (left: Term, right: Term): Term => {
-  const isEqual = getEqual(left, right);
-  return isEqual.constant === undefined
-    ? getAnd(getBinary(EQUAL, getFingerprint(left), getFingerprint(right)), isEqual)
-    : isEqual;
 };
 
 export const getImplication = (premise: Value, conclusion: Value): Value => {
@@ -706,12 +699,13 @@ export const createLowering = (program: SpecProgram) => {
       case "eq": {
         if (isGhostUpdate(args[0], scope) || isGhostUpdate(args[1], scope)) return TRUE;
         const isMixed =
-          scope.isComparingKinds === true &&
+          scope.erasedGhosts !== undefined &&
           args.some((argument) => isHoldingUnknown(checker, getType(argument)));
-        if (isMixed) requireWriter(scope, node).useFingerprints();
-        return (isMixed ? getMixedEqual : getEqual)(
+        if (isMixed) requireWriter(scope, node).useMixedEquality();
+        return getEqual(
           lowerEquated(args[0], args[1], scope),
           lowerEquated(args[1], args[0], scope),
+          isMixed ? getMixedEqual : getPlainEqual,
         );
       }
       case "Set":
@@ -1293,8 +1287,8 @@ export const createLowering = (program: SpecProgram) => {
     if (value.constant !== undefined) {
       return options.some((option) => option.constant === value.constant) ? TRUE : FALSE;
     }
-    if (scope.isComparingKinds === true) {
-      requireWriter(scope, node).useFingerprints();
+    if (scope.erasedGhosts !== undefined) {
+      requireWriter(scope, node).useMixedEquality();
       return options.reduce<Term>(
         (joined, option) => getOr(joined, getMixedEqual(value, option)),
         FALSE,

@@ -23,11 +23,6 @@ export interface ContractTraceReport {
   omitted: readonly string[];
 }
 
-interface Refusal {
-  step: number;
-  name: string;
-}
-
 interface RecordedStep {
   action: Action | undefined;
   args: readonly unknown[];
@@ -65,13 +60,7 @@ export const validateContractTrace = async (
       variables.includes(variable) ? [] : [variable.field],
     ),
   );
-  const specify = (isComparingKinds: boolean) =>
-    createSpecification(contractModule, formulas, {
-      erasedGhosts: ghosts,
-      isTraced: true,
-      isComparingKinds,
-    });
-  const specification = specify(false);
+  const specification = createSpecification(contractModule, formulas, ghosts, true);
 
   const formatValue = (value: unknown, type: ts.Type | undefined, place: string): string => {
     const isOpaque = type === undefined || isOpaqueType(type);
@@ -320,11 +309,11 @@ export const validateContractTrace = async (
           )})`,
       )
       .join("");
-  const formatSource = (definitions: string) => `---- MODULE TlaTsContractTrace ----
+  const source = `---- MODULE TlaTsContractTrace ----
 EXTENDS Integers, Sequences, FiniteSets, TLC
 VARIABLES ${["contractStep", ...names].join(", ")}
 
-${definitions}
+${specification.definitions}
 
 ContractTypes == ${names.length === 0 ? "" : `${contractModule.generated.typeOk} /\\ `}(${selectStep(typeTexts, "contractStep")})
 ContractStart == contractStep = 0 => ${init === undefined || !isEvaluable(init) ? "TRUE" : init.name}
@@ -337,20 +326,15 @@ ContractNext ==
   /\\ contractStep' = contractStep + 1${getAssigned("contractStep'", "'")}
 ====
 `;
-  const checkFormulas = async (
-    config: string,
-    definitions = specification.definitions,
-  ): Promise<Refusal | undefined> => {
+  const checkFormulas = async (config: string) => {
     const result = await check({
-      source: formatSource(definitions),
+      source,
       config: `INIT ContractInit\nNEXT ContractNext\nCHECK_DEADLOCK FALSE\n${config}`,
       workers: 1,
     });
     if (result.failure !== undefined) {
       const step = Math.max(result.failure.trace.length - 1, 0);
       if (result.failure.message.includes("ContractTypes")) return { step, name: "ContractTypes" };
-      const comparing = specify(true).definitions;
-      if (comparing !== definitions) return checkFormulas(config, comparing);
       throw new TlaTraceError(
         `tla-ts can't evaluate the contracts at step ${step} of the trace: ${result.failure.message}`,
       );
