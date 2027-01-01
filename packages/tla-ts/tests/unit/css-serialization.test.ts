@@ -249,3 +249,20 @@ it("takes no value with a variable that has a mark or semicolon of its own", () 
     ["color", "var(--a) !important"],
     ["color", "var(--a);"],
   ]));
+
+// https://drafts.csswg.org/cssom-1/#serialize-a-css-declaration-block
+it("gives the font variants of a system font a text once one of them is set", async () => {
+  const getVariant = (rest: string) =>
+    `LET Put(block, name, text) == WebStylePutEach(block, WebStyleValue(name, CssTokensOf(text)), FALSE)
+         menu == Put(<<>>, N("font"), N("menu"))
+     IN WebStyleShort(${rest}, N("font-variant"))`;
+  expect(
+    await print(
+      [
+        `(${getVariant("menu")}) = <<>>`,
+        `(${getVariant('Put(menu, N("font-variant-numeric"), N("tabular-nums"))')}) = N("tabular-nums")`,
+      ],
+      true,
+    ),
+  ).toEqual(["TRUE", "TRUE"]);
+});
