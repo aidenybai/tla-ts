@@ -184,6 +184,8 @@ CssShadowParts(args) ==
       inks == SelectSeq(args, LAMBDA part : part.t \notin {"number", "math"})
   IN (IF inks = <<>> THEN <<CssWord(N("currentcolor"))>> ELSE inks) \o sizes \o (IF Len(sizes) = 2 THEN <<CssNumberOf(PosZero, N("px"))>> ELSE <<>>)
 
+\* Whether a function is in the arguments of another one, however deep.
+CssNests(parts, name) == \E i \in DOMAIN parts : IF parts[i].t \in {"function", "block"} THEN (parts[i].t = "function" /\ WebLower(parts[i].v) = name) \/ CssNests(parts[i].args, name) ELSE FALSE
 \* Whether a function has arguments that its grammar allows but prose doesn't.
 CssIsBadFunction(property, part) ==
   LET args == part.args
@@ -200,6 +202,7 @@ CssIsBadFunction(property, part) ==
       before == SelectSeq(SubSeq(lead, 1, IF at = {} THEN Len(lead) ELSE (CHOOSE i \in at : TRUE) - 1), Size)
   IN IF args = <<>> THEN FALSE ELSE
      CASE name = N("steps") -> args[1].t = "number" /\ (IF args[1].t = "number" THEN NumLess(count, NumFromInt(least)) ELSE FALSE)
+       [] name = N("image-set") -> CssNests(args, name)
        [] name = N("circle") -> Len(before) > 1
        [] name \in CssRadialGradients ->
             LET isEllipse == \E i \in DOMAIN lead : lead[i] = CssWord(N("ellipse")) IN
