@@ -1,6 +1,6 @@
 import type { Violation } from "../check";
 import { check } from "../parallel";
-import { compile } from "../compile";
+import { compileProgram } from "../compile";
 import { getPresent } from "../get-present";
 import { getParentDirectory } from "../paths";
 import { applyFunction, formatValue, type Value } from "../values";
@@ -120,13 +120,21 @@ export const replayContracts = async (
   run("${name}", [${args.map((parameter) => parameter.name).join(", ")}], () => subject.${name}(${parameters.map((parameter) => parameter.name).join(", ")}));
 };`;
   });
+  const callLimit = getCallLimit(replayed);
+  const hasSecondCall = callLimit > 1;
+  const mergeCalls = hasSecondCall
+    ? `const forgetCall = () => {
+  contractCall = {};
+};
+/** @tla$view after */
+export const contractView = () => forgetCall();`
+    : "";
   const harness = `import * as subject from "./${baseName}";
 let contractDepth = 0;
 let calls: readonly object[] = [];
 let contractCall: object = { name: "", args: [], exit: {}, calls: [] };
 const getErrorValue = (error: unknown) => (error instanceof Error ? error.constructor.name : error);
 const run = (name: string, args: readonly unknown[], body: () => unknown) => {
-  if (contractDepth === ${getCallLimit(replayed)}) return;
   contractDepth += 1;
   let exit: object;
   try {
@@ -139,6 +147,9 @@ const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   calls = [];
 };
 ${wrappers.join("\n")}
+${mergeCalls}
+/** @tla$constraint */
+export const contractLimit = () => contractDepth < ${callLimit};
 /** @tla$refines ./TlaTsContract.tla ContractSpec */
 export const contract = () => ({ contractCall, contractDepth${variables.map((variable) => `, ${variable.name}: subject.${variable.exported}`).join("")} });
 `;
@@ -161,19 +172,22 @@ ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
 `;
   const directory = getParentDirectory(subjectFile.fileName);
   const fileName = `${directory}/tla-ts-contract-harness.ts`;
-  const compiled = await compile({
-    source: harness,
-    fileName,
-    files: new Map([
-      ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
-      [`${directory}/TlaTsContract.tla`, abstract],
-    ]),
-  });
+  const compiled = await compileProgram(
+    {
+      source: harness,
+      fileName,
+      files: new Map([
+        ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
+        [`${directory}/TlaTsContract.tla`, abstract],
+      ]),
+    },
+    { isLowerable: !hasSecondCall },
+  );
   const result = await check({ ...compiled, workers: 1 });
   return {
     names,
     skipped,
-    states: result.distinctStates,
+    states: result.generatedStates,
     counterexample:
       result.violation === undefined ? undefined : describeCounterexample(result.violation),
     problem: result.failure?.message,

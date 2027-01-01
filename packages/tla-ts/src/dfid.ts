@@ -59,6 +59,10 @@ import {
 } from "./values";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
+const IS_NOT_ERROR = false;
+const IS_NOT_KEEPING_CALL_STACK = false;
+const IS_KEEPING_CALL_STACK = true;
+
 interface DepthFirstOptions extends CheckOptions {
   maxDepth: number;
   /** TLC's -difftrace, which prints each state of an invariant's behavior as its changes from the last. */
@@ -135,7 +139,7 @@ const getFingerprintDistance = (fingerprints: bigint[], buckets: bigint) => {
 const getUnexpectedMessage = (cause: string, error: TlaEvaluationError) =>
   getUnexpectedPrefix(error).replace(
     "See the User Output or TLC Console for clues to what happened.",
-    `The error occurred when TLC was ${cause}.`,
+    () => `The error occurred when TLC was ${cause}.`,
   );
 
 // Deviation from TLC: DFIDWorker picks the next initial state and successor with an unseeded generator, so tla-ts picks the first one.
@@ -270,10 +274,10 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         MESSAGE_CODE.depthFirstProgress,
         `Progress: ${counts}.`,
         `Progress(-1) at ${formatTlcDate(new Date())}: ${counts}, -1 states left on queue.`,
-        false,
+        IS_NOT_ERROR,
       );
     }
-    message(MESSAGE_CODE.depthFirstStats, `${counts}.`, undefined, false);
+    message(MESSAGE_CODE.depthFirstStats, `${counts}.`, undefined, IS_NOT_ERROR);
   };
   const reportSuccess = () =>
     output({
@@ -460,7 +464,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       const failure = toProgramError(error, environment.runtimeModules);
       if (!(failure instanceof TlaHeadedError)) throw failure;
       return {
-        code: getFailureMessage(failure, true).code,
+        code: getFailureMessage(failure, { isNextState: true }).code,
         text: failure.message.slice(0, failure.message.indexOf("\n")),
         isViolated: false,
       };
@@ -583,13 +587,13 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               nextActions.length,
               options.version,
             ),
-            false,
+            IS_NOT_KEEPING_CALL_STACK,
           );
         }
         processedSuccessor = undefined;
       }
       if (isDeadlocked && config.checkDeadlock) {
-        return report(MESSAGE_CODE.deadlockReached, "Deadlock reached.", false);
+        return report(MESSAGE_CODE.deadlockReached, "Deadlock reached.", IS_NOT_KEEPING_CALL_STACK);
       }
       if (isAllDone || (isLeaf && isNoLeaf)) setStatus(entry.fingerprint, DONE);
       return isNoLeaf;
@@ -612,7 +616,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           isOverflow ? failure.message : `${unexpected}${failure.message}`,
           isOverflow
             ? failure.message
-            : `${unexpected}${formatNestedMessage(failure.message, true)}`,
+            : `${unexpected}${formatNestedMessage(failure.message, { isTool: true })}`,
           depth,
           processedSuccessor,
         );
@@ -675,7 +679,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     } catch (error) {
       if (!(error instanceof TlaEvaluationError)) throw error;
       checker.stopCode = "error";
-      if (!setErrorState(stack[stackLevel], true, MESSAGE_CODE.general)) return;
+      if (!setErrorState(stack[stackLevel], IS_KEEPING_CALL_STACK, MESSAGE_CODE.general)) return;
       if (error instanceof TlaStackOverflowError) {
         // Deviation from TLC: MP#ECGeneralMsg follows the StackOverflowError's name with its Java stack trace, which tla-ts leaves out.
         message(MESSAGE_CODE.general, UNEXPECTED_STACK_OVERFLOW);
@@ -685,7 +689,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       message(
         MESSAGE_CODE.general,
         `${unexpected}${error.message}`,
-        `${unexpected}${formatNestedMessage(error.message, true)}`,
+        `${unexpected}${formatNestedMessage(error.message, { isTool: true })}`,
       );
     }
   };
@@ -781,7 +785,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       initialState ? MESSAGE_CODE.initialState : MESSAGE_CODE.general,
       `${prefix}${inner.message}${suffix}`,
       // Deviation from TLC: MP#replaceString stops at a StackOverflowError's null message, so DFIDModelChecker prints %1% and %2%, where ModelChecker prints this text.
-      `${prefix}${initialState && inner instanceof TlaStackOverflowError ? inner.message : formatNestedMessage(inner.message, true)}${suffix}`,
+      `${prefix}${initialState && inner instanceof TlaStackOverflowError ? inner.message : formatNestedMessage(inner.message, { isTool: true })}${suffix}`,
     );
     generatedCount = 0;
     initialEntries.length = 0;
@@ -804,7 +808,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     MESSAGE_CODE.depthFirstInitGenerated,
     `Finished computing initial states: ${generatedCount} states generated, with ${initialEntries.length} of them distinct.`,
     undefined,
-    false,
+    IS_NOT_ERROR,
   );
   if (nextActions.length === 0) {
     reportSuccess();
@@ -833,7 +837,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
       MESSAGE_CODE.depthFirstLevel,
       `Starting level ${level}: ${generatedCount} states generated, ${statuses.size} distinct states found.`,
       undefined,
-      false,
+      IS_NOT_ERROR,
     );
     fingerprintSet.level++;
     fingerprintSet.leveled = LEVELED - fingerprintSet.leveled;

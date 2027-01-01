@@ -14,7 +14,7 @@ const listClasses = (host: object) =>
       : [];
   });
 
-const IMMUTABLE = [...listClasses(Intl), TextEncoder];
+const IMMUTABLE = [...listClasses(Intl), TextEncoder, TextDecoder];
 
 const TIMED: readonly string[] = ["format", "formatToParts"];
 
@@ -44,6 +44,13 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
           if (name === "format") return heap.createUnknown("string");
           throw heap.refuse("a read of the time now");
         }
+        if (
+          host instanceof TextDecoder &&
+          args[1] instanceof JsObject &&
+          Boolean(heap.toConcrete(heap.get(args[1], "stream")))
+        ) {
+          throw heap.refuse("a TextDecoder that keeps part of its input for the next call");
+        }
         const inputs = args.map(tools.toHost);
         return fromHost(
           tools.runHost(name, () => Reflect.apply(method, host, inputs)),
@@ -56,12 +63,21 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   const addClass = (constructor: Function) => {
     const name = constructor.name;
     const hosted = heap.getHosted(constructor, name);
-    hosted.call = (_receiver, args) => {
+    hosted.call = (_receiver, args, newTarget) => {
       const inputs = args.map(tools.toHost);
-      return fromHost(
-        tools.runHost(name, () => Reflect.construct(constructor, inputs)),
+      const made = fromHost(
+        tools.runHost(name, () =>
+          newTarget === undefined
+            ? Reflect.apply(constructor, undefined, inputs)
+            : Reflect.construct(constructor, inputs),
+        ),
         name,
       );
+      if (newTarget !== undefined && made instanceof JsObject) {
+        const newPrototype = heap.get(newTarget, "prototype");
+        if (newPrototype instanceof JsObject) made.prototype = newPrototype;
+      }
+      return made;
     };
     const prototype = heap.getHosted(constructor.prototype, `${name}'s prototype`);
     for (const [key, descriptor] of Object.entries(

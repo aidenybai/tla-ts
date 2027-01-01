@@ -1986,12 +1986,25 @@ const getDrawSize = (component: Value) =>
   getComponentDrawCount(component) ?? getCardinality(component);
 
 // TLC's SetOfRcdsValue and SetOfTuplesValue enumerators draw the first element of each component until one fails to normalize.
-const chargeNormalizingDraws = (coverage: ChargeTable, set: Value) => {
-  if (typeof set !== "object" || (set.kind !== "RecordSet" && set.kind !== "ProductSet")) return;
-  for (const component of set.kind === "RecordSet" ? set.sets : set.factors) {
+const chargeSizedComponents = (coverage: ChargeTable, components: readonly Value[]) => {
+  for (const component of components) {
     const size = computeOnFailure(getDrawSize, () => undefined, component, undefined);
-    if (size === undefined) return chargeNormalizingDraws(coverage, component);
+    if (size === undefined) return component;
     createEnumerator(coverage, component, size, false).next();
+  }
+  return undefined;
+};
+
+const chargeNormalizingDraws = (coverage: ChargeTable, set: Value) => {
+  let charged: Value | undefined = set;
+  while (
+    typeof charged === "object" &&
+    (charged.kind === "RecordSet" || charged.kind === "ProductSet")
+  ) {
+    charged = chargeSizedComponents(
+      coverage,
+      charged.kind === "RecordSet" ? charged.sets : charged.factors,
+    );
   }
 };
 
