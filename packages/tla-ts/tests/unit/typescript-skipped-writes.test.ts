@@ -446,7 +446,26 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
   });
 
   it.each([
+    "Array.prototype.push.call(kept, () => {});",
+    "Array.prototype.unshift.call(kept, () => {});",
+    "kept.push.call(kept, () => {});",
+    "Array.prototype.push.apply(kept, [() => {}]);",
+    "Reflect.apply(Array.prototype.push, kept, [() => {}]);",
+    "const same = kept; same.push(() => {});",
+  ])("stay out of a claim while another function reads them: %s", (part) => {
+    const createRead = (result: string) =>
+      `${createGrowing("[] as any[]", part, result)}
+export const send = (): void => { for (const one of kept) one(); };
+`;
+    expect(isProved(createRead("size"))).toBe(true);
+    expect(isProved(createRead("size + kept.length"))).toBe(false);
+  });
+
+  it.each([
     'list["pop"]();',
+    "Array.prototype.pop.call(list);",
+    "Reflect.apply(list.splice, list, [0, 1]);",
+    "const same = list; same.pop();",
     "(list as any)[name]();",
     "list.reverse().pop();",
     "list.sort().splice(0, 1);",
@@ -475,6 +494,13 @@ TLA.contract(size, ({ exit }) => exit.ok && exit.value <= ${most});
     ["for (const one of [1, 2]) { if (kept.length > 12) break; kept.push(one); }", ""],
     ["stop(); kept.push(1);", "const stop = () => { if (kept.length > 12) throw 1; };"],
     ["if (kept.length <= 12) kept.push(1);", ""],
+    ["if (kept.length <= 12) Array.prototype.push.call(kept, 1);", ""],
+    ["Array.prototype.push.apply(kept, kept.length > 12 ? [] : [1]);", ""],
+    [
+      "Reflect.apply(Array.prototype.push, kept, rest());",
+      "const rest = (): number[] => (kept.length > 12 ? [] : [1]);",
+    ],
+    ["const same = kept; if (same.length <= 12) same.push(1);", ""],
     ["const isFull = kept.length > 12; if (!isFull) kept.push(1);", ""],
     [
       "for (const one of [...rest()]) kept.push(one);",

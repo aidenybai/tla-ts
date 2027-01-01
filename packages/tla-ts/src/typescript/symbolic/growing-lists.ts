@@ -62,6 +62,13 @@ const CALLBACK_PARAMETERS = new Map([
   ["some", 2],
 ]);
 
+interface IndirectPush {
+  pusher: ts.Expression;
+  list: ts.Expression;
+  added: readonly ts.Expression[];
+  isAdding: boolean;
+}
+
 const isNaming = (node: ts.Node, name: string): boolean =>
   (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) ||
   ts.forEachChild(node, (child) => isNaming(child, name)) === true;
@@ -74,7 +81,43 @@ const isCopying = (node: ts.Node, name: string): boolean => {
   return ts.forEachChild(node, (child) => isCopying(child, name)) === true;
 };
 
+const isPushMethod = (node: ts.Expression) =>
+  isMemberAccess(node) && PUSHING_METHODS.has(getKey(node) ?? "");
+
+const isPlainLiteral = (node: ts.Expression) => {
+  const list = skipCasts(node);
+  return ts.isArrayLiteralExpression(list) && !list.elements.some(ts.isSpreadElement);
+};
+
+const findIndirectPush = (node: ts.Node): IndirectPush | undefined => {
+  const method = ts.isCallExpression(node) ? skipCasts(node.expression) : undefined;
+  if (!ts.isCallExpression(node) || method === undefined || !isMemberAccess(method)) {
+    return undefined;
+  }
+  const key = getKey(method);
+  const isReflected = key === "apply" && method.expression.getText() === "Reflect";
+  const given = isReflected ? node.arguments.slice(1) : node.arguments;
+  if ((key !== "call" && key !== "apply") || given.length === 0) return undefined;
+  const pusher = isReflected ? node.arguments[0] : method.expression;
+  if (!isPushMethod(skipCasts(pusher))) return undefined;
+  return {
+    pusher,
+    list: given[0],
+    added: key === "call" ? given.slice(1) : given.slice(1, 2),
+    isAdding: key === "call" || (given.length > 1 && isPlainLiteral(given[1])),
+  };
+};
+
 const findPushedName = (node: ts.Node) => {
+  const indirect = findIndirectPush(node);
+  if (indirect !== undefined) {
+    const pushed = skipCasts(indirect.list);
+    return indirect.isAdding &&
+      ts.isIdentifier(pushed) &&
+      !indirect.added.some((value) => isCopying(value, pushed.text))
+      ? pushed.text
+      : undefined;
+  }
   const isSetting =
     ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
   const access = isSetting ? node.left : ts.isCallExpression(node) ? node.expression : undefined;
@@ -87,11 +130,6 @@ const findPushedName = (node: ts.Node) => {
     : PUSHING_METHODS.has(getKey(access) ?? "");
   const added = isSetting ? [node.right] : ts.isCallExpression(node) ? node.arguments : [];
   return isAdding && !added.some((value) => isCopying(value, list.text)) ? list.text : undefined;
-};
-
-const isPlainLiteral = (node: ts.Expression) => {
-  const list = skipCasts(node);
-  return ts.isArrayLiteralExpression(list) && !list.elements.some(ts.isSpreadElement);
 };
 
 const isExit = (node: ts.Node) =>
@@ -138,10 +176,15 @@ const isAlwaysRun = (node: ts.Node, code: ts.SignatureDeclaration): boolean => {
 export const listPushed = (code: ts.Node) => {
   const names: string[] = [];
   if (!ts.isFunctionLike(code)) return names;
+  const aliases = new Map<string, string>();
   const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const source = skipCasts(node.initializer);
+      if (ts.isIdentifier(source)) aliases.set(node.name.text, source.text);
+    }
     const name = findPushedName(node);
     if (name !== undefined && isAlwaysRun(node, code) && !hasExitBefore(code, node.pos)) {
-      names.push(name);
+      names.push(aliases.get(name) ?? name);
     }
     ts.forEachChild(node, visit);
   };
@@ -149,21 +192,10 @@ export const listPushed = (code: ts.Node) => {
   return names;
 };
 
-const isPushMethod = (node: ts.Expression) =>
-  isMemberAccess(node) && PUSHING_METHODS.has(getKey(node) ?? "");
-
 const isPushedByMethod = (node: ts.Identifier) => {
   const list = getOutermostCast(node);
   const call = list.parent;
-  if (!ts.isCallExpression(call) || !ts.isExpressionStatement(call.parent)) return false;
-  const method = skipCasts(call.expression);
-  if (!isMemberAccess(method)) return false;
-  const key = getKey(method);
-  return key === "apply" && method.expression.getText() === "Reflect"
-    ? call.arguments[1] === list && isPushMethod(skipCasts(call.arguments[0]))
-    : (key === "call" || key === "apply") &&
-        call.arguments[0] === list &&
-        isPushMethod(skipCasts(method.expression));
+  return ts.isExpressionStatement(call.parent) && findIndirectPush(call)?.list === list;
 };
 
 const isPushedDirectly = (node: ts.Identifier) => isPushed(node) || isPushedByMethod(node);
@@ -221,6 +253,7 @@ const isKeepingAccess = (access: MemberAccess): boolean => {
   const value = getOutermostCast(access);
   if (key === "length") return !isInTarget(value);
   const user = value.parent;
+  if (findIndirectPush(isMemberAccess(user) ? user.parent : user)?.pusher === value) return true;
   const call = ts.isCallExpression(user) && user.expression === value ? user : undefined;
   if (key === undefined || /^\d+$/.test(key)) return call === undefined;
   return call !== undefined && KEEPING_METHODS.has(key) && isKeepingCall(call, key);
@@ -231,6 +264,7 @@ const isKeeping = (value: ts.Node): boolean => {
   return (
     ts.isExpressionStatement(parent) ||
     (ts.isForOfStatement(parent) && parent.expression === value) ||
+    findIndirectPush(parent)?.list === value ||
     (isMemberAccess(parent) && parent.expression === value && isKeepingAccess(parent))
   );
 };
@@ -245,7 +279,7 @@ export const isEachName = (node: ts.Node, isAllowed: (name: string) => boolean):
 export const isNeverStopped = (node: ts.Node, name: string): boolean => {
   if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
     const isDeclaring = ts.isVariableDeclaration(node.parent) && node.parent.name === node;
-    return isDeclaring || isKeeping(getOutermostCast(node));
+    return isDeclaring || isAliasPushed(node) || isKeeping(getOutermostCast(node));
   }
   if (ts.isThrowStatement(node)) return false;
   return ts.forEachChild(node, (child) => !isNeverStopped(child, name)) !== true;
