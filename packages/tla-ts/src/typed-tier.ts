@@ -10932,7 +10932,11 @@ const compileSpec = (
           getDeclarations(propertyFunctions[0].names),
           `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
         );
-  const keyCode = isSymmetricKey ? symmetricKeyCode : images.length > 0 ? viewKeyCode : keyWriters.join(" ");
+  const keyCode = isSymmetricKey
+    ? symmetricKeyCode
+    : images.length > 0
+      ? viewKeyCode
+      : keyWriters.join(" ");
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
   const isFastEmit =
