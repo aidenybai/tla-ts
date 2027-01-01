@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
 import { isPrimitiveType } from "../proof-domains";
 import {
+  ADDED_KEY,
   createBuiltinUses,
   findProgramFile,
   getDeclaredName,
@@ -29,7 +30,15 @@ import {
 } from "./read-state";
 import { BUILTIN_METHODS, CALLING_METHODS, isMemberAccess } from "./skipped-writes";
 import type { PackageSearch } from "./package-writes";
-import { addChanges, ANY_KEY, type ChangeSearchOptions, createChanges } from "./values";
+import { findResolvedWrites, type ResolvedWrites } from "./resolved-writes";
+import {
+  addChanges,
+  addExtended,
+  ANY_KEY,
+  ANY_SYMBOL,
+  type ChangeSearchOptions,
+  createChanges,
+} from "./values";
 
 const DEFAULT_NAME = "default";
 
@@ -232,7 +241,11 @@ export const createChangeSearch = (
   const given = handing.flatMap(listGiven);
   const isGivenChanged = handing.some((node) => !isPassingOn(node));
 
+  let resolvedWrites: ResolvedWrites | undefined;
+
   return (part: ts.Node, options: ChangeSearchOptions) => {
+    if (options.isAssumed) resolvedWrites ??= findResolvedWrites(files, checker);
+    const resolved = options.isAssumed ? resolvedWrites : undefined;
     const reached = new Set<ts.Node>([part, ...given, ...(options.isWhole ? files : [])]);
     const names = new Set<string>();
     const run = new Set<ts.Node>([part]);
@@ -300,11 +313,11 @@ export const createChangeSearch = (
     const changes = createChanges();
     const held = new Set<string>();
     for (const node of reached) {
-      uses.addHeld(node, changes, held);
-      visitLater(node, (code) => uses.addChanges(code, changes));
+      uses.addHeld(node, changes, held, resolved);
+      visitLater(node, (code) => uses.addChanges(code, changes, resolved));
       for (const inner of listNodes(node, () => true)) reach(inner);
     }
-    for (const code of run) uses.addChanges(code, changes);
+    for (const code of run) uses.addChanges(code, changes, resolved);
     const isTaken = changes.builtins.delete(TAKEN_KEY);
     const isOwnTaken = changes.builtins.delete(OWN_TAKEN_KEY);
     const isUnclear = isTaken || isOwnTaken || held.size > 0;
@@ -313,13 +326,18 @@ export const createChangeSearch = (
     if (isTaken && !options.isAssumed) changes.builtins.add(ANY_KEY);
     if (isHeld || (options.isAssumed && isUnclear)) {
       const written = createChanges(isHeld && isGivenChanged ? [ANY_KEY] : []);
-      for (const code of run) uses.addWritten(code, written);
-      for (const node of reached) visitLater(node, (code) => uses.addWritten(code, written));
+      for (const code of run) uses.addWritten(code, written, resolved);
+      for (const node of reached) {
+        visitLater(node, (code) => uses.addWritten(code, written, resolved));
+      }
+      const isAddingAny = written.builtins.delete(ADDED_KEY);
       if (!isHeld) {
         const isChangingAny = written.builtins.delete(ANY_KEY) || isGivenChanged;
-        for (const name of isChangingAny ? held : []) {
-          changes.extended.add(name);
-          for (const key of listMembers(name)) changes.builtins.add(key);
+        for (const name of isChangingAny || isAddingAny ? held : []) {
+          const host: unknown = Reflect.get(globalThis, name);
+          if (!(host instanceof Object)) continue;
+          addExtended(changes, host, [ANY_KEY, ANY_SYMBOL]);
+          for (const key of isChangingAny ? listMembers(host) : []) changes.builtins.add(key);
         }
       }
       addChanges(changes, written);

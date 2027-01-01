@@ -49,7 +49,7 @@ The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArray
 
 A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. The prover now follows a `using` declaration. It still stops where an error from the disposal hides another error.
 
-An export that the prover leaves out may read a field by a key that only a run knows, such as `held[key]`. Laws beside it prove, and the output says that the export changes nothing that they read. A law still stops where the export writes a key that the law reads, such as `held[key].max = value` beside `Math.max`.
+An export that the prover leaves out may read a field by a key that only a run knows, such as `held[key]`. Laws beside it prove, and the output says that the export changes nothing that they read. A law still stops where the export writes a key that the law reads, such as `held[key].max = value` beside `Math.max`. It doesn't stop where the export only adds missing keys, such as `if (!Array.prototype.at) Array.prototype.at = at` beside `list.at(0)`.
 
 Where the caller's code may run a callback that counts, as in `count++`, the prover knows that the variable only moves in one direction from the value it held before.
 

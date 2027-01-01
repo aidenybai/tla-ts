@@ -26,7 +26,8 @@ import {
   PURE_OBJECT_METHODS,
 } from "./skipped-writes";
 import type { PackageSearch } from "./package-writes";
-import { addMember, ANY_KEY, ANY_SYMBOL, type ChangedKeys, type Key } from "./values";
+import type { ResolvedWrite, ResolvedWrites } from "./resolved-writes";
+import { addExtended, addMember, ANY_KEY, ANY_SYMBOL, type ChangedKeys, type Key } from "./values";
 
 const HARMLESS_MODULES = new Set([
   "assert",
@@ -214,6 +215,9 @@ export const TAKEN_KEY = Symbol("taken key");
 
 /** Stands for the same keys where code takes the value from an object that it makes itself. */
 export const OWN_TAKEN_KEY = Symbol("own taken key");
+
+/** Stands for any key that code only adds to an object that lacks it. */
+export const ADDED_KEY = Symbol("added key");
 
 const getText = (name: ts.PropertyName) => {
   if (!ts.isComputedPropertyName(name)) return name.text;
@@ -912,12 +916,18 @@ const isOnlyReading = (node: ts.Identifier) => {
     : OBJECT_READERS.has(key);
 };
 
-export const listMembers = (name: string): readonly Key[] => {
-  const holder: unknown = Reflect.get(globalThis, name);
-  if (!(holder instanceof Object)) return [];
-  return Reflect.ownKeys(holder).filter(
-    (key) => Reflect.getOwnPropertyDescriptor(holder, key)?.writable === true,
+/** Lists the members of one of JavaScript's own objects that code may replace. */
+export const listMembers = (host: object): readonly Key[] =>
+  Reflect.ownKeys(host).filter(
+    (key) => Reflect.getOwnPropertyDescriptor(host, key)?.configurable === true,
   );
+
+/** Adds what a write changes in an object that the code names. */
+const addHostWrite = (host: object, write: ResolvedWrite, changes: ChangedKeys) => {
+  const isAny = write.keys.includes(ANY_KEY);
+  if (write.isAdding || isAny) addExtended(changes, host, write.keys);
+  if (write.isAdding) return;
+  for (const key of isAny ? listMembers(host) : write.keys) changes.builtins.add(key);
 };
 
 const isOfOwnGlobal = (node: ts.Node) => {
@@ -1192,7 +1202,12 @@ export const createBuiltinUses = (
     return ts.isStringLiteralLike(loaded) ? listPackageWrites(loaded) : [ANY_KEY];
   };
 
-  const addHeld = (node: ts.Node, changes: ChangedKeys, held: Set<string>) => {
+  const addHeld = (
+    node: ts.Node,
+    changes: ChangedKeys,
+    held: Set<string>,
+    resolved: ResolvedWrites | undefined,
+  ) => {
     if (isName(node) && writers.has(node.text) && isTakingWriter(node)) {
       changes.builtins.add(ANY_KEY);
     }
@@ -1208,28 +1223,52 @@ export const createBuiltinUses = (
       changes.builtins.add(findPrototypeKey(node, checker));
     }
     if (findTakenKey(node, checker) !== undefined) changes.builtins.add(OWN_TAKEN_KEY);
-    const use = ts.isIdentifier(node) ? findGlobal(node) : undefined;
+    const isResolved = resolved?.names.has(node) === true;
+    const use = ts.isIdentifier(node) && !isResolved ? findGlobal(node) : undefined;
     if (use !== undefined && isHeld(use)) {
       const found = ts.isIdentifier(use.node) ? getImport(use.node, checker) : undefined;
       const isPassive =
         found === undefined
           ? PASSIVE_NAMES.has(use.name) || (ts.isIdentifier(use.node) && isOnlyReading(use.node))
           : !isProcessImport(found);
+      const isHanded = resolved?.handed.has(node) === true;
       const access = getOutermostCast(use.node).parent;
       const isOfPrototype = isMemberAccess(access) && getKeyText(access) === "prototype";
-      if (!isPassive) changes.builtins.add(isReadingGlobal(use.node) ? TAKEN_KEY : ANY_KEY);
+      if (!isPassive && !isHanded)
+        changes.builtins.add(isReadingGlobal(use.node) ? TAKEN_KEY : ANY_KEY);
       else if (isOfPrototype) changes.builtins.add(HELD_KEY);
       else held.add(use.name);
     }
-    ts.forEachChild(node, (inner) => addHeld(inner, changes, held));
+    ts.forEachChild(node, (inner) => addHeld(inner, changes, held, resolved));
   };
 
-  const addWritten = (node: ts.Node, changes: ChangedKeys) => {
+  const addKeys = (
+    keys: readonly Key[],
+    write: ResolvedWrite | undefined,
+    changes: ChangedKeys,
+  ) => {
+    if (write?.host !== undefined) return;
+    if (write?.isAdding !== true) {
+      for (const key of write?.keys ?? keys) changes.builtins.add(key);
+    } else if (write.keys.includes(ANY_KEY)) changes.builtins.add(ADDED_KEY);
+    else addExtended(changes, ANY_KEY, write.keys);
+  };
+
+  const addWritten = (
+    node: ts.Node,
+    changes: ChangedKeys,
+    resolved: ResolvedWrites | undefined,
+  ) => {
     if (isTypeOnly(node) || isHelper(node)) return;
     if (ts.isWithStatement(node) || (isMemberAccess(node) && isWritingList(node))) {
       changes.builtins.add(ANY_KEY);
     }
-    if (ts.isIdentifier(node) && REFLECTORS.has(node.text) && !isPureObjectCall(node)) {
+    const isReflecting =
+      ts.isIdentifier(node) &&
+      REFLECTORS.has(node.text) &&
+      !isPureObjectCall(node) &&
+      resolved?.handed.has(node) !== true;
+    if (isReflecting) {
       const call = node.parent.parent;
       const isOwn = isChangingOwn(call) || isOnlyCompared(node) || isOnlyReading(node);
       const target = ts.isCallExpression(call) ? call.arguments[0] : undefined;
@@ -1237,7 +1276,7 @@ export const createBuiltinUses = (
         const reflected = getReflectedKey(call);
         const keys =
           reflected === undefined ? target && listDefinedKeys(target, checker) : [reflected];
-        for (const key of keys ?? [ANY_KEY]) changes.builtins.add(key);
+        addKeys(keys ?? [ANY_KEY], resolved?.writes.get(call), changes);
       }
     }
     if (isMemberAccess(node) && !isLiteral(skipCasts(node.expression), checker)) {
@@ -1247,12 +1286,12 @@ export const createBuiltinUses = (
         const isRelinkingOwn = key === "__proto__" && isFromCaller(skipCasts(node.expression));
         if (key === "__proto__" && !isRelinkingOwn) changes.builtins.add(ANY_KEY);
         if (key !== "__proto__" && findMaker(node.expression) === undefined) {
-          changes.builtins.add(key);
+          addKeys([key], resolved?.writes.get(node), changes);
         }
         addFunctionWrite({ holder: node.expression, keys: [key] }, changes);
       }
     }
-    ts.forEachChild(node, (inner) => addWritten(inner, changes));
+    ts.forEachChild(node, (inner) => addWritten(inner, changes, resolved));
   };
 
   const listNameChanges = (
@@ -1290,17 +1329,26 @@ export const createBuiltinUses = (
     return isKnown ? [] : [ANY_KEY];
   };
 
-  const addChanges = (node: ts.Node, changes: ChangedKeys) => {
+  const addChanges = (
+    node: ts.Node,
+    changes: ChangedKeys,
+    resolved: ResolvedWrites | undefined,
+  ) => {
     if (isTypeOnly(node) || isHelper(node)) return;
     const taken = findTakenKey(node, checker);
     if (taken !== undefined) changes.builtins.add(taken);
+    const settled = resolved?.writes.get(node);
     const write = findFunctionWrite(node, checker);
-    if (write !== undefined) addFunctionWrite(write, changes);
+    if (settled?.host !== undefined) addHostWrite(settled.host, settled, changes);
+    else if (write !== undefined) addFunctionWrite(write, changes);
     if (isMemberAccess(node) && isThisField(node) && isInUnnamed(node)) {
       for (const key of listWrittenKeys(node, checker) ?? []) changes.builtins.add(key);
     }
-    if (isName(node)) for (const key of listNameChanges(node, changes)) changes.builtins.add(key);
-    ts.forEachChild(node, (inner) => addChanges(inner, changes));
+    const isResolved = resolved?.names.has(node) === true || resolved?.handed.has(node) === true;
+    if (isName(node) && !isResolved) {
+      for (const key of listNameChanges(node, changes)) changes.builtins.add(key);
+    }
+    ts.forEachChild(node, (inner) => addChanges(inner, changes, resolved));
   };
 
   return { addHeld, addWritten, addChanges, isChangingOwn, isFromCaller };

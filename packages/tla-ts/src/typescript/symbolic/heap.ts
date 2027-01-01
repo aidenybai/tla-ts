@@ -709,7 +709,7 @@ export const createHeap = (
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit") {
       const isKnown = key !== undefined && !(key instanceof PrivateName);
       const keys = isKnown && !isPrototype(object.host) ? lostKeys.named : lostKeys.builtins;
-      keys.add(isKnown ? key : ANY_KEY);
+      if (isKnown || heap.isCallRunning?.() === true) keys.add(isKnown ? key : ANY_KEY);
       const what = "a write into one of JavaScript's own objects";
       const isAdding = isKnown && !isPrototype(object.host) && !(key in object.host);
       throw isAdding ? refuseValue(what) : refuse(what);
@@ -1529,7 +1529,10 @@ export const createHeap = (
     object.host !== undefined &&
     !object.properties.has(key) &&
     !Object.hasOwn(object.host, key) &&
-    [...changes.extended].some((name) => Reflect.get(globalThis, name) === object.host);
+    [changes.extended.get(object.host), changes.extended.get(ANY_KEY)].some(
+      (keys) =>
+        keys?.has(key) === true || keys?.has(typeof key === "symbol" ? ANY_SYMBOL : ANY_KEY),
+    );
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
     if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages(key);
@@ -1590,13 +1593,15 @@ export const createHeap = (
     );
   };
 
-  const countFunctionKeys = (keys: FunctionKeys) =>
-    keys.functions.size + [...keys.members.values()].reduce((sum, held) => sum + held.size, 0);
+  const countKeys = (keys: ReadonlyMap<unknown, ReadonlySet<Key>>) =>
+    [...keys.values()].reduce((sum, held) => sum + held.size, 0);
+
+  const countFunctionKeys = (keys: FunctionKeys) => keys.functions.size + countKeys(keys.members);
 
   const countLostKeys = () =>
     lostKeys.builtins.size +
     lostKeys.named.size +
-    lostKeys.extended.size +
+    countKeys(lostKeys.extended) +
     countFunctionKeys(lostKeys) +
     countFunctionKeys(lostKeys.assumed);
 
