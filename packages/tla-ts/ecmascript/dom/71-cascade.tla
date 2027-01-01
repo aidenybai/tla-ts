@@ -313,6 +313,9 @@ CssLevelOf(match, isImportant) ==
       At(i) == CHOOSE k \in DOMAIN match.layers : match.layers[k] = SubSeq(match.layer, 1, i)
       rank == IF match.origin = 0 THEN IF isImportant THEN 6 ELSE 0 ELSE IF isImportant THEN 4 ELSE match.origin
   IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>>
+\* Whether a rule or an animation gives a target of a laid out page a value for a property.
+CssIsDeclared(cx, target, name) ==
+  LET matches == cx.known[target].matches IN (\E i \in DOMAIN matches : \E k \in DOMAIN matches[i].block : matches[i].block[k].name = name) \/ name \in MotionNamesOn(cx, target)
 \* The declarations of any of the names, the winner first.
 CssCandidates(matches, names) ==
   LET found == ConcatMap(matches, LAMBDA match : LET own == SelectSeq(match.block, LAMBDA d : d.name \in names) IN IF own = <<>> THEN own ELSE [one \in DOMAIN own |->

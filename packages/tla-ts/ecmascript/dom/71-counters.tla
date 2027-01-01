@@ -153,9 +153,7 @@ TallyRead(text, usual) ==
           [] OTHER -> Append(acc, [name |-> token.v, isReversed |-> FALSE, n |-> usual])
   IN IF text = N("none") THEN <<>> ELSE WebFold(Add, <<>>, CssNoSpace(CssTokensOf(text)))
 TallyGiven(g, target, name, usual) ==
-  LET matches == g.cx.known[target].matches
-      isDeclared == \E i \in DOMAIN matches : \E k \in DOMAIN matches[i].block : matches[i].block[k].name = name
-  IN IF isDeclared \/ name \in MotionNamesOn(g.cx, target) THEN TallyRead(CssComputed(g.s, g.cx, target, name), usual) ELSE <<>>
+  IF CssIsDeclared(g.cx, target, name) THEN TallyRead(CssComputed(g.s, g.cx, target, name), usual) ELSE <<>>
 \* The place of the innermost counter of a name, or 0.
 TallyAt(set, name) == LET at == {i \in DOMAIN set : set[i].name = name} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : \A j \in at : j <= i
 TallyStart(set, one) ==

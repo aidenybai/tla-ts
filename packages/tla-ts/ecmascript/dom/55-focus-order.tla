@@ -6,7 +6,8 @@ FocusIsSlot(s, node) == WebIsSlot(s, node) /\ WebIsShadowRoot(s, WebRoot(s, node
 \* The containers that have a reading flow in a page's layout, each with the boxes that it orders, in turn (CSS Display 4, the reading-flow property).
 FocusMap(s, doc) ==
   LET got == ViewOf(s, doc)
-      Word(frag) == IF frag.k # "box" THEN N("normal") ELSE IF LayoutIsPseudo(frag.node) THEN N("normal") ELSE IF ~WebIs(s, frag.node, "Element") THEN N("normal") ELSE CssComputed(got.s, got.cx, LayoutTarget(frag.node), N("reading-flow"))
+      Word(frag) == IF frag.k # "box" THEN N("normal") ELSE IF LayoutIsPseudo(frag.node) THEN N("normal") ELSE IF ~WebIs(s, frag.node, "Element") THEN N("normal")
+                    ELSE IF CssIsDeclared(got.cx, LayoutTarget(frag.node), N("reading-flow")) THEN CssComputed(got.s, got.cx, LayoutTarget(frag.node), N("reading-flow")) ELSE N("normal")
       Add(acc, frag) ==
         LET word == Word(frag)
             held == IF word = N("normal") THEN Absent ELSE FocusBoxes(word, frag, LayoutValues(got, frag.node))
