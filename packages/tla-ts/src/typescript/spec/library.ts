@@ -71,8 +71,8 @@ export const getPatchedDefinitions = (
       ...definition,
       text:
         patch.isEvery === true
-          ? definition.text.replaceAll(patch.from, patch.to)
-          : definition.text.replace(patch.from, patch.to),
+          ? definition.text.replaceAll(patch.from, () => patch.to)
+          : definition.text.replace(patch.from, () => patch.to),
     });
   }
   return [...changed.values()];

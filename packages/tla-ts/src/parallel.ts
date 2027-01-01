@@ -356,7 +356,7 @@ export const checkWithClock = async (
     ...result,
     status: "error",
     failure: {
-      ...getFailureMessage(new TlaEvaluationError(lines.join("\n")), false),
+      ...getFailureMessage(new TlaEvaluationError(lines.join("\n")), { isNextState: false }),
       trace: [],
       initialState: undefined,
       exitCode: EXIT_STATUS.specEvaluationFailure,
