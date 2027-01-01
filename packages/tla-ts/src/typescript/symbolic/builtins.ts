@@ -278,6 +278,15 @@ export const createGlobals = (
     return object;
   };
 
+  const wrapPrimitive = (value: JsValue) => {
+    if (!isOpaque(value) && !(value instanceof Symbolic && heap.isText(value))) {
+      return toObject(value, "the object of a string that depends on the state");
+    }
+    const wrapper = createUnlisted("Wrapper", "the object of a primitive");
+    wrapper.primitive = value;
+    return wrapper;
+  };
+
   const askHidden = (value: JsValue, name: string) => {
     heap.requireOfAnyKind(value);
     heap.runTraps(`what ${name} throws`);
@@ -292,9 +301,7 @@ export const createGlobals = (
         return heap.createObject("Object", tools.getNewPrototype(newTarget, "Object"));
       }
       if (heap.testObject(args[0])) return args[0];
-      return heap.isNullish(args[0])
-        ? heap.createPlain()
-        : createUnlisted("Wrapper", "the object of a primitive");
+      return heap.isNullish(args[0]) ? heap.createPlain() : wrapPrimitive(args[0]);
     },
     Object,
   );
@@ -949,6 +956,7 @@ export const createGlobals = (
         if (start !== 0 || (args[1] !== undefined && end >= 0)) {
           throw heap.refuse("a slice of an array of any length, other than one from its start");
         }
+        if (receiver.opened !== undefined) heap.assumePlain();
         const copy = heap.createArray([]);
         copy.base = receiver.base;
         for (let count = end; count < 0; count++) heap.popElement(copy);

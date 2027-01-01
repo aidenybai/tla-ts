@@ -137,6 +137,9 @@ export class Choice {
   }
 }
 
+/** Ends a path on which a value would have a type that it can't have. */
+export class Impossible {}
+
 /** What a variable or a property holds. */
 export type Stored = JsValue | Choice;
 

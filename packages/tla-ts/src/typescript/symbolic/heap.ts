@@ -51,6 +51,7 @@ import {
   type Key,
   type MemberKey,
   type ObjectClass,
+  type DataProperty,
   type Property,
   type Stored,
   type SymbolicType,
@@ -277,6 +278,7 @@ interface Hooks {
   reopenArguments: (() => void) | undefined;
   /** Adds a field to an argument whose type doesn't declare it, where another argument that may be the same object does. */
   declareShared: (object: JsObject, key: Key) => void;
+  assumePlain: () => void;
   shareMember: (object: JsObject, key: Key, member: JsValue) => void;
   listHandedReach: ((held: readonly Stored[]) => Reach | undefined) | undefined;
   createUnknownList: ((path: string, first: readonly JsValue[]) => JsObject) | undefined;
@@ -476,6 +478,14 @@ export const createHeap = (
     for (const epoch of [...epochs, ...visits.map((visit) => visit.hidden)]) {
       const state = epoch.objects.get(object);
       if (state !== undefined && !state.properties.has(key)) state.properties.set(key, property);
+    }
+  };
+
+  const replaceField = (object: JsObject, key: MemberKey, from: Property, next: Property) => {
+    if (object.properties.get(key) === from) object.properties.set(key, next);
+    for (const epoch of [...epochs, ...visits.map((visit) => visit.hidden)]) {
+      const state = epoch.objects.get(object);
+      if (state?.properties.get(key) === from) state.properties.set(key, next);
     }
   };
 
@@ -1608,7 +1618,8 @@ export const createHeap = (
   const readElement = (object: JsObject, index: JsValue): JsValue => {
     const found =
       object.base === undefined ? undefined : readBase(object.base, toPrimitive(index, "number"));
-    const element = found?.kind === "data" ? resolve(found.value) : undefined;
+    if (found?.kind !== "data") return undefined;
+    const element = resolve(found.value);
     if (object.opened !== undefined) heap.shareMember(object, "0", element);
     return element;
   };
@@ -2673,6 +2684,7 @@ export const createHeap = (
     listChanges: () => createChanges(),
     readPackages: () => {},
     declareShared: () => {},
+    assumePlain: () => {},
     shareMember: () => {},
     isRewritten: () => true,
     lostState: undefined,
@@ -2707,6 +2719,7 @@ export const createHeap = (
     createFitting,
     isOfAnyKind,
     addField,
+    replaceField,
     setInitialPrototype,
     requireOfAnyKind,
     readHiddenPrototype,

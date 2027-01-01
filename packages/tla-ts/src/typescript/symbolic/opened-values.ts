@@ -4,10 +4,12 @@ import { getBinary, getNumber, PLUS, simple } from "../proof-values";
 import { isInTarget } from "../same/top-level";
 import { isLibraryNode } from "./class-members";
 import type { Heap } from "./heap";
+import { createSharedTypes, isOptional } from "./shared-types";
 import { isOtherObject, isOtherValue } from "./unknown-samples";
 import {
   Choice,
   createDataProperty,
+  Impossible,
   isFromCaller,
   JsObject,
   PrivateName,
@@ -99,10 +101,13 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const heap = options.heap;
   const checker = options.checker;
   let known: Known[] = [];
-  let types = new Map<JsObject, ts.Type>();
+  let functionTypes = new Map<JsObject, ts.Type>();
+  const types = createSharedTypes(checker);
   let openings: Opening[] = [];
   let sharedTypes = new Map<JsObject, ts.Type[]>();
   let declaredKeys = new Map<JsObject, Set<Key>>();
+  let startingFields = new Map<JsObject, Map<MemberKey, DataProperty>>();
+  let startingLengths = new Map<JsObject, Symbolic>();
   let hasReopened = false;
 
   const fill = (object: JsObject, path: string, fillAt: (place: string) => void) => {
@@ -110,14 +115,17 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     openings.push({ object, path, fill: fillAt });
   };
 
+  const noteStarting = (object: JsObject, key: MemberKey, field: DataProperty) => {
+    const fields = startingFields.get(object) ?? new Map<MemberKey, DataProperty>();
+    startingFields.set(object, fields.set(key, field));
+  };
+
   const refill = (object: JsObject, key: MemberKey, created: DataProperty, path: string) => {
     const old = object.properties.get(key);
-    object.properties.set(
-      key,
-      old?.kind === "data" && isOwnObject(old.value)
-        ? { ...created, value: heap.createOpaque(path) }
-        : created,
-    );
+    const isOwn = old?.kind === "data" && isOwnObject(old.value);
+    const field = isOwn ? { ...created, value: heap.createOpaque(path) } : created;
+    object.properties.set(key, field);
+    noteStarting(object, key, field);
   };
 
   const reopen = () => {
@@ -133,61 +141,123 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const isApartByClass = (left: ts.Type, right: ts.Type) => isOfClass(left) && isEmpty(right);
 
-  const isComparable = (left: ts.Type, right: ts.Type) =>
+  const isRelated = (left: JsObject | null | undefined, right: JsObject | null) =>
+    left === undefined ||
+    left === null ||
+    right === null ||
+    right === heap.getPrototype("Object") ||
+    left === right ||
+    isExtending(left, right) ||
+    isExtending(right, left);
+
+  const listTypes = (object: JsObject): readonly ts.Type[] =>
+    sharedTypes.get(object) ??
+    known.flatMap((other) => (other.object === object ? [other.type] : []));
+
+  const isLacking = (type: ts.Type, other: ts.Type) =>
+    isOfClass(type) &&
+    other
+      .getProperties()
+      .some((property) => !isOptional(property) && type.getProperty(property.name) === undefined);
+
+  const isOverlapping = (left: ts.Type, right: ts.Type) =>
     !isApartByClass(left, right) &&
     !isApartByClass(right, left) &&
-    (checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left));
+    (checker.isTypeAssignableTo(left, right) ||
+      checker.isTypeAssignableTo(right, left) ||
+      (!isLacking(left, right) && !isLacking(right, left) && !types.isApart(left, right)));
 
-  const shareType = (object: JsObject, type: ts.Type) => {
-    const shared = sharedTypes.get(object);
-    if (shared !== undefined) {
-      if (!shared.includes(type)) shared.push(type);
-      return;
-    }
-    const own = known.find((other) => other.object === object)?.type.getProperties() ?? [];
-    sharedTypes.set(object, [type]);
-    declaredKeys.set(object, new Set(own.map((property) => property.name)));
+  const isComparable = (type: ts.Type, other: Known, prototype: JsObject | null | undefined) =>
+    listTypes(other.object).every((own) => isOverlapping(type, own)) &&
+    (isRelated(prototype, other.object.prototype) ||
+      checker.isTypeAssignableTo(type, other.type) ||
+      checker.isTypeAssignableTo(other.type, type));
+
+  const requireField = (object: JsObject, key: MemberKey, field: DataProperty, type: ts.Type) => {
+    const property = typeof key === "string" ? type.getProperty(key) : undefined;
+    if (field.optionalPath === undefined || property === undefined || isOptional(property)) return;
+    const next = { ...field, optionalPath: undefined };
+    heap.replaceField(object, key, field, next);
+    noteStarting(object, key, next);
   };
 
-  const shareMember = (object: JsObject, key: Key, member: JsValue) => {
-    if (typeof key !== "string" || !(member instanceof JsObject) || member.opened === undefined) {
-      return;
+  const shareType = (object: JsObject, type: ts.Type) => {
+    const shared = listTypes(object);
+    if (shared.includes(type)) return;
+    if (!declaredKeys.has(object)) {
+      const own = shared.flatMap((inner) => inner.getProperties());
+      declaredKeys.set(object, new Set(own.map((property) => property.name)));
     }
-    for (const type of sharedTypes.get(object) ?? []) {
+    sharedTypes.set(object, [...shared, type]);
+    for (const [key, field] of startingFields.get(object) ?? []) {
+      requireField(object, key, field, type);
+    }
+  };
+
+  const isFitting = (value: JsValue, type: ts.Type) => {
+    if (value === undefined) return types.hasKind(type, "undefined");
+    if (value === null) return types.hasKind(type, "null");
+    if (value instanceof JsObject) {
+      return (
+        types.hasKind(type, "object") && !listTypes(value).some((own) => types.isApart(own, type))
+      );
+    }
+    const kind = value instanceof Symbolic ? value.type : typeof value;
+    if (kind !== "boolean" && kind !== "number" && kind !== "string") return true;
+    return (
+      types.listLiterals(type, kind)?.some((literal) => heap.test(heap.equals(value, literal))) ??
+      true
+    );
+  };
+
+  const isPushed = (list: JsObject, member: JsValue) =>
+    list.base === undefined ||
+    list.base.added.some((value) =>
+      value instanceof Choice ? value.member?.value === member : value === member,
+    );
+
+  const isOpened = (object: JsObject, key: string, member: JsValue) =>
+    object.className === "Array"
+      ? !isPushed(object, member)
+      : startingFields.get(object)?.get(key) === object.properties.get(key);
+
+  const shareMember = (object: JsObject, key: Key, member: JsValue) => {
+    const shared = sharedTypes.get(object);
+    const isMember = object.className !== "Array" || String(Number(key)) === key;
+    if (shared === undefined || typeof key !== "string" || !isMember) return;
+    const isStarting = isOpened(object, key, member);
+    for (const type of shared) {
       const property = object.className === "Array" ? undefined : type.getProperty(key);
       const inner =
         object.className === "Array"
           ? getElementType(type)
           : property && checker.getTypeOfSymbol(property);
-      if (inner !== undefined) shareType(member, checker.getNonNullableType(inner));
+      if (inner === undefined) continue;
+      if (isStarting && !isFitting(member, inner)) throw new Impossible();
+      if (member instanceof JsObject && member.opened !== undefined) {
+        shareType(member, checker.getNonNullableType(inner));
+      }
     }
   };
 
   const findShared = (object: JsObject, key: string) => {
-    for (const type of sharedTypes.get(object) ?? []) {
+    const found = (sharedTypes.get(object) ?? []).flatMap((type) => {
       const property = type.getProperty(key);
       const isMethod =
         isOfClass(type) &&
         ((property?.flags ?? 0) & (ts.SymbolFlags.Accessor | ts.SymbolFlags.Method)) !== 0;
-      if (property !== undefined && !isMethod && type.getProperties().includes(property)) {
-        return property;
-      }
-    }
-    return undefined;
+      return property !== undefined && !isMethod && type.getProperties().includes(property)
+        ? [property]
+        : [];
+    });
+    return found.find((property) => !isOptional(property)) ?? found.at(0);
   };
 
   const findIndexed = (object: JsObject, key: string) => {
     if (key in Object.prototype) return undefined;
-    const own = known.find((other) => other.object === object)?.type;
-    for (const type of [...(own === undefined ? [] : [own]), ...(sharedTypes.get(object) ?? [])]) {
-      const index = checker
-        .getIndexInfosOfType(type)
-        .find((info) =>
-          (info.keyType.flags & ts.TypeFlags.NumberLike) === 0
-            ? checker.isTypeAssignableTo(checker.getStringLiteralType(key), info.keyType)
-            : String(Number(key)) === key,
-        );
-      if (index !== undefined) return index.type;
+    for (const type of listTypes(object)) {
+      const index = types.findIndexType(type, key);
+      if (index !== undefined) return index;
     }
     return undefined;
   };
@@ -216,6 +286,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       isConfigurable: object.isExtensible,
     };
     heap.addField(object, key, field, { isInitial: !hasReopened });
+    noteStarting(object, key, field);
     openings.push({
       object,
       path,
@@ -230,7 +301,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
 
   const createField = (property: ts.Symbol, path: string) => {
     const type = checker.getTypeOfSymbol(property);
-    return (property.flags & ts.SymbolFlags.Optional) === 0
+    return !isOptional(property)
       ? { ...createDataProperty(open(type, path)), optionalPath: undefined }
       : createOptionalField(type, path);
   };
@@ -244,7 +315,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     prototype: JsObject | null | undefined,
   ) => {
     const candidates = [
-      ...known.flatMap((other) => (isComparable(type, other.type) ? [other.object] : [])),
+      ...known.flatMap((other) => (isComparable(type, other, prototype) ? [other.object] : [])),
       ...others.filter(
         (other) =>
           other.opened === undefined &&
@@ -260,7 +331,16 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         `a read of ${path} from an earlier state, which may be an object that the call changed: read that part inside pre`,
       );
     }
-    if (alias?.opened !== undefined) shareType(alias, type);
+    if (alias?.opened === undefined) return alias;
+    const length = startingLengths.get(alias);
+    const element = getElementType(type);
+    const isEmptyList =
+      element !== undefined &&
+      listTypes(alias).some((other) => types.isApart(getElementType(other) ?? element, element));
+    if (isEmptyList && length !== undefined && !heap.test(heap.equals(length, 0))) {
+      throw new Impossible();
+    }
+    shareType(alias, type);
     return alias;
   };
 
@@ -276,9 +356,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     );
     opened.isConstructor = type.getConstructSignatures().length > 0;
     opened.opened = path;
-    types.set(opened, type);
+    functionTypes.set(opened, type);
     return opened;
   };
+
+  const assumePlain = () =>
+    options.addAssumption(
+      "an object has the fields that its type declares, as plain properties, and no object of a module is an argument",
+    );
 
   const createBase = (
     elementType: ts.Type | undefined,
@@ -300,6 +385,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         const text = heap.getLabel(index);
         const found = elements.get(text);
         if (found !== undefined || elements.has(text)) return found;
+        assumePlain();
         const element =
           elementType === undefined
             ? heap.createOpaque(`${path}[${text}]`)
@@ -325,6 +411,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const elementType = getElementType(type);
     fill(array, path, (place) => {
       array.base = createBase(array.base?.added.some(isOwnObject) ? undefined : elementType, place);
+      startingLengths.set(array, new Symbolic("number", array.base.length));
     });
     return register(array, type, path);
   };
@@ -442,9 +529,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       found !== undefined &&
       parent?.prototype === heap.getPrototype("Object") &&
       type.getProperties().some(isHidden);
-    options.addAssumption(
-      "an object has the fields that its type declares, as plain properties, and no object of a module is an argument",
-    );
+    assumePlain();
     if (found !== undefined) {
       options.addAssumption(
         `${path.split(/[.[]/)[0]} holds a ${checker.typeToString(type)} itself, not an instance of a class that extends it`,
@@ -617,6 +702,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
       const array = heap.createArray(members.map(() => undefined));
       array.openedTuple = path;
+      assumePlain();
       fill(array, path, (place) => {
         for (const member of members) {
           array.properties.set(
@@ -645,14 +731,17 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     open,
     createBase,
     getElementType,
-    getType: (object: JsObject) => types.get(object),
+    getType: (object: JsObject) => functionTypes.get(object),
     reopen,
+    assumePlain,
     declareShared,
     shareMember,
     reset: () => {
       known = [];
       openings = [];
-      types = new Map();
+      functionTypes = new Map();
+      startingFields = new Map();
+      startingLengths = new Map();
       sharedTypes = new Map();
       declaredKeys = new Map();
       hasReopened = false;

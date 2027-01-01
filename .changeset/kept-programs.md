@@ -29,6 +29,7 @@ These false claims no longer prove:
 - a claim about `concat` where a hidden getter of an argument may change what the claim reads
 - a claim that depends on a built-in such as `Math.max` or `Array.prototype.push` after `{ ...value }`, where nothing is known about the type of `value` and its getters may replace the built-in
 - a claim about a built-in such as `Math.max`, where an export that the prover can't follow replaces it
+- a claim that fails when two arguments are the same object, such as arguments of the types `{ a: number; b: number }` and `{ a: number; c: number }`, or two empty lists of different types
 
 The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`. It also runs only those getters of an options object that the called function reads, such as `fatal` of `new TextDecoder("utf-8", options)`, in the order in which it reads them.
 

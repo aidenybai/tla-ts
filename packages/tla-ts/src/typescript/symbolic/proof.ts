@@ -90,6 +90,7 @@ import {
   ANY_KEY,
   Choice,
   createDataProperty,
+  Impossible,
   isPrimitive,
   isSame,
   isUnknown,
@@ -750,6 +751,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.isCallRunning = () => isLawRunning || contracts.isCallRunning();
   heap.reopenArguments = values.reopen;
   heap.declareShared = values.declareShared;
+  heap.assumePlain = values.assumePlain;
   heap.shareMember = values.shareMember;
   heap.createUnknownList = (path, first) => {
     const unknownList = heap.createArray([]);
@@ -1464,6 +1466,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
             return { result: undefined, changes: getChanges(opened, { isAction: true }) };
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
+          if (error instanceof Impossible) return { result: true, changes: [], isVacuous: true };
           if (error instanceof Vacuous) {
             const isBroken = !error.isAssumedAway && contracts.didBreak();
             return {
@@ -1514,7 +1517,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
             heap.runCall(() => runFunction(programFunction));
             if (!isLinkHeld(link)) isKept = false;
           } catch (error) {
-            if (error instanceof Vacuous || error instanceof Refuted) return undefined;
+            const isEnding =
+              error instanceof Vacuous || error instanceof Refuted || error instanceof Impossible;
+            if (isEnding) return undefined;
             if (!(error instanceof Thrown)) throw error;
             isKept = false;
           } finally {

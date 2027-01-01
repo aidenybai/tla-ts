@@ -1,0 +1,126 @@
+import ts from "@typescript/typescript6";
+
+const DEPTH = 3;
+
+const KINDS = [
+  ["undefined", ts.TypeFlags.Undefined],
+  ["null", ts.TypeFlags.Null],
+  ["boolean", ts.TypeFlags.BooleanLike],
+  ["number", ts.TypeFlags.NumberLike],
+  ["bigint", ts.TypeFlags.BigIntLike],
+  ["string", ts.TypeFlags.StringLike],
+  ["symbol", ts.TypeFlags.ESSymbolLike],
+  ["object", ts.TypeFlags.Object | ts.TypeFlags.NonPrimitive],
+] as const;
+
+type Kind = (typeof KINDS)[number][0];
+
+type PrimitiveKind = Extract<Kind, "boolean" | "number" | "string">;
+
+interface Member {
+  type: ts.Type;
+  /** The kind of value, unless the type doesn't tell it. */
+  kind: Kind | undefined;
+}
+
+const getKind = (type: ts.Type): Kind | undefined => {
+  const parts = type.isIntersection() ? type.types : [type];
+  const kinds = KINDS.filter((kind) => parts.some((part) => (part.flags & kind[1]) !== 0));
+  return kinds[0]?.[0];
+};
+
+const listMembers = (type: ts.Type): readonly Member[] =>
+  (type.isUnion() ? type.types : [type]).map((member) => ({ type: member, kind: getKind(member) }));
+
+export const isOptional = (property: ts.Symbol) => (property.flags & ts.SymbolFlags.Optional) !== 0;
+
+/** Creates the checks which values two types have in common. */
+export const createSharedTypes = (checker: ts.TypeChecker) => {
+  const getLiteral = (type: ts.Type) => {
+    if (type.isStringLiteral() || type.isNumberLiteral()) return type.value;
+    return (type.flags & ts.TypeFlags.BooleanLiteral) === 0
+      ? undefined
+      : checker.typeToString(type) === "true";
+  };
+
+  const getPrimitiveType = (kind: PrimitiveKind) => {
+    if (kind === "boolean") return checker.getBooleanType();
+    return kind === "number" ? checker.getNumberType() : checker.getStringType();
+  };
+
+  const findIndexType = (type: ts.Type, key: string) =>
+    checker
+      .getIndexInfosOfType(type)
+      .find((info) =>
+        (info.keyType.flags & ts.TypeFlags.NumberLike) === 0
+          ? checker.isTypeAssignableTo(checker.getStringLiteralType(key), info.keyType)
+          : String(Number(key)) === key,
+      )?.type;
+
+  const isList = (type: ts.Type) => checker.isArrayType(type) || checker.isTupleType(type);
+
+  const isFieldApart = (property: ts.Symbol, type: ts.Type, depth: number) => {
+    const other = type.getProperty(property.name);
+    if (isOptional(property) && (other === undefined || isOptional(other))) return false;
+    const otherType =
+      other === undefined ? findIndexType(type, property.name) : checker.getTypeOfSymbol(other);
+    return (
+      otherType !== undefined && isApart(checker.getTypeOfSymbol(property), otherType, depth - 1)
+    );
+  };
+
+  const isMemberApart = (left: Member, right: Member, depth: number): boolean => {
+    if (left.kind === undefined || right.kind === undefined) return false;
+    if (left.kind !== right.kind) {
+      if (right.kind === "object") return !checker.isTypeAssignableTo(left.type, right.type);
+      return left.kind !== "object" || !checker.isTypeAssignableTo(right.type, left.type);
+    }
+    if (left.kind !== "object") {
+      const literals = [getLiteral(left.type), getLiteral(right.type)];
+      return !literals.includes(undefined) && literals[0] !== literals[1];
+    }
+    const isLeftList = isList(left.type);
+    if (isLeftList !== isList(right.type)) {
+      return !(
+        checker.isTypeAssignableTo(left.type, right.type) ||
+        checker.isTypeAssignableTo(right.type, left.type)
+      );
+    }
+    if (isLeftList || depth === 0) return false;
+    return (
+      left.type.getProperties().some((property) => isFieldApart(property, right.type, depth)) ||
+      right.type.getProperties().some((property) => isFieldApart(property, left.type, depth))
+    );
+  };
+
+  const isApart = (left: ts.Type, right: ts.Type, depth: number): boolean => {
+    const others = listMembers(right);
+    return listMembers(left).every((member) =>
+      others.every((other) => isMemberApart(member, other, depth)),
+    );
+  };
+
+  return {
+    findIndexType,
+    /** Whether no value has both types. */
+    isApart: (left: ts.Type, right: ts.Type) => isApart(left, right, DEPTH),
+    /** Lists the literals that a value of a kind can be in a type, or nothing if it can be any. */
+    listLiterals: (type: ts.Type, kind: PrimitiveKind) => {
+      const literals: (string | number | boolean)[] = [];
+      for (const member of listMembers(type)) {
+        const isFitting =
+          member.kind === undefined ||
+          member.kind === kind ||
+          (member.kind === "object" &&
+            checker.isTypeAssignableTo(getPrimitiveType(kind), member.type));
+        if (!isFitting) continue;
+        const literal = member.kind === kind ? getLiteral(member.type) : undefined;
+        if (literal === undefined) return undefined;
+        literals.push(literal);
+      }
+      return literals;
+    },
+    hasKind: (type: ts.Type, kind: Kind) =>
+      listMembers(type).some((member) => member.kind === undefined || member.kind === kind),
+  };
+};
