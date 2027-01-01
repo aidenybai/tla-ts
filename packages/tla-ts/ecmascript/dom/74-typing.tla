@@ -144,10 +144,12 @@ WebChangeOnBlur(s, element) ==
       s1 == SetSlots(s, element, [wasValue |-> Absent, isJudged |-> TRUE])
   IN IF was = Absent THEN s ELSE IF was = WebTextOf(s, element) THEN SetSlots(s, element, [wasValue |-> Absent]) ELSE WebFireWith(s1, element, "Event", N("change"), [bubbles |-> True]).s
 
+\* What Enter does, which makes no element in a host for plain text.
+EditEnters(editable, isShifted) == IF isShifted \/ WebLower(editable) = N("plaintext-only") THEN N("insertLineBreak") ELSE N("insertParagraph")
 \* A key in an editing host (execCommand §4).
 EditHosted(s, host, name, isShifted, isWordAsked) ==
   LET isWord == isWordAsked /\ (IF WebPage(s).selected = Null THEN TRUE ELSE WebIsCollapsed(s, WebPage(s).selected))
-      kind == CASE name = N("Backspace") -> IF isWord THEN N("deleteWordBackward") ELSE N("deleteContentBackward") [] name = N("Delete") -> IF isWord THEN N("deleteWordForward") ELSE N("deleteContentForward") [] name = N("Enter") -> IF isShifted THEN N("insertLineBreak") ELSE N("insertParagraph") [] OTHER -> N("insertText")
+      kind == CASE name = N("Backspace") -> IF isWord THEN N("deleteWordBackward") ELSE N("deleteContentBackward") [] name = N("Delete") -> IF isWord THEN N("deleteWordForward") ELSE N("deleteContentForward") [] name = N("Enter") -> EditEnters(WebAttrOr(s, host, N("contenteditable"), <<>>), isShifted) [] OTHER -> N("insertText")
       isInsert == kind = N("insertText")
       asked == EditAsk(s, host, kind, IF isInsert THEN name ELSE Absent, IF isInsert THEN name ELSE IF name = N("Enter") THEN <<10>> ELSE Absent)
   IN IF Val(asked) = False THEN asked.s ELSE EditApply(asked.s, host, kind, name)
