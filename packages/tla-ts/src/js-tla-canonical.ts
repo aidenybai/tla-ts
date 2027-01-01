@@ -4903,13 +4903,14 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
       const isDerived =
         isCanonicalPage(beforePage) &&
         isCanonicalPage(afterPage) &&
-        afterPage.sources === beforePage.sources &&
-        beforePage.writtenSlots === undefined;
+        (beforePage.origin ?? beforePage) === (afterPage.origin ?? afterPage);
       if (!isDerived && valuesEqual(beforePage, afterPage)) continue;
       const beforeRecords = isCanonicalPage(beforePage) ? undefined : getList(beforePage);
       const afterRecords = isCanonicalPage(afterPage) ? undefined : getList(afterPage);
       for (let slot = 0; slot < count; slot++) {
-        if (isDerived && !isWrittenSlot(afterPage, slot)) continue;
+        if (isDerived && !isWrittenSlot(beforePage, slot) && !isWrittenSlot(afterPage, slot)) {
+          continue;
+        }
         const beforeRecord = isCanonicalPage(beforePage)
           ? getPageRecord(beforePage, slot)
           : beforeRecords?.[slot];
