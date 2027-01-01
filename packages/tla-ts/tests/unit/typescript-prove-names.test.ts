@@ -88,6 +88,27 @@ describe("prove reads a name that Node reads and TypeScript reports", () => {
     expect(await getStep(source, files, "/spec.mjs")).toBe("size' = a_");
   });
 
+  it.each([
+    ["an export of a CommonJS file", "exports._\u0897 = 7;", "_\u0897"],
+    [
+      "a CommonJS file's own variables",
+      "const _\u0897 = 3; const a\u0897 = 4; exports.size = _\u0897 + a\u0897;",
+      "size",
+    ],
+    ["a CommonJS file's variable await", "var await = 6; exports.size = await + 1;", "size"],
+    ["a CommonJS file's HTML-like comment", "exports.size = 7 <!-- 1\n;", "size"],
+  ])("in %s", async (_title, text, name) => {
+    const source = `import { ${name} as read } from "./part.cjs";\nlet last = 0;\nexport const step = () => { last = read; };\nexport const isRight = () => last !== 7;\n`;
+    expect(await getStep(source, new Map([["/part.cjs", text]]), "/spec.mjs")).toBe(
+      "/\\ last' = 7",
+    );
+  });
+
+  it("in the text of a function that the program makes", async () => {
+    const source = getProgram("", 'new Function("_\u0897", "return _\u0897 + 3")(4)');
+    expect(await getStep(source)).toBe("/\\ size' = 7");
+  });
+
   it("and shows it in an error at its own position", async () => {
     const source = getProgram("const a\u0897 = 7; export const b\u0897 = a\u0897;", "1");
     await expect(getStep(source)).rejects.toThrow(

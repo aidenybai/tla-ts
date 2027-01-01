@@ -16,6 +16,7 @@ import {
 import type { createGlobals } from "./builtins";
 import { Thrown, type Heap } from "./heap";
 import { closeAfter, iterate } from "./iteration";
+import { readNodeNames } from "../program";
 import { hasUseStrict } from "../spec/eval-code";
 import {
   createDataProperty,
@@ -2027,12 +2028,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const compileFunction = (texts: readonly string[]) => {
     const parameters = texts.slice(0, -1).join();
     const text = `(function anonymous(${parameters}\n) {\n${texts.at(-1) ?? ""}\n})`;
-    const file = ts.createSourceFile(
-      "function.cjs",
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.JS,
+    const file = readNodeNames(
+      ts.createSourceFile("function.cjs", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS),
+      { isScript: true },
     );
     const statement = file.statements[0];
     const scope = createScope(undefined, {

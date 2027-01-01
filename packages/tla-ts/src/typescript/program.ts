@@ -12,7 +12,7 @@ import {
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { canNodeRead, isScriptFile, USUALLY_READ_CODES } from "./early-errors";
-import { getParseErrors, readJavaScript } from "./spec/javascript-syntax";
+import { getParseErrors, isMisread, readJavaScript } from "./spec/javascript-syntax";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
@@ -2120,21 +2120,22 @@ export interface ProgramText {
 const getReportedErrors = (file: ts.SourceFile) =>
   (getParseErrors(file) ?? []).filter((error) => !USUALLY_READ_CODES.has(error.code));
 
-const readNodeNames = (
+interface NodeNameOptions {
+  isScript: boolean;
+}
+
+/** Reads the names and comments that Node reads and TypeScript misreads in a file. */
+export const readNodeNames = (
   file: ts.SourceFile,
-  languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
-  system: ProgramSystem,
+  options: NodeNameOptions,
+  parse = (text: string) => ts.createSourceFile(file.fileName, text, ts.ScriptTarget.ESNext, true),
 ) => {
   const errors = getReportedErrors(file);
-  if (file.isDeclarationFile || errors.length === 0) return file;
-  const read = readJavaScript(
-    { sourceFile: file, errors },
-    { isScript: isScriptFile(file) },
-    (text) => {
-      const sourceFile = createFile(file.fileName, text, languageVersion, system);
-      return { sourceFile, errors: getReportedErrors(sourceFile) };
-    },
-  );
+  if (errors.length === 0 && !(options.isScript && isMisread(file))) return file;
+  const read = readJavaScript({ sourceFile: file, errors }, options, (text) => {
+    const sourceFile = parse(text);
+    return { sourceFile, errors: getReportedErrors(sourceFile) };
+  });
   return read ?? file;
 };
 
@@ -2337,7 +2338,11 @@ const createRootsProgram = (
       const languageVersion = fileName === roots[0] ? parseAllJsDoc(nodeOptions) : nodeOptions;
       if (loading.isReadingNodeNames === true) {
         const file = getSourceFile(fileName, languageVersion);
-        return file && readNodeNames(file, languageVersion, system);
+        return file === undefined || file.isDeclarationFile
+          ? file
+          : readNodeNames(file, { isScript: isScriptFile(file) }, (text) =>
+              createFile(fileName, text, languageVersion, system),
+            );
       }
       if (runFiles !== undefined) {
         // oxlint-disable-next-line tla-ts/no-joined-keys -- JSON text holds no line break, so it ends at the separator

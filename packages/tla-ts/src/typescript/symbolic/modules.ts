@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isNodeModule } from "../common-js";
 import { getBoundNames, hasModifier } from "../context";
-import { parseFile } from "../program";
+import { parseFile, readNodeNames } from "../program";
 import { parseCommonJs } from "../spec/cjs-lexer";
 import { createModuleResolver, getModuleFormat } from "../spec/resolve";
 import type { ProgramSystem } from "../system";
@@ -127,7 +127,13 @@ export const runModules = (
     if (known !== undefined) return known;
     const text = readFile(path, literal);
     return !path.endsWith(".json") && getModuleFormat(path, text, system) === "module"
-      ? load(path, sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text))
+      ? load(
+          path,
+          readNodeNames(
+            sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text),
+            { isScript: false },
+          ),
+        )
       : addCommonJs(path);
   };
 
@@ -236,13 +242,17 @@ export const runModules = (
       const initial = heap.get(module.object, "exports");
       const require = createRequire(module.path);
       if (initial instanceof JsObject) {
-        interpreter.executeCommonJs(parseFile(module.path, text), initial, [
-          ["exports", initial],
-          ["require", require],
-          ["module", module.object],
-          ["__filename", module.path],
-          ["__dirname", module.path.slice(0, module.path.lastIndexOf("/"))],
-        ]);
+        interpreter.executeCommonJs(
+          readNodeNames(parseFile(module.path, text), { isScript: true }),
+          initial,
+          [
+            ["exports", initial],
+            ["require", require],
+            ["module", module.object],
+            ["__filename", module.path],
+            ["__dirname", module.path.slice(0, module.path.lastIndexOf("/"))],
+          ],
+        );
       }
     }
     heap.set(module.object, "loaded", true);
