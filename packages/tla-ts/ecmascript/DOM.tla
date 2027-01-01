@@ -4487,6 +4487,7 @@ RECURSIVE FormEntries(_, _, _, _)
 RECURSIVE FormWrapped(_, _)
 RECURSIVE FormLine(_, _)
 RECURSIVE FormEntriesOf(_, _, _, _, _)
+RECURSIVE FilePathOf(_, _)
 RECURSIVE WebSlotOr(_, _, _, _)
 RECURSIVE WebScalar(_)
 RECURSIVE WebIsOptionDisabled(_, _)
@@ -59786,14 +59787,14 @@ HTMLInputElement_get_value(s, this) ==
   LET mode == WebValueMode(WebInputType(s, this))
       text == WebAttrOrAbsent(s, this, N("value"))
   IN Ok(s, Str(CASE mode = "value" -> WebControlValue(s, this)
-                 [] mode = "filename" -> <<>>
+                 [] mode = "filename" -> FilePathOf(s, this)
                  [] text # Absent -> text
                  [] mode = "default" -> <<>>
                  [] OTHER -> N("on")))
 HTMLInputElement_set_value(s, this, v) ==
   LET mode == WebValueMode(WebInputType(s, this)) IN
   CASE mode = "value" -> Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE]), this, v.value), Undefined)
-    [] mode = "filename" -> IF v = EmptyStr THEN Ok(s, Undefined) ELSE WebThrow(s, "InvalidStateError")
+    [] mode = "filename" -> IF v = EmptyStr THEN Ok(SetSlots(s, this, [files |-> Null]), Undefined) ELSE WebThrow(s, "InvalidStateError")
     [] OTHER -> WebSetText(s, this, N("value"), v.value)
 HTMLInputElement_get_checked(s, this) == Ok(s, Bool(WebFlag(s, this, "isChecked")))
 HTMLInputElement_set_checked(s, this, v) == Ok(WebSetChecked(SetSlots(s, this, [isCheckedDirty |-> TRUE]), this, v = True), Undefined)
@@ -68642,6 +68643,10 @@ FormEntriesOf(s, controls, submitter, charset, acc) ==
       side == IF dirname = <<>> \/ ~isAuto THEN <<>> ELSE <<Entry(dirname, WebDirection(s, field))>>
       s1 == IF type = N("file") /\ files = <<>> /\ ~isSkipped /\ name # <<>> THEN empty.s ELSE s
   IN FormEntriesOf(s1, Tail(controls), submitter, charset, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> -> <<>> [] OTHER -> found \o side))
+FilePathOf(s, input) ==
+  LET chosen == WebSlotOr(s, input, "files", Null)
+      files == IF chosen = Null THEN <<>> ELSE Slots(s, chosen).files
+  IN IF files = <<>> THEN <<>> ELSE N("C:\\fakepath\\") \o Slots(s, files[1]).name.value
 WebSlotOr(s, v, name, default) == LET slots == O(s, v).slots IN IF name \in DOMAIN slots THEN slots[name] ELSE default
 WebScalar(units) == ToWellFormed(units, 0, <<>>)
 WebIsOptionDisabled(s, option) ==

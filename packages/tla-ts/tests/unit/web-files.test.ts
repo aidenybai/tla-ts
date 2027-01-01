@@ -66,3 +66,19 @@ describe.each([
     ).toEqual(cases.map((entry) => entry[1]));
   });
 });
+
+it("tells the first file of a file input behind a path that isn't real", async () => {
+  const getState = (files: string) =>
+    `[objs |-> PackHeap(<<[slots |-> [files |-> [type |-> "object", id |-> 2]]], [slots |-> [files |-> ${files}]], [slots |-> [name |-> Str(N("a.txt"))]], [slots |-> <<>>]>>)]`;
+  const getPath = (files: string, id: number) =>
+    `FilePathOf(${getState(files)}, [type |-> "object", id |-> ${id}])`;
+  const printed = await print(
+    [
+      `${getPath('<<[type |-> "object", id |-> 3]>>', 1)} = N("C:\\\\fakepath\\\\a.txt")`,
+      `${getPath("<<>>", 1)} = <<>>`,
+      `${getPath("<<>>", 4)} = <<>>`,
+    ],
+    false,
+  );
+  expect(printed).toEqual(["TRUE", "TRUE", "TRUE"]);
+});

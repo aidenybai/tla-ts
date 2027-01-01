@@ -275,6 +275,11 @@ FormEntriesOf(s, controls, submitter, charset, acc) ==
       side == IF dirname = <<>> \/ ~isAuto THEN <<>> ELSE <<Entry(dirname, WebDirection(s, field))>>
       s1 == IF type = N("file") /\ files = <<>> /\ ~isSkipped /\ name # <<>> THEN empty.s ELSE s
   IN FormEntriesOf(s1, Tail(controls), submitter, charset, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> -> <<>> [] OTHER -> found \o side))
+\* What a file input tells of the files that the user chose: the name of the first (https://html.spec.whatwg.org/multipage/input.html#fakepath-orly).
+FilePathOf(s, input) ==
+  LET chosen == WebSlotOr(s, input, "files", Null)
+      files == IF chosen = Null THEN <<>> ELSE Slots(s, chosen).files
+  IN IF files = <<>> THEN <<>> ELSE N("C:\\fakepath\\") \o Slots(s, files[1]).name.value
 WebSlotOr(s, v, name, default) == LET slots == O(s, v).slots IN IF name \in DOMAIN slots THEN slots[name] ELSE default
 WebScalar(units) == ToWellFormed(units, 0, <<>>)
 WebIsOptionDisabled(s, option) ==
