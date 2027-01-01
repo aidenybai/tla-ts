@@ -14,7 +14,7 @@ WebEventSlots(type, init, isTrusted, time) ==
    isTrusted |-> isTrusted, time |-> time, bubbles |-> Flag("bubbles"), cancelable |-> Flag("cancelable"), init |-> init]
 \* The constructor steps of Event and of the interfaces that inherit from it.
 WebEventNew(s, this, a) ==
-  Ok(SetSlots(s, this, WebEventSlots(a[1].value, a[2], FALSE, WebNowNumber(s))), this)
+  LET ticked == WebClockTick(s) IN Ok(SetSlots(ticked, this, WebEventSlots(a[1].value, a[2], FALSE, WebNowNumber(ticked))), this)
 \* Creates an event with some attributes initialized, and returns the new state and the event.
 WebCreateEvent(s, interface, type, fields) ==
   LET d == WebConvertDictionary(s, Undefined, WebDictionaries[IF interface \in DOMAIN WebEventInits THEN WebEventInits[interface] ELSE "EventInit"], 1, <<>>)
