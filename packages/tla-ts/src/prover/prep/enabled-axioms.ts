@@ -49,6 +49,7 @@ const getEnabledOperands = (expression: Expr, builtin: Builtin) => {
 
 const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
   const names = new Set<string>();
+  let isComplete = true;
   const visit = (state: { scope: Scope | undefined; isPrimed: boolean }, inner: Expr): Expr => {
     const primed = { ...state, isPrimed: true };
     const operator = inner.kind === "Apply" && inner.operator.kind === "Internal" && inner.operator;
@@ -68,9 +69,21 @@ const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
       visit(state, inner.action);
       visit(primed, inner.subscript);
     } else if (inner.kind === "Ix") {
-      const hyp = getScopeAt(state.scope, inner.index - 1)?.hyp;
-      if (!hyp) throw new TlapmBugError();
+      const hypScope = getScopeAt(state.scope, inner.index - 1);
+      if (!hypScope) throw new TlapmBugError();
+      const hyp = hypScope.hyp;
       if (hyp.kind === "Flex" && state.isPrimed) names.add(hyp.name);
+      // Deviation from tlapm: it takes an operator that it can't look into for one without primed variables, which proves FALSE.
+      if (hyp.kind === "Fresh" && hyp.level !== "Constant") {
+        isComplete &&= !state.isPrimed && (hyp.level === "State" || hyp.level === "Unknown");
+      }
+      if (hyp.kind === "Defn") {
+        if (hyp.definition.kind !== "Operator") isComplete = false;
+        else if (getLevelInfo(hypScope.rest, hyp.definition.body).level > 0) {
+          if (state.isPrimed) isComplete = false;
+          else visit({ scope: hypScope.rest, isPrimed: false }, hyp.definition.body);
+        }
+      }
     } else if (builtin !== "ENABLED") {
       mapScoped(state, inner, visit, (current, hyp) => ({
         ...current,
@@ -80,12 +93,19 @@ const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
     return inner;
   };
   visit({ scope, isPrimed: false }, expression);
-  return names;
+  return { names, isComplete };
 };
 
 const isDisjoint = (scope: Scope | undefined, left: Expr, right: Expr) => {
-  const leftNames = getPrimedVariables(scope, left);
-  return [...getPrimedVariables(scope, right)].every((name) => !leftNames.has(name));
+  const leftVariables = getPrimedVariables(scope, left);
+  const rightVariables = getPrimedVariables(scope, right);
+  return (
+    (leftVariables.isComplete &&
+      rightVariables.isComplete &&
+      [...rightVariables.names].every((name) => !leftVariables.names.has(name))) ||
+    (leftVariables.isComplete && leftVariables.names.size === 0) ||
+    (rightVariables.isComplete && rightVariables.names.size === 0)
+  );
 };
 
 const getRule = (scope: Scope | undefined, goal: Expr): Rule | undefined => {

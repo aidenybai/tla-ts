@@ -47,6 +47,31 @@ describe("prove follows tlapm's default method", () => {
     expect(result.obligations.filter((obligation) => obligation.status === "failed")).toEqual([]);
   });
 
+  it.each([
+    ["x", "failed"],
+    ["y", "proved"],
+  ])("looks into a hidden action that primes %s before ENABLEDaxioms", async (variable, status) => {
+    const result = await prove({
+      cache: false,
+      source: String.raw`---- MODULE Hidden ----
+EXTENDS Integers, TLAPS
+VARIABLES x, y
+A == x' = 1
+B == ${variable}' = 2
+THEOREM ENABLED (A /\ B)
+<1>1. A \in BOOLEAN
+  BY DEF A
+<1>2. B \in BOOLEAN
+  BY DEF B
+<1>3. (ENABLED A) /\ (ENABLED B)
+  BY ExpandENABLED DEF A, B
+<1>4. QED
+  BY <1>1, <1>2, <1>3, ENABLEDaxioms
+====`,
+    });
+    expect(result.obligations[0].status).toBe(status);
+  });
+
   it("reads prover pragmas and locations in a module with CR line endings", async () => {
     const result = await prove({
       cache: false,
