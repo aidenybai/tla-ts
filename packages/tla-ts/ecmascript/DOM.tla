@@ -9087,6 +9087,9 @@ RECURSIVE XmlFind(_, _, _)
 RECURSIVE XmlRun(_)
 RECURSIVE XmlEvents(_, _)
 RECURSIVE XmlStep(_)
+RECURSIVE XmlText(_, _, _)
+RECURSIVE XmlReference(_, _, _)
+RECURSIVE XmlInner(_, _, _)
 RECURSIVE XmlNameEnd(_, _)
 RECURSIVE XmlInstruction(_)
 RECURSIVE XmlType(_)
@@ -92445,9 +92448,11 @@ XmlStep(x) ==
       next == WebFirstOf(x.u, {60}, x.i)
       raw == SubSeq(x.u, x.i, next - 1)
       text == XmlExpand(x, raw, FALSE)
+      reference == XmlReference(x, raw, 1)
   IN CASE x.u[x.i] # 60 ->
             IF isOutside THEN IF \A i \in DOMAIN raw : raw[i] \in XmlSpace THEN [x EXCEPT !.i = next] ELSE XmlBad(x)
-            ELSE IF text = Absent \/ XmlFind(raw, N("]]>"), 1) # 0 THEN XmlBad(x) ELSE XmlEvent(x, next, [k |-> "text", text |-> text])
+            ELSE IF XmlFind(raw, N("]]>"), 1) # 0 THEN XmlBad(x) ELSE IF reference # Absent THEN XmlInner(x, raw, reference)
+            ELSE IF text = Absent THEN XmlBad(x) ELSE XmlText(x, next, text)
        [] XmlIs(x, N("<!--")) ->
             IF comment = 0 THEN XmlBad(x) ELSE IF FetchAt(x.u, comment + 2, 1) # <<62>> THEN XmlBad(x) ELSE XmlEvent(x, comment + 3, [k |-> "comment", text |-> SubSeq(x.u, x.i + 4, comment - 1)])
        [] XmlIs(x, N("<![CDATA[")) -> IF isOutside \/ section = 0 THEN XmlBad(x) ELSE XmlEvent(x, section + 3, [k |-> "section", text |-> SubSeq(x.u, x.i + 9, section - 1)])
@@ -92455,6 +92460,22 @@ XmlStep(x) ==
        [] XmlIs(x, N("<!DOCTYPE")) -> IF ~isOutside \/ x.hasRoot \/ x.hasType THEN XmlBad(x) ELSE XmlType(x)
        [] XmlIs(x, N("</")) -> XmlClose(x)
        [] OTHER -> IF isOutside /\ x.hasRoot THEN XmlBad(x) ELSE XmlOpen(x)
+XmlText(x, i, text) ==
+  LET last == Len(x.events)
+      isJoined == IF last = 0 THEN FALSE ELSE x.events[last].k = "text"
+  IN IF isJoined THEN [x EXCEPT !.i = i, !.events[last].text = @ \o text] ELSE XmlEvent(x, i, [k |-> "text", text |-> text])
+XmlReference(x, units, i) ==
+  LET at == WebFirstOf(units, {38}, i)
+      end == WebFirstOf(units, {59}, at)
+      name == SubSeq(units, at + 1, end - 1)
+      own == SelectSeq(x.entities, LAMBDA pair : pair[1] = name)
+      isFull == IF own = <<>> THEN FALSE ELSE \E k \in DOMAIN own[1][2] : own[1][2][k] \in {38, 60}
+  IN IF end > Len(units) THEN Absent ELSE IF isFull THEN [at |-> at, end |-> end, name |-> name, text |-> own[1][2]] ELSE XmlReference(x, units, end + 1)
+XmlInner(x, raw, reference) ==
+  LET before == XmlExpand(x, SubSeq(raw, 1, reference.at - 1), FALSE)
+      told == IF before = <<>> THEN x ELSE XmlText(x, x.i, before)
+      inner == XmlRun([told EXCEPT !.u = reference.text, !.i = 1, !.base = Len(x.open), !.entities = SelectSeq(@, LAMBDA pair : pair[1] # reference.name)])
+  IN IF before = Absent THEN XmlBad(x) ELSE IF ~inner.ok \/ Len(inner.open) # Len(x.open) THEN XmlBad(x) ELSE [x EXCEPT !.i = @ + reference.end, !.events = inner.events]
 XmlNameEnd(units, i) == WebFirstOf(units, XmlSpace \cup {33, 34, 38, 39, 47, 60, 61, 62, 63, 91}, i)
 XmlInstruction(x) ==
   LET nameEnd == XmlNameEnd(x.u, x.i + 2)
@@ -92535,7 +92556,7 @@ XmlExpandFrom(x, units, i, isAttribute, acc, depth) ==
        [] isCharacter -> IF code = Absent THEN Absent ELSE Then(code)
        [] known # <<>> -> Then(known[1][2])
        [] own # <<>> ->
-            IF inner = Absent THEN Absent ELSE IF \E k \in DOMAIN own[1][2] : own[1][2][k] = 60 THEN IF isAttribute THEN Absent ELSE WebStopWhere("an XML entity that holds markup") ELSE Then(inner)
+            IF inner = Absent \/ \E k \in DOMAIN own[1][2] : own[1][2][k] = 60 THEN Absent ELSE Then(inner)
        [] x.isHtml /\ name \in DOMAIN HtmlEntities -> Then(HtmlEntities[name])
        [] OTHER -> Absent
 XmlCode(name) ==
