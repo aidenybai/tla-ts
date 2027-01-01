@@ -12,13 +12,13 @@ WebOriginUrl(s) == IF WebPage(s).origin # Absent THEN WebPage(s).origin ELSE IF 
 WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
       fallback == WebFallbackBaseUrl(s, doc)
-      parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
+      parsed == WebEncodedFrom(s, doc, fallback, WebAttrOrAbsent(s, bases[1], N("href")))
   IN IF bases = <<>> THEN WebSlotOr(s, doc, "baseOverride", fallback) ELSE IF WebFlag(s, bases[1], "isRefused") THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
 \* Parses a URL whose query is in the encoding of a document (HTML §2.4.2).
-WebEncodingParse(s, doc, units) ==
+WebEncodingParse(s, doc, units) == WebEncodedFrom(s, doc, WebBaseUrl(s, doc), units)
+WebEncodedFrom(s, doc, base, units) ==
   LET charset == WebCharset(s, doc)
-      base == WebBaseUrl(s, doc)
       hash == WebFirstOf(units, {35}, 1)
       mark == WebFirstOf(units, {63}, 1)
       Miss(point) == N("%26%23") \o IntUnits(point) \o N("%3B")

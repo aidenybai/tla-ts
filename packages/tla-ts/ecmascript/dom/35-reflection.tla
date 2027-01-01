@@ -255,7 +255,8 @@ HTMLButtonElement_get_formAction(s, this) == WebActionUrl(s, this, N("formaction
 HTMLBaseElement_get_href(s, this) ==
   LET text == WebAttrOrAbsent(s, this, N("href"))
       units == IF text = Absent THEN <<>> ELSE text
-      parsed == WebParseUrl(units, WebFallbackBaseUrl(s, O(s, this).slots.doc))
+      doc == O(s, this).slots.doc
+      parsed == WebEncodedFrom(s, doc, WebFallbackBaseUrl(s, doc), units)
   IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE units))
 HTMLBaseElement_set_href(s, this, v) == WebSetText(s, this, N("href"), v.value)
 HTMLOrSVGOrMathMLElement_get_tabIndex(s, this) ==
