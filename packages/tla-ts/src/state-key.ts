@@ -658,16 +658,38 @@ class ChangedParts {
   }
 }
 
+const NO_PARENT = -2;
+
+const countParts = (variables: KeyVariable[], state: Plain[]) => {
+  let count = 0;
+  for (let index = 0; index < variables.length; index++) {
+    const variable = variables[index];
+    const isSplit = variable.split !== Split.None;
+    count += isSplit ? getItems(state[variable.variable]).length + 1 : 1;
+  }
+  return count;
+};
+
+/** The hashes of the images of a parent, which its successors and the next parent start from. */
 class ParentKeys {
   state: Plain[] | undefined;
+  /** The values of the parent and of the one before it, which a search may write over in their states. */
+  kept: Plain[];
+  earlier: Plain[];
+  number: number;
+  /** What the parent changes of the one before it. */
+  readonly moved: ChangedParts;
+  movedNumber: number;
+  isMovedShort: boolean;
   readonly variables: KeyVariable[];
   readonly signatures: (SignatureNode | undefined)[];
   readonly parts: ChangedParts;
   readonly totals: Int32Array;
   readonly removed: Int32Array;
   readonly hashes: Int32Array;
-  readonly known: Uint8Array;
-  isSummed: boolean;
+  /** The number of the last parent that has each hash. */
+  readonly known: Int32Array;
+  summed: number;
 
   constructor(
     variables: KeyVariable[],
@@ -676,20 +698,44 @@ class ParentKeys {
     imageCount: number,
   ) {
     this.state = undefined;
+    this.kept = [];
+    this.earlier = [];
+    this.number = 0;
+    this.moved = new ChangedParts();
+    this.movedNumber = NO_PARENT;
+    this.isMovedShort = false;
     this.variables = variables;
     this.signatures = signatures;
     this.parts = new ChangedParts();
     this.totals = new Int32Array(atomCount);
     this.removed = new Int32Array(atomCount);
     this.hashes = new Int32Array(imageCount * 2);
-    this.known = new Uint8Array(imageCount);
-    this.isSummed = false;
+    this.known = new Int32Array(imageCount).fill(NO_PARENT);
+    this.summed = NO_PARENT;
   }
 
   start(state: Plain[] | undefined) {
     this.state = state;
-    this.isSummed = false;
-    this.known.fill(0);
+    if (state === undefined) return;
+    const kept = this.earlier;
+    this.earlier = this.kept;
+    this.kept = kept;
+    for (let index = 0; index < state.length; index++) kept[index] = state[index];
+    this.number = (this.number + 1) | 0;
+    if (this.number >= 0) return;
+    this.number = 0;
+    this.known.fill(NO_PARENT);
+    this.summed = NO_PARENT;
+    this.movedNumber = NO_PARENT;
+  }
+
+  /** Whether going on from the parent before is less work than starting from nothing. */
+  private isNearEarlier(parent: Plain[]) {
+    if (this.movedNumber === this.number) return this.isMovedShort;
+    this.movedNumber = this.number;
+    this.moved.find(this.variables, parent, this.earlier);
+    this.isMovedShort = this.moved.count < countParts(this.variables, parent);
+    return this.isMovedShort;
   }
 
   private addAll(state: Plain[], sums: Int32Array) {
@@ -709,13 +755,28 @@ class ParentKeys {
       return;
     }
     const totals = this.totals;
-    if (!this.isSummed) this.addAll(parent, totals);
-    this.isSummed = true;
-    const parts = this.parts;
+    const number = this.number;
+    if (this.summed !== number) {
+      if (this.summed === number - 1 && this.isNearEarlier(parent)) {
+        this.addChanges(this.moved, this.earlier, parent, totals, totals);
+      } else this.addAll(parent, totals);
+      this.summed = number;
+    }
+    this.addChanges(this.parts, parent, state, totals, added);
+  }
+
+  /** Writes the sums of a state, given those of one that it changes. */
+  private addChanges(
+    parts: ChangedParts,
+    from: Plain[],
+    state: Plain[],
+    sums: Int32Array,
+    added: Int32Array,
+  ) {
     const count = parts.count | 0;
     const removed = this.removed;
     for (let atom = 0; atom < removed.length; atom++) {
-      added[atom] = totals[atom];
+      added[atom] = sums[atom];
       removed[atom] = 0;
     }
     let whole = -1;
@@ -726,13 +787,13 @@ class ParentKeys {
       if (isSplitSignature(node) && this.variables[variable].split !== Split.None) {
         const item = parts.items[part] | 0;
         if (item < 0) continue;
-        const sums = parts.signs[part] < 0 ? removed : added;
-        addItemSignature(node, item, parts.values[part], sums);
+        const target = parts.signs[part] < 0 ? removed : added;
+        addItemSignature(node, item, parts.values[part], target);
         continue;
       }
       whole = variable;
       const place = this.variables[variable].variable;
-      addSignature(node, parent[place], 1, removed);
+      addSignature(node, from[place], 1, removed);
       addSignature(node, state[place], 1, added);
     }
     for (let atom = 0; atom < removed.length; atom++) {
@@ -750,21 +811,22 @@ class ParentKeys {
     }
     const hashes = this.hashes;
     const place = image << 1;
-    if (this.known[image] === 0) {
-      hasher.addState(variables, parent);
+    const number = this.number;
+    const known = this.known[image];
+    hasher.low = hashes[place];
+    hasher.high = hashes[place + 1];
+    if (known !== number) {
+      if (known === number - 1 && this.isNearEarlier(parent)) this.addParts(hasher, this.moved);
+      else hasher.addState(variables, parent);
       hashes[place] = hasher.low;
       hashes[place + 1] = hasher.high;
-      this.known[image] = 1;
-    } else {
-      hasher.low = hashes[place];
-      hasher.high = hashes[place + 1];
+      this.known[image] = number;
     }
-    this.addParts(hasher);
+    this.addParts(hasher, this.parts);
   }
 
-  addParts(hasher: KeyHasher) {
+  private addParts(hasher: KeyHasher, parts: ChangedParts) {
     const variables = this.variables;
-    const parts = this.parts;
     const count = parts.count | 0;
     for (let part = 0; part < count; part++) {
       const variable = variables[parts.variables[part]];
