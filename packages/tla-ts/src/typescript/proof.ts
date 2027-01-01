@@ -439,6 +439,19 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
   });
 };
 
+const RECORD_FIELD = /[[,]\s*([\p{ID_Continue}$]+)\s+\|->/gu;
+
+const findPropertyName = (root: ts.Node, name: string): ts.Node | undefined =>
+  ts.isObjectLiteralElement(root) && root.name !== undefined && root.name.getText() === name
+    ? root.name
+    : ts.forEachChild(root, (child) => findPropertyName(child, name));
+
+const createFieldError = (files: readonly ts.SourceFile[], name: string) =>
+  new TlaTypeScriptError(
+    `tla-ts can't prove the property ${name}: TLA+ has no field of that name`,
+    files.map((file) => findPropertyName(file, name)).find((found) => found !== undefined),
+  );
+
 const TRANSLATED_TAGS = new Set(["invariant", "fair", "strongFair"]);
 
 export const compileProofSpec = (options: CompileOptions): ProofSpec => {
@@ -459,12 +472,14 @@ export const compileProofSpec = (options: CompileOptions): ProofSpec => {
     );
   }
   const name = getModuleName(fileName);
-  return {
+  const source = printProofModule(
     name,
-    source: printProofModule(
-      name,
-      readProofModule(program.sourceFile, program.checker, system),
-      program.sourceFile,
-    ),
-  };
+    readProofModule(program.sourceFile, program.checker, system),
+    program.sourceFile,
+  );
+  const field = [...source.matchAll(RECORD_FIELD)]
+    .map((match) => match[1])
+    .find((candidate) => getFreshName(candidate, 0) !== candidate);
+  if (field === undefined) return { name, source };
+  throw createFieldError(program.sourceFiles, field);
 };

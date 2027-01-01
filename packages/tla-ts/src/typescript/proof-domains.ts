@@ -2,7 +2,6 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { formatString } from "../printer";
 import { isGlobalType, isTypeReference } from "./context";
-import { getFreshName } from "./names";
 import { isTlaString } from "./spec/units";
 
 export const formatProofString = (value: string, node: ts.Node) => {
@@ -77,14 +76,6 @@ const getLiteral = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node) => {
 
 export const INTEGER_ASSUMPTION = "Numbers are integers, and no result passes 2^53";
 
-export const getRecordField = (name: string, node: ts.Node) => {
-  if (getFreshName(name, 0) === name) return name;
-  throw new TlaTypeScriptError(
-    `tla-ts can't prove the property ${name}: TLA+ has no field of that name`,
-    node,
-  );
-};
-
 /** The TLA+ set of the values a TypeScript type takes, with number as Int. */
 export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node): string => {
   if (type.flags & ts.TypeFlags.Boolean) return "BOOLEAN";
@@ -133,7 +124,7 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
         node,
       );
     }
-    return `${getRecordField(property.name, node)}: ${getDomain(checker, checker.getTypeOfSymbol(property), node)}`;
+    return `${property.name}: ${getDomain(checker, checker.getTypeOfSymbol(property), node)}`;
   });
   return `[${fields.join(", ")}]`;
 };

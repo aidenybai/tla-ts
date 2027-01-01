@@ -109,10 +109,27 @@ describe("prove reads a property name that TLA+ has no field for", () => {
     expect(await getStep(source)).toBe("/\\ size' = 7");
   });
 
+  it("and proves a contract over an object whose type has a symbol as a key", async () => {
+    const source = `import { TLA } from "tla";
+const mark: unique symbol = Symbol("own");
+interface Item { id: number; [mark]: true }
+export const run = ((item: Item): number => item.id) as (item: Item) => number;
+TLA.contract(run, ({ args, exit }) => exit.ok && exit.value === args[0].id);
+`;
+    await expect(
+      getProgramProof({ source, files: new Map(), fileName: "/spec.ts" }),
+    ).resolves.toMatchObject({ isCompiled: false });
+  });
+
+  it("and leaves out an object that the program never reads", async () => {
+    const source = `let list: number[] = [];\nexport const step = () => { const box = { \u00e9: 1 }; list = [...list, list.length]; };\nexport const isRight = () => list.length >= 0;\n`;
+    expect(await getStep(source)).toBe("list' = Append(list, Len(list))");
+  });
+
   it("and refuses it in the state", async () => {
     const source = `let state: { \u00e9: number } = { \u00e9: 0 };\nexport const step = () => { state = { \u00e9: state.\u00e9 + 1 }; };\nexport const isRight = () => state.\u00e9 >= 0;\n`;
     await expect(getStep(source)).rejects.toThrow(
-      "tla-ts can't prove the property \u00e9: TLA+ has no field of that name",
+      "/spec.ts:1:30 tla-ts can't prove the property \u00e9: TLA+ has no field of that name",
     );
   });
 });
