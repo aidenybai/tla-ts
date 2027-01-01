@@ -1342,47 +1342,58 @@ export const warnChangedUnchanged = (
 };
 
 const unfoldUnchanged = (
-  expression: Expression,
-  scope: Scope | undefined,
+  givenExpression: Expression,
+  givenScope: Scope | undefined,
   context: Context,
 ): { body: Expression; scope: Scope | undefined } | undefined => {
-  switch (expression.kind) {
-    case "Tuple":
-    case "EnabledVariable":
-      return { body: expression, scope };
-    case "Label":
-      return unfoldUnchanged(expression.body, scope, context);
-    case "Let": {
-      const bound = bindDefinitions(expression.definitions, { ...context, scope });
-      return unfoldUnchanged(expression.body, bound, context);
-    }
-    case "Identifier": {
-      const binding = lookupScope(scope, expression.name);
-      if (binding?.kind === "Thunk" && !binding.isReleased) {
-        return unfoldUnchanged(binding.expression, binding.scope, context);
+  let expression = givenExpression;
+  let scope = givenScope;
+  for (;;) {
+    switch (expression.kind) {
+      case "Tuple":
+      case "EnabledVariable":
+        return { body: expression, scope };
+      case "Label":
+        expression = expression.body;
+        continue;
+      case "Let":
+        scope = bindDefinitions(expression.definitions, { ...context, scope });
+        expression = expression.body;
+        continue;
+      case "Identifier": {
+        const binding = lookupScope(scope, expression.name);
+        if (binding?.kind === "Thunk" && !binding.isReleased) {
+          expression = binding.expression;
+          scope = binding.scope;
+          continue;
+        }
+        const operator = binding?.kind === "Operator" ? binding.operator : undefined;
+        if (operator?.kind === "Closure" && operator.params.length === 0) {
+          expression = operator.body;
+          scope = operator.scope;
+          continue;
+        }
+        const definition = binding
+          ? undefined
+          : getZeroArityBody(expression.name, context.environment);
+        if (!definition) return { body: expression, scope };
+        expression = definition.body;
+        scope = undefined;
+        continue;
       }
-      const operator = binding?.kind === "Operator" ? binding.operator : undefined;
-      if (operator?.kind === "Closure" && operator.params.length === 0) {
-        return unfoldUnchanged(operator.body, operator.scope, context);
+      case "Apply": {
+        const inner = scope === context.scope ? context : { ...context, scope };
+        const operator = resolveApplyOperator(expression, inner);
+        if (operator?.kind !== "Closure" || operator.params.length !== expression.args.length) {
+          return undefined;
+        }
+        scope = bindOperatorArguments(operator, expression.args, inner);
+        expression = operator.body;
+        continue;
       }
-      const definition = binding
-        ? undefined
-        : getZeroArityBody(expression.name, context.environment);
-      return definition
-        ? unfoldUnchanged(definition.body, undefined, context)
-        : { body: expression, scope };
-    }
-    case "Apply": {
-      const inner = scope === context.scope ? context : { ...context, scope };
-      const operator = resolveApplyOperator(expression, inner);
-      if (operator?.kind !== "Closure" || operator.params.length !== expression.args.length) {
+      default:
         return undefined;
-      }
-      const bound = bindOperatorArguments(operator, expression.args, inner);
-      return unfoldUnchanged(operator.body, bound, context);
     }
-    default:
-      return undefined;
   }
 };
 
