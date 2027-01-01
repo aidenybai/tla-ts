@@ -8,11 +8,11 @@ const getPoint = (across: number, down: number) =>
 
 const getShape = (
   outlines: readonly (readonly (readonly [number, number])[])[],
-  isEvenOdd = false,
+  options: { isEvenOdd?: boolean } = {},
 ) =>
   `CanvasShape(<<${outlines
     .map((points) => `<<${points.map((point) => getPoint(point[0], point[1])).join(", ")}>>`)
-    .join(", ")}>>, ${isEvenOdd ? "TRUE" : "FALSE"})`;
+    .join(", ")}>>, ${options.isEvenOdd ? "TRUE" : "FALSE"})`;
 
 const getSquare = (from: number, until: number) =>
   [
@@ -46,7 +46,7 @@ describe.each([
         ])}, <<-1, 0, 4, 2>>)`,
         `CanvasCover(${getShape([])}, <<0, 0, 2, 1>>)`,
       ],
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(covers).toEqual([
       "<<64, 128, 32, 0, 128, 256, 64, 0, 0, 0, 0, 0>>",
@@ -61,10 +61,10 @@ describe.each([
     const covers = await print(
       [
         `CanvasCover(${getShape(outlines)}, ${box})`,
-        `CanvasCover(${getShape(outlines, true)}, ${box})`,
+        `CanvasCover(${getShape(outlines, { isEvenOdd: true })}, ${box})`,
         `CanvasCover(${getShape([getSquare(0, 4), getSquare(1, 3).toReversed()])}, ${box})`,
       ],
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(covers).toEqual(["<<256, 256, 256, 256>>", "<<256, 0, 0, 256>>", "<<256, 0, 0, 256>>"]);
   });

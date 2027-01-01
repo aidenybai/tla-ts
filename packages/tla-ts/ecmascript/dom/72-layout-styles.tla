@@ -333,6 +333,11 @@ LayoutWrapped(frags, node, v) ==
 \* The matrix of the fragments of a node, from the transforms of it and what it's in, up to the node stop. It's Absent for none.
 LayoutTurnOf(g, frags, node, stop) ==
   IF g.turners = {} \/ node = Null THEN Absent ELSE LET whole == LayoutTurnDeep(g, frags, node, stop) IN IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
+\* The same for a box of a node, since each fragment turns around its own origin (https://drafts.csswg.org/css-break-4/#transforms).
+LayoutTurnOne(g, frags, one, stop) ==
+  LET own == IF g.turners = {} \/ one.k # "box" THEN <<>> ELSE SelectSeq(frags, LAMBDA frag : frag.node = one.node /\ frag.k = "box")
+      isSplit == Len(own) > 1 /\ one \in Range(own) /\ (IF Len(own) > 1 THEN LayoutValues(g, one.node)[N("display")] \notin {N("table"), N("inline-table")} ELSE FALSE)
+  IN LayoutTurnOf(g, IF isSplit THEN SelectSeq(frags, LAMBDA frag : frag.node # one.node \/ frag.k # "box" \/ frag = one) ELSE frags, one.node, stop)
 \* A turn of what is in a node without a box, which stays deep only in one that keeps depth: only the parent of an element gives it depth.
 LayoutPassed(g, node, turn) == IF turn.is2D THEN turn ELSE IF (IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutIsDeep(LayoutValues(g, node)) ELSE FALSE) THEN turn ELSE LayoutFlat(turn)
 \* The same with the depth that the node has in what holds it.

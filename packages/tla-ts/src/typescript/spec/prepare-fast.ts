@@ -121,7 +121,7 @@ RootOrder(r) == r.c.type = "throw"
 `;
 
 export const getRoot = (webModules: readonly string[]) =>
-  ROOT.replace("ProgramCode", [...webModules, "ProgramCode"].join(", "));
+  ROOT.replace("ProgramCode", () => [...webModules, "ProgramCode"].join(", "));
 
 export const getScriptSteps = (ended: string) => `VARIABLE programDone
 ${getClockRuns("ApplyTo(RunProgram, t)")}
@@ -305,8 +305,7 @@ CONSTANTS None = None Empty = Empty Absent = Absent
 ${[...HOOKS.keys()].map((hook) => `CONSTANT ${hook} <- Program${hook}`).join("\n")}
 `;
 
-export const AGENT_CONFIG = CONFIG.replace(
-  "INIT Init\nNEXT Next",
+export const AGENT_CONFIG = CONFIG.replace("INIT Init\nNEXT Next", () =>
   [
     "SPECIFICATION AgentSpec",
     "PROPERTY AgentEnds",

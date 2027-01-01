@@ -38,7 +38,7 @@ const getLow = (reach: number) => `[side |-> "low", reach |-> ${reach}]`;
 const SHARED =
   "[count |-> 3, rim |-> <<30, 40>>, slack |-> 5, names |-> <<{}, {}, {}, {}>>, tracks |-> <<>>]";
 
-const evaluate = async (expressions: readonly string[]) => print(expressions, false);
+const evaluate = async (expressions: readonly string[]) => print(expressions, { isNative: false });
 
 it("finds the gaps between spans whichever comes first", async () => {
   expect(

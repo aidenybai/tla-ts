@@ -13,7 +13,7 @@ SketchIsPast(got, node, frag) ==
       Depth(p) == NumAdd(NumAdd(NumMul(turn.m[4], p[1]), NumMul(turn.m[8], p[2])), turn.m[16])
   IN IF turn = Absent THEN FALSE ELSE IF turn.is2D THEN FALSE ELSE LET corners == LayoutCorners(Absent, frag) IN \E i \in 1..4 : ~NumLess(PosZero, Depth(corners[i]))
 SketchPlace(got, node, frag) ==
-  LET turn == LayoutTurnOf(got, got.frags, node, Null)
+  LET turn == IF WebFieldOr(frag, "node", Null) = node THEN LayoutTurnOne(got, got.frags, frag, Null) ELSE LayoutTurnOf(got, got.frags, node, Null)
       view == got.cx.view
       corners == IF "spin" \in DOMAIN frag THEN [i \in 1..4 |-> SketchTurned(got, node, PathMapped(frag.spin, LayoutCorners(Absent, frag)[i]))] \o <<>> ELSE LayoutCorners(turn, frag)
   IN IF SketchIsPast(got, node, frag) THEN SketchNumbers(<<PosZero, PosZero, view[1], PosZero, view[1], view[2], PosZero, view[2]>>) ELSE
@@ -321,7 +321,7 @@ SketchIsHollow(got, frag) ==
        /\ ~\E i \in DOMAIN got.frags : got.frags[i].node # frag.node /\ frag.node \in Range(LayoutUps(got.s, got.frags[i].node))
 SketchOf(s, id) ==
   LET held == MorphHeld(s, id)
-      shown == GlossShown(EllipsisShown(ViewOf(s, WebPageAt(s, id).document)), id)
+      shown == GlossShown(EllipsisShown(Visited(ViewOf(s, WebPageAt(s, id).document))), id)
       known == IF shown.cx = Absent THEN <<>> ELSE shown.cx.known
       isMixed == \E target \in DOMAIN known : IF "values" \notin DOMAIN known[target] THEN FALSE ELSE IF N("mix-blend-mode") \notin DOMAIN known[target].values THEN FALSE ELSE known[target].values[N("mix-blend-mode")] # N("normal") \/ known[target].values[N("backdrop-filter")] # N("none")
       got == [isMixed |-> isMixed] @@ shown

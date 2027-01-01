@@ -18,7 +18,7 @@ const WIDTHS: readonly (readonly [readonly string[], string])[] = [
 it("drops the space at the end of a line that an inline box closes after", async () => {
   const printed = await print(
     WIDTHS.map((row) => `LayoutTight(<<${row[0].join(", ")}>>, FALSE)`),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(WIDTHS.map((row) => row[1]));
 });
@@ -42,7 +42,7 @@ it("offsets a relatively positioned box by the direction of its container", asyn
     [getStyle("rtl", "ltr"), getStyle("ltr", "rtl")].map(
       (style) => `LayoutNudge(${style}, 6400, 6400)`,
     ),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["<<640, -320>>", "<<-1280, -320>>"]);
 });
@@ -61,7 +61,7 @@ it("collapses a space only into a collapsible one right before it", async () => 
       items.map(
         (item) => `<<LayoutLetsCollapse(${item}, TRUE), LayoutLetsCollapse(${item}, FALSE)>>`,
       ),
-      false,
+      { isNative: false },
     ),
   ).toEqual([
     "<<TRUE, TRUE>>",
@@ -88,7 +88,7 @@ it("lets a line end after a collapsed space behind an inline or positioned box",
   expect(
     await print(
       rows.map((row) => `LayoutHoldsEnd(<<${row.items.join(", ")}>>)`),
-      false,
+      { isNative: false },
     ),
   ).toEqual(rows.map((row) => (row.isHeld ? "TRUE" : "FALSE")));
 });

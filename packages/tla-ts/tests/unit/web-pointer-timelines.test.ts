@@ -18,7 +18,7 @@ it("puts half the progress of a pointer range at its center", async () => {
         getRange("contain", 150, 100, 200),
         getRange("contain", 100, 0, 200),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(Array(7).fill("TRUE"));
 });
@@ -39,7 +39,7 @@ it("bends an animation's progress at the center of its range", async () => {
         getTime("NumFromInt(25)", -5, -5),
         getTime("NumFromInt(-100)", 0, 75),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(Array(8).fill("TRUE"));
 });

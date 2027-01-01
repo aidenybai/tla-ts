@@ -5,7 +5,7 @@ const printAll = async (cases: readonly (readonly [string, string])[]) => {
   expect(
     await print(
       cases.map((entry) => `${entry[0]} = ${entry[1]}`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 };

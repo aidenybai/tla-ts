@@ -19,9 +19,27 @@ it("leaves out of a nesting selector what it can't stand for", async () => {
         `${getList(nest)} = <<${plain}, ${holding}>>`,
         `${getList(within)}[1][1].simple[1].list = <<${plain}>>`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE"]);
+});
+
+// https://drafts.csswg.org/selectors-4/#type-nmsp
+it("puts a compound without a type in the default namespace, but not the subject of :is()", async () => {
+  const getSpaces = (selector: string) =>
+    `LET ctx == [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE, names |-> (<<>> :> N("urn:a"))]
+         HasSpace(parts) == [i \\in DOMAIN parts |-> "space" \\in DOMAIN parts[i]] \\o <<>>
+         list == CssList(CssTokensOf(N("${selector}")), ctx)
+         inner == SelectSeq(list[1][1].simple, LAMBDA one : one.k = "is")
+     IN <<HasSpace(list[1]), IF inner = <<>> THEN <<>> ELSE HasSpace(inner[1].list[1])>>`;
+  const selectors = [".one b .two", "*|*.one", "*|*:is(.one .two)", ":is(.one)", ":host(.one)"];
+  expect(await print(selectors.map(getSpaces), { isNative: false })).toEqual([
+    "<<<<TRUE, FALSE, TRUE>>, <<>>>>",
+    "<<<<FALSE>>, <<>>>>",
+    "<<<<FALSE>>, <<TRUE, FALSE>>>>",
+    "<<<<TRUE>>, <<FALSE>>>>",
+    "<<<<FALSE>>, <<>>>>",
+  ]);
 });
 
 const getMatch = (layer: string, inline: number) =>
@@ -48,7 +66,7 @@ it("rolls an important declaration back to below its layer's normal ones", async
       getRolledBack([...sheet, ['<<"high">>', 0, "first", true]]),
       getRolledBack([...sheet, ["<<>>", 1, "first", true]]),
     ],
-    true,
+    { isNative: true },
   );
   expect(normal).toBe('<<"high", "low">>');
   expect(important).toBe('<<"low">>');
@@ -58,7 +76,9 @@ it("rolls an important declaration back to below its layer's normal ones", async
 // https://drafts.csswg.org/css-namespaces-3/#declaration
 it("reads an empty namespace name as no namespace", async () => {
   expect(
-    await print(["CssNamespace(<<>>) = Null", "CssNamespace(<<97>>) = Str(<<97>>)"], true),
+    await print(["CssNamespace(<<>>) = Null", "CssNamespace(<<97>>) = Str(<<97>>)"], {
+      isNative: true,
+    }),
   ).toEqual(["TRUE", "TRUE"]);
 });
 
@@ -77,7 +97,7 @@ it("rounds the width of a line and its distance to a box to whole pixels", async
       (entry) =>
         `CssText(CssThickParts(CssPartsOfText(N("outline-${entry[0] === "thick" ? "width" : "offset"}"), N("${entry[0]}")))) = N("${entry[1]}")`,
     ),
-    true,
+    { isNative: true },
   );
   expect(printed).toEqual(cases.map(() => "TRUE"));
 });
@@ -94,7 +114,14 @@ it("gives the cells of a table a border only where the table's own isn't zero", 
   };
   const all = `Len(CssForType(CssHintEntries, N("td")))`;
   const cases = ["1", "", "x", "0", "00", "0px"].map((border) => `${getCount(border)} = ${all}`);
-  expect(await print(cases, true)).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+  expect(await print(cases, { isNative: true })).toEqual([
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    "FALSE",
+    "FALSE",
+    "FALSE",
+  ]);
 });
 
 // https://drafts.csswg.org/css-values-5/#attr-notation
@@ -103,7 +130,7 @@ it("finds an attribute's namespace among those that the sheet declares", async (
   const getAsked = (name: string) =>
     `LET asked == CssAttrAsked(CssTokensOf(N("${name}")), (N("aa") :> N("urn:a")) @@ (N("none") :> <<>>))
   IN IF asked.lead = <<>> THEN "nothing" ELSE IF asked.lead[1].t # "ident" THEN "another" ELSE IF asked.space = Null THEN "none" ELSE IF asked.space = Str(N("urn:a")) THEN "urn:a" ELSE "wrong"`;
-  expect(await print(names.map(getAsked), true)).toEqual(
+  expect(await print(names.map(getAsked), { isNative: true })).toEqual(
     ["none", "none", "none", "urn:a", "nothing", "another", "nothing"].map((word) => `"${word}"`),
   );
 });
@@ -121,7 +148,7 @@ it("lets a value with units of a letter's size depend on what decides its font",
         getTie("em", "font-weight"),
         getTie("rch", "font-weight"),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"]);
 });
@@ -131,9 +158,8 @@ it("cascades the declarations of a position option", async () => {
   const option =
     '[block |-> <<CssDeclared([name |-> N("top"), value |-> N("1px")], FALSE)>>, base |-> Absent, spaces |-> <<>>, tree |-> Null]';
   expect(
-    await print(
-      [`CssCandidates(<<FallMatch(${option})>>, {N("top")})[1].d.value = N("1px")`],
-      false,
-    ),
+    await print([`CssCandidates(<<FallMatch(${option})>>, {N("top")})[1].d.value = N("1px")`], {
+      isNative: false,
+    }),
   ).toEqual(["TRUE"]);
 });

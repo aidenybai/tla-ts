@@ -30,7 +30,7 @@ it("matches a request with a cached one as the Service Workers standard does", a
         (entry) =>
           `CacheMatches(WebParseUrl(N(${JSON.stringify(entry[0])}), Empty).url, ${entry[1]}, ${STORED}, ${entry[2]})`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => (entry[3] ? "TRUE" : "FALSE")));
 });

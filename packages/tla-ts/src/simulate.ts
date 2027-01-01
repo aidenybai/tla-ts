@@ -572,7 +572,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       printSummary();
       return EXIT_STATUS.error;
     }
-    const text = getFailureMessage(failure, false);
+    const text = getFailureMessage(failure, { isNextState: false });
     const initial = `While working on the initial state:\n${formatErrorState(toRecord(state))}`;
     reportMessage(
       MESSAGE_CODE.initialState,
@@ -786,7 +786,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       } catch (error) {
         const headed = toProgramError(error, environment.runtimeModules);
         if (!(headed instanceof TlaHeadedError)) throw headed;
-        const text = getFailureMessage(headed, true);
+        const text = getFailureMessage(headed, { isNextState: true });
         failure = {
           ...toWorkerError(text.code, text.message, node),
           toolMessage: text.toolMessage,
@@ -880,6 +880,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           search.formatValues(node.state);
           return text;
         } catch {
+          // HACK: this pass only collects what the state prints, so a state that can't print stays as it is
           return undefined;
         }
       });

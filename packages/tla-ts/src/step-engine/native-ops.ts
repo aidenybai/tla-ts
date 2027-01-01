@@ -4,6 +4,7 @@ import {
   TlaStepEngineDifferenceError,
   TlaStepEngineFallback,
 } from "../errors";
+import { isErrorNamed } from "../realm-checks";
 import {
   CODE_KINDS,
   findStoredTreeByName,
@@ -729,13 +730,15 @@ const isAsciiIdentifier = (text: string): boolean | typeof NONE => {
   for (let i = 1; i < len; i++) {
     const c = text.charCodeAt(i);
     if (c >= 128) return NONE;
-    if (!(
-      (c >= 65 && c <= 90) ||
-      (c >= 97 && c <= 122) ||
-      c === 36 ||
-      c === 95 ||
-      (c >= 48 && c <= 57)
-    )) {
+    if (
+      !(
+        (c >= 65 && c <= 90) ||
+        (c >= 97 && c <= 122) ||
+        c === 36 ||
+        c === 95 ||
+        (c >= 48 && c <= 57)
+      )
+    ) {
       return false;
     }
   }
@@ -6273,18 +6276,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (!(first instanceof NObj) || !(second instanceof NObj)) {
         return crossing("ThrowTypeError", ["state"], [STATE]);
       }
-      return heap().getRef(
-        heap().allocObject(
-          null,
-          "proxy",
-          createRecord([
-            ["callable", isCallable(first)],
-            ["constructor", isConstructor(first)],
-            ["handler", toTla(second)],
-            ["target", toTla(first)],
-          ]),
-        ),
-      );
+      return createProxy(first, toTla(second));
     }
     if (builtin === "Symbol") {
       if (newTarget !== undefined) return NONE;
@@ -6817,7 +6809,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     try {
       value = JSON.parse(text);
     } catch (error) {
-      if (error instanceof SyntaxError) return NONE;
+      if (isErrorNamed(error, "SyntaxError")) return NONE;
       throw error;
     }
     if (isPrimitive(value)) return value;
@@ -7281,6 +7273,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     try {
       compiled = new RegExp(source, flags);
     } catch {
+      // HACK: V8 rejects this pattern, so the caller takes the general path
       return NONE;
     }
     const isGlobal = flags.includes("g");
@@ -7576,6 +7569,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     try {
       return new RegExp(unitsToString(getFieldOf(slots, FIELDS.source)), flags);
     } catch {
+      // HACK: V8 rejects this pattern, so the caller takes the general path
       return undefined;
     }
   };
@@ -7850,6 +7844,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().putOwn(objectId, "name", dataDesc(name, false, false, true));
     return heap().getRef(objectId);
   };
+  const createProxy = (target: NObj, handler: Value) =>
+    heap().getRef(
+      heap().allocObject(
+        null,
+        "proxy",
+        createRecord([
+          ["callable", isCallable(target)],
+          ["constructor", isConstructor(target)],
+          ["handler", handler],
+          ["realm", heap().realmId],
+          ["target", toTla(target)],
+        ]),
+      ),
+    );
   const createStoppingProxy = (
     target: NObj,
     name: string,
@@ -7874,17 +7882,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       heap().putOwn(handlerId, entry.trap, dataDesc(trapFn, true, true, true));
     }
     const handler = heap().getRef(handlerId);
-    const proxyId = heap().allocObject(
-      null,
-      "proxy",
-      createRecord([
-        ["callable", isCallable(target)],
-        ["constructor", isConstructor(target)],
-        ["handler", toTla(handler)],
-        ["target", toTla(target)],
-      ]),
-    );
-    return heap().getRef(proxyId);
+    return createProxy(target, toTla(handler));
   };
   const noPrivateEnvironment = createRecord([
     ["names", emptyTuple()],
@@ -9484,18 +9482,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             heap().putOwn(handlerId, domTraps[i][0], dataDesc(trapFn, true, true, true));
           }
           const handler = heap().getRef(handlerId);
-          return heap().getRef(
-            heap().allocObject(
-              null,
-              "proxy",
-              createRecord([
-                ["callable", false],
-                ["constructor", false],
-                ["handler", toTla(handler)],
-                ["target", toTla(heap().getRef(targetId))],
-              ]),
-            ),
-          );
+          return createProxy(heap().getRef(targetId), toTla(handler));
         }
         if (modName === "tla-ts:object") {
           return isNodeType(values[1], values[2]);
@@ -9592,18 +9579,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                 createRecord([["hostName", nameUnits]]),
               );
               const instanceRef = heap().getRef(instanceId);
-              return heap().getRef(
-                heap().allocObject(
-                  null,
-                  "proxy",
-                  createRecord([
-                    ["callable", false],
-                    ["constructor", false],
-                    ["handler", heap().getField(FIELDS.hostHandler)],
-                    ["target", toTla(instanceRef)],
-                  ]),
-                ),
-              );
+              return createProxy(instanceRef, heap().getField(FIELDS.hostHandler));
             }
             if (name === "TextDecoder") {
               const label =
@@ -9628,18 +9604,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                   createRecord([["hostName", nameUnits]]),
                 );
                 const instanceRef = heap().getRef(instanceId);
-                return heap().getRef(
-                  heap().allocObject(
-                    null,
-                    "proxy",
-                    createRecord([
-                      ["callable", false],
-                      ["constructor", false],
-                      ["handler", heap().getField(FIELDS.hostHandler)],
-                      ["target", toTla(instanceRef)],
-                    ]),
-                  ),
-                );
+                return createProxy(instanceRef, heap().getField(FIELDS.hostHandler));
               }
             }
           }
@@ -9801,10 +9766,12 @@ export const createNativePorts = (program: Program): NativePorts => {
               ? heap().getProto(first.id)
               : NONE;
           case "create": {
-            if (!(
-              (first instanceof NObj && heap().getClass(first.id) !== "function") ||
-              first === null
-            )) {
+            if (
+              !(
+                (first instanceof NObj && heap().getClass(first.id) !== "function") ||
+                first === null
+              )
+            ) {
               return NONE;
             }
             if (second === undefined) {
@@ -10378,53 +10345,61 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
   };
   const setV = (target: NObj, key: NKey, value: NativeValue, receiver: NativeValue): Result => {
-    const objectClass = heap().getClass(target.id);
-    if (!GET_EXOTIC.has(objectClass)) {
-      return setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
-    }
-    if (objectClass === "proxy") {
-      const proxySlots = heap().getSlots(target.id);
-      const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
-      const innerTarget = fromTla(getFieldOf(proxySlots, FIELDS.target));
-      if (handler instanceof NObj && innerTarget instanceof NObj) {
-        const targetClass = heap().getClass(innerTarget.id);
-        if (!OWN_EXOTIC.has(targetClass) && targetClass !== "error") {
-          const trap = getChainData(handler, "set");
-          if (trap === undefined || trap === null) {
-            return setV(innerTarget, key, value, receiver);
-          }
-          if (trap !== NONE && isCallable(trap)) {
-            const result = callFunction(trap, handler, [innerTarget, key, value, receiver]);
-            if (result === ABRUPT) return ABRUPT;
-            if (!toBoolean(result)) return false;
-            const targetDesc = heap().getOwn(innerTarget.id, key);
-            if (
-              targetDesc !== undefined &&
-              targetDesc.configurable === false &&
-              ((isData(targetDesc) &&
-                targetDesc.writable === false &&
-                !isSameNative(value, targetDesc.value)) ||
-                (!isData(targetDesc) &&
-                  (targetDesc.set === undefined || targetDesc.set === ABSENT)))
-            ) {
-              return crossing("ThrowTypeError", ["state"], [STATE]);
+    let current = target;
+    for (;;) {
+      const objectClass = heap().getClass(current.id);
+      if (!GET_EXOTIC.has(objectClass)) {
+        return setWithOwn(current, key, value, receiver, heap().getOwn(current.id, key));
+      }
+      if (objectClass === "proxy") {
+        const proxySlots = heap().getSlots(current.id);
+        const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
+        const innerTarget = fromTla(getFieldOf(proxySlots, FIELDS.target));
+        if (handler instanceof NObj && innerTarget instanceof NObj) {
+          const targetClass = heap().getClass(innerTarget.id);
+          if (!OWN_EXOTIC.has(targetClass) && targetClass !== "error") {
+            const trap = getChainData(handler, "set");
+            if (trap === undefined || trap === null) {
+              current = innerTarget;
+              continue;
             }
-            return true;
+            if (trap !== NONE && isCallable(trap)) {
+              const result = callFunction(trap, handler, [innerTarget, key, value, receiver]);
+              if (result === ABRUPT) return ABRUPT;
+              if (!toBoolean(result)) return false;
+              const targetDesc = heap().getOwn(innerTarget.id, key);
+              if (
+                targetDesc !== undefined &&
+                targetDesc.configurable === false &&
+                ((isData(targetDesc) &&
+                  targetDesc.writable === false &&
+                  !isSameNative(value, targetDesc.value)) ||
+                  (!isData(targetDesc) &&
+                    (targetDesc.set === undefined || targetDesc.set === ABSENT)))
+              ) {
+                return crossing("ThrowTypeError", ["state"], [STATE]);
+              }
+              return true;
+            }
           }
         }
       }
+      if (
+        objectClass === "typedArray" &&
+        current === receiver &&
+        typeof key === "string" &&
+        isPrimitive(value) &&
+        INDEX_KEY.test(key) &&
+        typedArrays.write(current.id, Number(key), Number(value))
+      ) {
+        return true;
+      }
+      return crossing(
+        "SetV",
+        ["state", "n", "n", "n", "n"],
+        [STATE, current, key, value, receiver],
+      );
     }
-    if (
-      objectClass === "typedArray" &&
-      target === receiver &&
-      typeof key === "string" &&
-      isPrimitive(value) &&
-      INDEX_KEY.test(key) &&
-      typedArrays.write(target.id, Number(key), Number(value))
-    ) {
-      return true;
-    }
-    return crossing("SetV", ["state", "n", "n", "n", "n"], [STATE, target, key, value, receiver]);
   };
   const copyOwnProperties = (target: NObj, source: NObj, mode: "assign" | "spread"): Result => {
     const keys = heap().getOwnKeys(source.id);
@@ -10470,96 +10445,105 @@ export const createNativePorts = (program: Program): NativePorts => {
     CALLABLE.has(heap().getClass(value.id)) &&
     getField(heap().getSlots(value.id), FIELDS.constructor) === true;
   const constructObjectAt = (
-    func: NObj,
-    args: NativeValue,
-    newTarget: NativeValue,
+    givenFunc: NObj,
+    givenArgs: NativeValue,
+    givenNewTarget: NativeValue,
     site: Value,
   ): Result => {
-    const objectClass = heap().getClass(func.id);
-    if (objectClass === "bound") {
-      const slots = heap().getSlots(func.id);
-      const target = fromTla(getFieldOf(slots, FIELDS.target));
-      if (!(target instanceof NObj)) {
+    let func = givenFunc;
+    let args = givenArgs;
+    let newTarget = givenNewTarget;
+    for (;;) {
+      const objectClass = heap().getClass(func.id);
+      if (objectClass === "bound") {
+        const slots = heap().getSlots(func.id);
+        const target = fromTla(getFieldOf(slots, FIELDS.target));
+        if (!(target instanceof NObj)) {
+          return crossing(
+            "ConstructObjectAt",
+            ["state", "n", "n", "n", "raw"],
+            [STATE, func, args, newTarget, site],
+          );
+        }
+        const boundArgs = toList(fromTla(getFieldOf(slots, FIELDS.args)));
+        const callArgs = toList(args);
+        const mergedArgs =
+          boundArgs.length === 0
+            ? callArgs
+            : callArgs.length === 0
+              ? boundArgs
+              : [...boundArgs, ...callArgs];
+        args = mergedArgs;
+        newTarget = newTarget === func ? target : newTarget;
+        func = target;
+        continue;
+      }
+      if (objectClass === "builtin") {
+        const h = heap();
+        const callers = h.getCallers();
+        const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
+        if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
+        const frame = new NFrame(func, args, newTarget, site, callers, true);
+        frame.depth = depth;
+        h.setCallers(frame);
+        const prevRealmId = h.realmId;
+        const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
+        if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+        const result = callBuiltin(frame);
+        const afterHeap = heap();
+        if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+        afterHeap.setCallers(callers);
+        return result;
+      }
+      if (objectClass === "proxy") {
+        if (isConstructor(func)) {
+          const slots = heap().getSlots(func.id);
+          const handler = fromTla(getFieldOf(slots, FIELDS.handler));
+          const target = fromTla(getFieldOf(slots, FIELDS.target));
+          if (handler instanceof NObj && target instanceof NObj) {
+            const trap = getChainData(handler, "construct");
+            if (trap === undefined || trap === null) {
+              func = target;
+              continue;
+            }
+            if (trap instanceof NObj && isCallable(trap)) {
+              const result = callObjectAt(
+                trap,
+                handler,
+                [target, createArrayFromList(toList(args)), newTarget],
+                site,
+              );
+              if (result === ABRUPT) return ABRUPT;
+              if (!(result instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+              return result;
+            }
+          }
+        }
         return crossing(
           "ConstructObjectAt",
           ["state", "n", "n", "n", "raw"],
           [STATE, func, args, newTarget, site],
         );
       }
-      const boundArgs = toList(fromTla(getFieldOf(slots, FIELDS.args)));
-      const callArgs = toList(args);
-      const mergedArgs =
-        boundArgs.length === 0
-          ? callArgs
-          : callArgs.length === 0
-            ? boundArgs
-            : [...boundArgs, ...callArgs];
-      return constructObjectAt(target, mergedArgs, newTarget === func ? target : newTarget, site);
-    }
-    if (objectClass === "builtin") {
-      const h = heap();
-      const callers = h.getCallers();
+      if (objectClass !== "function") {
+        return crossing(
+          "ConstructObjectAt",
+          ["state", "n", "n", "n", "raw"],
+          [STATE, func, args, newTarget, site],
+        );
+      }
+      const callers = heap().getCallers();
       const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
       if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
+      const realmId = heap().realmId;
       const frame = new NFrame(func, args, newTarget, site, callers, true);
       frame.depth = depth;
-      h.setCallers(frame);
-      const prevRealmId = h.realmId;
-      const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
-      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-      const result = callBuiltin(frame);
-      const afterHeap = heap();
-      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-      afterHeap.setCallers(callers);
+      heap().setCallers(frame);
+      const result = ordinaryConstruct(func, toList(args), newTarget);
+      enterRealm(realmId);
+      heap().setCallers(callers);
       return result;
     }
-    if (objectClass === "proxy") {
-      if (isConstructor(func)) {
-        const slots = heap().getSlots(func.id);
-        const handler = fromTla(getFieldOf(slots, FIELDS.handler));
-        const target = fromTla(getFieldOf(slots, FIELDS.target));
-        if (handler instanceof NObj && target instanceof NObj) {
-          const trap = getChainData(handler, "construct");
-          if (trap === undefined || trap === null) {
-            return constructObjectAt(target, args, newTarget, site);
-          }
-          if (trap instanceof NObj && isCallable(trap)) {
-            const result = callObjectAt(
-              trap,
-              handler,
-              [target, createArrayFromList(toList(args)), newTarget],
-              site,
-            );
-            if (result === ABRUPT) return ABRUPT;
-            if (!(result instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
-            return result;
-          }
-        }
-      }
-      return crossing(
-        "ConstructObjectAt",
-        ["state", "n", "n", "n", "raw"],
-        [STATE, func, args, newTarget, site],
-      );
-    }
-    if (objectClass !== "function") {
-      return crossing(
-        "ConstructObjectAt",
-        ["state", "n", "n", "n", "raw"],
-        [STATE, func, args, newTarget, site],
-      );
-    }
-    const callers = heap().getCallers();
-    const depth = callDepthLimit === 0 ? 0 : getFrameDepth(callers) + 1;
-    if (depth > callDepthLimit) return crossing("ThrowTooDeep", ["state"], [STATE]);
-    const realmId = heap().realmId;
-    const frame = new NFrame(func, args, newTarget, site, callers, true);
-    frame.depth = depth;
-    heap().setCallers(frame);
-    const result = ordinaryConstruct(func, toList(args), newTarget);
-    enterRealm(realmId);
-    heap().setCallers(callers);
-    return result;
   };
   const getRealmIntrinsic = (func: NObj, name: string) => {
     const objectClass = heap().getClass(func.id);
@@ -13128,6 +13112,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       nameKey: string,
       visited: Set<string>,
     ): ResolveOutcome => {
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- the index is a number, so it ends at the separator
       const pairKey = `${m}\0${nameKey}`;
       if (visited.has(pairKey)) return { kind: "null" };
       visited.add(pairKey);

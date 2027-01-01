@@ -55,7 +55,11 @@ const getDeclaration = (text: string) => {
   return `RECURSIVE ${head?.[1]}${head?.[2]?.replaceAll(PARAMETER_RE, "_") ?? ""}\n`;
 };
 
-export const print = async (expressions: readonly string[], isNative: boolean) => {
+interface PrintOptions {
+  isNative: boolean;
+}
+
+export const print = async (expressions: readonly string[], options: PrintOptions) => {
   const used = getUsedDefinitions(expressions.join(" "));
   const declared = used.filter(isDeclarable);
   const definitions = [...used.filter((text) => !isDeclarable(text)), ...declared];
@@ -74,7 +78,7 @@ ${foldNames(expressions.map((expression) => `ASSUME PrintT(${expression})`).join
 ====`,
     config: "CONSTANTS None = None Empty = Empty Absent = Absent",
     loadModule: (name) => (name === "ESDom" ? library : undefined),
-    natives: isNative ? natives : undefined,
+    natives: options.isNative ? natives : undefined,
     onPrint: (text) => printed.push(text),
   });
   if (result.status !== "success") throw new Error(result.status);

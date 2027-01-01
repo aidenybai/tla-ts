@@ -1,0 +1,29 @@
+<!doctype html>
+<title>Carousel</title>
+<style>
+  body {
+    margin: 0;
+  }
+  img {
+    display: block;
+    width: 300px;
+  }
+</style>
+<img id="photo" src="beach.svg" alt="" />
+<p id="caption">Our summer</p>
+<button id="next">Next</button>
+<script type="module">
+  const photo = document.getElementById("photo");
+  const caption = document.getElementById("caption");
+  const photos = ["beach.svg", "tower.svg"];
+  let shown = 0;
+  let start;
+  onload = () => {
+    start = caption.getBoundingClientRect().y;
+  };
+  document.getElementById("next").onclick = () => {
+    shown = (shown + 1) % photos.length;
+    photo.src = photos[shown];
+  };
+  export const isStill = () => start === undefined || caption.getBoundingClientRect().y === start;
+</script>

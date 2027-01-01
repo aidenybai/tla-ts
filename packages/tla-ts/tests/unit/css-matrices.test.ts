@@ -21,7 +21,7 @@ it("works out math functions in the text of a matrix", async () => {
         ...same.map((pair) => `MatrixParse(N("${pair[0]}")) = MatrixParse(N("${pair[1]}"))`),
         ...invalid.map((text) => `MatrixParse(N("${text}")) = Absent`),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual([...same, ...invalid].map(() => "TRUE"));
 });

@@ -20,7 +20,7 @@ const HOSTS: readonly (readonly [string, string])[] = [
 it("tells which selectors may match a host in its own tree", async () => {
   const printed = await print(
     HOSTS.map((host) => `CssMayHost(${parse(host[0])})`),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(HOSTS.map((host) => host[1]));
 });
@@ -37,7 +37,7 @@ it("keeps the states of a part apart from those of its host", async () => {
       const list = parse(part[0]);
       return `<<CssSelectorText(${list}) = N("${part[1]}"), Len(CssEntry(${list}[1], <<>>, [names |-> <<>>, layer |-> 0, base |-> 0, spaces |-> <<>>, scopes |-> <<>>, queries |-> <<>>, isStarting |-> FALSE], 1).states)>>`;
     }),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(PARTS.map((part) => `<<TRUE, ${part[2]}>>`));
 });

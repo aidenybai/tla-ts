@@ -13,7 +13,7 @@ interface FormatSpecifier {
   isUpperCase: boolean;
 }
 
-const SPECIFIER = /%(?:(\d+)\$)?([-#+ 0,(<]*)(\d+)?(?:\.(\d+))?([tT])?([a-zA-Z%])/y;
+const SPECIFIER = /%(?:(\d+)\$)?([-#+ 0,(<]*)([1-9]\d*)?(?:\.(\d+))?([tT])?([a-zA-Z%])/y;
 
 const CONVERSIONS = new Set("bBhHsScCdoxXeEfgGaA%n");
 

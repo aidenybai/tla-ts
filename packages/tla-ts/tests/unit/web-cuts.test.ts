@@ -25,7 +25,7 @@ it("knows the sides where a box goes on in another column or line", async () => 
         getCuts('[k |-> "inline", ends |-> <<TRUE, FALSE>>]', "horizontal-tb"),
         getCuts('[k |-> "inline", ends |-> <<FALSE, TRUE>>]', "vertical-lr"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["{3}", "{1, 3}", "{1}", "{4}", "{}", "{}", "{2}", "{1}"]);
 });

@@ -138,22 +138,29 @@ export const startViewer = (
     view.top = Math.max(0, (canvas.clientHeight - height * view.scale) / 2);
     applyView(isSmooth);
   };
-  const zoomAt = (clientX: number, clientY: number, factor: number, isSmooth: boolean) => {
+  const zoomAt = (
+    clientX: number,
+    clientY: number,
+    factor: number,
+    options: { isSmooth: boolean },
+  ) => {
     const bounds = canvas.getBoundingClientRect();
     const scale = Math.min(3, Math.max(0.2, view.scale * factor));
     view.left = clientX - bounds.left - ((clientX - bounds.left - view.left) * scale) / view.scale;
     view.top = clientY - bounds.top - ((clientY - bounds.top - view.top) * scale) / view.scale;
     view.scale = scale;
-    applyView(isSmooth);
+    applyView(options.isSmooth);
   };
   const zoomFromCenter = (factor: number) => {
     const bounds = canvas.getBoundingClientRect();
-    zoomAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, factor, true);
+    zoomAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, factor, {
+      isSmooth: true,
+    });
   };
-  const panBy = (left: number, top: number, isSmooth: boolean) => {
+  const panBy = (left: number, top: number, options: { isSmooth: boolean }) => {
     view.left += left;
     view.top += top;
-    applyView(isSmooth);
+    applyView(options.isSmooth);
   };
 
   const redraw = (cell: SVGGElement) => {
@@ -369,7 +376,7 @@ export const startViewer = (
       row.addEventListener("pointerleave", () => light(new Set(), new Set()));
       return row;
     };
-    const getSteps = (title: string, steps: DetailStep[], isLeaving: boolean) =>
+    const getSteps = (title: string, steps: DetailStep[], options: { isLeaving: boolean }) =>
       steps.length === 0
         ? []
         : [
@@ -388,7 +395,7 @@ export const startViewer = (
                       box,
                     ]),
                     () =>
-                      isLeaving
+                      options.isLeaving
                         ? lightStep(cell.dataset.state ?? "", step.stateId)
                         : lightStep(step.stateId, cell.dataset.state ?? ""),
                   );
@@ -438,8 +445,8 @@ export const startViewer = (
               ),
             ]),
           ]),
-      ...getSteps("Leads to", detail.leadsTo, true),
-      ...getSteps("Reached from", detail.reachedFrom, false),
+      ...getSteps("Leads to", detail.leadsTo, { isLeaving: true }),
+      ...getSteps("Reached from", detail.reachedFrom, { isLeaving: false }),
       getSection("Variables", String(detail.variables.length), [
         make(
           "dl",
@@ -578,7 +585,7 @@ export const startViewer = (
       marquee.style.height = `${Math.abs(event.clientY - startY)}px`;
       return;
     }
-    if (dragged === null) return panBy(event.movementX, event.movementY, false);
+    if (dragged === null) return panBy(event.movementX, event.movementY, { isSmooth: false });
     for (const moved of picked.has(dragged) ? picked : [dragged]) {
       moved.dataset.x = String(Number(moved.dataset.x) + event.movementX / view.scale);
       moved.dataset.top = String(Number(moved.dataset.top) + event.movementY / view.scale);
@@ -644,9 +651,9 @@ export const startViewer = (
           event.clientX,
           event.clientY,
           Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)),
-          false,
+          { isSmooth: false },
         );
-      } else panBy(-event.deltaX, -event.deltaY, false);
+      } else panBy(-event.deltaX, -event.deltaY, { isSmooth: false });
     },
     { passive: false },
   );
@@ -657,7 +664,7 @@ export const startViewer = (
     ) {
       return;
     }
-    zoomAt(event.clientX, event.clientY, 1.6, true);
+    zoomAt(event.clientX, event.clientY, 1.6, { isSmooth: true });
   });
   addEventListener("keydown", (event) => {
     if (root.hidden || event.altKey) return;
@@ -671,10 +678,10 @@ export const startViewer = (
     else if (event.key === "-") zoomFromCenter(0.8);
     else if (event.key === "0") fitView(true);
     else if (event.key === "Escape") select([]);
-    else if (event.key === "ArrowLeft") panBy(80, 0, true);
-    else if (event.key === "ArrowRight") panBy(-80, 0, true);
-    else if (event.key === "ArrowUp") panBy(0, 80, true);
-    else if (event.key === "ArrowDown") panBy(0, -80, true);
+    else if (event.key === "ArrowLeft") panBy(80, 0, { isSmooth: true });
+    else if (event.key === "ArrowRight") panBy(-80, 0, { isSmooth: true });
+    else if (event.key === "ArrowUp") panBy(0, 80, { isSmooth: true });
+    else if (event.key === "ArrowDown") panBy(0, -80, { isSmooth: true });
   });
   root.querySelector(".zoom-in")?.addEventListener("click", () => zoomFromCenter(1.25));
   root.querySelector(".zoom-out")?.addEventListener("click", () => zoomFromCenter(0.8));

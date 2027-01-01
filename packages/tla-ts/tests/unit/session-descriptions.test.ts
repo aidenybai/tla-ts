@@ -46,7 +46,7 @@ it("reads the sections of a session description, and writes them again", async (
       readOffer(1, `JoinUnits(SdpLayers(media, ${getUnits("send")}), <<44>>)`),
       readOffer(1, "JoinUnits(SdpStreams(media) \\o SdpGroup(parsed), <<44>>)"),
     ],
-    true,
+    { isNative: true },
   );
   expect(printed.map(getText)).toEqual([
     OFFER,
@@ -63,7 +63,7 @@ it("names the line of a session description that is broken", async () => {
   const texts = [OFFER, OFFER.replace("m=video 9", () => "m=video 99999"), "v=1\r\n", ""];
   const printed = await print(
     texts.map((text) => `SdpParse(${getUnits(text)}).badLine`),
-    true,
+    { isNative: true },
   );
   expect(printed).toEqual(["0", "7", "1", "1"]);
 });
@@ -79,7 +79,7 @@ IN IF one = Absent THEN ${getUnits("none")} ELSE JoinUnits(<<one.address, IntUni
       "candidate:1 1 udp 1 192.0.2.3 45664 typ moon",
       "candidate:1 300 udp 1 192.0.2.3 45664 typ host",
     ].map(getFields),
-    true,
+    { isNative: true },
   );
   expect(printed.map(getText)).toEqual(["192.0.2.3 45664 srflx 8998", "none", "none"]);
 });

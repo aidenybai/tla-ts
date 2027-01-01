@@ -60,7 +60,7 @@ const isScript = (resource: PageResource): resource is TextResource =>
 const isMarkup = (resource: PageResource): resource is TextResource =>
   isText(resource) && (resource.type === "text/html" || /[/+]xml$/.test(resource.type));
 
-const MODULE_RE = /\btype\s*=\s*["']?\s*module\b/i;
+const MODULE_RE = /\btype\s*=\s*(?:["']\s*)?module\b/i;
 
 const MODULE_USE_RE = /\bimport\s*[(.]|["'=]\s*module(?:preload)?\b/i;
 
@@ -68,7 +68,7 @@ const MOST_SHOWN_UNITS = 20_000;
 
 const MODULE_SYNTAX_RE = /^\s*(?:import|export)\b/m;
 
-const IMPORT_RE = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g;
+const IMPORT_RE = /\b(?:from|import)\s*(?:\(\s*)?["']([^"']+)["']/g;
 
 const getFileName = (url: string) => url.replace(/[?#][^]*$/, "").replace(/^[^]*\//, "");
 

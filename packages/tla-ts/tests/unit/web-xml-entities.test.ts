@@ -27,7 +27,7 @@ it("parses an entity that holds markup as content", async () => {
       const kinds = getKinds(entry[0], entry[1]);
       return entry[2] === "FALSE" ? `(${kinds})[1]` : `(${kinds}) = ${entry[2]}`;
     }),
-    true,
+    { isNative: true },
   );
   expect(printed).toEqual(CASES.map((entry) => (entry[2] === "FALSE" ? "FALSE" : "TRUE")));
 });

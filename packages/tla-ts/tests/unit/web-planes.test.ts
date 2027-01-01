@@ -40,7 +40,7 @@ it("hides what is on a hidden back, but no plane of its own", async () => {
         getIsHidden([ABOUT, moved, {}]),
         getIsHidden([ABOUT, {}, moved]),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "FALSE", "FALSE", "TRUE"]);
 });
@@ -54,7 +54,7 @@ it("keeps the depth of an element across one without a box", async () => {
   expect(
     await print(
       [getDepth(ABOUT), getDepth({ display: "contents" }), getDepth({ transform: "none" })],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE"]);
 });

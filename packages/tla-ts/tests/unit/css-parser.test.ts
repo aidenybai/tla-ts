@@ -17,7 +17,7 @@ it("tells declarations from rules in a block", async () => {
   expect(
     await print(
       cases.map((entry) => getKinds(`ParserItems(CssTokensOf(N("${entry[0]}")), 1, <<>>)`)),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => entry[1]));
 });
@@ -27,7 +27,7 @@ it("reads the rules of a style sheet and of a list of rules", async () => {
   expect(
     await print(
       [`Len(ParserRules(${text}, 1, TRUE, <<>>))`, `Len(ParserRules(${text}, 1, FALSE, <<>>))`],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["1", "2"]);
 });
@@ -45,7 +45,7 @@ it("tells a feature's word in a view from the same word of another feature", asy
         getValue("prefers-reduced-motion: reduce", "<<>>"),
         getValue("prefers-color-scheme: light", '<<N("prefers-color-scheme:dark")>>'),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
 });
@@ -63,7 +63,7 @@ it("compares aspect ratios of zeros and of numbers below zero", async () => {
         getValue("max-aspect-ratio: 2/calc(-1)"),
         `CssMediaFeature(CssTokensOf(N("aspect-ratio > -1")), CssViewport) = Absent`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE", "TRUE", "TRUE"]);
 });
@@ -77,7 +77,7 @@ it("reads the legacy name of a placeholder as the standard one", async () => {
         `${getName("-WebKit-Input-Placeholder")} = N("placeholder")`,
         `${getName("-webkit-other")} = N("-webkit-other")`,
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });
@@ -97,7 +97,7 @@ it("counts children from a step far below zero", async () => {
         "2n+1",
         "-n+2",
       ].map(getFound),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["{2}", "{1}", "{1}", "{1}", "{2}", "{1, 3}", "{1, 2}"]);
 });
@@ -106,6 +106,8 @@ it("counts children from a step far below zero", async () => {
 it("matches no language whose tag has a part of more than eight letters", async () => {
   const getMatch = (tag: string) => `CssMatchesLang(<<N("fr")>>, N("${tag}"))`;
   expect(
-    await print([getMatch("fr-standard"), getMatch("fr-ninechars"), getMatch("de")], true),
+    await print([getMatch("fr-standard"), getMatch("fr-ninechars"), getMatch("de")], {
+      isNative: true,
+    }),
   ).toEqual(["TRUE", "FALSE", "FALSE"]);
 });

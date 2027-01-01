@@ -65,6 +65,7 @@ const SHEETS = [
   { name: "CssHintSheet", file: "html-hints.css" },
   { name: "CssSvgSheet", file: "svg.css" },
   { name: "CssCounterSheet", file: "counters.css" },
+  { name: "CssReadySheet", file: "ready-made.css" },
   { name: "CssMorphSheet", file: "transitions.css" },
 ];
 const sheets = SHEETS.map(

@@ -41,7 +41,8 @@ WebAdoptRegistry(s, node, old, doc) ==
       isLoose == parent = Null \/ ~(WebIs(s, parent, "Element") \/ WebIsShadowRoot(s, parent))
       above == WebRegistryOf(s, parent)
       isNull == own = Null /\ ~isLoose /\ (above = Null \/ WebIsScoped(s, above))
-  IN IF ~(WebIs(s, node, "Element") \/ WebIsShadowRoot(s, node)) \/ WebIsKept(s, node) \/ WebIsScoped(s, own) THEN s
+  IN IF ~(WebIs(s, node, "Element") \/ WebIsShadowRoot(s, node)) \/ WebIsScoped(s, own) THEN s
+     ELSE IF WebIsKept(s, node) THEN IF explicit = Absent THEN SetSlots(s, node, [registry |-> own]) ELSE s
      ELSE IF isNull /\ WebGlobalRegistry(s, doc) # Null THEN SetSlots(s, node, [registry |-> Null])
      ELSE IF explicit = Absent \/ isNull THEN s ELSE SetSlots(s, node, [registry |-> Absent])
 WebInheritedRegistry(s, element) ==

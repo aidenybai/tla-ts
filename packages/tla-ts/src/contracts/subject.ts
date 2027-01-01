@@ -89,8 +89,12 @@ const isAccess = (
   ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node);
 
 const getRoot = (outer: ts.Expression): ts.Expression => {
-  const node = skipCasts(outer);
-  return isAccess(node) ? getRoot(node.expression) : node;
+  let current = outer;
+  for (;;) {
+    const node = skipCasts(current);
+    if (!isAccess(node)) return node;
+    current = node.expression;
+  }
 };
 
 const getPatternTargets = (outer: ts.Expression): ts.Expression[] => {
@@ -127,15 +131,22 @@ const getFunctionNode = (node: ts.Expression | undefined) =>
     : undefined;
 
 const getUseEnd = (node: ts.Node): ts.Node => {
-  const parent = node.parent;
-  return (isAccess(parent) && parent.expression === node) ||
-    ts.isParenthesizedExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isTypeAssertionExpression(parent)
-    ? getUseEnd(parent)
-    : node;
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (
+      (isAccess(parent) && parent.expression === current) ||
+      ts.isParenthesizedExpression(parent) ||
+      ts.isNonNullExpression(parent) ||
+      ts.isAsExpression(parent) ||
+      ts.isSatisfiesExpression(parent) ||
+      ts.isTypeAssertionExpression(parent)
+    ) {
+      current = parent;
+      continue;
+    }
+    return current;
+  }
 };
 
 const createUseReader = (

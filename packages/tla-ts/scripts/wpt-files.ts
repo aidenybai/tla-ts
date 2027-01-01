@@ -250,8 +250,9 @@ const suitePaths = existsSync(join(root, ".git"))
 const isEncodingLabel = (label: string) => {
   try {
     return new TextDecoder(label).encoding !== "";
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
   }
 };
 
@@ -528,7 +529,7 @@ export const getMarkup = (id: string, query: string) => {
   if (variant?.scope.startsWith("serviceworker") === true) {
     const address = file.replace(
       /\.any\.js$/,
-      `.any.worker${variant.isModule ? "-module" : ""}.js`,
+      () => `.any.worker${variant.isModule ? "-module" : ""}.js`,
     );
     return getWrapper(
       source,
@@ -548,7 +549,7 @@ export const getMarkup = (id: string, query: string) => {
   const constructorName = file.endsWith(".worker.js") ? "Worker" : variant?.constructorName;
   if (constructorName !== undefined) {
     const isModule = variant?.isModule === true;
-    const address = file.replace(/\.any\.js$/, `.any.worker${isModule ? "-module" : ""}.js`);
+    const address = file.replace(/\.any\.js$/, () => `.any.worker${isModule ? "-module" : ""}.js`);
     const options = isModule ? ', { type: "module" }' : "";
     return getWrapper(
       source,
@@ -743,7 +744,7 @@ const getScopedIds = (file: string, text: string) => {
       scope === "worker" ? ["dedicatedworker", "sharedworker", "serviceworker"] : [scope],
     );
   return VARIANTS.filter((variant) => scopes.includes(variant.scope)).map((variant) =>
-    file.replace(/\.any\.js$/, variant.suffix),
+    file.replace(/\.any\.js$/, () => variant.suffix),
   );
 };
 

@@ -229,7 +229,7 @@ const printAfterLastTrace = async (
   definitions: string,
   post: string,
   config: string,
-  isContinued: boolean,
+  options: { isContinued: boolean },
   maxSetSize?: number,
 ) => {
   const lines: string[] = [];
@@ -237,7 +237,7 @@ const printAfterLastTrace = async (
     isTool: false,
     isDiffTrace: false,
     version: "master",
-    print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+    print: (code, level, text) => lines.push(formatMessage({ isTool: false }, code, level, text)),
     printOutput: (text) => lines.push(text),
   };
   const timing: Timing = {
@@ -249,7 +249,7 @@ const printAfterLastTrace = async (
   const result = await check({
     source: `---- MODULE M ----\nEXTENDS Naturals, TLC\n${definitions}\nPost == ${post}\n====`,
     config: `${config}\nPOSTCONDITION Post`,
-    isContinued,
+    isContinued: options.isContinued,
     maxSetSize,
     onPrint: printer.printOutput,
     onProgress: (progress) => {
@@ -380,7 +380,7 @@ describe("POSTCONDITION before what TLC prints after it matches TLC", () => {
       ],
     ],
   ])("%s", async (_title, definitions, post, config, isContinued, lines) => {
-    expect(await printAfterLastTrace(definitions, post, config, isContinued)).toEqual(lines);
+    expect(await printAfterLastTrace(definitions, post, config, { isContinued })).toEqual(lines);
   });
 
   it("prints what an incomplete successor adds to the behavior graph and replays after the postconditions, where TLC fails before them", async () => {
@@ -389,7 +389,7 @@ describe("POSTCONDITION before what TLC prints after it matches TLC", () => {
         'VARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == PrintT(<<"next", x>>) /\\ x\' = x + 1\nSpec == Init /\\ [][Next]_<<x, y>> /\\ WF_<<x, y>>(Next)\nLive == <>(x = 5)',
         'TLCGet("distinct") < 0',
         "SPECIFICATION Spec\nPROPERTY Live",
-        false,
+        { isContinued: false },
       ),
     ).toEqual([
       "State 1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n",
@@ -436,7 +436,13 @@ describe("POSTCONDITION that overflows the stack or runs out of memory matches T
     "prints the statistics of a success before a POSTCONDITION that %s, as TLC's ModelChecker#modelCheck does",
     async (_title, post, maxSetSize, error) => {
       expect(
-        await printAfterLastTrace(definitions, post, "INIT Init\nNEXT Next", false, maxSetSize),
+        await printAfterLastTrace(
+          definitions,
+          post,
+          "INIT Init\nNEXT Next",
+          { isContinued: false },
+          maxSetSize,
+        ),
       ).toEqual([...statistics, error]);
     },
   );

@@ -36,7 +36,7 @@ it("fills a gauge from the start of its line", async () => {
     { kind: "range", share: HALF },
     { kind: "range", share: "OneNum", isBack: true },
   ];
-  const printed = await print(bars.map(getParts), false);
+  const printed = await print(bars.map(getParts), { isNative: false });
   expect(printed.map((text) => text.replaceAll(/\s/g, ""))).toEqual([
     '<<<<"track",0,0,100,16>>,<<"fill",0,0,50,16>>>>',
     '<<<<"track",0,0,100,16>>,<<"fill",50,0,50,16>>>>',
@@ -70,7 +70,7 @@ it("reads how far a gauge is filled from its attributes", async () => {
         getShare(progress({ max: "8" }), "Absent"),
         getShare(range, 'StrToNum(N("0.25"))'),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });
@@ -82,7 +82,7 @@ it("tells a meter's best region from the ones past it", async () => {
   expect(
     await print(
       [getMerit("50", "50"), getMerit("90", "50"), getMerit("10", "90"), getMerit("95", "90")],
-      false,
+      { isNative: false },
     ),
   ).toEqual(['"best"', '"fair"', '"poor"', '"best"']);
 });
@@ -110,9 +110,47 @@ it("names the state of a control that it can't paint", async () => {
         ),
         getName({ type: "date", value: "2026-01-02" }, "horizontal-tb", " date 2026-01-02"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
+});
+
+// https://html.spec.whatwg.org/multipage/rendering.html#the-input-element-as-a-checkbox-and-radio-button-widgets
+it("draws a checkbox and a radio button as the largest square in their box", async () => {
+  const getTicked = (attributes: Readonly<Record<string, string>>) =>
+    `LET state == ${getState("input", "HTMLInputElement", attributes)}
+         parts == GaugeTicked(state, ${FIELD}, <<20, 16>>, 1)
+     IN <<GaugeKind(state, ${FIELD}), [i \\in DOMAIN parts |-> <<parts[i].part, parts[i].round, parts[i].x, parts[i].y, parts[i].w, parts[i].h>>] \\o <<>>>>`;
+  const printed = await print(
+    [
+      getTicked({ type: "checkbox" }),
+      getTicked({ type: "checkbox", checked: "" }),
+      getTicked({ type: "radio", checked: "" }),
+    ],
+    { isNative: false },
+  );
+  expect(printed.map((text) => text.replaceAll(/\s/g, ""))).toEqual([
+    '<<"tick",<<<<"edge",2,2,0,16,16>>,<<"canvas",1,3,1,14,14>>>>>>',
+    '<<"tick",<<<<"canvas",2,2,0,16,16>>,<<"fill",2,2,0,16,16>>,<<"mark",0,6,4,8,8>>>>>>',
+    '<<"tick",<<<<"canvas",8,2,0,16,16>>,<<"fill",8,2,0,16,16>>,<<"mark",4,6,4,8,8>>>>>>',
+  ]);
+});
+
+// https://drafts.csswg.org/css-color-4/#css-system-colors
+it("resolves the accent colors from what an element's accent color is", async () => {
+  const getTint = (word: string, units: string) =>
+    `CssColorText(CssTintColor([t |-> "word", v |-> N("${word}")], ${units})) = `;
+  const accent = 'CssAccentKey :> CssNamedColors[N("yellow")]';
+  expect(
+    await print(
+      [
+        `${getTint("accentcolor", accent)}N("rgb(255, 255, 0)")`,
+        `${getTint("accentcolortext", accent)}N("rgb(0, 0, 0)")`,
+        `${getTint("accentcolor", "CssAbsolute")}CssColorText(CssNamedColors[N("accentcolor")])`,
+      ],
+      { isNative: true },
+    ),
+  ).toEqual(["TRUE", "TRUE", "TRUE"]);
 });
 
 // https://drafts.csswg.org/css-ui-4/#appearance-switching
@@ -129,7 +167,7 @@ it("frames a native button or field, but not a select that keeps its border", as
         getFramed("field", "menulist-button"),
         getFramed("none", "auto"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE", "FALSE", "TRUE"]);
 });

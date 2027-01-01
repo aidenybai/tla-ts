@@ -10,7 +10,7 @@ const getChecks = (rows: readonly (readonly string[])[]) =>
   });
 
 const checkRows = async (rows: readonly (readonly string[])[]) =>
-  expect(await print(getChecks(rows), true)).toEqual(rows.map(() => "TRUE"));
+  expect(await print(getChecks(rows), { isNative: true })).toEqual(rows.map(() => "TRUE"));
 
 // https://drafts.csswg.org/css-values-5/#calc-mix
 it("mixes calculations by their percentages", () =>
@@ -55,7 +55,7 @@ it("clamps the saturation of hsl() at zero, and leaves the parts of hwb() as the
     rows.map(
       (row) => `WebStyleValue(N("color"), CssTokensOf(N("${row[0]}")))[1].value = N("${row[1]}")`,
     ),
-    true,
+    { isNative: true },
   );
   expect(printed).toEqual(["TRUE", "TRUE"]);
 });
@@ -99,7 +99,7 @@ it("keeps an angle's digits past the six that it shows", async () => {
   expect(
     await print(
       [`${getExact("3.14159265rad")} = N("3.14159265rad")`, `${getExact("3.5rad")} = Absent`],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });
@@ -118,7 +118,7 @@ it("takes named families and absolute colors in a palette", async () => {
     getValue("override-colors", "0 light-dark(white, black)"),
     getValue("override-colors", "0 color-mix(in lch, red, color-mix(in lch, currentcolor, black))"),
   ];
-  expect(await print([...valid, ...invalid], false)).toEqual([
+  expect(await print([...valid, ...invalid], { isNative: false })).toEqual([
     ...valid.map(() => "FALSE"),
     ...invalid.map(() => "TRUE"),
   ]);
@@ -135,10 +135,25 @@ it("refuses a counter style whose numbers count siblings", async () => {
         getValue("pad", "calc(max(sibling-count(), 2)) x"),
         getValue("range", "calc(max(1, 2)) infinite"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE"]);
 });
+
+// https://drafts.csswg.org/css-values-4/#numeric-ranges
+it("clamps an integer to 32 bits", () =>
+  checkRows([
+    ["z-index", "-99999999999", "-2147483648"],
+    ["z-index", "99999999999", "2147483647"],
+  ]));
+
+// https://drafts.csswg.org/css-images-4/#image-set-notation
+it("writes each option of an image set as an address with its resolution", () =>
+  checkRows([
+    ["background-image", "image-set('a.png' 2x)", 'image-set(url(\\"a.png\\") 2x)'],
+    ["background-image", "image-set(url(a.png))", 'image-set(url(\\"a.png\\") 1x)'],
+    ["background-image", "image-set(image-set(url(a.png)) 2x)"],
+  ]));
 
 // https://drafts.csswg.org/css-images-4/#image-set-notation
 it("gives each picture of a computed set its resolution", async () => {
@@ -155,7 +170,7 @@ it("gives each picture of a computed set its resolution", async () => {
   expect(
     await print(
       rows.map((row) => `${getComputed(row[0])} = N(${JSON.stringify(row[1])})`),
-      false,
+      { isNative: false },
     ),
   ).toEqual(rows.map(() => "TRUE"));
 });
@@ -203,7 +218,7 @@ it("writes the name of a local font as a string", async () => {
       [
         `CssDescriptorValue("@font-face", N("src"), CssTokensOf(N("local(two  words), local('one'), url(a)"))) = N("local(\\"two words\\"), local(\\"one\\"), url(\\"a\\")")`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE"]);
 });
@@ -222,7 +237,7 @@ it("splits a block of font feature values at its semicolons, but not at an escap
       [
         `LET in == N("${text}") read == CssFeatureValues(in, 1, Len(in), <<>>) IN [i \\in DOMAIN read[1].entries |-> read[1].entries[i].name] = <<N(";a"), N("b")>>`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE"]);
 });
@@ -237,7 +252,7 @@ it("keeps the last valid font-display of a block of font feature values", async 
         `(${getDisplay("font-display: swap; @swash { a: 1 } Font-Display: fallback; font-display: no")}) = N("fallback")`,
         `(${getDisplay("x font-display: swap; y { font-display: swap } @swash { font-display: 1 }")}) = Absent`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });
@@ -249,3 +264,20 @@ it("takes no value with a variable that has a mark or semicolon of its own", () 
     ["color", "var(--a) !important"],
     ["color", "var(--a);"],
   ]));
+
+// https://drafts.csswg.org/cssom-1/#serialize-a-css-declaration-block
+it("gives the font variants of a system font a text once one of them is set", async () => {
+  const getVariant = (rest: string) =>
+    `LET Put(block, name, text) == WebStylePutEach(block, WebStyleValue(name, CssTokensOf(text)), FALSE)
+         menu == Put(<<>>, N("font"), N("menu"))
+     IN WebStyleShort(${rest}, N("font-variant"))`;
+  expect(
+    await print(
+      [
+        `(${getVariant("menu")}) = <<>>`,
+        `(${getVariant('Put(menu, N("font-variant-numeric"), N("tabular-nums"))')}) = N("tabular-nums")`,
+      ],
+      { isNative: true },
+    ),
+  ).toEqual(["TRUE", "TRUE"]);
+});

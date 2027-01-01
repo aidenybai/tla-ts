@@ -4,7 +4,7 @@ import { print } from "./web-harness";
 const HOST = `[type |-> "object", id |-> 1]`;
 const TEXT = `[type |-> "object", id |-> 2]`;
 
-const getCaretBox = (shape: string, offset: number, mode: string, isBack: boolean) => {
+const getCaretBox = (shape: string, offset: number, mode: string, options: { isBack: boolean }) => {
   const isTall = mode !== "horizontal-tb";
   const styles = `(N("font-size") :> N("20px")) @@ (N("font-family") :> N("Ahem")) @@ (N("line-height") :> N("normal")) @@ (N("writing-mode") :> N("${mode}")) @@ (N("text-transform") :> N("none")) @@ (N("letter-spacing") :> N("normal")) @@ (N("word-spacing") :> N("0px")) @@ (N("direction") :> N("ltr")) @@ (N("-zoom") :> OneNum) @@ LayoutBare`;
   const objects = [
@@ -16,7 +16,7 @@ const getCaretBox = (shape: string, offset: number, mode: string, isBack: boolea
   return `LET v == ${styles}
       s == [realmId |-> 1, realms |-> <<[intrinsics |-> [WebAgent |-> 3]]>>, objs |-> PackHeap(<<${objects.join(", ")}>>)]
       frag == [k |-> "text", node |-> ${TEXT}, case |-> N("none"), isShut |-> FALSE, x |-> 0, y |-> 0, w |-> ${isTall ? 1280 : length}, h |-> ${isTall ? length : 1280}, from |-> 1, to |-> 5, told |-> N("abcd"), hyphen |-> 0,
-               mode |-> N("${mode}"), isBack |-> ${isBack ? "TRUE" : "FALSE"}, font |-> LayoutFont(v), clip |-> <<>>]
+               mode |-> N("${mode}"), isBack |-> ${options.isBack ? "TRUE" : "FALSE"}, font |-> LayoutFont(v), clip |-> <<>>]
       got == [s |-> s, frags |-> <<frag>>, cx |-> [known |-> LayoutTarget(${HOST}) :> [used |-> v]]]
       caret == [element |-> ${HOST}, shape |-> N("${shape}"), point |-> WebPoint(${TEXT}, ${offset})]
       box == CaretBox(got, caret, CaretCover(got, caret), frag)
@@ -28,11 +28,11 @@ it("shapes a caret by the letter after it, and by a zero at a line's end", async
   expect(
     await print(
       [
-        getCaretBox("bar", 1, "horizontal-tb", false),
-        getCaretBox("underscore", 1, "horizontal-tb", false),
-        getCaretBox("block", 4, "horizontal-tb", false),
+        getCaretBox("bar", 1, "horizontal-tb", { isBack: false }),
+        getCaretBox("underscore", 1, "horizontal-tb", { isBack: false }),
+        getCaretBox("block", 4, "horizontal-tb", { isBack: false }),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<20, 0, 1, 20>>", "<<20, 18, 20, 2>>", "<<80, 0, 20, 20>>"]);
 });
@@ -41,11 +41,11 @@ it("puts a caret before its place where lines run backwards", async () => {
   expect(
     await print(
       [
-        getCaretBox("block", 4, "horizontal-tb", true),
-        getCaretBox("block", 4, "vertical-rl", false),
-        getCaretBox("underscore", 4, "sideways-lr", false),
+        getCaretBox("block", 4, "horizontal-tb", { isBack: true }),
+        getCaretBox("block", 4, "vertical-rl", { isBack: false }),
+        getCaretBox("underscore", 4, "sideways-lr", { isBack: false }),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<-20, 0, 20, 20>>", "<<0, 80, 20, 20>>", "<<18, -20, 2, 20>>"]);
 });

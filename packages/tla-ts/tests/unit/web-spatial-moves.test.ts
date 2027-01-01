@@ -19,7 +19,7 @@ it("weighs the distance of a box in a direction", async () => {
         `${getDistance([130, 140, 200, 200], 1)}(NumFromInt(2750))`,
         `${getDistance([50, 50, 150, 150], 1)}(StrToNum(N("1447.5")))`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
 });
@@ -32,17 +32,17 @@ it("picks the best candidate in a direction", async () => {
     [0, 120, 100, 220],
   ];
   const items = boxes.map((box, index) => `[node |-> ${index + 1}, box |-> ${getBox(box)}]`);
-  const getBest = (way: string, isGrid: boolean) =>
-    `LET best == RoamBest(<<${items.join(", ")}>>, N("${way}"), ${getBox(FROM)}, ${getBox(FROM)}, ${isGrid ? "TRUE" : "FALSE"}) IN [i \\in DOMAIN best |-> best[i].node]`;
+  const getBest = (way: string, options: { isGrid: boolean }) =>
+    `LET best == RoamBest(<<${items.join(", ")}>>, N("${way}"), ${getBox(FROM)}, ${getBox(FROM)}, ${options.isGrid ? "TRUE" : "FALSE"}) IN [i \\in DOMAIN best |-> best[i].node]`;
   expect(
     await print(
       [
-        `${getBest("right", false)} \\o <<>> = <<1>>`,
-        `${getBest("right", true)} \\o <<>> = <<2>>`,
-        `${getBest("down", false)} \\o <<>> = <<3>>`,
-        `${getBest("left", false)} \\o <<>> = <<>>`,
+        `${getBest("right", { isGrid: false })} \\o <<>> = <<1>>`,
+        `${getBest("right", { isGrid: true })} \\o <<>> = <<2>>`,
+        `${getBest("down", { isGrid: false })} \\o <<>> = <<3>>`,
+        `${getBest("left", { isGrid: false })} \\o <<>> = <<>>`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
 });

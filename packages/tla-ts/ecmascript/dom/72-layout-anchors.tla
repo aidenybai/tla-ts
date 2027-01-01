@@ -87,7 +87,7 @@ AnchorBounds(query, node) ==
       own == ViewPieces([s |-> g.s, cx |-> g.cx, own |-> found, frags |-> Append(laid, outside)], node)
       turn == LayoutTurnOf(g, laid, node, holder.node)
       Seen(one) ==
-        LET around == LayoutAround(LayoutCorners(turn, one))
+        LET around == LayoutAround(LayoutCorners(LayoutTurnOne(g, laid, one, holder.node), one))
             left == LayoutUnits(around[1])
             top == LayoutUnits(around[2])
         IN [x |-> left, y |-> top, w |-> LayoutUnits(around[3]) - left, h |-> LayoutUnits(around[4]) - top]

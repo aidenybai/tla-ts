@@ -27,7 +27,7 @@ it("matches a client with the registration of the longest scope", async () => {
       cases.map(
         (entry) => `ServeMatch(${STATE}, ${entry[0]}, N("https://example.com/${entry[1]}"))`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => String(entry[2])));
 });
@@ -41,6 +41,8 @@ it("limits a router's conditions to 1,023 of at most ten levels", async () => {
     `ServeCount(${condition}, [count |-> 1024, isOver |-> FALSE], 10).isOver`;
   const getAny = (length: number) => `[any |-> [i \\in 1..${length} |-> ${nest(0)}]]`;
   expect(
-    await print([count(nest(9)), count(nest(10)), count(getAny(1022)), count(getAny(1023))], true),
+    await print([count(nest(9)), count(nest(10)), count(getAny(1022)), count(getAny(1023))], {
+      isNative: true,
+    }),
   ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE"]);
 });

@@ -115,6 +115,8 @@ interface BoxRow extends SketchRow {
   paddings: number[];
   styles: string[];
   colors: string[];
+  /** How far a wavy line has come before the box. */
+  phase?: number;
   backdrop: Backdrop | null;
   frame: Frame | null;
   content: Content | null;
@@ -177,8 +179,8 @@ const SAMPLES_ACROSS = 4;
 
 const ROW_SHIFT = 0.003;
 
-const parseColor = (text: string, current = ""): Color => {
-  if (text === "currentcolor") return parseColor(current);
+const parseColor = (given: string, current = ""): Color => {
+  const text = given === "currentcolor" ? current : given;
   if (text === "") return { kind: "plain", value: 0, alpha: 0 };
   const color = readColor(text);
   return color === undefined
@@ -276,7 +278,7 @@ const GLYPHS_RE = /[^\p{Mn}\p{Me}][\p{Mn}\p{Me}]*|[\p{Mn}\p{Me}]+/gsu;
 const AHEM_RE =
   /[ -&(-~\u00a0-\u00ff\u0131\u0152\u0153\u0178\u0192\u02c6\u02c7\u02c9\u02d8-\u02dd\u0394\u03a5\u03a7\u03a9\u03bc\u03c0\u2002-\u2006\u2009-\u200d\u2010\u2011\u2013\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u2044\u2122\u2126\u2202\u2206\u220f\u2211\u2212\u2219\u221a\u221e\u222b\u2248\u2260\u2264\u2265\u22f2\u25ca\u3000\u3007\u4e00\u4e03\u4e09\u4e5d\u4e8c\u4e94\u516b\u516d\u5341\u56d7\u56db\u571f\u6728\u6a2a\u6c34\u706b\u7eb5\u91d1\uf000-\uf002]/;
 
-const STANDING_RE = /^[0-9A-IK-PR-Za-fhik-or-xz]$/;
+const STANDING_RE = /^[0-9A-IK-PR-Za-fhik-or-xz\u2022]$/;
 
 const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
 
@@ -536,7 +538,10 @@ const getImages = (row: BoxRow, readPicture: ReadPicture): ImageLayer[] | string
     row.backdrop === null
       ? []
       : getLayers(
-          { ...row.backdrop, images: row.backdrop.images.replaceAll("currentcolor", row.color) },
+          {
+            ...row.backdrop,
+            images: row.backdrop.images.replaceAll("currentcolor", () => row.color),
+          },
           readPicture,
         );
   if (layers === undefined) return `background-image:${row.backdrop?.images}`;
@@ -806,6 +811,7 @@ const BORDER_STYLES = new Set([
   "double",
   "dotted",
   "dashed",
+  "wavy",
   "inset",
   "outset",
   "groove",
@@ -827,10 +833,16 @@ const isInStroke = (
   depth: number,
   along: number,
   length: number,
+  phase: number,
 ) => {
   if (style === "double") {
     const line = Math.max(1, Math.round(thickness / 3));
     return depth < line || depth >= thickness - line;
+  }
+  if (style === "wavy") {
+    const turns = (phase + along) / (2 * thickness);
+    const middle = thickness / 2 + (Math.sin(turns * 2 * Math.PI) * thickness) / 3;
+    return Math.abs(depth - middle) <= thickness / 6;
   }
   if (style !== "dotted" && style !== "dashed") return true;
   const isThick = thickness >= 3;
@@ -855,7 +867,14 @@ const getStroke = (row: BoxRow, gaps: readonly number[], across: number, down: n
   }
   const thickness = row.borders[nearest];
   const [along, length] = nearest % 2 === 0 ? [across, row.size[0]] : [down, row.size[1]];
-  return isInStroke(row.styles[nearest], thickness, share * thickness, along, length)
+  return isInStroke(
+    row.styles[nearest],
+    thickness,
+    share * thickness,
+    along,
+    length,
+    row.phase ?? 0,
+  )
     ? { side: nearest, share }
     : undefined;
 };
@@ -1339,10 +1358,14 @@ const getOnCanvas = (row: Row): Row => {
   return { ...row, shot: { ...row.shot, rows } };
 };
 
+interface PaintOptions {
+  hasBoxLetters?: boolean;
+}
+
 export const paintSketch = (
   sketch: string,
   readPicture: ReadPicture,
-  hasBoxLetters = false,
+  options: PaintOptions = {},
   sample = MIDDLE,
 ): Canvas => {
   const page: Canvas = {
@@ -1359,7 +1382,7 @@ export const paintSketch = (
     guards: /"isGuarded":true|"rest":"embed:/.test(sketch) ? new Uint8Array(WIDTH * HEIGHT) : null,
   };
   const rows: Row[] = JSON.parse(sketch);
-  paintRows(page, rows.map(getOnCanvas), readPicture, hasBoxLetters);
+  paintRows(page, rows.map(getOnCanvas), readPicture, options.hasBoxLetters === true);
   return page;
 };
 
@@ -1382,8 +1405,8 @@ const compareSamples = (
 ): Comparison => {
   const sums = new Map<number, number[]>();
   for (const sample of samples) {
-    const painted = paintSketch(test, readPicture, false, sample);
-    const wanted = paintSketch(reference, readPicture, false, sample);
+    const painted = paintSketch(test, readPicture, {}, sample);
+    const wanted = paintSketch(reference, readPicture, {}, sample);
     for (let spot = 0; spot < painted.pixels.length; spot += 1) {
       const ink = painted.pixels[spot];
       const other = wanted.pixels[spot];

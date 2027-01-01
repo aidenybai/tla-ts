@@ -5,7 +5,7 @@ interface UserInput {
   key?: string;
   name?: string;
   state?: string;
-  data?: object;
+  data?: unknown;
   x?: number;
   y?: number;
   source?: string;
@@ -74,6 +74,10 @@ interface TestDriverInternal {
   update_virtual_sensor: (type: string, data: object, context: Window | null) => Promise<unknown>;
   remove_virtual_sensor: (type: string, context: Window | null) => Promise<unknown>;
   get_virtual_sensor_information: (type: string, context: Window | null) => Promise<unknown>;
+  get_computed_role: (element: Element) => Promise<unknown>;
+  get_computed_label: (element: Element) => Promise<unknown>;
+  get_accessibility_properties_for_element: (element: Element) => Promise<object>;
+  get_accessibility_properties_for_accessibility_node: (id: string) => Promise<object>;
   delete_all_cookies: (context: Window | null) => Promise<unknown>;
   get_all_cookies: (context: Window | null) => Promise<unknown>;
   get_named_cookie: (name: string, context: Window | null) => Promise<unknown>;
@@ -275,6 +279,32 @@ declare const test_driver_internal: TestDriverInternal;
   const setHost = (context: Window | null, key: string, name: string, more: Partial<UserInput>) =>
     window.tlaUser({ ...more, kind: "host", view: context ?? window, key, name });
 
+  test_driver_internal.get_computed_role = (element) =>
+    setHost(getWindow(element), "role", "", { data: element });
+  test_driver_internal.get_computed_label = (element) =>
+    setHost(getWindow(element), "label", "", { data: element });
+  const accessible: unknown[] = [];
+  const getAccessibleId = (element: unknown) => {
+    if (!accessible.includes(element)) accessible.push(element);
+    return String(accessible.indexOf(element));
+  };
+  const readAccessible = async (element: unknown) => {
+    const read = (key: string) => setHost(null, key, "", { data: element });
+    const above = await read("above");
+    const below = await read("below");
+    return {
+      accessibilityId: getAccessibleId(element),
+      parent: above === null ? null : getAccessibleId(above),
+      role: await read("role"),
+      label: await read("label"),
+      checked: await read("checked"),
+      pressed: await read("pressed"),
+      children: Array.isArray(below) ? below.map(getAccessibleId) : [],
+    };
+  };
+  test_driver_internal.get_accessibility_properties_for_element = readAccessible;
+  test_driver_internal.get_accessibility_properties_for_accessibility_node = (id) =>
+    readAccessible(accessible[Number(id)]);
   test_driver_internal.set_permission = (given, context) =>
     setHost(context, "permission", given.descriptor.name, { state: given.state });
   test_driver_internal.bidi.permissions.set_permission = (given) =>

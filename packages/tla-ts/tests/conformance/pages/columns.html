@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Columns</title>
+    <script src="observe.js"></script>
+    <style>
+      body {
+        margin: 16px;
+        width: 620px;
+        line-height: 20px;
+      }
+      .paper {
+        columns: 3;
+        column-gap: 20px;
+        column-rule: 2px solid #999;
+      }
+      .paper h2 {
+        column-span: all;
+        margin: 10px 0;
+        font-size: 20px;
+        line-height: 24px;
+      }
+      .paper p {
+        margin: 0 0 20px;
+        orphans: 2;
+        widows: 2;
+      }
+      .paper figure {
+        break-inside: avoid;
+        margin: 0 0 20px;
+        height: 60px;
+        background: #cde;
+      }
+      .tall {
+        height: 120px;
+        columns: 120px;
+        column-fill: auto;
+        margin-top: 20px;
+      }
+      .side {
+        float: left;
+        width: 40px;
+        height: 40px;
+        margin-right: 10px;
+        background: #ecd;
+      }
+    </style>
+  </head>
+  <body>
+    <article class="paper">
+      <p>A newspaper sets its text in narrow columns so that the eye finds the next line.</p>
+      <p>The browser balances them: each gets about the same height.</p>
+      <figure></figure>
+      <p>A picture stays in one piece and moves on when it has no room.</p>
+      <h2 id="second">The second part</h2>
+      <p><span class="side"></span>A heading that spans all columns starts new ones below it.</p>
+      <p>Each part is balanced alone.</p>
+      <p id="last">This is the end.</p>
+    </article>
+    <section class="tall">
+      <p>This box has a height, so the first column fills before the second one starts.</p>
+      <ul>
+        <li>one</li>
+        <li>two</li>
+        <li>three</li>
+      </ul>
+    </section>
+    <script>
+      const last = document.getElementById("last");
+      observed.push(`lines ${last.getClientRects().length}`);
+      last.append(" It grew by a sentence that needs more lines than it had.");
+      observed.push(`rects ${last.getClientRects().length}`);
+      document.querySelector(".paper").style.columnCount = 2;
+    </script>
+  </body>
+</html>

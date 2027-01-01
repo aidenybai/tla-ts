@@ -16,7 +16,7 @@ it("prefers the snap positions within a page for a scroll by a page", async () =
   expect(
     await print(
       [getPool([0, 339, 700], "TRUE"), getPool([0, 339, 700], "FALSE"), getPool([0, 900], "TRUE")],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<339>>", "<<339, 700>>", "<<900>>"]);
 });

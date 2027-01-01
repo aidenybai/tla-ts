@@ -120,7 +120,7 @@ it("cuts pixels, and reads attributes, as the runner's shapes do", async () => {
         `SvgHintValue(N("transform"), N("rotate(90,)")) = <<>>`,
         `SvgHintValue(N("transform"), N("rotate(90)"))[1].value = N("rotate(90deg)")`,
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<0, 256, 0, 256>>", "TRUE", "TRUE", "TRUE"]);
 });
@@ -132,7 +132,7 @@ it("spreads the gradients of canvases like those of pages", async () => {
       (spread) =>
         `<<${places.map((place) => `CssNumberText(CanvasSpreadAt(N("${spread}"), ${place}))`).join(", ")}>>`,
     ),
-    false,
+    { isNative: false },
   );
   const getText = (text: string) =>
     `<<${Array.from(text, (letter) => letter.charCodeAt(0)).join(", ")}>>`;

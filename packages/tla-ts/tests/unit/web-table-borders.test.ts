@@ -13,6 +13,16 @@ const RIMS = {
 const getWinner = (...rims: readonly string[]) =>
   `LET won == TableWinner(<<${rims.join(", ")}>>) IN IF won = Absent THEN 0 ELSE won.node`;
 
+const LAPPED_RIMS = `LET tr == [type |-> "element"]
+      sides == {N("top"), N("right"), N("bottom"), N("left")}
+      v == [name \\in {N("margin-") \\o side : side \\in sides} \\cup {N("padding-") \\o side : side \\in sides} \\cup {N("border-") \\o side \\o N("-width") : side \\in sides} |-> N("1px")]
+        @@ [name \\in {N("border-") \\o side \\o N("-style") : side \\in sides} |-> N("solid")] @@ (N("direction") :> N("ltr"))
+      Row(node) == [node |-> node, v |-> v, display |-> N("table-row")]
+      Cell(row, rows, cols) == [box |-> Row(Null), row |-> row, col |-> 1, rows |-> rows, cols |-> cols]
+      Section == [box |-> Row(tr), rows |-> <<Row(tr)>>]
+      rims == TableRims(Row(Null), [rows |-> <<Row(tr), Row(tr)>>, count |-> 2, cells |-> <<Cell(1, 2, 1), Cell(2, 1, 2)>>, ends |-> <<1, 2>>, sections |-> <<Section, Section>>, strips |-> <<>>])
+  IN [col \\in 1..2 |-> rims.across[<<1, col>>] = Absent] \\o <<>>`;
+
 describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
   it("picks the border that wins (CSS 2 §17.6.2.1)", async () => {
     const winners = await print(
@@ -26,7 +36,7 @@ describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
         getWinner(RIMS.none),
         "TableWinner(<<>>) = Absent",
       ],
-      isNative,
+      { isNative },
     );
     expect(winners).toEqual(["2", "3", "3", "4", "0", "1", "0", "TRUE"]);
   });
@@ -40,8 +50,13 @@ describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
         "TableAcross(<<10, 20, 30>>, {2, 3}, 1, 3, 3)",
         "TableAcross(<<10, 20, 30>>, {2}, 2, 1, 3)",
       ],
-      isNative,
+      { isNative },
     );
     expect(places).toEqual(["<<3, 16, 16, 49>>", "66", "43", "10", "0"]);
+  });
+
+  // https://drafts.csswg.org/css-tables-3/#border-collapsing
+  it("draws no border through a cell that another one covers a part of", async () => {
+    expect(await print([LAPPED_RIMS], { isNative })).toEqual(["<<TRUE, FALSE>>"]);
   });
 });

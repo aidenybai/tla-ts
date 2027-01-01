@@ -246,7 +246,7 @@ export const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\
 
 /** text with argument in place of parameter. */
 export const substituteText = (text: string, parameter: string, argument: string) =>
-  text.replace(new RegExp(`\\b${parameter}\\b`, "g"), `(${argument})`);
+  text.replace(new RegExp(`\\b${parameter}\\b`, "g"), () => `(${argument})`);
 
 /** linear with replacement in place of variable, and what integers gives in place of each other variable. */
 export const substituteLinear = (

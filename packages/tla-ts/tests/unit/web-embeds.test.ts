@@ -7,7 +7,7 @@ it("reads what an SVG address says after its hash", async () => {
   expect(
     await print(
       ["file.svg", "file.svg#a%3A~%3Ab", "file.svg#a%3A~%3Ab:~:param(--x:1)"].map(getAim),
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<FALSE, TRUE, FALSE>>", "<<TRUE, FALSE, FALSE>>", "<<TRUE, FALSE, TRUE>>"]);
 });
@@ -27,7 +27,7 @@ it("ignores a view specification with a space or an attribute that comes twice",
         "viewBox(0,0,9,9);",
         "",
       ].map(getBox),
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", '"none"', '"none"', '"none"', '"none"', '"none"']);
 });
@@ -39,7 +39,7 @@ it("uses the dark scheme where a list has it and light isn't preferred", async (
       lists.map(
         (list) => `<<CssIsDarkUsed(<<${list}>>, FALSE), CssIsDarkUsed(<<${list}>>, TRUE)>>`,
       ),
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<FALSE, FALSE>>", "<<FALSE, FALSE>>", "<<TRUE, TRUE>>", "<<FALSE, TRUE>>"]);
 });
@@ -51,7 +51,9 @@ it("fits a document into the box of its element", async () => {
     return `LET size == SketchFitted([data |-> ${data}, density |-> OneNum], ${box}, N("${fit}")) IN <<LayoutUnits(size[1]) \\div 64, LayoutUnits(size[2]) \\div 64>>`;
   };
   expect(
-    await print(["fill", "contain", "cover", "none", "scale-down"].map(getSize), false),
+    await print(["fill", "contain", "cover", "none", "scale-down"].map(getSize), {
+      isNative: false,
+    }),
   ).toEqual(["<<48, 32>>", "<<48, 24>>", "<<64, 32>>", "<<16, 8>>", "<<16, 8>>"]);
 });
 
@@ -72,7 +74,7 @@ it("writes the link parameters that it can read", async () => {
         getWritten("<color>: orange", ""),
         getWritten("color <color>: orange", ""),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE", '"none"', '"none"', '"none"']);
 });
@@ -90,7 +92,7 @@ it("zooms the translation of a matrix and undoes its perspective", async () => {
         ),
         getZoomed("translate(5px, 10%) scale(3)", "translate(10px, 10%) scale(3)"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE"]);
 });

@@ -172,17 +172,17 @@ const CONTRACT_MODULES = {
 const isAccepted = (row) => row.proof.exit === 0;
 const contractRows = Object.entries(CONTRACT_MODULES).map((entry) => {
   const own = contractFaults.filter((row) => row.name === entry[0]);
-  const countBy = (isProved, verdict) =>
-    count(own, (row) => isAccepted(row) === isProved && row.node.verdict === verdict);
+  const countBy = (verdict, options) =>
+    count(own, (row) => isAccepted(row) === options.isProved && row.node.verdict === verdict);
   return `${[
     `\\code{${entry[0]}}`,
     entry[1],
     own.length,
-    countBy(true, "pass"),
-    countBy(false, "fail"),
-    countBy(false, "pass"),
+    countBy("pass", { isProved: true }),
+    countBy("fail", { isProved: false }),
+    countBy("pass", { isProved: false }),
     count(own, (row) => row.node.verdict === "none"),
-    countBy(true, "fail"),
+    countBy("fail", { isProved: true }),
   ].join(" & ")} \\\\`;
 });
 Object.assign(macros, {

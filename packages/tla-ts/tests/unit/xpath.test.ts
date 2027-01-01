@@ -29,7 +29,7 @@ it("gives the results that the XPath standard shows", async () => {
         (entry) =>
           `LET parsed == XpBinary(XpTokens(N(${JSON.stringify(entry[0])}), 1, <<>>), 1, 1) IN XpStr(0, XpEval(0, ${CONTEXT}, parsed.e)) = N(${JSON.stringify(entry[1])})`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(Object.keys(cases).map(() => "TRUE"));
 });
@@ -54,7 +54,7 @@ it("refuses what isn't legal", async () => {
                parsed == IF tokens = Absent THEN XpNone ELSE XpBinary(tokens, 1, 1)
            IN IF parsed.e = Absent THEN FALSE ELSE parsed.i > Len(tokens) /\\ XpType(parsed.e) # "bad"`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(texts.map(() => "FALSE"));
 });

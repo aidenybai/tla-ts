@@ -13,7 +13,7 @@ describe("render blocking", () => {
         (contentType) =>
           `BlocksOf(BlocksOn(${getState(contentType)}, ${LINK}), ${DOCUMENT}) = {${LINK}}`,
       ),
-      false,
+      { isNative: false },
     );
     expect(rows).toEqual(["TRUE", "FALSE"]);
   });
@@ -23,7 +23,7 @@ describe("render blocking", () => {
       ["text/html", "application/xhtml+xml"].map(
         (contentType) => `BlocksDocument(${getState(contentType)}, ${DOCUMENT})`,
       ),
-      false,
+      { isNative: false },
     );
     expect(rows).toEqual(["TRUE", "FALSE"]);
   });
