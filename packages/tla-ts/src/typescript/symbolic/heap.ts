@@ -381,6 +381,7 @@ export const createHeap = (
   const missingFromHosts = new Set<string>();
   let isShared = false;
   let isLent = false;
+  let hasShown = false;
   let hasChangedBuiltins = false;
   let hasSubscribed = false;
   let interruption: Interruption | undefined;
@@ -390,6 +391,7 @@ export const createHeap = (
   let lostCellCause: TlaTypeScriptError | undefined;
   let isInheritedUsed = false;
   let lostCause: TlaUnknownValueError | undefined;
+  const described = new Set<Symbolic>();
   const fromSkipped = new Set<Stored>();
   const typesOfSkipped = new Map<string, string>();
   const primitivesOfSkipped = new Map<string, JsValue>();
@@ -797,6 +799,12 @@ export const createHeap = (
     }
   };
 
+  const createDescribed = (name: string) => {
+    const value = createOpaque(name);
+    described.add(value);
+    return value;
+  };
+
   const createSkipped = (name: string, type?: string) => {
     const value = createSkippedValue(name, unknownCount++);
     fromSkipped.add(value);
@@ -996,6 +1004,7 @@ export const createHeap = (
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
     const hasOpened = reach === undefined || reach.isCallerReached;
     if (heap.isCallRunning?.() === true) heap.noteSkip();
+    hasShown ||= isShared;
     interrupt(
       { count: reach === undefined ? count : hasOpened ? boundary : 0, changes, hasOpened },
       skipped,
@@ -1022,7 +1031,7 @@ export const createHeap = (
     }
     interrupt({
       count: hasSkipped() ? count : boundary,
-      changes: createChanges(),
+      changes: createChanges([ANY_KEY]),
       hasOpened: true,
     });
     if (test(createUnknown(unknownCount++, "boolean")))
@@ -1556,6 +1565,7 @@ export const createHeap = (
       const own = getOwn(object, key);
       if (own !== undefined) {
         if (own.kind === "data") {
+          if (own.isUndeclared === true) return reachUndeclared(object, key);
           const known = resolve(own.value);
           return object.opened === undefined ? known : requireApart(object, key, known);
         }
@@ -1564,10 +1574,7 @@ export const createHeap = (
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
-      const optionalPath = `${opened.opened}${getKeyLabel(key)}`;
-      const added = createOpaque(optionalPath);
-      opened.properties.set(key, { ...createDataProperty(added), optionalPath });
-      return requireApart(opened, key, added);
+      return reachUndeclared(opened, key);
     }
     return undefined;
   };
@@ -1592,7 +1599,7 @@ export const createHeap = (
   };
 
   const findOwn = (object: JsObject, key: Key) => {
-    if (object.opened !== undefined) runCallerGetter();
+    if (object.opened !== undefined) runCallerGetter(object, key);
     const own = getOwn(object, key);
     return own !== undefined && isPresent(own) ? own : undefined;
   };
@@ -1600,7 +1607,7 @@ export const createHeap = (
   const has = (object: JsObject, key: Key): boolean => {
     const trap = getTrap(object, "has");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
-    if (object.opened !== undefined) runCallerGetter();
+    if (object.opened !== undefined) runCallerGetter(object, key);
     const own = getOwn(object, key);
     if (own !== undefined && isPresent(own)) return true;
     if (own === undefined && object.opened !== undefined) requireListed(object);
@@ -1770,6 +1777,14 @@ export const createHeap = (
     object.base === undefined &&
     object.unknownKeys === undefined;
 
+  const isUndeclared = (object: JsObject, key: Key, own: Property | undefined) =>
+    own === undefined
+      ? object.opened !== undefined &&
+        object.className === "Object" &&
+        !object.isKnownClass &&
+        key !== "__proto__"
+      : own.kind === "data" && own.isUndeclared === true;
+
   const addPlain = (object: JsObject, key: Key, value: JsValue) => {
     let holder = getPrototypeOf(object);
     while (holder !== null) {
@@ -1810,6 +1825,11 @@ export const createHeap = (
       return true;
     }
     const own = getOwn(object, key);
+    if (object === receiver && isUndeclared(object, key, own)) {
+      reachUndeclared(object, key);
+      if (!isPrimitive(value)) runCallerCode([value]);
+      return true;
+    }
     if (own === undefined) {
       if (object === receiver && isPlain(object)) return addPlain(object, key, value);
       const prototype = getPrototypeOf(object);
@@ -1831,7 +1851,7 @@ export const createHeap = (
     if (!own.isWritable || frozenSince.has(object)) return false;
     if (object === receiver) {
       const isDefined = define(object, key, { ...own, value, optionalPath: undefined });
-      if (object.opened !== undefined) runCallerGetter();
+      if (object.opened !== undefined) runCallerGetter(object, key);
       return isDefined;
     }
     const known = getOwn(receiver, key);
@@ -2017,13 +2037,13 @@ export const createHeap = (
     ]);
     const own = [...held].filter((object) => object.id >= boundary);
     const changes = createChanges([ANY_KEY]);
+    hasShown ||= isLent || own.length > 0;
     if (
       isLent ||
       (interruption !== undefined && interruption.reach === undefined) ||
       own.some((object) => object.call !== undefined)
     ) {
-      const isHanding = isShared || own.length > 0;
-      interrupt({ count: isHanding ? count : boundary, changes, hasOpened: heap.isSkipping });
+      interrupt({ count: hasShown ? count : boundary, changes, hasOpened: heap.isSkipping });
       return;
     }
     const fields = new Map(known.fields);
@@ -2049,11 +2069,25 @@ export const createHeap = (
     forgetReachable(handed);
   };
 
-  const runCallerGetter = () => {
-    if (heap.isCallRunning?.() !== true) return;
-    heap.noteCallerRead();
-    if (heap.isSkipping) forgetReachable([]);
-    else runSkippedActions();
+  const runCallerGetter = (object: JsObject, key: Key) => {
+    const own = object.properties.get(key);
+    if (own?.kind === "data" && own.isUndeclared !== true) return;
+    runCallerCode([]);
+  };
+
+  const throwSometimes = (name: string) => {
+    if (heap.isCallRunning?.() === true && !test(createUnknown(unknownCount++, "boolean"))) {
+      throw new Thrown(createOpaque(name), heap.node);
+    }
+  };
+
+  const reachUndeclared = (object: JsObject, key: Key) => {
+    const optionalPath = `${object.opened}${getKeyLabel(key)}`;
+    const value = createSkippedValue(optionalPath, unknownCount++);
+    object.properties.set(key, { ...createDataProperty(value), optionalPath, isUndeclared: true });
+    requireApart(object, key, value);
+    throwSometimes(`what ${optionalPath} throws`);
+    return value;
   };
 
   const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
@@ -2070,7 +2104,7 @@ export const createHeap = (
         `${argument.opened}${getKeyLabel(key)} after a write to an object that a caller may pass there`,
       );
     }
-    runCallerGetter();
+    runCallerGetter(argument, key);
     return value;
   };
 
@@ -2146,6 +2180,7 @@ export const createHeap = (
 
   const testInstance = (value: Symbolic, constructor: JsValue) => {
     if (hasSkipped() && interruption?.hasOpened === true) throw createUnread();
+    if (!described.has(value)) runCallerCode([]);
     const isDefault = constructor instanceof JsObject && hasDefaultInstanceTest(constructor);
     const relation = isDefault ? "instanceof" : "passes the test of";
     return getUnknown(
@@ -2248,7 +2283,10 @@ export const createHeap = (
   const getEnds = (value: JsValue): Ends => {
     const text = isPrimitive(value) ? toText(value) : undefined;
     if (text !== undefined) return { start: text, end: text, least: text.length };
-    const known = value instanceof Symbolic ? endsOfTexts.get(value.value.text) : undefined;
+    const known =
+      value instanceof Symbolic && value.type === "string"
+        ? endsOfTexts.get(value.value.text)
+        : undefined;
     return known ?? { start: "", end: "", least: 0 };
   };
 
@@ -2268,6 +2306,11 @@ export const createHeap = (
     const isKnown = [left, right].every((value) => isPrimitive(value) || !isUnknownText(value));
     if (isKnown || typeof left === "symbol" || typeof right === "symbol") {
       return toText(left) + toText(right);
+    }
+    for (const value of [left, right]) {
+      if (!isOpaque(value)) continue;
+      runCallerCode([]);
+      throwSometimes("what a conversion throws");
     }
     const first = getEnds(left);
     const second = getEnds(right);
@@ -2503,6 +2546,7 @@ export const createHeap = (
         interruption.changes.named.size > 0 ||
         interruption.reach?.isHostReached !== false),
     createSkipped,
+    createDescribed,
     isFromSkipped: (value: Stored) => fromSkipped.has(value),
     listSkipped: () => interruption?.skipped ?? [],
     isRunningUnread: () =>
@@ -2554,6 +2598,7 @@ export const createHeap = (
     runCall: <Result>(run: () => Result): Result => {
       isShared = false;
       isLent = false;
+      hasShown = false;
       isInheritedUsed = false;
       callCount++;
       runSkippedActions();

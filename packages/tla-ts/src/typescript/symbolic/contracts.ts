@@ -289,9 +289,9 @@ export const createContracts = (options: ContractsOptions) => {
     const isReturning = heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`));
     const result = isReturning
       ? signature === undefined
-        ? heap.createOpaque(`${path}.result`)
+        ? heap.createDescribed(`${path}.result`)
         : heap.resolve(values.open(signature.getReturnType(), `${path}.result`, others))
-      : heap.createOpaque(`${path}.error`);
+      : heap.createDescribed(`${path}.error`);
     const exit = heap.createPlain([
       ["ok", isReturning],
       [isReturning ? "value" : "error", result],
@@ -883,6 +883,7 @@ export const createContracts = (options: ContractsOptions) => {
 
   const isCallRunning = () =>
     activations.at(-1)?.isRunning === true &&
+    !isAssuming &&
     loopSpecifications.size === 0 &&
     heap.pending === undefined &&
     heap.unread === undefined;

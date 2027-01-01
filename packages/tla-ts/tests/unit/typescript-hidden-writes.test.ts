@@ -478,7 +478,9 @@ TLA.contract(put, ({ args, exit }: any) => exit.ok && ${claim});
 `;
 
   it.each(STATEMENTS)("keep the parameter beside %s", (_name, code) => {
-    expect(isProved(createBody(code, "exit.value[0] === args[0]"))).toBe(false);
+    expect(isProved(createBody(code, "exit.value[0] === args[0]"))).toBe(true);
+    expect(isProved(createBody(code, "exit.value[1] === 0"))).toBe(false);
+    expect(isProved(createBody(code, "exit.value[2] === 0"))).toBe(false);
     const alone = createBody(code, "exit.value === args[0]");
     expect(isProved(alone.replace("[size, held.count, text]", "size"))).toBe(true);
   });
@@ -1504,9 +1506,18 @@ TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === ${value});
     ["a call of next", "structuredClone(1), steps.next(), steps.next()"],
     ["Array.from", '"a".localeCompare("b"), Array.from(steps)'],
     ["a later operand", "structuredClone(1) && [...steps]"],
-  ])("forget where it stands after %s", (_name, part) => {
+  ])("follow where it stands after %s", (_name, part) => {
     expect(isProved(createMoved(part, 0))).toBe(false);
-    expect(isProved(createMoved(part, 1))).toBe(false);
+    expect(isProved(createMoved(part, 1))).toBe(true);
+  });
+
+  it.each([
+    ["a spread", "structuredClone({}), [...steps]"],
+    ["a call of next", "structuredClone({}), steps.next(), steps.next()"],
+    ["Array.from", '"ä".localeCompare("b"), Array.from(steps)'],
+    ["a later operand", "structuredClone({}) && [...steps]"],
+  ])("forget where it stands after %s beside a call of the host", (_name, part) => {
+    expect(isProved(createMoved(part, 0))).toBe(false);
   });
 });
 
@@ -1851,8 +1862,13 @@ TLA.contract(put, ({ args, pre }) => pre(() => args[0].kind) === args[0].kind);
     ["in one branch", `if (held.kind === 1) { "a".localeCompare("b"); }`],
     ["for its keys with in", `"a".localeCompare("b"); void ("kind" in held);`],
     ["for its keys with hasOwn", `"a".localeCompare("b"); Object.hasOwn(held, "kind");`],
-    ["by a setter", `"a".localeCompare("b"); (held as any).kind = 2;`],
-  ])("refuse what a getter of an argument may change, read %s", (_name, statements) => {
+    [
+      "of a field that the type doesn't declare",
+      `"a".localeCompare("b"); (held as any).other;`,
+      false,
+    ],
+    ["by a setter", `"a".localeCompare("b"); (held as any).kind = 2;`, false],
+  ])("take a declared field for a plain property, read %s", (_name, statements, isPlain = true) => {
     const createReader = (returned: string, claim: string) => `
 let count = 0;
 export const bump = (): void => { count = 7; };
@@ -1865,15 +1881,15 @@ export const put = (held: { n: number; readonly kind: number }): any => {
 TLA.contract(put, ({ args, exit, pre }) => ${claim});
 `;
     const isSame = "pre(() => args[0].n) === args[0].n";
-    expect(isProved(createReader("count", "!exit.ok || exit.value === 5"))).toBe(false);
-    expect(isProved(createReader("1", isSame))).toBe(false);
+    expect(isProved(createReader("count", "!exit.ok || exit.value === 5"))).toBe(isPlain);
+    expect(isProved(createReader("1", isSame))).toBe(isPlain);
     expect(isProved(createReader("seen", "!exit.ok || exit.value === 5"))).toBe(true);
   });
 
   it.each([
-    "held.kind = 2;",
     "if (held.sizes[0] === 1) held;",
     "({ ...note });",
+    "(held as any).other = 2;",
     "String(note); if (held.kind === 1) held;",
   ])("refuse the state after %s in an action that no step can run", (statement) => {
     const createAction = (returned: string) => `
@@ -1890,14 +1906,16 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 5);
     expect(isProved(createAction("5"))).toBe(true);
   });
 
-  it("keep an argument beside a call that the prover can't follow only where nothing reads it", () => {
+  it("keep an argument beside a call that the prover can't follow", () => {
     const createReader = (statements: string) => `
 export const put = (held: { n: number; kind: number }): any => { ${statements} return 2; };
 TLA.contract(put, ({ args, exit, pre }) => !exit.ok || exit.value === 2 || pre(() => args[0].n) === args[0].n);
 `;
     expect(isProved(createReader('"a".localeCompare("b"); return 1;'))).toBe(true);
     const branch = 'if (held.kind === 1) return 1; "a".localeCompare("b");';
-    expect(isProved(createReader(branch))).toBe(false);
+    expect(isProved(createReader(branch))).toBe(true);
+    const unread = '(held as any).other; "a".localeCompare("b"); return 1;';
+    expect(isProved(createReader(unread))).toBe(false);
   });
 
   it.each(["toString()", "valueOf()", 'hasOwnProperty("absent")'])(
@@ -1983,6 +2001,212 @@ TLA.contract(put, ({ exit, pre }) => exit.ok && ${claim});
   });
 });
 
+describe("contracts of code that reaches a field that the type doesn't declare", () => {
+  const createReached = (body: string, claim: string) => `
+let count = 0;
+let keep: any = null;
+export const bump = (): void => { count = 7; if (keep) keep.n = 7; };
+export const put = (held: { n: number; kind?: number }): any => { const own = { n: 5 }; ${body} };
+TLA.contract(put, ({ args, exit, pre }: any) => ${claim});
+`;
+  const isFive = "!exit.ok || exit.value === 5";
+
+  it.each([
+    "(held as any).other;",
+    "const seen = (held as any).other;",
+    "(held as any).other = 1;",
+    "Object.assign(held, { other: 1 });",
+    "held.toString();",
+  ])("let %s run an accessor of the caller", (statement) => {
+    expect(isProved(createReached(`count = 5; ${statement} return count;`, isFive))).toBe(false);
+    expect(isProved(createReached(`count = 5; ${statement} return 5;`, isFive))).toBe(true);
+    expect(isProved(createReached(`${statement} return 5;`, "exit.ok"))).toBe(false);
+  });
+
+  it.each([
+    "keep = own; (held as any).other;",
+    "keep = own; (held as any).other; keep = null; (held as any).other;",
+    "const outer = { one: null as any }; keep = outer; outer.one = own; (held as any).other;",
+    "const outer: any[] = []; keep = outer; outer.push(own); (held as any).other;",
+    "keep = () => { own.n = 7; }; (held as any).other;",
+    "(held as any).own = own; (held as any).other;",
+    "(held as any).own = () => { own.n = 7; };",
+    "(held as any).own = own; own.n = 5; (held as any).other;",
+    "held.n = own as any; (held as any).other;",
+  ])("forget an object that the accessor may reach: %s", (statement) => {
+    expect(isProved(createReached(`${statement} return own.n;`, isFive))).toBe(false);
+  });
+
+  it.each([
+    "keep = 1; (held as any).other;",
+    "keep = own; keep = null; (held as any).other;",
+    "keep = 1; JSON.stringify(held);",
+    "(held as any).own = { n: own.n }; (held as any).other;",
+  ])("keep an object that the accessor can't reach: %s", (statement) => {
+    expect(isProved(createReached(`${statement} return own.n;`, isFive))).toBe(true);
+  });
+
+  it("give another value at each read", () => {
+    const isSame = "!exit.ok || exit.value === true";
+    const other = "typeof (held as any).other";
+    expect(isProved(createReached(`return ${other} === ${other};`, isSame))).toBe(false);
+    expect(
+      isProved(createReached(`const seen = ${other}; return seen === ${other};`, isSame)),
+    ).toBe(false);
+    expect(
+      isProved(createReached("const seen = (held as any).other; return seen === seen;", isSame)),
+    ).toBe(false);
+    expect(isProved(createReached(`const seen = ${other}; return seen === seen;`, isSame))).toBe(
+      true,
+    );
+    expect(
+      isProved(createReached("(held as any).other = 1; return (held as any).other === 1;", isSame)),
+    ).toBe(false);
+  });
+
+  it("take an optional field for a plain property", () => {
+    expect(isProved(createReached("count = 5; held.kind; return count;", isFive))).toBe(true);
+    expect(isProved(createReached("count = 5; held.kind = 1; return count;", isFive))).toBe(true);
+    expect(
+      isProved(createReached("held.kind = 1; return held.kind;", "!exit.ok || exit.value === 1")),
+    ).toBe(true);
+  });
+});
+
+describe("contracts of code that converts or tests a value of the caller", () => {
+  const createConverted = (body: string, result: string) => `
+let count = 1;
+export const bump = (): void => { count = 7; };
+export const put = (given: any, two: unknown): any => {
+  const mine = { n: 1 };
+  count = 1;
+  try { ${body} } catch {}
+  return ${result};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
+`;
+
+  it.each([
+    'given + "";',
+    '"" + given;',
+    "`${given}`;",
+    "given * 2;",
+    'two + "";',
+    "[1].includes(1, given);",
+    "given instanceof Object;",
+    '"n" in given;',
+    "String(given);",
+    "[given].join();",
+  ])("let %s run the caller's code", (statement) => {
+    for (const before of ["", "structuredClone(1); ", "[1].includes(1); "]) {
+      expect(isProved(createConverted(before + statement, "Math.max(1, 0)"))).toBe(false);
+      expect(isProved(createConverted(before + statement, "count"))).toBe(false);
+      expect(isProved(createConverted(before + statement, "mine.n"))).toBe(true);
+    }
+  });
+
+  it("keep what an assumption says about an error", () => {
+    expect(
+      isProved(`
+export const put = (run: () => void): number => {
+  try { run(); } catch (error) { if (!(error instanceof RangeError)) return 2; }
+  return 1;
+};
+TLA.contract(put, ({ args, exit }) => {
+  TLA.assumes(args[0], (call) => (call.exit.ok || call.exit.error instanceof RangeError) && TLA.modifies(() => []));
+  return exit.ok && exit.value === 1;
+});
+`),
+    ).toBe(true);
+  });
+});
+
+describe("contracts of skipped code that calls a method of an own object", () => {
+  const createOwn = (box: string, call: string) => `
+export const put = (): any => {
+  ${box}
+  const act = () => { ${call} };
+  structuredClone({ get at() { act(); return 1; } });
+  return box.at;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 0);
+`;
+  const METHOD = "const box: any = { at: 0, go(_parts: any) { this.at = 5; } };";
+  const PROTOTYPE = "const base: any = { get go() { (this as any).at = 5; return 1; } };";
+
+  it.each([
+    [METHOD, "box.go`a`;"],
+    [METHOD, 'box["go"]`a`;'],
+    [METHOD, "(box.go as any)(1);"],
+    [METHOD, "(box.go)(1);"],
+    [METHOD, "box.go?.(1);"],
+    [`${PROTOTYPE} const box: any = { __proto__: base, at: 0 };`, "box.go;"],
+    [
+      'const box: any = { "__proto__": { get go() { (this as any).at = 5; return 1; } }, at: 0 };',
+      "void box.go;",
+    ],
+  ])("know that it can set a field through this: %s %s", (box, call) => {
+    expect(isProved(createOwn(box, call))).toBe(false);
+  });
+
+  it.each([
+    ["const box: any = { at: 0, go(_parts: any) { return 1; } };", "box.go`a`;"],
+    ["const box: any = { __proto__: null, at: 0, go() { return 1; } };", "box.go();"],
+  ])("keep a field that it doesn't set: %s %s", (box, call) => {
+    expect(isProved(createOwn(box, call))).toBe(true);
+  });
+
+  it.each(["list.push`a`;", "(list.push as any)(2);", "list.pop`a`;"])(
+    "know that %s changes the list",
+    (call) => {
+      const box = "const list: any = [1]; const box = { get at() { return list.length - 1; } };";
+      expect(isProved(createOwn(box, call))).toBe(false);
+    },
+  );
+});
+
+describe("contracts of code that uses what a call of the host gives", () => {
+  const createUsed = (body: string, claim: string) => `
+export const put = (): any => { ${body} };
+TLA.contract(put, ({ exit }) => ${claim});
+`;
+
+  it.each([
+    "void (structuredClone(1), run.next());",
+    "void (structuredClone(1) && run.next());",
+    "void [structuredClone(1), run.next()];",
+    "void { one: structuredClone(1), two: run.next() };",
+    "void `${structuredClone(1)}${run.next()}`;",
+    "void (structuredClone(1), [...run]);",
+  ])("run the lazy step in %s", (statement) => {
+    const body = `let seen = 0; const run = ([1].values() as any).map(() => { seen = 1; return 1; }); ${statement} return seen;`;
+    expect(isProved(createUsed(body, "!exit.ok || exit.value === 0"))).toBe(false);
+    expect(isProved(createUsed(body, "!exit.ok || exit.value === 1"))).toBe(true);
+  });
+
+  it("know how two words compare only up to the order", () => {
+    const body = 'return "a".localeCompare("b");';
+    expect(isProved(createUsed(body, "!exit.ok || exit.value === 1 || exit.value === -1"))).toBe(
+      true,
+    );
+    expect(isProved(createUsed(body, "!exit.ok || exit.value === -1"))).toBe(false);
+    expect(
+      isProved(createUsed('return "a".localeCompare("a");', "!exit.ok || exit.value === 0")),
+    ).toBe(true);
+  });
+
+  it("keep the target of a WeakRef apart from other objects", () => {
+    const body =
+      "const box = { n: 1 }; const spare = { n: 1 }; const ref = new WeakRef(box); structuredClone({ get at() { const held = ref.deref(); if (held) held.n = 5; return 1; } });";
+    expect(isProved(createUsed(`${body} return box.n;`, "!exit.ok || exit.value === 1"))).toBe(
+      false,
+    );
+    expect(isProved(createUsed(`${body} return spare.n;`, "!exit.ok || exit.value === 1"))).toBe(
+      true,
+    );
+  });
+});
+
 describe("contracts that read a built-in after the caller's code", () => {
   const createAfter = (body: string, result: string) => `
 const list: number[] = [];
@@ -1992,7 +2216,7 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
 
   it.each([
     "given.n;",
-    'try { "a".localeCompare("b"); note.go; } catch {}',
+    'try { "a".localeCompare("b"); (note as any).other; } catch {}',
     "try { given.n; } catch {}",
     "try { given(); } catch {}",
     "try { list.push(1); given(); } catch {}",
@@ -2008,6 +2232,8 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
 
   it.each([
     "note.go;",
+    'try { "a".localeCompare("b"); note.go; } catch {}',
+    "note.go = 2;",
     "const taken = given;",
     "try { list.push(1); } catch {}",
     "try { enum Kind { First } list.push(Kind.First); } catch {}",

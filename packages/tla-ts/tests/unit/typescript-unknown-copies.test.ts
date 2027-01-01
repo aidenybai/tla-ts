@@ -228,8 +228,8 @@ TLA.contract(put, ({ exit }) => exit.value === 1);
       "spec.ts",
       "prove",
     );
-    expect(() => compileSymbolicProofSpec({ source, fileName: "spec.ts" })).toThrow(
-      /can't prove a value of type any$/,
+    expect(PROVED.test(compileSymbolicProofSpec({ source, fileName: "spec.ts" }).source)).toBe(
+      false,
     );
   });
 
@@ -258,6 +258,8 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value);
       "spec.ts",
       "prove",
     );
-    expect(compileSymbolicProofSpec({ source, fileName: "spec.ts" }).source).not.toMatch(PROVED);
+    expect(() => compileSymbolicProofSpec({ source, fileName: "spec.ts" })).toThrow(
+      /can't prove a read of what a caller's code may have changed$/,
+    );
   });
 });

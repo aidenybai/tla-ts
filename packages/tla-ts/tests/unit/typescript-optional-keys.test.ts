@@ -33,7 +33,6 @@ describe("an optional property of an argument", () => {
     ['return note.hasOwnProperty("text");', "exit.value === true"],
     ['return Reflect.has(note, "text");', "exit.value === true"],
     ['return "text" in box.inner;', "exit.value === true"],
-    ['void (note as any).other; return "other" in note;', "exit.value === true"],
     [
       'Object.defineProperty(note, "text", { value: "b" }); return Object.getOwnPropertyDescriptor(note, "text")!.writable;',
       "exit.value === true",

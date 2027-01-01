@@ -123,6 +123,7 @@ export interface DataProperty {
   isEnumerable: boolean;
   isConfigurable: boolean;
   optionalPath?: string;
+  isUndeclared?: boolean;
 }
 
 export interface AccessorProperty {

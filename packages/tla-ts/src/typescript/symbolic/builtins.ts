@@ -995,6 +995,21 @@ export const createGlobals = (
       for (let index = start; index < end; index++) heap.set(receiver, String(index), args[0]);
       return receiver;
     },
+    copyWithin: (receiver, args) => {
+      const length = tools.getLength(receiver);
+      const target = getRange(length, args[0], undefined)[0];
+      const [start, end] = getRange(length, args[1], args[2]);
+      const count = Math.min(end - start, length - target);
+      const isOverlapping = start < target && target < start + count;
+      for (let step = 0; step < count; step++) {
+        const offset = isOverlapping ? count - 1 - step : step;
+        const source = String(start + offset);
+        if (heap.has(receiver, source)) {
+          heap.set(receiver, String(target + offset), heap.get(receiver, source));
+        } else removeElement(receiver, target + offset);
+      }
+      return receiver;
+    },
     lastIndexOf: (receiver, args) => {
       if (args.length > 1) throw heap.refuse("a lastIndexOf that starts at an index");
       return tools

@@ -22,7 +22,7 @@ const HARMLESS_METHODS = createNames(
     "difference intersection isDisjointFrom isSubsetOf isSupersetOf symmetricDifference union " +
     "hasOwnProperty isPrototypeOf propertyIsEnumerable toLocaleString toString valueOf " +
     "exec test toJSON toExponential toFixed toPrecision " +
-    "charAt charCodeAt codePointAt endsWith isWellFormed localeCompare normalize padEnd padStart " +
+    "charAt charCodeAt codePointAt deref endsWith isWellFormed localeCompare normalize padEnd padStart " +
     "repeat startsWith substr substring toLocaleLowerCase toLocaleUpperCase toLowerCase " +
     "toUpperCase toWellFormed trim trimEnd trimLeft trimRight trimStart " +
     "anchor big blink bold fixed fontcolor fontsize italics link small strike sub sup",
@@ -41,7 +41,7 @@ const MAKERS = createNames("from fromAsync of");
 
 const KNOWN_FUNCTIONS = createNames(
   "Array BigInt Boolean Date Error Map Number Object RangeError RegExp Set String Symbol " +
-    "SyntaxError TypeError WeakMap WeakSet isFinite isNaN parseFloat parseInt structuredClone",
+    "SyntaxError TypeError WeakMap WeakRef WeakSet isFinite isNaN parseFloat parseInt structuredClone",
 );
 
 const HARMLESS_VALUES = createNames(

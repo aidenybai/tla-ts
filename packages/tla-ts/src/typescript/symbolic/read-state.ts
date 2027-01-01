@@ -110,6 +110,10 @@ export const isCalled = (node: ts.Node) =>
   (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
   node.parent.expression === node;
 
+export const isCalledWithHolder = (access: ts.Node) =>
+  isCalled(access) ||
+  (ts.isTaggedTemplateExpression(access.parent) && access.parent.tag === access);
+
 export const SCHEDULERS = new Set([
   "clearImmediate",
   "clearInterval",

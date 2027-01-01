@@ -2,7 +2,14 @@ import ts from "@typescript/typescript6";
 import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
-import { getOutermostCast, isCalled, isConst, isDeclared, isPropertyName } from "./read-state";
+import {
+  getOutermostCast,
+  isCalled,
+  isCalledWithHolder,
+  isConst,
+  isDeclared,
+  isPropertyName,
+} from "./read-state";
 import { getKey, isMemberAccess } from "./skipped-writes";
 import {
   combineParts,
@@ -172,6 +179,17 @@ const isOwnCode = (member: ts.ObjectLiteralElementLike) => {
   return value !== undefined && (ts.isFunctionExpression(value) || ts.isArrowFunction(value));
 };
 
+const getFieldName = (property: ts.ObjectLiteralElementLike) =>
+  property.name !== undefined &&
+  (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))
+    ? property.name.text
+    : undefined;
+
+const isSettingPrototype = (member: ts.ObjectLiteralElementLike) =>
+  ts.isPropertyAssignment(member) &&
+  getFieldName(member) === "__proto__" &&
+  skipCasts(member.initializer).kind !== Kind.NullKeyword;
+
 const listReceivers = (literal: ts.ObjectLiteralExpression) => {
   const found: ts.Node[] = [];
   const visit = (node: ts.Node): void => {
@@ -184,10 +202,6 @@ const listReceivers = (literal: ts.ObjectLiteralExpression) => {
   }
   return found;
 };
-
-const isCalledWithHolder = (access: ts.Node) =>
-  isCalled(access) ||
-  (ts.isTaggedTemplateExpression(access.parent) && access.parent.tag === access);
 
 const listReturned = (node: ts.Node): readonly ts.ReturnStatement[] => {
   const found: ts.ReturnStatement[] = [];
@@ -301,12 +315,6 @@ const createAnalysis = (program: Program, root: ts.Symbol | undefined): Analysis
       ts.isShorthandPropertyAssignment(user) ? user.objectAssignmentInitializer : undefined,
     );
   };
-
-  const getFieldName = (property: ts.ObjectLiteralElementLike) =>
-    property.name !== undefined &&
-    (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))
-      ? property.name.text
-      : undefined;
 
   const findField = (value: ts.Expression, name: string | undefined) => {
     const literal = skipCasts(value);
@@ -649,7 +657,13 @@ const createAnalysis = (program: Program, root: ts.Symbol | undefined): Analysis
     }
     const literal = skipCasts(declaration.initializer);
     const uses = listUses(symbol);
-    if (!ts.isObjectLiteralExpression(literal) || uses === undefined) return undefined;
+    if (
+      !ts.isObjectLiteralExpression(literal) ||
+      uses === undefined ||
+      literal.properties.some(isSettingPrototype)
+    ) {
+      return undefined;
+    }
     const called = new Set<string>();
     const writes: FieldWrite[] = [];
     for (const node of [...uses, ...listReceivers(literal)]) {

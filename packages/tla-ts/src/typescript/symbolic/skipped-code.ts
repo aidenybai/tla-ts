@@ -22,6 +22,7 @@ import {
 import {
   getOutermostCast,
   isCalled,
+  isCalledWithHolder,
   isConst,
   isDeclared,
   isPropertyName,
@@ -183,6 +184,7 @@ const PURE_GLOBALS = new Set([
   "SyntaxError",
   "TypeError",
   "WeakMap",
+  "WeakRef",
   "WeakSet",
   "isFinite",
   "isNaN",
@@ -726,7 +728,7 @@ export const listReached = (options: ReachOptions): Reached => {
       parent.expression !== node ||
       isInTarget(parent) ||
       ts.isDeleteExpression(parent.parent) ||
-      (ts.isCallExpression(parent.parent) && parent.parent.expression === parent)
+      isCalledWithHolder(getOutermostCast(parent))
     ) {
       return stored;
     }
@@ -739,9 +741,9 @@ export const listReached = (options: ReachOptions): Reached => {
     return value instanceof JsObject &&
       value.proxy === undefined &&
       value.host === undefined &&
-      value.term === undefined &&
-      !isFromCaller(value) &&
-      property?.kind === "data"
+      property?.kind === "data" &&
+      ((value.term === undefined && !isFromCaller(value)) ||
+        !(heap.resolve(property.value) instanceof JsObject))
       ? readFields(parent, property.value)
       : stored;
   };

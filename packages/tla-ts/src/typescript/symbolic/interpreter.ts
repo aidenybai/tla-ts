@@ -1663,6 +1663,24 @@ export const createInterpreter = (
     return ts.isPrivateIdentifier(node.name) ? readPrivateName(node.name, scope) : node.name.text;
   };
 
+  const getHostResult = (callee: Reference, args: readonly JsValue[]) => {
+    const host = callee.value instanceof JsObject ? callee.value.host : undefined;
+    const given = args[0];
+    if (host === undefined || args.length !== 1) return undefined;
+    if (host === structuredClone) {
+      return typeof given === "symbol" || given instanceof JsObject || isOpaque(given)
+        ? undefined
+        : { value: given };
+    }
+    if (host !== String.prototype.localeCompare) return undefined;
+    const isComparable = [callee.receiver, given].every(
+      (text) => typeof text === "string" && /^[a-z]+$/i.test(text),
+    );
+    if (!isComparable) return undefined;
+    if (callee.receiver === given) return { value: 0 };
+    return { value: heap.test(heap.createUnknown("boolean")) ? 1 : -1 };
+  };
+
   const evaluateLink = (node: ts.Expression, scope: Scope): Reference | undefined => {
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
       if (node.expression.kind === Kind.SuperKeyword) {
@@ -1714,7 +1732,14 @@ export const createInterpreter = (
       if (node.questionDotToken !== undefined && isNullish(callee.value)) return undefined;
       const args = evaluateArguments(node.arguments, scope);
       heap.node = node;
-      return { value: heap.call(callee.value, callee.receiver, args), receiver: undefined };
+      const isUsed =
+        !ts.isExpressionStatement(getOutermostCast(node).parent) ||
+        node.arguments.some(isRunningCode);
+      const found = isUsed ? getHostResult(callee, args) : undefined;
+      return {
+        value: found === undefined ? heap.call(callee.value, callee.receiver, args) : found.value,
+        receiver: undefined,
+      };
     }
     if (ts.isNonNullExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
       return evaluateLink(node.expression, scope);

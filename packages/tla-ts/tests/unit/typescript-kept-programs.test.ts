@@ -489,6 +489,17 @@ const LANGUAGE_RESULTS = [
   "(dc.tracingChannel('one') as any).tracePromise(() => undefined)",
   "(dc.tracingChannel('one') as any).tracePromise(() => ({ get then() { return log.push(1); } })).then",
   "(dc.tracingChannel('one') as any).traceCallback(function (this: unknown, ...all: unknown[]) { return [this, all]; }, 0, {}, 7, 8, 9)",
+  "[1, 2, 3, 4, 5].copyWithin(0, 3)",
+  "[1, 2, 3, 4, 5].copyWithin(1, 0, 3)",
+  "[1, 2, 3, 4, 5].copyWithin(-2, -4, -3)",
+  "[1, 2, 3].copyWithin(2, 0)",
+  "[1, , 3, 4].copyWithin(2, 0)",
+  "[1, 2, 3].copyWithin(1, 2, 1)",
+  "[1, 2, 3].copyWithin(9, 0)",
+  "([1, 2, 3] as any).copyWithin()",
+  "([1, 2, 3] as any).copyWithin({ valueOf: () => log.push(1) }, { valueOf: () => log.push(2) - 2 })",
+  "Array.prototype.copyWithin.call({ length: 3, 2: 7 } as any, 0, 2)",
+  "(Object.freeze([1, 2]) as any).copyWithin(0, 1)",
 ];
 
 interface CallbackProgram {
@@ -1254,7 +1265,7 @@ describe("contracts whose code uses a built-in in an unusual way", () => {
   });
 
   it.each([
-    "const was = count; [1, 2].includes(1, note as never); return was === count;",
+    "count = 0; [1, 2].includes(1, note as never); return count === 0;",
     "const mine = [1, 2]; kept = mine; mine.includes(1, note as never); return mine.length === 2;",
     "const mine = [1, 2]; holder.list = mine; mine.includes(1, note as never); return mine.length === 2;",
     "[1, 2].includes(1, note as never); return holder.list.length === 0;",
@@ -1517,7 +1528,7 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value);`,
       true,
     ],
     [
-      `export const put = (_first: number, _second?: number) => "a".localeCompare("b");
+      `export const put = (_first: number, _second?: number) => "a".localeCompare("ä");
 TLA.contract(put, ({ args }) => args.length === 2);`,
       true,
     ],
