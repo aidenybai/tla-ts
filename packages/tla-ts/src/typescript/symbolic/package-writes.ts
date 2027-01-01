@@ -75,6 +75,18 @@ const findLiteral = (node: ts.Expression): Named | undefined => {
   return ts.isStringLiteralLike(node) ? { value: node.text, isShared: false } : undefined;
 };
 
+const findLiteralPrototype = (expression: ts.Expression) => {
+  const node = skipCasts(expression);
+  const only =
+    ts.isObjectLiteralExpression(node) && node.properties.length === 1
+      ? node.properties[0]
+      : undefined;
+  if (only === undefined || !ts.isPropertyAssignment(only)) return undefined;
+  if (ts.isComputedPropertyName(only.name) || only.name.text !== "__proto__") return undefined;
+  const given = findLiteral(skipCasts(only.initializer));
+  return isHolding(given?.value) ? given : undefined;
+};
+
 const isBlockScoped = (node: ts.Node) =>
   ts.isClassDeclaration(node) ||
   ts.isFunctionDeclaration(node) ||
@@ -144,6 +156,8 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
     }
     if (isMemberAccess(node)) {
       const key = getKey(node);
+      const given = key === "__proto__" ? findLiteralPrototype(node.expression) : undefined;
+      if (given !== undefined) return [given];
       return typeof key === "string"
         ? listNamed(node.expression, inner).map((holder) => holder && findMember(holder, key))
         : [undefined];

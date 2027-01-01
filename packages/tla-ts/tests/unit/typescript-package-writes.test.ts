@@ -152,6 +152,9 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     "const held = []; Object.assign(held.__proto__, { includes: () => false });",
     "const held = text || []; const proto = held.__proto__; proto.includes = () => false;",
     "const last = first, first = Array; last.prototype.includes = () => false;",
+    "({ __proto__: [] }).__proto__.__proto__.includes = () => false;",
+    "({ __proto__: Array.prototype }).__proto__.includes = () => false;",
+    "const own = { ['__proto__']: [].__proto__ }; ({ __proto__: {}, ...own }).__proto__.includes = () => 5;",
   ])("about lists may break when the package runs %s", (code) => {
     expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, { hasTypes })).toBe(false);
   });
@@ -160,6 +163,8 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     "const held = []; held.includes = () => false;",
     "const held = { list: [] }; held.list.includes = () => false;",
     "const held = text.list; held.includes = () => false;",
+    "({ __proto__: {} }).__proto__.includes = () => false;",
+    "({ __proto__: [] }).__proto__.includes = () => false;",
   ])("about lists hold when the package runs %s", (code) => {
     expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, { hasTypes })).toBe(true);
   });
@@ -396,6 +401,7 @@ describe("laws next to a package that hides what it writes", () => {
     "delete [].__proto__[key];",
     "const held = []['__proto__']; [held[key]] = [5];",
     "++{}.__proto__[key];",
+    "({ __proto__: 'a' }).__proto__[key] = 5;",
     "'a' /* a */ .// b's 'c\n__proto__[key] = 5;",
     "for (/a/.constructor // c\n [key] in { a: 1 });",
   ])("about a list may break when the package runs %j", (code) => {
