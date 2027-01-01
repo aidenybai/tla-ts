@@ -3027,12 +3027,32 @@ const createExpand = (
       if (workerCtx.found * MINIMUM_FOUND_RATIO > sentStates)
         skippedChunks = MAXIMUM_SKIPPED_CHUNKS;
     }
+    const dbgHashes: unknown[] = [];
+    if (chunk.isFingerprinted && fingerprint !== undefined && count > 0) {
+      const cursorAgain = { data: chunk.bytes, position: 0 };
+      for (let index = 0; index < count && dbgHashes.length === 0; index++) {
+        const state = compiled.decode(cursorAgain);
+        if (state[0] === 0) continue;
+        fingerprint(state);
+        dbgHashes.push(JSON.stringify(state), "again", ...words);
+        const fresh: unknown = Object(search).fresh?.();
+        if (typeof fresh === "function") fresh(state);
+        dbgHashes.push("fresh", ...words);
+        const empty = state.slice();
+        empty[0] = 0;
+        fingerprint(empty);
+        dbgHashes.push("empty", ...words);
+        fingerprint(state);
+        dbgHashes.push("afterEmpty", ...words);
+      }
+    }
     return {
       first: chunk.first,
       count,
       isFailed,
       isRecordMissing,
       isFingerprinted: chunk.isFingerprinted,
+      ...{ dbgHashes, dbg: recPools.map((pool) => [pool.count, pool.fpChunkMode, pool.fpDirty, pool.tablesVersion, [...pool.fullLen], [...pool.fullExt], [...pool.fullRuns], pool.runTables.length]) },
       records: records.data,
       bytes: bytes.data,
       inputBytes: chunk.bytes,

@@ -849,6 +849,7 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
         : undefined,
     },
     fingerprint,
+    ...{ fresh: () => code && createInterpretedFingerprinter(code, words, recPools) },
     wordFingerprinter:
       isWordSearch && code?.steps !== undefined && !worker.isRepresented
         ? createWordFingerprinter(code.steps, code, rules.areWordsBooleans.length)
