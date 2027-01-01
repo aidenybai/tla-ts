@@ -33,7 +33,7 @@ it("puts a compound without a type in the default namespace, but not the subject
          inner == SelectSeq(list[1][1].simple, LAMBDA one : one.k = "is")
      IN <<HasSpace(list[1]), IF inner = <<>> THEN <<>> ELSE HasSpace(inner[1].list[1])>>`;
   const selectors = [".one b .two", "*|*.one", "*|*:is(.one .two)", ":is(.one)", ":host(.one)"];
-  expect(await print(selectors.map(getSpaces), false)).toEqual([
+  expect(await print(selectors.map(getSpaces), { isNative: false })).toEqual([
     "<<<<TRUE, FALSE, TRUE>>, <<>>>>",
     "<<<<FALSE>>, <<>>>>",
     "<<<<FALSE>>, <<TRUE, FALSE>>>>",

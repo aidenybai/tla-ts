@@ -171,7 +171,7 @@ it("has the boxes of an inline box that one line holds", async () => {
         `${getOuts("content-box", whole)}<<-5, 0, 0, 0>>`,
         `${getOuts("content-box", "<<TRUE, FALSE>>")}<<0, 0, 0, 0>>`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
 });

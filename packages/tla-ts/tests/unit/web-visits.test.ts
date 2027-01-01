@@ -11,7 +11,7 @@ it("gives a visited link's color the alpha of an unvisited one", async () => {
         `${getMixed("rgba(255, 0, 0, 0.2)", "rgb(0, 0, 255)")} = N("rgb(255, 0, 0)")`,
         `${getMixed("red, lime", "rgb(0, 0, 255)")} = N("rgb(0, 0, 255)")`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE"]);
 });

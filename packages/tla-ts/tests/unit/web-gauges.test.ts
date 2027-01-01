@@ -127,7 +127,7 @@ it("draws a checkbox and a radio button as the largest square in their box", asy
       getTicked({ type: "checkbox", checked: "" }),
       getTicked({ type: "radio", checked: "" }),
     ],
-    false,
+    { isNative: false },
   );
   expect(printed.map((text) => text.replaceAll(/\s/g, ""))).toEqual([
     '<<"tick",<<<<"edge",2,2,0,16,16>>,<<"canvas",1,3,1,14,14>>>>>>',
@@ -148,7 +148,7 @@ it("resolves the accent colors from what an element's accent color is", async ()
         `${getTint("accentcolortext", accent)}N("rgb(0, 0, 0)")`,
         `${getTint("accentcolor", "CssAbsolute")}CssColorText(CssNamedColors[N("accentcolor")])`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE"]);
 });
