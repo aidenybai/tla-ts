@@ -459,11 +459,24 @@ export const createModulesParser = () => {
 
 const PORTED_PARSE_MAX_LENGTH = 65_536;
 
+const getChildParses = (texts: readonly string[]): boolean[] | undefined => {
+  const host = globalThis.process;
+  const run = host
+    ?.getBuiltinModule?.("node:child_process")
+    ?.spawnSync(
+      host.versions.bun === undefined ? host.execPath : "node",
+      ["--experimental-vm-modules", "--no-warnings", "-e", MODULES_CHECK],
+      { input: JSON.stringify(texts), encoding: "utf8" },
+    );
+  return run === undefined || run.error !== undefined || run.status !== 0
+    ? undefined
+    : JSON.parse(run.stdout);
+};
+
 export const getNodeParses = (
   sourceFiles: readonly ts.SourceFile[],
   parser: ReturnType<typeof createModulesParser>,
 ) => {
-  const host = globalThis.process;
   const modules: ts.SourceFile[] = [];
   const portedAccepted = new Set<ts.SourceFile>();
   for (let index = 0; index < sourceFiles.length; index++) {
@@ -480,21 +493,10 @@ export const getNodeParses = (
     }
   }
   const texts = modules.map((module) => module.text);
-  const run =
-    parser !== undefined || host?.getBuiltinModule?.("node:vm") === undefined || texts.length === 0
-      ? undefined
-      : host
-          .getBuiltinModule("node:child_process")
-          .spawnSync("node", ["--experimental-vm-modules", "--no-warnings", "-e", MODULES_CHECK], {
-            input: JSON.stringify(texts),
-            encoding: "utf8",
-          });
-  const accepted: boolean[] =
-    parser !== undefined && texts.length > 0
-      ? parser.parse(texts)
-      : run === undefined || run.error !== undefined || run.status !== 0
-        ? []
-        : JSON.parse(run.stdout);
+  const accepted =
+    texts.length === 0
+      ? []
+      : ((parser === undefined ? getChildParses(texts) : parser.parse(texts)) ?? []);
   for (let i = 0; i < accepted.length && i < modules.length; i++) {
     if (accepted[i] === true) {
       rememberAcceptedModuleText(modules[i].text);
@@ -509,10 +511,12 @@ export const getNodeParses = (
 /** Finds the ES modules that Node may refuse. */
 export const findSuspiciousModules = (modules: readonly ts.SourceFile[]) => {
   const length = modules.reduce((total, module) => total + module.text.length, 0);
-  const parser = length > PORTED_PARSE_MAX_LENGTH ? createModulesParser() : undefined;
-  const accepted = parser?.parse(modules.map((module) => module.text));
+  const accepted =
+    length > PORTED_PARSE_MAX_LENGTH
+      ? getChildParses(modules.map((module) => module.text))
+      : undefined;
   return modules.filter((module, index) =>
-    accepted === undefined ? hasPortedEarlyError(module.text) : accepted[index] !== true,
+    accepted === undefined ? hasPortedEarlyError(module.text) : !accepted[index],
   );
 };
 

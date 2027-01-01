@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { getProgramProof } from "../../src/typescript/program-proof";
+import { runTlapmIn } from "./cli-harness";
 
 const getProof = (source: string, files?: ReadonlyMap<string, string>, fileName = "/spec.ts") =>
   getProgramProof({ source, files, fileName });
@@ -338,4 +342,36 @@ describe("prove refuses a program that doesn't parse", () => {
       ? expect(proof).resolves.toBeDefined()
       : expect(proof).rejects.toThrow(message));
   });
+
+  it.each([
+    ["proves", "", /All 1 obligation proved/],
+    [
+      "refuses",
+      "const last = 1; const last = 2;\n",
+      /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last'/,
+    ],
+  ])(
+    "%s a program with a large module where Node's parser can't start",
+    (_verb, code, expected) => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-ts-large-module-"));
+      writeFileSync(
+        join(directory, "setup.cjs"),
+        'if (process.execArgv.includes("--experimental-vm-modules")) process.exit(1);',
+      );
+      writeFileSync(
+        join(directory, "part.mjs"),
+        `${"// padding\n".repeat(7000)}${code}export const bump = (by) => by + 1;\n`,
+      );
+      writeFileSync(join(directory, "part.d.mts"), "export const bump: (by: number) => number;\n");
+      writeFileSync(
+        join(directory, "main.ts"),
+        'import { TLA } from "tla";\nimport { bump } from "./part.mjs";\nexport const run = (step: number): any => bump(1);\nTLA.contract(run, ({ exit }) => exit.ok && exit.value === 2);\n',
+      );
+      const result = runTlapmIn(directory, ["--threads", "1", "main.ts"], {
+        NODE_OPTIONS: `--require ${join(directory, "setup.cjs")}`,
+      });
+      rmSync(directory, { recursive: true });
+      expect(result.stdout + result.stderr).toMatch(expected);
+    },
+  );
 });
