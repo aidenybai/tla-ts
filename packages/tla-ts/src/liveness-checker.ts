@@ -904,11 +904,147 @@ interface FairnessRegion {
   models: FairnessModel[];
 }
 
+interface FairnessGraph {
+  edgeStarts: Int32Array;
+  edgeCounts: Int32Array;
+  edgeActions: Int32Array;
+  targets: Int32Array;
+  visits: Int32Array;
+  path: Int32Array;
+  members: Int32Array;
+  taken: Int32Array;
+}
+
 const FRAME_WORDS = 3;
 
 // TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.
 const createRerunError = () =>
   new TlaEvaluationError("The behavior graph holds every edge of the state already.");
+
+const SEARCH_ENDED = -1;
+
+const searchComponents = (
+  graph: FairnessGraph,
+  start: number,
+  region: number,
+  allowed: Int32Array,
+  takeComponent: (root: number, end: number) => number,
+) => {
+  const edgeStarts = graph.edgeStarts;
+  const edgeCounts = graph.edgeCounts;
+  const edgeActions = graph.edgeActions;
+  const targets = graph.targets;
+  const visits = graph.visits;
+  const path = graph.path;
+  const members = graph.members;
+  const unvisited = region | 0;
+  const isRestricted = allowed.some((word) => word !== 0);
+  const isOneWord = allowed.length === 1;
+  const required = isRestricted ? allowed[0] | 0 : 0;
+  let nextLink = (unvisited + 1) | 0;
+  let memberCount = 0;
+  let depth = 0;
+  let node = start | 0;
+  let link = nextLink;
+  let lowLink = link;
+  let edge = edgeStarts[node] | 0;
+  let lastEdge = (edge + edgeCounts[node]) | 0;
+  visits[node] = nextLink;
+  nextLink = (nextLink + 1) | 0;
+  members[memberCount++] = node;
+  while (true) {
+    let child = NO_NODE;
+    while (edge < lastEdge) {
+      const taking = edge;
+      edge = (edge + 1) | 0;
+      if (isRestricted) {
+        const isAllowed = isOneWord
+          ? (edgeActions[taking] & required) === required
+          : hasActions(edgeActions, taking * allowed.length, allowed);
+        if (!isAllowed) continue;
+      }
+      const next = targets[taking] | 0;
+      const visit = visits[next] | 0;
+      if (visit < unvisited) continue;
+      if (visit === unvisited) {
+        child = next;
+        break;
+      }
+      if (visit < lowLink) lowLink = visit;
+    }
+    if (child !== NO_NODE) {
+      const frame = depth * FRAME_WORDS;
+      path[frame] = node;
+      path[frame + 1] = lowLink;
+      path[frame + 2] = edge;
+      depth++;
+      node = child;
+      link = nextLink;
+      lowLink = link;
+      edge = edgeStarts[node] | 0;
+      lastEdge = (edge + edgeCounts[node]) | 0;
+      visits[node] = nextLink;
+      nextLink = (nextLink + 1) | 0;
+      members[memberCount++] = node;
+      continue;
+    }
+    if (lowLink === link) {
+      memberCount = takeComponent(node, memberCount);
+      if (memberCount === SEARCH_ENDED) return;
+    }
+    if (depth === 0) return;
+    depth--;
+    const frame = depth * FRAME_WORDS;
+    node = path[frame] | 0;
+    link = visits[node] | 0;
+    lowLink = Math.min(path[frame + 1], lowLink) | 0;
+    edge = path[frame + 2] | 0;
+    lastEdge = (edgeStarts[node] + edgeCounts[node]) | 0;
+  }
+};
+
+const narrowOneWordRegion = (
+  graph: FairnessGraph,
+  nodes: Int32Array,
+  region: number,
+  allowed: number,
+  wanted: number,
+) => {
+  const edgeStarts = graph.edgeStarts;
+  const edgeCounts = graph.edgeCounts;
+  const edgeActions = graph.edgeActions;
+  const targets = graph.targets;
+  const visits = graph.visits;
+  const members = graph.members;
+  const current = region | 0;
+  const nodeTotal = nodes.length | 0;
+  let count = 0;
+  let found = 0;
+  for (let position = 0; position < nodeTotal; position = (position + 1) | 0) {
+    const node = nodes[position] | 0;
+    const firstEdge = edgeStarts[node] | 0;
+    const lastEdge = (firstEdge + edgeCounts[node]) | 0;
+    let isLeft = false;
+    for (let edge = firstEdge; edge < lastEdge; edge = (edge + 1) | 0) {
+      const actions = edgeActions[edge] | 0;
+      if ((actions & allowed) !== allowed) continue;
+      if (!isLeft) {
+        if ((visits[targets[edge]] | 0) !== current) continue;
+        isLeft = true;
+      }
+      found |= actions;
+      if ((found & wanted) === wanted) break;
+    }
+    if (!isLeft) {
+      visits[node] = NO_NODE;
+      continue;
+    }
+    members[count] = node;
+    count = (count + 1) | 0;
+  }
+  graph.taken[0] = found;
+  return count;
+};
 
 const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const solution = behavior.solution;
@@ -921,10 +1057,19 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
   const edgeActions = behavior.edgeActions.data;
   const targets = behavior.edgeTargets.data;
   const visits = new Int32Array(nodeCount);
-  const path = new Int32Array(nodeCount * FRAME_WORDS);
   const members = new Int32Array(nodeCount);
   const taken = new Int32Array(actionWords);
   const held = new Int32Array(stateWords);
+  const graph: FairnessGraph = {
+    edgeStarts,
+    edgeCounts,
+    edgeActions,
+    targets,
+    visits,
+    path: new Int32Array(nodeCount * FRAME_WORDS),
+    members,
+    taken,
+  };
   const pending: FairnessRegion[] = [];
   let region = 0;
   let firstModel = solution.models.length;
@@ -1029,82 +1174,6 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     );
   };
 
-  const searchFrom = (start: number, allowed: Int32Array, models: FairnessModel[]) => {
-    const starts = edgeStarts;
-    const counts = edgeCounts;
-    const actions = edgeActions;
-    const nexts = targets;
-    const marks = visits;
-    const frames = path;
-    const found = members;
-    const unvisited = region | 0;
-    const isRestricted = allowed.some((word) => word !== 0);
-    const isOneWord = actionWords === 1;
-    const required = isRestricted ? allowed[0] | 0 : 0;
-    let nextLink = (unvisited + 1) | 0;
-    let memberCount = 0;
-    let depth = 0;
-    let node = start | 0;
-    let link = nextLink;
-    let lowLink = link;
-    let edge = starts[node] | 0;
-    let lastEdge = (edge + counts[node]) | 0;
-    marks[node] = nextLink;
-    nextLink = (nextLink + 1) | 0;
-    found[memberCount++] = node;
-    while (true) {
-      let child = NO_NODE;
-      while (edge < lastEdge) {
-        const taking = edge;
-        edge = (edge + 1) | 0;
-        if (isRestricted) {
-          const isAllowed = isOneWord
-            ? (actions[taking] & required) === required
-            : hasActions(edgeActions, taking * actionWords, allowed);
-          if (!isAllowed) continue;
-        }
-        const next = nexts[taking] | 0;
-        const visit = marks[next] | 0;
-        if (visit < unvisited) continue;
-        if (visit === unvisited) {
-          child = next;
-          break;
-        }
-        if (visit < lowLink) lowLink = visit;
-      }
-      if (child !== NO_NODE) {
-        const frame = depth * FRAME_WORDS;
-        frames[frame] = node;
-        frames[frame + 1] = lowLink;
-        frames[frame + 2] = edge;
-        depth++;
-        node = child;
-        link = nextLink;
-        lowLink = link;
-        edge = starts[node] | 0;
-        lastEdge = (edge + counts[node]) | 0;
-        marks[node] = nextLink;
-        nextLink = (nextLink + 1) | 0;
-        found[memberCount++] = node;
-        continue;
-      }
-      if (lowLink === link) {
-        const end = memberCount;
-        memberCount = popComponent(node, end);
-        checkComponent(memberCount, end, allowed, models);
-        if (models[0].position >= firstModel) return;
-      }
-      if (depth === 0) return;
-      depth--;
-      const frame = depth * FRAME_WORDS;
-      node = frames[frame] | 0;
-      link = marks[node] | 0;
-      lowLink = Math.min(frames[frame + 1], lowLink) | 0;
-      edge = frames[frame + 2] | 0;
-      lastEdge = (starts[node] + counts[node]) | 0;
-    }
-  };
-
   const getCommonActions = (models: FairnessModel[]) =>
     models[0].allowed.map((bits, word) =>
       models.reduce((common, model) => common & model.allowed[word], bits),
@@ -1122,43 +1191,6 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
       }
     }
     return isLeft;
-  };
-
-  const narrowOneWordRegion = (nodes: Int32Array, allowed: number, wanted: number) => {
-    const starts = edgeStarts;
-    const counts = edgeCounts;
-    const bits = edgeActions;
-    const nexts = targets;
-    const marks = visits;
-    const left = members;
-    const current = region | 0;
-    const nodeTotal = nodes.length | 0;
-    let count = 0;
-    let found = 0;
-    for (let position = 0; position < nodeTotal; position = (position + 1) | 0) {
-      const node = nodes[position] | 0;
-      const firstEdge = starts[node] | 0;
-      const lastEdge = (firstEdge + counts[node]) | 0;
-      let isLeft = false;
-      for (let edge = firstEdge; edge < lastEdge; edge = (edge + 1) | 0) {
-        const actions = bits[edge] | 0;
-        if ((actions & allowed) !== allowed) continue;
-        if (!isLeft) {
-          if ((marks[nexts[edge]] | 0) !== current) continue;
-          isLeft = true;
-        }
-        found |= actions;
-        if ((found & wanted) === wanted) break;
-      }
-      if (!isLeft) {
-        marks[node] = NO_NODE;
-        continue;
-      }
-      left[count] = node;
-      count = (count + 1) | 0;
-    }
-    taken[0] = found;
-    return count;
   };
 
   const holdStates = (count: number) => {
@@ -1185,7 +1217,9 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     const count =
       actionWords === 1
         ? narrowOneWordRegion(
+            graph,
             nodes,
+            region,
             allowed[0],
             models.reduce((actions, model) => actions | model.actions[0], 0),
           )
@@ -1194,6 +1228,13 @@ const findFirstModel = <State>(behavior: BehaviorGraph<State>) => {
     holdStates(count);
     return members.slice(0, count);
   };
+
+  const searchFrom = (start: number, allowed: Int32Array, models: FairnessModel[]) =>
+    searchComponents(graph, start, region, allowed, (root, end) => {
+      const first = popComponent(root, end);
+      checkComponent(first, end, allowed, models);
+      return models[0].position >= firstModel ? SEARCH_ENDED : first;
+    });
 
   const searchRegion = (nodes: ArrayLike<number>, allowed: Int32Array, models: FairnessModel[]) => {
     for (let position = 0; position < nodes.length; position++) {
@@ -2034,14 +2075,17 @@ export const createLiveGraph = <State>(
     position: number,
   ) => {
     const target = targets[position] | 0;
-    const size = slots.length;
-    for (let slot = (fingerprints[target] & 0x7fffffff) % size; ; slot = (slot + 1) % size) {
+    const size = slots.length | 0;
+    let slot = ((fingerprints[target] & 0x7fffffff) % size) | 0;
+    for (;;) {
       const entry = slots[slot] | 0;
       if (entry === 0) {
         slots[slot] = position + 1;
         return true;
       }
       if (targets[entry - 1] === target) return false;
+      slot = (slot + 1) | 0;
+      if (slot === size) slot = 0;
     }
   };
   const orderTargets = (targets: Int32Array, count: number, fingerprints: Int32Array) => {

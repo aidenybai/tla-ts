@@ -1,4 +1,4 @@
-VARIANTS="1c47d5b"
+VARIANTS="34b4101"
 ROUNDS=5
 MINUTES=5
 JOBS_a="h106/H106:1:-lncheck:final"
