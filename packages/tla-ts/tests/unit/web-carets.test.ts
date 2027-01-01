@@ -49,3 +49,17 @@ it("puts a caret before its place where lines run backwards", async () => {
     ),
   ).toEqual(["<<-20, 0, 20, 20>>", "<<0, 80, 20, 20>>", "<<18, -20, 2, 20>>"]);
 });
+
+// https://html.spec.whatwg.org/multipage/interaction.html#attr-contenteditable
+it("breaks the line on Enter in a host for plain text", async () => {
+  const hosts = ["", "true", "plaintext-only", "Plaintext-Only"];
+  expect(
+    await print(
+      hosts.map(
+        (word) =>
+          `<<EditEnters(N("${word}"), FALSE) = N("insertLineBreak"), EditEnters(N("${word}"), TRUE) = N("insertLineBreak")>>`,
+      ),
+      { isNative: false },
+    ),
+  ).toEqual(["<<FALSE, TRUE>>", "<<FALSE, TRUE>>", "<<TRUE, TRUE>>", "<<TRUE, TRUE>>"]);
+});

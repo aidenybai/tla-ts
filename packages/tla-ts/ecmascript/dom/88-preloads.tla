@@ -35,8 +35,13 @@ PrimeStart(s, given, element) ==
       credentials == IF ~isShared THEN N("include") ELSE IF WebLower(given.shared) = N("use-credentials") THEN N("include") ELSE N("same-origin")
       options == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors"), credentials |-> credentials, policy |-> given.policy, integrity |-> given.integrity, referrer |-> N("about:client"),
                   destination |-> IF given.as = N("fetch") THEN <<>> ELSE given.as, isImageSet |-> hasSet] @@ given.trust
-      query == ScriptQuery(s, url.url, options)
-      now == WebState(s).time
+      got == PrimeFetch(s, ScriptQuery(s, url.url, options), element, N("link"))
+      fired == [kind |-> "event", target |-> element, iface |-> "Event", type |-> IF got.isBroken THEN N("error") ELSE N("load"), init |-> <<>>]
+  IN IF given.as \notin PrimeAsks THEN s ELSE IF ~PrimeFits(given.type, given.as) \/ href = <<>> \/ ~url.ok THEN s
+     ELSE IF element = Null THEN got.s ELSE WebAddTimer(SetSlots(got.s, element, [isPrimed |-> TRUE]), NumFromInt(got.ready - WebState(s).time), fired).s
+\* Sends a request whose response waits for the one that consumes it, as [s, isBroken, ready].
+PrimeFetch(s, query, element, initiator) ==
+  LET now == WebState(s).time
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), query)
       isError == got.r.kind = "error"
       rest == IF isError THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
@@ -44,21 +49,20 @@ PrimeStart(s, given, element) ==
       late == IF rest = Absent THEN <<>> ELSE ConcatMap(rest.parts, LAMBDA part : part.bytes)
       whole == [rest |-> Absent] @@ [got.r EXCEPT !.bytes = IF @ = Absent THEN Absent ELSE @ \o late, !.inner.bytes = @ \o late]
       ready == now + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-      primed == [key |-> PrimeKey(query), primer |-> element, integrity |-> given.integrity, ready |-> ready, r |-> IF isBroken THEN [kind |-> "error"] ELSE [timing |-> [isPrimed |-> TRUE] @@ whole.timing] @@ whole]
+      primed == [key |-> PrimeKey(query), primer |-> element, integrity |-> query.integrity, ready |-> ready, r |-> IF isBroken THEN [kind |-> "error"] ELSE [timing |-> [isPrimed |-> TRUE] @@ whole.timing] @@ whole]
       s1 == SetWebState(got.s, [netDelay |-> WebState(s).netDelay])
       s2 == NoteWebPage(s1, [preloads |-> Append(SelectSeq(WebPage(s1).preloads, LAMBDA one : one.key # primed.key), primed)])
-      s3 == ScriptTimed([s |-> s2, r |-> IF isBroken THEN Absent ELSE whole, ready |-> ready, isLater |-> TRUE, primer |-> element], url.url, N("link"), now, FALSE).s
-      fired == [kind |-> "event", target |-> element, iface |-> "Event", type |-> IF isBroken THEN N("error") ELSE N("load"), init |-> <<>>]
-  IN IF given.as \notin PrimeAsks THEN s ELSE IF ~PrimeFits(given.type, given.as) \/ href = <<>> \/ ~url.ok THEN s
-     ELSE IF element = Null THEN s3 ELSE WebAddTimer(SetSlots(s3, element, [isPrimed |-> TRUE]), NumFromInt(ready - now), fired).s
+      timed == ScriptTimed([s |-> s2, r |-> IF isBroken THEN Absent ELSE whole, ready |-> ready, isLater |-> TRUE, primer |-> element], query.urls[1], initiator, now, FALSE)
+  IN [s |-> timed.s, isBroken |-> isBroken, ready |-> ready]
 PrimeIsAsked(s, element) == LET rels == WebRels(s, element) IN N("preload") \in rels /\ N("stylesheet") \notin rels
-PrimeElement(s, element) ==
+PrimeGiven(s, element) ==
   LET Text(name) == WebAttrOr(s, element, name, <<>>)
       options == ScriptElementOptions(s, element)
       isMet == CssMediaMet(CssMediaQueriesIn(CssTokensOf(Text(N("media"))), CssViewOf(s, O(s, element).slots.doc)))
-  IN IF ~isMet THEN s
-     ELSE PrimeStart(s, [href |-> Text(N("href")), as |-> WebLower(Text(N("as"))), type |-> Text(N("type")), shared |-> WebAttrOrAbsent(s, element, N("crossorigin")), integrity |-> options.integrity, policy |-> options.policy,
-                         set |-> Text(N("imagesrcset")), sizes |-> WebAttrOrAbsent(s, element, N("imagesizes")), trust |-> CspTrust(options)], element)
+  IN IF ~isMet THEN Absent
+     ELSE [href |-> Text(N("href")), as |-> WebLower(Text(N("as"))), type |-> Text(N("type")), shared |-> WebAttrOrAbsent(s, element, N("crossorigin")), integrity |-> options.integrity, policy |-> options.policy,
+           set |-> Text(N("imagesrcset")), sizes |-> WebAttrOrAbsent(s, element, N("imagesizes")), trust |-> CspTrust(options)]
+PrimeElement(s, element) == LET given == PrimeGiven(s, element) IN IF given = Absent THEN s ELSE PrimeStart(s, given, element)
 \* Whether a change to an attribute loads a preload link again. Its type and media only matter until it has begun.
 PrimeIsMoved(s, element, local) == local \in {N("rel"), N("href"), N("as"), N("crossorigin"), N("imagesrcset"), N("imagesizes")} \/ (local \in {N("type"), N("media")} /\ ~WebFlag(s, element, "isPrimed"))
 

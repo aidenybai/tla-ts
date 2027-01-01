@@ -650,18 +650,18 @@ SheetGet(s, url, options, environment, isLoose) ==
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299 /\ isSheet
   IN [s |-> got.s, isLost |-> got.r = Absent, base |-> IF urls = <<>> THEN url ELSE urls[Len(urls)], text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, encoding |-> IF isGood THEN EncodingSniff(got.r.bytes, name).name ELSE name, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque",
       sent |-> IF urls = <<>> THEN Absent ELSE [url |-> WebWriteUrl(urls[1]), policy |-> NetListPolicy(IF "inner" \in DOMAIN got.r THEN got.r.inner.list ELSE got.r.list, <<>>)]]
+SheetOptions(s, element, isSheet) ==
+  LET options == IF SheetIsInstruction(s, element) THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
+      isShared == ~SheetIsInstruction(s, element) /\ WebHasAttr(s, element, N("crossorigin"))
+  IN [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ [options EXCEPT !.credentials = IF isShared THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE <<>>]
 \* Asks the server for what a link element names. The element's slot fetched is [url, text, ready]. Its document's slot
 \* sheetsHeld has the numbers of the parser's sheets that its scripts wait for, and sheetsReady the time when the last one is there.
 SheetLoad(s, element, url, isSheet) ==
   LET doc == O(s, element).slots.doc
       \* https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet
       charset == EncodingGet(SheetAttr(s, element, N("charset"), <<>>))
-      isInstruction == SheetIsInstruction(s, element)
-      options == IF isInstruction THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
-      mode == IF ~isInstruction /\ WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
-      asked == [options EXCEPT !.credentials = IF mode = N("cors") THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE <<>>]
       isLoose == IF ~isSheet THEN "all" ELSE IF O(s, doc).slots.mode = "quirks" THEN "near" ELSE "none"
-      got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking"), isPrefetch |-> ~isSheet] @@ asked, IF charset = Absent THEN WebSlotOr(s, doc, "charset", "UTF-8") ELSE charset, isLoose)
+      got == SheetGet(s, url, [isBlocking |-> WebFlag(s, element, "isBlocking"), isPrefetch |-> ~isSheet] @@ SheetOptions(s, element, isSheet), IF charset = Absent THEN WebSlotOr(s, doc, "charset", "UTF-8") ELSE charset, isLoose)
       kept == IF isSheet THEN SetSlots(got.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, encoding |-> got.encoding, ready |-> got.ready, isClean |-> got.isClean, base |-> got.base, sent |-> got.sent]]) ELSE got.s
   IN SheetAwait(kept, element, isSheet, IF (isSheet /\ got.text = Absent) \/ got.isLost THEN N("error") ELSE N("load"), got.ready - WebState(s).time)
 \* Loads a page's icon, which this host doesn't show, for the server to see. A page without a server has nothing to ask.

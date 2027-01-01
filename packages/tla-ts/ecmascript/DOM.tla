@@ -2662,6 +2662,7 @@ RECURSIVE WebFallbackBaseUrl(_, _)
 RECURSIVE WebOriginUrl(_)
 RECURSIVE WebBaseUrl(_, _)
 RECURSIVE WebEncodingParse(_, _, _)
+RECURSIVE WebEncodedFrom(_, _, _, _)
 RECURSIVE Node_get_baseURI(_, _)
 RECURSIVE Window_get_location(_, _)
 RECURSIVE Document_get_location(_, _)
@@ -3517,6 +3518,7 @@ RECURSIVE WebPrepareScript(_, _)
 RECURSIVE WebPrepareText(_, _, _)
 RECURSIVE WebQueueFire(_, _, _)
 RECURSIVE ScriptMaker(_, _)
+RECURSIVE ScriptOwnOptions(_, _)
 RECURSIVE WebLoadScript(_, _, _, _, _)
 RECURSIVE WebRunQueuedScript(_, _)
 RECURSIVE WebRunScript(_, _)
@@ -3529,6 +3531,7 @@ RECURSIVE SheetBlocks(_, _)
 RECURSIVE WebLoadStyle(_, _)
 RECURSIVE WebRels(_, _)
 RECURSIVE WebPrefer(_, _)
+RECURSIVE WebIsSheetLink(_, _)
 RECURSIVE WebLoadStyleIn(_, _)
 RECURSIVE WebLinkAttributes(_)
 RECURSIVE WebLinkChanged(_, _, _, _, _)
@@ -4958,6 +4961,7 @@ RECURSIVE CssImportDepth(_, _)
 RECURSIVE CssOrdered(_)
 RECURSIVE CssNewSheet(_, _, _)
 RECURSIVE SheetGet(_, _, _, _, _)
+RECURSIVE SheetOptions(_, _, _)
 RECURSIVE SheetLoad(_, _, _, _)
 RECURSIVE SheetIcon(_, _, _)
 RECURSIVE SheetAwait(_, _, _, _, _)
@@ -7770,6 +7774,16 @@ RECURSIVE CaretOrder(_, _)
 RECURSIVE CaretAside(_, _, _, _)
 RECURSIVE CaretLinesAround(_, _)
 RECURSIVE Selection_modify(_, _, _)
+RECURSIVE CommandTarget(_)
+RECURSIVE CommandInControl(_, _, _, _)
+RECURSIVE CommandEdits(_, _, _)
+RECURSIVE CommandSelectsAll(_, _)
+RECURSIVE Document_execCommand(_, _, _)
+RECURSIVE Document_queryCommandEnabled(_, _, _)
+RECURSIVE Document_queryCommandIndeterm(_, _, _)
+RECURSIVE Document_queryCommandState(_, _, _)
+RECURSIVE Document_queryCommandSupported(_, _, _)
+RECURSIVE Document_queryCommandValue(_, _, _)
 RECURSIVE DragSource(_, _)
 RECURSIVE DragItems(_, _)
 RECURSIVE DragUsual(_, _)
@@ -7846,6 +7860,18 @@ RECURSIVE CSS_get_highlights(_, _)
 RECURSIVE Highlight_new(_, _, _)
 RECURSIVE MarkIsValid(_, _, _)
 RECURSIVE HighlightRegistry_highlightsFromPoint(_, _, _)
+RECURSIVE JoinOf(_, _)
+RECURSIVE JoinBlock(_, _, _)
+RECURSIVE JoinSpacing(_, _)
+RECURSIVE JoinSpaceText(_)
+RECURSIVE JoinChild(_, _, _)
+RECURSIVE JoinIsHollow(_, _)
+RECURSIVE JoinSwept(_, _, _, _)
+RECURSIVE JoinSpaced(_, _, _)
+RECURSIVE JoinUnbroken(_, _)
+RECURSIVE JoinLines(_, _, _, _)
+RECURSIVE JoinBeside(_, _, _, _, _)
+RECURSIVE JoinCut(_, _, _, _)
 RECURSIVE KeyShown(_)
 RECURSIVE KeyIsPrinted(_)
 RECURSIVE KeyIsEnter(_)
@@ -8067,6 +8093,15 @@ RECURSIVE WebFactory(_, _, _, _)
 RECURSIVE HTMLOptionElement_factory(_, _, _)
 RECURSIVE HTMLImageElement_factory(_, _, _)
 RECURSIVE HTMLAudioElement_factory(_, _, _)
+RECURSIVE ParaHolds(_, _)
+RECURSIVE ParaMade(_, _, _)
+RECURSIVE ParaFilled(_, _)
+RECURSIVE ParaStart(_, _)
+RECURSIVE ParaPlace(_, _, _)
+RECURSIVE ParaLine(_, _, _, _)
+RECURSIVE ParaSplit(_, _, _, _, _)
+RECURSIVE ParaWrapped(_, _, _, _, _)
+RECURSIVE ParaBroken(_, _, _, _)
 RECURSIVE UserOf(_)
 RECURSIVE SetUser(_, _)
 RECURSIVE SetPointer(_, _, _)
@@ -8158,6 +8193,7 @@ RECURSIVE EditFire(_, _, _, _, _)
 RECURSIVE EditAsk(_, _, _, _, _)
 RECURSIVE EditPut(_, _, _, _, _)
 RECURSIVE EditFitting(_, _, _)
+RECURSIVE EditIsOpen(_, _)
 RECURSIVE EditInsert(_, _, _, _, _)
 RECURSIVE EditDelete(_, _, _, _)
 RECURSIVE EditIsWord(_)
@@ -8166,7 +8202,11 @@ RECURSIVE EditByLine(_, _, _)
 RECURSIVE EditKey(_, _, _, _, _)
 RECURSIVE EditSteps(_, _, _)
 RECURSIVE WebChangeOnBlur(_, _)
+RECURSIVE EditEnters(_, _)
 RECURSIVE EditHosted(_, _, _, _, _)
+RECURSIVE EditSpaces(_, _, _)
+RECURSIVE EditSpaced(_, _, _, _)
+RECURSIVE EditApply(_, _, _, _)
 RECURSIVE MotionClock(_)
 RECURSIVE MotionPageTime(_, _)
 RECURSIVE MotionNow(_, _)
@@ -11137,13 +11177,22 @@ RECURSIVE DigestOf(_, _)
 RECURSIVE IntegrityItems(_)
 RECURSIVE IntegrityBare(_)
 RECURSIVE IntegrityIsMet(_, _)
+RECURSIVE GuessMade(_, _, _, _, _)
+RECURSIVE GuessParser(_, _, _)
+RECURSIVE GuessOf(_, _)
+RECURSIVE GuessAsk(_, _, _)
+RECURSIVE GuessStep(_, _, _, _, _)
+RECURSIVE GuessRun(_, _, _, _)
+RECURSIVE GuessAhead(_, _)
 RECURSIVE PrimeKey(_)
 RECURSIVE PrimeHas(_, _)
 RECURSIVE PrimeFind(_, _)
 RECURSIVE PrimeTake(_, _)
 RECURSIVE PrimeFits(_, _)
 RECURSIVE PrimeStart(_, _, _)
+RECURSIVE PrimeFetch(_, _, _, _)
 RECURSIVE PrimeIsAsked(_, _)
+RECURSIVE PrimeGiven(_, _)
 RECURSIVE PrimeElement(_, _)
 RECURSIVE PrimeIsMoved(_, _, _)
 RECURSIVE PrimeLinks(_, _, _)
@@ -11226,6 +11275,8 @@ RECURSIVE CspAbove(_, _)
 RECURSIVE CspRefusals(_, _)
 RECURSIVE CspHasAncestors(_)
 RECURSIVE CspFlags(_)
+RECURSIVE CspMetaPolicy(_, _)
+RECURSIVE CspAdd(_, _, _)
 RECURSIVE CspMeta(_, _)
 RECURSIVE CspIsHiding(_, _)
 RECURSIVE CspHide(_, _)
@@ -11876,6 +11927,7 @@ RECURSIVE ImageReact(_, _)
 RECURSIVE ImageResume(_, _)
 RECURSIVE ImageParted(_)
 RECURSIVE ImageMarks(_, _, _, _)
+RECURSIVE ImageOptions(_, _)
 RECURSIVE ImageFetch(_, _, _, _, _)
 RECURSIVE ImageData(_, _, _)
 RECURSIVE ImageCame(_, _)
@@ -12269,6 +12321,7 @@ RECURSIVE MediaLosing(_, _, _)
 RECURSIVE MediaGone(_, _)
 RECURSIVE MediaParsed(_, _)
 RECURSIVE MediaPoster(_, _)
+RECURSIVE MediaPosterOptions(_, _)
 RECURSIVE MediaPosterGet(_, _)
 RECURSIVE MediaPosterShown(_, _)
 RECURSIVE MediaNatural(_, _)
@@ -40624,6 +40677,18 @@ VisitNames == CssColorProperties \cup {N("fill"), N("stroke")}
 ViewRect(s, box) == LET Side(n) == Num(SvgFloat(n)) IN WebAlloc(s, "DOMRect", [x |-> Side(box[1]), y |-> Side(box[2]), width |-> Side(NumSub(box[3], box[1])), height |-> Side(NumSub(box[4], box[2]))])
 ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, LayoutUp(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
 ViewVisual(s, this, Pick(_)) == LET doc == Slots(s, this).doc IN IF ~WebIsActive(s, doc) THEN Ok(s, IntV(0)) ELSE LET got == ViewOf(s, doc) IN Ok(got.s, Num(LayoutNum(Pick(got))))
+CommandKinds ==
+  (N("delete") :> N("deleteContentBackward")) @@ (N("forwarddelete") :> N("deleteContentForward")) @@ (N("insertlinebreak") :> N("insertLineBreak"))
+  @@ (N("insertparagraph") :> N("insertParagraph")) @@ (N("inserttext") :> N("insertText"))
+CommandsLeft ==
+  {N("backcolor"), N("bold"), N("copy"), N("createlink"), N("cut"), N("fontname"), N("fontsize"), N("forecolor"), N("formatblock"), N("hilitecolor"), N("indent"), N("inserthorizontalrule"),
+   N("inserthtml"), N("insertimage"), N("insertorderedlist"), N("insertunorderedlist"), N("italic"), N("justifycenter"), N("justifyfull"), N("justifyleft"), N("justifyright"), N("outdent"),
+   N("paste"), N("redo"), N("removeformat"), N("strikethrough"), N("stylewithcss"), N("subscript"), N("superscript"), N("underline"), N("undo"), N("unlink"), N("usecss")}
+CommandsAlways == {N("defaultparagraphseparator"), N("selectall")}
+CommandRun(s, doc, id, unknown, Run(_)) ==
+  LET name == WebLower(id.value) IN
+  IF ~WebIsHtmlDocument(s, doc) THEN WebThrow(s, "InvalidStateError") ELSE IF name \in CommandsLeft THEN WebStopWhere("an editing command of this kind")
+  ELSE IF name \in DOMAIN CommandKinds \cup CommandsAlways THEN Run(name) ELSE Ok(s, unknown)
 DragSlop == 4
 WebModifierNames ==
   [ctrlKey |-> N("Control"), shiftKey |-> N("Shift"), altKey |-> N("Alt"), metaKey |-> N("Meta"), modifierAltGraph |-> N("AltGraph"), modifierCapsLock |-> N("CapsLock"), modifierFn |-> N("Fn"), modifierFnLock |-> N("FnLock"),
@@ -40673,6 +40738,8 @@ WebAutofillPlain ==
    N("cc-exp"), N("cc-exp-month"), N("cc-exp-year"), N("cc-csc"), N("cc-type"), N("transaction-currency"), N("transaction-amount"), N("language"), N("bday"), N("bday-day"), N("bday-month"),
    N("bday-year"), N("sex"), N("url"), N("photo")}
 WebAutofillContact == {N("tel"), N("tel-country-code"), N("tel-national"), N("tel-area-code"), N("tel-local"), N("tel-local-prefix"), N("tel-local-suffix"), N("tel-extension"), N("email"), N("impp")}
+ParaPlain == {N("p"), N("pre"), N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6"), N("span"), N("a"), N("b"), N("i"), N("em"), N("strong"), N("u"), N("s"), N("code"), N("font"), N("label"), N("summary"), N("button")}
+ParaCells == {N("table-cell"), N("table-caption")}
 UserPlain == [button |-> 0, detail |-> 0, related |-> Null, bubbles |-> TRUE, cancelable |-> TRUE, data |-> Null]
 UserPanSlop == 15
 UserHoldTime == 500
@@ -44927,12 +44994,12 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "write" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Document_write(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "writeln" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedHTML"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Document_writeln(WebReactions(r.s), Val(r).this, Val(r).args))
     [] m = "hasFocus" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_hasFocus(r.s, Val(r).this, Val(r).args)
-    [] m = "execCommand" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Document", m>>)
-    [] m = "queryCommandEnabled" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Document", m>>)
-    [] m = "queryCommandIndeterm" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Document", m>>)
-    [] m = "queryCommandState" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Document", m>>)
-    [] m = "queryCommandSupported" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Document", m>>)
-    [] m = "queryCommandValue" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"Document", m>>)
+    [] m = "execCommand" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "boolean"], opt |-> TRUE, rest |-> FALSE, default |-> False], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebReact(Document_execCommand(WebReactions(r.s), Val(r).this, Val(r).args))
+    [] m = "queryCommandEnabled" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_queryCommandEnabled(r.s, Val(r).this, Val(r).args)
+    [] m = "queryCommandIndeterm" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_queryCommandIndeterm(r.s, Val(r).this, Val(r).args)
+    [] m = "queryCommandState" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_queryCommandState(r.s, Val(r).this, Val(r).args)
+    [] m = "queryCommandSupported" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_queryCommandSupported(r.s, Val(r).this, Val(r).args)
+    [] m = "queryCommandValue" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_queryCommandValue(r.s, Val(r).this, Val(r).args)
     [] m = "clear" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_clear(r.s, Val(r).this, Val(r).args)
     [] m = "captureEvents" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_captureEvents(r.s, Val(r).this, Val(r).args)
     [] m = "releaseEvents" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_releaseEvents(r.s, Val(r).this, Val(r).args)
@@ -58369,7 +58436,8 @@ HTMLButtonElement_get_formAction(s, this) == WebActionUrl(s, this, N("formaction
 HTMLBaseElement_get_href(s, this) ==
   LET text == WebAttrOrAbsent(s, this, N("href"))
       units == IF text = Absent THEN <<>> ELSE text
-      parsed == WebParseUrl(units, WebFallbackBaseUrl(s, O(s, this).slots.doc))
+      doc == O(s, this).slots.doc
+      parsed == WebEncodedFrom(s, doc, WebFallbackBaseUrl(s, doc), units)
   IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE units))
 HTMLBaseElement_set_href(s, this, v) == WebSetText(s, this, N("href"), v.value)
 HTMLOrSVGOrMathMLElement_get_tabIndex(s, this) ==
@@ -60213,14 +60281,15 @@ WebActivateSummary(s, summary) ==
 WebToggleDetails(s, details) == IF WebHasAttr(s, details, N("open")) THEN WebDropAttr(s, details, N("open")).s ELSE WebSetText(s, details, N("open"), <<>>).s
 WebSubmit(s, form, submitter, isByUser) ==
   LET isUnchecked == WebHasAttr(s, form, N("novalidate")) \/ (submitter # form /\ WebHasAttr(s, submitter, N("formnovalidate")))
-      judged == WebFold(LAMBDA acc, x : SetSlots(acc, x, [isJudged |-> TRUE]), s, WebControls(s, form, WebListed))
+      judged == WebFold(LAMBDA acc, x : SetSlots(acc, x, [isJudged |-> TRUE]), SetSlots(s, form, [isSubmitting |-> TRUE]), WebControls(s, form, WebListed))
       checked == IF isUnchecked THEN Ok(judged, True) ELSE WebCheckForm(judged, form)
       fired == WebFireWith(checked.s, form, "SubmitEvent", N("submit"),
                            [bubbles |-> True, cancelable |-> True, submitter |-> IF submitter = form THEN Null ELSE submitter])
+      Ended(t) == SetSlots(t, form, [isSubmitting |-> FALSE])
   IN CASE ~WebIsConnected(s, form) \/ WebFlag(s, form, "isSubmitting") -> s
-       [] Val(checked) = False -> checked.s
-       [] Val(fired) = False -> fired.s
-       [] OTHER -> NavSubmit(fired.s, form, submitter, isByUser)
+       [] Val(checked) = False -> Ended(checked.s)
+       [] Val(fired) = False -> Ended(fired.s)
+       [] OTHER -> NavSubmit(Ended(fired.s), form, submitter, isByUser)
 HTMLFormElement_requestSubmit(s, this, a) ==
   LET submitter == a[1]
       isButton == \/ WebIsHtml(s, submitter, {N("button")}) /\ WebButtonType(s, submitter) = N("submit")
@@ -60733,12 +60802,12 @@ WebOriginUrl(s) == IF WebPage(s).origin # Absent THEN WebPage(s).origin ELSE IF 
 WebBaseUrl(s, doc) ==
   LET bases == WebBaseElement(s, doc)
       fallback == WebFallbackBaseUrl(s, doc)
-      parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
+      parsed == WebEncodedFrom(s, doc, fallback, WebAttrOrAbsent(s, bases[1], N("href")))
   IN IF bases = <<>> THEN WebSlotOr(s, doc, "baseOverride", fallback) ELSE IF WebFlag(s, bases[1], "isRefused") THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
-WebEncodingParse(s, doc, units) ==
+WebEncodingParse(s, doc, units) == WebEncodedFrom(s, doc, WebBaseUrl(s, doc), units)
+WebEncodedFrom(s, doc, base, units) ==
   LET charset == WebCharset(s, doc)
-      base == WebBaseUrl(s, doc)
       hash == WebFirstOf(units, {35}, 1)
       mark == WebFirstOf(units, {63}, 1)
       Miss(point) == N("%26%23") \o IntUnits(point) \o N("%3B")
@@ -64413,6 +64482,9 @@ WebPrepareText(s, element, source) ==
 WebQueueFire(s, element, type) ==
   WebAddTimer(SetWebPage(s, [delays |-> WebPage(s).delays \cup {element}]), NumFromInt(0), [kind |-> "fire", element |-> element, type |-> type]).s
 ScriptMaker(s, element) == IF WebFlag(s, element, "isParserInserted") THEN WebSlotOr(s, element, "madeBy", O(s, element).slots.doc) ELSE O(s, element).slots.doc
+ScriptOwnOptions(s, element) ==
+  LET options == ScriptElementOptions(s, element) IN
+  IF WebHasAttr(s, element, N("crossorigin")) THEN [mode |-> N("cors")] @@ options ELSE [mode |-> N("no-cors")] @@ [options EXCEPT !.credentials = N("include")]
 WebLoadScript(s, element, url, isParserInserted, isAsync) ==
   LET doc == ScriptMaker(s, element)
       isPlain == EncodingGet(WebAttrOr(s, element, N("charset"), <<>>)) \in {Absent, "UTF-8"}
@@ -64420,7 +64492,7 @@ WebLoadScript(s, element, url, isParserInserted, isAsync) ==
       isFar == WebWriteOrigin(url.url) # WebWriteOrigin(WebOriginUrl(s)) /\ url.url.scheme # N("data")
       isShared == WebHasAttr(s, element, N("crossorigin"))
       options == ScriptElementOptions(s, element)
-      asked == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ (IF isShared THEN options ELSE [options EXCEPT !.credentials = N("include")])
+      asked == ScriptOwnOptions(s, element)
       query == ScriptQuery(s, url.url, asked)
       isMoved == CspIsGated(s) /\ CspUpgraded(s, query) # query
       resource == IF ~isPlain \/ file = Absent \/ isMoved \/ WebIsServed(s) \/ LanMinds(s, url.url) \/ SealMinds(s, file) THEN Absent ELSE IF NetIsSpurned(N("script"), <<<<N("Content-Type"), file.type>>>> \o file.list) THEN Absent ELSE IF file.code = 0 /\ (CspIsGated(s) \/ url.url.scheme # N("data")) THEN Absent ELSE file
@@ -64504,6 +64576,10 @@ WebPrefer(s, element) ==
       isPlain == WebIsHtml(s, element, {N("link")}) /\ N("stylesheet") \notin SheetRels(s, element)
   IN IF title = <<>> \/ isPlain \/ "preferred" \in DOMAIN O(s, doc).slots \/ N("alternate") \in SheetRels(s, element) \/ isDisabled \/ WebIsShadowRoot(s, WebRoot(s, element)) THEN s
      ELSE SetSlots(s, doc, [preferred |-> title])
+WebIsSheetLink(s, element) ==
+  LET rels == WebRels(s, element) IN
+  /\ N("stylesheet") \in rels /\ WebLower(WebAttrOr(s, element, N("type"), N("text/css"))) \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled"))
+  /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>)
 WebLoadStyleIn(s, element) ==
   LET rels == WebRels(s, element)
       href == WebAttrOr(s, element, N("href"), <<>>)
@@ -64512,7 +64588,7 @@ WebLoadStyleIn(s, element) ==
       isSheet == N("stylesheet") \in rels
       given == IF CspIsGated(s) \/ WebIsServed(s) \/ LanMinds(s, url.url) \/ WebHasAttr(s, element, N("charset")) THEN Absent ELSE IF isSheet THEN WebTextAt(url.url) ELSE WebResourceAt(url.url)
       resource == IF given = Absent THEN Absent ELSE IF NetHasDirective(given.list, N("max-age")) \/ SealMinds(s, given) THEN Absent ELSE given
-      isWanted == IF isSheet THEN type \in {<<>>, N("text/css")} /\ ~WebHasAttr(s, element, N("disabled")) /\ (N("alternate") \in rels => WebAttrOr(s, element, N("title"), <<>>) # <<>>) ELSE N("prefetch") \in rels
+      isWanted == IF isSheet THEN WebIsSheetLink(s, element) ELSE N("prefetch") \in rels
       Loaded == IF isSheet /\ (resource.status # 200 \/ resource.type # N("text/css")) THEN N("error") ELSE N("load")
   IN CASE WebPageOfNode(s, element) = 0 /\ ~WebFlag(s, element, "isSent") ->
             IF WebIsHtml(s, element, {N("style")}) /\ type \in {<<>>, N("text/css")} THEN SheetAwait(s, element, TRUE, N("load"), 0) ELSE s
@@ -70468,16 +70544,16 @@ SheetGet(s, url, options, environment, isLoose) ==
       isGood == IF got.r = Absent THEN FALSE ELSE got.r.status \in 200..299 /\ isSheet
   IN [s |-> got.s, isLost |-> got.r = Absent, base |-> IF urls = <<>> THEN url ELSE urls[Len(urls)], text |-> IF isGood THEN EncodingText(got.r.bytes, name) ELSE Absent, encoding |-> IF isGood THEN EncodingSniff(got.r.bytes, name).name ELSE name, ready |-> got.ready, isClean |-> IF got.r = Absent THEN TRUE ELSE got.r.kind # "opaque",
       sent |-> IF urls = <<>> THEN Absent ELSE [url |-> WebWriteUrl(urls[1]), policy |-> NetListPolicy(IF "inner" \in DOMAIN got.r THEN got.r.inner.list ELSE got.r.list, <<>>)]]
+SheetOptions(s, element, isSheet) ==
+  LET options == IF SheetIsInstruction(s, element) THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
+      isShared == ~SheetIsInstruction(s, element) /\ WebHasAttr(s, element, N("crossorigin"))
+  IN [mode |-> IF isShared THEN N("cors") ELSE N("no-cors")] @@ [options EXCEPT !.credentials = IF isShared THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE <<>>]
 SheetLoad(s, element, url, isSheet) ==
   LET doc == O(s, element).slots.doc
       \* https://html.spec.whatwg.org/multipage/links.html#link-type-stylesheet
       charset == EncodingGet(SheetAttr(s, element, N("charset"), <<>>))
-      isInstruction == SheetIsInstruction(s, element)
-      options == IF isInstruction THEN [credentials |-> N("include"), policy |-> <<>>, integrity |-> <<>>, referrer |-> N("about:client"), destination |-> N("style")] ELSE ScriptElementOptions(s, element)
-      mode == IF ~isInstruction /\ WebHasAttr(s, element, N("crossorigin")) THEN N("cors") ELSE N("no-cors")
-      asked == [options EXCEPT !.credentials = IF mode = N("cors") THEN @ ELSE N("include"), !.destination = IF isSheet THEN N("style") ELSE <<>>]
       isLoose == IF ~isSheet THEN "all" ELSE IF O(s, doc).slots.mode = "quirks" THEN "near" ELSE "none"
-      got == SheetGet(s, url, [mode |-> mode, isBlocking |-> WebFlag(s, element, "isBlocking"), isPrefetch |-> ~isSheet] @@ asked, IF charset = Absent THEN WebSlotOr(s, doc, "charset", "UTF-8") ELSE charset, isLoose)
+      got == SheetGet(s, url, [isBlocking |-> WebFlag(s, element, "isBlocking"), isPrefetch |-> ~isSheet] @@ SheetOptions(s, element, isSheet), IF charset = Absent THEN WebSlotOr(s, doc, "charset", "UTF-8") ELSE charset, isLoose)
       kept == IF isSheet THEN SetSlots(got.s, element, [fetched |-> [url |-> WebWriteUrl(url), text |-> got.text, encoding |-> got.encoding, ready |-> got.ready, isClean |-> got.isClean, base |-> got.base, sent |-> got.sent]]) ELSE got.s
   IN SheetAwait(kept, element, isSheet, IF (isSheet /\ got.text = Absent) \/ got.isLost THEN N("error") ELSE N("load"), got.ready - WebState(s).time)
 SheetIcon(s, element, url) ==
@@ -86727,6 +86803,54 @@ Selection_modify(s, this, a) ==
   IN IF ~isKnown \/ WebPage(s).selected = Null THEN Ok(s, Undefined) ELSE IF got.cx = Absent THEN Ok(s, Undefined) ELSE IF lines = <<>> THEN Ok(got.s, Undefined)
      ELSE IF alter = N("move") THEN WebSelectPoints(got.s, this, point, point, FALSE, FALSE)
      ELSE IF isBackward THEN WebSelectPoints(got.s, this, point, anchor, TRUE, TRUE) ELSE WebSelectPoints(got.s, this, anchor, point, FALSE, TRUE)
+CommandTarget(s) ==
+  LET focused == WebPage(s).focused
+      range == WebPage(s).selected
+      isControl == focused # Null /\ EditIsText(s, focused)
+      held == IF range # Null THEN O(s, range).slots.start.node ELSE focused
+      host == IF held = Null THEN Null ELSE CaretHost(s, held)
+  IN IF isControl THEN IF WebIsMutable(s, focused) /\ WebIsRendered(s, focused) THEN focused ELSE Null ELSE IF range = Null THEN host ELSE IF CaretHost(s, O(s, range).slots.end.node) = host THEN host ELSE Null
+CommandInControl(s, node, kind, text) ==
+  LET now == EditRange(s, node)
+      units == EditTextOf(s, node)
+      isArea == WebIsHtml(s, node, {N("textarea")})
+      isOne == now.start = now.end
+      from == IF isOne /\ kind = N("deleteContentBackward") THEN EditBeside(units, now.start, FALSE, FALSE) ELSE now.start
+      to == IF isOne /\ kind = N("deleteContentForward") THEN EditBeside(units, now.end, TRUE, FALSE) ELSE now.end
+      typed == EditFitting(s, node, CASE kind = N("insertText") -> text [] kind \in {N("insertParagraph"), N("insertLineBreak")} /\ isArea -> <<10>> [] OTHER -> <<>>)
+  IN IF from = to /\ typed = <<>> THEN s ELSE EditFire(EditPut(s, node, from, to, typed), node, N("input"), kind, IF kind = N("insertText") THEN text ELSE Absent).s
+CommandEdits(s, kind, text) ==
+  LET target == CommandTarget(s)
+      isParagraph == kind = N("insertText") /\ text \in {<<10>>, <<13, 10>>}
+  IN IF target = Null THEN [s |-> s, v |-> False]
+     ELSE IF EditIsText(s, target) THEN [s |-> CommandInControl(s, target, kind, text), v |-> True]
+     ELSE IF kind = N("insertText") /\ ~isParagraph /\ 10 \in Range(text) THEN WebStopWhere("a command that inserts lines of text")
+     ELSE [s |-> IF kind = N("insertText") /\ text = <<>> THEN s ELSE EditApply(s, target, IF isParagraph THEN N("insertParagraph") ELSE kind, text), v |-> True]
+CommandSelectsAll(s, doc) ==
+  LET host == CommandTarget(s)
+      body == WebBody(s, doc)
+      got == WebSelection(s)
+  IN IF host # Null /\ EditIsText(s, host) THEN [s |-> EditSelect(s, host, 0, Len(EditTextOf(s, host))), v |-> True]
+     ELSE [s |-> Selection_selectAllChildren(got.s, Val(got), <<IF host # Null THEN host ELSE IF body # Null THEN body ELSE WebDocumentElement(s, doc)>>).s, v |-> True]
+Document_execCommand(s, this, a) ==
+  LET text == IF a[3].type = "string" THEN a[3].value ELSE <<>>
+      word == WebLower(text)
+      InPage(Run(_)) == LET got == WebInPage(s, WebPageOf(s, this), Run) IN Ok(got.s, got.v)
+      Take(name) ==
+        CASE name = N("defaultparagraphseparator") -> IF word \in {N("div"), N("p")} THEN Ok(SetSlots(s, this, [paragraphs |-> word]), True) ELSE Ok(s, False)
+          [] ~WebIsActive(s, this) -> Ok(s, False)
+          [] name = N("selectall") -> InPage(LAMBDA t : CommandSelectsAll(t, this))
+          [] OTHER -> InPage(LAMBDA t : CommandEdits(t, CommandKinds[name], text))
+  IN CommandRun(s, this, a[1], False, Take)
+Document_queryCommandEnabled(s, this, a) ==
+  CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, Bool(name \in CommandsAlways \/ (WebIsActive(s, this) /\ WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> CommandTarget(t) # Null]).v))))
+Document_queryCommandIndeterm(s, this, a) == CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, False))
+Document_queryCommandState(s, this, a) == CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, False))
+Document_queryCommandSupported(s, this, a) ==
+  LET name == WebLower(a[1].value) IN
+  IF ~WebIsHtmlDocument(s, this) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Bool(name \in DOMAIN CommandKinds \cup CommandsAlways \cup CommandsLeft))
+Document_queryCommandValue(s, this, a) ==
+  CommandRun(s, this, a[1], EmptyStr, LAMBDA name : Ok(s, IF name = N("defaultparagraphseparator") THEN Str(WebSlotOr(s, this, "paragraphs", N("div"))) ELSE EmptyStr))
 DragSource(s, target) ==
   LET line == SelectSeq(UserLine(s, target), LAMBDA one : IF WebIs(s, one, "HTMLElement") THEN Val(HTMLElement_get_draggable(s, one)) = True ELSE FALSE) IN IF line = <<>> THEN Null ELSE line[1]
 DragItems(s, source) ==
@@ -86991,6 +87115,98 @@ HighlightRegistry_highlightsFromPoint(s, this, a) ==
         IN IF ranges = <<>> THEN got ELSE [s |-> made.s, list |-> Append(got.list, made.v)]
       found == WebFold(Step, [s |-> hits.s, list |-> <<>>], WebFold(Put, <<>>, marks))
   IN IF hits.nodes = <<>> THEN CreateArrayFromList(hits.s, <<>>) ELSE IF isHidden THEN CreateArrayFromList(hits.s, <<>>) ELSE CreateArrayFromList(found.s, found.list)
+JoinOf(got, node) == got.cx.known[LayoutTarget(node)].used
+JoinBlock(got, host, node) ==
+  IF node = host THEN host ELSE IF ~WebIs(got.s, node, "Element") THEN JoinBlock(got, host, O(got.s, node).slots.parent)
+  ELSE LET display == JoinOf(got, node)[N("display")] IN IF TextIsBlock(display) \/ display \in TableParts THEN node ELSE JoinBlock(got, host, O(got.s, node).slots.parent)
+JoinSpacing(got, node) == LET v == JoinOf(got, IF WebIs(got.s, node, "Element") THEN node ELSE O(got.s, node).slots.parent) IN <<v[N("white-space-collapse")], v[N("text-wrap-mode")]>>
+JoinSpaceText(pair) ==
+  CASE pair = <<N("collapse"), N("wrap")>> -> N("normal") [] pair = <<N("collapse"), N("nowrap")>> -> N("nowrap") [] pair = <<N("preserve"), N("wrap")>> -> N("pre-wrap")
+    [] pair = <<N("preserve"), N("nowrap")>> -> N("pre") [] pair = <<N("preserve-breaks"), N("wrap")>> -> N("pre-line") [] OTHER -> pair[1] \o <<32>> \o pair[2]
+JoinChild(s, up, point) == IF point.node # up THEN WebBelow(s, point.node, up) ELSE LET kids == WebChildren(s, up) IN IF point.offset < Len(kids) THEN kids[point.offset + 1] ELSE Null
+JoinIsHollow(s, node) ==
+  \A one \in Range(WebInclusiveDescendants(s, node)) :
+    IF WebIs(s, one, "Text") THEN O(s, one).slots.data = <<>> ELSE ~TextIsReplaced(s, one) /\ ~WebIsHtml(s, one, {N("br"), N("hr"), N("table"), N("select")})
+JoinSwept(s, node, host, kept) ==
+  IF node = host \/ WebIsInclusiveAncestor(s, node, kept) \/ ~JoinIsHollow(s, node) THEN s ELSE JoinSwept(WebRemove(s, node), O(s, node).slots.parent, host, kept)
+JoinSpaced(s, node, spacing) ==
+  LET span == WebCreateElement(s, O(s, node).slots.doc, WebHtmlNamespace, Null, N("span"), Absent, FALSE, Absent)
+      isText == WebIs(s, node, "Text")
+      element == IF isText THEN span.v ELSE node
+      style == ElementCSSInlineStyle_get_style(IF isText THEN WebInsert(WebInsert(span.s, span.v, O(s, node).slots.parent, node), node, span.v, Null) ELSE s, element)
+  IN IF isText \/ WebIs(s, node, "HTMLElement") THEN WebStyleSet(style.s, Val(style), N("white-space"), Str(JoinSpaceText(spacing))).s ELSE s
+JoinUnbroken(s, edge) == IF WebIs(s, edge.from.node, "Text") THEN WebReplaceData(s, edge.from.node, edge.from.offset, 1, <<>>).s ELSE WebRemove(s, WebChildren(s, edge.from.node)[edge.from.offset + 1])
+JoinLines(got, host, lines, i) ==
+  LET s == got.s
+      upper == lines[i]
+      lower == lines[i + 1]
+      at == IF upper.items = <<>> THEN upper.right.from ELSE upper.items[Len(upper.items)].to
+      from == IF lower.items = <<>> THEN lower.right.from ELSE lower.items[1].from
+      isPlain == upper.right.kind = "line" /\ lower.left.kind = "line"
+      target == JoinBlock(got, host, at.node)
+      block == JoinBlock(got, host, from.node)
+      IsJoined(node) == node = host \/ (JoinOf(got, node)[N("display")] \in {N("block"), N("flow-root"), N("list-item")} /\ ~WebIsHtml(s, node, {N("table"), N("fieldset"), N("details")}))
+      idle == SelectSeq(WebDescendants(s, host), LAMBDA node : WebIs(s, node, "Text") /\ WebIsContained(s, node, at, from) /\ \A k \in DOMAIN O(s, node).slots.data : LayoutIsSpace(O(s, node).slots.data[k]))
+      first == JoinChild(s, block, from)
+      last == IF at.node = target THEN IF at.offset = 0 THEN Null ELSE WebChildren(s, target)[at.offset] ELSE WebBelow(s, at.node, target)
+      isBroken == upper.right.kind = "line" /\ (upper.items # <<>> \/ lower.items # <<>>)
+      s1 == WebRemoveEach(IF isBroken THEN JoinUnbroken(s, upper.right) ELSE s, idle)
+      edge == IF lower.right = Absent THEN Absent ELSE IF ~WebIsInclusiveAncestor(s, block, lower.right.from.node) THEN Absent ELSE lower.right
+      isText == IF edge = Absent THEN FALSE ELSE WebIs(s, edge.from.node, "Text")
+      ending == IF edge = Absent \/ isText THEN Null ELSE WebChildren(s, edge.from.node)[edge.from.offset + 1]
+      end == IF edge = Absent THEN WebPoint(block, WebNodeLength(s1, block)) ELSE IF isText THEN edge.from ELSE WebPoint(edge.from.node, WebIndex(s1, ending))
+      s2 == IF edge = Absent THEN s1 ELSE IF edge.kind = "line" THEN IF isText THEN JoinUnbroken(s1, edge) ELSE WebRemove(s1, ending) ELSE s1
+      start == WebPoint(block, WebIndex(s2, first))
+      extracted == WebContents(s2, Absent, start, end, FALSE)
+      moved == WebChildren(extracted.s, Val(extracted))
+      sources == SubSeq(WebChildren(s2, block), start.offset + 1, start.offset + Len(moved))
+      IsOwn(node) == WebIsHtml(s, node, {N("pre")}) /\ ~CssIsAuthored(s, got.cx, LayoutTarget(node), CssCandidates(CssMatchesOf(s, got.cx, LayoutTarget(node)), {N("white-space-collapse")}))
+      isPlainPre == IsOwn(target) \/ IsOwn(block)
+      Spaced(state, k) == IF isPlainPre \/ JoinSpacing(got, sources[k]) = JoinSpacing(got, target) \/ JoinIsHollow(state, moved[k]) THEN state ELSE JoinSpaced(state, moved[k], JoinSpacing(got, sources[k]))
+      s3 == WebFold(Spaced, extracted.s, [k \in DOMAIN moved |-> k] \o <<>>)
+      kept == SelectSeq(WebChildren(s3, Val(extracted)), LAMBDA node : ~JoinIsHollow(s3, node))
+      next == IF last = Null THEN WebLink(s3, target, "first") ELSE WebLink(s3, last, "next")
+      s4 == WebFold(LAMBDA state, node : WebInsert(state, node, target, next), s3, kept)
+      isEmpty == upper.items = <<>> /\ upper.right.kind = "line" /\ target # block /\ WebIsInclusiveAncestor(s, target, block)
+      IsCell(node) == JoinOf(got, node)[N("display")] \in {N("table-cell"), N("table-caption")}
+  IN CASE isPlain -> [s |-> JoinUnbroken(s, upper.right), at |-> at]
+       [] isEmpty -> [s |-> JoinSwept(JoinUnbroken(s, upper.right), at.node, host, from.node), at |-> from]
+       [] target # block /\ (IsCell(target) \/ IsCell(block)) -> Absent
+       [] ~IsJoined(target) \/ ~IsJoined(block) \/ target = block -> WebStopWhere("an edit across the texts of an editing host")
+       [] OTHER -> [s |-> JoinSwept(IF first = Null \/ lower.items = <<>> THEN s2 ELSE s4, end.node, host, at.node), at |-> at]
+JoinBeside(s, host, point, isBack, isWord) ==
+  LET got == ViewOf(s, point.node)
+      lines == CaretLinesAround(got, point.node)
+      caret == CaretOf(got.s, lines, point)
+      items == lines[caret.line].items
+      near == IF isBack THEN caret.at ELSE caret.at + 1
+      item == items[near]
+      child == WebChildren(got.s, item.from.node)[item.from.offset + 1]
+      above == IF isBack THEN caret.line - 1 ELSE caret.line
+      word == EditBeside(CaretUnits(lines[caret.line]), caret.at, ~isBack, TRUE)
+      start == items[(IF isBack THEN word ELSE caret.at) + 1].from
+      end == items[IF isBack THEN caret.at ELSE word].to
+      cut == IF start.node = end.node /\ WebIs(s, start.node, "Text") THEN WebReplaceData(got.s, start.node, start.offset, end.offset - start.offset, <<>>).s ELSE WebContents(got.s, Absent, start, end, FALSE).s
+  IN CASE got.cx = Absent \/ lines = <<>> -> Absent
+       [] isWord /\ word # caret.at -> [s |-> cut, at |-> start]
+       [] near \in DOMAIN items -> [s |-> IF WebIs(s, item.from.node, "Text") THEN WebReplaceData(got.s, item.from.node, item.from.offset, item.to.offset - item.from.offset, <<>>).s ELSE WebRemove(got.s, child), at |-> item.from]
+       [] above \in DOMAIN lines /\ above + 1 \in DOMAIN lines -> JoinLines(got, host, lines, above)
+       [] OTHER -> Absent
+JoinCut(s, host, start, end) ==
+  LET got == ViewOf(s, host)
+      lines == CaretLinesAround(got, host)
+      upper == CaretOf(got.s, lines, start)
+      lower == CaretOf(got.s, lines, WebPoint(end.node, 0))
+      isMet == upper.line + 1 = lower.line /\ upper.at = Len(lines[upper.line].items) /\ upper.at # 0 /\ lower.at = 0
+      last == lines[upper.line].items[upper.at].to
+      outer == JoinBlock(got, host, start.node)
+      inner == JoinBlock(got, host, end.node)
+      isWhole == outer # inner /\ WebIsInclusiveAncestor(s, outer, inner) /\ lower.at = 0 /\ lines[lower.line].items # <<>> /\ WebPosition(s, lines[lower.line].items[1].from, start) = 1
+      isFirst == lower.line = 1 \/ (IF lower.line = 1 THEN FALSE ELSE lines[lower.line - 1].right.kind = "line" /\ WebPosition(s, lines[lower.line - 1].right.to, start) # 1)
+  IN IF got.cx # Absent /\ lines # <<>> /\ WebIs(s, end.node, "Text") /\ isWhole /\ isFirst THEN [s |-> s, at |-> WebPoint(end.node, 0)]
+     ELSE IF ~WebIs(s, start.node, "Text") \/ ~WebIs(s, end.node, "Text") \/ got.cx = Absent THEN Absent
+     ELSE IF lines = <<>> \/ JoinBlock(got, host, start.node) = JoinBlock(got, host, end.node) THEN Absent
+     ELSE IF ~isMet THEN Absent ELSE IF JoinBlock(got, host, last.node) # JoinBlock(got, host, start.node) THEN Absent ELSE JoinLines(got, host, lines, upper.line)
 KeyShown(units) ==
   LET unit == units[1]
       letter == IF unit \in 97..122 THEN unit - 32 ELSE unit
@@ -87547,6 +87763,71 @@ HTMLAudioElement_factory(s, nt, a) ==
   LET made == WebFactory(s, nt, "HTMLAudioElement", N("audio"))
       s1 == IF IsAbrupt(made) THEN made.s ELSE WebSetText(made.s, Val(made), N("preload"), N("auto")).s
   IN IF IsAbrupt(made) THEN made ELSE Ok(IF a[1] = Absent THEN s1 ELSE WebSetText(s1, Val(made), N("src"), a[1].value).s, Val(made))
+ParaHolds(got, node) == JoinOf(got, node)[N("display")] \notin {N("inline"), N("inline-block"), N("inline-flex"), N("inline-grid")} /\ ~WebIsHtml(got.s, node, ParaPlain)
+ParaMade(s, host, local) == WebCreateElement(s, O(s, host).slots.doc, WebHtmlNamespace, Null, local, Absent, FALSE, Absent)
+ParaFilled(s, node) ==
+  LET kid == WebElementFrom(s, WebLink(s, node, "first"))
+      made == ParaMade(s, node, N("br"))
+  IN IF kid # Null THEN ParaFilled(s, kid) ELSE WebInsert(made.s, made.v, node, Null)
+ParaStart(s, node) == LET kid == WebLink(s, node, "first") IN IF kid = Null \/ WebIsHtml(s, kid, {N("br")}) THEN WebPoint(node, 0) ELSE IF WebIs(s, kid, "Text") THEN WebPoint(kid, 0) ELSE ParaStart(s, kid)
+ParaPlace(s, got, point) ==
+  LET lines == IF got.cx = Absent THEN <<>> ELSE CaretLinesAround(got, point.node)
+      caret == CaretOf(s, lines, point)
+      line == lines[caret.line]
+  IN IF lines = <<>> THEN [line |-> Absent, isFirst |-> TRUE, isLast |-> TRUE]
+     ELSE [line |-> line, isFirst |-> caret.at = 0 /\ (IF line.left = Absent THEN TRUE ELSE line.left.kind = "block"),
+           isLast |-> caret.at = Len(line.items) /\ (IF line.right = Absent THEN TRUE ELSE line.right.kind = "block")]
+ParaLine(s, got, point, isLast) ==
+  LET isText == WebIs(s, point.node, "Text")
+      parent == IF isText THEN O(s, point.node).slots.parent ELSE point.node
+      isKept == JoinSpacing(got, parent)[1] # N("collapse")
+      data == IF isText THEN O(s, point.node).slots.data ELSE <<>>
+      split == IF isText /\ point.offset \notin {0, Len(data)} THEN WebSplitText(s, point.node, point.offset) ELSE [s |-> s, v |-> Null]
+      kids == WebChildren(s, parent)
+      next == IF split.v # Null THEN split.v ELSE IF isText THEN IF point.offset = 0 THEN point.node ELSE WebLink(s, point.node, "next") ELSE IF point.offset < Len(kids) THEN kids[point.offset + 1] ELSE Null
+      text == WebNewText(s, O(s, parent).slots.doc, <<10>>)
+      br == ParaMade(split.s, parent, N("br"))
+      written == IF isText THEN WebReplaceData(s, point.node, point.offset, 0, <<10>>).s ELSE WebInsert(text.s, text.v, parent, next)
+      place == IF isText THEN WebPoint(point.node, point.offset + 1) ELSE WebPoint(text.v, 1)
+      after == WebLink(written, place.node, "next")
+      extra == ParaMade(written, parent, N("br"))
+      put == WebInsert(br.s, br.v, parent, next)
+      last == ParaMade(put, parent, N("br"))
+  IN IF isKept THEN [s |-> IF isLast THEN WebInsert(extra.s, extra.v, parent, after) ELSE written, at |-> place]
+     ELSE LET done == IF isLast THEN WebInsert(last.s, last.v, parent, WebLink(put, br.v, "next")) ELSE put IN [s |-> done, at |-> WebPoint(parent, WebIndex(done, br.v) + 1)]
+ParaSplit(s, host, block, point, place) ==
+  LET parent == O(s, block).slots.parent
+      extracted == WebContents(s, Absent, point, WebPoint(parent, WebIndex(s, block) + 1), FALSE)
+      copy == WebLink(extracted.s, Val(extracted), "first")
+      plain == ParaMade(extracted.s, host, WebSlotOr(s, O(s, host).slots.doc, "paragraphs", N("div")))
+      isHeading == place.isLast /\ WebIsHtml(s, block, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")})
+      rest == IF isHeading THEN plain.v ELSE copy
+      put == WebInsert(IF isHeading THEN plain.s ELSE extracted.s, rest, parent, WebLink(extracted.s, block, "next"))
+      begun == IF place.isFirst THEN ParaFilled(put, block) ELSE put
+      done == IF place.isLast THEN ParaFilled(begun, rest) ELSE begun
+  IN [s |-> done, at |-> ParaStart(done, rest)]
+ParaWrapped(s, host, block, point, line) ==
+  LET kids == WebChildren(s, block)
+      IsIn(kid) == \/ WebIsInclusiveAncestor(s, kid, point.node)
+                   \/ /\ IF line.left = Absent THEN TRUE ELSE WebPosition(s, WebPoint(block, WebIndex(s, kid)), line.left.to) # -1
+                      /\ IF line.right = Absent THEN TRUE ELSE WebPosition(s, WebPoint(block, WebIndex(s, kid)), line.right.from) = -1 \/ (line.right.kind = "line" /\ WebPoint(block, WebIndex(s, kid)) = line.right.from)
+      held == IF line = Absent THEN kids ELSE SelectSeq(kids, IsIn)
+      made == ParaMade(s, host, WebSlotOr(s, O(s, host).slots.doc, "paragraphs", N("div")))
+      put == WebInsert(made.s, made.v, block, IF held = <<>> THEN Null ELSE held[1])
+      moved == WebFold(LAMBDA state, kid : WebInsert(WebRemove(state, kid), kid, made.v, Null), put, held)
+      before == IF held = <<>> THEN 0 ELSE WebIndex(s, held[1])
+  IN [s |-> moved, block |-> made.v, point |-> IF point.node = block THEN WebPoint(made.v, LayoutMax(0, point.offset - before)) ELSE point]
+ParaBroken(s, host, point, isParagraph) ==
+  LET got == ViewOf(s, point.node)
+      place == ParaPlace(got.s, got, point)
+      block == JoinBlock(got, host, point.node)
+      isHolder == block = host \/ JoinOf(got, block)[N("display")] \in ParaCells
+      wrapped == ParaWrapped(got.s, host, block, point, place.line)
+  IN IF got.cx = Absent THEN WebStopWhere("a new paragraph in an editing host without a layout")
+     ELSE IF ~isParagraph \/ (isHolder /\ ~ParaHolds(got, block)) THEN ParaLine(got.s, got, point, place.isLast)
+     ELSE IF isHolder THEN ParaSplit(wrapped.s, host, wrapped.block, wrapped.point, place)
+     ELSE IF JoinOf(got, block)[N("display")] \in TableParts \/ (WebIsHtml(s, block, {N("li"), N("dt"), N("dd")}) /\ place.isFirst /\ place.isLast) THEN WebStopWhere("a new paragraph in an empty item or outside of a table's cells")
+     ELSE ParaSplit(got.s, host, block, point, place)
 UserOf(s) == WebState(s).user
 SetUser(s, fields) ==
   LET was == UserOf(s)
@@ -88129,12 +88410,13 @@ EditFitting(s, node, units) ==
       kept == IF ~WebIsHtml(s, node, {N("input")}) THEN plain ELSE IF WebInputType(s, node) = N("number") THEN SelectSeq(plain, LAMBDA unit : unit \in 48..57 \cup {43, 45, 46, 69, 101}) ELSE plain
       isFree == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) = N("number") ELSE FALSE
   IN IF most = Absent \/ isFree THEN kept ELSE IF NumLess(most, PosZero) \/ Len(kept) <= room THEN kept ELSE SubSeq(kept, 1, LayoutMax(0, room))
+EditIsOpen(s, node) == WebFocusedOf(s, node) = node /\ WebIsRendered(s, node)
 EditInsert(s, node, kind, data, units) ==
   LET asked == EditAsk(s, node, kind, data, IF kind = N("insertLineBreak") THEN IF WebIsHtml(s, node, {N("textarea")}) THEN <<10>> ELSE Absent ELSE data)
       now == EditRange(asked.s, node)
       fitting == EditFitting(asked.s, node, units)
       put == EditPut(asked.s, node, now.start, now.end, fitting)
-  IN IF Val(asked) = False \/ WebFocusedOf(asked.s, node) # node THEN asked.s
+  IN IF Val(asked) = False \/ ~EditIsOpen(asked.s, node) THEN asked.s
      ELSE IF fitting = <<>> /\ now.start = now.end THEN asked.s ELSE EditFire(put, node, N("input"), kind, data).s
 EditDelete(s, node, isBack, isWordAsked) ==
   LET isWord == isWordAsked /\ EditRange(s, node).start = EditRange(s, node).end
@@ -88145,7 +88427,7 @@ EditDelete(s, node, isBack, isWordAsked) ==
       isOne == now.start = now.end
       from == IF isOne /\ isBack THEN EditBeside(units, now.start, FALSE, isWord) ELSE now.start
       to == IF isOne /\ ~isBack THEN EditBeside(units, now.end, TRUE, isWord) ELSE now.end
-  IN IF Val(asked) = False \/ from = to \/ WebFocusedOf(asked.s, node) # node THEN asked.s ELSE EditFire(EditPut(asked.s, node, from, to, <<>>), node, N("input"), kind, Absent).s
+  IN IF Val(asked) = False \/ from = to \/ ~EditIsOpen(asked.s, node) THEN asked.s ELSE EditFire(EditPut(asked.s, node, from, to, <<>>), node, N("input"), kind, Absent).s
 EditIsWord(unit) == unit \in 48..57 \cup 65..90 \cup 97..122 \cup {95} \/ unit > 127
 EditBeside(units, at, isForward, isWord) ==
   LET size == Len(units)
@@ -88200,31 +88482,71 @@ WebChangeOnBlur(s, element) ==
   LET was == IF WebIsHtml(s, element, {N("input"), N("textarea")}) THEN WebSlotOr(s, element, "wasValue", Absent) ELSE Absent
       s1 == SetSlots(s, element, [wasValue |-> Absent, isJudged |-> TRUE])
   IN IF was = Absent THEN s ELSE IF was = WebTextOf(s, element) THEN SetSlots(s, element, [wasValue |-> Absent]) ELSE WebFireWith(s1, element, "Event", N("change"), [bubbles |-> True]).s
+EditEnters(editable, isShifted) == IF isShifted \/ WebLower(editable) = N("plaintext-only") THEN N("insertLineBreak") ELSE N("insertParagraph")
 EditHosted(s, host, name, isShifted, isWordAsked) ==
   LET isWord == isWordAsked /\ (IF WebPage(s).selected = Null THEN TRUE ELSE WebIsCollapsed(s, WebPage(s).selected))
-      kind == CASE name = N("Backspace") -> IF isWord THEN N("deleteWordBackward") ELSE N("deleteContentBackward") [] name = N("Delete") -> IF isWord THEN N("deleteWordForward") ELSE N("deleteContentForward") [] name = N("Enter") -> IF isShifted THEN N("insertLineBreak") ELSE N("insertParagraph") [] OTHER -> N("insertText")
+      kind == CASE name = N("Backspace") -> IF isWord THEN N("deleteWordBackward") ELSE N("deleteContentBackward") [] name = N("Delete") -> IF isWord THEN N("deleteWordForward") ELSE N("deleteContentForward") [] name = N("Enter") -> EditEnters(WebAttrOr(s, host, N("contenteditable"), <<>>), isShifted) [] OTHER -> N("insertText")
       isInsert == kind = N("insertText")
       asked == EditAsk(s, host, kind, IF isInsert THEN name ELSE Absent, IF isInsert THEN name ELSE IF name = N("Enter") THEN <<10>> ELSE Absent)
-      range == WebPage(asked.s).selected
-      slots == O(asked.s, range).slots
-      isBare == IF range = Null THEN TRUE ELSE ~WebIsIncludingAncestor(asked.s, host, slots.start.node) \/ ~WebIsIncludingAncestor(asked.s, host, slots.end.node)
-      placed == IF isBare THEN Selection_collapse(WebSelection(asked.s).s, Val(WebSelection(asked.s)), <<host, IntV(0)>>).s ELSE asked.s
-      cleared == IF isBare \/ slots.start = slots.end THEN placed ELSE Range_deleteContents(placed, range, <<>>).s
-      now == WebPage(cleared).selected
-      point == O(cleared, now).slots.start
+  IN IF Val(asked) = False THEN asked.s ELSE EditApply(asked.s, host, kind, name)
+EditSpaces(size, isStart, isEnd) ==
+  LET first == IF isStart THEN 160 ELSE 32
+      last == IF isEnd THEN 160 ELSE 32
+  IN CASE size = 0 -> <<>> [] size = 1 -> <<IF isStart \/ isEnd THEN 160 ELSE 32>> [] size = 2 -> <<first, IF isStart /\ ~isEnd THEN 32 ELSE 160>>
+       [] size = 3 -> <<first, IF isStart /\ isEnd THEN 32 ELSE 160, last>> [] OTHER -> <<first, IF isStart THEN 32 ELSE 160>> \o EditSpaces(size - 2, isStart, isEnd)
+EditSpaced(s, node, offset, isSpace) ==
+  LET units == O(s, node).slots.data
+      others == {i \in DOMAIN units : units[i] \notin {32, 160}}
+      before == {i \in others : i <= offset}
+      after == {i \in others : i > offset}
+      from == IF before = {} THEN 0 ELSE CHOOSE i \in before : \A j \in before : j <= i
+      to == IF after = {} THEN Len(units) ELSE (CHOOSE i \in after : \A j \in after : i <= j) - 1
+      hasDouble == \E i \in (from + 1)..(to - 1) : units[i] = 32 /\ units[i + 1] = 32
+      got == ViewOf(s, node)
+      lines == CaretLinesAround(got, node)
+      start == CaretOf(got.s, lines, WebPoint(node, from))
+      end == CaretOf(got.s, lines, WebPoint(node, to))
+      isBare == lines = <<>>
+      spaces == EditSpaces(to - from, IF isBare THEN TRUE ELSE start.at = 0, IF isBare THEN TRUE ELSE end.at = Len(lines[end.line].items))
+  IN IF from = to \/ (hasDouble /\ ~isSpace) THEN s ELSE IF got.cx = Absent THEN s ELSE IF JoinSpacing(got, node)[1] \notin {N("collapse"), N("preserve-breaks")} \/ spaces = SubSeq(units, from + 1, to) THEN s
+     ELSE WebReplaceData(got.s, node, from, to - from, spaces).s
+EditApply(s, host, kind, text) ==
+  LET range == WebPage(s).selected
+      slots == O(s, range).slots
+      isBack == kind \in {N("deleteContentBackward"), N("deleteWordBackward")}
+      isWord == kind \in {N("deleteWordBackward"), N("deleteWordForward")}
+      isBare == IF range = Null THEN TRUE ELSE ~WebIsIncludingAncestor(s, host, slots.start.node) \/ ~WebIsIncludingAncestor(s, host, slots.end.node)
+      placed == IF isBare THEN Selection_collapse(WebSelection(s).s, Val(WebSelection(s)), <<host, IntV(0)>>).s ELSE s
+      At(state, node, offset) == LET selection == WebSelection(state) IN Selection_collapse(selection.s, Val(selection), <<node, IntV(offset)>>).s
+      isRange == IF isBare THEN FALSE ELSE slots.start # slots.end
+      cut == IF isRange THEN Range_deleteContents(placed, range, <<>>).s ELSE placed
+      joined == IF isRange THEN JoinCut(cut, host, slots.start, slots.end) ELSE Absent
+      cleared == IF joined = Absent THEN cut ELSE At(joined.s, joined.at.node, joined.at.offset)
+      point == O(cleared, WebPage(cleared).selected).slots.start
       isText == WebIs(cleared, point.node, "Text")
       units == IF isText THEN O(cleared, point.node).slots.data ELSE <<>>
-      At(state, node, offset) == LET selection == WebSelection(state) IN Selection_collapse(selection.s, Val(selection), <<node, IntV(offset)>>).s
-      made == WebNewText(cleared, O(cleared, host).slots.doc, name)
+      made == WebNewText(cleared, O(cleared, host).slots.doc, text)
       kids == WebChildren(cleared, point.node)
-      inserted == IF isText THEN At(WebReplaceData(cleared, point.node, point.offset, 0, name).s, point.node, point.offset + Len(name))
-                  ELSE At(WebInsert(made.s, made.v, point.node, IF point.offset < Len(kids) THEN kids[point.offset + 1] ELSE Null), made.v, Len(name))
-      isRange == ~isBare /\ (IF isBare THEN FALSE ELSE slots.start # slots.end)
-      from == IF name = N("Backspace") THEN EditBeside(units, point.offset, FALSE, isWord) ELSE point.offset
-      to == IF name = N("Delete") THEN EditBeside(units, point.offset, TRUE, isWord) ELSE point.offset
-      dropped == At(WebReplaceData(cleared, point.node, from, to - from, <<>>).s, point.node, from)
-      edited == IF isInsert THEN inserted ELSE IF isRange THEN cleared ELSE IF ~isText \/ from = to THEN IF WebChildText(cleared, host) = <<>> THEN cleared ELSE WebStopWhere("an edit across the texts of an editing host") ELSE dropped
-  IN IF Val(asked) = False THEN asked.s ELSE IF name = N("Enter") THEN WebStopWhere("a new paragraph in an editing host") ELSE EditFire(edited, host, N("input"), kind, IF isInsert THEN name ELSE Absent).s
+      inserted == IF isText THEN At(WebReplaceData(cleared, point.node, point.offset, 0, text).s, point.node, point.offset + Len(text))
+                  ELSE At(WebInsert(made.s, made.v, point.node, IF point.offset < Len(kids) THEN kids[point.offset + 1] ELSE Null), made.v, Len(text))
+      from == IF isBack THEN EditBeside(units, point.offset, FALSE, isWord) ELSE point.offset
+      to == IF isBack THEN point.offset ELSE EditBeside(units, point.offset, TRUE, isWord)
+      beside == JoinBeside(cleared, host, point, isBack, isWord)
+      isBreak == kind = N("deleteContentForward") /\ from # to /\ units[from + 1] = 10 /\ beside # Absent
+      broken == ParaBroken(cleared, host, point, kind = N("insertParagraph"))
+      changed ==
+        CASE kind = N("insertText") -> inserted
+          [] kind \in {N("insertParagraph"), N("insertLineBreak")} -> At(broken.s, broken.at.node, broken.at.offset)
+          [] isRange -> cleared
+          [] isText /\ ~isWord /\ from # to /\ ~isBreak -> At(WebReplaceData(cleared, point.node, from, to - from, <<>>).s, point.node, from)
+          [] beside = Absent -> cleared
+          [] OTHER -> At(beside.s, beside.at.node, beside.at.offset)
+      place == O(changed, WebPage(changed).selected).slots.start
+      spaced ==
+        IF ~WebIs(changed, place.node, "Text") THEN changed ELSE IF kind = N("insertParagraph") /\ 32 \notin Range(O(changed, place.node).slots.data) THEN changed ELSE IF kind # N("insertText") THEN EditSpaced(changed, place.node, place.offset, FALSE)
+        ELSE EditSpaced(EditSpaced(changed, place.node, place.offset, 32 \in Range(text)), place.node, place.offset - Len(text), FALSE)
+      edited == IF WebIs(changed, place.node, "Text") THEN At(spaced, place.node, place.offset) ELSE changed
+  IN EditFire(edited, host, N("input"), kind, IF kind = N("insertText") THEN text ELSE Absent).s
 MotionClock(s) ==
   LET state == WebState(s)
       at == state.time - (state.time % 16)
@@ -100537,7 +100859,7 @@ MarkupKeep(s, doc, p) == SetSlots(s, doc, [parser |-> p])
 MarkupStart(h) == [h |-> [h EXCEPT !.s = Absent], written |-> <<>>, nesting |-> 0, isCreated |-> FALSE, isClosed |-> FALSE, isReturn |-> FALSE, blocking |-> Absent, stream |-> 0]
 MarkupUnblockLater(s, doc) ==
   LET wait == MarkupParser(s, doc).blocking.ready - WebState(s).time IN
-  WebInPage(s, WebSlotOr(s, doc, "home", WebPageOf(s, doc)), LAMBDA t : WebAddTimer(t, NumFromInt(IF wait > 0 THEN wait ELSE 0), [kind |-> "unblock", doc |-> doc])).s
+  WebInPage(IF wait > 0 THEN GuessAhead(s, doc) ELSE s, WebSlotOr(s, doc, "home", WebPageOf(s, doc)), LAMBDA t : WebAddTimer(t, NumFromInt(IF wait > 0 THEN wait ELSE 0), [kind |-> "unblock", doc |-> doc])).s
 MarkupScript(h, element) == MarkupDuring(h, LAMBDA t : WebPrepareScript(t, element))
 MarkupUnblock(h, queued) == MarkupDuring(h, LAMBDA t : WebExecuteScript(t, queued.element, queued.code))
 MarkupWaits(s, doc) == LET p == MarkupParser(s, doc) IN p # Absent /\ (IF p = Absent THEN FALSE ELSE p.isCreated \/ p.nesting > 1)
@@ -101488,6 +101810,73 @@ IntegrityBare(value) == SelectSeq(value, LAMBDA c : c # 61)
 IntegrityIsMet(units, bytes) ==
   LET items == IntegrityItems(units) IN
   IF items = <<>> THEN TRUE ELSE LET actual == IntegrityBare(EncodeBase64(DigestOf(IntegrityNames[items[1].rank], bytes), 1, Base64Digits, FALSE)) IN \E i \in DOMAIN items : IntegrityBare(items[i].value) = actual
+GuessMade(s, doc, parent, ns, name) ==
+  LET made == WebCreateElement(s, doc, HtmlNamespaces[ns], Null, name, Absent, FALSE, Null)
+      place == IF WebIsHtml(made.s, parent, {N("template")}) THEN O(made.s, parent).slots.content ELSE parent
+  IN [s |-> WebInsert(made.s, made.v, place, Null), v |-> made.v]
+GuessParser(s, h, units) ==
+  LET empty == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
+      doc == empty.v
+      begun == [s |-> SetSlots(empty.s, doc, [mode |-> O(s, h.doc).slots.mode]), last |-> doc, mocks |-> <<>>]
+      Open(acc, entry) == LET made == GuessMade(acc.s, doc, acc.last, entry.ns, entry.name) IN [s |-> made.s, last |-> made.v, mocks |-> (entry.el :> made.v) @@ acc.mocks]
+      opened == WebFold(Open, begun, h.stack)
+      hasHead == h.head = Null \/ h.head \in DOMAIN opened.mocks
+      head == GuessMade(opened.s, doc, opened.mocks[h.stack[1].el], "html", N("head"))
+      mocks == IF hasHead THEN opened.mocks ELSE (h.head :> head.v) @@ opened.mocks
+      Mock(el) == IF el \in DOMAIN mocks THEN mocks[el] ELSE el
+      stack == [i \in DOMAIN h.stack |-> [h.stack[i] EXCEPT !.el = Mock(@)]]
+  IN [h EXCEPT !.s = IF hasHead THEN opened.s ELSE head.s, !.doc = doc, !.stack = stack, !.active = [i \in DOMAIN @ |-> [@[i] EXCEPT !.el = Mock(@)]], !.head = Mock(@), !.form = Null,
+               !.context = [isForeign |-> FALSE] @@ stack[1], !.isLive = FALSE, !.runs = Null, !.pending = Absent, !.isDone = FALSE, !.in = HtmlInput(units), !.pos = 1]
+GuessOf(s, element) ==
+  LET Text(name) == WebAttrOr(s, element, name, <<>>)
+      Asked(href, options, initiator) == IF href = <<>> THEN Absent ELSE [href |-> href, options |-> options, initiator |-> initiator]
+      type == WebScriptType(s, element)
+      src == WebScriptSource(s, element)
+      chosen == ImageSelect(s, element)
+      isMet == CssMediaMet(CssMediaQueriesIn(CssTokensOf(Text(N("media"))), CssViewOf(s, O(s, element).slots.doc)))
+  IN CASE WebIsScript(s, element) ->
+            IF src = Absent THEN Absent
+            ELSE CASE type = "module" -> Asked(src, [mode |-> N("cors")] @@ ScriptElementOptions(s, element), N("script"))
+                   [] type = "classic" /\ ~WebHasAttr(s, element, N("nomodule")) /\ WebIsForWindow(s, element) -> Asked(src, ScriptOwnOptions(s, element), N("script"))
+                   [] OTHER -> Absent
+       [] ImageIs(s, element) -> IF ImageIsLazy(s, element) THEN Absent ELSE IF chosen = Absent THEN Absent ELSE Asked(chosen.url, ImageOptions(s, element), O(s, element).slots.local)
+       [] WebIsHtml(s, element, {N("link")}) -> IF WebIsSheetLink(s, element) /\ isMet THEN Asked(Text(N("href")), SheetOptions(s, element, TRUE), N("link")) ELSE Absent
+       [] WebIsHtml(s, element, {N("video")}) -> IF MediaIsLazy(s, element) THEN Absent ELSE Asked(Text(N("poster")), MediaPosterOptions(s, element), N("video"))
+       [] OTHER -> Absent
+GuessAsk(s, doc, guess) ==
+  LET url == WebEncodingParse(s, doc, guess.href)
+      units == WebWriteUrl(url.url)
+      guessed == O(s, doc).slots.guessed
+      query == ScriptQuery(s, url.url, guess.options)
+      noted == SetSlots(s, doc, [guessed |-> [guessed EXCEPT !.urls = Append(@, units)]])
+  IN IF guess = Absent THEN s ELSE IF ~url.ok THEN s ELSE IF ~NetIsHttp(url.url) \/ units \in Range(guessed.urls) THEN s
+     ELSE IF PrimeFind(s, query) # Absent THEN noted ELSE PrimeFetch(noted, query, Null, guess.initiator).s
+GuessStep(s, parsed, element, root, doc) ==
+  LET own == SetSlots(parsed, element, [doc |-> doc])
+      policy == CspMetaPolicy(parsed, element)
+      referring == NetMetaPolicy(WebAttrOr(parsed, element, N("content"), <<>>))
+      base == WebEncodedFrom(parsed, doc, WebFallbackBaseUrl(s, doc), WebAttrOr(parsed, element, N("href"), <<>>))
+      isOpen == WebRoot(parsed, element) = root
+      named == IF WebLower(WebAttrOr(parsed, element, N("name"), <<>>)) = N("referrer") /\ referring # <<>> /\ isOpen THEN SetWebPage(s, [referring |-> referring]) ELSE s
+  IN CASE WebIsHtml(parsed, element, {N("meta")}) -> IF policy = Absent THEN named ELSE CspAdd(named, s.realmId, policy)
+       [] WebIsHtml(parsed, element, {N("base")}) ->
+            IF isOpen /\ WebHasAttr(parsed, element, N("href")) /\ base.ok /\ WebSlotOr(s, doc, "baseOverride", Absent) = Absent THEN SetSlots(s, doc, [baseOverride |-> base.url]) ELSE s
+       [] WebIsHtml(parsed, element, {N("link")}) /\ PrimeIsAsked(parsed, element) -> LET given == PrimeGiven(own, element) IN IF given = Absent THEN s ELSE PrimeStart(s, given, Null)
+       [] OTHER -> GuessAsk(s, doc, GuessOf(own, element))
+GuessRun(s, doc, h, units) ==
+  LET start == GuessParser(s, h, units)
+      parsed == HtmlParse(start).s
+      known == WebSlotOr(s, doc, "guessed", [urls |-> <<>>, left |-> 0])
+      mocks == {start.stack[i].el : i \in DOMAIN start.stack} \cup {start.head}
+      elements == SelectSeq(WebIncludingDescendants(parsed, start.doc), LAMBDA node : node \notin mocks /\ WebIs(parsed, node, "Element"))
+      begun == SetSlots(s, doc, [guessed |-> [known EXCEPT !.left = Len(units)]])
+      ran == WebFold(LAMBDA state, element : GuessStep(state, parsed, element, start.doc, doc), begun, elements)
+  IN IF known.left = Len(units) THEN s
+     ELSE SetWebPage(SetO(ran, doc, [O(s, doc) EXCEPT !.slots = [guessed |-> O(ran, doc).slots.guessed] @@ @]), [csp |-> WebPage(s).csp, referring |-> WebPage(s).referring])
+GuessAhead(s, doc) ==
+  LET p == MarkupParser(s, doc) IN
+  IF ~WebIsActive(s, doc) \/ "xml" \in DOMAIN p \/ 60 \notin Range(p.written) THEN s ELSE IF p.h.context # Absent \/ p.h.stack = <<>> THEN s
+  ELSE WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> GuessRun(t, doc, p.h, p.written)]).s
 PrimeKey(q) == <<WebWriteUrl(q.urls[1]), q.destination, q.mode, q.credentials>>
 PrimeHas(s, url) == WebPage(s).preloads # <<>> /\ LET units == WebWriteUrl(url) IN \E i \in DOMAIN WebPage(s).preloads : WebPage(s).preloads[i].key[1] = units
 PrimeFind(s, q) ==
@@ -101517,8 +101906,12 @@ PrimeStart(s, given, element) ==
       credentials == IF ~isShared THEN N("include") ELSE IF WebLower(given.shared) = N("use-credentials") THEN N("include") ELSE N("same-origin")
       options == [mode |-> IF isShared THEN N("cors") ELSE N("no-cors"), credentials |-> credentials, policy |-> given.policy, integrity |-> given.integrity, referrer |-> N("about:client"),
                   destination |-> IF given.as = N("fetch") THEN <<>> ELSE given.as, isImageSet |-> hasSet] @@ given.trust
-      query == ScriptQuery(s, url.url, options)
-      now == WebState(s).time
+      got == PrimeFetch(s, ScriptQuery(s, url.url, options), element, N("link"))
+      fired == [kind |-> "event", target |-> element, iface |-> "Event", type |-> IF got.isBroken THEN N("error") ELSE N("load"), init |-> <<>>]
+  IN IF given.as \notin PrimeAsks THEN s ELSE IF ~PrimeFits(given.type, given.as) \/ href = <<>> \/ ~url.ok THEN s
+     ELSE IF element = Null THEN got.s ELSE WebAddTimer(SetSlots(got.s, element, [isPrimed |-> TRUE]), NumFromInt(got.ready - WebState(s).time), fired).s
+PrimeFetch(s, query, element, initiator) ==
+  LET now == WebState(s).time
       got == NetFetch(SetWebState(s, [netDelay |-> 0, isHeld |-> FALSE]), query)
       isError == got.r.kind = "error"
       rest == IF isError THEN Absent ELSE WebFieldOr(got.r, "rest", Absent)
@@ -101526,21 +101919,20 @@ PrimeStart(s, given, element) ==
       late == IF rest = Absent THEN <<>> ELSE ConcatMap(rest.parts, LAMBDA part : part.bytes)
       whole == [rest |-> Absent] @@ [got.r EXCEPT !.bytes = IF @ = Absent THEN Absent ELSE @ \o late, !.inner.bytes = @ \o late]
       ready == now + WebState(got.s).netDelay + (IF rest = Absent THEN 0 ELSE rest.end.at)
-      primed == [key |-> PrimeKey(query), primer |-> element, integrity |-> given.integrity, ready |-> ready, r |-> IF isBroken THEN [kind |-> "error"] ELSE [timing |-> [isPrimed |-> TRUE] @@ whole.timing] @@ whole]
+      primed == [key |-> PrimeKey(query), primer |-> element, integrity |-> query.integrity, ready |-> ready, r |-> IF isBroken THEN [kind |-> "error"] ELSE [timing |-> [isPrimed |-> TRUE] @@ whole.timing] @@ whole]
       s1 == SetWebState(got.s, [netDelay |-> WebState(s).netDelay])
       s2 == NoteWebPage(s1, [preloads |-> Append(SelectSeq(WebPage(s1).preloads, LAMBDA one : one.key # primed.key), primed)])
-      s3 == ScriptTimed([s |-> s2, r |-> IF isBroken THEN Absent ELSE whole, ready |-> ready, isLater |-> TRUE, primer |-> element], url.url, N("link"), now, FALSE).s
-      fired == [kind |-> "event", target |-> element, iface |-> "Event", type |-> IF isBroken THEN N("error") ELSE N("load"), init |-> <<>>]
-  IN IF given.as \notin PrimeAsks THEN s ELSE IF ~PrimeFits(given.type, given.as) \/ href = <<>> \/ ~url.ok THEN s
-     ELSE IF element = Null THEN s3 ELSE WebAddTimer(SetSlots(s3, element, [isPrimed |-> TRUE]), NumFromInt(ready - now), fired).s
+      timed == ScriptTimed([s |-> s2, r |-> IF isBroken THEN Absent ELSE whole, ready |-> ready, isLater |-> TRUE, primer |-> element], query.urls[1], initiator, now, FALSE)
+  IN [s |-> timed.s, isBroken |-> isBroken, ready |-> ready]
 PrimeIsAsked(s, element) == LET rels == WebRels(s, element) IN N("preload") \in rels /\ N("stylesheet") \notin rels
-PrimeElement(s, element) ==
+PrimeGiven(s, element) ==
   LET Text(name) == WebAttrOr(s, element, name, <<>>)
       options == ScriptElementOptions(s, element)
       isMet == CssMediaMet(CssMediaQueriesIn(CssTokensOf(Text(N("media"))), CssViewOf(s, O(s, element).slots.doc)))
-  IN IF ~isMet THEN s
-     ELSE PrimeStart(s, [href |-> Text(N("href")), as |-> WebLower(Text(N("as"))), type |-> Text(N("type")), shared |-> WebAttrOrAbsent(s, element, N("crossorigin")), integrity |-> options.integrity, policy |-> options.policy,
-                         set |-> Text(N("imagesrcset")), sizes |-> WebAttrOrAbsent(s, element, N("imagesizes")), trust |-> CspTrust(options)], element)
+  IN IF ~isMet THEN Absent
+     ELSE [href |-> Text(N("href")), as |-> WebLower(Text(N("as"))), type |-> Text(N("type")), shared |-> WebAttrOrAbsent(s, element, N("crossorigin")), integrity |-> options.integrity, policy |-> options.policy,
+           set |-> Text(N("imagesrcset")), sizes |-> WebAttrOrAbsent(s, element, N("imagesizes")), trust |-> CspTrust(options)]
+PrimeElement(s, element) == LET given == PrimeGiven(s, element) IN IF given = Absent THEN s ELSE PrimeStart(s, given, element)
 PrimeIsMoved(s, element, local) == local \in {N("rel"), N("href"), N("as"), N("crossorigin"), N("imagesrcset"), N("imagesizes")} \/ (local \in {N("type"), N("media")} /\ ~WebFlag(s, element, "isPrimed"))
 PrimeLinks(units, from, acc) ==
   LET start == WebSkip(units, from, {9, 32, 44})
@@ -101876,16 +102268,18 @@ CspHasAncestors(csp) == \E i \in DOMAIN csp.list : csp.list[i].isEnforced /\ Csp
 CspFlags(csp) ==
   LET Of(policy) == LET values == CspRule(policy, N("sandbox")) IN IF ~policy.isEnforced \/ values = Absent THEN {} ELSE NavFlagsOf(JoinUnits(values, <<32>>))
   IN UNION {Of(csp.list[i]) : i \in DOMAIN csp.list}
-CspMeta(s, element) ==
+CspMetaPolicy(s, element) ==
   LET parent == WebLink(s, element, "parent")
       content == WebAttrOr(s, element, N("content"), <<>>)
       parsed == CspParse(content, TRUE, FALSE)
       policy == [parsed EXCEPT !.rules = SelectSeq(@, LAMBDA rule : rule[1] \notin {N("report-uri"), N("frame-ancestors"), N("sandbox")})]
-      page == WebPageOfNode(s, element)
-      csp == WebPageAt(s, page).csp
-  IN IF page = 0 \/ WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) # N("content-security-policy") \/ content = <<>> THEN s
-     ELSE IF parent = Null THEN s ELSE IF ~WebIsHtml(s, parent, {N("head")}) \/ policy.rules = <<>> THEN s
-     ELSE SetWebPageAt(s, page, [csp |-> [csp EXCEPT !.list = Append(@, policy), !.self = IF @ = Absent THEN NavOriginAt(s, page) ELSE @]])
+  IN IF WebLower(WebAttrOr(s, element, N("http-equiv"), <<>>)) # N("content-security-policy") \/ content = <<>> \/ parent = Null THEN Absent
+     ELSE IF ~WebIsHtml(s, parent, {N("head")}) \/ policy.rules = <<>> THEN Absent ELSE policy
+CspAdd(s, page, policy) == LET csp == WebPageAt(s, page).csp IN SetWebPageAt(s, page, [csp |-> [csp EXCEPT !.list = Append(@, policy), !.self = IF @ = Absent THEN NavOriginAt(s, page) ELSE @]])
+CspMeta(s, element) ==
+  LET page == WebPageOfNode(s, element)
+      policy == CspMetaPolicy(s, element)
+  IN IF page = 0 THEN s ELSE IF policy = Absent THEN s ELSE CspAdd(s, page, policy)
 CspIsHiding(s, element) ==
   LET page == WebPageOfNode(s, element) IN
   IF WebAttrOr(s, element, N("nonce"), <<>>) = <<>> \/ page = 0 THEN FALSE ELSE \E i \in DOMAIN WebPageAt(s, page).csp.list : WebPageAt(s, page).csp.list[i].isSent
@@ -102956,13 +103350,14 @@ CanvasSetSide(s, this, name, v, default) ==
 HTMLCanvasElement_set_width(s, this, v) == CanvasSetSide(s, this, N("width"), v, 300)
 HTMLCanvasElement_set_height(s, this, v) == CanvasSetSide(s, this, N("height"), v, 150)
 CanvasGetContext(s, canvas, kind, options, iface) ==
-  LET own == CanvasOf(s, canvas)
-      name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
+  LET name == CASE kind = N("2d") -> "CanvasRenderingContext2DSettings" [] kind = N("bitmaprenderer") -> "ImageBitmapRenderingContextSettings" [] OTHER -> "WebGLContextAttributes"
       given == WebConvert(s, IF IsObject(options) THEN options ELSE Null, [k |-> "dictionary", name |-> name])
       dict == Val(given)
+      \* The options' getters can have given the canvas a context.
+      own == CanvasOf(given.s, canvas)
       isAlpha == dict["alpha"] = True
       settings == [space |-> dict["colorSpace"].value, isRounded |-> dict["colorType"].value = N("unorm8"), isOpaque |-> ~isAlpha]
-      sides == CanvasSides(s, canvas)
+      sides == CanvasSides(given.s, canvas)
       made == IF kind = N("2d") THEN WebAlloc(given.s, iface, [canvas |-> canvas, settings |-> dict] @@ CanvasFresh) ELSE WebAlloc(given.s, "ImageBitmapRenderingContext", [canvas |-> canvas, isOpaque |-> ~isAlpha])
       image == CanvasImage(sides[1], sides[2], IF kind = N("2d") THEN settings ELSE [CanvasPlain EXCEPT !.isOpaque = ~isAlpha])
       mode == IF kind = N("2d") THEN "2d" ELSE "bitmaprenderer"
@@ -103080,8 +103475,10 @@ CssGivenColor(text, inks) ==
       isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] \notin {CssWord(word) : word \in {N("currentcolor")} \cup CssAccentWords}
       units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
+      isLegacy == color.space \in {N("hsl"), N("hwb")} \/ (parts[1].t = "color" /\ ts[1].t = "function" /\ WebLower(ts[1].v) \in {N("rgb"), N("rgba")} /\ color.alpha # Absent)
+      rgb == CssConverted(color, N("srgb"))
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
-     ELSE IF color = Absent THEN Absent ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
+     ELSE IF color = Absent THEN Absent ELSE IF color.space # N("rgb") /\ isLegacy THEN CssColorOf(N("rgb"), [i \in 1..3 |-> IF rgb.c[i] = Absent THEN PosZero ELSE NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color
 CanvasColorText(color) ==
   LET Octet(i) == LET n == NumToInt(MathRound(CssClamp(color.c[i], 0, 255))) IN <<HexDigits[(n \div 16) + 1], HexDigits[(n % 16) + 1]>> IN
   IF color.space = N("rgb") /\ color.alpha = OneNum THEN <<35>> \o Octet(1) \o Octet(2) \o Octet(3) ELSE CssColorText(color)
@@ -105259,13 +105656,14 @@ ImageParted(answer) ==
      ELSE [kind |-> answer.kind, bytes |-> WebFrom(part, head + 4), list |-> IF type = Absent THEN <<>> ELSE <<<<N("content-type"), type>>>>]
 ImageMarks(bytes, mark, i, acc) ==
   LET at == FetchFind(bytes, mark, i) IN IF at = 0 THEN acc ELSE ImageMarks(bytes, mark, at + Len(mark), Append(acc, at))
+ImageOptions(s, element) ==
+  LET isShared == WebHasAttr(s, element, N("crossorigin")) IN
+  [mode |-> IF isShared THEN N("cors") ELSE N("no-cors"), isImageSet |-> ImageUsesSet(s, element)]
+  @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = IF isShared THEN @ ELSE N("include"), !.destination = N("image"), !.integrity = <<>>]
 ImageFetch(s, element, url, job, isDelaying) ==
   LET key == ImageKey(s, element, WebWriteUrl(url))
-      options == ScriptElementOptions(s, element)
-      asked == [mode |-> IF key.mode = "none" THEN N("no-cors") ELSE N("cors")]
-               @@ [options EXCEPT !.credentials = IF key.mode = "none" THEN N("include") ELSE @, !.destination = N("image"), !.integrity = <<>>] @@ [isImageSet |-> ImageUsesSet(s, element)]
       now == WebState(s).time
-      got == ScriptGet(s, url, asked, now)
+      got == ScriptGet(s, url, ImageOptions(s, element), now)
       shown == ImageParted(got.r)
       own == IF got.r = Absent THEN Absent ELSE ImageData(got.s, shown, WebWriteUrl(url))
       data == IF own = Absent THEN Absent ELSE [isShared |-> got.r.kind # "opaque", url |-> IF got.r.urls = <<>> THEN WebWriteUrl(url) ELSE WebWriteUrl(got.r.urls[Len(got.r.urls)])] @@ own
@@ -107180,12 +107578,12 @@ MediaParsed(s, element) ==
 MediaPoster(s, element) ==
   IF MediaIsLazy(s, element) /\ WebAttrOr(s, element, N("poster"), <<>>) # <<>> THEN MediaWatch(MediaPut(s, element, [isHeld |-> TRUE]), element)
   ELSE MediaPosterGet(MediaPut(s, element, [isHeld |-> FALSE]), element)
+MediaPosterOptions(s, element) == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
 MediaPosterGet(s, element) ==
   LET src == WebAttrOr(s, element, N("poster"), <<>>)
       url == WebEncodingParse(s, O(s, element).slots.doc, src)
       now == WebState(s).time
-      asked == [mode |-> N("no-cors")] @@ [ScriptElementOptions(s, element) EXCEPT !.credentials = N("include"), !.destination = N("image"), !.integrity = <<>>]
-      got == ScriptTimed(ScriptGet(s, url.url, asked, now), url.url, N("video"), now, FALSE)
+      got == ScriptTimed(ScriptGet(s, url.url, MediaPosterOptions(s, element), now), url.url, N("video"), now, FALSE)
       data == IF got.r = Absent THEN Absent ELSE ImageData(got.s, ImageParted(got.r), WebWriteUrl(url.url))
       poster == IF data = Absent THEN Absent ELSE [url |-> WebWriteUrl(url.url), isShared |-> got.r.kind # "opaque"] @@ data
       s1 == SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {[poster |-> element]}])

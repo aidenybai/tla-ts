@@ -15,6 +15,71 @@ setTimeout(() => {
   ).toEqual([undefined, undefined]);
 });
 
+// https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext
+it("gives a canvas one context when its options ask for another, and writes none of rgb() as zero", async () => {
+  expect(
+    await checkPage(`<canvas id="board"></canvas>
+<script>
+const inner = [];
+const outer = board.getContext("2d", { get alpha() { inner.push(board.getContext("2d")); return false; } });
+if (outer === null || outer !== inner[0]) throw new Error("the canvas has two contexts");
+const written = ["rgb(none none none)", "rgb(300 none 400)", "color(srgb 1 none 1)"].map((color) => {
+  outer.fillStyle = color;
+  return outer.fillStyle;
+});
+if (String(written) !== "#000000,#ff00ff,color(srgb 1 none 1)") throw new Error("the colors are " + written);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm
+it("submits a form once when its submit and invalid events ask for it again", async () => {
+  expect(
+    await checkPage(`<form id="order" target="none"><input id="count" required><button id="send"></button></form>
+<script>
+const seen = [];
+count.oninvalid = () => { seen.push("invalid"); if (seen.length < 9) send.click(); };
+order.onsubmit = (event) => { event.preventDefault(); seen.push("submit"); if (seen.length < 9) order.requestSubmit(); };
+send.click();
+count.value = "2";
+send.click();
+send.click();
+order.remove();
+if (String(seen) !== "invalid,submit,submit") throw new Error("the form fires " + seen);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://w3c.github.io/editing/docs/execCommand/#the-delete-command
+it("joins the lines on both sides of a deletion and ends lines and paragraphs", async () => {
+  expect(
+    await checkPage(`<div id="host" contenteditable></div>
+<script>
+const edits = [
+  ["delete", '<div>abc</div><div style="white-space: pre"><b>|def</b>ghi<br>jkl</div>', '<div>abc<b style="white-space: pre;">def</b><span style="white-space: pre;">ghi</span></div><div style="white-space: pre">jkl</div>'],
+  ["forwardDelete", 'abc|<p>def</p>', 'abcdef'],
+  ["delete", '<p>abc<br></p><div><p>|def</p>ghi</div>', '<p>abcdef</p><div>ghi</div>'],
+  ["insertParagraph", '<p>ab|cd</p>', '<p>ab</p><p>cd</p>'],
+  ["insertParagraph", 'ab|<br>cd', '<div>ab</div><div><br></div>cd'],
+  ["insertLineBreak", '<p>ab|</p>', '<p>ab<br><br></p>'],
+  ["insertLineBreak", '<pre>a|b</pre>', '<pre>a\\nb</pre>'],
+];
+for (const [command, before, after] of edits) {
+  host.innerHTML = before;
+  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  while (!walker.nextNode().data.includes("|"));
+  const text = walker.currentNode;
+  const offset = text.data.indexOf("|");
+  text.deleteData(offset, 1);
+  getSelection().collapse(text, offset);
+  if (!document.execCommand(command)) throw new Error(command + " isn't enabled");
+  if (host.innerHTML !== after) throw new Error(command + " makes " + host.innerHTML + " of " + before);
+}
+host.remove();
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
 it("lays out rows of vertical items, a table part in a line, boxes that have no room, sizes from a ratio, keyframes with references and trimmed columns", async () => {
   expect(
