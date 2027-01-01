@@ -41,3 +41,15 @@ if (wrong.length > 0) throw new Error(wrong.join("; "));
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://drafts.csswg.org/css2/#float-position
+it("floats the root", async () => {
+  expect(
+    await checkPage(`<style>:root { float: right } body { margin: 0 }</style>
+<div style="width: 100px; height: 20px"></div>
+<script>
+const box = document.documentElement.getBoundingClientRect();
+if (box.width !== 100 || box.right !== innerWidth) throw new Error("the root isn't at the right");
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
