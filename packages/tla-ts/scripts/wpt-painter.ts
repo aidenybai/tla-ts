@@ -307,6 +307,18 @@ const getLengthened = (row: TextRow, added: number): TextRow => {
   return { ...row, quad, size: grown };
 };
 
+const getWidened = (row: TextRow): TextRow => {
+  const [width, height] = row.size;
+  const partners = row.isTall ? [6, 4, 2, 0] : [2, 0, 6, 4];
+  return {
+    ...row,
+    size: row.isTall ? [width, height * 3] : [width * 3, height],
+    quad: row.quad.map(
+      (place, index) => place * 2 - row.quad[partners[Math.floor(index / 2)] + (index % 2)],
+    ),
+  };
+};
+
 const getTallness = (row: TextRow) => Number.parseFloat(row.font) * (row.stretch ?? 1);
 
 const getLetterRow = (row: TextRow): TextRow => {
@@ -406,7 +418,8 @@ const mapPoint = (matrix: readonly number[], across: number, down: number) => [
 ];
 
 const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
-  const row = hasBoxLetters && !given.isAhem ? given : getLetterRow(given);
+  const isOutlined = given.outlines !== undefined && !given.outlines.includes(null);
+  const row = hasBoxLetters && !isOutlined && !given.isAhem ? given : getLetterRow(given);
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
   const isSquare = (letter: string) => row.isAhem && AHEM_RE.test(letter);
   const glyphs = row.letters.match(GLYPHS_RE) ?? [];
@@ -460,7 +473,7 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   const starts = [begin];
   for (const [index, width] of widths.entries())
     starts.push(starts[index] + width + gaps[index] + spare / letters.length);
-  if (row.outlines !== undefined && !hasBoxLetters) {
+  if (row.outlines !== undefined && (isOutlined || !hasBoxLetters)) {
     const placed = outlined.map((one) =>
       placeLetter(
         one.outline,
@@ -489,7 +502,8 @@ const paintText = (canvas: Canvas, given: TextRow, hasBoxLetters: boolean, getVe
   const rising = getTallness(row) * 0.8;
   if (hasBoxLetters && BULLET_RE.test(row.letters)) {
     const ink = getUnknownInk(canvas, "a list's bullet", row);
-    visitPixels(canvas, row, getVeil, (spot, _across, _down, veil) =>
+    // https://drafts.csswg.org/css-counter-styles-3/#simple-symbolic
+    visitPixels(canvas, getWidened(row), getVeil, (spot, _across, _down, veil) =>
       putInk(canvas, spot, ink, veil),
     );
     return;
