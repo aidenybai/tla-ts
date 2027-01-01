@@ -173,7 +173,7 @@ ${getNodeModules(
   ZLIB_PARTS.ids,
   parts.sources.map((source) =>
     BROTLI_PATCHES.reduce(
-      (text, patch) => text.replace(patch[0], patch[1]),
+      (text, patch) => text.replace(patch[0], () => patch[1]),
       source.replace("syncScratchBuffer ?? ", "").replaceAll(/^ +syncScratchBuffer = \w+;\n/gm, ""),
     ),
   ),

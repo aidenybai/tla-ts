@@ -61,7 +61,7 @@ export const validateContractTrace = async (
       variables.includes(variable) ? [] : [variable.field],
     ),
   );
-  const specification = createSpecification(contractModule, formulas, ghosts, true);
+  const specification = createSpecification(contractModule, formulas, ghosts, { isTraced: true });
 
   const formatValue = (value: unknown, type: ts.Type | undefined, place: string): string => {
     const isOpaque = type === undefined || isOpaqueType(type);

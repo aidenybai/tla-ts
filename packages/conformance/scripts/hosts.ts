@@ -70,10 +70,7 @@ const TLA_TS = ["node", ...TLA_TS_OPTIONS, TLA_TS_CLI];
 const TLA_TS_TLAPM = [...TLA_TS, "tlapm"];
 
 // tla-ts looks for its provers next to the tlapm on the PATH.
-const ENVIRONMENT = {
-  ...process.env,
-  PATH: [dirname(TLAPM_BINARY), process.env.PATH].join(delimiter),
-};
+const SEARCH_PATH = [dirname(TLAPM_BINARY), process.env.PATH].join(delimiter);
 
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "bun run --cwd packages/conformance fetch-tlc"],
@@ -201,7 +198,7 @@ const createPool = (script: string, execArgv: string[]): WorkerPool => {
       execArgv,
       stdio: ["ignore", "inherit", "inherit", "ipc"],
       detached: true,
-      env: ENVIRONMENT,
+      env: { ...process.env, PATH: SEARCH_PATH },
     });
     children.add(child);
     child.once("exit", () => {
@@ -248,7 +245,7 @@ const spawnRun = (run: Run) =>
           cwd: run.directory,
           stdio: ["ignore", "pipe", "pipe"],
           detached: true,
-          env: ENVIRONMENT,
+          env: { ...process.env, PATH: SEARCH_PATH },
         });
       const groupId = child.pid;
       let exceeded: "time" | "memory" | undefined;

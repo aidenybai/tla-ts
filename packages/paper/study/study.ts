@@ -84,6 +84,7 @@ for (const [index, item] of [null, ...chosen].entries()) {
   try {
     parsed = JSON.parse(node.stdout);
   } catch {
+    // HACK: JSON.parse throws only a SyntaxError, when node-one.ts crashed or timed out
     parsed = { failed: node.exit === "timeout" ? "timeout" : node.stderr.slice(-300) };
   }
   appendFileSync(

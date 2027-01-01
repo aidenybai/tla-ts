@@ -20,7 +20,9 @@ const getNotes = (source: string) => {
     ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true),
   );
   try {
-    const frame = frameModel(`${source}${getInstanceText(instances, true)}`, path, { instances });
+    const frame = frameModel(`${source}${getInstanceText(instances, { isTyped: true })}`, path, {
+      instances,
+    });
     if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     return frame.notes;
   } finally {

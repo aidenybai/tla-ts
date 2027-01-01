@@ -665,9 +665,15 @@ export const encodeSmt = (
   const labels = new Set<string>();
   // Deviation from tlapm: it repeats a label, such as for "b a" # "z" and "a" # "z b", and Z3 stops.
   const getUniqueLabel = (label: string): string => {
-    if (labels.has(label)) return getUniqueLabel(`${label}'`);
-    labels.add(label);
-    return label;
+    let current = label;
+    for (;;) {
+      if (labels.has(current)) {
+        current = `${current}'`;
+        continue;
+      }
+      labels.add(current);
+      return current;
+    }
   };
   const sortedAxioms = [...collected.axioms.values()].sort(compareAxioms);
   const keys = collected.axioms as unknown as Set<string>;

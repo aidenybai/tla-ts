@@ -95,7 +95,7 @@ export const getEntryFrames = (run: EntryRun): string[] | undefined => {
     const position = getCallPosition(String(Reflect.get(sources, frame[1])), frame[2]);
     return position === undefined
       ? []
-      : [frame[0].replace("*", `node:${frame[1]}:${position.line}:${position.column}`)];
+      : [frame[0].replace("*", () => `node:${frame[1]}:${position.line}:${position.column}`)];
   });
   return frames.length === layout.length ? frames : undefined;
 };

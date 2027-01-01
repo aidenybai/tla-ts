@@ -73,6 +73,7 @@ const readLines = (
   try {
     text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
+    // HACK: decode with `fatal` throws only for malformed bytes, which TLC reports this way
     throw createError("java.nio.charset.MalformedInputException", "Input length = 1");
   }
   const lines = text.split(/\r\n|\r|\n/);

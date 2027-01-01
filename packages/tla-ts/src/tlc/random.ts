@@ -456,6 +456,7 @@ const createKSubsetOrder = (
         if (random.nextDouble() <= probability) positions.push(position);
         if (positions.length === set.size) break;
       }
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- a list of numbers of any length needs one text
       drawn.add(positions.join());
       return createSet(positions.map((position) => elements[position]));
     },

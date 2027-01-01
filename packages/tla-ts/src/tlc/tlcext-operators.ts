@@ -58,6 +58,8 @@ import {
   type Value,
 } from "../values";
 
+const IS_STRICT = true;
+
 const checkFingerprint = (value: Value) => {
   const error = getFingerprintError(value);
   if (error) throw error;
@@ -255,7 +257,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
             throw error;
           }
           return (
-            formatNestedMessage(error.message, runtime.isTool) ===
+            formatNestedMessage(error.message, { isTool: runtime.isTool }) ===
             getThunk(args, 0, "AssertError")()
           );
         }
@@ -482,11 +484,11 @@ export const createPossibleOperators = (
   defineStateOperator("_CheckName", 1, (args) => {
     const name = String(getValue(args, 0, "_CheckName"));
     if (getPossibleTotals(runtime).get(name)) return true;
-    print(prettyPrintT(formatValue(getPossibleCounts(runtime), true), runtime.hasUserFile));
+    print(prettyPrintT(formatValue(getPossibleCounts(runtime), IS_STRICT), runtime.hasUserFile));
     return false;
   }),
   defineStateOperator("_PrintCounts", 0, () => {
-    print(prettyPrintT(formatValue(getPossibleCounts(runtime), true), runtime.hasUserFile));
+    print(prettyPrintT(formatValue(getPossibleCounts(runtime), IS_STRICT), runtime.hasUserFile));
     return true;
   }),
 ];

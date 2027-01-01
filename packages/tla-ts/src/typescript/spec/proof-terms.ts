@@ -298,7 +298,7 @@ const getKnownChanges = (heap: Value, before: Value, terms: Terms): HeapChange[]
 };
 
 const writeEntry = (entry: Value, terms: Terms): HeapEntry => ({
-  entry: writeTerm(entry, terms, false),
+  entry: writeTerm(entry, terms, { isLiteral: false }),
   isClosed: isClosedTerm(entry, terms),
 });
 
@@ -524,7 +524,7 @@ const writeStateBody = (state: NamedState, terms: Terms) => {
       continue;
     }
     if (inner === beforeInner || valuesEqual(inner, beforeInner)) continue;
-    updates.push(`!.${field} = ${writeTerm(inner, terms, false)}`);
+    updates.push(`!.${field} = ${writeTerm(inner, terms, { isLiteral: false })}`);
   }
   terms.facts.clear();
   for (const fact of pending) terms.facts.add(fact);
@@ -534,8 +534,9 @@ const writeStateBody = (state: NamedState, terms: Terms) => {
 
 const isOverClosed = (previous: NamedState | undefined) => previous?.isClosed ?? true;
 
-const getPrevious = (value: FunctionValue, isClosed: boolean, terms: Terms) => {
-  const isNamed = (state: NamedState) => !isClosed || getParameters(state.term, terms).length === 0;
+const getPrevious = (value: FunctionValue, options: { isClosed: boolean }, terms: Terms) => {
+  const isNamed = (state: NamedState) =>
+    !options.isClosed || getParameters(state.term, terms).length === 0;
   const getShared = (state: NamedState | undefined) =>
     getSharedCount(value, getStateValue(state, terms));
   const isInScope = createScopeCheck(value, terms);
@@ -573,7 +574,7 @@ const nameState = (value: FunctionValue, terms: Terms): NamedState => {
   const same = findSameFamily(value, terms);
   if (same !== undefined) return same;
   const isClosed = !hasSymbols(terms.symbols, value);
-  const previous = getPrevious(value, isClosed, terms);
+  const previous = getPrevious(value, { isClosed }, terms);
   const state: NamedState = {
     term: "",
     operator: "",
@@ -608,7 +609,7 @@ const applyPlan = (value: FunctionValue, terms: Terms) => {
   if (!terms.byValue.has(plan.family)) {
     const previous =
       growing === undefined
-        ? getPrevious(value, !hasSymbols(terms.symbols, value), terms)
+        ? getPrevious(value, { isClosed: !hasSymbols(terms.symbols, value) }, terms)
         : nameState(growing.start, terms);
     if (growing !== undefined && previous !== undefined) {
       terms.families.push(previous);
@@ -739,7 +740,7 @@ export const addInstance = (
     }
     const familyState = terms.byValue.get(familyInner);
     if (familyState === undefined || !isFunction(inner)) {
-      const written = writeTerm(familyInner, terms, false);
+      const written = writeTerm(familyInner, terms, { isLiteral: false });
       const term = substitute(written);
       const isPlain = isStart && !APPLICATION.test(term);
       const isKept =
@@ -844,7 +845,8 @@ export const hasStateOrHeap = (value: Value, terms: Terms): boolean => {
 };
 
 /** A TLA+ term for value, in the evaluation's symbols, the base state's terms and its named states. */
-export const getTerm = (value: Value, terms: Terms): string => writeTerm(value, terms, false);
+export const getTerm = (value: Value, terms: Terms): string =>
+  writeTerm(value, terms, { isLiteral: false });
 
 /** Whether value is a record, which JS.tla also builds as a function over the names of its fields. */
 export const isRecordFunction = (value: FunctionValue) =>
@@ -852,18 +854,18 @@ export const isRecordFunction = (value: FunctionValue) =>
   (value.domain.length > 0 &&
     value.domain.every((key) => typeof key === "string" && IDENTIFIER.test(key)));
 
-const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
+const writeTerm = (value: Value, terms: Terms, options: { isLiteral: boolean }): string => {
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (typeof value === "number") return value < 0 ? `(${value})` : String(value);
   if (typeof value === "string") return formatValue(value);
-  if (!isLiteral) {
+  if (!options.isLiteral) {
     const instance = terms.instances.get(value);
     if (instance !== undefined) return instance;
     if (isHeap(value)) return nameHeap(value, terms).term;
     const known = terms.paths.get(value);
     if (known !== undefined) {
       if (known === terms.baseTerm) return known;
-      const literal = writeTerm(value, terms, true);
+      const literal = writeTerm(value, terms, { isLiteral: true });
       if (literal.length > LITERAL_LIMIT) return known;
       terms.facts.add(`${known} = ${literal}`);
       return literal;
@@ -872,11 +874,12 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   if (value.kind === "ModelValue") {
     const symbolic = getSymbolic(terms.symbols, value);
     if (symbolic === undefined) return value.name;
-    if (symbolic.kind === "Text") return `ToString(${writeTerm(symbolic.value, terms, isLiteral)})`;
+    if (symbolic.kind === "Text")
+      return `ToString(${writeTerm(symbolic.value, terms, { isLiteral: options.isLiteral })})`;
     if (symbolic.kind === "Digits")
-      return `JsDigits(${writeTerm(symbolic.index, terms, isLiteral)})`;
+      return `JsDigits(${writeTerm(symbolic.index, terms, { isLiteral: options.isLiteral })})`;
     if (symbolic.kind === "Properties") {
-      return `JsArrayProps(${writeTerm(symbolic.elements, terms, isLiteral)}, ${writeTerm(symbolic.named, terms, isLiteral)})`;
+      return `JsArrayProps(${writeTerm(symbolic.elements, terms, { isLiteral: options.isLiteral })}, ${writeTerm(symbolic.named, terms, { isLiteral: options.isLiteral })})`;
     }
     if (symbolic.kind === "Pages") {
       throw new TlaTypeScriptError("tla-ts can't write the pages of a heap that a loop grows");
@@ -889,10 +892,10 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
         : `SubSeq(${symbolic.source}, 1, ${symbolic.size} - ${symbolic.dropped})`;
     return symbolic.added.length === 0
       ? source
-      : `(${source} \\o <<${symbolic.added.map((inner) => writeTerm(inner, terms, isLiteral)).join(", ")}>>)`;
+      : `(${source} \\o <<${symbolic.added.map((inner) => writeTerm(inner, terms, { isLiteral: options.isLiteral })).join(", ")}>>)`;
   }
   if (value.kind === "Function") {
-    if (!isLiteral && isState(value, terms.base)) {
+    if (!options.isLiteral && isState(value, terms.base)) {
       const known = terms.byValue.get(value);
       if (known !== undefined) {
         if (!terms.states.includes(known, terms.scope)) terms.earlier.add(known);
@@ -902,7 +905,7 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
         ? getStateTerm(applyPlan(value, terms), terms)
         : nameState(value, terms).term;
     }
-    const write = (inner: Value) => writeTerm(inner, terms, isLiteral);
+    const write = (inner: Value) => writeTerm(inner, terms, { isLiteral: options.isLiteral });
     const isRecord = isRecordFunction(value);
     const isSequence = getSequenceElements(value) !== undefined;
     const literal = writeFunction(
@@ -925,7 +928,7 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
     return term;
   }
   if (value.kind === "Set") {
-    return `{${value.elements.map((element) => writeTerm(element, terms, isLiteral)).join(", ")}}`;
+    return `{${value.elements.map((element) => writeTerm(element, terms, { isLiteral: options.isLiteral })).join(", ")}}`;
   }
   if (value.kind === "Interval") return formatValue(value);
   throw new TlaTypeScriptError(`tla-ts can't write a ${value.kind} value as a term`);
@@ -944,6 +947,7 @@ export const isClosedTerm = (value: Value, terms: Terms): boolean => {
   if (terms.plans.has(value)) return false;
   return (
     terms.byValue.get(value)?.isClosed ??
-    (!hasSymbols(terms.symbols, value) && isOverClosed(getPrevious(value, true, terms)))
+    (!hasSymbols(terms.symbols, value) &&
+      isOverClosed(getPrevious(value, { isClosed: true }, terms)))
   );
 };
