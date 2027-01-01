@@ -44,6 +44,11 @@ const PAIRS: [string, string, string][] = [
     "value < 0 || value > 1000 || ((value / 2) | 0) === Math.floor(value / 2)",
     "value < -1000 || value > 1000 || ((value / 2) | 0) === Math.floor(value / 2)",
   ],
+  [
+    "& of a quotient",
+    "value < 0 || value > 1000 || ((value / 2) & 1) === Math.floor(value / 2) % 2",
+    "value > 1000 || ((value / 2) & 1) === (Math.floor(value / 2) & 1)",
+  ],
 ];
 
 const proveClaim = async (claim: string) => {

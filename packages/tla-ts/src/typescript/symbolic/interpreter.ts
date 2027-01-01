@@ -1165,7 +1165,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       mask < 2 ** 31 &&
       Number.isInteger(Math.log2(mask + 1)) &&
       !isUnknown(first) &&
-      !isUnknown(second)
+      !isUnknown(second) &&
+      !(first instanceof Quotient) &&
+      !(second instanceof Quotient)
     ) {
       const size = mask + 1;
       const remainder = getArithmetic("%", mask === first ? second : first, size, heap.node);
