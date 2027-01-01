@@ -15,6 +15,7 @@ import {
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
 import { Thrown, type Heap } from "./heap";
+import { createGenerators } from "./generators";
 import { closeAfter, iterate } from "./iteration";
 import { hasUseStrict } from "../spec/eval-code";
 import {
@@ -41,9 +42,15 @@ const Kind = ts.SyntaxKind;
 
 const IMPORT_META: readonly string[] = ["dirname", "filename", "main", "resolve", "url"];
 
-type Completion =
+export type Completion =
   | { kind: "return"; value: JsValue }
   | { kind: "break" | "continue"; label: string | undefined };
+
+/** The scopes that a loop runs its body in, one for each turn. */
+export interface Turns {
+  getScope: () => Scope | undefined;
+  close: () => void;
+}
 
 interface Frame {
   isStrict: boolean;
@@ -611,12 +618,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
   };
 
-  const runFunction = (
+  const enterFunction = (
     node: FunctionLike,
     closure: Scope,
     frame: Frame,
     args: readonly JsValue[],
-  ): JsValue => {
+  ) => {
     const body = getPresent(node.body);
     const scope = createScope(closure, frame);
     const parameters = getPassedParameters(node);
@@ -645,9 +652,22 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         parameter.dotDotDotToken === undefined ? args[index] : heap.createArray(args.slice(index));
       assignPart(parameter.name, parameter.initializer, value, scope, "initialize");
     }
+    if (ts.isBlock(body)) {
+      declareVariables(body, scope);
+      declareStatements(body.statements, scope);
+    }
+    return scope;
+  };
+
+  const runFunction = (
+    node: FunctionLike,
+    closure: Scope,
+    frame: Frame,
+    args: readonly JsValue[],
+  ): JsValue => {
+    const body = getPresent(node.body);
+    const scope = enterFunction(node, closure, frame, args);
     if (!ts.isBlock(body)) return evaluate(body, scope);
-    declareVariables(body, scope);
-    declareStatements(body.statements, scope);
     const completion = executeAll(body.statements, scope);
     return completion?.kind === "return" ? completion.value : undefined;
   };
@@ -722,8 +742,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       options.name,
       optional === -1 ? parameters.length : optional,
       (receiver, args, newTarget) => {
-        if (isSuspending)
-          throw heap.refuse(`a call of ${options.name || "a function"}, which suspends`);
+        if (isAsync) throw heap.refuse(`a call of ${options.name || "a function"}, which suspends`);
         if (isArrow) return runFunction(node, scope, scope.frame, args);
         const made =
           newTarget !== undefined
@@ -742,6 +761,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
           argumentList: undefined,
           shared: undefined,
         };
+        if (isGenerator && node.body !== undefined && ts.isBlock(node.body)) {
+          return createGenerator(node.body, enterFunction(node, scope, frame, args), created);
+        }
         const result = runFunction(node, scope, frame, args);
         return newTarget !== undefined && !(result instanceof JsObject) ? made : result;
       },
@@ -1725,28 +1747,21 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return rule.finish();
   };
 
-  const executeFor = (node: ts.ForStatement, outer: Scope, labels: readonly string[]) => {
+  const startFor = (node: ts.ForStatement, outer: Scope) => {
     const initializer = node.initializer;
-    let scope = createScope(outer);
-    if (initializer !== undefined) {
-      if (ts.isVariableDeclarationList(initializer)) {
-        if (isLexical(initializer)) declareList(initializer, scope);
-        executeList(initializer, scope);
-      } else evaluate(initializer, scope);
-    }
-    const rule = findLoopRule(node, scope);
-    if (rule !== undefined) {
-      const turn = scope;
-      return runTurn(rule, turn, node, labels, {
-        isTestedFirst: true,
-        isGoing: () => node.condition === undefined || isTruthy(evaluate(node.condition, turn)),
-        step: () => {
-          if (node.incrementor !== undefined) evaluate(node.incrementor, turn);
-        },
-      });
-    }
+    const scope = createScope(outer);
+    if (initializer === undefined) return scope;
+    if (ts.isVariableDeclarationList(initializer)) {
+      if (isLexical(initializer)) declareList(initializer, scope);
+      executeList(initializer, scope);
+    } else evaluate(initializer, scope);
+    return scope;
+  };
+
+  const createForTurns = (node: ts.ForStatement, outer: Scope, first: Scope) => {
+    let scope = first;
     let isFirst = true;
-    return runLoop(node.statement, labels, () => {
+    return () => {
       const next = createScope(outer);
       for (const binding of scope.bindings.values()) {
         declare(next, binding.name, binding.kind);
@@ -1758,7 +1773,22 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return node.condition === undefined || isTruthy(evaluate(node.condition, scope))
         ? scope
         : undefined;
-    });
+    };
+  };
+
+  const executeFor = (node: ts.ForStatement, outer: Scope, labels: readonly string[]) => {
+    const scope = startFor(node, outer);
+    const rule = findLoopRule(node, scope);
+    if (rule !== undefined) {
+      return runTurn(rule, scope, node, labels, {
+        isTestedFirst: true,
+        isGoing: () => node.condition === undefined || isTruthy(evaluate(node.condition, scope)),
+        step: () => {
+          if (node.incrementor !== undefined) evaluate(node.incrementor, scope);
+        },
+      });
+    }
+    return runLoop(node.statement, labels, createForTurns(node, outer, scope));
   };
 
   const getLoopKeys = (value: JsValue) => {
@@ -1779,11 +1809,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return keys.values();
   };
 
-  const executeForEach = (
-    node: ts.ForInStatement | ts.ForOfStatement,
-    outer: Scope,
-    labels: readonly string[],
-  ) => {
+  const startForEach = (node: ts.ForInStatement | ts.ForOfStatement, outer: Scope) => {
     if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
       throw heap.refuse("for await");
     }
@@ -1792,40 +1818,84 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       ? getLoopKeys(source)
       : iterate(heap, source);
     const initializer = node.initializer;
-    return closeAfter(values, () =>
-      runLoop(node.statement, labels, () => {
-        const next = values.next();
-        if (next.done === true) return undefined;
-        const scope = createScope(outer);
-        if (ts.isVariableDeclarationList(initializer)) {
-          if (isLexical(initializer)) declareList(initializer, scope);
-          const name = initializer.declarations[0].name;
-          const kind = isLexical(initializer) ? "initialize" : "write";
-          assignPart(name, undefined, next.value, scope, kind);
-        } else {
-          const assign = resolveMember(initializer, scope);
-          assignPart(initializer, undefined, next.value, scope, "write", assign);
-        }
-        return scope;
-      }),
-    );
+    const getScope = () => {
+      const next = values.next();
+      if (next.done === true) return undefined;
+      const scope = createScope(outer);
+      if (ts.isVariableDeclarationList(initializer)) {
+        if (isLexical(initializer)) declareList(initializer, scope);
+        const name = initializer.declarations[0].name;
+        const kind = isLexical(initializer) ? "initialize" : "write";
+        assignPart(name, undefined, next.value, scope, kind);
+      } else {
+        const assign = resolveMember(initializer, scope);
+        assignPart(initializer, undefined, next.value, scope, "write", assign);
+      }
+      return scope;
+    };
+    return { values, getScope };
   };
 
-  const executeList = (list: ts.VariableDeclarationList, scope: Scope) => {
+  const executeForEach = (
+    node: ts.ForInStatement | ts.ForOfStatement,
+    outer: Scope,
+    labels: readonly string[],
+  ) => {
+    const turns = startForEach(node, outer);
+    return closeAfter(turns.values, () => runLoop(node.statement, labels, turns.getScope));
+  };
+
+  const createWhileTurns = (node: ts.WhileStatement | ts.DoStatement, scope: Scope) => {
+    let isTested = ts.isWhileStatement(node);
+    return () => {
+      const isRunning = !isTested || isTruthy(evaluate(node.expression, scope));
+      isTested = true;
+      return isRunning ? scope : undefined;
+    };
+  };
+
+  const startTurns = (node: ts.IterationStatement, outer: Scope): Turns => {
+    if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+      const turns = startForEach(node, outer);
+      return { getScope: turns.getScope, close: () => void turns.values.return?.() };
+    }
+    const scope = ts.isForStatement(node) ? startFor(node, outer) : outer;
+    if (findLoopRule(node, scope) !== undefined) {
+      throw heap.refuse("TLA.loopInvariant of a loop that yields");
+    }
+    if (ts.isForStatement(node)) {
+      return { getScope: createForTurns(node, outer, scope), close: () => {} };
+    }
+    if (ts.isWhileStatement(node) || ts.isDoStatement(node)) {
+      return { getScope: createWhileTurns(node, scope), close: () => {} };
+    }
+    throw heap.refuse("a loop of another kind");
+  };
+
+  const executeDeclaration = (
+    list: ts.VariableDeclarationList,
+    declaration: ts.VariableDeclaration,
+    scope: Scope,
+    getValue?: () => JsValue,
+  ) => {
     if ((list.flags & ts.NodeFlags.Using) !== 0) throw heap.refuse("a using declaration");
-    for (const declaration of list.declarations) {
-      const initializer = declaration.initializer;
-      if (initializer === undefined && !isLexical(list)) continue;
-      const name = declaration.name;
-      const value =
-        initializer === undefined
+    const initializer = declaration.initializer;
+    if (initializer === undefined && !isLexical(list)) return;
+    const name = declaration.name;
+    const value =
+      getValue !== undefined
+        ? getValue()
+        : initializer === undefined
           ? undefined
           : ts.isIdentifier(name)
             ? evaluateNamed(initializer, name.text, scope)
             : evaluate(initializer, scope);
-      heap.node = declaration;
-      assignPart(name, undefined, value, scope, isLexical(list) ? "initialize" : "write");
-    }
+    heap.node = declaration;
+    assignPart(name, undefined, value, scope, isLexical(list) ? "initialize" : "write");
+  };
+
+  const executeList = (list: ts.VariableDeclarationList, scope: Scope) => {
+    for (const declaration of list.declarations) executeDeclaration(list, declaration, scope);
   };
 
   const executeSwitch = (node: ts.SwitchStatement, outer: Scope, labels: readonly string[]) => {
@@ -1851,24 +1921,24 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return undefined;
   };
 
+  const enterCatch = (clause: ts.CatchClause, thrown: Thrown, scope: Scope) => {
+    const inner = createScope(scope);
+    const name = clause.variableDeclaration?.name;
+    if (name !== undefined) {
+      for (const bound of getBoundNames(name)) declare(inner, bound.text, "variable");
+      assignPart(name, undefined, thrown.value, inner, "initialize");
+    }
+    return inner;
+  };
+
   const executeTry = (node: ts.TryStatement, scope: Scope): Completion | undefined => {
-    const runCatch = (thrown: Thrown) => {
-      const clause = getPresent(node.catchClause);
-      const inner = createScope(scope);
-      const name = clause.variableDeclaration?.name;
-      if (name !== undefined) {
-        for (const bound of getBoundNames(name)) declare(inner, bound.text, "variable");
-        assignPart(name, undefined, thrown.value, inner, "initialize");
-      }
-      return execute(clause.block, inner);
-    };
     const runBlock = () => {
       if (node.catchClause === undefined) return execute(node.tryBlock, scope);
       try {
         return execute(node.tryBlock, scope);
       } catch (error) {
         if (!(error instanceof Thrown)) throw error;
-        return runCatch(error);
+        return execute(node.catchClause.block, enterCatch(node.catchClause, error, scope));
       }
     };
     if (node.finallyBlock === undefined) return runBlock();
@@ -1882,6 +1952,12 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw error;
     }
     return execute(node.finallyBlock, scope) ?? completion;
+  };
+
+  const enterBlock = (statements: readonly ts.Statement[], scope: Scope) => {
+    const inner = createScope(scope);
+    declareStatements(statements, inner);
+    return inner;
   };
 
   const execute = (
@@ -1909,9 +1985,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return node.elseStatement === undefined ? undefined : execute(node.elseStatement, scope);
     }
     if (ts.isBlock(node)) {
-      const inner = createScope(scope);
-      declareStatements(node.statements, inner);
-      return executeAll(node.statements, inner);
+      return executeAll(node.statements, enterBlock(node.statements, scope));
     }
     if (ts.isThrowStatement(node)) {
       const value = evaluate(node.expression, scope);
@@ -1931,19 +2005,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
           step: () => {},
         });
       }
-    }
-    if (ts.isWhileStatement(node)) {
-      return runLoop(node.statement, labels, () =>
-        isTruthy(evaluate(node.expression, scope)) ? scope : undefined,
-      );
-    }
-    if (ts.isDoStatement(node)) {
-      let isFirst = true;
-      return runLoop(node.statement, labels, () => {
-        const isRunning = isFirst || isTruthy(evaluate(node.expression, scope));
-        isFirst = false;
-        return isRunning ? scope : undefined;
-      });
+      return runLoop(node.statement, labels, createWhileTurns(node, scope));
     }
     if (ts.isSwitchStatement(node)) return executeSwitch(node, scope, labels);
     if (ts.isLabeledStatement(node)) {
@@ -1995,6 +2057,20 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     return undefined;
   };
+
+  const createGenerator = createGenerators(
+    heap,
+    {
+      evaluate,
+      execute,
+      enterBlock,
+      enterCatch,
+      executeDeclaration,
+      startTurns,
+      isOwnExit,
+    },
+    GENERATOR_FUNCTION.prototype,
+  );
 
   const createModuleScope = () => createScope(undefined, createStaticFrame(undefined, undefined));
 

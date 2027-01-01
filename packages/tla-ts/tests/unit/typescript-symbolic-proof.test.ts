@@ -1114,6 +1114,71 @@ return names.slice(0, 9).every((name) => name === "TypeError") && names.slice(9)
     Object.getPrototypeOf(Plain.prototype) === Object.prototype && Object.getPrototypeOf(Bare.prototype) === null;`,
   ],
   [
+    "suspends generators at each yield",
+    `const log = [];
+function* count(limit) {
+    try {
+        for (let index = 0; index < limit; index++) {
+            const sent = yield index;
+            if (sent !== undefined) log.push(sent);
+        }
+    } finally { log.push("closed"); }
+    return "counted";
+}
+function* pairs() {
+    const result = yield* count(2);
+    log.push(result);
+    for (const value of [5, 6]) { if (value === 6) { yield value; } else yield -value; }
+    let left = 2;
+    while (left > 0) yield (left--, left);
+    do { left++; if (left === 1) continue; yield "do"; } while (left < 2);
+    outer: for (const key in { a: 1, b: 2 }) { for (;;) { yield key; if (key === "b") break outer; break; } }
+    return yield "last";
+}
+const all = [...pairs()].join();
+const sending = count(3);
+const first = sending.next("dropped");
+const second = sending.next("sent");
+const ended = sending.return("early");
+const after = sending.next();
+for (const value of count(9)) if (value === 1) break;
+return all === "0,1,-5,6,1,0,do,a,b,last" && first.value === 0 && !first.done && second.value === 1 && ended.value === "early" && ended.done &&
+    after.value === undefined && after.done && log.join() === "closed,counted,sent,closed,closed";`,
+  ],
+  [
+    "passes errors and returns through generators",
+    `const log = [];
+function* guard() {
+    while (true) {
+        try { yield "try"; } catch (error) { log.push("caught " + error); yield "catch"; } finally { log.push("finally"); }
+    }
+}
+function* stubborn() { try { yield 1; } finally { yield 2; } }
+function* replaced() { try { yield 1; } finally { return "replaced"; } }
+function* outer() { try { yield* guard(); } finally { log.push("outer"); } }
+function* again() { self.next(); yield 1; }
+function* broken(value = missing.name) { yield value; }
+const names = [];
+const self = again();
+const fresh = guard();
+const made = guard.prototype;
+for (const run of [() => self.next(), () => broken(), () => fresh.throw(new RangeError("")), () => new guard(), () => guard().next.call({}), () => { for (const _value of guard()) throw new SyntaxError(""); }]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+const running = outer();
+const steps = [running.next().value, running.throw("x").value, running.next().value, running.return(7)];
+const holding = stubborn();
+holding.next();
+const held = holding.return(3);
+const other = replaced();
+other.next();
+class Bag { items = [1, 2]; *[Symbol.iterator]() { yield* this.items; yield this.items.length; } *keys() { yield arguments.length; } }
+return names.join() === "TypeError,ReferenceError,RangeError,TypeError,TypeError,SyntaxError" && fresh.next().done && steps.slice(0, 3).join() === "try,catch,try" && steps[3].value === 7 && steps[3].done &&
+    log.join() === "finally,caught x,finally,finally,outer" && held.value === 2 && !held.done && holding.next().value === 3 && other.return(1).value === "replaced" &&
+    [...new Bag()].join() === "1,2,2" && new Bag().keys(1, 2).next().value === 2 && Math.max(...new Bag()) === 2 && Object.getPrototypeOf(guard()) === made &&
+    Object.prototype.toString.call(guard()) === "[object Generator]" && guard()[Symbol.iterator]().next().value === "try" && new Map([["a", 1]].values()).size === 1;`,
+  ],
+  [
     "executes patterns",
     `const pattern = /(?<key>[a-z])(\\d)?/dg;
 const first = pattern.exec("a1b");
@@ -2687,6 +2752,11 @@ export const isRead = () => read() >= 0;
       "text that depends on a free parameter",
       `${COUNTER}export const isShort = (value: number) => String(value).length < 9 || count > 0;\n`,
       "text that depends on the state",
+    ],
+    [
+      "a generator that an earlier step made",
+      "function* give() {\n  yield 1;\n  yield 2;\n}\nlet made = give();\nlet seen = 0;\nexport const start = () => {\n  made = give();\n};\nexport const read = () => {\n  seen = made.next().value ?? 9;\n};\nexport const isFine = () => seen !== 2;\n",
+      "a generator that outlives its step",
     ],
     [
       "a step that suspends",
