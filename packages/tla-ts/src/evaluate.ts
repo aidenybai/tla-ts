@@ -3720,13 +3720,18 @@ const compileTracedJunction = (
 ): Evaluator | undefined => {
   const prefixEnds = expression.prefixEnds;
   if (!callStack || expression.isBulleted || !prefixEnds || operands.length < 3) return undefined;
-  const range = expression.location.range;
-  if (!range) return undefined;
+  if (getLocationModule(expression.location) === undefined) return undefined;
   const prefixes = prefixEnds
     .slice(0, operands.length - 2)
     .map((end) => ({
       ...expression,
-      location: { ...expression.location, range: withRangeEnd(range, end) },
+      location: {
+        ...expression.location,
+        get range() {
+          const range = expression.location.range;
+          return range && withRangeEnd(range, end);
+        },
+      },
     }))
     .reverse();
   const isAnd = expression.kind === "And";
