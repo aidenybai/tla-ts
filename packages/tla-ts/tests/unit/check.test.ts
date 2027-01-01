@@ -3297,6 +3297,31 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("covers a LAMBDA that calls an operator an instance replaces by another LAMBDA, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE t\nCONSTANT H(_, _)\nMap(G(_), S) == {G(e) : e \\in S}\nVal == Map(LAMBDA e : H(e, t), {1, 2, 3})\n====\nI == INSTANCE Inner WITH t <- x, H <- LAMBDA a, b : a + b\nInit == x = 0\nNext == x' = 1 - x\nInv == I!Val # {}\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 13, col 8 to line 13, col 17 of module M: 2",
+      "|line 13, col 8 to line 13, col 12 of module M: 2",
+      "||line 10, col 31 to line 10, col 31 of module M: 2",
+      "||line 8, col 8 to line 8, col 41 of module M: 2",
+      "|||line 7, col 17 to line 7, col 32 of module M: 2",
+      "||||line 7, col 18 to line 7, col 21 of module M: 6",
+      "|||||line 7, col 20 to line 7, col 20 of module M: 6",
+      "|||||line 8, col 23 to line 8, col 29 of module M: 24",
+      "||||||line 8, col 25 to line 8, col 25 of module M: 6",
+      "||||||line 8, col 28 to line 8, col 28 of module M: 6",
+      "||||line 7, col 31 to line 7, col 31 of module M: 2",
+      "|||line 8, col 23 to line 8, col 29 of module M: 24",
+      "||||line 8, col 25 to line 8, col 25 of module M: 6",
+      "||||line 8, col 28 to line 8, col 28 of module M: 6",
+      "|||line 8, col 32 to line 8, col 40 of module M: 2:8",
+      "|line 13, col 16 to line 13, col 17 of module M: 2",
+    ]);
+  });
+
   it.each(["t", "Whole(1)"])(
     "covers an operator passed to another operator of an instance that replaces s by %s in an outer instance, as TLC does",
     async (substitute) => {

@@ -778,7 +778,7 @@ export const buildCoverage = (
       const body = argument.body;
       return body.kind === "Apply" && untracedExpressions.has(body)
         ? getConnectedBody(resolve(body, body.operator, locals)?.definition)
-        : body;
+        : getUnboundBody(body, environment);
     }
     if (argument.kind !== "Identifier") return undefined;
     const definition = resolve(argument, argument.name, locals)?.definition;
