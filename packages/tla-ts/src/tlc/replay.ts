@@ -1352,7 +1352,7 @@ const unfoldUnchanged = (
 ): { body: Expression; scope: Scope | undefined } | undefined => {
   let expression = givenExpression;
   let scope = givenScope;
-  for (let link = 0; link < TAIL_CALL_LIMIT; link++) {
+  for (;;) {
     switch (expression.kind) {
       case "Tuple":
       case "EnabledVariable":
@@ -1399,7 +1399,6 @@ const unfoldUnchanged = (
         return undefined;
     }
   }
-  throw createTailCallOverflow();
 };
 
 // Deviation from TLC: Tool#enabledUnchanged fails on a variable the step leaves unassigned in an application, whose body tla-ts keeps unchanged instead.
