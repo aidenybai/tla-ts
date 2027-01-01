@@ -2296,8 +2296,10 @@ const searchStates = (
   };
   const getAcceptedSearch = (searched: TypedResult | TlaError | undefined) =>
     searched instanceof TlaError ||
-    (options.isContinued && searched?.outcome.kind !== "finished") ||
-    (is174 && searched?.outcome.kind === "failure")
+    (options.isContinued &&
+      searched &&
+      (searched.violation || searched.deadlock || searched.lasso || searched.failure)) ||
+    (is174 && searched?.failure)
       ? undefined
       : searched;
   const typedSearch = isTierDeferred ? undefined : runTypedSearch();
@@ -2349,7 +2351,8 @@ const searchStates = (
           ),
     };
   };
-  if (typed?.outcome.kind === "finished") return finishTypedSearch(typed);
+  if (typed && !typed.deadlock && !typed.violation && !typed.lasso && !typed.failure)
+    return finishTypedSearch(typed);
   if (spec.init !== undefined) {
     let overflowState: Value[] | undefined;
     let isOutOfMemory = false;
@@ -3173,7 +3176,7 @@ const searchStates = (
     visitSuccessor(parentIndex, step.successor, [], undefined, step.action);
     return states.length - 1;
   };
-  const addTypedPath = (path: TypedFailure["path"], initialIndex: number) => {
+  const addTypedPath = (path: TypedFailure, initialIndex: number) => {
     for (let position = 1; position < path.length; position++) {
       const stateCount = states.length;
       const parentIndex = position === 1 ? initialIndex : stateCount - 1;
@@ -3207,8 +3210,8 @@ const searchStates = (
     const lastFingerprint = unstoredFingerprint;
     const initialCount = states.length;
     const expanded = captureOutput(() => {
-      if (!addTypedPath(failure.path, initialIndex)) return undefined;
-      const index = failure.path.length === 1 ? initialIndex : states.length - 1;
+      if (!addTypedPath(failure, initialIndex)) return undefined;
+      const index = failure.length === 1 ? initialIndex : states.length - 1;
       adoptTypedSearch(searched);
       Object.assign(current, { index, candidate: undefined, isExpanding: true });
       isCompiledStored = failure.isStored;
@@ -3242,11 +3245,10 @@ const searchStates = (
     return undefined;
   };
   const reportTypedPath = (searched: TypedResult) => {
-    const stop = "path" in searched.outcome ? searched.outcome : undefined;
-    const initialIndex = stop ? states.findIndex((state) => stop.path.isPathState(0, state)) : -1;
-    if (!stop || initialIndex === -1) return undefined;
-    if (stop.kind === "failure") return reportTypedFailure(searched, stop, initialIndex);
-    const path = stop.path;
+    const path = searched.deadlock ?? searched.violation ?? searched.failure;
+    const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
+    if (!path || initialIndex === -1) return undefined;
+    if (searched.failure) return reportTypedFailure(searched, searched.failure, initialIndex);
     const steps: TypedStep[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
@@ -3258,9 +3260,9 @@ const searchStates = (
       });
     }
     const isRebuilt = steps.length === path.length - 1;
-    const violating = stop.kind === "violation" && isRebuilt ? steps.pop() : undefined;
+    const violating = searched.violation && isRebuilt ? steps.pop() : undefined;
     if (violating && isCanonicalizedFirst) canonicalizeState(violating.successor.state);
-    const isViolatingSeen = stop.kind === "violation" && stop.isStateSeen;
+    const isViolatingSeen = searched.violation?.isStateSeen;
     const violatedInvariant =
       violating &&
       !isViolatingSeen &&
@@ -3271,7 +3273,7 @@ const searchStates = (
       search.findViolatedActionProperty(getLastState(), violating.successor.state);
     const violated = violatedInvariant || violatedProperty;
     const isDeadlocked =
-      stop.kind === "deadlock" &&
+      searched.deadlock !== undefined &&
       isRebuilt &&
       forEachActionSuccessor(getLastState(), undefined, () => true) === 0;
     if (!isDeadlocked && !violated) return undefined;
@@ -3300,10 +3302,9 @@ const searchStates = (
   const adoptTypedLasso = (
     searched: TypedResult,
   ): (Lasso & Pick<TypedResult, "graphStates">) | undefined => {
-    if (searched.outcome.kind !== "lasso") return undefined;
-    const found = searched.outcome.lasso;
+    if (searched.lasso === undefined) return undefined;
     const steps = new Map<number, TypedStep>();
-    for (const entry of found.states) {
+    for (const entry of searched.lasso.states) {
       const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
       if (initial) {
         steps.set(entry.index, {
@@ -3320,9 +3321,9 @@ const searchStates = (
         return true;
       });
     }
-    if (steps.size !== found.states.length) return undefined;
+    if (steps.size !== searched.lasso.states.length) return undefined;
     const indexes = new Map<number, number>();
-    for (const entry of found.states) {
+    for (const entry of searched.lasso.states) {
       const step = steps.get(entry.index);
       const parent = indexes.get(entry.parent);
       indexes.set(
@@ -3335,9 +3336,9 @@ const searchStates = (
     adoptTypedSearch(searched);
     const getIndexes = (path: number[]) => path.map((index) => indexes.get(index) ?? -1);
     return {
-      prefix: getIndexes(found.prefix),
-      cycle: getIndexes(found.cycle),
-      isCycleConstrained: found.isCycleConstrained,
+      prefix: getIndexes(searched.lasso.prefix),
+      cycle: getIndexes(searched.lasso.cycle),
+      isCycleConstrained: searched.lasso.isCycleConstrained,
       graphStates: searched.graphStates,
     };
   };
@@ -3587,7 +3588,7 @@ const searchStates = (
     typedPeriodic = periodic;
     const searched = getAcceptedSearch(runTypedSearch());
     if (searched === undefined) return undefined;
-    if (searched.outcome.kind === "finished") {
+    if (!searched.deadlock && !searched.violation && !searched.lasso && !searched.failure) {
       runtime.setEveryWorkerRegister = setEveryWorkerRegister;
       return finishTypedSearch(searched);
     }
