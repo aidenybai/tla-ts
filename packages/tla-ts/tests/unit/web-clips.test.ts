@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { paintSketch, WIDTH } from "../../scripts/wpt-painter";
 import { getBox } from "./web-boxes";
+import { getPlacement } from "../../scripts/wpt-regions";
 
 const BLUE = "0000ff";
 const RED = "ff0000";
@@ -105,4 +106,11 @@ it("blends the images of a box with its color, and not with what the box is on",
   const getMiddle = (fill: string) => getColors([below, getBlended(fill)], [[50, 50]]);
   expect(getMiddle("rgb(255, 255, 0)")).toEqual(["00ff00"]);
   expect(getMiddle("transparent")).toEqual(["ff0000"]);
+});
+
+it("ends a clip without other edges where its one edge is", () => {
+  const far = 4_194_304;
+  const clip = { quad: [-far, -far, far, -far, far, 140, -far, 140], size: [2 * far, far + 140] };
+  expect(getPlacement(clip, 16.5, 139.5)).toBeDefined();
+  expect(getPlacement(clip, 16.5, 140.5)).toBeUndefined();
 });

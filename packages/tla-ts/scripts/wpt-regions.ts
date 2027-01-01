@@ -95,7 +95,7 @@ export const getSpread = (box: Placed, pointX: number, pointY: number) => {
   return sideDepth * across + downDepth * down > -1 ? { across, down } : undefined;
 };
 
-const isShare = (share: number) => share >= -EDGE && share < 1 - EDGE;
+const isWithin = (place: number, size: number) => place >= -EDGE && place < size - EDGE;
 
 export const getPlacement = (
   box: Placed,
@@ -103,8 +103,11 @@ export const getPlacement = (
   pointY: number,
 ): Placement | undefined => {
   const spread = getSpread(box, pointX, pointY);
-  return spread !== undefined && isShare(spread.across) && isShare(spread.down)
-    ? { across: spread.across * box.size[0], down: spread.down * box.size[1] }
+  if (spread === undefined) return undefined;
+  const across = spread.across * box.size[0];
+  const down = spread.down * box.size[1];
+  return isWithin(across, box.size[0]) && isWithin(down, box.size[1])
+    ? { across, down }
     : undefined;
 };
 
