@@ -134,6 +134,7 @@ const SLOW_TESTS = [
   "typescript-prove-loop",
   "typescript-prove-parameters",
   "typescript-prove-sets",
+  "typescript-prove-package-strings",
   "typescript-prove-strings",
   "typescript-prove-tags",
   "typescript-random-draws",
