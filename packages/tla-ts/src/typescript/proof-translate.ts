@@ -150,6 +150,8 @@ export interface ProofModule {
   takenNames: ReadonlySet<string>;
   written: ReadonlySet<ts.Symbol>;
   lengths: ReadonlyMap<ts.Symbol, Lengths>;
+  /** Whether a method such as forEach may pass over the gap that a write past the end of an array leaves. */
+  isSkippingGaps: boolean;
 }
 
 interface Loop {
@@ -2035,11 +2037,16 @@ export const createTranslator = (module: ProofModule) => {
     if (length !== undefined && Number.isInteger(index) && index >= 1 && index <= length) {
       return updateTarget(target, environment, change);
     }
+    const getWriter = (container: Value) => {
+      if (key.kind === "index") return "WriteKey";
+      const isGapless = index <= 1 || key.value.text === `${getLength(container).text} + 1`;
+      return isGapless || !module.isSkippingGaps ? "WriteElement" : "WriteDense";
+    };
     const grown = updateTarget(
       { ...target, keys: target.keys.slice(0, -1) },
       environment,
       (container) => ({
-        ...getApplication(key.kind === "element" ? "WriteElement" : "WriteKey", [
+        ...getApplication(getWriter(container), [
           container,
           key.value,
           change(atom(`${wrap(container, ATOM)}[${key.value.text}]`)),

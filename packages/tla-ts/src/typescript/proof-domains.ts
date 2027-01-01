@@ -102,9 +102,10 @@ export const getDomain = (
   }
   if (checker.isArrayType(type)) {
     const elements = getDomain(checker, typeArguments[0], node, lengths?.elements);
-    return lengths?.length === undefined
-      ? `Seq(${elements})`
-      : `[1..${lengths.length} -> ${elements}]`;
+    if (lengths?.length !== undefined) return `[1..${lengths.length} -> ${elements}]`;
+    return lengths?.isGrown === true && lengths.least !== undefined
+      ? `SeqFrom(${elements}, ${lengths.least})`
+      : `Seq(${elements})`;
   }
   if (isSetType(checker, type)) {
     if (!isPrimitiveType(typeArguments[0])) {
