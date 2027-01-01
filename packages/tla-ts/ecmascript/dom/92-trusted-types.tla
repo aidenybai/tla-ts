@@ -23,7 +23,7 @@ TrustMismatch(s, sink, units) ==
       start == IF sink # N("Function") THEN <<>> ELSE SelectSeq(starts, LAMBDA x : FetchStarts(units, x))
       sample == IF start = <<>> THEN units ELSE WebFrom(units, Len(start[1]) + 1)
       broken == SelectSeq(WebPage(s).csp.list, TrustRules)
-      Report(t, policy) == CspReport(t, policy, N("require-trusted-types-for"), N("trusted-types-sink"), Null, sink \o <<124>> \o SubSeq(sample, 1, IF Len(sample) > 40 THEN 40 ELSE Len(sample)))
+      Report(t, policy) == CspReport(t, policy, N("require-trusted-types-for"), N("trusted-types-sink"), Null, sink \o <<124>> \o CspClipped(sample))
   IN [s |-> WebFold(Report, s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 \* Whether the page's policies let a policy be made, as [s, isBlocked].
 TrustCreation(s, name, names) ==
@@ -33,7 +33,7 @@ TrustCreation(s, name, names) ==
         IF values = Absent THEN FALSE
         ELSE (name \in names /\ ~CspHas(values, N("'allow-duplicates'"))) \/ ~(<<42>> \in Range(values) \/ (isName /\ name \in Range(values)))
       broken == SelectSeq(WebPage(s).csp.list, IsBroken)
-  IN [s |-> WebFold(LAMBDA t, policy : CspReport(t, policy, N("trusted-types"), N("trusted-types-policy"), Null, name), s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
+  IN [s |-> WebFold(LAMBDA t, policy : CspReport(t, policy, N("trusted-types"), N("trusted-types-policy"), Null, CspClipped(name)), s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 
 \* Factories (§2.3.1).
 WindowOrWorkerGlobalScope_get_trustedTypes(s, this) == WebSame(s, Intrinsic(s, "GlobalObject"), "trustedTypes", "TrustedTypePolicyFactory", [policy |-> Null, names |-> {}])

@@ -161,6 +161,7 @@ const SLOW_TESTS = [
   "web-pages-dom",
   "web-pages-elements",
   "web-pages-insertion",
+  "web-pages-policies",
   "web-pages-scrolls",
   "web-pages-selections",
   "website-recorded-runs",

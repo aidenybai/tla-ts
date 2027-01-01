@@ -169,7 +169,7 @@ CspInlineIn(s, csp, kind, element, source) ==
   LET name == CASE kind \in {"script", "navigation"} -> N("script-src-elem") [] kind = "script attribute" -> N("script-src-attr") [] kind = "style" -> N("style-src-elem") [] OTHER -> N("style-src-attr")
       IsBroken(policy) == LET ruling == CspRuling(policy, name) IN IF ruling = Absent THEN FALSE ELSE ~CspAllowsInline(s, ruling[2], kind, element, source)
       broken == SelectSeq(csp.list, IsBroken)
-      Report(t, policy) == CspReport(t, policy, name, N("inline"), element, IF CspHas(CspRuling(policy, name)[2], N("'report-sample'")) THEN source ELSE <<>>)
+      Report(t, policy) == CspReport(t, policy, name, N("inline"), element, IF CspHas(CspRuling(policy, name)[2], N("'report-sample'")) THEN CspClipped(source) ELSE <<>>)
   IN IF csp.list = <<>> THEN [s |-> s, isBlocked |-> FALSE] ELSE [s |-> WebFold(Report, s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 CspInline(s, kind, element, source) ==
   LET page == WebPageOfNode(s, element) IN
@@ -183,7 +183,7 @@ CspCompile(s, source) ==
       ValuesOf(policy) == CspScripts(policy)
       IsBroken(policy) == LET values == ValuesOf(policy) IN IF values = Absent THEN FALSE ELSE ~CspHas(values, N("'unsafe-eval'")) /\ ~(CspHas(values, N("'trusted-types-eval'")) /\ TrustNeeds(s, TRUE))
       broken == SelectSeq(csp.list, IsBroken)
-      Report(t, policy) == CspReport(t, policy, N("script-src"), N("eval"), Null, IF CspHas(ValuesOf(policy), N("'report-sample'")) THEN source ELSE <<>>)
+      Report(t, policy) == CspReport(t, policy, N("script-src"), N("eval"), Null, IF CspHas(ValuesOf(policy), N("'report-sample'")) THEN CspClipped(source) ELSE <<>>)
   IN IF csp.list = <<>> THEN Ok(s, Undefined)
      ELSE IF \E i \in DOMAIN broken : broken[i].isEnforced THEN ThrowError(WebFold(Report, s, broken), "EvalError") ELSE Ok(WebFold(Report, s, broken), Undefined)
 \* EnsureCSPDoesNotBlockWasmByteCompilation (§4.6.1), as [s, isBlocked].
@@ -249,6 +249,8 @@ CspIsGated(s) == LET csp == WebPage(s).csp IN csp.list # <<>> \/ csp.reaches # <
 CspTrust(options) == [nonce |-> WebFieldOr(options, "nonce", <<>>), isParserInserted |-> WebFieldOr(options, "isParserInserted", FALSE)]
 CspTrustOf(s, element) == [nonce |-> CspNonceOf(s, element), isParserInserted |-> WebFlag(s, element, "isParserInserted")]
 
+\* The first 40 units of a source, which a violation has as its sample.
+CspClipped(source) == IF Len(source) > 40 THEN SubSeq(source, 1, 40) ELSE source
 \* Violations (§5). A violation is [policy, directive, resource, element, sample, source, url, endpoints], with resource the units that
 \* its blockedURI shows, source the URL of the script that ran or Absent, and endpoints, those of a response that no document came of, or Absent.
 CspStripped(url) == IF ~NetIsHttp(url) THEN url.scheme ELSE WebWriteUrl([url EXCEPT !.fragment = Empty, !.username = <<>>, !.password = <<>>])
@@ -256,7 +258,7 @@ CspStrippedUnits(units) == LET parsed == WebParseUrl(units, Empty) IN IF parsed.
 CspReport(s, policy, directive, resource, element, sample) ==
   LET script == WebState(s).script
       isRunning == WebState(s).depth > 0
-      violation == [policy |-> policy, directive |-> directive, resource |-> resource, element |-> element, sample |-> IF Len(sample) > 40 THEN SubSeq(sample, 1, 40) ELSE sample,
+      violation == [policy |-> policy, directive |-> directive, resource |-> resource, element |-> element, sample |-> sample,
                     at |-> IF isRunning THEN WebCalledAt(s) ELSE <<>>, source |-> IF ~isRunning THEN Absent ELSE CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url),
                     url |-> CspStripped(WebPageUrl(s)), endpoints |-> Absent]
   IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
