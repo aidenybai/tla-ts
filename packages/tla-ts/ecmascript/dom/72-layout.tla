@@ -853,8 +853,11 @@ LayoutLean(s, box, node) ==
       isOwn == node.type # "pseudo" /\ WebIsHtml(s, node, {N("table"), N("hr")}) /\ WebHasAttr(s, node, N("align"))
       above == SelectSeq(Tail(LayoutUps(s, node)), LAMBDA up : Told(up) # Absent)
   IN IF FetchStarts(word, N("-webkit-")) THEN SubSeq(word, 9, Len(word)) ELSE IF isOwn \/ above = <<>> THEN Absent ELSE Told(above[1])
-\* The word of a block's justify-self, which an anonymous box and a box in one don't have.
-LayoutAsked(box, kid) == IF kid.node = Null THEN N("normal") ELSE IF box.node = Null /\ kid.v[N("justify-self")] = N("auto") THEN N("normal") ELSE GridAlign(box, kid, 1).word
+\* The word of a block's justify-self, which an anonymous box and a box in one don't have. The justify-items of an inline box applies to nothing.
+LayoutAsked(g, box, kid) ==
+  LET word == IF kid.node = Null THEN N("normal") ELSE GridAlign(box, kid, 1).word
+      up == SelectSeq(Tail(LayoutUps(g.s, kid.node)), LAMBDA one : LayoutValues(g, one)[N("display")] # N("contents"))[1]
+  IN IF word = N("normal") \/ kid.v[N("justify-self")] # N("auto") THEN word ELSE IF box.node = Null THEN N("normal") ELSE IF LayoutValues(g, up)[N("display")] = N("inline") THEN N("normal") ELSE word
 \* The used width and place of a block in the flow (CSS 2 §10.3.3 and CSS Align 3 §6.1.1).
 LayoutBlockWidth(g, box, kid, edges, room, h) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
@@ -865,7 +868,7 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
       asked == IF kid.node = Null THEN Absent ELSE LayoutWideOf(g, kid, room, extra, free)
       given == IF natural # Absent THEN natural ELSE asked
       span == LayoutPlacedSpan(g, ModeEdged(kid, edges))
-      word == LayoutAsked(box, kid)
+      word == LayoutAsked(g, box, kid)
       isStretched == word = N("stretch") /\ left # Absent /\ right # Absent
       isFit == IF word = N("normal") THEN LayoutIsTable(kid) \/ ModeIsCrossed(kid) ELSE ~isStretched
       stretched == IF isFit THEN LayoutMin(LayoutMax(span[1], free), span[2]) ELSE free
