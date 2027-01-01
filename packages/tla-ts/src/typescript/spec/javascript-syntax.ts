@@ -34,7 +34,7 @@ const KEYWORD_ESCAPE_CODE = 1260;
 const INVALID_CHARACTER_CODE = 1127;
 
 // TypeScript reports legacy octals, \8, \9 and o?.#x, yet builds the node and value that V8 does.
-const NODE_KEEPING_CODES = new Set([1121, 1487, 1488, 1489, 18030]);
+export const NODE_KEEPING_CODES = new Set([1121, 1487, 1488, 1489, 18030]);
 
 const getCookedName = (text: string) =>
   text.replace(new RegExp(ESCAPE, "g"), (escape) =>

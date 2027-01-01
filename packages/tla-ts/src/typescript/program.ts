@@ -11,6 +11,7 @@ import {
 } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
+import { NODE_KEEPING_CODES } from "./spec/javascript-syntax";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
@@ -2548,7 +2549,28 @@ export const createProgram = (
     checker,
     options: program.getCompilerOptions(),
     hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
+    findSyntaxError: () =>
+      program
+        .getSourceFiles()
+        .filter((file) => !file.isDeclarationFile && !program.isSourceFileFromExternalLibrary(file))
+        .flatMap((file) => program.getSyntacticDiagnostics(file))
+        .find((error) => !NODE_KEEPING_CODES.has(error.code)),
   };
+};
+
+export const createProofProgram = (
+  options: CompileOptions,
+  path: string,
+  system: ProgramSystem,
+) => {
+  const program = createProgram(options.source, path, getProgramLibrary(options), system);
+  const error = program.findSyntaxError();
+  if (error === undefined) return program;
+  throw new TlaTypeScriptError(
+    ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+    error.file,
+    error.start,
+  );
 };
 
 const getCallerProject = (path: string, library: Library, system: ProgramSystem) =>
