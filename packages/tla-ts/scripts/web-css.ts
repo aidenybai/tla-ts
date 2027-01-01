@@ -105,27 +105,33 @@ const getGroup = (kind: "sequence" | "all" | "some" | "one", items: Syntax[]): S
 const parseSyntax = (text: string): Syntax => {
   const tokens = readTokens(text);
   let position = 0;
-  const readMultipliers = (item: Syntax): Syntax => {
-    const token = tokens[position];
-    if (token === undefined || !/^(?:[*+?#!]|\{.*\})$/.test(token)) return item;
-    position++;
-    if (token === "!") return readMultipliers({ kind: "required", item });
-    const next = tokens[position];
-    const isCounted = token === "#" && next !== undefined && next.startsWith("{");
-    if (isCounted) position++;
-    const bounds = /^\{\s*(\d+)\s*(,?)\s*(\d*|∞)\s*\}$/.exec(isCounted ? next : token);
-    const least = bounds !== null ? Number(bounds[1]) : token === "*" || token === "?" ? 0 : 1;
-    const most =
-      bounds !== null
-        ? bounds[2] === ""
-          ? least
-          : /^\d+$/.test(bounds[3])
-            ? Number(bounds[3])
-            : Infinity
-        : token === "?"
-          ? 1
-          : Infinity;
-    return readMultipliers({ kind: "repeat", item, least, most, isComma: token === "#" });
+  const readMultipliers = (given: Syntax): Syntax => {
+    let item = given;
+    for (;;) {
+      const token = tokens[position];
+      if (token === undefined || !/^(?:[*+?#!]|\{.*\})$/.test(token)) return item;
+      position++;
+      if (token === "!") {
+        item = { kind: "required", item };
+        continue;
+      }
+      const next = tokens[position];
+      const isCounted = token === "#" && next !== undefined && next.startsWith("{");
+      if (isCounted) position++;
+      const bounds = /^\{\s*(\d+)\s*(,?)\s*(\d*|∞)\s*\}$/.exec(isCounted ? next : token);
+      const least = bounds !== null ? Number(bounds[1]) : token === "*" || token === "?" ? 0 : 1;
+      const most =
+        bounds !== null
+          ? bounds[2] === ""
+            ? least
+            : /^\d+$/.test(bounds[3])
+              ? Number(bounds[3])
+              : Infinity
+          : token === "?"
+            ? 1
+            : Infinity;
+      item = { kind: "repeat", item, least, most, isComma: token === "#" };
+    }
   };
   const readTerm = (): Syntax => {
     const token = tokens[position++];

@@ -15,15 +15,18 @@ const SIDES = new Set(
 const isJoinedFromParts = (
   name: string,
   literals: ReadonlySet<string>,
-  isFirst = true,
+  options = { isFirst: true },
 ): boolean => {
-  for (let end = name.length - (isFirst ? 1 : 0); end > 0; end -= 1) {
+  for (let end = name.length - (options.isFirst ? 1 : 0); end > 0; end -= 1) {
     const part = name.slice(0, end);
     const isPart =
       SIDES.has(part) ||
       (literals.has(part) &&
-        (part.startsWith("-") || part.endsWith("-") || (isFirst && name[end] === "-")));
-    if (isPart && (end === name.length || isJoinedFromParts(name.slice(end), literals, false)))
+        (part.startsWith("-") || part.endsWith("-") || (options.isFirst && name[end] === "-")));
+    if (
+      isPart &&
+      (end === name.length || isJoinedFromParts(name.slice(end), literals, { isFirst: false }))
+    )
       return true;
   }
   return false;

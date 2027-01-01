@@ -36,7 +36,7 @@ it("fills a gauge from the start of its line", async () => {
     { kind: "range", share: HALF },
     { kind: "range", share: "OneNum", isBack: true },
   ];
-  const printed = await print(bars.map(getParts), false);
+  const printed = await print(bars.map(getParts), { isNative: false });
   expect(printed.map((text) => text.replaceAll(/\s/g, ""))).toEqual([
     '<<<<"track",0,0,100,16>>,<<"fill",0,0,50,16>>>>',
     '<<<<"track",0,0,100,16>>,<<"fill",50,0,50,16>>>>',
@@ -70,7 +70,7 @@ it("reads how far a gauge is filled from its attributes", async () => {
         getShare(progress({ max: "8" }), "Absent"),
         getShare(range, 'StrToNum(N("0.25"))'),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });
@@ -82,7 +82,7 @@ it("tells a meter's best region from the ones past it", async () => {
   expect(
     await print(
       [getMerit("50", "50"), getMerit("90", "50"), getMerit("10", "90"), getMerit("95", "90")],
-      false,
+      { isNative: false },
     ),
   ).toEqual(['"best"', '"fair"', '"poor"', '"best"']);
 });
@@ -110,7 +110,7 @@ it("names the state of a control that it can't paint", async () => {
         ),
         getName({ type: "date", value: "2026-01-02" }, "horizontal-tb", " date 2026-01-02"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });
@@ -167,7 +167,7 @@ it("frames a native button or field, but not a select that keeps its border", as
         getFramed("field", "menulist-button"),
         getFramed("none", "auto"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["FALSE", "TRUE", "FALSE", "TRUE", "FALSE", "TRUE"]);
 });

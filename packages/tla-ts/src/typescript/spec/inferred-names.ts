@@ -82,28 +82,51 @@ const isTypeWrapper = (
   | ts.TypeAssertion
   | ts.ExpressionWithTypeArguments => TYPE_WRAPPERS.has(node.kind);
 
-const skipTypes = (node: ts.Expression): ts.Expression =>
-  isTypeWrapper(node) ? skipTypes(node.expression) : node;
+const skipTypes = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (isTypeWrapper(current)) current = current.expression;
+  return current;
+};
 
 const skipParentheses = (node: ts.Expression): ts.Expression => {
-  const inner = skipTypes(node);
-  return ts.isParenthesizedExpression(inner) ? skipParentheses(inner.expression) : inner;
+  let current = node;
+  for (;;) {
+    const inner = skipTypes(current);
+    if (!ts.isParenthesizedExpression(inner)) return inner;
+    current = inner.expression;
+  }
 };
 
 const getFirstNode = (node: ts.Expression): ts.Expression => {
-  if (ts.isBinaryExpression(node)) return getFirstNode(node.left);
-  if (
-    ts.isCallExpression(node) ||
-    ts.isPropertyAccessExpression(node) ||
-    ts.isElementAccessExpression(node) ||
-    isTypeWrapper(node)
-  ) {
-    return getFirstNode(node.expression);
+  let current = node;
+  for (;;) {
+    if (ts.isBinaryExpression(current)) {
+      current = current.left;
+      continue;
+    }
+    if (
+      ts.isCallExpression(current) ||
+      ts.isPropertyAccessExpression(current) ||
+      ts.isElementAccessExpression(current) ||
+      isTypeWrapper(current)
+    ) {
+      current = current.expression;
+      continue;
+    }
+    if (ts.isTaggedTemplateExpression(current)) {
+      current = current.tag;
+      continue;
+    }
+    if (ts.isConditionalExpression(current)) {
+      current = current.condition;
+      continue;
+    }
+    if (ts.isPostfixUnaryExpression(current)) {
+      current = current.operand;
+      continue;
+    }
+    return current;
   }
-  if (ts.isTaggedTemplateExpression(node)) return getFirstNode(node.tag);
-  if (ts.isConditionalExpression(node)) return getFirstNode(node.condition);
-  if (ts.isPostfixUnaryExpression(node)) return getFirstNode(node.operand);
-  return node;
 };
 
 const startsWithFunction = (node: ts.Expression) => {
@@ -250,17 +273,27 @@ const parseUnit = (root: UnitRoot) => {
   const addRecord = (
     key: ts.Node,
     node: UnitFunction | undefined,
-    isEager: boolean,
-    isPreparsed: boolean,
+    options: { isEager: boolean; isPreparsed: boolean },
   ) => {
-    const record = { key, node, children: [], inferredName: "", isEager, isPreparsed };
+    const record = {
+      key,
+      node,
+      children: [],
+      inferredName: "",
+      isEager: options.isEager,
+      isPreparsed: options.isPreparsed,
+    };
     current.children.push(record);
     return record;
   };
 
-  const parseFunctionLiteral = (node: FunctionNode, key: ts.Node, isAnonymous: boolean) => {
+  const parseFunctionLiteral = (
+    node: FunctionNode,
+    key: ts.Node,
+    options: { isAnonymous: boolean },
+  ) => {
     const isEager = getFunctionState().isNextLikelyCalled;
-    const record = addRecord(key, node, isEager, isLazyMode && !isEager);
+    const record = addRecord(key, node, { isEager, isPreparsed: isLazyMode && !isEager });
     if (!record.isPreparsed) {
       const outer = { isLazyMode, isScriptScope, current };
       isLazyMode = true;
@@ -274,14 +307,14 @@ const parseUnit = (root: UnitRoot) => {
       isScriptScope = outer.isScriptScope;
       current = outer.current;
     }
-    if (isAnonymous) addFunction(record);
+    if (options.isAnonymous) addFunction(record);
     return record;
   };
 
   const parseArrowFunction = (node: ts.ArrowFunction) => {
     const outerRecord = current;
     const isEager = !isAsync(node) && isFirstInParentheses(node);
-    const record = addRecord(node, node, isEager, false);
+    const record = addRecord(node, node, { isEager, isPreparsed: false });
     current = record;
     const hasParentheses = hasArrowParentheses(node);
     if (isAsync(node)) {
@@ -449,15 +482,19 @@ const parseUnit = (root: UnitRoot) => {
           functionStates.pop();
         }
       } else if (ts.isConstructorDeclaration(member)) {
-        constructorRecord = parseFunctionLiteral(member, node, false);
+        constructorRecord = parseFunctionLiteral(member, node, { isAnonymous: false });
       } else if (ts.isMethodDeclaration(member) || ts.isAccessor(member)) {
-        parseFunctionLiteral(member, member, ts.isComputedPropertyName(member.name));
+        parseFunctionLiteral(member, member, {
+          isAnonymous: ts.isComputedPropertyName(member.name),
+        });
       }
       infer();
       closeState(top);
     }
     isScriptScope = outerScriptScope;
-    addFunction(constructorRecord ?? addRecord(node, undefined, false, false));
+    addFunction(
+      constructorRecord ?? addRecord(node, undefined, { isEager: false, isPreparsed: false }),
+    );
   };
 
   const parseObjectLiteral = (node: ts.ObjectLiteralExpression) => {
@@ -476,7 +513,9 @@ const parseUnit = (root: UnitRoot) => {
         parseAssignment(property.expression);
       } else {
         parsePropertyKey(property.name);
-        parseFunctionLiteral(property, property, ts.isComputedPropertyName(property.name));
+        parseFunctionLiteral(property, property, {
+          isAnonymous: ts.isComputedPropertyName(property.name),
+        });
       }
       infer();
       closeState(top);
@@ -550,11 +589,14 @@ const parseUnit = (root: UnitRoot) => {
   };
 
   const parseNew = (node: ts.NewExpression) => {
-    parseChain(node.expression, true);
+    parseChain(node.expression, { isMemberOnly: true });
     if (node.arguments !== undefined) parseArguments(node.arguments);
   };
 
-  const parseChain = (node: ts.Expression, isMemberOnly: boolean): FunctionRecord | undefined => {
+  const parseChain = (
+    node: ts.Expression,
+    options: { isMemberOnly: boolean },
+  ): FunctionRecord | undefined => {
     const links: ts.Expression[] = [];
     let primary = node;
     for (;;) {
@@ -595,7 +637,7 @@ const parseUnit = (root: UnitRoot) => {
         parseExpressionList(link.argumentExpression);
         if (!isContinuation) pushPropertyName(link.argumentExpression);
       } else if (ts.isCallExpression(link)) {
-        if (isMemberOnly) isUnknown = true;
+        if (options.isMemberOnly) isUnknown = true;
         // V8's SetShouldEagerCompile keeps a preparsed function lazy.
         if (record !== undefined && !record.isPreparsed) record.isEager = true;
         const isAsyncHead =
@@ -639,11 +681,11 @@ const parseUnit = (root: UnitRoot) => {
   };
 
   const parseExpression = (node: ts.Expression): FunctionRecord | undefined => {
-    if (CHAIN_KINDS.has(node.kind)) return parseChain(node, false);
+    if (CHAIN_KINDS.has(node.kind)) return parseChain(node, { isMemberOnly: false });
     if (isTypeWrapper(node)) return parseExpression(node.expression);
     if (ts.isIdentifier(node)) pushVariableName(node.text);
     else if (ts.isFunctionExpression(node))
-      return parseFunctionLiteral(node, node, node.name === undefined);
+      return parseFunctionLiteral(node, node, { isAnonymous: node.name === undefined });
     else if (ts.isArrowFunction(node)) return parseArrowFunction(node);
     else if (ts.isClassExpression(node)) parseClass(node);
     else if (ts.isObjectLiteralExpression(node)) parseObjectLiteral(node);
@@ -684,12 +726,15 @@ const parseUnit = (root: UnitRoot) => {
     return undefined;
   };
 
-  const parseVariableDeclarations = (list: ts.VariableDeclarationList, isForEach: boolean) => {
+  const parseVariableDeclarations = (
+    list: ts.VariableDeclarationList,
+    options: { isForEach: boolean },
+  ) => {
     const isLet = (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Let;
     for (const declaration of list.declarations) {
       const top = openState();
       if (ts.isIdentifier(declaration.name)) {
-        if (declaration.initializer !== undefined || isForEach || isLet) {
+        if (declaration.initializer !== undefined || options.isForEach || isLet) {
           pushVariableName(declaration.name.text);
         }
       } else parseBindingTarget(declaration.name);
@@ -718,12 +763,13 @@ const parseUnit = (root: UnitRoot) => {
   const parseStatement = (node: ts.Statement): void => {
     if (hasModifier(node, ts.SyntaxKind.DeclareKeyword)) return;
     if (ts.isExpressionStatement(node)) parseExpressionList(node.expression);
-    else if (ts.isVariableStatement(node)) parseVariableDeclarations(node.declarationList, false);
+    else if (ts.isVariableStatement(node))
+      parseVariableDeclarations(node.declarationList, { isForEach: false });
     else if (ts.isFunctionDeclaration(node)) {
       if (node.body === undefined) return;
       const top = openState();
       pushEnclosingName(node.name?.text ?? "default");
-      parseFunctionLiteral(node, node, false);
+      parseFunctionLiteral(node, node, { isAnonymous: false });
       closeState(top);
     } else if (ts.isClassDeclaration(node)) parseClass(node);
     else if (ts.isBlock(node)) parseInnerScope(() => parseStatements(node.statements));
@@ -793,7 +839,7 @@ const parseUnit = (root: UnitRoot) => {
       const initializer = node.initializer;
       if (initializer !== undefined) {
         if (ts.isVariableDeclarationList(initializer))
-          parseVariableDeclarations(initializer, false);
+          parseVariableDeclarations(initializer, { isForEach: false });
         else parseExpressionList(initializer);
       }
       if (node.condition !== undefined) parseExpressionList(node.condition);
@@ -820,7 +866,7 @@ const parseUnit = (root: UnitRoot) => {
         else parseExpressionList(node.expression);
       };
       if (ts.isVariableDeclarationList(initializer)) {
-        parseVariableDeclarations(initializer, true);
+        parseVariableDeclarations(initializer, { isForEach: true });
         parseInnerScope(parseEnumerable);
       } else {
         if (isAwait) parseExpression(initializer);

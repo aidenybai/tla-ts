@@ -21,7 +21,7 @@ const CASES: readonly (readonly [string, string])[] = [
 it("finds the narrowest lines and the room they have", async () => {
   const printed = await print(
     CASES.map((one) => one[0]),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });

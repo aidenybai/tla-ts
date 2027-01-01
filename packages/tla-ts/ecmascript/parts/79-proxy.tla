@@ -2,12 +2,13 @@
 \*   target, handler  [[ProxyTarget]] and [[ProxyHandler]], both Null once revoked
 \*   callable         whether it has [[Call]], which is whether its target was callable
 \*   constructor      whether it has [[Construct]]
+\*   realm            the index of the realm that made it, which Web IDL needs once it's revoked
 
 \* ProxyCreate (§10.5.14).
 ProxyCreate(s, target, handler) ==
   IF ~IsObject(target) \/ ~IsObject(handler) THEN ThrowTypeError(s)
   ELSE LET a == Alloc(s, MakeObject(Null, "proxy",
-                        [target |-> target, handler |-> handler,
+                        [target |-> target, handler |-> handler, realm |-> s.realmId,
                          callable |-> IsCallable(s, target), constructor |-> IsConstructor(s, target)]))
        IN Ok(a.s, a.v)
 

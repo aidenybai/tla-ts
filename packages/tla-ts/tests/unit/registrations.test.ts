@@ -18,7 +18,7 @@ it("opens the push message of RFC 8291 and refuses a changed one", async () => {
         `PushOpen(${push}, ${body}) = N("When I grow up, I want to be a watermelon")`,
         `PushOpen(${push}, [${body} EXCEPT ![100] = 255 - @]) = Absent`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE"]);
 });
@@ -41,7 +41,7 @@ it("takes a partial response that goes on from the last one", async () => {
   expect(
     await print(
       cases.map((entry) => `HaulIsFit(${entry[0]}, ${entry[1]}, ${entry[2]})`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => entry[3]));
 });

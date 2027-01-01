@@ -1,3 +1,4 @@
+import { PairMap } from "../../pair-map";
 import type { Definition, Expression, OperatorDefinition } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
 import {
@@ -154,7 +155,7 @@ export interface StepContext extends StepOptions {
   /** The call that each value step states, by label. */
   calls: Map<string, StatedCall>;
   /** The step or fact that states each field of each state, by state name and field. */
-  fieldFacts: Map<string, string[]>;
+  fieldFacts: PairMap<string, string, string[]>;
   /** The step that states that each named state has the base state's domain, by name. */
   domainFacts: Map<string, string[]>;
   copyFacts: Map<string, string>;
@@ -165,7 +166,7 @@ export interface StepContext extends StepOptions {
   /** The step that states where each named state agrees with the base state, by term. */
   baseFrames: Map<string, BaseFrame>;
   /** The step that states that each heap keeps the base state's first entries, by the heap's term and their count. */
-  baseEntries: Map<string, string[]>;
+  baseEntries: PairMap<string, number, string[]>;
   /** The step that states what a heap keeps of another, by its statement. */
   frames: Map<string, string>;
   /** The step or fact that states an entry of a heap, by its statement. */
@@ -280,13 +281,13 @@ const getRefutedBody = (body: Expression): Expression =>
 const getConstantFacts = (
   operator: string,
   args: readonly Value[],
-  isRefuted: boolean,
+  options: { isRefuted: boolean },
   context: StepContext,
 ): string[] => {
   const definition = context.definitions.get(operator);
   if (definition?.kind !== "Operator") return [];
   const members: string[] = [];
-  const refuted = isRefuted ? getRefutedBody(definition.body) : definition.body;
+  const refuted = options.isRefuted ? getRefutedBody(definition.body) : definition.body;
   const body = mapExpression(refuted, (inner) => {
     if (inner.kind !== "Apply" || inner.operator !== "\\in") return inner;
     const [element, set] = inner.args;
@@ -577,9 +578,13 @@ const emitStepFrame = (heap: NamedHeap, context: StepContext) =>
     : emitFrame(heap, heap.origin.before, getChangedIndices(heap), context);
 
 const getFixedStart = (heap: NamedHeap): NamedHeap | undefined => {
-  if (heap.size.terms.length === 0 || heap.origin.kind === "base") return undefined;
-  const before = heap.origin.before;
-  return before.size.terms.length === 0 ? before : getFixedStart(before);
+  let current = heap;
+  for (;;) {
+    if (current.size.terms.length === 0 || current.origin.kind === "base") return undefined;
+    const before = current.origin.before;
+    if (before.size.terms.length === 0) return before;
+    current = before;
+  }
 };
 
 const getRewritten = (
@@ -851,7 +856,7 @@ const getKeepingStates = (
 ): (NamedState & { previous: NamedState })[] => {
   const previous = state.previous;
   return previous === undefined ||
-    context.fieldFacts.has(`${state.term}.${field}`) ||
+    context.fieldFacts.get(state.term, field) !== undefined ||
     getUpdatedFields(state).has(field) ||
     !isFieldUnchanged(state, field, context.terms)
     ? []
@@ -878,8 +883,7 @@ export const getFieldFacts = (
     const path = `${terms.baseTerm}.${field}`;
     return term === path ? [] : [getFactName(`${path} = ${term}`, context)];
   }
-  const key = `${state.term}.${field}`;
-  const known = context.fieldFacts.get(key);
+  const known = context.fieldFacts.get(state.term, field);
   if (known !== undefined) return known;
   const value = applyFunction(state.value, field);
   const isUnchanged = isFieldUnchanged(state, field, terms);
@@ -907,7 +911,7 @@ export const getFieldFacts = (
   const fieldFact = getFactName(`"${field}" \\in DOMAIN ${terms.baseTerm}`, context);
   if (isFramed && facts.length === 0) {
     const cited = [...baseFrame.labels, fieldFact, ...previous];
-    context.fieldFacts.set(key, cited);
+    context.fieldFacts.set(state.term, field, cited);
     return cited;
   }
   const frames = isFramed
@@ -915,7 +919,7 @@ export const getFieldFacts = (
     : keeping.length > 1
       ? keeping.toReversed().map((inner) => emitStateFrame(inner, context))
       : getDomainFacts(state.previous, context);
-  const statement = `${key} = ${term}`;
+  const statement = `${state.term}.${field} = ${term}`;
   const label = pushStep(
     context,
     statement,
@@ -926,7 +930,7 @@ export const getFieldFacts = (
         : [state.operator, ...(isUnchanged ? [] : getFunctionNames(statement))],
     ),
   );
-  context.fieldFacts.set(key, [label]);
+  context.fieldFacts.set(state.term, field, [label]);
   return [label];
 };
 
@@ -1181,8 +1185,7 @@ const emitHeapRead = (call: TracedCall, head: string, result: string, context: S
 const getBaseEntries = (heap: NamedHeap, count: number, context: StepContext): string[] => {
   const origin = heap.origin;
   if (origin.kind === "base" || count === 0) return [];
-  const key = `${heap.term} ${count}`;
-  const known = context.baseEntries.get(key);
+  const known = context.baseEntries.get(heap.term, count);
   if (known !== undefined) return known;
   const before = getBaseEntries(origin.before, count, context);
   const label = pushStep(
@@ -1195,7 +1198,7 @@ const getBaseEntries = (heap: NamedHeap, count: number, context: StepContext): s
           [origin.operator],
         ),
   );
-  context.baseEntries.set(key, [label]);
+  context.baseEntries.set(heap.term, count, [label]);
   return [label];
 };
 
@@ -1377,7 +1380,7 @@ const emitUnrejected = (call: TracedCall, context: StepContext) => {
         free,
         ...held,
         ...getHeapFacts(heap, context),
-        ...getConstantFacts(call.operator, call.args, false, context),
+        ...getConstantFacts(call.operator, call.args, { isRefuted: false }, context),
       ],
       [],
     ),
@@ -2093,8 +2096,8 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   );
   const facts = [
     ...termFacts.map((fact) => getFactName(fact, context)),
-    ...getConstantFacts(call.operator, call.args, isRefuted, context),
-    ...inlined.flatMap((name) => getConstantFacts(name, [], false, context)),
+    ...getConstantFacts(call.operator, call.args, { isRefuted }, context),
+    ...inlined.flatMap((name) => getConstantFacts(name, [], { isRefuted: false }, context)),
   ];
   const isCounting = [call.operator, ...inlined].some((operator) => {
     const definition = context.definitions.get(operator);
@@ -2331,13 +2334,13 @@ export const getCallSteps = (
     statements: new Map(),
     labels: new Map(),
     calls: new Map(),
-    fieldFacts: new Map(),
+    fieldFacts: new PairMap(),
     domainFacts: new Map(),
     copyFacts: new Map(),
     heapFacts: new Map(),
     stateFields: new Set(options.terms.base.domain.map(String)),
     baseFrames: new Map(),
-    baseEntries: new Map(),
+    baseEntries: new PairMap(),
     frames: new Map(),
     heapEntries: new Map(),
     heapWrites: new Map(),

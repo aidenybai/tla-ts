@@ -10,14 +10,14 @@ const getModule = (
   params: readonly number[],
   results: readonly number[],
   code: readonly number[],
-  hasMemory = false,
+  options: { hasMemory?: boolean } = {},
 ) =>
   Uint8Array.from([
     ...HEADER,
     ...getSection(1, [1, 0x60, params.length, ...params, results.length, ...results]),
     ...getSection(3, [1, 0]),
-    ...(hasMemory ? getSection(5, [1, 0, 1]) : []),
-    ...getSection(7, hasMemory ? [2, 1, 0x66, 0, 0, 1, 0x6d, 2, 0] : [1, 1, 0x66, 0, 0]),
+    ...(options.hasMemory ? getSection(5, [1, 0, 1]) : []),
+    ...getSection(7, options.hasMemory ? [2, 1, 0x66, 0, 0, 1, 0x6d, 2, 0] : [1, 1, 0x66, 0, 0]),
     ...getSection(10, [1, code.length + 2, 0, ...code, 0x0b]),
   ]);
 
@@ -156,7 +156,7 @@ describe.each([
     });
     const printed = await print(
       cases.map((entry) => `WasmBinary(${entry.opcode}, ${entry.args.map(getLiteral).join(", ")})`),
-      true,
+      { isNative: true },
     );
     expect(printed.map(readValue)).toEqual(cases.map((entry) => entry.value));
   });
@@ -174,7 +174,7 @@ const getVectorModule = (opcode: number) =>
       ...(opcode < 128 ? [opcode] : [(opcode & 127) | 128, opcode >> 7]),
       ...VECTOR_END,
     ],
-    true,
+    { hasMemory: true },
   );
 
 const VECTORS = [
@@ -217,7 +217,7 @@ describe("vector instructions", () => {
         (pair) =>
           `WasmVectorBinary(${instruction.opcode}, <<${pair[0].join(", ")}>>, <<${pair[1].join(", ")}>>)`,
       ),
-      true,
+      { isNative: true },
     );
     expect(printed.map((text) => (text.match(/\d+/g) ?? []).map(Number))).toEqual(
       pairs.map((pair) => callVector(instruction.opcode, pair)),
@@ -238,10 +238,10 @@ const MODULES = [
   { title: "an unknown label", octets: getModule([], [], [0x0c, 5]) },
   { title: "unreachable code", octets: getModule([], [I32], [0x00, 0x6a]) },
   { title: "a load without a memory", octets: getModule([], [], [0x41, 0, 0x28, 2, 0, 0x1a]) },
-  { title: "a load", octets: getModule([], [], [0x41, 0, 0x28, 2, 0, 0x1a], true) },
+  { title: "a load", octets: getModule([], [], [0x41, 0, 0x28, 2, 0, 0x1a], { hasMemory: true }) },
   {
     title: "a load with a wide alignment",
-    octets: getModule([], [], [0x41, 0, 0x28, 3, 0, 0x1a], true),
+    octets: getModule([], [], [0x41, 0, 0x28, 3, 0, 0x1a], { hasMemory: true }),
   },
   { title: "a vector", octets: getModule([V128], [V128], [0x20, 0, 0xfd, 77]) },
   { title: "a null reference", octets: getModule([], [], [0xd0, 0x70, 0x1a]) },
@@ -251,7 +251,9 @@ const MODULES = [
 describe("the validator", () => {
   it.each(MODULES)("judges $title like V8", async (module) => {
     expect(
-      await print([`WasmRead(${getSequence(module.octets)}, WasmNoTypes).at # 0`], true),
+      await print([`WasmRead(${getSequence(module.octets)}, WasmNoTypes).at # 0`], {
+        isNative: true,
+      }),
     ).toEqual([WebAssembly.validate(module.octets) ? "TRUE" : "FALSE"]);
   });
 });

@@ -101,7 +101,7 @@ export const isSearchLimit = (node: ts.Node) => {
 };
 
 const DOCUMENTED_ERROR =
-  /(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g;
+  /(?:@throws\s*(?:\{\s*)?|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g;
 
 export const getDocumentedErrors = (node: ts.Node) =>
   ts

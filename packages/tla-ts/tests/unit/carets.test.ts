@@ -9,8 +9,8 @@ const getLine = (text: string) => {
   return `[items |-> <<${items.join(", ")}>>, left |-> Absent, right |-> Absent]`;
 };
 
-const getSteps = (text: string, start: number, isRight: boolean) => {
-  const flag = isRight ? "TRUE" : "FALSE";
+const getSteps = (text: string, start: number, options: { isRight: boolean }) => {
+  const flag = options.isRight ? "TRUE" : "FALSE";
   const step = (caret: string) => `CaretAside(<<${getLine(text)}>>, ${caret}, TRUE, ${flag})`;
   const first = step(`[line |-> 1, at |-> ${start}]`);
   const second = step(first);
@@ -19,14 +19,12 @@ const getSteps = (text: string, start: number, isRight: boolean) => {
 
 it("steps a caret through Hebrew within English as the screen shows it", async () => {
   const text = "Hello אבגדהו World";
-  expect(await print([...getSteps(text, 4, true), ...getSteps(text, 14, false)], true)).toEqual([
-    "5",
-    "6",
-    "11",
-    "13",
-    "12",
-    "7",
-  ]);
+  expect(
+    await print(
+      [...getSteps(text, 4, { isRight: true }), ...getSteps(text, 14, { isRight: false })],
+      { isNative: true },
+    ),
+  ).toEqual(["5", "6", "11", "13", "12", "7"]);
 });
 
 it("moves by words, marks and sentences", async () => {
@@ -42,7 +40,7 @@ it("moves by words, marks and sentences", async () => {
         `CaretBySentence(${lines}, ${getCaret(5)}, TRUE, TRUE).at`,
         `CaretBySentence(${lines}, ${getCaret(20)}, FALSE, FALSE).at`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["7", "10", "7", "18", "17", "18"]);
 });
@@ -55,7 +53,9 @@ const getSpans = (text: string, places: number[]) => {
 // https://www.unicode.org/reports/tr29/#Word_Boundaries
 it("finds the word that a double click selects, as Chromium does", async () => {
   const text = "one two-three four_5 it's 3.14, (x) end";
-  expect(await print(getSpans(text, [0, 3, 5, 7, 14, 23, 27, 30, 32, 39]), true)).toEqual([
+  expect(
+    await print(getSpans(text, [0, 3, 5, 7, 14, 23, 27, 30, 32, 39]), { isNative: true }),
+  ).toEqual([
     "<<0, 3>>",
     "<<3, 4>>",
     "<<4, 7>>",
@@ -75,7 +75,7 @@ it("finds the paragraph that a triple click selects in a field", async () => {
   expect(
     await print(
       places.map((place) => `CaretParagraph(${units}, ${place})`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<0, 3>>", "<<0, 3>>", "<<3, 5>>", "<<5, 5>>"]);
 });

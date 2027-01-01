@@ -34,7 +34,7 @@ const CASES: readonly (readonly [string, string])[] = [
 it.each([true, false])("places blocks and text beside floats (native: %s)", async (isNative) => {
   const printed = await print(
     CASES.map((one) => one[0]),
-    isNative,
+    { isNative },
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });
@@ -50,7 +50,13 @@ it("scrolls to no box without an area", async () => {
     getNought("text", 0, 64),
     getNought("box", 64, 64),
   ];
-  expect(await print(cases, false)).toEqual(["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"]);
+  expect(await print(cases, { isNative: false })).toEqual([
+    "TRUE",
+    "TRUE",
+    "TRUE",
+    "FALSE",
+    "FALSE",
+  ]);
 });
 
 it("keeps the floats after a space on the line before", async () => {
@@ -72,7 +78,7 @@ it("keeps the floats after a space on the line before", async () => {
         getEnd([text, forced, float, text]),
         getEnd([text, space, getLoose("positioned"), text]),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["3", "5", "2", "2", "2"]);
 });

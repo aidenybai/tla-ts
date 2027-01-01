@@ -101,7 +101,7 @@ IN [i \\in DOMAIN wide |-> (wide[i] + 32) \\div 64] \\o <<>>`,
 it("shares a table's width and height among its columns and rows", async () => {
   const printed = await print(
     CASES.map((one) => one[0]),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });

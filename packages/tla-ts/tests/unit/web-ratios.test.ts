@@ -14,7 +14,7 @@ it("limits a width that comes from a height by what the ratio makes of the heigh
         getWidth("500px", "10px"),
         getWidth("auto", "max-content"),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["32000", "640", "640"]);
 });
@@ -36,7 +36,7 @@ it("gives the image of a marker what it lacks of a size from a square as wide as
         getSize("30", "", ""),
         getSize("30", "", "2"),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<16, 16>>", "<<16, 8>>", "<<4, 16>>", "<<30, 16>>", "<<30, 15>>"]);
 });

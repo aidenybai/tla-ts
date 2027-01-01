@@ -16,7 +16,7 @@ const checkTexts = async (rows: readonly CounterRow[], rules = "") => {
         .map((unit) => unit.charCodeAt(0))
         .join(", ")}>>`,
   );
-  expect(await print(checks, true)).toEqual(rows.map(() => "TRUE"));
+  expect(await print(checks, { isNative: true })).toEqual(rows.map(() => "TRUE"));
 };
 
 // https://github.com/web-platform-tests/wpt/tree/master/css/css-counter-styles
@@ -133,7 +133,7 @@ it("points the arrows of disclosures along the lines and the blocks", async () =
   const modes = ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"];
   const printed = await print(
     modes.flatMap((mode) => [getArrows(mode, "ltr"), getArrows(mode, "rtl")]),
-    false,
+    { isNative: false },
   );
   const getUnits = (text: string) =>
     `<<${text
@@ -165,5 +165,5 @@ it("takes quotation marks from the longest tag of a language that has its own", 
         .map((mark) => `<<${mark.charCodeAt(0)}>>`)
         .join(", ")}>>`,
   );
-  expect(await print(checks, false)).toEqual(rows.map(() => "TRUE"));
+  expect(await print(checks, { isNative: false })).toEqual(rows.map(() => "TRUE"));
 });

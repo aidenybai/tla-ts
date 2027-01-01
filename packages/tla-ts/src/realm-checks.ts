@@ -7,7 +7,7 @@ export const isError = (value: unknown): value is Error =>
 
 export const isErrorNamed = (
   value: unknown,
-  name: "RangeError" | "SyntaxError" | "TypeError",
+  name: "EvalError" | "RangeError" | "SyntaxError" | "TypeError",
 ): value is Error => isError(value) && value.name === name;
 
 export const isErrorPrototype = (value: unknown, name: string) =>

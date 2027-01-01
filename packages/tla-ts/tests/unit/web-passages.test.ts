@@ -24,7 +24,7 @@ it("reads the text directives of a fragment", async () => {
   expect(
     await print(
       cases.map((entry) => `PassageParsed(N("${entry[0]}")) = ${entry[1]}`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -56,7 +56,7 @@ it("finds a text directive's range between word boundaries", async () => {
         (entry) =>
           `LET text == PassageRead(PassageNoText, Null, N("${text}"), FALSE).text at == PassageSeek(text, PassageParsed(N("text=${entry[0]}"))[1], 1) IN IF at = Absent THEN ${getBoolean(entry[1] === undefined)} ELSE SubSeq(text, at[1], at[2] - 1) = N("${entry[1] ?? ""}")`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -73,7 +73,7 @@ it("compares text without case and accents and keeps blocks apart", async () => 
         `PassageCut(WebParseUrl(N("https://one.example/#here:~:text=a"), Empty).url).directive = N("text=a")`,
         `PassageCut(WebParseUrl(N("https://one.example/#here:~:text=a"), Empty).url).url.fragment = N("here")`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE", "TRUE", "TRUE"]);
 });

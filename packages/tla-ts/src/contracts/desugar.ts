@@ -134,17 +134,29 @@ const getOperator = (node: ts.Node, languageName: string) =>
     ? node.expression.name.text
     : undefined;
 
-const skipParentheses = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ? skipParentheses(node.expression) : node;
+const skipParentheses = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  return current;
+};
 
-const isDiscarded = (node: ts.Node): boolean =>
-  ts.isExpressionStatement(node.parent) ||
-  ((ts.isParenthesizedExpression(node.parent) ||
-    ts.isPrefixUnaryExpression(node.parent) ||
-    ts.isVoidExpression(node.parent) ||
-    (ts.isBinaryExpression(node.parent) &&
-      node.parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken)) &&
-    isDiscarded(node.parent));
+const isDiscarded = (node: ts.Node): boolean => {
+  let current = node;
+  for (;;) {
+    if (ts.isExpressionStatement(current.parent)) return true;
+    if (
+      !(
+        ts.isParenthesizedExpression(current.parent) ||
+        ts.isPrefixUnaryExpression(current.parent) ||
+        ts.isVoidExpression(current.parent) ||
+        (ts.isBinaryExpression(current.parent) &&
+          current.parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken)
+      )
+    )
+      return false;
+    current = current.parent;
+  }
+};
 
 const getCallback = (node: ts.Expression | undefined) => {
   const callback = node === undefined ? undefined : skipParentheses(node);
@@ -243,8 +255,14 @@ const listLiteralTexts = (node: ts.TypeNode): string[] =>
         ? ["true", "false"]
         : [node.getText()];
 
-const isEntityName = (node: ts.Expression): boolean =>
-  ts.isIdentifier(node) || (ts.isPropertyAccessExpression(node) && isEntityName(node.expression));
+const isEntityName = (node: ts.Expression): boolean => {
+  let current = node;
+  for (;;) {
+    if (ts.isIdentifier(current)) return true;
+    if (!ts.isPropertyAccessExpression(current)) return false;
+    current = current.expression;
+  }
+};
 
 const listOwnLoops = (node: ts.Node): ts.IterationStatement[] => {
   const loops: ts.IterationStatement[] = [];
@@ -466,23 +484,33 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   };
 
   const isAssuming = (node: ts.Node) =>
-    findCalls(node, "assume", true).length > 0 ||
-    findCalls(node, "assumes", true).some((call) => call.arguments.length > 1);
+    findCalls(node, "assume", { isNested: true }).length > 0 ||
+    findCalls(node, "assumes", { isNested: true }).some((call) => call.arguments.length > 1);
 
   const wrapMet = (name: string, holds: string) =>
     `${MET_NAME}(${JSON.stringify(`${fileName.replace(/^.*[\\/]/, "")}:${name}`)}, ${holds})`;
 
   const isRequired = (node: ts.Node): boolean => {
-    const parent = node.parent;
-    if (ts.isParenthesizedExpression(parent)) return isRequired(parent);
-    if (ts.isConditionalExpression(parent)) return parent.condition !== node && isRequired(parent);
-    if (ts.isBinaryExpression(parent)) {
-      const kind = parent.operatorToken.kind;
-      return (
-        (kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken) && isRequired(parent)
-      );
+    let current = node;
+    for (;;) {
+      const parent = current.parent;
+      if (ts.isParenthesizedExpression(parent)) {
+        current = parent;
+        continue;
+      }
+      if (ts.isConditionalExpression(parent)) {
+        if (parent.condition === current) return false;
+        current = parent;
+        continue;
+      }
+      if (ts.isBinaryExpression(parent)) {
+        const kind = parent.operatorToken.kind;
+        if (!(kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken)) return false;
+        current = parent;
+        continue;
+      }
+      return ts.isArrowFunction(parent) || ts.isReturnStatement(parent);
     }
-    return ts.isArrowFunction(parent) || ts.isReturnStatement(parent);
   };
 
   const lowerQuantifier = (call: ts.CallExpression, operator: string, lawName?: string) => {
@@ -591,13 +619,17 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       );
     });
 
-  const findCalls = (node: ts.Node, name: string, isNested: boolean): ts.CallExpression[] => {
+  const findCalls = (
+    node: ts.Node,
+    name: string,
+    options: { isNested: boolean },
+  ): ts.CallExpression[] => {
     const operator = getOperator(node, languageName);
     if (operator === name && ts.isCallExpression(node)) return [node];
-    if (operator === "assumes" && !isNested) return [];
+    if (operator === "assumes" && !options.isNested) return [];
     const found: ts.CallExpression[] = [];
     ts.forEachChild(node, (child) => {
-      found.push(...findCalls(child, name, isNested));
+      found.push(...findCalls(child, name, { isNested: options.isNested }));
     });
     return found;
   };
@@ -612,7 +644,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const lowerFrame = (node: ts.Expression, contextType: string) => {
     const callback = getCallback(node);
     if (callback === undefined) return "undefined";
-    const lists = findCalls(callback.body, "modifies", false).flatMap((call) => {
+    const lists = findCalls(callback.body, "modifies", { isNested: false }).flatMap((call) => {
       const body = getCallback(call.arguments[0])?.body;
       const list = body === undefined || ts.isBlock(body) ? undefined : skipParentheses(body);
       return list !== undefined && ts.isArrayLiteralExpression(list) ? [list] : [];
@@ -890,7 +922,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     replace(
       statement.node.getStart(file),
       statement.node.end,
-      `${getBreak(statement.node.getStart(file))}${getTag("contract", method === undefined ? "" : "receiver")} export const ${contractName} = (${receiver}...args: Parameters<typeof ${type}>): boolean => $tlaContract(${subjectText}, ${method === undefined ? "undefined" : "self"}, args, ${lowered}); ${isNamed ? declared : isEntity ? "" : `const ${subjectName} = ${lower(subject)};`}${purpose === "prove" ? ` $tlaDefine(${subjectText}, ${lowered}, ${findCalls(spec, "assumes", true).length > 0 ? "undefined" : lowerFrame(spec, contextType)}, ${JSON.stringify(base.replace(/\W+/g, "_"))}, () => ${subjectText});` : ""}`,
+      `${getBreak(statement.node.getStart(file))}${getTag("contract", method === undefined ? "" : "receiver")} export const ${contractName} = (${receiver}...args: Parameters<typeof ${type}>): boolean => $tlaContract(${subjectText}, ${method === undefined ? "undefined" : "self"}, args, ${lowered}); ${isNamed ? declared : isEntity ? "" : `const ${subjectName} = ${lower(subject)};`}${purpose === "prove" ? ` $tlaDefine(${subjectText}, ${lowered}, ${findCalls(spec, "assumes", { isNested: true }).length > 0 ? "undefined" : lowerFrame(spec, contextType)}, ${JSON.stringify(base.replace(/\W+/g, "_"))}, () => ${subjectText});` : ""}`,
     );
   };
 

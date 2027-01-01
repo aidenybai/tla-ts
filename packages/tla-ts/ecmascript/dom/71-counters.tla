@@ -237,11 +237,12 @@ TallyQuotes(g, target) ==
       isInner == WebIs(g.s, parent, "Element") \/ WebIsShadowRoot(g.s, parent)
   IN IF text = N("auto") THEN QuoteMarks(WebLower(WebLanguage(g.s, IF isInner THEN parent ELSE target.node))) ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
 \* What the content property of a target makes, as [pieces, depth, counters], with pieces of [k "text", units] and images. What is
-\* after a slash is only read out.
-TallyContent(g, target, counters, depth) ==
+\* after a slash is only read out, which isTold asks for.
+TallyContent(g, target, counters, depth, isTold) ==
   LET tokens == CssNoSpace(CssTokensOf(g.cx.known[target].used[N("content")]))
       slash == {i \in DOMAIN tokens : CssIsChar(tokens, i, 47)}
-      shown == IF slash = {} THEN tokens ELSE SubSeq(tokens, 1, (CHOOSE i \in slash : \A j \in slash : i <= j) - 1)
+      cut == CHOOSE i \in slash : \A j \in slash : i <= j
+      shown == IF slash = {} THEN tokens ELSE IF isTold THEN SubSeq(tokens, cut + 1, Len(tokens)) ELSE SubSeq(tokens, 1, cut - 1)
       quotes == TallyQuotes(g, target)
       Mark(level, isClose) == IF quotes = <<>> THEN <<>> ELSE quotes[2 * LayoutMin(level + 1, Len(quotes) \div 2) - (IF isClose THEN 0 ELSE 1)]
       Text(acc, units) == [acc EXCEPT !.pieces = Append(@, [k |-> "text", units |-> units])]
@@ -273,7 +274,7 @@ TallyMarked(g, acc, target) ==
       v == g.cx.known[target].used
       set == acc.made[target].counters
       at == TallyAt(set, N("list-item"))
-      content == TallyContent(g, mark, set, acc.depth)
+      content == TallyContent(g, mark, set, acc.depth, FALSE)
       image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE StandImage(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
       hasImage == IF image = Absent THEN FALSE ELSE image.k = "paint" \/ (IF image.k = "paint" THEN FALSE ELSE StandRequest(g, image).data # Absent)
       side == NumDiv(LayoutNum(LayoutOr(LayoutLength(N("left"), v[N("font-size")], 0), 0)), v[N("-zoom")])
@@ -286,7 +287,7 @@ TallyMarked(g, acc, target) ==
 TallyGenerated(g, acc, target, place) ==
   LET v == g.cx.known[target].used
       entered == TallyEnter(g, acc, target, place, FALSE)
-      content == TallyContent(g, target, entered.last, entered.depth)
+      content == TallyContent(g, target, entered.last, entered.depth, FALSE)
       put == [entered EXCEPT !.last = content.counters, !.depth = content.depth, !.made = (target :> [counters |-> content.counters, pieces |-> content.pieces]) @@ @]
   IN IF target \notin DOMAIN g.cx.known THEN acc ELSE IF v[N("content")] \in {N("none"), N("normal")} \/ v[N("display")] = N("none") THEN acc ELSE TallyMarked(g, put, target)
 \* Walks the flat tree. A place is [home, source, wall]: the parent, the counters of the sibling before or else of the parent, and what

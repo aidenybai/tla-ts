@@ -26,7 +26,7 @@ it("combines a text, but no part of a longer one that the edge of a box cuts", a
         getParts("all", [getInline("own", ""), getText("own", "34"), getInline("own", "")]),
         getParts("all", [getText("own", " "), getInline("plain", getText("plain", "34"))]),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual([
     '<<<<"combined", 1, 4>>>>',
@@ -43,7 +43,7 @@ it("combines each run of digits that isn't too long", async () => {
         getParts("digits 2", [getText("own", "a12b345")]),
         getParts("digits 4", [getText("own", "12"), getInline("own", getText("own", "34a5"))]),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual([
     '<<<<"plain", 1, 1>>, <<"combined", 2, 3>>, <<"plain", 4, 7>>>>',
@@ -53,13 +53,9 @@ it("combines each run of digits that isn't too long", async () => {
 
 it("gives combined full-width characters their plain forms", async () => {
   const narrow = (code: number) => `CasingOf(<<${code}>>, N("-narrow"), N("ja"), TRUE)[1][1]`;
-  expect(await print([65298, 65313, 12288, 65505, 26376].map(narrow), false)).toEqual([
-    "50",
-    "65",
-    "32",
-    "163",
-    "26376",
-  ]);
+  expect(await print([65298, 65313, 12288, 65505, 26376].map(narrow), { isNative: false })).toEqual(
+    ["50", "65", "32", "163", "26376"],
+  );
 });
 
 it("reads the glyph that a font has for vertical text", async () => {
@@ -73,10 +69,9 @@ it("reads the glyph that a font has for vertical text", async () => {
   ].flatMap((row) => row.flatMap((short) => [Math.floor(short / 256), short % 256]));
   const font = `[bytes |-> <<${table.join(", ")}>>, tables |-> N("GSUB") :> [at |-> 0]]`;
   expect(
-    await print(
-      [`FontSwapped(${font}, N("vert"), 7)`, `FontSwapped(${font}, N("vert"), 8)`],
-      false,
-    ),
+    await print([`FontSwapped(${font}, N("vert"), 7)`, `FontSwapped(${font}, N("vert"), 8)`], {
+      isNative: false,
+    }),
   ).toEqual(["9", "8"]);
 });
 
@@ -89,5 +84,5 @@ it("capitalizes no letter in the middle of a word that started in another text",
     `${getShown("his text", "capitalize -within")} = N("his Text")`,
     `${getShown(" his text", "capitalize -within")} = N(" His Text")`,
   ];
-  expect(await print(holds, true)).toEqual(holds.map(() => "TRUE"));
+  expect(await print(holds, { isNative: true })).toEqual(holds.map(() => "TRUE"));
 });

@@ -10,7 +10,7 @@ describe("stacking", () => {
         ["7", "-1", "2147483647", "-2147483648", "99999999999"].map(
           (text) => `LayoutWhole(N("${text}"))`,
         ),
-        isNative,
+        { isNative },
       ),
     ).toEqual(["7", "-1", "2147483647", "-2147483647", "2147483647"]);
   });
@@ -21,7 +21,7 @@ describe("stacking", () => {
         ["auto", "opacity, transform", "-webkit-transform", "color"].map(
           (words) => `LayoutWillChange(${getHint(words)}, {N("transform")})`,
         ),
-        isNative,
+        { isNative },
       ),
     ).toEqual(["FALSE", "TRUE", "TRUE", "FALSE"]);
   });
@@ -30,10 +30,9 @@ describe("stacking", () => {
     const getMix = (first: string, second: string) =>
       `CssText(TweenTransforms(TweenBetween(PosZero), CssPartsOfText(N("transform"), N("${first}")), CssPartsOfText(N("transform"), N("${second}")))) = N("${first}")`;
     expect(
-      await print(
-        [getMix("rotate(90deg)", "rotate(0deg)"), getMix("rotate(360deg)", "scale(1)")],
+      await print([getMix("rotate(90deg)", "rotate(0deg)"), getMix("rotate(360deg)", "scale(1)")], {
         isNative,
-      ),
+      }),
     ).toEqual(["TRUE", "FALSE"]);
   });
 });
@@ -53,7 +52,7 @@ it("flattens the depth in a box with a mask, a clip or a backdrop filter", async
         getDeep({ "mask-image": "url(a.png)" }),
         getDeep({ "backdrop-filter": "invert(0)" }),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE", "FALSE"]);
 });

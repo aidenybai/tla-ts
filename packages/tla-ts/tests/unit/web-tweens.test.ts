@@ -10,7 +10,7 @@ const printHalves = async (rows: readonly (readonly [string, string, string, str
       const mixed = `TweenMerged(N("${row[0]}"), Absent, TweenBetween(TweenHalf), ${parts(row[0], row[1])}, ${parts(row[0], row[2])})`;
       return `LET mixed == ${mixed} IN IF mixed = Absent THEN "jumps" ELSE IF CssText(mixed) = N("${row[3]}") THEN "right" ELSE "wrong"`;
     }),
-    false,
+    { isNative: false },
   );
 
 const TRACKS: readonly (readonly [string, string, string, string])[] = [
@@ -77,7 +77,7 @@ it("keeps keyframes in a scope but not in a style rule", async () => {
   const rules = `CssRulesOf(N("@scope (.a) { @keyframes one {} } .a { @keyframes one {} @scope (.b) { @keyframes one {} } }"), FALSE)`;
   const printed = await print(
     [`<<Len(${rules}[1].rules), Len(${rules}[2].rules), Len(${rules}[2].rules[1].rules)>>`],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["<<1, 1, 0>>"]);
 });
@@ -104,7 +104,7 @@ it("writes an end of a move with the percentage that it goes to", async () => {
   ] as const;
   const printed = await print(
     rows.map((row) => `${getEnd(row[0], row[1], row[2])} = N("${row[3]}")`),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(rows.map(() => "TRUE"));
 });
@@ -118,7 +118,7 @@ it("writes the sides of an inset with the percentages that they go to", async ()
       getEnd("inset(50px)", "inset(10px 20px)"),
       getEnd("inset(calc(10% + 50px))", "inset(20%)"),
     ],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["TRUE", "FALSE", "FALSE"]);
 });

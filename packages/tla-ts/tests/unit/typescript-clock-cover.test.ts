@@ -563,7 +563,7 @@ Next == /\\ heap.time.bounds[0][1].c.mag[1] > 1
   });
 });
 
-const createBound = (units: number, isInclusive: boolean) =>
+const createBound = (units: number, options: { isInclusive: boolean }) =>
   createRecord([
     [
       "c",
@@ -572,7 +572,7 @@ const createBound = (units: number, isInclusive: boolean) =>
         ["neg", units < 0],
       ]),
     ],
-    ["ns", isInclusive],
+    ["ns", options.isInclusive],
   ]);
 
 const UNBOUNDED = createRecord([["inf", true]]);
@@ -599,30 +599,42 @@ const isCovered = (state: Value[], stored: Value[]) => {
 
 describe("covers a state by one with looser bounds and nothing else different", () => {
   it.each<[string, Value, Value]>([
-    ["a smaller number", createBound(3, true), createBound(5, true)],
-    ["a number below zero", createBound(-5, true), createBound(-3, true)],
-    ["the same number, which it excludes", createBound(3, false), createBound(3, true)],
-    ["any number, where the other has none", createBound(3, true), UNBOUNDED],
+    [
+      "a smaller number",
+      createBound(3, { isInclusive: true }),
+      createBound(5, { isInclusive: true }),
+    ],
+    [
+      "a number below zero",
+      createBound(-5, { isInclusive: true }),
+      createBound(-3, { isInclusive: true }),
+    ],
+    [
+      "the same number, which it excludes",
+      createBound(3, { isInclusive: false }),
+      createBound(3, { isInclusive: true }),
+    ],
+    ["any number, where the other has none", createBound(3, { isInclusive: true }), UNBOUNDED],
   ])("where its bound is %s", (_title, tighter, looser) => {
     expect(isCovered(createState(tighter), createState(looser))).toBe(true);
     expect(isCovered(createState(looser), createState(tighter))).toBe(false);
   });
 
   it("still, after a state with a tighter bound is stored", () => {
-    const states = [5, 3].map((units) => createState(createBound(units, true)));
+    const states = [5, 3].map((units) => createState(createBound(units, { isInclusive: true })));
     const cover = createClockCover(states);
     for (const [position, state] of states.entries()) cover.add(state, position);
-    expect(cover.isCovered(createState(createBound(4, true)))).toBe(true);
-    expect(cover.isCovered(createState(createBound(6, true)))).toBe(false);
+    expect(cover.isCovered(createState(createBound(4, { isInclusive: true })))).toBe(true);
+    expect(cover.isCovered(createState(createBound(6, { isInclusive: true })))).toBe(false);
   });
 
   it("but not where the last read differs", () => {
-    const bound = createBound(3, true);
+    const bound = createBound(3, { isInclusive: true });
     expect(isCovered(createState(bound, 1), createState(bound, 2))).toBe(false);
   });
 
   it("but not where another value differs and the hashes don't", () => {
-    const bound = createBound(3, true);
+    const bound = createBound(3, { isInclusive: true });
     const found = new Map<number, number>();
     let calls = 0;
     let hash = getStateHash(createState(bound, 1, calls));
@@ -637,10 +649,10 @@ describe("covers a state by one with looser bounds and nothing else different", 
 });
 
 it("sees a new time where the state before it has another time or none", () => {
-  const state = createState(createBound(3, true));
+  const state = createState(createBound(3, { isInclusive: true }));
   const untimed: Value[] = [createRecord([["calls", 0]])];
   expect(hasNewTime(state, state)).toBe(false);
-  expect(hasNewTime(state, createState(createBound(5, true)))).toBe(true);
+  expect(hasNewTime(state, createState(createBound(5, { isInclusive: true })))).toBe(true);
   expect(hasNewTime(state, untimed)).toBe(true);
   expect(hasNewTime(untimed, state)).toBe(false);
 });
@@ -669,7 +681,7 @@ describe("proves a counter where each queued state covers the one before it", ()
     ["but not more", 10_001, { kind: "unproved" }],
   ])("%s", (_title, count, proof) => {
     const roots = Array.from({ length: count }, (_value, index) => ({
-      state: createState(createBound(index + 1, true), 1, createNumber(index)),
+      state: createState(createBound(index + 1, { isInclusive: true }), 1, createNumber(index)),
       level: 1,
     }));
     const proved = proveCounter(
@@ -677,7 +689,7 @@ describe("proves a counter where each queued state covers the one before it", ()
       {
         roots,
         expand: (_states, _levels, position, _isSeen, onSuccessor) => {
-          const bound = createBound(position + 1, true);
+          const bound = createBound(position + 1, { isInclusive: true });
           onSuccessor({ state: createState(bound, 1, createUnknown(1)), action: undefined });
           return 1;
         },

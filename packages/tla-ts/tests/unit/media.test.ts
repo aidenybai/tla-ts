@@ -19,7 +19,7 @@ const getSummary = (file: string) =>
 
 // https://www.rfc-editor.org/rfc/rfc7845#section-4.3 takes the pre-skip off the last file's duration.
 it("reads the durations, sizes and tracks of media files", async () => {
-  const printed = await print([WEBM, MP4, OGG].map(getSummary), true);
+  const printed = await print([WEBM, MP4, OGG].map(getSummary), { isNative: true });
   expect(printed.map(getText)).toEqual(["0.4 32x16 1", "0.05 0x0;fra 0", "0.05 0x0; 0"]);
 });
 
@@ -33,7 +33,7 @@ it("tells which types it can play", async () => {
   ];
   const printed = await print(
     types.map((type) => `ReelCanPlay(${getUnits(type)})`),
-    true,
+    { isNative: true },
   );
   expect(printed.map(getText)).toEqual(["probably", "maybe", "maybe", "", ""]);
 });
@@ -65,7 +65,7 @@ const getCue = (index: number) =>
 it("reads a WebVTT file's cues and regions", async () => {
   const [first, second, count] = await print(
     [getCue(1), getCue(2), `IntUnits(Len(VttRead(${getUnits(VTT)}).cues))`],
-    true,
+    { isNative: true },
   );
   expect(getText(first)).toBe("intro|1.5|3602.25|start|Hello <b>world</b>\nagain|100|0");
   expect(getText(second)).toBe("|3|2|center|backwards|100|0");
@@ -73,6 +73,6 @@ it("reads a WebVTT file's cues and regions", async () => {
 });
 
 it("refuses a WebVTT file without its signature", async () => {
-  const [refused] = await print([`VttRead(${getUnits("WEBVT\n\n")}) = Absent`], true);
+  const [refused] = await print([`VttRead(${getUnits("WEBVT\n\n")}) = Absent`], { isNative: true });
   expect(refused).toBe("TRUE");
 });

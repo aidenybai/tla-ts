@@ -116,7 +116,7 @@ describe.each([
             .map((_piece, index) => `Len(${getUnits(pieces.slice(0, index + 1).join(" "))})`);
           return `(${getPieces(getUnits(innerCase.replaceAll(" ÷", "")), getStyle("normal", "auto"))}) = {${ends.join(", ")}}`;
         }),
-        mode.isNative,
+        { isNative: mode.isNative },
       ),
     ).toEqual(CASES.map(() => "TRUE"));
   });
@@ -124,10 +124,9 @@ describe.each([
   // https://drafts.csswg.org/css-text-4/#word-break-property
   it("breaks between all letters for break-all", async () => {
     expect(
-      await print(
-        [`(${getPieces('N("ab, c")', getStyle("break-all", "auto"))}) = {1, 4}`],
-        mode.isNative,
-      ),
+      await print([`(${getPieces('N("ab, c")', getStyle("break-all", "auto"))}) = {1, 4}`], {
+        isNative: mode.isNative,
+      }),
     ).toEqual(["TRUE"]);
   });
 
@@ -139,7 +138,7 @@ describe.each([
           `(${getPieces("<<12363, 12353>>", getStyle("normal", "strict"))}) = {}`,
           `(${getPieces("<<12363, 12353>>", getStyle("normal", "loose"))}) = {1}`,
         ],
-        mode.isNative,
+        { isNative: mode.isNative },
       ),
     ).toEqual(["TRUE", "TRUE"]);
   });
@@ -153,7 +152,7 @@ it("counts the spaces before a character that has no width", async () => {
   expect(
     await print(
       [getTight(getItem("text", 2, 0, "stay")), getTight(getItem("text", 1, 0, "stay"))],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["768", "512"]);
 });
