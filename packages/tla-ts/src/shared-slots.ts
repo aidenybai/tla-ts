@@ -6,7 +6,7 @@ const MAXIMUM_PAGES = 1 << 16;
 const SLOT_BYTES = 8;
 const PAGE_WORDS = PAGE_BYTES / 4;
 const PAGE_SLOTS = PAGE_BYTES / SLOT_BYTES;
-const LEAST_RESERVED_WORDS = process.env.XS === undefined ? 1 << 20 : 2 ** Number(process.env.XS);
+const LEAST_RESERVED_WORDS = 1 << 20;
 
 /** Shared memory for a table that can grow where it is, or undefined if the process can't reserve it. */
 export const reserveSlots = (count: number): WebAssembly.Memory | undefined => {

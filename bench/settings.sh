@@ -1,4 +1,7 @@
-VARIANTS="565bd12 5470415 5470415,XS=60 5470415,XC=40,XG=1e9 5470415,XC=16 5470415,XD=1"
-ROUNDS=9
-MINUTES=20
-JOBS_a="ewd2/EWD840MC2:1 bench/EWD840/EWD840:1"
+VARIANTS="340abc1"
+ROUNDS=7
+MINUTES=40
+JOBS_a="ewd2/EWD840MC2:1 bench/EWD840/EWD840:1 bench/Commit/Commit:1 m393/M393:1"
+JOBS_b="m393/M393:1 bench/MCBakery/MCBakery:1 n295/N295:1 h73/H73:1"
+JOBS_c="bench/MCbtree/MCbtree:1 h106/H106:1:-lncheck:final bench/FastPaxos/FastPaxos:1 sv/SlushProtocol/Slush:1:-config:SlushSmall.cfg"
+JOBS_d="lg12/LG12:1 lg12/LG12:4"

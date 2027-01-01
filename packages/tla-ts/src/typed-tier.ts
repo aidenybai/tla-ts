@@ -1,4 +1,9 @@
-import { COLLECTION_STATES, collectGarbage, isBun } from "./collect-garbage";
+import {
+  COLLECTION_STATES,
+  GROWTH_BEFORE_COLLECTION,
+  collectGarbage,
+  isBun,
+} from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -14142,8 +14147,9 @@ const runPasses = <Result>(
     try {
       return runUnsorted(plains);
     } catch (error) {
-      const retry = (flags: Partial<Plains>) =>
-        run({
+      const retry = (flags: Partial<Plains>) => {
+        if (plains.statistics.distinct >= LEAST_DISCARDED_STATES) collectGarbage();
+        return run({
           ...plains,
           ids: new Map(),
           values: [],
@@ -14153,11 +14159,11 @@ const runPasses = <Result>(
           statistics: createSearchCounts(),
           ...flags,
         });
+      };
       if (error === INIT) return retry({});
       if (error instanceof PackedRowsFound) {
         const rows = error.rows;
         const states = error.states;
-        collectGarbage();
         return retry({
           rows,
           packedStates: states,
@@ -14910,13 +14916,7 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
-const INTERVAL = process.env.XC === undefined ? COLLECTION_STATES : 2 ** Number(process.env.XC);
-const probe = (name: string) => {
-  if (process.env.XD === undefined) return;
-  const use = process.memoryUsage();
-  console.error("PROBE", name, "ms", performance.now() | 0, "rss", (use.rss / 1048576) | 0, "peak", (process.resourceUsage().maxRSS / 1024) | 0, "heap", (use.heapTotal / 1048576) | 0, "used", (use.heapUsed / 1048576) | 0, "external", (use.external / 1048576) | 0);
-};
-const GROWTH_BEFORE_COLLECTION = 4;
+const LEAST_DISCARDED_STATES = 1 << 10;
 
 const search = (
   environment: Environment,
@@ -15521,6 +15521,7 @@ const search = (
       isLong: () => performance.now() - initialsStartedAt >= LEAST_MS_BEFORE_THREADS,
     });
   program.level.value = 1;
+  let collectInitialAt = COLLECTION_STATES;
   try {
     forEachInitial((state) => {
       const values =
@@ -15535,7 +15536,10 @@ const search = (
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
-      if ((statistics.distinct & (COLLECTION_STATES - 1)) === 0) collectGarbage();
+      if (statistics.distinct >= collectInitialAt) {
+        collectGarbage();
+        collectInitialAt += COLLECTION_STATES;
+      }
     });
     initialChecks?.finish();
     if (initialChecks?.isLoaded() === true) {
@@ -15551,7 +15555,6 @@ const search = (
     initialStarts.data = new Int32Array(0);
   }
   const initialStates = { generated: statistics.generated, distinct: statistics.distinct };
-  probe("INIT " + statistics.distinct);
   check.reportInitialStates(
     initialStates,
     live && {
@@ -15783,7 +15786,6 @@ const search = (
       merged === statistics.distinct &&
       merged >= LEAST_SHARED_FINGERPRINTS &&
       isActualProbabilityShown(merged, statistics.generated);
-    probe("DONE");
     if (!isWaitingForDistance) threads.stop();
   };
   const addLastFingerprints = () => {
@@ -16185,17 +16187,14 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
-    let collectAt = process.env.XG === undefined ? 2 * statistics.distinct : Infinity;
-    let collectAfter = first + INTERVAL;
+    let collectAt = (GROWTH_BEFORE_COLLECTION / 2) * statistics.distinct;
+    let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
-      if (chunkEnd >> 14 !== (chunkEnd - 1024) >> 14) probe("AT " + chunkEnd + " of " + statistics.distinct);
       if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
-        probe("MERGED " + chunkEnd + " of " + statistics.distinct);
         collectGarbage();
-        probe("SWEPT");
         collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
-        collectAfter = chunkEnd + INTERVAL;
+        collectAfter = chunkEnd + COLLECTION_STATES;
       }
       unread.page = keys.pages.length - 1;
       unread.data = keys.pages[unread.page];
@@ -16859,9 +16858,7 @@ const search = (
       if (index + 1 === mergeAt) index = skipMerged(index);
     }
   }
-  probe("LASSO");
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
-  probe("SOLVED");
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
