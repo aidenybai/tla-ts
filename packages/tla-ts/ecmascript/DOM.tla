@@ -1557,6 +1557,7 @@ RECURSIVE AnimationFrameProvider_cancelAnimationFrame(_, _, _)
 RECURSIVE WebRunFrames(_, _)
 RECURSIVE WebRunFrameTask(_)
 RECURSIVE WebIsHeld(_, _)
+RECURSIVE WebTaskWaits(_, _)
 RECURSIVE WebNextTask(_, _, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
@@ -3805,12 +3806,23 @@ RECURSIVE CSSStyleProperties_get_cssFloat(_, _)
 RECURSIVE CSSStyleProperties_set_cssFloat(_, _, _)
 RECURSIVE FocusShownBy(_, _)
 RECURSIVE FocusIsOwned(_, _)
-RECURSIVE FocusIsSlot(_, _)
+RECURSIVE FocusMap(_, _)
+RECURSIVE FocusBoxes(_, _, _)
+RECURSIVE FocusIsBefore(_, _)
+RECURSIVE FocusRead(_, _)
+RECURSIVE FocusIsBare(_, _)
+RECURSIVE FocusKids(_, _)
+RECURSIVE FocusKey(_, _, _)
+RECURSIVE FocusSorted(_, _, _)
+RECURSIVE FocusVisit(_, _, _)
+RECURSIVE FocusIsScope(_, _)
 RECURSIVE FocusWalk(_, _)
+RECURSIVE FocusShown(_, _)
 RECURSIVE FocusInner(_, _)
 RECURSIVE FocusIsSummed(_, _)
+RECURSIVE FocusIsArea(_, _)
 RECURSIVE FocusFlat(_, _)
-RECURSIVE FocusOrder(_, _)
+RECURSIVE FocusOrder(_, _, _)
 RECURSIVE FocusSearch(_, _, _, _)
 RECURSIVE FocusFrom(_, _, _, _)
 RECURSIVE FocusMarked(_, _)
@@ -5188,6 +5200,7 @@ RECURSIVE CssItemShare(_, _, _, _)
 RECURSIVE CssAskerOf(_, _)
 RECURSIVE CssKeyOf(_, _)
 RECURSIVE CssLevelOf(_, _)
+RECURSIVE CssIsDeclared(_, _, _)
 RECURSIVE CssCandidates(_, _)
 RECURSIVE CssSides(_, _)
 RECURSIVE CssPhysical(_, _)
@@ -5360,6 +5373,7 @@ RECURSIVE TallyDigits(_, _)
 RECURSIVE TallyLetters(_, _)
 RECURSIVE TallySummed(_, _)
 RECURSIVE TallyLong(_, _, _)
+RECURSIVE TallyHebrew(_, _)
 RECURSIVE TallyEthiopic(_, _)
 RECURSIVE TallyMade(_, _, _, _, _)
 RECURSIVE TallyText(_, _, _, _)
@@ -7184,7 +7198,7 @@ RECURSIVE FilterInk(_, _, _)
 RECURSIVE SketchInk(_)
 RECURSIVE FilterMeet(_, _)
 RECURSIVE FilterLength(_, _, _, _)
-RECURSIVE FilterSpace(_, _, _)
+RECURSIVE FilterSpace(_, _)
 RECURSIVE FilterSide(_, _, _, _, _, _)
 RECURSIVE FilterRoom(_, _, _, _)
 RECURSIVE FilterRegion(_, _, _)
@@ -7194,6 +7208,7 @@ RECURSIVE FilterSubregion(_, _, _, _, _, _, _)
 RECURSIVE FilterIsTelling(_, _, _)
 RECURSIVE FilterGraph(_, _, _, _)
 RECURSIVE FilterReference(_, _, _)
+RECURSIVE FilterReferenceIn(_, _, _)
 RECURSIVE FilterKind(_)
 RECURSIVE FilterRows(_, _)
 RECURSIVE FilterTransfer(_, _, _)
@@ -7421,6 +7436,7 @@ RECURSIVE RimApart(_, _, _, _, _)
 RECURSIVE RimFlatness(_)
 RECURSIVE RimRadii(_, _, _)
 RECURSIVE RimGrown(_, _, _)
+RECURSIVE RimIsNested(_, _, _)
 RECURSIVE RimCurve(_)
 RECURSIVE RimIsRounded(_, _, _, _)
 RECURSIVE RimMeet(_, _, _)
@@ -7665,10 +7681,12 @@ RECURSIVE TextRendered(_, _)
 RECURSIVE VisitLink(_, _)
 RECURSIVE VisitUrls(_, _)
 RECURSIVE VisitIs(_, _, _)
-RECURSIVE VisitMixed(_, _)
+RECURSIVE VisitMixed(_, _, _)
 RECURSIVE VisitValue(_, _, _, _)
+RECURSIVE VisitMatches(_, _)
 RECURSIVE VisitStyled(_, _)
 RECURSIVE Visited(_)
+RECURSIVE VisitGloss(_, _)
 RECURSIVE ViewOf(_, _)
 RECURSIVE ViewAround(_, _)
 RECURSIVE ViewRects(_, _)
@@ -7723,6 +7741,8 @@ RECURSIVE ViewScrollParent(_, _, _, _)
 RECURSIVE HTMLElement_get_scrollParent(_, _)
 RECURSIVE ViewSticksTo(_, _)
 RECURSIVE ViewUsed(_, _, _, _)
+RECURSIVE ViewOffsetHolder(_, _, _)
+RECURSIVE ViewOffsetSeen(_, _, _, _)
 RECURSIVE ViewOffsetParent(_, _, _)
 RECURSIVE HTMLElement_get_offsetParent(_, _)
 RECURSIVE ViewScrolledBy(_, _, _, _)
@@ -8143,6 +8163,8 @@ RECURSIVE UserMouseArrive(_, _)
 RECURSIVE UserSettled(_)
 RECURSIVE UserMouseTo(_, _, _)
 RECURSIVE UserMouseAgain(_, _)
+RECURSIVE UserPressLeft(_, _, _)
+RECURSIVE UserPressCount(_, _, _, _, _)
 RECURSIVE UserMove(_, _, _)
 RECURSIVE UserMayPoint(_, _)
 RECURSIVE UserMouseDown(_, _, _, _)
@@ -10219,6 +10241,7 @@ RECURSIVE RoleStateTold(_, _, _)
 RECURSIVE Window_requestIdleCallback(_, _, _)
 RECURSIVE Window_cancelIdleCallback(_, _, _)
 RECURSIVE IdleCall(_, _, _, _)
+RECURSIVE IdleRivals(_)
 RECURSIVE IdleRun(_)
 RECURSIVE IdleEach(_, _, _)
 RECURSIVE IdleTimedOut(_, _)
@@ -11285,6 +11308,7 @@ RECURSIVE CspBaseSeen(_, _)
 RECURSIVE CspIsGated(_)
 RECURSIVE CspTrust(_)
 RECURSIVE CspTrustOf(_, _)
+RECURSIVE CspClipped(_)
 RECURSIVE CspStripped(_)
 RECURSIVE CspStrippedUnits(_)
 RECURSIVE CspReport(_, _, _, _, _, _)
@@ -11460,6 +11484,7 @@ RECURSIVE TrustDefault(_)
 RECURSIVE TrustDefaultHas(_, _)
 RECURSIVE TrustString(_, _, _, _, _)
 RECURSIVE TrustConvert(_, _, _, _)
+RECURSIVE TrustScriptUrl(_, _, _)
 RECURSIVE TrustOptions(_, _, _, _, _, _)
 RECURSIVE TrustVet(_, _, _, _, _)
 RECURSIVE TrustInput(_, _, _, _, _, _, _)
@@ -11717,7 +11742,8 @@ RECURSIVE VectorCut(_, _, _)
 RECURSIVE VectorOrder(_, _)
 RECURSIVE VectorLinks(_, _)
 RECURSIVE VectorIsKnown(_, _)
-RECURSIVE VectorIsKnownIn(_, _, _)
+RECURSIVE VectorIsVeil(_, _)
+RECURSIVE VectorIsKnownIn(_, _, _, _)
 RECURSIVE CanvasWhole(_)
 RECURSIVE CanvasFloor(_)
 RECURSIVE CanvasCeil(_)
@@ -12250,6 +12276,11 @@ RECURSIVE ReelElements(_, _, _, _)
 RECURSIVE ReelWebm(_)
 RECURSIVE ReelBoxes(_, _, _, _)
 RECURSIVE ReelIsMp4Codec(_, _)
+RECURSIVE ReelInner(_, _)
+RECURSIVE ReelAll(_, _)
+RECURSIVE ReelPick(_, _)
+RECURSIVE ReelTimed(_, _)
+RECURSIVE ReelMp4Track(_, _)
 RECURSIVE ReelMp4(_)
 RECURSIVE ReelRun(_, _, _)
 RECURSIVE ReelOgg(_)
@@ -12261,6 +12292,102 @@ RECURSIVE ReelFrame(_, _)
 RECURSIVE ReelFrames(_, _)
 RECURSIVE ReelCount(_, _, _)
 RECURSIVE ReelCanPlay(_)
+RECURSIVE MseFormat(_)
+RECURSIVE MseRead(_, _, _, _)
+RECURSIVE MseHeld(_, _, _)
+RECURSIVE MseBroken(_)
+RECURSIVE MseBegun(_, _, _)
+RECURSIVE MseFramed(_, _)
+RECURSIVE MseReadMp4(_, _, _, _, _)
+RECURSIVE MseMp4Init(_)
+RECURSIVE MseFragments(_, _, _)
+RECURSIVE MseRun(_, _, _, _, _)
+RECURSIVE MseInOrder(_)
+RECURSIVE MseElement(_, _)
+RECURSIVE MseReadWebm(_, _, _, _)
+RECURSIVE MseChild(_, _)
+RECURSIVE MseWhole(_, _, _)
+RECURSIVE MseWebmInit(_)
+RECURSIVE MseCluster(_, _, _, _, _, _)
+RECURSIVE MseSpanned(_, _, _)
+RECURSIVE MseReadSound(_, _, _, _)
+RECURSIVE MseTyped(_)
+RECURSIVE MseTell(_, _, _)
+RECURSIVE MseList(_, _, _)
+RECURSIVE MseTellList(_, _, _, _)
+RECURSIVE MseNamed(_, _)
+RECURSIVE MseMet(_, _)
+RECURSIVE MseEnd(_)
+RECURSIVE MseShared(_, _)
+RECURSIVE MseIsEnded(_, _)
+RECURSIVE MseBuffered(_, _)
+RECURSIVE MsePlayable(_, _)
+RECURSIVE MseSeekable(_, _)
+RECURSIVE MseSpans(_)
+RECURSIVE MseCut(_, _, _, _)
+RECURSIVE MseAttach(_, _, _)
+RECURSIVE MseDetach(_, _)
+RECURSIVE MseLook(_, _)
+RECURSIVE MseSized(_, _, _)
+RECURSIVE MseResized(_, _, _)
+RECURSIVE MseLanes(_, _)
+RECURSIVE MseDuration(_, _, _)
+RECURSIVE MseFinish(_, _, _)
+RECURSIVE MseBroke(_, _, _)
+RECURSIVE MseTracked(_, _)
+RECURSIVE MseTrackChanged(_, _)
+RECURSIVE MseTrackList(_, _, _)
+RECURSIVE MseTracks(_, _, _, _, _)
+RECURSIVE MseUntrack(_, _, _, _)
+RECURSIVE MseUntracked(_, _, _)
+RECURSIVE MseReset(_)
+RECURSIVE MseInit(_, _, _)
+RECURSIVE MseTake(_, _)
+RECURSIVE MseFrames(_, _, _)
+RECURSIVE MseFed(_, _)
+RECURSIVE MseRemoved(_, _, _, _)
+RECURSIVE MseRunTask(_, _)
+RECURSIVE MseStart(_, _, _, _)
+RECURSIVE MseStop(_, _)
+RECURSIVE MseReopen(_, _)
+RECURSIVE MseIsBusy(_, _)
+RECURSIVE MediaSource_new(_, _, _)
+RECURSIVE MediaSource_get_sourceBuffers(_, _)
+RECURSIVE MediaSource_get_activeSourceBuffers(_, _)
+RECURSIVE MediaSource_get_readyState(_, _)
+RECURSIVE MediaSource_get_duration(_, _)
+RECURSIVE MediaSource_set_duration(_, _, _)
+RECURSIVE MediaSource_get_canConstructInDedicatedWorker(_, _)
+RECURSIVE MediaSource_isTypeSupported(_, _, _)
+RECURSIVE MediaSource_addSourceBuffer(_, _, _)
+RECURSIVE MediaSource_removeSourceBuffer(_, _, _)
+RECURSIVE MediaSource_endOfStream(_, _, _)
+RECURSIVE MediaSource_setLiveSeekableRange(_, _, _)
+RECURSIVE MediaSource_clearLiveSeekableRange(_, _, _)
+RECURSIVE MseListed(_, _)
+RECURSIVE SourceBufferList_count(_, _)
+RECURSIVE SourceBufferList_at(_, _, _)
+RECURSIVE SourceBufferList_get_length(_, _)
+RECURSIVE SourceBuffer_get_mode(_, _)
+RECURSIVE SourceBuffer_set_mode(_, _, _)
+RECURSIVE SourceBuffer_get_updating(_, _)
+RECURSIVE SourceBuffer_get_buffered(_, _)
+RECURSIVE SourceBuffer_get_timestampOffset(_, _)
+RECURSIVE SourceBuffer_set_timestampOffset(_, _, _)
+RECURSIVE SourceBuffer_get_audioTracks(_, _)
+RECURSIVE SourceBuffer_get_videoTracks(_, _)
+RECURSIVE SourceBuffer_get_textTracks(_, _)
+RECURSIVE SourceBuffer_get_appendWindowStart(_, _)
+RECURSIVE SourceBuffer_set_appendWindowStart(_, _, _)
+RECURSIVE SourceBuffer_get_appendWindowEnd(_, _)
+RECURSIVE SourceBuffer_set_appendWindowEnd(_, _, _)
+RECURSIVE SourceBuffer_appendBuffer(_, _, _)
+RECURSIVE SourceBuffer_abort(_, _, _)
+RECURSIVE SourceBuffer_changeType(_, _, _)
+RECURSIVE SourceBuffer_remove(_, _, _)
+RECURSIVE AudioTrack_get_sourceBuffer(_, _)
+RECURSIVE VideoTrack_get_sourceBuffer(_, _)
+RECURSIVE TextTrack_get_sourceBuffer(_, _)
 RECURSIVE MediaIs(_, _)
 RECURSIVE MediaOf(_, _)
 RECURSIVE MediaPut(_, _, _)
@@ -12274,6 +12401,7 @@ RECURSIVE MediaBound(_, _)
 RECURSIVE MediaRate(_)
 RECURSIVE MediaPosition(_, _)
 RECURSIVE MediaIsForward(_)
+RECURSIVE MediaIsFull(_, _)
 RECURSIVE MediaHasEnded(_, _)
 RECURSIVE MediaIsPlaying(_, _)
 RECURSIVE MediaPlayed(_, _, _)
@@ -12371,6 +12499,7 @@ RECURSIVE MediaRangeAt(_, _, _, _)
 RECURSIVE TimeRanges_start(_, _, _)
 RECURSIVE TimeRanges_end(_, _, _)
 RECURSIVE MediaTrackById(_, _, _)
+RECURSIVE MediaListed(_, _, _)
 RECURSIVE AudioTrackList_count(_, _)
 RECURSIVE AudioTrackList_at(_, _, _)
 RECURSIVE AudioTrackList_get_length(_, _)
@@ -13027,6 +13156,279 @@ RECURSIVE MediaRecorder_resume(_, _, _)
 RECURSIVE MediaRecorder_requestData(_, _, _)
 RECURSIVE MediaRecorder_isTypeSupported(_, _, _)
 RECURSIVE BlobEvent_get_timecode(_, _)
+RECURSIVE RTCPeerConnection_createDataChannel(_, _, _)
+RECURSIVE ChannelMake(_, _, _)
+RECURSIVE PeerRole(_, _)
+RECURSIVE ChannelNumber(_, _, _)
+RECURSIVE ChannelTask(_, _, _, _)
+RECURSIVE ChannelOpen(_, _, _)
+RECURSIVE RTCPeerConnection_get_sctp(_, _)
+RECURSIVE RTCSctpTransport_get_transport(_, _)
+RECURSIVE RTCSctpTransport_get_state(_, _)
+RECURSIVE RTCSctpTransport_get_maxMessageSize(_, _)
+RECURSIVE RTCSctpTransport_get_maxChannels(_, _)
+RECURSIVE ChannelsSet(_, _, _, _)
+RECURSIVE ChannelsReady(_, _, _)
+RECURSIVE ChannelsLost(_, _)
+RECURSIVE ChannelsBroken(_, _, _)
+RECURSIVE ChannelError(_, _)
+RECURSIVE ChannelDrop(_, _)
+RECURSIVE ChannelEnd(_, _, _)
+RECURSIVE ChannelRun(_, _)
+RECURSIVE ChannelOr(_, _)
+RECURSIVE RTCDataChannel_get_label(_, _)
+RECURSIVE RTCDataChannel_get_ordered(_, _)
+RECURSIVE RTCDataChannel_get_maxPacketLifeTime(_, _)
+RECURSIVE RTCDataChannel_get_maxRetransmits(_, _)
+RECURSIVE RTCDataChannel_get_protocol(_, _)
+RECURSIVE RTCDataChannel_get_negotiated(_, _)
+RECURSIVE RTCDataChannel_get_id(_, _)
+RECURSIVE RTCDataChannel_get_readyState(_, _)
+RECURSIVE RTCDataChannel_get_bufferedAmount(_, _)
+RECURSIVE RTCDataChannel_get_bufferedAmountLowThreshold(_, _)
+RECURSIVE RTCDataChannel_set_bufferedAmountLowThreshold(_, _, _)
+RECURSIVE RTCDataChannel_get_binaryType(_, _)
+RECURSIVE RTCDataChannel_set_binaryType(_, _, _)
+RECURSIVE RTCDataChannel_send(_, _, _)
+RECURSIVE RTCDataChannel_close(_, _, _)
+RECURSIVE RTCError_new(_, _, _)
+RECURSIVE RTCError_get_errorDetail(_, _)
+RECURSIVE RTCError_get_sdpLineNumber(_, _)
+RECURSIVE RTCError_get_sctpCauseCode(_, _)
+RECURSIVE RTCError_get_receivedAlert(_, _)
+RECURSIVE RTCError_get_sentAlert(_, _)
+RECURSIVE PeerSecret(_)
+RECURSIVE PeerIce(_)
+RECURSIVE PeerHex(_)
+RECURSIVE PeerCertificate(_, _)
+RECURSIVE PeerLater(_, _, _, _)
+RECURSIVE PeerAddressFault(_, _)
+RECURSIVE PeerConfigFault(_, _)
+RECURSIVE RTCPeerConnection_new(_, _, _)
+RECURSIVE RTCPeerConnection_getConfiguration(_, _, _)
+RECURSIVE RTCPeerConnection_setConfiguration(_, _, _)
+RECURSIVE RTCPeerConnection_generateCertificate(_, _, _)
+RECURSIVE RTCCertificate_get_expires(_, _)
+RECURSIVE RTCCertificate_getFingerprints(_, _, _)
+RECURSIVE RTCSessionDescription_new(_, _, _)
+RECURSIVE RTCSessionDescription_get_type(_, _)
+RECURSIVE RTCSessionDescription_get_sdp(_, _)
+RECURSIVE PeerDescription(_, _, _)
+RECURSIVE PeerOr(_, _)
+RECURSIVE RTCPeerConnection_get_localDescription(_, _)
+RECURSIVE RTCPeerConnection_get_currentLocalDescription(_, _)
+RECURSIVE RTCPeerConnection_get_pendingLocalDescription(_, _)
+RECURSIVE RTCPeerConnection_get_remoteDescription(_, _)
+RECURSIVE RTCPeerConnection_get_currentRemoteDescription(_, _)
+RECURSIVE RTCPeerConnection_get_pendingRemoteDescription(_, _)
+RECURSIVE RTCPeerConnection_get_signalingState(_, _)
+RECURSIVE RTCPeerConnection_get_iceGatheringState(_, _)
+RECURSIVE RTCPeerConnection_get_iceConnectionState(_, _)
+RECURSIVE RTCPeerConnection_get_connectionState(_, _)
+RECURSIVE PeerParsed(_, _)
+RECURSIVE RTCPeerConnection_get_canTrickleIceCandidates(_, _)
+RECURSIVE PeerChain(_, _, _)
+RECURSIVE PeerDone(_, _, _, _)
+RECURSIVE PeerRefuse(_, _, _)
+RECURSIVE PeerNext(_, _, _, _)
+RECURSIVE PeerPerform(_, _, _)
+RECURSIVE PeerCalls(_, _, _, _, _)
+RECURSIVE PeerCreate(_, _, _, _)
+RECURSIVE RTCPeerConnection_createOffer(_, _, _)
+RECURSIVE RTCPeerConnection_createAnswer(_, _, _)
+RECURSIVE PeerPut(_, _, _, _)
+RECURSIVE RTCPeerConnection_setLocalDescription(_, _, _)
+RECURSIVE RTCPeerConnection_setRemoteDescription(_, _, _)
+RECURSIVE RTCPeerConnection_restartIce(_, _, _)
+RECURSIVE PeerUpdate(_, _)
+RECURSIVE PeerIsNeeded(_, _)
+RECURSIVE PeerNotice(_, _)
+RECURSIVE PeerOwner(_, _, _)
+RECURSIVE PeerFree(_)
+RECURSIVE PeerCodecs(_, _)
+RECURSIVE PeerIsMain(_)
+RECURSIVE PeerSection(_, _, _, _, _, _)
+RECURSIVE PeerFound(_, _, _)
+RECURSIVE PeerHead(_, _, _)
+RECURSIVE PeerOffer(_, _, _)
+RECURSIVE PeerAnswer(_, _)
+RECURSIVE PeerMake(_, _, _, _)
+RECURSIVE PeerRun(_, _)
+RECURSIVE PeerFault(_, _, _, _, _)
+RECURSIVE PeerSyntax(_, _)
+RECURSIVE PeerKeep(_, _)
+RECURSIVE PeerStable(_, _, _)
+RECURSIVE PeerRollback(_, _)
+RECURSIVE PeerDrop(_, _, _)
+RECURSIVE PeerTell(_, _, _, _)
+RECURSIVE PeerHears(_, _, _, _, _)
+RECURSIVE PeerMeet(_, _, _, _, _)
+RECURSIVE PeerWired(_, _, _, _, _)
+RECURSIVE PeerSet(_, _, _, _)
+RECURSIVE RTCPeerConnection_close(_, _, _)
+RECURSIVE SdpLines(_)
+RECURSIVE SdpIsLine(_)
+RECURSIVE SdpParts(_)
+RECURSIVE SdpIsGood(_)
+RECURSIVE SdpParse(_)
+RECURSIVE SdpAll(_, _)
+RECURSIVE SdpFirst(_, _)
+RECURSIVE SdpHas(_, _)
+RECURSIVE SdpMid(_)
+RECURSIVE SdpOf(_, _, _)
+RECURSIVE SdpIsBundleOnly(_)
+RECURSIVE SdpIsRejected(_)
+RECURSIVE SdpIsData(_)
+RECURSIVE SdpDirection(_, _)
+RECURSIVE SdpSends(_)
+RECURSIVE SdpReceives(_)
+RECURSIVE SdpWay(_, _)
+RECURSIVE SdpReversed(_)
+RECURSIVE SdpBoth(_, _)
+RECURSIVE SdpStreams(_)
+RECURSIVE SdpGroup(_)
+RECURSIVE SdpLayers(_, _)
+RECURSIVE SdpCodecs(_)
+RECURSIVE SdpParameter(_, _)
+RECURSIVE SdpParameterOr(_, _, _)
+RECURSIVE SdpIsRetransmission(_)
+RECURSIVE SdpIsSame(_, _)
+RECURSIVE SdpShared(_, _)
+RECURSIVE SdpOwnCodecs(_)
+RECURSIVE SdpOwnExtensions(_)
+RECURSIVE SdpExtensions(_)
+RECURSIVE SdpFingerprint(_, _)
+RECURSIVE SdpCodecLines(_)
+RECURSIVE SdpTransport(_)
+RECURSIVE SdpSection(_)
+RECURSIVE SdpRejected(_, _)
+RECURSIVE SdpWrite(_)
+RECURSIVE SdpCandidate(_)
+RECURSIVE PeerPlain(_)
+RECURSIVE PeerAdd(_, _, _, _, _, _, _)
+RECURSIVE PeerHush(_, _, _)
+RECURSIVE PeerHaltBy(_, _, _)
+RECURSIVE PeerHalt(_, _)
+RECURSIVE PeerLive(_, _)
+RECURSIVE RTCPeerConnection_getSenders(_, _, _)
+RECURSIVE RTCPeerConnection_getReceivers(_, _, _)
+RECURSIVE RTCPeerConnection_getTransceivers(_, _, _)
+RECURSIVE PeerIds(_, _)
+RECURSIVE RTCPeerConnection_addTrack(_, _, _)
+RECURSIVE RTCPeerConnection_removeTrack(_, _, _)
+RECURSIVE PeerRidFits(_)
+RECURSIVE PeerWithout(_, _)
+RECURSIVE PeerHasAny(_, _)
+RECURSIVE PeerBelow(_, _, _)
+RECURSIVE PeerCodecOf(_, _)
+RECURSIVE PeerCapable(_)
+RECURSIVE PeerNames(_, _, _, _)
+RECURSIVE PeerNamed(_, _, _, _)
+RECURSIVE PeerCapabilities(_, _)
+RECURSIVE RTCRtpSender_getCapabilities(_, _, _)
+RECURSIVE RTCRtpReceiver_getCapabilities(_, _, _)
+RECURSIVE RTCPeerConnection_addTransceiver(_, _, _)
+RECURSIVE RTCRtpTransceiver_get_mid(_, _)
+RECURSIVE RTCRtpTransceiver_get_sender(_, _)
+RECURSIVE RTCRtpTransceiver_get_receiver(_, _)
+RECURSIVE RTCRtpTransceiver_get_direction(_, _)
+RECURSIVE RTCRtpTransceiver_set_direction(_, _, _)
+RECURSIVE RTCRtpTransceiver_get_currentDirection(_, _)
+RECURSIVE RTCRtpTransceiver_stop(_, _, _)
+RECURSIVE RTCRtpTransceiver_setCodecPreferences(_, _, _)
+RECURSIVE PeerWireOf(_, _)
+RECURSIVE PeerAgreed(_, _)
+RECURSIVE PeerCodecParameters(_, _)
+RECURSIVE RTCRtpSender_getParameters(_, _, _)
+RECURSIVE RTCRtpSender_setParameters(_, _, _)
+RECURSIVE RTCRtpSender_get_track(_, _)
+RECURSIVE RTCRtpSender_get_transport(_, _)
+RECURSIVE RTCRtpSender_get_dtmf(_, _)
+RECURSIVE RTCRtpSender_setStreams(_, _, _)
+RECURSIVE RTCRtpSender_replaceTrack(_, _, _)
+RECURSIVE PeerSends(_, _, _)
+RECURSIVE RTCRtpReceiver_get_track(_, _)
+RECURSIVE RTCRtpReceiver_get_transport(_, _)
+RECURSIVE RTCRtpReceiver_get_jitterBufferTarget(_, _)
+RECURSIVE RTCRtpReceiver_set_jitterBufferTarget(_, _, _)
+RECURSIVE RTCRtpReceiver_getParameters(_, _, _)
+RECURSIVE PeerFar(_, _)
+RECURSIVE PeerSender(_, _)
+RECURSIVE PeerIsSent(_, _)
+RECURSIVE RTCRtpReceiver_getSynchronizationSources(_, _, _)
+RECURSIVE RTCRtpReceiver_getContributingSources(_, _, _)
+RECURSIVE RTCTrackEvent_get_streams(_, _)
+RECURSIVE PeerSized(_, _, _)
+RECURSIVE PeerHearing(_, _)
+RECURSIVE PeerStream(_, _)
+RECURSIVE PeerFlow(_, _)
+RECURSIVE PeerCanTone(_, _)
+RECURSIVE RTCDTMFSender_get_canInsertDTMF(_, _)
+RECURSIVE RTCDTMFSender_get_toneBuffer(_, _)
+RECURSIVE RTCDTMFSender_insertDTMF(_, _, _)
+RECURSIVE PeerTone(_, _, _)
+RECURSIVE PeerIsSource(_, _)
+RECURSIVE StatNumber(_)
+RECURSIVE StatLabel(_, _)
+RECURSIVE PeerStatsOf(_, _)
+RECURSIVE PeerAsk(_, _, _, _)
+RECURSIVE PeerAnswerStats(_, _)
+RECURSIVE RTCPeerConnection_getStats(_, _, _)
+RECURSIVE RTCRtpSender_getStats(_, _, _)
+RECURSIVE RTCRtpReceiver_getStats(_, _, _)
+RECURSIVE PeerWire(_, _)
+RECURSIVE RTCDtlsTransport_get_iceTransport(_, _)
+RECURSIVE RTCDtlsTransport_get_state(_, _)
+RECURSIVE RTCDtlsTransport_getRemoteCertificates(_, _, _)
+RECURSIVE RTCIceTransport_get_role(_, _)
+RECURSIVE RTCIceTransport_get_component(_, _)
+RECURSIVE RTCIceTransport_get_state(_, _)
+RECURSIVE RTCIceTransport_get_gatheringState(_, _)
+RECURSIVE RTCIceTransport_getLocalCandidates(_, _, _)
+RECURSIVE RTCIceTransport_getRemoteCandidates(_, _, _)
+RECURSIVE RTCIceTransport_getSelectedCandidatePair(_, _, _)
+RECURSIVE PeerParameters(_, _)
+RECURSIVE RTCIceTransport_getLocalParameters(_, _, _)
+RECURSIVE RTCIceTransport_getRemoteParameters(_, _, _)
+RECURSIVE RTCIceCandidatePair_get_local(_, _)
+RECURSIVE RTCIceCandidatePair_get_remote(_, _)
+RECURSIVE PeerCandidate(_, _, _, _, _, _, _)
+RECURSIVE RTCIceCandidate_new(_, _, _)
+RECURSIVE CandidateOr(_)
+RECURSIVE RTCIceCandidate_get_candidate(_, _)
+RECURSIVE RTCIceCandidate_get_sdpMid(_, _)
+RECURSIVE RTCIceCandidate_get_sdpMLineIndex(_, _)
+RECURSIVE RTCIceCandidate_get_usernameFragment(_, _)
+RECURSIVE RTCIceCandidate_get_relayProtocol(_, _)
+RECURSIVE RTCIceCandidate_get_url(_, _)
+RECURSIVE RTCIceCandidate_get_foundation(_, _)
+RECURSIVE RTCIceCandidate_get_component(_, _)
+RECURSIVE RTCIceCandidate_get_priority(_, _)
+RECURSIVE RTCIceCandidate_get_address(_, _)
+RECURSIVE RTCIceCandidate_get_protocol(_, _)
+RECURSIVE RTCIceCandidate_get_port(_, _)
+RECURSIVE RTCIceCandidate_get_type(_, _)
+RECURSIVE RTCIceCandidate_get_tcpType(_, _)
+RECURSIVE RTCIceCandidate_get_relatedAddress(_, _)
+RECURSIVE RTCIceCandidate_get_relatedPort(_, _)
+RECURSIVE RTCIceCandidate_toJSON(_, _, _)
+RECURSIVE PeerWires(_, _)
+RECURSIVE PeerStates(_, _)
+RECURSIVE PeerRefresh(_, _, _)
+RECURSIVE PeerShut(_, _, _)
+RECURSIVE PeerBegin(_, _)
+RECURSIVE PeerGathers(_, _, _)
+RECURSIVE PeerNote(_, _, _, _, _, _)
+RECURSIVE RTCPeerConnection_addIceCandidate(_, _, _)
+RECURSIVE PeerHear(_, _, _)
+RECURSIVE PeerHeard(_, _, _)
+RECURSIVE PeerTake(_, _, _, _, _)
+RECURSIVE PeerGiven(_, _, _)
+RECURSIVE PeerPlace(_, _, _)
+RECURSIVE PeerAcross(_, _)
+RECURSIVE PeerMatch(_, _)
+RECURSIVE PeerJoins(_, _, _)
+RECURSIVE PeerGone(_, _, _)
 RECURSIVE PipOf(_, _)
 RECURSIVE PipMay(_, _)
 RECURSIVE PipExit(_, _)
@@ -13093,6 +13495,7 @@ RECURSIVE HTMLMediaElement_get_textTracks(_, _)
 RECURSIVE HTMLMediaElement_addTextTrack(_, _, _)
 RECURSIVE HTMLTrackElement_get_track(_, _)
 RECURSIVE HTMLTrackElement_get_readyState(_, _)
+RECURSIVE TrackListed(_, _)
 RECURSIVE TextTrackList_count(_, _)
 RECURSIVE TextTrackList_at(_, _, _)
 RECURSIVE TextTrackList_get_length(_, _)
@@ -36870,7 +37273,7 @@ CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-
 CssVisualSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i], *|* { unicode-bidi: bidi-override; } input:not([type=\"submit\" i]):not([type=\"reset\" i]):not([type=\"button\" i]), textarea { unicode-bidi: normal; } ")
 CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=\"left\" i] { clear: left; } br[clear=\"right\" i] { clear: right; } br[clear=\"all\" i], br[clear=\"both\" i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=\"a\" s], li[type=\"a\" s] { list-style-type: lower-alpha; } ol[type=\"A\" s], li[type=\"A\" s] { list-style-type: upper-alpha; } ol[type=\"i\" s], li[type=\"i\" s] { list-style-type: lower-roman; } ol[type=\"I\" s], li[type=\"I\" s] { list-style-type: upper-roman; } ul[type=\"none\" i], li[type=\"none\" i] { list-style-type: none; } ul[type=\"disc\" i], li[type=\"disc\" i] { list-style-type: disc; } ul[type=\"circle\" i], li[type=\"circle\" i] { list-style-type: circle; } ul[type=\"square\" i], li[type=\"square\" i] { list-style-type: square; } table[align=\"left\" i] { float: left; } table[align=\"right\" i] { float: right; } table[align=\"center\" i] { margin-inline: auto; } thead[align=\"absmiddle\" i], tbody[align=\"absmiddle\" i], tfoot[align=\"absmiddle\" i], tr[align=\"absmiddle\" i], td[align=\"absmiddle\" i], th[align=\"absmiddle\" i] { text-align: center; } caption[align=\"bottom\" i] { caption-side: bottom; } p[align=\"left\" i], h1[align=\"left\" i], h2[align=\"left\" i], h3[align=\"left\" i], h4[align=\"left\" i], h5[align=\"left\" i], h6[align=\"left\" i] { text-align: left; } p[align=\"right\" i], h1[align=\"right\" i], h2[align=\"right\" i], h3[align=\"right\" i], h4[align=\"right\" i], h5[align=\"right\" i], h6[align=\"right\" i] { text-align: right; } p[align=\"center\" i], h1[align=\"center\" i], h2[align=\"center\" i], h3[align=\"center\" i], h4[align=\"center\" i], h5[align=\"center\" i], h6[align=\"center\" i] { text-align: center; } p[align=\"justify\" i], h1[align=\"justify\" i], h2[align=\"justify\" i], h3[align=\"justify\" i], h4[align=\"justify\" i], h5[align=\"justify\" i], h6[align=\"justify\" i] { text-align: justify; } thead[valign=\"top\" i], tbody[valign=\"top\" i], tfoot[valign=\"top\" i], tr[valign=\"top\" i], td[valign=\"top\" i], th[valign=\"top\" i] { vertical-align: top; } thead[valign=\"middle\" i], tbody[valign=\"middle\" i], tfoot[valign=\"middle\" i], tr[valign=\"middle\" i], td[valign=\"middle\" i], th[valign=\"middle\" i] { vertical-align: middle; } thead[valign=\"bottom\" i], tbody[valign=\"bottom\" i], tfoot[valign=\"bottom\" i], tr[valign=\"bottom\" i], td[valign=\"bottom\" i], th[valign=\"bottom\" i] { vertical-align: bottom; } thead[valign=\"baseline\" i], tbody[valign=\"baseline\" i], tfoot[valign=\"baseline\" i], tr[valign=\"baseline\" i], td[valign=\"baseline\" i], th[valign=\"baseline\" i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=\"void\" i] { border-style: hidden; } table[frame=\"above\" i] { border-style: outset hidden hidden hidden; } table[frame=\"below\" i] { border-style: hidden hidden outset hidden; } table[frame=\"hsides\" i] { border-style: outset hidden outset hidden; } table[frame=\"lhs\" i] { border-style: hidden hidden hidden outset; } table[frame=\"rhs\" i] { border-style: hidden outset hidden hidden; } table[frame=\"vsides\" i] { border-style: hidden outset; } table[frame=\"box\" i], table[frame=\"border\" i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=\"groups\" i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=\"groups\" i] > thead, table[rules=\"groups\" i] > tbody, table[rules=\"groups\" i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=\"rows\" i] > tr, table[rules=\"rows\" i] > thead > tr, table[rules=\"rows\" i] > tbody > tr, table[rules=\"rows\" i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=\"left\" i] { margin-left: 0; margin-right: auto; } hr[align=\"right\" i] { margin-left: auto; margin-right: 0; } hr[align=\"center\" i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=\"left\" i], iframe[align=\"left\" i], img[align=\"left\" i], input[type=\"image\" i][align=\"left\" i], object[align=\"left\" i] { float: left; } embed[align=\"right\" i], iframe[align=\"right\" i], img[align=\"right\" i], input[type=\"image\" i][align=\"right\" i], object[align=\"right\" i] { float: right; } embed[align=\"top\" i], iframe[align=\"top\" i], img[align=\"top\" i], input[type=\"image\" i][align=\"top\" i], object[align=\"top\" i] { vertical-align: top; } embed[align=\"baseline\" i], iframe[align=\"baseline\" i], img[align=\"baseline\" i], input[type=\"image\" i][align=\"baseline\" i], object[align=\"baseline\" i] { vertical-align: baseline; } embed[align=\"texttop\" i], iframe[align=\"texttop\" i], img[align=\"texttop\" i], input[type=\"image\" i][align=\"texttop\" i], object[align=\"texttop\" i] { vertical-align: text-top; } embed[align=\"absmiddle\" i], iframe[align=\"absmiddle\" i], img[align=\"absmiddle\" i], input[type=\"image\" i][align=\"absmiddle\" i], object[align=\"absmiddle\" i], embed[align=\"abscenter\" i], iframe[align=\"abscenter\" i], img[align=\"abscenter\" i], input[type=\"image\" i][align=\"abscenter\" i], object[align=\"abscenter\" i] { vertical-align: middle; } embed[align=\"center\" i], iframe[align=\"center\" i], img[align=\"center\" i], input[type=\"image\" i][align=\"center\" i], object[align=\"center\" i], embed[align=\"middle\" i], iframe[align=\"middle\" i], img[align=\"middle\" i], input[type=\"image\" i][align=\"middle\" i], object[align=\"middle\" i] { vertical-align: -webkit-baseline-middle; } embed[align=\"bottom\" i], iframe[align=\"bottom\" i], img[align=\"bottom\" i], input[type=\"image\" i][align=\"bottom\" i], object[align=\"bottom\" i] { vertical-align: bottom; } ")
 CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } svg:not(:root) { overflow-clip-margin: content-box; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
-CssCounterSheet == N("/* The counter styles of CSS Counter Styles 3 §6 and §7. */ @counter-style -decimal { system: numeric; symbols: \"0\" \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\" \"8\" \"9\"; } @counter-style decimal-leading-zero { system: extends decimal; pad: 2 \"0\"; } @counter-style arabic-indic { system: numeric; symbols: \"\\660\" \"\\661\" \"\\662\" \"\\663\" \"\\664\" \"\\665\" \"\\666\" \"\\667\" \"\\668\" \"\\669\"; } @counter-style armenian { system: additive; range: 1 9999; additive-symbols: 9000 \\554, 8000 \\553, 7000 \\552, 6000 \\551, 5000 \\550, 4000 \\54F, 3000 \\54E, 2000 \\54D, 1000 \\54C, 900 \\54B, 800 \\54A, 700 \\549, 600 \\548, 500 \\547, 400 \\546, 300 \\545, 200 \\544, 100 \\543, 90 \\542, 80 \\541, 70 \\540, 60 \\53F, 50 \\53E, 40 \\53D, 30 \\53C, 20 \\53B, 10 \\53A, 9 \\539, 8 \\538, 7 \\537, 6 \\536, 5 \\535, 4 \\534, 3 \\533, 2 \\532, 1 \\531; } @counter-style upper-armenian { system: extends armenian; } @counter-style lower-armenian { system: additive; range: 1 9999; additive-symbols: 9000 \"\\584\", 8000 \"\\583\", 7000 \"\\582\", 6000 \"\\581\", 5000 \"\\580\", 4000 \"\\57F\", 3000 \"\\57E\", 2000 \"\\57D\", 1000 \"\\57C\", 900 \"\\57B\", 800 \"\\57A\", 700 \"\\579\", 600 \"\\578\", 500 \"\\577\", 400 \"\\576\", 300 \"\\575\", 200 \"\\574\", 100 \"\\573\", 90 \"\\572\", 80 \"\\571\", 70 \"\\570\", 60 \"\\56F\", 50 \"\\56E\", 40 \"\\56D\", 30 \"\\56C\", 20 \"\\56B\", 10 \"\\56A\", 9 \"\\569\", 8 \"\\568\", 7 \"\\567\", 6 \"\\566\", 5 \"\\565\", 4 \"\\564\", 3 \"\\563\", 2 \"\\562\", 1 \"\\561\"; } @counter-style bengali { system: numeric; symbols: \"\\9E6\" \"\\9E7\" \"\\9E8\" \"\\9E9\" \"\\9EA\" \"\\9EB\" \"\\9EC\" \"\\9ED\" \"\\9EE\" \"\\9EF\"; } @counter-style cambodian { system: numeric; symbols: \"\\17E0\" \"\\17E1\" \"\\17E2\" \"\\17E3\" \"\\17E4\" \"\\17E5\" \"\\17E6\" \"\\17E7\" \"\\17E8\" \"\\17E9\"; } @counter-style khmer { system: extends cambodian; } @counter-style cjk-decimal { system: numeric; range: 0 infinite; symbols: \"\\3007\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; } @counter-style devanagari { system: numeric; symbols: \"\\966\" \"\\967\" \"\\968\" \"\\969\" \"\\96A\" \"\\96B\" \"\\96C\" \"\\96D\" \"\\96E\" \"\\96F\"; } @counter-style georgian { system: additive; range: 1 19999; additive-symbols: 10000 \\10F5, 9000 \\10F0, 8000 \\10EF, 7000 \\10F4, 6000 \\10EE, 5000 \\10ED, 4000 \\10EC, 3000 \\10EB, 2000 \\10EA, 1000 \\10E9, 900 \\10E8, 800 \\10E7, 700 \\10E6, 600 \\10E5, 500 \\10E4, 400 \\10F3, 300 \\10E2, 200 \\10E1, 100 \\10E0, 90 \\10DF, 80 \\10DE, 70 \\10DD, 60 \\10F2, 50 \\10DC, 40 \\10DB, 30 \\10DA, 20 \\10D9, 10 \\10D8, 9 \\10D7, 8 \\10F1, 7 \\10D6, 6 \\10D5, 5 \\10D4, 4 \\10D3, 3 \\10D2, 2 \\10D1, 1 \\10D0; } @counter-style gujarati { system: numeric; symbols: \"\\AE6\" \"\\AE7\" \"\\AE8\" \"\\AE9\" \"\\AEA\" \"\\AEB\" \"\\AEC\" \"\\AED\" \"\\AEE\" \"\\AEF\"; } @counter-style gurmukhi { system: numeric; symbols: \"\\A66\" \"\\A67\" \"\\A68\" \"\\A69\" \"\\A6A\" \"\\A6B\" \"\\A6C\" \"\\A6D\" \"\\A6E\" \"\\A6F\"; } @counter-style hebrew { system: additive; range: 1 10999; additive-symbols: 10000 \\5D9\\5F3, 9000 \\5D8\\5F3, 8000 \\5D7\\5F3, 7000 \\5D6\\5F3, 6000 \\5D5\\5F3, 5000 \\5D4\\5F3, 4000 \\5D3\\5F3, 3000 \\5D2\\5F3, 2000 \\5D1\\5F3, 1000 \\5D0\\5F3, 400 \\5EA, 300 \\5E9, 200 \\5E8, 100 \\5E7, 90 \\5E6, 80 \\5E4, 70 \\5E2, 60 \\5E1, 50 \\5E0, 40 \\5DE, 30 \\5DC, 20 \\5DB, 19 \\5D9\\5D8, 18 \\5D9\\5D7, 17 \\5D9\\5D6, 16 \\5D8\\5D6, 15 \\5D8\\5D5, 10 \\5D9, 9 \\5D8, 8 \\5D7, 7 \\5D6, 6 \\5D5, 5 \\5D4, 4 \\5D3, 3 \\5D2, 2 \\5D1, 1 \\5D0; } @counter-style kannada { system: numeric; symbols: \"\\CE6\" \"\\CE7\" \"\\CE8\" \"\\CE9\" \"\\CEA\" \"\\CEB\" \"\\CEC\" \"\\CED\" \"\\CEE\" \"\\CEF\"; } @counter-style lao { system: numeric; symbols: \"\\ED0\" \"\\ED1\" \"\\ED2\" \"\\ED3\" \"\\ED4\" \"\\ED5\" \"\\ED6\" \"\\ED7\" \"\\ED8\" \"\\ED9\"; } @counter-style malayalam { system: numeric; symbols: \"\\D66\" \"\\D67\" \"\\D68\" \"\\D69\" \"\\D6A\" \"\\D6B\" \"\\D6C\" \"\\D6D\" \"\\D6E\" \"\\D6F\"; } @counter-style mongolian { system: numeric; symbols: \"\\1810\" \"\\1811\" \"\\1812\" \"\\1813\" \"\\1814\" \"\\1815\" \"\\1816\" \"\\1817\" \"\\1818\" \"\\1819\"; } @counter-style myanmar { system: numeric; symbols: \"\\1040\" \"\\1041\" \"\\1042\" \"\\1043\" \"\\1044\" \"\\1045\" \"\\1046\" \"\\1047\" \"\\1048\" \"\\1049\"; } @counter-style oriya { system: numeric; symbols: \"\\B66\" \"\\B67\" \"\\B68\" \"\\B69\" \"\\B6A\" \"\\B6B\" \"\\B6C\" \"\\B6D\" \"\\B6E\" \"\\B6F\"; } @counter-style persian { system: numeric; symbols: \"\\6F0\" \"\\6F1\" \"\\6F2\" \"\\6F3\" \"\\6F4\" \"\\6F5\" \"\\6F6\" \"\\6F7\" \"\\6F8\" \"\\6F9\"; } @counter-style lower-roman { system: additive; range: 1 3999; additive-symbols: 1000 m, 900 cm, 500 d, 400 cd, 100 c, 90 xc, 50 l, 40 xl, 10 x, 9 ix, 5 v, 4 iv, 1 i; } @counter-style upper-roman { system: additive; range: 1 3999; additive-symbols: 1000 M, 900 CM, 500 D, 400 CD, 100 C, 90 XC, 50 L, 40 XL, 10 X, 9 IX, 5 V, 4 IV, 1 I; } @counter-style tamil { system: numeric; symbols: \"\\BE6\" \"\\BE7\" \"\\BE8\" \"\\BE9\" \"\\BEA\" \"\\BEB\" \"\\BEC\" \"\\BED\" \"\\BEE\" \"\\BEF\"; } @counter-style telugu { system: numeric; symbols: \"\\C66\" \"\\C67\" \"\\C68\" \"\\C69\" \"\\C6A\" \"\\C6B\" \"\\C6C\" \"\\C6D\" \"\\C6E\" \"\\C6F\"; } @counter-style thai { system: numeric; symbols: \"\\E50\" \"\\E51\" \"\\E52\" \"\\E53\" \"\\E54\" \"\\E55\" \"\\E56\" \"\\E57\" \"\\E58\" \"\\E59\"; } @counter-style tibetan { system: numeric; symbols: \"\\F20\" \"\\F21\" \"\\F22\" \"\\F23\" \"\\F24\" \"\\F25\" \"\\F26\" \"\\F27\" \"\\F28\" \"\\F29\"; } @counter-style lower-alpha { system: alphabetic; symbols: a b c d e f g h i j k l m n o p q r s t u v w x y z; } @counter-style lower-latin { system: extends lower-alpha; } @counter-style upper-alpha { system: alphabetic; symbols: A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; } @counter-style upper-latin { system: extends upper-alpha; } @counter-style lower-greek { system: alphabetic; symbols: \"\\3B1\" \"\\3B2\" \"\\3B3\" \"\\3B4\" \"\\3B5\" \"\\3B6\" \"\\3B7\" \"\\3B8\" \"\\3B9\" \"\\3BA\" \"\\3BB\" \"\\3BC\" \"\\3BD\" \"\\3BE\" \"\\3BF\" \"\\3C0\" \"\\3C1\" \"\\3C3\" \"\\3C4\" \"\\3C5\" \"\\3C6\" \"\\3C7\" \"\\3C8\" \"\\3C9\"; } @counter-style hiragana { system: alphabetic; symbols: \"\\3042\" \"\\3044\" \"\\3046\" \"\\3048\" \"\\304A\" \"\\304B\" \"\\304D\" \"\\304F\" \"\\3051\" \"\\3053\" \"\\3055\" \"\\3057\" \"\\3059\" \"\\305B\" \"\\305D\" \"\\305F\" \"\\3061\" \"\\3064\" \"\\3066\" \"\\3068\" \"\\306A\" \"\\306B\" \"\\306C\" \"\\306D\" \"\\306E\" \"\\306F\" \"\\3072\" \"\\3075\" \"\\3078\" \"\\307B\" \"\\307E\" \"\\307F\" \"\\3080\" \"\\3081\" \"\\3082\" \"\\3084\" \"\\3086\" \"\\3088\" \"\\3089\" \"\\308A\" \"\\308B\" \"\\308C\" \"\\308D\" \"\\308F\" \"\\3090\" \"\\3091\" \"\\3092\" \"\\3093\"; suffix: \"\\3001 \"; } @counter-style hiragana-iroha { system: alphabetic; symbols: \"\\3044\" \"\\308D\" \"\\306F\" \"\\306B\" \"\\307B\" \"\\3078\" \"\\3068\" \"\\3061\" \"\\308A\" \"\\306C\" \"\\308B\" \"\\3092\" \"\\308F\" \"\\304B\" \"\\3088\" \"\\305F\" \"\\308C\" \"\\305D\" \"\\3064\" \"\\306D\" \"\\306A\" \"\\3089\" \"\\3080\" \"\\3046\" \"\\3090\" \"\\306E\" \"\\304A\" \"\\304F\" \"\\3084\" \"\\307E\" \"\\3051\" \"\\3075\" \"\\3053\" \"\\3048\" \"\\3066\" \"\\3042\" \"\\3055\" \"\\304D\" \"\\3086\" \"\\3081\" \"\\307F\" \"\\3057\" \"\\3091\" \"\\3072\" \"\\3082\" \"\\305B\" \"\\3059\"; suffix: \"\\3001 \"; } @counter-style katakana { system: alphabetic; symbols: \"\\30A2\" \"\\30A4\" \"\\30A6\" \"\\30A8\" \"\\30AA\" \"\\30AB\" \"\\30AD\" \"\\30AF\" \"\\30B1\" \"\\30B3\" \"\\30B5\" \"\\30B7\" \"\\30B9\" \"\\30BB\" \"\\30BD\" \"\\30BF\" \"\\30C1\" \"\\30C4\" \"\\30C6\" \"\\30C8\" \"\\30CA\" \"\\30CB\" \"\\30CC\" \"\\30CD\" \"\\30CE\" \"\\30CF\" \"\\30D2\" \"\\30D5\" \"\\30D8\" \"\\30DB\" \"\\30DE\" \"\\30DF\" \"\\30E0\" \"\\30E1\" \"\\30E2\" \"\\30E4\" \"\\30E6\" \"\\30E8\" \"\\30E9\" \"\\30EA\" \"\\30EB\" \"\\30EC\" \"\\30ED\" \"\\30EF\" \"\\30F0\" \"\\30F1\" \"\\30F2\" \"\\30F3\"; suffix: \"\\3001 \"; } @counter-style katakana-iroha { system: alphabetic; symbols: \"\\30A4\" \"\\30ED\" \"\\30CF\" \"\\30CB\" \"\\30DB\" \"\\30D8\" \"\\30C8\" \"\\30C1\" \"\\30EA\" \"\\30CC\" \"\\30EB\" \"\\30F2\" \"\\30EF\" \"\\30AB\" \"\\30E8\" \"\\30BF\" \"\\30EC\" \"\\30BD\" \"\\30C4\" \"\\30CD\" \"\\30CA\" \"\\30E9\" \"\\30E0\" \"\\30A6\" \"\\30F0\" \"\\30CE\" \"\\30AA\" \"\\30AF\" \"\\30E4\" \"\\30DE\" \"\\30B1\" \"\\30D5\" \"\\30B3\" \"\\30A8\" \"\\30C6\" \"\\30A2\" \"\\30B5\" \"\\30AD\" \"\\30E6\" \"\\30E1\" \"\\30DF\" \"\\30B7\" \"\\30F1\" \"\\30D2\" \"\\30E2\" \"\\30BB\" \"\\30B9\"; suffix: \"\\3001 \"; } @counter-style -disc { system: cyclic; symbols: \"\\2022\"; suffix: \" \"; } @counter-style -circle { system: cyclic; symbols: \"\\25E6\"; suffix: \" \"; } @counter-style -square { system: cyclic; symbols: \"\\25AA\"; suffix: \" \"; } @counter-style -disclosure-open { system: cyclic; symbols: \"\\25BE\"; suffix: \" \"; } @counter-style -disclosure-closed { system: cyclic; symbols: \"\\25B8\"; suffix: \" \"; } @counter-style cjk-earthly-branch { system: fixed; symbols: \"\\5B50\" \"\\4E11\" \"\\5BC5\" \"\\536F\" \"\\8FB0\" \"\\5DF3\" \"\\5348\" \"\\672A\" \"\\7533\" \"\\9149\" \"\\620C\" \"\\4EA5\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style cjk-heavenly-stem { system: fixed; symbols: \"\\7532\" \"\\4E59\" \"\\4E19\" \"\\4E01\" \"\\620A\" \"\\5DF1\" \"\\5E9A\" \"\\8F9B\" \"\\58EC\" \"\\7678\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style japanese { system: numeric; symbols: \"\\3007\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style japanese-formal { system: numeric; symbols: \"\\96F6\" \"\\58F1\" \"\\5F10\" \"\\53C2\" \"\\56DB\" \"\\4F0D\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style korean-hangul { system: numeric; symbols: \"\\C601\" \"\\C77C\" \"\\C774\" \"\\C0BC\" \"\\C0AC\" \"\\C624\" \"\\C721\" \"\\CE60\" \"\\D314\" \"\\AD6C\"; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja { system: numeric; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja-formal { system: numeric; symbols: \"\\96F6\" \"\\58F9\" \"\\8CB3\" \"\\53C3\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style nko-ordinal { system: numeric; symbols: \"\\7c0\" \"\\7c1\" \"\\7c2\" \"\\7c3\" \"\\7c4\" \"\\7c5\" \"\\7c6\" \"\\7c7\" \"\\7c8\" \"\\7c9\"; suffix: \" - \"; } @counter-style simp-chinese { system: numeric; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style simp-chinese-formal { system: numeric; symbols: \"\\96F6\" \"\\58F9\" \"\\8D30\" \"\\53C1\" \"\\8086\" \"\\4F0D\" \"\\9646\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese { system: numeric; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese-formal { system: numeric; symbols: \"\\96F6\" \"\\58F9\" \"\\8CB3\" \"\\53C3\" \"\\8086\" \"\\4F0D\" \"\\9678\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style ethiopic-numeric { system: numeric; range: 1 infinite; symbols: 0 1; suffix: \"/ \"; } @counter-style japanese-informal { system: extends japanese; } @counter-style korean-hangul-formal { system: extends korean-hangul; } @counter-style korean-hanja-informal { system: extends korean-hanja; } @counter-style simp-chinese-informal { system: extends simp-chinese; } @counter-style trad-chinese-informal { system: extends trad-chinese; } @counter-style cjk-ideographic { system: extends trad-chinese; } ")
+CssCounterSheet == N("/* The counter styles of CSS Counter Styles 3 §6 and §7. */ @counter-style -decimal { system: numeric; symbols: \"0\" \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\" \"8\" \"9\"; } @counter-style decimal-leading-zero { system: extends decimal; pad: 2 \"0\"; } @counter-style arabic-indic { system: numeric; symbols: \"\\660\" \"\\661\" \"\\662\" \"\\663\" \"\\664\" \"\\665\" \"\\666\" \"\\667\" \"\\668\" \"\\669\"; } @counter-style armenian { system: additive; range: 1 9999; additive-symbols: 9000 \\554, 8000 \\553, 7000 \\552, 6000 \\551, 5000 \\550, 4000 \\54F, 3000 \\54E, 2000 \\54D, 1000 \\54C, 900 \\54B, 800 \\54A, 700 \\549, 600 \\548, 500 \\547, 400 \\546, 300 \\545, 200 \\544, 100 \\543, 90 \\542, 80 \\541, 70 \\540, 60 \\53F, 50 \\53E, 40 \\53D, 30 \\53C, 20 \\53B, 10 \\53A, 9 \\539, 8 \\538, 7 \\537, 6 \\536, 5 \\535, 4 \\534, 3 \\533, 2 \\532, 1 \\531; } @counter-style upper-armenian { system: extends armenian; } @counter-style lower-armenian { system: additive; range: 1 9999; additive-symbols: 9000 \"\\584\", 8000 \"\\583\", 7000 \"\\582\", 6000 \"\\581\", 5000 \"\\580\", 4000 \"\\57F\", 3000 \"\\57E\", 2000 \"\\57D\", 1000 \"\\57C\", 900 \"\\57B\", 800 \"\\57A\", 700 \"\\579\", 600 \"\\578\", 500 \"\\577\", 400 \"\\576\", 300 \"\\575\", 200 \"\\574\", 100 \"\\573\", 90 \"\\572\", 80 \"\\571\", 70 \"\\570\", 60 \"\\56F\", 50 \"\\56E\", 40 \"\\56D\", 30 \"\\56C\", 20 \"\\56B\", 10 \"\\56A\", 9 \"\\569\", 8 \"\\568\", 7 \"\\567\", 6 \"\\566\", 5 \"\\565\", 4 \"\\564\", 3 \"\\563\", 2 \"\\562\", 1 \"\\561\"; } @counter-style bengali { system: numeric; symbols: \"\\9E6\" \"\\9E7\" \"\\9E8\" \"\\9E9\" \"\\9EA\" \"\\9EB\" \"\\9EC\" \"\\9ED\" \"\\9EE\" \"\\9EF\"; } @counter-style cambodian { system: numeric; symbols: \"\\17E0\" \"\\17E1\" \"\\17E2\" \"\\17E3\" \"\\17E4\" \"\\17E5\" \"\\17E6\" \"\\17E7\" \"\\17E8\" \"\\17E9\"; } @counter-style khmer { system: extends cambodian; } @counter-style cjk-decimal { system: numeric; range: 0 infinite; symbols: \"\\3007\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; } @counter-style devanagari { system: numeric; symbols: \"\\966\" \"\\967\" \"\\968\" \"\\969\" \"\\96A\" \"\\96B\" \"\\96C\" \"\\96D\" \"\\96E\" \"\\96F\"; } @counter-style georgian { system: additive; range: 1 19999; additive-symbols: 10000 \\10F5, 9000 \\10F0, 8000 \\10EF, 7000 \\10F4, 6000 \\10EE, 5000 \\10ED, 4000 \\10EC, 3000 \\10EB, 2000 \\10EA, 1000 \\10E9, 900 \\10E8, 800 \\10E7, 700 \\10E6, 600 \\10E5, 500 \\10E4, 400 \\10F3, 300 \\10E2, 200 \\10E1, 100 \\10E0, 90 \\10DF, 80 \\10DE, 70 \\10DD, 60 \\10F2, 50 \\10DC, 40 \\10DB, 30 \\10DA, 20 \\10D9, 10 \\10D8, 9 \\10D7, 8 \\10F1, 7 \\10D6, 6 \\10D5, 5 \\10D4, 4 \\10D3, 3 \\10D2, 2 \\10D1, 1 \\10D0; } @counter-style gujarati { system: numeric; symbols: \"\\AE6\" \"\\AE7\" \"\\AE8\" \"\\AE9\" \"\\AEA\" \"\\AEB\" \"\\AEC\" \"\\AED\" \"\\AEE\" \"\\AEF\"; } @counter-style gurmukhi { system: numeric; symbols: \"\\A66\" \"\\A67\" \"\\A68\" \"\\A69\" \"\\A6A\" \"\\A6B\" \"\\A6C\" \"\\A6D\" \"\\A6E\" \"\\A6F\"; } @counter-style hebrew { system: additive; range: 1 999999; additive-symbols: 10000 \\5D9\\5F3, 9000 \\5D8\\5F3, 8000 \\5D7\\5F3, 7000 \\5D6\\5F3, 6000 \\5D5\\5F3, 5000 \\5D4\\5F3, 4000 \\5D3\\5F3, 3000 \\5D2\\5F3, 2000 \\5D1\\5F3, 1000 \\5D0\\5F3, 400 \\5EA, 300 \\5E9, 200 \\5E8, 100 \\5E7, 90 \\5E6, 80 \\5E4, 70 \\5E2, 60 \\5E1, 50 \\5E0, 40 \\5DE, 30 \\5DC, 20 \\5DB, 19 \\5D9\\5D8, 18 \\5D9\\5D7, 17 \\5D9\\5D6, 16 \\5D8\\5D6, 15 \\5D8\\5D5, 10 \\5D9, 9 \\5D8, 8 \\5D7, 7 \\5D6, 6 \\5D5, 5 \\5D4, 4 \\5D3, 3 \\5D2, 2 \\5D1, 1 \\5D0; } @counter-style kannada { system: numeric; symbols: \"\\CE6\" \"\\CE7\" \"\\CE8\" \"\\CE9\" \"\\CEA\" \"\\CEB\" \"\\CEC\" \"\\CED\" \"\\CEE\" \"\\CEF\"; } @counter-style lao { system: numeric; symbols: \"\\ED0\" \"\\ED1\" \"\\ED2\" \"\\ED3\" \"\\ED4\" \"\\ED5\" \"\\ED6\" \"\\ED7\" \"\\ED8\" \"\\ED9\"; } @counter-style malayalam { system: numeric; symbols: \"\\D66\" \"\\D67\" \"\\D68\" \"\\D69\" \"\\D6A\" \"\\D6B\" \"\\D6C\" \"\\D6D\" \"\\D6E\" \"\\D6F\"; } @counter-style mongolian { system: numeric; symbols: \"\\1810\" \"\\1811\" \"\\1812\" \"\\1813\" \"\\1814\" \"\\1815\" \"\\1816\" \"\\1817\" \"\\1818\" \"\\1819\"; } @counter-style myanmar { system: numeric; symbols: \"\\1040\" \"\\1041\" \"\\1042\" \"\\1043\" \"\\1044\" \"\\1045\" \"\\1046\" \"\\1047\" \"\\1048\" \"\\1049\"; } @counter-style oriya { system: numeric; symbols: \"\\B66\" \"\\B67\" \"\\B68\" \"\\B69\" \"\\B6A\" \"\\B6B\" \"\\B6C\" \"\\B6D\" \"\\B6E\" \"\\B6F\"; } @counter-style persian { system: numeric; symbols: \"\\6F0\" \"\\6F1\" \"\\6F2\" \"\\6F3\" \"\\6F4\" \"\\6F5\" \"\\6F6\" \"\\6F7\" \"\\6F8\" \"\\6F9\"; } @counter-style lower-roman { system: additive; range: 1 3999; additive-symbols: 1000 m, 900 cm, 500 d, 400 cd, 100 c, 90 xc, 50 l, 40 xl, 10 x, 9 ix, 5 v, 4 iv, 1 i; } @counter-style upper-roman { system: additive; range: 1 3999; additive-symbols: 1000 M, 900 CM, 500 D, 400 CD, 100 C, 90 XC, 50 L, 40 XL, 10 X, 9 IX, 5 V, 4 IV, 1 I; } @counter-style tamil { system: numeric; symbols: \"\\BE6\" \"\\BE7\" \"\\BE8\" \"\\BE9\" \"\\BEA\" \"\\BEB\" \"\\BEC\" \"\\BED\" \"\\BEE\" \"\\BEF\"; } @counter-style telugu { system: numeric; symbols: \"\\C66\" \"\\C67\" \"\\C68\" \"\\C69\" \"\\C6A\" \"\\C6B\" \"\\C6C\" \"\\C6D\" \"\\C6E\" \"\\C6F\"; } @counter-style thai { system: numeric; symbols: \"\\E50\" \"\\E51\" \"\\E52\" \"\\E53\" \"\\E54\" \"\\E55\" \"\\E56\" \"\\E57\" \"\\E58\" \"\\E59\"; } @counter-style tibetan { system: numeric; symbols: \"\\F20\" \"\\F21\" \"\\F22\" \"\\F23\" \"\\F24\" \"\\F25\" \"\\F26\" \"\\F27\" \"\\F28\" \"\\F29\"; } @counter-style lower-alpha { system: alphabetic; symbols: a b c d e f g h i j k l m n o p q r s t u v w x y z; } @counter-style lower-latin { system: extends lower-alpha; } @counter-style upper-alpha { system: alphabetic; symbols: A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; } @counter-style upper-latin { system: extends upper-alpha; } @counter-style lower-greek { system: alphabetic; symbols: \"\\3B1\" \"\\3B2\" \"\\3B3\" \"\\3B4\" \"\\3B5\" \"\\3B6\" \"\\3B7\" \"\\3B8\" \"\\3B9\" \"\\3BA\" \"\\3BB\" \"\\3BC\" \"\\3BD\" \"\\3BE\" \"\\3BF\" \"\\3C0\" \"\\3C1\" \"\\3C3\" \"\\3C4\" \"\\3C5\" \"\\3C6\" \"\\3C7\" \"\\3C8\" \"\\3C9\"; } @counter-style hiragana { system: alphabetic; symbols: \"\\3042\" \"\\3044\" \"\\3046\" \"\\3048\" \"\\304A\" \"\\304B\" \"\\304D\" \"\\304F\" \"\\3051\" \"\\3053\" \"\\3055\" \"\\3057\" \"\\3059\" \"\\305B\" \"\\305D\" \"\\305F\" \"\\3061\" \"\\3064\" \"\\3066\" \"\\3068\" \"\\306A\" \"\\306B\" \"\\306C\" \"\\306D\" \"\\306E\" \"\\306F\" \"\\3072\" \"\\3075\" \"\\3078\" \"\\307B\" \"\\307E\" \"\\307F\" \"\\3080\" \"\\3081\" \"\\3082\" \"\\3084\" \"\\3086\" \"\\3088\" \"\\3089\" \"\\308A\" \"\\308B\" \"\\308C\" \"\\308D\" \"\\308F\" \"\\3090\" \"\\3091\" \"\\3092\" \"\\3093\"; suffix: \"\\3001 \"; } @counter-style hiragana-iroha { system: alphabetic; symbols: \"\\3044\" \"\\308D\" \"\\306F\" \"\\306B\" \"\\307B\" \"\\3078\" \"\\3068\" \"\\3061\" \"\\308A\" \"\\306C\" \"\\308B\" \"\\3092\" \"\\308F\" \"\\304B\" \"\\3088\" \"\\305F\" \"\\308C\" \"\\305D\" \"\\3064\" \"\\306D\" \"\\306A\" \"\\3089\" \"\\3080\" \"\\3046\" \"\\3090\" \"\\306E\" \"\\304A\" \"\\304F\" \"\\3084\" \"\\307E\" \"\\3051\" \"\\3075\" \"\\3053\" \"\\3048\" \"\\3066\" \"\\3042\" \"\\3055\" \"\\304D\" \"\\3086\" \"\\3081\" \"\\307F\" \"\\3057\" \"\\3091\" \"\\3072\" \"\\3082\" \"\\305B\" \"\\3059\"; suffix: \"\\3001 \"; } @counter-style katakana { system: alphabetic; symbols: \"\\30A2\" \"\\30A4\" \"\\30A6\" \"\\30A8\" \"\\30AA\" \"\\30AB\" \"\\30AD\" \"\\30AF\" \"\\30B1\" \"\\30B3\" \"\\30B5\" \"\\30B7\" \"\\30B9\" \"\\30BB\" \"\\30BD\" \"\\30BF\" \"\\30C1\" \"\\30C4\" \"\\30C6\" \"\\30C8\" \"\\30CA\" \"\\30CB\" \"\\30CC\" \"\\30CD\" \"\\30CE\" \"\\30CF\" \"\\30D2\" \"\\30D5\" \"\\30D8\" \"\\30DB\" \"\\30DE\" \"\\30DF\" \"\\30E0\" \"\\30E1\" \"\\30E2\" \"\\30E4\" \"\\30E6\" \"\\30E8\" \"\\30E9\" \"\\30EA\" \"\\30EB\" \"\\30EC\" \"\\30ED\" \"\\30EF\" \"\\30F0\" \"\\30F1\" \"\\30F2\" \"\\30F3\"; suffix: \"\\3001 \"; } @counter-style katakana-iroha { system: alphabetic; symbols: \"\\30A4\" \"\\30ED\" \"\\30CF\" \"\\30CB\" \"\\30DB\" \"\\30D8\" \"\\30C8\" \"\\30C1\" \"\\30EA\" \"\\30CC\" \"\\30EB\" \"\\30F2\" \"\\30EF\" \"\\30AB\" \"\\30E8\" \"\\30BF\" \"\\30EC\" \"\\30BD\" \"\\30C4\" \"\\30CD\" \"\\30CA\" \"\\30E9\" \"\\30E0\" \"\\30A6\" \"\\30F0\" \"\\30CE\" \"\\30AA\" \"\\30AF\" \"\\30E4\" \"\\30DE\" \"\\30B1\" \"\\30D5\" \"\\30B3\" \"\\30A8\" \"\\30C6\" \"\\30A2\" \"\\30B5\" \"\\30AD\" \"\\30E6\" \"\\30E1\" \"\\30DF\" \"\\30B7\" \"\\30F1\" \"\\30D2\" \"\\30E2\" \"\\30BB\" \"\\30B9\"; suffix: \"\\3001 \"; } @counter-style -disc { system: cyclic; symbols: \"\\2022\"; suffix: \" \"; } @counter-style -circle { system: cyclic; symbols: \"\\25E6\"; suffix: \" \"; } @counter-style -square { system: cyclic; symbols: \"\\25AA\"; suffix: \" \"; } @counter-style -disclosure-open { system: cyclic; symbols: \"\\25BE\"; suffix: \" \"; } @counter-style -disclosure-closed { system: cyclic; symbols: \"\\25B8\"; suffix: \" \"; } @counter-style cjk-earthly-branch { system: fixed; symbols: \"\\5B50\" \"\\4E11\" \"\\5BC5\" \"\\536F\" \"\\8FB0\" \"\\5DF3\" \"\\5348\" \"\\672A\" \"\\7533\" \"\\9149\" \"\\620C\" \"\\4EA5\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style cjk-heavenly-stem { system: fixed; symbols: \"\\7532\" \"\\4E59\" \"\\4E19\" \"\\4E01\" \"\\620A\" \"\\5DF1\" \"\\5E9A\" \"\\8F9B\" \"\\58EC\" \"\\7678\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style japanese { system: numeric; symbols: \"\\3007\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style japanese-formal { system: numeric; symbols: \"\\96F6\" \"\\58F1\" \"\\5F10\" \"\\53C2\" \"\\56DB\" \"\\4F0D\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style korean-hangul { system: numeric; symbols: \"\\C601\" \"\\C77C\" \"\\C774\" \"\\C0BC\" \"\\C0AC\" \"\\C624\" \"\\C721\" \"\\CE60\" \"\\D314\" \"\\AD6C\"; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja { system: numeric; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja-formal { system: numeric; symbols: \"\\96F6\" \"\\58F9\" \"\\8CB3\" \"\\53C3\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style nko-ordinal { system: numeric; symbols: \"\\7c0\" \"\\7c1\" \"\\7c2\" \"\\7c3\" \"\\7c4\" \"\\7c5\" \"\\7c6\" \"\\7c7\" \"\\7c8\" \"\\7c9\"; suffix: \" - \"; } @counter-style simp-chinese { system: numeric; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style simp-chinese-formal { system: numeric; symbols: \"\\96F6\" \"\\58F9\" \"\\8D30\" \"\\53C1\" \"\\8086\" \"\\4F0D\" \"\\9646\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese { system: numeric; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese-formal { system: numeric; symbols: \"\\96F6\" \"\\58F9\" \"\\8CB3\" \"\\53C3\" \"\\8086\" \"\\4F0D\" \"\\9678\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style ethiopic-numeric { system: numeric; range: 1 infinite; symbols: 0 1; suffix: \"/ \"; } @counter-style japanese-informal { system: extends japanese; } @counter-style korean-hangul-formal { system: extends korean-hangul; } @counter-style korean-hanja-informal { system: extends korean-hanja; } @counter-style simp-chinese-informal { system: extends simp-chinese; } @counter-style trad-chinese-informal { system: extends trad-chinese; } @counter-style cjk-ideographic { system: extends trad-chinese; } ")
 CssReadySheet == N("/* The styles of https://www.w3.org/TR/predefined-counter-styles/ that CSS Counter Styles 3 leaves to it. */ @counter-style adlam { system: numeric; symbols: \"\\01E950\" \"\\01E951\" \"\\01E952\" \"\\01E953\" \"\\01E954\" \"\\01E955\" \"\\01E956\" \"\\01E957\" \"\\01E958\" \"\\01E959\"; } @counter-style afar { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1260\" \"\\1270\" \"\\1290\" \"\\12A0\" \"\\12A8\" \"\\12C8\" \"\\12D0\" \"\\12E8\" \"\\12F0\" \"\\12F8\" \"\\1308\" \"\\1338\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style agaw { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1250\" \"\\1260\" \"\\1268\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1308\" \"\\1318\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style ancient-tamil { system: additive; range: 1 9999; additive-symbols: 9000 \"\\BEF\\BF2\", 8000 \"\\BEE\\BF2\", 7000 \"\\BED\\BF2\", 6000 \"\\BEC\\BF2\", 5000 \"\\BEB\\BF2\", 4000 \"\\BEA\\BF2\", 3000 \"\\BE9\\BF2\", 2000 \"\\BE8\\BF2\", 1000 \"\\BF2\", 900 \"\\BEF\\BF1\", 800 \"\\BEE\\BF1\", 700 \"\\BED\\BF1\", 600 \"\\BEC\\BF1\", 500 \"\\BEB\\BF1\", 400 \"\\BEA\\BF1\", 300 \"\\BE9\\BF1\", 200 \"\\BE8\\BF1\", 100 \"\\BF1\", 90 \"\\BEF\\BF0\", 80 \"\\BEE\\BF0\", 70 \"\\BED\\BF0\", 60 \"\\BEC\\BF0\", 50 \"\\BEB\\BF0\", 40 \"\\BEA\\BF0\", 30 \"\\BE9\\BF0\", 20 \"\\BE8\\BF0\", 10 \"\\BF0\", 9 \"\\BEF\", 8 \"\\BEE\", 7 \"\\BED\", 6 \"\\BEC\", 5 \"\\BEB\", 4 \"\\BEA\", 3 \"\\BE9\", 2 \"\\BE8\", 1 \"\\BE7\"; } @counter-style arabic-abjad { system: fixed; symbols: \"\\627\" \"\\628\" \"\\62C\" \"\\62F\" \"\\647\\200D\" \"\\648\" \"\\632\" \"\\62D\" \"\\637\" \"\\64A\" \"\\643\" \"\\644\" \"\\645\" \"\\646\" \"\\633\" \"\\639\" \"\\641\" \"\\635\" \"\\642\" \"\\631\" \"\\634\" \"\\62A\" \"\\62B\" \"\\62E\" \"\\630\" \"\\636\" \"\\638\" \"\\63A\"; } @counter-style ari { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1260\" \"\\1268\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1300\" \"\\1308\" \"\\1328\" \"\\1340\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style balinese { system: numeric; symbols: \\1B50 \\1B51 \\1B52 \\1B53 \\1B54 \\1B55 \\1B56 \\1B57 \\1B58 \\1B59; } @counter-style bamum { system: numeric; symbols: \"\\A6EF\" \"\\A6E6\" \"\\A6E7\" \"\\A6E8\" \"\\A6E9\" \"\\A6EA\" \"\\A6EB\" \"\\A6EC\" \"\\A6ED\" \"\\A6EE\"; } @counter-style bangla { system: alphabetic; symbols: \"\\0995\" \"\\0996\" \"\\0997\" \"\\0998\" \"\\0999\" \"\\099A\" \"\\099B\" \"\\099C\" \"\\099D\" \"\\099E\" \"\\099F\" \"\\09A0\" \"\\09A1\" \"\\09A1\\09BC\" \"\\09A2\" \"\\09A2\\09BC\" \"\\09A3\" \"\\09A4\" \"\\09CE\" \"\\09A5\" \"\\09A6\" \"\\09A7\" \"\\09A8\" \"\\09AA\" \"\\09AB\" \"\\09AC\" \"\\09AD\" \"\\09AE\" \"\\09AF\" \"\\09AF\\09BC\" \"\\09B0\" \"\\09B2\" \"\\09B6\" \"\\09B7\" \"\\09B8\" \"\\09B9\"; suffix: \") \"; } @counter-style bangla-dbl-paren { system: extends bangla; prefix: \"(\"; suffix: \") \"; } @counter-style binary { system: numeric; symbols: \"\\30\" \"\\31\"; } @counter-style blin { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1230\" \"\\1238\" \"\\1228\" \"\\1240\" \"\\1250\" \"\\1260\" \"\\1270\" \"\\1290\" \"\\1300\" \"\\1308\" \"\\1318\" \"\\1320\" \"\\1328\" \"\\1348\" \"\\1278\" \"\\1298\" \"\\1338\" \"\\1330\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style bodo { system: alphabetic; symbols: \"\\915\" \"\\916\" \"\\917\" \"\\918\" \"\\919\" \"\\91A\" \"\\91B\" \"\\91C\" \"\\91D\" \"\\91E\" \"\\91F\" \"\\920\" \"\\921\" \"\\922\" \"\\923\" \"\\924\" \"\\925\" \"\\926\" \"\\927\" \"\\928\" \"\\92A\" \"\\92B\" \"\\92C\" \"\\92D\" \"\\92E\" \"\\92F\" \"\\930\" \"\\932\" \"\\935\" \"\\936\" \"\\937\" \"\\938\" \"\\939\"; suffix: \") \"; } @counter-style bodo-dbl-paren { system: extends bodo; prefix: \"(\"; suffix: \") \"; } @counter-style circled-decimal { system: fixed 0; symbols: \"\\24EA\" \"\\2460\" \"\\2461\" \"\\2462\" \"\\2463\" \"\\2464\" \"\\2465\" \"\\2466\" \"\\2467\" \"\\2468\" \"\\2469\" \"\\246A\" \"\\246B\" \"\\246C\" \"\\246D\" \"\\246E\" \"\\246F\" \"\\2470\" \"\\2471\" \"\\2472\" \"\\2473\" \"\\3251\" \"\\3252\" \"\\3253\" \"\\3254\" \"\\3255\" \"\\3256\" \"\\3257\" \"\\3258\" \"\\3259\" \"\\325a\" \"\\325b\" \"\\325c\" \"\\325d\" \"\\325e\" \"\\325f\" \"\\32b1\" \"\\32b2\" \"\\32b3\" \"\\32b4\" \"\\32b5\" \"\\32b6\" \"\\32b7\" \"\\32b8\" \"\\32b9\" \"\\32ba\" \"\\32bb\" \"\\32bc\" \"\\32bd\" \"\\32be\" \"\\32bf\"; suffix: \" \"; } @counter-style circled-ideograph { system: fixed; symbols: \"\\3280\" \"\\3281\" \"\\3282\" \"\\3283\" \"\\3284\" \"\\3285\" \"\\3286\" \"\\3287\" \"\\3288\" \"\\3289\"; suffix: \" \"; } @counter-style circled-katakana { system: fixed; symbols: \"\\32D0\" \"\\32D1\" \"\\32D2\" \"\\32D3\" \"\\32D4\" \"\\32D5\" \"\\32D6\" \"\\32D7\" \"\\32D8\" \"\\32D9\" \"\\32DA\" \"\\32DB\" \"\\32DC\" \"\\32DD\" \"\\32DE\" \"\\32DF\" \"\\32E0\" \"\\32E1\" \"\\32E2\" \"\\32E3\" \"\\32E4\" \"\\32E5\" \"\\32E6\" \"\\32E7\" \"\\32E8\" \"\\32E9\" \"\\32EA\" \"\\32EB\" \"\\32EC\" \"\\32ED\" \"\\32EE\" \"\\32EF\" \"\\32F0\" \"\\32F1\" \"\\32F2\" \"\\32F3\" \"\\32F4\" \"\\32F5\" \"\\32F6\" \"\\32F7\" \"\\32F8\" \"\\32F9\" \"\\32FA\" \"\\32FB\" \"\\32FC\" \"\\32FD\" \"\\32FE\"; suffix: \" \"; } @counter-style circled-korean-consonant { system: fixed; symbols: \"\\3260\" \"\\3261\" \"\\3262\" \"\\3263\" \"\\3264\" \"\\3265\" \"\\3266\" \"\\3267\" \"\\3268\" \"\\3269\" \"\\326A\" \"\\326B\" \"\\326C\" \"\\326D\"; suffix: \" \"; } @counter-style circled-korean-syllable { system: fixed; symbols: \"\\326E\" \"\\326F\" \"\\3270\" \"\\3271\" \"\\3272\" \"\\3273\" \"\\3274\" \"\\3275\" \"\\3276\" \"\\3277\" \"\\3278\" \"\\3279\" \"\\327A\" \"\\327B\"; suffix: \" \"; } @counter-style circled-lower-latin { system: fixed; symbols: \"\\24D0\" \"\\24D1\" \"\\24D2\" \"\\24D3\" \"\\24D4\" \"\\24D5\" \"\\24D6\" \"\\24D7\" \"\\24D8\" \"\\24D9\" \"\\24DA\" \"\\24DB\" \"\\24DC\" \"\\24DD\" \"\\24DE\" \"\\24DF\" \"\\24E0\" \"\\24E1\" \"\\24E2\" \"\\24E3\" \"\\24E4\" \"\\24E5\" \"\\24E6\" \"\\24E7\" \"\\24E8\" \"\\24E9\"; suffix: \" \"; } @counter-style circled-upper-latin { system: fixed; symbols: \"\\24B6\" \"\\24B7\" \"\\24B8\" \"\\24B9\" \"\\24BA\" \"\\24BB\" \"\\24BC\" \"\\24BD\" \"\\24BE\" \"\\24BF\" \"\\24C0\" \"\\24C1\" \"\\24C2\" \"\\24C3\" \"\\24C4\" \"\\24C5\" \"\\24C6\" \"\\24C7\" \"\\24C8\" \"\\24C9\" \"\\24CA\" \"\\24CB\" \"\\24CC\" \"\\24CD\" \"\\24CE\" \"\\24CF\"; suffix: \" \"; } @counter-style cjk-stem-branch { system: cyclic; symbols: \"\\7532\\5B50\" \"\\4E59\\4E11\" \"\\4E19\\5BC5\" \"\\4E01\\536F\" \"\\620A\\8FB0\" \"\\5DF1\\5DF3\" \"\\5E9A\\5348\" \"\\8F9B\\672A\" \"\\58EC\\7533\" \"\\7678\\9149\" \"\\7532\\620C\" \"\\4E59\\4EA5\" \"\\4E19\\5B50\" \"\\4E01\\4E11\" \"\\620A\\5BC5\" \"\\5DF1\\536F\" \"\\5E9A\\8FB0\" \"\\8F9B\\5DF3\" \"\\58EC\\5348\" \"\\7678\\672A\" \"\\7532\\7533\" \"\\4E59\\9149\" \"\\4E19\\620C\" \"\\4E01\\4EA5\" \"\\620A\\5B50\" \"\\5DF1\\4E11\" \"\\5E9A\\5BC5\" \"\\8F9B\\536F\" \"\\58EC\\8FB0\" \"\\7678\\5DF3\" \"\\7532\\5348\" \"\\4E59\\672A\" \"\\4E19\\7533\" \"\\4E01\\9149\" \"\\620A\\620C\" \"\\5DF1\\4EA5\" \"\\5E9A\\5B50\" \"\\8F9B\\4E11\" \"\\58EC\\5BC5\" \"\\7678\\536F\" \"\\7532\\8FB0\" \"\\4E59\\5DF3\" \"\\4E19\\5348\" \"\\4E01\\672A\" \"\\620A\\7533\" \"\\5DF1\\9149\" \"\\5E9A\\620C\" \"\\8F9B\\4EA5\" \"\\58EC\\5B50\" \"\\7678\\4E11\" \"\\7532\\5BC5\" \"\\4E59\\536F\" \"\\4E19\\8FB0\" \"\\4E01\\5DF3\" \"\\620A\\5348\" \"\\5DF1\\672A\" \"\\5E9A\\7533\" \"\\8F9B\\9149\" \"\\58EC\\620C\" \"\\7678\\4EA5\"; suffix: \"、\"; } @counter-style cjk-tally-mark { system: additive; additive-symbols: 5 \"\\1D376\", 4 \"\\1D375\", 3 \"\\1D374\", 2 \"\\1D373\", 1 \"\\1D372\"; suffix: \" \"; } @counter-style dizi { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1338\" \"\\1340\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style dogri { system: alphabetic; symbols: \"\\915\" \"\\916\" \"\\917\" \"\\918\" \"\\919\" \"\\91A\" \"\\91B\" \"\\91C\" \"\\91D\" \"\\91E\" \"\\91F\" \"\\920\" \"\\921\" \"\\922\" \"\\923\" \"\\924\" \"\\925\" \"\\926\" \"\\927\" \"\\928\" \"\\92A\" \"\\92B\" \"\\92C\" \"\\92D\" \"\\92E\" \"\\92F\" \"\\930\" \"\\932\" \"\\935\" \"\\936\" \"\\937\" \"\\938\" \"\\939\"; suffix: \") \"; } @counter-style dogri-dbl-paren { system: extends dogri; prefix: \"(\"; suffix: \") \"; } @counter-style dotted-decimal { system: fixed; symbols: \"\\2488\" \"\\2489\" \"\\248A\" \"\\248B\" \"\\248C\" \"\\248D\" \"\\248E\" \"\\248F\" \"\\2490\" \"\\2491\" \"\\2492\" \"\\2493\" \"\\2494\" \"\\2495\" \"\\2496\" \"\\2497\" \"\\2498\" \"\\2499\" \"\\249A\" \"\\249B\"; suffix: \" \"; } @counter-style double-circled-decimal { system: fixed; symbols: \"\\24F5\" \"\\24F6\" \"\\24F7\" \"\\24F8\" \"\\24F9\" \"\\24FA\" \"\\24FB\" \"\\24FC\" \"\\24FD\" \"\\24FE\"; suffix: \" \"; } @counter-style ethiopic-halehame { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1220\" \"\\1228\" \"\\1230\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1280\" \"\\1290\" \"\\12A0\" \"\\12A8\" \"\\12C8\" \"\\12D0\" \"\\12D8\" \"\\12E8\" \"\\12F0\" \"\\1308\" \"\\1320\" \"\\1330\" \"\\1338\" \"\\1340\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style ethiopic-halehame-am { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1220\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1280\" \"\\1290\" \"\\1298\" \"\\12A0\" \"\\12A8\" \"\\12B8\" \"\\12C8\" \"\\12D0\" \"\\12D8\" \"\\12E0\" \"\\12E8\" \"\\12F0\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1340\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style ethiopic-halehame-ti-er { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1250\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\12A0\" \"\\12A8\" \"\\12B8\" \"\\12C8\" \"\\12D0\" \"\\12D8\" \"\\12E0\" \"\\12E8\" \"\\12F0\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style ethiopic-halehame-ti-et { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1220\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1250\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1280\" \"\\1290\" \"\\1298\" \"\\12A0\" \"\\12A8\" \"\\12B8\" \"\\12C8\" \"\\12D0\" \"\\12D8\" \"\\12E0\" \"\\12E8\" \"\\12F0\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1340\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style filled-circled-decimal { system: fixed; symbols: \"\\2776\" \"\\2777\" \"\\2778\" \"\\2779\" \"\\277a\" \"\\277b\" \"\\277c\" \"\\277d\" \"\\277e\" \"\\277f\" \"\\24EB\" \"\\24EC\" \"\\24ED\" \"\\24EE\" \"\\24EF\" \"\\24F0\" \"\\24F1\" \"\\24F2\" \"\\24F3\" \"\\24F4\"; suffix: \" \"; } @counter-style fullwidth-decimal { system: numeric; symbols: \"\\FF10\" \"\\FF11\" \"\\FF12\" \"\\FF13\" \"\\FF14\" \"\\FF15\" \"\\FF16\" \"\\FF17\" \"\\FF18\" \"\\FF19\"; suffix: \"\\FF0E\"; } @counter-style fullwidth-lower-alpha { system: alphabetic; symbols: \"\\FF41\" \"\\FF42\" \"\\FF43\" \"\\FF44\" \"\\FF45\" \"\\FF46\" \"\\FF47\" \"\\FF48\" \"\\FF49\" \"\\FF4A\" \"\\FF4B\" \"\\FF4C\" \"\\FF4D\" \"\\FF4E\" \"\\FF4F\" \"\\FF50\" \"\\FF51\" \"\\FF52\" \"\\FF53\" \"\\FF54\" \"\\FF55\" \"\\FF56\" \"\\FF57\" \"\\FF58\" \"\\FF59\" \"\\FF5A\"; suffix: \"\\FF0E\"; } @counter-style fullwidth-lower-roman { system: fixed; symbols: \"\\2170\" \"\\2171\" \"\\2172\" \"\\2173\" \"\\2174\" \"\\2175\" \"\\2176\" \"\\2177\" \"\\2178\" \"\\2179\" \"\\217A\" \"\\217B\"; suffix: \" \"; } @counter-style fullwidth-upper-alpha { system: alphabetic; symbols: \"\\FF21\" \"\\FF22\" \"\\FF23\" \"\\FF24\" \"\\FF25\" \"\\FF26\" \"\\FF27\" \"\\FF28\" \"\\FF29\" \"\\FF2A\" \"\\FF2B\" \"\\FF2C\" \"\\FF2D\" \"\\FF2E\" \"\\FF2F\" \"\\FF30\" \"\\FF31\" \"\\FF32\" \"\\FF33\" \"\\FF34\" \"\\FF35\" \"\\FF36\" \"\\FF37\" \"\\FF38\" \"\\FF39\" \"\\FF3A\"; suffix: \"\\FF0E\"; } @counter-style fullwidth-upper-roman { system: fixed; symbols: \"\\2160\" \"\\2161\" \"\\2162\" \"\\2163\" \"\\2164\" \"\\2165\" \"\\2166\" \"\\2167\" \"\\2168\" \"\\2169\" \"\\216A\" \"\\216B\"; suffix: \" \"; } @counter-style gedeo { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style greek-lower-ancient { system: additive; range: 1 999; additive-symbols: 900 \\3E1, 800 \\3C9, 700 \\3C8, 600 \\3C7, 500 \\3C6, 400 \\3C5, 300 \\3C4, 200 \\3C3, 100 \\3C1, 90 \\3DF, 80 \\3C0, 70 \\3BF, 60 \\3BE, 50 \\3BD, 40 \\3BC, 30 \\3BB, 20 \\3BA, 10 \\3B9, 9 \\3B8, 8 \\3B7, 7 \\3B6, 6 \\3DB, 5 \\3B5, 4 \\3B4, 3 \\3B3, 2 \\3B2, 1 \\3B1; } @counter-style greek-lower-modern { system: additive; range: 1 999; additive-symbols: 900 \\3E1, 800 \\3C9, 700 \\3C8, 600 \\3C7, 500 \\3C6, 400 \\3C5, 300 \\3C4, 200 \\3C3, 100 \\3C1, 90 \\3DF, 80 \\3C0, 70 \\3BF, 60 \\3BE, 50 \\3BD, 40 \\3BC, 30 \\3BB, 20 \\3BA, 10 \\3B9, 9 \\3B8, 8 \\3B7, 7 \\3B6, 6 \\3C3\\3C4, 5 \\3B5, 4 \\3B4, 3 \\3B3, 2 \\3B2, 1 \\3B1; } @counter-style greek-upper-ancient { system: additive; range: 1 999; additive-symbols: 900 \\3E0, 800 \\3A9, 700 \\3A8, 600 \\3A7, 500 \\3A6, 400 \\3A5, 300 \\3A4, 200 \\3A3, 100 \\3A1, 90 \\3DE, 80 \\3A0, 70 \\39F, 60 \\39E, 50 \\39D, 40 \\39C, 30 \\39B, 20 \\39A, 10 \\399, 9 \\398, 8 \\397, 7 \\396, 6 \\3DA, 5 \\395, 4 \\394, 3 \\393, 2 \\392, 1 \\391; } @counter-style greek-upper-modern { system: additive; range: 1 999; additive-symbols: 900 \\3E0, 800 \\3A9, 700 \\3A8, 600 \\3A7, 500 \\3A6, 400 \\3A5, 300 \\3A4, 200 \\3A3, 100 \\3A1, 90 \\3DE, 80 \\3A0, 70 \\39F, 60 \\39E, 50 \\39D, 40 \\39C, 30 \\39B, 20 \\39A, 10 \\399, 9 \\398, 8 \\397, 7 \\396, 6 \\3A3\\3A4, 5 \\395, 4 \\394, 3 \\393, 2 \\392, 1 \\391; } @counter-style gujarati-alpha { system: alphabetic; symbols: \"\\0A95\" \"\\0A96\" \"\\0A97\" \"\\0A98\" \"\\0A99\" \"\\0A9A\" \"\\0A9B\" \"\\0A9C\" \"\\0A9D\" \"\\0A9E\" \"\\0A9F\" \"\\0AA0\" \"\\0AA1\" \"\\0AA2\" \"\\0AA3\" \"\\0AA4\" \"\\0AA5\" \"\\0AA6\" \"\\0AA7\" \"\\0AA8\" \"\\0AAA\" \"\\0AAB\" \"\\0AAC\" \"\\0AAD\" \"\\0AAE\" \"\\0AAF\" \"\\0AB0\" \"\\0AB2\" \"\\0AB5\" \"\\0AB6\" \"\\0AB7\" \"\\0AB8\" \"\\0AB9\" \"\\0AB3\"; prefix: \"( \"; suffix: \" ) \"; } @counter-style gujarati-alpha-paren { system: extends gujarati-alpha; prefix: \"\"; suffix: \") \"; } @counter-style gujarati-alpha-period { system: extends gujarati-alpha; prefix: \"\"; suffix: \". \"; } @counter-style gumuz { system: alphabetic; symbols: \"\\1200\" \"\\1210\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1268\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1308\" \"\\1328\" \"\\1330\" \"\\1340\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style hadiyya { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style hangul { system: alphabetic; symbols: \"\\AC00\" \"\\B098\" \"\\B2E4\" \"\\B77C\" \"\\B9C8\" \"\\BC14\" \"\\C0AC\" \"\\C544\" \"\\C790\" \"\\CC28\" \"\\CE74\" \"\\D0C0\" \"\\D30C\" \"\\D558\"; } @counter-style hangul-consonant { system: alphabetic; symbols: \"\\3131\" \"\\3134\" \"\\3137\" \"\\3139\" \"\\3141\" \"\\3142\" \"\\3145\" \"\\3147\" \"\\3148\" \"\\314A\" \"\\314B\" \"\\314C\" \"\\314D\" \"\\314E\"; } @counter-style hanifi-rohingya { system: numeric; symbols: \"\\10D30\" \"\\10D31\" \"\\10D32\" \"\\10D33\" \"\\10D34\" \"\\10D35\" \"\\10D36\" \"\\10D37\" \"\\10D38\" \"\\10D39\"; } @counter-style harari { system: alphabetic; symbols: \"\\1210\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style hindi { system: alphabetic; symbols: \"\\915\" \"\\916\" \"\\917\" \"\\918\" \"\\919\" \"\\91A\" \"\\91B\" \"\\91C\" \"\\91D\" \"\\91E\" \"\\91F\" \"\\920\" \"\\921\" \"\\922\" \"\\923\" \"\\924\" \"\\925\" \"\\926\" \"\\927\" \"\\928\" \"\\92A\" \"\\92B\" \"\\92C\" \"\\92D\" \"\\92E\" \"\\92F\" \"\\930\" \"\\932\" \"\\935\" \"\\936\" \"\\937\" \"\\938\" \"\\939\"; } @counter-style javanese { system: numeric; symbols: \\A9D0 \\A9D1 \\A9D2 \\A9D3 \\A9D4 \\A9D5 \\A9D6 \\A9D7 \\A9D8 \\A9D9; } @counter-style kaffa { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1220\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1280\" \"\\1290\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style kannada-alpha { system: alphabetic; symbols: \"\\0C85\" \"\\0C86\" \"\\0C87\" \"\\0C88\" \"\\0C89\" \"\\0C8A\" \"\\0C8B\" \"\\0C8E\" \"\\0C8F\" \"\\0C90\" \"\\0C92\" \"\\0C93\" \"\\0C94\" \"\\0C95\" \"\\0C96\" \"\\0C97\" \"\\0C98\" \"\\0C99\"; suffix: \") \"; } @counter-style kannada-alpha-dbl-paren { system: extends kannada-alpha; prefix: \"(\"; suffix: \") \"; } @counter-style kashmiri { system: alphabetic; symbols: \"\\0627\" \"\\0622\" \"\\0628\" \"\\067E\" \"\\062A\" \"\\0679\" \"\\062B\" \"\\062C\" \"\\0686\" \"\\062D\" \"\\062E\" \"\\062F\" \"\\0688\" \"\\0630\" \"\\0631\" \"\\0691\" \"\\0632\" \"\\0698\" \"\\0633\" \"\\0634\" \"\\0635\" \"\\0636\" \"\\0637\" \"\\0638\" \"\\0639\" \"\\063A\" \"\\0641\" \"\\0642\" \"\\06A9\" \"\\06AF\" \"\\0644\" \"\\0645\" \"\\0646\" \"\\06BA\" \"\\0648\" \"\\06C1\" \"\\06BE\" \"\\0621\" \"\\06CC\" \"\\06D2\" \"\\06C4\" \"\\0620\"; suffix: \") \"; } @counter-style kashmiri-dbl-paren { system: extends kashmiri; prefix: \"(\"; suffix: \") \"; } @counter-style kayah-li { system: numeric; symbols: \"\\A901\" \"\\A902\" \"\\A903\" \"\\A904\" \"\\A905\" \"\\A906\" \"\\A907\" \"\\A908\" \"\\A909\" \"\\A900\"; } @counter-style kebena { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style kembata { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1268\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style khmer-consonant { system: alphabetic; symbols: \"\\1780\" \"\\1781\" \"\\1782\" \"\\1783\" \"\\1784\" \"\\1785\" \"\\1786\" \"\\1787\" \"\\1788\" \"\\1789\" \"\\178A\" \"\\178B\" \"\\178C\" \"\\178D\" \"\\178E\" \"\\178F\" \"\\1790\" \"\\1791\" \"\\1792\" \"\\1793\" \"\\1794\" \"\\1795\" \"\\1796\" \"\\1797\" \"\\1798\" \"\\1799\" \"\\179A\" \"\\179B\" \"\\179C\" \"\\179F\" \"\\17A0\" \"\\17A1\" \"\\17A2\"; } @counter-style konkani { system: alphabetic; symbols: \"\\915\" \"\\916\" \"\\917\" \"\\918\" \"\\919\" \"\\91A\" \"\\91B\" \"\\91C\" \"\\91D\" \"\\91E\" \"\\91F\" \"\\920\" \"\\921\" \"\\922\" \"\\923\" \"\\924\" \"\\925\" \"\\926\" \"\\927\" \"\\928\" \"\\92A\" \"\\92B\" \"\\92C\" \"\\92D\" \"\\92E\" \"\\92F\" \"\\930\" \"\\932\" \"\\935\" \"\\936\" \"\\937\" \"\\938\" \"\\939\" \"\\933\"; suffix: \") \"; } @counter-style konkani-dbl-paren { system: extends konkani; prefix: \"(\"; suffix: \") \"; } @counter-style konso { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style korean-consonant { system: alphabetic; symbols: \"\\3131\" \"\\3134\" \"\\3137\" \"\\3139\" \"\\3141\" \"\\3142\" \"\\3145\" \"\\3147\" \"\\3148\" \"\\314A\" \"\\314B\" \"\\314C\" \"\\314D\" \"\\314E\"; } @counter-style korean-syllable { system: alphabetic; symbols: \"\\AC00\" \"\\B098\" \"\\B2E4\" \"\\B77C\" \"\\B9C8\" \"\\BC14\" \"\\C0AC\" \"\\C544\" \"\\C790\" \"\\CC28\" \"\\CE74\" \"\\D0C0\" \"\\D30C\" \"\\D558\"; } @counter-style kunama { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1308\"; suffix: \"\\1366 \"; } @counter-style lanna-hora { system: numeric; symbols: \\1A80 \\1A81 \\1A82 \\1A83 \\1A84 \\1A85 \\1A86 \\1A87 \\1A88 \\1A89; } @counter-style lanna-tham { system: numeric; symbols: \"\\1A90\" \"\\1A91\" \"\\1A92\" \"\\1A93\" \"\\1A94\" \"\\1A95\" \"\\1A96\" \"\\1A97\" \"\\1A98\" \"\\1A99\"; } @counter-style lepcha { system: numeric; symbols: \"\\1C40\" \"\\1C41\" \"\\1C42\" \"\\1C43\" \"\\1C44\" \"\\1C45\" \"\\1C46\" \"\\1C47\" \"\\1C48\" \"\\1C49\"; } @counter-style limbu { system: numeric; symbols: \\1946 \\1947 \\1948 \\1949 \\194A \\194B \\194C \\194D \\194E \\194F; } @counter-style lower-alpha-symbolic { system: symbolic; symbols: \"\\61\" \"\\62\" \"\\63\" \"\\64\" \"\\65\" \"\\66\" \"\\67\" \"\\68\" \"\\69\" \"\\6A\" \"\\6B\" \"\\6C\" \"\\6D\" \"\\6E\" \"\\6F\" \"\\70\" \"\\71\" \"\\72\" \"\\73\" \"\\74\" \"\\75\" \"\\76\" \"\\77\" \"\\78\" \"\\79\" \"\\7A\"; } @counter-style lower-belorussian { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\434\" \"\\435\" \"\\451\" \"\\436\" \"\\437\" \"\\456\" \"\\439\" \"\\43A\" \"\\43B\" \"\\43C\" \"\\43D\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\443\" \"\\45E\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\448\" \"\\44B\" \"\\44C\" \"\\44D\" \"\\44E\" \"\\44F\"; suffix: \") \"; } @counter-style lower-bulgarian { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\434\" \"\\435\" \"\\436\" \"\\437\" \"\\438\" \"\\439\" \"\\43A\" \"\\43B\" \"\\43C\" \"\\43D\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\443\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\448\" \"\\449\" \"\\44A\" \"\\44C\" \"\\44E\" \"\\44F\"; suffix: \") \"; } @counter-style lower-hexadecimal { system: numeric; symbols: \"\\30\" \"\\31\" \"\\32\" \"\\33\" \"\\34\" \"\\35\" \"\\36\" \"\\37\" \"\\38\" \"\\39\" \"\\61\" \"\\62\" \"\\63\" \"\\64\" \"\\65\" \"\\66\"; } @counter-style lower-macedonian { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\434\" \"\\453\" \"\\435\" \"\\436\" \"\\437\" \"\\455\" \"\\438\" \"\\458\" \"\\43A\" \"\\43B\" \"\\459\" \"\\43C\" \"\\43D\" \"\\45A\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\45C\" \"\\443\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\45F\" \"\\448\"; suffix: \") \"; } @counter-style lower-oromo-qubee { system: alphabetic; symbols: \"\\61\" \"\\61\\61\" \"\\62\" \"\\63\" \"\\64\" \"\\65\" \"\\65\\65\" \"\\66\" \"\\67\" \"\\68\" \"\\69\" \"\\69\\69\" \"\\6A\" \"\\6B\" \"\\6C\" \"\\6D\" \"\\6E\" \"\\6F\" \"\\6F\\6F\" \"\\70\" \"\\71\" \"\\72\" \"\\73\" \"\\74\" \"\\75\" \"\\75\\75\" \"\\76\" \"\\77\" \"\\78\" \"\\79\" \"\\7A\" \"\\63\\68\" \"\\64\\68\" \"\\6B\\68\" \"\\6E\\79\" \"\\70\\68\" \"\\73\\68\"; } @counter-style lower-russian { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\434\" \"\\435\" \"\\436\" \"\\437\" \"\\438\" \"\\43A\" \"\\43B\" \"\\43C\" \"\\43D\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\443\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\448\" \"\\449\" \"\\44D\" \"\\44E\" \"\\44F\"; suffix: \") \"; } @counter-style lower-russian-full { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\434\" \"\\435\" \"\\451\" \"\\436\" \"\\437\" \"\\438\" \"\\439\" \"\\43A\" \"\\43B\" \"\\43C\" \"\\43D\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\443\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\448\" \"\\449\" \"\\44A\" \"\\44B\" \"\\44C\" \"\\44D\" \"\\44E\" \"\\44F\"; suffix: \") \"; } @counter-style lower-serbian { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\434\" \"\\452\" \"\\435\" \"\\436\" \"\\437\" \"\\438\" \"\\458\" \"\\43A\" \"\\43B\" \"\\459\" \"\\43C\" \"\\43D\" \"\\45A\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\45B\" \"\\443\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\45F\" \"\\448\"; suffix: \") \"; } @counter-style lower-ukrainian { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\434\" \"\\435\" \"\\454\" \"\\436\" \"\\437\" \"\\438\" \"\\456\" \"\\43A\" \"\\43B\" \"\\43C\" \"\\43D\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\443\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\448\" \"\\44E\" \"\\44F\"; suffix: \") \"; } @counter-style lower-ukrainian-full { system: alphabetic; symbols: \"\\430\" \"\\431\" \"\\432\" \"\\433\" \"\\491\" \"\\434\" \"\\435\" \"\\454\" \"\\436\" \"\\437\" \"\\438\" \"\\456\" \"\\457\" \"\\439\" \"\\43A\" \"\\43B\" \"\\43C\" \"\\43D\" \"\\43E\" \"\\43F\" \"\\440\" \"\\441\" \"\\442\" \"\\443\" \"\\444\" \"\\445\" \"\\446\" \"\\447\" \"\\448\" \"\\449\" \"\\44C\" \"\\44E\" \"\\44F\"; suffix: \") \"; } @counter-style maghrebi-abjad { system: fixed; symbols: \"\\627\" \"\\628\" \"\\62C\" \"\\62F\" \"\\647\\200D\" \"\\648\" \"\\632\" \"\\62D\" \"\\637\" \"\\64A\" \"\\643\" \"\\644\" \"\\645\" \"\\646\" \"\\636\" \"\\639\" \"\\641\" \"\\635\" \"\\642\" \"\\631\" \"\\633\" \"\\62A\" \"\\62B\" \"\\62E\" \"\\630\" \"\\638\" \"\\63A\" \"\\634\"; } @counter-style maithili { system: alphabetic; symbols: \"\\915\" \"\\916\" \"\\917\" \"\\918\" \"\\919\" \"\\91A\" \"\\91B\" \"\\91C\" \"\\91D\" \"\\91E\" \"\\91F\" \"\\920\" \"\\921\" \"\\922\" \"\\923\" \"\\924\" \"\\925\" \"\\926\" \"\\927\" \"\\928\" \"\\92A\" \"\\92B\" \"\\92C\" \"\\92D\" \"\\92E\" \"\\92F\" \"\\930\" \"\\932\" \"\\935\" \"\\936\" \"\\937\" \"\\938\" \"\\939\"; suffix: \") \"; } @counter-style maithili-dbl-paren { system: extends maithili; prefix: \"(\"; suffix: \") \"; } @counter-style malayalam-alpha { system: alphabetic; symbols: \"\\D15\" \"\\D7F\" \"\\D16\" \"\\D17\" \"\\D18\" \"\\D19\" \"\\D1A\" \"\\D1B\" \"\\D1C\" \"\\D1D\" \"\\D1E\" \"\\D1F\" \"\\D20\" \"\\D21\" \"\\D22\" \"\\D23\" \"\\D7A\" \"\\D24\" \"\\D25\" \"\\D26\" \"\\D27\" \"\\D28\" \"\\D7B\" \"\\D2A\" \"\\D2B\" \"\\D2C\" \"\\D2D\" \"\\D2E\" \"\\D2F\" \"\\D30\" \"\\D7C\" \"\\D32\" \"\\D7D\" \"\\D35\" \"\\D36\" \"\\D37\" \"\\D38\" \"\\D39\" \"\\D33\" \"\\D7E\" \"\\D34\" \"\\D31\"; prefix: \"(\"; suffix: \") \"; } @counter-style manipuri { system: alphabetic; symbols: \"\\ABC0\" \"\\ABC1\" \"\\ABC2\" \"\\ABC3\" \"\\ABC4\" \"\\ABC5\" \"\\ABC6\" \"\\ABC7\" \"\\ABC8\" \"\\ABC9\" \"\\ABCA\" \"\\ABCB\" \"\\ABCC\" \"\\ABCD\" \"\\ABCE\" \"\\ABCF\" \"\\ABD0\" \"\\ABD1\" \"\\ABD2\" \"\\ABD3\" \"\\ABD4\" \"\\ABD5\" \"\\ABD6\" \"\\ABD7\" \"\\ABD8\" \"\\ABD9\" \"\\ABDA\"; } @counter-style marathi { system: alphabetic; symbols: \"\\915\" \"\\916\" \"\\917\" \"\\918\" \"\\919\" \"\\91A\" \"\\91B\" \"\\91C\" \"\\91D\" \"\\91E\" \"\\91F\" \"\\920\" \"\\921\" \"\\922\" \"\\923\" \"\\924\" \"\\925\" \"\\926\" \"\\927\" \"\\928\" \"\\92A\" \"\\92B\" \"\\92C\" \"\\92D\" \"\\92E\" \"\\92F\" \"\\930\" \"\\932\" \"\\935\" \"\\936\" \"\\937\" \"\\938\" \"\\939\" \"\\933\"; suffix: \") \"; } @counter-style marathi-dbl-paren { system: extends marathi; prefix: \"(\"; suffix: \") \"; } @counter-style meen { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1280\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1350\" \"\\1340\"; suffix: \"\\1366 \"; } @counter-style meetei { system: numeric; symbols: \"\\ABF0\" \"\\ABF1\" \"\\ABF2\" \"\\ABF3\" \"\\ABF4\" \"\\ABF5\" \"\\ABF6\" \"\\ABF7\" \"\\ABF8\" \"\\ABF9\"; suffix: \") \"; } @counter-style mro { system: numeric; symbols: \\016A60 \\016A61 \\016A62 \\016A63 \\016A64 \\016A65 \\016A66 \\016A67 \\016A68 \\016A69; } @counter-style myanmar-section { system: extends myanmar; prefix: \"\"; suffix: \"။ \"; } @counter-style nag-mundari { system: numeric; symbols: \"\\01E4F0\" \"\\01E4F1\" \"\\01E4F2\" \"\\01E4F3\" \"\\01E4F4\" \"\\01E4F5\" \"\\01E4F6\" \"\\01E4F7\" \"\\01E4F8\" \"\\01E4F9\"; } @counter-style new-base-60 { system: numeric; symbols: \"\\30\" \"\\31\" \"\\32\" \"\\33\" \"\\34\" \"\\35\" \"\\36\" \"\\37\" \"\\38\" \"\\39\" \"\\41\" \"\\42\" \"\\43\" \"\\44\" \"\\45\" \"\\46\" \"\\47\" \"\\48\" \"\\4A\" \"\\4B\" \"\\4C\" \"\\4D\" \"\\4E\" \"\\50\" \"\\51\" \"\\52\" \"\\53\" \"\\54\" \"\\55\" \"\\56\" \"\\57\" \"\\58\" \"\\59\" \"\\5A\" \"\\5F\" \"\\61\" \"\\62\" \"\\63\" \"\\64\" \"\\65\" \"\\66\" \"\\67\" \"\\68\" \"\\69\" \"\\6A\" \"\\6B\" \"\\6D\" \"\\6E\" \"\\6F\" \"\\70\" \"\\71\" \"\\72\" \"\\73\" \"\\74\" \"\\75\" \"\\76\" \"\\77\" \"\\78\" \"\\79\" \"\\7A\"; } @counter-style newa { system: numeric; symbols: \"\\011450\" \"\\011451\" \"\\011452\" \"\\011453\" \"\\011454\" \"\\011455\" \"\\011456\" \"\\011457\" \"\\011458\" \"\\011459\"; } @counter-style nko-cardinal { system: numeric; symbols: \\07C1 \\07C2 \\07C3 \\07C4 \\07C5 \\07C6 \\07C7 \\07C8 \\07C9 \\07C0; suffix: \" - \"; } @counter-style octal { system: numeric; symbols: \"\\30\" \"\\31\" \"\\32\" \"\\33\" \"\\34\" \"\\35\" \"\\36\" \"\\37\"; } @counter-style odia { system: alphabetic; symbols: \"\\0B15\" \"\\0B16\" \"\\0B17\" \"\\0B18\" \"\\0B19\" \"\\0B1A\" \"\\0B1B\" \"\\0B1C\" \"\\0B1D\" \"\\0B1E\" \"\\0B1F\" \"\\0B20\" \"\\0B21\" \"\\0B21\\0B3C\" \"\\0B22\" \"\\0B22\\0B3C\" \"\\0B23\" \"\\0B24\" \"\\0B25\" \"\\0B26\" \"\\0B27\" \"\\0B28\" \"\\0B2A\" \"\\0B2B\" \"\\0B2C\" \"\\0B2D\" \"\\0B2E\" \"\\0B2F\" \"\\0B5F\" \"\\0B30\" \"\\0B32\" \"\\0B33\" \"\\0B71\" \"\\0B36\" \"\\0B37\" \"\\0B38\" \"\\0B39\"; prefix: \"(\"; suffix: \") \"; } @counter-style ol-chiki { system: numeric; symbols: \"\\1C50\" \"\\1C51\" \"\\1C52\" \"\\1C53\" \"\\1C54\" \"\\1C55\" \"\\1C56\" \"\\1C57\" \"\\1C58\" \"\\1C59\"; suffix: \". \"; } @counter-style ol-chiki-dbl-paren { system: extends ol-chiki; prefix: \"(\"; suffix: \") \"; } @counter-style ol-chiki-space { system: extends ol-chiki; prefix: \"\"; suffix: \" \"; } @counter-style oromo { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\12A0\" \"\\12A8\" \"\\12C8\" \"\\12E8\" \"\\12F0\" \"\\12F8\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style parenthesized-decimal { system: fixed; symbols: \"\\2474\" \"\\2475\" \"\\2476\" \"\\2477\" \"\\2478\" \"\\2479\" \"\\247A\" \"\\247B\" \"\\247C\" \"\\247D\" \"\\247E\" \"\\247F\" \"\\2480\" \"\\2481\" \"\\2482\" \"\\2483\" \"\\2484\" \"\\2485\" \"\\2486\" \"\\2487\"; suffix: \" \"; } @counter-style parenthesized-hangul-consonant { system: fixed; symbols: \"\\3200\" \"\\3201\" \"\\3202\" \"\\3203\" \"\\3204\" \"\\3205\" \"\\3206\" \"\\3207\" \"\\3208\" \"\\3209\" \"\\320A\" \"\\320B\" \"\\320C\" \"\\320D\"; suffix: \" \"; } @counter-style parenthesized-hangul-syllable { system: fixed; symbols: \"\\320E\" \"\\320F\" \"\\3210\" \"\\3211\" \"\\3212\" \"\\3213\" \"\\3214\" \"\\3215\" \"\\3216\" \"\\3217\" \"\\3218\" \"\\3219\" \"\\321A\"; suffix: \" \"; } @counter-style parenthesized-ideograph { system: fixed; symbols: \"\\3220\" \"\\3221\" \"\\3222\" \"\\3223\" \"\\3224\" \"\\3225\" \"\\3226\" \"\\3227\" \"\\3228\" \"\\3229\"; suffix: \" \"; } @counter-style parenthesized-lower-latin { system: fixed; symbols: \"\\249C\" \"\\249D\" \"\\249E\" \"\\249F\" \"\\24A0\" \"\\24A1\" \"\\24A2\" \"\\24A3\" \"\\24A4\" \"\\24A5\" \"\\24A6\" \"\\24A7\" \"\\24A8\" \"\\24A9\" \"\\24AA\" \"\\24AB\" \"\\24AC\" \"\\24AD\" \"\\24AE\" \"\\24AF\" \"\\24B0\" \"\\24B1\" \"\\24B2\" \"\\24B3\" \"\\24B4\" \"\\24B5\"; suffix: \" \"; } @counter-style persian-abjad { system: fixed; symbols: \"\\627\" \"\\628\" \"\\62C\" \"\\62F\" \"\\647\\200D\" \"\\648\" \"\\632\" \"\\62D\" \"\\637\" \"\\6CC\" \"\\6A9\" \"\\644\" \"\\645\" \"\\646\" \"\\633\" \"\\639\" \"\\641\" \"\\635\" \"\\642\" \"\\631\" \"\\634\" \"\\62A\" \"\\62B\" \"\\62E\" \"\\630\" \"\\636\" \"\\638\" \"\\63A\"; } @counter-style persian-alphabetic { system: fixed; symbols: \"\\627\" \"\\628\" \"\\67E\" \"\\62A\" \"\\62B\" \"\\62C\" \"\\686\" \"\\62D\" \"\\62E\" \"\\62F\" \"\\630\" \"\\631\" \"\\632\" \"\\698\" \"\\633\" \"\\634\" \"\\635\" \"\\636\" \"\\637\" \"\\638\" \"\\639\" \"\\63A\" \"\\641\" \"\\642\" \"\\6A9\" \"\\6AF\" \"\\644\" \"\\645\" \"\\646\" \"\\648\" \"\\647\\200D\" \"\\6CC\"; } @counter-style punjabi { system: alphabetic; symbols: \"\\0A73\" \"\\0A05\" \"\\0A72\" \"\\0A38\" \"\\0A39\" \"\\0A15\" \"\\0A16\" \"\\0A17\" \"\\0A18\" \"\\0A19\" \"\\0A1A\" \"\\0A1B\" \"\\0A1C\" \"\\0A1D\" \"\\0A1E\" \"\\0A1F\" \"\\0A20\" \"\\0A21 \" \"\\0A22\" \"\\0A23\" \"\\0A24\" \"\\0A25\" \"\\0A26\" \"\\0A27\" \"\\0A28\" \"\\0A2A\" \"\\0A2B \" \"\\0A2C\" \"\\0A2D\" \"\\0A2E\" \"\\0A2F\" \"\\0A30\" \"\\0A32\" \"\\0A35\" \"\\0A5C\"; suffix: \") \"; } @counter-style punjabi-dbl-paren { system: extends punjabi; prefix: \"(\"; suffix: \") \"; } @counter-style saho { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1290\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style sanskrit { system: alphabetic; symbols: \"\\915\" \"\\916\" \"\\917\" \"\\918\" \"\\919\" \"\\91A\" \"\\91B\" \"\\91C\" \"\\91D\" \"\\91E\" \"\\91F\" \"\\920\" \"\\921\" \"\\922\" \"\\923\" \"\\924\" \"\\925\" \"\\926\" \"\\927\" \"\\928\" \"\\92A\" \"\\92B\" \"\\92C\" \"\\92D\" \"\\92E\" \"\\92F\" \"\\930\" \"\\932\" \"\\935\" \"\\936\" \"\\937\" \"\\938\" \"\\939\"; suffix: \") \"; } @counter-style sanskrit-dbl-paren { system: extends sanskrit; prefix: \"(\"; suffix: \") \"; } @counter-style santali { system: alphabetic; symbols: \"\\1C5A\" \"\\1C5B\" \"\\1C5C\" \"\\1C5D\" \"\\1C5E\" \"\\1C5F\" \"\\1C60\" \"\\1C61\" \"\\1C62\" \"\\1C63\" \"\\1C64\" \"\\1C65\" \"\\1C66\" \"\\1C67\" \"\\1C68\" \"\\1C69\" \"\\1C6A\" \"\\1C6B\" \"\\1C6C\" \"\\1C6D\" \"\\1C6E\" \"\\1C6F\" \"\\1C70\" \"\\1C71\" \"\\1C72\" \"\\1C73\" \"\\1C74\" \"\\1C75\" \"\\1C76\" \"\\1C77\"; prefix: \"(\"; suffix: \") \"; } @counter-style santali-dbl-paren { system: extends santali; prefix: \"(\"; suffix: \") \"; } @counter-style santali-oblique { system: extends santali; prefix: \"\"; suffix: \"/ \"; } @counter-style santali-paren { system: extends santali; prefix: \"\"; suffix: \") \"; } @counter-style shan { system: numeric; symbols: \"\\1090\" \"\\1091\" \"\\1092\" \"\\1093\" \"\\1094\" \"\\1095\" \"\\1096\" \"\\1097\" \"\\1098\" \"\\1099\"; prefix: \"(\"; suffix: \") \"; } @counter-style sidama { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\12A0\" \"\\12A8\" \"\\12C8\" \"\\12E8\" \"\\12F0\" \"\\12F8\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style silti { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1348\"; suffix: \"\\1366 \"; } @counter-style simple-lower-roman { system: additive; range: 1 4999; additive-symbols: 1000 \"\\6D\", 500 \"\\64\", 100 \"\\63\", 50 \"\\6C\", 10 \"\\78\", 5 \"\\76\", 1 \"\\69\"; } @counter-style simple-upper-roman { system: additive; range: 1 4999; additive-symbols: 1000 \"\\4D\", 500 \"\\44\", 100 \"\\43\", 50 \"\\4C\", 10 \"\\58\", 5 \"\\56\", 1 \"\\49\"; } @counter-style sindhi { system: alphabetic; symbols: \"\\0915\" \"\\0916\" \"\\0916 \\093C\" \"\\0917\" \"\\097B\" \"\\0917 \\093C\" \"\\0918\" \"\\0919\" \"\\091A\" \"\\091B\" \"\\091C\" \"\\097C\" \"\\091C\\093C\" \"\\091D\" \"\\091E\" \"\\091F\" \"\\0920\" \"\\0921\" \"\\097E\" \"\\0921\\093C\" \"\\0922\" \"\\0922 \\093C\" \"\\0923\" \"\\0924\" \"\\0925\" \"\\0926\" \"\\0927\" \"\\0928\" \"\\092A\" \"\\092B\" \"\\092B\\093C\" \"\\092C\" \"\\097F\" \"\\092D\" \"\\092E\" \"\\092F\" \"\\0930\" \"\\0932\" \"\\0935\" \"\\0936\" \"\\0937\" \"\\0938\" \"\\0939\"; suffix: \") \"; } @counter-style sindhi-dbl-paren { system: extends sindhi; prefix: \"(\"; suffix: \") \"; } @counter-style sundanese { system: numeric; symbols: \"\\1BB0\" \"\\1BB1\" \"\\1BB2\" \"\\1BB3\" \"\\1BB4\" \"\\1BB5\" \"\\1BB6\" \"\\1BB7\" \"\\1BB8\" \"\\1BB9\"; } @counter-style super-decimal { system: numeric; symbols: \"\\2070\" \"\\B9\" \"\\B2\" \"\\B3\" \"\\2074\" \"\\2075\" \"\\2076\" \"\\2077\" \"\\2078\" \"\\2079\"; } @counter-style tai-lue { system: numeric; symbols: \"\\19D0\" \"\\19D1\" \"\\19D2\" \"\\19D3\" \"\\19D4\" \"\\19D5\" \"\\19D6\" \"\\19D7\" \"\\19D8\" \"\\19D9\"; } @counter-style tally-mark { system: additive; additive-symbols: 5 \"\\1D378\", 1 \"\\1D377\"; suffix: \" \"; } @counter-style telugu-alpha { system: alphabetic; symbols: \"\\C15\" \"\\C16\" \"\\C17\" \"\\C18\" \"\\C19\" \"\\C1A\" \"\\C58\" \"\\C1B\" \"\\C1C\" \"\\C1D\" \"\\C1E\" \"\\C1F\" \"\\C20\" \"\\C21\" \"\\C22\" \"\\C23\" \"\\C24\" \"\\C25\" \"\\C26\" \"\\C27\" \"\\C28\" \"\\C2A\" \"\\C2B\" \"\\C2C\" \"\\C2D\" \"\\C2E\" \"\\C2F\" \"\\C30\" \"\\C31\" \"\\C32\" \"\\C33\" \"\\C34\" \"\\C35\" \"\\C36\" \"\\C37\" \"\\C38\" \"\\C39\"; suffix: \") \"; } @counter-style telugu-alpha-dbl-paren { system: extends telugu-alpha; prefix: \"(\"; suffix: \") \"; } @counter-style thai-alpha { system: alphabetic; symbols: \"\\E01\" \"\\E02\" \"\\E04\" \"\\E07\" \"\\E08\" \"\\E09\" \"\\E0A\" \"\\E0B\" \"\\E0C\" \"\\E0D\" \"\\E0E\" \"\\E0F\" \"\\E10\" \"\\E11\" \"\\E12\" \"\\E13\" \"\\E14\" \"\\E15\" \"\\E16\" \"\\E17\" \"\\E18\" \"\\E19\" \"\\E1A\" \"\\E1B\" \"\\E1C\" \"\\E1D\" \"\\E1E\" \"\\E1F\" \"\\E20\" \"\\E21\" \"\\E22\" \"\\E23\" \"\\E25\" \"\\E27\" \"\\E28\" \"\\E29\" \"\\E2A\" \"\\E2B\" \"\\E2C\" \"\\E2D\" \"\\E2E\"; } @counter-style tigre { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1210\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\12A0\" \"\\12A8\" \"\\12C8\" \"\\12D0\" \"\\12D8\" \"\\12E8\" \"\\12F0\" \"\\1300\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style upper-alpha-symbolic { system: symbolic; symbols: \"\\41\" \"\\42\" \"\\43\" \"\\44\" \"\\45\" \"\\46\" \"\\47\" \"\\48\" \"\\49\" \"\\4A\" \"\\4B\" \"\\4C\" \"\\4D\" \"\\4E\" \"\\4F\" \"\\50\" \"\\51\" \"\\52\" \"\\53\" \"\\54\" \"\\55\" \"\\56\" \"\\57\" \"\\58\" \"\\59\" \"\\5A\"; } @counter-style upper-belorussian { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\414\" \"\\415\" \"\\401\" \"\\416\" \"\\417\" \"\\406\" \"\\419\" \"\\41A\" \"\\41B\" \"\\41C\" \"\\41D\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\423\" \"\\40E\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\428\" \"\\42B\" \"\\42C\" \"\\42D\" \"\\42E\" \"\\42F\"; } @counter-style upper-bulgarian { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\414\" \"\\415\" \"\\416\" \"\\417\" \"\\418\" \"\\419\" \"\\41A\" \"\\41B\" \"\\41C\" \"\\41D\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\423\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\428\" \"\\429\" \"\\42A\" \"\\42C\" \"\\42E\" \"\\42F\"; } @counter-style upper-hexadecimal { system: numeric; symbols: \"\\30\" \"\\31\" \"\\32\" \"\\33\" \"\\34\" \"\\35\" \"\\36\" \"\\37\" \"\\38\" \"\\39\" \"\\41\" \"\\42\" \"\\43\" \"\\44\" \"\\45\" \"\\46\"; } @counter-style upper-macedonian { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\414\" \"\\403\" \"\\415\" \"\\416\" \"\\417\" \"\\405\" \"\\418\" \"\\408\" \"\\41A\" \"\\41B\" \"\\409\" \"\\41C\" \"\\41D\" \"\\40A\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\40C\" \"\\423\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\40F\" \"\\428\"; } @counter-style upper-oromo-qubee { system: alphabetic; symbols: \"\\41\" \"\\41\\41\" \"\\42\" \"\\43\" \"\\44\" \"\\45\" \"\\45\\45\" \"\\46\" \"\\47\" \"\\48\" \"\\49\" \"\\49\\49\" \"\\4A\" \"\\4B\" \"\\4C\" \"\\4D\" \"\\4E\" \"\\4F\" \"\\4F\\4F\" \"\\50\" \"\\51\" \"\\52\" \"\\53\" \"\\54\" \"\\55\" \"\\55\\55\" \"\\56\" \"\\57\" \"\\58\" \"\\59\" \"\\5A\" \"\\43\\48\" \"\\44\\48\" \"\\4B\\48\" \"\\4E\\59\" \"\\50\\48\" \"\\53\\48\"; } @counter-style upper-russian { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\414\" \"\\415\" \"\\416\" \"\\417\" \"\\418\" \"\\41A\" \"\\41B\" \"\\41C\" \"\\41D\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\423\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\428\" \"\\429\" \"\\42D\" \"\\42E\" \"\\42F\"; } @counter-style upper-russian-full { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\414\" \"\\415\" \"\\401\" \"\\416\" \"\\417\" \"\\418\" \"\\419\" \"\\41A\" \"\\41B\" \"\\41C\" \"\\41D\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\423\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\428\" \"\\429\" \"\\42A\" \"\\42B\" \"\\42C\" \"\\42D\" \"\\42E\" \"\\42F\"; } @counter-style upper-serbian { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\414\" \"\\402\" \"\\415\" \"\\416\" \"\\417\" \"\\418\" \"\\408\" \"\\41A\" \"\\41B\" \"\\409\" \"\\41C\" \"\\41D\" \"\\40A\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\40B\" \"\\423\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\40F\" \"\\428\"; } @counter-style upper-ukrainian { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\414\" \"\\415\" \"\\404\" \"\\416\" \"\\417\" \"\\418\" \"\\406\" \"\\41A\" \"\\41B\" \"\\41C\" \"\\41D\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\423\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\428\" \"\\42E\" \"\\42F\"; } @counter-style upper-ukrainian-full { system: alphabetic; symbols: \"\\410\" \"\\411\" \"\\412\" \"\\413\" \"\\490\" \"\\414\" \"\\415\" \"\\404\" \"\\416\" \"\\417\" \"\\418\" \"\\406\" \"\\407\" \"\\419\" \"\\41A\" \"\\41B\" \"\\41C\" \"\\41D\" \"\\41E\" \"\\41F\" \"\\420\" \"\\421\" \"\\422\" \"\\423\" \"\\424\" \"\\425\" \"\\426\" \"\\427\" \"\\428\" \"\\429\" \"\\42C\" \"\\42E\" \"\\42F\"; } @counter-style urdu { system: numeric; symbols: \"\\6F0\" \"\\6F1\" \"\\6F2\" \"\\6F3\" \"\\6F4\" \"\\6F5\" \"\\6F6\" \"\\6F7\" \"\\6F8\" \"\\6F9\"; suffix: \"\\06D4 \"; } @counter-style urdu-abjad { system: fixed; symbols: \"\\0627\" \"\\0628\" \"\\062C\" \"\\062F\" \"\\06C1\" \"\\0648\" \"\\0632\" \"\\062D\" \"\\0637\" \"\\06CC\" \"\\06A9\" \"\\0644\" \"\\0645\" \"\\0646\" \"\\0633\" \"\\0639\" \"\\0641\" \"\\0635\" \"\\0642\" \"\\0631\" \"\\0634\" \"\\062A\" \"\\062B\" \"\\062E\" \"\\0630\" \"\\0636\" \"\\0638\" \"\\063A \"; } @counter-style urdu-alphabetic { system: fixed; symbols: \"\\0627\" \"\\0628\" \"\\067E\" \"\\062A\" \"\\0679\" \"\\062B\" \"\\062C\" \"\\0686\" \"\\062D\" \"\\062E\" \"\\062F\" \"\\0688\" \"\\0630\" \"\\0631\" \"\\0691\" \"\\0632\" \"\\0698\" \"\\0633\" \"\\0634\" \"\\0635\" \"\\0636\" \"\\0637\" \"\\0638\" \"\\0639\" \"\\063A\" \"\\0641\" \"\\0642\" \"\\06A9\" \"\\06AF\" \"\\0644\" \"\\0645\" \"\\0646\" \"\\06BA\" \"\\0648\" \"\\06C1\" \"\\06BE\" \"\\0621\" \"\\06CC\"; } @counter-style warang-citi { system: numeric; symbols: \"\\118E0\" \"\\118E1\" \"\\118E2\" \"\\118E3\" \"\\118E4\" \"\\118E5\" \"\\118E6\" \"\\118E7\" \"\\118E8\" \"\\118E9\"; } @counter-style wolaita { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1230\" \"\\1308\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1338\" \"\\1340\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style yemsa { system: alphabetic; symbols: \"\\1200\" \"\\1208\" \"\\1218\" \"\\1228\" \"\\1230\" \"\\1238\" \"\\1240\" \"\\1260\" \"\\1268\" \"\\1270\" \"\\1278\" \"\\1290\" \"\\1298\" \"\\1300\" \"\\1308\" \"\\1318\" \"\\1320\" \"\\1328\" \"\\1330\" \"\\1348\" \"\\1350\"; suffix: \"\\1366 \"; } @counter-style zhuyin { system: alphabetic; symbols: \"\\3105\" \"\\3106\" \"\\3107\" \"\\3108\" \"\\3109\" \"\\310A\" \"\\310B\" \"\\310C\" \"\\310D\" \"\\310E\" \"\\310F\" \"\\3110\" \"\\3111\" \"\\3112\" \"\\3113\" \"\\3114\" \"\\3115\" \"\\3116\" \"\\3117\" \"\\3118\" \"\\3119\" \"\\311A\" \"\\311B\" \"\\311C\" \"\\311D\" \"\\311E\" \"\\311F\" \"\\3120\" \"\\3121\" \"\\3122\" \"\\3123\" \"\\3124\" \"\\3125\" \"\\3126\" \"\\3127\" \"\\3128\" \"\\3129\"; suffix: \"、\"; } ")
 CssMorphSheet == N("@keyframes -ua-view-transition-fade-out { to { opacity: 0; } } @keyframes -ua-view-transition-fade-in { from { opacity: 0; } } @keyframes -ua-mix-blend-mode-plus-lighter { from { mix-blend-mode: plus-lighter; } to { mix-blend-mode: plus-lighter; } } ")
 WebParents ==
@@ -36910,7 +37313,7 @@ UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Nul
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
   [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, visiting |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, filming |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, isSteady |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
-   isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   reporting |-> {}, peers |-> <<>>, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
 PassageStart == [state |-> <<0, <<>>>>, list |-> <<>>, marks |-> <<>>, isAllowed |-> FALSE, isActed |-> FALSE, isAtTop |-> FALSE]
@@ -38963,7 +39366,7 @@ TallyLonghand ==
      @@ (N("japanese") :> Of(plain, <<<<20740>>, <<19975>>>>, "marks", <<>>)) @@ (N("japanese-formal") :> Of(<<<<38433>>, <<30334>>, <<25342>>>>, usual, "none", <<>>))
      @@ (N("korean-hangul") :> Of(<<<<52380>>, <<48177>>, <<49901>>>>, <<<<50613>>, <<47564>>>>, "none", <<32>>))
      @@ (N("korean-hanja") :> Of(plain, usual, "groups", <<32>>)) @@ (N("korean-hanja-formal") :> Of(<<<<20191>>, <<30334>>, <<25342>>>>, usual, "none", <<32>>))
-TallyNatives == DOMAIN TallyLonghand \cup {N("ethiopic-numeric"), N("nko-ordinal")}
+TallyNatives == DOMAIN TallyLonghand \cup {N("ethiopic-numeric"), N("nko-ordinal"), N("hebrew")}
 TallyArrows == {N("-disclosure-open"), N("-disclosure-closed")}
 TallyHost == TallySheet(CssCounterSheet)
 TallyReady == TallySheet(CssReadySheet)
@@ -41348,11 +41751,23 @@ ReelTypes ==
     <<{N("video/mp4"), N("video/x-m4v")}, {N("avc1*"), N("avc3*"), N("vp09*"), N("av01*"), N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>,
     <<{N("audio/mp4"), N("audio/x-m4a")}, {N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>, <<{N("audio/ogg"), N("video/ogg"), N("application/ogg")}, {N("opus"), N("vorbis"), N("flac")}>>,
     <<{N("audio/wav"), N("audio/x-wav")}, {N("1")}>>, <<{N("audio/mpeg"), N("audio/mp3"), N("audio/x-mp3")}, {N("mp3")}>>, <<{N("audio/flac")}, {N("flac")}>>, <<{N("audio/aac")}, {}>>>>
+MseFormats ==
+  (N("video/mp4") :> "mp4") @@ (N("audio/mp4") :> "mp4") @@ (N("video/webm") :> "webm") @@ (N("audio/webm") :> "webm") @@ (N("audio/mpeg") :> "mpeg") @@ (N("audio/aac") :> "mpeg")
+MseSkipped == {N("free"), N("skip"), N("sidx"), N("ssix"), N("emsg"), N("prft"), N("uuid"), N("mfra"), N("meta"), N("pdin"), N("udta"), N("pssh"), N("bloc"), N("moof"), N("mdat"), N("styp"), N("ftyp"), N("moov")}
+MseWebmTops == {440786851, 408125543, 290298740, 357149030, 374648427, 475249515, 307544935, 272869232, 423732329, 524531317}
+MseSoundInit ==
+  [file |-> [duration |-> PosInf, width |-> 0, height |-> 0, audio |-> <<[ReelTrack EXCEPT !.id = N("1"), !.kind = N("main")]>>, video |-> <<>>, texts |-> <<>>],
+   tracks |-> <<[number |-> 1, isSound |-> TRUE]>>, scale |-> OneNum]
+MseSourceStart == [state |-> "closed", duration |-> NaN, element |-> Null, buffers |-> <<>>, active |-> <<>>, range |-> Absent]
+MseBufferStart ==
+  [isUpdating |-> FALSE, isRemoving |-> FALSE, turn |-> 0, offset |-> PosZero, low |-> PosZero, high |-> PosInf, input |-> <<>>, done |-> 0, phase |-> "waiting", init |-> Absent, isPending |-> TRUE,
+   groupStart |-> Absent, groupEnd |-> PosZero, group |-> 0, lanes |-> <<>>, audio |-> <<>>, video |-> <<>>]
+MseRoom == 1048576
 MediaStart ==
   [network |-> 0, ready |-> 0, source |-> <<>>, error |-> Null, isPaused |-> TRUE, run |-> 0, file |-> Absent, start |-> PosZero, position |-> PosZero, since |-> Absent, seek |-> 0,
    isSeeking |-> FALSE, rate |-> OneNum, defaultRate |-> OneNum, isPitched |-> TRUE, volume |-> OneNum, muted |-> Absent, canAutoplay |-> TRUE, hasPoster |-> TRUE, hasData |-> FALSE,
    promises |-> <<>>, provider |-> Null, before |-> Null, candidate |-> Null, isWaiting |-> FALSE, resume |-> Absent, played |-> <<>>, tick |-> 0, told |-> 0,
-   audio |-> <<>>, video |-> <<>>, texts |-> <<>>, inband |-> <<>>, fresh |-> <<>>, last |-> Absent, isBlocked |-> FALSE, hasPicked |-> FALSE, isChanging |-> FALSE, delays |-> 0, isHeld |-> FALSE, isStream |-> FALSE]
+   audio |-> <<>>, video |-> <<>>, texts |-> <<>>, inband |-> <<>>, fresh |-> <<>>, last |-> Absent, isBlocked |-> FALSE, hasPicked |-> FALSE, isChanging |-> FALSE, delays |-> 0, isHeld |-> FALSE, isStream |-> FALSE, feed |-> Null, limit |-> PosInf]
 MediaNames == {N("video"), N("audio")}
 MediaIn(s, element, Op(_)) == WebInPage(s, WebPageOfNode(s, element), LAMBDA t : [s |-> Op(t)]).s
 OuterStart == [id |-> 0, document |-> Null]
@@ -41538,6 +41953,13 @@ MuxSounds == {N("opus"), N("pcm"), N("vorbis"), N("mp4a"), N("flac"), N("mp3"), 
 MuxPictures == {N("vp8"), N("vp9"), N("h264"), N("avc1"), N("avc3"), N("av1"), N("av01"), N("hvc1"), N("hev1")}
 MuxExposed == MuxPictures \cup {N("opus"), N("pcm")}
 MuxFormats == {N("webm"), N("matroska"), N("x-matroska")}
+ChannelMost == 65535
+PeerMonth == StrToNum(N("2592000000"))
+SdpWays == <<N("sendrecv"), N("sendonly"), N("recvonly"), N("inactive")>>
+SdpStatic == <<<<0, N("PCMU/8000")>>, <<8, N("PCMA/8000")>>, <<9, N("G722/8000")>>, <<13, N("CN/8000")>>>>
+SdpVideoFeedback == <<N("goog-remb"), N("transport-cc"), N("ccm fir"), N("nack"), N("nack pli")>>
+PeerLevels == <<<<10, 99>>, <<20, 396>>, <<21, 792>>, <<30, 1620>>, <<31, 3600>>, <<32, 5120>>, <<41, 8192>>, <<42, 8704>>, <<50, 22080>>, <<52, 36864>>, <<62, 139264>>>>
+CandidateRead(s, this, Of(_)) == LET read == Slots(s, this).read IN Ok(s, IF read = Absent THEN Null ELSE Of(read))
 ShotsStart == [list |-> <<>>, last |-> Absent, count |-> 0]
 TextTrackStart == [element |-> Null, media |-> Null, kind |-> <<>>, label |-> <<>>, language |-> <<>>, id |-> <<>>, mode |-> "disabled", state |-> 0, cues |-> <<>>, run |-> 0, isRunning |-> FALSE, url |-> <<>>]
 VttCue ==
@@ -42026,6 +42448,7 @@ WebItemCount(s, this) ==
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_count(s, this)
     [] WebIs(s, this, "VideoTrackList") -> VideoTrackList_count(s, this)
     [] WebIs(s, this, "TextTrackList") -> TextTrackList_count(s, this)
+    [] WebIs(s, this, "SourceBufferList") -> SourceBufferList_count(s, this)
     [] WebIs(s, this, "CSSUnparsedValue") -> CSSUnparsedValue_count(s, this)
     [] WebIs(s, this, "CSSTransformValue") -> CSSTransformValue_count(s, this)
     [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_count(s, this)
@@ -42063,6 +42486,7 @@ WebItemAt(s, this, i) ==
     [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_at(s, this, i)
     [] WebIs(s, this, "VideoTrackList") -> VideoTrackList_at(s, this, i)
     [] WebIs(s, this, "TextTrackList") -> TextTrackList_at(s, this, i)
+    [] WebIs(s, this, "SourceBufferList") -> SourceBufferList_at(s, this, i)
     [] WebIs(s, this, "CSSUnparsedValue") -> CSSUnparsedValue_at(s, this, i)
     [] WebIs(s, this, "CSSTransformValue") -> CSSTransformValue_at(s, this, i)
     [] WebIs(s, this, "CSSKeyframesRule") -> CSSKeyframesRule_at(s, this, i)
@@ -42601,7 +43025,7 @@ WebAudioTrackBuiltin(s, f, m, this, args, nt) ==
     [] m = "get language" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_language(s, this)
     [] m = "get enabled" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_enabled(s, this)
     [] m = "set enabled" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE AudioTrack_set_enabled(r.s, this, Val(r))
-    [] m = "get sourceBuffer" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE WebStop(<<"AudioTrack", m>>)
+    [] m = "get sourceBuffer" -> IF ~WebIs(s, this, "AudioTrack") THEN ThrowTypeError(s) ELSE AudioTrack_get_sourceBuffer(s, this)
     [] OTHER -> WebStop(<<"AudioTrack", m>>)
 WebAudioTrackListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -48871,26 +49295,26 @@ WebMagnetometerBuiltin(s, f, m, this, args, nt) ==
     [] m = "get z" -> IF ~WebIs(s, this, "Magnetometer") THEN ThrowTypeError(s) ELSE Magnetometer_get_z(s, this)
     [] OTHER -> WebStop(<<"Magnetometer", m>>)
 WebMediaSourceBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaSource", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"MediaSource", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaSource", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaSource_new(r.s, Val(r).this, Val(r).args)
     [] m = "get handle" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "get sourceBuffers" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "get activeSourceBuffers" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "get readyState" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "get duration" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "set duration" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"MediaSource", m>>)
+    [] m = "get sourceBuffers" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE MediaSource_get_sourceBuffers(s, this)
+    [] m = "get activeSourceBuffers" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE MediaSource_get_activeSourceBuffers(s, this)
+    [] m = "get readyState" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE MediaSource_get_readyState(s, this)
+    [] m = "get duration" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE MediaSource_get_duration(s, this)
+    [] m = "set duration" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE MediaSource_set_duration(r.s, this, Val(r))
     [] m = "get onsourceopen" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("sourceopen"))
     [] m = "set onsourceopen" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("sourceopen"), Val(r))
     [] m = "get onsourceended" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("sourceended"))
     [] m = "set onsourceended" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("sourceended"), Val(r))
     [] m = "get onsourceclose" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("sourceclose"))
     [] m = "set onsourceclose" -> IF ~WebIs(s, this, "MediaSource") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("sourceclose"), Val(r))
-    [] m = "get canConstructInDedicatedWorker" -> WebStop(<<"MediaSource", m>>)
-    [] m = "addSourceBuffer" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "removeSourceBuffer" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SourceBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "endOfStream" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "EndOfStreamError"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "setLiveSeekableRange" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "clearLiveSeekableRange" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"MediaSource", m>>)
-    [] m = "static isTypeSupported" -> LET r == WebOperation(s, "MediaSource", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"MediaSource", m>>)
+    [] m = "get canConstructInDedicatedWorker" -> MediaSource_get_canConstructInDedicatedWorker(s, this)
+    [] m = "addSourceBuffer" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaSource_addSourceBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "removeSourceBuffer" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "SourceBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaSource_removeSourceBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "endOfStream" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "EndOfStreamError"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaSource_endOfStream(r.s, Val(r).this, Val(r).args)
+    [] m = "setLiveSeekableRange" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaSource_setLiveSeekableRange(r.s, Val(r).this, Val(r).args)
+    [] m = "clearLiveSeekableRange" -> LET r == WebOperation(s, "MediaSource", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaSource_clearLiveSeekableRange(r.s, Val(r).this, Val(r).args)
+    [] m = "static isTypeSupported" -> LET r == WebOperation(s, "MediaSource", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE MediaSource_isTypeSupported(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"MediaSource", m>>)
 WebManagedMediaSourceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ManagedMediaSource", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"ManagedMediaSource", m>>)
@@ -48902,19 +49326,19 @@ WebManagedMediaSourceBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ManagedMediaSource", m>>)
 WebSourceBufferBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get mode" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "set mode" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "AppendMode"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get updating" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get buffered" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get timestampOffset" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "set timestampOffset" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get audioTracks" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get videoTracks" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get textTracks" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get appendWindowStart" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "set appendWindowStart" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "get appendWindowEnd" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "set appendWindowEnd" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"SourceBuffer", m>>)
+    [] m = "get mode" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_mode(s, this)
+    [] m = "set mode" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "AppendMode"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SourceBuffer_set_mode(r.s, this, Val(r))
+    [] m = "get updating" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_updating(s, this)
+    [] m = "get buffered" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_buffered(s, this)
+    [] m = "get timestampOffset" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_timestampOffset(s, this)
+    [] m = "set timestampOffset" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SourceBuffer_set_timestampOffset(r.s, this, Val(r))
+    [] m = "get audioTracks" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_audioTracks(s, this)
+    [] m = "get videoTracks" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_videoTracks(s, this)
+    [] m = "get textTracks" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_textTracks(s, this)
+    [] m = "get appendWindowStart" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_appendWindowStart(s, this)
+    [] m = "set appendWindowStart" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SourceBuffer_set_appendWindowStart(r.s, this, Val(r))
+    [] m = "get appendWindowEnd" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE SourceBuffer_get_appendWindowEnd(s, this)
+    [] m = "set appendWindowEnd" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE SourceBuffer_set_appendWindowEnd(r.s, this, Val(r))
     [] m = "get onupdatestart" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("updatestart"))
     [] m = "set onupdatestart" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("updatestart"), Val(r))
     [] m = "get onupdate" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("update"))
@@ -48925,10 +49349,10 @@ WebSourceBufferBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onerror" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
     [] m = "get onabort" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("abort"))
     [] m = "set onabort" -> IF ~WebIs(s, this, "SourceBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("abort"), Val(r))
-    [] m = "appendBuffer" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "abort" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "changeType" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SourceBuffer", m>>)
-    [] m = "remove" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"SourceBuffer", m>>)
+    [] m = "appendBuffer" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SourceBuffer_appendBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "abort" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE SourceBuffer_abort(r.s, Val(r).this, Val(r).args)
+    [] m = "changeType" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SourceBuffer_changeType(r.s, Val(r).this, Val(r).args)
+    [] m = "remove" -> LET r == WebOperation(s, "SourceBuffer", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE SourceBuffer_remove(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"SourceBuffer", m>>)
 WebManagedSourceBufferBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -50558,16 +50982,16 @@ WebQuotaExceededErrorBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"QuotaExceededError", m>>)
 WebRTCCertificateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get expires" -> IF ~WebIs(s, this, "RTCCertificate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCCertificate", m>>)
-    [] m = "getFingerprints" -> LET r == WebOperation(s, "RTCCertificate", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCCertificate", m>>)
+    [] m = "get expires" -> IF ~WebIs(s, this, "RTCCertificate") THEN ThrowTypeError(s) ELSE RTCCertificate_get_expires(s, this)
+    [] m = "getFingerprints" -> LET r == WebOperation(s, "RTCCertificate", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCCertificate_getFingerprints(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"RTCCertificate", m>>)
 WebRTCDTMFSenderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get ontonechange" -> IF ~WebIs(s, this, "RTCDTMFSender") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("tonechange"))
     [] m = "set ontonechange" -> IF ~WebIs(s, this, "RTCDTMFSender") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("tonechange"), Val(r))
-    [] m = "get canInsertDTMF" -> IF ~WebIs(s, this, "RTCDTMFSender") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDTMFSender", m>>)
-    [] m = "get toneBuffer" -> IF ~WebIs(s, this, "RTCDTMFSender") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDTMFSender", m>>)
-    [] m = "insertDTMF" -> LET r == WebOperation(s, "RTCDTMFSender", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(100)], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(70)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCDTMFSender", m>>)
+    [] m = "get canInsertDTMF" -> IF ~WebIs(s, this, "RTCDTMFSender") THEN ThrowTypeError(s) ELSE RTCDTMFSender_get_canInsertDTMF(s, this)
+    [] m = "get toneBuffer" -> IF ~WebIs(s, this, "RTCDTMFSender") THEN ThrowTypeError(s) ELSE RTCDTMFSender_get_toneBuffer(s, this)
+    [] m = "insertDTMF" -> LET r == WebOperation(s, "RTCDTMFSender", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(100)], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(70)]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCDTMFSender_insertDTMF(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"RTCDTMFSender", m>>)
 WebRTCDTMFToneChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCDTMFToneChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCDTMFToneChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -50575,17 +50999,17 @@ WebRTCDTMFToneChangeEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCDTMFToneChangeEvent", m>>)
 WebRTCDataChannelBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get ordered" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get maxPacketLifeTime" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get maxRetransmits" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get protocol" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get negotiated" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get id" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get readyState" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get bufferedAmount" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "get bufferedAmountLowThreshold" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "set bufferedAmountLowThreshold" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"RTCDataChannel", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_label(s, this)
+    [] m = "get ordered" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_ordered(s, this)
+    [] m = "get maxPacketLifeTime" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_maxPacketLifeTime(s, this)
+    [] m = "get maxRetransmits" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_maxRetransmits(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_protocol(s, this)
+    [] m = "get negotiated" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_negotiated(s, this)
+    [] m = "get id" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_id(s, this)
+    [] m = "get readyState" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_readyState(s, this)
+    [] m = "get bufferedAmount" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_bufferedAmount(s, this)
+    [] m = "get bufferedAmountLowThreshold" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_bufferedAmountLowThreshold(s, this)
+    [] m = "set bufferedAmountLowThreshold" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE RTCDataChannel_set_bufferedAmountLowThreshold(r.s, this, Val(r))
     [] m = "get onopen" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("open"))
     [] m = "set onopen" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("open"), Val(r))
     [] m = "get onbufferedamountlow" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("bufferedamountlow"))
@@ -50598,11 +51022,11 @@ WebRTCDataChannelBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onclose" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("close"), Val(r))
     [] m = "get onmessage" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
     [] m = "set onmessage" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("message"), Val(r))
-    [] m = "get binaryType" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "set binaryType" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "BinaryType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"RTCDataChannel", m>>)
+    [] m = "get binaryType" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE RTCDataChannel_get_binaryType(s, this)
+    [] m = "set binaryType" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "BinaryType"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE RTCDataChannel_set_binaryType(r.s, this, Val(r))
     [] m = "get priority" -> IF ~WebIs(s, this, "RTCDataChannel") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "close" -> LET r == WebOperation(s, "RTCDataChannel", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCDataChannel", m>>)
-    [] m = "send" -> LET r == WebOperation(s, "RTCDataChannel", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "Blob"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCDataChannel", m>>)
+    [] m = "close" -> LET r == WebOperation(s, "RTCDataChannel", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCDataChannel_close(r.s, Val(r).this, Val(r).args)
+    [] m = "send" -> LET r == WebOperation(s, "RTCDataChannel", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "Blob"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> FALSE, canResize |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCDataChannel_send(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"RTCDataChannel", m>>)
 WebRTCDataChannelEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCDataChannelEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCDataChannelEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -50610,13 +51034,13 @@ WebRTCDataChannelEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCDataChannelEvent", m>>)
 WebRTCDtlsTransportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get iceTransport" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDtlsTransport", m>>)
-    [] m = "get state" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCDtlsTransport", m>>)
+    [] m = "get iceTransport" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE RTCDtlsTransport_get_iceTransport(s, this)
+    [] m = "get state" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE RTCDtlsTransport_get_state(s, this)
     [] m = "get onstatechange" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
     [] m = "get onerror" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
-    [] m = "getRemoteCertificates" -> LET r == WebOperation(s, "RTCDtlsTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCDtlsTransport", m>>)
+    [] m = "getRemoteCertificates" -> LET r == WebOperation(s, "RTCDtlsTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCDtlsTransport_getRemoteCertificates(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"RTCDtlsTransport", m>>)
 WebRTCEncodedAudioFrameBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCEncodedAudioFrame", args, nt, <<<<[t |-> [k |-> "interface", name |-> "RTCEncodedAudioFrame"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCEncodedAudioFrameOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCEncodedAudioFrame", m>>)
@@ -50632,12 +51056,12 @@ WebRTCEncodedVideoFrameBuiltin(s, f, m, this, args, nt) ==
     [] m = "getMetadata" -> LET r == WebOperation(s, "RTCEncodedVideoFrame", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCEncodedVideoFrame", m>>)
     [] OTHER -> WebStop(<<"RTCEncodedVideoFrame", m>>)
 WebRTCErrorBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCError", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCErrorInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCError", m>>)
-    [] m = "get errorDetail" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCError", m>>)
-    [] m = "get sdpLineNumber" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCError", m>>)
-    [] m = "get sctpCauseCode" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCError", m>>)
-    [] m = "get receivedAlert" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCError", m>>)
-    [] m = "get sentAlert" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCError", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCError", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCErrorInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCError_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get errorDetail" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE RTCError_get_errorDetail(s, this)
+    [] m = "get sdpLineNumber" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE RTCError_get_sdpLineNumber(s, this)
+    [] m = "get sctpCauseCode" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE RTCError_get_sctpCauseCode(s, this)
+    [] m = "get receivedAlert" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE RTCError_get_receivedAlert(s, this)
+    [] m = "get sentAlert" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE RTCError_get_sentAlert(s, this)
     [] m = "get httpRequestStatusCode" -> IF ~WebIs(s, this, "RTCError") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCError", m>>)
     [] OTHER -> WebStop(<<"RTCError", m>>)
 WebRTCErrorEventBuiltin(s, f, m, this, args, nt) ==
@@ -50645,29 +51069,29 @@ WebRTCErrorEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get error" -> IF ~WebIs(s, this, "RTCErrorEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "error", Null)
     [] OTHER -> WebStop(<<"RTCErrorEvent", m>>)
 WebRTCIceCandidateBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCIceCandidate", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCLocalIceCandidateInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get candidate" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get sdpMid" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get sdpMLineIndex" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get foundation" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get component" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get priority" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get address" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get protocol" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get port" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get type" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get tcpType" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get relatedAddress" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get relatedPort" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get usernameFragment" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get relayProtocol" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "get url" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidate", m>>)
-    [] m = "toJSON" -> LET r == WebOperation(s, "RTCIceCandidate", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceCandidate", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCIceCandidate", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCLocalIceCandidateInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCIceCandidate_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get candidate" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_candidate(s, this)
+    [] m = "get sdpMid" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_sdpMid(s, this)
+    [] m = "get sdpMLineIndex" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_sdpMLineIndex(s, this)
+    [] m = "get foundation" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_foundation(s, this)
+    [] m = "get component" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_component(s, this)
+    [] m = "get priority" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_priority(s, this)
+    [] m = "get address" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_address(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_protocol(s, this)
+    [] m = "get port" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_port(s, this)
+    [] m = "get type" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_type(s, this)
+    [] m = "get tcpType" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_tcpType(s, this)
+    [] m = "get relatedAddress" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_relatedAddress(s, this)
+    [] m = "get relatedPort" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_relatedPort(s, this)
+    [] m = "get usernameFragment" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_usernameFragment(s, this)
+    [] m = "get relayProtocol" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_relayProtocol(s, this)
+    [] m = "get url" -> IF ~WebIs(s, this, "RTCIceCandidate") THEN ThrowTypeError(s) ELSE RTCIceCandidate_get_url(s, this)
+    [] m = "toJSON" -> LET r == WebOperation(s, "RTCIceCandidate", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCIceCandidate_toJSON(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"RTCIceCandidate", m>>)
 WebRTCIceCandidatePairBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get local" -> IF ~WebIs(s, this, "RTCIceCandidatePair") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidatePair", m>>)
-    [] m = "get remote" -> IF ~WebIs(s, this, "RTCIceCandidatePair") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceCandidatePair", m>>)
+    [] m = "get local" -> IF ~WebIs(s, this, "RTCIceCandidatePair") THEN ThrowTypeError(s) ELSE RTCIceCandidatePair_get_local(s, this)
+    [] m = "get remote" -> IF ~WebIs(s, this, "RTCIceCandidatePair") THEN ThrowTypeError(s) ELSE RTCIceCandidatePair_get_remote(s, this)
     [] OTHER -> WebStop(<<"RTCIceCandidatePair", m>>)
 WebRTCIceCandidatePairEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCIceCandidatePairEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCIceCandidatePairEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -50675,10 +51099,10 @@ WebRTCIceCandidatePairEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCIceCandidatePairEvent", m>>)
 WebRTCIceTransportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCIceTransport", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "get role" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "get component" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "get state" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "get gatheringState" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCIceTransport", m>>)
+    [] m = "get role" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE RTCIceTransport_get_role(s, this)
+    [] m = "get component" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE RTCIceTransport_get_component(s, this)
+    [] m = "get state" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE RTCIceTransport_get_state(s, this)
+    [] m = "get gatheringState" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE RTCIceTransport_get_gatheringState(s, this)
     [] m = "get onstatechange" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
     [] m = "get ongatheringstatechange" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gatheringstatechange"))
@@ -50695,11 +51119,11 @@ WebRTCIceTransportBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onerror" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
     [] m = "get onicecandidate" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("icecandidate"))
     [] m = "set onicecandidate" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("icecandidate"), Val(r))
-    [] m = "getLocalCandidates" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "getRemoteCandidates" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "getSelectedCandidatePair" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "getLocalParameters" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>)
-    [] m = "getRemoteParameters" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>)
+    [] m = "getLocalCandidates" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCIceTransport_getLocalCandidates(r.s, Val(r).this, Val(r).args)
+    [] m = "getRemoteCandidates" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCIceTransport_getRemoteCandidates(r.s, Val(r).this, Val(r).args)
+    [] m = "getSelectedCandidatePair" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCIceTransport_getSelectedCandidatePair(r.s, Val(r).this, Val(r).args)
+    [] m = "getLocalParameters" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCIceTransport_getLocalParameters(r.s, Val(r).this, Val(r).args)
+    [] m = "getRemoteParameters" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCIceTransport_getRemoteParameters(r.s, Val(r).this, Val(r).args)
     [] m = "selectCandidatePair" -> WebPromise(LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "RTCIceCandidatePair"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>))
     [] m = "removeCandidatePair" -> WebPromise(LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "RTCIceCandidatePair"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>))
     [] m = "gather" -> LET r == WebOperation(s, "RTCIceTransport", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCIceGatherOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCIceTransport", m>>)
@@ -50715,18 +51139,18 @@ WebRTCIdentityAssertionBuiltin(s, f, m, this, args, nt) ==
     [] m = "set name" -> IF ~WebIs(s, this, "RTCIdentityAssertion") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"RTCIdentityAssertion", m>>)
     [] OTHER -> WebStop(<<"RTCIdentityAssertion", m>>)
 WebRTCPeerConnectionBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCPeerConnection", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCConfiguration"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get localDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get currentLocalDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get pendingLocalDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get remoteDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get currentRemoteDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get pendingRemoteDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get signalingState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get iceGatheringState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get iceConnectionState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get connectionState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "get canTrickleIceCandidates" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCPeerConnection", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCConfiguration"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get localDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_localDescription(s, this)
+    [] m = "get currentLocalDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_currentLocalDescription(s, this)
+    [] m = "get pendingLocalDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_pendingLocalDescription(s, this)
+    [] m = "get remoteDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_remoteDescription(s, this)
+    [] m = "get currentRemoteDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_currentRemoteDescription(s, this)
+    [] m = "get pendingRemoteDescription" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_pendingRemoteDescription(s, this)
+    [] m = "get signalingState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_signalingState(s, this)
+    [] m = "get iceGatheringState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_iceGatheringState(s, this)
+    [] m = "get iceConnectionState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_iceConnectionState(s, this)
+    [] m = "get connectionState" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_connectionState(s, this)
+    [] m = "get canTrickleIceCandidates" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_canTrickleIceCandidates(s, this)
     [] m = "get onnegotiationneeded" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("negotiationneeded"))
     [] m = "set onnegotiationneeded" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("negotiationneeded"), Val(r))
     [] m = "get onicecandidate" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("icecandidate"))
@@ -50746,32 +51170,32 @@ WebRTCPeerConnectionBuiltin(s, f, m, this, args, nt) ==
     [] m = "get idpErrorInfo" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
     [] m = "get ontrack" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("track"))
     [] m = "set ontrack" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("track"), Val(r))
-    [] m = "get sctp" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCPeerConnection", m>>)
+    [] m = "get sctp" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE RTCPeerConnection_get_sctp(s, this)
     [] m = "get ondatachannel" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("datachannel"))
     [] m = "set ondatachannel" -> IF ~WebIs(s, this, "RTCPeerConnection") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("datachannel"), Val(r))
-    [] m = "createOffer" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCOfferOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCOfferOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
-    [] m = "createAnswer" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCAnswerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
-    [] m = "setLocalDescription" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCLocalSessionDescriptionInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "dictionary", name |-> "RTCLocalSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
-    [] m = "setRemoteDescription" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "RTCSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
-    [] m = "addIceCandidate" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCIceCandidateInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "dictionary", name |-> "RTCIceCandidateInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
-    [] m = "restartIce" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "getConfiguration" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "setConfiguration" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCConfiguration"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "close" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
+    [] m = "createOffer" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCOfferOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCOfferOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_createOffer(r.s, Val(r).this, Val(r).args))
+    [] m = "createAnswer" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCAnswerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_createAnswer(r.s, Val(r).this, Val(r).args))
+    [] m = "setLocalDescription" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCLocalSessionDescriptionInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "dictionary", name |-> "RTCLocalSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_setLocalDescription(r.s, Val(r).this, Val(r).args))
+    [] m = "setRemoteDescription" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "dictionary", name |-> "RTCSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_setRemoteDescription(r.s, Val(r).this, Val(r).args))
+    [] m = "addIceCandidate" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCIceCandidateInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>, <<[t |-> [k |-> "dictionary", name |-> "RTCIceCandidateInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "callback", isObjectAllowed |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_addIceCandidate(r.s, Val(r).this, Val(r).args))
+    [] m = "restartIce" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_restartIce(r.s, Val(r).this, Val(r).args)
+    [] m = "getConfiguration" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_getConfiguration(r.s, Val(r).this, Val(r).args)
+    [] m = "setConfiguration" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCConfiguration"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_setConfiguration(r.s, Val(r).this, Val(r).args)
+    [] m = "close" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_close(r.s, Val(r).this, Val(r).args)
     [] m = "setIdentityProvider" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCIdentityProviderOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
     [] m = "getIdentityAssertion" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
-    [] m = "getSenders" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "getReceivers" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "getTransceivers" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "addTrack" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStreamTrack"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "MediaStream"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "removeTrack" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "RTCRtpSender"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "addTransceiver" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "MediaStreamTrack"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCRtpTransceiverInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "createDataChannel" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCDataChannelInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "getStats" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "MediaStreamTrack"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
+    [] m = "getSenders" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_getSenders(r.s, Val(r).this, Val(r).args)
+    [] m = "getReceivers" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_getReceivers(r.s, Val(r).this, Val(r).args)
+    [] m = "getTransceivers" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_getTransceivers(r.s, Val(r).this, Val(r).args)
+    [] m = "addTrack" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStreamTrack"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "MediaStream"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_addTrack(r.s, Val(r).this, Val(r).args)
+    [] m = "removeTrack" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "RTCRtpSender"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_removeTrack(r.s, Val(r).this, Val(r).args)
+    [] m = "addTransceiver" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "MediaStreamTrack"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCRtpTransceiverInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_addTransceiver(r.s, Val(r).this, Val(r).args)
+    [] m = "createDataChannel" -> LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCDataChannelInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_createDataChannel(r.s, Val(r).this, Val(r).args)
+    [] m = "getStats" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "MediaStreamTrack"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_getStats(r.s, Val(r).this, Val(r).args))
     [] m = "static startDiagnosticLogging" -> LET r == WebOperation(s, "RTCPeerConnection", TRUE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCDiagnosticLoggingOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
     [] m = "static stopDiagnosticLogging" -> LET r == WebOperation(s, "RTCPeerConnection", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
     [] m = "static cancelDiagnosticLogging" -> LET r == WebOperation(s, "RTCPeerConnection", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>)
-    [] m = "static generateCertificate" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCPeerConnection", m>>))
+    [] m = "static generateCertificate" -> WebPromise(LET r == WebOperation(s, "RTCPeerConnection", TRUE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "object"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCPeerConnection_generateCertificate(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"RTCPeerConnection", m>>)
 WebRTCPeerConnectionIceErrorEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCPeerConnectionIceErrorEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCPeerConnectionIceErrorEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
@@ -50788,21 +51212,21 @@ WebRTCPeerConnectionIceEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCPeerConnectionIceEvent", m>>)
 WebRTCRtpReceiverBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get track" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpReceiver", m>>)
-    [] m = "get transport" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpReceiver", m>>)
-    [] m = "get jitterBufferTarget" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpReceiver", m>>)
-    [] m = "set jitterBufferTarget" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"RTCRtpReceiver", m>>)
+    [] m = "get track" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE RTCRtpReceiver_get_track(s, this)
+    [] m = "get transport" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE RTCRtpReceiver_get_transport(s, this)
+    [] m = "get jitterBufferTarget" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE RTCRtpReceiver_get_jitterBufferTarget(s, this)
+    [] m = "set jitterBufferTarget" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE RTCRtpReceiver_set_jitterBufferTarget(r.s, this, Val(r))
     [] m = "get transform" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpReceiver", m>>)
     [] m = "set transform" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "RTCRtpSFrameDecryptor"], [k |-> "interface", name |-> "RTCRtpScriptTransform"]>>]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"RTCRtpReceiver", m>>)
     [] m = "get onssrcchange" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("ssrcchange"))
     [] m = "set onssrcchange" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("ssrcchange"), Val(r))
     [] m = "get oncsrcchange" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("csrcchange"))
     [] m = "set oncsrcchange" -> IF ~WebIs(s, this, "RTCRtpReceiver") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("csrcchange"), Val(r))
-    [] m = "getParameters" -> LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpReceiver", m>>)
-    [] m = "getContributingSources" -> LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpReceiver", m>>)
-    [] m = "getSynchronizationSources" -> LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpReceiver", m>>)
-    [] m = "getStats" -> WebPromise(LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpReceiver", m>>))
-    [] m = "static getCapabilities" -> LET r == WebOperation(s, "RTCRtpReceiver", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpReceiver", m>>)
+    [] m = "getParameters" -> LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpReceiver_getParameters(r.s, Val(r).this, Val(r).args)
+    [] m = "getContributingSources" -> LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpReceiver_getContributingSources(r.s, Val(r).this, Val(r).args)
+    [] m = "getSynchronizationSources" -> LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpReceiver_getSynchronizationSources(r.s, Val(r).this, Val(r).args)
+    [] m = "getStats" -> WebPromise(LET r == WebOperation(s, "RTCRtpReceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpReceiver_getStats(r.s, Val(r).this, Val(r).args))
+    [] m = "static getCapabilities" -> LET r == WebOperation(s, "RTCRtpReceiver", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpReceiver_getCapabilities(r.s, Val(r).this, Val(r).args)
     [] m = "static disableHardwareDecoding" -> LET r == WebOperation(s, "RTCRtpReceiver", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpReceiver", m>>)
     [] OTHER -> WebStop(<<"RTCRtpReceiver", m>>)
 WebRTCRtpSFrameDecryptorBuiltin(s, f, m, this, args, nt) ==
@@ -50821,46 +51245,46 @@ WebRTCRtpScriptTransformBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCRtpScriptTransform", m>>)
 WebRTCRtpSenderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get track" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpSender", m>>)
-    [] m = "get transport" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpSender", m>>)
+    [] m = "get track" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE RTCRtpSender_get_track(s, this)
+    [] m = "get transport" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE RTCRtpSender_get_transport(s, this)
     [] m = "get transform" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpSender", m>>)
     [] m = "set transform" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "RTCRtpSFrameEncryptor"], [k |-> "interface", name |-> "RTCRtpScriptTransform"]>>]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"RTCRtpSender", m>>)
-    [] m = "get dtmf" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpSender", m>>)
-    [] m = "setParameters" -> WebPromise(LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCRtpSendParameters"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCSetParameterOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpSender", m>>))
-    [] m = "getParameters" -> LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpSender", m>>)
-    [] m = "replaceTrack" -> WebPromise(LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "MediaStreamTrack"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpSender", m>>))
-    [] m = "setStreams" -> LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStream"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpSender", m>>)
-    [] m = "getStats" -> WebPromise(LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpSender", m>>))
-    [] m = "static getCapabilities" -> LET r == WebOperation(s, "RTCRtpSender", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpSender", m>>)
+    [] m = "get dtmf" -> IF ~WebIs(s, this, "RTCRtpSender") THEN ThrowTypeError(s) ELSE RTCRtpSender_get_dtmf(s, this)
+    [] m = "setParameters" -> WebPromise(LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "RTCRtpSendParameters"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCSetParameterOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpSender_setParameters(r.s, Val(r).this, Val(r).args))
+    [] m = "getParameters" -> LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpSender_getParameters(r.s, Val(r).this, Val(r).args)
+    [] m = "replaceTrack" -> WebPromise(LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "MediaStreamTrack"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpSender_replaceTrack(r.s, Val(r).this, Val(r).args))
+    [] m = "setStreams" -> LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "MediaStream"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpSender_setStreams(r.s, Val(r).this, Val(r).args)
+    [] m = "getStats" -> WebPromise(LET r == WebOperation(s, "RTCRtpSender", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpSender_getStats(r.s, Val(r).this, Val(r).args))
+    [] m = "static getCapabilities" -> LET r == WebOperation(s, "RTCRtpSender", TRUE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpSender_getCapabilities(r.s, Val(r).this, Val(r).args)
     [] m = "static disableHardwareEncoding" -> LET r == WebOperation(s, "RTCRtpSender", TRUE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpSender", m>>)
     [] OTHER -> WebStop(<<"RTCRtpSender", m>>)
 WebRTCRtpTransceiverBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get mid" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpTransceiver", m>>)
-    [] m = "get sender" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpTransceiver", m>>)
-    [] m = "get receiver" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpTransceiver", m>>)
-    [] m = "get direction" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpTransceiver", m>>)
-    [] m = "set direction" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "RTCRtpTransceiverDirection"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"RTCRtpTransceiver", m>>)
-    [] m = "get currentDirection" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCRtpTransceiver", m>>)
-    [] m = "stop" -> LET r == WebOperation(s, "RTCRtpTransceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpTransceiver", m>>)
-    [] m = "setCodecPreferences" -> LET r == WebOperation(s, "RTCRtpTransceiver", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "RTCRtpCodec"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpTransceiver", m>>)
+    [] m = "get mid" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE RTCRtpTransceiver_get_mid(s, this)
+    [] m = "get sender" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE RTCRtpTransceiver_get_sender(s, this)
+    [] m = "get receiver" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE RTCRtpTransceiver_get_receiver(s, this)
+    [] m = "get direction" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE RTCRtpTransceiver_get_direction(s, this)
+    [] m = "set direction" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "enum", name |-> "RTCRtpTransceiverDirection"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE RTCRtpTransceiver_set_direction(r.s, this, Val(r))
+    [] m = "get currentDirection" -> IF ~WebIs(s, this, "RTCRtpTransceiver") THEN ThrowTypeError(s) ELSE RTCRtpTransceiver_get_currentDirection(s, this)
+    [] m = "stop" -> LET r == WebOperation(s, "RTCRtpTransceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpTransceiver_stop(r.s, Val(r).this, Val(r).args)
+    [] m = "setCodecPreferences" -> LET r == WebOperation(s, "RTCRtpTransceiver", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "RTCRtpCodec"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCRtpTransceiver_setCodecPreferences(r.s, Val(r).this, Val(r).args)
     [] m = "getHeaderExtensionsToNegotiate" -> LET r == WebOperation(s, "RTCRtpTransceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpTransceiver", m>>)
     [] m = "setHeaderExtensionsToNegotiate" -> LET r == WebOperation(s, "RTCRtpTransceiver", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "dictionary", name |-> "RTCRtpHeaderExtensionCapability"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpTransceiver", m>>)
     [] m = "getNegotiatedHeaderExtensions" -> LET r == WebOperation(s, "RTCRtpTransceiver", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCRtpTransceiver", m>>)
     [] OTHER -> WebStop(<<"RTCRtpTransceiver", m>>)
 WebRTCSctpTransportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get transport" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCSctpTransport", m>>)
-    [] m = "get state" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCSctpTransport", m>>)
-    [] m = "get maxMessageSize" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCSctpTransport", m>>)
-    [] m = "get maxChannels" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCSctpTransport", m>>)
+    [] m = "get transport" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE RTCSctpTransport_get_transport(s, this)
+    [] m = "get state" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE RTCSctpTransport_get_state(s, this)
+    [] m = "get maxMessageSize" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE RTCSctpTransport_get_maxMessageSize(s, this)
+    [] m = "get maxChannels" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE RTCSctpTransport_get_maxChannels(s, this)
     [] m = "get onstatechange" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
     [] OTHER -> WebStop(<<"RTCSctpTransport", m>>)
 WebRTCSessionDescriptionBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCSessionDescription", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"RTCSessionDescription", m>>)
-    [] m = "get type" -> IF ~WebIs(s, this, "RTCSessionDescription") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCSessionDescription", m>>)
-    [] m = "get sdp" -> IF ~WebIs(s, this, "RTCSessionDescription") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCSessionDescription", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCSessionDescription", args, nt, <<<<[t |-> [k |-> "dictionary", name |-> "RTCSessionDescriptionInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE RTCSessionDescription_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get type" -> IF ~WebIs(s, this, "RTCSessionDescription") THEN ThrowTypeError(s) ELSE RTCSessionDescription_get_type(s, this)
+    [] m = "get sdp" -> IF ~WebIs(s, this, "RTCSessionDescription") THEN ThrowTypeError(s) ELSE RTCSessionDescription_get_sdp(s, this)
     [] m = "toJSON" -> IF ~WebIs(s, this, "RTCSessionDescription") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("type"), SV("sdp")>>)
     [] OTHER -> WebStop(<<"RTCSessionDescription", m>>)
 WebRTCStatsReportBuiltin(s, f, m, this, args, nt) ==
@@ -50871,7 +51295,7 @@ WebRTCTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCTrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCTrackEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get receiver" -> IF ~WebIs(s, this, "RTCTrackEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "receiver", Null)
     [] m = "get track" -> IF ~WebIs(s, this, "RTCTrackEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "track", Null)
-    [] m = "get streams" -> IF ~WebIs(s, this, "RTCTrackEvent") THEN ThrowTypeError(s) ELSE WebStop(<<"RTCTrackEvent", m>>)
+    [] m = "get streams" -> IF ~WebIs(s, this, "RTCTrackEvent") THEN ThrowTypeError(s) ELSE RTCTrackEvent_get_streams(s, this)
     [] m = "get transceiver" -> IF ~WebIs(s, this, "RTCTrackEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "transceiver", Null)
     [] OTHER -> WebStop(<<"RTCTrackEvent", m>>)
 WebRadioNodeListBuiltin(s, f, m, this, args, nt) ==
@@ -52378,7 +52802,7 @@ WebSnapEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SnapEvent", m>>)
 WebSourceBufferListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get length" -> IF ~WebIs(s, this, "SourceBufferList") THEN ThrowTypeError(s) ELSE WebStop(<<"SourceBufferList", m>>)
+    [] m = "get length" -> IF ~WebIs(s, this, "SourceBufferList") THEN ThrowTypeError(s) ELSE SourceBufferList_get_length(s, this)
     [] m = "get onaddsourcebuffer" -> IF ~WebIs(s, this, "SourceBufferList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("addsourcebuffer"))
     [] m = "set onaddsourcebuffer" -> IF ~WebIs(s, this, "SourceBufferList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("addsourcebuffer"), Val(r))
     [] m = "get onremovesourcebuffer" -> IF ~WebIs(s, this, "SourceBufferList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("removesourcebuffer"))
@@ -52775,7 +53199,7 @@ WebTextTrackBuiltin(s, f, m, this, args, nt) ==
     [] m = "get activeCues" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_activeCues(s, this)
     [] m = "get oncuechange" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("cuechange"))
     [] m = "set oncuechange" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("cuechange"), Val(r))
-    [] m = "get sourceBuffer" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE WebStop(<<"TextTrack", m>>)
+    [] m = "get sourceBuffer" -> IF ~WebIs(s, this, "TextTrack") THEN ThrowTypeError(s) ELSE TextTrack_get_sourceBuffer(s, this)
     [] m = "addCue" -> LET r == WebOperation(s, "TextTrack", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "TextTrackCue"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextTrack_addCue(r.s, Val(r).this, Val(r).args)
     [] m = "removeCue" -> LET r == WebOperation(s, "TextTrack", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "TextTrackCue"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE TextTrack_removeCue(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TextTrack", m>>)
@@ -53297,7 +53721,7 @@ WebVideoTrackBuiltin(s, f, m, this, args, nt) ==
     [] m = "get language" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_language(s, this)
     [] m = "get selected" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_selected(s, this)
     [] m = "set selected" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE VideoTrack_set_selected(r.s, this, Val(r))
-    [] m = "get sourceBuffer" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE WebStop(<<"VideoTrack", m>>)
+    [] m = "get sourceBuffer" -> IF ~WebIs(s, this, "VideoTrack") THEN ThrowTypeError(s) ELSE VideoTrack_get_sourceBuffer(s, this)
     [] OTHER -> WebStop(<<"VideoTrack", m>>)
 WebVideoTrackListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -56663,14 +57087,14 @@ WebErrorFields(s, v) ==
   IN IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
      ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
 WebReportFields(s, v, fields) ==
-  LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
-  IF WebState(s).isReporting THEN Keep(s) ELSE
-     LET global == Intrinsic(s, "GlobalObject")
-         begun == SetWebState(s, [isReporting |-> TRUE])
-         \* A worklet's global scope isn't an event target.
-         fired == IF WebIs(s, global, "EventTarget") THEN WebFireWith(begun, global, "ErrorEvent", N("error"), [cancelable |-> True] @@ fields) ELSE Ok(begun, True)
-         s1 == SetWebState(fired.s, [isReporting |-> FALSE])
-     IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WebFailWorker(s1, v, fields)
+  LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)])
+      global == Intrinsic(s, "GlobalObject")
+      reporting == WebState(s).reporting
+      \* A worklet's global scope isn't an event target.
+      isTold == s.realmId \notin reporting /\ WebIs(s, global, "EventTarget")
+      fired == IF isTold THEN WebFireWith(SetWebState(s, [reporting |-> reporting \cup {s.realmId}]), global, "ErrorEvent", N("error"), [cancelable |-> True] @@ fields) ELSE Ok(s, True)
+      s1 == SetWebState(fired.s, [reporting |-> reporting])
+  IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WebFailWorker(s1, v, fields)
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
 Window_reportError(s, this, a) == Ok(WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> WebReport(t, a[1])]).s, Undefined)
 WebNewSignal(s) == WebAlloc(s, "AbortSignal", WebSignalStart)
@@ -56903,8 +57327,9 @@ WebRunFrameTask(s) ==
       isBlocked == (WebState(s3).moving # <<>> /\ \E id \in 1..Len(s3.realms) : BlocksPage(s3, id)) \/ SwapWaits(s3)
   IN IF isIdle /\ ~isBlocked /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id) \/ \E i \in DOMAIN WebState(s).tasks : WebState(s).tasks[i].page = id /\ WebState(s).tasks[i].task.kind = "font"
+WebTaskWaits(s, timer) == timer.task.kind = "load" /\ ~WebPageAt(s, timer.page).isClosed /\ WebIsHeld(s, timer.page)
 WebNextTask(s, tasks, i) ==
-  IF i > Len(tasks) THEN i ELSE IF tasks[i].task.kind # "load" THEN i ELSE IF WebPageAt(s, tasks[i].page).isClosed \/ ~WebIsHeld(s, tasks[i].page) THEN i ELSE WebNextTask(s, tasks, i + 1)
+  IF i > Len(tasks) THEN i ELSE IF WebTaskWaits(s, tasks[i]) THEN WebNextTask(s, tasks, i + 1) ELSE i
 WebRunTask(s, timer) ==
   LET task == timer.task IN
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
@@ -56972,6 +57397,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "embed" -> EmbedRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
+    [] task.kind = "peer" -> PeerRun(s, task)
     [] task.kind \in {"worker", "serve"} -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
@@ -57000,6 +57426,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "wasm" -> WasmRunTask(s, task)
     [] task.kind = "canvas" -> CanvasRunTask(s, task)
     [] task.kind = "media" -> MediaRunTask(s, task)
+    [] task.kind = "mse" -> MseRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)
@@ -60806,13 +61233,14 @@ WebBaseUrl(s, doc) ==
   IN IF bases = <<>> THEN WebSlotOr(s, doc, "baseOverride", fallback) ELSE IF WebFlag(s, bases[1], "isRefused") THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
 WebEncodingParse(s, doc, units) == WebEncodedFrom(s, doc, WebBaseUrl(s, doc), units)
-WebEncodedFrom(s, doc, base, units) ==
-  LET charset == WebCharset(s, doc)
+WebEncodedFrom(s, doc, base, given) ==
+  LET units == WebScalars(given)
+      charset == WebCharset(s, doc)
       hash == WebFirstOf(units, {35}, 1)
       mark == WebFirstOf(units, {63}, 1)
       Miss(point) == N("%26%23") \o IntUnits(point) \o N("%3B")
       Octet(c) == IF c < 128 THEN <<c>> ELSE <<37, HexDigit(c \div 16), HexDigit(c % 16)>>
-      query == ConcatMap(EncodingEncode(charset, WebScalars(SubSeq(units, mark, hash - 1)), Miss), Octet)
+      query == ConcatMap(EncodingEncode(charset, SubSeq(units, mark, hash - 1), Miss), Octet)
       plain == WebParseUrl(units, base)
       isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128 /\ (charset = "ISO-2022-JP" => units[i] \notin {14, 15, 27}))
   IN IF isPlain THEN plain ELSE IF ~plain.ok \/ plain.url.scheme \notin {N("http"), N("https"), N("file"), N("ftp")} THEN plain
@@ -61550,7 +61978,7 @@ Body_textStream(s, this, a) ==
   IN IF FetchIsUnusable(s, this) THEN ThrowTypeError(s) ELSE Ok(StreamHandled(piped.s, piped.v), transform.readable)
 FetchFind(units, sought, i) == IF i + Len(sought) - 1 > Len(units) THEN 0 ELSE IF SubSeq(units, i, i + Len(sought) - 1) = sought THEN i ELSE FetchFind(units, sought, i + 1)
 FetchParseForm(s, mime, bytes) ==
-  LET pairs == WebParseForm(bytes)
+  LET pairs == WebParseForm(WebEscapeOctets(bytes, {}))
       boundary == MimeParameter(mime, N("boundary"))
   IN CASE mime = Absent -> [s |-> s, entries |-> Absent]
        [] MimeEssence(mime) = N("application/x-www-form-urlencoded") -> [s |-> s, entries |-> [i \in DOMAIN pairs |-> [name |-> pairs[i][1], value |-> Str(pairs[i][2])]]]
@@ -61604,7 +62032,7 @@ FetchCloneBody(s, body) ==
   IF body = Null THEN [s |-> s, first |-> Null, second |-> Null] ELSE [s |-> tee.s, first |-> [body EXCEPT !.stream = Val(tee)[1]], second |-> [body EXCEPT !.stream = Val(tee)[2]]]
 FetchMethod(units) == LET upper == WebUpper(units) IN IF upper \in {N("DELETE"), N("GET"), N("HEAD"), N("OPTIONS"), N("POST"), N("PUT")} THEN upper ELSE units
 FetchReferrer(s, units) ==
-  LET parsed == WebEncodingParse(s, WebPage(s).document, units) IN
+  LET parsed == WebParseUrl(units, WebBaseUrl(s, WebPage(s).document)) IN
   CASE units = <<>> -> Ok(s, <<>>)
     [] ~parsed.ok -> ThrowTypeError(s)
     [] parsed.url.scheme = N("about") /\ WebWritePath(parsed.url) = N("client") -> Ok(s, N("about:client"))
@@ -61613,7 +62041,7 @@ Request_new(s, this, a) ==
   LET input == a[1]
       init == a[2]
       isText == ~IsObject(input)
-      parsed == WebEncodingParse(s, WebPage(s).document, input.value)
+      parsed == WebParseUrl(input.value, WebBaseUrl(s, WebPage(s).document))
       from == IF isText THEN FetchRequestStart @@ [url |-> parsed.url] ELSE O(s, input).slots
       HasInit(key) == key \in DOMAIN init
       isInit == DOMAIN init # {}
@@ -61714,7 +62142,7 @@ Response_new(s, this, a) ==
   IN IF a[1] = Null THEN FetchInitialize(s1, this, a[2], Null) ELSE IF IsAbrupt(body) THEN body ELSE FetchInitialize(body.s, this, a[2], Val(body))
 Response_error(s, this, a) == FetchNewResponse(s, [kind |-> SV("error"), status |-> 0], <<>>, "immutable")
 Response_redirect(s, this, a) ==
-  LET parsed == WebEncodingParse(s, WebPage(s).document, a[1].value)
+  LET parsed == WebParseUrl(a[1].value, WebBaseUrl(s, WebPage(s).document))
       status == NumToInt(a[2].value)
   IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF status \notin {301, 302, 303, 307, 308} THEN ThrowError(s, "RangeError")
      ELSE FetchNewResponse(s, [status |-> status], <<<<N("Location"), WebWriteUrl(parsed.url)>>>>, "immutable")
@@ -66137,27 +66565,83 @@ CSSStyleProperties_get_cssFloat(s, this) == WebStyleGet(s, this, N("float"))
 CSSStyleProperties_set_cssFloat(s, this, v) == WebStyleSet(s, this, N("float"), v)
 FocusShownBy(s, element) == SelectSeq(WebTopLayer(s, O(s, element).slots.doc), LAMBDA one : WebIsShowing(s, one) /\ WebSlotOr(s, one, "trigger", Null) = element)
 FocusIsOwned(s, node) == WebState(s).hasOverlays /\ WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node) /\ WebSlotOr(s, node, "trigger", Null) # Null
-FocusIsSlot(s, node) == WebIsSlot(s, node) /\ WebIsShadowRoot(s, WebRoot(s, node))
-FocusWalk(s, nodes) ==
-  ConcatMap(nodes, LAMBDA node : IF ~WebIs(s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(s, node) THEN <<>> ELSE <<node>> \o (IF WebShadowOf(s, node) # Null \/ FocusIsSlot(s, node) THEN <<>> ELSE FocusWalk(s, WebChildren(s, node))))
-FocusInner(s, node) ==
-  LET held == IF ~FocusIsSlot(s, node) THEN <<>> ELSE IF WebSlotNodes(s, node) = <<>> THEN WebChildren(s, node) ELSE WebSlotNodes(s, node)
-      shown == IF WebState(s).hasOverlays THEN FocusShownBy(s, node) ELSE <<>>
-      Whole(one) == <<one>> \o (IF WebShadowOf(s, one) # Null THEN <<>> ELSE FocusWalk(s, WebChildren(s, one)))
-  IN (IF WebShadowOf(s, node) # Null THEN FocusFlat(s, FocusWalk(s, WebChildren(s, WebShadowOf(s, node)))) ELSE FocusFlat(s, FocusWalk(s, held)))
-     \o ConcatMap(shown, LAMBDA one : FocusFlat(s, Whole(one)))
+FocusMap(s, doc) ==
+  LET got == ViewOf(s, doc)
+      Word(frag) == IF frag.k # "box" THEN N("normal") ELSE IF LayoutIsPseudo(frag.node) THEN N("normal") ELSE IF ~WebIs(s, frag.node, "Element") THEN N("normal")
+                    ELSE IF CssIsDeclared(got.cx, LayoutTarget(frag.node), N("reading-flow")) THEN CssComputed(got.s, got.cx, LayoutTarget(frag.node), N("reading-flow")) ELSE N("normal")
+      Add(acc, frag) ==
+        LET word == Word(frag)
+            held == IF word = N("normal") THEN Absent ELSE FocusBoxes(word, frag, LayoutValues(got, frag.node))
+        IN IF frag.node \in DOMAIN acc \/ held = Absent THEN acc ELSE (frag.node :> held) @@ acc
+  IN [s |-> got.s, cx |-> got.cx, start |-> Null, flows |-> IF got.cx = Absent THEN <<>> ELSE WebFold(Add, <<>>, got.frags)]
+FocusBoxes(word, frag, v) ==
+  LET display == v[N("display")]
+      isLanes == display \in {N("grid-lanes"), N("inline-grid-lanes")}
+      isGrid == "grid" \in DOMAIN frag
+      isFlex == "flexed" \in DOMAIN frag
+      Turned(list, isBack) == IF isBack THEN Reverse(list) ELSE list
+      Line(line) == Turned(line, v[N("flex-direction")] \in {N("row-reverse"), N("column-reverse")})
+      axis == LanesAxis([v |-> v])
+      By(first) ==
+        LET firsts == frag.grid.firsts
+            Key(i) == <<firsts[i][first], firsts[i][3 - first], i>>
+            order == SortSeq(GridUpTo(Len(firsts)), LAMBDA one, other : FocusIsBefore(Key(one), Key(other)))
+        IN [i \in DOMAIN order |-> frag.grid.items[order[i]]] \o <<>>
+  IN CASE word = N("source-order") -> IF isGrid \/ isFlex \/ display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item"), N("inline-block"), N("inline flow-root list-item")} THEN <<>> ELSE Absent
+       [] word = N("flex-flow") -> IF isFlex THEN GridJoined(frag.flexed) ELSE Absent
+       [] word = N("flex-visual") -> IF isFlex THEN ConcatMap(Turned(frag.flexed, v[N("flex-wrap")] = N("wrap-reverse")), Line) ELSE Absent
+       [] word = N("grid-order") -> IF isGrid /\ ~isLanes THEN frag.grid.items ELSE Absent
+       [] word = N("grid-rows") -> IF isGrid /\ ~isLanes THEN By(2) ELSE Absent
+       [] word = N("grid-columns") -> IF isGrid /\ ~isLanes THEN By(1) ELSE Absent
+       [] word = N("grid-lanes-order") -> IF isLanes THEN frag.grid.items ELSE Absent
+       [] word = N("grid-lanes-track") -> IF isLanes THEN By(axis) ELSE Absent
+       [] word = N("grid-lanes-flow") -> IF isLanes THEN By(3 - axis) ELSE Absent
+FocusIsBefore(one, other) == \E i \in DOMAIN one : one[i] < other[i] /\ \A k \in 1..(i - 1) : one[k] = other[k]
+FocusRead(f, holder) == ConcatMap(FocusSorted(f, f.flows[holder], FocusKids(f, holder)), LAMBDA node : FocusVisit(f, f.flows[holder], node))
+FocusIsBare(f, node) == IF LayoutTarget(node) \in DOMAIN f.cx.known THEN f.cx.known[LayoutTarget(node)].used[N("display")] = N("contents") ELSE FALSE
+FocusKids(f, node) ==
+  ConcatMap(LayoutKids(f.s, node), LAMBDA kid : IF ~WebIs(f.s, kid, "Element") THEN <<>> ELSE IF FocusIsOwned(f.s, kid) THEN <<>> ELSE IF WebIsSlot(f.s, kid) /\ FocusIsBare(f, kid) THEN FocusKids(f, kid) ELSE <<kid>>)
+FocusKey(f, boxes, node) ==
+  LET at == WebIndexIn(boxes, node)
+      keys == ConcatMap(FocusKids(f, node), LAMBDA kid : <<FocusKey(f, boxes, kid)>>)
+  IN IF ~FocusIsBare(f, node) THEN <<LayoutWhole(CssComputed(f.s, f.cx, LayoutTarget(node), N("reading-order"))), IF at = 0 THEN Len(boxes) + 1 ELSE at>>
+     ELSE IF keys = <<>> THEN <<0, Len(boxes) + 1>> ELSE WebFold(LAMBDA least, key : IF FocusIsBefore(key, least) THEN key ELSE least, keys[1], keys)
+FocusSorted(f, boxes, kids) ==
+  LET keys == [i \in DOMAIN kids |-> Append(FocusKey(f, boxes, kids[i]), i)] \o <<>>
+      order == SortSeq(GridUpTo(Len(kids)), LAMBDA one, other : FocusIsBefore(keys[one], keys[other]))
+  IN [i \in DOMAIN order |-> kids[order[i]]] \o <<>>
+FocusVisit(f, boxes, node) ==
+  LET isShut == WebShadowOf(f.s, node) # Null /\ NumLess(WebTabIndex(f.s, node), PosZero)
+  IN IF FocusIsBare(f, node) /\ ~isShut THEN (IF FocusIsArea(f.s, node) THEN <<node>> ELSE <<>>) \o ConcatMap(FocusSorted(f, boxes, FocusKids(f, node)), LAMBDA kid : FocusVisit(f, boxes, kid)) \o FocusShown(f, node)
+     ELSE FocusFlat(f, <<node>>) \o (IF FocusIsScope(f, node) THEN <<>> ELSE FocusFlat(f, FocusWalk(f, WebChildren(f.s, node))))
+FocusIsScope(f, node) == WebShadowOf(f.s, node) # Null \/ WebIsSlot(f.s, node) \/ node \in DOMAIN f.flows
+FocusWalk(f, nodes) ==
+  ConcatMap(nodes, LAMBDA node : IF ~WebIs(f.s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(f.s, node) THEN <<>> ELSE <<node>> \o (IF FocusIsScope(f, node) THEN <<>> ELSE FocusWalk(f, WebChildren(f.s, node))))
+FocusShown(f, node) ==
+  LET Whole(one) == <<one>> \o (IF WebShadowOf(f.s, one) # Null \/ one \in DOMAIN f.flows THEN <<>> ELSE FocusWalk(f, WebChildren(f.s, one)))
+  IN IF WebState(f.s).hasOverlays THEN ConcatMap(FocusShownBy(f.s, node), LAMBDA one : FocusFlat(f, Whole(one))) ELSE <<>>
+FocusInner(f, node) ==
+  LET s == f.s
+      held == IF ~WebIsSlot(s, node) THEN <<>> ELSE IF WebSlotNodes(s, node) = <<>> THEN WebChildren(s, node) ELSE WebSlotNodes(s, node)
+  IN (IF node \in DOMAIN f.flows THEN FocusRead(f, node) ELSE FocusFlat(f, FocusWalk(f, IF WebShadowOf(s, node) # Null THEN WebChildren(s, WebShadowOf(s, node)) ELSE held))) \o FocusShown(f, node)
 FocusIsSummed(s, element) == IF WebIsHtml(s, element, {N("details")}) THEN WebIsRendered(s, element) /\ ~(\E kid \in Range(WebChildren(s, element)) : WebIsHtml(s, kid, {N("summary")})) ELSE FALSE
-FocusFlat(s, elements) ==
-  LET index == [i \in DOMAIN elements |-> NumToInt(WebTabIndex(s, elements[i]))] \o <<>>
+FocusIsArea(s, element) ==
+  LET isMuted == WebIsHtml(s, element, {N("dialog")}) /\ WebAttrOrAbsent(s, element, N("tabindex")) = Absent /\ ~WebIsEditingHost(s, element)
+  IN ~NumLess(WebTabIndex(s, element), PosZero) /\ ~WebDelegates(s, element) /\ ~isMuted /\ (~WebIsSlot(s, element) \/ WebIsRendered(s, element)) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
+FocusFlat(f, elements) ==
+  LET s == f.s
+      Rank(element) == LET own == NumToInt(WebTabIndex(s, element)) IN IF own < 0 /\ element \in DOMAIN f.flows /\ WebShadowOf(s, element) = Null THEN 0 ELSE own
+      index == [i \in DOMAIN elements |-> Rank(elements[i])] \o <<>>
       above == SortNumbers({index[i] : i \in {k \in DOMAIN index : index[k] > 0}})
       Of(n) == ConcatMap([i \in DOMAIN elements |-> i] \o <<>>, LAMBDA i : IF index[i] = n THEN <<elements[i]>> ELSE <<>>)
-      IsMuted(element) == WebIsHtml(s, element, {N("dialog")}) /\ WebAttrOrAbsent(s, element, N("tabindex")) = Absent /\ ~WebIsEditingHost(s, element)
-      IsArea(element) == ~WebDelegates(s, element) /\ ~IsMuted(element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
-  IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF IsArea(element) THEN <<element>> ELSE <<>>) \o FocusInner(s, element))
-FocusOrder(s, doc) == FocusFlat(s, FocusWalk(s, WebChildren(s, doc)))
+  IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF element = f.start \/ FocusIsArea(s, element) THEN <<element>> ELSE <<>>) \o FocusInner(f, element))
+FocusOrder(s, doc, start) ==
+  LET map == FocusMap(s, doc)
+      f == [map EXCEPT !.start = IF start \in DOMAIN map.flows THEN start ELSE Null]
+  IN FocusFlat(f, FocusWalk(f, WebChildren(s, doc)))
 FocusSearch(s, id, start, isForward) ==
   LET doc == WebPageAt(s, id).document
-      order == FocusOrder(s, doc)
+      order == FocusOrder(s, doc, start)
       at == WebIndexIn(order, start)
       all == WebIncludingDescendants(s, doc)
       from == WebIndexIn(all, start)
@@ -66349,7 +66833,7 @@ WebFocusSelects(s, area) ==
       texts == SelectSeq(WebDescendants(s, area), LAMBDA node : WebIs(s, node, "Text"))
       selection == WebSelection(s)
       point == IF ~isHost THEN <<O(s, area).slots.parent, IntV(WebIndex(s, area))>> ELSE IF texts = <<>> THEN <<area, IntV(0)>> ELSE <<texts[1], IntV(0)>>
-  IN IF WebPage(s).focused # area \/ (~isHost /\ ~EditIsText(s, area)) \/ (isHost /\ isWithin) \/ WebRoot(s, area) # doc THEN s ELSE Selection_collapse(selection.s, Val(selection), point).s
+  IN IF WebPage(s).focused # area \/ (~isHost /\ ~EditIsText(s, area)) \/ (isHost /\ isWithin) \/ WebRoot(s, area) # doc THEN s ELSE SetUser(Selection_collapse(selection.s, Val(selection), point).s, [isSelecting |-> FALSE])
 HTMLOrSVGOrMathMLElement_blur(s, this, a) == WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebBlurOn(t, this))
 WebBlurOn(s, this) ==
   LET from == WebPage(s).focused
@@ -67615,6 +68099,9 @@ WebStepBuiltin(s, f, m, this, args, nt) ==
        [] m = "audioStats" -> Finished(SetSlots(s, data, [isTold |-> FALSE]))
        [] m = "captureWheel" -> Finished(CaptureWheel(s, data, v))
        [] m = "capturePressed" -> Finished(CapturePressed(s, data, v))
+       [] m = "peerDone" -> Finished(PeerNext(s, data.peer, data.isGood, v))
+       [] m = "peerGood" -> Finished(StreamCall(s, data.good, data.type, Undefined, IF v = Undefined THEN <<>> ELSE <<v>>).s)
+       [] m = "peerBad" -> Finished(StreamCall(s, data.bad, "RTCPeerConnectionErrorCallback", Undefined, <<v>>).s)
        [] m = "gateSeen" -> Finished(GateSeen(s, data, v))
        [] m = "gateFound" -> Finished(GateFound(s, data, v, Null))
        [] m = "gateMissed" -> Finished(GateFound(s, data, Null, v))
@@ -68776,7 +69263,7 @@ Blob_slice(s, this, a) ==
   LET bytes == Slots(s, this).bytes
       from == BlobAt(a[1], Len(bytes), 0)
       to == BlobAt(a[2], Len(bytes), Len(bytes))
-      made == BlobMake(s, IF to > from THEN SubSeq(bytes, from + 1, to) ELSE <<>>, IF a[3] = Absent THEN <<>> ELSE BlobType(a[3].value))
+      made == WebInHome(s, this, LAMBDA t : BlobMake(t, IF to > from THEN SubSeq(bytes, from + 1, to) ELSE <<>>, IF a[3] = Absent THEN <<>> ELSE BlobType(a[3].value)))
       disk == WebSlotOr(s, this, "disk", Absent)
   IN Ok(IF disk = Absent THEN made.s ELSE SetSlots(made.s, made.v, [disk |-> disk]), made.v)
 StreamOfBytes(s, bytes) ==
@@ -68793,9 +69280,10 @@ Blob_textStream(s, this, a) ==
       piped == ReadablePipe(made.s, Val(stream), transform.writable, [close |-> FALSE, abort |-> FALSE, cancel |-> FALSE], Undefined)
   IN Ok(StreamHandled(piped.s, piped.v), transform.readable)
 BlobRead(s, this, kind) ==
-  LET promise == StreamNewPromise(s)
-      task == [kind |-> "blob", promise |-> promise.v, blob |-> this, as |-> kind, bytes |-> Slots(s, this).bytes]
-  IN Ok(WebAddTimer(promise.s, PosZero, task).s, promise.v)
+  WebInHome(s, this, LAMBDA t :
+    LET promise == StreamNewPromise(t)
+        task == [kind |-> "blob", promise |-> promise.v, blob |-> this, as |-> kind, bytes |-> Slots(s, this).bytes]
+    IN Ok(WebAddTimer(promise.s, PosZero, task).s, promise.v))
 WebRunBlob(s, task) ==
   LET made == BlobPackage(s, task.bytes, task.as, <<>>, Absent)
       fault == FsFault(s, task.blob)
@@ -71267,6 +71755,8 @@ CssLevelOf(match, isImportant) ==
       At(i) == CHOOSE k \in DOMAIN match.layers : match.layers[k] = SubSeq(match.layer, 1, i)
       rank == IF match.origin = 0 THEN IF isImportant THEN 6 ELSE 0 ELSE IF isImportant THEN 4 ELSE match.origin
   IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>>
+CssIsDeclared(cx, target, name) ==
+  LET matches == cx.known[target].matches IN (\E i \in DOMAIN matches : \E k \in DOMAIN matches[i].block : matches[i].block[k].name = name) \/ name \in MotionNamesOn(cx, target)
 CssCandidates(matches, names) ==
   LET found == ConcatMap(matches, LAMBDA match : LET own == SelectSeq(match.block, LAMBDA d : d.name \in names) IN IF own = <<>> THEN own ELSE [one \in DOMAIN own |->
                  LET d == own[one] IN [d |-> d, match |-> match, base |-> match.base, spaces |-> match.spaces, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
@@ -72320,6 +72810,7 @@ TallyLong(n, symbols, style) ==
             made == WebFold(Put, [text |-> <<>>, isZero |-> acc.isZero], <<1, 2, 3, 4>>).text
         IN IF value = 0 THEN [acc EXCEPT !.isZero = style.hasZeros /\ acc.text # <<>>] ELSE [isZero |-> FALSE, text |-> acc.text \o (IF acc.text = <<>> THEN <<>> ELSE style.gap) \o made \o style.groups[i]]
   IN IF n = 0 THEN symbols[1] ELSE WebFold(Group, [text |-> <<>>, isZero |-> FALSE], <<1, 2, 3>>).text
+TallyHebrew(n, tokens) == IF n < 11000 THEN TallySummed(n, tokens) ELSE TallySummed(n \div 1000, tokens) \o <<1523>> \o (IF n % 1000 = 0 THEN <<>> ELSE TallySummed(n % 1000, tokens))
 TallyEthiopic(n, i) ==
   LET pair == n % 100
       isOdd == i % 2 = 1
@@ -72340,6 +72831,7 @@ TallyMade(cx, style, system, given, isSigned) ==
       below == IF given < 0 THEN given ELSE 0 - given
   IN CASE native = N("ethiopic-numeric") -> IF n = 0 THEN Absent ELSE IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
        [] native = N("nko-ordinal") -> TallyDigits(below, symbols) \o (IF TallyLast(below, 10) = 1 THEN <<775>> ELSE <<803>>)
+       [] native = N("hebrew") -> TallyHebrew(n, style[N("additive-symbols")])
        [] native # <<>> -> TallyLong(below, symbols, TallyLonghand[native])
        [] system = N("cyclic") -> symbols[((n - 1) % count) + 1]
        [] system = N("fixed") -> IF ~isNear THEN Absent ELSE IF n - first < count THEN symbols[(n - first) + 1] ELSE Absent
@@ -72380,9 +72872,7 @@ TallyRead(text, usual) ==
           [] OTHER -> Append(acc, [name |-> token.v, isReversed |-> FALSE, n |-> usual])
   IN IF text = N("none") THEN <<>> ELSE WebFold(Add, <<>>, CssNoSpace(CssTokensOf(text)))
 TallyGiven(g, target, name, usual) ==
-  LET matches == g.cx.known[target].matches
-      isDeclared == \E i \in DOMAIN matches : \E k \in DOMAIN matches[i].block : matches[i].block[k].name = name
-  IN IF isDeclared \/ name \in MotionNamesOn(g.cx, target) THEN TallyRead(CssComputed(g.s, g.cx, target, name), usual) ELSE <<>>
+  IF CssIsDeclared(g.cx, target, name) THEN TallyRead(CssComputed(g.s, g.cx, target, name), usual) ELSE <<>>
 TallyAt(set, name) == LET at == {i \in DOMAIN set : set[i].name = name} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : \A j \in at : j <= i
 TallyStart(set, one) ==
   LET at == TallyAt(set, one.name)
@@ -77026,7 +77516,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
         IN [across |-> <<begin + low + row.by, begin + low + Line(i) + row.by + row.grow>>, boxes |-> done.boxes[i]]
       begunAt == IF isRow THEN x ELSE y
       decor == IF ~GapsShow(box) \/ sized = <<>> THEN <<>> ELSE [decor |-> GapsKept(strips.strip, GapsOfFlex(box, m, [i \in DOMAIN sized |-> LineAt(i)] \o <<>>, <<begunAt, begunAt + size + (IF isRow THEN 0 ELSE grown)>>))]
-  IN LayoutDone(done.frags \o cuts, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size) + grown, LayoutNoMargin, Based("first"), Based("last")) @@ (IF isPaged THEN [early |-> IF paged = <<>> THEN Absent ELSE early, asks |-> IF isRow /\ paged # <<>> THEN paged[1].asks ELSE <<{}, {}>>] ELSE <<>>) @@ decor
+  IN LayoutDone(done.frags \o cuts, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size) + grown, LayoutNoMargin, Based("first"), Based("last")) @@ (IF isPaged THEN [early |-> IF paged = <<>> THEN Absent ELSE early, asks |-> IF isRow /\ paged # <<>> THEN paged[1].asks ELSE <<{}, {}>>] ELSE <<>>) @@ decor @@ [flexed |-> [i \in DOMAIN sized |-> [k \in DOMAIN sized[i] |-> sized[i][k].box.node] \o <<>>] \o <<>>]
 FlexIsWrapping(box) == LayoutIsFlex(box) /\ box.v[N("flex-direction")] \in {N("column"), N("column-reverse")} /\ box.v[N("flex-wrap")] # N("nowrap")
 FlexLeast(g, box, w) ==
   LET Outer(kid) == LET item == FlexItem(g, box, LayoutSettled(kid, w, Absent), 2, <<w, Absent>>) IN item.hypothetical + item.outer
@@ -77689,7 +78179,7 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
       areas == [i \in DOMAIN items |-> IF isLanes THEN LaneArea(i) ELSE Area(i)] \o <<>>
       laneOrder == SortSeq(GridUpTo(Len(items)), LAMBDA one, other : done.measured[one].at < done.measured[other].at \/ (done.measured[one].at = done.measured[other].at /\ one < other))
       decor == IF ~GapsShow(box) THEN <<>> ELSE IF isLanes THEN [decor |-> GapsKept(strips.strip, GapsOfLanes(box, laneAxis, IF laneAxis = 1 THEN Kept(1, Acrosswise) ELSE Kept(2, Down), laneTracks, laneRange, [i \in DOMAIN laneOrder |-> LaneGutter(laneOrder[i])] \o <<>>, laneRoom, areas))] ELSE [decor |-> GapsKept(strips.strip, GapsOfGrid(box, <<Kept(1, Acrosswise), Kept(2, Down)>>, areas))]
-      grid == [x |-> x, y |-> y, w |-> w, isRight |-> isRight, low |-> plan.placement.low, lines |-> plan.lines, names |-> <<plan.explicit[1].names, plan.explicit[2].names>>, starts |-> <<done.lefts, tops>>, sizes |-> <<done.widths, done.heights>>, isListed |-> IF isLanes THEN <<LanesAxis(box) = 1, LanesAxis(box) = 2>> ELSE <<TRUE, TRUE>>, isShared |-> <<SubgridShared(box, 1) # Absent, SubgridShared(box, 2) # Absent>>]
+      grid == [items |-> [i \in DOMAIN items |-> items[i].node] \o <<>>, firsts |-> [i \in DOMAIN items |-> [axis \in 1..2 |-> IF isLanes /\ axis # laneAxis THEN done.measured[i].at ELSE plan.placement.placed[i][axis][1]]] \o <<>>, x |-> x, y |-> y, w |-> w, isRight |-> isRight, low |-> plan.placement.low, lines |-> plan.lines, names |-> <<plan.explicit[1].names, plan.explicit[2].names>>, starts |-> <<done.lefts, tops>>, sizes |-> <<done.widths, done.heights>>, isListed |-> IF isLanes THEN <<LanesAxis(box) = 1, LanesAxis(box) = 2>> ELSE <<TRUE, TRUE>>, isShared |-> <<SubgridShared(box, 1) # Absent, SubgridShared(box, 2) # Absent>>]
   IN LayoutDone(put.frags \o (IF isPaged THEN paged.cuts ELSE <<>>), put.pending \o waits, floats, y + h + grown, LayoutNoMargin, Based("first"), Based("last")) @@ [grid |-> grid] @@ decor @@ (IF isPaged THEN [early |-> paged.early, asks |-> paged.asks] ELSE <<>>)
 GridReach(grid, bounds, padding) ==
   LET Ends(axis) == LET count == Len(grid.sizes[axis]) IN IF count = 0 THEN <<0, 0>> ELSE <<grid.starts[axis][1], grid.starts[axis][count] + grid.sizes[axis][count]>>
@@ -80248,7 +80738,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       ported == LayoutPorted(g, box, content, bounds, reach, spare, edges)
       marker == IF ~hasMark THEN <<>> ELSE LayoutPorted(g, box, LayoutShift(marked.frags, IF box.v[N("direction")] = N("rtl") THEN px + pw + edges.border[2] ELSE x - marked.w, IF inner.first = Absent THEN top + drop ELSE inner.first - LayoutOr(marked.base, marked.h)), bounds, reach, spare, edges).frags
       own == IF box.node = Null THEN <<>> ELSE <<(IF "stands" \in DOMAIN box THEN [stands |-> box.stands] ELSE <<>>) @@ [LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
-               !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF "decor" \notin DOMAIN filled THEN <<>> ELSE IF filled.decor.gaps = <<>> THEN <<>> ELSE [decor |-> GapsShifted(filled.decor, 0 - x, 0 - y)]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
+               !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF "flexed" \notin DOMAIN filled THEN <<>> ELSE [flexed |-> filled.flexed]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF "decor" \notin DOMAIN filled THEN <<>> ELSE IF filled.decor.gaps = <<>> THEN <<>> ELSE [decor |-> GapsShifted(filled.decor, 0 - x, 0 - y)]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A box with layout containment has no baseline (CSS Containment 2 §3.2), and a scroll container keeps its own in its border box (CSS Align §9.1).
       isBaseless == LayoutIsBaseless(box)
@@ -83298,7 +83788,7 @@ FilterLength(got, element, text, base) ==
       tree == CssWorkedOut(CssSimplified(CssMathOf(token, "percentage"), (<<37>> :> <<NumDiv(base, NumFromInt(100)), N("px")>>) @@ (N("em") :> <<ShapeFontSize(got, element), N("px")>>) @@ CssAbsolute))
       isMath == IF text = <<>> THEN FALSE ELSE IF token.t # "function" THEN FALSE ELSE IF WebLower(token.v) \notin CssMathNames THEN FALSE ELSE CssMathOf(token, "percentage") # Absent
   IN IF length # Absent THEN ShapeMeasured(got, element, length.n, length.unit, base) ELSE IF ~isMath THEN Absent ELSE IF tree.k = "num" THEN tree.n ELSE Absent
-FilterSpace(got, node, filter) ==
+FilterSpace(got, node) ==
   LET zoom == IF InkIsShape(got, node) THEN OneNum ELSE LayoutValues(got, node)[N("-zoom")]
       full == InkView(got, node)
       view == <<NumDiv(full[1], zoom), NumDiv(full[2], zoom)>>
@@ -83306,8 +83796,7 @@ FilterSpace(got, node, filter) ==
       matrix == MatrixTimes(InkWhole(got, node), MatrixTimes(MatrixMove(edge[1], edge[2], PosZero), MatrixScale(zoom, zoom, OneNum)))
       whole == matrix.m
       box == IF InkIsShape(got, node) THEN InkBox(got, node, view) ELSE [i \in 1..4 |-> NumDiv(NumSub(edge[i], edge[2 - (i % 2)]), zoom)] \o <<>>
-      isBoxed == SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")
-  IN [matrix |-> matrix, whole |-> whole, view |-> view, box |-> IF box = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE box, isBoxed |-> isBoxed,
+  IN [matrix |-> matrix, whole |-> whole, view |-> view, box |-> IF box = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE box,
       isFlat |-> NumIsZero(whole[2]) /\ NumIsZero(whole[5]) /\ ~NumIsZero(whole[1]) /\ ~NumIsZero(whole[6])]
 FilterSide(got, element, space, isBoxed, i, default) ==
   LET name == <<<<120>>, <<121>>, N("width"), N("height")>>[i]
@@ -83364,8 +83853,9 @@ FilterGraph(got, filter, space, region) ==
                          tile |-> IF inputs = <<>> THEN region ELSE IF inputs[1] < 0 THEN region ELSE done[inputs[1] + 1].region, isLinear |-> linear # N("sRGB") /\ WebLower(linear) # N("srgb"),
                          isTainted |-> isOwn \/ \E i \in DOMAIN named : IsTainted(named[i]), isTelling |-> isOwn \/ \E i \in DOMAIN named : IF named[i] < 0 THEN FALSE ELSE done[named[i] + 1].isTelling])
   IN WebFold(Next, <<>>, SelectSeq(FilterChildren(got.s, filter), LAMBDA kid : ShapeLocal(got.s, kid) \in FilterPrimitives))
-FilterReference(got, node, filter) ==
-  LET space == FilterSpace(got, node, filter)
+FilterReference(got, node, filter) == FilterReferenceIn(got, filter, FilterSpace(got, node))
+FilterReferenceIn(got, filter, given) ==
+  LET space == [isBoxed |-> SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")] @@ given
       region == FilterRegion(got, filter, space)
       list == FilterGraph(got, filter, space, region)
       Text(step) ==
@@ -83695,12 +84185,17 @@ GlossStyles(got, element, pseudos, color) ==
       Of(pseudo, below) ==
         LET target == [node |-> element, pseudo |-> pseudo]
             pair == CASE pseudo = N("::selection") -> <<N("highlighttext"), N("highlight")>> [] pseudo = N("::target-text") -> <<N("marktext"), N("mark")>> [] OTHER -> Absent
-            isUsual == pair # Absent /\ ~GlossIsAuthored(got.s, got.cx, target)
+            own == VisitGloss(got, target)
+            isUsual == pair # Absent /\ ~GlossIsAuthored(own.s, own.cx, target)
             System(name, word) == CssComputedText(got.s, got.cx, target, name, word, WebBaseUrl(got.s, got.cx.doc))
             Settled(name, text, ink) == IF CssNeedsInk(name, text) THEN CssInkSettled(name, text, CssColorOfText(ink, CssAbsolute)) ELSE text
-            raw == IF isUsual THEN System(N("color"), pair[1]) ELSE CssComputed(got.s, got.cx, target, N("color"))
-            ink == Settled(N("color"), raw, below.ink)
-            Told(name) == LET text == Settled(name, CssComputed(got.s, got.cx, target, name), ink) IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
+            Tint(name, under) ==
+              LET now == Settled(name, CssComputed(own.s, own.cx, target, name), under)
+                  was == Settled(name, CssComputed(got.s, got.cx, target, name), under)
+              IN IF own.isVisited /\ name \in VisitNames THEN VisitMixed(now, was, was) ELSE was
+            raw == IF isUsual THEN System(N("color"), pair[1]) ELSE CssComputed(own.s, own.cx, target, N("color"))
+            ink == IF isUsual THEN Settled(N("color"), raw, below.ink) ELSE Tint(N("color"), below.ink)
+            Told(name) == LET text == Tint(name, ink) IN IF zoom = OneNum THEN text ELSE LayoutZoomed(text, zoom)
             inks == CaretInks(got, element, TRUE, below.ink)
             told == (N("text-decoration-inset") :> N("0px")) @@ (N("color") :> ink) @@ [name \in GlossDecorNames |-> Told(name)]
         IN IF pseudo = N("-caret") THEN [ink |-> IF inks.ink = Absent THEN below.ink ELSE inks.ink, isInked |-> below.isInked \/ inks.ink # Absent, fill |-> inks.fill, shadow |-> N("none"), line |-> [node |-> element, told |-> <<>>, lines |-> {}]]
@@ -84029,10 +84524,11 @@ InkPaint(paint) ==
       Stop(stop) == SketchNumbers(<<stop.at>> \o [i \in 1..3 |-> NumMul(stop.c[i], CanvasByte)] \o <<stop.alpha>>)
       size == <<NumFromInt(paint.image.width), NumFromInt(paint.image.height)>>
       \* A paint whose space is squeezed flat has no color anywhere.
-      isFlat == paint.k \notin {"color", "unknown"} /\ (IF paint.k \in {"color", "unknown"} THEN FALSE ELSE \E i \in DOMAIN paint.inverse.m : ~NumIsFinite(paint.inverse.m[i]))
+      isFlat == (IF paint.k \in {"color", "unknown", "filtered"} THEN FALSE ELSE \E i \in DOMAIN paint.inverse.m : ~NumIsFinite(paint.inverse.m[i]))
   IN CASE isFlat -> SketchObject(<<Kind(N("color")), <<N("color"), N("[0,0,0,0]")>>>>)
        [] paint.k = "color" -> SketchObject(<<Kind(N("color")), <<N("color"), InkColor(paint.c)>>>>)
        [] paint.k = "unknown" -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(paint.what)>>>>)
+       [] paint.k = "filtered" -> SketchObject(<<Kind(N("filtered")), <<N("filter"), QuoteJSONString(paint.text)>>, <<N("axes"), SketchNumbers(paint.axes)>>, <<N("references"), SketchList(paint.references)>>, <<N("drawing"), InkDrawing(paint.ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
        [] paint.k = "image" /\ "source" \in DOMAIN paint -> SketchObject(<<Kind(N("picture")), inverse, <<N("size"), SketchNumbers(size)>>, <<N("source"), QuoteJSONString(paint.source)>>>>)
        [] paint.k = "image" /\ (IF paint.k = "image" THEN VectorMisses(paint.image.ops) ELSE FALSE) -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(N("a picture in an SVG image"))>>>>)
        [] paint.k = "image" -> SketchObject(<<Kind(N("image")), inverse, <<N("isRepeated"), SketchTruth(paint.repeats[1])>>, <<N("drawing"), InkDrawing(paint.image.ops, size, size)>>>>)
@@ -84100,7 +84596,7 @@ InkIsClip(got, clip) ==
          /\ (IF use = Absent THEN TRUE ELSE IF ShapeLocal(got.s, use.of) = N("text") THEN TextIsOutlined(got, use.of) ELSE TRUE)
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
 InkVeil(veil) == SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(veil.region))>>, <<N("isLuminous"), SketchTruth(veil.isLight)>>, <<N("drawing"), InkDrawing(veil.ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
-InkMask(got, node, mask, mode) == LET view == InkView(got, node) IN InkVeil(VectorMask(got, InkBox(got, node, view), mask, mode, view, InkWhole(got, node), {}, InkSheet))
+InkMask(got, node, mask, mode) == LET view == InkView(got, node) IN InkVeil(VectorMask(got, InkBox(got, node, view), mask, mode, view, InkWhole(got, node), {}, [isVeil |-> TRUE] @@ InkSheet))
 MoorAxis(got, node) == IF SnapIsTall(LayoutValues(got, IF node = Null THEN got.root ELSE node)) THEN 1 ELSE 2
 MoorIsKnown(got, node) == IF node = Null THEN FALSE ELSE LayoutTarget(node) \in DOMAIN got.cx.known
 MoorShift(got, node) == IF node = Null THEN got.scroll ELSE LET box == ViewFrameOf(got, node) IN <<box.scroll[1] - box.x, box.scroll[2] - box.y>>
@@ -84544,6 +85040,14 @@ RimGrown(pairs, size, outs) ==
             coverage == NumMul(NumFromInt(2), MathMin2(NumDiv(pair[1], size[1]), NumDiv(pair[2], size[2])))
         IN IF NumIsZero(pair[1]) \/ NumIsZero(pair[2]) THEN pair ELSE <<Side(pair[1], outs[IF i \in {1, 4} THEN 4 ELSE 2], coverage), Side(pair[2], outs[IF i <= 2 THEN 1 ELSE 3], coverage)>>
   IN [i \in 1..4 |-> Corner(i)] \o <<>>
+RimIsNested(pairs, size, edges) ==
+  LET first == RimGrown(pairs, size, edges[1])
+      Fits(outs, corner, axis) ==
+        LET side == IF axis = 1 THEN IF corner \in {1, 4} THEN 4 ELSE 2 ELSE IF corner <= 2 THEN 1 ELSE 3
+            inner == MathMax2(PosZero, NumSub(first[corner][axis], NumSub(edges[1][side], outs[side])))
+        IN NumLess(NumAbs(NumSub(RimGrown(pairs, size, outs)[corner][axis], inner)), NumDiv(OneNum, NumFromInt(64)))
+      IsSquare(corner) == NumIsZero(pairs[corner][1]) \/ NumIsZero(pairs[corner][2])
+  IN \A corner \in 1..4 : IsSquare(corner) \/ \A outs \in Range(edges) : Fits(outs, corner, 1) /\ Fits(outs, corner, 2)
 RimCurve(text) ==
   LET token == CssTokensOf(text)[1]
       word == WebLower(token.v)
@@ -85018,7 +85522,7 @@ SketchVeil(got, node) ==
      ELSE <<SketchObject(<<<<N("kind"), N("\"layers\"")>>, <<N("composites"), SketchList([i \in DOMAIN layers |-> QuoteJSONString(Nth(N("mask-composite"), i))] \o <<>>)>>, <<N("veils"), SketchList([i \in DOMAIN layers |-> Layer(i)] \o <<>>)>>>>)>>
 SketchMaskUrl(got, node) ==
   LET text == RimValue(got, node, N("mask-image"))
-      IsUnknown(mask) == mask # Null /\ ~VectorIsKnown(got, mask)
+      IsUnknown(mask) == mask # Null /\ ~VectorIsVeil(got, mask)
   IN IF text = N("none") THEN <<>> ELSE IF \E mask \in Range(VectorMasks(got, node, text)) : IsUnknown(mask) THEN N("mask-image:") \o text \o <<59>> ELSE <<>>
 SketchUrl(request) ==
   LET url == request.url
@@ -85602,7 +86106,7 @@ SketchMasks(got, frag) == LET ups == MorphUps(got, frag.node) IN SketchMasksOf(g
 SketchContours(got, frag, edge, outs, corner) ==
   LET pairs == RimRadii(got, frag, RimSize(edge))
       curves == RimCurves(got, frag.node)
-  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare \/ RimIsRound(pairs, curves) THEN Absent
+  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare THEN Absent ELSE IF RimIsRound(pairs, curves) /\ RimIsNested(pairs, RimSize(edge), outs) THEN Absent
      ELSE [i \in DOMAIN outs |-> LET points == RimOutline(edge, pairs, curves, outs[i]) IN [k \in DOMAIN points |-> PathMinus(points[k], corner)] \o <<>>] \o <<>>
 SketchHole(got, frag, edge, outs, corner) ==
   LET loops == PathSubpaths(RimContour(got, frag, edge, outs)) IN SketchList([i \in DOMAIN loops |-> SketchLoop([k \in DOMAIN loops[i].points |-> PathMinus(loops[i].points[k], corner)] \o <<>>)] \o <<>>)
@@ -86259,11 +86763,12 @@ TextWalk(s, cx, acc, node) ==
       Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
       fresh == [acc EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
   IN CASE ~isKnown \/ isOut -> acc
-       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}))) \/ (units = <<>>) \/ isBarred THEN acc
+       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}))) \/ (units = <<>>) \/ (isBarred /\ isBlank) THEN acc
+                    ELSE IF isBarred THEN [TextFlush(acc) EXCEPT !.isStart = LayoutIsSpace(units[Len(units)])]
                     ELSE IF collapse \in {N("preserve"), N("break-spaces")} THEN [TextPut(TextFlush(acc), units) EXCEPT !.isStart = units[Len(units)] = 10] ELSE TextCollapse(acc, units, 1, collapse = N("preserve-breaks"))
        [] display = N("none") -> acc
        [] isHidden /\ ~TextIsReplaced(s, node) -> Inside(acc)
-       [] WebIsHtml(s, node, {N("br")}) -> TextBreak(acc, <<10>>)
+       [] WebIsHtml(s, node, {N("br")}) -> IF isBarred THEN acc ELSE TextBreak(acc, <<10>>)
        [] WebIs(s, node, "SVGForeignObjectElement") -> TextLines(Inside(TextLines(acc, 1)), 1)
        [] WebIs(s, node, "SVGElement") ->
             IF acc.range # Absent /\ ShapeTextRoot(s, node) # Null THEN Inside(acc) ELSE IF O(s, node).slots.local = N("text") THEN IF isBarred THEN acc ELSE TextCollapse(acc, TextOfSvg(s, node), 1, FALSE)
@@ -86299,24 +86804,26 @@ VisitUrls(s, doc) ==
       entries == WebHistoryOf(EnterRealm(s, page))
   IN IF page = 0 THEN {} ELSE {entries[at].url : at \in DOMAIN entries} \cup {O(s, doc).slots.url}
 VisitIs(s, link, urls) == LET parsed == WebLinkUrl(s, link) IN IF parsed.ok THEN WebWriteUrl(parsed.url) \in urls ELSE FALSE
-VisitMixed(now, was) ==
+VisitMixed(now, was, other) ==
   LET Only(text) == IF Len(CssCommas(CssTokensOf(text))) = 1 THEN CssColorOfText(text, CssAbsolute) ELSE Absent
       color == Only(now)
       plain == Only(was)
-  IN IF color = Absent \/ plain = Absent THEN was ELSE IF color.alpha = plain.alpha THEN now ELSE CssColorText([color EXCEPT !.alpha = plain.alpha])
+  IN IF plain = Absent THEN was ELSE IF color = Absent THEN other ELSE IF color.alpha = plain.alpha THEN now ELSE CssColorText([color EXCEPT !.alpha = plain.alpha])
 VisitValue(s, cx, target, name) ==
   LET raw == CssComputed(s, cx, target, name)
   IN IF name # N("color") /\ CssNeedsInk(name, raw) THEN CssInkSettled(name, raw, PseudoInk(s, cx, target)) ELSE raw
+VisitMatches(was, now) ==
+  [at \in DOMAIN now |-> IF now[at] \in Range(was) THEN now[at] ELSE [now[at] EXCEPT !.block = SelectSeq(@, LAMBDA one : one.name \in VisitNames)]] \o <<>>
 VisitStyled(acc, target) ==
   LET up == CssParentOf(acc.s, target)
       above == IF up \in acc.left THEN VisitStyled(acc, up) ELSE acc
       old == above.cx.known[target]
       matches == CssMatchesFor(SetWebState(acc.s, [visiting |-> VisitLink(acc.s, target.node)]), above.cx, target)
-      \* A visited link's own rules set nothing but colors.
-      Colored(match) == IF match \in Range(old.matches) THEN match ELSE [match EXCEPT !.block = SelectSeq(@, LAMBDA one : one.name \in VisitNames)]
-      bare == [old EXCEPT !.matches = [at \in DOMAIN matches |-> Colored(matches[at])] \o <<>>, !.values = [name \in DOMAIN @ \ VisitNames |-> @[name]]]
+      bare == [old EXCEPT !.matches = VisitMatches(old.matches, matches), !.values = [name \in DOMAIN @ \ VisitNames |-> @[name]]]
       cx == [above.cx EXCEPT !.known = (target :> bare) @@ @]
-      inks == [name \in VisitNames |-> VisitMixed(VisitValue(acc.s, cx, target, name), VisitValue(acc.s, acc.before, target, name))]
+      \* A visited link has gaps in its text color where the draft leaves several colors open, as in Chromium.
+      Ink(name) == LET was == VisitValue(acc.s, acc.before, target, name) IN VisitMixed(VisitValue(acc.s, cx, target, name), was, IF name \in {N("column-rule-color"), N("row-rule-color")} THEN CssColorText(PseudoInk(acc.s, cx, target)) ELSE was)
+      inks == [name \in VisitNames |-> Ink(name)]
       left == above.left \ {target}
   IN IF target \notin acc.left THEN acc ELSE IF matches = old.matches /\ up \notin above.moved THEN [above EXCEPT !.left = left]
      ELSE [above EXCEPT !.left = left, !.moved = @ \cup {target}, !.cx.known = (target :> [old EXCEPT !.values = inks @@ @, !.used = inks @@ @]) @@ @]
@@ -86326,7 +86833,13 @@ Visited(got) ==
       urls == VisitUrls(s, got.doc)
       links == {target.node : target \in {one \in DOMAIN known : one.pseudo = <<>> /\ WebIs(s, one.node, "Element") /\ CssMatchesPseudo(s, "any-link", one.node, one.node) /\ VisitIs(s, one.node, urls)}}
       inner == {target \in DOMAIN known : VisitLink(s, target.node) \in links}
-  IN IF got.cx = Absent THEN got ELSE IF links = {} THEN got ELSE [got EXCEPT !.cx = WebFold(VisitStyled, [s |-> s, before |-> got.cx, cx |-> got.cx, left |-> inner, moved |-> {}], SetToSeqFrom(inner, <<>>)).cx]
+  IN IF got.cx = Absent THEN got ELSE IF links = {} THEN got ELSE [visits |-> links] @@ [got EXCEPT !.cx = WebFold(VisitStyled, [s |-> s, before |-> got.cx, cx |-> got.cx, left |-> inner, moved |-> {}], SetToSeqFrom(inner, <<>>)).cx]
+VisitGloss(got, target) ==
+  LET link == IF "visits" \in DOMAIN got THEN VisitLink(got.s, target.node) ELSE Null
+      s == SetWebState(got.s, [visiting |-> link])
+      entry == [matches |-> VisitMatches(CssMatchesOf(got.s, got.cx, target), CssMatchesFor(s, got.cx, target)), values |-> <<>>]
+  IN IF link = Null THEN [isVisited |-> FALSE, s |-> got.s, cx |-> got.cx] ELSE IF link \notin got.visits THEN [isVisited |-> FALSE, s |-> got.s, cx |-> got.cx]
+     ELSE [isVisited |-> TRUE, s |-> s, cx |-> [got.cx EXCEPT !.known = (target :> entry) @@ @]]
 ViewOf(s, node) ==
   LET doc == ViewDocument(s, node)
       isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, LayoutElement(node)))
@@ -86549,7 +87062,7 @@ ViewUsed(got, node, name, text) ==
                  [] OTHER -> LET side == Side(<<>>) IN LayoutOfSide(v, <<>>, LayoutSides[side], <<>>, IF side \in {1, 3} THEN stuckIn[2] ELSE stuckIn[1])
       zoom == v[N("-zoom")]
   IN IF own = <<>> THEN text ELSE IF units = Absent THEN text ELSE CssNumberText(IF zoom = OneNum THEN LayoutNum(units) ELSE NumDiv(LayoutNum(units), zoom)) \o N("px")
-ViewOffsetParent(s, got, element) ==
+ViewOffsetHolder(s, got, element) ==
   LET v == LayoutValues(got, element)
       isFixed == v[N("position")] = N("fixed")
       Fits(node) ==
@@ -86557,8 +87070,12 @@ ViewOffsetParent(s, got, element) ==
         IF ShapeLocal(s, node) = N("foreignObject") THEN TRUE
         ELSE IF isFixed THEN LayoutHoldsAll(up)
         ELSE LayoutHolds(up) \/ node = WebBody(s, got.doc) \/ (v[N("position")] = N("static") /\ WebIsHtml(s, node, {N("td"), N("th"), N("table")})) \/ up[N("-zoom")] # v[N("-zoom")]
-      found == ViewFirst(s, element, LAMBDA node : IF ViewIsShut(s, node, element) THEN ViewIsPinned(s, got, node) ELSE Fits(node))
-  IN IF got.own = <<>> \/ element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) \/ found = Null THEN Null ELSE IF ViewIsShut(s, found, element) THEN Null ELSE found
+  IN IF element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) THEN Null ELSE ViewFirst(s, element, Fits)
+ViewOffsetSeen(s, got, node, element) ==
+  LET holder == ViewOffsetHolder(s, got, node)
+      root == WebRoot(s, holder)
+  IN IF holder = Null THEN Null ELSE IF WebIsShadowRoot(s, root) /\ ~WebIsIncludingAncestor(s, root, element) THEN ViewOffsetSeen(s, got, holder, element) ELSE holder
+ViewOffsetParent(s, got, element) == IF got.own = <<>> THEN Null ELSE ViewOffsetSeen(s, got, element, element)
 HTMLElement_get_offsetParent(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewOffsetParent(got.s, got, this))
 ViewScrolledBy(got, node, up, i) ==
   LET holder == ViewHolder(got.s, got, node) IN
@@ -86748,7 +87265,10 @@ CaretIsLtr(got, lines, caret, unit, node) ==
   LET units == CaretUnits(lines[caret.line])
       side == IF unit # N("word") \/ units = <<>> THEN Absent ELSE WebStrongSide(<<units[IF caret.at < Len(units) THEN caret.at + 1 ELSE caret.at]>>)
       ups == SelectSeq(LayoutUps(got.s, node), LAMBDA up : LayoutTarget(up) \in DOMAIN got.cx.known)
-  IN IF side # Absent THEN side = N("ltr") ELSE IF ups = <<>> THEN TRUE ELSE got.cx.known[LayoutTarget(ups[1])].used[N("direction")] = N("ltr")
+      Used(up) == got.cx.known[LayoutTarget(up)].used
+      blocks == SelectSeq(ups, LAMBDA up : Used(up)[N("display")] \notin {N("inline"), N("contents")})
+      first == IF unit # N("lineboundary") \/ blocks = <<>> THEN Absent ELSE IF Used(blocks[1])[N("unicode-bidi")] = N("plaintext") THEN WebStrongSide(units) ELSE Absent
+  IN IF side # Absent THEN side = N("ltr") ELSE IF first # Absent THEN first = N("ltr") ELSE IF ups = <<>> THEN TRUE ELSE Used(ups[1])[N("direction")] = N("ltr")
 CaretSides(units, isLtr) ==
   LET all == [i \in DOMAIN units |-> LET side == WebStrongSide(<<units[i]>>) IN IF side # Absent THEN side = N("ltr") ELSE IF units[i] \in 48..57 THEN TRUE ELSE Absent] \o <<>>
       Next(acc, side) == Append(acc, IF side = Absent THEN IF acc = <<>> THEN isLtr ELSE acc[Len(acc)] ELSE side)
@@ -86954,8 +87474,8 @@ ViewMouseLayer(s, this, i) ==
       Holding(node) == IF ~WebIs(s, node, "Element") THEN FALSE ELSE IF ~CssHasStyle(s, LayoutTarget(node)) THEN FALSE ELSE LayoutIsStacked(LayoutValues(got, node)) \/ LayoutValues(got, node)[N("position")] # N("static")
       holder == ViewFirst(s, target, Holding)
       boxes == SelectSeq(got.frags, LAMBDA frag : frag.node = holder)
-      start == IF boxes = <<>> THEN 0 ELSE IF i = 1 THEN boxes[1].x ELSE boxes[1].y
-  IN IF ~O(s, this).slots.isDispatched \/ ~isNode THEN Ok(s, IntV(0)) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE IF holder = Null \/ boxes = <<>> THEN ViewMousePage(got.s, this, i) ELSE Ok(got.s, Num(MathFloor(NumSub(ViewMouse(s, this, i), LayoutNum(start)))))
+      start == ViewAround(got, boxes[1])[i]
+  IN IF ~O(s, this).slots.isDispatched \/ ~isNode THEN Ok(s, IntV(0)) ELSE IF got.own = <<>> THEN ViewMousePage(s, this, i) ELSE IF holder = Null \/ boxes = <<>> THEN ViewMousePage(got.s, this, i) ELSE Ok(got.s, Num(MathFloor(NumSub(ViewMouse(s, this, i), start))))
 MouseEvent_get_layerX(s, this) == ViewMouseLayer(s, this, 1)
 MouseEvent_get_layerY(s, this) == ViewMouseLayer(s, this, 2)
 MouseSide(s, this, key) ==
@@ -87257,7 +87777,7 @@ UserKeyUp(s, id, units) ==
       isSpace == KeyShown(units).name = <<32>>
   IN IF ~isSpace \/ element = Null THEN up.s ELSE IF Val(up) = False \/ element # UserFocus(up.s, id).focused THEN freed ELSE DeedActing(freed, at.id, N("keyup"), DeedOfButton(s, at.id, KeyShown(units).number), LAMBDA t : WebClick(t, element, TRUE))
 KeyAccessed(s, doc, name) ==
-  LET found == SelectSeq(WebDescendants(s, doc), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebHasAttr(s, node, N("accesskey")) /\ name \in Range(WebSplit(WebLower(WebAttrOf(s, node, N("accesskey"))), 1, 1, <<>>)) ELSE FALSE)
+  LET found == SelectSeq(WebIncludingDescendants(s, doc), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebHasAttr(s, node, N("accesskey")) /\ name \in Range(WebSplit(WebLower(WebAttrOf(s, node, N("accesskey"))), 1, 1, <<>>)) ELSE FALSE)
   IN IF found = <<>> THEN Null ELSE found[1]
 RowToggled(s, option) == SetSlots(s, option, [isSelected |-> ~WebFlag(s, option, "isSelected"), isSelectedDirty |-> TRUE])
 RowPressed(s, target) ==
@@ -87398,7 +87918,9 @@ WebNowOf(s) ==
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2])), NumFromInt(WebState(s).time))
 WebTwoDigits(n) == <<48 + (n \div 10), 48 + (n % 10)>>
 Document_get_lastModified(s, this) ==
-  LET f == DateFields(WebNowOf(s)) IN
+  LET modified == WebSlotOr(s, this, "modified", Absent)
+      f == DateFields(IF modified = Absent THEN WebNowOf(s) ELSE modified)
+  IN
   Ok(s, Str(WebTwoDigits(f.month + 1) \o <<47>> \o WebTwoDigits(f.date) \o <<47>> \o WebPadded(f.year, 4) \o <<32>> \o WebTwoDigits(f.hour) \o <<58>> \o WebTwoDigits(f.minute) \o <<58>> \o WebTwoDigits(f.second)))
 WebIsCookieless(s, doc) == ~WebIsActive(s, doc) \/ WebInPage(s, WebPageOf(s, doc), LAMBDA t : [s |-> t, v |-> WebOriginUrl(t).scheme \notin {N("http"), N("https")}]).v
 WebIsCookieShut(s, doc) ==
@@ -88020,12 +88542,16 @@ UserMouseAgain(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       hit == UserFind(s, pointer)
   IN IF ~pointer.isPrimary \/ pointer.isMuted \/ pointer.kind = N("touch") \/ pointer.capture # Null \/ WebState(s).pointerLock # Absent THEN s ELSE UserMouseTo(hit.s, pointer, hit.node)
+UserPressLeft(last, x, y) == IF last = Absent THEN Absent ELSE IF last.at = <<x, y>> THEN last ELSE [last EXCEPT !.at = <<>>]
+UserPressCount(last, button, x, y, time) == IF last = Absent THEN 1 ELSE IF last.button = button /\ last.at = <<x, y>> /\ time - last.time < 500 THEN last.count + 1 ELSE 1
 UserMove(s, i, act) ==
   LET was == UserOf(s).pointers[i]
       isLocked == WebState(s).pointerLock # Absent /\ was.kind = N("mouse")
       moving == [raw |-> <<act.x, act.y>>, movement |-> <<NumSub(act.x, was.raw[1]), NumSub(act.y, was.raw[2])>>] @@ (IF isLocked THEN <<>> ELSE [x |-> act.x, y |-> act.y])
       how == [UserPlain EXCEPT !.button = -1]
-      came == UserArrive(SetPointer(s, i, moving), i, act)
+      placed == SetPointer(s, i, moving)
+      now == UserOf(placed).pointers[i]
+      came == UserArrive(SetUser(placed, [clicked |-> UserPressLeft(UserOf(s).clicked, now.x, now.y)]), i, act)
       ready == UserMouseArrive(UserRaws(came, i, act, -1), i)
       pointer == UserOf(ready).pointers[i]
       sent == UserSend(ready, pointer, UserAim(ready, i), N("pointermove"), how).s
@@ -88041,8 +88567,7 @@ UserMayPoint(s, target) ==
      ELSE CaretHost(s, target) # Null /\ (IF range = Null THEN TRUE ELSE O(s, range).slots.start = O(s, range).slots.end)
 UserMouseDown(s, pointer, target, button) ==
   LET user == UserOf(s)
-      count == IF user.clicked = Absent THEN 1
-               ELSE IF user.clicked.button = button /\ user.clicked.at = <<pointer.x, pointer.y>> /\ WebState(s).time - user.clicked.time < 500 THEN user.clicked.count + 1 ELSE 1
+      count == UserPressCount(user.clicked, button, pointer.x, pointer.y, WebState(s).time)
       s1 == SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), active |-> IF user.active = Null THEN target ELSE user.active,
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
@@ -88249,7 +88774,7 @@ UserPicked(s, pointer, isWord) ==
 UserIsUnselectable(s, cx, node) ==
   LET target == LayoutTarget(node)
       word == IF WebIs(s, node, "Element") /\ CssHasStyle(s, target) THEN CssComputed(s, cx, target, N("user-select")) ELSE N("auto")
-  IN IF node = Null THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ ~WebIsEditingHost(s, node) /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
+  IN IF node = Null THEN FALSE ELSE IF WebIsEditingHost(s, node) THEN FALSE ELSE word = N("none") \/ (word = N("auto") /\ UserIsUnselectable(s, cx, WebFlatParent(s, node)))
 UserWheelLasts(last, top, x, y, time) == IF last = Absent THEN FALSE ELSE last.top = top /\ last.x = x /\ last.y = y /\ time <= last.until
 UserWheelHit(s, top, x, y) ==
   LET last == UserOf(s).wheeled
@@ -92096,7 +92621,7 @@ XMLHttpRequest_overrideMimeType(s, this, a) ==
 XMLHttpRequest_get_responseType(s, this) == Ok(s, Xhr(s, this).type)
 XMLHttpRequest_set_responseType(s, this, v) ==
   LET slots == Xhr(s, this) IN
-  IF slots.state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isSync /\ WebPage(s).worker = Absent THEN WebThrow(s, "InvalidAccessError") ELSE Ok(SetSlots(s, this, [type |-> v]), Undefined)
+  IF v = SV("document") /\ WebPage(s).worker # Absent THEN Ok(s, Undefined) ELSE IF slots.state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isSync /\ WebPage(s).worker = Absent THEN WebThrow(s, "InvalidAccessError") ELSE Ok(SetSlots(s, this, [type |-> v]), Undefined)
 XhrOwnMime(slots) == LET mime == FetchMime(slots.response.list) IN IF mime = Absent THEN MimeParse(N("text/xml")) ELSE mime
 XhrMime(slots) == IF slots.mime = Absent THEN XhrOwnMime(slots) ELSE slots.mime
 XhrEncoding(slots) ==
@@ -92126,7 +92651,7 @@ XhrDocument(s, this) ==
       parsed == IF isHtml THEN [s |-> HtmlParse(HtmlNewParser(doc.s, doc.v, text)).s, v |-> doc.v] ELSE XmlDocument(s, text, MimeEssence(mime), url)
   IN IF slots.response.bytes = Absent \/ ~(isHtml \/ MimeIsXml(mime)) \/ (isHtml /\ slots.type = EmptyStr) THEN Ok(s, Null)
      ELSE IF parsed.v = Null THEN Ok(SetSlots(parsed.s, this, [object |-> Null]), Null)
-     ELSE Ok(SetSlots(SetSlots(parsed.s, parsed.v, [charset |-> EncodingSniff(slots.bytes, name).name]), this, [object |-> parsed.v]), parsed.v)
+     ELSE Ok(SetSlots(SetSlots(parsed.s, parsed.v, [charset |-> EncodingSniff(slots.bytes, name).name, modified |-> NetDate(slots.response.list, N("last-modified"))]), this, [object |-> parsed.v]), parsed.v)
 XMLHttpRequest_get_responseXML(s, this) ==
   LET slots == Xhr(s, this) IN
   IF slots.type \notin {EmptyStr, SV("document")} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.state # 4 THEN Ok(s, Null) ELSE IF slots.object # Null THEN Ok(s, slots.object) ELSE XhrDocument(s, this)
@@ -97439,9 +97964,10 @@ IdleCall(s, one, deadline, didTimeout) ==
   LET made == WebAlloc(NoteWebPage(s, [idle |-> SelectSeq(WebPage(s).idle, LAMBDA x : x.handle # one.handle)]), "IdleDeadline", [deadline |-> deadline, didTimeout |-> didTimeout])
       r == WebLeaveScript(Call(WebEnterCallback(TrailFrame(made.s, one.trail), one.callback, N("IdleRequestCallback")), one.callback, Undefined, <<made.v>>))
   IN WebContinue(IF r.c.type = "throw" THEN WebReportFor(r.s, one.callback, r.c.value) ELSE r.s, s)
+IdleRivals(s) == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind # "idle" /\ ~WebTaskWaits(s, x))
 IdleRun(s) ==
   LET state == WebState(s)
-      others == SelectSeq(state.tasks, LAMBDA x : x.task.kind # "idle")
+      others == IdleRivals(s)
       next == IF others = <<>> THEN state.time + 50 ELSE others[1].at
       deadline == IF next < state.time + 50 THEN next ELSE state.time + 50
       s1 == IdleEach(s, WebPage(s).nextIdle, deadline)
@@ -97456,7 +97982,7 @@ IdleEach(s, last, deadline) ==
 IdleTimedOut(s, task) == WebFold(LAMBDA state, one : IdleCall(state, one, WebState(state).time, TRUE), s, SelectSeq(WebPage(s).idle, LAMBDA x : x.handle = task.handle))
 IdleDeadline_timeRemaining(s, this, a) ==
   LET s1 == WebClockTick(s)
-      others == SelectSeq(WebState(s).tasks, LAMBDA x : x.task.kind # "idle")
+      others == IdleRivals(s)
       deadline == O(s, this).slots.deadline
       \* A timer's task may come up to a millisecond after the timer is due.
       left == NumSubtract(NumFromInt(IF others = <<>> THEN deadline ELSE IF others[1].at < deadline THEN others[1].at - 1 ELSE deadline), WebClockNumber(s1))
@@ -100149,10 +100675,8 @@ WebProxy(s, id) == E(s, s.realms[id].globalEnv).this
 NavScript(begun, task) ==
   LET from == task.how.from
       encoded == WebFrom(WebWriteUrl(task.url), 12)
-      code == IF from.csp.list = <<>> THEN Ok(begun, Str(encoded)) ELSE WebInPage(begun, from.client, LAMBDA t : TrustConvert(t, "TrustedScript", encoded, N("Location href")))
-      turned == IF IsAbrupt(code) THEN [ok |-> FALSE] ELSE IF Val(code).value = encoded THEN [ok |-> TRUE, url |-> task.url] ELSE WebParseUrl(N("javascript:") \o Val(code).value, Empty)
-      checked == IF ~turned.ok THEN [s |-> code.s, isBlocked |-> TRUE] ELSE IF from.csp.list = <<>> THEN [s |-> code.s, isBlocked |-> FALSE]
-                 ELSE WebInPage(code.s, from.client, LAMBDA t : CspInlineIn(t, from.csp, "navigation", Null, WebWriteUrl(turned.url)))
+      turned == IF from.csp.list = <<>> THEN [s |-> begun, isBlocked |-> FALSE, url |-> task.url] ELSE WebInPage(begun, from.client, LAMBDA t : TrustScriptUrl(t, task.url, encoded))
+      checked == IF turned.isBlocked \/ from.csp.list = <<>> THEN turned ELSE WebInPage(turned.s, from.client, LAMBDA t : CspInlineIn(t, from.csp, "navigation", Null, WebWriteUrl(turned.url)))
       s == checked.s
       page == WebPage(s)
       source == WebUtf8Decode(WebPercentDecode(WebFrom(WebWriteUrl(turned.url), 12)))
@@ -100168,7 +100692,7 @@ NavScript(begun, task) ==
       isFirst == task.how.isInsertion /\ page.isInitial /\ page.container # Null
   IN IF ~isAllowed THEN IF isFirst THEN WebFrameLoaded(s, page.container) ELSE NavStay(s)
      ELSE IF WebPage(left.s).isClosed THEN left.s
-     ELSE IF isString THEN NavShow(left.s, shown, url, given)
+     ELSE IF isString /\ WebPage(left.s).navigation = 0 THEN NavShow(left.s, shown, url, given)
      ELSE IF isFirst /\ WebPage(left.s).navigation = 0 THEN WebFrameLoaded(left.s, page.container) ELSE stayed
 WebHistoryOf(s) ==
   LET page == WebPage(s) IN IF page.entries # <<>> THEN page.entries ELSE <<[url |-> O(s, page.document).slots.url, state |-> Absent, doc |-> page.document, step |-> page.first, how |-> [NavPlain EXCEPT !.directive = page.passage.state], key |-> 1000000 + s.realmId, id |-> 1000000 + s.realmId, saved |-> Absent, origin |-> WebOriginUrl(s), place |-> Absent, mode |-> SV("auto")]>>
@@ -102234,7 +102758,7 @@ CspInlineIn(s, csp, kind, element, source) ==
   LET name == CASE kind \in {"script", "navigation"} -> N("script-src-elem") [] kind = "script attribute" -> N("script-src-attr") [] kind = "style" -> N("style-src-elem") [] OTHER -> N("style-src-attr")
       IsBroken(policy) == LET ruling == CspRuling(policy, name) IN IF ruling = Absent THEN FALSE ELSE ~CspAllowsInline(s, ruling[2], kind, element, source)
       broken == SelectSeq(csp.list, IsBroken)
-      Report(t, policy) == CspReport(t, policy, name, N("inline"), element, IF CspHas(CspRuling(policy, name)[2], N("'report-sample'")) THEN source ELSE <<>>)
+      Report(t, policy) == CspReport(t, policy, name, N("inline"), element, IF CspHas(CspRuling(policy, name)[2], N("'report-sample'")) THEN CspClipped(source) ELSE <<>>)
   IN IF csp.list = <<>> THEN [s |-> s, isBlocked |-> FALSE] ELSE [s |-> WebFold(Report, s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 CspInline(s, kind, element, source) ==
   LET page == WebPageOfNode(s, element) IN
@@ -102246,7 +102770,7 @@ CspCompile(s, source) ==
       ValuesOf(policy) == CspScripts(policy)
       IsBroken(policy) == LET values == ValuesOf(policy) IN IF values = Absent THEN FALSE ELSE ~CspHas(values, N("'unsafe-eval'")) /\ ~(CspHas(values, N("'trusted-types-eval'")) /\ TrustNeeds(s, TRUE))
       broken == SelectSeq(csp.list, IsBroken)
-      Report(t, policy) == CspReport(t, policy, N("script-src"), N("eval"), Null, IF CspHas(ValuesOf(policy), N("'report-sample'")) THEN source ELSE <<>>)
+      Report(t, policy) == CspReport(t, policy, N("script-src"), N("eval"), Null, IF CspHas(ValuesOf(policy), N("'report-sample'")) THEN CspClipped(source) ELSE <<>>)
   IN IF csp.list = <<>> THEN Ok(s, Undefined)
      ELSE IF \E i \in DOMAIN broken : broken[i].isEnforced THEN ThrowError(WebFold(Report, s, broken), "EvalError") ELSE Ok(WebFold(Report, s, broken), Undefined)
 CspCompileWasm(s) ==
@@ -102301,12 +102825,13 @@ CspBaseSeen(s, element) ==
 CspIsGated(s) == LET csp == WebPage(s).csp IN csp.list # <<>> \/ csp.reaches # <<>> \/ csp.vows # <<>>
 CspTrust(options) == [nonce |-> WebFieldOr(options, "nonce", <<>>), isParserInserted |-> WebFieldOr(options, "isParserInserted", FALSE)]
 CspTrustOf(s, element) == [nonce |-> CspNonceOf(s, element), isParserInserted |-> WebFlag(s, element, "isParserInserted")]
+CspClipped(source) == IF Len(source) > 40 THEN SubSeq(source, 1, 40) ELSE source
 CspStripped(url) == IF ~NetIsHttp(url) THEN url.scheme ELSE WebWriteUrl([url EXCEPT !.fragment = Empty, !.username = <<>>, !.password = <<>>])
 CspStrippedUnits(units) == LET parsed == WebParseUrl(units, Empty) IN IF parsed.ok THEN CspStripped(parsed.url) ELSE <<>>
 CspReport(s, policy, directive, resource, element, sample) ==
   LET script == WebState(s).script
       isRunning == WebState(s).depth > 0
-      violation == [policy |-> policy, directive |-> directive, resource |-> resource, element |-> element, sample |-> IF Len(sample) > 40 THEN SubSeq(sample, 1, 40) ELSE sample,
+      violation == [policy |-> policy, directive |-> directive, resource |-> resource, element |-> element, sample |-> sample,
                     at |-> IF isRunning THEN WebCalledAt(s) ELSE <<>>, source |-> IF ~isRunning THEN Absent ELSE CspStrippedUnits(IF script.url = Absent THEN WebWriteUrl(WebPageUrl(s)) ELSE script.url),
                     url |-> CspStripped(WebPageUrl(s)), endpoints |-> Absent]
   IN WebAddTimer(s, NumFromInt(0), [kind |-> "violation", violation |-> violation]).s
@@ -102943,7 +103468,7 @@ TrustMismatch(s, sink, units) ==
       start == IF sink # N("Function") THEN <<>> ELSE SelectSeq(starts, LAMBDA x : FetchStarts(units, x))
       sample == IF start = <<>> THEN units ELSE WebFrom(units, Len(start[1]) + 1)
       broken == SelectSeq(WebPage(s).csp.list, TrustRules)
-      Report(t, policy) == CspReport(t, policy, N("require-trusted-types-for"), N("trusted-types-sink"), Null, sink \o <<124>> \o SubSeq(sample, 1, IF Len(sample) > 40 THEN 40 ELSE Len(sample)))
+      Report(t, policy) == CspReport(t, policy, N("require-trusted-types-for"), N("trusted-types-sink"), Null, sink \o <<124>> \o CspClipped(sample))
   IN [s |-> WebFold(Report, s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 TrustCreation(s, name, names) ==
   LET isName == name # <<>> /\ \A i \in DOMAIN name : name[i] \in WebAsciiAlpha \cup 48..57 \cup {35, 37, 45, 46, 47, 61, 64, 95}
@@ -102952,7 +103477,7 @@ TrustCreation(s, name, names) ==
         IF values = Absent THEN FALSE
         ELSE (name \in names /\ ~CspHas(values, N("'allow-duplicates'"))) \/ ~(<<42>> \in Range(values) \/ (isName /\ name \in Range(values)))
       broken == SelectSeq(WebPage(s).csp.list, IsBroken)
-  IN [s |-> WebFold(LAMBDA t, policy : CspReport(t, policy, N("trusted-types"), N("trusted-types-policy"), Null, name), s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
+  IN [s |-> WebFold(LAMBDA t, policy : CspReport(t, policy, N("trusted-types"), N("trusted-types-policy"), Null, CspClipped(name)), s, broken), isBlocked |-> \E i \in DOMAIN broken : broken[i].isEnforced]
 WindowOrWorkerGlobalScope_get_trustedTypes(s, this) == WebSame(s, Intrinsic(s, "GlobalObject"), "trustedTypes", "TrustedTypePolicyFactory", [policy |-> Null, names |-> {}])
 TrustedTypePolicyFactory_get_emptyHTML(s, this) == WebSame(s, this, "emptyHTML", "TrustedHTML", [data |-> <<>>])
 TrustedTypePolicyFactory_get_emptyScript(s, this) == WebSame(s, this, "emptyScript", "TrustedScript", [data |-> <<>>])
@@ -103022,6 +103547,13 @@ TrustConvert(s, type, units, sink) ==
       refused == TrustMismatch(got.s, sink, units)
   IN IF ~TrustNeeds(s, FALSE) THEN Ok(s, Str(units)) ELSE IF IsAbrupt(got) THEN got ELSE IF Val(got) # Empty THEN got
      ELSE IF refused.isBlocked THEN ThrowTypeError(refused.s) ELSE Ok(refused.s, Str(units))
+TrustScriptUrl(s, url, source) ==
+  LET sink == N("Location href")
+      got == IF TrustDefaultHas(s, "TrustedScript") THEN TrustAsk(s, TrustDefault(s), "TrustedScript", Str(source), <<TrustName("TrustedScript"), Str(sink)>>) ELSE Ok(s, Empty)
+      given == IF IsAbrupt(got) THEN Empty ELSE Val(got)
+      turned == IF given = Empty THEN [ok |-> FALSE] ELSE WebParseUrl(N("javascript:") \o given.value, Empty)
+      refused == TrustMismatch(got.s, sink, source)
+  IN IF ~TrustNeeds(s, FALSE) THEN [s |-> s, isBlocked |-> FALSE, url |-> url] ELSE IF turned.ok THEN [s |-> got.s, isBlocked |-> FALSE, url |-> turned.url] ELSE [s |-> refused.s, isBlocked |-> refused.isBlocked, url |-> url]
 TrustOptions(s, home, options, isRequired, sink, isAuthors) ==
   IF ~SanitizerIsRecord(options) \/ ~TrustIsOn(s, home) THEN Ok(s, options) ELSE WebInPage(s, home, LAMBDA t : TrustVet(t, options, isRequired, sink, isAuthors))
 TrustVet(s, options, isRequired, sink, isAuthors) ==
@@ -104144,13 +104676,14 @@ VectorLinks(g, node) ==
         IN IF ShapeLocal(g.s, server) = N("pattern") THEN Range(VectorServers(g, server, {N("pattern")}, <<>>)) ELSE {}
       local == ShapeLocal(g.s, node)
   IN ((IF local = N("use") THEN {OuterReferent(g.s, node)} ELSE IF local \in ShapeGeometry THEN Paint(N("fill")) \cup Paint(N("stroke")) \cup Range(MarkersOf(g, node)) ELSE {}) \cup Range(VectorMasks(g, node, ShapeValue(g, node, N("mask-image"))))) \ {Null}
-VectorIsKnown(g, node) == VectorIsKnownIn(g, node, {})
-VectorIsKnownIn(g, node, seen) ==
+VectorIsKnown(g, node) == VectorIsKnownIn(g, node, {}, FALSE)
+VectorIsVeil(g, mask) == VectorIsKnownIn(g, mask, {}, TRUE)
+VectorIsKnownIn(g, node, seen, isVeil) ==
   LET parts == WebInclusiveDescendants(g.s, node)
       IsKnown(one) ==
         LET local == ShapeLocal(g.s, one) IN
         IF local = N("foreignObject") THEN FALSE ELSE IF (CASE local = N("image") -> ~VectorIsRead(g.s, one) [] local = N("text") -> ~TextIsShaped(g, one) [] OTHER -> FALSE) THEN FALSE ELSE IF local \notin ShapeDrawn THEN TRUE
-        ELSE ShapeValue(g, one, N("filter")) = N("none") /\ (LET text == ShapeValue(g, one, N("mask-image")) url == ShapeUrl(text) IN text = N("none") \/ (Len(VectorMasks(g, one, text)) = 1 /\ (IF url = <<>> THEN FALSE ELSE url[1] = 35))) /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node})
+        ELSE (isVeil \/ ShapeValue(g, one, N("filter")) = N("none")) /\ (LET text == ShapeValue(g, one, N("mask-image")) url == ShapeUrl(text) IN text = N("none") \/ (Len(VectorMasks(g, one, text)) = 1 /\ (IF url = <<>> THEN FALSE ELSE url[1] = 35))) /\ \A other \in VectorLinks(g, one) : VectorIsKnownIn(g, other, seen \cup {node}, FALSE)
   IN node \in seen \/ \A i \in DOMAIN parts : IsKnown(parts[i])
 CanvasWhole(n) ==
   LET most == NumFromInt(100000000) IN
@@ -105296,7 +105829,7 @@ VectorOps(g, node, view, m, users, image) ==
       clips == VectorClips(g, node, view, m, {})
       Layer(inner) == [k |-> "image", image |-> [image EXCEPT !.ops = inner], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
       filter == ShapeValue(g, node, N("filter"))
-      isFiltered == filter # N("none") /\ "isInk" \notin DOMAIN image
+      isFiltered == filter # N("none") /\ ("isInk" \notin DOMAIN image \/ "isVeil" \in DOMAIN image)
       filtered == IF isFiltered THEN VectorFiltered(g, node, view, m, filter, VectorDraw(box, Layer(ops), OneNum), image) ELSE ops
       clipped == IF clips = <<>> THEN filtered ELSE [i \in DOMAIN filtered |-> [filtered[i] EXCEPT !.clips = @ \o clips]] \o <<>>
       layer == Layer(clipped)
@@ -105314,7 +105847,10 @@ VectorFiltered(g, node, view, m, text, drawn, image) ==
       box == IF own = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE own
       filters == [i \in DOMAIN urls |-> CanvasGraph(g, found[i], m, view, box, image)] \o <<>>
       isFlat == NumIsZero(m.m[2]) /\ NumIsZero(m.m[5]) /\ ~NumIsZero(m.m[1]) /\ ~NumIsZero(m.m[6])
+      space == [matrix |-> m, whole |-> m.m, view |-> view, box |-> box, isFlat |-> isFlat]
+      ink == [k |-> "filtered", text |-> text, axes |-> <<m.m[1], m.m[2], m.m[5], m.m[6]>>, references |-> [i \in DOMAIN found |-> FilterReferenceIn(g, found[i], space)] \o <<>>, ops |-> drawn[1].paint.image.ops]
   IN IF \E i \in DOMAIN found : found[i] = Null THEN drawn[1].paint.image.ops
+     ELSE IF "isVeil" \in DOMAIN image THEN <<[drawn[1] EXCEPT !.paint = ink]>>
      ELSE IF Len(tokens) # Len(urls) \/ ~isFlat THEN WebStopWhere("a canvas with an SVG image that has filter functions or a turned filter")
      ELSE [i \in DOMAIN drawn |-> [drawn[i] EXCEPT !.filters = filters, !.reach = CanvasReach(drawn[i].shape, filters, Absent)]] \o <<>>
 VectorMasks(g, node, text) ==
@@ -107110,49 +107646,48 @@ ReelBoxes(bytes, at, end, acc) ==
           IF Len(list) = 0 \/ to < from - 1 THEN acc ELSE ReelBoxes(bytes, to + 1, end, list)
 ReelIsMp4Codec(name, format) ==
   IF name = N("vide") THEN format \in {N("avc1"), N("avc3"), N("vp08"), N("vp09"), N("av01")} ELSE IF name = N("soun") THEN format \in {N("mp4a"), N("Opus"), N("fLaC")} ELSE FALSE
+ReelInner(bytes, box) == IF box = Absent THEN <<>> ELSE ReelBoxes(bytes, box.from, box.to, <<>>)
+ReelAll(list, type) == SelectSeq(list, LAMBDA one : one.type = type)
+ReelPick(list, type) == LET found == ReelAll(list, type) IN IF found = <<>> THEN Absent ELSE found[1]
+ReelTimed(bytes, box) == IF bytes[box.from] = 1 THEN <<ReelNum(bytes, box.from + 20, 4), ReelNum(bytes, box.from + 24, 8)>> ELSE <<ReelNum(bytes, box.from + 12, 4), ReelNum(bytes, box.from + 16, 4)>>
+ReelMp4Track(bytes, box) ==
+  LET trak == ReelInner(bytes, box)
+      mdia == ReelInner(bytes, ReelPick(trak, N("mdia")))
+      tkhd == ReelPick(trak, N("tkhd"))
+      mdhd == ReelPick(mdia, N("mdhd"))
+      hdlr == ReelPick(mdia, N("hdlr"))
+      stsd == ReelPick(ReelInner(bytes, ReelPick(ReelInner(bytes, ReelPick(mdia, N("minf"))), N("stbl"))), N("stsd"))
+      wide == IF bytes[tkhd.from] = 1 THEN 12 ELSE 0
+      code == LET at == mdhd.from + (IF bytes[mdhd.from] = 1 THEN 32 ELSE 20) IN bytes[at] * 256 + bytes[at + 1]
+      tag == <<96 + ((code \div 1024) % 32), 96 + ((code \div 32) % 32), 96 + (code % 32)>>
+  IN [type |-> SubSeq(bytes, hdlr.from + 8, hdlr.from + 11), format |-> SubSeq(bytes, stsd.from + 12, stsd.from + 15), scale |-> ReelTimed(bytes, mdhd)[1],
+      number |-> ImageBig(bytes, tkhd.from + 12 + (IF wide = 0 THEN 0 ELSE 8), 4), width |-> ImageBig(bytes, tkhd.from + 76 + wide, 2), height |-> ImageBig(bytes, tkhd.from + 80 + wide, 2),
+      language |-> IF tag = N("und") \/ code = 0 THEN <<>> ELSE tag]
 ReelMp4(bytes) ==
-  LET Kids(box) == IF box = Absent THEN <<>> ELSE ReelBoxes(bytes, box.from, box.to, <<>>)
-      Find(list, type) == LET found == SelectSeq(list, LAMBDA one : one.type = type) IN IF found = <<>> THEN Absent ELSE found[1]
-      All(list, type) == SelectSeq(list, LAMBDA one : one.type = type)
-      root == ReelBoxes(bytes, 1, Len(bytes), <<>>)
-      moov == Kids(Find(root, N("moov")))
-      \* The time scale and the duration of a movie's or a track's header.
-      Timed(box) == IF bytes[box.from] = 1 THEN <<ReelNum(bytes, box.from + 20, 4), ReelNum(bytes, box.from + 24, 8)>> ELSE <<ReelNum(bytes, box.from + 12, 4), ReelNum(bytes, box.from + 16, 4)>>
-      Told(box) ==
-        LET trak == Kids(box)
-            mdia == Kids(Find(trak, N("mdia")))
-            tkhd == Find(trak, N("tkhd"))
-            mdhd == Find(mdia, N("mdhd"))
-            hdlr == Find(mdia, N("hdlr"))
-            stsd == Find(Kids(Find(Kids(Find(mdia, N("minf"))), N("stbl"))), N("stsd"))
-            wide == IF bytes[tkhd.from] = 1 THEN 12 ELSE 0
-            code == LET at == mdhd.from + (IF bytes[mdhd.from] = 1 THEN 32 ELSE 20) IN bytes[at] * 256 + bytes[at + 1]
-            tag == <<96 + ((code \div 1024) % 32), 96 + ((code \div 32) % 32), 96 + (code % 32)>>
-        IN [type |-> SubSeq(bytes, hdlr.from + 8, hdlr.from + 11), format |-> SubSeq(bytes, stsd.from + 12, stsd.from + 15), scale |-> Timed(mdhd)[1],
-            number |-> ImageBig(bytes, tkhd.from + 12 + (IF wide = 0 THEN 0 ELSE 8), 4), width |-> ImageBig(bytes, tkhd.from + 76 + wide, 2), height |-> ImageBig(bytes, tkhd.from + 80 + wide, 2),
-            language |-> IF tag = N("und") \/ code = 0 THEN <<>> ELSE tag]
-      traks == All(moov, N("trak"))
-      told == [i \in DOMAIN traks |-> Told(traks[i])] \o <<>>
+  LET root == ReelBoxes(bytes, 1, Len(bytes), <<>>)
+      moov == ReelInner(bytes, ReelPick(root, N("moov")))
+      traks == ReelAll(moov, N("trak"))
+      told == [i \in DOMAIN traks |-> ReelMp4Track(bytes, traks[i])] \o <<>>
       Of(type) == SelectSeq(told, LAMBDA track : track.type = type /\ ReelIsMp4Codec(type, track.format))
       Each(list, kind) == [i \in DOMAIN list |-> [id |-> IntUnits(list[i].number), kind |-> IF i = 1 THEN N("main") ELSE <<>>, label |-> <<>>, language |-> list[i].language]] \o <<>>
-      mvex == Kids(Find(moov, N("mvex")))
-      mehd == Find(mvex, N("mehd"))
-      header == Timed(Find(moov, N("mvhd")))
+      mvex == ReelInner(bytes, ReelPick(moov, N("mvex")))
+      mehd == ReelPick(mvex, N("mehd"))
+      header == ReelTimed(bytes, ReelPick(moov, N("mvhd")))
       given == IF mehd = Absent THEN header[2] ELSE IF bytes[mehd.from] = 1 THEN ReelNum(bytes, mehd.from + 4, 8) ELSE ReelNum(bytes, mehd.from + 4, 4)
-      Default(number) == LET own == SelectSeq(All(mvex, N("trex")), LAMBDA box : ImageBig(bytes, box.from + 4, 4) = number) IN IF own = <<>> THEN PosZero ELSE ReelNum(bytes, own[1].from + 12, 4)
+      Default(number) == LET own == SelectSeq(ReelAll(mvex, N("trex")), LAMBDA box : ImageBig(bytes, box.from + 4, 4) = number) IN IF own = <<>> THEN PosZero ELSE ReelNum(bytes, own[1].from + 12, 4)
       Scale(number) == LET own == SelectSeq(told, LAMBDA track : track.number = number) IN IF own = <<>> THEN OneNum ELSE own[1].scale
       \* When a track's fragment ends, in seconds.
       Ends(box) ==
-        LET traf == Kids(box)
-            tfhd == Find(traf, N("tfhd"))
-            tfdt == Find(traf, N("tfdt"))
+        LET traf == ReelInner(bytes, box)
+            tfhd == ReelPick(traf, N("tfhd"))
+            tfdt == ReelPick(traf, N("tfdt"))
             flags == bytes[tfhd.from + 3]
             number == ImageBig(bytes, tfhd.from + 4, 4)
             place == tfhd.from + 8 + (IF flags % 2 = 1 THEN 8 ELSE 0) + (IF (flags \div 2) % 2 = 1 THEN 4 ELSE 0)
             default == IF (flags \div 8) % 2 = 1 THEN ReelNum(bytes, place, 4) ELSE Default(number)
             begun == IF tfdt = Absent THEN PosZero ELSE ReelNum(bytes, tfdt.from + 4, IF bytes[tfdt.from] = 1 THEN 8 ELSE 4)
-        IN NumDivide(WebFold(LAMBDA total, run : NumAdd(total, ReelRun(bytes, run, default)), begun, All(traf, N("trun"))), Scale(number))
-      fragments == ConcatMap(ConcatMap(All(root, N("moof")), Kids), LAMBDA box : IF box.type = N("traf") THEN <<Ends(box)>> ELSE <<>>)
+        IN NumDivide(WebFold(LAMBDA total, run : NumAdd(total, ReelRun(bytes, run, default)), begun, ReelAll(traf, N("trun"))), Scale(number))
+      fragments == ConcatMap(ConcatMap(ReelAll(root, N("moof")), LAMBDA box : ReelInner(bytes, box)), LAMBDA box : IF box.type = N("traf") THEN <<Ends(box)>> ELSE <<>>)
       video == Of(N("vide"))
   IN IF moov = <<>> THEN Absent
      ELSE ReelFile(IF given # PosZero THEN NumDivide(given, header[1]) ELSE ReelMost(fragments), Each(Of(N("soun")), "audio"), Each(video, "video"),
@@ -107245,6 +107780,508 @@ ReelCanPlay(text) ==
       IsKnown(codec) == \E name \in known[1][2] : IF name[Len(name)] = 42 THEN FetchStarts(Named(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(Named(codec)) = name
   IN IF known = <<>> THEN <<>> ELSE IF listed = Absent THEN N("maybe") ELSE IF listed = <<>> THEN N("maybe")
      ELSE IF \A i \in DOMAIN codecs : IsKnown(codecs[i]) THEN N("probably") ELSE <<>>
+MseFormat(type) ==
+  LET mime == MimeParse(type)
+      format == IF mime = Absent THEN Absent ELSE IF MimeEssence(mime) \in DOMAIN MseFormats THEN MseFormats[MimeEssence(mime)] ELSE Absent
+      codecs == MimeParameter(mime, N("codecs"))
+  IN IF format = Absent THEN Absent ELSE IF format = "mpeg" THEN IF codecs = Absent THEN format ELSE Absent ELSE IF ReelCanPlay(type) = N("probably") THEN format ELSE Absent
+MseRead(format, bytes, init, done) ==
+  LET start == [init |-> init, steps |-> <<>>, rest |-> <<>>, done |-> done, phase |-> "waiting", isBad |-> FALSE]
+  IN IF format = "mp4" THEN MseReadMp4(bytes, 1, 1, Absent, start) ELSE IF format = "webm" THEN MseReadWebm(bytes, 1, 1, start) ELSE MseReadSound(bytes, 1, <<>>, start)
+MseHeld(bytes, from, reading) == [reading EXCEPT !.rest = WebFrom(bytes, from)]
+MseBroken(reading) == [reading EXCEPT !.isBad = TRUE]
+MseBegun(bytes, init, reading) == IF init = Absent THEN MseBroken(reading) ELSE [reading EXCEPT !.init = init, !.steps = Append(@, [init |-> init]), !.phase = "waiting", !.done = 0]
+MseFramed(reading, frames) == IF frames = <<>> THEN reading ELSE [reading EXCEPT !.steps = Append(@, [frames |-> frames])]
+MseReadMp4(bytes, at, from, moof, reading) ==
+  LET size == ReelNum(bytes, at, 4)
+      type == SubSeq(bytes, at + 4, at + 7)
+      isWhole == ~NumLess(NumFromInt(Len(bytes) - at + 1), size)
+      next == at + size.i
+      isMedia == type \in {N("styp"), N("moof")} \/ (type = N("mdat") /\ moof # Absent)
+      phase == IF type \in {N("ftyp"), N("moov")} THEN "init" ELSE IF isMedia THEN "media" ELSE reading.phase
+      start == IF reading.phase = "waiting" THEN at ELSE from
+      now == [reading EXCEPT !.phase = phase]
+      box == [type |-> type, from |-> at + 8, to |-> next - 1]
+      got == SelectSeq(MseFragments(bytes, moof, reading.init), LAMBDA frame : frame.to <= Len(bytes) /\ frame.to - start >= reading.done)
+      fed == MseFramed(now, MseInOrder(got))
+  IN CASE at + 7 > Len(bytes) -> MseHeld(bytes, IF at > Len(bytes) /\ reading.phase = "waiting" THEN at ELSE from, reading)
+       [] type \notin MseSkipped \/ NumLess(size, NumFromInt(8)) -> MseBroken(reading)
+       [] type = N("moof") /\ reading.init = Absent -> MseBroken(reading)
+       [] type = N("mdat") /\ moof # Absent ->
+            IF isWhole THEN MseReadMp4(bytes, next, next, Absent, [fed EXCEPT !.phase = "waiting", !.done = 0]) ELSE MseHeld(bytes, start, [fed EXCEPT !.done = Len(bytes) - start + 1])
+       [] ~isWhole -> MseHeld(bytes, start, now)
+       [] type = N("moov") -> LET made == MseBegun(bytes, MseMp4Init(SubSeq(bytes, start, next - 1)), now) IN IF made.isBad THEN made ELSE MseReadMp4(bytes, next, next, Absent, made)
+       [] OTHER -> MseReadMp4(bytes, next, IF phase = "waiting" THEN next ELSE start, IF type = N("moof") THEN box ELSE moof, now)
+MseMp4Init(bytes) ==
+  LET file == ReelMp4(bytes)
+      moov == ReelInner(bytes, ReelPick(ReelBoxes(bytes, 1, Len(bytes), <<>>), N("moov")))
+      long == ReelTimed(bytes, ReelPick(moov, N("mvhd")))[1]
+      extends == ReelAll(ReelInner(bytes, ReelPick(moov, N("mvex"))), N("trex"))
+      Made(trak) ==
+        LET told == ReelMp4Track(bytes, trak)
+            own == SelectSeq(extends, LAMBDA one : ImageBig(bytes, one.from + 4, 4) = told.number)
+            at == own[1].from
+            edits == ReelPick(ReelInner(bytes, ReelPick(ReelInner(bytes, trak), N("edts"))), N("elst"))
+            word == IF bytes[edits.from] = 1 THEN 8 ELSE 4
+            \* The first edits may be empty, and the first that isn't tells where the media starts.
+            Edit(acc, i) ==
+              LET place == edits.from + 8 + (2 * word + 4) * (i - 1)
+                  isEmpty == \A k \in (place + word)..(place + 2 * word - 1) : bytes[k] = 255
+              IN IF acc.isDone THEN acc ELSE IF isEmpty THEN [acc EXCEPT !.shift = NumAdd(@, NumDivide(ReelNum(bytes, place, word), long))]
+                 ELSE [shift |-> NumSubtract(acc.shift, NumDivide(ReelNum(bytes, place + word, word), told.scale)), isDone |-> TRUE]
+            shift == IF edits = Absent THEN PosZero ELSE WebFold(Edit, [shift |-> PosZero, isDone |-> FALSE], [i \in 1..ImageBig(bytes, edits.from + 4, 4) |-> i]).shift
+        IN [number |-> told.number, isSound |-> told.type = N("soun"), isKnown |-> ReelIsMp4Codec(told.type, told.format), scale |-> told.scale, shift |-> shift,
+            span |-> IF own = <<>> THEN PosZero ELSE ReelNum(bytes, at + 12, 4), size |-> IF own = <<>> THEN 0 ELSE ImageBig(bytes, at + 16, 4), isKeyed |-> IF own = <<>> THEN TRUE ELSE bytes[at + 21] % 2 = 0]
+      traks == SelectSeq(ReelAll(moov, N("trak")), LAMBDA trak : ReelMp4Track(bytes, trak).type \in {N("soun"), N("vide")})
+      tracks == [i \in DOMAIN traks |-> Made(traks[i])] \o <<>>
+  IN IF file = Absent THEN Absent ELSE IF \E i \in DOMAIN tracks : ~tracks[i].isKnown THEN Absent
+     ELSE [file |-> [file EXCEPT !.duration = IF @ = PosZero THEN PosInf ELSE @], tracks |-> tracks, scale |-> OneNum]
+MseFragments(bytes, moof, init) ==
+  LET Of(box) ==
+        LET traf == ReelInner(bytes, box)
+            tfhd == ReelPick(traf, N("tfhd"))
+            tfdt == ReelPick(traf, N("tfdt"))
+            flags == bytes[tfhd.from + 3]
+            tracks == SelectSeq(init.tracks, LAMBDA one : one.number = ImageBig(bytes, tfhd.from + 4, 4))
+            track == tracks[1]
+            hasSpan == (flags \div 8) % 2 = 1
+            hasSize == (flags \div 16) % 2 = 1
+            first == tfhd.from + 8 + (IF flags % 2 = 1 THEN 8 ELSE 0) + (IF (flags \div 2) % 2 = 1 THEN 4 ELSE 0)
+            second == first + (IF hasSpan THEN 4 ELSE 0)
+            third == second + (IF hasSize THEN 4 ELSE 0)
+            defaults == [track EXCEPT !.span = IF hasSpan THEN ReelNum(bytes, first, 4) ELSE @, !.size = IF hasSize THEN ImageBig(bytes, second, 4) ELSE @,
+                                      !.isKeyed = IF (flags \div 32) % 2 = 1 THEN bytes[third + 1] % 2 = 0 ELSE @]
+            begun == IF tfdt = Absent THEN PosZero ELSE ReelNum(bytes, tfdt.from + 4, IF bytes[tfdt.from] = 1 THEN 8 ELSE 4)
+        IN IF tracks = <<>> THEN <<>> ELSE WebFold(LAMBDA acc, run : MseRun(bytes, run, moof.from - 8, defaults, acc), [time |-> begun, at |-> moof.from, frames |-> <<>>], ReelAll(traf, N("trun"))).frames
+  IN ConcatMap(ReelAll(ReelInner(bytes, moof), N("traf")), Of)
+MseRun(bytes, run, base, track, before) ==
+  LET low == bytes[run.from + 3]
+      high == bytes[run.from + 2]
+      hasPlace == low % 2 = 1
+      hasFirst == (low \div 4) % 2 = 1
+      first == run.from + 8 + (IF hasPlace THEN 4 ELSE 0)
+      rows == first + (IF hasFirst THEN 4 ELSE 0)
+      spans == high % 2
+      sizes == (high \div 2) % 2
+      marks == (high \div 4) % 2
+      shifts == (high \div 8) % 2
+      Sample(acc, i) ==
+        LET at == rows + 4 * (spans + sizes + marks + shifts) * (i - 1)
+            span == IF spans = 1 THEN ReelNum(bytes, at, 4) ELSE track.span
+            size == IF sizes = 1 THEN ImageBig(bytes, at + 4 * spans, 4) ELSE track.size
+            place == at + 4 * (spans + sizes + marks)
+            plain == ReelNum(bytes, place, 4)
+            shift == IF shifts = 0 THEN PosZero ELSE IF bytes[run.from] = 1 /\ bytes[place] > 127 THEN NumSubtract(plain, NumExp(NumFromInt(2), NumFromInt(32))) ELSE plain
+            Seconds(ticks) == NumAdd(NumDivide(ticks, track.scale), track.shift)
+            isKey == IF i = 1 /\ hasFirst THEN bytes[first + 1] % 2 = 0 ELSE IF marks = 1 THEN bytes[at + 4 * (spans + sizes) + 1] % 2 = 0 ELSE track.isKeyed
+        IN [time |-> NumAdd(acc.time, span), at |-> acc.at + size,
+            frames |-> Append(acc.frames, [number |-> track.number, pts |-> Seconds(NumAdd(acc.time, shift)), dts |-> Seconds(acc.time), span |-> NumDivide(span, track.scale), isKey |-> isKey, size |-> size, to |-> acc.at + size - 1])]
+  IN WebFold(Sample, [before EXCEPT !.at = IF hasPlace THEN base + ImageBig(bytes, run.from + 8, 4) ELSE @], [i \in 1..ImageBig(bytes, run.from + 4, 4) |-> i])
+MseInOrder(frames) ==
+  LET order == SortSeq([i \in DOMAIN frames |-> i] \o <<>>, LAMBDA one, other : NumLess(frames[one].dts, frames[other].dts) \/ (~NumLess(frames[other].dts, frames[one].dts) /\ one < other))
+  IN [i \in DOMAIN order |-> frames[order[i]]] \o <<>>
+MseElement(bytes, at) ==
+  LET named == ReelVintSize(bytes[at])
+      sized == at + named
+      count == ReelVintSize(bytes[sized])
+      from == sized + count
+      first == bytes[sized] % 2 ^ (8 - count)
+      isOpen == first = 2 ^ (8 - count) - 1 /\ \A i \in (sized + 1)..(from - 1) : bytes[i] = 255
+      size == NumAdd(NumMul(NumFromInt(first), NumExp(NumFromInt(256), NumFromInt(count - 1))), ReelNum(bytes, sized + 1, count - 1))
+  IN IF sized > Len(bytes) THEN Absent ELSE IF from > Len(bytes) + 1 THEN Absent
+     ELSE [id |-> IF named > 4 THEN 0 ELSE ImageBig(bytes, at, named), from |-> from, to |-> IF isOpen \/ size.k # "int" THEN Absent ELSE from + size.i - 1]
+MseReadWebm(bytes, at, from, reading) ==
+  LET element == MseElement(bytes, at)
+      isWhole == IF element.to = Absent THEN FALSE ELSE element.to <= Len(bytes)
+      start == IF reading.phase = "waiting" THEN at ELSE from
+      isInit == element.id \in {440786851, 408125543, 357149030, 374648427}
+      now == [reading EXCEPT !.phase = IF isInit THEN "init" ELSE @]
+      cluster == MseCluster(bytes, element.from, IF element.to = Absent THEN Absent ELSE element.to + 1, reading.init, Absent, <<>>)
+      count == cluster.ready
+      fed == MseFramed([reading EXCEPT !.phase = "media", !.done = count], WebFrom(SubSeq(cluster.frames, 1, count), reading.done + 1))
+  IN CASE at > Len(bytes) -> MseHeld(bytes, IF reading.phase = "waiting" THEN at ELSE from, reading)
+       [] element = Absent -> MseHeld(bytes, start, reading)
+       [] element.id \notin MseWebmTops \cup {236, 191} -> MseBroken(reading)
+       [] element.id = 408125543 -> MseReadWebm(bytes, element.from, start, now)
+       [] element.id = 524531317 ->
+            IF reading.init = Absent THEN MseBroken(reading) ELSE IF cluster.isBad THEN MseBroken(fed) ELSE IF cluster.next = Absent THEN MseHeld(bytes, start, fed)
+            ELSE MseReadWebm(bytes, cluster.next, cluster.next, [fed EXCEPT !.phase = "waiting", !.done = 0])
+       [] ~isWhole -> MseHeld(bytes, start, now)
+       [] element.id = 374648427 ->
+            LET made == MseBegun(bytes, MseWebmInit(SubSeq(bytes, start, element.to)), now) IN IF made.isBad THEN made ELSE MseReadWebm(bytes, element.to + 1, element.to + 1, made)
+       [] OTHER -> MseReadWebm(bytes, element.to + 1, IF now.phase = "waiting" THEN element.to + 1 ELSE start, now)
+MseChild(list, id) == LET found == SelectSeq(list, LAMBDA one : one.id = id) IN IF found = <<>> THEN Absent ELSE found[1]
+MseWhole(bytes, element, default) == IF element = Absent THEN default ELSE ReelNum(bytes, element.from, element.to - element.from + 1)
+MseWebmInit(bytes) ==
+  LET file == ReelWebm(bytes)
+      Kids(element) == IF element = Absent THEN <<>> ELSE ReelElements(bytes, element.from, element.to, <<>>)
+      segment == Kids(MseChild(ReelElements(bytes, 1, Len(bytes), <<>>), 408125543))
+      scale == NumDivide(MseWhole(bytes, MseChild(Kids(MseChild(segment, 357149030)), 2807729), NumFromInt(1000000)), NumFromInt(1000000000))
+      entries == SelectSeq(Kids(MseChild(segment, 374648427)), LAMBDA one : one.id = 174)
+      Made(entry) ==
+        LET own == Kids(entry)
+            codec == MseChild(own, 134)
+        IN [number |-> MseWhole(bytes, MseChild(own, 215), PosZero).i, isSound |-> MseWhole(bytes, MseChild(own, 131), PosZero) = NumFromInt(2), isShown |-> MseWhole(bytes, MseChild(own, 131), PosZero) \in {OneNum, NumFromInt(2)},
+            isKnown |-> SelectSeq(SubSeq(bytes, codec.from, codec.to), LAMBDA c : c # 0) \in ReelWebmCodecs,
+            span |-> NumDivide(MseWhole(bytes, MseChild(own, 2352003), PosZero), NumFromInt(1000000000))]
+      tracks == SelectSeq([i \in DOMAIN entries |-> Made(entries[i])] \o <<>>, LAMBDA track : track.isShown)
+  IN IF file = Absent THEN Absent ELSE IF \E i \in DOMAIN tracks : ~tracks[i].isKnown THEN Absent ELSE [file |-> file, tracks |-> tracks, scale |-> scale]
+MseCluster(bytes, at, end, init, base, blocks) ==
+  LET element == IF at > Len(bytes) THEN Absent ELSE MseElement(bytes, at)
+      isOver == IF end # Absent THEN at >= end ELSE IF element = Absent THEN FALSE ELSE element.id \in MseWebmTops
+      isCut == IF element = Absent THEN TRUE ELSE IF element.to = Absent THEN TRUE ELSE element.to > Len(bytes)
+      kids == IF element.id = 160 THEN ReelElements(bytes, element.from, element.to, <<>>) ELSE <<>>
+      block == IF element.id = 163 THEN element ELSE MseChild(kids, 161)
+      size == ReelVintSize(bytes[block.from])
+      place == block.from + size
+      number == ImageBig(bytes, block.from, size) - 2 ^ (7 * size)
+      ticks == NumAdd(base, NumFromInt(bytes[place] * 256 + bytes[place + 1] - (IF bytes[place] > 127 THEN 65536 ELSE 0)))
+      made == [number |-> number, pts |-> NumMul(ticks, init.scale), dts |-> NumMul(ticks, init.scale), span |-> LET told == MseChild(kids, 155) IN IF told = Absent THEN Absent ELSE NumMul(MseWhole(bytes, told, PosZero), init.scale),
+               isKey |-> IF element.id = 163 THEN bytes[place + 2] > 127 ELSE MseChild(kids, 251) = Absent, size |-> block.to - place - 2]
+      isNamed == \E i \in DOMAIN init.tracks : init.tracks[i].number = number
+      Settled(isWhole, next) == LET timed == MseSpanned(blocks, init, isWhole) IN [frames |-> timed, ready |-> WebFold(LAMBDA got, i : IF got = i - 1 /\ timed[i].span # Absent THEN i ELSE got, 0, [i \in DOMAIN timed |-> i] \o <<>>), next |-> next, isBad |-> FALSE]
+  IN IF isOver THEN Settled(TRUE, at) ELSE IF isCut THEN Settled(FALSE, Absent)
+     ELSE IF element.id = 231 THEN MseCluster(bytes, element.to + 1, end, init, MseWhole(bytes, element, PosZero), blocks)
+     ELSE IF element.id \notin {160, 163} THEN MseCluster(bytes, element.to + 1, end, init, base, blocks)
+     ELSE IF block = Absent \/ base = Absent THEN [Settled(FALSE, Absent) EXCEPT !.isBad = TRUE] ELSE IF ~isNamed THEN [Settled(FALSE, Absent) EXCEPT !.isBad = TRUE]
+     ELSE LET list == Append(blocks, made) IN IF Len(list) = 0 THEN [Settled(FALSE, Absent) EXCEPT !.isBad = TRUE] ELSE MseCluster(bytes, element.to + 1, end, init, base, list)
+MseSpanned(blocks, init, isWhole) ==
+  LET Step(acc, k) ==
+        LET i == Len(blocks) + 1 - k
+            block == blocks[i]
+            key == block.number
+            track == SelectSeq(init.tracks, LAMBDA one : one.number = key)[1]
+            before == SelectSeq(SubSeq(blocks, 1, i - 1), LAMBDA one : one.number = key)
+            last == IF ~isWhole THEN Absent ELSE IF track.span # PosZero THEN track.span ELSE IF before = <<>> THEN init.scale ELSE NumSubtract(block.pts, before[Len(before)].pts)
+            span == IF block.span # Absent THEN block.span ELSE IF key \in DOMAIN acc.next THEN NumSubtract(acc.next[key], block.pts) ELSE last
+        IN [next |-> (key :> block.pts) @@ acc.next, list |-> Append(acc.list, [block EXCEPT !.span = span])]
+  IN Reverse(WebFold(Step, [next |-> <<>>, list |-> <<>>], [k \in DOMAIN blocks |-> k] \o <<>>).list)
+MseReadSound(bytes, at, frames, reading) ==
+  LET left == Len(bytes) - at + 1
+      Holds(text) == left >= Len(text) /\ SubSeq(bytes, at, at + Len(text) - 1) = text
+      tagged == 10 + bytes[at + 6] * 2097152 + bytes[at + 7] * 16384 + bytes[at + 8] * 128 + bytes[at + 9]
+      ends == {i \in at..(Len(bytes) - 3) : SubSeq(bytes, i, i + 3) = <<13, 10, 13, 10>>}
+      size == IF Holds(N("ID3")) THEN tagged ELSE IF Holds(N("TAG")) THEN 128 ELSE IF ends = {} THEN left + 1 ELSE (CHOOSE i \in ends : \A other \in ends : i <= other) + 4 - at
+      frame == ReelFrame(bytes, at)
+      span == NumDivide(NumFromInt(frame.samples), NumFromInt(frame.rate))
+      begun == IF reading.init = Absent THEN MseBegun(bytes, MseSoundInit, reading) ELSE reading
+      made == [number |-> 1, pts |-> PosZero, dts |-> PosZero, span |-> span, isKey |-> TRUE, size |-> frame.size]
+      Ended == MseHeld(bytes, at, MseFramed(reading, frames))
+  IN CASE left < 10 -> Ended
+       [] Holds(N("ID3")) \/ Holds(N("TAG")) \/ Holds(N("ICY ")) -> IF left < size THEN Ended ELSE MseReadSound(bytes, at + size, frames, reading)
+       [] frame = Absent -> MseBroken(Ended)
+       [] frame.size > left -> [Ended EXCEPT !.phase = "media"]
+       [] OTHER -> LET list == Append(frames, made) IN IF Len(list) = 0 THEN Ended ELSE MseReadSound(bytes, at + frame.size, list, begun)
+MseTyped(type) == [type |-> type, format |-> MseFormat(type), isMade |-> MseFormat(type) = "mpeg", mode |-> IF MseFormat(type) = "mpeg" THEN "sequence" ELSE "segments"]
+MseTell(s, target, type) == WebAddTimer(s, NumFromInt(0), [kind |-> "mse", step |-> "fire", target |-> target, type |-> type]).s
+MseList(s, source, which) == WebSame(s, source, which \o "List", "SourceBufferList", [source |-> source, which |-> which])
+MseTellList(s, source, which, type) == LET list == MseList(s, source, which) IN MseTell(list.s, Val(list), type)
+MseNamed(s, input) ==
+  LET entry == BlobUrlEntry(s, input)
+      given == IF "type" \in DOMAIN input THEN input ELSE IF entry = Absent THEN Null ELSE entry.object
+  IN IF given = Null THEN Null ELSE IF WebIs(s, given, "MediaSource") THEN given ELSE Null
+MseMet(one, other) ==
+  LET With(range) == SelectSeq([i \in DOMAIN other |-> <<MathMax2(range[1], other[i][1]), MathMin2(range[2], other[i][2])>>] \o <<>>, LAMBDA part : NumLess(part[1], part[2]))
+  IN ConcatMap(one, With)
+MseEnd(spans) == IF spans = <<>> THEN PosZero ELSE spans[Len(spans)][2]
+MseShared(lists, isEnded) ==
+  LET most == ReelMost([i \in DOMAIN lists |-> MseEnd(lists[i])])
+      Whole(spans) == IF isEnded /\ spans # <<>> THEN [spans EXCEPT ![Len(spans)] = <<@[1], most>>] ELSE spans
+  IN IF lists = <<>> \/ most = PosZero THEN <<>> ELSE WebFold(LAMBDA acc, spans : MseMet(acc, Whole(spans)), <<<<PosZero, most>>>>, lists)
+MseIsEnded(s, source) == O(s, source).slots.state = "ended"
+MseBuffered(s, buffer) == LET own == O(s, buffer).slots IN MseShared([i \in DOMAIN own.lanes |-> own.lanes[i].spans] \o <<>>, MseIsEnded(s, own.source))
+MsePlayable(s, source) == LET active == O(s, source).slots.active IN MseShared([i \in DOMAIN active |-> MseBuffered(s, active[i])] \o <<>>, MseIsEnded(s, source))
+MseSeekable(s, source) ==
+  LET own == O(s, source).slots
+      ranges == MsePlayable(s, source)
+      end == MseEnd(ranges)
+  IN IF NumIsNaN(own.duration) THEN <<>> ELSE IF own.duration # PosInf THEN <<<<PosZero, own.duration>>>>
+     ELSE IF own.range # Absent THEN <<IF ranges = <<>> THEN own.range ELSE <<MathMin2(own.range[1], ranges[1][1]), MathMax2(own.range[2], end)>>>> ELSE IF ranges = <<>> THEN <<>> ELSE <<<<PosZero, end>>>>
+MseSpans(frames) ==
+  LET sorted == SortSeq(frames, LAMBDA one, other : NumLess(one.pts, other.pts))
+      gap == NumMul(NumFromInt(2), ReelMost([i \in DOMAIN frames |-> frames[i].span]))
+      Join(acc, frame) ==
+        LET end == NumAdd(frame.pts, frame.span)
+        IN IF acc = <<>> THEN <<<<frame.pts, end>>>> ELSE IF NumLess(NumSubtract(frame.pts, MseEnd(acc)), gap) THEN [acc EXCEPT ![Len(acc)] = <<@[1], MathMax2(@[2], end)>>] ELSE Append(acc, <<frame.pts, end>>)
+  IN WebFold(Join, <<>>, sorted)
+MseCut(frames, from, to, group) ==
+  LET Step(acc, frame) ==
+        LET isIn == ~NumLess(frame.pts, from) /\ NumLess(frame.pts, to)
+        IN IF frame.group = group THEN [acc EXCEPT !.list = Append(@, frame)] ELSE IF isIn \/ (acc.isCut /\ ~frame.isKey) THEN [acc EXCEPT !.isCut = TRUE] ELSE [list |-> Append(acc.list, frame), isCut |-> FALSE]
+  IN WebFold(Step, [list |-> <<>>, isCut |-> FALSE], frames).list
+MseAttach(s, element, source) ==
+  LET opened == SetSlots(s, source, [state |-> "open", element |-> element])
+      empty == [duration |-> NaN, width |-> 0, height |-> 0, audio |-> <<>>, video |-> <<>>, texts |-> <<>>, isShared |-> TRUE, begin |-> PosZero, size |-> 0]
+  IN IF O(s, source).slots.state # "closed" THEN MediaFailed(s, element) ELSE MseTell(MediaDelays(MediaPut(opened, element, [feed |-> source, limit |-> PosInf, file |-> empty]), element, FALSE), source, N("sourceopen"))
+MseDetach(s, element) ==
+  LET source == MediaOf(s, element).feed
+      own == O(s, source).slots
+      Leave(t, buffer) == SetSlots(MseUntracked(t, buffer, element), buffer, [source |-> Null, isUpdating |-> FALSE, turn |-> O(t, buffer).slots.turn + 1])
+      left == WebFold(Leave, s, own.buffers)
+      s1 == SetSlots(MediaPut(left, element, [feed |-> Null, limit |-> PosInf]), source, [state |-> "closed", duration |-> NaN, element |-> Null, buffers |-> <<>>, active |-> <<>>])
+      s2 == IF own.active = <<>> THEN s1 ELSE MseTellList(s1, source, "active", N("removesourcebuffer"))
+      s3 == IF own.buffers = <<>> THEN s2 ELSE MseTellList(s2, source, "buffers", N("removesourcebuffer"))
+  IN IF source = Null THEN s ELSE MseTell(s3, source, N("sourceclose"))
+MseLook(s, element) ==
+  LET wasPlaying == MediaIsPlaying(s, element)
+      s1 == MediaSettle(s, element)
+      m == MediaOf(s1, element)
+      now == m.position
+      ranges == MsePlayable(s1, m.feed)
+      isEnded == MseIsEnded(s1, m.feed)
+      \* As in browsers, playback may start up to a second before the first frame, and passes gaps of up to an eighth of one.
+      IsNear(range) == IF NumLess(now, range[1]) THEN ~NumLess(IF range = ranges[1] THEN OneNum ELSE StrToNum(N("0.125")), NumSubtract(range[1], now)) ELSE ~NumLess(range[2], now)
+      met == SelectSeq(ranges, IsNear)
+      end == IF met = <<>> THEN now ELSE MseEnd(met)
+      isAt == end = now
+      isLong == ~NumLess(end, MediaDuration(m)) \/ ~NumLess(NumSubtract(end, now), NumFromInt(3))
+      ready == IF met = <<>> \/ (m.isSeeking /\ isAt /\ ~isEnded) THEN 1 ELSE IF isAt \/ MediaIsPending(s1, element) THEN 2 ELSE IF isLong THEN 4 ELSE 3
+      s2 == MediaPut(s1, element, [limit |-> end])
+      s3 == MediaSetReady(IF met = <<>> THEN s2 ELSE MseSized(s2, element, now), element, ready)
+      s4 == IF wasPlaying /\ ready < 3 /\ ~MediaHasEnded(s3, element) THEN MediaFire(MediaFire(s3, element, N("timeupdate")), element, N("waiting")) ELSE s3
+  IN IF MediaOf(s, element).ready = 0 THEN s ELSE IF m.isSeeking /\ ready >= 2 THEN MediaTask(s4, element, [step |-> "sought", seek |-> m.seek]) ELSE MediaSettle(s4, element)
+MseSized(s, element, now) ==
+  LET lanes == ConcatMap(O(s, MediaOf(s, element).feed).slots.active, LAMBDA buffer : SelectSeq(O(s, buffer).slots.lanes, LAMBDA lane : ~lane.isSound /\ lane.frames # <<>>))
+      Later(best, frame) == IF NumLess(now, frame.pts) THEN best ELSE IF NumLess(frame.pts, best.pts) THEN best ELSE frame
+      sides == WebFold(Later, [lanes[1].frames[1] EXCEPT !.pts = NumNeg(PosInf)], lanes[1].frames).sides
+  IN IF lanes = <<>> THEN s ELSE MseResized(s, element, sides)
+MseResized(s, element, sides) ==
+  LET file == MediaOf(s, element).file
+  IN IF <<file.width, file.height>> = sides \/ ~WebIs(s, element, "HTMLVideoElement") THEN s ELSE MediaFire(MediaPut(s, element, [file |-> [file EXCEPT !.width = sides[1], !.height = sides[2]]]), element, N("resize"))
+MseLanes(s, source) == ConcatMap(O(s, source).slots.buffers, LAMBDA buffer : O(s, buffer).slots.lanes)
+MseDuration(s, source, value) ==
+  LET own == O(s, source).slots
+      element == own.element
+      lanes == MseLanes(s, source)
+      most == ReelMost([i \in DOMAIN lanes |-> MseEnd(lanes[i].spans)])
+      duration == IF NumLess(value, most) THEN most ELSE value
+      s1 == MediaSettle(SetSlots(s, source, [duration |-> duration]), element)
+      m == MediaOf(s1, element)
+      s2 == MediaFire(MediaPut(s1, element, [file |-> [m.file EXCEPT !.duration = duration]]), element, N("durationchange"))
+  IN IF own.duration = duration THEN s ELSE IF NumLess(duration, m.position) THEN MediaSeek(s2, element, duration) ELSE MediaSettle(s2, element)
+MseFinish(s, source, error) ==
+  LET element == O(s, source).slots.element
+      lanes == MseLanes(s, source)
+      most == ReelMost([i \in DOMAIN lanes |-> MseEnd(lanes[i].spans)])
+      ended == MseTell(SetSlots(s, source, [state |-> "ended"]), source, N("sourceended"))
+      looked == MseLook(MseDuration(ended, source, most), element)
+      isOver == MediaHasEnded(looked, element) /\ ~MediaOf(looked, element).isSeeking
+  IN IF error # Absent THEN IF MediaOf(s, element).ready = 0 THEN MediaFailed(ended, element) ELSE MediaTask(ended, element, [step |-> "broken", code |-> IF error = "network" THEN 2 ELSE 3])
+     ELSE IF isOver THEN MediaReached(looked, element) ELSE looked
+MseBroke(s, element, code) ==
+  LET error == WebAlloc(s, "MediaError", [code |-> code]) IN WebFire(MediaDelays(MediaPut(MediaSettle(error.s, element), element, [error |-> error.v, network |-> 1]), element, FALSE), element, N("error")).s
+MseTracked(s, source) ==
+  LET own == O(s, source).slots
+      IsOn(buffer) == LET slots == O(s, buffer).slots IN \E track \in Range(slots.audio \o slots.video) : O(s, track).slots.isOn
+      active == SelectSeq(own.buffers, IsOn)
+      s1 == SetSlots(s, source, [active |-> active])
+      gained == IF Range(active) \subseteq Range(own.active) THEN s1 ELSE MseTellList(s1, source, "active", N("addsourcebuffer"))
+  IN IF Range(own.active) \subseteq Range(active) THEN gained ELSE MseTellList(gained, source, "active", N("removesourcebuffer"))
+MseTrackChanged(s, track) ==
+  LET buffer == WebSlotOr(s, track, "feed", Null)
+      source == IF buffer = Null THEN Null ELSE O(s, buffer).slots.source
+  IN IF source = Null THEN s ELSE MseLook(MseTracked(s, source), O(s, source).slots.element)
+MseTrackList(s, buffer, kind) == WebSame(s, buffer, kind \o "List", IF kind = "audio" THEN "AudioTrackList" ELSE "VideoTrackList", [media |-> Null, feed |-> buffer])
+MseTracks(s, buffer, element, kind, list) ==
+  LET before == Len(MediaOf(s, element)[kind])
+      s1 == MediaTracks(s, element, kind, list)
+      made == WebFrom(MediaOf(s1, element)[kind], before + 1)
+      own == MseTrackList(SetSlots(s1, buffer, kind :> made), buffer, kind)
+      Add(t, track) == WebFireWith(SetSlots(t, track, [feed |-> buffer]), Val(own), "TrackEvent", N("addtrack"), [track |-> track]).s
+  IN IF list = <<>> THEN s ELSE WebFold(Add, own.s, made)
+MseUntrack(s, buffer, element, kind) ==
+  LET gone == O(s, buffer).slots[kind]
+      own == MseTrackList(s, buffer, kind)
+      all == IF kind = "audio" THEN HTMLMediaElement_get_audioTracks(own.s, element) ELSE HTMLMediaElement_get_videoTracks(own.s, element)
+      s1 == SetSlots(MediaPut(all.s, element, kind :> SelectSeq(MediaOf(s, element)[kind], LAMBDA track : track \notin Range(gone))), buffer, kind :> <<>>)
+      Told(t, track) == MediaTask(MediaTask(t, element, [step |-> "event", target |-> Val(own), type |-> N("removetrack"), track |-> track]), element, [step |-> "event", target |-> Val(all), type |-> N("removetrack"), track |-> track])
+      isChanged == \E i \in DOMAIN gone : O(s, gone[i]).slots.isOn
+      s2 == WebFold(LAMBDA t, track : SetSlots(Told(t, track), track, [feed |-> Null]), s1, gone)
+  IN IF gone = <<>> THEN s ELSE IF isChanged THEN MediaTask(s2, element, [step |-> "fire", target |-> Val(all), type |-> N("change")]) ELSE s2
+MseUntracked(s, buffer, element) == MseUntrack(MseUntrack(s, buffer, element, "audio"), buffer, element, "video")
+MseReset(own) ==
+  [own EXCEPT !.input = <<>>, !.done = 0, !.phase = "waiting", !.group = @ + 1, !.groupStart = IF own.mode = "sequence" THEN own.groupEnd ELSE @,
+              !.lanes = [i \in DOMAIN @ |-> [@[i] EXCEPT !.last = Absent, !.span = Absent, !.top = Absent, !.isWanting = TRUE]] \o <<>>]
+MseInit(s, buffer, init) ==
+  LET own == O(s, buffer).slots
+      source == own.source
+      element == O(s, source).slots.element
+      sides == <<init.file.width, init.file.height>>
+      Of(list, isSound) == SelectSeq(list, LAMBDA one : one.isSound = isSound)
+      Numbers(list) == [i \in DOMAIN list |-> list[i].number] \o <<>>
+      Fits(isSound) == LET was == Of(own.lanes, isSound)
+                           now == Of(init.tracks, isSound)
+                       IN Len(was) = Len(now) /\ (Len(now) < 2 \/ Numbers(was) = Numbers(now))
+      Fresh(track) == [number |-> track.number, isSound |-> track.isSound, sides |-> sides, frames |-> <<>>, spans |-> <<>>, last |-> Absent, span |-> Absent, top |-> Absent, most |-> PosZero, isWanting |-> TRUE]
+      Kept(track) ==
+        LET was == Of(own.lanes, track.isSound)
+            at == Len(Of(SubSeq(init.tracks, 1, CHOOSE i \in DOMAIN init.tracks : init.tracks[i] = track), track.isSound))
+        IN [was[at] EXCEPT !.number = track.number, !.sides = sides, !.isWanting = TRUE]
+      isFirst == own.lanes = <<>>
+      lanes == [i \in DOMAIN init.tracks |-> IF isFirst THEN Fresh(init.tracks[i]) ELSE Kept(init.tracks[i])] \o <<>>
+      timed == IF NumIsNaN(O(s, source).slots.duration) THEN MseDuration(s, source, init.file.duration) ELSE s
+      s1 == SetSlots(timed, buffer, [lanes |-> lanes, init |-> init, isPending |-> FALSE])
+      s2 == IF isFirst THEN MseTracked(MseTracks(MseTracks(s1, buffer, element, "audio", init.file.audio), buffer, element, "video", init.file.video), source) ELSE s1
+      isReady == \A other \in Range(O(s2, source).slots.buffers) : O(s2, other).slots.lanes # <<>>
+      m == MediaOf(s2, element)
+      s3 == MediaPut(MediaSetReady(IF init.file.video = <<>> THEN s2 ELSE MseResized(s2, element, sides), element, 1), element, [start |-> PosZero])
+  IN IF ~isFirst /\ ~(Fits(TRUE) /\ Fits(FALSE)) THEN Absent
+     ELSE IF ~isReady \/ m.ready # 0 THEN s2 ELSE IF NumLess(PosZero, m.start) THEN MediaSeek(s3, element, m.start) ELSE s3
+MseTake(given, frame) ==
+  LET raw == IF given.isMade THEN PosZero ELSE frame.pts
+      isStart == given.mode = "sequence" /\ given.groupStart # Absent
+      Wanting(lanes) == [i \in DOMAIN lanes |-> [lanes[i] EXCEPT !.isWanting = TRUE]] \o <<>>
+      own == IF isStart THEN [given EXCEPT !.offset = NumSubtract(given.groupStart, raw), !.groupEnd = given.groupStart, !.groupStart = Absent, !.lanes = Wanting(@)] ELSE given
+      pts == NumAdd(raw, own.offset)
+      dts == NumAdd(IF own.isMade THEN PosZero ELSE frame.dts, own.offset)
+      end == NumAdd(pts, frame.span)
+      at == CHOOSE i \in DOMAIN own.lanes : own.lanes[i].number = frame.number
+      lane == own.lanes[at]
+      isBreak == IF lane.last = Absent THEN FALSE ELSE NumLess(dts, lane.last) \/ NumLess(NumMul(NumFromInt(2), lane.span), NumSubtract(dts, lane.last))
+      broken == [MseReset([own EXCEPT !.groupEnd = IF own.mode = "segments" THEN pts ELSE @]) EXCEPT !.input = own.input, !.done = own.done, !.phase = own.phase]
+      isOut == NumLess(pts, own.low) \/ NumLess(own.high, end)
+      \* A frame that starts within a microsecond before this one is replaced too.
+      from == IF lane.top = Absent THEN NumSubtract(pts, NumDivide(OneNum, NumFromInt(1000000))) ELSE IF NumLess(pts, lane.top) THEN Absent ELSE lane.top
+      isClear == IF from = Absent THEN TRUE ELSE ~NumLess(from, lane.most)
+      kept == IF isClear THEN lane.frames ELSE MseCut(lane.frames, from, end, own.group)
+      made == [pts |-> pts, dts |-> dts, span |-> frame.span, isKey |-> frame.isKey, size |-> frame.size, sides |-> lane.sides, group |-> own.group]
+      isLast == IF kept = <<>> THEN TRUE ELSE ~NumLess(dts, kept[Len(kept)].dts)
+      frames == IF isLast THEN Append(kept, made) ELSE SelectSeq(kept, LAMBDA one : ~NumLess(dts, one.dts)) \o <<made>> \o SelectSeq(kept, LAMBDA one : NumLess(dts, one.dts))
+      next == [lane EXCEPT !.frames = frames, !.last = dts, !.span = frame.span, !.top = IF @ = Absent THEN end ELSE MathMax2(@, end), !.most = MathMax2(@, end), !.isWanting = FALSE]
+  IN IF isBreak THEN MseTake(broken, frame) ELSE IF isOut THEN [own EXCEPT !.lanes[at].isWanting = TRUE] ELSE IF lane.isWanting /\ ~frame.isKey THEN own
+     ELSE [own EXCEPT !.lanes[at] = next, !.groupEnd = MathMax2(@, end), !.offset = IF own.isMade THEN end ELSE @]
+MseFrames(s, buffer, frames) ==
+  LET own == WebFold(MseTake, O(s, buffer).slots, frames)
+      s1 == SetSlots(s, buffer, [own EXCEPT !.lanes = [i \in DOMAIN @ |-> [@[i] EXCEPT !.spans = MseSpans(own.lanes[i].frames)]] \o <<>>])
+  IN IF NumLess(O(s, own.source).slots.duration, own.groupEnd) THEN MseDuration(s1, own.source, own.groupEnd) ELSE s1
+MseFed(s, buffer) ==
+  LET own == O(s, buffer).slots
+      source == own.source
+      reading == MseRead(own.format, own.input, IF own.isPending THEN Absent ELSE own.init, own.done)
+      Step(acc, step) ==
+        LET done == IF "init" \in DOMAIN step THEN MseInit(acc.s, buffer, step.init) ELSE MseFrames(acc.s, buffer, step.frames)
+        IN IF acc.isBad THEN acc ELSE IF done = Absent THEN [acc EXCEPT !.isBad = TRUE] ELSE [acc EXCEPT !.s = done]
+      fed == WebFold(Step, [s |-> s, isBad |-> FALSE], reading.steps)
+      held == SetSlots(fed.s, buffer, [input |-> reading.rest, done |-> reading.done, phase |-> reading.phase, isUpdating |-> FALSE])
+      failed == MseTell(MseTell(SetSlots(fed.s, buffer, [MseReset(O(fed.s, buffer).slots) EXCEPT !.isUpdating = FALSE]), buffer, N("error")), buffer, N("updateend"))
+  IN IF fed.isBad \/ reading.isBad THEN MseFinish(failed, source, "decode") ELSE MseTell(MseTell(MseLook(held, O(s, source).slots.element), buffer, N("update")), buffer, N("updateend"))
+MseRemoved(s, buffer, from, to) ==
+  LET own == O(s, buffer).slots
+      Left(lane) ==
+        LET keys == SelectSeq(lane.frames, LAMBDA frame : frame.isKey /\ ~NumLess(frame.pts, to))
+            end == IF keys = <<>> THEN PosInf ELSE WebFold(LAMBDA least, frame : MathMin2(least, frame.pts), PosInf, keys)
+            frames == MseCut(lane.frames, from, end, Absent)
+        IN [lane EXCEPT !.frames = frames, !.spans = MseSpans(frames)]
+      s1 == SetSlots(s, buffer, [lanes |-> [i \in DOMAIN own.lanes |-> Left(own.lanes[i])] \o <<>>, isUpdating |-> FALSE, isRemoving |-> FALSE])
+  IN MseTell(MseTell(MseLook(s1, O(s, own.source).slots.element), buffer, N("update")), buffer, N("updateend"))
+MseRunTask(s, task) ==
+  CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
+    [] O(s, task.buffer).slots.turn # task.turn -> s
+    [] task.step = "fed" -> MseFed(s, task.buffer)
+    [] OTHER -> MseRemoved(s, task.buffer, task.from, task.to)
+MseStart(s, buffer, fields, task) ==
+  LET turn == O(s, buffer).slots.turn + 1
+  IN WebAddTimer(MseTell(SetSlots(s, buffer, fields @@ [isUpdating |-> TRUE, turn |-> turn]), buffer, N("updatestart")), NumFromInt(0), [kind |-> "mse", buffer |-> buffer, turn |-> turn] @@ task).s
+MseStop(s, buffer) ==
+  LET own == O(s, buffer).slots IN IF ~own.isUpdating THEN s ELSE MseTell(MseTell(SetSlots(s, buffer, [isUpdating |-> FALSE, isRemoving |-> FALSE, turn |-> own.turn + 1]), buffer, N("abort")), buffer, N("updateend"))
+MseReopen(s, source) == IF MseIsEnded(s, source) THEN MseTell(SetSlots(s, source, [state |-> "open"]), source, N("sourceopen")) ELSE s
+MseIsBusy(s, buffer) == LET own == O(s, buffer).slots IN own.source = Null \/ own.isUpdating
+MediaSource_new(s, this, a) == Ok(SetSlots(s, this, MseSourceStart), this)
+MediaSource_get_sourceBuffers(s, this) == MseList(s, this, "buffers")
+MediaSource_get_activeSourceBuffers(s, this) == MseList(s, this, "active")
+MediaSource_get_readyState(s, this) == LET state == O(s, this).slots.state IN Ok(s, Str(CASE state = "closed" -> N("closed") [] state = "open" -> N("open") [] OTHER -> N("ended")))
+MediaSource_get_duration(s, this) == Ok(s, Num(O(s, this).slots.duration))
+MediaSource_set_duration(s, this, v) ==
+  LET own == O(s, this).slots
+      frames == ConcatMap(MseLanes(s, this), LAMBDA lane : lane.frames)
+      isBusy == own.state # "open" \/ \E buffer \in Range(own.buffers) : O(s, buffer).slots.isUpdating
+  IN IF NumIsNaN(v.value) \/ NumLess(v.value, PosZero) THEN ThrowTypeError(s) ELSE IF isBusy \/ NumLess(v.value, ReelMost([i \in DOMAIN frames |-> frames[i].pts])) THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(MseLook(MseDuration(s, this, v.value), own.element), Undefined)
+MediaSource_get_canConstructInDedicatedWorker(s, this) == Ok(s, False)
+MediaSource_isTypeSupported(s, this, a) == Ok(s, Bool(MseFormat(a[1].value) # Absent))
+MediaSource_addSourceBuffer(s, this, a) ==
+  LET own == O(s, this).slots
+      type == a[1].value
+      made == WebAlloc(s, "SourceBuffer", [source |-> this] @@ MseTyped(type) @@ MseBufferStart)
+  IN IF type = <<>> THEN ThrowTypeError(s) ELSE IF MseFormat(type) = Absent THEN WebThrow(s, "NotSupportedError") ELSE IF own.state # "open" THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(MseTellList(SetSlots(made.s, this, [buffers |-> Append(own.buffers, made.v)]), this, "buffers", N("addsourcebuffer")), made.v)
+MediaSource_removeSourceBuffer(s, this, a) ==
+  LET own == O(s, this).slots
+      s1 == MseUntracked(MseStop(s, a[1]), a[1], own.element)
+      s2 == MseTracked(s1, this)
+      s3 == MseTellList(SetSlots(SetSlots(s2, a[1], [source |-> Null]), this, [buffers |-> SelectSeq(own.buffers, LAMBDA buffer : buffer # a[1])]), this, "buffers", N("removesourcebuffer"))
+  IN IF a[1] \notin Range(own.buffers) THEN WebThrow(s, "NotFoundError") ELSE Ok(MseLook(s3, own.element), Undefined)
+MediaSource_endOfStream(s, this, a) ==
+  LET own == O(s, this).slots
+      isBusy == own.state # "open" \/ \E buffer \in Range(own.buffers) : O(s, buffer).slots.isUpdating
+  IN IF isBusy THEN WebThrow(s, "InvalidStateError") ELSE Ok(MseFinish(s, this, IF a[1] = Absent THEN Absent ELSE IF a[1].value = N("network") THEN "network" ELSE "decode"), Undefined)
+MediaSource_setLiveSeekableRange(s, this, a) ==
+  IF O(s, this).slots.state # "open" THEN WebThrow(s, "InvalidStateError") ELSE IF NumLess(a[1].value, PosZero) \/ NumLess(a[2].value, a[1].value) THEN ThrowTypeError(s)
+  ELSE Ok(SetSlots(s, this, [range |-> <<a[1].value, a[2].value>>]), Undefined)
+MediaSource_clearLiveSeekableRange(s, this, a) == IF O(s, this).slots.state # "open" THEN WebThrow(s, "InvalidStateError") ELSE Ok(SetSlots(s, this, [range |-> Absent]), Undefined)
+MseListed(s, this) == LET slots == O(s, this).slots IN O(s, slots.source).slots[slots.which]
+SourceBufferList_count(s, this) == Len(MseListed(s, this))
+SourceBufferList_at(s, this, i) == Ok(s, MseListed(s, this)[i + 1])
+SourceBufferList_get_length(s, this) == Ok(s, IntV(SourceBufferList_count(s, this)))
+SourceBuffer_get_mode(s, this) == Ok(s, Str(IF O(s, this).slots.mode = "segments" THEN N("segments") ELSE N("sequence")))
+SourceBuffer_set_mode(s, this, v) ==
+  LET own == O(s, this).slots
+      isSequence == v.value = N("sequence")
+      s1 == MseReopen(s, own.source)
+  IN IF MseIsBusy(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF own.isMade /\ ~isSequence THEN ThrowTypeError(s) ELSE IF own.phase = "media" THEN WebThrow(s1, "InvalidStateError")
+     ELSE Ok(SetSlots(s1, this, IF isSequence THEN [mode |-> "sequence", groupStart |-> own.groupEnd] ELSE [mode |-> "segments"]), Undefined)
+SourceBuffer_get_updating(s, this) == Ok(s, Bool(O(s, this).slots.isUpdating))
+SourceBuffer_get_buffered(s, this) ==
+  LET ranges == MseBuffered(s, this)
+      last == WebSlotOr(s, this, "ranges", Null)
+      isSame == IF last = Null THEN FALSE ELSE O(s, last).slots.ranges = ranges
+      made == MediaRanges(s, ranges)
+  IN IF O(s, this).slots.source = Null THEN WebThrow(s, "InvalidStateError") ELSE IF isSame THEN Ok(s, last) ELSE Ok(SetSlots(made.s, this, [ranges |-> Val(made)]), Val(made))
+SourceBuffer_get_timestampOffset(s, this) == Ok(s, Num(O(s, this).slots.offset))
+SourceBuffer_set_timestampOffset(s, this, v) ==
+  LET own == O(s, this).slots
+      s1 == MseReopen(s, own.source)
+  IN IF MseIsBusy(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF own.phase = "media" THEN WebThrow(s1, "InvalidStateError")
+     ELSE Ok(SetSlots(s1, this, [offset |-> v.value, groupStart |-> IF own.mode = "sequence" THEN v.value ELSE own.groupStart]), Undefined)
+SourceBuffer_get_audioTracks(s, this) == MseTrackList(s, this, "audio")
+SourceBuffer_get_videoTracks(s, this) == MseTrackList(s, this, "video")
+SourceBuffer_get_textTracks(s, this) == WebSame(s, this, "textList", "TextTrackList", [media |-> Null])
+SourceBuffer_get_appendWindowStart(s, this) == Ok(s, Num(O(s, this).slots.low))
+SourceBuffer_set_appendWindowStart(s, this, v) ==
+  IF MseIsBusy(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF NumLess(v.value, PosZero) \/ ~NumLess(v.value, O(s, this).slots.high) THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [low |-> v.value]), Undefined)
+SourceBuffer_get_appendWindowEnd(s, this) == Ok(s, Num(O(s, this).slots.high))
+SourceBuffer_set_appendWindowEnd(s, this, v) ==
+  IF MseIsBusy(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF ~NumLess(O(s, this).slots.low, v.value) THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [high |-> v.value]), Undefined)
+SourceBuffer_appendBuffer(s, this, a) ==
+  LET own == O(s, this).slots
+      source == FrameSource(s, a[1])
+      bytes == BufferBytes(s, source.buffer, source.offset, source.length)
+      element == O(s, own.source).slots.element
+      held == WebFold(LAMBDA total, lane : WebFold(LAMBDA sum, frame : sum + frame.size, total, lane.frames), 0, own.lanes)
+      s1 == MseReopen(s, own.source)
+  IN IF MseIsBusy(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF MediaOf(s, element).error # Null THEN WebThrow(s, "InvalidStateError") ELSE IF held >= MseRoom THEN WebThrowQuota(s1, Null, Null)
+     ELSE Ok(MseStart(s1, this, [input |-> own.input \o bytes], [step |-> "fed"]), Undefined)
+SourceBuffer_abort(s, this, a) ==
+  LET own == O(s, this).slots
+      s1 == MseStop(s, this)
+  IN IF own.source = Null THEN WebThrow(s, "InvalidStateError") ELSE IF O(s, own.source).slots.state # "open" \/ own.isRemoving THEN WebThrow(s, "InvalidStateError")
+     ELSE Ok(SetSlots(s1, this, [MseReset(O(s1, this).slots) EXCEPT !.low = PosZero, !.high = PosInf]), Undefined)
+SourceBuffer_changeType(s, this, a) ==
+  LET own == O(s, this).slots
+      type == a[1].value
+      changed == MseTyped(type) @@ [MseReset(own) EXCEPT !.isPending = TRUE]
+      mode == IF MseTyped(type).isMade THEN "sequence" ELSE own.mode
+  IN IF type = <<>> THEN ThrowTypeError(s) ELSE IF MseIsBusy(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF MseFormat(type) = Absent THEN WebThrow(s, "NotSupportedError")
+     ELSE Ok(SetSlots(MseReopen(s, own.source), this, [changed EXCEPT !.mode = mode, !.groupStart = IF mode = "sequence" THEN own.groupEnd ELSE @]), Undefined)
+SourceBuffer_remove(s, this, a) ==
+  LET own == O(s, this).slots
+      duration == O(s, own.source).slots.duration
+      from == a[1].value
+  IN IF MseIsBusy(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF NumIsNaN(duration) \/ NumLess(from, PosZero) \/ NumLess(duration, from) \/ ~NumLess(from, a[2].value) THEN ThrowTypeError(s)
+     ELSE Ok(MseStart(MseReopen(s, own.source), this, [isRemoving |-> TRUE], [step |-> "cut", from |-> from, to |-> a[2].value]), Undefined)
+AudioTrack_get_sourceBuffer(s, this) == Ok(s, WebSlotOr(s, this, "feed", Null))
+VideoTrack_get_sourceBuffer(s, this) == Ok(s, WebSlotOr(s, this, "feed", Null))
+TextTrack_get_sourceBuffer(s, this) == Ok(s, Null)
 MediaIs(s, node) == WebIsHtml(s, node, MediaNames)
 MediaOf(s, element) == WebSlotOr(s, element, "media", MediaStart)
 MediaPut(s, element, fields) ==
@@ -107270,12 +108307,13 @@ MediaDuration(m) == IF m.file = Absent THEN NaN ELSE m.file.duration
 MediaBound(m, time) == IF NumLess(time, PosZero) THEN PosZero ELSE IF NumLess(MediaDuration(m), time) THEN MediaDuration(m) ELSE time
 MediaRate(m) == IF m.isStream THEN OneNum ELSE m.rate
 MediaPosition(s, m) ==
-  IF m.since = Absent THEN m.position ELSE MediaBound(m, NumAdd(m.position, NumDivide(NumMul(MediaRate(m), NumFromInt(WebState(s).time - m.since)), NumFromInt(1000))))
+  IF m.since = Absent THEN m.position ELSE MathMin2(m.limit, MediaBound(m, NumAdd(m.position, NumDivide(NumMul(MediaRate(m), NumFromInt(WebState(s).time - m.since)), NumFromInt(1000)))))
 MediaIsForward(m) == ~NumLess(MediaRate(m), PosZero)
+MediaIsFull(s, m) == IF m.feed = Null THEN TRUE ELSE MseIsEnded(s, m.feed)
 MediaHasEnded(s, element) ==
   LET m == MediaOf(s, element)
       now == MediaPosition(s, m)
-  IN IF m.ready = 0 THEN FALSE ELSE IF MediaIsForward(m) THEN now = MediaDuration(m) /\ (m.isStream \/ ~WebHasAttr(s, element, N("loop"))) ELSE now = PosZero
+  IN IF m.ready = 0 THEN FALSE ELSE IF MediaIsForward(m) THEN now = MediaDuration(m) /\ MediaIsFull(s, m) /\ (m.isStream \/ ~WebHasAttr(s, element, N("loop"))) ELSE now = PosZero
 MediaIsPlaying(s, element) == LET m == MediaOf(s, element) IN ~m.isPaused /\ m.ready >= 3 /\ ~MediaHasEnded(s, element)
 MediaPlayed(list, from, to) ==
   LET low == MathMin2(from, to)
@@ -107293,18 +108331,18 @@ MediaSettle(s, element) ==
       isPlaying == MediaIsPlaying(s1, element) /\ MediaRate(m) # PosZero /\ ~m.isSeeking
       s2 == MediaPut(s1, element, [since |-> time])
       Within(place) == NumToSmallInt(MathMax2(OneNum, MathMin2(NumFromInt(251), MathCeil(NumAbs(NumDivide(NumMul(NumSubtract(place, now), NumFromInt(1000)), MediaRate(m)))))))
-      places == SelectSeq(<<IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero>> \o CueEdges(s, element), LAMBDA place : IF MediaIsForward(m) THEN NumLess(now, place) ELSE NumLess(place, now))
+      places == SelectSeq(<<IF MediaIsForward(m) THEN MathMin2(m.limit, MediaDuration(m)) ELSE PosZero>> \o CueEdges(s, element), LAMBDA place : IF MediaIsForward(m) THEN NumLess(now, place) ELSE NumLess(place, now))
       wait == WebFold(LAMBDA least, place : IntegerMin(least, Within(place) + 1), IF m.told + 250 > time THEN m.told + 250 - time ELSE 250, places)
       isExact == \E i \in DOMAIN places : Within(places[i]) = wait
   IN IF ~isPlaying THEN s1 ELSE WebAddTimer(s2, NumFromInt(IF isExact THEN wait + 1 ELSE wait), [kind |-> "media", element |-> element, step |-> "tick", tick |-> m.tick + 1]).s
 MediaTick(s, element) ==
   LET s1 == MediaSettle(s, element)
       m == MediaOf(s1, element)
-      isAtEnd == m.position = (IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero)
+      isAtEnd == m.position = (IF MediaIsForward(m) THEN MediaDuration(m) ELSE PosZero) /\ MediaIsFull(s1, m)
       isDue == WebState(s).time - m.told >= 250
       s2 == IF isDue THEN MediaFire(MediaPut(s1, element, [told |-> WebState(s).time]), element, N("timeupdate")) ELSE s1
       s3 == MediaMarch(s2, element, TRUE)
-  IN IF isAtEnd THEN MediaReached(s3, element) ELSE s3
+  IN IF isAtEnd THEN MediaReached(s3, element) ELSE IF m.feed = Null THEN s3 ELSE MseLook(s3, element)
 MediaReached(s, element) ==
   LET m == MediaOf(s, element) IN
   IF ~MediaIsForward(m) THEN MediaFire(s, element, N("timeupdate"))
@@ -107329,7 +108367,7 @@ MediaSetReady(s, element, ready) ==
 MediaIsAllowed(s) == UserHasActed(s, s.realmId) \/ PolicyAllows(s, s.realmId, N("autoplay"))
 MediaOpen(s, element) ==
   LET m == MediaOf(s, element) IN
-  IF m.file = Absent \/ m.ready = 0 THEN s ELSE IF MediaIsPending(s, element) THEN MediaSetReady(s, element, IF m.ready < 2 THEN 2 ELSE m.ready)
+  IF m.file = Absent \/ m.ready = 0 THEN s ELSE IF m.feed # Null THEN MseLook(s, element) ELSE IF MediaIsPending(s, element) THEN MediaSetReady(s, element, IF m.ready < 2 THEN 2 ELSE m.ready)
   ELSE IF MediaHasEnded(s, element) THEN MediaSetReady(s, element, 2) ELSE MediaSetReady(s, element, 4)
 MediaShow(s, element) == IF MediaOf(s, element).hasPoster THEN MediaMarch(MediaPut(s, element, [hasPoster |-> FALSE]), element, FALSE) ELSE s
 MediaNotify(s, element) == MediaTask(MediaPut(s, element, [promises |-> <<>>]), element, [step |-> "playing", promises |-> MediaOf(s, element).promises])
@@ -107351,7 +108389,7 @@ MediaLoad(s, element) ==
       s6 == CueQuiet(IF MediaPosition(s, m) = PosZero THEN s5 ELSE MediaFire(s5, element, N("timeupdate")), element)
       s7 == IF m.network = 0 THEN s3 ELSE s6
       s8 == IF m.rate = m.defaultRate \/ m.isStream THEN s7 ELSE MediaFire(MediaPut(s7, element, [rate |-> m.defaultRate]), element, N("ratechange"))
-  IN MediaSelect(MediaPut(s8, element, [error |-> Null, canAutoplay |-> TRUE, resume |-> Absent, isChanging |-> FALSE]), element)
+  IN MediaSelect(MediaPut(MseDetach(s8, element), element, [error |-> Null, canAutoplay |-> TRUE, resume |-> Absent, isChanging |-> FALSE]), element)
 MediaForget(s, element) == MediaPut(s, element, [audio |-> <<>>, video |-> <<>>, inband |-> <<>>])
 MediaSelect(s, element) ==
   LET run == WebNextId(s) IN MediaJob(MediaPut(run.s, element, [run |-> run.v, network |-> 3, hasPoster |-> TRUE, isWaiting |-> FALSE, before |-> Null, candidate |-> Null]), element, [step |-> "select", run |-> run.v])
@@ -107394,11 +108432,12 @@ MediaResumed(s, element) ==
 MediaFetch(s, element, input) ==
   LET m == MediaOf(s, element)
       isUrl == "type" \notin DOMAIN input
+      source == MseNamed(s, input)
       waiting == MediaPut(s, element, [resume |-> [input |-> input, isIdle |-> FALSE]])
       isIdle == WebLower(WebAttrOr(s, element, N("preload"), <<>>)) = N("none") /\ ~WebHasAttr(s, element, N("autoplay")) /\ m.isPaused /\ isUrl
       idle == MediaTask(MediaFire(MediaPut(s, element, [network |-> 1, resume |-> [input |-> input, isIdle |-> TRUE]]), element, N("suspend")), element, [step |-> "undelay"])
   IN IF MediaIsLazy(s, element) THEN MediaWatch(waiting, element)
-     ELSE IF isIdle THEN idle ELSE MediaGet(s, element, input)
+     ELSE IF source # Null THEN MseAttach(s, element, source) ELSE IF isIdle THEN idle ELSE MediaGet(s, element, input)
 MediaWatch(s, element) == IF WebPageOfNode(s, element) = 0 THEN s ELSE ViewLazy(s, element)
 MediaSeen(s, element) ==
   LET m == MediaOf(s, element)
@@ -107422,7 +108461,7 @@ MediaGet(s, element, input) ==
       told == IF got.ready - now > 350 THEN MediaTold(got.s, element, got.ready) ELSE got.s
   IN IF isUrl THEN WebAddTimer(told, NumFromInt(got.ready - now), [file |-> IF file = Absent THEN Absent ELSE [isShared |-> got.isShared, begin |-> MediaBegin(input), size |-> Len(got.bytes)] @@ file, entry |-> entry] @@ task).s
      ELSE IF isBlob THEN LET own == ReelRead(slots.bytes) IN WebAddTimer(s, NumFromInt(0), [file |-> IF own = Absent THEN Absent ELSE [isShared |-> TRUE, begin |-> PosZero, size |-> Len(slots.bytes)] @@ own, entry |-> Absent] @@ task).s
-     ELSE IF m.isStream THEN MediaTask(s, element, [step |-> "stream"]) ELSE WebStopWhere("a media element that plays a MediaSource")
+     ELSE IF m.isStream THEN MediaTask(s, element, [step |-> "stream"]) ELSE WebStopWhere("a media element that plays a MediaSourceHandle")
 MediaTold(s, element, until) == IF until - WebState(s).time <= 350 THEN s ELSE WebAddTimer(s, NumFromInt(350), [kind |-> "media", element |-> element, step |-> "told", run |-> MediaOf(s, element).run, until |-> until]).s
 MediaAsk(s, element, url, from, start) ==
   LET shared == WebAttrOrAbsent(s, element, N("crossorigin"))
@@ -107484,14 +108523,16 @@ MediaTracks(s, element, kind, list) ==
 MediaSeek(s, element, place) ==
   LET m == MediaOf(s, element)
       s1 == MediaPut(MediaSettle(s, element), element, [hasPoster |-> FALSE])
-      to == MediaBound(m, place)
+      ranges == IF m.feed = Null THEN <<>> ELSE MseSeekable(s, m.feed)
+      to == IF m.feed = Null THEN MediaBound(m, place) ELSE MathMin2(MathMax2(place, ranges[1][1]), MseEnd(ranges))
       s2 == MediaFire(MediaPut(s1, element, [isSeeking |-> TRUE, seek |-> m.seek + 1, position |-> to, since |-> Absent]), element, N("seeking"))
-  IN IF m.isStream THEN s ELSE IF m.ready = 0 THEN s1 ELSE MediaTask(MediaSettle(s2, element), element, [step |-> "sought", seek |-> m.seek + 1])
+  IN IF m.isStream THEN s ELSE IF m.ready = 0 \/ (m.feed # Null /\ ranges = <<>>) THEN s1
+     ELSE MediaTask(MediaSettle(s2, element), element, [step |-> IF m.feed = Null THEN "sought" ELSE "look", seek |-> m.seek + 1])
 MediaSought(s, element) ==
   LET s1 == MediaMarch(MediaPut(s, element, [isSeeking |-> FALSE]), element, FALSE)
       s2 == MediaFire(MediaFire(s1, element, N("timeupdate")), element, N("seeked"))
       m == MediaOf(s1, element)
-      isAtEnd == m.position = MediaDuration(m) /\ MediaIsForward(m)
+      isAtEnd == m.position = MediaDuration(m) /\ MediaIsForward(m) /\ MediaIsFull(s1, m)
   IN IF isAtEnd THEN MediaReached(s2, element) ELSE MediaSettle(MediaOpen(s2, element), element)
 MediaPlay(s, element) ==
   LET s1 == IF MediaOf(s, element).network = 0 THEN MediaSelect(s, element) ELSE s
@@ -107516,7 +108557,7 @@ MediaEnded(s, element) ==
 MediaFailure(s, task) ==
   LET element == task.element
       error == WebAlloc(s, "MediaError", [code |-> 4])
-      s1 == MediaPut(MediaForget(error.s, element), element, [error |-> error.v, network |-> 3, hasPoster |-> TRUE])
+      s1 == MediaPut(MediaForget(MseDetach(error.s, element), element), element, [error |-> error.v, network |-> 3, hasPoster |-> TRUE])
   IN MediaDelays(MediaReject(WebFire(s1, element, N("error")).s, task.promises, "NotSupportedError"), element, FALSE)
 MediaRunTask(s, task) ==
   LET element == task.element
@@ -107530,7 +108571,9 @@ MediaRunTask(s, task) ==
        [] task.step = "whole" -> WebFire(MediaPut(s, element, [network |-> 1]), element, N("suspend")).s
        [] task.step = "failed" -> MediaFailure(s, task)
        [] task.step = "tick" -> IF m.tick # task.tick THEN s ELSE MediaTick(s, element)
-       [] task.step = "sought" -> IF m.seek # task.seek THEN s ELSE MediaSought(s, element)
+       [] task.step = "sought" -> IF m.seek # task.seek \/ ~m.isSeeking THEN s ELSE MediaSought(s, element)
+       [] task.step = "look" -> IF m.feed = Null THEN s ELSE MseLook(s, element)
+       [] task.step = "broken" -> MseBroke(s, element, task.code)
        [] task.step = "ended" -> MediaEnded(s, element)
        [] task.step = "stream" -> CapturePlayed(s, element)
        [] task.step = "capture" -> CaptureFollow(s, element)
@@ -107624,8 +108667,8 @@ HTMLMediaElement_get_preservesPitch(s, this) == Ok(s, Bool(MediaOf(s, this).isPi
 HTMLMediaElement_set_preservesPitch(s, this, v) == Ok(MediaPut(s, this, [isPitched |-> v = True]), Undefined)
 MediaRanges(s, ranges) == LET made == WebAlloc(s, "TimeRanges", [ranges |-> ranges]) IN Ok(made.s, made.v)
 MediaWhole(s, this) == LET m == MediaOf(s, this) IN MediaRanges(s, IF m.file = Absent \/ m.ready = 0 \/ m.isStream THEN <<>> ELSE <<<<PosZero, m.file.duration>>>>)
-HTMLMediaElement_get_buffered(s, this) == MediaWhole(s, this)
-HTMLMediaElement_get_seekable(s, this) == MediaWhole(s, this)
+HTMLMediaElement_get_buffered(s, this) == LET feed == MediaOf(s, this).feed IN IF feed = Null THEN MediaWhole(s, this) ELSE MediaRanges(s, MsePlayable(s, feed))
+HTMLMediaElement_get_seekable(s, this) == LET feed == MediaOf(s, this).feed IN IF feed = Null THEN MediaWhole(s, this) ELSE MediaRanges(s, MseSeekable(s, feed))
 HTMLMediaElement_get_played(s, this) ==
   LET m == MediaOf(s, this)
       now == MediaPosition(s, m)
@@ -107663,16 +108706,17 @@ MediaRangeAt(s, this, index, side) ==
 TimeRanges_start(s, this, a) == MediaRangeAt(s, this, a[1], 1)
 TimeRanges_end(s, this, a) == MediaRangeAt(s, this, a[1], 2)
 MediaTrackById(s, list, id) == LET found == SelectSeq(list, LAMBDA track : O(s, track).slots.id = id.value) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
-AudioTrackList_count(s, this) == Len(MediaOf(s, O(s, this).slots.media).audio)
-AudioTrackList_at(s, this, i) == Ok(s, MediaOf(s, O(s, this).slots.media).audio[i + 1])
+MediaListed(s, this, kind) == LET buffer == WebSlotOr(s, this, "feed", Null) IN IF buffer = Null THEN MediaOf(s, O(s, this).slots.media)[kind] ELSE O(s, buffer).slots[kind]
+AudioTrackList_count(s, this) == Len(MediaListed(s, this, "audio"))
+AudioTrackList_at(s, this, i) == Ok(s, MediaListed(s, this, "audio")[i + 1])
 AudioTrackList_get_length(s, this) == Ok(s, IntV(AudioTrackList_count(s, this)))
-AudioTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaOf(s, O(s, this).slots.media).audio, a[1])
-VideoTrackList_count(s, this) == Len(MediaOf(s, O(s, this).slots.media).video)
-VideoTrackList_at(s, this, i) == Ok(s, MediaOf(s, O(s, this).slots.media).video[i + 1])
+AudioTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaListed(s, this, "audio"), a[1])
+VideoTrackList_count(s, this) == Len(MediaListed(s, this, "video"))
+VideoTrackList_at(s, this, i) == Ok(s, MediaListed(s, this, "video")[i + 1])
 VideoTrackList_get_length(s, this) == Ok(s, IntV(VideoTrackList_count(s, this)))
-VideoTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaOf(s, O(s, this).slots.media).video, a[1])
+VideoTrackList_getTrackById(s, this, a) == MediaTrackById(s, MediaListed(s, this, "video"), a[1])
 VideoTrackList_get_selectedIndex(s, this) ==
-  LET list == MediaOf(s, O(s, this).slots.media).video
+  LET list == MediaListed(s, this, "video")
       on == {i \in DOMAIN list : O(s, list[i]).slots.isOn}
   IN Ok(s, IntV(IF on = {} THEN -1 ELSE (CHOOSE i \in on : TRUE) - 1))
 AudioTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
@@ -107684,7 +108728,7 @@ MediaTrackChanged(s, media, list) == MediaIn(list.s, media, LAMBDA t : MediaTask
 AudioTrack_set_enabled(s, this, v) ==
   LET slots == O(s, this).slots
       s1 == SetSlots(s, this, [isOn |-> v = True])
-  IN Ok(IF slots.isOn = (v = True) \/ this \notin Range(MediaOf(s, slots.media).audio) THEN s1 ELSE CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_audioTracks(s1, slots.media)), slots.media), Undefined)
+  IN Ok(IF slots.isOn = (v = True) \/ this \notin Range(MediaOf(s, slots.media).audio) THEN s1 ELSE MseTrackChanged(CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_audioTracks(s1, slots.media)), slots.media), this), Undefined)
 VideoTrack_get_id(s, this) == Ok(s, Str(O(s, this).slots.id))
 VideoTrack_get_kind(s, this) == Ok(s, Str(O(s, this).slots.kind))
 VideoTrack_get_label(s, this) == Ok(s, Str(O(s, this).slots.label))
@@ -107696,7 +108740,7 @@ VideoTrack_set_selected(s, this, v) ==
       isIn == this \in Range(list)
       others == IF v = True /\ isIn THEN WebFold(LAMBDA t, track : SetSlots(t, track, [isOn |-> FALSE]), s, list) ELSE s
       s1 == SetSlots(others, this, [isOn |-> v = True])
-  IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), slots.media), Undefined)
+  IN Ok(IF slots.isOn = (v = True) \/ ~isIn THEN s1 ELSE MseTrackChanged(CaptureSoon(MediaTrackChanged(s1, slots.media, HTMLMediaElement_get_videoTracks(s1, slots.media)), slots.media), this), Undefined)
 TrackEvent_get_track(s, this) == WebEventGet(s, this, "track", Null)
 StillKind(units) ==
   LET mime == MimeParse(units)
@@ -109895,7 +110939,7 @@ IDBRequest_get_transaction(s, this) == Ok(s, Slots(s, this).tx)
 IDBRequest_get_readyState(s, this) == Ok(s, IF Slots(s, this).isDone THEN SV("done") ELSE SV("pending"))
 IdbPlaceRequest(s, tx, operation, request) ==
   IdbKick(SetSlots(s, tx, [queue |-> Append(Slots(s, tx).queue, [request |-> request] @@ operation)]), tx)
-IdbSubmit(s, source, tx, operation) == LET request == IdbNewRequest(s, "IDBRequest", source, tx) IN Ok(IdbPlaceRequest(request.s, tx, operation, request.v), request.v)
+IdbSubmit(s, source, tx, operation) == LET request == WebInHome(s, source, LAMBDA t : IdbNewRequest(t, "IDBRequest", source, tx)) IN Ok(IdbPlaceRequest(request.s, tx, operation, request.v), request.v)
 IDBDatabase_get_name(s, this) == Ok(s, Str(Slots(s, this).key[2]))
 IDBDatabase_get_version(s, this) == Ok(s, Num(Slots(s, this).version))
 IDBDatabase_get_objectStoreNames(s, this) == IdbNameList(s, Slots(s, this).names)
@@ -110465,6 +111509,1463 @@ MediaRecorder_resume(s, this, a) == MuxTurn(s, this, FALSE)
 MediaRecorder_requestData(s, this, a) == IF Slots(s, this).state = SV("inactive") THEN WebThrow(s, "InvalidStateError") ELSE Ok(FeedIn(s, this, LAMBDA t : MuxTask(MuxHasten(t, this), this, "ask", PosZero, [lane |-> 0])), Undefined)
 MediaRecorder_isTypeSupported(s, this, a) == Ok(s, Bool(MuxIsSupported(a[1].value, FALSE)))
 BlobEvent_get_timecode(s, this) == WebEventGet(s, this, "timecode", Num(NaN))
+RTCPeerConnection_createDataChannel(s, this, a) ==
+  LET slots == Slots(s, this)
+      init == a[2]
+      label == a[1].value
+      protocol == init["protocol"].value
+      isNegotiated == init["negotiated"] = True
+      Given(name) == IF name \in DOMAIN init THEN NumToInt(init[name].value) ELSE -1
+      id == IF isNegotiated THEN Given("id") ELSE -1
+      made == ChannelMake(s, this, [label |-> label, protocol |-> protocol, isOrdered |-> init["ordered"] = True, lifetime |-> Given("maxPacketLifeTime"), retransmits |-> Given("maxRetransmits"), isNegotiated |-> isNegotiated, id |-> id])
+      given == IF slots.sctp = Null THEN [s |-> made.s, isGood |-> TRUE] ELSE ChannelNumber(made.s, this, made.v)
+      isReady == IF slots.sctp = Null THEN FALSE ELSE Slots(s, slots.sctp).state = N("connected")
+      kept == SetSlots(given.s, this, [hasChannels |-> TRUE])
+      opened == IF isReady THEN ChannelOpen(kept, this, made.v) ELSE kept
+  IN IF slots.isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF Len(WebUtf8Encode(label)) > ChannelMost \/ Len(WebUtf8Encode(protocol)) > ChannelMost THEN ThrowTypeError(s)
+     ELSE IF isNegotiated /\ id < 0 THEN ThrowTypeError(s) ELSE IF {"maxPacketLifeTime", "maxRetransmits"} \subseteq DOMAIN init THEN ThrowTypeError(s)
+     ELSE IF id = 65535 THEN ThrowTypeError(s)
+     ELSE IF id >= 0 /\ ((slots.sctp # Null /\ id >= 1024) \/ \E i \in DOMAIN slots.channels : Slots(s, slots.channels[i]).id = id) THEN WebThrow(s, "OperationError")
+     ELSE IF ~given.isGood THEN WebThrow(s, "OperationError") ELSE Ok(IF slots.hasChannels THEN opened ELSE PeerUpdate(opened, this), made.v)
+ChannelMake(s, this, fields) ==
+  LET made == WebAlloc(s, "RTCDataChannel", fields @@ [peer |-> this, state |-> N("connecting"), buffered |-> 0, threshold |-> IntV(0), binaryType |-> SV("arraybuffer"), far |-> Null, number |-> Len(Slots(s, this).said) + 1, outCount |-> 0, outBytes |-> 0, inCount |-> 0, inBytes |-> 0])
+      kept == Slots(made.s, this)
+  IN [s |-> SetSlots(made.s, this, [channels |-> Append(kept.channels, made.v), said |-> Append(kept.said, made.v)]), v |-> made.v]
+PeerRole(s, wire) ==
+  LET own == Slots(s, wire) IN
+  IF own.setup = N("active") \/ own.theirs = N("passive") THEN N("client") ELSE IF own.setup = N("passive") \/ own.theirs = N("active") THEN N("server") ELSE N("unknown")
+ChannelNumber(s, this, channel) ==
+  LET slots == Slots(s, this)
+      wire == IF slots.sctp = Null THEN Null ELSE Slots(s, slots.sctp).wire
+      role == IF wire = Null THEN Absent ELSE PeerRole(s, wire)
+      taken == {Slots(s, slots.channels[i]).id : i \in DOMAIN slots.channels}
+      free == {n \in 0..1023 : n % 2 = (IF role = N("client") THEN 0 ELSE 1) /\ n \notin taken}
+  IN IF Slots(s, channel).id >= 0 \/ role \in {Absent, N("unknown")} THEN [s |-> s, isGood |-> TRUE] ELSE IF free = {} THEN [s |-> s, isGood |-> FALSE]
+     ELSE [s |-> SetSlots(s, channel, [id |-> CHOOSE n \in free : \A k \in free : n <= k]), isGood |-> TRUE]
+ChannelTask(s, channel, delay, task) == PeerLater(s, Slots(s, channel).peer, delay, [channel |-> channel] @@ task)
+ChannelOpen(s, this, channel) ==
+  LET slots == Slots(s, channel)
+      wire == Slots(s, Slots(s, this).sctp).wire
+      other == PeerAcross(s, wire)
+      peer == Slots(s, other).peer
+      twins == SelectSeq(Slots(s, peer).channels, LAMBDA one : LET far == Slots(s, one) IN far.isNegotiated /\ far.id = slots.id)
+      opened == ChannelTask(s, channel, 0, [step |-> "open"])
+  IN IF other = Null THEN s ELSE IF slots.isNegotiated THEN IF twins = <<>> THEN opened ELSE SetSlots(SetSlots(opened, channel, [far |-> twins[1]]), twins[1], [far |-> channel])
+     ELSE PeerLater(opened, peer, 1, [step |-> "announced", channel |-> channel])
+RTCPeerConnection_get_sctp(s, this) == Ok(s, Slots(s, this).sctp)
+RTCSctpTransport_get_transport(s, this) == Ok(s, Slots(s, this).wire)
+RTCSctpTransport_get_state(s, this) == Ok(s, Str(Slots(s, this).state))
+RTCSctpTransport_get_maxMessageSize(s, this) == Ok(s, Slots(s, this).most)
+RTCSctpTransport_get_maxChannels(s, this) == Ok(s, Slots(s, this).count)
+ChannelsSet(s, this, parsed, type) ==
+  LET slots == Slots(s, this)
+      at == SelectSeq([i \in DOMAIN parsed.media |-> i], LAMBDA i : SdpIsData(parsed.media[i]) /\ ~SdpIsRejected(parsed.media[i]))
+      wire == slots.wires[at[1]]
+      remote == PeerParsed(s, PeerOr(slots.pendingRemote, slots.currentRemote))
+      size == SdpFirst(remote.media[at[1]].lines, N("max-message-size"))
+      most == IF size = Absent THEN IntV(65536) ELSE IF WebDigitsOf(size) = 0 THEN IntV(262144) ELSE Num(MathMin2(StrToNum(size), NumFromInt(262144)))
+      made == WebAlloc(s, "RTCSctpTransport", [state |-> N("connecting"), count |-> Null])
+      s1 == IF slots.sctp = Null THEN SetSlots(SetSlots(made.s, made.v, [wire |-> wire, most |-> IntV(65536)]), this, [sctp |-> made.v]) ELSE s
+      sctp == Slots(s1, this).sctp
+      s2 == SetSlots(s1, sctp, [wire |-> wire, most |-> most])
+      Name(t, channel) ==
+        LET got == ChannelNumber(t, this, channel) IN IF got.isGood THEN got.s ELSE ChannelTask(SetSlots(t, channel, [state |-> N("closed")]), channel, 0, [step |-> "refused"])
+      isShared == Slots(s2, wire).state = N("connected") /\ Slots(s2, sctp).state = N("connecting")
+      named == WebFold(Name, s2, Slots(s2, this).channels)
+  IN IF type = N("offer") THEN IF at = <<>> THEN s ELSE s1 ELSE IF at = <<>> THEN IF type = N("answer") /\ slots.sctp # Null THEN SetSlots(ChannelsBroken(s, this, Slots(s, slots.sctp).wire), this, [sctp |-> Null]) ELSE s
+     ELSE IF isShared THEN PeerLater(named, this, 2, [step |-> "ready", wire |-> wire]) ELSE named
+ChannelsReady(s, this, wire) ==
+  LET sctp == Slots(s, this).sctp
+      isOwn == IF sctp = Null THEN FALSE ELSE Slots(s, sctp).wire = wire /\ Slots(s, sctp).state = N("connecting") /\ Slots(s, this).signaling # N("have-remote-offer")
+      s1 == WebFire(SetSlots(s, sctp, [state |-> N("connected"), count |-> IntV(1024)]), sctp, N("statechange")).s
+  IN IF isOwn THEN WebFold(LAMBDA t, channel : ChannelOpen(t, this, channel), s1, SelectSeq(Slots(s1, this).channels, LAMBDA channel : Slots(s1, channel).state = N("connecting"))) ELSE s
+ChannelsLost(s, this) ==
+  LET slots == Slots(s, this)
+      s1 == WebFold(LAMBDA t, channel : SetSlots(t, channel, [state |-> N("closed")]), s, slots.channels)
+  IN IF slots.sctp = Null THEN s1 ELSE SetSlots(s1, slots.sctp, [state |-> N("closed")])
+ChannelsBroken(s, this, wire) ==
+  LET sctp == Slots(s, this).sctp
+      isOwn == IF sctp = Null THEN FALSE ELSE Slots(s, sctp).wire = wire /\ Slots(s, sctp).state # N("closed")
+      s1 == WebFire(SetSlots(s, sctp, [state |-> N("closed")]), sctp, N("statechange")).s
+  IN IF isOwn THEN WebFold(LAMBDA t, channel : ChannelTask(t, channel, 0, [step |-> "broken"]), s1, Slots(s1, this).channels) ELSE s
+ChannelError(s, detail) ==
+  WebAlloc(s, "RTCError", [name |-> N("OperationError"), message |-> N("The data channel failed"), trace |-> Absent, detail |-> detail, line |-> Null, cause |-> IF detail = SV("sctp-failure") THEN IntV(12) ELSE Null, received |-> Null, sent |-> Null])
+ChannelDrop(s, channel) == LET this == Slots(s, channel).peer IN SetSlots(s, this, [channels |-> SelectSeq(Slots(s, this).channels, LAMBDA one : one # channel), ended |-> Slots(s, this).ended + 1])
+ChannelEnd(s, channel, detail) ==
+  LET e == ChannelError(s, detail)
+      failed == IF detail = Null THEN s ELSE WebFireWith(e.s, channel, "RTCErrorEvent", N("error"), [error |-> e.v]).s
+  IN WebFire(failed, channel, N("close")).s
+ChannelRun(s, task) ==
+  LET channel == task.channel
+      slots == Slots(s, channel)
+      this == task.peer
+      made == ChannelMake(s, this, [label |-> slots.label, protocol |-> slots.protocol, isOrdered |-> slots.isOrdered, lifetime |-> slots.lifetime, retransmits |-> slots.retransmits, isNegotiated |-> FALSE, id |-> slots.id])
+      tied == SetSlots(SetSlots(made.s, made.v, [state |-> N("open"), far |-> channel]), channel, [far |-> made.v])
+      told == WebFireWith(tied, this, "RTCDataChannelEvent", N("datachannel"), [channel |-> made.v]).s
+      left == slots.buffered - task.size
+      isLow == slots.buffered > NumToInt(slots.threshold.value) /\ left <= NumToInt(slots.threshold.value)
+      sent == SetSlots(s, channel, [buffered |-> left])
+      buffer == StreamBufferOf(s, task.bytes)
+      blob == BlobMake(s, task.bytes, <<>>)
+      data == IF task.isText THEN [s |-> s, v |-> Str(WebUtf8Decode(task.bytes))] ELSE IF slots.binaryType = SV("blob") THEN blob ELSE buffer
+      shut == ChannelDrop(SetSlots(s, channel, [state |-> N("closed")]), channel)
+      warned == WebFire(SetSlots(s, channel, [state |-> N("closing")]), channel, N("closing")).s
+  IN CASE task.step = "announced" -> IF slots.state \in {N("closing"), N("closed")} /\ Slots(s, slots.peer).isClosed THEN s ELSE ChannelTask(told, made.v, 0, [step |-> "open"])
+       [] task.step = "open" -> IF slots.state \in {N("closing"), N("closed")} THEN s ELSE WebFire(SetSlots(SetSlots(s, channel, [state |-> N("open")]), this, [opened |-> Slots(s, this).opened + 1]), channel, N("open")).s
+       [] task.step = "sent" -> IF isLow THEN WebFire(sent, channel, N("bufferedamountlow")).s ELSE sent
+       [] task.step = "message" -> IF slots.state = N("closed") THEN s ELSE WebFireWith(SetSlots(data.s, channel, [inCount |-> slots.inCount + 1, inBytes |-> slots.inBytes + Len(task.bytes)]), channel, "MessageEvent", N("message"), [data |-> data.v, origin |-> EmptyStr]).s
+       [] task.step = "late" -> IF slots.far = Null THEN s ELSE ChannelTask(s, slots.far, 0, [step |-> "message", isText |-> task.isText, bytes |-> task.bytes])
+       [] task.step = "refused" -> ChannelEnd(s, channel, SV("data-channel-failure"))
+       [] task.step = "broken" -> IF slots.state = N("closed") THEN s ELSE ChannelEnd(shut, channel, SV("sctp-failure"))
+       \* The side that closes a channel tells the other one, which closes its own and answers.
+       [] task.step = "closing" -> IF slots.far = Null THEN ChannelEnd(shut, channel, Null) ELSE ChannelTask(s, slots.far, 1, [step |-> "left"])
+       [] task.step = "left" -> IF slots.state \in {N("closing"), N("closed")} THEN ChannelTask(s, slots.far, 1, [step |-> "closed"]) ELSE ChannelTask(ChannelTask(warned, channel, 0, [step |-> "closed"]), slots.far, 1, [step |-> "closed"])
+       [] task.step = "closed" -> IF slots.state = N("closed") THEN s ELSE ChannelEnd(shut, channel, Null)
+ChannelOr(s, n) == Ok(s, IF n < 0 THEN Null ELSE IntV(n))
+RTCDataChannel_get_label(s, this) == Ok(s, Str(Slots(s, this).label))
+RTCDataChannel_get_ordered(s, this) == Ok(s, Bool(Slots(s, this).isOrdered))
+RTCDataChannel_get_maxPacketLifeTime(s, this) == ChannelOr(s, Slots(s, this).lifetime)
+RTCDataChannel_get_maxRetransmits(s, this) == ChannelOr(s, Slots(s, this).retransmits)
+RTCDataChannel_get_protocol(s, this) == Ok(s, Str(Slots(s, this).protocol))
+RTCDataChannel_get_negotiated(s, this) == Ok(s, Bool(Slots(s, this).isNegotiated))
+RTCDataChannel_get_id(s, this) == ChannelOr(s, Slots(s, this).id)
+RTCDataChannel_get_readyState(s, this) == Ok(s, Str(Slots(s, this).state))
+RTCDataChannel_get_bufferedAmount(s, this) == Ok(s, IntV(Slots(s, this).buffered))
+RTCDataChannel_get_bufferedAmountLowThreshold(s, this) == Ok(s, Slots(s, this).threshold)
+RTCDataChannel_set_bufferedAmountLowThreshold(s, this, v) == Ok(SetSlots(s, this, [threshold |-> v]), Undefined)
+RTCDataChannel_get_binaryType(s, this) == Ok(s, Slots(s, this).binaryType)
+RTCDataChannel_set_binaryType(s, this, v) == Ok(SetSlots(s, this, [binaryType |-> v]), Undefined)
+RTCDataChannel_send(s, this, a) ==
+  LET slots == Slots(s, this)
+      v == a[1]
+      isText == IsString(v)
+      bytes == IF isText THEN WebUtf8Encode(v.value) ELSE IF WebIs(s, v, "Blob") THEN O(s, v).slots.bytes ELSE WebSourceBytes(s, v)
+      most == Slots(s, Slots(s, slots.peer).sctp).most
+      queued == ChannelTask(SetSlots(s, this, [buffered |-> slots.buffered + Len(bytes), outCount |-> slots.outCount + 1, outBytes |-> slots.outBytes + Len(bytes)]), this, 1, [step |-> "sent", size |-> Len(bytes)])
+      \* A channel that was negotiated on one side only has nobody who listens.
+      far == IF slots.far # Null THEN slots.far ELSE Null
+  IN IF slots.state # N("open") THEN WebThrow(s, "InvalidStateError") ELSE IF NumLess(most.value, NumFromInt(Len(bytes))) THEN ThrowTypeError(s) ELSE IF slots.buffered + Len(bytes) > 16777216 THEN WebThrow(s, "OperationError")
+     ELSE Ok(IF far = Null THEN PeerLater(queued, slots.peer, 1, [step |-> "late", channel |-> this, isText |-> isText, bytes |-> bytes]) ELSE ChannelTask(queued, far, 1, [step |-> "message", isText |-> isText, bytes |-> bytes]), Undefined)
+RTCDataChannel_close(s, this, a) ==
+  LET slots == Slots(s, this)
+      closing == SetSlots(s, this, [state |-> N("closing")])
+  IN Ok(IF slots.state \in {N("closing"), N("closed")} THEN s ELSE ChannelTask(closing, this, IF slots.buffered > 0 THEN 2 ELSE 0, [step |-> "closing"]), Undefined)
+RTCError_new(s, this, a) ==
+  LET init == a[1]
+      Given(name) == IF name \in DOMAIN init THEN init[name] ELSE Null
+  IN Ok(SetSlots(s, this, [name |-> N("OperationError"), message |-> a[2].value, trace |-> Absent, detail |-> init["errorDetail"], line |-> Given("sdpLineNumber"), cause |-> Given("sctpCauseCode"), received |-> Given("receivedAlert"), sent |-> Given("sentAlert")]), this)
+RTCError_get_errorDetail(s, this) == Ok(s, Slots(s, this).detail)
+RTCError_get_sdpLineNumber(s, this) == Ok(s, Slots(s, this).line)
+RTCError_get_sctpCauseCode(s, this) == Ok(s, Slots(s, this).cause)
+RTCError_get_receivedAlert(s, this) == Ok(s, Slots(s, this).received)
+RTCError_get_sentAlert(s, this) == Ok(s, Slots(s, this).sent)
+PeerSecret(s) == LET made == CaptureUuid(s) IN [s |-> made.s, v |-> SelectSeq(made.v, LAMBDA unit : unit # 45)]
+PeerIce(s) ==
+  LET name == PeerSecret(s)
+      password == PeerSecret(name.s)
+  IN [s |-> password.s, v |-> [name |-> SubSeq(name.v, 1, 8), password |-> SubSeq(password.v, 1, 24)]]
+PeerHex(bytes) == JoinUnits([i \in DOMAIN bytes |-> <<HexDigit(bytes[i] \div 16), HexDigit(bytes[i] % 16)>>], <<58>>)
+PeerCertificate(s, expires) ==
+  LET secret == PeerSecret(s) IN WebAlloc(secret.s, "RTCCertificate", [print |-> PeerHex(DigestOf("SHA-256", secret.v)), der |-> secret.v, expires |-> expires])
+PeerLater(s, this, delay, task) ==
+  LET id == WebHomeOf(s, this) IN
+  IF WebPageAt(s, id).isClosed THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebAddTimer(t, NumFromInt(delay), [kind |-> "peer", peer |-> this] @@ task).s]).s
+PeerAddressFault(units, server) ==
+  LET parsed == WebParseUrl(units, Empty)
+      url == parsed.url
+      path == WebUrlPart(url.path)
+      isTurn == url.scheme \in {N("turn"), N("turns")}
+      query == WebUrlPart(url.query)
+      place == WebParseUrl(N("https://") \o path, Empty)
+  IN IF ~parsed.ok THEN "SyntaxError" ELSE IF ~isTurn /\ url.scheme \notin {N("stun"), N("stuns")} THEN "SyntaxError"
+     ELSE IF ~url.isOpaque \/ WebHasUnits(path, <<47>>) \/ WebHasUnits(path, <<64>>) \/ url.fragment # Empty \/ (~isTurn /\ url.query # Empty) THEN "SyntaxError"
+     ELSE IF path = <<>> \/ ~place.ok THEN "SyntaxError" ELSE IF isTurn /\ url.query # Empty /\ query \notin {N("transport=udp"), N("transport=tcp")} THEN "SyntaxError"
+     ELSE IF isTurn /\ ~({"username", "credential"} \subseteq DOMAIN server) THEN "InvalidAccessError"
+     ELSE IF isTurn /\ (Len(server["username"].value) > 508 \/ Len(server["credential"].value) > 508) THEN "InvalidAccessError" ELSE "none"
+PeerConfigFault(s, config) ==
+  LET Urls(server) == IF server["urls"].type = "string" THEN <<server["urls"].value>> ELSE [i \in DOMAIN server["urls"].items |-> server["urls"].items[i].value]
+      Of(server) == IF Urls(server) = <<>> THEN <<"SyntaxError">> ELSE [i \in DOMAIN Urls(server) |-> PeerAddressFault(Urls(server)[i], server)]
+      faults == SelectSeq(ConcatMap(config["iceServers"], Of), LAMBDA fault : fault # "none")
+  IN IF faults = <<>> THEN "none" ELSE faults[1]
+RTCPeerConnection_new(s, this, a) ==
+  LET config == a[1]
+      fault == PeerConfigFault(s, config)
+      given == config["certificates"]
+      isStale == \E i \in DOMAIN given : NumLess(Slots(s, given[i]).expires, WebNowOf(s))
+      ice == PeerIce(s)
+      own == IF given = <<>> THEN PeerCertificate(ice.s, NumAdd(WebNowOf(s), PeerMonth)) ELSE [s |-> ice.s, v |-> given[1]]
+      id == WebNextId(own.s)
+      name == PeerSecret(id.s)
+      made == SetSlots(name.s, this, [config |-> config, signaling |-> N("stable"), isClosed |-> FALSE, transceivers |-> <<>>, chain |-> <<>>, isAsked |-> FALSE, isNeeded |-> FALSE, hasLocal |-> FALSE, lastOffer |-> <<>>,
+                                lastAnswer |-> <<>>, currentLocal |-> Null, pendingLocal |-> Null, currentRemote |-> Null, pendingRemote |-> Null, iceState |-> N("new"), gathering |-> N("new"), connection |-> N("new"), ice |-> ice.v,
+                                replaced |-> {}, certificate |-> own.v, session |-> id.v, version |-> 1, cname |-> SubSeq(name.v, 1, 16), sections |-> <<>>, wires |-> <<>>, sctp |-> Null, channels |-> <<>>, hasChannels |-> FALSE, saved |-> Absent,
+                                isOfferer |-> FALSE, streams |-> <<>>, isFlowing |-> FALSE, said |-> <<>>, opened |-> 0, ended |-> 0])
+  IN IF isStale THEN WebThrow(s, "InvalidAccessError") ELSE IF fault # "none" THEN WebThrow(s, fault)
+     ELSE Ok(SetWebState(made, [peers |-> Append(WebState(made).peers, this)]), this)
+RTCPeerConnection_getConfiguration(s, this, a) == LET made == WebOfDictionary(s, "RTCConfiguration", Slots(s, this).config) IN Ok(made.s, made.v)
+RTCPeerConnection_setConfiguration(s, this, a) ==
+  LET slots == Slots(s, this)
+      old == slots.config
+      config == a[1]
+      fault == PeerConfigFault(s, config)
+      isOther == config["certificates"] # old["certificates"] \/ config["bundlePolicy"] # old["bundlePolicy"] \/ config["rtcpMuxPolicy"] # old["rtcpMuxPolicy"]
+                 \/ (slots.hasLocal /\ config["iceCandidatePoolSize"] # old["iceCandidatePoolSize"])
+  IN IF slots.isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF isOther THEN WebThrow(s, "InvalidModificationError") ELSE IF fault # "none" THEN WebThrow(s, fault)
+     ELSE Ok(SetSlots(s, this, [config |-> config]), Undefined)
+RTCPeerConnection_generateCertificate(s, this, a) ==
+  LET given == a[1]
+      isName == given.type = "string"
+      Of(key) == IF isName THEN Ok(s, Undefined) ELSE Get(s, given, key)
+      named == Of(SV("name"))
+      curve == Of(SV("namedCurve"))
+      hash == Of(SV("hash"))
+      limit == Of(SV("expires"))
+      name == IF isName THEN given ELSE Val(named)
+      isCurve == name.type = "string" /\ WebUpper(IF name.type = "string" THEN name.value ELSE <<>>) = N("ECDSA")
+      isPrime == name.type = "string" /\ WebUpper(IF name.type = "string" THEN name.value ELSE <<>>) = N("RSASSA-PKCS1-V1_5")
+      isFit == (isCurve /\ Val(curve) = SV("P-256")) \/ (isPrime /\ Val(hash) = SV("SHA-256"))
+      isOdd == IF IsNumber(Val(limit)) THEN ~(NumLess(StrToNum(N("-1")), Val(limit).value) /\ NumLess(Val(limit).value, StrToNum(N("9007199254740992")))) ELSE FALSE
+      asked == IF Val(limit) = Undefined THEN PeerMonth ELSE Val(limit).value
+      made == PeerCertificate(s, NumAdd(WebNowOf(s), IF NumLess(asked, NumMul(PeerMonth, NumFromInt(12))) THEN asked ELSE NumMul(PeerMonth, NumFromInt(12))))
+      promise == StreamResolved(made.s, made.v)
+  IN IF IsAbrupt(named) THEN named ELSE IF name.type # "string" THEN ThrowTypeError(s) ELSE IF Val(limit) # Undefined /\ ~IsNumber(Val(limit)) THEN ThrowTypeError(s)
+     ELSE IF isOdd THEN ThrowTypeError(s) ELSE IF ~isFit THEN WebThrow(s, "NotSupportedError") ELSE Ok(promise.s, promise.v)
+RTCCertificate_get_expires(s, this) == Ok(s, Num(Slots(s, this).expires))
+RTCCertificate_getFingerprints(s, this, a) ==
+  LET made == WebOfDictionary(s, "RTCDtlsFingerprint", [algorithm |-> SV("sha-256"), value |-> Str(WebLower(Slots(s, this).print))]) IN CreateArrayFromList(made.s, <<made.v>>)
+RTCSessionDescription_new(s, this, a) == Ok(SetSlots(s, this, [type |-> a[1]["type"].value, sdp |-> a[1]["sdp"].value]), this)
+RTCSessionDescription_get_type(s, this) == Ok(s, Str(Slots(s, this).type))
+RTCSessionDescription_get_sdp(s, this) == Ok(s, Str(Slots(s, this).sdp))
+PeerDescription(s, type, sdp) == WebAlloc(s, "RTCSessionDescription", [type |-> type, sdp |-> sdp])
+PeerOr(one, other) == IF one = Null THEN other ELSE one
+RTCPeerConnection_get_localDescription(s, this) == LET slots == Slots(s, this) IN Ok(s, PeerOr(slots.pendingLocal, slots.currentLocal))
+RTCPeerConnection_get_currentLocalDescription(s, this) == Ok(s, Slots(s, this).currentLocal)
+RTCPeerConnection_get_pendingLocalDescription(s, this) == Ok(s, Slots(s, this).pendingLocal)
+RTCPeerConnection_get_remoteDescription(s, this) == LET slots == Slots(s, this) IN Ok(s, PeerOr(slots.pendingRemote, slots.currentRemote))
+RTCPeerConnection_get_currentRemoteDescription(s, this) == Ok(s, Slots(s, this).currentRemote)
+RTCPeerConnection_get_pendingRemoteDescription(s, this) == Ok(s, Slots(s, this).pendingRemote)
+RTCPeerConnection_get_signalingState(s, this) == Ok(s, Str(Slots(s, this).signaling))
+RTCPeerConnection_get_iceGatheringState(s, this) == Ok(s, Str(Slots(s, this).gathering))
+RTCPeerConnection_get_iceConnectionState(s, this) == Ok(s, Str(Slots(s, this).iceState))
+RTCPeerConnection_get_connectionState(s, this) == Ok(s, Str(Slots(s, this).connection))
+PeerParsed(s, description) == SdpParse(IF description = Null THEN <<>> ELSE Slots(s, description).sdp)
+RTCPeerConnection_get_canTrickleIceCandidates(s, this) ==
+  LET slots == Slots(s, this)
+      remote == PeerOr(slots.pendingRemote, slots.currentRemote)
+      parsed == PeerParsed(s, remote)
+      Trickles(lines) == LET value == SdpFirst(lines, N("ice-options")) IN IF value = Absent THEN FALSE ELSE N("trickle") \in Range(SdpParts(value))
+  IN Ok(s, IF remote = Null THEN Null ELSE Bool(Trickles(parsed.session) \/ \E i \in DOMAIN parsed.media : Trickles(parsed.media[i].lines)))
+PeerChain(s, this, operation) ==
+  LET promise == StreamNewPromise(s)
+      entry == [promise |-> promise.v] @@ operation
+      chain == Slots(s, this).chain
+      s1 == SetSlots(promise.s, this, [chain |-> Append(chain, entry)])
+  IN IF Slots(s, this).isClosed THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF chain = <<>> THEN PeerPerform(s1, this, entry) ELSE s1, promise.v)
+PeerDone(s, this, isGood, v) == StreamMicrotask(s, "peerDone", [peer |-> this, isGood |-> isGood], v)
+PeerRefuse(s, this, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN PeerDone(e.s, this, FALSE, e.v)
+PeerNext(s, this, isGood, v) ==
+  LET slots == Slots(s, this)
+      entry == slots.chain[1]
+      rest == Tail(slots.chain)
+      s1 == SetSlots(s, this, [chain |-> rest])
+      s2 == IF isGood THEN StreamResolve(s1, entry.promise, v) ELSE StreamReject(s1, entry.promise, v)
+  IN IF slots.isClosed THEN s ELSE IF rest # <<>> THEN PeerPerform(s2, this, rest[1]) ELSE IF slots.isAsked THEN PeerUpdate(SetSlots(s2, this, [isAsked |-> FALSE]), this) ELSE s2
+PeerPerform(s, this, entry) ==
+  LET slots == Slots(s, this)
+      isOffer == entry.type = N("offer")
+      isStable == slots.signaling \in {N("stable"), N("have-local-offer")}
+      isAnswerable == slots.signaling \in {N("have-remote-offer"), N("have-local-pranswer")}
+      type == IF entry.type # Absent THEN entry.type ELSE IF isStable \/ slots.signaling = N("have-remote-pranswer") THEN N("offer") ELSE N("answer")
+      last == IF type = N("offer") THEN slots.lastOffer ELSE slots.lastAnswer
+      isGlare == isOffer /\ slots.signaling \in {N("have-local-offer"), N("have-local-pranswer"), N("have-remote-pranswer")}
+  IN CASE entry.step = "create" -> IF IF isOffer THEN isStable ELSE isAnswerable THEN PeerLater(s, this, 0, entry) ELSE PeerRefuse(s, this, "InvalidStateError")
+       [] entry.step = "candidate" -> PeerHear(s, this, entry)
+       [] entry.step = "replace" -> IF Slots(s, Slots(s, entry.sender).transceiver).isStopping THEN PeerRefuse(s, this, "InvalidStateError") ELSE PeerLater(s, this, 0, [step |-> "replaced"] @@ entry)
+       [] entry.step = "remote" -> PeerLater(s, this, 0, entry @@ [isGlare |-> isGlare])
+       [] type = N("rollback") -> PeerLater(s, this, 0, [type |-> type, sdp |-> <<>>] @@ entry)
+       [] entry.sdp # <<>> /\ entry.sdp # last -> PeerRefuse(s, this, "InvalidModificationError")
+       [] entry.sdp = <<>> /\ ~(IF type = N("offer") THEN isStable ELSE isAnswerable) -> PeerRefuse(s, this, "InvalidStateError")
+       [] entry.sdp = <<>> -> PeerLater(s, this, 0, [step |-> "fill", type |-> type] @@ entry)
+       [] OTHER -> PeerLater(s, this, 0, [type |-> type] @@ entry)
+PeerCalls(s, r, type, good, bad) ==
+  LET promise == IF IsAbrupt(r) THEN StreamRejected(r.s, r.c.value) ELSE [s |-> r.s, v |-> Val(r)]
+      told == StreamUpon(promise.s, promise.v, "peerGood", "peerBad", [type |-> type, good |-> good, bad |-> bad])
+  IN WebResolved(told, Undefined)
+PeerCreate(s, this, a, type) ==
+  LET isCalled == Len(a) > 1
+      options == IF isCalled THEN IF Len(a) > 2 THEN a[3] ELSE <<>> ELSE a[1]
+      \* The legacy options add a transceiver or stop one from receiving (§4.4.3.2).
+      Wanted(t, kind, name) ==
+        LET ours == SelectSeq(Slots(t, this).transceivers, LAMBDA one : Slots(t, one).kind = kind /\ ~Slots(t, one).isStopping)
+            Deaf(u, one) == LET way == Slots(u, one).direction IN SetSlots(u, one, [direction |-> SdpWay(SdpSends(way), FALSE)])
+        IN IF name \notin DOMAIN options THEN t ELSE IF options[name] = False THEN WebFold(Deaf, t, SelectSeq(ours, LAMBDA one : SdpReceives(Slots(t, one).direction)))
+           ELSE IF \E i \in DOMAIN ours : SdpReceives(Slots(t, ours[i]).direction) THEN t ELSE PeerAdd(t, this, kind, Null, <<>>, <<PeerPlain(kind)>>, N("recvonly")).s
+      s1 == IF type = N("answer") \/ Slots(s, this).isClosed THEN s ELSE Wanted(Wanted(s, N("audio"), "offerToReceiveAudio"), N("video"), "offerToReceiveVideo")
+      r == PeerChain(s1, this, [step |-> "create", type |-> type, isRestart |-> IF "iceRestart" \in DOMAIN options THEN options["iceRestart"] = True ELSE FALSE])
+  IN IF isCalled THEN PeerCalls(s, r, "RTCSessionDescriptionCallback", a[1], a[2]) ELSE r
+RTCPeerConnection_createOffer(s, this, a) == PeerCreate(s, this, a, N("offer"))
+RTCPeerConnection_createAnswer(s, this, a) == PeerCreate(s, this, a, N("answer"))
+PeerPut(s, this, a, step) ==
+  LET given == a[1]
+      r == PeerChain(s, this, [step |-> step, type |-> IF "type" \in DOMAIN given THEN given["type"].value ELSE Absent, sdp |-> given["sdp"].value])
+  IN IF Len(a) > 1 THEN PeerCalls(s, r, "VoidFunction", a[2], a[3]) ELSE r
+RTCPeerConnection_setLocalDescription(s, this, a) == PeerPut(SetSlots(s, this, [hasLocal |-> TRUE]), this, a, "local")
+RTCPeerConnection_setRemoteDescription(s, this, a) == PeerPut(s, this, a, "remote")
+RTCPeerConnection_restartIce(s, this, a) ==
+  LET slots == Slots(s, this)
+      Names(description) == LET parsed == PeerParsed(s, description) IN {SdpOf(parsed, parsed.media[i], N("ice-ufrag")) : i \in DOMAIN parsed.media}
+      names == (Names(slots.currentLocal) \cup Names(slots.pendingLocal)) \ {Absent}
+  IN Ok(PeerUpdate(SetSlots(s, this, [replaced |-> names]), this), Undefined)
+PeerUpdate(s, this) == IF Slots(s, this).chain # <<>> THEN SetSlots(s, this, [isAsked |-> TRUE]) ELSE PeerLater(s, this, 0, [step |-> "needed"])
+PeerIsNeeded(s, this) ==
+  LET slots == Slots(s, this)
+      local == PeerParsed(s, slots.currentLocal)
+      remote == PeerParsed(s, slots.currentRemote)
+      isOffer == IF slots.currentLocal = Null THEN FALSE ELSE Slots(s, slots.currentLocal).type = N("offer")
+      Wants(one) ==
+        LET own == Slots(s, one)
+            at == own.index
+            media == local.media[at]
+            theirs == IF at \in DOMAIN remote.media THEN SdpReversed(SdpDirection(remote, remote.media[at])) ELSE N("inactive")
+            way == SdpDirection(local, media)
+            ids == SdpStreams(media)
+            sent == Slots(s, own.sender).streams
+        IN CASE own.isStopped -> at \in DOMAIN local.media /\ ~(SdpIsRejected(media) \/ (IF at \in DOMAIN remote.media THEN SdpIsRejected(remote.media[at]) ELSE FALSE))
+             [] own.isStopping -> TRUE
+             [] at \notin DOMAIN local.media -> TRUE
+             [] SdpSends(own.direction) /\ (~SdpHas(media.lines, N("msid")) \/ Range(ids) # Range(sent)) -> TRUE
+             [] isOffer -> way # own.direction /\ theirs # own.direction
+             [] OTHER -> way # SdpBoth(own.direction, theirs)
+  IN slots.replaced # {} \/ (slots.hasChannels /\ ~\E i \in DOMAIN local.media : SdpIsData(local.media[i]) /\ ~SdpIsRejected(local.media[i])) \/ \E i \in DOMAIN slots.transceivers : Wants(slots.transceivers[i])
+PeerNotice(s, this) ==
+  LET slots == Slots(s, this)
+      isNeeded == PeerIsNeeded(s, this)
+  IN IF slots.isClosed THEN s ELSE IF slots.chain # <<>> THEN SetSlots(s, this, [isAsked |-> TRUE]) ELSE IF slots.signaling # N("stable") THEN s
+     ELSE IF ~isNeeded \/ slots.isNeeded THEN SetSlots(s, this, [isNeeded |-> isNeeded]) ELSE WebFire(SetSlots(s, this, [isNeeded |-> TRUE]), this, N("negotiationneeded")).s
+PeerOwner(s, this, index) == LET found == SelectSeq(Slots(s, this).transceivers, LAMBDA one : Slots(s, one).index = index) IN IF found = <<>> THEN Null ELSE found[1]
+PeerFree(used) == IntUnits(CHOOSE n \in 0..Cardinality(used) : IntUnits(n) \notin used /\ \A k \in 0..(n - 1) : IntUnits(k) \in used)
+PeerCodecs(s, one) ==
+  LET slots == Slots(s, one)
+      own == SdpOwnCodecs(slots.kind)
+      known == SdpShared(slots.codecs, own)
+      taken == {slots.codecs[i].payload : i \in DOMAIN slots.codecs}
+      isNew == \A i \in DOMAIN own : own[i].payload \notin taken
+      rest == SelectSeq(own, LAMBDA codec : ~SdpIsRetransmission(codec) /\ ~\E i \in DOMAIN known : SdpIsSame(known[i], codec))
+      free == SelectSeq([i \in 1..95 |-> IF i <= 32 THEN 95 + i ELSE i + 2], LAMBDA n : n \notin taken /\ n \notin 64..95 /\ n <= 127)
+      Moved(i) == [rest[i] EXCEPT !.payload = IF @ \in taken THEN free[i] ELSE @]
+      all == IF slots.codecs = <<>> THEN own ELSE known \o [i \in DOMAIN rest |-> Moved(i)]
+      Preferred(codec) == SelectSeq(all, LAMBDA one1 : ~SdpIsRetransmission(one1) /\ SdpIsSame(one1, codec))
+      repeats == \E i \in DOMAIN slots.preferred : SdpIsRetransmission(slots.preferred[i])
+      After(codec) == IF repeats THEN SelectSeq(all, LAMBDA one1 : SdpIsRetransmission(one1) /\ SdpParameter(one1, N("apt")) = IntUnits(codec.payload)) ELSE <<>>
+      Found(codec) == LET main == Preferred(codec) IN IF main = <<>> \/ SdpIsRetransmission(codec) THEN <<>> ELSE <<main[1]>> \o After(main[1])
+  IN IF slots.preferred = <<>> THEN all ELSE ConcatMap(slots.preferred, Found)
+PeerIsMain(codec) == WebLower(codec.name) \notin {N("rtx"), N("red"), N("ulpfec"), N("cn"), N("telephone-event")}
+PeerSection(s, this, one, mid, ice, more) ==
+  LET slots == Slots(s, this)
+      own == IF one = Null THEN Absent ELSE Slots(s, one)
+      sender == IF one = Null THEN Absent ELSE Slots(s, own.sender)
+      layers == IF one = Null THEN <<>> ELSE IF Len(sender.encodings) < 2 THEN <<>> ELSE [i \in DOMAIN sender.encodings |-> sender.encodings[i]["rid"].value]
+      base == [kind |-> IF one = Null THEN N("application") ELSE own.kind, port |-> 9, mid |-> mid, way |-> N("sendrecv"), setup |-> N("actpass"), codecs |-> <<>>, extensions |-> IF one = Null THEN <<>> ELSE SdpOwnExtensions(own.kind),
+               streams |-> IF one = Null THEN <<>> ELSE sender.streams, track |-> IF one = Null THEN <<>> ELSE sender.name, layers |-> layers, receives |-> <<>>, ice |-> ice, print |-> Slots(s, slots.certificate).print,
+               isBundleOnly |-> FALSE, source |-> IF one = Null THEN 0 ELSE sender.source, name |-> slots.cname]
+  IN SdpSection(more @@ base)
+PeerFound(s, this, index) ==
+  LET wires == Slots(s, this).wires
+      wire == IF index \in DOMAIN wires THEN wires[index] ELSE Null
+      ice == IF wire = Null THEN Absent ELSE Slots(s, Slots(s, wire).ice)
+  IN IF wire = Null THEN <<>> ELSE IF \E i \in 1..(index - 1) : wires[i] = wire THEN <<>>
+     ELSE [i \in DOMAIN ice.locals |-> Slots(s, ice.locals[i]).candidate] \o (IF ice.gathering = N("complete") THEN <<N("end-of-candidates")>> ELSE <<>>)
+PeerHead(s, this, group) ==
+  LET slots == Slots(s, this) IN
+  <<N("v=0"), N("o=- ") \o IntUnits(slots.session) \o N("000001 ") \o IntUnits(slots.version) \o N(" IN IP4 127.0.0.1"), N("s=-"), N("t=0 0")>>
+  \o (IF group = <<>> THEN <<>> ELSE <<N("group:BUNDLE ") \o JoinUnits(group, <<32>>)>>) \o <<N("extmap-allow-mixed"), N("msid-semantic: WMS *")>>
+PeerOffer(s, this, isRestart) ==
+  LET slots == Slots(s, this)
+      old == slots.sections
+      fresh == PeerIce(s)
+      isNew == isRestart \/ slots.replaced # {}
+      ice == IF isNew THEN fresh.v ELSE slots.ice
+      loose == SelectSeq(slots.transceivers, LAMBDA one : Slots(s, one).index = 0 /\ ~Slots(s, one).isStopping)
+      free == SelectSeq([i \in DOMAIN old |-> i], LAMBDA i : old[i].isRejected /\ old[i].kind # N("application") /\ PeerOwner(s, this, i) = Null)
+      reused == IntegerMin(Len(free), Len(loose))
+      Name(got, one) ==
+        LET own == Slots(s, one).jsep
+            mid == IF own # Absent /\ own \notin got.used THEN own ELSE PeerFree(got.used)
+        IN [used |-> got.used \cup {mid}, mids |-> Append(got.mids, mid)]
+      named == WebFold(Name, [used |-> {old[i].mid : i \in DOMAIN old}, mids |-> <<>>], loose)
+      s1 == WebFold(LAMBDA t, i : SetSlots(t, loose[i], [jsep |-> named.mids[i]]), IF isNew THEN fresh.s ELSE s, [i \in DOMAIN loose |-> i])
+      hasData == \E i \in DOMAIN old : old[i].kind = N("application")
+      Kept(i) ==
+        LET at == SelectSeq([k \in 1..reused |-> k], LAMBDA k : free[k] = i)
+            owner == PeerOwner(s, this, i)
+        IN IF at # <<>> THEN [owner |-> loose[at[1]], mid |-> named.mids[at[1]], kind |-> Slots(s, loose[at[1]]).kind, isOut |-> FALSE, index |-> 0]
+           ELSE [owner |-> owner, mid |-> old[i].mid, kind |-> old[i].kind, isOut |-> IF old[i].kind = N("application") THEN old[i].isRejected /\ ~slots.hasChannels ELSE IF owner = Null THEN TRUE ELSE Slots(s, owner).isStopping, index |-> i]
+      plan == [i \in DOMAIN old |-> Kept(i)]
+              \o [i \in 1..(Len(loose) - reused) |-> [owner |-> loose[reused + i], mid |-> named.mids[reused + i], kind |-> Slots(s, loose[reused + i]).kind, isOut |-> FALSE, index |-> 0]]
+              \o (IF slots.hasChannels /\ ~hasData THEN <<[owner |-> Null, mid |-> PeerFree(named.used), kind |-> N("application"), isOut |-> FALSE, index |-> 0]>> ELSE <<>>)
+      live == SelectSeq([i \in DOMAIN plan |-> i], LAMBDA i : ~plan[i].isOut)
+      policy == slots.config["bundlePolicy"]
+      IsExtra(i) ==
+        IF plan[i].index # 0 /\ (IF plan[i].index # 0 THEN slots.wires[plan[i].index] # Null ELSE FALSE) THEN FALSE
+        ELSE CASE policy = SV("max-compat") -> FALSE [] policy = SV("max-bundle") -> i # live[1] [] OTHER -> \E k \in 1..(i - 1) : ~plan[k].isOut /\ plan[k].kind = plan[i].kind
+      One(i) ==
+        LET spot == plan[i]
+            section == PeerSection(s1, this, spot.owner, spot.mid, ice, [isBundleOnly |-> IsExtra(i), port |-> IF IsExtra(i) THEN 0 ELSE 9]
+                                   @@ (IF spot.owner = Null THEN <<>> ELSE [way |-> Slots(s, spot.owner).direction, codecs |-> PeerCodecs(s, spot.owner)]))
+        IN IF spot.isOut THEN SdpRejected([kind |-> spot.kind, port |-> 0, protocol |-> IF spot.kind = N("application") THEN N("UDP/DTLS/SCTP") ELSE N("UDP/TLS/RTP/SAVPF"),
+                                           formats |-> IF spot.kind = N("application") THEN <<N("webrtc-datachannel")>> ELSE <<N("0")>>, lines |-> <<>>], spot.mid)
+           ELSE [section EXCEPT !.lines = @ \o (IF isNew THEN <<>> ELSE PeerFound(s, this, spot.index))]
+      group == [i \in DOMAIN live |-> plan[live[i]].mid]
+  IN [s |-> s1, v |-> SdpWrite([session |-> PeerHead(s, this, group), media |-> [i \in DOMAIN plan |-> One(i)]])]
+PeerAnswer(s, this) ==
+  LET slots == Slots(s, this)
+      offer == PeerParsed(s, slots.pendingRemote)
+      used == SdpGroup(offer)
+      Codecs(i) ==
+        LET offered == SdpCodecs(offer.media[i])
+            own == PeerCodecs(s, PeerOwner(s, this, i))
+            shared == SdpShared(offered, own)
+            Near(codec) == SelectSeq(shared, LAMBDA one : IF SdpIsRetransmission(codec) THEN SdpIsRetransmission(one) /\ one.payload = codec.payload ELSE ~SdpIsRetransmission(one) /\ SdpIsSame(one, codec))
+            sorted == ConcatMap(own, LAMBDA codec : LET near == Near(codec) IN IF near = <<>> THEN <<>> ELSE SubSeq(near, 1, 1))
+        IN IF Slots(s, PeerOwner(s, this, i)).preferred = <<>> THEN shared ELSE sorted
+      IsOut(i) ==
+        LET media == offer.media[i]
+            owner == PeerOwner(s, this, i)
+            open == SelectSeq([k \in DOMAIN offer.media |-> k], LAMBDA k : ~SdpIsRejected(offer.media[k]))
+            isApart == slots.config["bundlePolicy"] = SV("max-bundle") /\ i # open[1] /\ ~({SdpMid(media), SdpMid(offer.media[open[1]])} \subseteq Range(used))
+        IN IF SdpIsRejected(media) THEN TRUE ELSE IF isApart THEN TRUE ELSE IF SdpIsData(media) THEN FALSE
+           ELSE IF owner = Null THEN TRUE ELSE IF Slots(s, owner).isStopped THEN TRUE ELSE LET codecs == Codecs(i) IN ~\E k \in DOMAIN codecs : PeerIsMain(codecs[k])
+      setups == [i \in DOMAIN offer.media |-> SdpOf(offer, offer.media[i], N("setup"))]
+      One(i) ==
+        LET media == offer.media[i]
+            owner == PeerOwner(s, this, i)
+            asked == SdpLayers(media, N("recv"))
+            own == IF owner = Null THEN <<>> ELSE Slots(s, Slots(s, owner).sender).encodings
+            rids == IF Len(own) < 2 THEN <<>> ELSE SelectSeq([k \in DOMAIN own |-> own[k]["rid"].value], LAMBDA rid : rid \in Range(asked))
+            theirs == SdpExtensions(media)
+            known == SdpOwnExtensions(media.kind)
+            way == IF owner = Null THEN N("sendrecv") ELSE SdpBoth(Slots(s, owner).direction, SdpReversed(SdpDirection(offer, media)))
+            more == [setup |-> IF setups[i] = N("active") THEN N("passive") ELSE N("active"), way |-> way, layers |-> rids, receives |-> IF SdpReceives(way) THEN SdpLayers(media, N("send")) ELSE <<>>,
+                     extensions |-> SelectSeq(theirs, LAMBDA one : \E k \in DOMAIN known : known[k][2] = one[2]), codecs |-> IF owner = Null THEN <<>> ELSE Codecs(i)]
+            section == PeerSection(s, this, owner, slots.sections[i].mid, slots.ice, more)
+            isOld == SdpIsData(media) /\ media.formats # <<N("webrtc-datachannel")>>
+        IN IF IsOut(i) THEN SdpRejected(media, SdpMid(media))
+           ELSE [section EXCEPT !.lines = (IF SdpHas(media.lines, N("mid")) THEN @ ELSE SelectSeq(@, LAMBDA line : ~FetchStarts(line, N("mid:")))) \o PeerFound(s, this, i), !.protocol = media.protocol,
+                                !.formats = IF isOld THEN media.formats ELSE @]
+      group == SelectSeq(used, LAMBDA mid : \E i \in DOMAIN offer.media : SdpMid(offer.media[i]) = mid /\ ~IsOut(i))
+  IN SdpWrite([session |-> PeerHead(s, this, group), media |-> [i \in DOMAIN offer.media |-> One(i)]])
+PeerMake(s, this, type, isRestart) ==
+  LET slots == Slots(s, this)
+      made == IF type = N("offer") THEN PeerOffer(s, this, isRestart) ELSE [s |-> s, v |-> PeerAnswer(s, this)]
+      Plain(text) == LET lines == SdpLines(text) IN SubSeq(lines, 3, Len(lines))
+      last == IF type = N("offer") THEN slots.lastOffer ELSE slots.lastAnswer
+      isSame == IF last = <<>> THEN FALSE ELSE Plain(last) = Plain(made.v)
+      text == IF isSame THEN last ELSE made.v
+      kept == [version |-> slots.version + (IF isSame THEN 0 ELSE 1)] @@ (IF type = N("offer") THEN [lastOffer |-> text] ELSE [lastAnswer |-> text])
+  IN [s |-> SetSlots(made.s, this, kept), v |-> text]
+PeerRun(s, task) ==
+  LET this == task.peer
+      made == PeerMake(s, this, task.type, task.isRestart)
+      given == WebRecord(made.s, <<<<SV("type"), Str(task.type)>>, <<SV("sdp"), Str(made.v)>>>>)
+      filled == PeerMake(s, this, IF task.type = N("offer") THEN task.type ELSE N("answer"), FALSE)
+      back == PeerRollback(s, this)
+  IN CASE task.step = "stats" -> PeerAnswerStats(s, task)
+       [] Slots(s, this).isClosed -> s
+       [] task.step = "create" -> PeerDone(given.s, this, TRUE, given.v)
+       [] task.step = "fill" -> PeerLater(filled.s, this, 0, [step |-> "local", sdp |-> filled.v] @@ task)
+       [] task.step = "remote" -> IF task.isGlare THEN PeerLater(back, this, 0, [isGlare |-> FALSE] @@ task) ELSE PeerSet(s, this, task, FALSE)
+       [] task.step = "local" -> PeerSet(s, this, task, TRUE)
+       [] task.step = "needed" -> PeerNotice(s, this)
+       [] task.step = "heard" -> PeerHeard(s, this, task)
+       [] task.step \in {"gather", "found", "gathered"} -> PeerGathers(s, this, task)
+       [] task.step \in {"check", "join", "secure", "ready"} -> PeerJoins(s, this, task)
+       [] task.step = "gone" -> PeerGone(s, this, task)
+       [] task.step = "flow" -> PeerFlow(s, this)
+       [] task.step \in {"replaced", "forget", "configured", "tone"} -> PeerSends(s, this, task)
+       [] OTHER -> ChannelRun(s, task)
+PeerFault(s, this, type, parsed, isLocal) ==
+  LET slots == Slots(s, this)
+      now == slots.signaling
+      isOffer == type = N("offer")
+      isFit == CASE type = N("rollback") -> now \in {N("have-local-offer"), N("have-remote-offer")}
+                 [] isLocal -> now \in (IF isOffer THEN {N("stable"), N("have-local-offer")} ELSE {N("have-remote-offer"), N("have-local-pranswer")})
+                 [] OTHER -> now \in (IF isOffer THEN {N("stable"), N("have-remote-offer")} ELSE {N("have-local-offer"), N("have-remote-pranswer")})
+      old == PeerParsed(s, slots.pendingLocal)
+      mids == SelectSeq([i \in DOMAIN parsed.media |-> SdpMid(parsed.media[i])], LAMBDA mid : mid # Absent)
+      group == SdpGroup(parsed)
+      NeedsSetup(media) == ~SdpIsRejected(media) /\ ~SdpIsBundleOnly(media)
+      IsWrong(i) ==
+        LET media == parsed.media[i]
+            setup == SdpOf(parsed, media, N("setup"))
+        IN NeedsSetup(media) /\ (SdpOf(parsed, media, N("ice-ufrag")) = Absent \/ SdpOf(parsed, media, N("ice-pwd")) = Absent \/ SdpFingerprint(parsed, media) = Absent \/ SdpHas(media.lines, N("crypto"))
+                                 \/ (~isOffer /\ setup \notin {N("active"), N("passive")}) \/ (~SdpIsData(media) /\ ~SdpHas(media.lines, N("rtcp-mux"))))
+      \* With rtcp-mux, the payload types from 64 to 95 are those of RTCP (RFC 5761 §4). An answer keeps the ids of the header extensions that an offer gave.
+      \* An answer only sends what the offer receives, and the other way round.
+      IsTurned(i) ==
+        LET way == SdpDirection(parsed, parsed.media[i])
+            asked == SdpReversed(SdpDirection(old, old.media[i]))
+        IN ~isOffer /\ SdpBoth(way, asked) # way
+      IsMixed(i) ==
+        LET media == parsed.media[i]
+            theirs == SdpExtensions(media)
+            ours == IF isOffer \/ i \notin DOMAIN old.media THEN <<>> ELSE SdpExtensions(old.media[i])
+        IN ~SdpIsRejected(media) /\ ~SdpIsData(media)
+           /\ ((\E k \in DOMAIN media.formats : WebDigitsOf(media.formats[k]) \in 64..95) \/ \E k \in DOMAIN theirs, n \in DOMAIN ours : theirs[k][2] = ours[n][2] /\ theirs[k][1] # ours[n][1])
+      isOdd == ~isOffer /\ (Len(parsed.media) # Len(old.media) \/ \E i \in DOMAIN parsed.media : i \in DOMAIN old.media /\ parsed.media[i].kind # old.media[i].kind)
+      isShort == isOffer /\ (Len(parsed.media) < Len(slots.sections) \/ \E i \in DOMAIN slots.sections : i \in DOMAIN parsed.media /\ ~slots.sections[i].isRejected /\ parsed.media[i].kind # slots.sections[i].kind)
+  IN IF ~isFit THEN "InvalidStateError" ELSE IF type = N("rollback") THEN "none" ELSE IF parsed.badLine # 0 THEN "syntax" ELSE IF isLocal THEN "none"
+     ELSE IF Cardinality(Range(mids)) # Len(mids) \/ \E i \in DOMAIN group : group[i] \notin Range(mids) THEN "InvalidAccessError"
+     ELSE IF isShort \/ isOdd \/ \E i \in DOMAIN parsed.media : IsWrong(i) \/ IsMixed(i) \/ IsTurned(i) THEN "InvalidAccessError" ELSE "none"
+PeerSyntax(s, line) ==
+  LET made == WebAlloc(s, "RTCError", [name |-> N("OperationError"), message |-> N("The description isn't SDP"), trace |-> Absent, detail |-> SV("sdp-syntax-error"), line |-> IntV(line), cause |-> Null, received |-> Null, sent |-> Null]) IN made
+PeerKeep(s, this) ==
+  LET slots == Slots(s, this)
+      Of(one) == LET own == Slots(s, one) IN
+                 [index |-> own.index, mid |-> own.mid, jsep |-> own.jsep, codecs |-> own.codecs, encodings |-> Slots(s, own.sender).encodings, streams |-> Slots(s, own.receiver).streams]
+  IN [transceivers |-> slots.transceivers, kept |-> [i \in DOMAIN slots.transceivers |-> Of(slots.transceivers[i])], sections |-> slots.sections, wires |-> slots.wires, sctp |-> slots.sctp]
+PeerStable(s, this, fields) == SetSlots(s, this, [signaling |-> N("stable"), pendingLocal |-> Null, pendingRemote |-> Null, saved |-> Absent] @@ fields)
+PeerRollback(s, this) ==
+  LET slots == Slots(s, this)
+      saved == slots.saved
+      isRemote == slots.signaling = N("have-remote-offer")
+      At(one) == SelectSeq([i \in DOMAIN saved.transceivers |-> i], LAMBDA i : saved.transceivers[i] = one)
+      Back(got, one) ==
+        LET own == Slots(got.s, one)
+            at == At(one)
+            old == IF at = <<>> THEN [index |-> 0, mid |-> Absent, jsep |-> Absent, codecs |-> <<>>, encodings |-> Slots(got.s, own.sender).encodings, streams |-> <<>>] ELSE saved.kept[at[1]]
+            back == SetSlots(SetSlots(got.s, one, [index |-> old.index, mid |-> old.mid, jsep |-> old.jsep, codecs |-> old.codecs]), own.sender, [encodings |-> old.encodings])
+            way == IF own.current = Absent THEN N("inactive") ELSE own.current
+            turned == PeerHears([got EXCEPT !.s = back], this, one, way, [i \in DOMAIN old.streams |-> Slots(got.s, old.streams[i]).id])
+            isGuest == at = <<>> /\ own.isGuest /\ ~own.isAdded
+        IN IF ~isRemote THEN [got EXCEPT !.s = back] ELSE IF isGuest THEN [turned EXCEPT !.s = PeerDrop(PeerHalt(@, one), this, one)] ELSE turned
+      got == WebFold(Back, [s |-> s, adds |-> <<>>, drops |-> <<>>, mutes |-> <<>>, tracks |-> <<>>], slots.transceivers)
+      gone == SelectSeq(slots.wires, LAMBDA wire : wire # Null /\ wire \notin Range(saved.wires))
+      s1 == PeerStable(got.s, this, [sections |-> saved.sections, wires |-> saved.wires, sctp |-> saved.sctp])
+  IN PeerTell(PeerRefresh(PeerShut(s1, this, gone), this, <<>>), this, got, TRUE)
+PeerDrop(s, this, one) == SetSlots(s, this, [transceivers |-> SelectSeq(Slots(s, this).transceivers, LAMBDA each : each # one)])
+PeerTell(s, this, got, isChanged) ==
+  LET s1 == IF isChanged THEN WebFire(s, this, N("signalingstatechange")).s ELSE s
+      s2 == WebFold(LAMBDA t, track : CaptureMute(t, track, TRUE), s1, got.mutes)
+      Move(t, pair, isJoined) ==
+        LET isThere == pair[2] \in Range(O(t, pair[1]).slots.tracks)
+            moved == IF isJoined THEN CaptureJoin(t, pair[1], pair[2]) ELSE CapturePart(t, pair[1], pair[2])
+        IN IF isThere = isJoined THEN t ELSE WebFireWith(moved, pair[1], "MediaStreamTrackEvent", IF isJoined THEN N("addtrack") ELSE N("removetrack"), [track |-> pair[2]]).s
+      s3 == WebFold(LAMBDA t, pair : Move(t, pair, FALSE), s2, got.drops)
+      s4 == WebFold(LAMBDA t, pair : Move(t, pair, TRUE), s3, got.adds)
+      Track(t, one) ==
+        LET receiver == Slots(t, one.transceiver).receiver IN
+        WebFireWith(t, this, "RTCTrackEvent", N("track"), [receiver |-> receiver, track |-> Slots(t, receiver).track, streams |-> one.streams, transceiver |-> one.transceiver]).s
+  IN WebFold(Track, s4, got.tracks)
+PeerHears(got, this, one, way, ids) ==
+  LET own == Slots(got.s, one)
+      receiver == Slots(got.s, own.receiver)
+      Stream(acc, id) ==
+        LET known == SelectSeq(Slots(acc.s, this).streams, LAMBDA stream : O(acc.s, stream).slots.id = id)
+            made == CaptureStream(acc.s, <<>>)
+            named == SetSlots(made.s, made.v, [id |-> id])
+        IN IF known # <<>> THEN [acc EXCEPT !.list = Append(@, known[1])]
+           ELSE [s |-> SetSlots(named, this, [streams |-> Append(Slots(named, this).streams, made.v)]), list |-> Append(acc.list, made.v)]
+      found == WebFold(Stream, [s |-> got.s, list |-> <<>>], ids)
+      Pairs(list, other) == LET only == SelectSeq(list, LAMBDA stream : stream \notin Range(other)) IN [i \in DOMAIN only |-> <<only[i], receiver.track>>]
+      adds == Pairs(found.list, receiver.streams)
+      fired == IF own.fired = Absent THEN FALSE ELSE SdpReceives(own.fired)
+      s1 == SetSlots(SetSlots(found.s, own.receiver, [streams |-> found.list]), one, [fired |-> way])
+      isMuted == O(got.s, receiver.track).slots.isMuted
+  IN [got EXCEPT !.s = s1, !.adds = @ \o adds, !.drops = @ \o Pairs(receiver.streams, found.list),
+                 !.tracks = IF (SdpReceives(way) /\ ~fired) \/ adds # <<>> THEN Append(@, [transceiver |-> one, streams |-> found.list]) ELSE @,
+                 !.mutes = IF ~SdpReceives(way) /\ fired /\ ~isMuted THEN Append(@, receiver.track) ELSE @]
+PeerMeet(s, this, media, way, index) ==
+  LET slots == Slots(s, this)
+      owner == PeerOwner(s, this, index)
+      isOwn == IF owner = Null THEN FALSE ELSE ~Slots(s, owner).isStopped \/ slots.sections[index].mid = SdpMid(media)
+      waiting == SelectSeq(slots.transceivers, LAMBDA one : LET own == Slots(s, one) IN own.index = 0 /\ own.isAdded /\ own.kind = media.kind /\ ~own.isStopping)
+      layers == SdpLayers(media, N("recv"))
+      unique == SelectSeq([i \in DOMAIN layers |-> i], LAMBDA i : ~\E k \in 1..(i - 1) : layers[k] = layers[i])
+      cast == [i \in 1..IntegerMin(Len(unique), 3) |-> [active |-> True, rid |-> Str(layers[unique[i]]), scaleResolutionDownBy |-> IntV(2 ^ (IntegerMin(Len(unique), 3) - i))]]
+      made == PeerAdd(s, this, media.kind, Null, <<>>, IF Len(cast) < 2 THEN <<PeerPlain(media.kind)>> ELSE cast, N("recvonly"))
+      found == IF isOwn THEN [s |-> s, v |-> owner] ELSE IF waiting # <<>> /\ SdpReceives(way) THEN [s |-> s, v |-> waiting[1]] ELSE [s |-> SetSlots(made.s, made.v, [isGuest |-> TRUE]), v |-> made.v]
+      sender == Slots(found.s, found.v).sender
+      lone == Slots(found.s, sender).encodings
+  IN [found EXCEPT !.s = IF Len(cast) > 1 /\ Len(lone) = 1 THEN SetSlots(@, sender, [encodings |-> cast, last |-> Absent]) ELSE @]
+PeerWired(s, this, parsed, type, isLocal) ==
+  LET old == Slots(s, this).wires
+      group == SdpGroup(parsed)
+      first == SelectSeq([i \in DOMAIN parsed.media |-> i], LAMBDA i : IF group = <<>> THEN FALSE ELSE SdpMid(parsed.media[i]) = group[1])
+      Step(got, i) ==
+        LET media == parsed.media[i]
+            own == IF i \in DOMAIN old THEN old[i] ELSE Null
+            tag == IF first = <<>> THEN 0 ELSE first[1]
+            isShared == SdpMid(media) \in Range(group) /\ tag # i /\ (type # N("offer") \/ SdpIsBundleOnly(media))
+            has == IF isShared THEN tag \in DOMAIN got.list ELSE own # Null
+            shared == IF isShared /\ has THEN got.list[tag] ELSE own
+            made == PeerWire(got.s, this)
+        IN IF SdpIsRejected(media) THEN [got EXCEPT !.list = Append(@, Null)] ELSE IF type = N("offer") /\ ~isLocal /\ ~SdpIsData(media) THEN [got EXCEPT !.list = Append(@, own)]
+           ELSE IF shared # Null THEN [got EXCEPT !.list = Append(@, shared)] ELSE [s |-> made.s, list |-> Append(got.list, made.v)]
+      got == WebFold(Step, [s |-> s, list |-> <<>>], [i \in DOMAIN parsed.media |-> i])
+      \* What the sections say of the ICE and DTLS of their transports.
+      Note(t, i, text, isOurs) ==
+        LET wire == got.list[i]
+            media == text.media[i]
+            ice == Slots(t, wire).ice
+            name == SdpOf(text, media, N("ice-ufrag"))
+            given == [name |-> name, password |-> SdpOf(text, media, N("ice-pwd"))]
+            now == Slots(t, ice)
+            before == IF isOurs THEN now.own ELSE now.other
+            isNew == IF before = Absent THEN TRUE ELSE before.name # name
+            heads == {k \in 1..(i - 1) : got.list[k] = wire}
+            s1 == IF ~isNew THEN t ELSE SetSlots(t, ice, IF isOurs THEN [own |-> given, locals |-> <<>>, gathering |-> N("new")] ELSE [other |-> given, remotes |-> <<>>, isEnded |-> FALSE])
+            role == IF now.role # N("unknown") THEN now.role ELSE IF (type = N("offer")) = isLocal THEN N("controlling") ELSE N("controlled")
+        IN IF wire = Null THEN t ELSE IF heads # {} \/ name = Absent THEN t
+           ELSE SetSlots(SetSlots(s1, ice, [role |-> role]), wire, IF isOurs THEN [setup |-> SdpOf(text, media, N("setup"))] ELSE [print |-> SdpFingerprint(text, media), theirs |-> SdpOf(text, media, N("setup"))])
+      noted == WebFold(LAMBDA t, i : Note(t, i, parsed, isLocal), got.s, [i \in DOMAIN parsed.media |-> i])
+      \* The transports that an answer makes learn what the offer said.
+      offer == PeerParsed(s, PeerOr(Slots(s, this).pendingRemote, Slots(s, this).currentRemote))
+      whole == IF ~isLocal \/ type = N("offer") THEN noted ELSE WebFold(LAMBDA t, i : Note(t, i, offer, FALSE), noted, [i \in DOMAIN parsed.media |-> i])
+  IN SetSlots(whole, this, [wires |-> got.list])
+PeerSet(s, this, task, isLocal) ==
+  LET slots == Slots(s, this)
+      type == task.type
+      parsed == SdpParse(task.sdp)
+      fault == PeerFault(s, this, type, parsed, isLocal)
+      bad == PeerSyntax(s, parsed.badLine)
+      isLast == type = N("answer")
+      isOffer == type = N("offer")
+      kept == IF slots.saved = Absent THEN PeerKeep(s, this) ELSE slots.saved
+      made == PeerDescription(SetSlots(s, this, [saved |-> kept]), type, task.sdp)
+      fields == CASE isLast /\ isLocal -> [currentLocal |-> made.v, currentRemote |-> slots.pendingRemote]
+                  [] isLast -> [currentRemote |-> made.v, currentLocal |-> slots.pendingLocal]
+                  [] OTHER -> IF isLocal THEN [pendingLocal |-> made.v] ELSE [pendingRemote |-> made.v]
+      signaling == CASE isLast -> N("stable") [] isOffer -> IF isLocal THEN N("have-local-offer") ELSE N("have-remote-offer") [] OTHER -> IF isLocal THEN N("have-local-pranswer") ELSE N("have-remote-pranswer")
+      \* The transceivers of the sections, one section at a time.
+      Step(got, i) ==
+        LET media == parsed.media[i]
+            said == SdpDirection(parsed, media)
+            way == IF isLocal THEN said ELSE SdpReversed(said)
+            mid == IF SdpMid(media) = Absent THEN PeerFree({SdpMid(parsed.media[k]) : k \in DOMAIN parsed.media} \cup {got.sections[k].mid : k \in DOMAIN got.sections}) ELSE SdpMid(media)
+            section == [mid |-> mid, kind |-> media.kind, isRejected |-> SdpIsRejected(media)]
+            by == SelectSeq(Slots(got.s, this).transceivers, LAMBDA one : Slots(got.s, one).jsep = mid)
+            isNew == PeerOwner(got.s, this, i) = Null
+            owner == IF isNew THEN IF by = <<>> THEN Null ELSE by[1] ELSE PeerOwner(got.s, this, i)
+            met == IF isLocal THEN [s |-> got.s, v |-> owner] ELSE PeerMeet(got.s, this, media, said, i)
+            one == met.v
+            own == Slots(met.s, one)
+            sender == Slots(met.s, own.sender)
+            mapped == SetSlots(met.s, one, [index |-> i, mid |-> mid, jsep |-> mid, codecs |-> SdpCodecs(media)])
+            asked == SdpLayers(media, IF isLocal THEN N("send") ELSE N("recv"))
+            layers == SelectSeq(sender.encodings, LAMBDA encoding : "rid" \in DOMAIN encoding /\ (IF "rid" \in DOMAIN encoding THEN encoding["rid"].value \in Range(asked) ELSE FALSE))
+            cut == IF Len(sender.encodings) < 2 THEN sender.encodings ELSE IF layers = <<>> THEN <<[name \in DOMAIN sender.encodings[1] \ {"rid"} |-> sender.encodings[1][name]]>> ELSE layers
+            sent == IF isOffer THEN mapped ELSE SetSlots(SetSlots(mapped, own.sender, [encodings |-> cut, last |-> Absent, codecs |-> IF SdpSends(way) THEN SdpCodecs(media) ELSE <<>>]), one, [current |-> way, wasSending |-> own.wasSending \/ SdpSends(way)])
+            heard == PeerHears([got EXCEPT !.s = sent], this, one, way, IF ~SdpReceives(way) THEN <<>> ELSE IF SdpHas(media.lines, N("msid")) THEN SdpStreams(media) ELSE <<slots.cname>>)
+            quiet == IF isOffer \/ SdpReceives(way) THEN [got EXCEPT !.s = sent] ELSE PeerHears([got EXCEPT !.s = sent], this, one, way, <<>>)
+            next == IF isLocal THEN quiet ELSE heard
+            told == IF ~isLocal \/ isOffer THEN next ELSE [next EXCEPT !.s = SetSlots(@, one, [fired |-> way])]
+            ended == IF ~isLocal /\ SdpIsRejected(media) /\ ~own.isStopped THEN [told EXCEPT !.s = PeerHalt(@, one)] ELSE told
+            done == IF SdpIsData(media) \/ media.kind \notin {N("audio"), N("video")} THEN got ELSE IF one = Null \/ (isLocal /\ SdpIsRejected(media)) THEN got ELSE IF own.isStopped /\ ~isNew THEN got ELSE ended
+        IN [done EXCEPT !.sections = Append(@, section)]
+      got == WebFold(Step, [s |-> made.s, sections |-> <<>>, adds |-> <<>>, drops |-> <<>>, mutes |-> <<>>, tracks |-> <<>>], [i \in DOMAIN parsed.media |-> i])
+      wired == PeerWired(SetSlots(got.s, this, [sections |-> got.sections, isOfferer |-> IF isOffer THEN isLocal ELSE slots.isOfferer, signaling |-> signaling] @@ fields), this, parsed, type, isLocal)
+      names == {SdpOf(parsed, parsed.media[i], N("ice-ufrag")) : i \in DOMAIN parsed.media}
+      local == IF isLocal THEN parsed ELSE PeerParsed(s, slots.pendingLocal)
+      mine == {SdpOf(local, local.media[i], N("ice-ufrag")) : i \in DOMAIN local.media}
+      isReplaced == isLast /\ slots.replaced \cap mine = {}
+      iced == SetSlots(wired, this, (IF isReplaced THEN [replaced |-> {}] ELSE <<>>) @@ (IF isLast THEN [pendingLocal |-> Null, pendingRemote |-> Null, lastOffer |-> <<>>, lastAnswer |-> <<>>, saved |-> Absent] ELSE <<>>))
+      first == SelectSeq(parsed.media, LAMBDA media : ~SdpIsRejected(media) /\ SdpOf(parsed, media, N("ice-ufrag")) # Absent)
+      named == IF ~isLocal \/ first = <<>> THEN iced ELSE SetSlots(iced, this, [ice |-> [name |-> SdpOf(parsed, first[1], N("ice-ufrag")), password |-> SdpOf(parsed, first[1], N("ice-pwd"))]])
+      \* A rejected section's stopped transceiver goes, and so do the transports that nothing uses.
+      Stays(one) == LET own == Slots(named, one) IN ~(own.isStopped /\ own.index \in DOMAIN got.sections /\ (IF own.index \in DOMAIN got.sections THEN got.sections[own.index].isRejected ELSE FALSE))
+      stayed == IF ~isLast THEN named ELSE SetSlots(named, this, [transceivers |-> SelectSeq(Slots(named, this).transceivers, Stays), isNeeded |-> FALSE])
+      gone == IF ~isLast THEN <<>> ELSE SelectSeq(slots.wires \o kept.wires, LAMBDA wire : wire # Null /\ wire \notin Range(Slots(named, this).wires))
+      shut == PeerShut(stayed, this, gone)
+      tied == ChannelsSet(shut, this, parsed, type)
+      heardAll == IF isLocal /\ isOffer THEN tied ELSE PeerGiven(tied, this, IF isLocal THEN PeerParsed(s, PeerOr(slots.pendingRemote, slots.currentRemote)) ELSE parsed)
+      updated == IF isLast THEN PeerUpdate(heardAll, this) ELSE heardAll
+      told == PeerTell(PeerRefresh(updated, this, <<>>), this, got, signaling # slots.signaling)
+      begun == PeerStream(PeerBegin(told, this), this)
+  IN CASE fault = "syntax" -> PeerDone(bad.s, this, FALSE, bad.v)
+       [] fault # "none" -> PeerRefuse(s, this, fault)
+       [] type = N("rollback") -> PeerDone(PeerUpdate(PeerRollback(s, this), this), this, TRUE, Undefined)
+       [] OTHER -> PeerDone(IF Slots(told, this).isClosed THEN told ELSE begun, this, TRUE, Undefined)
+RTCPeerConnection_close(s, this, a) ==
+  LET slots == Slots(s, this)
+      wires == SelectSeq(slots.wires, LAMBDA wire : wire # Null)
+      Halt(t, one) == IF Slots(t, one).isStopped THEN t ELSE PeerHaltBy(t, one, FALSE)
+      Close(t, wire) ==
+        LET other == PeerAcross(t, wire)
+            s1 == SetSlots(SetSlots(t, wire, [state |-> N("closed")]), Slots(t, wire).ice, [state |-> N("closed")])
+        IN IF other = Null THEN s1 ELSE PeerLater(s1, Slots(t, other).peer, 2, [step |-> "gone", wire |-> other, name |-> Slots(t, Slots(t, wire).ice).own.name])
+      s1 == WebFold(Halt, s, slots.transceivers)
+      s2 == WebFold(Close, ChannelsLost(s1, this), wires)
+      s3 == SetSlots(s2, this, [isClosed |-> TRUE, signaling |-> N("closed"), iceState |-> N("closed"), connection |-> N("closed")])
+  IN Ok(IF slots.isClosed THEN s ELSE SetWebState(s3, [peers |-> SelectSeq(WebState(s3).peers, LAMBDA one : one # this)]), Undefined)
+SdpLines(text) ==
+  LET raw == WebSplitOn(text, 10)
+      cut == [i \in DOMAIN raw |-> IF raw[i] # <<>> THEN IF raw[i][Len(raw[i])] = 13 THEN SubSeq(raw[i], 1, Len(raw[i]) - 1) ELSE raw[i] ELSE raw[i]]
+  IN IF cut[Len(cut)] = <<>> THEN SubSeq(cut, 1, Len(cut) - 1) ELSE cut
+SdpIsLine(line) == IF Len(line) < 2 THEN FALSE ELSE line[1] \in 97..122 /\ line[2] = 61
+SdpParts(line) == SelectSeq(WebSplitOn(line, 32), LAMBDA part : part # <<>>)
+SdpIsGood(line) ==
+  LET parts == SdpParts(WebFrom(line, 3)) IN
+  IF ~SdpIsLine(line) THEN FALSE ELSE CASE line[1] = 109 -> Len(parts) >= 4 /\ (IF Len(parts) >= 4 THEN WebDigitsOf(parts[2]) \in 0..65535 ELSE FALSE) [] line[1] = 118 -> line = N("v=0") [] OTHER -> TRUE
+SdpParse(text) ==
+  LET lines == SdpLines(text)
+      bad == SelectSeq([i \in DOMAIN lines |-> i], LAMBDA i : ~SdpIsGood(lines[i]))
+      Holds(letter) == \E i \in DOMAIN lines : FetchStarts(lines[i], <<letter, 61>>)
+      badLine == CASE lines = <<>> -> 1 [] bad # <<>> -> bad[1] [] lines[1] # N("v=0") -> 1 [] ~Holds(111) \/ ~Holds(115) \/ ~Holds(116) -> Len(lines) [] OTHER -> 0
+      Short(line) == IF line[1] = 97 THEN WebFrom(line, 3) ELSE line
+      Step(got, line) ==
+        LET parts == SdpParts(WebFrom(line, 3)) IN
+        IF line[1] = 109 THEN [got EXCEPT !.media = Append(@, [kind |-> parts[1], port |-> WebDigitsOf(parts[2]), protocol |-> parts[3], formats |-> SubSeq(parts, 4, Len(parts)), lines |-> <<>>])]
+        ELSE IF got.media = <<>> THEN [got EXCEPT !.session = Append(@, Short(line))] ELSE [got EXCEPT !.media[Len(got.media)].lines = Append(@, Short(line))]
+  IN IF badLine # 0 THEN [badLine |-> badLine, session |-> <<>>, media |-> <<>>] ELSE WebFold(Step, [badLine |-> 0, session |-> <<>>, media |-> <<>>], lines)
+SdpAll(lines, name) ==
+  LET found == SelectSeq(lines, LAMBDA line : line = name \/ FetchStarts(line, name \o <<58>>)) IN [i \in DOMAIN found |-> WebFrom(found[i], Len(name) + 2)]
+SdpFirst(lines, name) == LET all == SdpAll(lines, name) IN IF all = <<>> THEN Absent ELSE all[1]
+SdpHas(lines, name) == SdpAll(lines, name) # <<>>
+SdpMid(media) == SdpFirst(media.lines, N("mid"))
+SdpOf(parsed, media, name) == LET own == SdpFirst(media.lines, name) IN IF own = Absent THEN SdpFirst(parsed.session, name) ELSE own
+SdpIsBundleOnly(media) == SdpHas(media.lines, N("bundle-only"))
+SdpIsRejected(media) == media.port = 0 /\ ~SdpIsBundleOnly(media)
+SdpIsData(media) == media.kind = N("application")
+SdpDirection(parsed, media) ==
+  LET Found(lines) == SelectSeq(lines, LAMBDA line : line \in Range(SdpWays))
+      own == Found(media.lines)
+      whole == Found(parsed.session)
+  IN IF SdpIsRejected(media) THEN N("inactive") ELSE IF own # <<>> THEN own[1] ELSE IF whole # <<>> THEN whole[1] ELSE N("sendrecv")
+SdpSends(way) == way \in {N("sendrecv"), N("sendonly")}
+SdpReceives(way) == way \in {N("sendrecv"), N("recvonly")}
+SdpWay(isSending, isReceiving) == IF isSending THEN IF isReceiving THEN N("sendrecv") ELSE N("sendonly") ELSE IF isReceiving THEN N("recvonly") ELSE N("inactive")
+SdpReversed(way) == SdpWay(SdpReceives(way), SdpSends(way))
+SdpBoth(one, other) == SdpWay(SdpSends(one) /\ SdpSends(other), SdpReceives(one) /\ SdpReceives(other))
+SdpStreams(media) ==
+  LET values == SdpAll(media.lines, N("msid"))
+      ids == [i \in DOMAIN values |-> WebSplitOn(values[i], 32)[1]]
+  IN SelectSeq([i \in DOMAIN ids |-> IF \E j \in 1..(i - 1) : ids[j] = ids[i] THEN <<>> ELSE ids[i]], LAMBDA id : id \notin {<<>>, N("-")})
+SdpGroup(parsed) ==
+  LET groups == SelectSeq(SdpAll(parsed.session, N("group")), LAMBDA group : FetchStarts(group, N("BUNDLE"))) IN IF groups = <<>> THEN <<>> ELSE Tail(SdpParts(groups[1]))
+SdpLayers(media, way) ==
+  LET value == SdpFirst(media.lines, N("simulcast"))
+      parts == IF value = Absent THEN <<>> ELSE SdpParts(value)
+      at == SelectSeq([i \in DOMAIN parts |-> i], LAMBDA i : parts[i] = way /\ i < Len(parts))
+      layers == IF at = <<>> THEN <<>> ELSE WebSplitOn(parts[at[1] + 1], 59)
+      Bare(layer) == LET one == WebSplitOn(layer, 44)[1] IN IF FetchStarts(one, <<126>>) THEN Tail(one) ELSE one
+  IN [i \in DOMAIN layers |-> Bare(layers[i])]
+SdpCodecs(media) ==
+  LET About(name, payload) ==
+        LET found == SelectSeq(SdpAll(media.lines, name), LAMBDA value : SdpParts(value)[1] \in {payload, <<42>>})
+        IN [i \in DOMAIN found |-> WebFrom(found[i], WebFirstOf(found[i], {32}, 1) + 1)]
+      Codec(payload) ==
+        LET maps == About(N("rtpmap"), payload)
+            plain == SelectSeq(SdpStatic, LAMBDA one : IntUnits(one[1]) = payload)
+            map == IF maps # <<>> THEN maps[1] ELSE IF plain # <<>> THEN plain[1][2] ELSE <<>>
+            parts == WebSplitOn(map, 47)
+            formats == About(N("fmtp"), payload)
+        IN IF Len(parts) < 2 \/ WebDigitsOf(payload) < 0 THEN <<>>
+           ELSE <<[payload |-> WebDigitsOf(payload), name |-> parts[1], rate |-> WebDigitsOf(parts[2]), channels |-> IF Len(parts) > 2 THEN WebDigitsOf(parts[3]) ELSE IF media.kind = N("audio") THEN 1 ELSE 0,
+                   format |-> IF formats = <<>> THEN <<>> ELSE formats[1], feedback |-> About(N("rtcp-fb"), payload)]>>
+  IN IF SdpIsData(media) THEN <<>> ELSE ConcatMap(media.formats, Codec)
+SdpParameter(codec, name) ==
+  LET pairs == WebSplitOn(codec.format, 59)
+      cut == [i \in DOMAIN pairs |-> WebStrip(pairs[i])]
+      found == SelectSeq(cut, LAMBDA pair : FetchStarts(WebLower(pair), name \o <<61>>))
+  IN IF found = <<>> THEN Absent ELSE WebFrom(found[1], Len(name) + 2)
+SdpParameterOr(codec, name, default) == LET value == SdpParameter(codec, name) IN IF value = Absent THEN default ELSE value
+SdpIsRetransmission(codec) == WebLower(codec.name) = N("rtx")
+SdpIsSame(one, other) ==
+  LET name == WebLower(one.name)
+      Agree(key, default) == WebLower(SdpParameterOr(one, key, default)) = WebLower(SdpParameterOr(other, key, default))
+      Profile(codec) == SubSeq(WebLower(SdpParameterOr(codec, N("profile-level-id"), N("420010"))), 1, 4)
+  IN /\ name = WebLower(other.name) /\ one.rate = other.rate /\ one.channels = other.channels
+     /\ CASE name = N("h264") -> Agree(N("packetization-mode"), N("0")) /\ Profile(one) = Profile(other) [] name = N("vp9") -> Agree(N("profile-id"), N("0")) [] OTHER -> TRUE
+SdpShared(list, other) ==
+  LET Meets(codec) == ~SdpIsRetransmission(codec) /\ \E i \in DOMAIN other : SdpIsSame(codec, other[i])
+      main == SelectSeq(list, Meets)
+      payloads == {IntUnits(main[i].payload) : i \in DOMAIN main}
+      canRepeat == \E i \in DOMAIN other : SdpIsRetransmission(other[i])
+  IN SelectSeq(list, LAMBDA codec : Meets(codec) \/ (SdpIsRetransmission(codec) /\ canRepeat /\ SdpParameter(codec, N("apt")) \in payloads))
+SdpOwnCodecs(kind) ==
+  LET Sound(payload, name, rate, channels, format) == [payload |-> payload, name |-> name, rate |-> rate, channels |-> channels, format |-> format, feedback |-> IF payload = 111 THEN <<N("transport-cc")>> ELSE <<>>]
+      Film(payload, name, format) == [payload |-> payload, name |-> name, rate |-> 90000, channels |-> 0, format |-> format, feedback |-> SdpVideoFeedback]
+      Again(payload) == [payload |-> payload + 1, name |-> N("rtx"), rate |-> 90000, channels |-> 0, format |-> N("apt=") \o IntUnits(payload), feedback |-> <<>>]
+  IN IF kind = N("audio")
+     THEN <<Sound(111, N("opus"), 48000, 2, N("minptime=10;useinbandfec=1")), Sound(63, N("red"), 48000, 2, N("111/111")), Sound(9, N("G722"), 8000, 1, <<>>), Sound(0, N("PCMU"), 8000, 1, <<>>), Sound(8, N("PCMA"), 8000, 1, <<>>),
+            Sound(13, N("CN"), 8000, 1, <<>>), Sound(110, N("telephone-event"), 48000, 1, <<>>), Sound(126, N("telephone-event"), 8000, 1, <<>>)>>
+     ELSE <<Film(96, N("VP8"), <<>>), Again(96), Film(102, N("H264"), N("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f")), Again(102),
+            Film(104, N("H264"), N("level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42001f")), Again(104),
+            Film(106, N("H264"), N("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f")), Again(106),
+            Film(108, N("H264"), N("level-asymmetry-allowed=1;packetization-mode=0;profile-level-id=42e01f")), Again(108),
+            Film(98, N("VP9"), N("profile-id=0")), Again(98), [Film(114, N("red"), <<>>) EXCEPT !.feedback = <<>>], Again(114), [Film(116, N("ulpfec"), <<>>) EXCEPT !.feedback = <<>>]>>
+SdpOwnExtensions(kind) ==
+  LET Of(id, name) == <<id, N("urn:ietf:params:rtp-hdrext:") \o name>>
+      sent == <<2, N("http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time")>>
+      wide == <<3, N("http://www.ietf.org/id/draft-holmer-rmcat-transport-wide-cc-extensions-01")>>
+  IN IF kind = N("audio") THEN <<Of(1, N("ssrc-audio-level")), sent, wide, Of(4, N("sdes:mid"))>>
+     ELSE <<Of(14, N("toffset")), sent, <<13, N("urn:3gpp:video-orientation")>>, wide, Of(4, N("sdes:mid")), Of(10, N("sdes:rtp-stream-id")), Of(11, N("sdes:repaired-rtp-stream-id"))>>
+SdpExtensions(media) ==
+  LET values == SdpAll(media.lines, N("extmap"))
+      One(value) == LET parts == SdpParts(value) IN IF Len(parts) < 2 THEN <<>> ELSE LET id == WebDigitsOf(WebSplitOn(parts[1], 47)[1]) IN IF id < 1 THEN <<>> ELSE <<<<id, parts[2]>>>>
+  IN ConcatMap(values, One)
+SdpFingerprint(parsed, media) == LET value == SdpOf(parsed, media, N("fingerprint")) IN IF value = Absent THEN Absent ELSE LET parts == SdpParts(value) IN IF Len(parts) < 2 THEN Absent ELSE [algorithm |-> WebLower(parts[1]), value |-> WebUpper(parts[2])]
+SdpCodecLines(codec) ==
+  LET payload == IntUnits(codec.payload) \o <<32>> IN
+  <<N("rtpmap:") \o payload \o codec.name \o <<47>> \o IntUnits(codec.rate) \o (IF codec.channels > 1 THEN <<47>> \o IntUnits(codec.channels) ELSE <<>>)>>
+  \o [i \in DOMAIN codec.feedback |-> N("rtcp-fb:") \o payload \o codec.feedback[i]] \o (IF codec.format = <<>> THEN <<>> ELSE <<N("fmtp:") \o payload \o codec.format>>)
+SdpTransport(one) ==
+  <<N("ice-ufrag:") \o one.ice.name, N("ice-pwd:") \o one.ice.password, N("ice-options:trickle"), N("fingerprint:sha-256 ") \o one.print, N("setup:") \o one.setup, N("mid:") \o one.mid>>
+SdpSection(one) ==
+  LET isData == one.kind = N("application")
+      isVideo == one.kind = N("video")
+      streams == IF one.streams = <<>> THEN <<<<45>>>> ELSE one.streams
+      Rids(list, way) == [i \in DOMAIN list |-> N("rid:") \o list[i] \o <<32>> \o way]
+      casts == IF one.layers = <<>> THEN <<>> ELSE <<N("simulcast:send ") \o JoinUnits(one.layers, <<59>>)>>
+      takes == IF one.receives = <<>> THEN <<>> ELSE <<N("simulcast:recv ") \o JoinUnits(one.receives, <<59>>)>>
+      about == IF isData THEN <<N("sctp-port:5000"), N("max-message-size:262144")>>
+               ELSE [i \in DOMAIN one.extensions |-> N("extmap:") \o IntUnits(one.extensions[i][1]) \o <<32>> \o one.extensions[i][2]] \o <<one.way>>
+                    \o (IF SdpSends(one.way) THEN [i \in DOMAIN streams |-> N("msid:") \o streams[i] \o <<32>> \o one.track] ELSE <<>>)
+                    \o <<N("rtcp-mux")>> \o (IF isVideo THEN <<N("rtcp-rsize")>> ELSE <<>>) \o ConcatMap(one.codecs, SdpCodecLines)
+                    \o Rids(one.layers, N("send")) \o Rids(one.receives, N("recv")) \o casts \o takes
+                    \o (IF SdpSends(one.way) /\ one.layers = <<>> THEN <<N("ssrc:") \o IntUnits(one.source) \o N(" cname:") \o one.name>> ELSE <<>>)
+      lines == <<N("rtcp:9 IN IP4 0.0.0.0")>> \o SdpTransport(one) \o (IF one.isBundleOnly THEN <<N("bundle-only")>> ELSE <<>>) \o about
+  IN [kind |-> one.kind, port |-> one.port, protocol |-> IF isData THEN N("UDP/DTLS/SCTP") ELSE N("UDP/TLS/RTP/SAVPF"),
+      formats |-> IF isData THEN <<N("webrtc-datachannel")>> ELSE [i \in DOMAIN one.codecs |-> IntUnits(one.codecs[i].payload)], lines |-> <<N("c=IN IP4 0.0.0.0")>> \o (IF isData THEN Tail(lines) ELSE lines)]
+SdpRejected(media, mid) == [media EXCEPT !.port = 0, !.lines = <<N("c=IN IP4 0.0.0.0"), N("inactive")>> \o (IF mid = Absent THEN <<>> ELSE <<N("mid:") \o mid>>)]
+SdpWrite(parsed) ==
+  LET Long(line) == (IF SdpIsLine(line) THEN line ELSE N("a=") \o line) \o <<13, 10>>
+      One(media) == N("m=") \o media.kind \o <<32>> \o IntUnits(media.port) \o <<32>> \o media.protocol \o <<32>> \o JoinUnits(media.formats, <<32>>) \o <<13, 10>> \o ConcatMap(media.lines, Long)
+  IN ConcatMap(parsed.session, Long) \o ConcatMap(parsed.media, One)
+SdpCandidate(text) ==
+  LET parts == SdpParts(IF FetchStarts(text, N("candidate:")) THEN WebFrom(text, 11) ELSE <<>>)
+      From9(name) == LET at == SelectSeq([i \in DOMAIN parts |-> i], LAMBDA i : i >= 9 /\ i % 2 = 1 /\ i < Len(parts) /\ parts[i] = name) IN IF at = <<>> THEN Absent ELSE parts[at[1] + 1]
+      related == From9(N("rport"))
+  IN IF Len(parts) < 8 THEN Absent
+     ELSE IF parts[7] # N("typ") \/ WebDigitsOf(parts[2]) \notin 1..256 \/ (\E i \in DOMAIN parts[4] : parts[4][i] \notin 48..57) \/ WebDigitsOf(parts[6]) \notin 0..65535 \/ WebLower(parts[3]) \notin {N("udp"), N("tcp")}
+             \/ parts[8] \notin {N("host"), N("srflx"), N("prflx"), N("relay")} THEN Absent
+     ELSE [foundation |-> parts[1], component |-> WebDigitsOf(parts[2]), protocol |-> WebLower(parts[3]), priority |-> StrToNum(parts[4]), address |-> parts[5], port |-> WebDigitsOf(parts[6]), type |-> parts[8],
+           tcpType |-> From9(N("tcptype")), relatedAddress |-> From9(N("raddr")), relatedPort |-> IF related = Absent THEN Absent ELSE WebDigitsOf(related), name |-> From9(N("ufrag"))]
+PeerPlain(kind) == [active |-> True] @@ (IF kind = N("video") THEN [scaleResolutionDownBy |-> IntV(1)] ELSE <<>>)
+PeerAdd(s, this, kind, track, streams, encodings, direction) ==
+  LET isSound == kind = N("audio")
+      source == CaptureSource(s, [kind |-> "peer", type |-> IF isSound THEN "audio" ELSE "video", isMuted |-> TRUE, label |-> N("remote ") \o kind])
+      heard == CaptureTrack(source.s, source.v)
+      name == CaptureUuid(heard.s)
+      number == WebNextId(name.s)
+      sender == WebAlloc(number.s, "RTCRtpSender", [track |-> track, name |-> IF track = Null THEN name.v ELSE O(s, track).slots.id, streams |-> streams, encodings |-> encodings, codecs |-> <<>>, last |-> Absent,
+                                                   source |-> 100000 + number.v, dtmf |-> Null])
+      receiver == WebAlloc(sender.s, "RTCRtpReceiver", [track |-> heard.v, streams |-> <<>>, target |-> Null])
+      made == WebAlloc(receiver.s, "RTCRtpTransceiver",
+                       [peer |-> this, kind |-> kind, direction |-> direction, current |-> Absent, isStopping |-> FALSE, isStopped |-> FALSE, isAdded |-> FALSE, isGuest |-> FALSE, index |-> 0, mid |-> Absent, jsep |-> Absent,
+                        codecs |-> <<>>, preferred |-> <<>>, sender |-> sender.v, receiver |-> receiver.v, fired |-> Absent, wasSending |-> FALSE])
+      tones == WebAlloc(made.s, "RTCDTMFSender", [sender |-> sender.v, tones |-> <<>>, duration |-> 100, gap |-> 70, isPlaying |-> FALSE])
+      s1 == IF isSound THEN SetSlots(tones.s, sender.v, [dtmf |-> tones.v]) ELSE made.s
+      s2 == SetSlots(SetSlots(s1, sender.v, [transceiver |-> made.v]), receiver.v, [transceiver |-> made.v])
+  IN [s |-> SetSlots(s2, this, [transceivers |-> Append(Slots(s2, this).transceivers, made.v)]), v |-> made.v]
+PeerHush(s, one, isTold) ==
+  LET own == Slots(s, one)
+      track == Slots(s, own.receiver).track
+      s1 == SetSlots(s, one, [direction |-> N("inactive"), isStopping |-> TRUE])
+  IN IF isTold THEN CaptureEnded(s1, track) ELSE IF O(s, track).slots.isLive THEN CaptureStopped(s1, track) ELSE s1
+PeerHaltBy(s, one, isTold) ==
+  LET own == Slots(s, one)
+      hushed == IF own.isStopping THEN s ELSE PeerHush(s, one, isTold)
+  IN SetSlots(SetSlots(hushed, one, [isStopped |-> TRUE, current |-> Absent]), own.receiver, [streams |-> <<>>])
+PeerHalt(s, one) == PeerHaltBy(s, one, TRUE)
+PeerLive(s, this) == SelectSeq(Slots(s, this).transceivers, LAMBDA one : ~Slots(s, one).isStopped)
+RTCPeerConnection_getSenders(s, this, a) == LET live == PeerLive(s, this) IN CreateArrayFromList(s, [i \in DOMAIN live |-> Slots(s, live[i]).sender])
+RTCPeerConnection_getReceivers(s, this, a) == LET live == PeerLive(s, this) IN CreateArrayFromList(s, [i \in DOMAIN live |-> Slots(s, live[i]).receiver])
+RTCPeerConnection_getTransceivers(s, this, a) == CreateArrayFromList(s, Slots(s, this).transceivers)
+PeerIds(s, streams) ==
+  LET ids == [i \in DOMAIN streams |-> O(s, streams[i]).slots.id]
+      fresh == SelectSeq([i \in DOMAIN ids |-> i], LAMBDA i : \A k \in 1..(i - 1) : ids[k] # ids[i])
+  IN [i \in DOMAIN fresh |-> ids[fresh[i]]]
+RTCPeerConnection_addTrack(s, this, a) ==
+  LET track == a[1]
+      kind == IF O(s, track).slots.kind = "audio" THEN N("audio") ELSE N("video")
+      ids == PeerIds(s, a[2])
+      live == PeerLive(s, this)
+      Is(one) == LET own == Slots(s, one) IN Slots(s, own.sender).track = Null /\ own.kind = kind /\ ~own.isStopping /\ ~own.wasSending
+      free == SelectSeq(live, Is)
+      way == Slots(s, free[1]).direction
+      reused == SetSlots(SetSlots(s, Slots(s, free[1]).sender, [track |-> track, name |-> O(s, track).slots.id, streams |-> ids]), free[1], [isAdded |-> TRUE, direction |-> SdpWay(TRUE, SdpReceives(way))])
+      made == PeerAdd(s, this, kind, track, ids, <<PeerPlain(kind)>>, N("sendrecv"))
+      got == IF free # <<>> THEN [s |-> reused, v |-> free[1]] ELSE [s |-> SetSlots(made.s, made.v, [isAdded |-> TRUE]), v |-> made.v]
+  IN IF Slots(s, this).isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF \E i \in DOMAIN live : Slots(s, Slots(s, live[i]).sender).track = track THEN WebThrow(s, "InvalidAccessError")
+     ELSE Ok(PeerUpdate(got.s, this), Slots(got.s, got.v).sender)
+RTCPeerConnection_removeTrack(s, this, a) ==
+  LET sender == Slots(s, a[1])
+      own == Slots(s, sender.transceiver)
+      s1 == SetSlots(SetSlots(s, a[1], [track |-> Null]), sender.transceiver, [direction |-> SdpWay(FALSE, SdpReceives(own.direction))])
+  IN IF Slots(s, this).isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF own.peer # this THEN WebThrow(s, "InvalidAccessError")
+     ELSE Ok(IF own.isStopping \/ sender.track = Null \/ sender.transceiver \notin Range(PeerLive(s, this)) THEN s ELSE PeerUpdate(s1, this), Undefined)
+PeerRidFits(rid) == rid # <<>> /\ Len(rid) <= 16 /\ \A i \in DOMAIN rid : rid[i] \in (48..57) \cup (65..90) \cup (97..122)
+PeerWithout(encoding, names) == [name \in DOMAIN encoding \ names |-> encoding[name]]
+PeerHasAny(encodings, name) == \E i \in DOMAIN encodings : name \in DOMAIN encodings[i]
+PeerBelow(encodings, name, least) == \E i \in DOMAIN encodings : name \in DOMAIN encodings[i] /\ (IF name \in DOMAIN encodings[i] THEN NumLess(encodings[i][name].value, least) ELSE FALSE)
+PeerCodecOf(kind, codec) ==
+  [mimeType |-> Str(kind \o <<47>> \o codec.name), clockRate |-> IntV(codec.rate)] @@ (IF kind = N("audio") THEN [channels |-> IntV(codec.channels)] ELSE <<>>) @@ (IF codec.format = <<>> THEN <<>> ELSE [sdpFmtpLine |-> Str(codec.format)])
+PeerCapable(kind) ==
+  LET own == SdpOwnCodecs(kind)
+      main == SelectSeq(own, LAMBDA codec : ~SdpIsRetransmission(codec))
+      again == SelectSeq(own, SdpIsRetransmission)
+  IN main \o (IF again = <<>> THEN <<>> ELSE <<[again[1] EXCEPT !.format = <<>>]>>)
+PeerNames(given, kind, codec, isLoose) ==
+  LET full == PeerCodecOf(kind, codec)
+      format == IF "sdpFmtpLine" \in DOMAIN given THEN given["sdpFmtpLine"].value ELSE <<>>
+      Parts(line) == LET pairs == WebSplitOn(line, 59) IN {WebLower(WebStrip(pairs[i])) : i \in DOMAIN pairs}
+      channels == IF "channels" \in DOMAIN given THEN given["channels"] ELSE IF kind = N("audio") THEN IntV(1) ELSE Absent
+  IN WebLower(given["mimeType"].value) = WebLower(full["mimeType"].value) /\ NumEqual(given["clockRate"].value, full["clockRate"].value) /\ (IF kind = N("audio") THEN NumEqual(channels.value, full["channels"].value) ELSE channels = Absent)
+     /\ (IF isLoose THEN SdpIsSame([codec EXCEPT !.format = format], codec) ELSE Parts(format) = Parts(codec.format))
+PeerNamed(given, kind, list, isLoose) == SelectSeq(list, LAMBDA codec : PeerNames(given, kind, codec, isLoose))
+PeerCapabilities(s, a) ==
+  LET kind == a[1].value
+      codecs == PeerCapable(kind)
+      extensions == SdpOwnExtensions(kind)
+  IN IF kind \notin {N("audio"), N("video")} THEN Ok(s, Null)
+     ELSE CaptureGive(s, "RTCRtpCapabilities", [codecs |-> [i \in DOMAIN codecs |-> PeerCodecOf(kind, codecs[i])], headerExtensions |-> [i \in DOMAIN extensions |-> [uri |-> Str(extensions[i][2])]]])
+RTCRtpSender_getCapabilities(s, this, a) == PeerCapabilities(s, a)
+RTCRtpReceiver_getCapabilities(s, this, a) == PeerCapabilities(s, a)
+RTCPeerConnection_addTransceiver(s, this, a) ==
+  LET isName == IsString(a[1])
+      kind == IF isName THEN a[1].value ELSE IF O(s, a[1]).slots.kind = "audio" THEN N("audio") ELSE N("video")
+      isVideo == kind = N("video")
+      init == a[2]
+      given == init["sendEncodings"]
+      rids == SelectSeq(given, LAMBDA encoding : "rid" \in DOMAIN encoding)
+      names == [i \in DOMAIN rids |-> rids[i]["rid"].value]
+      isOdd == (\E i \in DOMAIN names : ~PeerRidFits(names[i])) \/ (names # <<>> /\ Len(names) # Len(given)) \/ Cardinality(Range(names)) # Len(names) \/ (names = <<>> /\ Len(given) > 1)
+      isStrange == \E i \in DOMAIN given : "codec" \in DOMAIN given[i] /\ (IF "codec" \in DOMAIN given[i] THEN PeerNamed(given[i]["codec"], kind, SelectSeq(PeerCapable(kind), PeerIsMain), FALSE) = <<>> ELSE FALSE)
+      plain == IF isVideo THEN given ELSE [i \in DOMAIN given |-> PeerWithout(given[i], {"scaleResolutionDownBy", "maxFramerate"})]
+      isBad == PeerBelow(plain, "scaleResolutionDownBy", OneNum) \/ PeerBelow(plain, "maxFramerate", PosZero)
+      isScaled == PeerHasAny(plain, "scaleResolutionDownBy")
+      cut == SubSeq(plain, 1, IntegerMin(Len(plain), IF isVideo THEN 3 ELSE 1))
+      sized == IF ~isVideo THEN cut ELSE [i \in DOMAIN cut |-> cut[i] @@ [scaleResolutionDownBy |-> IF isScaled THEN IntV(1) ELSE IntV(2 ^ (Len(cut) - i))]]
+      encodings == IF sized = <<>> THEN <<PeerPlain(kind)>> ELSE IF Len(sized) = 1 THEN <<PeerWithout(sized[1], {"rid"})>> ELSE sized
+      made == PeerAdd(s, this, kind, IF isName THEN Null ELSE a[1], PeerIds(s, init["streams"]), encodings, init["direction"].value)
+  IN IF kind \notin {N("audio"), N("video")} THEN ThrowTypeError(s) ELSE IF Slots(s, this).isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF isOdd THEN ThrowTypeError(s)
+     ELSE IF isStrange THEN WebThrow(s, "OperationError") ELSE IF isBad THEN ThrowError(s, "RangeError") ELSE Ok(PeerUpdate(made.s, this), made.v)
+RTCRtpTransceiver_get_mid(s, this) == Ok(s, CandidateOr(Slots(s, this).mid))
+RTCRtpTransceiver_get_sender(s, this) == Ok(s, Slots(s, this).sender)
+RTCRtpTransceiver_get_receiver(s, this) == Ok(s, Slots(s, this).receiver)
+RTCRtpTransceiver_get_direction(s, this) == LET own == Slots(s, this) IN Ok(s, IF own.isStopping THEN SV("stopped") ELSE Str(own.direction))
+RTCRtpTransceiver_set_direction(s, this, v) ==
+  LET own == Slots(s, this) IN
+  IF own.isStopping \/ Slots(s, own.peer).isClosed THEN WebThrow(s, "InvalidStateError") ELSE IF v.value = own.direction THEN Ok(s, Undefined) ELSE IF v = SV("stopped") THEN ThrowTypeError(s)
+  ELSE Ok(PeerUpdate(SetSlots(s, this, [direction |-> v.value]), own.peer), Undefined)
+RTCRtpTransceiver_get_currentDirection(s, this) == LET own == Slots(s, this) IN Ok(s, IF own.isStopped THEN SV("stopped") ELSE CandidateOr(own.current))
+RTCRtpTransceiver_stop(s, this, a) ==
+  LET own == Slots(s, this) IN
+  IF Slots(s, own.peer).isClosed THEN WebThrow(s, "InvalidStateError") ELSE Ok(IF own.isStopping THEN s ELSE PeerUpdate(PeerHush(s, this, TRUE), own.peer), Undefined)
+RTCRtpTransceiver_setCodecPreferences(s, this, a) ==
+  LET kind == Slots(s, this).kind
+      capable == PeerCapable(kind)
+      found == [i \in DOMAIN a[1] |-> PeerNamed(a[1][i], kind, capable, FALSE)]
+      known == [i \in DOMAIN found |-> found[i][1]]
+      fresh == SelectSeq([i \in DOMAIN found |-> i], LAMBDA i : \A k \in 1..(i - 1) : known[k] # known[i])
+      isOdd == (\E i \in DOMAIN found : found[i] = <<>>) \/ ~\E i \in DOMAIN found : PeerIsMain(known[i])
+  IN IF a[1] = <<>> THEN Ok(SetSlots(s, this, [preferred |-> <<>>]), Undefined) ELSE IF isOdd THEN WebThrow(s, "InvalidModificationError")
+     ELSE Ok(SetSlots(s, this, [preferred |-> [i \in DOMAIN fresh |-> known[fresh[i]]]]), Undefined)
+PeerWireOf(s, one) ==
+  LET own == Slots(s, one)
+      peer == Slots(s, own.peer)
+  IN IF own.index \notin DOMAIN peer.wires \/ own.isStopped THEN Null ELSE peer.wires[own.index]
+PeerAgreed(s, one) ==
+  LET own == Slots(s, one)
+      peer == Slots(s, own.peer)
+      local == PeerParsed(s, peer.currentLocal)
+      remote == PeerParsed(s, peer.currentRemote)
+      isThere == own.index \in DOMAIN local.media /\ own.index \in DOMAIN remote.media
+      theirs == IF isThere THEN SdpExtensions(remote.media[own.index]) ELSE <<>>
+      ours == IF isThere THEN SdpExtensions(local.media[own.index]) ELSE <<>>
+      shared == SelectSeq(ours, LAMBDA extension : \E i \in DOMAIN theirs : theirs[i][2] = extension[2])
+  IN [extensions |-> [i \in DOMAIN shared |-> [uri |-> Str(shared[i][2]), id |-> IntV(shared[i][1]), encrypted |-> False]],
+      isShort |-> IF isThere THEN SdpHas(remote.media[own.index].lines, N("rtcp-rsize")) ELSE FALSE]
+PeerCodecParameters(kind, codecs) == [i \in DOMAIN codecs |-> [payloadType |-> IntV(codecs[i].payload)] @@ PeerCodecOf(kind, codecs[i])]
+RTCRtpSender_getParameters(s, this, a) ==
+  LET slots == Slots(s, this)
+      own == Slots(s, slots.transceiver)
+      agreed == PeerAgreed(s, slots.transceiver)
+      id == CaptureUuid(s)
+      result == [transactionId |-> Str(id.v), encodings |-> slots.encodings, headerExtensions |-> agreed.extensions, codecs |-> PeerCodecParameters(own.kind, slots.codecs),
+                 rtcp |-> [cname |-> Str(Slots(s, own.peer).cname), reducedSize |-> Bool(agreed.isShort)]]
+  IN IF slots.last # Absent THEN CaptureGive(s, "RTCRtpSendParameters", slots.last)
+     ELSE CaptureGive(PeerLater(SetSlots(id.s, this, [last |-> result]), own.peer, 0, [step |-> "forget", sender |-> this]), "RTCRtpSendParameters", result)
+RTCRtpSender_setParameters(s, this, a) ==
+  LET slots == Slots(s, this)
+      own == Slots(s, slots.transceiver)
+      given == a[1]
+      old == slots.last
+      isVideo == own.kind = N("video")
+      encodings == given["encodings"]
+      choosable == IF slots.codecs = <<>> THEN PeerCapable(own.kind) ELSE slots.codecs
+      Rid(encoding) == IF "rid" \in DOMAIN encoding THEN encoding["rid"].value ELSE Absent
+      isChanged == given["transactionId"] # old.transactionId \/ given["codecs"] # old.codecs \/ given["headerExtensions"] # old.headerExtensions \/ given["rtcp"] # old.rtcp \/ Len(encodings) # Len(slots.encodings)
+      isMoved == \E i \in DOMAIN encodings : Rid(encodings[i]) # Rid(slots.encodings[i])
+      isStrange == \E i \in DOMAIN encodings : "codec" \in DOMAIN encodings[i] /\ (IF "codec" \in DOMAIN encodings[i] THEN PeerNamed(encodings[i]["codec"], own.kind, SelectSeq(choosable, PeerIsMain), TRUE) = <<>> ELSE FALSE)
+      plain == [i \in DOMAIN encodings |-> IF isVideo THEN encodings[i] @@ [scaleResolutionDownBy |-> IntV(1)] ELSE PeerWithout(encodings[i], {"scaleResolutionDownBy", "maxFramerate"})]
+      isBad == PeerBelow(plain, "scaleResolutionDownBy", OneNum) \/ PeerBelow(plain, "maxFramerate", PosZero)
+      promise == StreamNewPromise(s)
+  IN IF own.isStopping \/ old = Absent THEN WebThrow(s, "InvalidStateError") ELSE IF isChanged THEN WebThrow(s, "InvalidModificationError") ELSE IF isMoved \/ isStrange THEN WebThrow(s, "InvalidModificationError")
+     ELSE IF isBad THEN ThrowError(s, "RangeError") ELSE Ok(PeerLater(promise.s, own.peer, 0, [step |-> "configured", sender |-> this, encodings |-> plain, promise |-> promise.v]), promise.v)
+RTCRtpSender_get_track(s, this) == Ok(s, Slots(s, this).track)
+RTCRtpSender_get_transport(s, this) == Ok(s, PeerWireOf(s, Slots(s, this).transceiver))
+RTCRtpSender_get_dtmf(s, this) == Ok(s, Slots(s, this).dtmf)
+RTCRtpSender_setStreams(s, this, a) ==
+  LET peer == Slots(s, Slots(s, this).transceiver).peer IN
+  IF Slots(s, peer).isClosed THEN WebThrow(s, "InvalidStateError") ELSE Ok(PeerUpdate(SetSlots(s, this, [streams |-> PeerIds(s, a[1])]), peer), Undefined)
+RTCRtpSender_replaceTrack(s, this, a) ==
+  LET own == Slots(s, Slots(s, this).transceiver)
+      kind == IF a[1] = Null THEN own.kind ELSE IF O(s, a[1]).slots.kind = "audio" THEN N("audio") ELSE N("video")
+  IN IF kind # own.kind THEN ThrowTypeError(s) ELSE PeerChain(s, own.peer, [step |-> "replace", type |-> Absent, sender |-> this, track |-> a[1]])
+PeerSends(s, this, task) ==
+  LET sender == task.sender
+      slots == Slots(s, sender)
+  IN CASE task.step = "replaced" -> PeerDone(PeerStream(SetSlots(s, sender, [track |-> task.track]), this), this, TRUE, Undefined)
+       [] task.step = "forget" -> SetSlots(s, sender, [last |-> Absent])
+       [] task.step = "configured" -> StreamResolve(SetSlots(s, sender, [last |-> Absent, encodings |-> task.encodings]), task.promise, Undefined)
+       [] task.step = "tone" -> PeerTone(s, this, slots.dtmf)
+RTCRtpReceiver_get_track(s, this) == Ok(s, Slots(s, this).track)
+RTCRtpReceiver_get_transport(s, this) == Ok(s, PeerWireOf(s, Slots(s, this).transceiver))
+RTCRtpReceiver_get_jitterBufferTarget(s, this) == Ok(s, Slots(s, this).target)
+RTCRtpReceiver_set_jitterBufferTarget(s, this, v) ==
+  IF v # Null /\ (IF v = Null THEN FALSE ELSE NumLess(v.value, PosZero) \/ NumLess(NumFromInt(4000), v.value)) THEN ThrowError(s, "RangeError") ELSE Ok(SetSlots(s, this, [target |-> v]), Undefined)
+RTCRtpReceiver_getParameters(s, this, a) ==
+  LET one == Slots(s, this).transceiver
+      own == Slots(s, one)
+      agreed == PeerAgreed(s, one)
+      isHeard == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
+  IN CaptureGive(s, "RTCRtpReceiveParameters", [headerExtensions |-> agreed.extensions, codecs |-> PeerCodecParameters(own.kind, IF isHeard THEN own.codecs ELSE <<>>), rtcp |-> [reducedSize |-> Bool(agreed.isShort)]])
+PeerFar(s, one) ==
+  LET own == Slots(s, one)
+      wire == PeerWireOf(s, one)
+      other == IF wire = Null THEN Null ELSE PeerAcross(s, wire)
+      list == SelectSeq(Slots(s, Slots(s, other).peer).transceivers, LAMBDA far : PeerWireOf(s, far) = other /\ Slots(s, far).kind = own.kind)
+      named == SelectSeq(list, LAMBDA far : Slots(s, far).mid = own.mid)
+  IN IF other = Null THEN Null ELSE IF named # <<>> THEN named[1] ELSE IF list = <<>> THEN Null ELSE list[1]
+PeerSender(s, this) ==
+  LET own == Slots(s, Slots(s, this).transceiver)
+      wire == PeerWireOf(s, Slots(s, this).transceiver)
+      far == PeerFar(s, Slots(s, this).transceiver)
+      their == Slots(s, far)
+      isHeard == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
+      isSent == IF their.current = Absent THEN FALSE ELSE SdpSends(their.current)
+  IN IF ~isHeard \/ far = Null THEN Null ELSE IF Slots(s, wire).state # N("connected") THEN Null
+     ELSE IF ~isSent \/ their.isStopping THEN Null ELSE IF Slots(s, their.sender).track = Null THEN Null ELSE their.sender
+PeerIsSent(s, sender) == LET slots == Slots(s, sender) IN \E i \in DOMAIN slots.encodings : slots.encodings[i]["active"] = True
+RTCRtpReceiver_getSynchronizationSources(s, this, a) ==
+  LET sender == PeerSender(s, this)
+      own == Slots(s, Slots(s, this).transceiver)
+      now == WebClockNumber(s)
+      rate == IF own.kind = N("audio") THEN 48 ELSE 90
+      made == WebOfDictionary(s, "RTCRtpSynchronizationSource", [timestamp |-> Num(now), source |-> IntV(Slots(s, sender).source), rtpTimestamp |-> Num(MathFloor(NumMul(now, NumFromInt(rate))))] @@ (IF rate = 48 THEN [audioLevel |-> IntV(0)] ELSE <<>>))
+  IN IF sender = Null THEN CreateArrayFromList(s, <<>>) ELSE CreateArrayFromList(made.s, <<made.v>>)
+RTCRtpReceiver_getContributingSources(s, this, a) == CreateArrayFromList(s, <<>>)
+RTCTrackEvent_get_streams(s, this) ==
+  LET slots == Slots(s, this) IN WebFrozen(s, this, "frozenStreams", IF "streams" \in DOMAIN slots.init THEN slots.init["streams"] ELSE <<>>)
+PeerSized(s, sender, image) ==
+  LET slots == Slots(s, sender)
+      active == SelectSeq(slots.encodings, LAMBDA encoding : encoding["active"] = True)
+      least == WebFold(LAMBDA best, encoding : MathMin2(best, encoding["scaleResolutionDownBy"].value), active[1]["scaleResolutionDownBy"].value, active)
+      Down(side) == IntegerMax(1, NumToInt(MathFloor(NumDivide(NumFromInt(side), least))))
+      main == SelectSeq(slots.codecs, PeerIsMain)
+      isLevelled == IF main = <<>> THEN FALSE ELSE WebLower(main[1].name) = N("h264")
+      profile == SdpParameterOr(main[1], N("profile-level-id"), N("42000a"))
+      level == SelectSeq(PeerLevels, LAMBDA one : WebHexValue(WebFrom(profile, 5), 1, 0) <= one[1])
+      Blocks(part) == ((Down(image.width) \div part + 15) \div 16) * ((Down(image.height) \div part + 15) \div 16)
+      part == IF ~isLevelled \/ level = <<>> THEN 1 ELSE CHOOSE n \in 1..64 : Blocks(n) <= level[1][2] /\ \A k \in 1..(n - 1) : Blocks(k) > level[1][2]
+  IN <<IntegerMax(1, Down(image.width) \div part), IntegerMax(1, Down(image.height) \div part)>>
+PeerHearing(s, this) == SelectSeq(Slots(s, this).transceivers, LAMBDA one : LET own == Slots(s, one) IN IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current) /\ ~own.isStopping)
+PeerStream(s, this) ==
+  LET slots == Slots(s, this) IN
+  IF slots.isFlowing \/ slots.connection # N("connected") \/ PeerHearing(s, this) = <<>> THEN s ELSE PeerLater(SetSlots(s, this, [isFlowing |-> TRUE]), this, 1, [step |-> "flow"])
+PeerFlow(s, this) ==
+  LET slots == Slots(s, this)
+      Bring(t, one) ==
+        LET receiver == Slots(t, one).receiver
+            track == Slots(t, receiver).track
+            source == O(t, track).slots.source
+            sender == PeerSender(t, receiver)
+            sent == O(t, Slots(t, sender).track).slots
+            from == O(t, sent.source).slots
+            isMoving == IF sender = Null THEN FALSE ELSE sent.isLive /\ PeerIsSent(t, sender)
+            image == from.image
+            counted == SetSlots(t, source, [count |-> O(t, source).slots.count + 1])
+            shown == SetSlots(counted, source, [image |-> image, modes |-> <<PeerSized(t, sender, image) \o <<NumFromInt(30)>>>>])
+            brought == IF Slots(t, one).kind = N("audio") THEN counted ELSE IF image = Absent THEN t ELSE IF ~sent.isEnabled THEN counted ELSE FeedPlain(CaptureFitted(shown, source), source)
+        IN IF isMoving THEN CaptureMute(SetSlots(brought, source, [isMuted |-> FALSE]), track, FALSE) ELSE t
+      s1 == SetSlots(s, this, [isFlowing |-> FALSE])
+      s2 == WebFold(Bring, s1, PeerHearing(s, this))
+      isOn == ~Slots(s2, this).isClosed /\ Slots(s2, this).connection = N("connected") /\ PeerHearing(s2, this) # <<>>
+  IN IF isOn THEN PeerLater(SetSlots(s2, this, [isFlowing |-> TRUE]), this, 100, [step |-> "flow"]) ELSE s2
+PeerCanTone(s, this) ==
+  LET sender == Slots(s, Slots(s, this).sender)
+      own == Slots(s, sender.transceiver)
+      isSending == IF own.current = Absent THEN FALSE ELSE SdpSends(own.current)
+  IN Slots(s, own.peer).connection = N("connected") /\ ~own.isStopping /\ isSending /\ sender.encodings[1]["active"] = True /\ \E i \in DOMAIN sender.codecs : WebLower(sender.codecs[i].name) = N("telephone-event")
+RTCDTMFSender_get_canInsertDTMF(s, this) == Ok(s, Bool(PeerCanTone(s, this)))
+RTCDTMFSender_get_toneBuffer(s, this) == Ok(s, Str(Slots(s, this).tones))
+RTCDTMFSender_insertDTMF(s, this, a) ==
+  LET slots == Slots(s, this)
+      tones == WebUpper(a[1].value)
+      Within(v, least, most) == NumToInt(MathMin2(MathMax2(v.value, NumFromInt(least)), NumFromInt(most)))
+      s1 == SetSlots(s, this, [tones |-> tones, duration |-> Within(a[2], 40, 6000), gap |-> Within(a[3], 30, 6000)])
+      peer == Slots(s, Slots(s, slots.sender).transceiver).peer
+  IN IF ~PeerCanTone(s, this) THEN WebThrow(s, "InvalidStateError") ELSE IF \E i \in DOMAIN tones : tones[i] \notin (48..57) \cup (65..68) \cup {35, 42, 44} THEN WebThrow(s, "InvalidCharacterError")
+     ELSE Ok(IF tones = <<>> \/ slots.isPlaying THEN s1 ELSE PeerLater(SetSlots(s1, this, [isPlaying |-> TRUE]), peer, 0, [step |-> "tone", sender |-> slots.sender]), Undefined)
+PeerTone(s, peer, this) ==
+  LET slots == Slots(s, this)
+      tone == IF slots.tones = <<>> THEN <<>> ELSE <<slots.tones[1]>>
+      delay == IF tone = <<44>> THEN 2000 ELSE slots.duration + slots.gap
+      still == SetSlots(s, this, [isPlaying |-> FALSE])
+      next == PeerLater(SetSlots(s, this, [tones |-> Tail(slots.tones)]), peer, delay, [step |-> "tone", sender |-> slots.sender])
+      Tell(t) == WebFireWith(t, this, "RTCDTMFToneChangeEvent", N("tonechange"), [tone |-> Str(tone)]).s
+  IN IF ~PeerCanTone(s, this) THEN still ELSE IF slots.tones = <<>> THEN Tell(still) ELSE Tell(next)
+PeerIsSource(s, m) ==
+  LET tracks == IF ~m.isStream THEN <<>> ELSE CaptureLive(s, m.provider, "video") IN IF tracks = <<>> THEN FALSE ELSE O(s, O(s, tracks[1]).slots.source).slots.kind = "peer"
+StatNumber(count) == Num(NumFromInt(count))
+StatLabel(prefix, count) == prefix \o IntUnits(count)
+PeerStatsOf(s, this) ==
+  LET slots == Slots(s, this)
+      now == Num(NumAdd(WebOriginNumber(s), WebClockNumber(s)))
+      One(id, type, owner, list) == [id |-> id, owner |-> owner, list |-> <<<<SV("id"), Str(id)>>, <<SV("timestamp"), now>>, <<SV("type"), Str(type)>>>> \o list]
+      wires == PeerWires(s, this)
+      At(wire) == CHOOSE i \in DOMAIN wires : wires[i] = wire
+      wireId(i) == StatLabel(N("T"), i)
+      \* The frames that a track's source made so far.
+      Count(receiver) == O(s, O(s, Slots(s, receiver).track).slots.source).slots.count
+      Across(wire) == PeerAcross(s, wire)
+      Certificate(id, certificate) ==
+        One(id, N("certificate"), Null, <<<<SV("fingerprint"), Str(Slots(s, certificate).print)>>, <<SV("fingerprintAlgorithm"), SV("sha-256")>>, <<SV("base64Certificate"), Str(EncodeBase64(Slots(s, certificate).der, 1, Base64Digits, FALSE))>>>>)
+      Candidate(id, type, i, candidate) ==
+        LET read == Slots(s, candidate).read IN
+        One(id, type, Null, <<<<SV("transportId"), Str(wireId(i))>>, <<SV("address"), Str(read.address)>>, <<SV("port"), IntV(read.port)>>, <<SV("protocol"), Str(read.protocol)>>, <<SV("candidateType"), Str(read.type)>>, <<SV("priority"), Num(read.priority)>>,
+                              <<SV("foundation"), Str(read.foundation)>>, <<SV("usernameFragment"), Slots(s, candidate).name>>>>)
+      Total(i, isSent) ==
+        LET Of(one) ==
+              LET own == Slots(s, one)
+                  wire == PeerWireOf(s, one)
+                  far == PeerFar(s, one)
+              IN IF wire # wires[i] THEN 0 ELSE IF ~isSent THEN Count(own.receiver) ELSE IF far = Null THEN 0 ELSE Count(Slots(s, far).receiver)
+            sctp == slots.sctp
+            isOwn == IF sctp = Null THEN FALSE ELSE Slots(s, sctp).wire = wires[i]
+            said == IF isOwn THEN WebFold(LAMBDA sum, channel : sum + (IF isSent THEN Slots(s, channel).outBytes ELSE Slots(s, channel).inBytes), 0, slots.channels) ELSE 0
+        IN said + WebFold(LAMBDA sum, one : sum + 100 * Of(one), 0, slots.transceivers)
+      Wire(i) ==
+        LET wire == wires[i]
+            own == Slots(s, wire)
+            ice == Slots(s, own.ice)
+            pair == ice.pair
+            other == Across(wire)
+            local(k) == StatLabel(wireId(i) \o N("L"), k)
+            remote(k) == StatLabel(wireId(i) \o N("R"), k)
+            remotes == IF pair = Null THEN ice.remotes ELSE IF Slots(s, pair).remote \in Range(ice.remotes) THEN ice.remotes ELSE Append(ice.remotes, Slots(s, pair).remote)
+            Place(list, candidate) == CHOOSE k \in DOMAIN list : list[k] = candidate
+            sent == StatNumber(Total(i, TRUE))
+            got == StatNumber(Total(i, FALSE))
+            isSecure == own.certificates # <<>> /\ other # Null
+        IN <<One(wireId(i), N("transport"), Null,
+                 <<<<SV("bytesSent"), sent>>, <<SV("bytesReceived"), got>>, <<SV("dtlsState"), Str(own.state)>>, <<SV("iceState"), Str(ice.state)>>, <<SV("iceRole"), Str(ice.role)>>, <<SV("dtlsRole"), Str(PeerRole(s, wire))>>, <<SV("localCertificateId"), Str(N("CL"))>>, <<SV("selectedCandidatePairChanges"), IntV(ice.changes)>>>>
+                 \o (IF ice.own = Absent THEN <<>> ELSE <<<<SV("iceLocalUsernameFragment"), Str(ice.own.name)>>>>) \o (IF pair = Null THEN <<>> ELSE <<<<SV("selectedCandidatePairId"), Str(wireId(i) \o <<80>>)>>>>) \o (IF isSecure THEN <<<<SV("remoteCertificateId"), Str(wireId(i) \o <<67>>)>>, <<SV("srtpCipher"), SV("SRTP_AES128_CM_HMAC_SHA1_80")>>, <<SV("tlsVersion"), SV("FEFC")>>, <<SV("dtlsCipher"), SV("TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256")>>>> ELSE <<>>))>>
+           \o [k \in DOMAIN ice.locals |-> Candidate(local(k), N("local-candidate"), i, ice.locals[k])] \o [k \in DOMAIN remotes |-> Candidate(remote(k), N("remote-candidate"), i, remotes[k])]
+           \o (IF pair = Null THEN <<>> ELSE <<One(wireId(i) \o <<80>>, N("candidate-pair"), Null,
+                 <<<<SV("transportId"), Str(wireId(i))>>, <<SV("localCandidateId"), Str(local(Place(ice.locals, Slots(s, pair).local)))>>, <<SV("remoteCandidateId"), Str(remote(Place(remotes, Slots(s, pair).remote)))>>, <<SV("state"), SV("succeeded")>>, <<SV("nominated"), True>>,
+                   <<SV("bytesSent"), sent>>, <<SV("bytesReceived"), got>>, <<SV("totalRoundTripTime"), Num(StrToNum(N("0.002")))>>, <<SV("currentRoundTripTime"), Num(StrToNum(N("0.002")))>>, <<SV("responsesReceived"), IntV(1)>>, <<SV("requestsSent"), IntV(1)>>, <<SV("requestsReceived"), IntV(1)>>, <<SV("responsesSent"), IntV(1)>>>>)>>)
+           \o (IF isSecure THEN <<Certificate(wireId(i) \o <<67>>, Slots(s, Slots(s, other).peer).certificate)>> ELSE <<>>)
+      Channel(channel) ==
+        LET own == Slots(s, channel) IN
+        One(StatLabel(N("D"), own.number), N("data-channel"), Null,
+            <<<<SV("label"), Str(own.label)>>, <<SV("protocol"), Str(own.protocol)>>, <<SV("state"), Str(own.state)>>, <<SV("messagesSent"), IntV(own.outCount)>>, <<SV("bytesSent"), StatNumber(own.outBytes)>>, <<SV("messagesReceived"), IntV(own.inCount)>>, <<SV("bytesReceived"), StatNumber(own.inBytes)>>>>
+            \o (IF own.id < 0 THEN <<>> ELSE <<<<SV("dataChannelIdentifier"), IntV(own.id)>>>>))
+      Flow(one) ==
+        LET own == Slots(s, one)
+            sender == Slots(s, own.sender)
+            isVideo == own.kind = N("video")
+            wire == PeerWireOf(s, one)
+            far == PeerFar(s, one)
+            their == Slots(s, far)
+            isOut == IF own.current = Absent THEN FALSE ELSE SdpSends(own.current)
+            isIn == IF own.current = Absent THEN FALSE ELSE SdpReceives(own.current)
+            number == IntUnits(own.index)
+            codecId == N("C") \o number
+            base(source, hasCodec) == <<<<SV("ssrc"), IntV(source)>>, <<SV("kind"), Str(own.kind)>>, <<SV("transportId"), Str(wireId(At(wire)))>>>> \o (IF hasCodec THEN <<<<SV("codecId"), Str(codecId)>>>> ELSE <<>>)
+            main == SelectSeq(own.codecs, PeerIsMain)
+            codec == PeerCodecOf(own.kind, main[1])
+            \* Opus has two channels in its clock, and VP8 has no format to tell.
+            codecs == IF main = <<>> \/ ~(isIn \/ isOut) THEN <<>> ELSE
+                      <<One(codecId, N("codec"), one, <<<<SV("transportId"), Str(wireId(At(wire)))>>, <<SV("payloadType"), IntV(main[1].payload)>>, <<SV("mimeType"), codec["mimeType"]>>, <<SV("clockRate"), codec["clockRate"]>>>>
+                            \o (IF "channels" \in DOMAIN codec THEN <<<<SV("channels"), codec["channels"]>>>> ELSE <<>>) \o (IF "sdpFmtpLine" \in DOMAIN codec THEN <<<<SV("sdpFmtpLine"), codec["sdpFmtpLine"]>>>> ELSE <<>>))>>
+            track == IF sender.track = Null THEN Absent ELSE O(s, sender.track).slots
+            image == IF track = Absent THEN Absent ELSE O(s, track.source).slots.image
+            media == IF track = Absent THEN <<>> ELSE
+                     <<One(N("S") \o number, N("media-source"), one, <<<<SV("trackIdentifier"), Str(track.id)>>, <<SV("kind"), Str(own.kind)>>>>
+                           \o (IF ~isVideo THEN <<<<SV("totalAudioEnergy"), IntV(0)>>, <<SV("totalSamplesDuration"), Num(NumDivide(WebClockNumber(s), NumFromInt(1000)))>>>>
+                               ELSE IF image = Absent THEN <<>> ELSE <<<<SV("width"), IntV(image.width)>>, <<SV("height"), IntV(image.height)>>, <<SV("framesPerSecond"), IntV(10)>>>>))>>
+            outs == IF far = Null THEN 0 ELSE Count(their.receiver)
+            ins == Count(own.receiver)
+            Counted(name, count) == <<name, StatNumber(count)>>
+            isHeard == ins > 0 /\ far # Null
+            isTold == outs > 0
+            out == IF ~isOut THEN <<>> ELSE
+                   <<One(N("O") \o number, N("outbound-rtp"), one, base(sender.source, TRUE) \o <<Counted(SV("packetsSent"), outs), Counted(SV("bytesSent"), 100 * outs), Counted(SV("nackCount"), 0), <<SV("active"), Bool(PeerIsSent(s, own.sender))>>>>
+                         \o (IF own.mid = Absent THEN <<>> ELSE <<<<SV("mid"), Str(own.mid)>>>>) \o (IF track = Absent THEN <<>> ELSE <<<<SV("mediaSourceId"), Str(N("S") \o number)>>>>)
+                         \o (IF isVideo THEN <<Counted(SV("framesEncoded"), outs), Counted(SV("framesSent"), outs), Counted(SV("keyFramesEncoded"), IF outs > 0 THEN 1 ELSE 0)>> ELSE <<>>)
+                         \o (IF isTold THEN <<<<SV("remoteId"), Str(N("RI") \o number)>>>> ELSE <<>>))>>
+                   \o (IF ~isTold THEN <<>> ELSE <<One(N("RI") \o number, N("remote-inbound-rtp"), one, base(sender.source, TRUE) \o <<<<SV("localId"), Str(N("O") \o number)>>, <<SV("roundTripTime"), Num(StrToNum(N("0.002")))>>, Counted(SV("packetsReceived"), outs), Counted(SV("packetsLost"), 0), <<SV("jitter"), IntV(0)>>>>)>>)
+            in == IF ~isIn THEN <<>> ELSE
+                  <<One(N("I") \o number, N("inbound-rtp"), one, base(IF far = Null THEN 0 ELSE Slots(s, their.sender).source, TRUE)
+                        \o <<<<SV("trackIdentifier"), Str(O(s, Slots(s, own.receiver).track).slots.id)>>, Counted(SV("packetsReceived"), ins), Counted(SV("bytesReceived"), 100 * ins), Counted(SV("packetsLost"), 0), Counted(SV("packetsDiscarded"), 0), Counted(SV("nackCount"), 0), <<SV("jitter"), IntV(0)>>,
+                             Counted(SV("jitterBufferEmittedCount"), ins), <<SV("jitterBufferDelay"), IntV(0)>>>>
+                        \o (IF own.mid = Absent THEN <<>> ELSE <<<<SV("mid"), Str(own.mid)>>>>)
+                        \o (IF isVideo THEN <<Counted(SV("framesDecoded"), ins), Counted(SV("framesReceived"), ins), Counted(SV("framesDropped"), 0), Counted(SV("keyFramesDecoded"), IF ins > 0 THEN 1 ELSE 0)>>
+                            ELSE <<<<SV("totalAudioEnergy"), IntV(0)>>, <<SV("totalSamplesDuration"), Num(NumDivide(NumFromInt(ins), NumFromInt(10)))>>, <<SV("audioLevel"), IntV(0)>>, Counted(SV("totalSamplesReceived"), 4800 * ins), Counted(SV("concealedSamples"), 0)>>)
+                        \o (IF isHeard THEN <<<<SV("remoteId"), Str(N("RO") \o number)>>>> ELSE <<>>))>>
+                  \o (IF ~isHeard THEN <<>> ELSE <<One(N("RO") \o number, N("remote-outbound-rtp"), one, base(Slots(s, their.sender).source, TRUE) \o <<<<SV("localId"), Str(N("I") \o number)>>, <<SV("remoteTimestamp"), now>>, Counted(SV("packetsSent"), ins), Counted(SV("bytesSent"), 100 * ins)>>)>>)
+        IN media \o (IF wire = Null THEN <<>> ELSE codecs \o out \o in)
+      whole == One(<<80>>, N("peer-connection"), Null, <<<<SV("dataChannelsOpened"), IntV(slots.opened)>>, <<SV("dataChannelsClosed"), IntV(slots.ended)>>>>)
+  IN <<whole>> \o [i \in DOMAIN slots.said |-> Channel(slots.said[i])] \o ConcatMap([i \in DOMAIN wires |-> i], Wire) \o (IF wires = <<>> THEN <<>> ELSE <<Certificate(N("CL"), slots.certificate)>>) \o ConcatMap(slots.transceivers, Flow)
+PeerAsk(s, this, owner, isOut) == LET promise == StreamNewPromise(s) IN Ok(PeerLater(promise.s, this, 1, [step |-> "stats", owner |-> owner, isOut |-> isOut, promise |-> promise.v]), promise.v)
+PeerAnswerStats(s, task) ==
+  LET all == PeerStatsOf(s, task.peer)
+      others == IF task.isOut THEN {N("inbound-rtp"), N("remote-outbound-rtp")} ELSE {N("outbound-rtp"), N("remote-inbound-rtp"), N("media-source")}
+      Fits(one) == IF task.owner = Null THEN TRUE ELSE one.owner \in {Null, task.owner} /\ one.list[3][2].value \notin others \cup {N("peer-connection"), N("data-channel")}
+      made == WebAlloc(s, "RTCStatsReport", <<>>)
+      Put(t, one) ==
+        LET record == WebRecord(t, one.list) IN WebLikeCall(record.s, made.v, TRUE, "set", <<Str(one.id), record.v>>).s
+  IN StreamResolve(WebFold(Put, made.s, SelectSeq(all, Fits)), task.promise, made.v)
+RTCPeerConnection_getStats(s, this, a) ==
+  LET track == a[1]
+      live == PeerLive(s, this)
+      sent == SelectSeq(live, LAMBDA one : Slots(s, Slots(s, one).sender).track = track)
+      heard == SelectSeq(live, LAMBDA one : Slots(s, Slots(s, one).receiver).track = track)
+  IN IF track = Null THEN PeerAsk(s, this, Null, TRUE) ELSE IF Len(sent) + Len(heard) # 1 THEN WebThrow(s, "InvalidAccessError") ELSE PeerAsk(s, this, (sent \o heard)[1], sent # <<>>)
+RTCRtpSender_getStats(s, this, a) == LET one == Slots(s, this).transceiver IN PeerAsk(s, Slots(s, one).peer, one, TRUE)
+RTCRtpReceiver_getStats(s, this, a) == LET one == Slots(s, this).transceiver IN PeerAsk(s, Slots(s, one).peer, one, FALSE)
+PeerWire(s, this) ==
+  LET ice == WebAlloc(s, "RTCIceTransport", [state |-> N("new"), gathering |-> N("new"), role |-> N("unknown"), locals |-> <<>>, remotes |-> <<>>, pair |-> Null, isEnded |-> FALSE, own |-> Absent, other |-> Absent, changes |-> 0])
+      wire == WebAlloc(ice.s, "RTCDtlsTransport", [peer |-> this, ice |-> ice.v, state |-> N("new"), certificates |-> <<>>, setup |-> Absent, theirs |-> Absent, print |-> Absent, mate |-> Null])
+  IN [s |-> SetSlots(wire.s, ice.v, [wire |-> wire.v]), v |-> wire.v]
+RTCDtlsTransport_get_iceTransport(s, this) == Ok(s, Slots(s, this).ice)
+RTCDtlsTransport_get_state(s, this) == Ok(s, Str(Slots(s, this).state))
+RTCDtlsTransport_getRemoteCertificates(s, this, a) ==
+  LET Step(got, der) == LET made == StreamBufferOf(got.s, der) IN [s |-> made.s, list |-> Append(got.list, made.v)]
+      made == WebFold(Step, [s |-> s, list |-> <<>>], Slots(s, this).certificates)
+  IN CreateArrayFromList(made.s, made.list)
+RTCIceTransport_get_role(s, this) == Ok(s, Str(Slots(s, this).role))
+RTCIceTransport_get_component(s, this) == Ok(s, SV("rtp"))
+RTCIceTransport_get_state(s, this) == Ok(s, Str(Slots(s, this).state))
+RTCIceTransport_get_gatheringState(s, this) == Ok(s, Str(Slots(s, this).gathering))
+RTCIceTransport_getLocalCandidates(s, this, a) == CreateArrayFromList(s, Slots(s, this).locals)
+RTCIceTransport_getRemoteCandidates(s, this, a) == CreateArrayFromList(s, Slots(s, this).remotes)
+RTCIceTransport_getSelectedCandidatePair(s, this, a) == Ok(s, Slots(s, this).pair)
+PeerParameters(s, given) ==
+  LET made == WebOfDictionary(s, "RTCIceParameters", [usernameFragment |-> Str(given.name), password |-> Str(given.password)]) IN IF given = Absent THEN Ok(s, Null) ELSE Ok(made.s, made.v)
+RTCIceTransport_getLocalParameters(s, this, a) == PeerParameters(s, Slots(s, this).own)
+RTCIceTransport_getRemoteParameters(s, this, a) == PeerParameters(s, Slots(s, this).other)
+RTCIceCandidatePair_get_local(s, this) == Ok(s, Slots(s, this).local)
+RTCIceCandidatePair_get_remote(s, this) == Ok(s, Slots(s, this).remote)
+PeerCandidate(s, text, mid, index, name, relay, url) ==
+  WebAlloc(s, "RTCIceCandidate", [candidate |-> text, mid |-> mid, index |-> index, name |-> name, relay |-> relay, url |-> url, read |-> SdpCandidate(text)])
+RTCIceCandidate_new(s, this, a) ==
+  LET given == a[1]
+      text == given["candidate"].value
+      read == SdpCandidate(IF FetchStarts(text, N("a=")) THEN WebFrom(text, 3) ELSE text)
+      name == IF given["usernameFragment"] = Null /\ read # Absent THEN IF read.name = Absent THEN Null ELSE Str(read.name) ELSE given["usernameFragment"]
+  IN IF given["sdpMid"] = Null /\ given["sdpMLineIndex"] = Null THEN ThrowTypeError(s)
+     ELSE Ok(SetSlots(s, this, [candidate |-> text, mid |-> given["sdpMid"], index |-> given["sdpMLineIndex"], name |-> name, relay |-> given["relayProtocol"], url |-> given["url"], read |-> read]), this)
+CandidateOr(units) == IF units = Absent THEN Null ELSE Str(units)
+RTCIceCandidate_get_candidate(s, this) == Ok(s, Str(Slots(s, this).candidate))
+RTCIceCandidate_get_sdpMid(s, this) == Ok(s, Slots(s, this).mid)
+RTCIceCandidate_get_sdpMLineIndex(s, this) == Ok(s, Slots(s, this).index)
+RTCIceCandidate_get_usernameFragment(s, this) == Ok(s, Slots(s, this).name)
+RTCIceCandidate_get_relayProtocol(s, this) == Ok(s, Slots(s, this).relay)
+RTCIceCandidate_get_url(s, this) == Ok(s, Slots(s, this).url)
+RTCIceCandidate_get_foundation(s, this) == CandidateRead(s, this, LAMBDA read : Str(read.foundation))
+RTCIceCandidate_get_component(s, this) == CandidateRead(s, this, LAMBDA read : IF read.component = 1 THEN SV("rtp") ELSE IF read.component = 2 THEN SV("rtcp") ELSE Null)
+RTCIceCandidate_get_priority(s, this) == CandidateRead(s, this, LAMBDA read : Num(read.priority))
+RTCIceCandidate_get_address(s, this) == CandidateRead(s, this, LAMBDA read : Str(read.address))
+RTCIceCandidate_get_protocol(s, this) == CandidateRead(s, this, LAMBDA read : Str(read.protocol))
+RTCIceCandidate_get_port(s, this) == CandidateRead(s, this, LAMBDA read : IntV(read.port))
+RTCIceCandidate_get_type(s, this) == CandidateRead(s, this, LAMBDA read : Str(read.type))
+RTCIceCandidate_get_tcpType(s, this) == CandidateRead(s, this, LAMBDA read : IF read.protocol = N("udp") THEN Null ELSE CandidateOr(read.tcpType))
+RTCIceCandidate_get_relatedAddress(s, this) == CandidateRead(s, this, LAMBDA read : CandidateOr(read.relatedAddress))
+RTCIceCandidate_get_relatedPort(s, this) == CandidateRead(s, this, LAMBDA read : IF read.relatedPort = Absent THEN Null ELSE IntV(read.relatedPort))
+RTCIceCandidate_toJSON(s, this, a) ==
+  LET slots == Slots(s, this)
+      made == WebOfDictionary(s, "RTCIceCandidateInit", [candidate |-> Str(slots.candidate), sdpMid |-> slots.mid, sdpMLineIndex |-> slots.index, usernameFragment |-> slots.name])
+  IN Ok(made.s, made.v)
+PeerWires(s, this) == LET wires == Slots(s, this).wires IN SelectSeq([i \in DOMAIN wires |-> IF \E k \in 1..(i - 1) : wires[k] = wires[i] THEN Null ELSE wires[i]], LAMBDA wire : wire # Null)
+PeerStates(s, this) ==
+  LET wires == PeerWires(s, this)
+      ice == {Slots(s, Slots(s, wires[i]).ice).state : i \in DOMAIN wires}
+      found == {Slots(s, Slots(s, wires[i]).ice).gathering : i \in DOMAIN wires}
+      dtls == {Slots(s, wires[i]).state : i \in DOMAIN wires}
+      isNew == ice \subseteq {N("new"), N("closed")}
+  IN [iceState |-> CASE N("failed") \in ice -> N("failed") [] N("disconnected") \in ice -> N("disconnected") [] isNew -> N("new") [] ice \cap {N("new"), N("checking")} # {} -> N("checking")
+                     [] ice \subseteq {N("completed"), N("closed")} -> N("completed") [] OTHER -> N("connected"),
+      gathering |-> IF N("gathering") \in found THEN N("gathering") ELSE IF found = {N("complete")} THEN N("complete") ELSE N("new"),
+      connection |-> CASE N("failed") \in ice \cup dtls -> N("failed") [] N("disconnected") \in ice -> N("disconnected") [] isNew /\ dtls \subseteq {N("new"), N("closed")} -> N("new")
+                       [] (ice \cup dtls) \cap {N("new"), N("checking"), N("connecting")} # {} -> N("connecting") [] OTHER -> N("connected")]
+PeerRefresh(s, this, told) ==
+  LET old == Slots(s, this)
+      new == PeerStates(s, this)
+      Tell(t, one) == WebFire(t, one[1], one[2]).s
+      When(isChanged, type) == IF isChanged THEN <<<<this, type>>>> ELSE <<>>
+  IN IF old.isClosed THEN s
+     ELSE WebFold(Tell, SetSlots(s, this, new), told \o When(old.gathering # new.gathering, N("icegatheringstatechange")) \o When(old.iceState # new.iceState, N("iceconnectionstatechange"))
+                                                \o When(old.connection # new.connection, N("connectionstatechange")))
+PeerShut(s, this, wires) ==
+  LET Shut(t, wire) == SetSlots(SetSlots(t, wire, [state |-> N("closed")]), Slots(t, wire).ice, [state |-> N("closed")])
+      live == SelectSeq([i \in DOMAIN wires |-> IF \E k \in 1..(i - 1) : wires[k] = wires[i] THEN Null ELSE wires[i]], LAMBDA wire : IF wire = Null THEN FALSE ELSE Slots(s, wire).state # N("closed"))
+      Tell(t, wire) == WebFire(WebFire(t, wire, N("statechange")).s, Slots(t, wire).ice, N("statechange")).s
+  IN WebFold(Tell, WebFold(Shut, s, live), live)
+PeerBegin(s, this) ==
+  LET slots == Slots(s, this)
+      Of(wire) == Slots(s, Slots(s, wire).ice)
+      waits == SelectSeq(PeerWires(s, this), LAMBDA wire : Of(wire).gathering = N("new") /\ Of(wire).own # Absent)
+  IN PeerMatch(IF waits = <<>> THEN s ELSE PeerLater(s, this, 0, [step |-> "gather", wires |-> waits]), this)
+PeerGathers(s, this, task) ==
+  LET slots == Slots(s, this)
+      live == SelectSeq(task.wires, LAMBDA wire : wire \in Range(slots.wires))
+      wire == live[1]
+      ice == Slots(s, wire).ice
+      index == CHOOSE i \in DOMAIN slots.wires : slots.wires[i] = wire /\ \A k \in 1..(i - 1) : slots.wires[k] # wire
+      mid == slots.sections[index].mid
+      name == Slots(s, ice).own.name
+      place == CaptureUuid(s)
+      port == WebNextId(place.s)
+      text == N("candidate:1 1 udp 2122260223 ") \o place.v \o N(".local ") \o IntUnits(50000 + (port.v % 10000)) \o N(" typ host generation 0 ufrag ") \o name \o N(" network-id 1")
+      Made(t, units) == PeerCandidate(t, units, Str(mid), IntV(index - 1), Str(name), Null, Null)
+      found == Made(port.s, text)
+      kept == PeerNote(SetSlots(found.s, ice, [locals |-> Append(Slots(found.s, ice).locals, found.v)]), this, TRUE, <<index>>, name, text)
+      last == Made(s, <<>>)
+      Offer(t, candidate) == WebFireWith(t, this, "RTCPeerConnectionIceEvent", N("icecandidate"), [candidate |-> candidate]).s
+      begun == WebFold(LAMBDA t, one : SetSlots(t, Slots(t, one).ice, [gathering |-> N("gathering")]), s, live)
+      ended == PeerNote(SetSlots(last.s, ice, [gathering |-> N("complete")]), this, TRUE, <<index>>, name, N("end-of-candidates"))
+      done == PeerRefresh(Offer(ended, last.v), this, <<<<ice, N("gatheringstatechange")>>>>)
+      rest == IF Len(live) > 1 THEN PeerLater(done, this, 0, [step |-> "found", wires |-> Tail(live)]) ELSE done
+      isBarred == slots.config["iceTransportPolicy"] = SV("relay")
+  IN IF live = <<>> THEN s
+     ELSE CASE task.step = "gather" -> PeerLater(PeerRefresh(begun, this, [i \in DOMAIN live |-> <<Slots(s, live[i]).ice, N("gatheringstatechange")>>]), this, 0, [step |-> "found", wires |-> live])
+            [] task.step = "found" -> IF isBarred THEN PeerLater(s, this, 0, [step |-> "gathered", wires |-> live]) ELSE PeerLater(PeerMatch(Offer(kept, found.v), this), this, 1, [step |-> "gathered", wires |-> live])
+            [] OTHER -> IF Slots(rest, this).gathering = N("complete") /\ slots.gathering # N("complete") THEN Offer(rest, Null) ELSE rest
+PeerNote(s, this, isLocal, indexes, name, text) ==
+  LET slots == Slots(s, this)
+      Noted(t, description) ==
+        LET old == Slots(t, description)
+            parsed == SdpParse(old.sdp)
+            IsOf(i) == i \in Range(indexes) /\ ~SdpIsRejected(parsed.media[i]) /\ (name = Absent \/ SdpOf(parsed, parsed.media[i], N("ice-ufrag")) = name)
+            isOf == \E i \in DOMAIN parsed.media : IsOf(i)
+            line == IF FetchStarts(text, N("a=")) THEN WebFrom(text, 3) ELSE text
+            made == PeerDescription(t, old.type, SdpWrite([parsed EXCEPT !.media = [i \in DOMAIN @ |-> IF IsOf(i) THEN [@[i] EXCEPT !.lines = Append(@, line)] ELSE @[i]]]))
+        IN IF description = Null THEN [s |-> t, v |-> Null] ELSE IF isOf THEN made ELSE [s |-> t, v |-> description]
+      current == Noted(s, IF isLocal THEN slots.currentLocal ELSE slots.currentRemote)
+      pending == Noted(current.s, IF isLocal THEN slots.pendingLocal ELSE slots.pendingRemote)
+  IN SetSlots(pending.s, this, IF isLocal THEN [currentLocal |-> current.v, pendingLocal |-> pending.v] ELSE [currentRemote |-> current.v, pendingRemote |-> pending.v])
+RTCPeerConnection_addIceCandidate(s, this, a) ==
+  LET given == a[1]
+      r == IF given["candidate"].value # <<>> /\ given["sdpMid"] = Null /\ given["sdpMLineIndex"] = Null THEN ThrowTypeError(s) ELSE PeerChain(s, this, [step |-> "candidate", type |-> Absent, given |-> given])
+  IN IF Len(a) > 1 THEN PeerCalls(s, r, "VoidFunction", a[2], a[3]) ELSE r
+PeerHear(s, this, entry) ==
+  LET slots == Slots(s, this)
+      given == entry.given
+      remote == PeerOr(slots.pendingRemote, slots.currentRemote)
+      parsed == PeerParsed(s, remote)
+      old == PeerParsed(s, slots.currentRemote)
+      named == SelectSeq([i \in DOMAIN parsed.media |-> i], LAMBDA i : IF given["sdpMid"] = Null THEN FALSE ELSE SdpMid(parsed.media[i]) = given["sdpMid"].value)
+      index == IF given["sdpMid"] # Null THEN IF named = <<>> THEN 0 ELSE named[1] ELSE IF given["sdpMLineIndex"] = Null THEN -1 ELSE NumToInt(given["sdpMLineIndex"].value) + 1
+      owner == IF index > 0 THEN PeerOwner(s, this, index) ELSE Null
+      Names(one) == {SdpOf(one, one.media[i], N("ice-ufrag")) : i \in IF index > 0 THEN {index} \cap DOMAIN one.media ELSE DOMAIN one.media}
+      name == IF given["usernameFragment"] = Null THEN Absent ELSE given["usernameFragment"].value
+      text == given["candidate"].value
+      isGood == text = <<>> \/ SdpCandidate(IF FetchStarts(text, N("a=")) THEN WebFrom(text, 3) ELSE text) # Absent
+      latest == IF name # Absent THEN name ELSE IF index > 0 THEN SdpOf(parsed, parsed.media[index], N("ice-ufrag")) ELSE Absent
+  IN CASE remote = Null -> PeerRefuse(s, this, "InvalidStateError")
+       [] index = 0 \/ index > Len(parsed.media) -> PeerRefuse(s, this, "OperationError")
+       [] (IF owner = Null THEN FALSE ELSE Slots(s, owner).isStopped) -> PeerDone(s, this, TRUE, Undefined)
+       [] name # Absent /\ name \notin Names(parsed) \cup Names(old) -> PeerRefuse(s, this, "OperationError")
+       [] ~isGood -> PeerRefuse(s, this, "OperationError")
+       [] OTHER -> PeerLater(s, this, 0, [step |-> "heard", indexes |-> IF index > 0 THEN <<index>> ELSE [i \in DOMAIN parsed.media |-> i], name |-> latest, text |-> text])
+PeerHeard(s, this, task) ==
+  LET noted == PeerNote(s, this, FALSE, task.indexes, task.name, IF task.text = <<>> THEN N("end-of-candidates") ELSE task.text)
+      Take(t, index) == PeerTake(t, this, index, task.text, task.name)
+  IN PeerDone(PeerMatch(WebFold(Take, noted, task.indexes), this), this, TRUE, Undefined)
+PeerTake(s, this, index, text, name) ==
+  LET slots == Slots(s, this)
+      wire == IF index \in DOMAIN slots.wires THEN slots.wires[index] ELSE Null
+      ice == IF wire = Null THEN Null ELSE Slots(s, wire).ice
+      own == Slots(s, ice)
+      made == PeerCandidate(s, text, Str(slots.sections[index].mid), IntV(index - 1), IF name = Absent THEN Null ELSE Str(name), Null, Null)
+      isOther == IF ice = Null THEN TRUE ELSE IF own.other = Absent \/ name = Absent THEN FALSE ELSE own.other.name # name
+  IN IF isOther THEN s ELSE IF text = <<>> THEN SetSlots(s, ice, [isEnded |-> TRUE])
+     ELSE IF SdpCandidate(text) = Absent \/ \E i \in DOMAIN own.remotes : Slots(s, own.remotes[i]).candidate = text THEN s ELSE SetSlots(made.s, ice, [remotes |-> Append(own.remotes, made.v)])
+PeerGiven(s, this, parsed) ==
+  LET Of(i) == LET media == parsed.media[i] IN
+               [k \in DOMAIN SdpAll(media.lines, N("candidate")) |-> [index |-> i, text |-> N("candidate:") \o SdpAll(media.lines, N("candidate"))[k], name |-> SdpOf(parsed, media, N("ice-ufrag"))]]
+  IN WebFold(LAMBDA t, one : PeerTake(t, this, one.index, one.text, one.name), s, ConcatMap([i \in DOMAIN parsed.media |-> i], Of))
+PeerPlace(s, this, wire) == LET wires == Slots(s, this).wires IN CHOOSE i \in DOMAIN wires : wires[i] = wire /\ \A k \in 1..(i - 1) : wires[k] # wire
+PeerAcross(s, wire) ==
+  LET this == Slots(s, wire).peer
+      ice == Slots(s, Slots(s, wire).ice)
+      IsOther(peer, other) ==
+        LET far == Slots(s, Slots(s, other).ice) IN
+        IF far.own = Absent \/ far.other = Absent THEN FALSE ELSE far.own.name = ice.other.name /\ far.other.name = ice.own.name
+      Of(peer) == IF peer = this THEN <<>> ELSE SelectSeq(PeerWires(s, peer), LAMBDA other : IsOther(peer, other))
+      found == IF ice.own = Absent \/ ice.other = Absent \/ wire \notin Range(Slots(s, this).wires) THEN <<>> ELSE ConcatMap(WebState(s).peers, Of)
+      \* Without BUNDLE, the sections of a connection share its credentials.
+      level == SelectSeq(found, LAMBDA other : PeerPlace(s, Slots(s, other).peer, other) = PeerPlace(s, this, wire))
+  IN IF found = <<>> THEN Null ELSE IF level = <<>> THEN found[1] ELSE level[1]
+PeerMatch(s, this) ==
+  LET Of(wire) == Slots(s, Slots(s, wire).ice)
+      Go(t, wire) ==
+        LET other == PeerAcross(t, wire)
+            isTold == Len(Of(wire).remotes) > 0 \/ (IF other = Null THEN FALSE ELSE Len(Slots(t, Slots(t, other).ice).remotes) > 0)
+            checked == IF Of(wire).state = N("new") /\ isTold THEN PeerLater(t, this, 0, [step |-> "check", wire |-> wire]) ELSE t
+        IN IF Of(wire).state \in {N("closed"), N("failed")} \/ (other # Null /\ other = Slots(t, wire).mate) THEN t ELSE IF other = Null \/ ~isTold THEN checked ELSE PeerLater(checked, this, 2, [step |-> "join", wire |-> wire])
+  IN WebFold(Go, s, SelectSeq(PeerWires(s, this), LAMBDA wire : Of(wire).own # Absent /\ Of(wire).other # Absent))
+PeerJoins(s, this, task) ==
+  LET wire == task.wire
+      slots == Slots(s, wire)
+      ice == Slots(s, slots.ice)
+      other == PeerAcross(s, wire)
+      far == Slots(s, other)
+      near == Slots(s, far.ice)
+      peer == far.peer
+      Turned(t, w1, fields) == SetSlots(t, Slots(t, w1).ice, fields)
+      Ice(t, w1, state) ==
+        IF Slots(t, Slots(t, w1).ice).state = state THEN t ELSE FeedIn(t, w1, LAMBDA u : PeerRefresh(Turned(u, w1, [state |-> state]), Slots(u, w1).peer, <<<<Slots(u, w1).ice, N("statechange")>>>>))
+      Dtls(t, w1, state) == IF Slots(t, w1).state = state THEN t ELSE FeedIn(t, w1, LAMBDA u : PeerRefresh(SetSlots(u, w1, [state |-> state]), Slots(u, w1).peer, <<<<w1, N("statechange")>>>>))
+      \* A side that wasn't told of the other's candidate learns of it from the checks that come from it.
+      Paired(t, w1, w2) ==
+        LET own == Slots(t, Slots(t, w1).ice)
+            theirs == Slots(t, Slots(t, w2).ice)
+            seen == IF theirs.locals = <<>> THEN Null ELSE theirs.locals[1]
+            from == Slots(t, seen)
+            heard == WebAlloc(t, "RTCIceCandidate", [from EXCEPT !.read = [@ EXCEPT !.type = N("prflx")]])
+            known == IF own.remotes = <<>> THEN heard ELSE [s |-> t, v |-> own.remotes[1]]
+            pair == WebAlloc(known.s, "RTCIceCandidatePair", [local |-> own.locals[1], remote |-> known.v])
+        IN IF own.locals = <<>> \/ (own.remotes = <<>> /\ seen = Null) THEN t
+           ELSE FeedIn(SetSlots(pair.s, Slots(t, w1).ice, [pair |-> pair.v, changes |-> own.changes + 1]), w1, LAMBDA u : WebFire(u, Slots(u, w1).ice, N("selectedcandidatepairchange")).s)
+      PrintOf(one) == Slots(s, Slots(s, one).certificate).print
+      isTrue == slots.print.value = PrintOf(peer) /\ far.print.value = PrintOf(this)
+      ends == <<wire, other>>
+      checked == WebFold(LAMBDA t, w1 : IF Slots(t, Slots(t, w1).ice).state = N("new") THEN Ice(t, w1, N("checking")) ELSE t, s, ends)
+      paired == Paired(Paired(checked, wire, other), other, wire)
+      mated == SetSlots(SetSlots(paired, wire, [mate |-> other]), other, [mate |-> wire])
+      \* A transport that moves to another peer stays connected.
+      joined == WebFold(LAMBDA t, w1 : LET up == Ice(t, w1, N("connected")) IN IF Slots(up, w1).state = N("new") THEN Dtls(up, w1, N("connecting")) ELSE up, mated, ends)
+      shown == SetSlots(SetSlots(s, wire, [certificates |-> <<Slots(s, Slots(s, peer).certificate).der>>]), other, [certificates |-> <<Slots(s, Slots(s, this).certificate).der>>])
+      secured == Dtls(Dtls(shown, wire, N("connected")), other, N("connected"))
+      failed == WebFold(LAMBDA t, w1 : Dtls(t, w1, N("failed")), s, ends)
+  IN CASE wire \notin Range(Slots(s, this).wires) -> s
+       [] task.step = "check" -> IF ice.state = N("new") THEN Ice(s, wire, N("checking")) ELSE s
+       [] other = Null -> s
+       [] task.step = "join" -> IF slots.mate # other /\ {ice.state, near.state} \cap {N("closed"), N("failed")} = {} THEN PeerLater(joined, this, 1, [step |-> "secure", wire |-> wire]) ELSE s
+       [] task.step = "secure" -> IF slots.mate # other \/ {slots.state, far.state} \cap {N("closed"), N("failed")} # {} THEN s ELSE IF isTrue THEN PeerStream(PeerStream(PeerLater(secured, this, 1, [step |-> "ready", wire |-> wire]), this), peer) ELSE failed
+       [] OTHER -> ChannelsReady(ChannelsReady(s, this, wire), peer, other)
+PeerGone(s, this, task) ==
+  LET wire == task.wire
+      ice == Slots(s, wire).ice
+      closed == SetSlots(s, wire, [state |-> N("closed")])
+      s1 == PeerRefresh(ChannelsBroken(closed, this, wire), this, <<<<wire, N("statechange")>>>>)
+  IN IF Slots(s, ice).other.name # task.name THEN s ELSE IF Slots(s, wire).state = N("closed") THEN IF Slots(s, ice).state \in {N("connected"), N("completed")} THEN PeerRefresh(SetSlots(s, ice, [state |-> N("disconnected")]), this, <<<<ice, N("statechange")>>>>) ELSE s
+     ELSE PeerLater(s1, this, 3000, task)
 PipOf(s, doc) == WebSlotOr(s, doc, "pip", Absent)
 PipMay(s, doc) == LET id == WebPageOf(s, doc) IN IF id = 0 THEN FALSE ELSE PolicyAllows(s, id, N("picture-in-picture"))
 PipExit(s, doc) ==
@@ -110540,6 +113041,7 @@ ShotRun(s, video) ==
       id == WebPageOfNode(s, video)
       time == Num(MotionPageTime(s, id))
       fields == [presentationTime |-> time, expectedDisplayTime |-> time, width |-> IntV(m.file.width), height |-> IntV(m.file.height), mediaTime |-> Num(now.at), presentedFrames |-> IntV(shots.count + 1)]
+                @@ (IF PeerIsSource(s, m) THEN [rtpTimestamp |-> Num(MathFloor(NumMul(WebClockNumber(s), NumFromInt(90))))] ELSE <<>>)
       last == shots.list[Len(shots.list)].handle
       begun == SetSlots(s, video, [shots |-> [shots EXCEPT !.last = now, !.count = @ + 1]])
       Metadata(t) == WebInPage(t, id, LAMBDA u : WebOfDictionary(u, "VideoFrameCallbackMetadata", fields))
@@ -110736,14 +113238,15 @@ HTMLMediaElement_addTextTrack(s, this, a) ==
   IN Ok(MediaIn(s1, this, LAMBDA t : TrackTell(t, this, made.v, N("addtrack"))), made.v)
 HTMLTrackElement_get_track(s, this) == TrackOf(s, this)
 HTMLTrackElement_get_readyState(s, this) == LET track == TrackOf(s, this) IN Ok(track.s, IntV(O(track.s, Val(track)).slots.state))
-TextTrackList_count(s, this) == Len(TracksOf(s, O(s, this).slots.media))
+TrackListed(s, this) == LET media == O(s, this).slots.media IN IF media = Null THEN <<>> ELSE TracksOf(s, media)
+TextTrackList_count(s, this) == Len(TrackListed(s, this))
 TextTrackList_at(s, this, i) ==
   LET media == O(s, this).slots.media
       own == TrackElements(s, media)
   IN IF i < Len(own) THEN TrackOf(s, own[i + 1]) ELSE Ok(s, TracksOf(s, media)[i + 1])
 TextTrackList_get_length(s, this) == Ok(s, IntV(TextTrackList_count(s, this)))
 TextTrackList_getTrackById(s, this, a) ==
-  LET found == SelectSeq(TracksOf(s, O(s, this).slots.media), LAMBDA track : Val(TextTrack_get_id(s, track)) = a[1])
+  LET found == SelectSeq(TrackListed(s, this), LAMBDA track : Val(TextTrack_get_id(s, track)) = a[1])
   IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
 TextTrack_get_kind(s, this) == Ok(s, Str(TrackKind(s, this)))
 TextTrack_get_label(s, this) == LET slots == O(s, this).slots IN Ok(s, Str(IF slots.element = Null THEN slots.label ELSE WebAttrOr(s, slots.element, N("label"), <<>>)))
