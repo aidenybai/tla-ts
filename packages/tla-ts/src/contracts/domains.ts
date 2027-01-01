@@ -16,7 +16,7 @@ export const isHoldingUnknown = (checker: ts.TypeChecker, type: ts.Type) => {
   const held = new Set([type]);
   for (const part of held) {
     if ((part.flags & ts.TypeFlags.Unknown) !== 0 || held.size > MAXIMUM_HELD_TYPES) return true;
-    if (isPrimitiveType(part)) continue;
+    if (isPrimitiveType(checker.getNonNullableType(part))) continue;
     const inner = part.isUnionOrIntersection()
       ? part.types
       : [
