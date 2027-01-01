@@ -285,6 +285,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "wasm" -> WasmRunTask(s, task)
     [] task.kind = "canvas" -> CanvasRunTask(s, task)
     [] task.kind = "media" -> MediaRunTask(s, task)
+    [] task.kind = "mse" -> MseRunTask(s, task)
     [] task.kind = "idb" -> IdbRun(s, task)
     [] task.kind = "crypto" -> CryptoRunTask(s, task)
     [] task.kind = "scroll" -> ViewRunTask(s, task)

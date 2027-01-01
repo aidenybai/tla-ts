@@ -177,14 +177,16 @@ HTMLMediaElement_addTextTrack(s, this, a) ==
   IN Ok(MediaIn(s1, this, LAMBDA t : TrackTell(t, this, made.v, N("addtrack"))), made.v)
 HTMLTrackElement_get_track(s, this) == TrackOf(s, this)
 HTMLTrackElement_get_readyState(s, this) == LET track == TrackOf(s, this) IN Ok(track.s, IntV(O(track.s, Val(track)).slots.state))
-TextTrackList_count(s, this) == Len(TracksOf(s, O(s, this).slots.media))
+\* The list of a SourceBuffer has no element and stays empty.
+TrackListed(s, this) == LET media == O(s, this).slots.media IN IF media = Null THEN <<>> ELSE TracksOf(s, media)
+TextTrackList_count(s, this) == Len(TrackListed(s, this))
 TextTrackList_at(s, this, i) ==
   LET media == O(s, this).slots.media
       own == TrackElements(s, media)
   IN IF i < Len(own) THEN TrackOf(s, own[i + 1]) ELSE Ok(s, TracksOf(s, media)[i + 1])
 TextTrackList_get_length(s, this) == Ok(s, IntV(TextTrackList_count(s, this)))
 TextTrackList_getTrackById(s, this, a) ==
-  LET found == SelectSeq(TracksOf(s, O(s, this).slots.media), LAMBDA track : Val(TextTrack_get_id(s, track)) = a[1])
+  LET found == SelectSeq(TrackListed(s, this), LAMBDA track : Val(TextTrack_get_id(s, track)) = a[1])
   IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
 TextTrack_get_kind(s, this) == Ok(s, Str(TrackKind(s, this)))
 TextTrack_get_label(s, this) == LET slots == O(s, this).slots IN Ok(s, Str(IF slots.element = Null THEN slots.label ELSE WebAttrOr(s, slots.element, N("label"), <<>>)))
