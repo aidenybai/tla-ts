@@ -43,3 +43,18 @@ if (!(Blob.prototype.slice.call(blob) instanceof other.Blob)) throw new Error("a
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://html.spec.whatwg.org/multipage/workers.html#runtime-script-errors-2
+it("tells a Worker of an error that its own error handler throws", async () => {
+  expect(
+    await checkPage(`<script>
+const source = "onerror = () => { setTimeout(() => postMessage(0)); throw new Error('second'); }; throw new Error('first');";
+const worker = new Worker("data:text/javascript," + encodeURIComponent(source));
+const messages = [];
+worker.onerror = (event) => { event.preventDefault(); messages.push(event.message); };
+worker.onmessage = () => {
+  if (messages.length !== 2 || !messages.some((message) => message.includes("second"))) throw new Error("heard " + messages);
+};
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

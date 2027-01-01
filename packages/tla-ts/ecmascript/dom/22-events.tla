@@ -381,13 +381,13 @@ WebErrorFields(s, v) ==
   IN IF isMuted THEN [message |-> SV("Script error."), filename |-> EmptyStr, lineno |-> IntV(0), colno |-> IntV(0), error |-> Null]
      ELSE [message |-> Str(message), filename |-> Str(file), lineno |-> line, colno |-> column, error |-> v]
 WebReportFields(s, v, fields) ==
-  LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)]) IN
-  IF WebState(s).isReporting THEN Keep(s) ELSE
-     LET global == Intrinsic(s, "GlobalObject")
-         begun == SetWebState(s, [isReporting |-> TRUE])
-         \* A worklet's global scope isn't an event target.
-         fired == IF WebIs(s, global, "EventTarget") THEN WebFireWith(begun, global, "ErrorEvent", N("error"), [cancelable |-> True] @@ fields) ELSE Ok(begun, True)
-         s1 == SetWebState(fired.s, [isReporting |-> FALSE])
-     IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WebFailWorker(s1, v, fields)
+  LET Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)])
+      global == Intrinsic(s, "GlobalObject")
+      reporting == WebState(s).reporting
+      \* A worklet's global scope isn't an event target.
+      isTold == s.realmId \notin reporting /\ WebIs(s, global, "EventTarget")
+      fired == IF isTold THEN WebFireWith(SetWebState(s, [reporting |-> reporting \cup {s.realmId}]), global, "ErrorEvent", N("error"), [cancelable |-> True] @@ fields) ELSE Ok(s, True)
+      s1 == SetWebState(fired.s, [reporting |-> reporting])
+  IN IF Val(fired) # True THEN s1 ELSE IF WebPage(s1).worker = Absent THEN Keep(s1) ELSE IF WebPage(s1).worker.object = Null THEN Keep(s1) ELSE WebFailWorker(s1, v, fields)
 WebReportFor(s, callback, v) == WebInPage(s, WebPageOfCallback(s, callback), LAMBDA t : [s |-> WebReport(t, v)]).s
 Window_reportError(s, this, a) == Ok(WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> WebReport(t, a[1])]).s, Undefined)
