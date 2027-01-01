@@ -58,6 +58,7 @@ import {
   getCoverageSite,
   getLazyValueNode,
   getSubstitutionNode,
+  keepSubstituteCosts,
   shareRewrittenSites,
   isChargedSubset,
   runAtCoverageNode,
@@ -3807,7 +3808,9 @@ const countSubstitution =
     const node = getSubstitutionNode(coverage, substitution, context.next === NULL_STATE);
     coverage.current = node === -1 && outer < 0 ? outer : node;
     try {
-      return evaluator(context);
+      const value = evaluator(context);
+      keepSubstituteCosts(coverage, substitution, value);
+      return value;
     } finally {
       coverage.current = outer;
     }

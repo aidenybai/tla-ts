@@ -159,6 +159,7 @@ interface CoverageFrame {
   isCached: boolean;
   counted: Substitution[];
   countedWithoutNext: Substitution[];
+  values: Map<Substitution, Value> | undefined;
 }
 
 export interface CoverageOrigin {
@@ -1341,6 +1342,7 @@ export const enterFrames = (
       isCached,
       counted: [],
       countedWithoutNext: [],
+      values: undefined,
     });
     entered++;
   }
@@ -1416,6 +1418,30 @@ export const getSubstitutionNode = (
   if (entry.counted.includes(substitution)) return -1;
   entry.counted.push(substitution);
   return substitutionNode;
+};
+
+const copyCostModels = (source: Value, target: Value) => {
+  if (source === target || typeof source !== "object" || typeof target !== "object") return;
+  if (source.kind !== "Function" || target.kind !== "Function") return;
+  if (source.range.length !== target.range.length) return;
+  target.costModel ??= source.costModel;
+  for (let index = 0; index < source.range.length; index++) {
+    copyCostModels(source.range[index], target.range[index]);
+  }
+};
+
+// TLC's LazyValue keeps the value of the first read, and its TupleValue#toFcnRcd charges the cost model of that read.
+export const keepSubstituteCosts = (
+  coverage: Coverage,
+  substitution: Substitution,
+  value: Value,
+) => {
+  if (typeof value !== "object" || value.kind !== "Function") return;
+  const entry = findFrame(coverage, substitution.frame);
+  if (!entry?.isCached) return;
+  const kept = entry.values?.get(substitution);
+  if (kept === undefined) (entry.values ??= new Map()).set(substitution, value);
+  else copyCostModels(kept, value);
 };
 
 export const costCoverage = (coverage: Coverage, value: Value, cost: number) => {

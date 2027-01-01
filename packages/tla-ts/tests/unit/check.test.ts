@@ -3297,6 +3297,44 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "a tuple",
+      "<<x, x>>",
+      "a = a /\\ a = 1",
+      [
+        "line 11, col 8 to line 11, col 13 of module M: 2",
+        "|line 8, col 31 to line 8, col 38 of module M: 2:4",
+        "||line 8, col 33 to line 8, col 33 of module M: 2",
+        "||line 8, col 36 to line 8, col 36 of module M: 2",
+        "|line 6, col 9 to line 6, col 22 of module M: 2",
+      ],
+    ],
+    [
+      "a tuple in a tuple",
+      "<<x, <<x, x>>>>",
+      "a = a /\\ a[2] = 1",
+      [
+        "line 11, col 8 to line 11, col 13 of module M: 2",
+        "|line 8, col 31 to line 8, col 45 of module M: 2",
+        "||line 8, col 33 to line 8, col 33 of module M: 2",
+        "||line 8, col 36 to line 8, col 43 of module M: 2:4",
+        "|||line 8, col 38 to line 8, col 38 of module M: 2",
+        "|||line 8, col 41 to line 8, col 41 of module M: 2",
+        "|line 6, col 9 to line 6, col 25 of module M: 2",
+      ],
+    ],
+  ])(
+    "charges the failed comparison of %s that an instance replaces a variable by to its line after a second read, as TLC does",
+    async (_title, substitute, read, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE a\nTest == ${read}\n====\nI == INSTANCE Inner WITH a <- ${substitute}\nInit == x = 0\nNext == x' = 1 - x\nInv == I!Test\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("covers a LAMBDA that calls an operator an instance replaces by another LAMBDA, as TLC does", async () => {
     const lines = await getCoverageLines(
       `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE t\nCONSTANT H(_, _)\nMap(G(_), S) == {G(e) : e \\in S}\nVal == Map(LAMBDA e : H(e, t), {1, 2, 3})\n====\nI == INSTANCE Inner WITH t <- x, H <- LAMBDA a, b : a + b\nInit == x = 0\nNext == x' = 1 - x\nInv == I!Val # {}\n====`,
