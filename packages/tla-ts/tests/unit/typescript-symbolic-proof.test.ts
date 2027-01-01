@@ -1049,6 +1049,29 @@ return bytes.join() === "1,9,44" && words[0] === 4294967295 && words[2] === unde
     bytes instanceof Uint8Array && ArrayBuffer.isView(bytes) && [...bytes.slice(0, 2)].join() === "1,9";`,
   ],
   [
+    "reads and writes the bytes of an ArrayBuffer through views",
+    `const buffer = new ArrayBuffer(8);
+const view = new DataView(buffer);
+const bytes = new Uint8Array(buffer);
+const words = new Uint16Array(buffer, 2, 2);
+view.setFloat64(0, -1.5);
+const isShared = view.getBigUint64(0) === 0xbff8000000000000n && bytes.join() === "191,248,0,0,0,0,0,0";
+view.setUint16(2, 258);
+view.setInt32(4, 7, true);
+bytes[7] = 1;
+const part = new DataView(buffer, 4, 2);
+const copy = buffer.slice(2, 4);
+bytes[2] = 9;
+const names = [];
+for (const run of [() => view.getInt8(8), () => new DataView(buffer, 9), () => new DataView(bytes), () => DataView(buffer), () => new Uint16Array(buffer, 1), () => view.setInt8()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return isShared && words[1] === 7 && part.getUint8(0) === 7 && part.byteOffset === 4 && part.byteLength === 2 && view.getUint32(4, true) === 16777223 &&
+    new Uint8Array(copy).join() === "1,2" && copy.byteLength === 2 && bytes[2] === 9 && buffer[0] === undefined && Object.keys(buffer).length === 0 &&
+    ArrayBuffer.isView(view) && !ArrayBuffer.isView(buffer) && buffer instanceof ArrayBuffer && Object.prototype.toString.call(view) === "[object DataView]" &&
+    names.join() === "RangeError,RangeError,TypeError,TypeError,RangeError,none";`,
+  ],
+  [
     "encodes text",
     `let isRefused = false;
 try {
