@@ -934,7 +934,7 @@ const isTlcInteger = (value: number) => Number.isInteger(value) && Math.abs(valu
 
 const isNumericKey = (key: string) => /^(?:0|-?[1-9]\d*)$/.test(key) && isTlcInteger(Number(key));
 
-const isFieldName = (key: string) => /^\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
+const isFieldName = (key: string) => /^(?![SW]F_)\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
 
 // HACK: TypeScript gives an expression that it can't resolve its own any, which only its name tells from the keyword's.
 const isUnresolvedType = (type: ts.Type) =>
