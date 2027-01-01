@@ -1091,6 +1091,19 @@ return names.slice(0, 9).every((name) => name === "TypeError") && names.slice(9)
     Object.getPrototypeOf(Plain.prototype) === Object.prototype && Object.getPrototypeOf(Bare.prototype) === null;`,
   ],
   [
+    "decodes text",
+    `const decoder = new TextDecoder();
+const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const names = [];
+for (const run of [() => strict.decode(new Uint8Array([255])), () => new TextDecoder("none"), () => TextDecoder()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return decoder.decode(new Uint8Array([195, 169])) === "\u00e9" && decoder.decode(new Uint8Array([97, 98, 99]).subarray(1)) === "bc" && decoder.decode() === "" &&
+    decoder.decode(new Uint8Array([195])) === "\ufffd" && decoder.decode(new Uint8Array([169]), { stream: false }) === "\ufffd" &&
+    strict.decode(new Uint8Array([239, 187, 191, 97])) === "\ufeffa" && decoder.decode(new Uint8Array([239, 187, 191, 97])) === "a" &&
+    strict.fatal && !decoder.fatal && decoder.encoding === "utf-8" && names.join() === "TypeError,RangeError,TypeError";`,
+  ],
+  [
     "executes patterns",
     `const pattern = /(?<key>[a-z])(\\d)?/dg;
 const first = pattern.exec("a1b");
@@ -2727,6 +2740,17 @@ export const isCounted = () => count >= 0;
 };
 `,
       "a read of the message that JavaScript gives an error: Cannot read properties of undefined",
+    ],
+    [
+      "a TextDecoder that decodes in parts",
+      `const decoder = new TextDecoder();
+let count = 0;
+export const step = () => {
+  count += decoder.decode(new Uint8Array([195]), { stream: true }).length;
+};
+export const isCounted = () => count >= 0;
+`,
+      "a TextDecoder that keeps part of its input for the next call",
     ],
     [
       "a parameter property",
