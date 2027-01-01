@@ -1,6 +1,5 @@
 import { TlaTypeScriptError } from "../../errors";
 import { isError } from "../../realm-checks";
-import { getTruth } from "./arithmetic";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { iterate } from "./iteration";
 import {
@@ -43,7 +42,8 @@ const VARYING = /^random$|locale/i;
 export type Tools = ReturnType<typeof createTools>;
 
 export const createTools = (heap: Heap, globals: JsObject) => {
-  const requireObject = (value: JsValue): JsObject => {
+  const requireObject = (given: JsValue): JsObject => {
+    const value = heap.toUnderlying(given);
     if (heap.isObject(value)) return value;
     throw heap.createError("TypeError", "a value is not an object");
   };
@@ -74,7 +74,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
   };
 
   const requireFunction = (value: JsValue): JsObject => {
-    if (heap.isObject(value) && value.call !== undefined) return value;
+    if (heap.isObject(value) && heap.testFunction(value)) return value;
     throw heap.createError("TypeError", "a value is not a function");
   };
 
@@ -219,7 +219,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const isPattern = (value: JsObject) => {
     const matcher = heap.get(value, Symbol.match);
-    return matcher === undefined ? value.pattern !== undefined : heap.test(getTruth(matcher));
+    return matcher === undefined ? value.pattern !== undefined : heap.test(heap.readTruth(matcher));
   };
 
   const getHeld = (value: JsValue) => {

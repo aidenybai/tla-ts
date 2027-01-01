@@ -349,10 +349,11 @@ TLA.contract(run, ({ args, exit }) => exit.ok && (${claim}));
     expect(isProved(createUse(parameters, body, claim))).toBe(false);
   });
 
-  it("read a method that every object has next to an index signature", () => {
+  it("know that an object with an index signature may have no prototype", () => {
     const parameters = "counts: { [key: string]: number }";
     const read = "return counts.toString;";
-    expect(isProved(createUse(parameters, read, "exit.value !== undefined"))).toBe(true);
+    expect(Object.create(null).toString).toBe(undefined);
+    expect(isProved(createUse(parameters, read, "exit.value !== undefined"))).toBe(false);
     expect(isProved(createUse(parameters, read, "exit.value === undefined"))).toBe(false);
   });
 
@@ -556,9 +557,10 @@ TLA.contract(put, ({ args, exit }) => ${claim});
   });
 
   it.each(TYPES)("of type %s, give it back as it is", (type) => {
-    expect(isProved(createCheck(type, "return value;", "exit.ok && exit.value === args[0]"))).toBe(
-      true,
-    );
+    const isSame = "exit.ok && Object.is(exit.value, args[0])";
+    expect(isProved(createCheck(type, "return value;", isSame))).toBe(true);
+    const isEqual = "exit.ok && exit.value === args[0]";
+    expect(isProved(createCheck(type, "return value;", isEqual))).toBe(type === "object");
   });
 });
 
@@ -940,7 +942,7 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value);
 
   it.each([
     ["own.other = 1;", "own.n === 0"],
-    ["own.n;", "Math.max(1, 2) === 2"],
+    ["own.n;", "own.other === 0"],
   ])("keep what a stored function with %s leaves alone", (code, claim) => {
     for (const store of STORES) expect(isProved(createTest(store, code, claim))).toBe(true);
   });

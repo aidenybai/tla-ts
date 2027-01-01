@@ -1,4 +1,4 @@
-interface Sample {
+export interface Sample {
   readonly value: unknown;
   readonly isExact: boolean;
 }
@@ -51,7 +51,9 @@ export const ask = (subject: string, holds: (value: unknown) => boolean): Questi
 const isObject = (value: unknown) =>
   (typeof value === "object" && value !== null) || typeof value === "function";
 
-const isList = (value: unknown) => !isRevokedProxy(value) && Array.isArray(value);
+export const isFunction = (value: unknown) => typeof value === "function";
+
+export const isList = (value: unknown) => !isRevokedProxy(value) && Array.isArray(value);
 
 /** Whether a value is an object or a function, but not a list. */
 export const isOtherObject = (value: unknown) => isObject(value) && !isList(value);
@@ -64,6 +66,10 @@ export const isOtherValue = (value: unknown) =>
 export const isPlainText = (value: unknown) => !isObject(value) && typeof value !== "symbol";
 
 export const askObject = (subject: string) => ask(subject, isObject);
+
+/** Asks whether a value is an object or a value of one of the types that typeof names. */
+export const askObjectOr = (subject: string, types: readonly string[]) =>
+  ask(subject, (value) => isObject(value) || types.includes(typeof value));
 
 export const askInstance = (subject: string): Question => ({
   subject,

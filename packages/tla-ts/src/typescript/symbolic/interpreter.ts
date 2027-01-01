@@ -8,7 +8,6 @@ import { getBoundNames, getPassedParameters, hasModifier, skipCasts } from "../c
 import {
   getArithmetic,
   getRelation,
-  getTruth,
   isFormulaNumber,
   negate,
   type ArithmeticOperator,
@@ -60,6 +59,7 @@ import {
   type Property,
   type Stored,
   isFromCaller,
+  isMaybeProxy,
   isMaybeObject,
 } from "./values";
 
@@ -862,7 +862,7 @@ export const createInterpreter = (
 
   const isNullish = heap.isNullish;
 
-  const isTruthy = (value: JsValue) => heap.test(getTruth(value));
+  const isTruthy = (value: JsValue) => heap.test(heap.readTruth(value));
 
   const getReceiver = (scope: Scope) => {
     if (scope.frame.instance === "missing") {
@@ -1698,6 +1698,7 @@ export const createInterpreter = (
         if (heap.unread !== undefined) throw new Pending();
         return heap.testInstance(left, right);
       }
+      if (isMaybeProxy(left)) return heap.testInstance(left, right);
       const method = heap.get(right, Symbol.hasInstance);
       return isTruthy(heap.call(method, right, [left]));
     }
@@ -2151,7 +2152,7 @@ export const createInterpreter = (
     }
     const value = evaluate(node.operand, scope);
     heap.node = node;
-    if (operator === Kind.ExclamationToken) return negate(getTruth(value));
+    if (operator === Kind.ExclamationToken) return negate(heap.readTruth(value));
     const primitive = heap.toPrimitive(value, "number");
     if (typeof primitive === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");

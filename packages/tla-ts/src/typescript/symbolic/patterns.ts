@@ -1,4 +1,3 @@
-import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import { listNothing, type Heap } from "./heap";
 import { addIterator } from "./iteration";
@@ -126,7 +125,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     const object = requireSource(receiver);
     let letters = "";
     for (const flag of FLAGS) {
-      if (heap.test(getTruth(heap.get(object, flag.name)))) letters += flag.letter;
+      if (heap.test(heap.readTruth(heap.get(object, flag.name)))) letters += flag.letter;
     }
     return letters;
   });

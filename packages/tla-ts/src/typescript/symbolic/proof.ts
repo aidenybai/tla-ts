@@ -753,6 +753,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     skipping.isPrivateLost = true;
   };
   heap.declareShared = values.declareShared;
+  heap.isMaybeSame = values.isMaybeSame;
   heap.assumePlain = values.assumePlain;
   heap.isIndexed = values.isIndexed;
   heap.isRemoved = values.isRemoved;

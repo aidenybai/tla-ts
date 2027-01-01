@@ -39,7 +39,11 @@ describe.each(["object", "{}", "unknown"])("the proof of a value of type %s", (t
       `if (${SAME}) { (value as any).n = 2; return 1; } return 0;`,
       "(exit.value === 0 || args[1].n === 2)",
     ],
-    ["", `return ${SAME} ? typeof value : "object";`, 'exit.value === "object"'],
+    [
+      "",
+      `return ${SAME} ? typeof value : "object";`,
+      'exit.value === "object" || exit.value === "function"',
+    ],
     ["", `return ${SAME} ? value == (item as any) : true;`, "exit.value === true"],
     [
       "",
@@ -53,6 +57,7 @@ describe.each(["object", "{}", "unknown"])("the proof of a value of type %s", (t
   it.each([
     ["", `return ${SAME};`, "exit.value === false"],
     ["", `return ${SAME};`, "exit.value === true"],
+    ["", `return ${SAME} ? typeof value : "object";`, 'exit.value === "object"'],
     ["", "return value == (item as any);", "exit.value === false"],
     ["", `item.n = 1; if (${SAME}) (value as any).n = 2; return item.n;`, "exit.value === 1"],
     ["", `if (${SAME}) (value as any).n = 2; return 0;`, "args[1].n === pre(args[1].n)"],

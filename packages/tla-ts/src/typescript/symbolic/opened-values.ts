@@ -1,9 +1,10 @@
 import ts from "@typescript/typescript6";
+import { getPresent } from "../../get-present";
 import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
 import { getBinary, getNumber, PLUS, simple } from "../proof-values";
 import { isInTarget } from "../same/top-level";
 import { isLibraryNode } from "./class-members";
-import type { Heap } from "./heap";
+import { isNumericKey, type Heap } from "./heap";
 import { createSharedTypes, findProperty, isOptional } from "./shared-types";
 import { isOtherObject, isOtherValue } from "./unknown-samples";
 import {
@@ -11,6 +12,7 @@ import {
   createDataProperty,
   Impossible,
   isFromCaller,
+  isOfOpenKind,
   JsObject,
   PrivateName,
   Symbolic,
@@ -174,6 +176,34 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       checker.isTypeAssignableTo(right, left) ||
       (!isLacking(left, right) && !isLacking(right, left) && !types.isApart(left, right)));
 
+  const isEmpty = (type: ts.Type) =>
+    type.getProperties().length === 0 &&
+    type.getConstructSignatures().length === 0 &&
+    checker.getIndexInfosOfType(type).length === 0 &&
+    !isOfClass(type);
+
+  const isSharingKey = (left: ts.Type, right: ts.Type) =>
+    isEmpty(left) ||
+    isEmpty(right) ||
+    left.getProperties().some((property) => findProperty(right, property) !== undefined);
+
+  const listOfOtherKind = (type: ts.Type) =>
+    [
+      ...known.flatMap((other) => (other.object.isInstance ? [] : [other.object])),
+      ...functionTypes.keys(),
+    ].filter((object) =>
+      listTypes(object).every((own) => isSharingKey(type, own) && isOverlapping(type, own)),
+    );
+
+  const isMaybeSame = (left: JsObject, right: JsObject) => {
+    const pairs = listTypes(left).flatMap((type) =>
+      listTypes(right).map((other): [ts.Type, ts.Type] => [type, other]),
+    );
+    return pairs.every(
+      (pair) => isOverlapping(pair[0], pair[1]) && !isSharingKey(pair[0], pair[1]),
+    );
+  };
+
   const isComparable = (type: ts.Type, other: Known, prototype: JsObject | null | undefined) =>
     listTypes(other.object).every((own) => isOverlapping(type, own)) &&
     (isRelated(prototype, other.object.prototype) ||
@@ -196,6 +226,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       declaredKeys.set(object, new Set(own.map((property) => property.name)));
     }
     sharedTypes.set(object, [...shared, type]);
+    if (object.primitiveTypes.length > 0) {
+      const own = listPrimitiveTypes(type);
+      object.primitiveTypes = object.primitiveTypes.filter((name) => own.includes(name));
+    }
+    object.isList ||= type.isIntersection() && type.types.some(isListType);
     for (const [key, field] of startingFields.get(object) ?? []) {
       requireField(object, key, field, type);
     }
@@ -232,7 +267,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const shared = sharedTypes.get(object);
     const isMember = object.className !== "Array" || String(Number(key)) === key;
     if (shared === undefined || typeof key !== "string" || !isMember) return;
-    const isStarting = isOpened(object, key, member);
+    if (!isOpened(object, key, member)) return;
     for (const type of shared) {
       const property = object.className === "Array" ? undefined : type.getProperty(key);
       const inner =
@@ -240,7 +275,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           ? getElementType(type)
           : property && checker.getTypeOfSymbol(property);
       if (inner === undefined) continue;
-      if (isStarting && !isFitting(member, inner)) throw new Impossible();
+      if (!isFitting(member, inner)) throw new Impossible();
       if (member instanceof JsObject && member.opened !== undefined) {
         shareType(member, checker.getNonNullableType(inner));
       }
@@ -291,9 +326,8 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   };
 
   const declareShared = (object: JsObject, key: Key) => {
-    if (typeof key !== "string" || object.className === "Array" || object.properties.has(key)) {
-      return;
-    }
+    if (typeof key !== "string" || object.properties.has(key)) return;
+    if (object.className === "Array" && (isNumericKey(key) || key in Array.prototype)) return;
     const keys = declaredKeys.get(object) ?? new Set();
     if (keys.has(key)) return;
     const property = findShared(object, key);
@@ -347,14 +381,19 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     prototype: JsObject | null | undefined,
   ) => {
     const candidates = [
-      ...known.flatMap((other) => (isComparable(type, other, prototype) ? [other.object] : [])),
-      ...others.filter(
-        (other) =>
-          other.opened === undefined &&
-          other.className === className &&
-          (prototype === undefined || other.prototype === prototype),
-      ),
-    ].filter((object) => object.className === className && object.call === undefined);
+      ...[
+        ...known.flatMap((other) => (isComparable(type, other, prototype) ? [other.object] : [])),
+        ...others.filter(
+          (other) =>
+            other.opened === undefined &&
+            other.className === className &&
+            (prototype === undefined || other.prototype === prototype),
+        ),
+      ].filter((object) => object.className === className && object.call === undefined),
+      ...(className === "Object" && prototype === undefined
+        ? listOfOtherKind(type).filter((object) => !isOfOpenKind(object))
+        : []),
+    ];
     const alias = [...new Set(candidates)].find((object) =>
       heap.test(heap.getUnknown(`${path} is ${heap.getLabel(object)}`, `${path}_isShared`)),
     );
@@ -374,6 +413,18 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return alias;
   };
 
+  const findRecord = (type: ts.Type, path: string, isEarlier: boolean) => {
+    const found = listOfOtherKind(type).find(
+      (object) =>
+        isOfOpenKind(object) &&
+        heap.test(heap.getUnknown(`${path} is ${heap.getLabel(object)}`, `${path}_isShared`)),
+    );
+    if (found !== undefined && isEarlier && heap.isWritten(found)) {
+      throw heap.refuse(describeEarlierRead(path));
+    }
+    return found;
+  };
+
   const findSameFunction = (type: ts.Type, path: string, isEarlier: boolean) => {
     const found = [...functionTypes].find(
       (other) =>
@@ -381,10 +432,26 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         isOverlapping(type, other[1]) &&
         heap.test(heap.getUnknown(`${path} is ${heap.getLabel(other[0])}`, `${path}_isShared`)),
     );
-    if (found === undefined) return undefined;
+    if (found === undefined) {
+      const record = findRecord(type, path, isEarlier);
+      return record && becomeFunction(record, type);
+    }
     if (isEarlier && heap.isWritten(found[0])) throw heap.refuse(describeEarlierRead(path));
     shareType(found[0], type);
     return found[0];
+  };
+
+  const becomeFunction = (record: JsObject, type: ts.Type) => {
+    shareType(record, type);
+    record.call = (receiver, args, newTarget) =>
+      newTarget === undefined
+        ? options.callOpened(record, receiver, args)
+        : options.constructOpened(record, args);
+    record.listCaptured = () => [];
+    record.prototype = heap.getPrototype("Function");
+    record.isConstructor = type.getConstructSignatures().length > 0;
+    functionTypes.set(record, type);
+    return record;
   };
 
   const openFunction = (type: ts.Type, path: string) => {
@@ -442,6 +509,26 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     };
   };
 
+  const primitives: readonly (readonly [string, ts.Type])[] = [
+    ["string", checker.getStringType()],
+    ["number", checker.getNumberType()],
+    ["boolean", checker.getBooleanType()],
+    ["bigint", checker.getBigIntType()],
+    ["symbol", checker.getESSymbolType()],
+  ];
+
+  const listPrimitiveTypes = (type: ts.Type) =>
+    primitives
+      .filter((primitive) => checker.isTypeAssignableTo(primitive[1], type))
+      .map((primitive) => primitive[0]);
+
+  const isListType = (type: ts.Type) => checker.isArrayType(type) || checker.isTupleType(type);
+
+  const isRecordType = (type: ts.Type) => {
+    const value = checker.getIndexTypeOfType(type, ts.IndexKind.String);
+    return value !== undefined && (value.flags & ts.TypeFlags.Any) === 0;
+  };
+
   const getElementType = (type: ts.Type) => checker.getIndexTypeOfType(type, ts.IndexKind.Number);
 
   const register = (object: JsObject, type: ts.Type, path: string) => {
@@ -450,16 +537,30 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return object;
   };
 
+  const becomeList = (record: JsObject) => {
+    record.className = "Array";
+    record.prototype = heap.getPrototype("Array");
+    record.properties.delete("length");
+  };
+
   const openArray = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const alias = findAlias(type, path, choice, others, "Array", undefined);
     if (alias !== undefined) return alias;
-    const array = heap.createArray([]);
+    const array = findRecord(type, path, choice.isEarlier) ?? heap.createArray([]);
+    const length = array.properties.get("length");
+    if (array.className !== "Array") becomeList(array);
     const elementType = getElementType(type);
     fill(array, path, (place) => {
       array.base = createBase(array.base?.added.some(isOwnObject) ? undefined : elementType, place);
       startingLengths.set(array, new Symbolic("number", array.base.length));
     });
-    return register(array, type, path);
+    if (length?.kind === "data" && array.opened !== undefined) {
+      const start = getPresent(startingLengths.get(array));
+      if (!heap.test(heap.equals(heap.resolve(length.value), start))) throw new Impossible();
+    }
+    if (array.opened === undefined) return register(array, type, path);
+    shareType(array, type);
+    return array;
   };
 
   const isSpreadable = (property: ts.Symbol) => {
@@ -577,6 +678,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       found !== undefined &&
       parent?.prototype === heap.getPrototype("Object") &&
       type.getProperties().some(isHidden);
+    object.isInstance = found !== undefined;
+    object.isList = type.isIntersection() && type.types.some(isListType);
+    object.isRecord = isRecordType(type);
+    if (found === undefined) object.primitiveTypes = listPrimitiveTypes(type);
     assumePlain();
     if (found !== undefined) {
       options.addAssumption(
@@ -697,12 +802,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         );
   };
 
-  const isEmpty = (type: ts.Type) =>
-    type.getProperties().length === 0 &&
-    type.getConstructSignatures().length === 0 &&
-    checker.getIndexInfosOfType(type).length === 0 &&
-    !isOfClass(type);
-
   const openAny = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const isKind = (kind: string) =>
       heap.test(heap.getUnknown(`${path} is a ${kind}`, `${path}_is_${kind}`));
@@ -785,6 +884,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     createBase,
     getElementType,
     getType: (object: JsObject) => functionTypes.get(object),
+    isMaybeSame,
     reopen,
     assumePlain,
     isRemoved: (object: JsObject, key: Key) => removedKeys.get(object)?.has(key) === true,

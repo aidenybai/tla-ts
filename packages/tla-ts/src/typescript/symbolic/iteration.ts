@@ -1,5 +1,4 @@
 import { getPresent } from "../../get-present";
-import { getTruth } from "./arithmetic";
 import { listNothing, Thrown, type Heap } from "./heap";
 import {
   createStoredKey,
@@ -133,6 +132,7 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
     return heap.toText(value)[Symbol.iterator]();
   }
   const iterator = callForObject(heap, method ?? heap.get(value, Symbol.iterator), value, []);
+  heap.requireDescribed(iterator);
   const next = heap.get(iterator, "next");
   let isDone = false;
   const close = (): IteratorResult<JsValue, unknown> => {
@@ -144,7 +144,7 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
     if (isDone) return undefined;
     isDone = true;
     const result = callForObject(heap, next, iterator, []);
-    if (heap.test(getTruth(heap.get(result, "done")))) return undefined;
+    if (heap.test(heap.readTruth(heap.get(result, "done")))) return undefined;
     const taken = { value: read(result) };
     isDone = false;
     return taken;
@@ -223,7 +223,7 @@ export const delegate = (heap: Heap, value: JsValue, give: Give): JsValue => {
     if (!isPlain) {
       throw heap.refuseValue("a yield* whose iterator gives results that run code");
     }
-    const isDone = heap.test(getTruth(heap.get(result, "done")));
+    const isDone = heap.test(heap.readTruth(heap.get(result, "done")));
     return { isDone, value: heap.get(result, "value") };
   };
   for (let result = readResult(next); ; result = readResult(next)) {

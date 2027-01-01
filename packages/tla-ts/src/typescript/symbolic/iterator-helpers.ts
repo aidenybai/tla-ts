@@ -1,4 +1,3 @@
-import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import { listNothing, type Heap } from "./heap";
 import { addIterator, closeOnThrow, iterate, type JsIterator } from "./iteration";
@@ -115,7 +114,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
       return Math.trunc(number);
     });
 
-  const isTrue = (value: JsValue) => heap.test(getTruth(value));
+  const isTrue = (value: JsValue) => heap.test(heap.readTruth(value));
 
   const findValue = (receiver: JsValue, callback: JsValue, options: { isWanted: boolean }) => {
     const source = readVisit(receiver, callback);

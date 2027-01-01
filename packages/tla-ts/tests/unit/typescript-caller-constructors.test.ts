@@ -83,13 +83,18 @@ describe("a contract on a function that runs a caller's constructor", () => {
     expect(() => getClaim(TAKING, body, "exit.value === 2")).toThrow("tla-ts can't prove");
   });
 
-  it.each([
-    "return Math.max(1, 2);",
-    "return [1, 1].map((one) => one).length;",
-    "const list = [1]; list.push(2); return list.length;",
-  ])("refuses a claim about a built-in that the constructor may replace in %s", (body) => {
-    expect(() =>
-      getClaim("Made: new () => object", `new Made(); ${body}`, "exit.value === 2"),
-    ).toThrow("tla-ts can't prove");
+  it.each(["return Math.max(1, 2);", "return [1, 1].map((one) => one).length;"])(
+    "proves no claim about a built-in that the constructor may replace in %s",
+    (body) => {
+      const given = "Made: new () => object";
+      expect(getClaim(given, `new Made(); ${body}`, "exit.value === 2")).not.toBe("TRUE");
+    },
+  );
+
+  it("refuses a claim about a push that the constructor may replace", () => {
+    const body = "const list = [1]; new Made(); list.push(2); return list.length;";
+    expect(() => getClaim("Made: new () => object", body, "exit.value === 2")).toThrow(
+      "tla-ts can't prove",
+    );
   });
 });

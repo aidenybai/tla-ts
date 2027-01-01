@@ -13,6 +13,7 @@ import {
   getBooleanEquality,
   getEquality,
   getRelation,
+  getTruth,
   negate,
   scaleUp,
 } from "./arithmetic";
@@ -30,6 +31,8 @@ import {
   getOpaqueName,
   hasSameKey,
   isFromCaller,
+  isMaybeProxy,
+  isOfOpenKind,
   isOpaque,
   isUnknown,
   JsObject,
@@ -64,9 +67,14 @@ import {
   askInstance,
   askLiteral,
   askObject,
+  askObjectOr,
   askSame,
   findAnswer,
+  isFunction,
+  isList,
+  isOtherObject,
   isPlainText,
+  type Sample,
   recordAnswer,
   type PossibleSamples,
   type Question,
@@ -296,6 +304,7 @@ interface Hooks {
   noteRemoved: (object: JsObject, key: Key) => void;
   isRemoved: (object: JsObject, key: Key) => boolean;
   shareMember: (object: JsObject, key: Key, member: JsValue) => void;
+  isMaybeSame: (left: JsObject, right: JsObject) => boolean;
   listHandedReach: ((held: readonly Stored[]) => Reach | undefined) | undefined;
   createUnknownList: ((path: string, first: readonly JsValue[]) => JsObject) | undefined;
   createUnknownText: ((place: string) => JsValue) | undefined;
@@ -397,7 +406,9 @@ const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
 const getOpenedPath = (object: JsObject) => object.opened ?? object.openedTuple;
 
-const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
+const isListIndex = (key: string) => /^\d+$/.test(key);
+
+export const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
 
 // V8 overflows its stack after some 4,800 proxies in a prototype chain, and only a proxy can make the chain a circle.
 const PROXY_CHAIN_LIMIT = 1 << 13;
@@ -439,6 +450,7 @@ export const createHeap = (
   const described = new Set<Symbolic>();
   const fromSkipped = new Set<Stored>();
   const typesOfSkipped = new Map<string, string>();
+  const hiddenValues = new Set<string>();
   const argumentsOfAnyKind = new Set<string>();
   const objectsOfTests = new Map<string, [string, JsObject]>();
   const objectsOfArguments = new Map<string, JsObject>();
@@ -454,6 +466,7 @@ export const createHeap = (
   let visits: Visit[] = [];
   let labels = new Map<JsObject | symbol, string>();
   let possible: PossibleSamples = new Map();
+  let primitivesOfObjects = new Map<JsObject, JsValue>();
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
@@ -909,8 +922,10 @@ export const createHeap = (
   };
 
   const call = (callee: JsValue, receiver: JsValue, args: readonly JsValue[]): JsValue => {
+    if (isHiddenValue(callee)) return useHidden([receiver, ...args], "a call");
     requireDescribed(callee);
     if (!(callee instanceof JsObject) || callee.call === undefined) {
+      if (testFunction(callee)) return runUndeclared(callee, args, "a call");
       throw createError("TypeError", "a value is not a function");
     }
     if (callee.id < builtinCount) requireReadable(callee, receiver, args);
@@ -922,6 +937,21 @@ export const createHeap = (
     } finally {
       depth--;
     }
+  };
+
+  const isHiddenValue = (value: JsValue) => isOpaque(value) && hiddenValues.has(value.key);
+
+  const useHidden = (args: readonly JsValue[], use: string) => {
+    changeArguments(args);
+    throwSometimes(`what ${use} throws`);
+    const result = createSkipped(`what ${use} gives`);
+    hiddenValues.add(result.key);
+    return result;
+  };
+
+  const runUndeclared = (callee: JsValue, args: readonly JsValue[], use: string) => {
+    if (!isOfOpenKind(callee)) throw refuse(`${use} of a proxy of a caller's object`);
+    return useHidden(args, use);
   };
 
   const createDescribed = (name: string) => {
@@ -945,12 +975,16 @@ export const createHeap = (
   };
 
   const construct = (callee: JsValue, args: readonly JsValue[], newTarget = callee): JsValue => {
+    if (isHiddenValue(callee)) return useHidden(args, "a call with new");
     requireDescribed(callee);
     if (
       !(callee instanceof JsObject && isObject(newTarget)) ||
       callee.call === undefined ||
       !callee.isConstructor
     ) {
+      const isOwn =
+        callee instanceof JsObject && callee.call !== undefined && !isFromCaller(callee);
+      if (!isOwn && testFunction(callee)) return runUndeclared(callee, args, "a call with new");
       throw createError("TypeError", "a value is not a constructor");
     }
     enter();
@@ -1526,6 +1560,19 @@ export const createHeap = (
     return property?.kind !== "data" || property.isWritable || property.isConfigurable;
   };
 
+  const isChangedByCaller = (object: JsObject, key: Key) =>
+    interruption !== undefined &&
+    (interruption.hasOpened ||
+      (!hasSkipped() &&
+        typeof key === "string" &&
+        isNumericKey(key) &&
+        object.id < builtinCount)) &&
+    heap.unread === undefined &&
+    heap.pending === undefined &&
+    heap.lostState === undefined &&
+    heap.isCallRunning?.() === true &&
+    isMaybeReplaced(object, key);
+
   const isMaybeExtended = (object: JsObject) => {
     if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages(ANY_KEY);
     const isOwn = object.id >= builtinCount;
@@ -1792,10 +1839,12 @@ export const createHeap = (
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
+    if (isHiddenValue(value)) return useHidden([], `a read of ${String(key)}`);
     let object: JsObject | null = getObject(value);
     const opened = getOpenedPath(object) === undefined ? undefined : object;
     let proxies = 0;
     while (object !== null) {
+      if (isChangedByCaller(object, key)) return useHidden([], `a read of ${String(key)}`);
       if (object === heap.claimedArguments?.list && typeof key === "string" && isNumericKey(key)) {
         const argument = object.properties.get(key);
         return argument?.kind === "data" ? resolve(argument.value) : undefined;
@@ -1820,6 +1869,7 @@ export const createHeap = (
       if (object.proxy !== undefined) proxies++;
       if (proxies === PROXY_CHAIN_LIMIT) throw createError("RangeError", ENGINE_OVERFLOW);
       object = getPrototypeOf(object);
+      if (object !== null && object.id < builtinCount && isOfOpenKind(opened)) break;
     }
     if (opened === undefined || !isOpenEnded(opened, key)) return undefined;
     return heap.isRemoved(opened, key)
@@ -1849,7 +1899,7 @@ export const createHeap = (
   const findOwn = (object: JsObject, key: Key) => {
     const isHidden = isUndeclared(object, key, object.properties.get(key));
     if (object.opened !== undefined) runCallerGetter(object, key);
-    if (isHidden && heap.unread === undefined && interruption?.hasOpened === true) {
+    if (isHidden && heap.unread === undefined) {
       const askOnce = () => test(createUnknown(unknownCount++, "boolean"));
       return askOnce()
         ? {
@@ -1871,6 +1921,7 @@ export const createHeap = (
       if (current.proxy !== undefined) proxies++;
       const trap = getTrap(current, "has");
       if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
+      if (isChangedByCaller(current, key)) return test(createUnknown(unknownCount++, "boolean"));
       if (current.opened !== undefined) runCallerGetter(current, key);
       const own = getOwn(current, key);
       if (own !== undefined && isPresent(own)) return true;
@@ -2094,6 +2145,24 @@ export const createHeap = (
     return defineOver(object, key, createDataProperty(value), undefined);
   };
 
+  const loseListParts = (object: JsObject, key: Key, value: JsValue) => {
+    const length = object.properties.get("length");
+    if (!isOfOpenKind(object) || typeof key !== "string" || length?.kind !== "data") return;
+    const isIndex = isListIndex(key);
+    if ((key !== "length" && !isIndex) || !test(askList(object))) return;
+    if (isIndex) {
+      const grown = createUnknown(unknownCount++, "number");
+      object.properties.set("length", { ...length, value: grown });
+      return;
+    }
+    if (typeof value !== "number" || value >>> 0 !== value) throwSometimes("an invalid length");
+    for (const [name, property] of object.properties) {
+      if (typeof name !== "string" || !isListIndex(name) || property.kind !== "data") continue;
+      const left = createSkippedValue(`${getOpenedPath(object)}[${name}]`, unknownCount++);
+      object.properties.set(name, { ...property, value: left });
+    }
+  };
+
   const trySet = (givenObject: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
     let object = givenObject;
     let proxies = 0;
@@ -2132,6 +2201,7 @@ export const createHeap = (
       const own = getOwn(object, key);
       if (object === receiver && isUndeclared(object, key, own)) {
         reachUndeclared(object, key);
+        loseListParts(object, key, value);
         if (!isPrimitive(value)) runCallerCode([value]);
         return true;
       }
@@ -2161,7 +2231,9 @@ export const createHeap = (
       if (!own.isWritable || frozenSince.has(object)) return false;
       if (object === receiver) {
         if (object.host !== undefined && own.value === value) return true;
+        if (key === "length" && isOfOpenKind(object) && testFunction(object)) return false;
         const isDefined = define(object, key, { ...own, value, optionalPath: undefined });
+        loseListParts(object, key, value);
         if (object.opened !== undefined) runCallerGetter(object, key);
         return isDefined;
       }
@@ -2175,7 +2247,12 @@ export const createHeap = (
     throw createError("RangeError", ENGINE_OVERFLOW);
   };
 
-  const set = (object: JsValue, key: Key, value: JsValue) => {
+  const set = (given: JsValue, key: Key, value: JsValue) => {
+    const object = toUnderlying(given);
+    if (isHiddenValue(object)) {
+      useHidden([value], `a write of ${String(key)}`);
+      return;
+    }
     if (!(object instanceof JsObject)) {
       requireDescribed(object);
       throw createError("TypeError", `Cannot set ${String(key)} of a value that isn't an object`);
@@ -2200,6 +2277,10 @@ export const createHeap = (
         object.unknownKeys = { ...object.unknownKeys, missing };
       }
       const own = getOwn(object, key);
+      if (isMaybeProxy(object) && isUndeclared(object, key, own)) {
+        changeArguments();
+        return test(createUnknown(unknownCount++, "boolean"));
+      }
       if (own === undefined) return true;
       if (!own.isConfigurable) return false;
       if (object.host !== undefined) throw refuse(`a delete of the host's ${String(key)}`);
@@ -2244,9 +2325,9 @@ export const createHeap = (
     if (!isOfAnyKind(value)) requireDescribed(value);
   };
 
-  const readHiddenPrototype = (value: Symbolic) => {
+  const readHiddenPrototype = (value: JsValue) => {
     requireOfAnyKind(value);
-    runTraps("what Object.getPrototypeOf throws");
+    runHiddenCode("what Object.getPrototypeOf throws");
     return createFitting(
       `the prototype of ${getLabel(value)} ${unknownCount++}`,
       (held) => typeof held === "object" || typeof held === "function",
@@ -2255,8 +2336,9 @@ export const createHeap = (
 
   const freeze = (value: JsValue) => {
     requireOfAnyKind(value);
+    if (isMaybeProxy(value)) runHiddenCode("what a freeze throws");
     if (isOfAnyKind(value) && testObject(value)) {
-      runTraps("what a freeze throws");
+      runHiddenCode("what a freeze throws");
       frozenArguments.add(value.key);
       return value;
     }
@@ -2285,6 +2367,7 @@ export const createHeap = (
   };
 
   const seal = (value: JsValue) => {
+    if (isMaybeProxy(value)) runHiddenCode("what a seal throws");
     if (!(value instanceof JsObject) || isLocked(value)) return value;
     if (value.unknownKeys !== undefined) requireListed(value);
     if (value.proxy !== undefined || isSharable(value)) {
@@ -2310,13 +2393,30 @@ export const createHeap = (
     right.call !== undefined &&
     (left.opened !== undefined || right.opened !== undefined);
 
+  const areOfOtherKinds = (left: JsValue, right: JsValue) =>
+    isFromCaller(left) &&
+    isFromCaller(right) &&
+    isOfOpenKind(left) !== isOfOpenKind(right) &&
+    heap.isMaybeSame(left, right);
+
+  const askSameKind = (record: JsValue, other: JsValue) => {
+    if (!isOfOpenKind(record) || !(other instanceof JsObject)) return [];
+    const isOfKind = other.call === undefined ? isList : isFunction;
+    return [
+      {
+        subject: getKindSubject(record),
+        answer: (sample: Sample) => (isOfKind(sample.value) ? undefined : false),
+      },
+    ];
+  };
+
   const isNullish = (value: JsValue) =>
     value === undefined ||
     value === null ||
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
 
   const isApart = (argument: JsValue, object: JsValue) =>
-    isOfAnyKind(argument) &&
+    (isOfAnyKind(argument) || isMaybeProxy(argument)) &&
     object instanceof JsObject &&
     object.id >= builtinCount &&
     getOpenedPath(object) === undefined &&
@@ -2468,14 +2568,10 @@ export const createHeap = (
     throwSometimes(thrown);
   };
 
-  const runTraps = (thrown: string) => {
-    runCallerCode([], []);
-    throwSometimes(thrown);
-  };
-
   const reachUndeclared = (object: JsObject, key: Key) => {
     const optionalPath = `${getOpenedPath(object)}${getKeyLabel(key)}`;
     const value = createSkippedValue(optionalPath, unknownCount++);
+    hiddenValues.add(value.key);
     object.properties.set(key, { ...createDataProperty(value), optionalPath, isUndeclared: true });
     requireApart(object, key, value);
     throwSometimes(`what ${optionalPath} throws`);
@@ -2501,20 +2597,27 @@ export const createHeap = (
   };
 
   const equals = (givenLeft: JsValue, givenRight: JsValue): JsValue => {
-    let left = givenLeft;
-    let right = givenRight;
+    let left = toUnderlying(givenLeft);
+    let right = toUnderlying(givenRight);
     for (;;) {
       if (isPrimitive(left) && isPrimitive(right)) return left === right;
       if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
         throw new Pending();
       }
       if (isApart(left, right) || isApart(right, left)) return false;
-      if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
+      const isOpen =
+        isOpaque(left) ||
+        isOpaque(right) ||
+        areOpenedFunctions(left, right) ||
+        areOfOtherKinds(left, right);
+      if (isOpen) {
         const names = [getLabel(left), getLabel(right)].sort();
         if (names[0] === names[1]) return true;
         const isSameValue = getUnknown(names.join(" === "), "isSame", [
           ...askEquality(left, right),
           ...askEquality(right, left),
+          ...askSameKind(left, right),
+          ...askSameKind(right, left),
         ]);
         noteSameObject(isSameValue, left, right);
         noteSameObject(isSameValue, right, left);
@@ -2580,10 +2683,13 @@ export const createHeap = (
     return true;
   };
 
-  const testInstance = (value: Symbolic, constructor: JsValue) => {
+  const testInstance = (value: JsValue, constructor: JsValue) => {
     if (hasSkipped() && interruption?.hasOpened === true) throw createUnread();
-    if (!described.has(value)) runCallerCode([], []);
     const isDefault = constructor instanceof JsObject && hasDefaultInstanceTest(constructor);
+    if (!isOpaque(value) || !described.has(value)) {
+      if (isDefault && !testObject(value)) return false;
+      runHiddenCode("what an instanceof throws");
+    }
     const isMadeLater =
       isDefault && isApart(value, constructor) && !isOld(constructor) && !hasShown && !isLent;
     if (isMadeLater) return false;
@@ -2591,7 +2697,7 @@ export const createHeap = (
     return getUnknown(
       `${getLabel(value)} ${relation} ${getLabel(constructor)}`,
       "isInstance",
-      isDefault ? [askInstance(value.key)] : [],
+      isDefault && isOpaque(value) ? [askInstance(value.key)] : [],
     );
   };
 
@@ -2606,22 +2712,67 @@ export const createHeap = (
           ),
         ) ?? "bigint");
 
-  const readTypeName = (value: JsValue) =>
-    isOpaque(value)
-      ? (typesOfSkipped.get(value.key) ?? readUnknownType(value))
-      : getTypeName(value);
+  const getKindSubject = (object: JsObject) => {
+    const subject = `object ${object.id}`;
+    if (!possible.has(subject)) {
+      const answer = object.isRecord
+        ? ask(subject, (held) => isOtherObject(held) && !isFunction(held))
+        : askObjectOr(subject, object.primitiveTypes);
+      recordAnswer([answer], possible, IS_TRUE);
+    }
+    return subject;
+  };
+
+  const askKind = (object: JsObject, kind: string, isOfKind: (value: unknown) => boolean) =>
+    getUnknown(`${getLabel(object)} is ${kind}`, "isOfKind", [
+      ask(getKindSubject(object), isOfKind),
+    ]);
+
+  const toUnderlying = (value: JsValue): JsValue => {
+    if (!(value instanceof JsObject) || value.primitiveTypes.length === 0) return value;
+    const known = primitivesOfObjects.get(value);
+    if (known !== undefined) return known;
+    const types = value.primitiveTypes;
+    const isFitting = (held: unknown) => types.includes(typeof held);
+    if (!test(askKind(value, "no object", isFitting))) return value;
+    const primitive = createFitting(getLabel(value), isFitting);
+    primitivesOfObjects.set(value, primitive);
+    return primitive;
+  };
+
+  const readTruth = (value: JsValue) => getTruth(toUnderlying(value));
+
+  const testFunction = (value: JsValue) => {
+    let object = value;
+    while (object instanceof JsObject && object.proxy !== undefined) object = object.proxy.target;
+    if (!(object instanceof JsObject)) return false;
+    if (object.call !== undefined) return true;
+    return (
+      isOfOpenKind(object) && !object.isList && test(askKind(object, "a function", isFunction))
+    );
+  };
+
+  const askList = (object: JsObject) => object.isList || askKind(object, "a list", isList);
+
+  const readTypeName = (given: JsValue) => {
+    const value = toUnderlying(given);
+    if (isOpaque(value)) return typesOfSkipped.get(value.key) ?? readUnknownType(value);
+    return testFunction(value) ? "function" : getTypeName(value);
+  };
 
   const testObject = (value: JsValue) =>
     isOpaque(value)
       ? test(getUnknown(`${getLabel(value)} is an object`, "isObject", [askObject(value.key)]))
-      : value instanceof JsObject;
+      : toUnderlying(value) instanceof JsObject;
 
   const isNaNValue = (value: JsValue): JsValue =>
     isOpaque(value) || value instanceof Quotient
       ? askUnknown("is NaN", value, Number.isNaN)
       : Number.isNaN(value);
 
-  const equalsStrictly = (left: JsValue, right: JsValue) => {
+  const equalsStrictly = (givenLeft: JsValue, givenRight: JsValue) => {
+    const left = toUnderlying(givenLeft);
+    const right = toUnderlying(givenRight);
     if (hasSameKey(left, right)) return negate(isNaNValue(left));
     return !Number.isNaN(left) && !Number.isNaN(right) && equals(left, right);
   };
@@ -2656,7 +2807,8 @@ export const createHeap = (
     return known;
   };
 
-  const toPrimitive = (value: JsValue, hint: "number" | "string" | "default"): JsValue => {
+  const toPrimitive = (given: JsValue, hint: "number" | "string" | "default"): JsValue => {
+    const value = given instanceof JsObject ? (primitivesOfObjects.get(given) ?? given) : given;
     if (isOpaque(value) && isUnknown(value)) return readSkippedPrimitive(value);
     if (!(value instanceof JsObject)) return value;
     const exotic = get(value, Symbol.toPrimitive);
@@ -2762,7 +2914,8 @@ export const createHeap = (
   };
 
   const isUnknownText = (value: JsValue) =>
-    isUnknown(value) || (heap.partMode === "refuse" && hasSkipped());
+    isUnknown(value) ||
+    (heap.partMode === "refuse" && (hasSkipped() || interruption?.hasOpened === true));
 
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
@@ -2845,6 +2998,7 @@ export const createHeap = (
     noteRemoved: () => {},
     isRemoved: () => false,
     shareMember: () => {},
+    isMaybeSame: () => false,
     isRewritten: () => true,
     lostState: undefined,
     isLostByContract: false,
@@ -3062,7 +3216,6 @@ export const createHeap = (
     runCallerCode,
     changeArguments,
     runHiddenCode,
-    runTraps,
     share: () => {
       isShared = true;
       isLent = true;
@@ -3099,8 +3252,12 @@ export const createHeap = (
     equals,
     test,
     readTypeName,
+    testFunction,
+    askList,
     testInstance,
     testObject,
+    toUnderlying,
+    readTruth,
     isOld,
     listRecord,
     findEntry,
@@ -3165,6 +3322,7 @@ export const createHeap = (
       epochs = [];
       fromSkipped.clear();
       typesOfSkipped.clear();
+      hiddenValues.clear();
       argumentsOfAnyKind.clear();
       objectsOfTests.clear();
       objectsOfArguments.clear();
@@ -3178,6 +3336,7 @@ export const createHeap = (
       visits = [];
       labels = new Map();
       possible = new Map();
+      primitivesOfObjects = new Map();
       baseDefinitions = new Map();
       bindings = new Map();
       objects = new Map();

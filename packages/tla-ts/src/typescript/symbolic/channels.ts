@@ -1,5 +1,4 @@
 import type { Channel } from "node:diagnostics_channel";
-import { getTruth } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import { hasSameShape, listNothing, Thrown, type Heap } from "./heap";
 import { createSnapshots } from "./snapshots";
@@ -411,7 +410,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     const listHandled = (receiver: JsValue, handlers: JsValue) =>
       TRACED.flatMap((key) => {
         const handler = heap.get(handlers, key);
-        return heap.test(getTruth(handler))
+        return heap.test(heap.readTruth(handler))
           ? [{ name: getName(heap.get(receiver, key)), handler }]
           : [];
       });

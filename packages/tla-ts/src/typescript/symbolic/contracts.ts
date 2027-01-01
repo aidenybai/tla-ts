@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
-import { getArithmetic, getTruth } from "./arithmetic";
+import { getArithmetic } from "./arithmetic";
 import { Pending, Thrown, type Heap, type ObjectChange, type ObjectState } from "./heap";
 import type { LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
@@ -134,7 +134,7 @@ export const createContracts = (options: ContractsOptions) => {
   let start = 0;
   let firstMark = 0;
 
-  const isTrue = (value: JsValue) => heap.test(getTruth(value));
+  const isTrue = (value: JsValue) => heap.test(heap.readTruth(value));
 
   const isEqual = (left: Stored, right: Stored) =>
     left === right || heap.test(heap.equals(heap.resolve(left), heap.resolve(right)));
@@ -534,7 +534,8 @@ export const createContracts = (options: ContractsOptions) => {
     item.id < counts[position] || item.opened !== undefined;
 
   const isFramed = (before: number, after: number, getCells: JsValue) => {
-    if ((heap.isInterrupted() && options.isHoldingObjects()) || heap.hasAddedToHosts()) {
+    if (heap.isInterrupted() && options.isHoldingObjects()) return heap.createUnknown("boolean");
+    if (heap.hasAddedToHosts()) {
       throw heap.refuse("TLA.modifies of a call that changes more than the program's objects");
     }
     if (freezeCounts[before] !== freezeCounts[after]) {

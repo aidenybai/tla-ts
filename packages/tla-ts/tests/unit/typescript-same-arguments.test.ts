@@ -68,13 +68,6 @@ const RIGHT_PAIRS = [
     '{ kind: "a"; a: number }',
     '{ kind: "b"; a: number }',
     "left: A, right: B",
-    "Object.freeze(left); return Object.isFrozen(right);",
-    "exit.value === false",
-  ],
-  [
-    '{ kind: "a"; a: number }',
-    '{ kind: "b"; a: number }',
-    "left: A, right: B",
     'return "a" in (right as any);',
     "exit.value === true",
   ],
@@ -159,13 +152,6 @@ const RIGHT_PAIRS = [
     "{ a: number; k: undefined }",
     "{ a: number; k: number }",
     "left: A, right: B",
-    "Object.freeze(left); return Object.isFrozen(right);",
-    "exit.value === false",
-  ],
-  [
-    "{ a: number; k: undefined }",
-    "{ a: number; k: number }",
-    "left: A, right: B",
     'return "a" in (right as any);',
     "exit.value === true",
   ],
@@ -216,13 +202,6 @@ const RIGHT_PAIRS = [
     '{ a: number; in: { kind: "b" } }',
     "left: A, right: B",
     "delete (left as any).a; return (right as any).a === undefined;",
-    "exit.value === false",
-  ],
-  [
-    '{ a: number; in: { kind: "a" } }',
-    '{ a: number; in: { kind: "b" } }',
-    "left: A, right: B",
-    "Object.freeze(left); return Object.isFrozen(right);",
     "exit.value === false",
   ],
   [
@@ -321,13 +300,6 @@ const RIGHT_PAIRS = [
     "{ a: number; k: number }",
     "left: A, right: B",
     "delete (left as any).a; return (right as any).a === undefined;",
-    "exit.value === false",
-  ],
-  [
-    "{ a: number; k: string }",
-    "{ a: number; k: number }",
-    "left: A, right: B",
-    "Object.freeze(left); return Object.isFrozen(right);",
     "exit.value === false",
   ],
   [
@@ -522,6 +494,34 @@ const RIGHT_PAIRS = [
 ];
 
 const WRONG_PAIRS = [
+  [
+    '{ kind: "a"; a: number }',
+    '{ kind: "b"; a: number }',
+    "left: A, right: B",
+    "Object.freeze(left); return Object.isFrozen(right);",
+    "exit.value === false",
+  ],
+  [
+    "{ a: number; k: undefined }",
+    "{ a: number; k: number }",
+    "left: A, right: B",
+    "Object.freeze(left); return Object.isFrozen(right);",
+    "exit.value === false",
+  ],
+  [
+    '{ a: number; in: { kind: "a" } }',
+    '{ a: number; in: { kind: "b" } }',
+    "left: A, right: B",
+    "Object.freeze(left); return Object.isFrozen(right);",
+    "exit.value === false",
+  ],
+  [
+    "{ a: number; k: string }",
+    "{ a: number; k: number }",
+    "left: A, right: B",
+    "Object.freeze(left); return Object.isFrozen(right);",
+    "exit.value === false",
+  ],
   [
     "{ b: number }",
     "{ c: number }",

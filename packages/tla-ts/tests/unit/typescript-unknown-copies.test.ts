@@ -1,6 +1,7 @@
 import { stripTypeScriptTypes } from "node:module";
 import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
+import { TlaTypeScriptError } from "../../src/errors";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const PROVED = /\nputContract ==\n {2}TRUE\n/;
@@ -36,6 +37,15 @@ TLA.contract(put, ({ args, exit }) => exit.ok && ${claim});
     "prove",
   );
   return PROVED.test(compileSymbolicProofSpec({ source, fileName: "spec.ts" }).source);
+};
+
+const isProvable = (body: string, claim: string) => {
+  try {
+    return isProved(body, claim);
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return false;
+    throw error;
+  }
 };
 
 const createPut = (body: string) =>
@@ -95,9 +105,9 @@ describe("a copy of a value whose type says nothing about it", () => {
       "const copy = { ...note }; const old = copy.a; delete copy.a; return copy.a === old;",
       "exit.value",
     ],
-  ])("refuses what a getter of the value may replace: %s with %s", (body, claim) => {
+  ])("doesn't prove what a getter of the value may replace: %s with %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
-    expect(() => isProved(body, claim)).toThrow(/can't prove a value of type any$/);
+    expect(isProvable(body, claim)).toBe(false);
   });
 
   it.each([
@@ -156,9 +166,7 @@ describe("a copy of a value whose type says nothing about it", () => {
     ['const copy = { ...note }; copy.a; return "a" in copy;', "exit.value"],
   ])("doesn't guess whether it has a key: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
-    expect(() => isProved(body, claim)).toThrow(
-      /can't prove (?:whether a copy of note has the key a|a value of type any$)/,
-    );
+    expect(isProvable(body, claim)).toBe(false);
   });
 
   it.each([
@@ -182,7 +190,7 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["const { a, ...rest } = { ...note, a: 1 }; return rest.a;", "exit.value === undefined"],
     ["const copy = { ...note }; copy.a = 1; return copy.a;", "exit.value === 1"],
     ['const copy = { ...note }; delete copy.a; return "a" in copy;', "!exit.value"],
-  ])("refuses what a getter that changes Object.prototype may break: %s", (body, claim) => {
+  ])("doesn't prove what a getter that changes Object.prototype may break: %s", (body, claim) => {
     const note = {
       get b() {
         Object.defineProperty(Object.prototype, "a", {
@@ -199,17 +207,15 @@ describe("a copy of a value whose type says nothing about it", () => {
     } finally {
       Reflect.deleteProperty(Object.prototype, "a");
     }
-    expect(() => isProved(body, claim)).toThrow(/can't prove a value of type any$/);
+    expect(isProvable(body, claim)).toBe(false);
   });
 
   it.each([
     "return Object.getPrototypeOf(Object.assign({}, { ...note })) === Object.prototype;",
     "return Object.assign({}, { ...note }) instanceof Object;",
-  ])("refuses to read a prototype that an assigned key may have set: %s", (body) => {
+  ])("doesn't guess a prototype that an assigned key may have set: %s", (body) => {
     expect(holdsInNode(body, "exit.value")).toBe(false);
-    expect(() => isProved(body, "exit.value")).toThrow(
-      /can't prove (?:the prototype of an object that got the keys of note|a value of type any$)/,
-    );
+    expect(isProvable(body, "exit.value")).toBe(false);
   });
 
   it("refuses to read module state that a getter of the value may change", () => {
@@ -258,8 +264,7 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value);
       "spec.ts",
       "prove",
     );
-    expect(() => compileSymbolicProofSpec({ source, fileName: "spec.ts" })).toThrow(
-      /can't prove a read of what a caller's code may have changed$/,
-    );
+    const compiled = compileSymbolicProofSpec({ source, fileName: "spec.ts" });
+    expect(PROVED.test(compiled.source)).toBe(false);
   });
 });

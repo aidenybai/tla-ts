@@ -871,6 +871,7 @@ export const listReached = (options: ReachOptions): Reached => {
       heap.isIntrinsic(value.prototype) ||
       !(heap.isBuiltin(value.prototype) || value.prototype.host !== undefined)) &&
     (value.call === undefined ||
+      value.opened !== undefined ||
       value.code !== undefined ||
       value.boundTarget !== undefined ||
       value.proxy !== undefined ||

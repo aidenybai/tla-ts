@@ -263,7 +263,7 @@ interface UnknownKeys {
 
 export class JsObject {
   readonly id: number;
-  readonly className: ObjectClass;
+  className: ObjectClass;
   prototype: JsObject | null;
   isExtensible = true;
   properties = new Map<MemberKey, Property>();
@@ -289,6 +289,11 @@ export class JsObject {
   openedTuple: string | undefined = undefined;
   isExit = false;
   isPlain = false;
+  isInstance = false;
+  isList = false;
+  isRecord = false;
+  /** What typeof gives for the values other than objects that the object may stand for, as a string for { length: number }. */
+  primitiveTypes: readonly string[] = [];
   unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
@@ -303,6 +308,18 @@ export class JsObject {
 
 export const isFromCaller = (value: JsValue): value is JsObject =>
   value instanceof JsObject && (value.opened !== undefined || value.openedTuple !== undefined);
+
+/** Whether a caller may pass a list, a function or an object of any class for an object that it gives. */
+export const isOfOpenKind = (value: JsValue): value is JsObject =>
+  value instanceof JsObject &&
+  value.opened !== undefined &&
+  value.className === "Object" &&
+  value.call === undefined &&
+  !value.isInstance;
+
+/** Whether an object may be a Proxy of the caller or have any prototype. */
+export const isMaybeProxy = (value: JsValue): value is JsObject =>
+  isFromCaller(value) && !value.isInstance;
 
 /** Whether an object may be one of JavaScript's own, such as a RegExp or a Number object. */
 export const isMaybeBuiltin = (value: JsValue): value is JsObject =>

@@ -1131,7 +1131,6 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     'if (typeof note !== "object" || note === null) return 1; const seen = new WeakSet(); seen.add(note); if (!seen.has(note)) return 2;',
     'if (typeof note === "function") new WeakMap().set(note, 1);',
     'if (note && typeof note === "object") new WeakSet().add(note);',
-    "if (note instanceof Array) new WeakSet().add(note);",
     "const seen = new WeakSet(); try { seen.add(note as object); } catch { return 1; } if (!seen.has(note as object)) return 2;",
   ])("knows which unknown values fit in a WeakSet: %s", (body) => {
     for (const note of [undefined, null, 1, "a", {}, [], () => 1, Symbol("a"), Symbol.for("a")]) {
@@ -1182,21 +1181,45 @@ TLA.contract(read, ({ args, exit }) => ${claim});
       "(first: Item, second: Item) => [first].concat(second)[1] === second",
       "exit.value",
       "!exit.value",
+      'typeof exit.value === "boolean"',
     ],
     [
       "(first: Item, second: Item) => [first, second].reduce<Item[]>((all, item) => all.concat(item), [])[1] === second",
       "exit.value",
       "!exit.value",
+      'typeof exit.value === "boolean"',
     ],
-    ["(shape: Shape) => [shape].concat(shape).length", "exit.value === 2", "exit.value === 3"],
-  ])("takes an object for one element of a concat: %s", (reader, right, wrong) => {
-    expect(compileReader(reader, right)).toMatch(PROVED);
+    [
+      "(shape: Shape) => [0].concat(shape as never).length",
+      "exit.value === 2",
+      "exit.value === 3",
+      'typeof exit.value === "number"',
+    ],
+  ])("asks whether an object in a concat is a list: %s", (reader, right, wrong, holds) => {
+    expect(compileReader(reader, right)).not.toMatch(PROVED);
     expect(compileReader(reader, wrong)).not.toMatch(PROVED);
+    expect(compileReader(reader, `!exit.ok || ${holds}`)).toMatch(PROVED);
+  });
+
+  it("finds the callers that pass a list for an object", () => {
+    interface Item {
+      name: number;
+    }
+    const isOwn: unique symbol = Symbol("own");
+    const second: Item = Object.assign([1, 2], { name: 1 });
+    expect([{ name: 0 } as Item].concat(second)[1]).not.toBe(second);
+    const own: { [isOwn]: true; length: 0 } = Object.assign([] as [], { [isOwn]: true as const });
+    expect([1].concat(own as never)).toEqual([1]);
+  });
+
+  it.each(["Own", "OwnField"])("asks whether an empty %s in a concat is a list", (type) => {
+    const reader = `(item: ${type}) => [1].concat(item as never).length`;
+    expect(compileReader(reader, "exit.value === 1")).not.toMatch(PROVED);
+    expect(compileReader(reader, "exit.value === 2")).not.toMatch(PROVED);
+    expect(compileReader(reader, '!exit.ok || typeof exit.value === "number"')).toMatch(PROVED);
   });
 
   it.each([
-    ["Own", 2, 1],
-    ["OwnField", 2, 1],
     ["Renamed", 1, 2],
     ["Never", 2, 1],
   ])("tells the symbol of a concat from the program's own: %s", (type, right, wrong) => {
@@ -1229,11 +1252,29 @@ TLA.contract(read, ({ args, exit }) => ${claim});
   });
 
   it.each([
+    "if (note instanceof Array) new WeakSet().add(note);",
     "class Item {} const Bound = Item.bind(undefined); if (note instanceof Bound) new WeakSet().add(note);",
     "const Bare = Object.setPrototypeOf(function () {}, null); if (note instanceof Bare) new WeakSet().add(note);",
-  ])("trusts a class with the usual instanceof: %s", (body) => {
+  ])("throws only what a Proxy throws in the usual instanceof: %s", (body) => {
+    const trapped = new Proxy(
+      {},
+      {
+        getPrototypeOf: () => {
+          throw new RangeError("trap");
+        },
+      },
+    );
     expect(runWithNote(body, 5)).toBe(1);
-    expect(compileContract(body, "exit.ok")).toMatch(PROVED);
+    expect(() => runWithNote(body, trapped)).toThrow(RangeError);
+    expect(compileContract(body, "exit.ok")).not.toMatch(PROVED);
+    expect(compileContract(body, "!exit.ok || exit.value === 1")).toMatch(PROVED);
+    expect(compileContract(body, 'typeof args[0] === "object" || exit.ok')).not.toMatch(PROVED);
+    expect(
+      compileContract(
+        body,
+        'typeof args[0] === "object" || typeof args[0] === "function" || exit.ok',
+      ),
+    ).toMatch(PROVED);
   });
 
   it.each([

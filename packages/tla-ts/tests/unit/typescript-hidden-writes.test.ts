@@ -1714,12 +1714,12 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === ${claim});
   });
 
   it.each([
-    "Object.setPrototypeOf(held, null);",
-    "Object.setPrototypeOf(held, Number.prototype);",
-    "(held as any).__proto__ = Object.prototype;",
-    'Reflect.set(held, "size", 1);',
-    'Reflect.deleteProperty(held, "size");',
-  ])("follow a list beside a change of an argument by %s", (body) => {
+    ["Object.setPrototypeOf(held, null);", false],
+    ["Object.setPrototypeOf(held, Number.prototype);", false],
+    ["(held as any).__proto__ = Object.prototype;", false],
+    ['Reflect.set(held, "size", 1);', true],
+    ['Reflect.deleteProperty(held, "size");', true],
+  ])("follow a list unless a Proxy may see the change by %s", (body, isFollowed) => {
     const createChanged = (count: number) => `
 export const put = (held: { size: number }): any => {
   try { ${body} } catch {}
@@ -1727,7 +1727,7 @@ export const put = (held: { size: number }): any => {
 };
 TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${count});
 `;
-    expect(isProved(createChanged(2))).toBe(true);
+    expect(isProved(createChanged(2))).toBe(isFollowed);
     expect(isProved(createChanged(1))).toBe(false);
   });
 

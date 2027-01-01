@@ -37,6 +37,11 @@ These false claims no longer prove:
 - a claim that `"toString" in value` is always true for an object with an index signature, which fails for `Object.create(null)`
 - a claim that `new make(list)` leaves `list` unchanged, where the caller passes the class `make`
 - a claim that `left == right` changes nothing, where nothing is known about the type of either and the `valueOf` of one may run any code
+- a claim that an argument of a type such as `{ at: number }` is never a function, a list or an object without a prototype, such as `typeof held === "object"`
+- a claim that an argument is always truthy or an object where its type also takes a text or a number, such as `{ length: number }` or `{ toFixed(): string }`
+- a claim about the length of `concat` or `flat` with an argument that may be a list
+- a claim about a built-in such as `Math.max` after `held instanceof Map`, `Object.getPrototypeOf(held)`, `Object.isFrozen(held)`, `Object.freeze(held)` or `Object.setPrototypeOf(held, null)`, where a Proxy of the caller runs code, or a claim that such a call never throws
+- a claim that a field which the function wrote has the type that another argument declares for it
 
 The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`. It also runs only those getters of an options object that the called function reads, such as `fatal` of `new TextDecoder("utf-8", options)`, in the order in which it reads them.
 

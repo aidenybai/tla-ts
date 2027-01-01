@@ -8,7 +8,6 @@ import {
   getArithmetic,
   getRelation,
   getRounded,
-  getTruth,
   negate,
   type Rounding,
 } from "./arithmetic";
@@ -30,6 +29,8 @@ import {
   getTypeName,
   hasSameKey,
   isFromCaller,
+  isMaybeProxy,
+  isOfOpenKind,
   isOpaque,
   isStoredKey,
   isPrimitive,
@@ -187,6 +188,7 @@ export const createGlobals = (
   };
 
   const setPrototype = (value: JsValue, prototype: JsValue) => {
+    if (isMaybeProxy(value)) heap.runHiddenCode("what a write of a prototype throws");
     if (value instanceof JsObject && value.prototype !== prototype) {
       if (value.proxy !== undefined) throw heap.refuse("a write of a proxy's prototype");
       if (!value.isExtensible) throw heap.createError("TypeError", "The object is not extensible");
@@ -239,15 +241,18 @@ export const createGlobals = (
     );
   };
 
-  const isArray = (value: JsValue): boolean => {
+  const askArray = (value: JsValue): JsValue => {
     let current = value;
     for (;;) {
       heap.requireDescribed(current);
       if (!(current instanceof JsObject)) return false;
+      if (isOfOpenKind(current)) return heap.askList(current);
       if (current.proxy === undefined) return current.className === "Array";
       current = current.proxy.target;
     }
   };
+
+  const isArray = (value: JsValue) => heap.test(askArray(value));
 
   const toObject = (value: JsValue, what: string) => {
     const prototype = heap.getObject(value);
@@ -289,7 +294,7 @@ export const createGlobals = (
 
   const askHidden = (value: JsValue, name: string) => {
     heap.requireOfAnyKind(value);
-    heap.runTraps(`what ${name} throws`);
+    heap.runHiddenCode(`what ${name} throws`);
     return heap.createUnknown("boolean");
   };
 
@@ -300,8 +305,9 @@ export const createGlobals = (
       if (newTarget !== undefined && newTarget !== objects.constructor) {
         return heap.createObject("Object", tools.getNewPrototype(newTarget, "Object"));
       }
-      if (heap.testObject(args[0])) return args[0];
-      return heap.isNullish(args[0]) ? heap.createPlain() : wrapPrimitive(args[0]);
+      const value = heap.toUnderlying(args[0]);
+      if (heap.testObject(value)) return value;
+      return heap.isNullish(value) ? heap.createPlain() : wrapPrimitive(value);
     },
     Object,
   );
@@ -346,6 +352,7 @@ export const createGlobals = (
     freeze: (_receiver, args) => heap.freeze(args[0]),
     seal: (_receiver, args) => heap.seal(args[0]),
     isFrozen: (_receiver, args) => {
+      if (isMaybeProxy(args[0])) heap.runHiddenCode("what Object.isFrozen throws");
       if (!isOpaque(args[0])) return !(args[0] instanceof JsObject) || heap.isFrozen(args[0]);
       return (
         heap.isFrozenArgument(args[0]) ||
@@ -355,6 +362,7 @@ export const createGlobals = (
     },
     isExtensible: (_receiver, args) => {
       if (!(args[0] instanceof JsObject)) return false;
+      if (isMaybeProxy(args[0])) return askHidden(args[0], "Object.isExtensible");
       if (args[0].proxy !== undefined) throw heap.refuse("Object.isExtensible of a proxy");
       heap.requireKnownLock(args[0]);
       return args[0].isExtensible;
@@ -369,7 +377,7 @@ export const createGlobals = (
       return args[1] === undefined ? object : defineAll(object, args[1]);
     },
     getPrototypeOf: (_receiver, args) => {
-      if (isOpaque(args[0])) return heap.readHiddenPrototype(args[0]);
+      if (isOpaque(args[0]) || isMaybeProxy(args[0])) return heap.readHiddenPrototype(args[0]);
       return args[0] instanceof JsObject ? heap.getPrototypeOf(args[0]) : heap.getObject(args[0]);
     },
     setPrototypeOf: (_receiver, args) => {
@@ -481,6 +489,7 @@ export const createGlobals = (
       useMethod(receiver, "isPrototypeOf");
       if (!(args[0] instanceof JsObject)) return false;
       heap.getObject(receiver);
+      if (isMaybeProxy(args[0])) return askHidden(args[0], "Object.prototype.isPrototypeOf");
       let object = heap.getPrototypeOf(args[0]);
       while (object !== null && object !== receiver) object = heap.getPrototypeOf(object);
       return object !== null;
@@ -494,11 +503,12 @@ export const createGlobals = (
       if (receiver === undefined) return "[object Undefined]";
       if (receiver === null) return "[object Null]";
       if (isOpaque(receiver)) {
-        heap.runTraps("what Object.prototype.toString throws");
+        heap.runHiddenCode("what Object.prototype.toString throws");
         return heap.createUnknown("string");
       }
       const tag = heap.get(receiver, Symbol.toStringTag);
       if (typeof tag === "string") return `[object ${tag}]`;
+      if (isOpaque(tag)) return heap.createUnknown("string");
       const primitive = receiver instanceof JsObject ? receiver.primitive : receiver;
       if (!(receiver instanceof JsObject) || primitive !== undefined) {
         const type =
@@ -520,6 +530,7 @@ export const createGlobals = (
   objects.prototype.properties.set("__proto__", {
     kind: "accessor",
     get: heap.createFunction("get __proto__", 0, (receiver) => {
+      if (isMaybeProxy(receiver)) return heap.readHiddenPrototype(receiver);
       const object = heap.getObject(receiver);
       return receiver instanceof JsObject ? heap.getPrototypeOf(object) : object;
     }),
@@ -660,7 +671,7 @@ export const createGlobals = (
     return -1;
   };
 
-  const isTruthy = (value: JsValue) => heap.test(getTruth(value));
+  const isTruthy = (value: JsValue) => heap.test(heap.readTruth(value));
 
   const append = (array: JsValue, values: readonly JsValue[]) => {
     const length = tools.getLength(array);
@@ -758,6 +769,15 @@ export const createGlobals = (
     return values;
   };
 
+  const hasUnknownLength = (value: JsObject) => value.base !== undefined || isOfOpenKind(value);
+
+  const createPartialList = (what: string, first: readonly JsValue[]) => {
+    if (heap.test(heap.createUnknown("boolean"))) {
+      throw new Thrown(heap.createOpaque(`what a ${what} throws`), heap.node);
+    }
+    return getPresent(heap.createUnknownList)(`a ${what} with a list of unknown length`, first);
+  };
+
   const findSpreadable = (value: JsObject) => {
     let holder: JsObject | null = value;
     while (
@@ -776,19 +796,13 @@ export const createGlobals = (
     return heap.test(heap.equals(spreadable, undefined)) ? isArray(value) : isTruthy(spreadable);
   };
 
-  const isRecord = (value: JsObject) => value.className === "Object" && value.call === undefined;
-
   const isMaybeSpread = (value: JsValue): value is JsObject =>
     isFromCaller(value) && findSpreadable(value) === null;
 
   const runHiddenSpread = (value: JsObject) => {
-    if (isRecord(value)) {
-      heap.runCallerCode([], []);
-      return [value];
-    }
     heap.runHiddenCode("what a concat throws");
     if (!heap.test(heap.createUnknown("boolean"))) return [value];
-    return value.base === undefined && isArray(value) ? listFilled(value) : undefined;
+    return hasUnknownLength(value) || !isArray(value) ? undefined : listFilled(value);
   };
 
   const getRange = (length: number, start: JsValue, end: JsValue): [number, number] => {
@@ -827,10 +841,16 @@ export const createGlobals = (
     return length;
   };
 
-  const flatten = (array: JsValue, depth: number): JsValue[] =>
-    listFilled(array).flatMap((value) =>
-      depth >= 1 && isArray(value) ? flatten(value, depth - 1) : [value],
-    );
+  const isFlattened = (array: JsValue, depth: number, found: JsValue[]): boolean => {
+    for (const value of listFilled(array)) {
+      if (depth < 1 || !isArray(value)) found.push(value);
+      else if (!(value instanceof JsObject) || hasUnknownLength(value)) {
+        heap.runHiddenCode("what a flat throws");
+        return false;
+      } else if (!isFlattened(value, depth - 1, found)) return false;
+    }
+    return true;
+  };
 
   const sortValues = (values: readonly JsValue[], order: JsValue) => {
     const compare = order === undefined ? undefined : tools.requireFunction(order);
@@ -879,7 +899,7 @@ export const createGlobals = (
   });
   tools.addMethods(arrays.constructor, {
     isArray: (_receiver, args) => {
-      if (!isOpaque(args[0])) return isArray(args[0]);
+      if (!isOpaque(args[0])) return askArray(args[0]);
       const revoked = `${heap.getLabel(args[0])} is a revoked proxy`;
       if (
         heap.test(heap.getUnknown(revoked, "isRevokedProxy", [ask(args[0].key, isRevokedProxy)]))
@@ -1009,10 +1029,7 @@ export const createGlobals = (
         end += length;
       }
       if (first !== undefined) {
-        if (heap.test(heap.createUnknown("boolean"))) {
-          throw new Thrown(heap.createOpaque("what a concat throws"), heap.node);
-        }
-        return getPresent(heap.createUnknownList)("a concat with a list of unknown length", first);
+        return createPartialList("concat", first);
       }
       const result = createLike(made, []);
       for (const [index, value] of joined) {
@@ -1111,10 +1128,12 @@ export const createGlobals = (
     findLast: (receiver, args) => findElement(receiver, args, { isBackward: true }).value,
     findLastIndex: (receiver, args) => findElement(receiver, args, { isBackward: true }).index,
     flat: (receiver, args) => {
-      return createLike(
-        createSpecies(receiver, 0),
-        flatten(receiver, args[0] === undefined ? 1 : tools.toCount(args[0], 0)),
-      );
+      const made = createSpecies(receiver, 0);
+      const depth = args[0] === undefined ? 1 : tools.toCount(args[0], 0);
+      const found: JsValue[] = [];
+      return isFlattened(receiver, depth, found)
+        ? createLike(made, found)
+        : createPartialList("flat", found);
     },
     flatMap: (receiver, args) => {
       const made = createSpecies(receiver, 0);
@@ -1583,7 +1602,7 @@ export const createGlobals = (
     1,
     (_receiver, args, newTarget) => {
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
-      return getTruth(args[0]);
+      return heap.readTruth(args[0]);
     },
     Boolean,
   );

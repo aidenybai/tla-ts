@@ -1521,15 +1521,6 @@ TLA.contract(put, ({ exit }) => exit.value);`,
       true,
     ],
     [
-      `export const put = (list: { n: number }, note: unknown) => {
-  const was = Object.isFrozen(list);
-  [1, 2].includes(1, note as never);
-  return Object.isFrozen(list) === was;
-};
-TLA.contract(put, ({ exit }) => !exit.ok || exit.value);`,
-      true,
-    ],
-    [
       `export const put = (_first: number, _second?: number) => "a".localeCompare("ä");
 TLA.contract(put, ({ args }) => args.length === 2);`,
       true,
@@ -1567,6 +1558,17 @@ TLA.contract(put, ({ args, exit }) => {
     const compileCode = () => compileSource(`import { TLA } from "tla";\n${code}\n`);
     if (isRefused) expect(compileCode).toThrow(TlaTypeScriptError);
     else expect(compileCode()).toContain("\nputContract ==\n  FALSE\n");
+  });
+
+  it("doesn't know what froze a caller's object", () => {
+    const code = `export const put = (list: { n: number }, note: unknown) => {
+  const was = Object.isFrozen(list);
+  [1, 2].includes(1, note as never);
+  return Object.isFrozen(list) === was;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value);`;
+    const compiled = compileSource(`import { TLA } from "tla";\n${code}\n`);
+    expect(compiled).not.toContain("\nputContract ==\n  TRUE\n");
   });
 
   it.each([
