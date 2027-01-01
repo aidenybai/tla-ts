@@ -174,6 +174,12 @@ const GROWING_SPECS: [string, string, string][] = [
   ["a broken invariant of a late state", "FALSE", "~(x = 88 /\\ y = 41 /\\ z = 42)"],
 ];
 
+const LATE_RECORD = '[from |-> 1, to |-> "all"] \\in sent';
+
+const ASKING = GROWING.replace("z < 60", `z < (IF ${LATE_RECORD} THEN 30 ELSE 60)`)
+  .replace("GUARD_HERE", GROWING_SPECS[0][1])
+  .replace("INVARIANT_HERE", GROWING_SPECS[0][2]);
+
 const HIDING = `---- MODULE M ----
 EXTENDS Integers, FiniteSets, TLC
 CONSTANTS Names
@@ -358,6 +364,10 @@ const WITHOUT_TIMED_CHECKS = ["-lncheck", "final"];
 
 const FAST_CLOCK = `--import=data:text/javascript,${encodeURIComponent(
   "const now = performance.now.bind(performance); performance.now = () => now() * 50;",
+)}`;
+
+const SLOW_CLOCK = `--import=data:text/javascript,${encodeURIComponent(
+  "const now = performance.now.bind(performance); performance.now = () => now() / 1000;",
 )}`;
 
 const FAST_DATE = `--import=data:text/javascript,${encodeURIComponent(
@@ -660,6 +670,28 @@ describe("more threads for one worker of a program", () => {
     const expected = run(0);
     expect(expected.lines.join("\n")).toMatch(/\d+ states generated/);
     for (const result of [run(1), run(2), run(0, "M.tla", 4), run(0, "M.tla", 4, "0")]) {
+      expect(result.lines).toEqual(expected.lines);
+      expect(result.status).toBe(expected.status);
+    }
+  });
+
+  it.each([
+    [
+      "counts",
+      GROWING.replace("GUARD_HERE", GROWING_SPECS[0][1]).replace("INVARIANT_HERE", "TRUE"),
+    ],
+    ["asks for", ASKING],
+  ])("gives the other threads a late record that a spec %s", (_name, spec) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), spec);
+    writeFileSync(
+      join(DIRECTORY, "M.cfg"),
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    );
+    const expected = run(0);
+    expect(expected.lines.join("\n")).toMatch(/\d+ states generated/);
+    for (const helpers of [1, 2]) {
+      const result = run(helpers, "M.tla", 1, "1", SLOW_CLOCK);
+      expect(result.threads).toBeGreaterThan(expected.threads);
       expect(result.lines).toEqual(expected.lines);
       expect(result.status).toBe(expected.status);
     }
