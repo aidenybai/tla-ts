@@ -5361,27 +5361,31 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect(() => runInNewContext(getSource("", expected))).toThrow("escaped characters");
       expect(() => runInNewContext(getSource(";", expected))).not.toThrow();
       expect(
-        (await checkScript(getSource("", expected), false, "", "spec.js")).message,
+        (await checkScript(getSource("", expected), { isStrict: false }, "", "spec.js")).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("get,a", "a");
-      expect((await checkScript(getSource("", wrong), false, "", "spec.js")).message).toContain(
-        THREW,
-      );
+      expect(
+        (await checkScript(getSource("", wrong), { isStrict: false }, "", "spec.js")).message,
+      ).toContain(THREW);
     });
 
     it("reads it in code that eval gets", async () => {
       const source = `if (eval(${JSON.stringify(`(${CLASS})`)}).name !== "C") throw new Error("no class");`;
-      expect((await checkScript(source, false, "", "spec.js")).message).toBeUndefined();
+      expect(
+        (await checkScript(source, { isStrict: false }, "", "spec.js")).message,
+      ).toBeUndefined();
     });
 
     it.each(["class C { \\u0067et a() {} }", "({ \\u0067et\n a() {} })"])(
       "still rejects %j",
       async (source) => {
         expect(() => runInNewContext(source)).toThrow("escaped characters");
-        expect((await checkScript(source, false, "", "spec.js")).status).toBe("stopped");
+        expect((await checkScript(source, { isStrict: false }, "", "spec.js")).status).toBe(
+          "stopped",
+        );
       },
     );
   });
