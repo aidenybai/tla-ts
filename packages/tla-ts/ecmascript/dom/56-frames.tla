@@ -125,8 +125,8 @@ WebCloseFrames(s, nodes) ==
   LET element == Head(nodes)
       id == IF WebIs(s, element, "Element") THEN WebFrameOf(s, element) ELSE 0
       parent == WebPageOfNode(s, element)
-      ended == IF id = 0 THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> NaviEnd(t)]).s
-      s1 == IF id = 0 THEN s ELSE IF WebFrameOf(ended, element) = 0 THEN ended ELSE WebClosePage(SetSlots(ended, element, [frame |-> 0]), id)
+      ended == IF id = 0 THEN s ELSE WebInPage(SetSlots(s, element, [frame |-> 0]), id, LAMBDA t : [s |-> NaviEnd(t)]).s
+      s1 == IF id = 0 THEN s ELSE IF WebPageAt(ended, id).isClosed THEN ended ELSE WebClosePage(ended, id)
   IN WebCloseFrames(IF id = 0 \/ parent = 0 THEN s1 ELSE SetWebPageAt(s1, parent, [delays |-> WebPageAt(s1, parent).delays \ {element}]), Tail(nodes))
 WebClosePage(s, id) ==
   LET doc == WebPageAt(s, id).document

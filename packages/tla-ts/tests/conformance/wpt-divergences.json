@@ -18978,5 +18978,80 @@
     "test": "html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html",
     "subtest": "Verifies that form submissions cancel javascript navigations to prevent duplicate load events.",
     "reason": "The form's planned navigation and the javascript: URL's are tasks of two sources, which the standard doesn't order, and the test says that its behavior isn't specified (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#planned-navigation)."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document append() when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document prepend() when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document replaceChildren() when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document appendChild() when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document insertBefore() when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document insertBefore() with a null child when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document before() when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/Document-insertion-mutated-in-unload.https.html",
+    "subtest": "Document after() when an unload handler appends an element to the document",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/ParentNode-replaceChildren-mutated-in-unload.https.html",
+    "subtest": "ParentNode.replaceChildren() when an unload handler moves the parent into the new child",
+    "reason": "HTML destroys the document of a removed iframe and fires no unload event (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-iframe-element). The test waits for one."
+  },
+  {
+    "test": "dom/nodes/moveBefore/iframe-document-preserve.window.js",
+    "subtest": "window.frames ordering does not change due to moveBefore()",
+    "reason": "The frames of a window are in tree order (https://html.spec.whatwg.org/multipage/document-sequences.html#document-tree-child-navigables). The test expects the order in which they were inserted."
+  },
+  {
+    "test": "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html",
+    "subtest": "moveBefore() into a disconnecting subtree disconnects moved iframe",
+    "reason": "A removed node has left its parent before its removing steps destroy a frame (https://dom.spec.whatwg.org/#concept-node-remove). So moveBefore() throws, since the two nodes have different roots (https://dom.spec.whatwg.org/#move). The test expects it to move the frame."
+  },
+  {
+    "test": "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html",
+    "subtest": "moveBefore() of wrapper containing iframe into disconnecting subtree disconnects iframe",
+    "reason": "A removed node has left its parent before its removing steps destroy a frame (https://dom.spec.whatwg.org/#concept-node-remove). So moveBefore() throws, since the two nodes have different roots (https://dom.spec.whatwg.org/#move). The test expects it to move the frame."
+  },
+  {
+    "test": "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html",
+    "subtest": "moveBefore() re-validates preconditions if disconnecting moved iframe mutates DOM",
+    "reason": "A removed node has left its parent before its removing steps destroy a frame (https://dom.spec.whatwg.org/#concept-node-remove). So moveBefore() throws, since the two nodes have different roots (https://dom.spec.whatwg.org/#move). The test expects it to move the frame."
+  },
+  {
+    "test": "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html",
+    "subtest": "moveBefore() into shadow tree inside disconnecting subtree disconnects moved iframe",
+    "reason": "A removed node has left its parent before its removing steps destroy a frame (https://dom.spec.whatwg.org/#concept-node-remove). So moveBefore() throws, since the two nodes have different roots (https://dom.spec.whatwg.org/#move). The test expects it to move the frame."
+  },
+  {
+    "test": "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html",
+    "subtest": "moveBefore() uses updated document if disconnecting moved iframe adopts both nodes",
+    "reason": "A removed node has left its parent before its removing steps destroy a frame (https://dom.spec.whatwg.org/#concept-node-remove). So moveBefore() throws, since the two nodes have different roots (https://dom.spec.whatwg.org/#move). The test expects it to move the frame."
   }
 ]

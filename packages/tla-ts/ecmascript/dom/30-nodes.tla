@@ -149,8 +149,7 @@ WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s
 WebRemoveQuietly(s, node) ==
   LET parent == O(s, node).slots.parent
       noted == IF WebState(s).hasMotion THEN SetWebState(s, [uprooted |-> WebState(s).uprooted \cup {node}]) ELSE s
-      s0 == IF WebState(s).hasFrames THEN WebCloseFrames(noted, WebIncludingDescendants(s, node)) ELSE noted
-      left == IF WebState(s0).hasGates THEN GateClose(s0, WebIncludingDescendants(s0, node)) ELSE s0
+      left == IF WebState(noted).hasGates THEN GateClose(noted, WebIncludingDescendants(noted, node)) ELSE noted
       lost == IF MediaIs(s, parent) THEN MediaLosing(left, parent, node) ELSE left
       s1 == WebDropLink(UserLeft(WebFocusRemoved(WebBeforeRemove(lost, node), node), node), node)
       s2 == IF WebState(s1).definitions = <<>> THEN s1 ELSE IF WebIsConnected(s1, parent)
@@ -161,7 +160,9 @@ WebRemoveQuietly(s, node) ==
       s5 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(shown, node, parent) ELSE IF WebState(s).hasMedia THEN MediaGone(shown, WebIncludingDescendants(shown, node)) ELSE shown
       s6 == IF WebState(s5).autos = {} THEN s5 ELSE ImagesLeft(s5)
       s7 == IF WebState(s6).hasSmil THEN SmilLeft(s6, WebIncludingDescendants(s6, node)) ELSE s6
-  IN IF WebState(s7).hasObservers THEN WebAddTransient(s7, node, parent) ELSE s7
+      \* A navigateerror event of a frame that closes may change the tree.
+      s8 == IF WebState(s7).hasFrames THEN WebCloseFrames(s7, WebIncludingDescendants(s7, node)) ELSE s7
+  IN IF WebState(s8).hasObservers THEN WebAddTransient(s8, node, parent) ELSE s8
 WebRemoveEachQuietly(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEachQuietly(WebRemoveQuietly(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
