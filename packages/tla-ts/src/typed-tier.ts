@@ -1,4 +1,4 @@
-import { collectGarbage, isBun } from "./collect-garbage";
+import { COLLECTION_STATES, collectGarbage, isBun } from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -15981,9 +15981,9 @@ const search = (
     mainExpander: ChunkExpander | undefined,
     createWaitExpander: () => ChunkExpander,
   ) => {
-    const startWords = process.env.XP ? Math.max(1 << 12, Math.ceil(1.25 * (statistics.distinct - first))) : 1 << 12;
-    const starts: Words = { data: new Int32Array(startWords), size: 0 };
-    const pageIndexes: Words = { data: new Int32Array(startWords), size: 0 };
+    const room = Math.max(1 << 12, Math.ceil(1.25 * (statistics.distinct - first)));
+    const starts: Words = { data: new Int32Array(room), size: 0 };
+    const pageIndexes: Words = { data: new Int32Array(room), size: 0 };
     const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
@@ -16165,14 +16165,13 @@ const search = (
       return true;
     };
     let collectAt = 2 * statistics.distinct;
-    const XM = Number(process.env.XM ?? 1e15);
-    let mergeCollectAt = first + XM;
+    let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
-      if (statistics.distinct >= collectAt || chunkEnd >= mergeCollectAt) {
+      if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
         collectGarbage();
         collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
-        mergeCollectAt = chunkEnd + XM;
+        collectAfter = chunkEnd + COLLECTION_STATES;
       }
       unread.page = keys.pages.length - 1;
       unread.data = keys.pages[unread.page];

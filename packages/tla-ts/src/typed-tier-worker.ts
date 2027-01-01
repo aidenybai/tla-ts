@@ -1,4 +1,4 @@
-import { collectGarbage } from "./collect-garbage";
+import { COLLECTION_STATES, collectGarbage } from "./collect-garbage";
 import { searchParts } from "./fingerprint-gap";
 import { isRuleEngineLoaded } from "./rule-plans";
 import { createChunkExpander, type ReplaceSearch } from "./typed-tier-runtime";
@@ -19,7 +19,6 @@ const threads: typeof import("node:worker_threads") =
 const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) => {
   let expander: ReturnType<typeof createChunkExpander> | undefined;
   const buffers: ChunkBuffers[] = [];
-  const XW = Number(process.env.XW ?? 1e15);
   let expanded = 0;
   const answer = (result: TypedResultMessage | TypedRangesMessage | TypedRulesMessage) => {
     // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
@@ -42,7 +41,10 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
     }
     answer(createResultMessage(buffers, expander.expand(readChunk(buffers, message))));
     expanded += message.count;
-    if (expanded >= XW) { expanded = 0; collectGarbage(); }
+    if (expanded >= COLLECTION_STATES) {
+      expanded = 0;
+      collectGarbage();
+    }
     const fasterRules = expander.takeFasterRules();
     if (fasterRules.length > 0) answer({ kind: "rules", fasterRules });
   });

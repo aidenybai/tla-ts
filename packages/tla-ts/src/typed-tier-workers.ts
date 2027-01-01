@@ -50,10 +50,7 @@ export interface ChunkBuffers {
 }
 
 export interface TypedChunkMessage
-  extends Omit<TypedChunk, "bytes" | "recycledRecords" | "recycledBytes">, ChunkBuffers {
-  /** Whether the worker may write its results into the buffers of the slot. */
-  isRecycling: boolean;
-}
+  extends Omit<TypedChunk, "bytes" | "recycledRecords" | "recycledBytes">, ChunkBuffers {}
 
 export interface TypedResultMessage
   extends Omit<TypedChunkResult, "records" | "bytes" | "inputBytes">, ChunkBuffers {}
@@ -100,7 +97,6 @@ const createChunkMessage = (known: ChunkBuffers[], chunk: TypedChunk): TypedChun
   coordMask: chunk.coordMask,
   claims: chunk.claims,
   hashedValues: chunk.hashedValues,
-  isRecycling: chunk.recycledRecords !== undefined,
   ...takeUnsent(known, chunk.slot, {
     input: chunk.bytes,
     records: chunk.recycledRecords,
@@ -114,8 +110,8 @@ export const readChunk = (known: ChunkBuffers[], message: TypedChunkMessage): Ty
   return {
     ...message,
     bytes: buffers.input ?? NO_BYTES,
-    recycledRecords: message.isRecycling ? buffers.records : undefined,
-    recycledBytes: message.isRecycling ? buffers.output : undefined,
+    recycledRecords: buffers.records,
+    recycledBytes: buffers.output,
   };
 };
 
