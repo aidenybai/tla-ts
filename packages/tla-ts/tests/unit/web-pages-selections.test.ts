@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { print } from "./web-harness";
 import { checkPage } from "./web-page-check";
 
 // https://drafts.csswg.org/css-ui-4/#valdef-user-select-none
@@ -29,4 +30,16 @@ for (const [element, way, wanted] of [[left, "left", 0], [left, "right", 7], [ri
 }
 </script>`),
   ).toEqual([undefined, undefined]);
+});
+
+const PRESS = `[button |-> 0, at |-> <<25, 25>>, time |-> 100, count |-> 1]`;
+
+// https://github.com/web-platform-tests/wpt/blob/master/selection/drag-selection-extend-to-user-select-none.html
+it("starts a selection anew after the pointer was dragged away", async () => {
+  const places = ["25, 25", "75, 25"];
+  const printed = await print(
+    places.map((place) => `UserPressCount(UserPressLeft(${PRESS}, ${place}), 0, 25, 25, 200)`),
+    { isNative: false },
+  );
+  expect(printed).toEqual(["2", "1"]);
 });

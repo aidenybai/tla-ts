@@ -224,12 +224,17 @@ UserMouseAgain(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       hit == UserFind(s, pointer)
   IN IF ~pointer.isPrimary \/ pointer.isMuted \/ pointer.kind = N("touch") \/ pointer.capture # Null \/ WebState(s).pointerLock # Absent THEN s ELSE UserMouseTo(hit.s, pointer, hit.node)
+\* The last press, with the presses of the same button at the same place shortly before it. It counts toward no more once the pointer has left the place.
+UserPressLeft(last, x, y) == IF last = Absent THEN Absent ELSE IF last.at = <<x, y>> THEN last ELSE [last EXCEPT !.at = <<>>]
+UserPressCount(last, button, x, y, time) == IF last = Absent THEN 1 ELSE IF last.button = button /\ last.at = <<x, y>> /\ time - last.time < 500 THEN last.count + 1 ELSE 1
 UserMove(s, i, act) ==
   LET was == UserOf(s).pointers[i]
       isLocked == WebState(s).pointerLock # Absent /\ was.kind = N("mouse")
       moving == [raw |-> <<act.x, act.y>>, movement |-> <<NumSub(act.x, was.raw[1]), NumSub(act.y, was.raw[2])>>] @@ (IF isLocked THEN <<>> ELSE [x |-> act.x, y |-> act.y])
       how == [UserPlain EXCEPT !.button = -1]
-      came == UserArrive(SetPointer(s, i, moving), i, act)
+      placed == SetPointer(s, i, moving)
+      now == UserOf(placed).pointers[i]
+      came == UserArrive(SetUser(placed, [clicked |-> UserPressLeft(UserOf(s).clicked, now.x, now.y)]), i, act)
       ready == UserMouseArrive(UserRaws(came, i, act, -1), i)
       pointer == UserOf(ready).pointers[i]
       sent == UserSend(ready, pointer, UserAim(ready, i), N("pointermove"), how).s
@@ -247,8 +252,7 @@ UserMayPoint(s, target) ==
 \* The mouse's button that goes down on a target, with what it does unless a listener cancels it.
 UserMouseDown(s, pointer, target, button) ==
   LET user == UserOf(s)
-      count == IF user.clicked = Absent THEN 1
-               ELSE IF user.clicked.button = button /\ user.clicked.at = <<pointer.x, pointer.y>> /\ WebState(s).time - user.clicked.time < 500 THEN user.clicked.count + 1 ELSE 1
+      count == UserPressCount(user.clicked, button, pointer.x, pointer.y, WebState(s).time)
       s1 == SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), active |-> IF user.active = Null THEN target ELSE user.active,
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
