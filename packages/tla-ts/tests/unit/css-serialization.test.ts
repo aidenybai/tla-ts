@@ -140,6 +140,21 @@ it("refuses a counter style whose numbers count siblings", async () => {
   ).toEqual(["TRUE", "TRUE", "FALSE"]);
 });
 
+// https://drafts.csswg.org/css-values-4/#numeric-ranges
+it("clamps an integer to 32 bits", () =>
+  checkRows([
+    ["z-index", "-99999999999", "-2147483648"],
+    ["z-index", "99999999999", "2147483647"],
+  ]));
+
+// https://drafts.csswg.org/css-images-4/#image-set-notation
+it("writes each option of an image set as an address with its resolution", () =>
+  checkRows([
+    ["background-image", "image-set('a.png' 2x)", 'image-set(url(\\"a.png\\") 2x)'],
+    ["background-image", "image-set(url(a.png))", 'image-set(url(\\"a.png\\") 1x)'],
+    ["background-image", "image-set(image-set(url(a.png)) 2x)"],
+  ]));
+
 // https://drafts.csswg.org/css-images-4/#image-set-notation
 it("gives each picture of a computed set its resolution", async () => {
   const rows = [

@@ -166,21 +166,22 @@ CanvasTextDrawingStyles_set_wordSpacing(s, this, v) == CanvasSetLength(s, this, 
 
 \* Colors and styles (§4.12.5.1.10 and §4.12.5.1.11).
 CanvasIsStyled(s, element) == IF element = Null THEN FALSE ELSE WebIsConnected(s, element) /\ WebPageOfNode(s, element) # 0
-\* What currentcolor and light-dark() give for a canvas.
+\* What currentcolor, AccentColor and light-dark() give for a canvas.
 CanvasInks(s, canvas) ==
   LET element == CanvasStyler(s, canvas)
       ready == CssReady(s, element)
       target == [node |-> element, pseudo |-> <<>>]
       isStyled == CanvasIsStyled(s, element)
       ink == IF isStyled THEN CssColorOfText(CssComputed(ready.s, ready.cx, target, N("color")), CssAbsolute) ELSE CanvasBlack
-  IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1)
+      accent == IF isStyled THEN CssAccentOf(ready.s, ready.cx, target, N("fill")) ELSE Absent
+  IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1) @@ (IF accent = Absent THEN <<>> ELSE CssAccentKey :> accent)
 \* The color of a text, where currentcolor is the one of the canvas element.
 CanvasColorOf(s, canvas, text) == CssGivenColor(text, CanvasInks(s, canvas) @@ CssAbsolute)
 \* The color that a text gives by itself, or Absent.
 CssGivenColor(text, inks) ==
   LET ts == CssNoSpace(CssTokensOf(text))
       parts == CssGivenParts(N("color"), ts)
-      isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] # CssWord(N("currentcolor"))
+      isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] \notin {CssWord(word) : word \in {N("currentcolor")} \cup CssAccentWords}
       units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent

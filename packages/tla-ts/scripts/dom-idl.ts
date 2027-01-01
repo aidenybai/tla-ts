@@ -799,7 +799,7 @@ export const writeWebTables = (
       arms.push(
         `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${isImplemented ? `${creator}(r.s, Val(r).this, Val(r).args)` : stop}`,
       );
-    } else if (definition.kind === "interface") {
+    } else if (definition.kind !== "namespace") {
       arms.push(`m = "constructor" -> ThrowTypeError(s)`);
     }
     const factory = getAttribute(definition.attributes, "LegacyFactoryFunction");
