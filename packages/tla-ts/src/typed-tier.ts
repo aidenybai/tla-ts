@@ -13870,6 +13870,31 @@ const touchSlots = (
   return touched;
 };
 
+const moveHashes = (
+  oldHashes: Int32Array,
+  oldIndices: Int32Array | undefined,
+  hashes: Int32Array,
+  indices: Int32Array | undefined,
+  mask: number,
+) => {
+  const wrap = (mask << 1) | 1;
+  const end = oldHashes.length | 0;
+  for (let position = 0; position < end; position = (position + 2) | 0) {
+    const low = oldHashes[position] | 0;
+    const high = oldHashes[position + 1] | 0;
+    if ((low | high) === 0) continue;
+    let base = (low & mask) << 1;
+    for (let step = 2; (hashes[base] | hashes[base + 1]) !== 0; step = (step + 2) | 0) {
+      base = getNextSlot(base, step, wrap);
+    }
+    hashes[base] = low;
+    hashes[base + 1] = high;
+    if (oldIndices !== undefined && indices !== undefined) {
+      indices[base >> 1] = oldIndices[position >> 1];
+    }
+  }
+};
+
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
@@ -13880,24 +13905,12 @@ const growTable = (table: StateTable) => {
   const hashes = sharedHashes ?? new Int32Array(oldHashes.length * 2);
   const indices = oldIndices && new Int32Array(oldIndices.length * 2);
   const mask = table.mask * 2 + 1;
-  const mask2 = (mask << 1) | 1;
   table.hashes = hashes;
   table.sharedHashes = sharedHashes;
   table.indices = indices;
   table.mask = mask;
   table.capacity = getTableCapacity(mask);
-  for (let position = 0; position < oldHashes.length; position += 2) {
-    const low = oldHashes[position];
-    const high = oldHashes[position + 1];
-    if (low === 0 && high === 0) continue;
-    let base = (low & mask) << 1;
-    for (let step = 2; hashes[base] !== 0 || hashes[base + 1] !== 0; step += 2) {
-      base = getNextSlot(base, step, mask2);
-    }
-    hashes[base] = low;
-    hashes[base + 1] = high;
-    if (oldIndices && indices) indices[base >> 1] = oldIndices[position >> 1];
-  }
+  moveHashes(oldHashes, oldIndices, hashes, indices, mask);
   if (oldIndices) freeArray(oldIndices);
   freeArray(oldHashes);
 };
