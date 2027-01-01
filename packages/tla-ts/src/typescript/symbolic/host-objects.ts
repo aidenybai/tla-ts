@@ -14,7 +14,7 @@ const listClasses = (host: object) =>
       : [];
   });
 
-const IMMUTABLE = [...listClasses(Intl), TextEncoder];
+const IMMUTABLE = [...listClasses(Intl), TextEncoder, TextDecoder];
 
 const TIMED: readonly string[] = ["format", "formatToParts"];
 
@@ -43,6 +43,13 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         if (host instanceof Intl.DateTimeFormat && TIMED.includes(name) && args[0] === undefined) {
           if (name === "format") return heap.createUnknown("string");
           throw heap.refuse("a read of the time now");
+        }
+        if (
+          host instanceof TextDecoder &&
+          args[1] instanceof JsObject &&
+          Boolean(heap.toConcrete(heap.get(args[1], "stream")))
+        ) {
+          throw heap.refuse("a TextDecoder that keeps part of its input for the next call");
         }
         const inputs = args.map(tools.toHost);
         return fromHost(

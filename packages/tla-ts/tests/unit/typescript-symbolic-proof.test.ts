@@ -1072,6 +1072,22 @@ return isShared && words[1] === 7 && part.getUint8(0) === 7 && part.byteOffset =
     names.join() === "RangeError,RangeError,TypeError,TypeError,RangeError,none";`,
   ],
   [
+    "shares the bytes of a SharedArrayBuffer",
+    `const buffer = new SharedArrayBuffer(8);
+const words = new Int32Array(buffer);
+const bytes = new Uint8Array(buffer, 4);
+words[1] = 7;
+const copy = buffer.slice(4);
+bytes[0] = 9;
+const readLength = (prototype, value) => Object.getOwnPropertyDescriptor(prototype, "byteLength").get.call(value);
+const names = [];
+for (const run of [() => SharedArrayBuffer(1), () => new SharedArrayBuffer(-1), () => readLength(ArrayBuffer.prototype, buffer), () => readLength(SharedArrayBuffer.prototype, new ArrayBuffer(1))]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return words[1] === 9 && new DataView(buffer).getInt32(4, true) === 9 && new Int32Array(copy)[0] === 7 && copy instanceof SharedArrayBuffer && copy.byteLength === 4 &&
+    !(buffer instanceof ArrayBuffer) && !ArrayBuffer.isView(buffer) && Object.prototype.toString.call(buffer) === "[object SharedArrayBuffer]" && names.join() === "TypeError,RangeError,TypeError,TypeError";`,
+  ],
+  [
     "encodes text",
     `let isRefused = false;
 try {
@@ -1177,6 +1193,19 @@ return names.join() === "TypeError,ReferenceError,RangeError,TypeError,TypeError
     log.join() === "finally,caught x,finally,finally,outer" && held.value === 2 && !held.done && holding.next().value === 3 && other.return(1).value === "replaced" &&
     [...new Bag()].join() === "1,2,2" && new Bag().keys(1, 2).next().value === 2 && Math.max(...new Bag()) === 2 && Object.getPrototypeOf(guard()) === made &&
     Object.prototype.toString.call(guard()) === "[object Generator]" && guard()[Symbol.iterator]().next().value === "try" && new Map([["a", 1]].values()).size === 1;`,
+  ],
+  [
+    "decodes text",
+    `const decoder = new TextDecoder();
+const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const names = [];
+for (const run of [() => strict.decode(new Uint8Array([255])), () => new TextDecoder("none"), () => TextDecoder()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return decoder.decode(new Uint8Array([195, 169])) === "\u00e9" && decoder.decode(new Uint8Array([97, 98, 99]).subarray(1)) === "bc" && decoder.decode() === "" &&
+    decoder.decode(new Uint8Array([195])) === "\ufffd" && decoder.decode(new Uint8Array([169]), { stream: false }) === "\ufffd" &&
+    strict.decode(new Uint8Array([239, 187, 191, 97])) === "\ufeffa" && decoder.decode(new Uint8Array([239, 187, 191, 97])) === "a" &&
+    strict.fatal && !decoder.fatal && decoder.encoding === "utf-8" && names.join() === "TypeError,RangeError,TypeError";`,
   ],
   [
     "executes patterns",
@@ -2820,6 +2849,17 @@ export const isCounted = () => count >= 0;
 };
 `,
       "a read of the message that JavaScript gives an error: Cannot read properties of undefined",
+    ],
+    [
+      "a TextDecoder that decodes in parts",
+      `const decoder = new TextDecoder();
+let count = 0;
+export const step = () => {
+  count += decoder.decode(new Uint8Array([195]), { stream: true }).length;
+};
+export const isCounted = () => count >= 0;
+`,
+      "a TextDecoder that keeps part of its input for the next call",
     ],
     [
       "a parameter property",
