@@ -22,7 +22,6 @@ import {
   getIntegerTerm,
   getOrderedKeys,
   isPrimitive,
-  getTypeName,
   isOpaque,
   isUnknown,
   JsObject,
@@ -185,16 +184,6 @@ const NUMERIC = new Map<ts.SyntaxKind, NumericOperation>([
   [Kind.GreaterThanGreaterThanToken, (left, right) => left >> right],
   [Kind.GreaterThanGreaterThanGreaterThanToken, (left, right) => left >>> right],
 ]);
-
-const TYPE_NAMES = [
-  "object",
-  "function",
-  "string",
-  "number",
-  "boolean",
-  "symbol",
-  "bigint",
-] as const;
 
 const COERCED: ReadonlySet<string> = new Set(["string", "number", "boolean"]);
 
@@ -934,18 +923,23 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     const heritage = node.heritageClauses?.find((clause) => clause.token === Kind.ExtendsKeyword);
     const parent =
       heritage === undefined ? undefined : evaluate(heritage.types[0].expression, scope);
-    if (parent !== undefined && parent !== null && !(parent instanceof JsObject)) {
+    if (
+      heritage !== undefined &&
+      parent !== null &&
+      !(parent instanceof JsObject && parent.isConstructor)
+    ) {
       throw heap.createError("TypeError", "Class extends value is not a constructor or null");
     }
-    const parentPrototype = parent instanceof JsObject ? heap.get(parent, "prototype") : parent;
-    const prototype = heap.createObject(
-      "Object",
-      parentPrototype === undefined
+    const parentPrototype =
+      heritage === undefined
         ? heap.getPrototype("Object")
-        : parentPrototype instanceof JsObject
-          ? parentPrototype
-          : null,
-    );
+        : parent instanceof JsObject
+          ? heap.get(parent, "prototype")
+          : null;
+    if (parentPrototype !== null && !(parentPrototype instanceof JsObject)) {
+      throw heap.createError("TypeError", "Class extends value does not have valid prototype");
+    }
+    const prototype = heap.createObject("Object", parentPrototype);
     const declared = node.members.find(
       (member) => ts.isConstructorDeclaration(member) && member.body !== undefined,
     );
@@ -1116,12 +1110,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
     if (kind === Kind.InstanceOfKeyword) {
-      if (isOpaque(left)) {
-        return heap.getUnknown(
-          `${heap.getLabel(left)} instanceof ${heap.getLabel(right)}`,
-          "isInstance",
-        );
-      }
+      if (isOpaque(left)) return heap.testInstance(left, right);
       const method = heap.get(right, Symbol.hasInstance);
       return isTruthy(heap.call(method, right, [left]));
     }
@@ -1260,7 +1249,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const parent = getPresent(scope.frame.home).prototype;
         const key = readKey(node, scope);
         if (key instanceof PrivateName) throw heap.refuse(node.getText());
-        return { value: heap.get(parent, heap.toKey(key), receiver), receiver };
+        return { value: heap.getWithReceiver(parent, heap.toKey(key), receiver), receiver };
       }
       if (
         ts.isMetaProperty(node.expression) &&
@@ -1495,13 +1484,6 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         : -Number(primitive);
   };
 
-  const readTypeName = (value: JsValue) =>
-    isOpaque(value)
-      ? (TYPE_NAMES.find((name) =>
-          heap.test(heap.getUnknown(`${heap.getLabel(value)} is a ${name}`, "isType")),
-        ) ?? "undefined")
-      : getTypeName(value);
-
   const evaluateTypeOf = (node: ts.TypeOfExpression, scope: Scope): JsValue => {
     const operand = skipCasts(node.expression);
     heap.node = node;
@@ -1510,7 +1492,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       !heap.has(globals, operand.text) &&
       !(operand.text === "arguments" && scope.frame.args !== undefined)
       ? "undefined"
-      : readTypeName(evaluate(operand, scope));
+      : heap.readTypeName(evaluate(operand, scope));
   };
 
   const evaluateObject = (node: ts.ObjectLiteralExpression, scope: Scope) => {
