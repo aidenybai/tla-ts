@@ -150,6 +150,41 @@ describe("the proof of a conversion that runs code of the caller", () => {
       expect(isProved(given, own, "!exit.ok || exit.value === 2")).toBe(false);
     },
   );
+
+  it.each(["Math.random()", "Date.now()", "performance.now()", "note.other"])(
+    "lets == and != convert an unknown value beside %s",
+    (other) => {
+      for (const test of [`note.one == ${other}`, `${other} != note.one`]) {
+        const body = `{ note.box.seen = 1; void (${test}); return note.box.seen; }`;
+        const given = "{ one: any; other: any; box: { seen: number } }";
+        expect(isProved(given, body, "!exit.ok || exit.value !== 2")).toBe(false);
+      }
+    },
+  );
+
+  it.each(["string", "number", "boolean"])(
+    "knows that a %s beside a random value doesn't throw",
+    (type) => {
+      for (const join of ["`${Date.now()}${note}`", "note + `${Math.random()}`"]) {
+        const body = `typeof note === "${type}" ? ${join} : ""`;
+        expect(isProved("any", body, 'exit.ok && typeof exit.value === "string"')).toBe(true);
+      }
+    },
+  );
+
+  it.each(["object", "function", "symbol"])("lets a %s beside a random value throw", (type) => {
+    const body = `typeof note === "${type}" ? \`\${Date.now()}\${note}\` : ""`;
+    expect(isProved("any", body, "exit.ok")).toBe(false);
+  });
+
+  it.each([
+    ["note.one == null", "exit.value === (args[0].one === null || args[0].one === undefined)"],
+    ["note.one == note.one", "(exit.value || args[0].one !== args[0].one)"],
+    ["typeof (note.one == note.other)", 'exit.value === "boolean"'],
+    ["typeof (note.one != Math.random())", 'exit.value === "boolean"'],
+  ])("knows what %s gives", (body, claim) => {
+    expect(isProved("{ one: any; other: any }", body, `!exit.ok || ${claim}`)).toBe(true);
+  });
 });
 
 describe("the proof of a concat with an object that may be a list", () => {

@@ -60,6 +60,9 @@ export const isOtherObject = (value: unknown) => isObject(value) && !isList(valu
 export const isOtherValue = (value: unknown) =>
   isOtherObject(value) || typeof value === "bigint" || typeof value === "symbol";
 
+/** Whether a value turns into a text without running code and without throwing. */
+export const isPlainText = (value: unknown) => !isObject(value) && typeof value !== "symbol";
+
 export const askObject = (subject: string) => ask(subject, isObject);
 
 export const askInstance = (subject: string): Question => ({

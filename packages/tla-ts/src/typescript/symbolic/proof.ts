@@ -567,11 +567,15 @@ const isEveryMember = (type: ts.Type, isMember: (member: ts.Type) => boolean): b
 const getBoolean = (value: JsValue) =>
   value instanceof Symbolic ? value.value : value === true ? TRUE : FALSE;
 
+const SKIPPED_PARTS = ["statement", "block", "export"] as const;
+
 interface Skipping {
-  /** How much of a `try` the prover skips around code that it can't follow. */
-  part: "statement" | "block";
+  /** How much the prover skips around code that it can't follow: a statement, a whole `try` or the exported function. */
+  part: (typeof SKIPPED_PARTS)[number];
   /** Why it skips code of an exported function, by the function's label. */
   causes: Map<string, unknown>;
+  /** Whether a claim reads a private field that skipped code may write. */
+  isPrivateLost: boolean;
 }
 
 const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
@@ -745,6 +749,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   let isLawRunning = false;
   heap.isCallRunning = () => isLawRunning || contracts.isCallRunning();
   heap.reopenArguments = values.reopen;
+  heap.notePrivateLost = () => {
+    skipping.isPrivateLost = true;
+  };
   heap.declareShared = values.declareShared;
   heap.assumePlain = values.assumePlain;
   heap.isIndexed = values.isIndexed;
@@ -1310,7 +1317,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     const runFunction = (programFunction: ProgramFunction) => {
       heap.partMode = "refuse";
       isLawRunning = isStepping(programFunction);
-      if (!isCuttable(programFunction)) return callFunction(programFunction);
+      if (skipping.part === "export" || !isCuttable(programFunction)) {
+        return callFunction(programFunction);
+      }
       heap.partMode = skipping.causes.has(getLabel(programFunction)) ? skipping.part : "offer";
       try {
         return callFunction(programFunction);
@@ -2098,11 +2107,17 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
 /** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
 export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
-  const causes = new Map<string, unknown>();
-  try {
-    return translate(options, { part: "statement", causes });
-  } catch (error) {
-    if (!(error instanceof TlaTypeScriptError) || causes.size === 0) throw error;
-    return translate(options, { part: "block", causes: new Map() });
+  let refusal: TlaTypeScriptError | undefined;
+  for (const part of SKIPPED_PARTS) {
+    const skipping: Skipping = { part, causes: new Map(), isPrivateLost: false };
+    try {
+      return translate(options, skipping);
+    } catch (error) {
+      if (!(error instanceof TlaTypeScriptError)) throw error;
+      const isRepeating = part === "statement" ? skipping.causes.size > 0 : skipping.isPrivateLost;
+      if (part !== "export") refusal = error;
+      if (!isRepeating) break;
+    }
   }
+  throw getPresent(refusal);
 };

@@ -20,15 +20,20 @@ export const ANY_KEY = Symbol("any key");
 /** Stands for all keys that are symbols. */
 export const ANY_SYMBOL = Symbol("any symbol");
 
+/** The keys of the members that code may change in functions and classes of the program, and in their prototypes. */
+export interface FunctionKeys {
+  functions: Set<Key>;
+  /** The members of a function or class that the code names, by the node that makes it. */
+  members: Map<ts.Node, Set<Key>>;
+}
+
 /** The keys of the members that code may change in objects that no module state holds. */
-export interface ChangedKeys {
+export interface ChangedKeys extends FunctionKeys {
   builtins: Set<Key>;
   /** The members among them of an object that the code names, such as Math, which isn't a prototype. */
   named: Set<Key>;
-  /** The functions and classes of the program, and their prototypes. */
-  functions: Set<Key>;
-  /** The members among them of a function or class that the code names, by the node that makes it. */
-  members: Map<ts.Node, Set<Key>>;
+  /** What only an export changes of which the proof prints that it changes nothing. */
+  assumed: FunctionKeys;
 }
 
 export interface ChangeSearchOptions {
@@ -43,21 +48,27 @@ export const createChanges = (keys: Iterable<Key> = []): ChangedKeys => ({
   named: new Set(),
   functions: new Set(keys),
   members: new Map(),
+  assumed: { functions: new Set(), members: new Map() },
 });
 
-export const addMember = (changes: ChangedKeys, node: ts.Node, key: Key) => {
+export const addMember = (changes: FunctionKeys, node: ts.Node, key: Key) => {
   const keys = changes.members.get(node);
   if (keys === undefined) changes.members.set(node, new Set([key]));
   else keys.add(key);
 };
 
-export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
-  for (const key of added.builtins) known.builtins.add(key);
-  for (const key of added.named) known.named.add(key);
+const addFunctionKeys = (known: FunctionKeys, added: FunctionKeys) => {
   for (const key of added.functions) known.functions.add(key);
   for (const [node, keys] of added.members) {
     for (const key of keys) addMember(known, node, key);
   }
+};
+
+export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
+  for (const key of added.builtins) known.builtins.add(key);
+  for (const key of added.named) known.named.add(key);
+  addFunctionKeys(known, added);
+  addFunctionKeys(known.assumed, added.assumed);
 };
 
 export type MemberKey = Key | PrivateName;

@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
+import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
+
+const getClaim = (parameters: string, body: string, claim: string) => {
+  const source = desugar(
+    `import { TLA } from "tla";
+class Box { n = 0; }
+export const run = (${parameters}): any => { ${body} };
+TLA.contract(run, ({ args, exit }) => !exit.ok || (${claim}));
+`,
+    "/spec.ts",
+    "prove",
+  );
+  const spec = compileSymbolicProofSpec({ source, fileName: "/spec.ts", files: new Map() });
+  return /\nrunContract\w*(?:\([^)]*\))? ==\n([\s\S]*?)\n\n/.exec(spec.source)?.[1].trim();
+};
+
+const LABELED = "Made: { new (): object; label: number }";
+const TAKING = "Made: new (given: any) => object";
+
+describe("a contract on a function that runs a caller's constructor", () => {
+  it.each([
+    [LABELED, "Made.label = 2; new Made(); return Made.label;"],
+    [LABELED, "Made.label = 2; Reflect.construct(Made, []); return Made.label;"],
+    [LABELED, "Made.label = 2; new (Made.bind(null))(); return Made.label;"],
+    [LABELED, "Made.label = 2; try { new Made(); } catch {} return Made.label;"],
+    ["Made: new () => object, row: { n: number }", "row.n = 2; new Made(); return row.n;"],
+    ["Made: new () => object, box: Box", "box.n = 2; new Made(); return box.n;"],
+    [
+      "held: { Made: new () => object; label: number }",
+      "held.label = 2; new held.Made(); return held.label;",
+    ],
+    [
+      "Made: new () => { n: number }",
+      "const made = new Made(); made.n = 2; new Made(); return made.n;",
+    ],
+  ])("with %s asks whether the field is still 2 after %s", (parameters, body) => {
+    expect(getClaim(parameters, body, "exit.value === 2")).toContain("= 2");
+  });
+
+  it.each([
+    [LABELED, "new Made(); Made.label = 2; return Made.label;", "exit.value === 2"],
+    [LABELED, "new Made(); return Made.label;", "exit.value === args[0].label"],
+    [
+      "Made: new () => object",
+      "const own = { n: 2 }; new Made(); return own.n;",
+      "exit.value === 2",
+    ],
+    [
+      "Made: new () => object",
+      "const own = { n: 2 }; new Made(); [1].map((one) => one); return own.n;",
+      "exit.value === 2",
+    ],
+    [
+      "Made: new () => object",
+      "const own = { n: 2 }; const all: object[] = []; all.push(new Made()); return own.n;",
+      "exit.value === 2",
+    ],
+    [
+      TAKING,
+      "const own = { n: 2 }; new Made(() => 1); new Made(1); return own.n;",
+      "exit.value === 2",
+    ],
+    [
+      TAKING,
+      "const own = { n: 2 }; const list: any[] = []; new Made(list.values()); new Made(1); return own.n;",
+      "exit.value === 2",
+    ],
+  ])("proves with %s that %s gives what it has to", (parameters, body, claim) => {
+    expect(getClaim(parameters, body, claim)).toBe("TRUE");
+  });
+
+  it.each([
+    ["const list: any[] = [];", "list", "list.push(own);"],
+    ["const list: any[] = [];", "list.values()", "list.push(own);"],
+    ["const list: any[] = [0];", "list.values()", "list[0] = own;"],
+    ["const list: any[] = [0];", "[list.entries()]", "list[0] = own;"],
+    ["const map = new Map<number, any>();", "map.values()", "map.set(1, own);"],
+    ["let held: any = 0;", "() => held", "held = own;"],
+  ])("refuses after %s where the constructor takes %s before %s", (create, given, fill) => {
+    const body = `const own = { n: 2 }; ${create} new Made(${given}); ${fill} new Made(1); return own.n;`;
+    expect(() => getClaim(TAKING, body, "exit.value === 2")).toThrow("tla-ts can't prove");
+  });
+
+  it.each([
+    "return Math.max(1, 2);",
+    "return [1, 1].map((one) => one).length;",
+    "const list = [1]; list.push(2); return list.length;",
+  ])("refuses a claim about a built-in that the constructor may replace in %s", (body) => {
+    expect(() =>
+      getClaim("Made: new () => object", `new Made(); ${body}`, "exit.value === 2"),
+    ).toThrow("tla-ts can't prove");
+  });
+});

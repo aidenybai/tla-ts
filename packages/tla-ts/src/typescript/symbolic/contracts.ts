@@ -367,7 +367,7 @@ export const createContracts = (options: ContractsOptions) => {
       throw heap.refuse(`a call of ${name} with new, of which only the type is known`);
     }
     const path = `${name.replace(/\W+/g, "_")}_${++callCount}`;
-    heap.runCallerCode(args);
+    heap.changeArguments(args);
     if (!heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`))) {
       throw new Thrown(heap.createOpaque(`${path}.error`), heap.node);
     }

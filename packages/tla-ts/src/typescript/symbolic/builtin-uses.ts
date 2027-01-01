@@ -167,6 +167,8 @@ const COMPARISONS = new Set([
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
 ]);
 
+const CHECKS = new Set([ts.SyntaxKind.InKeyword, ts.SyntaxKind.InstanceOfKeyword]);
+
 const PRIMITIVE_NAMES = new Set(["Infinity", "NaN", "undefined"]);
 
 /** The names of JavaScript's own objects that change nothing when code holds them. */
@@ -243,7 +245,7 @@ const isOnlyRead = (node: ts.Node) => {
     ts.isExpressionStatement(read) ||
     (ts.isBinaryExpression(read) &&
       (COMPARISONS.has(read.operatorToken.kind) ||
-        (read.right === node && read.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword)))
+        (read.right === node && CHECKS.has(read.operatorToken.kind))))
   );
 };
 
@@ -793,20 +795,60 @@ const isGivingBefore = (target: ts.Node) =>
 
 const CLASS_LINKS = new Set(["__proto__", "constructor", "getPrototypeOf", "prototype"]);
 
-const isHoldingClasses = (node: ts.Node, checker: ts.TypeChecker): boolean => {
-  if (isTypeOnly(node) || isHelper(node)) return false;
-  if (isName(node) && CLASS_LINKS.has(node.text)) return true;
-  if (ts.isIdentifier(node) && !ts.isClassLike(node.parent) && !isMemberAccess(node.parent)) {
-    const declaration = getValueSymbol(checker, node)?.valueDeclaration;
-    const isPlainUse =
-      ts.isNewExpression(node.parent) ||
-      ts.isExpressionWithTypeArguments(node.parent) ||
-      ts.isExportSpecifier(node.parent) ||
-      (ts.isBinaryExpression(node.parent) &&
-        node.parent.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword);
-    if (declaration !== undefined && ts.isClassLike(declaration) && !isPlainUse) return true;
+const isGettingPrototype = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) &&
+  isMemberAccess(node.expression) &&
+  getKeyText(node.expression) === "getPrototypeOf" &&
+  node.arguments.length > 0;
+
+const getRoot = (node: ts.Expression) => {
+  let root = skipCasts(node);
+  while (isMemberAccess(root) || isGettingPrototype(root)) {
+    root = skipCasts(isMemberAccess(root) ? root.expression : root.arguments[0]);
   }
-  return ts.forEachChild(node, (inner) => isHoldingClasses(inner, checker)) ?? false;
+  return root;
+};
+
+const isOfParameter = (node: ts.Expression, checker: ts.TypeChecker) => {
+  const declaration = getValueSymbol(checker, getRoot(node))?.valueDeclaration;
+  return declaration !== undefined && ts.isParameter(declaration);
+};
+
+const isOfLanguage = (node: ts.Expression, checker: ts.TypeChecker) => {
+  const root = getRoot(node);
+  return (
+    isMadeHere(root) ||
+    isLiteral(root, checker) ||
+    (ts.isIdentifier(root) && !isOfProgram(root, checker))
+  );
+};
+
+const findSource = (declaration: ts.Declaration) => {
+  const variable = ts.findAncestor(declaration, ts.isVariableDeclaration);
+  const loop = variable?.parent.parent;
+  return loop !== undefined && ts.isForOfStatement(loop) ? loop.expression : variable?.initializer;
+};
+
+const isNamingClass = (holder: ts.Expression, checker: ts.TypeChecker) => {
+  const sources = new Set<ts.Node>([holder]);
+  const visit = (node: ts.Node): boolean => {
+    if (isTypeOnly(node) || ts.isFunctionLike(node) || ts.isNewExpression(node)) return false;
+    if (isMemberAccess(node) && isOfParameter(node, checker)) return false;
+    if (ts.isClassLike(node) || (isName(node) && CLASS_LINKS.has(node.text))) return true;
+    if (ts.isConditionalExpression(node)) return visit(node.whenTrue) || visit(node.whenFalse);
+    if (ts.isIdentifier(node)) {
+      const declaration = getValueSymbol(checker, node)?.valueDeclaration;
+      if (declaration !== undefined && ts.isClassLike(declaration)) return true;
+      const isOfVariable =
+        declaration !== undefined &&
+        (ts.isVariableDeclaration(declaration) || ts.isBindingElement(declaration));
+      const source = isOfVariable ? findSource(declaration) : undefined;
+      if (source !== undefined) sources.add(source);
+    }
+    return ts.forEachChild(node, visit) ?? false;
+  };
+  for (const source of sources) if (visit(source)) return true;
+  return false;
 };
 
 /** Gets the method of Reflect that a call runs. */
@@ -870,13 +912,43 @@ const isOnlyReading = (node: ts.Identifier) => {
     : OBJECT_READERS.has(key);
 };
 
+export const listMembers = (name: string): readonly Key[] => {
+  const holder: unknown = Reflect.get(globalThis, name);
+  if (!(holder instanceof Object)) return [];
+  return Reflect.ownKeys(holder).filter(
+    (key) => Reflect.getOwnPropertyDescriptor(holder, key)?.writable === true,
+  );
+};
+
+const isOfOwnGlobal = (node: ts.Node) => {
+  const access = getOutermostCast(node).parent;
+  const key = isMemberAccess(access) ? getKeyText(access) : undefined;
+  return key !== undefined && !(key in globalThis);
+};
+
+const findPrototypeKey = (node: ts.Node, checker: ts.TypeChecker) => {
+  const call = getOutermostCast(node.parent).parent;
+  return !isGettingPrototype(call) || isOfLanguage(call, checker) ? HELD_KEY : OWN_TAKEN_KEY;
+};
+
+const isReadingGlobal = (node: ts.Node) => {
+  const holder = getOutermostCast(node);
+  return (
+    ts.isElementAccessExpression(holder.parent) &&
+    holder.parent.expression === holder &&
+    getKeyText(holder.parent) === undefined &&
+    !isInTarget(getOutermostCast(holder.parent))
+  );
+};
+
 const findFoundKey = (node: ts.Node & { text: string }, checker: ts.TypeChecker) => {
-  if (node.text === "getPrototypeOf") return HELD_KEY;
+  if (node.text === "getPrototypeOf") return findPrototypeKey(node, checker);
   const access = node.parent;
   if (node.text === "Function" && isMemberAccess(access) && getKeyText(access) === "prototype") {
     return undefined;
   }
   const call = access.parent;
+  if (isReadingGlobal(node)) return TAKEN_KEY;
   if (!isMemberAccess(access) || !ts.isCallExpression(call) || call.expression !== access) {
     return ANY_KEY;
   }
@@ -931,26 +1003,13 @@ export const createBuiltinUses = (
     (node) => findTakenKey(node, checker) !== undefined,
   );
 
-  let isHoldingClass: boolean | undefined;
-
-  const isOfParameter = (node: ts.Expression) => {
-    let value = skipCasts(node);
-    while (isMemberAccess(value)) value = skipCasts(value.expression);
-    const declaration = getValueSymbol(checker, value)?.valueDeclaration;
-    return declaration !== undefined && ts.isParameter(declaration);
-  };
-
-  const isMaybeClass = (holder: ts.Expression | undefined) => {
-    isHoldingClass ??= files.some((file) => isHoldingClasses(file, checker));
-    return isHoldingClass && (holder === undefined || !isOfParameter(holder));
-  };
-
   const addFunctionWrite = (write: FunctionWrite, changes: ChangedKeys) => {
     const isLinking = write.keys.some((key) => key === "__proto__" || key === "prototype");
     const made = write.holder === undefined || isLinking ? undefined : findMaker(write.holder);
     for (const key of write.keys) {
       if (made === undefined) {
-        const isUnclear = key === ANY_KEY && !isMaybeClass(write.holder);
+        const isUnclear =
+          key === ANY_KEY && write.holder !== undefined && !isNamingClass(write.holder, checker);
         changes.functions.add(isUnclear ? TAKEN_KEY : key);
       } else if (made.kind === "function") addMember(changes, made.node, key);
     }
@@ -991,19 +1050,31 @@ export const createBuiltinUses = (
     if (isChangingOwn(access)) return [];
     if (!isMemberAccess(access) || access.expression === name) {
       const isDefining = "name" in access && access.name === name && !ts.isBindingElement(access);
-      return isDefining ? [] : [ANY_KEY];
+      if (isDefining) return [];
+      const variable = ts.isBindingElement(access)
+        ? ts.findAncestor(access, ts.isVariableDeclaration)
+        : undefined;
+      const isOfBuiltin =
+        variable?.initializer !== undefined && isOfLanguage(variable.initializer, checker);
+      return [isOfBuiltin ? ANY_KEY : TAKEN_KEY];
     }
     const changed = listWrittenKeys(access, checker);
     if (changed !== undefined) {
       const holder = skipCasts(access.expression);
       const isOwn =
         (getKeyText(access) === "prototype" && isMadeByProgram(holder, checker)) ||
-        (changed.includes("__proto__") && isFromCaller(holder));
+        (changed.includes("__proto__") && (isFromCaller(holder) || isLiteral(holder, checker)));
       if (isOwn) return [];
-      return changed.includes("__proto__") ? [ANY_KEY] : changed;
+      const isOfAny = changed.includes("__proto__") || changed.includes(ANY_KEY);
+      if (!isOfAny) return changed;
+      return [isOfParameter(holder, checker) ? TAKEN_KEY : ANY_KEY];
     }
-    if (isMemberRead(getOutermostCast(access)) || isOnlyCompared(access)) return [];
-    return [getKeyText(access) === "constructor" ? ANY_KEY : HELD_KEY];
+    const held = getOutermostCast(access);
+    if (isMemberRead(held) || isOnlyCompared(access)) return [];
+    const isOfBuiltin = isOfLanguage(access.expression, checker);
+    if (getKeyText(access) !== "constructor") return [isOfBuiltin ? HELD_KEY : OWN_TAKEN_KEY];
+    const isRun = ts.isCallExpression(held.parent) && held.parent.expression === held;
+    return [isOfBuiltin || isRun ? ANY_KEY : TAKEN_KEY];
   };
 
   const isImportingOther = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
@@ -1121,7 +1192,7 @@ export const createBuiltinUses = (
     return ts.isStringLiteralLike(loaded) ? listPackageWrites(loaded) : [ANY_KEY];
   };
 
-  const addHeld = (node: ts.Node, changes: ChangedKeys) => {
+  const addHeld = (node: ts.Node, changes: ChangedKeys, held: Set<string>) => {
     if (isName(node) && writers.has(node.text) && isTakingWriter(node)) {
       changes.builtins.add(ANY_KEY);
     }
@@ -1133,8 +1204,8 @@ export const createBuiltinUses = (
     }
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
     if (isTypeOnly(node) || isHelper(node)) return;
-    if (isName(node) && node.text === "getPrototypeOf" && !isOnlyCompared(node.parent)) {
-      changes.builtins.add(HELD_KEY);
+    if (isName(node) && node.text === "getPrototypeOf") {
+      changes.builtins.add(findPrototypeKey(node, checker));
     }
     if (findTakenKey(node, checker) !== undefined) changes.builtins.add(OWN_TAKEN_KEY);
     const use = ts.isIdentifier(node) ? findGlobal(node) : undefined;
@@ -1144,9 +1215,13 @@ export const createBuiltinUses = (
         found === undefined
           ? PASSIVE_NAMES.has(use.name) || (ts.isIdentifier(use.node) && isOnlyReading(use.node))
           : !isProcessImport(found);
-      changes.builtins.add(isPassive ? HELD_KEY : ANY_KEY);
+      const access = getOutermostCast(use.node).parent;
+      const isOfPrototype = isMemberAccess(access) && getKeyText(access) === "prototype";
+      if (!isPassive) changes.builtins.add(isReadingGlobal(use.node) ? TAKEN_KEY : ANY_KEY);
+      else if (isOfPrototype) changes.builtins.add(HELD_KEY);
+      else held.add(use.name);
     }
-    ts.forEachChild(node, (inner) => addHeld(inner, changes));
+    ts.forEachChild(node, (inner) => addHeld(inner, changes, held));
   };
 
   const addWritten = (node: ts.Node, changes: ChangedKeys) => {
@@ -1186,7 +1261,10 @@ export const createBuiltinUses = (
   ): readonly Key[] => {
     if (ts.isIdentifier(node) && isHandedToPackage(node, checker)) return [];
     if (ts.isIdentifier(node) && isWholeGlobal(node)) {
-      return addNamed(listWrittenKeys(node, checker) ?? [], changes);
+      const written = listWrittenKeys(node, checker) ?? [];
+      return written.includes(ANY_KEY) && isOfOwnGlobal(node)
+        ? [TAKEN_KEY]
+        : addNamed(written, changes);
     }
     if (FINDING_NAMES.has(node.text)) {
       const written = ts.isIdentifier(node) ? listWrittenKeys(node, checker) : undefined;

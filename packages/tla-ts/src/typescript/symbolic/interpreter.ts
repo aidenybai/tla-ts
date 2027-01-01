@@ -1648,9 +1648,19 @@ export const createInterpreter = (
     for (const value of [left, right]) if (isUnknown(value)) heap.requireDescribed(value);
     if (isNullish(left) || isNullish(right)) return isNullish(left) && isNullish(right);
     if (heap.testObject(left) && heap.testObject(right)) return heap.equals(left, right);
-    const leftPrimitive = heap.toPrimitive(left, "default");
-    const rightPrimitive = heap.toPrimitive(right, "default");
-    if (isUnknown(leftPrimitive) || isUnknown(rightPrimitive)) return heap.createUnknown("boolean");
+    const operands = [heap.toPrimitive(left, "default"), heap.toPrimitive(right, "default")];
+    const isUndescribed = (value: JsValue) => isOpaque(value) && !isUnknown(value);
+    const isAnyPair = operands.every(isUndescribed);
+    if (isAnyPair && isTruthy(heap.equalsStrictly(left, right))) return true;
+    if (isAnyPair || operands.some(isUnknown)) {
+      for (const value of operands) {
+        if (isUndescribed(value) && heap.testObject(value)) {
+          heap.runHiddenCode("what a conversion throws");
+        }
+      }
+      return heap.createUnknown("boolean");
+    }
+    const [leftPrimitive, rightPrimitive] = operands;
     const getType = (value: JsValue) => (value instanceof Symbolic ? value.type : typeof value);
     if (getType(leftPrimitive) !== getType(rightPrimitive)) {
       const first = heap.toConcrete(leftPrimitive);

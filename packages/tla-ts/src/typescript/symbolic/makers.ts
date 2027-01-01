@@ -181,15 +181,16 @@ export const createMakerFinder = (
       }
       if (ts.isCallExpression(current)) {
         const method = current.expression;
-        const isGiving =
+        const isOfObject =
           ts.isPropertyAccessExpression(method) &&
           method.expression.getText() === "Object" &&
           !isOfProgram(method.expression, checker) &&
           !known.assigned.has("Object") &&
-          GIVING_METHODS.has(method.name.text) &&
           !known.detached.has(method.name.text) &&
           current.arguments.length > 0;
-        if (!isGiving) return undefined;
+        if (!isOfObject) return undefined;
+        if (method.name.text === "create") return { kind: "object" };
+        if (!GIVING_METHODS.has(method.name.text)) return undefined;
         current = skipCasts(current.arguments[0]);
         continue;
       }

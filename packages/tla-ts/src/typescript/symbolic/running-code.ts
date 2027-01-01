@@ -9,6 +9,7 @@ import {
   isCallingPackage,
   isPackageFile,
   HELD_KEY,
+  listMembers,
   OWN_TAKEN_KEY,
   TAKEN_KEY,
   isRunningObject,
@@ -297,21 +298,29 @@ export const createChangeSearch = (
     };
 
     const changes = createChanges();
+    const held = new Set<string>();
     for (const node of reached) {
-      uses.addHeld(node, changes);
+      uses.addHeld(node, changes, held);
       visitLater(node, (code) => uses.addChanges(code, changes));
       for (const inner of listNodes(node, () => true)) reach(inner);
     }
     for (const code of run) uses.addChanges(code, changes);
     const isTaken = changes.builtins.delete(TAKEN_KEY);
     const isOwnTaken = changes.builtins.delete(OWN_TAKEN_KEY);
-    const isHeld = changes.builtins.delete(HELD_KEY) || (isOwnTaken && !options.isAssumed);
+    const isUnclear = isTaken || isOwnTaken || held.size > 0;
+    const isHeld =
+      changes.builtins.delete(HELD_KEY) || (!options.isAssumed && (isOwnTaken || held.size > 0));
     if (isTaken && !options.isAssumed) changes.builtins.add(ANY_KEY);
-    if (isHeld || (options.isAssumed && (isTaken || isOwnTaken))) {
+    if (isHeld || (options.isAssumed && isUnclear)) {
       const written = createChanges(isHeld && isGivenChanged ? [ANY_KEY] : []);
       for (const code of run) uses.addWritten(code, written);
       for (const node of reached) visitLater(node, (code) => uses.addWritten(code, written));
-      if (!isHeld) written.builtins.delete(ANY_KEY);
+      if (!isHeld) {
+        const isChangingAny = written.builtins.delete(ANY_KEY) || isGivenChanged;
+        for (const name of isChangingAny ? held : []) {
+          for (const key of listMembers(name)) changes.builtins.add(key);
+        }
+      }
       addChanges(changes, written);
     }
     if (changes.functions.delete(TAKEN_KEY) && !options.isAssumed) changes.functions.add(ANY_KEY);

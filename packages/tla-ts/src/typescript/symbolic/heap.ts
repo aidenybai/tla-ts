@@ -39,6 +39,7 @@ import {
   ANY_SYMBOL,
   createChanges,
   type ChangedKeys,
+  type FunctionKeys,
   type ChangeSearchOptions,
   PrivateName,
   Quotient,
@@ -65,6 +66,7 @@ import {
   askObject,
   askSame,
   findAnswer,
+  isPlainText,
   recordAnswer,
   type PossibleSamples,
   type Question,
@@ -1138,7 +1140,13 @@ export const createHeap = (
 
   const loseBuiltins = (part: LostPart) => {
     lostCause ??= new TlaUnknownValueError(part.cause.message);
-    addChanges(lostKeys, listChangedKeys(part.node, part));
+    const found = listChangedKeys(part.node, part);
+    addChanges(
+      lostKeys,
+      part.isAssumed
+        ? { ...createChanges(), builtins: found.builtins, named: found.named, assumed: found }
+        : found,
+    );
   };
 
   const skip = (skipped: Skipped, reach: Reach | undefined, isCallerReached: boolean) => {
@@ -1434,24 +1442,45 @@ export const createHeap = (
   const hasNames = (changes: ReadonlySet<Key> | undefined) =>
     changes !== undefined && [...changes].some((key) => key === ANY_KEY || typeof key === "string");
 
-  const isMemberWritten = (object: JsObject, isWritten: (keys: ReadonlySet<Key>) => boolean) => {
-    const members = [heap.unread?.changes.members, interruption?.changes.members].filter(
-      (known) => known !== undefined && known.size > 0,
-    );
-    if (members.length === 0) return false;
+  const isMemberWritten = (
+    object: JsObject,
+    members: FunctionKeys["members"],
+    isWritten: (keys: ReadonlySet<Key>) => boolean,
+  ) => {
+    if (members.size === 0) return false;
     for (let holder: JsObject | null = object; holder !== null; holder = holder.prototype) {
       const maker = holder.origin ?? holder;
       const node = maker.code ?? heap.getClassNode(maker);
-      const keys = node === undefined ? [] : members.map((known) => known?.get(node));
-      if (keys.some((changed) => changed !== undefined && isWritten(changed))) return true;
+      const changed = node === undefined ? undefined : members.get(node);
+      if (changed !== undefined && isWritten(changed)) return true;
     }
     return false;
   };
+
+  const isOfChanges = (
+    object: JsObject,
+    changes: FunctionKeys | undefined,
+    isWritten: (keys: ReadonlySet<Key>) => boolean,
+  ) =>
+    changes !== undefined &&
+    (isWritten(changes.functions) || isMemberWritten(object, changes.members, isWritten));
 
   const isOwnFunction = (object: JsObject) => {
     if (object.call !== undefined) return true;
     const maker = object.properties.get("constructor");
     return maker?.kind === "data" && maker.value instanceof JsObject;
+  };
+
+  const isHoldingMethod = (object: JsObject, key: Key) => {
+    for (let holder: JsObject | null = object; holder !== null; holder = holder.prototype) {
+      const property = holder.properties.get(key);
+      if (property === undefined) continue;
+      return (
+        property.kind !== "data" ||
+        (property.value instanceof JsObject && property.value.call !== undefined)
+      );
+    }
+    return false;
   };
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
@@ -1461,9 +1490,10 @@ export const createHeap = (
         isOld(object) &&
         isOwnFunction(object) &&
         !isInHelper(heap.node) &&
-        (isIn(heap.unread?.changes.functions, key) ||
-          isIn(interruption?.changes.functions, key) ||
-          isMemberWritten(object, (keys) => isIn(keys, key)))
+        (isOfChanges(object, heap.unread?.changes, (keys) => isIn(keys, key)) ||
+          isOfChanges(object, interruption?.changes, (keys) => isIn(keys, key)) ||
+          (isOfChanges(object, interruption?.changes.assumed, (keys) => isIn(keys, key)) &&
+            isHoldingMethod(object, key)))
       );
     }
     const isChanged =
@@ -1484,19 +1514,27 @@ export const createHeap = (
     if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages(ANY_KEY);
     const isOwn = object.id >= builtinCount;
     if (isInHelper(heap.node) || (isOwn && !(isOld(object) && isOwnFunction(object)))) return false;
-    const kind = isOwn ? "functions" : "builtins";
     return (
-      hasNames(heap.unread?.changes[kind]) ||
-      hasNames(interruption?.changes[kind]) ||
-      (isOwn ? isMemberWritten(object, hasNames) : hasNames(keysOfCallers)) ||
+      (isOwn
+        ? isOfChanges(object, heap.unread?.changes, hasNames) ||
+          isOfChanges(object, interruption?.changes, hasNames) ||
+          isOfChanges(object, interruption?.changes.assumed, hasNames)
+        : hasNames(heap.unread?.changes.builtins) ||
+          hasNames(interruption?.changes.builtins) ||
+          hasNames(keysOfCallers)) ||
       (object.call !== undefined &&
         (hasNames(heap.unread?.changes.named) || hasNames(interruption?.changes.named)))
     );
   };
 
-  const hasLostKeys = () =>
-    lostKeys.builtins.size + lostKeys.named.size + lostKeys.functions.size + lostKeys.members.size >
-    0;
+  const countFunctionKeys = (keys: FunctionKeys) =>
+    keys.functions.size + [...keys.members.values()].reduce((sum, held) => sum + held.size, 0);
+
+  const countLostKeys = () =>
+    lostKeys.builtins.size +
+    lostKeys.named.size +
+    countFunctionKeys(lostKeys) +
+    countFunctionKeys(lostKeys.assumed);
 
   const getAddedLabel = (object: JsObject, key: Key) =>
     boundary > 0 &&
@@ -2289,7 +2327,7 @@ export const createHeap = (
   const runSkippedActions = () => {
     if (heap.lostState !== undefined || hasLostModules) {
       interrupt({ count: boundary, changes: lostKeys, hasOpened: false });
-    } else if (lost !== undefined || hasLostKeys()) {
+    } else if (lost !== undefined || countLostKeys() > 0) {
       const known = joinReach(lost ?? createReach(), interruption?.reach ?? createReach());
       interrupt({ count: 0, changes: lostKeys, hasOpened: false }, undefined, known);
     }
@@ -2318,12 +2356,18 @@ export const createHeap = (
     ];
   };
 
+  const isOfCaller = (part: Stored) =>
+    part instanceof JsObject && part.call !== undefined && part.opened !== undefined;
+
   const forgetReachable = (handed: readonly JsValue[], changed: readonly Key[]) => {
     const known = interruption?.reach ?? createReach();
     const state = heap.listState();
     const held = listHeld([
       ...handed,
       ...listOutside(),
+      ...[...known.items].flatMap((item) =>
+        item instanceof JsObject && item.call === undefined ? (item.listCaptured?.() ?? []) : [],
+      ),
       ...state.items.map((item) => (item instanceof JsObject ? item : item.value)),
       ...state.fields.map((field) => {
         const property = field.object.properties.get(field.name);
@@ -2338,13 +2382,15 @@ export const createHeap = (
         item instanceof JsObject &&
         item.id >= boundary &&
         item.call !== undefined &&
-        item.opened === undefined,
+        !isOfCaller(item),
     );
     const handedReach = isRunningOwn
-      ? heap.listHandedReach?.([
-          ...held,
-          ...[...known.items].map((item) => (item instanceof JsObject ? item : item.value)),
-        ])
+      ? heap.listHandedReach?.(
+          [
+            ...held,
+            ...[...known.items].map((item) => (item instanceof JsObject ? item : item.value)),
+          ].filter((part) => !isOfCaller(part)),
+        )
       : known;
     if (
       isLent ||
@@ -2379,8 +2425,8 @@ export const createHeap = (
     forgetReachable(handed, changed);
   };
 
-  const changeArguments = () => {
-    runCallerCode([]);
+  const changeArguments = (handed: readonly JsValue[] = []) => {
+    runCallerCode(handed);
     if (heap.isCallRunning?.() === true) heap.reopenArguments?.();
   };
 
@@ -2685,6 +2731,7 @@ export const createHeap = (
     }
     for (const value of [left, right]) {
       if (!isOpaque(value)) continue;
+      if (findAnswer([ask(value.key, isPlainText)], possible) === true) continue;
       runHiddenCode("what a conversion throws");
     }
     const first = getEnds(left);
@@ -2728,7 +2775,10 @@ export const createHeap = (
   const readPrivate = (value: JsValue, name: PrivateName): JsValue => {
     if (value instanceof JsObject) {
       requireObject(value);
-      if (isUnreadField(value, name.text)) throw createUnread();
+      if (isUnreadField(value, name.text)) {
+        heap.notePrivateLost();
+        throw createUnread();
+      }
     }
     const property = getPrivate(value, name);
     if (property.kind === "data") return resolve(property.value);
@@ -2887,6 +2937,7 @@ export const createHeap = (
     useChannels: (): void => undefined,
     noteCallerRead: (): void => undefined,
     noteSkip: (): void => undefined,
+    notePrivateLost: (): void => undefined,
     isSkipping: false,
     listedHosts: new Set<object>(),
     channels: new Set<JsObject>(),
@@ -2965,10 +3016,7 @@ export const createHeap = (
     getChangedKeys: listChangedKeys,
     countLost: () =>
       heap.handed.count() +
-      lostKeys.builtins.size +
-      lostKeys.named.size +
-      lostKeys.functions.size +
-      [...lostKeys.members.values()].reduce((sum, keys) => sum + keys.size, 0) +
+      countLostKeys() +
       (hasLostModules ? 1 : 0) +
       (lost === undefined
         ? 0
@@ -2996,6 +3044,7 @@ export const createHeap = (
     createUnread,
     convertUnknown,
     runCallerCode,
+    changeArguments,
     runHiddenCode,
     runTraps,
     share: () => {

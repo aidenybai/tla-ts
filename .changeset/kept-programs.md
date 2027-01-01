@@ -35,6 +35,8 @@ These false claims no longer prove:
 - a claim that an object with an index signature holds no own `toString` or other key of `Object.prototype`
 - a claim about a built-in such as `Math.max`, where the program has its own variable named `Object` whose methods replace it
 - a claim that `"toString" in value` is always true for an object with an index signature, which fails for `Object.create(null)`
+- a claim that `new make(list)` leaves `list` unchanged, where the caller passes the class `make`
+- a claim that `left == right` changes nothing, where nothing is known about the type of either and the `valueOf` of one may run any code
 
 The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`. It also runs only those getters of an options object that the called function reads, such as `fatal` of `new TextDecoder("utf-8", options)`, in the order in which it reads them.
 
