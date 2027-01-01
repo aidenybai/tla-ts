@@ -20963,5 +20963,40 @@
     "test": "css/css-ui/accent-color-currentcolor-color-accentcolor.html",
     "subtest": "accent-color: currentColor and color: AccentColor results in AccentColor being the parent's color",
     "reason": "The resolved value of accent-color is its computed value, which keeps currentcolor. See https://drafts.csswg.org/cssom-1/#resolved-values."
+  },
+  {
+    "test": "css/css-masking/clip-path/clip-path-reference-box-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference shows only the first line of an inline box that wraps. With box-decoration-break: slice, the reference box is that of the unbroken box, so the polygon holds both lines. See https://drafts.csswg.org/css-masking-1/#the-clip-path and https://drafts.csswg.org/css-break-4/#valdef-box-decoration-break-slice"
+  },
+  {
+    "test": "css/css-counter-styles/ready-made/counter-urdu.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference has a space after the suffix. The published style is suffix: '\\06D4 ', where the space only ends the escape (https://w3c.github.io/predefined-counter-styles/#urdu, https://drafts.csswg.org/css-syntax-3/#consume-escaped-code-point)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-019.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-020.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/block-ellipsis-021.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/webkit-line-clamp-035.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/webkit-line-clamp-054.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference shows the block that follows the clamp point. The -webkit-legacy value behaves identically to collapse, which hides everything after that point (https://drafts.csswg.org/css-overflow-4/#valdef-continue--webkit-legacy)."
   }
 ]
