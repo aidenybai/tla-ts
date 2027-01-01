@@ -276,7 +276,7 @@ CssPseudos == HtmlTable(<<
   <<N("active"), "active">>, <<N("any-link"), "any-link">>, <<N("checked"), "checked">>, <<N("defined"), "defined">>, <<N("disabled"), "disabled">>,
   <<N("empty"), "empty">>, <<N("enabled"), "enabled">>, <<N("first-child"), "first-child">>, <<N("first-of-type"), "first-of-type">>,
   <<N("focus"), "focus">>, <<N("focus-visible"), "focus-visible">>, <<N("focus-within"), "focus-within">>, <<N("host"), "host">>,
-  <<N("hover"), "hover">>, <<N("last-child"), "last-child">>, <<N("last-of-type"), "last-of-type">>, <<N("link"), "any-link">>,
+  <<N("hover"), "hover">>, <<N("last-child"), "last-child">>, <<N("last-of-type"), "last-of-type">>, <<N("link"), "link">>,
   <<N("only-child"), "only-child">>, <<N("only-of-type"), "only-of-type">>, <<N("optional"), "optional">>, <<N("required"), "required">>,
   <<N("root"), "root">>, <<N("scope"), "scope">>, <<N("target"), "target">>, <<N("visited"), "visited">>,
   <<N("autofill"), "autofill">>, <<N("default"), "default">>, <<N("fullscreen"), "fullscreen">>, <<N("in-range"), "in-range">>,
@@ -551,7 +551,8 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "focus-within" -> WebHoldsFocus(s, node)
        [] name = "hover" -> UserOf(s).over # Null /\ UserHovers(s, node)
        [] name = "active" -> UserOf(s).active # Null /\ UserPresses(s, node)
-       [] name = "visited" -> FALSE
+       [] name = "link" -> CssMatchesPseudo(s, "any-link", node, scope) /\ node # WebState(s).visiting
+       [] name = "visited" -> node = WebState(s).visiting
        [] name \in {"host", "host()", "host-context()", "autofill"} -> FALSE
        [] name = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")})
        [] name = "checked" ->
