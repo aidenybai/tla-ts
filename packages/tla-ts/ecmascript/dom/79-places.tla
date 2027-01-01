@@ -137,6 +137,8 @@ HostAct(s, id, key, name, state, data) ==
        [] key = N("cookies") -> WebInPage(s, id, HostCookies)
        [] key = N("cookie") -> WebInPage(s, id, LAMBDA t : HostNamedCookie(t, name))
        [] key = N("sketch") -> SketchOf(s, id)
+       [] key = N("role") -> RoleTold(s, data)
+       [] key = N("label") -> RoleNameTold(s, data)
        [] key = N("dropCookies") -> WebInPage(s, id, LAMBDA t : LET dropped == WebCookies(t, WebOriginUrl(t)) IN Ok(SetWebState(t, [cookies |-> SelectSeq(WebState(t).cookies, LAMBDA cookie : ~\E i \in DOMAIN dropped : dropped[i] = cookie)]), Undefined))
        [] key = N("createSensor") -> SensorMake(s, name, fields)
        [] key = N("updateSensor") -> SensorUpdate(s, name, fields)

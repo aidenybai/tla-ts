@@ -74,6 +74,8 @@ interface TestDriverInternal {
   update_virtual_sensor: (type: string, data: object, context: Window | null) => Promise<unknown>;
   remove_virtual_sensor: (type: string, context: Window | null) => Promise<unknown>;
   get_virtual_sensor_information: (type: string, context: Window | null) => Promise<unknown>;
+  get_computed_role: (element: Element) => Promise<unknown>;
+  get_computed_label: (element: Element) => Promise<unknown>;
   delete_all_cookies: (context: Window | null) => Promise<unknown>;
   get_all_cookies: (context: Window | null) => Promise<unknown>;
   get_named_cookie: (name: string, context: Window | null) => Promise<unknown>;
@@ -275,6 +277,10 @@ declare const test_driver_internal: TestDriverInternal;
   const setHost = (context: Window | null, key: string, name: string, more: Partial<UserInput>) =>
     window.tlaUser({ ...more, kind: "host", view: context ?? window, key, name });
 
+  test_driver_internal.get_computed_role = (element) =>
+    setHost(getWindow(element), "role", "", { data: element });
+  test_driver_internal.get_computed_label = (element) =>
+    setHost(getWindow(element), "label", "", { data: element });
   test_driver_internal.set_permission = (given, context) =>
     setHost(context, "permission", given.descriptor.name, { state: given.state });
   test_driver_internal.bidi.permissions.set_permission = (given) =>
