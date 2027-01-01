@@ -15,11 +15,8 @@ const KEEPING_ASSIGNMENTS: readonly ts.SyntaxKind[] = [
 
 type Assignment =
   | { kind: "constants"; constants: readonly Primitive[] }
-  /** Changes a number by one of the amounts, whose sign the operator already has. */
   | { kind: "step"; amounts: readonly number[] }
-  /** Adds one of the amounts to a number, or its text to a text. */
   | { kind: "add"; amounts: readonly number[] }
-  /** Gives a text where the variable held one. */
   | { kind: "text" };
 
 /** What a variable can hold, whichever of its assignments run and however often. */
