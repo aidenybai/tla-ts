@@ -57465,7 +57465,8 @@ WebReplaceData(s, node, offset, count, data) ==
   LET old == O(s, node).slots.data
       end == IntegerMin(offset + count, Len(old))
       s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
-      s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
+      changed == SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))
+      s2 == SetSlots(s1, node, IF "pi" \in DOMAIN O(s, node).slots THEN [data |-> changed, pi |-> Absent] ELSE [data |-> changed])
       parent == O(s, node).slots.parent
       s3 == IF parent = Null THEN s2 ELSE IF WebIs(s2, node, "Text") THEN TrailMarked(WebStyleChanged(s2, parent), node) ELSE IF WebIs(s2, node, "ProcessingInstruction") THEN SheetInstruct(s2, node) ELSE WebStyleChanged(s2, parent)
   IN Ok(IF WebState(s2).ranges = <<>> THEN s3
@@ -60272,17 +60273,17 @@ PiParse(units, i, map) ==
   IN IF start > Len(units) THEN map
      ELSE IF (i > 1 /\ start = i) \/ equals > Len(units) \/ open > Len(units) \/ ~WebIsXmlName(name) THEN <<>>
      ELSE IF units[equals] # 61 \/ units[open] \notin {34, 39} \/ close > Len(units) THEN <<>>
-     ELSE IF 60 \in Range(raw) \/ value = Absent \/ (\E k \in DOMAIN map : map[k][1] = name) THEN <<>>
+     ELSE IF 60 \in Range(raw) \/ (\E k \in DOMAIN raw : ~XmlIsChar(raw[k])) \/ value = Absent \/ (\E k \in DOMAIN map : map[k][1] = name) THEN <<>>
      ELSE PiParse(units, close + 1, Append(map, <<name, value>>))
 PiMap(s, pi) ==
   LET slots == O(s, pi).slots
       kept == IF "pi" \in DOMAIN slots THEN slots.pi ELSE Absent
-  IN IF kept = Absent THEN PiParse(slots.data, 1, <<>>) ELSE IF kept.data = slots.data THEN kept.map ELSE PiParse(slots.data, 1, <<>>)
+  IN IF kept = Absent THEN PiParse(slots.data, 1, <<>>) ELSE kept
 PiAt(map, name) == LET found == {i \in DOMAIN map : map[i][1] = name} IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
 PiWrite(s, pi, map) ==
   LET Escaped(units) == ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;") [] c = 60 -> N("&lt;") [] c = 62 -> N("&gt;") [] c = 34 -> N("&quot;") [] OTHER -> <<c>>)
       data == JoinUnits([i \in DOMAIN map |-> map[i][1] \o <<61, 34>> \o Escaped(map[i][2]) \o <<34>>], <<32>>)
-  IN SetSlots(WebReplaceData(s, pi, 0, Len(O(s, pi).slots.data), data).s, pi, [pi |-> [data |-> data, map |-> map]])
+  IN SetSlots(WebReplaceData(s, pi, 0, Len(O(s, pi).slots.data), data).s, pi, [pi |-> map])
 PiPut(s, pi, name, value) ==
   LET map == PiMap(s, pi)
       i == PiAt(map, name)

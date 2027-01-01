@@ -421,7 +421,8 @@ WebReplaceData(s, node, offset, count, data) ==
   LET old == O(s, node).slots.data
       end == IntegerMin(offset + count, Len(old))
       s1 == WebQueueRecord(s, "characterData", node, [WebMutation EXCEPT !.old = Str(old)])
-      s2 == SetSlots(s1, node, [data |-> SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))])
+      changed == SubSeq(old, 1, offset) \o data \o SubSeq(old, end + 1, Len(old))
+      s2 == SetSlots(s1, node, IF "pi" \in DOMAIN O(s, node).slots THEN [data |-> changed, pi |-> Absent] ELSE [data |-> changed])
       parent == O(s, node).slots.parent
       s3 == IF parent = Null THEN s2 ELSE IF WebIs(s2, node, "Text") THEN TrailMarked(WebStyleChanged(s2, parent), node) ELSE IF WebIs(s2, node, "ProcessingInstruction") THEN SheetInstruct(s2, node) ELSE WebStyleChanged(s2, parent)
   IN Ok(IF WebState(s2).ranges = <<>> THEN s3

@@ -92,7 +92,7 @@ Document_createProcessingInstruction(s, this, a) ==
   LET pi == WebNewNode(s, "ProcessingInstruction", this, [piTarget |-> a[1].value, data |-> a[2].value]) IN
   IF ~WebIsXmlName(a[1].value) \/ WebHasUnits(a[2].value, N("?>")) THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(pi.s, pi.v)
 \* The attribute map of a processing instruction, as a list of <<name, value>>, which its data's pseudo-attributes give
-\* (Associating Style Sheets with XML documents §4) until a method sets one. The slot pi keeps what a method set, as [data, map].
+\* (Associating Style Sheets with XML documents §4) until a method sets one. The slot pi keeps the map that a method set.
 PiSpaces == {9, 10, 13, 32}
 \* Text with its references replaced, or Absent where one is wrong.
 PiText(units, i, so) ==
@@ -121,17 +121,17 @@ PiParse(units, i, map) ==
   IN IF start > Len(units) THEN map
      ELSE IF (i > 1 /\ start = i) \/ equals > Len(units) \/ open > Len(units) \/ ~WebIsXmlName(name) THEN <<>>
      ELSE IF units[equals] # 61 \/ units[open] \notin {34, 39} \/ close > Len(units) THEN <<>>
-     ELSE IF 60 \in Range(raw) \/ value = Absent \/ (\E k \in DOMAIN map : map[k][1] = name) THEN <<>>
+     ELSE IF 60 \in Range(raw) \/ (\E k \in DOMAIN raw : ~XmlIsChar(raw[k])) \/ value = Absent \/ (\E k \in DOMAIN map : map[k][1] = name) THEN <<>>
      ELSE PiParse(units, close + 1, Append(map, <<name, value>>))
 PiMap(s, pi) ==
   LET slots == O(s, pi).slots
       kept == IF "pi" \in DOMAIN slots THEN slots.pi ELSE Absent
-  IN IF kept = Absent THEN PiParse(slots.data, 1, <<>>) ELSE IF kept.data = slots.data THEN kept.map ELSE PiParse(slots.data, 1, <<>>)
+  IN IF kept = Absent THEN PiParse(slots.data, 1, <<>>) ELSE kept
 PiAt(map, name) == LET found == {i \in DOMAIN map : map[i][1] = name} IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
 PiWrite(s, pi, map) ==
   LET Escaped(units) == ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;") [] c = 60 -> N("&lt;") [] c = 62 -> N("&gt;") [] c = 34 -> N("&quot;") [] OTHER -> <<c>>)
       data == JoinUnits([i \in DOMAIN map |-> map[i][1] \o <<61, 34>> \o Escaped(map[i][2]) \o <<34>>], <<32>>)
-  IN SetSlots(WebReplaceData(s, pi, 0, Len(O(s, pi).slots.data), data).s, pi, [pi |-> [data |-> data, map |-> map]])
+  IN SetSlots(WebReplaceData(s, pi, 0, Len(O(s, pi).slots.data), data).s, pi, [pi |-> map])
 PiPut(s, pi, name, value) ==
   LET map == PiMap(s, pi)
       i == PiAt(map, name)
