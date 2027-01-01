@@ -655,10 +655,11 @@ export const createConditionError = (expression: Expression, value: Value) =>
     `A non-boolean expression (${getKindString(value)}) was used as the condition of an IF.\n${describeRange(expression)}`,
   );
 
-const getWrittenOperand = (operand: Expression): Expression =>
-  operand.kind === "Let" && !operand.location.range
-    ? getWrittenOperand(operand.body)
-    : (getSubstitutedOccurrence(operand) ?? operand);
+const getWrittenOperand = (operand: Expression): Expression => {
+  let written = operand;
+  while (written.kind === "Let" && !written.location.range) written = written.body;
+  return getSubstitutedOccurrence(written) ?? written;
+};
 
 const describeOperand = (operand: Expression) => describeNode(getWrittenOperand(operand));
 
