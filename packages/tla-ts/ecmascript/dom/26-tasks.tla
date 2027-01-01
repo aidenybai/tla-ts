@@ -169,7 +169,7 @@ WebRunFrames(s, last) ==
   IN WebRunFrames(WebContinue(IF r.c.type = "throw" THEN WebReportFor(r.s, frames[1].callback, r.c.value) ELSE r.s, s), last)
 WebRunFrameTask(s) ==
   LET isWatching == WebState(s).isWatching
-      begun == AutofocusRun(SwapReveal(ExpectLookPages(s)))
+      begun == AutofocusRun(SwapReveal(ExpectLookPages(GlShown(s))))
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
       frames == WebState(shot).frames

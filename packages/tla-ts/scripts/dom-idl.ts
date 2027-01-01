@@ -629,6 +629,27 @@ const getExoticFlags = (
   return `[isIndexed |-> ${getBoolean(isIndexed)}, isNamed |-> ${getBoolean(isNamed)}, itemType |-> ${writeSetter(true)}, nameType |-> ${writeSetter(false)}, isDeleted |-> ${getBoolean(findSpecial("deleter", { isIndexed: false }) !== undefined)}, isOverriding |-> ${getBoolean(hasAttribute("LegacyOverrideBuiltIns"))}, isHidden |-> ${getBoolean(hasAttribute("LegacyUnenumerableNamedProperties"))}]`;
 };
 
+const survivesContextLoss = (member: Member) =>
+  getAttribute(member.extAttrs, "WebGLHandlesContextLoss") !== undefined;
+
+const getLostResult = (operation: Operation) => {
+  const type = operation.overloads[0].idlType;
+  if (type?.nullable === true || type?.idlType === "any") return "null";
+  return operation.name.startsWith("create") ? "made" : "nothing";
+};
+
+const writeGlObjects = (overloads: readonly OperationMemberType[]) => {
+  const places = new Set(
+    overloads.flatMap((overload) =>
+      overload.arguments.flatMap((argument, index) => {
+        const type = argument.idlType.idlType;
+        return typeof type === "string" && type.startsWith("WebGL") ? [index + 1] : [];
+      }),
+    ),
+  );
+  return `<<${[...places].map((place) => `Val(r).args[${place}]`).join(", ")}>>`;
+};
+
 export const writeWebTables = (
   idl: WebIdl,
   implemented: ImplementedOperators,
@@ -657,6 +678,7 @@ export const writeWebTables = (
   };
   const builtins: string[] = [];
   const pairArms: string[] = [];
+  const glConstants = new Map<string, number>();
   const eventInits: string[] = [];
   const exoticLines: string[] = [];
   const exoticArms = new Map(
@@ -843,10 +865,19 @@ export const writeWebTables = (
       );
     }
     const unscopables: string[] = [];
+    const isLosable = definition.members.some(survivesContextLoss);
     for (const member of definition.members) {
       if (member.type === "const") {
         const value = getDefault(member.value);
         record(member, `${name}.${member.name}`, { isImplemented: true });
+        // TLC has no integers past 31 bits, which only INVALID_INDEX needs.
+        if (
+          member.idlType.idlType === "GLenum" &&
+          member.value.type === "number" &&
+          Number(member.value.value) < 2 ** 31
+        ) {
+          glConstants.set(member.name, Number(member.value.value));
+        }
         const holders =
           definition.kind === "namespace" || definition.kind === "callback"
             ? [`Web${name}`]
@@ -1122,7 +1153,9 @@ export const writeWebTables = (
             ? stop
             : isReacting
               ? `WebReact(${operator}(WebReactions(r.s), Val(r).this, Val(r).args))`
-              : `${operator}(r.s, Val(r).this, Val(r).args)`;
+              : isLosable && !overloads.some(survivesContextLoss)
+                ? `LET held == GlHeld(r.s, Val(r).this, ${writeGlObjects(overloads)}, ${getText(getLostResult(operation))}) IN IF held # Absent THEN held ELSE ${operator}(r.s, Val(r).this, Val(r).args)`
+                : `${operator}(r.s, Val(r).this, Val(r).args)`;
         const body = `LET r == WebOperation(s, ${getText(name)}, ${getBoolean(isReceiverless)}, this, args, ${writeOverloads(overloads)}) IN IF IsAbrupt(r) THEN r ELSE ${call}`;
         arms.push(`m = ${getText(id)} -> ${isPromise ? `WebPromise(${body})` : body}`);
       } else {
@@ -1323,6 +1356,7 @@ export const writeWebTables = (
       `WebDictionaries ==\n  [${dictionaryLines.join(",\n   ")}]`,
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,
       `WebHandlerNames ==\n  {${getHandlerNames(idl).map(getUnits).join(", ")}}`,
+      `GLenum ==\n  [${[...glConstants].map((constant) => `${constant[0]} |-> ${constant[1]}`).join(", ")}]`,
       `WebEnums ==\n  [${enumLines.join(",\n   ")}]`,
       `WebPairs(s, this, name) ==\n  ${pairArms.length === 0 ? "" : `CASE ${pairArms.join("\n    [] ")}\n    [] OTHER -> `}WebStopWhere("the pairs of " \\o name)`,
       `WebExotics ==\n  [${exoticLines.join(",\n   ")}]`,
