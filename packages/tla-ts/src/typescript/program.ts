@@ -1146,7 +1146,7 @@ const tryCreateFastProgram = (
   }
   const preludeFile =
     oldFast?.getSourceFile(CORE_PRELUDE.path) ??
-    ts.createSourceFile(CORE_PRELUDE.path, CORE_PRELUDE.text, LIBRARY_PARSE_OPTIONS);
+    ts.createSourceFile(CORE_PRELUDE.path, CORE_PRELUDE.text, LIBRARY_PARSE_OPTIONS, false);
   const fastHost: ts.CompilerHost = {
     getSourceFile: (fileName) => {
       if (fileName === root) return rootFile;

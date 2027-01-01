@@ -54,7 +54,7 @@ const describeProject = (compiler: typeof ts) => {
 };
 
 const describeTree = (text: string) => {
-  const file = ts.createSourceFile("lib.d.ts", text, ts.ScriptTarget.ESNext);
+  const file = ts.createSourceFile("lib.d.ts", text, ts.ScriptTarget.ESNext, false);
   const nodes: string[] = [];
   const describeNode = (node: ts.Node) => {
     nodes.push(
@@ -166,7 +166,7 @@ const listShapeMembers = (compiler: typeof ts, text: string) => {
 describe("skip the members of a declaration file", () => {
   it("parses them when something reads them, to the nodes that upstream makes", () => {
     const file = patched.createSourceFile("lib.dom.d.ts", DOM, LIBRARY_OPTIONS);
-    const upstream = ts.createSourceFile("lib.dom.d.ts", DOM, LIBRARY_OPTIONS);
+    const upstream = ts.createSourceFile("lib.dom.d.ts", DOM, LIBRARY_OPTIONS, false);
     expect(Reflect.get(file, "nodeCount")).toBeLessThan(Reflect.get(upstream, "nodeCount") / 4);
     expect(describeNodes(patched, file)).toEqual(describeNodes(ts, upstream));
   });
@@ -193,7 +193,7 @@ describe("skip the members of a declaration file", () => {
     ["no closing brace", "interface Shape { side: 1\n"],
   ])("parses %s to the nodes that upstream makes", (_name, text) => {
     const file = patched.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS);
-    const upstream = ts.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS);
+    const upstream = ts.createSourceFile("shape.d.ts", text, LIBRARY_OPTIONS, false);
     expect(file.flags).toBe(upstream.flags);
     expect(describeNodes(patched, file)).toEqual(describeNodes(ts, upstream));
   });

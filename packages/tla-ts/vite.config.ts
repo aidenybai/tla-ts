@@ -1,5 +1,4 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { defineConfig, minify } from "vite-plus";
