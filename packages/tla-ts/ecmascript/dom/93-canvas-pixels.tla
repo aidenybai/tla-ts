@@ -160,21 +160,29 @@ CanvasBare(op, box, space) ==
         IN IF paint.k = "image" THEN CanvasSampled(paint, texels, seen, p, op.isSmooth) ELSE IF at = Absent THEN CanvasNone ELSE CanvasStopAt(paint.stops, at)
       Share(i) == IF cover[i] = 256 THEN op.alpha ELSE NumMul(op.alpha, NumDiv(NumFromInt(cover[i]), NumFromInt(256)))
   IN [i \in DOMAIN cover |-> IF cover[i] = 0 THEN CanvasNone ELSE CanvasScaled(Paint(i), Share(i))] \o <<>>
-\* How far a blur by a standard deviation reaches.
-CanvasRadius(deviation) == IF NumIsZero(deviation) THEN 0 ELSE IntegerMin(300, CanvasCeil(NumMul(deviation, NumFromInt(3))))
-CanvasGrown(box, radius) == <<box[1] - radius, box[2] - radius, box[3] + 2 * radius, box[4] + 2 * radius>>
-\* Blurs the pixels of a box that is grown by the radius.
-CanvasBlurred(pixels, box, deviation) ==
-  LET radius == CanvasRadius(deviation)
-      width == box[3] + 2 * radius
-      span == NumMul(NumFromInt(2), NumMul(deviation, deviation))
-      raw == [k \in 1..(2 * radius + 1) |-> LET x == NumFromInt(k - 1 - radius) IN MathExp(NumNeg(NumDiv(NumMul(x, x), span)))] \o <<>>
-      total == WebFold(NumAdd, PosZero, raw)
-      weights == [k \in DOMAIN raw |-> NumDiv(raw[k], total)] \o <<>>
-      Gathered(At(_)) == WebFold(LAMBDA sum, k : LET p == At(k - 1) IN IF p = CanvasNone THEN sum ELSE CanvasSum(sum, CanvasScaled(p, weights[k])), CanvasNone, [k \in DOMAIN weights |-> k])
-      rows == [i \in 1..(box[3] * (box[4] + 2 * radius)) |-> LET first == ((i - 1) \div box[3]) * width + ((i - 1) % box[3]) + 1 IN Gathered(LAMBDA k : pixels[first + k])] \o <<>>
-  IN IF radius = 0 THEN pixels ELSE [i \in 1..(box[3] * box[4]) |-> Gathered(LAMBDA k : rows[i + k * box[3]])] \o <<>>
-\* A filter is [k "blur", deviation], [k "shadow", x, y, deviation, c] or [k "matrix", m], with the twenty numbers of a color matrix.
+\* How far a blur by a standard deviation reaches, and a box with what its blur needs along both axes.
+CanvasRadius(deviation) == IF NumLess(PosZero, deviation) THEN IntegerMin(300, CanvasCeil(NumMul(deviation, NumFromInt(3)))) ELSE 0
+CanvasGrown(box, deviations) ==
+  LET across == CanvasRadius(deviations[1])
+      down == CanvasRadius(deviations[2])
+  IN <<box[1] - across, box[2] - down, box[3] + 2 * across, box[4] + 2 * down>>
+\* Blurs the pixels of a box that is grown for its blur.
+CanvasBlurred(pixels, box, deviations) ==
+  LET across == CanvasRadius(deviations[1])
+      down == CanvasRadius(deviations[2])
+      width == box[3] + 2 * across
+      Weights(radius, deviation) ==
+        LET span == NumMul(NumFromInt(2), NumMul(deviation, deviation))
+            raw == [k \in 1..(2 * radius + 1) |-> LET x == NumFromInt(k - 1 - radius) IN MathExp(NumNeg(NumDiv(NumMul(x, x), span)))] \o <<>>
+            total == WebFold(NumAdd, PosZero, raw)
+        IN [k \in DOMAIN raw |-> NumDiv(raw[k], total)] \o <<>>
+      Gathered(weights, At(_)) == WebFold(LAMBDA sum, k : LET p == At(k - 1) IN IF p = CanvasNone THEN sum ELSE CanvasSum(sum, CanvasScaled(p, weights[k])), CanvasNone, [k \in DOMAIN weights |-> k])
+      wide == Weights(across, deviations[1])
+      tall == Weights(down, deviations[2])
+      rows == IF across = 0 THEN pixels ELSE [i \in 1..(box[3] * (box[4] + 2 * down)) |-> LET first == ((i - 1) \div box[3]) * width + ((i - 1) % box[3]) + 1 IN Gathered(wide, LAMBDA k : pixels[first + k])] \o <<>>
+  IN IF down = 0 THEN rows ELSE [i \in 1..(box[3] * box[4]) |-> Gathered(tall, LAMBDA k : rows[i + k * box[3]])] \o <<>>
+\* A filter is [k "blur", deviation], [k "shadow", x, y, deviation, c], [k "matrix", m], with the twenty numbers of a color matrix, or [k "graph", ...]
+\* as in 93-canvas-filters.tla.
 CanvasRecolored(m, p) ==
   LET c == CanvasStraight(p) \o <<p[4]>>
       Row(i) == WebFold(LAMBDA sum, k : NumAdd(sum, NumMul(m[5 * i - 5 + k], c[k])), m[5 * i], <<1, 2, 3, 4>>)
@@ -184,17 +192,18 @@ CanvasRecolored(m, p) ==
 CanvasStage(op, i, box, space) ==
   LET filter == op.filters[i]
       before == CanvasStage(op, i - 1, box, space)
-      wide == CanvasGrown(box, CanvasRadius(filter.deviation))
+      wide == CanvasGrown(box, <<filter.deviation, filter.deviation>>)
       shaded == CanvasCast(op, i - 1, box, filter, space)
   IN IF i = 0 THEN CanvasBare(op, box, space)
      ELSE CASE filter.k = "matrix" -> [k \in DOMAIN before |-> CanvasRecolored(filter.m, before[k])] \o <<>>
-            [] filter.k = "blur" -> CanvasBlurred(CanvasStage(op, i - 1, wide, space), box, filter.deviation)
+            [] filter.k = "blur" -> CanvasBlurred(CanvasStage(op, i - 1, wide, space), box, <<filter.deviation, filter.deviation>>)
+            [] filter.k = "graph" -> CanvasGraphed(op, i, filter, box, space)
             [] OTHER -> [k \in DOMAIN before |-> CanvasMixed(N("source-over"), before[k], shaded[k])] \o <<>>
 \* The shadow (§4.12.5.1.17) that the image after some filters casts on a box.
 CanvasCast(op, i, box, shadow, space) ==
   LET from == <<box[1] - CanvasWhole(MathRound(shadow.x)), box[2] - CanvasWhole(MathRound(shadow.y)), box[3], box[4]>>
-      wide == CanvasGrown(from, CanvasRadius(shadow.deviation))
-      image == CanvasBlurred(CanvasStage(op, i, wide, space), from, shadow.deviation)
+      wide == CanvasGrown(from, <<shadow.deviation, shadow.deviation>>)
+      image == CanvasBlurred(CanvasStage(op, i, wide, space), from, <<shadow.deviation, shadow.deviation>>)
   IN [k \in DOMAIN image |-> CanvasScaled(shadow.c, image[k][4])] \o <<>>
 \* What an image after its filters can reach, and its shadow.
 CanvasReach(shape, filters, shadow) ==
@@ -203,8 +212,8 @@ CanvasReach(shape, filters, shadow) ==
         LET left == IntegerMin(one[1], other[1])
             top == IntegerMin(one[2], other[2])
         IN <<left, top, IntegerMax(one[1] + one[3], other[1] + other[3]) - left, IntegerMax(one[2] + one[4], other[2] + other[4]) - top>>
-      Cast(box, by) == Join(box, CanvasGrown(Shifted(box, by), CanvasRadius(by.deviation)))
-      Step(box, filter) == CASE filter.k = "blur" -> CanvasGrown(box, CanvasRadius(filter.deviation)) [] filter.k = "shadow" -> Cast(box, filter) [] OTHER -> box
+      Cast(box, by) == Join(box, CanvasGrown(Shifted(box, by), <<by.deviation, by.deviation>>))
+      Step(box, filter) == CASE filter.k = "blur" -> CanvasGrown(box, <<filter.deviation, filter.deviation>>) [] filter.k = "shadow" -> Cast(box, filter) [] filter.k = "graph" -> filter.box [] OTHER -> box
       box == WebFold(Step, shape.box, filters)
   IN IF shape.box = Absent THEN Absent ELSE IF shadow = Absent THEN box ELSE Cast(box, shadow)
 
@@ -251,12 +260,12 @@ CanvasRendered(image, box) ==
   LET start == Repeat(IF image.isOpaque THEN <<PosZero, PosZero, PosZero, OneNum>> ELSE CanvasNone, box[3] * box[4]) \o <<>>
       Filled(pixels) == IF image.isOpaque THEN [i \in DOMAIN pixels |-> [pixels[i] EXCEPT ![4] = OneNum]] \o <<>> ELSE pixels
   IN WebFold(LAMBDA pixels, op : Filled(CanvasDrawn(pixels, op, box, image.space, image.isRounded)), start, image.ops)
-\* The same for a box that may lie partly outside an image, where every pixel is clear.
-CanvasRead(image, box) ==
-  LET met == CanvasMeet(box, <<0, 0, image.width, image.height>>)
-      pixels == CanvasPixels(image, met, image.space)
-      One(i) ==
+\* The pixels of a box of which only a part has any.
+CanvasInset(pixels, met, box) ==
+  LET One(i) ==
         LET x == box[1] + ((i - 1) % box[3])
             y == box[2] + (i - 1) \div box[3]
         IN IF x \in met[1]..(met[1] + met[3] - 1) /\ y \in met[2]..(met[2] + met[4] - 1) THEN pixels[(y - met[2]) * met[3] + x - met[1] + 1] ELSE CanvasNone
   IN IF met = Absent THEN Repeat(CanvasNone, box[3] * box[4]) \o <<>> ELSE IF met = box THEN pixels ELSE [i \in 1..(box[3] * box[4]) |-> One(i)] \o <<>>
+\* The same for a box that may lie partly outside an image, where every pixel is clear.
+CanvasRead(image, box) == LET met == CanvasMeet(box, <<0, 0, image.width, image.height>>) IN CanvasInset(CanvasPixels(image, met, image.space), met, box)

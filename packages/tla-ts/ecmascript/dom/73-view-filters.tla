@@ -21,11 +21,12 @@ FilterNumbers(got, element, name, default) == LET list == SvgParseNumbers(SmilSe
 FilterNumber(got, element, name, default) == FilterNumbers(got, element, name, <<default>>)[1]
 FilterPair(got, element, name, default) == LET list == FilterNumbers(got, element, name, <<default>>) IN <<list[1], list[IF Len(list) = 1 THEN 1 ELSE 2]>>
 FilterWord(got, element, name, words, default) == LET text == SmilSeenOr(got.s, element, name, default) IN IF text \in words THEN text ELSE default
+\* The color of a primitive as text, and its opacity.
 FilterInk(got, element, kind) ==
   LET text == ShapeValue(got, element, kind \o N("-color"))
-      ink == IF FetchFind(text, N("currentcolor"), 1) = 0 THEN text ELSE CssInkSettled(kind \o N("-color"), text, CssColorOfText(ShapeValue(got, element, N("color")), CssAbsolute))
-      opacity == IF kind = N("flood") THEN VectorNumber(got, element, N("flood-opacity")) ELSE OneNum
-  IN SketchObject(<<<<N("color"), QuoteJSONString(ink)>>, <<N("opacity"), CssNumberText(opacity)>>>>)
+  IN [color |-> IF FetchFind(text, N("currentcolor"), 1) = 0 THEN text ELSE CssInkSettled(kind \o N("-color"), text, CssColorOfText(ShapeValue(got, element, N("color")), CssAbsolute)),
+      opacity |-> IF kind = N("flood") THEN VectorNumber(got, element, N("flood-opacity")) ELSE OneNum]
+SketchInk(ink) == SketchObject(<<<<N("color"), QuoteJSONString(ink.color)>>, <<N("opacity"), CssNumberText(ink.opacity)>>>>)
 FilterMeet(one, other) == <<MathMax2(one[1], other[1]), MathMax2(one[2], other[2]), MathMin2(one[3], other[3]), MathMin2(one[4], other[4])>>
 \* A length or a sum of them in a side's attribute, or Absent.
 FilterLength(got, element, text, base) ==
@@ -93,27 +94,33 @@ FilterSubregion(got, element, space, region, done, inputs, kind) ==
 FilterIsTelling(got, element, kind) ==
   LET Needs(name) == FetchFind(ShapeValue(got, element, name), N("currentcolor"), 1) # 0
   IN CASE kind \in {N("feFlood"), N("feDropShadow")} -> Needs(N("flood-color")) [] kind \in {N("feDiffuseLighting"), N("feSpecularLighting")} -> Needs(N("lighting-color")) [] OTHER -> kind = N("feImage")
-FilterReference(got, node, filter) ==
-  LET space == FilterSpace(got, node, filter)
-      region == FilterRegion(got, filter, space)
-      kids == SelectSeq(FilterChildren(got.s, filter), LAMBDA kid : ShapeLocal(got.s, kid) \in FilterPrimitives)
-      Next(done, element) ==
+\* The primitives of a filter in order, each with its inputs, its own subregion and the part of it in the filter's region.
+FilterGraph(got, filter, space, region) ==
+  LET Next(done, element) ==
         LET local == ShapeLocal(got.s, element)
             named == FilterInputs(got, element, done, local)
             IsTainted(i) == IF i < 0 THEN TRUE ELSE done[i + 1].isTainted
-            isTainted == FilterIsTelling(got, element, local) \/ \E i \in DOMAIN named : IsTainted(named[i])
+            isOwn == FilterIsTelling(got, element, local)
             isHeld == IF local = N("feDisplacementMap") THEN IsTainted(named[2]) ELSE FALSE
             kind == IF isHeld THEN <<>> ELSE local
             inputs == IF isHeld THEN <<named[1]>> ELSE named
             own == FilterSubregion(got, element, space, region, done, inputs, kind)
-            isLinear == ShapeValue(got, element, N("color-interpolation-filters")) # N("sRGB") /\ WebLower(ShapeValue(got, element, N("color-interpolation-filters"))) # N("srgb")
-            fields == <<<<N("inputs"), SketchNumbers([i \in DOMAIN inputs |-> NumFromInt(inputs[i])] \o <<>>)>>, <<N("region"), SketchNumbers(FilterMeet(region, own))>>, <<N("isLinear"), SketchTruth(isLinear)>>>>
-        IN Append(done, [name |-> SmilSeenOr(got.s, element, N("result"), <<>>), region |-> own, isTainted |-> isTainted, text |-> SketchObject(fields \o FilterWork(got, element, space, own, IF inputs = <<>> THEN region ELSE IF inputs[1] < 0 THEN region ELSE done[inputs[1] + 1].region, kind))])
-      list == WebFold(Next, <<>>, kids)
-  IN IF ~space.isFlat THEN N("null") ELSE SketchObject(<<<<N("region"), SketchNumbers(region)>>, <<N("primitives"), SketchList([i \in DOMAIN list |-> list[i].text] \o <<>>)>>>>)
+            linear == ShapeValue(got, element, N("color-interpolation-filters"))
+        IN Append(done, [name |-> SmilSeenOr(got.s, element, N("result"), <<>>), element |-> element, kind |-> kind, inputs |-> inputs, region |-> own, met |-> FilterMeet(region, own),
+                         tile |-> IF inputs = <<>> THEN region ELSE IF inputs[1] < 0 THEN region ELSE done[inputs[1] + 1].region, isLinear |-> linear # N("sRGB") /\ WebLower(linear) # N("srgb"),
+                         isTainted |-> isOwn \/ \E i \in DOMAIN named : IsTainted(named[i]), isTelling |-> isOwn \/ \E i \in DOMAIN named : IF named[i] < 0 THEN FALSE ELSE done[named[i] + 1].isTelling])
+  IN WebFold(Next, <<>>, SelectSeq(FilterChildren(got.s, filter), LAMBDA kid : ShapeLocal(got.s, kid) \in FilterPrimitives))
+FilterReference(got, node, filter) ==
+  LET space == FilterSpace(got, node, filter)
+      region == FilterRegion(got, filter, space)
+      list == FilterGraph(got, filter, space, region)
+      Text(step) ==
+        SketchObject(<<<<N("inputs"), SketchNumbers([i \in DOMAIN step.inputs |-> NumFromInt(step.inputs[i])] \o <<>>)>>, <<N("region"), SketchNumbers(step.met)>>, <<N("isLinear"), SketchTruth(step.isLinear)>>>>
+                     \o FilterWork(got, step.element, space, step.region, step.tile, step.kind))
+  IN IF ~space.isFlat THEN N("null") ELSE SketchObject(<<<<N("region"), SketchNumbers(region)>>, <<N("primitives"), SketchList([i \in DOMAIN list |-> Text(list[i])] \o <<>>)>>>>)
 FilterKind(word) == <<N("kind"), QuoteJSONString(word)>>
 \* The rows that a feColorMatrix multiplies each color and one with (§9.6).
-FilterMatrix(got, element) ==
+FilterRows(got, element) ==
   LET type == FilterWord(got, element, N("type"), {N("matrix"), N("saturate"), N("hueRotate"), N("luminanceToAlpha")}, N("matrix"))
       given == FilterNumbers(got, element, N("values"), <<>>)
       plain == [row \in 1..4 |-> [i \in 1..5 |-> IF i = row THEN OneNum ELSE PosZero] \o <<>>] \o <<>>
@@ -130,60 +137,77 @@ FilterMatrix(got, element) ==
                 [] type = N("saturate") -> [row \in 1..4 |-> IF row = 4 THEN plain[4] ELSE Weighed(row, share, still)] \o <<>>
                 [] type = N("hueRotate") -> [row \in 1..4 |-> IF row = 4 THEN plain[4] ELSE Weighed(row, MathCos(angle), Turn(row))] \o <<>>
                 [] OTHER -> IF Len(given) # 20 THEN plain ELSE [row \in 1..4 |-> SubSeq(given, 5 * row - 4, 5 * row)] \o <<>>
-  IN SketchList([row \in 1..4 |-> SketchNumbers(rows[row])] \o <<>>)
+  IN rows
+\* The function of a channel (§9.7.1), whose element is the last one of its name.
 FilterTransfer(got, element, name) ==
   LET all == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) = name)
       own == all[Len(all)]
-      type == IF all = <<>> THEN N("identity") ELSE FilterWord(got, own, N("type"), {N("identity"), N("table"), N("discrete"), N("linear"), N("gamma")}, N("identity"))
-      Number(word, default) == <<word, CssNumberText(IF all = <<>> THEN default ELSE FilterNumber(got, own, word, default))>>
-  IN SketchObject(<<<<N("type"), QuoteJSONString(type)>>, <<N("table"), SketchNumbers(IF all = <<>> THEN <<>> ELSE FilterNumbers(got, own, N("tableValues"), <<>>))>>, Number(N("slope"), OneNum), Number(N("intercept"), PosZero),
-                    Number(N("amplitude"), OneNum), Number(N("exponent"), OneNum), Number(N("offset"), PosZero)>>)
-\* The light source of a lighting primitive (§9.10.1 on), whose place is in pixels.
-FilterLight(got, element, At(_, _, _)) ==
+      Number(word, default) == FilterNumber(got, own, word, default)
+  IN IF all = <<>> THEN [type |-> N("identity"), table |-> <<>>, slope |-> OneNum, intercept |-> PosZero, amplitude |-> OneNum, exponent |-> OneNum, offset |-> PosZero]
+     ELSE [type |-> FilterWord(got, own, N("type"), {N("identity"), N("table"), N("discrete"), N("linear"), N("gamma")}, N("identity")), table |-> FilterNumbers(got, own, N("tableValues"), <<>>),
+           slope |-> Number(N("slope"), OneNum), intercept |-> Number(N("intercept"), PosZero), amplitude |-> Number(N("amplitude"), OneNum), exponent |-> Number(N("exponent"), OneNum), offset |-> Number(N("offset"), PosZero)]
+FilterTransfers(got, element) == [i \in 1..4 |-> FilterTransfer(got, element, <<N("feFuncR"), N("feFuncG"), N("feFuncB"), N("feFuncA")>>[i])] \o <<>>
+SketchTransfer(own) ==
+  SketchObject(<<<<N("type"), QuoteJSONString(own.type)>>, <<N("table"), SketchNumbers(own.table)>>, <<N("slope"), CssNumberText(own.slope)>>, <<N("intercept"), CssNumberText(own.intercept)>>,
+                 <<N("amplitude"), CssNumberText(own.amplitude)>>, <<N("exponent"), CssNumberText(own.exponent)>>, <<N("offset"), CssNumberText(own.offset)>>>>)
+\* A length of a primitive in pixels, and a place.
+FilterScale(space, axis) == NumMul(space.whole[IF axis = 1 THEN 1 ELSE 6], IF space.isBoxed THEN NumSub(space.box[axis + 2], space.box[axis]) ELSE OneNum)
+FilterScaled(space, pair) == <<NumMul(pair[1], FilterScale(space, 1)), NumMul(pair[2], FilterScale(space, 2))>>
+FilterSized(space, pair) == <<NumMul(pair[1], NumAbs(FilterScale(space, 1))), NumMul(pair[2], NumAbs(FilterScale(space, 2)))>>
+FilterPlace(space, n, axis) == NumAdd(NumMul(IF space.isBoxed THEN NumAdd(space.box[axis], NumMul(n, NumSub(space.box[axis + 2], space.box[axis]))) ELSE n, space.whole[IF axis = 1 THEN 1 ELSE 6]), space.whole[12 + axis])
+FilterBy(got, element, space, default) == FilterScaled(space, <<FilterNumber(got, element, N("dx"), default), FilterNumber(got, element, N("dy"), default)>>)
+\* The light source of a lighting primitive (§9.10.1 on), whose place is in pixels, or Absent.
+FilterLight(got, element, space) ==
   LET kids == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) \in {N("feDistantLight"), N("fePointLight"), N("feSpotLight")})
       own == kids[1]
       kind == ShapeLocal(got.s, own)
       Number(name) == FilterNumber(got, own, name, PosZero)
-      Angle(name) == CssNumberText(NumDiv(NumMul(Number(name), MatrixPi), NumFromInt(180)))
-      Point(names) == SketchNumbers(At(Number(names[1]), Number(names[2]), Number(names[3])))
-      at == <<N("at"), Point(<<<<120>>, <<121>>, <<122>>>>)>>
-      exponent == FilterNumber(got, own, N("specularExponent"), OneNum)
+      Angle(name) == NumDiv(NumMul(Number(name), MatrixPi), NumFromInt(180))
+      Point(names) == <<FilterPlace(space, Number(names[1]), 1), FilterPlace(space, Number(names[2]), 2), NumMul(Number(names[3]), NumAbs(FilterScale(space, 1)))>>
+      at == Point(<<<<120>>, <<121>>, <<122>>>>)
       hasCone == SvgParseNumbers(SmilSeenOr(got.s, own, N("limitingConeAngle"), <<>>)) \notin {Absent, <<>>}
-  IN IF kids = <<>> THEN N("null")
-     ELSE IF kind = N("feDistantLight") THEN SketchObject(<<FilterKind(N("distant")), <<N("azimuth"), Angle(N("azimuth"))>>, <<N("elevation"), Angle(N("elevation"))>>>>)
-     ELSE IF kind = N("fePointLight") THEN SketchObject(<<FilterKind(N("point")), at>>)
-     ELSE SketchObject(<<FilterKind(N("spot")), at, <<N("aim"), Point(<<N("pointsAtX"), N("pointsAtY"), N("pointsAtZ")>>)>>, <<N("exponent"), CssNumberText(exponent)>>, <<N("cone"), IF ~hasCone THEN N("null") ELSE CssNumberText(NumAbs(StrToNum(Angle(N("limitingConeAngle")))))>>>>)
+  IN IF kids = <<>> THEN Absent
+     ELSE IF kind = N("feDistantLight") THEN [kind |-> N("distant"), azimuth |-> Angle(N("azimuth")), elevation |-> Angle(N("elevation"))]
+     ELSE IF kind = N("fePointLight") THEN [kind |-> N("point"), at |-> at]
+     ELSE [kind |-> N("spot"), at |-> at, aim |-> Point(<<N("pointsAtX"), N("pointsAtY"), N("pointsAtZ")>>), exponent |-> FilterNumber(got, own, N("specularExponent"), OneNum), cone |-> IF hasCone THEN NumAbs(Angle(N("limitingConeAngle"))) ELSE Absent]
+SketchLight(light) ==
+  LET at == <<N("at"), SketchNumbers(light.at)>> IN
+  IF light = Absent THEN N("null")
+  ELSE CASE light.kind = N("distant") -> SketchObject(<<FilterKind(light.kind), <<N("azimuth"), CssNumberText(light.azimuth)>>, <<N("elevation"), CssNumberText(light.elevation)>>>>)
+         [] light.kind = N("point") -> SketchObject(<<FilterKind(light.kind), at>>)
+         [] OTHER -> SketchObject(<<FilterKind(light.kind), at, <<N("aim"), SketchNumbers(light.aim)>>, <<N("exponent"), CssNumberText(light.exponent)>>, <<N("cone"), IF light.cone = Absent THEN N("null") ELSE CssNumberText(light.cone)>>>>)
+\* What a lighting primitive multiplies its light by, and a specular one's exponent.
+FilterShine(got, element, isSpecular) ==
+  [isSpecular |-> isSpecular, surfaceScale |-> FilterNumber(got, element, N("surfaceScale"), OneNum), constant |-> MathMax2(PosZero, FilterNumber(got, element, IF isSpecular THEN N("specularConstant") ELSE N("diffuseConstant"), OneNum)),
+   exponent |-> FilterNumber(got, element, N("specularExponent"), OneNum)]
 FilterWork(got, element, space, own, tile, kind) ==
-  LET Scale(axis) == NumMul(space.whole[IF axis = 1 THEN 1 ELSE 6], IF space.isBoxed THEN NumSub(space.box[axis + 2], space.box[axis]) ELSE OneNum)
-      Scaled(pair) == SketchNumbers(<<NumMul(pair[1], Scale(1)), NumMul(pair[2], Scale(2))>>)
-      Sized(pair) == SketchNumbers(<<NumMul(pair[1], NumAbs(Scale(1))), NumMul(pair[2], NumAbs(Scale(2)))>>)
-      Number(name, default) == <<name, CssNumberText(FilterNumber(got, element, name, default))>>
+  LET Sized(pair) == SketchNumbers(FilterSized(space, pair))
       Of(name, default) == FilterNumber(got, element, name, default)
       blur == <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), PosZero))>>
       two == NumFromInt(2)
-      By(default) == <<N("by"), Scaled(<<Of(N("dx"), default), Of(N("dy"), default)>>)>>
-      At(x, y, z) == LET Place(n, axis) == NumAdd(NumMul(IF space.isBoxed THEN NumAdd(space.box[axis], NumMul(n, NumSub(space.box[axis + 2], space.box[axis]))) ELSE n, space.whole[IF axis = 1 THEN 1 ELSE 6]), space.whole[12 + axis]) IN <<Place(x, 1), Place(y, 2), NumMul(z, NumAbs(Scale(1)))>>
+      By(default) == <<N("by"), SketchNumbers(FilterBy(got, element, space, default))>>
       Lighting(isSpecular) ==
-        <<FilterKind(N("light")), <<N("ink"), FilterInk(got, element, N("lighting"))>>,
-          <<N("lighting"), SketchObject(<<<<N("isSpecular"), SketchTruth(isSpecular)>>, Number(N("surfaceScale"), OneNum), <<N("constant"), CssNumberText(MathMax2(PosZero, Of(IF isSpecular THEN N("specularConstant") ELSE N("diffuseConstant"), OneNum)))>>,
-                                          <<N("exponent"), CssNumberText(Of(N("specularExponent"), OneNum))>>, <<N("light"), FilterLight(got, element, At)>>>>)>>>>
+        LET shine == FilterShine(got, element, isSpecular) IN
+        <<FilterKind(N("light")), <<N("ink"), SketchInk(FilterInk(got, element, N("lighting")))>>,
+          <<N("lighting"), SketchObject(<<<<N("isSpecular"), SketchTruth(isSpecular)>>, <<N("surfaceScale"), CssNumberText(shine.surfaceScale)>>, <<N("constant"), CssNumberText(shine.constant)>>,
+                                          <<N("exponent"), CssNumberText(shine.exponent)>>, <<N("light"), SketchLight(FilterLight(got, element, space))>>>>)>>>>
   IN CASE kind = <<>> -> <<FilterKind(N("source"))>>
-       [] kind = N("feFlood") -> <<FilterKind(N("flood")), <<N("ink"), FilterInk(got, element, N("flood"))>>>>
-       [] kind = N("feColorMatrix") -> <<FilterKind(N("matrix")), <<N("rows"), FilterMatrix(got, element)>>>>
-       [] kind = N("feComponentTransfer") -> <<FilterKind(N("transfer")), <<N("functions"), SketchList(ConcatMap(<<N("feFuncR"), N("feFuncG"), N("feFuncB"), N("feFuncA")>>, LAMBDA name : <<FilterTransfer(got, element, name)>>))>>>>
+       [] kind = N("feFlood") -> <<FilterKind(N("flood")), <<N("ink"), SketchInk(FilterInk(got, element, N("flood")))>>>>
+       [] kind = N("feColorMatrix") -> <<FilterKind(N("matrix")), <<N("rows"), SketchList(ConcatMap(FilterRows(got, element), LAMBDA row : <<SketchNumbers(row)>>))>>>>
+       [] kind = N("feComponentTransfer") -> <<FilterKind(N("transfer")), <<N("functions"), SketchList(ConcatMap(FilterTransfers(got, element), LAMBDA one : <<SketchTransfer(one)>>))>>>>
        [] kind = N("feOffset") -> <<FilterKind(N("offset")), By(PosZero)>>
        [] kind = N("feMerge") -> <<FilterKind(N("merge"))>>
        [] kind = N("feBlend") -> <<FilterKind(N("blend")), <<N("mode"), QuoteJSONString(FilterWord(got, element, N("mode"), CanvasBlends, N("normal")))>>>>
        [] kind = N("feComposite") -> <<FilterKind(N("composite")), <<N("operator"), QuoteJSONString(FilterWord(got, element, N("operator"), {N("over"), N("in"), N("out"), N("atop"), N("xor"), N("lighter"), N("arithmetic")}, N("over")))>>,
                                        <<N("factors"), SketchNumbers(<<Of(N("k1"), PosZero), Of(N("k2"), PosZero), Of(N("k3"), PosZero), Of(N("k4"), PosZero)>>)>>>>
        [] kind = N("feGaussianBlur") -> <<FilterKind(N("blur")), blur>>
-       [] kind = N("feDropShadow") -> <<FilterKind(N("shadow")), <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), two))>>, By(two), <<N("ink"), FilterInk(got, element, N("flood"))>>>>
+       [] kind = N("feDropShadow") -> <<FilterKind(N("shadow")), <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), two))>>, By(two), <<N("ink"), SketchInk(FilterInk(got, element, N("flood")))>>>>
        [] kind = N("feMorphology") -> <<FilterKind(N("morphology")), <<N("isDilating"), SketchTruth(SmilSeen(got.s, element, N("operator")) = N("dilate"))>>, <<N("radii"), Sized(FilterPair(got, element, N("radius"), PosZero))>>>>
        [] kind = N("feTile") -> <<FilterKind(N("tile")), <<N("tile"), SketchNumbers(tile)>>>>
        [] kind = N("feDisplacementMap") ->
             LET Channel(name) == LET at == {i \in 1..4 : <<<<82>>, <<71>>, <<66>>, <<65>>>>[i] = SmilSeenOr(got.s, element, name, <<65>>)} IN NumFromInt(IF at = {} THEN 3 ELSE (CHOOSE i \in at : TRUE) - 1)
                 scale == Of(N("scale"), PosZero)
-            IN <<FilterKind(N("displacement")), <<N("scales"), Scaled(<<scale, scale>>)>>, <<N("channels"), SketchNumbers(<<Channel(N("xChannelSelector")), Channel(N("yChannelSelector"))>>)>>>>
+            IN <<FilterKind(N("displacement")), <<N("scales"), SketchNumbers(FilterScaled(space, <<scale, scale>>))>>, <<N("channels"), SketchNumbers(<<Channel(N("xChannelSelector")), Channel(N("yChannelSelector"))>>)>>>>
        [] kind = N("feConvolveMatrix") -> FilterConvolve(got, element, space)
        [] kind = N("feDiffuseLighting") -> Lighting(FALSE)
        [] kind = N("feSpecularLighting") -> Lighting(TRUE)

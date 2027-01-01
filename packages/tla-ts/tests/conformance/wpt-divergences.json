@@ -19153,5 +19153,15 @@
     "test": "css/css-values/tree-counting/sibling-function-descriptors.tentative.html",
     "subtest": "sibling-count() should not be allowed in @counter-style descriptors",
     "reason": "The last valid value of negative in the sheet is linear-gradient(green, green), as a symbol may be an image, and the test expects the value before it. https://drafts.csswg.org/css-counter-styles-3/#typedef-symbol"
+  },
+  {
+    "test": "css/filter-effects/fecomponenttransfer-display-p3.html",
+    "subtest": "looks like its reference",
+    "reason": "The discrete function turns #800000 into red, as the test says itself, and its reference has the yellow squares of another test. https://drafts.csswg.org/filter-effects-1/#feComponentTransferElement"
+  },
+  {
+    "test": "css/css-paint-api/paint2d-filter.https.html",
+    "subtest": "looks like its reference",
+    "reason": "A paint context has no filter attribute, since PaintRenderingContext2D doesn't include CanvasFilters. https://drafts.css-houdini.org/css-paint-api-1/#paintrenderingcontext2d"
   }
 ]

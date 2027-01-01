@@ -209,14 +209,30 @@ VectorOps(g, node, view, m, users, image) ==
                [] OTHER -> WebStopWhere("a canvas with an SVG image of a foreignObject")
       opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
       clips == VectorClips(g, node, view, m, {})
-      clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
-      layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
+      Layer(inner) == [k |-> "image", image |-> [image EXCEPT !.ops = inner], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
+      filter == ShapeValue(g, node, N("filter"))
+      isFiltered == filter # N("none") /\ "isInk" \notin DOMAIN image
+      filtered == IF isFiltered THEN VectorFiltered(g, node, view, m, filter, VectorDraw(box, Layer(ops), OneNum), image) ELSE ops
+      clipped == IF clips = <<>> THEN filtered ELSE [i \in DOMAIN filtered |-> [filtered[i] EXCEPT !.clips = @ \o clips]] \o <<>>
+      layer == Layer(clipped)
       masks == VectorMasks(g, node, ShapeValue(g, node, N("mask-image")))
       isMasked == Range(masks) \ {Null} # {} /\ Range(masks) \cap users = {}
       isLocal == Len(masks) < 2 /\ \A i \in DOMAIN masks : masks[i] # Null \/ (LET url == ShapeUrl(ShapeValue(g, node, N("mask-image"))) IN IF url = <<>> THEN FALSE ELSE url[1] = 35)
-      isPlain == ShapeValue(g, node, N("filter")) = N("none") /\ isLocal /\ (~isMasked \/ "isInk" \in DOMAIN image)
+      isPlain == (filter = N("none") \/ isFiltered) /\ isLocal /\ (~isMasked \/ "isInk" \in DOMAIN image)
       Masked(op) == [veil |-> VectorMask(g, ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow), masks[1], ShapeValue(g, node, N("mask-mode")), view, m, users, image)] @@ op
-  IN IF ops = <<>> THEN <<>> ELSE IF isPlain /\ isMasked THEN LET drawn == VectorDraw(box, layer, opacity) IN [i \in DOMAIN drawn |-> Masked(drawn[i])] \o <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+  IN IF ops = <<>> /\ ~isFiltered THEN <<>> ELSE IF isPlain /\ isMasked THEN LET drawn == VectorDraw(box, layer, opacity) IN [i \in DOMAIN drawn |-> Masked(drawn[i])] \o <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+\* A group of operations under the filters of an element. One that refers to no filter element does nothing at all (Filter Effects 1 §5.1).
+VectorFiltered(g, node, view, m, text, drawn, image) ==
+  LET tokens == CssNoSpace(CssTokensOf(text))
+      urls == FilterUrls(text)
+      found == [i \in DOMAIN urls |-> FilterElement(g, node, urls[i])] \o <<>>
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      box == IF own = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE own
+      filters == [i \in DOMAIN urls |-> CanvasGraph(g, found[i], m, view, box, image)] \o <<>>
+      isFlat == NumIsZero(m.m[2]) /\ NumIsZero(m.m[5]) /\ ~NumIsZero(m.m[1]) /\ ~NumIsZero(m.m[6])
+  IN IF \E i \in DOMAIN found : found[i] = Null THEN drawn[1].paint.image.ops
+     ELSE IF Len(tokens) # Len(urls) \/ ~isFlat THEN WebStopWhere("a canvas with an SVG image that has filter functions or a turned filter")
+     ELSE [i \in DOMAIN drawn |-> [drawn[i] EXCEPT !.filters = filters, !.reach = CanvasReach(drawn[i].shape, filters, Absent)]] \o <<>>
 \* The mask elements that the layers of a mask name, with Null for a layer that names none.
 VectorMasks(g, node, text) ==
   LET layers == CssCommas(CssTokensOf(text))

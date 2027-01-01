@@ -7148,6 +7148,7 @@ RECURSIVE FilterNumber(_, _, _, _)
 RECURSIVE FilterPair(_, _, _, _)
 RECURSIVE FilterWord(_, _, _, _, _)
 RECURSIVE FilterInk(_, _, _)
+RECURSIVE SketchInk(_)
 RECURSIVE FilterMeet(_, _)
 RECURSIVE FilterLength(_, _, _, _)
 RECURSIVE FilterSpace(_, _, _)
@@ -7158,10 +7159,21 @@ RECURSIVE FilterInput(_, _, _, _)
 RECURSIVE FilterInputs(_, _, _, _)
 RECURSIVE FilterSubregion(_, _, _, _, _, _, _)
 RECURSIVE FilterIsTelling(_, _, _)
+RECURSIVE FilterGraph(_, _, _, _)
 RECURSIVE FilterReference(_, _, _)
 RECURSIVE FilterKind(_)
-RECURSIVE FilterMatrix(_, _)
+RECURSIVE FilterRows(_, _)
 RECURSIVE FilterTransfer(_, _, _)
+RECURSIVE FilterTransfers(_, _)
+RECURSIVE SketchTransfer(_)
+RECURSIVE FilterScale(_, _)
+RECURSIVE FilterScaled(_, _)
+RECURSIVE FilterSized(_, _)
+RECURSIVE FilterPlace(_, _, _)
+RECURSIVE FilterBy(_, _, _, _)
+RECURSIVE FilterLight(_, _, _)
+RECURSIVE SketchLight(_)
+RECURSIVE FilterShine(_, _, _)
 RECURSIVE FilterWork(_, _, _, _, _, _)
 RECURSIVE FilterImageOf(_, _)
 RECURSIVE FilterStart(_, _, _)
@@ -11525,6 +11537,21 @@ RECURSIVE CanvasDrawPath_clip(_, _, _)
 RECURSIVE CanvasDrawPath_isPointInPath(_, _, _)
 RECURSIVE CanvasDrawPath_isPointInStroke(_, _, _)
 RECURSIVE CanvasUserInterface_drawFocusIfNeeded(_, _, _)
+RECURSIVE CanvasFrame(_)
+RECURSIVE CanvasStep(_, _, _, _)
+RECURSIVE CanvasGraph(_, _, _, _, _, _)
+RECURSIVE CanvasIsUrl(_)
+RECURSIVE CanvasFilterList(_, _, _)
+RECURSIVE CanvasGraphed(_, _, _, _, _)
+RECURSIVE CanvasGraphAt(_, _, _, _, _, _)
+RECURSIVE CanvasRespaced(_, _, _)
+RECURSIVE CanvasWorked(_, _, _, _, _, _)
+RECURSIVE CanvasTransferred(_, _)
+RECURSIVE CanvasCombined(_, _, _)
+RECURSIVE CanvasBeside(_, _)
+RECURSIVE CanvasDot(_, _)
+RECURSIVE CanvasUnitOf(_)
+RECURSIVE CanvasLit(_, _, _, _)
 RECURSIVE JpegQuants(_, _, _, _)
 RECURSIVE JpegCodes(_, _, _, _)
 RECURSIVE JpegHead(_, _, _)
@@ -11637,6 +11664,7 @@ RECURSIVE CanvasClipped(_, _)
 RECURSIVE CanvasLaid(_, _, _, _, _)
 RECURSIVE CanvasDrawn(_, _, _, _, _)
 RECURSIVE CanvasRendered(_, _)
+RECURSIVE CanvasInset(_, _, _)
 RECURSIVE CanvasRead(_, _)
 RECURSIVE IccTag(_, _)
 RECURSIVE IccShort(_, _)
@@ -11705,6 +11733,7 @@ RECURSIVE VectorKids(_, _, _, _, _, _)
 RECURSIVE VectorNumber(_, _, _)
 RECURSIVE VectorDraw(_, _, _)
 RECURSIVE VectorOps(_, _, _, _, _, _)
+RECURSIVE VectorFiltered(_, _, _, _, _, _, _)
 RECURSIVE VectorMasks(_, _, _)
 RECURSIVE VectorMask(_, _, _, _, _, _, _, _)
 RECURSIVE VectorInstance(_, _, _)
@@ -40073,20 +40102,6 @@ ViewDeepened(got, node, key, Point(_)) ==
 FilterPrimitives == {N("feBlend"), N("feColorMatrix"), N("feComponentTransfer"), N("feComposite"), N("feConvolveMatrix"), N("feDiffuseLighting"), N("feDisplacementMap"), N("feDropShadow"), N("feFlood"), N("feGaussianBlur"),
                      N("feImage"), N("feMerge"), N("feMorphology"), N("feOffset"), N("feSpecularLighting"), N("feTile"), N("feTurbulence")}
 FilterStandard == (N("SourceGraphic") :> -1) @@ (N("SourceAlpha") :> -2)
-FilterLight(got, element, At(_, _, _)) ==
-  LET kids == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) \in {N("feDistantLight"), N("fePointLight"), N("feSpotLight")})
-      own == kids[1]
-      kind == ShapeLocal(got.s, own)
-      Number(name) == FilterNumber(got, own, name, PosZero)
-      Angle(name) == CssNumberText(NumDiv(NumMul(Number(name), MatrixPi), NumFromInt(180)))
-      Point(names) == SketchNumbers(At(Number(names[1]), Number(names[2]), Number(names[3])))
-      at == <<N("at"), Point(<<<<120>>, <<121>>, <<122>>>>)>>
-      exponent == FilterNumber(got, own, N("specularExponent"), OneNum)
-      hasCone == SvgParseNumbers(SmilSeenOr(got.s, own, N("limitingConeAngle"), <<>>)) \notin {Absent, <<>>}
-  IN IF kids = <<>> THEN N("null")
-     ELSE IF kind = N("feDistantLight") THEN SketchObject(<<FilterKind(N("distant")), <<N("azimuth"), Angle(N("azimuth"))>>, <<N("elevation"), Angle(N("elevation"))>>>>)
-     ELSE IF kind = N("fePointLight") THEN SketchObject(<<FilterKind(N("point")), at>>)
-     ELSE SketchObject(<<FilterKind(N("spot")), at, <<N("aim"), Point(<<N("pointsAtX"), N("pointsAtY"), N("pointsAtZ")>>)>>, <<N("exponent"), CssNumberText(exponent)>>, <<N("cone"), IF ~hasCone THEN N("null") ELSE CssNumberText(NumAbs(StrToNum(Angle(N("limitingConeAngle")))))>>>>)
 DecorNames == <<N("column-rule-"), N("row-rule-")>>
 DecorRects(decor, Value(_)) ==
   LET lists == [axis \in 1..2 |-> [style |-> DecorList(Value(DecorNames[axis] \o N("style"))), color |-> DecorList(Value(DecorNames[axis] \o N("color"))), wide |-> DecorList(Value(DecorNames[axis] \o N("width")))]]
@@ -41039,6 +41054,14 @@ CanvasPenStart ==
    font |-> CanvasFontStart, align |-> N("start"), baseline |-> N("alphabetic"), direction |-> N("inherit"), letter |-> [n |-> PosZero, unit |-> N("px")], word |-> [n |-> PosZero, unit |-> N("px")],
    kerning |-> N("auto"), stretch |-> N("normal"), caps |-> N("normal"), rendering |-> N("auto"), lang |-> N("inherit")]
 CanvasFresh == [pen |-> CanvasPenStart, stack |-> <<>>, pieces |-> <<>>]
+CanvasSlope(Height(_, _), along, beside, first, last, top, bottom) ==
+  LET before == IntegerMax(first, along - 1)
+      after == IntegerMin(last, along + 1)
+      lines == SelectSeq(<<beside - 1, beside, beside + 1>>, LAMBDA line : line \in top..bottom)
+      Weight(line) == IF line = beside THEN 2 ELSE 1
+      sum == WebFold(LAMBDA acc, line : NumAdd(acc, NumMul(NumFromInt(Weight(line)), NumSub(Height(after, line), Height(before, line)))), PosZero, lines)
+      whole == WebFold(LAMBDA acc, line : acc + Weight(line), 0, lines)
+  IN NumDiv(NumMul(sum, NumFromInt(IF after - before = 2 THEN 1 ELSE 2)), NumFromInt(whole))
 JpegZigzag ==
   <<0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31,
     39, 46, 53, 60, 61, 54, 47, 55, 62, 63>>
@@ -82896,9 +82919,9 @@ FilterPair(got, element, name, default) == LET list == FilterNumbers(got, elemen
 FilterWord(got, element, name, words, default) == LET text == SmilSeenOr(got.s, element, name, default) IN IF text \in words THEN text ELSE default
 FilterInk(got, element, kind) ==
   LET text == ShapeValue(got, element, kind \o N("-color"))
-      ink == IF FetchFind(text, N("currentcolor"), 1) = 0 THEN text ELSE CssInkSettled(kind \o N("-color"), text, CssColorOfText(ShapeValue(got, element, N("color")), CssAbsolute))
-      opacity == IF kind = N("flood") THEN VectorNumber(got, element, N("flood-opacity")) ELSE OneNum
-  IN SketchObject(<<<<N("color"), QuoteJSONString(ink)>>, <<N("opacity"), CssNumberText(opacity)>>>>)
+  IN [color |-> IF FetchFind(text, N("currentcolor"), 1) = 0 THEN text ELSE CssInkSettled(kind \o N("-color"), text, CssColorOfText(ShapeValue(got, element, N("color")), CssAbsolute)),
+      opacity |-> IF kind = N("flood") THEN VectorNumber(got, element, N("flood-opacity")) ELSE OneNum]
+SketchInk(ink) == SketchObject(<<<<N("color"), QuoteJSONString(ink.color)>>, <<N("opacity"), CssNumberText(ink.opacity)>>>>)
 FilterMeet(one, other) == <<MathMax2(one[1], other[1]), MathMax2(one[2], other[2]), MathMin2(one[3], other[3]), MathMin2(one[4], other[4])>>
 FilterLength(got, element, text, base) ==
   LET length == SvgParseLength(text)
@@ -82957,26 +82980,31 @@ FilterSubregion(got, element, space, region, done, inputs, kind) ==
 FilterIsTelling(got, element, kind) ==
   LET Needs(name) == FetchFind(ShapeValue(got, element, name), N("currentcolor"), 1) # 0
   IN CASE kind \in {N("feFlood"), N("feDropShadow")} -> Needs(N("flood-color")) [] kind \in {N("feDiffuseLighting"), N("feSpecularLighting")} -> Needs(N("lighting-color")) [] OTHER -> kind = N("feImage")
-FilterReference(got, node, filter) ==
-  LET space == FilterSpace(got, node, filter)
-      region == FilterRegion(got, filter, space)
-      kids == SelectSeq(FilterChildren(got.s, filter), LAMBDA kid : ShapeLocal(got.s, kid) \in FilterPrimitives)
-      Next(done, element) ==
+FilterGraph(got, filter, space, region) ==
+  LET Next(done, element) ==
         LET local == ShapeLocal(got.s, element)
             named == FilterInputs(got, element, done, local)
             IsTainted(i) == IF i < 0 THEN TRUE ELSE done[i + 1].isTainted
-            isTainted == FilterIsTelling(got, element, local) \/ \E i \in DOMAIN named : IsTainted(named[i])
+            isOwn == FilterIsTelling(got, element, local)
             isHeld == IF local = N("feDisplacementMap") THEN IsTainted(named[2]) ELSE FALSE
             kind == IF isHeld THEN <<>> ELSE local
             inputs == IF isHeld THEN <<named[1]>> ELSE named
             own == FilterSubregion(got, element, space, region, done, inputs, kind)
-            isLinear == ShapeValue(got, element, N("color-interpolation-filters")) # N("sRGB") /\ WebLower(ShapeValue(got, element, N("color-interpolation-filters"))) # N("srgb")
-            fields == <<<<N("inputs"), SketchNumbers([i \in DOMAIN inputs |-> NumFromInt(inputs[i])] \o <<>>)>>, <<N("region"), SketchNumbers(FilterMeet(region, own))>>, <<N("isLinear"), SketchTruth(isLinear)>>>>
-        IN Append(done, [name |-> SmilSeenOr(got.s, element, N("result"), <<>>), region |-> own, isTainted |-> isTainted, text |-> SketchObject(fields \o FilterWork(got, element, space, own, IF inputs = <<>> THEN region ELSE IF inputs[1] < 0 THEN region ELSE done[inputs[1] + 1].region, kind))])
-      list == WebFold(Next, <<>>, kids)
-  IN IF ~space.isFlat THEN N("null") ELSE SketchObject(<<<<N("region"), SketchNumbers(region)>>, <<N("primitives"), SketchList([i \in DOMAIN list |-> list[i].text] \o <<>>)>>>>)
+            linear == ShapeValue(got, element, N("color-interpolation-filters"))
+        IN Append(done, [name |-> SmilSeenOr(got.s, element, N("result"), <<>>), element |-> element, kind |-> kind, inputs |-> inputs, region |-> own, met |-> FilterMeet(region, own),
+                         tile |-> IF inputs = <<>> THEN region ELSE IF inputs[1] < 0 THEN region ELSE done[inputs[1] + 1].region, isLinear |-> linear # N("sRGB") /\ WebLower(linear) # N("srgb"),
+                         isTainted |-> isOwn \/ \E i \in DOMAIN named : IsTainted(named[i]), isTelling |-> isOwn \/ \E i \in DOMAIN named : IF named[i] < 0 THEN FALSE ELSE done[named[i] + 1].isTelling])
+  IN WebFold(Next, <<>>, SelectSeq(FilterChildren(got.s, filter), LAMBDA kid : ShapeLocal(got.s, kid) \in FilterPrimitives))
+FilterReference(got, node, filter) ==
+  LET space == FilterSpace(got, node, filter)
+      region == FilterRegion(got, filter, space)
+      list == FilterGraph(got, filter, space, region)
+      Text(step) ==
+        SketchObject(<<<<N("inputs"), SketchNumbers([i \in DOMAIN step.inputs |-> NumFromInt(step.inputs[i])] \o <<>>)>>, <<N("region"), SketchNumbers(step.met)>>, <<N("isLinear"), SketchTruth(step.isLinear)>>>>
+                     \o FilterWork(got, step.element, space, step.region, step.tile, step.kind))
+  IN IF ~space.isFlat THEN N("null") ELSE SketchObject(<<<<N("region"), SketchNumbers(region)>>, <<N("primitives"), SketchList([i \in DOMAIN list |-> Text(list[i])] \o <<>>)>>>>)
 FilterKind(word) == <<N("kind"), QuoteJSONString(word)>>
-FilterMatrix(got, element) ==
+FilterRows(got, element) ==
   LET type == FilterWord(got, element, N("type"), {N("matrix"), N("saturate"), N("hueRotate"), N("luminanceToAlpha")}, N("matrix"))
       given == FilterNumbers(got, element, N("values"), <<>>)
       plain == [row \in 1..4 |-> [i \in 1..5 |-> IF i = row THEN OneNum ELSE PosZero] \o <<>>] \o <<>>
@@ -82993,45 +83021,73 @@ FilterMatrix(got, element) ==
                 [] type = N("saturate") -> [row \in 1..4 |-> IF row = 4 THEN plain[4] ELSE Weighed(row, share, still)] \o <<>>
                 [] type = N("hueRotate") -> [row \in 1..4 |-> IF row = 4 THEN plain[4] ELSE Weighed(row, MathCos(angle), Turn(row))] \o <<>>
                 [] OTHER -> IF Len(given) # 20 THEN plain ELSE [row \in 1..4 |-> SubSeq(given, 5 * row - 4, 5 * row)] \o <<>>
-  IN SketchList([row \in 1..4 |-> SketchNumbers(rows[row])] \o <<>>)
+  IN rows
 FilterTransfer(got, element, name) ==
   LET all == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) = name)
       own == all[Len(all)]
-      type == IF all = <<>> THEN N("identity") ELSE FilterWord(got, own, N("type"), {N("identity"), N("table"), N("discrete"), N("linear"), N("gamma")}, N("identity"))
-      Number(word, default) == <<word, CssNumberText(IF all = <<>> THEN default ELSE FilterNumber(got, own, word, default))>>
-  IN SketchObject(<<<<N("type"), QuoteJSONString(type)>>, <<N("table"), SketchNumbers(IF all = <<>> THEN <<>> ELSE FilterNumbers(got, own, N("tableValues"), <<>>))>>, Number(N("slope"), OneNum), Number(N("intercept"), PosZero),
-                    Number(N("amplitude"), OneNum), Number(N("exponent"), OneNum), Number(N("offset"), PosZero)>>)
+      Number(word, default) == FilterNumber(got, own, word, default)
+  IN IF all = <<>> THEN [type |-> N("identity"), table |-> <<>>, slope |-> OneNum, intercept |-> PosZero, amplitude |-> OneNum, exponent |-> OneNum, offset |-> PosZero]
+     ELSE [type |-> FilterWord(got, own, N("type"), {N("identity"), N("table"), N("discrete"), N("linear"), N("gamma")}, N("identity")), table |-> FilterNumbers(got, own, N("tableValues"), <<>>),
+           slope |-> Number(N("slope"), OneNum), intercept |-> Number(N("intercept"), PosZero), amplitude |-> Number(N("amplitude"), OneNum), exponent |-> Number(N("exponent"), OneNum), offset |-> Number(N("offset"), PosZero)]
+FilterTransfers(got, element) == [i \in 1..4 |-> FilterTransfer(got, element, <<N("feFuncR"), N("feFuncG"), N("feFuncB"), N("feFuncA")>>[i])] \o <<>>
+SketchTransfer(own) ==
+  SketchObject(<<<<N("type"), QuoteJSONString(own.type)>>, <<N("table"), SketchNumbers(own.table)>>, <<N("slope"), CssNumberText(own.slope)>>, <<N("intercept"), CssNumberText(own.intercept)>>,
+                 <<N("amplitude"), CssNumberText(own.amplitude)>>, <<N("exponent"), CssNumberText(own.exponent)>>, <<N("offset"), CssNumberText(own.offset)>>>>)
+FilterScale(space, axis) == NumMul(space.whole[IF axis = 1 THEN 1 ELSE 6], IF space.isBoxed THEN NumSub(space.box[axis + 2], space.box[axis]) ELSE OneNum)
+FilterScaled(space, pair) == <<NumMul(pair[1], FilterScale(space, 1)), NumMul(pair[2], FilterScale(space, 2))>>
+FilterSized(space, pair) == <<NumMul(pair[1], NumAbs(FilterScale(space, 1))), NumMul(pair[2], NumAbs(FilterScale(space, 2)))>>
+FilterPlace(space, n, axis) == NumAdd(NumMul(IF space.isBoxed THEN NumAdd(space.box[axis], NumMul(n, NumSub(space.box[axis + 2], space.box[axis]))) ELSE n, space.whole[IF axis = 1 THEN 1 ELSE 6]), space.whole[12 + axis])
+FilterBy(got, element, space, default) == FilterScaled(space, <<FilterNumber(got, element, N("dx"), default), FilterNumber(got, element, N("dy"), default)>>)
+FilterLight(got, element, space) ==
+  LET kids == SelectSeq(FilterChildren(got.s, element), LAMBDA kid : ShapeLocal(got.s, kid) \in {N("feDistantLight"), N("fePointLight"), N("feSpotLight")})
+      own == kids[1]
+      kind == ShapeLocal(got.s, own)
+      Number(name) == FilterNumber(got, own, name, PosZero)
+      Angle(name) == NumDiv(NumMul(Number(name), MatrixPi), NumFromInt(180))
+      Point(names) == <<FilterPlace(space, Number(names[1]), 1), FilterPlace(space, Number(names[2]), 2), NumMul(Number(names[3]), NumAbs(FilterScale(space, 1)))>>
+      at == Point(<<<<120>>, <<121>>, <<122>>>>)
+      hasCone == SvgParseNumbers(SmilSeenOr(got.s, own, N("limitingConeAngle"), <<>>)) \notin {Absent, <<>>}
+  IN IF kids = <<>> THEN Absent
+     ELSE IF kind = N("feDistantLight") THEN [kind |-> N("distant"), azimuth |-> Angle(N("azimuth")), elevation |-> Angle(N("elevation"))]
+     ELSE IF kind = N("fePointLight") THEN [kind |-> N("point"), at |-> at]
+     ELSE [kind |-> N("spot"), at |-> at, aim |-> Point(<<N("pointsAtX"), N("pointsAtY"), N("pointsAtZ")>>), exponent |-> FilterNumber(got, own, N("specularExponent"), OneNum), cone |-> IF hasCone THEN NumAbs(Angle(N("limitingConeAngle"))) ELSE Absent]
+SketchLight(light) ==
+  LET at == <<N("at"), SketchNumbers(light.at)>> IN
+  IF light = Absent THEN N("null")
+  ELSE CASE light.kind = N("distant") -> SketchObject(<<FilterKind(light.kind), <<N("azimuth"), CssNumberText(light.azimuth)>>, <<N("elevation"), CssNumberText(light.elevation)>>>>)
+         [] light.kind = N("point") -> SketchObject(<<FilterKind(light.kind), at>>)
+         [] OTHER -> SketchObject(<<FilterKind(light.kind), at, <<N("aim"), SketchNumbers(light.aim)>>, <<N("exponent"), CssNumberText(light.exponent)>>, <<N("cone"), IF light.cone = Absent THEN N("null") ELSE CssNumberText(light.cone)>>>>)
+FilterShine(got, element, isSpecular) ==
+  [isSpecular |-> isSpecular, surfaceScale |-> FilterNumber(got, element, N("surfaceScale"), OneNum), constant |-> MathMax2(PosZero, FilterNumber(got, element, IF isSpecular THEN N("specularConstant") ELSE N("diffuseConstant"), OneNum)),
+   exponent |-> FilterNumber(got, element, N("specularExponent"), OneNum)]
 FilterWork(got, element, space, own, tile, kind) ==
-  LET Scale(axis) == NumMul(space.whole[IF axis = 1 THEN 1 ELSE 6], IF space.isBoxed THEN NumSub(space.box[axis + 2], space.box[axis]) ELSE OneNum)
-      Scaled(pair) == SketchNumbers(<<NumMul(pair[1], Scale(1)), NumMul(pair[2], Scale(2))>>)
-      Sized(pair) == SketchNumbers(<<NumMul(pair[1], NumAbs(Scale(1))), NumMul(pair[2], NumAbs(Scale(2)))>>)
-      Number(name, default) == <<name, CssNumberText(FilterNumber(got, element, name, default))>>
+  LET Sized(pair) == SketchNumbers(FilterSized(space, pair))
       Of(name, default) == FilterNumber(got, element, name, default)
       blur == <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), PosZero))>>
       two == NumFromInt(2)
-      By(default) == <<N("by"), Scaled(<<Of(N("dx"), default), Of(N("dy"), default)>>)>>
-      At(x, y, z) == LET Place(n, axis) == NumAdd(NumMul(IF space.isBoxed THEN NumAdd(space.box[axis], NumMul(n, NumSub(space.box[axis + 2], space.box[axis]))) ELSE n, space.whole[IF axis = 1 THEN 1 ELSE 6]), space.whole[12 + axis]) IN <<Place(x, 1), Place(y, 2), NumMul(z, NumAbs(Scale(1)))>>
+      By(default) == <<N("by"), SketchNumbers(FilterBy(got, element, space, default))>>
       Lighting(isSpecular) ==
-        <<FilterKind(N("light")), <<N("ink"), FilterInk(got, element, N("lighting"))>>,
-          <<N("lighting"), SketchObject(<<<<N("isSpecular"), SketchTruth(isSpecular)>>, Number(N("surfaceScale"), OneNum), <<N("constant"), CssNumberText(MathMax2(PosZero, Of(IF isSpecular THEN N("specularConstant") ELSE N("diffuseConstant"), OneNum)))>>,
-                                          <<N("exponent"), CssNumberText(Of(N("specularExponent"), OneNum))>>, <<N("light"), FilterLight(got, element, At)>>>>)>>>>
+        LET shine == FilterShine(got, element, isSpecular) IN
+        <<FilterKind(N("light")), <<N("ink"), SketchInk(FilterInk(got, element, N("lighting")))>>,
+          <<N("lighting"), SketchObject(<<<<N("isSpecular"), SketchTruth(isSpecular)>>, <<N("surfaceScale"), CssNumberText(shine.surfaceScale)>>, <<N("constant"), CssNumberText(shine.constant)>>,
+                                          <<N("exponent"), CssNumberText(shine.exponent)>>, <<N("light"), SketchLight(FilterLight(got, element, space))>>>>)>>>>
   IN CASE kind = <<>> -> <<FilterKind(N("source"))>>
-       [] kind = N("feFlood") -> <<FilterKind(N("flood")), <<N("ink"), FilterInk(got, element, N("flood"))>>>>
-       [] kind = N("feColorMatrix") -> <<FilterKind(N("matrix")), <<N("rows"), FilterMatrix(got, element)>>>>
-       [] kind = N("feComponentTransfer") -> <<FilterKind(N("transfer")), <<N("functions"), SketchList(ConcatMap(<<N("feFuncR"), N("feFuncG"), N("feFuncB"), N("feFuncA")>>, LAMBDA name : <<FilterTransfer(got, element, name)>>))>>>>
+       [] kind = N("feFlood") -> <<FilterKind(N("flood")), <<N("ink"), SketchInk(FilterInk(got, element, N("flood")))>>>>
+       [] kind = N("feColorMatrix") -> <<FilterKind(N("matrix")), <<N("rows"), SketchList(ConcatMap(FilterRows(got, element), LAMBDA row : <<SketchNumbers(row)>>))>>>>
+       [] kind = N("feComponentTransfer") -> <<FilterKind(N("transfer")), <<N("functions"), SketchList(ConcatMap(FilterTransfers(got, element), LAMBDA one : <<SketchTransfer(one)>>))>>>>
        [] kind = N("feOffset") -> <<FilterKind(N("offset")), By(PosZero)>>
        [] kind = N("feMerge") -> <<FilterKind(N("merge"))>>
        [] kind = N("feBlend") -> <<FilterKind(N("blend")), <<N("mode"), QuoteJSONString(FilterWord(got, element, N("mode"), CanvasBlends, N("normal")))>>>>
        [] kind = N("feComposite") -> <<FilterKind(N("composite")), <<N("operator"), QuoteJSONString(FilterWord(got, element, N("operator"), {N("over"), N("in"), N("out"), N("atop"), N("xor"), N("lighter"), N("arithmetic")}, N("over")))>>,
                                        <<N("factors"), SketchNumbers(<<Of(N("k1"), PosZero), Of(N("k2"), PosZero), Of(N("k3"), PosZero), Of(N("k4"), PosZero)>>)>>>>
        [] kind = N("feGaussianBlur") -> <<FilterKind(N("blur")), blur>>
-       [] kind = N("feDropShadow") -> <<FilterKind(N("shadow")), <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), two))>>, By(two), <<N("ink"), FilterInk(got, element, N("flood"))>>>>
+       [] kind = N("feDropShadow") -> <<FilterKind(N("shadow")), <<N("deviations"), Sized(FilterPair(got, element, N("stdDeviation"), two))>>, By(two), <<N("ink"), SketchInk(FilterInk(got, element, N("flood")))>>>>
        [] kind = N("feMorphology") -> <<FilterKind(N("morphology")), <<N("isDilating"), SketchTruth(SmilSeen(got.s, element, N("operator")) = N("dilate"))>>, <<N("radii"), Sized(FilterPair(got, element, N("radius"), PosZero))>>>>
        [] kind = N("feTile") -> <<FilterKind(N("tile")), <<N("tile"), SketchNumbers(tile)>>>>
        [] kind = N("feDisplacementMap") ->
             LET Channel(name) == LET at == {i \in 1..4 : <<<<82>>, <<71>>, <<66>>, <<65>>>>[i] = SmilSeenOr(got.s, element, name, <<65>>)} IN NumFromInt(IF at = {} THEN 3 ELSE (CHOOSE i \in at : TRUE) - 1)
                 scale == Of(N("scale"), PosZero)
-            IN <<FilterKind(N("displacement")), <<N("scales"), Scaled(<<scale, scale>>)>>, <<N("channels"), SketchNumbers(<<Channel(N("xChannelSelector")), Channel(N("yChannelSelector"))>>)>>>>
+            IN <<FilterKind(N("displacement")), <<N("scales"), SketchNumbers(FilterScaled(space, <<scale, scale>>))>>, <<N("channels"), SketchNumbers(<<Channel(N("xChannelSelector")), Channel(N("yChannelSelector"))>>)>>>>
        [] kind = N("feConvolveMatrix") -> FilterConvolve(got, element, space)
        [] kind = N("feDiffuseLighting") -> Lighting(FALSE)
        [] kind = N("feSpecularLighting") -> Lighting(TRUE)
@@ -102487,8 +102543,7 @@ CanvasFilterOf(part, image) ==
           [] name = N("opacity") -> LET n == Held(Amount(OneNum)) IN [Diagonal(OneNum, PosZero) EXCEPT ![19] = n]
           [] name = N("grayscale") -> Mixed(gray, NumSub(OneNum, Held(Amount(OneNum)))) [] name = N("sepia") -> Mixed(sepia, NumSub(OneNum, Held(Amount(OneNum))))
           [] name = N("saturate") -> Mixed(gray, Amount(OneNum)) [] OTHER -> Mixed(hue, PosZero)
-  IN CASE part.t # "function" \/ name = N("url") -> WebStopWhere("a canvas filter of an SVG document")
-       [] name = N("blur") -> [k |-> "blur", deviation |-> At(1)]
+  IN CASE name = N("blur") -> [k |-> "blur", deviation |-> At(1)]
        [] name = N("drop-shadow") -> [k |-> "shadow", x |-> At(1), y |-> At(2), deviation |-> At(3), c |-> CanvasPixelOf(IF colors = <<>> THEN CanvasBlack ELSE CssTintColor(colors[1], CssAbsolute), image)]
        [] OTHER -> [k |-> "matrix", m |-> matrix]
 CanvasFloods(op, image) ==
@@ -102511,10 +102566,11 @@ CanvasDraw(s, this, shape, paint) ==
       image == CanvasOf(s, Slots(s, this).canvas).image
       hasShadow == ~NumIsZero(CanvasAlphaOf(pen.shadowColor)) /\ ~(NumIsZero(pen.shadowBlur) /\ NumIsZero(pen.shadowX) /\ NumIsZero(pen.shadowY))
       shadow == IF hasShadow THEN [x |-> pen.shadowX, y |-> pen.shadowY, deviation |-> NumMul(pen.shadowBlur, PathHalf), c |-> CanvasPixelOf(pen.shadowColor, image)] ELSE Absent
-      filters == [i \in DOMAIN pen.filter.list |-> CanvasFilterOf(pen.filter.list[i], image)] \o <<>>
+      filters == IF pen.filter.list = <<>> THEN <<>> ELSE CanvasFilterList(s, this, image)
       reach == CanvasReach(shape, filters, shadow)
   IN IF paint = Absent \/ (reach = Absent /\ pen.way \notin CanvasWides) THEN Ok(s, Undefined)
-     ELSE CanvasPush(s, this, [k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> pen.alpha, way |-> pen.way, clips |-> pen.clips, shadow |-> shadow, filters |-> filters, reach |-> reach, isSmooth |-> pen.isSmooth])
+     ELSE CanvasPush(IF \E i \in DOMAIN filters : IF filters[i].k = "graph" THEN filters[i].isTelling ELSE FALSE THEN CanvasPutOn(s, Slots(s, this).canvas, [isClean |-> FALSE]) ELSE s,
+                     this, [k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> pen.alpha, way |-> pen.way, clips |-> pen.clips, shadow |-> shadow, filters |-> filters, reach |-> reach, isSmooth |-> pen.isSmooth])
 CanvasPainted(s, this, shape, style) == LET image == CanvasOf(s, Slots(s, this).canvas).image IN CanvasDraw(s, this, shape, CanvasPaintOf(s, style, CanvasPen(s, this).matrix, image))
 CanvasStyleOf(pen) ==
   LET Word(units) == CASE units = N("round") -> "round" [] units = N("square") -> "square" [] units = N("bevel") -> "bevel" [] units = N("miter") -> "miter" [] OTHER -> "butt" IN
@@ -102653,6 +102709,136 @@ CanvasUserInterface_drawFocusIfNeeded(s, this, a) ==
       ring == [k |-> "color", color |-> CssColorOf(N("rgb"), <<PosZero, NumFromInt(95), NumFromInt(204)>>, OneNum)]
       isFocused == WebIsInclusiveAncestor(s, Slots(s, this).canvas, element) /\ WebFocusedOf(s, element) = element
   IN IF isFocused /\ ~CanvasIsFlat(pen.matrix) THEN CanvasPainted(s, this, CanvasStrokeShape(given.pieces, style, MatrixIdentity), ring) ELSE Ok(s, Undefined)
+CanvasFrame(region) ==
+  LET Edge(n) == CanvasCeil(NumSub(n, PathHalf)) IN
+  <<Edge(region[1]), Edge(region[2]), IntegerMax(0, Edge(region[3]) - Edge(region[1])), IntegerMax(0, Edge(region[4]) - Edge(region[2]))>>
+CanvasStep(got, space, step, image) ==
+  LET element == step.element
+      kind == step.kind
+      base == [kind |-> kind, inputs |-> step.inputs, box |-> CanvasFrame(step.met), isLinear |-> step.isLinear]
+      Ink(name) == LET ink == FilterInk(got, element, name) IN CanvasScaled(CanvasPixelOf(CssColorOfText(ink.color, CssAbsolute), image), MathMax2(PosZero, MathMin2(OneNum, ink.opacity)))
+      Number(name) == FilterNumber(got, element, name, PosZero)
+      Deviations(default) == FilterSized(space, FilterPair(got, element, N("stdDeviation"), default))
+      Shift(default) == LET by == FilterBy(got, element, space, default) IN <<CanvasWhole(MathRound(by[1])), CanvasWhole(MathRound(by[2]))>>
+      word == FilterWord(got, element, N("operator"), {N("over"), N("in"), N("out"), N("atop"), N("xor"), N("lighter"), N("arithmetic")}, N("over"))
+      mode == FilterWord(got, element, N("mode"), CanvasBlends, N("source-over"))
+      two == NumFromInt(2)
+  IN CASE kind = N("feFlood") -> [ink |-> Ink(N("flood"))] @@ base
+       [] kind = N("feColorMatrix") -> [m |-> CanvasMatrixOf(FilterRows(got, element))] @@ base
+       [] kind = N("feComponentTransfer") -> [functions |-> FilterTransfers(got, element)] @@ base
+       [] kind = N("feOffset") -> [by |-> Shift(PosZero)] @@ base
+       [] kind = N("feBlend") -> [way |-> mode] @@ base
+       [] kind = N("feComposite") -> [way |-> IF word \in {N("xor"), N("lighter"), N("arithmetic")} THEN word ELSE N("source-") \o word, factors |-> <<Number(N("k1")), Number(N("k2")), Number(N("k3")), Number(N("k4"))>>] @@ base
+       [] kind = N("feGaussianBlur") -> [deviations |-> Deviations(PosZero)] @@ base
+       [] kind = N("feDropShadow") -> [ink |-> Ink(N("flood")), deviations |-> Deviations(two), by |-> Shift(two)] @@ base
+       [] kind = N("feTile") -> [tile |-> CanvasFrame(step.tile)] @@ base
+       [] kind \in {N("feDiffuseLighting"), N("feSpecularLighting")} -> [ink |-> Ink(N("lighting")), shine |-> FilterShine(got, element, kind = N("feSpecularLighting")), light |-> FilterLight(got, element, space)] @@ base
+       [] OTHER -> base
+CanvasGraph(got, filter, matrix, view, box, image) ==
+  LET space == [matrix |-> matrix, whole |-> matrix.m, view |-> view, box |-> box, isBoxed |-> SmilSeen(got.s, filter, N("primitiveUnits")) = N("objectBoundingBox")]
+      region == FilterRegion(got, filter, space)
+      steps == FilterGraph(got, filter, space, region)
+  IN [k |-> "graph", box |-> CanvasFrame(region), steps |-> [i \in DOMAIN steps |-> CanvasStep(got, space, steps[i], image)] \o <<>>, isTelling |-> IF steps = <<>> THEN FALSE ELSE steps[Len(steps)].isTelling]
+CanvasIsUrl(part) == part.t = "url" \/ (IF part.t = "function" THEN WebLower(part.v) = N("url") ELSE FALSE)
+CanvasFilterList(s, this, image) ==
+  LET filter == CanvasPen(s, this).filter
+      spots == SelectSeq([i \in DOMAIN filter.list |-> i], LAMBDA i : CanvasIsUrl(filter.list[i]))
+      urls == FilterUrls(filter.text)
+      element == CanvasStyler(s, Slots(s, this).canvas)
+      root == IF element = Null THEN Null ELSE WebDocumentElement(s, O(s, element).slots.doc)
+      got == CssReady(s, root)
+      found == [i \in DOMAIN spots |-> IF root = Null THEN Null ELSE FilterElement(got, root, urls[i])] \o <<>>
+      size == <<NumFromInt(image.width), NumFromInt(image.height)>>
+      Of(i) == LET at == {k \in DOMAIN spots : spots[k] = i} IN IF at = {} THEN CanvasFilterOf(filter.list[i], image) ELSE CanvasGraph(got, found[CHOOSE k \in at : TRUE], MatrixIdentity, size, <<PosZero, PosZero>> \o size, image)
+  IN IF \E k \in DOMAIN found : found[k] = Null THEN <<>> ELSE [i \in DOMAIN filter.list |-> Of(i)] \o <<>>
+CanvasGraphed(op, i, graph, box, space) == IF graph.steps = <<>> THEN Repeat(CanvasNone, box[3] * box[4]) \o <<>> ELSE CanvasGraphAt(op, i, graph, Len(graph.steps) - 1, box, space)
+CanvasGraphAt(op, i, graph, n, box, space) ==
+  LET met == CanvasMeet(box, IF n < 0 THEN graph.box ELSE graph.steps[n + 1].box)
+      shown == IF n < 0 THEN CanvasStage(op, i - 1, met, space) ELSE CanvasWorked(op, i, graph, graph.steps[n + 1], met, space)
+  IN CanvasInset(IF n = -2 THEN [k \in DOMAIN shown |-> <<PosZero, PosZero, PosZero, shown[k][4]>>] \o <<>> ELSE shown, met, box)
+CanvasRespaced(pixels, from, to) == IF from = to THEN pixels ELSE [k \in DOMAIN pixels |-> IF pixels[k] = CanvasNone THEN CanvasNone ELSE CanvasSpaced(pixels[k], from, to)] \o <<>>
+CanvasWorked(op, i, graph, step, box, space) ==
+  LET work == IF step.isLinear THEN N("srgb-linear") ELSE N("srgb")
+      Plain(k, at) == CanvasGraphAt(op, i, graph, step.inputs[k], at, space)
+      From(k, at) == CanvasRespaced(Plain(k, at), space, work)
+      first == From(1, box)
+      second == From(2, box)
+      Each(Of(_)) == CanvasRespaced([k \in 1..(box[3] * box[4]) |-> Of(k)] \o <<>>, work, space)
+      Over(below, k) == LET above == From(k, box) IN [n \in DOMAIN above |-> CanvasMixed(N("source-over"), above[n], below[n])] \o <<>>
+      clear == Repeat(CanvasNone, box[3] * box[4]) \o <<>>
+      Moved(at) == <<at[1] - step.by[1], at[2] - step.by[2], at[3], at[4]>>
+      shade == CanvasBlurred(Plain(1, CanvasGrown(Moved(box), step.deviations)), Moved(box), step.deviations)
+      ink == CanvasSpaced(step.ink, space, work)
+      tiled == Plain(1, step.tile)
+      Wrapped(k) ==
+        LET x == CanvasWrap(box[1] + ((k - 1) % box[3]) - step.tile[1], step.tile[3])
+            y == CanvasWrap(box[2] + (k - 1) \div box[3] - step.tile[2], step.tile[4])
+        IN tiled[y * step.tile[3] + x + 1]
+  IN CASE step.kind = <<>> -> Plain(1, box)
+       [] step.kind = N("feFlood") -> Repeat(step.ink, box[3] * box[4]) \o <<>>
+       [] step.kind = N("feColorMatrix") -> Each(LAMBDA k : CanvasRecolored(step.m, first[k]))
+       [] step.kind = N("feComponentTransfer") -> Each(LAMBDA k : CanvasTransferred(step.functions, first[k]))
+       [] step.kind = N("feOffset") -> Plain(1, Moved(box))
+       [] step.kind = N("feMerge") -> CanvasRespaced(WebFold(Over, clear, [k \in DOMAIN step.inputs |-> k]), work, space)
+       [] step.kind = N("feBlend") -> Each(LAMBDA k : CanvasMixed(step.way, first[k], second[k]))
+       [] step.kind = N("feComposite") -> Each(LAMBDA k : IF step.way = N("arithmetic") THEN CanvasCombined(step.factors, first[k], second[k]) ELSE CanvasMixed(step.way, first[k], second[k]))
+       [] step.kind = N("feGaussianBlur") -> CanvasRespaced(CanvasBlurred(From(1, CanvasGrown(box, step.deviations)), box, step.deviations), work, space)
+       [] step.kind = N("feDropShadow") -> Each(LAMBDA k : CanvasMixed(N("source-over"), first[k], CanvasScaled(ink, shade[k][4])))
+       [] step.kind = N("feTile") -> IF step.tile[3] = 0 \/ step.tile[4] = 0 THEN clear ELSE [k \in 1..(box[3] * box[4]) |-> Wrapped(k)] \o <<>>
+       [] step.kind \in {N("feDiffuseLighting"), N("feSpecularLighting")} -> IF step.light = Absent THEN clear ELSE CanvasRespaced(CanvasLit(step, CanvasStraight(ink), Plain(1, CanvasBeside(step.box, box)), box), work, space)
+       [] OTHER -> WebStopWhere("a canvas filter with noise, a picture, a kernel, a displacement or a morphology")
+CanvasTransferred(functions, p) ==
+  LET c == CanvasStraight(p) \o <<p[4]>>
+      Of(i) ==
+        LET own == functions[i]
+            n == c[i]
+            count == Len(own.table)
+            At(place) == own.table[IntegerMin(count, place + 1)]
+            spot == NumMul(n, NumFromInt(IF own.type = N("discrete") THEN count ELSE count - 1))
+            low == CanvasFloor(spot)
+        IN CASE own.type = N("linear") -> NumAdd(NumMul(own.slope, n), own.intercept)
+             [] own.type = N("gamma") -> NumAdd(NumMul(own.amplitude, NumExponentiate(n, own.exponent)), own.offset)
+             [] own.type = N("identity") \/ count = 0 -> n
+             [] own.type = N("discrete") -> At(low)
+             [] OTHER -> NumAdd(At(low), NumMul(NumSub(spot, NumFromInt(low)), NumSub(At(low + 1), At(low))))
+      Held(n) == MathMin2(OneNum, MathMax2(PosZero, n))
+  IN CanvasMultiplied(<<Held(Of(1)), Held(Of(2)), Held(Of(3))>>, Held(Of(4)))
+CanvasCombined(factors, p, q) ==
+  LET Of(i) == NumAdd(NumAdd(NumMul(NumMul(factors[1], p[i]), q[i]), NumMul(factors[2], p[i])), NumAdd(NumMul(factors[3], q[i]), factors[4]))
+      alpha == MathMin2(OneNum, MathMax2(PosZero, Of(4)))
+      Held(n) == MathMin2(alpha, MathMax2(PosZero, n))
+  IN <<Held(Of(1)), Held(Of(2)), Held(Of(3)), alpha>>
+CanvasBeside(whole, box) == CanvasMeet(whole, <<box[1] - 1, box[2] - 1, box[3] + 2, box[4] + 2>>)
+CanvasDot(v, w) == NumAdd(NumAdd(NumMul(v[1], w[1]), NumMul(v[2], w[2])), NumMul(v[3], w[3]))
+CanvasUnitOf(v) == LET size == MathSqrt(CanvasDot(v, v)) IN IF NumIsZero(size) THEN v ELSE <<NumDiv(v[1], size), NumDiv(v[2], size), NumDiv(v[3], size)>>
+CanvasLit(step, color, heights, box) ==
+  LET whole == step.box
+      near == CanvasBeside(whole, box)
+      shine == step.shine
+      light == step.light
+      right == whole[1] + whole[3] - 1
+      bottom == whole[2] + whole[4] - 1
+      Height(x, y) == heights[(y - near[2]) * near[3] + x - near[1] + 1][4]
+      Turned(y, x) == Height(x, y)
+      scale == NumNeg(shine.surfaceScale)
+      flat == MathCos(light.elevation)
+      Source(x, y) ==
+        IF light.kind = N("distant") THEN <<NumMul(MathCos(light.azimuth), flat), NumMul(MathSin(light.azimuth), flat), MathSin(light.elevation)>>
+        ELSE CanvasUnitOf(<<NumSub(light.at[1], NumFromInt(x)), NumSub(light.at[2], NumFromInt(y)), NumSub(light.at[3], NumMul(shine.surfaceScale, Height(x, y)))>>)
+      aim == CanvasUnitOf([i \in 1..3 |-> NumSub(light.aim[i], light.at[i])] \o <<>>)
+      Strength(source) ==
+        LET facing == NumNeg(CanvasDot(source, aim)) IN
+        IF light.kind # N("spot") THEN OneNum ELSE IF ~NumLess(PosZero, facing) \/ (IF light.cone = Absent THEN FALSE ELSE NumLess(facing, MathCos(light.cone))) THEN PosZero ELSE NumExponentiate(facing, light.exponent)
+      One(i) ==
+        LET x == box[1] + ((i - 1) % box[3])
+            y == box[2] + (i - 1) \div box[3]
+            normal == CanvasUnitOf(<<NumMul(scale, CanvasSlope(Height, x, y, whole[1], right, whole[2], bottom)), NumMul(scale, CanvasSlope(Turned, y, x, whole[2], bottom, whole[1], right)), OneNum>>)
+            source == Source(x, y)
+            facing == MathMax2(PosZero, CanvasDot(normal, IF shine.isSpecular THEN CanvasUnitOf(<<source[1], source[2], NumAdd(source[3], OneNum)>>) ELSE source))
+            share == NumMul(NumMul(shine.constant, IF shine.isSpecular THEN NumExponentiate(facing, shine.exponent) ELSE facing), Strength(source))
+            c == [k \in 1..3 |-> MathMin2(OneNum, NumMul(color[k], share))] \o <<>>
+        IN Append(c, IF shine.isSpecular THEN MathMax2(c[1], MathMax2(c[2], c[3])) ELSE OneNum)
+  IN [i \in 1..(box[3] * box[4]) |-> One(i)] \o <<>>
 JpegQuants(bytes, at, end, acc) ==
   LET isWide == bytes[at] >= 16
       size == IF isWide THEN 128 ELSE 64
@@ -103422,18 +103608,25 @@ CanvasBare(op, box, space) ==
         IN IF paint.k = "image" THEN CanvasSampled(paint, texels, seen, p, op.isSmooth) ELSE IF at = Absent THEN CanvasNone ELSE CanvasStopAt(paint.stops, at)
       Share(i) == IF cover[i] = 256 THEN op.alpha ELSE NumMul(op.alpha, NumDiv(NumFromInt(cover[i]), NumFromInt(256)))
   IN [i \in DOMAIN cover |-> IF cover[i] = 0 THEN CanvasNone ELSE CanvasScaled(Paint(i), Share(i))] \o <<>>
-CanvasRadius(deviation) == IF NumIsZero(deviation) THEN 0 ELSE IntegerMin(300, CanvasCeil(NumMul(deviation, NumFromInt(3))))
-CanvasGrown(box, radius) == <<box[1] - radius, box[2] - radius, box[3] + 2 * radius, box[4] + 2 * radius>>
-CanvasBlurred(pixels, box, deviation) ==
-  LET radius == CanvasRadius(deviation)
-      width == box[3] + 2 * radius
-      span == NumMul(NumFromInt(2), NumMul(deviation, deviation))
-      raw == [k \in 1..(2 * radius + 1) |-> LET x == NumFromInt(k - 1 - radius) IN MathExp(NumNeg(NumDiv(NumMul(x, x), span)))] \o <<>>
-      total == WebFold(NumAdd, PosZero, raw)
-      weights == [k \in DOMAIN raw |-> NumDiv(raw[k], total)] \o <<>>
-      Gathered(At(_)) == WebFold(LAMBDA sum, k : LET p == At(k - 1) IN IF p = CanvasNone THEN sum ELSE CanvasSum(sum, CanvasScaled(p, weights[k])), CanvasNone, [k \in DOMAIN weights |-> k])
-      rows == [i \in 1..(box[3] * (box[4] + 2 * radius)) |-> LET first == ((i - 1) \div box[3]) * width + ((i - 1) % box[3]) + 1 IN Gathered(LAMBDA k : pixels[first + k])] \o <<>>
-  IN IF radius = 0 THEN pixels ELSE [i \in 1..(box[3] * box[4]) |-> Gathered(LAMBDA k : rows[i + k * box[3]])] \o <<>>
+CanvasRadius(deviation) == IF NumLess(PosZero, deviation) THEN IntegerMin(300, CanvasCeil(NumMul(deviation, NumFromInt(3)))) ELSE 0
+CanvasGrown(box, deviations) ==
+  LET across == CanvasRadius(deviations[1])
+      down == CanvasRadius(deviations[2])
+  IN <<box[1] - across, box[2] - down, box[3] + 2 * across, box[4] + 2 * down>>
+CanvasBlurred(pixels, box, deviations) ==
+  LET across == CanvasRadius(deviations[1])
+      down == CanvasRadius(deviations[2])
+      width == box[3] + 2 * across
+      Weights(radius, deviation) ==
+        LET span == NumMul(NumFromInt(2), NumMul(deviation, deviation))
+            raw == [k \in 1..(2 * radius + 1) |-> LET x == NumFromInt(k - 1 - radius) IN MathExp(NumNeg(NumDiv(NumMul(x, x), span)))] \o <<>>
+            total == WebFold(NumAdd, PosZero, raw)
+        IN [k \in DOMAIN raw |-> NumDiv(raw[k], total)] \o <<>>
+      Gathered(weights, At(_)) == WebFold(LAMBDA sum, k : LET p == At(k - 1) IN IF p = CanvasNone THEN sum ELSE CanvasSum(sum, CanvasScaled(p, weights[k])), CanvasNone, [k \in DOMAIN weights |-> k])
+      wide == Weights(across, deviations[1])
+      tall == Weights(down, deviations[2])
+      rows == IF across = 0 THEN pixels ELSE [i \in 1..(box[3] * (box[4] + 2 * down)) |-> LET first == ((i - 1) \div box[3]) * width + ((i - 1) % box[3]) + 1 IN Gathered(wide, LAMBDA k : pixels[first + k])] \o <<>>
+  IN IF down = 0 THEN rows ELSE [i \in 1..(box[3] * box[4]) |-> Gathered(tall, LAMBDA k : rows[i + k * box[3]])] \o <<>>
 CanvasRecolored(m, p) ==
   LET c == CanvasStraight(p) \o <<p[4]>>
       Row(i) == WebFold(LAMBDA sum, k : NumAdd(sum, NumMul(m[5 * i - 5 + k], c[k])), m[5 * i], <<1, 2, 3, 4>>)
@@ -103442,16 +103635,17 @@ CanvasRecolored(m, p) ==
 CanvasStage(op, i, box, space) ==
   LET filter == op.filters[i]
       before == CanvasStage(op, i - 1, box, space)
-      wide == CanvasGrown(box, CanvasRadius(filter.deviation))
+      wide == CanvasGrown(box, <<filter.deviation, filter.deviation>>)
       shaded == CanvasCast(op, i - 1, box, filter, space)
   IN IF i = 0 THEN CanvasBare(op, box, space)
      ELSE CASE filter.k = "matrix" -> [k \in DOMAIN before |-> CanvasRecolored(filter.m, before[k])] \o <<>>
-            [] filter.k = "blur" -> CanvasBlurred(CanvasStage(op, i - 1, wide, space), box, filter.deviation)
+            [] filter.k = "blur" -> CanvasBlurred(CanvasStage(op, i - 1, wide, space), box, <<filter.deviation, filter.deviation>>)
+            [] filter.k = "graph" -> CanvasGraphed(op, i, filter, box, space)
             [] OTHER -> [k \in DOMAIN before |-> CanvasMixed(N("source-over"), before[k], shaded[k])] \o <<>>
 CanvasCast(op, i, box, shadow, space) ==
   LET from == <<box[1] - CanvasWhole(MathRound(shadow.x)), box[2] - CanvasWhole(MathRound(shadow.y)), box[3], box[4]>>
-      wide == CanvasGrown(from, CanvasRadius(shadow.deviation))
-      image == CanvasBlurred(CanvasStage(op, i, wide, space), from, shadow.deviation)
+      wide == CanvasGrown(from, <<shadow.deviation, shadow.deviation>>)
+      image == CanvasBlurred(CanvasStage(op, i, wide, space), from, <<shadow.deviation, shadow.deviation>>)
   IN [k \in DOMAIN image |-> CanvasScaled(shadow.c, image[k][4])] \o <<>>
 CanvasReach(shape, filters, shadow) ==
   LET Shifted(box, by) == <<box[1] + CanvasWhole(MathRound(by.x)), box[2] + CanvasWhole(MathRound(by.y)), box[3], box[4]>>
@@ -103459,8 +103653,8 @@ CanvasReach(shape, filters, shadow) ==
         LET left == IntegerMin(one[1], other[1])
             top == IntegerMin(one[2], other[2])
         IN <<left, top, IntegerMax(one[1] + one[3], other[1] + other[3]) - left, IntegerMax(one[2] + one[4], other[2] + other[4]) - top>>
-      Cast(box, by) == Join(box, CanvasGrown(Shifted(box, by), CanvasRadius(by.deviation)))
-      Step(box, filter) == CASE filter.k = "blur" -> CanvasGrown(box, CanvasRadius(filter.deviation)) [] filter.k = "shadow" -> Cast(box, filter) [] OTHER -> box
+      Cast(box, by) == Join(box, CanvasGrown(Shifted(box, by), <<by.deviation, by.deviation>>))
+      Step(box, filter) == CASE filter.k = "blur" -> CanvasGrown(box, <<filter.deviation, filter.deviation>>) [] filter.k = "shadow" -> Cast(box, filter) [] filter.k = "graph" -> filter.box [] OTHER -> box
       box == WebFold(Step, shape.box, filters)
   IN IF shape.box = Absent THEN Absent ELSE IF shadow = Absent THEN box ELSE Cast(box, shadow)
 CanvasClipCover(clip, box) ==
@@ -103504,14 +103698,13 @@ CanvasRendered(image, box) ==
   LET start == Repeat(IF image.isOpaque THEN <<PosZero, PosZero, PosZero, OneNum>> ELSE CanvasNone, box[3] * box[4]) \o <<>>
       Filled(pixels) == IF image.isOpaque THEN [i \in DOMAIN pixels |-> [pixels[i] EXCEPT ![4] = OneNum]] \o <<>> ELSE pixels
   IN WebFold(LAMBDA pixels, op : Filled(CanvasDrawn(pixels, op, box, image.space, image.isRounded)), start, image.ops)
-CanvasRead(image, box) ==
-  LET met == CanvasMeet(box, <<0, 0, image.width, image.height>>)
-      pixels == CanvasPixels(image, met, image.space)
-      One(i) ==
+CanvasInset(pixels, met, box) ==
+  LET One(i) ==
         LET x == box[1] + ((i - 1) % box[3])
             y == box[2] + (i - 1) \div box[3]
         IN IF x \in met[1]..(met[1] + met[3] - 1) /\ y \in met[2]..(met[2] + met[4] - 1) THEN pixels[(y - met[2]) * met[3] + x - met[1] + 1] ELSE CanvasNone
   IN IF met = Absent THEN Repeat(CanvasNone, box[3] * box[4]) \o <<>> ELSE IF met = box THEN pixels ELSE [i \in 1..(box[3] * box[4]) |-> One(i)] \o <<>>
+CanvasRead(image, box) == LET met == CanvasMeet(box, <<0, 0, image.width, image.height>>) IN CanvasInset(CanvasPixels(image, met, image.space), met, box)
 IccTag(profile, name) ==
   LET Entry(i) == 133 + 12 * (i - 1)
       found == SelectSeq([i \in 1..ImageBig(profile, 130, 3) |-> i] \o <<>>, LAMBDA i : SubSeq(profile, Entry(i), Entry(i) + 3) = name)
@@ -104079,14 +104272,29 @@ VectorOps(g, node, view, m, users, image) ==
                [] OTHER -> WebStopWhere("a canvas with an SVG image of a foreignObject")
       opacity == MathMax2(PosZero, MathMin2(OneNum, VectorNumber(g, node, N("opacity"))))
       clips == VectorClips(g, node, view, m, {})
-      clipped == IF clips = <<>> THEN ops ELSE [i \in DOMAIN ops |-> [ops[i] EXCEPT !.clips = @ \o clips]] \o <<>>
-      layer == [k |-> "image", image |-> [image EXCEPT !.ops = clipped], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
+      Layer(inner) == [k |-> "image", image |-> [image EXCEPT !.ops = inner], inverse |-> MatrixIdentity, repeats |-> <<FALSE, FALSE>>, isCut |-> FALSE, frame |-> <<PosZero, PosZero, NumFromInt(image.width), NumFromInt(image.height)>>]
+      filter == ShapeValue(g, node, N("filter"))
+      isFiltered == filter # N("none") /\ "isInk" \notin DOMAIN image
+      filtered == IF isFiltered THEN VectorFiltered(g, node, view, m, filter, VectorDraw(box, Layer(ops), OneNum), image) ELSE ops
+      clipped == IF clips = <<>> THEN filtered ELSE [i \in DOMAIN filtered |-> [filtered[i] EXCEPT !.clips = @ \o clips]] \o <<>>
+      layer == Layer(clipped)
       masks == VectorMasks(g, node, ShapeValue(g, node, N("mask-image")))
       isMasked == Range(masks) \ {Null} # {} /\ Range(masks) \cap users = {}
       isLocal == Len(masks) < 2 /\ \A i \in DOMAIN masks : masks[i] # Null \/ (LET url == ShapeUrl(ShapeValue(g, node, N("mask-image"))) IN IF url = <<>> THEN FALSE ELSE url[1] = 35)
-      isPlain == ShapeValue(g, node, N("filter")) = N("none") /\ isLocal /\ (~isMasked \/ "isInk" \in DOMAIN image)
+      isPlain == (filter = N("none") \/ isFiltered) /\ isLocal /\ (~isMasked \/ "isInk" \in DOMAIN image)
       Masked(op) == [veil |-> VectorMask(g, ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow), masks[1], ShapeValue(g, node, N("mask-mode")), view, m, users, image)] @@ op
-  IN IF ops = <<>> THEN <<>> ELSE IF isPlain /\ isMasked THEN LET drawn == VectorDraw(box, layer, opacity) IN [i \in DOMAIN drawn |-> Masked(drawn[i])] \o <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+  IN IF ops = <<>> /\ ~isFiltered THEN <<>> ELSE IF isPlain /\ isMasked THEN LET drawn == VectorDraw(box, layer, opacity) IN [i \in DOMAIN drawn |-> Masked(drawn[i])] \o <<>> ELSE IF ~isPlain THEN WebStopWhere("a canvas with an SVG image that has filters or masks") ELSE IF opacity = OneNum THEN clipped ELSE VectorDraw(box, layer, opacity)
+VectorFiltered(g, node, view, m, text, drawn, image) ==
+  LET tokens == CssNoSpace(CssTokensOf(text))
+      urls == FilterUrls(text)
+      found == [i \in DOMAIN urls |-> FilterElement(g, node, urls[i])] \o <<>>
+      own == ShapeBoxIn(g, node, view, MatrixIdentity, ShapeHow)
+      box == IF own = Absent THEN <<PosZero, PosZero, PosZero, PosZero>> ELSE own
+      filters == [i \in DOMAIN urls |-> CanvasGraph(g, found[i], m, view, box, image)] \o <<>>
+      isFlat == NumIsZero(m.m[2]) /\ NumIsZero(m.m[5]) /\ ~NumIsZero(m.m[1]) /\ ~NumIsZero(m.m[6])
+  IN IF \E i \in DOMAIN found : found[i] = Null THEN drawn[1].paint.image.ops
+     ELSE IF Len(tokens) # Len(urls) \/ ~isFlat THEN WebStopWhere("a canvas with an SVG image that has filter functions or a turned filter")
+     ELSE [i \in DOMAIN drawn |-> [drawn[i] EXCEPT !.filters = filters, !.reach = CanvasReach(drawn[i].shape, filters, Absent)]] \o <<>>
 VectorMasks(g, node, text) ==
   LET layers == CssCommas(CssTokensOf(text))
       Of(layer) == LET url == ShapeUrl(CssRawText(CssNoSpace(layer))) IN IF url = <<>> \/ node.type = "pseudo" THEN Null ELSE LET mask == ShapeReferent(g.s, node, url) IN IF ShapeLocal(g.s, mask) = N("mask") THEN mask ELSE Null

@@ -106,3 +106,47 @@ it("has no color for a text whose units need an element", async () => {
     ),
   ).toEqual(["TRUE", "FALSE", "2147483647", "2147483647"]);
 });
+
+// https://drafts.csswg.org/filter-effects-1/#FilterElement
+it("filters a square by the primitives of an SVG filter", async () => {
+  const draw =
+    '[shape |-> CanvasBoxShape(MatrixIdentity, NumFromInt(1), NumFromInt(1), NumFromInt(1), NumFromInt(1)), alpha |-> OneNum, filters |-> <<>>, paint |-> [k |-> "color", c |-> <<OneNum, PosZero, PosZero, OneNum>>]]';
+  const whole = "<<0, 0, 4, 2>>";
+  const getStep = (kind: string, inputs: string, fields: string) =>
+    `[kind |-> N("${kind}"), inputs |-> <<${inputs}>>, box |-> ${whole}, isLinear |-> FALSE${fields}]`;
+  const getColors = async (...steps: string[]) => {
+    const [colors] = await print(
+      [
+        `LET pixels == CanvasGraphed(${draw}, 1, [box |-> ${whole}, steps |-> <<${steps.join(", ")}>>], ${whole}, N("srgb")) IN ConcatMap(<<5, 6, 7, 8>>, LAMBDA i : CanvasOctets(pixels[i]))`,
+      ],
+      true,
+    );
+    return Buffer.from(getNumbers(colors)).toString("hex").match(/.{8}/g);
+  };
+  const green = "ink |-> <<PosZero, OneNum, PosZero, OneNum>>";
+  const none = "<<PosZero, PosZero>>";
+  const clear = "00000000";
+  expect(
+    await getColors(
+      getStep("feDropShadow", "-1", `, ${green}, by |-> <<1, 0>>, deviations |-> ${none}`),
+    ),
+  ).toEqual([clear, "ff0000ff", "00ff00ff", clear]);
+  expect(
+    await getColors(
+      getStep("feOffset", "-2", ", by |-> <<2, 0>>"),
+      getStep("feFlood", "", `, ${green}`),
+      getStep("feComposite", "1, 0", ', way |-> N("source-in")'),
+      getStep("feMerge", "-1, 2", ""),
+    ),
+  ).toEqual([clear, "ff0000ff", clear, "00ff00ff"]);
+  expect(await getColors(getStep("feTile", "-1", ", tile |-> <<1, 1, 2, 1>>"))).toEqual([
+    clear,
+    "ff0000ff",
+    clear,
+    "ff0000ff",
+  ]);
+  const light = `, ink |-> <<OneNum, OneNum, OneNum, OneNum>>, shine |-> [isSpecular |-> FALSE, surfaceScale |-> PosZero, constant |-> OneNum, exponent |-> OneNum], light |-> [kind |-> N("distant"), azimuth |-> PosZero, elevation |-> NumDiv(MatrixPi, NumFromInt(4))]`;
+  expect(await getColors(getStep("feDiffuseLighting", "-1", light))).toEqual(
+    Array.from({ length: 4 }, () => "b4b4b4ff"),
+  );
+});

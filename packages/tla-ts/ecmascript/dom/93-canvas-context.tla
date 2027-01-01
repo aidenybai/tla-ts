@@ -273,8 +273,7 @@ CanvasFilterOf(part, image) ==
           [] name = N("opacity") -> LET n == Held(Amount(OneNum)) IN [Diagonal(OneNum, PosZero) EXCEPT ![19] = n]
           [] name = N("grayscale") -> Mixed(gray, NumSub(OneNum, Held(Amount(OneNum)))) [] name = N("sepia") -> Mixed(sepia, NumSub(OneNum, Held(Amount(OneNum))))
           [] name = N("saturate") -> Mixed(gray, Amount(OneNum)) [] OTHER -> Mixed(hue, PosZero)
-  IN CASE part.t # "function" \/ name = N("url") -> WebStopWhere("a canvas filter of an SVG document")
-       [] name = N("blur") -> [k |-> "blur", deviation |-> At(1)]
+  IN CASE name = N("blur") -> [k |-> "blur", deviation |-> At(1)]
        [] name = N("drop-shadow") -> [k |-> "shadow", x |-> At(1), y |-> At(2), deviation |-> At(3), c |-> CanvasPixelOf(IF colors = <<>> THEN CanvasBlack ELSE CssTintColor(colors[1], CssAbsolute), image)]
        [] OTHER -> [k |-> "matrix", m |-> matrix]
 
@@ -299,10 +298,11 @@ CanvasDraw(s, this, shape, paint) ==
       image == CanvasOf(s, Slots(s, this).canvas).image
       hasShadow == ~NumIsZero(CanvasAlphaOf(pen.shadowColor)) /\ ~(NumIsZero(pen.shadowBlur) /\ NumIsZero(pen.shadowX) /\ NumIsZero(pen.shadowY))
       shadow == IF hasShadow THEN [x |-> pen.shadowX, y |-> pen.shadowY, deviation |-> NumMul(pen.shadowBlur, PathHalf), c |-> CanvasPixelOf(pen.shadowColor, image)] ELSE Absent
-      filters == [i \in DOMAIN pen.filter.list |-> CanvasFilterOf(pen.filter.list[i], image)] \o <<>>
+      filters == IF pen.filter.list = <<>> THEN <<>> ELSE CanvasFilterList(s, this, image)
       reach == CanvasReach(shape, filters, shadow)
   IN IF paint = Absent \/ (reach = Absent /\ pen.way \notin CanvasWides) THEN Ok(s, Undefined)
-     ELSE CanvasPush(s, this, [k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> pen.alpha, way |-> pen.way, clips |-> pen.clips, shadow |-> shadow, filters |-> filters, reach |-> reach, isSmooth |-> pen.isSmooth])
+     ELSE CanvasPush(IF \E i \in DOMAIN filters : IF filters[i].k = "graph" THEN filters[i].isTelling ELSE FALSE THEN CanvasPutOn(s, Slots(s, this).canvas, [isClean |-> FALSE]) ELSE s,
+                     this, [k |-> "draw", shape |-> shape, paint |-> paint, alpha |-> pen.alpha, way |-> pen.way, clips |-> pen.clips, shadow |-> shadow, filters |-> filters, reach |-> reach, isSmooth |-> pen.isSmooth])
 CanvasPainted(s, this, shape, style) == LET image == CanvasOf(s, Slots(s, this).canvas).image IN CanvasDraw(s, this, shape, CanvasPaintOf(s, style, CanvasPen(s, this).matrix, image))
 CanvasStyleOf(pen) ==
   LET Word(units) == CASE units = N("round") -> "round" [] units = N("square") -> "square" [] units = N("bevel") -> "bevel" [] units = N("miter") -> "miter" [] OTHER -> "butt" IN
