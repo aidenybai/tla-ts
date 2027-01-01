@@ -310,6 +310,9 @@ runRule(
     'it("reads", () => {}, 10_000);': ["test"],
     'it("reads", { timeout: 10_000 }, () => {});': ["test"],
     "beforeAll(start, 60_000);": ["test"],
+    "beforeEach(start, 60_000);": ["test"],
+    "afterAll(stop, 60_000);": ["test"],
+    "afterEach(stop, 60_000);": ["test"],
   },
 );
 
