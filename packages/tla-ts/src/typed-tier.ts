@@ -10843,8 +10843,27 @@ const compileSpec = (
       }
       ${imageComparisons.map((item) => item.build).join(" ")}`;
   const viewKeyCode = `${smallestCode} ${viewWriters.join(" ")}`;
+  // V8 compiles a function again when a state has a new kind of array, so small functions cost less than one large one.
+  const symmetricKeyFunctions = [
+    { name: "_addSignatures", parameters: "state", body: signatures.join(" ") },
+    { name: "_writeOwnKey", parameters: "state", body: keyWriters.join(" ") },
+    {
+      name: "_writeSmallestKey",
+      parameters: "state, m, F, ties",
+      body: `images: for (let tie = 0; tie < ties; tie++) {
+        const G = T[tie];
+        const P = A[G];
+        let c = m === 0 && F > 0 ? -1 : 0;
+        n = W.start + m;
+        if (n + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; }
+        ${imageWriters.join(" ")}
+        if (c < 0) { d.copyWithin(W.start, W.start + m, n); m = n - W.start - m; }
+      }
+      n = W.start + m;`,
+    },
+  ];
   const symmetricKeyCode = `Z.fill(0);
-      ${signatures.join(" ")}
+      _addSignatures(state);
       let F = 0;
       let ties = 0;
       if (M) {
@@ -10857,18 +10876,8 @@ const compileSpec = (
           if (c <= 0) T[ties++] = G - 1;
         }
       }
-      if (F === 0) { ${keyWriters.join(" ")} }
-      let m = n - W.start;
-      images: for (let tie = 0; tie < ties; tie++) {
-        const G = T[tie];
-        const P = A[G];
-        let c = m === 0 && F > 0 ? -1 : 0;
-        n = W.start + m;
-        if (n + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; }
-        ${imageWriters.join(" ")}
-        if (c < 0) { d.copyWithin(W.start, W.start + m, n); m = n - W.start - m; }
-      }
-      n = W.start + m;`;
+      if (F === 0) _writeOwnKey(state);
+      _writeSmallestKey(state, n - W.start, F, ties);`;
   const isAllScalarWords =
     program.variableTypes.length > 0 &&
     !isStateSliceUsed &&
@@ -10935,7 +10944,11 @@ const compileSpec = (
           getDeclarations(propertyFunctions[0].names),
           `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
         );
-  const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
+  const keyCode = isSymmetricKey
+    ? symmetricKeyCode
+    : images.length > 0
+      ? viewKeyCode
+      : keyWriters.join(" ");
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
   const isFastEmit =
@@ -11134,6 +11147,7 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
+  ${isSymmetricKey ? symmetricKeyFunctions.map((code) => `const ${code.name} = (${code.parameters}) => { ${unpack(code.body)} ${code.body} };`).join("\n") : ""}
   const _invs = [${invariantCodes.join(", ")}];`;
   const source = `${preamble}
   const ${liveStep} = ${liveStepCode};
