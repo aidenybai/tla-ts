@@ -26368,6 +26368,23 @@ Next == /\\ x = 0
     },
   );
 
+  it("counts the substitute of the innermost of three nested instances once when it calls an operator whose body is the outer substitute, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nVARIABLE u\n---- MODULE Middle ----\nVARIABLE t\nWhole(z) == t\n---- MODULE Inner ----\nVARIABLE s\nGet == s\n====\nK == INSTANCE Inner WITH s <- Whole(2)\n====\nJ == INSTANCE Middle WITH t <- <<u, u>>\n====\nId(z) == z\nConst(z) == y\nI == INSTANCE Outer WITH u <- Const(1)\nInit == x = 0 /\\ y \\in {0, 1}\nNext == {I!J!Whole(1) : k \\in {1, 2}} # {} /\\ x' = 1 - x /\\ y' = y\nInv == I!J!K!Get # <<4, 4>>\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.slice(-2).flat()).toEqual([
+      "line 21, col 9 to line 21, col 42 of module M: 8",
+      "|line 21, col 9 to line 21, col 37 of module M: 4",
+      "||line 21, col 10 to line 21, col 21 of module M: 8",
+      "||line 21, col 31 to line 21, col 36 of module M: 4:12",
+      "|line 21, col 41 to line 21, col 42 of module M: 4",
+      "line 21, col 47 to line 21, col 56 of module M: 4",
+      "line 21, col 61 to line 21, col 66 of module M: 4",
+      "line 22, col 8 to line 22, col 27 of module M: 4",
+    ]);
+  });
+
   it("takes the definition an instance with parameters copies for an action of constant arguments, as TLC's Tool#getActionsAppl binds them", async () => {
     const lines = formatCoverage(
       await getInstanceCoverage(
