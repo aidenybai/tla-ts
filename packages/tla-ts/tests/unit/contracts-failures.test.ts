@@ -202,6 +202,50 @@ describe("a contract file reports the clause that the module breaks", () => {
     expect(output).toContain("exit 12");
   });
 
+  it("compares a value whose generic type grows without end", () => {
+    const output = runContracts("lock", [
+      {
+        file: "lock.tla.ts",
+        from: "type State = typeof lock;",
+        to: `type State = typeof lock;
+interface Grow<Item> {
+  readonly code: number;
+  readonly next?: Grow<readonly Item[]>;
+  readonly item?: Item;
+}
+const wrap = (code: number): Grow<number> => ({ code });`,
+      },
+      {
+        file: "lock.tla.ts",
+        from: "!post.isHeld && ",
+        to: "!post.isHeld && TLA.eq(wrap(attempt), { code: attempt }) && ",
+      },
+    ]);
+    expect(output).toContain("proved withLock");
+    expect(output).toContain("exit 0");
+  });
+
+  it("tells a number from an error deep inside a nested value", () => {
+    const output = runContracts("lock", [
+      {
+        file: "lock.tla.ts",
+        from: "type State = typeof lock;",
+        to: `type State = typeof lock;
+interface Report {
+  readonly body: { readonly entries: readonly { readonly reason: unknown }[] };
+}
+const report = (reason: unknown): Report => ({ body: { entries: [{ reason }] } });`,
+      },
+      {
+        file: "lock.tla.ts",
+        from: "!post.isHeld && ",
+        to: '!post.isHeld && (exit.ok || TLA.eq(report(exit.error), report("LockHeldError"))) && ',
+      },
+    ]);
+    expect(output).toContain("A run of the module breaks WithLock: withLock(-3) throws -3");
+    expect(output).toContain("exit 12");
+  });
+
   it("still stops at a formula that TLC can't evaluate", () => {
     expect(
       runContracts("lock", [
