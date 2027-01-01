@@ -355,6 +355,9 @@ describe("laws next to a package that hides what it writes", () => {
     "((all) => all[key] = 5)(Math);",
     "(function (one, all) { all[key] = 5; })(1, Math);",
     "(function (all) { all[key] = 5; }(Math));",
+    "(function run(all) { all[key] = 5; }(Math));",
+    "(function* (all) { all[key] = 5; }(Math)).next();",
+    "(function (all) { if (all) { all[key] = 5; } } /* a */ (Math));",
     "Object.defineProperty(Math, 'max', { value: 5 });",
     "Object.defineProperty(Math, key, { value: 5 });",
     "Object . defineProperty /* a */ (/* b */ Math, 'max', { value: 5 });",
@@ -437,6 +440,7 @@ describe("laws next to a package that hides what it writes", () => {
     "const held = { max: Math }; held[key] = 5;",
     "// Math.\nconst held = {}; // Math.\nheld[key] = Math;",
     "((held) => { held[key] = 5; })({}); const all = Math;",
+    "let held = {}; held[key] = 5; try { held = {}; } catch (error) {} (held = {}) && Math;",
     "Object.assign({}, Math);",
   ])("hold when the package only runs %j", (code) => {
     expect(isKept(MAX_LAW, code)).toBe(true);

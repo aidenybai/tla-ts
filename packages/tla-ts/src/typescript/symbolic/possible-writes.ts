@@ -115,6 +115,8 @@ const WORDS_BEFORE_VALUE = new Set([
 
 const WORDS_OR_NAMES = new Set(["await", "of", "using", "yield"]);
 
+const WORDS_BEFORE_BLOCK = new Set(["catch", "for", "if", "switch", "while", "with"]);
+
 const WORDS_BEFORE_GROUP = new Set([
   "",
   "catch",
@@ -533,12 +535,25 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
     }
   };
 
+  const isFunctionBody = (opening: number) => {
+    const end = skipBack(opening);
+    if (end === UNCLEAR) return true;
+    if (text[end - 1] !== ")") return false;
+    const before = skipBack(findOpening(end));
+    const start = getWordStart(before);
+    return start === UNCLEAR || !WORDS_BEFORE_BLOCK.has(text.slice(start, before));
+  };
+
   const findCalls = () => {
     const starts: number[] = [];
     for (const match of text.matchAll(CALLED_CODE)) {
-      const opening = match[0].startsWith(")") ? findOpening(match.index + 1) : UNCLEAR;
-      const code = opening === UNCLEAR ? "function" : text.slice(opening, match.index);
-      if (/=>|\bfunction\b/.test(code)) starts.push(match.index + match[0].length - 1);
+      const opening = findOpening(match.index + 1);
+      const isCode =
+        opening === UNCLEAR ||
+        (match[0].startsWith("}")
+          ? isFunctionBody(opening)
+          : /=>|\bfunction\b/.test(text.slice(opening, match.index)));
+      if (isCode) starts.push(match.index + match[0].length - 1);
     }
     return starts;
   };
