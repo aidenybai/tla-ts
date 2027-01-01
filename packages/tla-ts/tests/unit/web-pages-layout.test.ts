@@ -1,0 +1,29 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it, onTestFinished } from "vite-plus/test";
+import { compilePageFile } from "../../src/cli/page";
+import { prepareWebRuntime } from "../../src/compile";
+import { check } from "../../src/parallel";
+
+it("lays out boxes and scrolls to them", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "web-pages-layout-"));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  const file = join(folder, "page.html");
+  writeFileSync(
+    file,
+    `<!DOCTYPE html>
+<style>
+body { margin: 0; font: 16px/1 monospace }
+</style>
+<div id="flex" style="display: flex; flex-flow: column wrap; width: 100px; height: calc-size(auto, min(size, 100px))"><p style="margin: 0; height: 60px; width: 100%"></p><p id="second" style="margin: 0; height: 60px; width: 100%"></p></div>
+<script>
+const wrong = [];
+const Expect = (name, got, wanted) => { if (String(got) !== wanted) wrong.push(name + " gives " + got); };
+Expect("calc-size()", [flex.offsetHeight, second.offsetLeft - flex.offsetLeft], "100,0");
+if (wrong.length > 0) throw new Error(wrong.join("; "));
+</script>`,
+  );
+  const result = await check(compilePageFile(await prepareWebRuntime(), file));
+  expect([result.violation?.name, result.failure?.message]).toEqual([undefined, undefined]);
+});
