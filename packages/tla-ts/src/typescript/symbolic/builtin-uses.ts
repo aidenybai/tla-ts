@@ -749,23 +749,30 @@ const isInUnnamed = (node: ts.Node) => {
   return owner !== undefined && ts.isFunctionExpression(owner) && !getDeclaredName(owner);
 };
 
-const isUnknownKey = (node: ts.Expression, checker: ts.TypeChecker): boolean => {
-  const key = skipCasts(node);
-  if (ts.isStringLiteralLike(key)) return false;
-  const declaration = checker.getSymbolAtLocation(key)?.valueDeclaration;
-  const isAssignedBefore =
+const isKnownKey = (type: ts.Type) =>
+  type.isStringLiteral()
+    ? !LINK_NAMES.has(type.value)
+    : (type.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.ESSymbolLike)) !== 0;
+
+const findAssignedBefore = (node: ts.Expression, checker: ts.TypeChecker) => {
+  const declaration = checker.getSymbolAtLocation(node)?.valueDeclaration;
+  const isBefore =
     declaration !== undefined &&
-    ts.isVariableDeclaration(declaration) &&
-    declaration.initializer !== undefined &&
-    declaration.getSourceFile() === key.getSourceFile() &&
-    declaration.end <= key.pos;
-  if (isAssignedBefore && isUnknownKey(declaration.initializer, checker)) return true;
-  const type = checker.getTypeAtLocation(key);
-  const isKnown = (part: ts.Type) =>
-    part.isStringLiteral()
-      ? !LINK_NAMES.has(part.value)
-      : (part.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.ESSymbolLike)) !== 0;
-  return !(type.isUnion() ? type.types.every(isKnown) : isKnown(type));
+    declaration.getSourceFile() === node.getSourceFile() &&
+    declaration.end <= node.pos;
+  return isBefore && ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
+};
+
+const isUnknownKey = (node: ts.Expression, checker: ts.TypeChecker) => {
+  let value: ts.Expression | undefined = node;
+  while (value !== undefined) {
+    const key: ts.Expression = skipCasts(value);
+    if (ts.isStringLiteralLike(key)) return false;
+    const type = checker.getTypeAtLocation(key);
+    if (!(type.isUnion() ? type.types.every(isKnownKey) : isKnownKey(type))) return true;
+    value = findAssignedBefore(key, checker);
+  }
+  return false;
 };
 
 const isPlainOwn = (node: ts.Expression, checker: ts.TypeChecker) => {
@@ -779,7 +786,6 @@ const DEFAULTING_OPERATORS = new Set([
   ts.SyntaxKind.QuestionQuestionEqualsToken,
 ]);
 
-/** Whether a target such as `held[key]` in `held[key] ??= {}` gives the value it has before. */
 const isGivingBefore = (target: ts.Node) =>
   ts.isBinaryExpression(target.parent) &&
   target.parent.left === target &&
@@ -787,7 +793,6 @@ const isGivingBefore = (target: ts.Node) =>
 
 const CLASS_LINKS = new Set(["__proto__", "constructor", "getPrototypeOf", "prototype"]);
 
-/** Whether code names a prototype, or uses a class as a value other than to make or test objects. */
 const isHoldingClasses = (node: ts.Node, checker: ts.TypeChecker): boolean => {
   if (isTypeOnly(node) || isHelper(node)) return false;
   if (isName(node) && CLASS_LINKS.has(node.text)) return true;
@@ -928,9 +933,9 @@ export const createBuiltinUses = (
 
   let isHoldingClass: boolean | undefined;
 
-  const isOfParameter = (node: ts.Expression): boolean => {
-    const value = skipCasts(node);
-    if (isMemberAccess(value)) return isOfParameter(value.expression);
+  const isOfParameter = (node: ts.Expression) => {
+    let value = skipCasts(node);
+    while (isMemberAccess(value)) value = skipCasts(value.expression);
     const declaration = getValueSymbol(checker, value)?.valueDeclaration;
     return declaration !== undefined && ts.isParameter(declaration);
   };
