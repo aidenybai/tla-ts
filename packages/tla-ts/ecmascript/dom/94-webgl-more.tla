@@ -250,7 +250,8 @@ WebGL2RenderingContextBase_blitFramebuffer(s, this, a) ==
       colors == SelectSeq(targets.colors, LAMBDA place : place # Absent)
       isKindWrong == IF source = Absent \/ ~isColor THEN FALSE ELSE (\E k \in DOMAIN colors : Kind(colors[k]) # Kind(source)) \/ (filter = GLenum.LINEAR /\ Kind(source) # "float")
       isApart(one, other, field) == IF one = Absent \/ other = Absent THEN FALSE ELSE GlImageAt(s, one).format # GlImageAt(s, other).format
-      isSame == (isColor /\ source # Absent /\ source \in Range(colors)) \/ (isDepth /\ deep # Absent /\ deep = targets.depth) \/ (isStencil /\ marks # Absent /\ marks = targets.stencil)
+      IsOne(one, other) == IF one = Absent \/ other = Absent THEN FALSE ELSE one.holder = other.holder /\ one = other
+      isSame == (isColor /\ \E k \in DOMAIN colors : IsOne(source, colors[k])) \/ (isDepth /\ IsOne(deep, targets.depth)) \/ (isStencil /\ IsOne(marks, targets.stencil))
       colored == IF isColor /\ source # Absent THEN WebFold(LAMBDA t, place : Blit(t, source, place, "plane"), begun, colors) ELSE begun
       deepened == IF isDepth THEN Blit(colored, deep, targets.depth, "plane") ELSE colored
       done == IF isStencil THEN Blit(deepened, marks, targets.stencil, "marks") ELSE deepened
@@ -280,7 +281,7 @@ WebGL2RenderingContextBase_framebufferTextureLayer(s, this, a) ==
   IN CASE error # Absent -> GlFail(s, this, error)
        [] a[3] = Null -> GlAttach(s, this, target, point, Absent)
        [] kind \notin GlDeepTargets -> GlFail(s, this, GLenum.INVALID_OPERATION)
-       [] layer < 0 \/ level \notin 0..(GlMostLevels - 1) \/ layer >= (IF kind = GLenum.TEXTURE_3D THEN GlMostDeep ELSE GlMostLayers) -> GlFail(s, this, GLenum.INVALID_VALUE)
+       [] layer < 0 \/ level \notin 0..GlMostLevel(kind) \/ layer >= (IF kind = GLenum.TEXTURE_3D THEN GlMostDeep ELSE GlMostLayers) -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] OTHER -> GlAttach(s, this, target, point, [object |-> a[3], face |-> kind, level |-> level, layer |-> layer])
 \* What was drawn may be dropped, which this host doesn't.
 GlDropped(s, this, a) ==

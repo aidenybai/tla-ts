@@ -170,11 +170,12 @@ GlIsPower(n) == n \in {2 ^ i : i \in 0..(GlMostLevels - 1)}
 \* The deepest image: a texture of three dimensions has as many layers as columns, and an array of its own number.
 GlMostLayers == 256
 GlMostDeep == 256
+GlMostLevel(target) == IF target = GLenum.TEXTURE_3D THEN 8 ELSE GlMostLevels - 1
 GlMostSide(target) == IF target = GLenum.TEXTURE_3D THEN GlMostDeep ELSE GlMost
 GlSizeError(s, this, face, level, size) ==
   LET most == GlMostSide(face) \div 2 ^ level
       layers == IF face = GLenum.TEXTURE_3D THEN most ELSE GlMostLayers
-  IN IF level < 0 \/ level >= GlMostLevels THEN GLenum.INVALID_VALUE
+  IN IF level \notin 0..GlMostLevel(face) THEN GLenum.INVALID_VALUE
      ELSE IF \/ size[1] < 0 \/ size[2] < 0 \/ size[3] < 0 \/ size[1] > most \/ size[2] > most \/ size[3] > layers \/ (face \in GlCubeFaces /\ size[1] # size[2])
              \/ (level > 0 /\ ~GlIsTwo(s, this) /\ ~(GlIsPower(size[1]) /\ GlIsPower(size[2]))) THEN GLenum.INVALID_VALUE ELSE Absent
 GlUnpackBuffer(s, this) == IF GlIsTwo(s, this) THEN GlGet(s, this, GLenum.PIXEL_UNPACK_BUFFER_BINDING) ELSE Null
@@ -265,7 +266,7 @@ GlRedefine(s, this, face, level, at, size, format, type, source, isDeep) ==
   IN CASE face \notin GlImageTargets(s, this, isDeep) -> GlFail(s, this, GLenum.INVALID_ENUM)
        [] texture = Null -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] GlTypeError(s, this, format, type) # Absent -> GlFail(s, this, GLenum.INVALID_ENUM)
-       [] level \notin 0..(GlMostLevels - 1) \/ size[1] < 0 \/ size[2] < 0 \/ size[3] < 0 \/ at[1] < 0 \/ at[2] < 0 \/ at[3] < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
+       [] level \notin 0..GlMostLevel(face) \/ size[1] < 0 \/ size[2] < 0 \/ size[3] < 0 \/ at[1] < 0 \/ at[2] < 0 \/ at[3] < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] key \notin DOMAIN slots.images -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] at[1] > image.width - size[1] \/ at[2] > image.height - size[2] \/ at[3] > image.layers - size[3] -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] source.way = "none" -> GlFail(s, this, GLenum.INVALID_VALUE)
@@ -359,9 +360,9 @@ GlCopySub(s, this, face, level, at, box, isDeep) ==
       begun == GlBegun(s, this, GlReadName(s, this))
       from == GlFormats[GlImageAt(s, GlSource(s, this)).format]
       to == GlFormats[image.format]
-      isFit == IF to.base \in {"depth", "stencil"} \/ to.kind = "shared" THEN FALSE ELSE (\A i \in GlNeeds[to.base] : from.bits[i] > 0) /\ (from.kind \in {"unorm", "srgb"}) = (to.kind \in {"unorm", "srgb"}) /\ (from.kind = to.kind \/ to.kind \in {"unorm", "srgb"})
+      isFit == IF to.base \in {"depth", "stencil"} \/ to.kind = "shared" THEN FALSE ELSE (\A i \in GlNeeds[to.base] : from.bits[i] > 0) /\ from.kind = to.kind
   IN CASE face \notin GlImageTargets(s, this, isDeep) -> GlFail(s, this, GLenum.INVALID_ENUM)
-       [] level \notin 0..(GlMostLevels - 1) \/ at[1] < 0 \/ at[2] < 0 \/ at[3] < 0 \/ box[3] < 0 \/ box[4] < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
+       [] level \notin 0..GlMostLevel(face) \/ at[1] < 0 \/ at[2] < 0 \/ at[3] < 0 \/ box[3] < 0 \/ box[4] < 0 -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] texture = Null \/ (IF texture = Null THEN FALSE ELSE key \notin DOMAIN slots.images) -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] at[1] > image.width - box[3] \/ at[2] > image.height - box[4] \/ at[3] >= image.layers -> GlFail(s, this, GLenum.INVALID_VALUE)
        [] error # Absent -> GlFail(s, this, error)
@@ -415,7 +416,7 @@ WebGLRenderingContextBase_generateMipmap(s, this, a) ==
        [] base >= GlMostLevels -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] \E face \in faces : GlLevelKey(face, base) \notin DOMAIN slots.images -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] target = GLenum.TEXTURE_CUBE_MAP /\ ~GlIsCube(s, texture, base) -> GlFail(s, this, GLenum.INVALID_OPERATION)
-       [] first.width = 0 \/ first.height = 0 -> Ok(s, Undefined)
+       [] first.width = 0 \/ first.height = 0 \/ first.layers = 0 -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] ~canMake \/ (~isTwo /\ ~(GlIsPower(first.width) /\ GlIsPower(first.height))) -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] OTHER -> Ok(SetSlots(s, texture, [images |-> WebFold(Level, slots.images, keys)]), Undefined)
 \* The whole part of the logarithm to the base 2.

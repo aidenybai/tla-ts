@@ -232,7 +232,7 @@ WebGLRenderingContextBase_getFramebufferAttachmentParameter(s, this, a) ==
               [] name \in {GLenum.FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL, GLenum.FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE, GLenum.FRAMEBUFFER_ATTACHMENT_TEXTURE_LAYER} -> GlFailNull(s, this, GLenum.INVALID_ENUM)
               [] OTHER -> Of(GlImageFact(s, this, own, name))
        [] point \notin GlPoints(s, this) -> GlFailNull(s, this, GLenum.INVALID_ENUM)
-       [] IF isBoth THEN sides[GLenum.DEPTH_ATTACHMENT] # sides[GLenum.STENCIL_ATTACHMENT] ELSE FALSE -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
+       [] IF isBoth THEN IF Absent \in Range(sides) THEN Range(sides) # {Absent} ELSE sides[GLenum.DEPTH_ATTACHMENT].object # sides[GLenum.STENCIL_ATTACHMENT].object ELSE FALSE -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
        [] name = GLenum.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE -> Of(IF held = Absent THEN GLenum.NONE ELSE IF isLevel THEN GLenum.TEXTURE ELSE GLenum.RENDERBUFFER)
        [] name = GLenum.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME -> IF held = Absent THEN Blank(Ok(s, Null)) ELSE Ok(s, held.object)
        [] held = Absent -> Blank(GlFailNull(s, this, GLenum.INVALID_OPERATION))

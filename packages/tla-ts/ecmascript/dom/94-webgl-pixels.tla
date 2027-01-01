@@ -76,6 +76,8 @@ GlPacked(form, color) ==
 GlColorAt(form, entries, at) ==
   IF ~GlIsBytes(form) THEN SubSeq(entries, at + 1, at + 4)
   ELSE LET shares == IF form.kind = "srgb" THEN GlByteLights ELSE GlByteShares IN <<shares[entries[at + 1] + 1], shares[entries[at + 2] + 1], shares[entries[at + 3] + 1], GlByteShares[entries[at + 4] + 1]>>
+\* The entries themselves as shares, without the curve of sRGB.
+GlPlain(form) == [form EXCEPT !.kind = IF @ = "srgb" THEN "unorm" ELSE @]
 GlDepthMost(form) == NumFromInt(2 ^ form.bits[5] - 1)
 GlDepthPacked(form, depth) == IF form.kind = "float" THEN MathFround(depth) ELSE MathRound(NumMul(depth, GlDepthMost(form)))
 GlDepthValue(form, entry) == IF form.kind = "float" THEN entry ELSE NumDiv(entry, GlDepthMost(form))
@@ -142,8 +144,7 @@ GlFillMarks(image, layer, box, value, mask) ==
 \* The picture of a drawing buffer for the other parts, whose rows go downwards.
 GlPicturePixels(picture, box, space) ==
   LET image == picture.image
-      form == GlFormats[image.format]
-      plain == [form EXCEPT !.kind = IF @ = "srgb" THEN "unorm" ELSE @]
+      plain == GlPlain(GlFormats[image.format])
       Row(y) ==
         LET entries == GlRun(image, "plane", 0, box[1], image.height - box[2] - y, box[3])
             One(x) == LET c == GlColorAt(plain, entries, 4 * x - 4) IN CanvasSpaced(IF picture.isMultiplied THEN c ELSE CanvasMultiplied(c, c[4]), picture.space, space)
@@ -319,7 +320,7 @@ GlReadBytes(form, entries, type) ==
 \* Puts the pixels of a box into a block, and leaves the bytes of those outside of the framebuffer.
 GlReadInto(block, at, image, layer, lay, box, type) ==
   LET met == CanvasMeet(box, <<0, 0, image.width, image.height>>)
-      form == GlFormats[image.format]
+      form == GlPlain(GlFormats[image.format])
       Put(held, y) == BlockStore(held, at + lay.start + (met[2] + y - box[2]) * lay.stride + (met[1] - box[1]) * lay.per, GlReadBytes(form, GlRun(image, "plane", layer, met[1], met[2] + y, met[3]), type))
   IN IF met = Absent THEN block ELSE WebFold(Put, block, [i \in 1..met[4] |-> i - 1] \o <<>>)
 \* Checks what both forms of readPixels check, as an error or Absent.

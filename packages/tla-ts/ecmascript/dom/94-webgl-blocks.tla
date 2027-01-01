@@ -208,12 +208,12 @@ WebGL2RenderingContextBase_beginTransformFeedback(s, this, a) ==
       program == GlGet(s, this, GLenum.CURRENT_PROGRAM)
       made == Slots(s, program).made
       strides == GlStrides(made)
-      buffers == [k \in DOMAIN strides |-> feedback.points[k].buffer] \o <<>>
+      points == feedback.points
   IN CASE mode \notin {GLenum.POINTS, GLenum.LINES, GLenum.TRIANGLES} -> GlFail(s, this, GLenum.INVALID_ENUM)
        [] feedback.isActive \/ program = Null -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] IF made = Absent THEN TRUE ELSE made.feedback = <<>> -> GlFail(s, this, GLenum.INVALID_OPERATION)
-       [] Null \in Range(buffers) -> GlFail(s, this, GLenum.INVALID_OPERATION)
-       [] \E j \in DOMAIN buffers, k \in DOMAIN buffers : j < k /\ buffers[j] = buffers[k] -> GlFail(s, this, GLenum.INVALID_OPERATION)
+       [] \E k \in DOMAIN strides : points[k].buffer = Null -> GlFail(s, this, GLenum.INVALID_OPERATION)
+       [] \E j \in DOMAIN points, k \in DOMAIN points : j < k /\ points[j].buffer # Null /\ points[j].buffer = points[k].buffer -> GlFail(s, this, GLenum.INVALID_OPERATION)
        [] OTHER -> Ok(GlPutFeedback(GlCaptorsChanged(s, this, 1), this, [feedback EXCEPT !.isActive = TRUE, !.isPaused = FALSE, !.mode = mode, !.program = program, !.written = 0]), Undefined)
 GlChangeFeedback(s, this, isGood, fields) == IF isGood THEN Ok(GlPutFeedback(s, this, fields @@ GlFeedback(s, this)), Undefined) ELSE GlFail(s, this, GLenum.INVALID_OPERATION)
 WebGL2RenderingContextBase_endTransformFeedback(s, this, a) ==
@@ -225,10 +225,12 @@ WebGL2RenderingContextBase_resumeTransformFeedback(s, this, a) ==
 GlCaptureError(s, this, mode, isIndexed) == IF GlIsCapturing(s, this, Absent) /\ (isIndexed \/ GlFeedback(s, this).mode # mode) THEN GLenum.INVALID_OPERATION ELSE Absent
 GlCaptureCorners(mode) == CASE mode = GLenum.POINTS -> 1 [] mode = GLenum.LINES -> 2 [] OTHER -> 3
 \* Whether the primitives of a draw have more vertices than the buffers have room for.
-GlIsCaptureShort(s, this, program, mode, count) ==
+GlIsCaptureShort(s, this, program, mode, count, instances) ==
   LET feedback == GlFeedback(s, this)
       strides == GlStrides(Slots(s, program).made)
-  IN IF ~GlIsCapturing(s, this, Absent) THEN FALSE ELSE \E k \in DOMAIN strides : GlPointRoom(s, feedback.points[k]).size < (feedback.written + GlCaptureCorners(mode) * count) * strides[k]
+      per == GlCaptureCorners(mode) * count
+      Free(k) == GlPointRoom(s, feedback.points[k]).size \div strides[k] - feedback.written
+  IN IF ~GlIsCapturing(s, this, Absent) \/ count = 0 THEN FALSE ELSE \E k \in DOMAIN strides : instances > Free(k) \div per
 \* Writes the captured varyings of the primitives of a draw.
 GlCaptureDraw(s, this, slots, mode, elements, ran) ==
   LET feedback == GlFeedback(s, this)

@@ -447,9 +447,11 @@ GlDrawError(s, this, program, last, instances) ==
       Loops(one) ==
         LET look == GlLookAt(s, this, one.unit + 1, one.type.dim) IN \E place \in levels : place.holder = look.texture /\ (~isTwo \/ (place.key % 64) \in look.base..look.top)
       outputs == GlDeclared(made.fragment, "output")
-      OutKind(i) == LET found == SelectSeq(outputs, LAMBDA one : GlOutputPlace(one, i) # Absent) IN IF found = <<>> THEN Absent ELSE LET type == found[1].type IN IF type.k = "array" THEN type.item.of ELSE type.of
+      \* A color buffer needs an output of its own kind ("Draw Buffers").
+      OutKind(i) == IF made.fragment.version = 100 THEN IF i = 1 /\ {N("gl_FragColor"), N("gl_FragData")} \cap made.fragment.used # {} THEN "float" ELSE Absent ELSE LET found == SelectSeq(outputs, LAMBDA one : GlOutputPlace(one, i) # Absent) IN IF found = <<>> THEN Absent ELSE LET type == found[1].type IN IF type.k = "array" THEN type.item.of ELSE type.of
       FormKind(i) == LET kind == GlFormats[GlImageAt(s, targets.colors[i]).format].kind IN IF kind \in {"int", "uint"} THEN kind ELSE "float"
-      isOther == \E i \in DOMAIN targets.colors : IF targets.colors[i] = Absent THEN FALSE ELSE IF made.fragment.version = 100 THEN FormKind(i) # "float" /\ i = 1 ELSE OutKind(i) # Absent /\ OutKind(i) # FormKind(i)
+      mask == GlGet(s, this, GLenum.COLOR_WRITEMASK)
+      isOther == isTwo /\ ~GlIsIdle(s, this) /\ (\E i \in DOMAIN mask : mask[i]) /\ \E i \in DOMAIN targets.colors : IF targets.colors[i] = Absent THEN FALSE ELSE OutKind(i) # FormKind(i)
   IN CASE program = Null -> GLenum.INVALID_OPERATION
        [] made = Absent -> GLenum.INVALID_OPERATION
        [] bare -> GLenum.INVALID_OPERATION
@@ -477,7 +479,7 @@ GlDraw(s, this, mode, elements, instances) ==
       deep == Put(colored, job.places.depth, IF isJoined THEN [done.frame.depth EXCEPT !.marks = done.frame.stencil.marks] ELSE done.frame.depth)
       whole == IF isJoined THEN deep ELSE Put(deep, job.places.stencil, done.frame.stencil)
   IN IF error # Absent THEN GlFail(s, this, error) ELSE IF elements.list = <<>> \/ instances = 0 THEN Ok(s, Undefined)
-     ELSE IF GlIsCaptureShort(s, this, program, mode, instances * Len(elements.corners)) THEN GlFail(s, this, GLenum.INVALID_OPERATION)
+     ELSE IF GlIsCaptureShort(s, this, program, mode, Len(elements.corners), instances) THEN GlFail(s, this, GLenum.INVALID_OPERATION)
      ELSE Ok(IF job.isIdle THEN done.s ELSE GlEnded(GlCounted(whole, this, done.frame.passed), this), Undefined)
 GlArraysDraw(s, this, mode, first, count, instances) ==
   LET error == GlCaptureError(s, this, mode, FALSE) IN
