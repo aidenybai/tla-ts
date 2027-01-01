@@ -84,7 +84,7 @@ const getOffset = (value: Value) => {
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };
 };
 
-const getSwapped = (isSwapped: boolean, left: Value, right: Value): [Value, Value] =>
+const getSwapped = <Item>(isSwapped: boolean, left: Item, right: Item): [Item, Item] =>
   isSwapped ? [right, left] : [left, right];
 
 const createTest = (value: Value, key: string, options: { isNegated: boolean }): JsValue =>
@@ -196,6 +196,51 @@ export const getArithmetic = (
       : new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor);
   }
   return createNumber(getBinary(ARITHMETIC[operator], leftTerm, rightTerm));
+};
+
+export type BitOperator = "&" | "|" | "^" | "<<" | ">>" | ">>>";
+
+const toInt32 = (term: Value) => getApplication("ToInt32", [term]);
+
+const getMasked = (operator: "&" | "|" | "^", term: Value, mask: number): Value | undefined => {
+  if (mask < 0) {
+    const kept = getMasked(operator === "&" ? "|" : operator === "|" ? "&" : "^", term, ~mask);
+    if (kept === undefined || operator === "^") {
+      return kept && getBinary(MINUS, getNumber(-1n), kept);
+    }
+    return getBinary(PLUS, kept, getNumber(BigInt(operator === "&" ? mask + 1 : mask)));
+  }
+  if (mask === 0) return operator === "&" ? ZERO : toInt32(term);
+  const unit = mask & -mask;
+  const size = mask / unit + 1;
+  return Number.isInteger(Math.log2(size))
+    ? getApplication(operator === "&" ? "BitAnd" : operator === "|" ? "BitOr" : "BitXor", [
+        term,
+        getNumber(BigInt(unit)),
+        getNumber(BigInt(size)),
+      ])
+    : undefined;
+};
+
+/** What a bitwise operator gives an integer that depends on the state and a number, where a formula says it for every integer. */
+export const getBits = (
+  operator: BitOperator,
+  left: JsValue,
+  right: JsValue,
+): JsValue | undefined => {
+  const isShift = operator === "<<" || operator === ">>" || operator === ">>>";
+  const [value, other] = getSwapped(!isShift && typeof left === "number", left, right);
+  const term = getIntegerTerm(value);
+  if (term === undefined || typeof other !== "number") return undefined;
+  if (!isShift) {
+    if (operator === "&" && (other | 0) === 0) return 0;
+    const masked = getMasked(operator, term, other | 0);
+    return masked && createNumber(masked);
+  }
+  const factor = getNumber(2n ** BigInt(other & 31));
+  if (operator === "<<") return createNumber(toInt32(getBinary(TIMES, term, factor)));
+  const converted = operator === ">>" ? toInt32(term) : getApplication("ToUint32", [term]);
+  return createNumber(getApplication("FloorDiv", [converted, factor]));
 };
 
 /** Whether a formula of integers can hold a number. */

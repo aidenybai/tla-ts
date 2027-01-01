@@ -127,6 +127,7 @@ const SLOW_TESTS = [
   "typescript-proof-trace",
   "typescript-prove",
   "typescript-prove-array-writes",
+  "typescript-prove-bits",
   "typescript-prove-callbacks",
   "typescript-prove-conditions",
   "typescript-prove-for-of",

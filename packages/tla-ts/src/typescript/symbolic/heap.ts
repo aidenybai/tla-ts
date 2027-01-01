@@ -595,15 +595,19 @@ export const createHeap = (
 
   const toConcrete = (value: JsValue, what = "a value that depends on the state") => {
     if (value instanceof JsObject || isPrimitive(value)) return value;
-    requireDescribed(value);
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
+    listValues(value);
+    throw refuse(what);
+  };
+
+  const listValues = (value: Symbolic | Quotient) => {
+    requireDescribed(value);
     requireKnown(value);
     listPlaces(
       value instanceof Symbolic
         ? value.value.text
         : `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`,
     );
-    throw refuse(what);
   };
 
   const isTrue = (value: JsValue) => {
@@ -1442,6 +1446,7 @@ export const createHeap = (
     requireKnown,
     resolve,
     toConcrete,
+    listValues,
     createPlain,
     createArray,
     createFunction,

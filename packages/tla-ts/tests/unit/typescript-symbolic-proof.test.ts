@@ -2812,6 +2812,16 @@ export const isCounted = () => count >= 0;
 `,
       "a TextDecoder that keeps part of its input for the next call",
     ],
+    ...[
+      ["| of two numbers", "(value | other) === 0", "|"],
+      ["1 << by a number", "(1 << value) > 0", "<<"],
+      ["& with bits apart from each other", "(value & 5) < 6", "&"],
+      ["** of a number", "value ** 2 >= 0", "**"],
+    ].map((refusal): [string, string, string] => [
+      refusal[0],
+      `${COUNTER}export const holds = (value: number, other: number) => count < 0 || other < 0 || ${refusal[1]};\n`,
+      `${refusal[2]} of a number that depends on the state`,
+    ]),
     [
       "a parameter property",
       `class Step {
