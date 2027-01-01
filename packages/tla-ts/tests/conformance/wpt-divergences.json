@@ -19063,5 +19063,90 @@
     "test": "dom/nodes/Node-isEqualNode.html",
     "subtest": "documents should not be compared based on properties",
     "reason": "Equal nodes implement the same interfaces (https://dom.spec.whatwg.org/#concept-node-equals). createDocument() makes an XMLDocument and createHTMLDocument() a Document, so the two differ. The test expects them to be equal."
+  },
+  {
+    "test": "dom/nodes/ParentNode-querySelector-escapes.html",
+    "subtest": "\" \" should match with \"# \"",
+    "reason": "CSS Syntax 3 leaves U+00A0 and U+2003 out of the characters that an identifier may hold, so the selector is invalid. https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point"
+  },
+  {
+    "test": "dom/nodes/ParentNode-querySelector-escapes.html",
+    "subtest": "\" \" should match with \"# \"",
+    "reason": "CSS Syntax 3 leaves U+00A0 and U+2003 out of the characters that an identifier may hold, so the selector is invalid. https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point"
+  },
+  {
+    "test": "domparsing/innerhtml-05.xhtml",
+    "subtest": "innerHTML in XHTML",
+    "reason": "The frame shows a data: address, whose origin is opaque, so the page can't read the frame's document. https://url.spec.whatwg.org/#concept-url-origin"
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/javascript-url-abort/javascript-url-abort-return-value-undefined.tentative.html",
+    "subtest": "Not aborting fetch for javascript:undefined navigation",
+    "reason": "HTML ends the page's other navigation as soon as a javascript: navigation begins, whatever the script returns. https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate"
+  },
+  {
+    "test": "html/browsers/sandboxing/sandbox-disallow-scripts-via-unsandboxed-popup.tentative.html",
+    "subtest": "Sandboxed => unsandboxed popup",
+    "reason": "HTML checks only the initiator's origin before it runs a javascript: address, and not its sandbox. https://github.com/whatwg/html/pull/5083 would change that. https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-to-a-javascript:-url"
+  },
+  {
+    "test": "html/browsers/the-window-object/open-close/open_fires_resize.tentative.html",
+    "subtest": "Opening a popup with specified size fires a resize event",
+    "reason": "CSSOM View fires the event when a viewport's size changes, and a new window keeps the size that it opens with. https://drafts.csswg.org/cssom-view-1/#document-run-the-resize-steps"
+  },
+  {
+    "test": "html/browsers/the-window-object/open-close/open_fires_resize.tentative.html",
+    "subtest": "Opening a popup fires a resize event",
+    "reason": "CSSOM View fires the event when a viewport's size changes, and a new window keeps the size that it opens with. https://drafts.csswg.org/cssom-view-1/#document-run-the-resize-steps"
+  },
+  {
+    "test": "html/browsers/the-window-object/open-close/open_fires_resize.tentative.html",
+    "subtest": "Opening a window fires a resize event",
+    "reason": "CSSOM View fires the event when a viewport's size changes, and a new window keeps the size that it opens with. https://drafts.csswg.org/cssom-view-1/#document-run-the-resize-steps"
+  },
+  {
+    "test": "html/browsers/the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html",
+    "subtest": "synchronously navigate iframe with no initial src.",
+    "reason": "HTML loads a frame of about:blank while the script inserts it, and the test notes that it is outdated. https://html.spec.whatwg.org/multipage/iframe-embed-object.html#process-the-iframe-attributes"
+  },
+  {
+    "test": "html/browsers/the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html",
+    "subtest": "after the first iframe load event, navigate iframe with no initial src.",
+    "reason": "HTML loads a frame of about:blank while the script inserts it, and the test notes that it is outdated. https://html.spec.whatwg.org/multipage/iframe-embed-object.html#process-the-iframe-attributes"
+  },
+  {
+    "test": "html/browsers/the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html",
+    "subtest": "synchronously navigate iframe with initial src == \"\".",
+    "reason": "HTML loads a frame of about:blank while the script inserts it, and the test notes that it is outdated. https://html.spec.whatwg.org/multipage/iframe-embed-object.html#process-the-iframe-attributes"
+  },
+  {
+    "test": "html/browsers/the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html",
+    "subtest": "after the first iframe load event, navigate iframe with initial src == \"\".",
+    "reason": "HTML loads a frame of about:blank while the script inserts it, and the test notes that it is outdated. https://html.spec.whatwg.org/multipage/iframe-embed-object.html#process-the-iframe-attributes"
+  },
+  {
+    "test": "html/browsers/the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html",
+    "subtest": "synchronously navigate iframe with initial src == \"about:blank\".",
+    "reason": "HTML loads a frame of about:blank while the script inserts it, and the test notes that it is outdated. https://html.spec.whatwg.org/multipage/iframe-embed-object.html#process-the-iframe-attributes"
+  },
+  {
+    "test": "html/browsers/the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html",
+    "subtest": "after the first iframe load event, navigate iframe with initial src == \"about:blank\".",
+    "reason": "HTML loads a frame of about:blank while the script inserts it, and the test notes that it is outdated. https://html.spec.whatwg.org/multipage/iframe-embed-object.html#process-the-iframe-attributes"
+  },
+  {
+    "test": "html/browsers/the-window-object/window-reuse.tentative.html",
+    "subtest": "synchronously navigating window away from initial about:blank should not reuse window",
+    "reason": "HTML keeps the window of the initial about:blank when a document of the same origin replaces it. https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object"
+  },
+  {
+    "test": "html/browsers/the-window-object/security-window/window-security.https.html",
+    "subtest": "A SecurityError exception must be thrown when window.onmousewheel is accessed from a different origin.",
+    "reason": "HTML has no onmousewheel handler. https://html.spec.whatwg.org/multipage/webappapis.html#event-handlers-on-elements,-document-objects,-and-window-objects"
+  },
+  {
+    "test": "html/browsers/browsing-the-web/navigating-across-documents/plugin-document.historical.html",
+    "subtest": "Same-origin PDFs must not create accessible Document objects",
+    "reason": "HTML lets a browser have no PDF viewer. The model has none, so it downloads the file and the frame keeps its first document. https://html.spec.whatwg.org/multipage/system-state.html#pdf-viewing-support"
   }
 ]
