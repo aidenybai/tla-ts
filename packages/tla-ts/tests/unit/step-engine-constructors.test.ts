@@ -229,6 +229,7 @@ export const hold = (holder: Holder) => {
         countStatesInNode(source, [call.slice(4, -1)], "0");
         return true;
       } catch {
+        // HACK: the test keeps only the inputs that Node's constructor accepts
         return false;
       }
     }),

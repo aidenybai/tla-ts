@@ -78,7 +78,10 @@ export const clockBoundToTla = (bound: ClockBoundNative): Value => {
   return tla;
 };
 
-export const clockSumNative = (left: ClockBoundNative, right: ClockBoundNative): ClockBoundNative =>
+export const clockSumNative = (
+  left: ClockBoundNative,
+  right: ClockBoundNative,
+): ClockBoundNative =>
   left.isInf || right.isInf
     ? CLOCK_INF_NATIVE
     : { isInf: false, c: left.c + right.c, ns: left.ns && right.ns, tla: undefined };
@@ -90,8 +93,10 @@ const clockTighterNative = (left: ClockBoundNative, right: ClockBoundNative): bo
   return !left.ns && right.ns;
 };
 
-export const clockMinNative = (left: ClockBoundNative, right: ClockBoundNative): ClockBoundNative =>
-  clockTighterNative(right, left) ? right : left;
+export const clockMinNative = (
+  left: ClockBoundNative,
+  right: ClockBoundNative,
+): ClockBoundNative => (clockTighterNative(right, left) ? right : left);
 
 interface ClockTerm {
   plus: number;

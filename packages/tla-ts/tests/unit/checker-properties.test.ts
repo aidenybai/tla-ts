@@ -11,8 +11,16 @@ interface Arithmetic {
   value: number;
 }
 
-const getGreatestCommonDivisor = (left: number, right: number): number =>
-  right === 0 ? left : getGreatestCommonDivisor(right, left % right);
+const getGreatestCommonDivisor = (left: number, right: number): number => {
+  let currentLeft = left;
+  let currentRight = right;
+  for (;;) {
+    if (currentRight === 0) return currentLeft;
+    const nextLeft = currentRight;
+    currentRight = currentLeft % currentRight;
+    currentLeft = nextLeft;
+  }
+};
 
 const arithmetic = gen.recursive<Arithmetic | undefined>(
   gen
