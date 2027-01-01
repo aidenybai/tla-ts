@@ -19053,5 +19053,15 @@
     "test": "dom/nodes/moveBefore/moveBefore-into-disconnecting-subtree-iframe.html",
     "subtest": "moveBefore() uses updated document if disconnecting moved iframe adopts both nodes",
     "reason": "A removed node has left its parent before its removing steps destroy a frame (https://dom.spec.whatwg.org/#concept-node-remove). So moveBefore() throws, since the two nodes have different roots (https://dom.spec.whatwg.org/#move). The test expects it to move the frame."
+  },
+  {
+    "test": "domparsing/XMLSerializer-serializeToString.html",
+    "subtest": "Check if a prefix bound to an empty namespace URI (\"no namespace\") serialize",
+    "reason": "An element without a namespace, where none is inherited either, drops its own default namespace declaration (https://w3c.github.io/DOM-Parsing/#xml-serializing-an-element-node). The test expects it to stay."
+  },
+  {
+    "test": "dom/nodes/Node-isEqualNode.html",
+    "subtest": "documents should not be compared based on properties",
+    "reason": "Equal nodes implement the same interfaces (https://dom.spec.whatwg.org/#concept-node-equals). createDocument() makes an XMLDocument and createHTMLDocument() a Document, so the two differ. The test expects them to be equal."
   }
 ]

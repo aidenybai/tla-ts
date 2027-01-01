@@ -92671,7 +92671,7 @@ XmlDocument(s, text, type, url) == LET made == XmlParseDocument(s, text, type, u
 XmlScope(s, element) ==
   LET slots == O(s, element).slots
       above == IF slots.parent = Null THEN <<>> ELSE IF WebIs(s, slots.parent, "Element") THEN XmlScope(s, slots.parent) ELSE <<>>
-      own == <<<<IF slots.prefix = Null THEN <<>> ELSE slots.prefix.value, IF slots.ns = Null THEN <<>> ELSE slots.ns.value>>>>
+      own == IF slots.ns = Null THEN <<>> ELSE <<<<IF slots.prefix = Null THEN <<>> ELSE slots.prefix.value, slots.ns.value>>>>
       declared == SelectSeq(slots.attrs, LAMBDA attr : attr.ns = WebXmlnsNamespace)
   IN above \o [i \in DOMAIN declared |-> <<IF declared[i].prefix = Null THEN <<>> ELSE declared[i].local, declared[i].value>>] \o own
 XmlFragment(s, target, text) ==
@@ -92725,7 +92725,7 @@ XmlOutElement(s, node, inherited, given, n) ==
       passed == IF default = Absent THEN inherited ELSE XmlOrNull(default)
       isSame == inherited = ns
       isDefault == IF default = Absent THEN FALSE ELSE XmlOrNull(default) = ns
-      kind == CASE isSame -> "same" [] candidate # Absent /\ ~(slots.prefix = Null /\ isDefault) -> "known" [] slots.prefix # Null -> "made" [] ~isDefault -> "default" [] OTHER -> "own"
+      kind == CASE isSame -> "same" [] candidate # Absent -> "known" [] slots.prefix # Null -> "made" [] ~isDefault -> "default" [] OTHER -> "own"
       name == CASE kind = "same" /\ ns = WebXmlNamespace -> N("xml:") \o slots.local
                 [] kind = "known" -> candidate \o <<58>> \o slots.local
                 [] kind = "made" -> prefix \o <<58>> \o slots.local
