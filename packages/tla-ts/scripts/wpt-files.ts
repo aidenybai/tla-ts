@@ -342,7 +342,10 @@ export const readResource = (path: string, origin: string): PageResource[] => {
   if (charset !== "utf-8" && !isAscii(readBytes(path)))
     return [{ url, type, source: readBytes(path), headers }];
   const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
-  return isMarkup && source.includes("{{location[")
+  const isTemplate = isMarkup
+    ? source.includes("{{location[")
+    : /(?<!\.(?:sub|window))\.js$/.test(path) && source.includes("{{GET[");
+  return isTemplate
     ? [{ url, type, source: Buffer.from(source), headers }]
     : [{ url, type, source, charset, headers }];
 };
@@ -578,6 +581,7 @@ const SERVER_TEXT = [
   "wpt-server-isolation.tla",
   "wpt-server-preloads.tla",
   "wpt-server-fetch.tla",
+  "wpt-server-html.tla",
 ]
   .map((name) => foldNames(readFileSync(join(CONFORMANCE_DIRECTORY, name), "utf8")))
   .join("\n");
