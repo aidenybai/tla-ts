@@ -55,3 +55,14 @@ if (shadow?.innerHTML !== "<b>dark</b>") throw new Error("the clone has no shado
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://github.com/web-platform-tests/wpt/blob/master/focus/iframe-focuses-parent-same-site.html
+it("keeps a window behind the one that asks for its focus", async () => {
+  expect(
+    await checkPage(`<script>
+window.onfocus = () => { throw new Error("the window came to the front"); };
+const popup = window.open("");
+popup.onfocus = () => new popup.Function("opener.focus()")();
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
