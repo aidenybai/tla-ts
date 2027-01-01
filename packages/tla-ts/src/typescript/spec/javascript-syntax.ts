@@ -33,8 +33,8 @@ const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 const KEYWORD_ESCAPE_CODE = 1260;
 const INVALID_CHARACTER_CODE = 1127;
 
-// TypeScript reports legacy octals, \8, \9 and o?.#x, yet builds the node and value that V8 does.
-export const NODE_KEEPING_CODES = new Set([1121, 1487, 1488, 1489, 18030]);
+// TypeScript reports legacy octals, \8, \9, o?.#x, f<T>.x and the types A | () => B and A & () => B, yet builds the node and value that V8 does.
+export const NODE_KEEPING_CODES = new Set([1121, 1385, 1387, 1477, 1487, 1488, 1489, 18030]);
 
 const getCookedName = (text: string) =>
   text.replace(new RegExp(ESCAPE, "g"), (escape) =>

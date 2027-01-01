@@ -48,17 +48,31 @@ describe("prove refuses a program that doesn't parse", () => {
     );
   });
 
-  it("proves syntax that Node runs and TypeScript reports", async () => {
-    const source = `class Count {
-  #size = 1;
-  static read(count?: Count) {
-    return count?.#size ?? 0;
-  }
-}
-let size = 0;
-export const step = () => { size = Count.read(new Count()); };
-${CLAIM}`;
-    await expect(getProof(source)).resolves.toBeDefined();
+  it.each([
+    [
+      "a private name after ?.",
+      "class Count { #size = 1; static read(count?: Count) { return count?.#size ?? 0; } }",
+      "Count.read(new Count())",
+    ],
+    ["a function type in a union", "let last: null | () => void = null;", "last === null ? 1 : 0"],
+    [
+      "a function type in an intersection",
+      "let last: null | (object & () => void) = null;",
+      "last === null ? 1 : 0",
+    ],
+    ["a letter of a new Unicode version", "const _\u0897 = 1;", "size + 1"],
+    ["a field named with an escape", "class Box { st\\u0061tic\n size = 1; }", "size + 1"],
+    ["a type parameter named in", "type Kept<in in> = 1;", "size + 1"],
+  ])("proves %s, which Node runs and TypeScript reports", async (_title, declaration, next) => {
+    const source = `let size = 0;\n${declaration}\nexport const step = () => { size = ${next}; };\n${CLAIM}`;
+    expect((await getProof(source)).isCompiled).toBe(false);
+  });
+
+  it("proves a program that imports a file with a variable named await", async () => {
+    const source = `import { bump } from "./bump.cjs";\nlet size = 0;\nexport const step = () => { size = bump(size); };\n${CLAIM}`;
+    const bump = "var await = 1; var kept = await; exports.bump = (by) => by + 1;\n";
+    const files = new Map([["/bump.cjs", bump]]);
+    await expect(getProof(source, files, "/spec.mjs")).resolves.toBeDefined();
   });
 
   it("refuses a JavaScript file", async () => {

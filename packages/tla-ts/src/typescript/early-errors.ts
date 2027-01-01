@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
 import { splitNodeLines } from "../paths";
 import { isErrorNamed } from "../realm-checks";
+import { isJavaScriptFile } from "./context";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
@@ -178,6 +179,35 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
           arrow: lines[3] === "" && lines[4] === message ? lines.slice(1, 3).join("\n") : undefined,
         },
       };
+};
+
+const READ_CHECK = `
+const { stripTypeScriptTypes } = require("node:module");
+const vm = require("node:vm");
+const written = require("node:fs").readFileSync(0, "utf8");
+const code = process.argv[1] === "js" ? written : stripTypeScriptTypes(written);
+try {
+  new vm.SourceTextModule(code);
+} catch {
+  vm.compileFunction(code, ["exports", "require", "module", "__filename", "__dirname"]);
+}`;
+
+export const canNodeRead = (sourceFile: ts.SourceFile) => {
+  const host = globalThis.process;
+  const childProcess = host?.getBuiltinModule?.("node:child_process");
+  if (childProcess === undefined) return false;
+  const run = childProcess.spawnSync(
+    host.versions.bun === undefined ? host.execPath : "node",
+    [
+      "--experimental-vm-modules",
+      "--no-warnings",
+      "-e",
+      READ_CHECK,
+      isJavaScriptFile(sourceFile.fileName) ? "js" : "ts",
+    ],
+    { input: sourceFile.text, encoding: "utf8" },
+  );
+  return run.status === 0;
 };
 
 export const getModuleSyntaxError = (path: string, text: string) =>

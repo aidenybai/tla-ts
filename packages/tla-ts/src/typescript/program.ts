@@ -11,6 +11,7 @@ import {
 } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
+import { canNodeRead } from "./early-errors";
 import { NODE_KEEPING_CODES } from "./spec/javascript-syntax";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
@@ -2549,12 +2550,16 @@ export const createProgram = (
     checker,
     options: program.getCompilerOptions(),
     hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
-    findSyntaxError: () =>
-      program
-        .getSourceFiles()
-        .filter((file) => !file.isDeclarationFile && !program.isSourceFileFromExternalLibrary(file))
-        .flatMap((file) => program.getSyntacticDiagnostics(file))
-        .find((error) => !NODE_KEEPING_CODES.has(error.code)),
+    findSyntaxError: () => {
+      for (const file of program.getSourceFiles()) {
+        if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
+        const errors = program
+          .getSyntacticDiagnostics(file)
+          .filter((error) => !NODE_KEEPING_CODES.has(error.code));
+        if (errors.length > 0 && !canNodeRead(file)) return errors[0];
+      }
+      return undefined;
+    },
   };
 };
 
