@@ -20098,5 +20098,480 @@
     "test": "css/css-anchor-position/scroll-to-anchored-fixed-006.html",
     "subtest": "looks like its reference",
     "reason": "Any \"position-area\" but \"none\" makes a box compensate for scrolling on both axes (https://drafts.csswg.org/css-anchor-position-1/#compensate-for-scroll). The test expects a box with \"span-all\" not to follow its anchor on the vertical axis."
+  },
+  {
+    "test": "accname/name/comp_content_visibility.tentative.html",
+    "subtest": "Label: HTML heading element under content-visibility auto condition",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches. content-visibility: auto does not hide an element (https://w3c.github.io/accname/#comp_hidden_not_referenced)."
+  },
+  {
+    "test": "accname/name/comp_content_visibility.tentative.html",
+    "subtest": "Label: HTML button element under content-visibility auto condition",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches. content-visibility: auto does not hide an element (https://w3c.github.io/accname/#comp_hidden_not_referenced)."
+  },
+  {
+    "test": "accname/name/comp_content_visibility.tentative.html",
+    "subtest": "Label: HTML link element under content-visibility auto condition",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches. content-visibility: auto does not hide an element (https://w3c.github.io/accname/#comp_hidden_not_referenced)."
+  },
+  {
+    "test": "accname/name/comp_label.html",
+    "subtest": "label valid on div with tooltip role",
+    "reason": "WAI-ARIA lets no author name a tooltip with aria-label (https://w3c.github.io/aria/#tooltip)."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "button with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "heading with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "link with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content.html",
+    "subtest": "heading name from content with text-transform:full-size-kana",
+    "reason": "AccName has no rule for text-transform (https://w3c.github.io/accname/#comp_name_from_content). The test expects every value but this one to change the name."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_invalidation.html",
+    "subtest": "button with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_invalidation.html",
+    "subtest": "heading with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_invalidation.html",
+    "subtest": "link with alt counter on ::before",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_multi_instance.html",
+    "subtest": "first button",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_multi_instance.html",
+    "subtest": "heading",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_content_alt_counter_multi_instance.html",
+    "subtest": "link",
+    "reason": "AccName adds generated content to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_before), and the alternative text of the counter has none. The test expects one."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "alertdialog role, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "article role, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "dialog role, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "native dialog element, name from heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_heading.tentative.html",
+    "subtest": "article role, name from DFS heading",
+    "reason": "AccName has no step that names an element from a heading inside (https://w3c.github.io/accname/#comp_name_from_content). The test follows a pull request that was closed (https://github.com/w3c/aria/pull/1860)."
+  },
+  {
+    "test": "accname/name/comp_name_from_pseudo_content_marker.tentative.html",
+    "subtest": "name from ul > listitem with custom ::marker with explicit alt text",
+    "reason": "AccName adds the text of a marker to a name without a space (https://w3c.github.io/accname/#comp_name_from_content_pseudo_element_marker). The test expects one."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/area.html",
+    "subtest": "area expecting name from empty alt",
+    "reason": "HTML-AAM takes the alt attribute of an area element before its title (https://w3c.github.io/html-aam/#accname-computation). The test expects another name although the element has an alt attribute."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/area.html",
+    "subtest": "area expecting name from title",
+    "reason": "HTML-AAM takes the alt attribute of an area element before its title (https://w3c.github.io/html-aam/#accname-computation). The test expects another name although the element has an alt attribute."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/area.html",
+    "subtest": "area expecting name to be empty",
+    "reason": "HTML-AAM takes the alt attribute of an area element before its title (https://w3c.github.io/html-aam/#accname-computation). The test expects another name although the element has an alt attribute."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/input-image.html",
+    "subtest": "input[type=\"image\"] expecting name from empty alt",
+    "reason": "HTML-AAM goes on to the title attribute when the alt attribute of an image button is empty (https://w3c.github.io/html-aam/#accname-computation)."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from 2 aria-labelledby refs",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from 1 aria-labelledby ref",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from aria-label",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/phrasing-elements.html",
+    "subtest": "rp expecting name from title",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of rp elements, which the HTML style sheet hides."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from 2 aria-labelledby refs",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from 1 aria-labelledby ref",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from aria-label",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "subtest": "dialog expecting name from title",
+    "reason": "AccName gives an element that is not rendered an empty name (https://w3c.github.io/accname/#comp_hidden_not_referenced). The test reads the name of dialog elements that are closed."
+  },
+  {
+    "test": "svg-aam/role/role-img.tentative.html",
+    "subtest": "Label: el-image (label from image>title element)",
+    "reason": "The HTML parser turns an image tag into an img element (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody), which has no title element inside."
+  },
+  {
+    "test": "svg-aam/role/role-img.tentative.html",
+    "subtest": "Role: el-image (empty label due to missing image>title element)",
+    "reason": "The HTML parser turns an image tag into an img element (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody), which has no title element inside."
+  },
+  {
+    "test": "svg-aam/role/role-img.tentative.html",
+    "subtest": "Role: el-image (label from image>title element)",
+    "reason": "The HTML parser turns an image tag into an img element (https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody), which has no title element inside."
+  },
+  {
+    "test": "svg-aam/role/roles.tentative.html",
+    "subtest": "svg",
+    "reason": "SVG-AAM leaves these roles open, and the test expects the placeholder \"UNDEFINED in SVG-AAM\" (https://w3c.github.io/svg-aam/#mapping_role_table)."
+  },
+  {
+    "test": "svg-aam/role/roles.tentative.html",
+    "subtest": "svg-text",
+    "reason": "SVG-AAM leaves these roles open, and the test expects the placeholder \"UNDEFINED in SVG-AAM\" (https://w3c.github.io/svg-aam/#mapping_role_table)."
+  },
+  {
+    "test": "svg-aam/role/roles.tentative.html",
+    "subtest": "svg-symbol",
+    "reason": "SVG-AAM leaves these roles open, and the test expects the placeholder \"UNDEFINED in SVG-AAM\" (https://w3c.github.io/svg-aam/#mapping_role_table)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind one wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind several wrappers",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind a presentational wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action behind an independently nameable wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: preserve wrapper text surrounding an excluded action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an aria-labelledby target",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: the current node's aria-actions do not replace the root node's IDREFs",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: a node uses its own aria-actions when it is the root node",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an explicit native label",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside a wrapping native label",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an interestfor naming target",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude an action inside an image input's hint naming target",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: an interestfor description includes the action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: a hint popover description includes the action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: an aria-describedby description includes the action",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: querying the host does not change the action's own name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html",
+    "subtest": "aria-actions: exclude many referenced descendants without changing independent target names",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: adding and removing the attribute updates the root node's name from content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: replacing the IDREF list changes which referenced node is excluded",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: changing a referenced node's ID updates the root node's name from content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: inserting a referenced descendant leaves the root node's name from content unchanged",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html",
+    "subtest": "aria-actions: unreferenced text updates the root node's name while excluded text updates only the referenced node's name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html",
+    "subtest": "aria-actions: exclude a rendered child node matching an IDREF",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html",
+    "subtest": "aria-actions: exclude a referenced child button but retain an unreferenced child button",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html",
+    "subtest": "aria-actions: exclude every rendered child node matching an IDREF",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html",
+    "subtest": "aria-actions: exclude referenced child nodes and referenced descendants in one list",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html",
+    "subtest": "aria-actions: duplicate and unresolved IDREFs do not affect unreferenced content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html",
+    "subtest": "aria-actions: exclude a referenced node assigned to a slot",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html",
+    "subtest": "aria-actions: exclude a referenced descendant assigned to a slot behind a shadow wrapper",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: exclude an action's aria-label from the host name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: exclude an action's referenced label from the host name",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: exclude an action's descendants and generated content",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "subtest": "aria-actions: preserve generated content on the root node",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] ariaActionsElements is null by default",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[ElementInternals] ariaActionsElements is null by default",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Content attribute with resolvable IDREFs reflects to those elements",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Unresolvable IDREFs reflect to an empty list",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] IDL setter writes empty string to the aria-actions content attribute",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Setting to [] writes empty string to the content attribute",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Disconnecting a target hides it; reconnecting restores it",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] IDL setter takes precedence over the content attribute value",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/aria-actions/idl-reflection.tentative.html",
+    "subtest": "[Element] Cross-shadow-tree targets are filtered out",
+    "reason": "The WAI-ARIA draft has no aria-actions attribute. The test follows an open pull request (https://github.com/w3c/aria/pull/1805)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=1] with invalid div[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=4] with invalid div[role=heading][aria-level=3] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=5] with invalid div[role=heading][aria-level=6] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=1] with text contents and invalid div[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "button[role=heading][aria-level=1] with text contents and invalid span[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "p[role=heading][aria-level=1] with text contents and invalid span[role=heading][aria-level=2] descendant",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=2] invalidly nested inside div[role=heading][aria-level=1] should not, if imitating native html-aam behavior, have any DOM ancestor with a heading role",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/heading/invalid-nesting.tentative.html",
+    "subtest": "div[role=heading][aria-level=3] invalidly nested inside div[role=heading][aria-level=1] > div[role=heading][aria-level=2] should not, if imitating native html-aam behavior, have any DOM ancestor with a heading role",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches, or wants nested headings to lose their role, which WAI-ARIA does not ask for (https://w3c.github.io/aria/#heading)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "non-focusable ARIA[role=button] nesting non-focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "focusable ARIA[role=button] nesting non-focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "non-focusable ARIA[role=button] nesting focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "focusable ARIA[role=button] nesting focusable ARIA[role=button]",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "subtest": "JS injected HTML button within another HTML button",
+    "reason": "The test expects the placeholder SPEC_AMBIGUOUS_LOG_VALUE for an open question, which no role or name matches (https://w3c.github.io/aria/#tree_exclusion)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html",
+    "subtest": "presentational roles conflict - table[role=none] td[aria-describedby]",
+    "reason": "WAI-ARIA lets an element with a global attribute keep its role inside a list or table whose role is none (https://w3c.github.io/aria/#conflict_resolution_presentation_none). The test follows an open pull request (https://github.com/w3c/aria/pull/2237)."
+  },
+  {
+    "test": "wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html",
+    "subtest": "presentational roles conflict - table.with-style[role=none] td[aria-describedby]",
+    "reason": "WAI-ARIA lets an element with a global attribute keep its role inside a list or table whose role is none (https://w3c.github.io/aria/#conflict_resolution_presentation_none). The test follows an open pull request (https://github.com/w3c/aria/pull/2237)."
   }
 ]
