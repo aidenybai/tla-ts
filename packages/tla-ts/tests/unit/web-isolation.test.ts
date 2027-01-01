@@ -35,7 +35,7 @@ it("reads a response's opener policy", async () => {
         (entry) =>
           `SealOpener(${getList(entry[0])}, ${String(entry[1]).toUpperCase()}).value = N("${entry[2]}")`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -61,7 +61,7 @@ it("tells whether a navigation leaves its browsing context group", async () => {
         (entry) =>
           `SealSwitches(${String(entry[0]).toUpperCase()}, [value |-> N("${entry[1]}"), origin |-> ${getUrl(entry[2])}], [value |-> N("${entry[3]}"), origin |-> ${getUrl(own)}])`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => String(entry[4]).toUpperCase()));
 });
@@ -89,7 +89,7 @@ it("checks a response's resource policy against an embedder policy", async () =>
         (entry) =>
           `SealLets(N("${entry[0]}"), ${getUrl("https://www.one.example/")}, [list |-> ${getList(entry[2] === undefined ? {} : { "cross-origin-resource-policy": entry[2] })}, urls |-> <<${getUrl(entry[1])}>>], ${String(entry[3]).toUpperCase()})`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => String(entry[4]).toUpperCase()));
 });
@@ -116,7 +116,7 @@ it("tells whether a frame's policies are as strict as its embedder asks", async 
         (entry) =>
           `DemandCovers(DemandPolicy(N("${entry[0]}")), ${self}, <<DemandPolicy(N("${entry[1]}"))>>, ${self})`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => String(entry[2]).toUpperCase()));
 });
@@ -152,7 +152,7 @@ it("divides a viewport where a display folds", async () => {
         (entry) =>
           `${getSpans(entry[0])} = <<${entry[1].map((span) => `<<N("${span[0]}"), N("${span[1]}")>>`).join(", ")}>>`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });

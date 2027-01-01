@@ -26,7 +26,7 @@ const getColors = (value: string) =>
 const checkColors = async (rows: string[][]) => {
   const shown = await print(
     rows.map((row) => `(${getColors(row[0])}) = <<N("${row[1]}"), N("${row[2]}")>>`),
-    false,
+    { isNative: false },
   );
   expect(rows.map((row, index) => [row[0], shown[index]])).toEqual(
     rows.map((row) => [row[0], "TRUE"]),

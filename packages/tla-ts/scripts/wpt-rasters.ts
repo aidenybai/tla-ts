@@ -35,9 +35,15 @@ export const createRaster = (bounds: Bounds, names: Mark[]): Raster => {
   };
 };
 
-export const getMark = (names: Mark[], name: string, isUnknown: boolean) => {
-  const known = names.findIndex((mark) => mark.name === name && mark.isUnknown === isUnknown);
-  return known === -1 ? names.push({ name, isUnknown }) : known + 1;
+interface MarkOptions {
+  isUnknown: boolean;
+}
+
+export const getMark = (names: Mark[], name: string, options: MarkOptions) => {
+  const known = names.findIndex(
+    (mark) => mark.name === name && mark.isUnknown === options.isUnknown,
+  );
+  return known === -1 ? names.push({ name, isUnknown: options.isUnknown }) : known + 1;
 };
 
 export const readRaster = (canvas: Canvas): Raster => {
@@ -55,7 +61,7 @@ export const readRaster = (canvas: Canvas): Raster => {
     raster.blues[spot] = (color % 256) / 255;
     raster.alphas[spot] = alpha;
     if (name === undefined) continue;
-    const mark = marks.get(name) ?? getMark(raster.names, name, ink < 0);
+    const mark = marks.get(name) ?? getMark(raster.names, name, { isUnknown: ink < 0 });
     marks.set(name, mark);
     raster.marks[spot] = mark;
   }
@@ -102,10 +108,14 @@ export const getPixel = (raster: Raster, spot: number, isLinear: boolean): Pixel
   return [red, green, blue, alpha];
 };
 
-export const setPixel = (raster: Raster, spot: number, pixel: Pixel, isLinear: boolean) => {
+interface PixelOptions {
+  isLinear: boolean;
+}
+
+export const setPixel = (raster: Raster, spot: number, pixel: Pixel, options: PixelOptions) => {
   const [red, green, blue] = pixel
     .slice(0, 3)
-    .map((channel) => (isLinear ? fromLinear(clampShare(channel)) : clampShare(channel)));
+    .map((channel) => (options.isLinear ? fromLinear(clampShare(channel)) : clampShare(channel)));
   raster.reds[spot] = red;
   raster.greens[spot] = green;
   raster.blues[spot] = blue;
@@ -116,11 +126,9 @@ export const joinMarks = (names: Mark[], marks: readonly number[]) => {
   const own = [...new Set(marks.filter((mark) => mark > 0))];
   if (own.length < 2) return own[0] ?? 0;
   const parts = own.map((mark) => names[mark - 1]);
-  return getMark(
-    names,
-    parts.map((mark) => mark.name).join("+"),
-    parts.some((mark) => mark.isUnknown),
-  );
+  return getMark(names, parts.map((mark) => mark.name).join("+"), {
+    isUnknown: parts.some((mark) => mark.isUnknown),
+  });
 };
 
 /** Makes a raster whose pixels each come from the ones at the same place in others. */
@@ -134,7 +142,7 @@ export const combineRasters = (
     const pixels = inputs.map((input) => getPixel(input, spot, isLinear));
     const pixel = getCombined(pixels, spot);
     if (pixel[3] <= 0) continue;
-    setPixel(result, spot, pixel, isLinear);
+    setPixel(result, spot, pixel, { isLinear });
     const marks = inputs.map((input) => (input.alphas[spot] > 0 ? input.marks[spot] : 0));
     result.marks[spot] = joinMarks(result.names, marks);
   }
@@ -164,12 +172,9 @@ export const spreadRaster = (
   for (let spot = 0; spot < size; spot += 1) {
     const alpha = clampShare(alphas[spot]);
     if (alpha <= 0) continue;
-    setPixel(
-      result,
-      spot,
-      [reds[spot] / alpha, greens[spot] / alpha, blues[spot] / alpha, alpha],
+    setPixel(result, spot, [reds[spot] / alpha, greens[spot] / alpha, blues[spot] / alpha, alpha], {
       isLinear,
-    );
+    });
     result.marks[spot] = mark(spot);
   }
   return result;
@@ -188,11 +193,9 @@ const findMarks = (input: Raster, reach: readonly number[], name: string) => {
   }
   if (found.size === 0) return () => 0;
   const parts = [...found].map((mark) => input.names[mark - 1]);
-  const joined = getMark(
-    input.names,
-    `${name} ${parts.map((mark) => mark.name).join("+")}`,
-    parts.some((mark) => mark.isUnknown),
-  );
+  const joined = getMark(input.names, `${name} ${parts.map((mark) => mark.name).join("+")}`, {
+    isUnknown: parts.some((mark) => mark.isUnknown),
+  });
   return (spot: number) => {
     const column = spot % input.width;
     const row = Math.floor(spot / input.width);

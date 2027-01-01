@@ -60,7 +60,7 @@ describe("attached backgrounds", () => {
         ["padding-box", "content-box", "border-box"].map(
           (origin) => `SketchScrolled(${FRAGMENT}, N("${origin}"))`,
         ),
-        isNative,
+        { isNative },
       ),
     ).toEqual(["<<-6, -29, 144, 276>>", "<<2, -24, 130, 264>>", "<<-10, -30, 150, 280>>"]);
   });
@@ -90,7 +90,7 @@ it("places the background of a row in a cell by the row", async () => {
       [
         `SketchMooring([s |-> [objs |-> <<>>], doc |-> Null], ${cell}, Null, N("scroll"), N("padding-box"))`,
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<-6400, 0, 12800, 1280>>"]);
 });

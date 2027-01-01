@@ -191,16 +191,16 @@ const drawRaster = (
     const pointX = like.left + (spot % like.width) + MIDDLE;
     const pointY = like.top + Math.floor(spot / like.width) + MIDDLE;
     const shade = getShade(pointX, pointY);
-    if (shade !== undefined) setPixel(result, spot, getShadePixel(shade, 1), false);
+    if (shade !== undefined) setPixel(result, spot, getShadePixel(shade, 1), { isLinear: false });
   }
   return result;
 };
 
 const fillRaster = (like: Raster, pixel: Pixel | undefined, what: string) => {
   const result = createRaster(like, like.names);
-  const mark = pixel === undefined ? getMark(like.names, what, true) : 0;
+  const mark = pixel === undefined ? getMark(like.names, what, { isUnknown: true }) : 0;
   for (let spot = 0; spot < result.alphas.length; spot += 1) {
-    setPixel(result, spot, pixel ?? [0, 0, 0, 1], false);
+    setPixel(result, spot, pixel ?? [0, 0, 0, 1], { isLinear: false });
     result.marks[spot] = mark;
   }
   return result;
@@ -386,7 +386,7 @@ const convolveRaster = (
       const over = work.isAlphaKept ? 1 : alpha;
       const added = work.bias * (work.isAlphaKept ? 1 : input.alphas[spot]);
       const [red, green, blue] = sums.map((sum) => (sum / work.divisor + added) / over);
-      setPixel(result, spot, [red, green, blue, alpha], isLinear);
+      setPixel(result, spot, [red, green, blue, alpha], { isLinear });
       result.marks[spot] = joinMarks(input.names, marks);
     }
   }
@@ -402,7 +402,7 @@ const makeNoise = (like: Raster, work: Extract<Work, { kind: "noise" }>, isLinea
     const [red, green, blue, alpha] = [0, 1, 2, 3].map((channel) =>
       Math.min(1, Math.max(0, getNoise(channel, pointX, pointY))),
     );
-    if (alpha > 0) setPixel(result, spot, [red, green, blue, alpha], isLinear);
+    if (alpha > 0) setPixel(result, spot, [red, green, blue, alpha], { isLinear });
   }
   return result;
 };

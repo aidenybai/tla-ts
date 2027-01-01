@@ -1,10 +1,11 @@
+import { CODE_KINDS } from "../../lazy-body";
 import { getChildren, type Definition, type Expression, type OperatorDefinition } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
 import { FRAME_ARG_KINDS, SUSPENDING_STEPS, type FrameArg } from "../../js-tla-frames";
 import { mapChildren } from "../../instances";
 import { parseModule } from "../../parser";
 import { printDefinition } from "../../printer";
-import { CODE_KINDS, getCodeStore } from "./code-store";
+import { getCodeStore } from "./code-store";
 import { type CodeDefinition, forEachBodyName, materializeDefinition, walkCode } from "./code-tree";
 
 const LOCATION = { line: 0, column: 0 };

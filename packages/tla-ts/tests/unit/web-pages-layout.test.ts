@@ -1,19 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { expect, it, onTestFinished } from "vite-plus/test";
-import { compilePageFile } from "../../src/cli/page";
-import { prepareWebRuntime } from "../../src/compile";
-import { check } from "../../src/parallel";
+import { expect, it } from "vite-plus/test";
+import { checkPage } from "./web-page-check";
 
 it("lays out boxes and scrolls to them", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "web-pages-layout-"));
-  onTestFinished(() => rmSync(folder, { recursive: true }));
-  const file = join(folder, "page.html");
-  writeFileSync(
-    file,
-    `<!DOCTYPE html>
-<style>
+  expect(
+    await checkPage(`<style>
 body { margin: 0; font: 16px/1 monospace }
 table { border-spacing: 0 }
 td { padding: 0 }
@@ -44,8 +34,6 @@ Expect("the split anchor", [around.offsetLeft, around.offsetTop, around.offsetWi
 link.focus();
 Expect("focusing", scrollY > 1300, "true");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
-</script>`,
-  );
-  const result = await check(compilePageFile(await prepareWebRuntime(), file));
-  expect([result.violation?.name, result.failure?.message]).toEqual([undefined, undefined]);
+</script>`),
+  ).toEqual([undefined, undefined]);
 });

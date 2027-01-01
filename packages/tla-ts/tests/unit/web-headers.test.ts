@@ -33,7 +33,7 @@ it("reads lists of structured fields", async () => {
   expect(
     await print(
       getEqualities(cases.map((entry) => [`(${getMembers(entry[0])})`, entry[1]] as const)),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -59,7 +59,7 @@ it("reads the links of a Link header", async () => {
       getEqualities(
         cases.map((entry) => [`PrimeLinks(${getUnits(entry[0])}, 1, <<>>)`, entry[1]] as const),
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -80,7 +80,7 @@ it("matches a preload's type with its destination", async () => {
   expect(
     await print(
       cases.map((entry) => `PrimeFits(${getUnits(entry[0])}, ${getUnits(entry[1])})`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => entry[2]));
 });
@@ -104,7 +104,7 @@ it("blocks scripts and style sheets of a wrong type", async () => {
         (entry) =>
           `NetIsSpurned(${getUnits(entry[0])}, <<<<N("Content-Type"), ${getUnits(entry[1])}>>${entry[2] ? ', <<N("X-Content-Type-Options"), N("NoSniff, x")>>' : ""}>>)`,
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => entry[3]));
 });
@@ -121,7 +121,7 @@ it("reads dictionaries of structured fields", async () => {
     [getEntry("a=1,", "a"), '<<"bad">>'],
     [getEntry("A=1", "a"), '<<"bad">>'],
   ];
-  expect(await print(getEqualities(cases), true)).toEqual(cases.map(() => "TRUE"));
+  expect(await print(getEqualities(cases), { isNative: true })).toEqual(cases.map(() => "TRUE"));
 });
 
 // https://w3c.github.io/webappsec-subresource-integrity/#parse-integrity-policy-headers
@@ -146,7 +146,7 @@ it("reads integrity policies", async () => {
       getEqualities(
         cases.map((entry) => [`VowRead(${getUnits(entry[0])}, TRUE)`, entry[1]] as const),
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });
@@ -174,7 +174,7 @@ it("knows the address space of a server", async () => {
   expect(
     await print(
       cases.map((entry) => `LanSpace(WebParseUrl(${getUnits(entry[0])}, Empty).url)`),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map((entry) => entry[1]));
 });
@@ -202,7 +202,7 @@ it("reads connection allowlists", async () => {
           (entry) => [`ReachRead(${getUnits(entry[0])}, N("here"), TRUE)`, entry[1]] as const,
         ),
       ),
-      true,
+      { isNative: true },
     ),
   ).toEqual(cases.map(() => "TRUE"));
 });

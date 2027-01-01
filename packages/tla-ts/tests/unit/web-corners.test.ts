@@ -67,7 +67,7 @@ describe("shaped corners", () => {
     const getFirst = (curve: string) =>
       `LayoutUnits(RimFitted(${opposite}, ${getList([100, 100])}, <<${curve}, ${curve}, ${curve}, ${curve}>>)[1][1])`;
     expect(
-      await print(["NumNeg(PosInf)", "NumNeg(OneNum)", "PosZero"].map(getFirst), isNative),
+      await print(["NumNeg(PosInf)", "NumNeg(OneNum)", "PosZero"].map(getFirst), { isNative }),
     ).toEqual([String(50 * 64), String(Math.floor(50 * Math.SQRT2 * 64)), String(80 * 64)]);
   });
 
@@ -92,7 +92,7 @@ describe("shaped corners", () => {
           getWinding(gone, 30, 50),
           getWinding(gone, 50, 50),
         ],
-        isNative,
+        { isNative },
       ),
     ).toEqual(["TRUE", "FALSE", "TRUE", "FALSE", "FALSE", "FALSE"]);
   });
@@ -103,7 +103,7 @@ describe("shaped corners", () => {
         ["corner: bevel 40px", "corner-top: 4px", "border-radius: 4px", "color: red"].map(
           (style) => `RimIsInText(N("${style}"))`,
         ),
-        isNative,
+        { isNative },
       ),
     ).toEqual(["TRUE", "TRUE", "TRUE", "FALSE"]);
   });
@@ -115,7 +115,7 @@ describe("shaped borders", () => {
     `LET room == ShapedRoom([x |-> 0, y |-> 0, w |-> 0, h |-> 0], [shape |-> ${square}, far |-> ${getNumber(far)}], ${getList([0, 0])}) IN <<room.x \\div 64, room.y \\div 64, room.w \\div 64, room.h \\div 64>>`;
 
   it.each([true, false])("grows with the miters of its stroke (native: %s)", async (isNative) => {
-    expect(await print([0, 5].map(getRoom), isNative)).toEqual([
+    expect(await print([0, 5].map(getRoom), { isNative })).toEqual([
       "<<0, 0, 20, 20>>",
       "<<-5, -5, 30, 30>>",
     ]);

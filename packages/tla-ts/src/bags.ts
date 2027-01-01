@@ -29,6 +29,8 @@ import {
   type Value,
 } from "./values";
 
+const IS_NORMALIZED = true;
+
 const toFunction = (value: Value) => (isFunctionValue(value) ? toFunctionRecord(value) : undefined);
 
 const FINITE_FUNCTION = "a function with a finite domain";
@@ -229,7 +231,7 @@ export const BAGS_OPERATORS: Builtin[] = [
     normalizeUnsortedFunction(functionValue);
     const domain = getDomain(functionValue);
     // TLC's Bags#BagToSet reads the domain of the function RecordValue#toFcnRcd builds, which is normalized, unlike a record's DOMAIN.
-    if (typeof domain === "object" && domain.kind === "Set") setNormalized(domain, true);
+    if (typeof domain === "object" && domain.kind === "Set") setNormalized(domain, IS_NORMALIZED);
     return domain;
   }),
   defineOperator("SetToBag", 1, (args) => {

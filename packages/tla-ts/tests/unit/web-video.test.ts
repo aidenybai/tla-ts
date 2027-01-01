@@ -27,8 +27,8 @@ const getPixels = (width: number, height: number, step: number) =>
     ),
   );
 
-const getSource = (step: number, isKept: boolean) =>
-  `[width |-> 20, height |-> 18, quantizer |-> 20, isKept |-> ${isKept ? "TRUE" : "FALSE"},
+const getSource = (step: number, options: { isKept: boolean }) =>
+  `[width |-> 20, height |-> 18, quantizer |-> 20, isKept |-> ${options.isKept ? "TRUE" : "FALSE"},
     frame |-> VpFitted(VpShaded(${getPixels(10, 9, step)}, 10, 9), 20, 18)]`;
 
 describe.each([
@@ -43,7 +43,7 @@ describe.each([
           `LET Step(got, bytes) == VpDecode(got.memory, bytes)
            IN FoldLeftSeq(WebFold(Step, [memory |-> Absent], <<${chunks.slice(0, index + 1).join(", ")}>>).frame.pages)`,
       ),
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(
       frames.map((frame) => createHash("sha256").update(getOctets(frame)).digest("hex")),
@@ -59,7 +59,7 @@ describe.each([
         `VpDecode(Absent, ${getSequence(key.subarray(0, 40))})`,
         `VpDecode(Absent, ${getSequence(Buffer.concat([key.subarray(0, 3), key]))})`,
       ].map((expression) => `${expression} = Absent`),
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(results).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
   });
@@ -67,16 +67,16 @@ describe.each([
   it("decodes what it encodes, also without the frames that no other builds on", async () => {
     const results = await print(
       [
-        `LET one == VpEncode(Absent, ${getSource(7, true)})
-             two == VpEncode(one.frame, ${getSource(9, false)})
-             three == VpEncode(one.frame, ${getSource(8, true)})
+        `LET one == VpEncode(Absent, ${getSource(7, { isKept: true })})
+             two == VpEncode(one.frame, ${getSource(9, { isKept: false })})
+             three == VpEncode(one.frame, ${getSource(8, { isKept: true })})
              first == VpDecode(Absent, one.bytes)
              second == VpDecode(first.memory, two.bytes)
          IN <<first.frame = one.frame, second.frame = two.frame,
               VpDecode(second.memory, three.bytes).frame = three.frame,
               VpDecode(first.memory, three.bytes).frame = three.frame>>`,
       ],
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(results).toEqual(["<<TRUE, TRUE, TRUE, TRUE>>"]);
   });
@@ -90,7 +90,7 @@ describe.each([
                            [width |-> 1, height |-> 1, bytes |-> <<7>>],
                            [width |-> 1, height |-> 1, bytes |-> <<9>>]>>, 8, 2).pages[1], 1, 16)`,
       ],
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(shaded).toBe("<<<<82, 82, 41, 82, 82, 41>>, <<90, 240>>, <<240, 110>>>>");
     expect([...getOctets(wide)]).toEqual([

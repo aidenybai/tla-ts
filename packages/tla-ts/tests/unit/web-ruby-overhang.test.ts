@@ -30,7 +30,7 @@ it("finds the room that annotations have over what follows their base", async ()
         getItems(["Shut", "Open", getText("あ")], "auto"),
         getItems(["Shut", getText("あ"), "Gap(0 - 1200)"], "auto"),
       ].map((one) => `LET lap == ${one} IN <<lap.w, lap.at>>`),
-      false,
+      { isNative: false },
     ),
   ).toEqual([
     "<<2560, 2>>",
@@ -46,8 +46,7 @@ it("finds the room that annotations have over what follows their base", async ()
 
 it("turns the forced line breaks of an annotation into spaces", async () => {
   const kids = `RubyUnbroken(<<[k |-> "text", units |-> ${getUnits("a\nb")}], [k |-> "inline", kids |-> <<[k |-> "break", node |-> [type |-> "object", id |-> 1], v |-> <<>>]>>]>>)`;
-  expect(await print([`${kids}[1].units`, `${kids}[2].kids[1].units`], false)).toEqual([
-    "<<97, 32, 98>>",
-    "<<32>>",
-  ]);
+  expect(
+    await print([`${kids}[1].units`, `${kids}[2].kids[1].units`], { isNative: false }),
+  ).toEqual(["<<97, 32, 98>>", "<<32>>"]);
 });

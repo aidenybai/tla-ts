@@ -31,7 +31,7 @@ it("moves a variable font's underline to where the static fonts have it", async 
         getUnderline([HALF, MIDDLE]),
         getUnderline([MIDDLE, MIDDLE]),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual([
     "<<-15, 100>>",
@@ -45,7 +45,7 @@ it("moves a variable font's underline to where the static fonts have it", async 
 
 it("keeps a metric that a font doesn't vary", async () => {
   const font = getFont("MVAR", UNDERLINE_METRICS, [LOW, LOW]);
-  expect(await print([`FontShifted(${font}, N("xhgt"))`], false)).toEqual(["0"]);
+  expect(await print([`FontShifted(${font}, N("xhgt"))`], { isNative: false })).toEqual(["0"]);
 });
 
 it("widens a glyph by its entry, and one past the last entry by the last", async () => {
@@ -72,7 +72,7 @@ it("widens a glyph by its entry, and one past the last entry by the last", async
   expect(
     await print(
       [0, 1, 2, 9].map((glyph) => `FontWidened(${font}, ${glyph})`),
-      false,
+      { isNative: false },
     ),
   ).toEqual(["135", "100", "135", "135"]);
 });
@@ -86,7 +86,9 @@ it("maps a place on an axis along the font's own segments", async () => {
     `LET warped == FontWarped(${font}, <<${place}, ${place}>>)
      IN [i \\in 1..2 |-> NumToInt(NumMul(warped[i], NumFromInt(1000)))]`;
   expect(
-    await print([LOW, HALF, `NumDiv(NumFromInt(3), NumFromInt(4))`, HIGH].map(getPlace), false),
+    await print([LOW, HALF, `NumDiv(NumFromInt(3), NumFromInt(4))`, HIGH].map(getPlace), {
+      isNative: false,
+    }),
   ).toEqual(["<<-1000, -1000>>", "<<500, 250>>", "<<750, 625>>", "<<1000, 1000>>"]);
 });
 
@@ -101,7 +103,7 @@ it("reads packed deltas and packed point numbers", async () => {
         `FontPoints(${points}, 0, 9) = [at |-> 9, list |-> <<2, 5, 261, 262>>]`,
         `FontPoints(<<0>>, 0, 3) = [at |-> 1, list |-> <<0, 1, 2>>]`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE"]);
 });
@@ -119,7 +121,7 @@ it("infers how the points between told ones move", async () => {
         getMoves("<<0, 0, 2>>", "<<1, 2, 3>>", "<<3>>", "<<4, 7, 4>>", 7),
         getMoves("<<0, 2, 3>>", "<<1, 2, 4>>", "<<>>", "<<>>", 5),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual([
     "<<56, 21, -84, 0, 0, 0, 0>>",
@@ -138,7 +140,7 @@ it("reads an index of all ones without a number past TLC's integers", async () =
         `FontIndices(<<0, 0, 0, 63, 0, 1, 255, 255, 255, 255>>, 0, 2, 7)`,
         `FontIndices(<<0, 0, 0, 3, 0, 2, 18, 35>>, 0, 2, 1)`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<0, 7>>", "<<65535, 65535>>", "<<2, 3>>"]);
 });

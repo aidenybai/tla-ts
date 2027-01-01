@@ -25,7 +25,7 @@ const parse = (text: string) => {
 };
 
 const readImport = (text: string) => {
-  const sourceFile = readJavaScript(parse(text), false, parse);
+  const sourceFile = readJavaScript(parse(text), { isScript: false }, parse);
   const statement = sourceFile?.statements[0];
   return statement !== undefined && ts.isImportDeclaration(statement)
     ? {

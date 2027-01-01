@@ -12,7 +12,7 @@ const getSamples = (values: readonly number[]) =>
 const evaluate = async (expressions: readonly string[], isNative: boolean) => {
   const printed = await print(
     expressions.map((expression) => `WaveBytes(${expression})`),
-    isNative,
+    { isNative },
   );
   return printed.map(getFloats);
 };

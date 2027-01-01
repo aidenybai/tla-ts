@@ -36,7 +36,7 @@ describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
         getWinner(RIMS.none),
         "TableWinner(<<>>) = Absent",
       ],
-      isNative,
+      { isNative },
     );
     expect(winners).toEqual(["2", "3", "3", "4", "0", "1", "0", "TRUE"]);
   });
@@ -50,13 +50,13 @@ describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
         "TableAcross(<<10, 20, 30>>, {2, 3}, 1, 3, 3)",
         "TableAcross(<<10, 20, 30>>, {2}, 2, 1, 3)",
       ],
-      isNative,
+      { isNative },
     );
     expect(places).toEqual(["<<3, 16, 16, 49>>", "66", "43", "10", "0"]);
   });
 
   // https://drafts.csswg.org/css-tables-3/#border-collapsing
   it("draws no border through a cell that another one covers a part of", async () => {
-    expect(await print([LAPPED_RIMS], isNative)).toEqual(["<<TRUE, FALSE>>"]);
+    expect(await print([LAPPED_RIMS], { isNative })).toEqual(["<<TRUE, FALSE>>"]);
   });
 });

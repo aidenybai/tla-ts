@@ -9,6 +9,7 @@ const isExecutable = (path: string) => {
     fileSystem.accessSync(path, fileSystem.constants.X_OK);
     return fileSystem.statSync(path).isFile();
   } catch {
+    // HACK: a path that can't be read or run is no solver, whatever the error
     return false;
   }
 };

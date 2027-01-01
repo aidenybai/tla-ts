@@ -45,24 +45,25 @@ const CASES: readonly (readonly [string, string])[] = [
 it("finds the columns that content goes to", async () => {
   const printed = await print(
     CASES.map((one) => one[0]),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });
 
 it("reads the code points of surrogate pairs and of lone surrogates", async () => {
   expect(
-    await print(["StringToCodePoints(<<97, 55357, 56832, 55357, 98, 56832>>)"], false),
+    await print(["StringToCodePoints(<<97, 55357, 56832, 55357, 98, 56832>>)"], {
+      isNative: false,
+    }),
   ).toEqual(["<<97, 128512, 55357, 98, 56832>>"]);
 });
 
 it("clips each piece of a cut box to its column", async () => {
   const cut = `ColumnsCut(<<[k |-> "box", node |-> 1, x |-> 0, y |-> 50, w |-> 40, h |-> 100, border |-> <<4, 4, 4, 4>>, clip |-> <<<<1, 4, 54, 36, 146>>>>]>>, ${getStrip("<<>>", 100)}, 0, FALSE, LAMBDA i : <<i * 1000, 0>>)`;
   expect(
-    await print(
-      [`${cut}[1].clip`, `${cut}[2].clip`, `<<${cut}[1].piece, ${cut}[2].piece>>`],
-      false,
-    ),
+    await print([`${cut}[1].clip`, `${cut}[2].clip`, `<<${cut}[1].piece, ${cut}[2].piece>>`], {
+      isNative: false,
+    }),
   ).toEqual([
     "<<<<1, 4, 54, 36, 100>>>>",
     "<<<<1, 1004, 0, 1036, 46>>>>",

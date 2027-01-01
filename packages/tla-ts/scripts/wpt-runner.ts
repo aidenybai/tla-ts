@@ -112,7 +112,9 @@ const getNextStamped = (key: Value | undefined): Value[] => {
       ["goal", learned.isModule ? "module" : "agent"],
       [
         "source",
-        stringToUnits(learned.source.replaceAll(stamp, `${seconds}.${Number(count) + index + 1}`)),
+        stringToUnits(
+          learned.source.replaceAll(stamp, () => `${seconds}.${Number(count) + index + 1}`),
+        ),
       ],
     ]),
   );
@@ -135,7 +137,7 @@ const getSiblingHandlers = (key: Value | undefined): Value[] => {
     getFunctionKey(
       learned.key.kind,
       learned.key.params,
-      learned.key.body.replaceAll(`on${event}`, `on${name}`),
+      learned.key.body.replaceAll(`on${event}`, () => `on${name}`),
     ),
   );
 };

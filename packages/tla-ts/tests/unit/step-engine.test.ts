@@ -1864,8 +1864,8 @@ export const step = (n: 0 | 1) => {
 
 describe("adds a WeakMap key as combineFunctions does", () => {
   const makeRef = createShape(["id", "type"]);
-  const makeKey = (id: number, isShaped: boolean) =>
-    isShaped
+  const makeKey = (id: number, options: { isShaped: boolean }) =>
+    options.isShaped
       ? makeRef([id, "object"])
       : createRecord([
           ["id", id],
@@ -1905,11 +1905,13 @@ describe("adds a WeakMap key as combineFunctions does", () => {
       let isWrapped = false;
       for (const id of [7, 2, 10, 4, 1, 11, 5, 9, 3, 8, 0, 12, 6, 13, -1]) {
         const map = getMap(inserted);
-        const key = makeKey(id, id % 2 === 0);
+        const key = makeKey(id, { isShaped: id % 2 === 0 });
         expect(findRecordKey(map, key)).toBe(-1);
         const written = insertRecordKey(inserted, map, key, createRecord([["value", id * 1000]]));
         const expected = combineFunctions(
-          createFunction([[makeKey(id, id % 2 === 0), createRecord([["value", id * 1000]])]]),
+          createFunction([
+            [makeKey(id, { isShaped: id % 2 === 0 }), createRecord([["value", id * 1000]])],
+          ]),
           getMap(combined),
         );
         inserted = updateFunction(inserted, ["data"], 0, () => written);
@@ -1925,7 +1927,9 @@ describe("adds a WeakMap key as combineFunctions does", () => {
         isWrapped ||= map.hash !== 0 && sum !== (sum | 0);
         for (const [index, found] of written.domain.entries()) {
           const foundId = getNumber(lookup(found, "id"));
-          expect(findRecordKey(written, makeKey(foundId, foundId % 2 !== 0))).toBe(index);
+          expect(findRecordKey(written, makeKey(foundId, { isShaped: foundId % 2 !== 0 }))).toBe(
+            index,
+          );
           expect(findRecordKey(written, found)).toBe(written.domain.length > 8 ? index : undefined);
         }
       }
@@ -1962,10 +1966,10 @@ describe("adds a WeakMap key as combineFunctions does", () => {
 
   it("leaves the fingerprint to the walk where an entry has none yet", () => {
     const hold = () => {
-      const map = createFunction([[makeKey(1, true), createRecord([["value", 1]])]]);
+      const map = createFunction([[makeKey(1, { isShaped: true }), createRecord([["value", 1]])]]);
       getValueHash(map);
       map.fingerprint = getValueFingerprint(
-        createFunction([[makeKey(1, true), createRecord([["value", 1]])]]),
+        createFunction([[makeKey(1, { isShaped: true }), createRecord([["value", 1]])]]),
       );
       const holder = createRecord([["data", map]]);
       getValueFingerprint(holder);
@@ -1976,11 +1980,11 @@ describe("adds a WeakMap key as combineFunctions does", () => {
     const written = insertRecordKey(
       inserted,
       getMap(inserted),
-      makeKey(2, true),
+      makeKey(2, { isShaped: true }),
       createRecord([["value", 2]]),
     );
     const expected = combineFunctions(
-      createFunction([[makeKey(2, true), createRecord([["value", 2]])]]),
+      createFunction([[makeKey(2, { isShaped: true }), createRecord([["value", 2]])]]),
       getMap(combined),
     );
     expect(describeMap(getMap(updateFunction(inserted, ["data"], 0, () => written)))).toEqual(
@@ -1998,7 +2002,7 @@ describe("adds a WeakMap key as combineFunctions does", () => {
         id,
       ]),
     );
-    expect(findRecordKey(map, makeKey(4, true))).toBeUndefined();
+    expect(findRecordKey(map, makeKey(4, { isShaped: true }))).toBeUndefined();
   });
 
   it("leaves a key that holds a record to lookup, even where it meets itself", () => {
@@ -4698,7 +4702,7 @@ describe("sorts a short array natively", () => {
 });
 
 describe("runs compound assignments natively", () => {
-  const getSource = (most: number, isObjectAdded: boolean) =>
+  const getSource = (most: number, options: { isObjectAdded: boolean }) =>
     `export const step = (n: 0 | 1 | 2) => {
   let total = n;
   total += 2;
@@ -4712,7 +4716,7 @@ describe("runs compound assignments natively", () => {
   box.count += 5;
   box.items[1] <<= 2;
   let mixed = "x";
-  ${isObjectAdded ? 'mixed += { toString: () => "y" } as unknown as string;' : 'mixed += "y";'}
+  ${options.isObjectAdded ? 'mixed += { toString: () => "y" } as unknown as string;' : 'mixed += "y";'}
   const sum = total + text.length + box.count + box.items[1] + mixed.length;
   if (sum > ${most}) throw new Error("too much: " + sum);
   return sum;
@@ -4720,16 +4724,20 @@ describe("runs compound assignments natively", () => {
 `;
 
   it("agrees with JS.tla without crossing into it", async () => {
-    const native = await checkModel(getSource(23, false), "differential");
+    const native = await checkModel(getSource(23, { isObjectAdded: false }), "differential");
     expect(native.status).toBe("success");
     expect(getCrossed(native, ["CompoundThen"])).toEqual([]);
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(23, false), "off")));
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(23, { isObjectAdded: false }), "off")),
+    );
   });
 
   it("stops where JS.tla stops on another result, through an object's toString", async () => {
-    const native = await checkModel(getSource(22, true), "differential");
+    const native = await checkModel(getSource(22, { isObjectAdded: true }), "differential");
     expect(native.message).toContain("too much: 23");
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(22, true), "off")));
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource(22, { isObjectAdded: true }), "off")),
+    );
   });
 });
 

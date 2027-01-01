@@ -176,7 +176,7 @@ describe("filter primitives", () => {
           `FilterUrls(N("url(#one)"))[1] = N("#one")`,
           `LET room == FilterRoom(NumFromInt(50), NumFromInt(10), NumFromInt(-20), NumFromInt(30)) IN [i \\in 1..4 |-> NumToInt(room[i])]`,
         ],
-        isNative,
+        { isNative },
       ),
     ).toEqual(["2", "TRUE", "<<30, 10, 50, 40>>"]);
   });
@@ -195,7 +195,7 @@ describe("filter primitives", () => {
           `${getStart(2, "TRUE", 1)} N("-0.5")`,
           `${getStart(-2, "FALSE", 1)} N("-50")`,
         ],
-        false,
+        { isNative: false },
       ),
     ).toEqual(["TRUE", "TRUE", "TRUE", "TRUE"]);
   });

@@ -10,7 +10,7 @@ it("matches a media query that names a condition", async () => {
   expect(
     await print(
       ["(--narrow)", "(--wide)", "not (--wide)", "(--missing)", "not (--missing)"].map(getMatch),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "FALSE", "TRUE", "FALSE", "FALSE"]);
 });
@@ -34,7 +34,7 @@ it("leaves custom media queries that lead to themselves undefined", async () => 
         `${getRule("--one", "true and (color)")} = Absent`,
         `${getRule("one", "true")} = Absent`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "TRUE", "TRUE"]);
 });
@@ -53,7 +53,7 @@ it("counts an unknown condition of @supports as false", async () => {
         "not unknown(a)",
         "(color: red) and (--thumbs)",
       ].map(getSupport),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "FALSE", "TRUE", "FALSE", "TRUE", "TRUE"]);
 });
@@ -70,7 +70,7 @@ it("tells whether everything in a block is supported", async () => {
         "@media (color) { color: red }",
         "@nonsense x;",
       ].map(getHold),
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "FALSE", "FALSE", "TRUE", "FALSE"]);
 });
@@ -88,7 +88,7 @@ it("tells the orientation from the sides of the view", async () => {
         getMatch("portrait", 100, 200),
         getMatch("landscape", 100, 200),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["TRUE", "FALSE", "TRUE", "TRUE", "FALSE"]);
 });

@@ -251,9 +251,18 @@ const createAtom = (doc: Doc): Minimal => ({ kind: "Atm", doc });
 const createBig = (doc: Doc): Minimal => ({ kind: "Big", doc });
 
 const isWith = (expression: Expr): boolean => {
-  if (expression.kind === "Lambda") return isWith(expression.body);
-  if (expression.kind === "Sequent") return isWith(expression.sequent.active);
-  return expression.kind === "With";
+  let current = expression;
+  for (;;) {
+    if (current.kind === "Lambda") {
+      current = current.body;
+      continue;
+    }
+    if (current.kind === "Sequent") {
+      current = current.sequent.active;
+      continue;
+    }
+    return current.kind === "With";
+  }
 };
 
 export interface PrinterOptions {

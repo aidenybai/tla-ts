@@ -15,7 +15,7 @@ it("trims the block margins at the ends that margin-trim names", async () => {
       ["block", "flex"],
       ["block", "grid"],
     ].map((row) => `MarginTrimSides(${getBox(row[0], row[1])})`),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["{}", "{1, 3}", "{1}", "{3}", "{}", "{}"]);
 });
@@ -27,7 +27,7 @@ it("keeps the margins of the sides that aren't trimmed", async () => {
       (sides) =>
         `LET v == MarginTrimOwn(${kid}, ${sides}).v IN <<v[N("margin-top")] = N("0px"), v[N("margin-bottom")] = N("0px"), N("-trimmed") \\in DOMAIN v>>`,
     ),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["<<TRUE, FALSE, TRUE>>", "<<FALSE, TRUE, TRUE>>"]);
 });

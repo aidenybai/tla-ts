@@ -25,7 +25,7 @@ const CASES: readonly (readonly [string, string])[] = [
 it("trims to the metrics over and under text", async () => {
   const printed = await print(
     CASES.map((one) => one[0]),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });

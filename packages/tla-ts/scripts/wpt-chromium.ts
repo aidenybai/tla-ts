@@ -88,7 +88,7 @@ const isMatched = (picture: Canvas, pixels: Uint8Array, column: number, row: num
 };
 
 const comparePictures = (sketch: string, pixels: Uint8Array): Difference[] => {
-  const picture = paintSketch(sketch, createPictureReader(), true);
+  const picture = paintSketch(sketch, createPictureReader(), { hasBoxLetters: true });
   let count = 0;
   let left = WIDTH;
   let top = HEIGHT;

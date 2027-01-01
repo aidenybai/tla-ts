@@ -18,7 +18,7 @@ it("widens a separator of a justified line, but no letter", async () => {
   expect(
     await print(
       [getLine("\u00a0", "auto"), getLine("\u{10100}", "auto"), getLine("\u00a0", "none")],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<640, 1920, 640>>", "<<640, 1920, 640>>", "<<640, 640, 640>>"]);
 });
@@ -27,7 +27,7 @@ it("keeps the letters of a cursive script together where others move apart", asy
   const letters = ["\u0645", "\u0631", "f", "o"].map((letter) =>
     getText(letter, "inter-character"),
   );
-  expect(await print([getWidths(letters, "inter-character")], false)).toEqual([
+  expect(await print([getWidths(letters, "inter-character")], { isNative: false })).toEqual([
     "<<640, 1280, 1280, 640>>",
   ]);
 });
@@ -39,6 +39,8 @@ it("moves letters apart by the style of the innermost box around both", async ()
     return getWidths(texts, outer);
   };
   expect(
-    await print([getLine("inter-character", "none"), getLine("none", "inter-character")], false),
+    await print([getLine("inter-character", "none"), getLine("none", "inter-character")], {
+      isNative: false,
+    }),
   ).toEqual(["<<1920, 0, 640, 640>>", "<<640, 0, 1920, 640>>"]);
 });

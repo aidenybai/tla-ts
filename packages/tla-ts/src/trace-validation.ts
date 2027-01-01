@@ -400,7 +400,7 @@ export const validateTrace = (
     const phase = source === undefined ? "initial" : "next";
     return createResult("error", {
       failure: {
-        ...getFailureMessage(failure, phase === "next"),
+        ...getFailureMessage(failure, { isNextState: phase === "next" }),
         trace: getSteps(visited ?? source),
         initialState: undefined,
         exitCode: getFailureExitCode(failure, { phase }, runtime.version === "1.7.4"),

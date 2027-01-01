@@ -47,18 +47,27 @@ const mayBeObject = (type: ts.Type): boolean => {
   );
 };
 
-const getCastValue = (node: ts.Node): ts.Node =>
-  ts.isNonNullExpression(node.parent) ||
-  ts.isParenthesizedExpression(node.parent) ||
-  ts.isAsExpression(node.parent)
-    ? getCastValue(node.parent)
-    : node;
+const getCastValue = (node: ts.Node): ts.Node => {
+  let current = node;
+  while (
+    ts.isNonNullExpression(current.parent) ||
+    ts.isParenthesizedExpression(current.parent) ||
+    ts.isAsExpression(current.parent)
+  )
+    current = current.parent;
+  return current;
+};
 
-const getReadPath = (value: ts.Node): ts.Node =>
-  (ts.isPropertyAccessExpression(value.parent) || ts.isElementAccessExpression(value.parent)) &&
-  value.parent.expression === value
-    ? getReadPath(getCastValue(value.parent))
-    : value;
+const getReadPath = (value: ts.Node): ts.Node => {
+  let current = value;
+  while (
+    (ts.isPropertyAccessExpression(current.parent) ||
+      ts.isElementAccessExpression(current.parent)) &&
+    current.parent.expression === current
+  )
+    current = getCastValue(current.parent);
+  return current;
+};
 
 const getMembers = (type: ts.Type) => (type.isUnion() ? type.types : [type]);
 
@@ -100,12 +109,12 @@ export const findSharedArguments = (called: SharingFunction): FoundSharedArgumen
     ts.isFunctionLike(body.parent) && "body" in body.parent && body.parent.body === body
       ? getPassedParameters(body.parent)
       : undefined;
-  const isUsed = (isNamed: (node: ts.Node) => boolean, isFunction: boolean) => {
+  const isUsed = (isNamed: (node: ts.Node) => boolean, options: { isFunction: boolean }) => {
     const findUse = (node: ts.Node): ts.Node | undefined => {
       if (!isNamed(node)) return ts.forEachChild(node, findUse);
       const value = getCastValue(node);
       const path = getReadPath(value);
-      const isOnlyRead = isFunction
+      const isOnlyRead = options.isFunction
         ? path !== value || (ts.isCallExpression(value.parent) && value.parent.expression === value)
         : !isWritten(path) && !mayBeObject(checker.getTypeAtLocation(path));
       return isOnlyRead ? undefined : node;
@@ -117,7 +126,7 @@ export const findSharedArguments = (called: SharingFunction): FoundSharedArgumen
     const symbol = name !== undefined && ts.isIdentifier(name) ? called.getSymbol(name) : undefined;
     return (
       symbol === undefined ||
-      isUsed((node) => ts.isIdentifier(node) && called.getSymbol(node) === symbol, isFunction)
+      isUsed((node) => ts.isIdentifier(node) && called.getSymbol(node) === symbol, { isFunction })
     );
   };
   const taken = called.parameters.flatMap((parameter, index) => {
@@ -141,7 +150,8 @@ export const findSharedArguments = (called: SharingFunction): FoundSharedArgumen
   });
   const receiver = called.receiver;
   const isReceiverUsed =
-    receiver !== undefined && isUsed((node) => node.kind === ts.SyntaxKind.ThisKeyword, false);
+    receiver !== undefined &&
+    isUsed((node) => node.kind === ts.SyntaxKind.ThisKeyword, { isFunction: false });
   const receivers = taken.flatMap((parameter) =>
     receiver !== undefined &&
     (isReceiverUsed || parameter.isUsed) &&

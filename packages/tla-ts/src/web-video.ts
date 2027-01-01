@@ -498,6 +498,10 @@ const smoothWide = (frame: Uint8Array, spot: number, step: number) => {
   }
 };
 
+const HAS_PEAK = true;
+const IS_OUTER = true;
+const IS_INNER = false;
+
 interface Limits {
   edge: number;
   inner: number;
@@ -534,7 +538,7 @@ const smoothEdgePlainly = (
   const limit = (isOuter ? limits.edge + 2 : limits.edge) * 2 + limits.inner;
   for (let index = 0; index < 16; index++) {
     const spot = from + index * along;
-    if (isCalm(frame, spot, step, limit)) smoothNear(frame, spot, step, true);
+    if (isCalm(frame, spot, step, limit)) smoothNear(frame, spot, step, HAS_PEAK);
   }
 };
 
@@ -974,8 +978,8 @@ class FrameDecoder {
         const step = isAcross ? 1 : plane.stride;
         const along = isAcross ? plane.stride : 1;
         const spot = plane.start + (row * plane.stride + column) * 8;
-        if (hasOuter) smoothEdge(frame, spot, step, along, 8, limits, true);
-        if (hasInner) smoothEdge(frame, spot + 4 * step, step, along, 8, limits, false);
+        if (hasOuter) smoothEdge(frame, spot, step, along, 8, limits, IS_OUTER);
+        if (hasInner) smoothEdge(frame, spot + 4 * step, step, along, 8, limits, IS_INNER);
       }
     }
   }

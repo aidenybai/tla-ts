@@ -139,13 +139,22 @@ interface MessagePrinterOptions {
   onOutput?: (text: string) => void;
 }
 
-export const formatMessage = (isTool: boolean, code: number, level: MessageLevel, text: string) =>
-  isTool
+interface FormatMessageOptions {
+  isTool: boolean;
+}
+
+export const formatMessage = (
+  options: FormatMessageOptions,
+  code: number,
+  level: MessageLevel,
+  text: string,
+) =>
+  options.isTool
     ? `@!@!@STARTMSG ${code}:${level} @!@!@\n${text}\n@!@!@ENDMSG ${code} @!@!@`
     : `${LEVEL_PREFIXES[level]}${text}`;
 
 export const formatPrompt = (isTool: boolean, text: string, code: number | undefined) =>
-  code === undefined ? text : formatMessage(isTool, code, MESSAGE_LEVEL.none, text);
+  code === undefined ? text : formatMessage({ isTool }, code, MESSAGE_LEVEL.none, text);
 
 export const createMessagePrinter = (options: MessagePrinterOptions): MessagePrinter => {
   const warnings = new Set<string>();
@@ -164,7 +173,7 @@ export const createMessagePrinter = (options: MessagePrinterOptions): MessagePri
         isWarning && !options.isTool && warnings.size === 0
           ? "\n(Use the -nowarning option to disable this warning.)"
           : "";
-      const message = formatMessage(options.isTool, code, level, `${text}${hint}`);
+      const message = formatMessage({ isTool: options.isTool }, code, level, `${text}${hint}`);
       if (isWarning && warnings.has(message)) return;
       if (isWarning) warnings.add(message);
       console.log(message);
@@ -395,24 +404,36 @@ const INNER_MESSAGE_PREFIXES = new Map([
   [2405, "failed.\n"],
 ]);
 
-export const formatInnerMessage = (code: number, text: string, isTool: boolean) => {
-  const prefix = isTool ? INNER_MESSAGE_PREFIXES.get(code) : undefined;
+interface FormatInnerMessageOptions {
+  isTool: boolean;
+}
+
+export const formatInnerMessage = (
+  code: number,
+  text: string,
+  options: FormatInnerMessageOptions,
+) => {
+  const prefix = options.isTool ? INNER_MESSAGE_PREFIXES.get(code) : undefined;
   const index = prefix === undefined ? -1 : text.indexOf(prefix);
   if (prefix === undefined || index === -1) return text;
   const end = index + prefix.length;
-  return `${text.slice(0, end)}${formatNestedMessage(text.slice(end), isTool)}`;
+  return `${text.slice(0, end)}${formatNestedMessage(text.slice(end), { isTool: options.isTool })}`;
 };
 
 const JAVA_EXCEPTION_PREFIX =
   /^(?:tlc2\.tool\.EvalException|util\.Assert\$TLC(?:Detailed)?RuntimeException): /;
 
-export const formatNestedMessage = (text: string, isTool: boolean): string => {
+interface FormatNestedMessageOptions {
+  isTool: boolean;
+}
+
+export const formatNestedMessage = (text: string, options: FormatNestedMessageOptions): string => {
   const prefix = JAVA_EXCEPTION_PREFIX.exec(text)?.[0] ?? "";
   const inner = text.slice(prefix.length);
-  const code = isTool ? getCodedMessage(inner)?.code : undefined;
+  const code = options.isTool ? getCodedMessage(inner)?.code : undefined;
   return code === undefined
     ? text
-    : `${prefix}@!@!@STARTMSG ${code}:${MESSAGE_LEVEL.none} @!@!@\n${formatInnerMessage(code, inner, isTool)}\n@!@!@ENDMSG ${code} @!@!@`;
+    : `${prefix}@!@!@STARTMSG ${code}:${MESSAGE_LEVEL.none} @!@!@\n${formatInnerMessage(code, inner, { isTool: options.isTool })}\n@!@!@ENDMSG ${code} @!@!@`;
 };
 
 export const zeroPad = (value: number, length = 2) => String(value).padStart(length, "0");
@@ -483,7 +504,7 @@ export const formatErrorMessage = (error: TlaEvaluationError): string => {
   const message = error.message;
   if (error instanceof TlaUncodedError) return message;
   const prefix = UNEXPECTED_EXCEPTION_PREFIXES.find((start) => message.startsWith(start)) ?? "";
-  return `${prefix}${formatNestedMessage(message.slice(prefix.length), true)}`;
+  return `${prefix}${formatNestedMessage(message.slice(prefix.length), { isTool: true })}`;
 };
 
 export interface FailureMessage {
@@ -492,9 +513,13 @@ export interface FailureMessage {
   toolMessage: string;
 }
 
+interface FailureMessageOptions {
+  isNextState: boolean;
+}
+
 export const getFailureMessage = (
   error: TlaEvaluationError,
-  isNextState: boolean,
+  options: FailureMessageOptions,
 ): FailureMessage => {
   const message = error.message;
   if (error instanceof TlaHeadedError) {
@@ -506,19 +531,19 @@ export const getFailureMessage = (
   }
   if (error instanceof TlaStackOverflowError) {
     return {
-      code: isNextState ? MESSAGE_CODE.stackOverflow : MESSAGE_CODE.general,
+      code: options.isNextState ? MESSAGE_CODE.stackOverflow : MESSAGE_CODE.general,
       message,
       toolMessage: message,
     };
   }
-  if (isNextState && error.cause instanceof TlaOutOfMemoryError) {
+  if (options.isNextState && error.cause instanceof TlaOutOfMemoryError) {
     return {
       code: MESSAGE_CODE.outOfMemory,
       message: OUT_OF_MEMORY_MESSAGE,
       toolMessage: OUT_OF_MEMORY_MESSAGE,
     };
   }
-  if (isNextState && isEvalException(error)) {
+  if (options.isNextState && isEvalException(error)) {
     return {
       code: getCodedMessage(message)?.code ?? MESSAGE_CODE.general,
       message,
@@ -526,7 +551,9 @@ export const getFailureMessage = (
     };
   }
   const isUnexpected =
-    isNextState && !message.startsWith(UNEXPECTED_HEADLINE) && !(error instanceof TlaUncodedError);
+    options.isNextState &&
+    !message.startsWith(UNEXPECTED_HEADLINE) &&
+    !(error instanceof TlaUncodedError);
   const prefix = isUnexpected ? getUnexpectedPrefix(error) : "";
   return {
     code: MESSAGE_CODE.general,

@@ -19268,5 +19268,50 @@
     "test": "css/css-lists/outside-marker-taller-than-content.html",
     "subtest": "looks like its reference",
     "reason": "A space follows the image of a marker, which is 10px wide in the test's font. The reference leaves 7px. https://drafts.csswg.org/css-lists-3/#content-property"
+  },
+  {
+    "test": "custom-elements/parser/parser-sets-attributes-after-built-in-constructor.html",
+    "subtest": "Live document.anchors reflects a empty name attribute appended by the parser after the constructor inserted the element",
+    "reason": "The parser leaves an element alone that its constructor has given a parent, so that the first anchor stays before the second. The test expects it after the second, as if the parser had moved it. https://html.spec.whatwg.org/multipage/parsing.html#insert-an-element-at-the-adjusted-insertion-location"
+  },
+  {
+    "test": "dom/traversal/TreeWalker-acceptNode-filter-cross-realm-null-browsing-context.html",
+    "subtest": "TreeWalker: NodeFilter from detached iframe doesn't get called",
+    "reason": "Web IDL calls an operation of a user object without asking whether the document of its realm is still active, so that the filter of a removed frame runs. The test expects the traversal to throw. https://webidl.spec.whatwg.org/#call-a-user-objects-operation"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore should not reset selection with preceding text",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore resets selection that enters a subtree, when the whole selection is moved",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore anchor node moved up to expand selection and absorb nodes",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/nodes/moveBefore/selection-preserve.html",
+    "subtest": "moveBefore focus node moved up to shrink selection and exclude nodes; focus node gets reset",
+    "reason": "A move sets a boundary point of the selection's range that is inside the moved node to the node's old parent and index. The test expects a text node nearby, and says that it seems to rely on Chromium internal behavior. https://dom.spec.whatwg.org/#live-range-pre-remove-steps"
+  },
+  {
+    "test": "dom/ranges/Range-cloneContents-around-shadow.tentative.html",
+    "subtest": "Range.cloneContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"",
+    "reason": "The focus is in a shadow tree and so not in the document tree, for which getRangeAt() must throw an IndexSizeError. The test expects a range. https://www.w3.org/TR/selection-api/#dom-selection-getrangeat"
+  },
+  {
+    "test": "dom/ranges/Range-deleteContents-around-shadow.tentative.html",
+    "subtest": "Range.deleteContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"",
+    "reason": "The focus is in a shadow tree and so not in the document tree, for which getRangeAt() must throw an IndexSizeError. The test expects a range. https://www.w3.org/TR/selection-api/#dom-selection-getrangeat"
+  },
+  {
+    "test": "dom/ranges/Range-extractContents-around-shadow.tentative.html",
+    "subtest": "Range.extractContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"",
+    "reason": "The focus is in a shadow tree and so not in the document tree, for which getRangeAt() must throw an IndexSizeError. The test expects a range. https://www.w3.org/TR/selection-api/#dom-selection-getrangeat"
   }
 ]

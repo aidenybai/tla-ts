@@ -2,14 +2,14 @@ import { expect, it } from "vite-plus/test";
 import { getSequence, print } from "./web-harness";
 
 const checkAll = async (rows: string[]) => {
-  const shown = await print(rows, false);
+  const shown = await print(rows, { isNative: false });
   expect(rows.map((row, index) => [row, shown[index]])).toEqual(rows.map((row) => [row, "TRUE"]));
 };
 
-const getFace = (isAhem: boolean, size: string) =>
-  `[face |-> Null, font |-> Absent, isOwn |-> FALSE, isAhem |-> ${isAhem ? "TRUE" : "FALSE"}, lookups |-> <<>>, scale |-> ${size}, ranges |-> ${isAhem ? "<<<<65, 90>>>>" : "<<>>"}, ascent |-> NumDiv(NumFromInt(8), NumFromInt(10)), descent |-> NumDiv(NumFromInt(2), NumFromInt(10)), gap |-> PosZero]`;
+const getFace = (options: { isAhem: boolean }, size: string) =>
+  `[face |-> Null, font |-> Absent, isOwn |-> FALSE, isAhem |-> ${options.isAhem ? "TRUE" : "FALSE"}, lookups |-> <<>>, scale |-> ${size}, ranges |-> ${options.isAhem ? "<<<<65, 90>>>>" : "<<>>"}, ascent |-> NumDiv(NumFromInt(8), NumFromInt(10)), descent |-> NumDiv(NumFromInt(2), NumFromInt(10)), gap |-> PosZero]`;
 
-const FACES = `<<${getFace(true, "NumFromInt(2)")}, ${getFace(false, "OneNum")}>>`;
+const FACES = `<<${getFace({ isAhem: true }, "NumFromInt(2)")}, ${getFace({ isAhem: false }, "OneNum")}>>`;
 
 const getSides = (lineHeight: string, text: string) =>
   `LayoutGlyphSides(N("line-height") :> N("${lineHeight}"), [faces |-> ${FACES}, up |-> "none", size |-> 640], N("${text}"))`;
@@ -95,7 +95,7 @@ it("keeps the tables of a packed font that tell how tall its letters are", async
       [
         `LET font == ${packed} IN <<Cardinality(DOMAIN font.tables), FontLong(font.bytes, font.tables[N("vhea")].at), FontLong(font.bytes, font.tables[N("vmtx")].at)>>`,
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<2, 1, 2>>"]);
 });
