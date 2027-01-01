@@ -85,6 +85,18 @@ describe("laws beside an export that names a prototype", () => {
     },
   );
 
+  it.each([
+    "const tools: any = { Math }; tools.Math[key] = value;",
+    "for (const one of [Math] as any[]) one[key] = value;",
+    "Object.assign([Math][0], value);",
+  ])("prove only what stays true where %s may add a key", (body) => {
+    const code = `export const work = (key: string, value: any): any => { ${body} };`;
+    for (const law of ['!("extra" in Math)', "(Math as any).extra === undefined"]) {
+      expect(proveLaw(code, `${law} && step < 2`).claim).toBe("refused");
+    }
+    expect(proveLaw(code, "(Number as any).extra === undefined && step < 2").claim).toBe("TRUE");
+  });
+
   it("prove a method of an instance where the export may write any static field", () => {
     const code =
       "export const work = (key: string, value: any) => { (Kept as any)[key] = value; };";

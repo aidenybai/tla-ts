@@ -32,6 +32,8 @@ export interface ChangedKeys extends FunctionKeys {
   builtins: Set<Key>;
   /** The members among them of an object that the code names, such as Math, which isn't a prototype. */
   named: Set<Key>;
+  /** The names of JavaScript's own objects that code may give new keys, such as Math. */
+  extended: Set<string>;
   /** What only an export changes of which the proof prints that it changes nothing. */
   assumed: FunctionKeys;
 }
@@ -46,6 +48,7 @@ export interface ChangeSearchOptions {
 export const createChanges = (keys: Iterable<Key> = []): ChangedKeys => ({
   builtins: new Set(keys),
   named: new Set(),
+  extended: new Set(),
   functions: new Set(keys),
   members: new Map(),
   assumed: { functions: new Set(), members: new Map() },
@@ -67,6 +70,7 @@ const addFunctionKeys = (known: FunctionKeys, added: FunctionKeys) => {
 export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
   for (const key of added.builtins) known.builtins.add(key);
   for (const key of added.named) known.named.add(key);
+  for (const name of added.extended) known.extended.add(name);
   addFunctionKeys(known, added);
   addFunctionKeys(known.assumed, added.assumed);
 };

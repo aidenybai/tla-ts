@@ -1144,7 +1144,13 @@ export const createHeap = (
     addChanges(
       lostKeys,
       part.isAssumed
-        ? { ...createChanges(), builtins: found.builtins, named: found.named, assumed: found }
+        ? {
+            ...createChanges(),
+            builtins: found.builtins,
+            named: found.named,
+            extended: found.extended,
+            assumed: found,
+          }
         : found,
     );
   };
@@ -1483,6 +1489,14 @@ export const createHeap = (
     return false;
   };
 
+  const isExtendedBy = (object: JsObject, key: Key, changes: ChangedKeys | undefined) =>
+    changes !== undefined &&
+    changes.extended.size > 0 &&
+    object.host !== undefined &&
+    !object.properties.has(key) &&
+    !Object.hasOwn(object.host, key) &&
+    [...changes.extended].some((name) => Reflect.get(globalThis, name) === object.host);
+
   const isMaybeReplaced = (object: JsObject, key: Key) => {
     if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages(key);
     if (object.id >= builtinCount) {
@@ -1497,6 +1511,8 @@ export const createHeap = (
       );
     }
     const isChanged =
+      isExtendedBy(object, key, heap.unread?.changes) ||
+      isExtendedBy(object, key, interruption?.changes) ||
       isIn(heap.unread?.changes.builtins, key) ||
       isIn(interruption?.changes.builtins, key) ||
       isIn(heap.unread?.changes.named, key) ||
@@ -1533,6 +1549,7 @@ export const createHeap = (
   const countLostKeys = () =>
     lostKeys.builtins.size +
     lostKeys.named.size +
+    lostKeys.extended.size +
     countFunctionKeys(lostKeys) +
     countFunctionKeys(lostKeys.assumed);
 

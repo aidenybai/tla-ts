@@ -318,6 +318,7 @@ export const createChangeSearch = (
       if (!isHeld) {
         const isChangingAny = written.builtins.delete(ANY_KEY) || isGivenChanged;
         for (const name of isChangingAny ? held : []) {
+          changes.extended.add(name);
           for (const key of listMembers(name)) changes.builtins.add(key);
         }
       }
