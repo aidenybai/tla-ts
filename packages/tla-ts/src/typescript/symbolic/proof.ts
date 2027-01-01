@@ -1531,9 +1531,20 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           )
         );
       };
+      const isFixed = (name: string) => {
+        const binding = value.findBinding?.(name);
+        return (
+          isRunningNothing(name) &&
+          !places.some(
+            (place) =>
+              (place.cell.kind === "binding" && place.cell.binding === binding) ||
+              ("object" in place.cell && place.cell.object === binding?.value),
+          )
+        );
+      };
       const stopping = isEachName(value.code, isRunningNothing) ? [value.code] : files;
       return (
-        listPushed(value.code).some(
+        listPushed(value.code, isFixed).some(
           (name) => isContents(name) && stopping.every((part) => isNeverStopped(part, name)),
         ) ||
         listPushedAnywhere(value.code).some(
@@ -1576,6 +1587,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         const shape = joinShapes(cell, place.shape, shapes.getShape(change.value, origin));
         if (found !== undefined && shapes.isCovering(place.shape, shape)) continue;
         if (cell.kind === "contents" && isEndless(cell.object, shape, programFunction)) {
+          listed.clear();
           loseGrowing(cell, shapes.createOverflow());
         }
         if (shape.kind === "choice") {

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Hash } from "node:crypto";
+import { format } from "node:path";
 import { isUint8Array } from "../../realm-checks";
 import { getRelation } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
@@ -263,7 +264,10 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
 
   const addModule = (name: string, host: object, object: JsObject) => {
     if (name === "async_hooks") addStorages(object);
-    if (name === "path") tools.addHostMethods(object, host, true);
+    if (name === "path") {
+      heap.defineHidden(object, "format", createMethod("format", format, host));
+      tools.addHostMethods(object, host, true);
+    }
     if (name === "crypto") addHashes(object);
     if (name === "diagnostics_channel") addChannels(object);
     heap.matchHost();

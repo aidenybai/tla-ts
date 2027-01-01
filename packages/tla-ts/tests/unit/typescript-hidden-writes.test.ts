@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
@@ -2307,6 +2308,7 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringi
   const DECODE = "new TextDecoder().decode(new Uint8Array([65, 255]), OPTIONS)";
   const DECODER = 'new TextDecoder("utf-8", OPTIONS)';
   const FORMAT = 'new Intl.NumberFormat("en", OPTIONS).format(0.5)';
+  const PATH = "path.format(OPTIONS)";
   it.each([
     [DECODE, "{ get stream() { return note(1, false); } }"],
     [DECODE, "{ get stream() { return note(1, order.length > 1); } }"],
@@ -2328,6 +2330,11 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringi
       "Buffer.from(OPTIONS)",
       "{ get length() { return note(1, 1); }, get other() { note(2, 0); }, 0: 7 }",
     ],
+    [PATH, '{ dir: "d", base: "b" }'],
+    [PATH, '{ get base() { return note(1, "b"); }, get dir() { return note(2, "d"); } }'],
+    [PATH, 'new (class { dir = "d"; get base() { return "b"; } })()'],
+    [PATH, 'path.parse("/a/b.c")'],
+    [PATH, "[]"],
   ])("read the options of %s as the host does: %s", (call, options) => {
     const body = `
   let order = "";
@@ -2335,8 +2342,8 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringi
   let result = "";
   try { result += ${call.replace("OPTIONS", options)}; } catch { result = "threw"; }
   return order + " " + result;`;
-    const expected: unknown = new Function(body)();
-    const claim = (operator: string) => `
+    const expected: unknown = new Function("path", body)(path);
+    const claim = (operator: string) => `import path from "node:path";
 export const put = (size: number): any => {${body}
 };
 TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringify(expected)});

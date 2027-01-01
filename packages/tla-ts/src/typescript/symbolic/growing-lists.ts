@@ -66,20 +66,16 @@ interface IndirectPush {
   pusher: ts.Expression;
   list: ts.Expression;
   added: readonly ts.Expression[];
-  isAdding: boolean;
+}
+
+interface Push {
+  list: ts.Identifier;
+  added: readonly ts.Expression[];
 }
 
 const isNaming = (node: ts.Node, name: string): boolean =>
   (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) ||
   ts.forEachChild(node, (child) => isNaming(child, name)) === true;
-
-const isCopying = (node: ts.Node, name: string): boolean => {
-  if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
-    const parent = getOutermostCast(node).parent;
-    return !(isMemberAccess(parent) && getKey(parent) === "length");
-  }
-  return ts.forEachChild(node, (child) => isCopying(child, name)) === true;
-};
 
 const isPushMethod = (node: ts.Expression) =>
   isMemberAccess(node) && PUSHING_METHODS.has(getKey(node) ?? "");
@@ -87,6 +83,11 @@ const isPushMethod = (node: ts.Expression) =>
 const isPlainLiteral = (node: ts.Expression) => {
   const list = skipCasts(node);
   return ts.isArrayLiteralExpression(list) && !list.elements.some(ts.isSpreadElement);
+};
+
+const getListParts = (node: ts.Expression | undefined): readonly ts.Expression[] => {
+  const list = node && skipCasts(node);
+  return list !== undefined && ts.isArrayLiteralExpression(list) ? list.elements : [];
 };
 
 const findIndirectPush = (node: ts.Node): IndirectPush | undefined => {
@@ -103,19 +104,27 @@ const findIndirectPush = (node: ts.Node): IndirectPush | undefined => {
   return {
     pusher,
     list: given[0],
-    added: key === "call" ? given.slice(1) : given.slice(1, 2),
-    isAdding: key === "call" || (given.length > 1 && isPlainLiteral(given[1])),
+    added: key === "call" ? given.slice(1) : getListParts(given[1]),
   };
 };
 
-const findPushedName = (node: ts.Node) => {
+const isPushOfArrays = (pusher: ts.Expression, list: ts.Identifier) => {
+  const method = skipCasts(pusher);
+  if (!isMemberAccess(method)) return false;
+  const owner = skipCasts(method.expression);
+  return (
+    ts.isArrayLiteralExpression(owner) ||
+    owner.getText() === "Array.prototype" ||
+    (ts.isIdentifier(owner) && owner.text === list.text)
+  );
+};
+
+const findPush = (node: ts.Node): Push | undefined => {
   const indirect = findIndirectPush(node);
   if (indirect !== undefined) {
-    const pushed = skipCasts(indirect.list);
-    return indirect.isAdding &&
-      ts.isIdentifier(pushed) &&
-      !indirect.added.some((value) => isCopying(value, pushed.text))
-      ? pushed.text
+    const list = skipCasts(indirect.list);
+    return ts.isIdentifier(list) && isPushOfArrays(indirect.pusher, list)
+      ? { list, added: indirect.added }
       : undefined;
   }
   const isSetting =
@@ -124,12 +133,43 @@ const findPushedName = (node: ts.Node) => {
   if (access === undefined || !isMemberAccess(access)) return undefined;
   const list = skipCasts(access.expression);
   if (!ts.isIdentifier(list)) return undefined;
-  const isAdding = isSetting
-    ? ts.isElementAccessExpression(access) &&
-      access.argumentExpression.getText() === `${list.text}.length`
-    : PUSHING_METHODS.has(getKey(access) ?? "");
-  const added = isSetting ? [node.right] : ts.isCallExpression(node) ? node.arguments : [];
-  return isAdding && !added.some((value) => isCopying(value, list.text)) ? list.text : undefined;
+  if (ts.isCallExpression(node)) {
+    return PUSHING_METHODS.has(getKey(access) ?? "") ? { list, added: node.arguments } : undefined;
+  }
+  const isAtEnd =
+    isSetting &&
+    ts.isElementAccessExpression(access) &&
+    access.argumentExpression.getText() === `${list.text}.length`;
+  return isAtEnd ? { list, added: [node.right] } : undefined;
+};
+
+const isStored = (value: ts.Node, push: ts.Node): boolean => {
+  const outer = getOutermostCast(value).parent;
+  return (
+    outer === push ||
+    ((ts.isPropertyAssignment(outer) ||
+      ts.isShorthandPropertyAssignment(outer) ||
+      ts.isObjectLiteralExpression(outer) ||
+      ts.isArrayLiteralExpression(outer)) &&
+      isStored(outer, push))
+  );
+};
+
+const getOutermostSum = (value: ts.Node): ts.Node => {
+  const inner = getOutermostCast(value);
+  const outer = inner.parent;
+  const isPart =
+    ts.isTemplateSpan(outer) ||
+    ts.isTemplateExpression(outer) ||
+    (ts.isBinaryExpression(outer) && outer.operatorToken.kind === ts.SyntaxKind.PlusToken);
+  return isPart ? getOutermostSum(outer) : inner;
+};
+
+const isLengthStored = (length: ts.Node, push: ts.Node) => {
+  const sum = getOutermostSum(length);
+  const outer = sum.parent;
+  const isKey = ts.isElementAccessExpression(outer) && outer.argumentExpression === sum;
+  return isStored(isKey ? outer : sum, push);
 };
 
 const isExit = (node: ts.Node) =>
@@ -173,18 +213,50 @@ const isAlwaysRun = (node: ts.Node, code: ts.SignatureDeclaration): boolean => {
 };
 
 /** Lists the names of the lists that a function pushes to whatever the state holds. */
-export const listPushed = (code: ts.Node) => {
+export const listPushed = (code: ts.Node, isFixed: (name: string) => boolean) => {
   const names: string[] = [];
   if (!ts.isFunctionLike(code)) return names;
   const aliases = new Map<string, string>();
+
+  const isCertain = (push: ts.Node, pushed: Push) => {
+    const name = aliases.get(pushed.list.text) ?? pushed.list.text;
+    const end = ts.findAncestor(push, ts.isTryStatement) === undefined ? push.end : code.end;
+    const isUnaffected = (part: ts.Node): boolean => {
+      if (part.pos >= end) return !ts.isFunctionDeclaration(part);
+      if (ts.isArrowFunction(part) && isStored(part, push)) return true;
+      if (!ts.isIdentifier(part) || isPropertyName(part)) {
+        return ts.forEachChild(part, (child) => !isUnaffected(child)) !== true;
+      }
+      if (part.text !== name && aliases.get(part.text) !== name) {
+        return isStored(part, push) || isFixed(part.text);
+      }
+      const user = getOutermostCast(part).parent;
+      return (
+        part === pushed.list ||
+        ts.isVariableDeclaration(user) ||
+        (isMemberAccess(user) &&
+          (PUSHING_METHODS.has(getKey(user) ?? "") ||
+            (getKey(user) === "length" && isLengthStored(user, push))))
+      );
+    };
+    return (
+      pushed.added.some((value) => !ts.isSpreadElement(value)) &&
+      isAlwaysRun(push, code) &&
+      !hasExitBefore(code, push.pos) &&
+      isUnaffected(code)
+    );
+  };
+
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       const source = skipCasts(node.initializer);
-      if (ts.isIdentifier(source)) aliases.set(node.name.text, source.text);
+      if (ts.isIdentifier(source)) {
+        aliases.set(node.name.text, aliases.get(source.text) ?? source.text);
+      }
     }
-    const name = findPushedName(node);
-    if (name !== undefined && isAlwaysRun(node, code) && !hasExitBefore(code, node.pos)) {
-      names.push(aliases.get(name) ?? name);
+    const pushed = findPush(node);
+    if (pushed !== undefined && isCertain(node, pushed)) {
+      names.push(aliases.get(pushed.list.text) ?? pushed.list.text);
     }
     ts.forEachChild(node, visit);
   };
@@ -281,6 +353,5 @@ export const isNeverStopped = (node: ts.Node, name: string): boolean => {
     const isDeclaring = ts.isVariableDeclaration(node.parent) && node.parent.name === node;
     return isDeclaring || isAliasPushed(node) || isKeeping(getOutermostCast(node));
   }
-  if (ts.isThrowStatement(node)) return false;
   return ts.forEachChild(node, (child) => !isNeverStopped(child, name)) !== true;
 };

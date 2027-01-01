@@ -506,6 +506,48 @@ TLA.contract(size, ({ exit }) => exit.ok && exit.value <= ${most});
       "for (const one of [...rest()]) kept.push(one);",
       "const rest = (): number[] => (kept.length > 12 ? [] : [1]);",
     ],
+    ["kept.push(...(kept.length > 12 ? [] : [1]));", ""],
+    ["kept.push(...[1].slice(kept.length > 12 ? 1 : 0));", ""],
+    ["kept.push(...[1].filter(() => kept.length <= 12));", ""],
+    ["kept.push(...((kept.length <= 12 && [1]) || []));", ""],
+    ["kept.push(...rest());", "const rest = (): number[] => (kept.length > 12 ? [] : [1]);"],
+    ["Array.prototype.push.call(kept, ...(kept.length > 12 ? [] : [1]));", ""],
+    ["const same = kept; same.push(...(same.length > 12 ? [] : [1]));", ""],
+    ["kept.push(); if (kept.length <= 12) kept.push(1);", ""],
+    ["kept.push.call(kept); if (kept.length <= 12) kept.push(1);", ""],
+    ["kept.push.apply(kept, []); if (kept.length <= 12) kept.push(1);", ""],
+    ["new Array(12 - kept.length); kept.push(1);", ""],
+    ["kept.push(new Array(12 - kept.length).length);", ""],
+    ["kept.push((kept.length > 12 ? (null as any) : { id: 1 }).id);", ""],
+    ["new Array(12 - count); count += 1; kept.push(1);", "let count = 0;"],
+    [
+      "check(); kept.push(1);",
+      "const check = () => (kept.length > 12 ? (null as any) : { id: 1 }).id;",
+    ],
+    ["kept.push(...none); if (kept.length <= 12) kept.push(1);", "const none: number[] = [];"],
+    [
+      "if (isOff) kept.push(1); if (kept.length <= 12) kept.push(1);",
+      "const isOff: boolean = [false][0];",
+    ],
+    [
+      "for (const one of [1]) { if (isOn) break; kept.push(one); } if (kept.length <= 12) kept.push(1);",
+      "const isOn: boolean = [true][0];",
+    ],
+    ["check(); kept.push(1); function check() { new Array(12 - kept.length); }", ""],
+    [
+      "let same = kept; same = [] as number[]; same.push(1); if (kept.length <= 12) kept.push(1);",
+      "",
+    ],
+    [
+      "({ push(_one: number) {} }).push.call(kept as any, 1); if (kept.length <= 12) kept.push(1);",
+      "",
+    ],
+    ['try { JSON.parse("{"); kept.push(1); } catch {} if (kept.length <= 12) kept.push(1);', ""],
+    [
+      "try { [1].forEach(() => { throw 1; }); kept.push(1); } catch {} if (kept.length <= 12) kept.push(1);",
+      "",
+    ],
+    ["new Array(12 - box.used); box.used += 1; kept.push(1);", "const box = { used: 0 };"],
   ])("keep the bound of a list that stops growing: %s", (add, setup) => {
     const createStopping = (most: number) => `
 const kept: number[] = [];
