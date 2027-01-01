@@ -20998,5 +20998,60 @@
     "test": "css/css-overflow/line-clamp/webkit-line-clamp-054.html",
     "subtest": "looks like its reference",
     "reason": "The reference shows the block that follows the clamp point. The -webkit-legacy value behaves identically to collapse, which hides everything after that point (https://drafts.csswg.org/css-overflow-4/#valdef-continue--webkit-legacy)."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-setLocalDescription-answer.html",
+    "subtest": "Calling setLocalDescription(answer) from stable state should reject with InvalidStateError",
+    "reason": "setLocalDescription refuses an answer whose SDP is not that of the last created one with an InvalidModificationError, before https://w3c.github.io/webrtc-pc/#set-description looks at the signaling state."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-setLocalDescription-answer.html",
+    "subtest": "Calling setLocalDescription(answer) from have-local-offer state should reject with InvalidStateError",
+    "reason": "setLocalDescription refuses an answer whose SDP is not that of the last created one with an InvalidModificationError, before https://w3c.github.io/webrtc-pc/#set-description looks at the signaling state."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-setLocalDescription-pranswer.html",
+    "subtest": "setLocalDescription(pranswer) from stable state should reject with InvalidStateError",
+    "reason": "setLocalDescription refuses an answer whose SDP is not that of the last created one with an InvalidModificationError, before https://w3c.github.io/webrtc-pc/#set-description looks at the signaling state."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "addTrack: transceiver is not stopped",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "setRemoteDescription(offer): transceiver.stopped is false",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "addTransceiver('audio'): transceiver.stopped is false",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "webrtc/RTCPeerConnection-transceivers.https.html",
+    "subtest": "Closing the PC stops the transceivers",
+    "reason": "https://www.w3.org/TR/webrtc/#rtcrtptransceiver-interface gives RTCRtpTransceiver no stopped attribute, and the test itself calls it non-standard."
+  },
+  {
+    "test": "client-hints/accept-ch-stickiness/cross-origin-syncxhr-redirect.https.html",
+    "subtest": "cross-origin sync XHR redirect got client hints according to expectations.",
+    "reason": "The page fetches a resource of its own origin whose Clear-Site-Data header is \"*\", and https://w3c.github.io/webappsec-clear-site-data/#abstract-opdef-reload-browsing-contexts then reloads the page, which starts its test again without end."
+  },
+  {
+    "test": "webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js",
+    "subtest": "Error.prototype.stack setter ignores Error.prototype itself",
+    "reason": "The setter calls SetterThatIgnoresPrototypeProperties, which throws a TypeError where the this value is the home object. The test calls the setter on Error.prototype and expects no exception. https://tc39.es/ecma262/#sec-SetterThatIgnoresPrototypeProperties"
+  },
+  {
+    "test": "selection/textcontrols/selectionchange-on-shadow-dom.html",
+    "subtest": "selectionchange event fired on a shadow dom bubble to the document",
+    "reason": "A text control's selectionchange event bubbles but isn't composed, so that it stays in the control's shadow tree. The test expects it at the document. https://www.w3.org/TR/selection-api/#firing-selectionchange-event"
+  },
+  {
+    "test": "selection/fire-selectionchange-event-on-document-if-textcontrol-element-is-in-shadow-tree.html",
+    "subtest": "selectionchange event fired on the document in case TextControl element is in Shadow Tree",
+    "reason": "The selectionchange event of a text control fires at the control, in a shadow tree too. The test expects it at the document instead. https://www.w3.org/TR/selection-api/#selectionchange-event"
   }
 ]
