@@ -158,3 +158,43 @@ describe("contracts on a field that the call replaced", () => {
     expect(isProved(PARAMETERS, body, "exit.ok && exit.value === true")).toBe(true);
   });
 });
+
+describe("contracts on a list that is also the pair of another argument", () => {
+  const LIST = "left: { item: number[] }, right: { item: [number, number?] }";
+  const PAIR = "left: { item: number[] }, right: { item: [number, number] }";
+  const MIXED = "left: { item: (string | number)[] }, right: { item: [string, number] }";
+  const SHARED = "((one) => [one, one])({ item: [1, 2] })";
+  const IS_SAME = "(left as unknown) === right";
+
+  it.each([
+    [LIST, `right.item[0] = 7; return ${IS_SAME} ? left.item.length <= 2 : true;`],
+    [LIST, "right.item[0] = 7; return right.item[0] === 7;"],
+    [
+      LIST,
+      "const old = left.item.length; right.item[1] = 7; const now = left.item.length; return now === old || now === 2;",
+    ],
+    [PAIR, `right.item[1] = 7; return ${IS_SAME} ? left.item[1] === 7 : true;`],
+    [PAIR, "const old = left.item.length; right.item[0] = 7; return left.item.length === old;"],
+    [PAIR, `left.item.push(3); return ${IS_SAME} ? right.item.length === 3 : true;`],
+    [
+      PAIR,
+      "right.item[0] = 1; right.item[1] = 2; return right.item.reduce((sum, one) => sum + one, 0) === 3;",
+    ],
+    [
+      MIXED,
+      `const kind = typeof left.item[0]; right.item[1] = 1; return ${IS_SAME} ? kind === "string" : true;`,
+    ],
+  ])("know its length and its elements: %s, %s", (parameters, body) => {
+    expect(isProved(parameters, body, "exit.ok && exit.value === true")).toBe(true);
+  });
+
+  it.each([
+    [LIST, `right.item[0] = 7; return ${IS_SAME} ? left.item.length === 1 : true;`],
+    [PAIR, "right.item[1] = 7; return left.item[1] !== 7;"],
+    [PAIR, "const old = left.item[1]; right.item[1] = 7; return left.item[1] === old;"],
+    [PAIR, "left.item.push(3); return right.item.length === 2;"],
+  ])("know that a write changes both: %s, %s", (parameters, body) => {
+    expect(holdsInNode(parameters, SHARED, body, "exit.value === true")).toBe(false);
+    expect(isProved(parameters, body, "exit.ok && exit.value === true")).toBe(false);
+  });
+});

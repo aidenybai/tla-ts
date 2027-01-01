@@ -234,6 +234,31 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     for (const [key, field] of startingFields.get(object) ?? []) {
       requireField(object, key, field, type);
     }
+    const isStarting = object.base?.added.length === 0 && object.base.removed === 0;
+    if (checker.isTupleType(type) && isStarting && settleTuple(object, type)) {
+      openings.push({ object, path: "", fill: () => settleTuple(object, type) });
+    }
+  };
+
+  const settleTuple = (list: JsObject, type: ts.Type) => {
+    const base = list.base;
+    const length = type.getProperty("length");
+    const lengths = length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
+    const isIndexed = [...(base?.elements.keys() ?? [])].every((index) => /^\d+$/.test(index));
+    if (base === undefined || lengths === undefined || !isIndexed) return false;
+    const start = new Symbolic("number", base.length);
+    const count = [...lengths].find((known) => heap.test(heap.equals(start, known)));
+    if (typeof count !== "number") throw new Impossible();
+    const values = Array.from({ length: count }, (_value, index) =>
+      heap.resolve(base.readElement(index)),
+    );
+    for (const [index, value] of values.entries()) {
+      const member = type.getProperty(String(index));
+      const isOfType = member === undefined || isFitting(value, checker.getTypeOfSymbol(member));
+      if (!isOfType) throw new Impossible();
+    }
+    heap.settleLength(list, values);
+    return true;
   };
 
   const isFitting = (value: JsValue, type: ts.Type) => {
@@ -551,7 +576,13 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     if (array.className !== "Array") becomeList(array);
     const elementType = getElementType(type);
     fill(array, path, (place) => {
-      array.base = createBase(array.base?.added.some(isOwnObject) ? undefined : elementType, place);
+      const settled = [...array.properties].filter((entry) => isNumericKey(String(entry[0])));
+      const values = settled.map((entry) =>
+        entry[1].kind === "data" ? entry[1].value : undefined,
+      );
+      const isHoldingOwn = [...(array.base?.added ?? []), ...values].some(isOwnObject);
+      for (const entry of settled) array.properties.delete(entry[0]);
+      array.base = createBase(isHoldingOwn ? undefined : elementType, place);
       startingLengths.set(array, new Symbolic("number", array.base.length));
     });
     if (length?.kind === "data" && array.opened !== undefined) {

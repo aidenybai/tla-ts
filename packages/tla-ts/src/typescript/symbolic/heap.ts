@@ -522,6 +522,25 @@ export const createHeap = (
     }
   };
 
+  const settleLength = (list: JsObject, values: readonly JsValue[]) => {
+    const base = list.base;
+    const settle = (state: JsObject | ObjectState) => {
+      if (state.base !== base) return;
+      state.base = undefined;
+      for (const [index, value] of [...values.entries()]) {
+        state.properties.set(String(index), createDataProperty(value));
+      }
+      const length = state.properties.get("length");
+      if (length?.kind !== "data") return;
+      state.properties.set("length", { ...length, value: values.length });
+    };
+    settle(list);
+    for (const epoch of [...epochs, ...visits.map((visit) => visit.hidden)]) {
+      const state = epoch.objects.get(list);
+      if (state !== undefined) settle(state);
+    }
+  };
+
   const setInitialPrototype = (object: JsObject, prototype: JsObject) => {
     const former = object.prototype;
     object.prototype = prototype;
@@ -3040,6 +3059,7 @@ export const createHeap = (
     isOfAnyKind,
     addField,
     replaceField,
+    settleLength,
     setInitialPrototype,
     requireOfAnyKind,
     readHiddenPrototype,
