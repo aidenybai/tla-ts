@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { PairSet } from "../pair-map";
 import type { CompileOptions } from "../compile";
-import { TlaTypeScriptError } from "../errors";
+import { TlaTypeScriptError, TlaUnreadProgramError } from "../errors";
 import {
   createJavaScriptFile,
   getDeclaredFormat,
@@ -2525,9 +2525,6 @@ export const parseFile = (path: string, text: string) =>
   getRunSourceFile(path, text)?.file ??
   ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
 
-// TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node always reads, yet Node can't read the JSX beside them.
-const NODE_READ_CODES = new Set([1385, 1387, 1477, 18030]);
-
 export const createProgram = (
   source: string,
   path: string,
@@ -2555,10 +2552,8 @@ export const createProgram = (
     findSyntaxError: () => {
       for (const file of program.getSourceFiles()) {
         if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
-        const errors = program
-          .getSyntacticDiagnostics(file)
-          .filter((error) => !NODE_READ_CODES.has(error.code));
-        if (errors.length > 0 && !canNodeRead(file)) return errors[0];
+        const errors = program.getSyntacticDiagnostics(file);
+        if (errors.length > 0 && !canNodeRead(file, errors)) return errors[0];
       }
       return undefined;
     },
@@ -2573,7 +2568,7 @@ export const createProofProgram = (
   const program = createProgram(options.source, path, getProgramLibrary(options), system);
   const error = program.findSyntaxError();
   if (error === undefined) return program;
-  throw new TlaTypeScriptError(
+  throw new TlaUnreadProgramError(
     ts.flattenDiagnosticMessageText(error.messageText, "\n"),
     error.file,
     error.start,

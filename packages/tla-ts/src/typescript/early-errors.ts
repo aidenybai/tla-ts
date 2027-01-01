@@ -217,10 +217,39 @@ const getNodeKind = (fileName: string) => {
   return /\.c[jt]s$/.test(fileName) ? "commonjs" : "open";
 };
 
-export const canNodeRead = (sourceFile: ts.SourceFile) => {
+const getJsxNodes = (sourceFile: ts.SourceFile) => {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
+      found.push(node);
+    } else {
+      ts.forEachChild(node, visit);
+    }
+  };
+  visit(sourceFile);
+  return found;
+};
+
+// TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node reads in all but a few places.
+const USUALLY_READ_CODES = new Set([1385, 1387, 1477, 18030]);
+
+export const canNodeRead = (
+  sourceFile: ts.SourceFile,
+  errors: readonly ts.DiagnosticWithLocation[],
+) => {
   const host = globalThis.process;
   const childProcess = host?.getBuiltinModule?.("node:child_process");
-  if (childProcess === undefined) return false;
+  const unusual = errors.filter((error) => !USUALLY_READ_CODES.has(error.code));
+  if (childProcess === undefined) return unusual.length === 0;
+  const jsxNodes = getJsxNodes(sourceFile);
+  const isInJsx = (position: number) =>
+    jsxNodes.some((node) => position >= node.getStart(sourceFile) && position <= node.end);
+  if (unusual.some((error) => isInJsx(error.start))) return false;
+  // Node can't read JSX, so it gets a number in its place.
+  const input = jsxNodes.reduceRight(
+    (text, node) => `${text.slice(0, node.getStart(sourceFile))}(0)${text.slice(node.end)}`,
+    sourceFile.text,
+  );
   const run = childProcess.spawnSync(
     host.versions.bun === undefined ? host.execPath : "node",
     [
@@ -231,9 +260,9 @@ export const canNodeRead = (sourceFile: ts.SourceFile) => {
       isJavaScriptFile(sourceFile.fileName) ? "js" : "ts",
       getNodeKind(sourceFile.fileName),
     ],
-    { input: sourceFile.text, encoding: "utf8" },
+    { input, encoding: "utf8" },
   );
-  return run.status === 0;
+  return run.error === undefined ? run.status === 0 : unusual.length === 0;
 };
 
 export const getModuleSyntaxError = (path: string, text: string) =>

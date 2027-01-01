@@ -103,12 +103,42 @@ describe("prove refuses a program that doesn't parse", () => {
   });
 
   it("refuses a legacy octal in an imported strict CommonJS file", async () => {
-    await expect(getImporting('"use strict"; ')).rejects.toThrow("SyntaxError");
+    await expect(getImporting('"use strict"; ')).rejects.toThrow(
+      "/bump.cjs:1:29 Octal literals are not allowed.",
+    );
   });
 
-  it("proves a function type in a union beside JSX, which Node can't read", async () => {
-    const source = `const view = () => <b>hi</b>;\nlet last: null | () => void = null;\nlet size = 0;\nexport const step = () => { size += 1; };\n${CLAIM}`;
-    await expect(getProof(source, undefined, "/spec.tsx")).resolves.toBeDefined();
+  const getWithJsx = (jsx: string, declaration: string) =>
+    getProof(
+      `const view = (a: number) => ${jsx};\n${declaration}\nlet size = 0;\nexport const step = () => { size += 1; };\n${CLAIM}`,
+      undefined,
+      "/spec.tsx",
+    );
+
+  it.each([
+    "let last: null | () => void = null;",
+    "type Kept<in in> = 1;",
+    "const _\u0897 = 1; const pick = <T,>(value: T) => <></>;",
+  ])("proves %s beside JSX, which Node can't read", async (declaration) => {
+    await expect(getWithJsx("<b>{a}</b>", declaration)).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["<b>{a}</b>", "const most = Math.max(1, 2;"],
+    ["<b>{Math.max(a, 1}</b>", ""],
+    ["<b>{a}", "const last = 1;"],
+  ])("refuses the JSX %s beside '%s'", async (jsx, declaration) => {
+    await expect(getWithJsx(jsx, declaration)).rejects.toThrow(
+      /expected\.|no corresponding closing tag/,
+    );
+  });
+
+  it.each([
+    ["a write to a private name after ?.", "o?.#x = 1"],
+    ["type arguments after ?.", "o?.b<number>.c"],
+  ])("refuses %s in code that no claim reads", async (_title, code) => {
+    const source = `class Box { #x = 1; b: any; static change(o: Box) { ${code}; } }\nlet size = 0;\nexport const step = () => { size += 1; };\n${CLAIM}`;
+    await expect(getProof(source)).rejects.toThrow("/spec.ts:1:");
   });
 
   it("refuses a missing parenthesis beside an enum", async () => {
