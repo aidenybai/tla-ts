@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isAssignment, isUpdate } from "../../contracts/subject";
-import { isTypeReference } from "../context";
+import { isNonPublic, isTypeReference } from "../context";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
 
@@ -29,16 +29,6 @@ interface ClassMembersOptions {
 
 export const isLibraryNode = (node: ts.Node) =>
   /(?:^|\/)lib\.[\w.]*d\.ts$/.test(node.getSourceFile().fileName);
-
-const isHidden = (declaration: ts.Declaration) => {
-  const name = ts.getNameOfDeclaration(declaration);
-  return (
-    (ts.getCombinedModifierFlags(declaration) &
-      (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !==
-      0 ||
-    (name !== undefined && ts.isPrivateIdentifier(name))
-  );
-};
 
 const isActing = (node: ts.Node): boolean =>
   ts.isCallExpression(node) ||
@@ -141,7 +131,7 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
     type.getProperties().flatMap((property): ClassMember[] => {
       const declared = (property.declarations ?? []).filter((node) => !isLibraryNode(node));
       const node = declared[0];
-      if (node === undefined || property.name === "prototype" || declared.every(isHidden))
+      if (node === undefined || property.name === "prototype" || declared.every(isNonPublic))
         return [];
       const name = `${self === undefined ? "static " : ""}${property.name}`;
       if (property.name.startsWith("__@")) {
@@ -151,7 +141,7 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
       const getOwner = (args: readonly JsValue[]) => (self === undefined ? value : args[0]);
       if ((property.flags & ts.SymbolFlags.Accessor) !== 0) {
         return declared.flatMap((accessor): ClassMember[] => {
-          if (isHidden(accessor)) return [];
+          if (isNonPublic(accessor)) return [];
           if (ts.isGetAccessor(accessor)) {
             return [
               {
@@ -211,7 +201,7 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
   const maker = signatures[0]?.getDeclaration();
   const isMade =
     (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Abstract) === 0 &&
-    (maker === undefined || !isHidden(maker));
+    (maker === undefined || !isNonPublic(maker));
   return [
     ...(isMade
       ? [
