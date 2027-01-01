@@ -2637,7 +2637,7 @@ export const createHeap = (
   };
 
   const createBigInt = () => {
-    const value = createUnknown(unknownCount++, "opaque");
+    const value = createSkippedValue("a BigInt", unknownCount++);
     typesOfSkipped.set(value.key, "bigint");
     return value;
   };
