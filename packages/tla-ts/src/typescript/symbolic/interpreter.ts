@@ -2408,6 +2408,8 @@ export const createInterpreter = (
     );
   };
 
+  heap.getClassNode = (object) => classes.get(object)?.node;
+
   heap.listHandedReach = (held) =>
     listReached({
       heap,

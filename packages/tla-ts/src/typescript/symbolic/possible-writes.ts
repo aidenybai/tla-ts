@@ -596,10 +596,10 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
     DECLARING_WORD.test(text.slice(Math.max(0, end - 6), end));
 
   const addTarget = (written: number): boolean => {
-    const end = skipBack(written);
+    let end = skipBack(written);
+    while (end !== UNCLEAR && text[end - 1] === ")") end = skipBack(end - 1);
     if (end === UNCLEAR) return false;
     const character = text[end - 1];
-    if (character === ")") return addTarget(end - 1);
     if (character === "}" || character === "]") {
       const opening = findOpening(end);
       if (opening === UNCLEAR) return false;

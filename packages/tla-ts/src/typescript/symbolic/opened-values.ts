@@ -78,7 +78,6 @@ const readLiteral = (node: ts.Expression): string | number | boolean | undefined
   return node.kind === ts.SyntaxKind.FalseKeyword ? false : undefined;
 };
 
-/** Reads the value of a private field that holds a literal and that no code of its class writes. */
 const readConstantField = (field: ClassField) => {
   const name = field.node.name;
   return ts.isPrivateIdentifier(name) &&
@@ -150,7 +149,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     declaredKeys.set(object, new Set(own.map((property) => property.name)));
   };
 
-  /** Gives a part of an object that two arguments may share the type that each of them declares for it. */
   const shareMember = (object: JsObject, key: Key, member: JsValue) => {
     if (typeof key !== "string" || !(member instanceof JsObject) || member.opened === undefined) {
       return;
@@ -178,7 +176,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return undefined;
   };
 
-  /** Finds the type of a key that an index signature of an object's types covers. */
   const findIndexed = (object: JsObject, key: string) => {
     if (key in Object.prototype) return undefined;
     const own = known.find((other) => other.object === object)?.type;

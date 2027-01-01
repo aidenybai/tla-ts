@@ -4,7 +4,7 @@ import { isInTarget } from "../same/top-level";
 import { getOutermostCast, isCalled, isDeclared, isPropertyName } from "./read-state";
 import type { JsObject, ObjectClass } from "./values";
 
-const PURE_OBJECT_METHODS = new Set([
+export const PURE_OBJECT_METHODS = new Set([
   "create",
   "entries",
   "fromEntries",

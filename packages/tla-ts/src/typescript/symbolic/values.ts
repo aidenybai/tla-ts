@@ -27,18 +27,30 @@ export interface ChangedKeys {
   named: Set<Key>;
   /** The functions and classes of the program, and their prototypes. */
   functions: Set<Key>;
+  /** The members among them of a function or class that the code names, by the node that makes it. */
+  members: Map<ts.Node, Set<Key>>;
 }
 
 export const createChanges = (keys: Iterable<Key> = []): ChangedKeys => ({
   builtins: new Set(keys),
   named: new Set(),
   functions: new Set(keys),
+  members: new Map(),
 });
+
+export const addMember = (changes: ChangedKeys, node: ts.Node, key: Key) => {
+  const keys = changes.members.get(node);
+  if (keys === undefined) changes.members.set(node, new Set([key]));
+  else keys.add(key);
+};
 
 export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
   for (const key of added.builtins) known.builtins.add(key);
   for (const key of added.named) known.named.add(key);
   for (const key of added.functions) known.functions.add(key);
+  for (const [node, keys] of added.members) {
+    for (const key of keys) addMember(known, node, key);
+  }
 };
 
 export type MemberKey = Key | PrivateName;

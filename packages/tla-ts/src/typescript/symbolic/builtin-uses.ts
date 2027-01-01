@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { createUnreadFields } from "./unread-fields";
+import { createMakerFinder } from "./makers";
 import { getValueSymbol } from "../../contracts/subject";
 import { isNodeModule } from "../common-js";
 import { skipCasts } from "../context";
@@ -23,9 +23,10 @@ import {
   isMemberAccess,
   isPureObjectCall,
   isTakingAnyField,
+  PURE_OBJECT_METHODS,
 } from "./skipped-writes";
 import type { PackageSearch } from "./package-writes";
-import { ANY_KEY, ANY_SYMBOL, type ChangedKeys, type Key } from "./values";
+import { addMember, ANY_KEY, ANY_SYMBOL, type ChangedKeys, type Key } from "./values";
 
 const HARMLESS_MODULES = new Set([
   "assert",
@@ -708,32 +709,39 @@ const isRelinking = (node: ts.Node) =>
   isMemberAccess(node.expression) &&
   getKeyText(node.expression) === "setPrototypeOf";
 
-const listFunctionKeys = (
-  node: ts.Node,
-  checker: ts.TypeChecker,
-  isUnread: ReturnType<typeof createUnreadFields>,
-): readonly Key[] => {
+interface FunctionWrite {
+  holder?: ts.Expression;
+  keys: readonly Key[];
+}
+
+const findFunctionWrite = (node: ts.Node, checker: ts.TypeChecker): FunctionWrite | undefined => {
   if (ts.isIdentifier(node)) {
-    return isInTarget(getOutermostCast(node)) && isMadeByProgram(node, checker) ? [ANY_KEY] : [];
+    return isInTarget(getOutermostCast(node)) && isMadeByProgram(node, checker)
+      ? { keys: [ANY_KEY] }
+      : undefined;
   }
   if (isMemberAccess(node)) {
     const value = getOutermostCast(node);
     const isWritten = isInTarget(value) || ts.isDeleteExpression(value.parent);
-    return isWritten && isMaybeFunction(node.expression, checker) && !isUnread(node.expression)
-      ? [getWrittenKey(node, checker)]
-      : [];
+    return isWritten && isMaybeFunction(node.expression, checker)
+      ? { holder: node.expression, keys: [getWrittenKey(node, checker)] }
+      : undefined;
   }
+  if (!ts.isCallExpression(node)) return undefined;
   const reflected = getReflectedKey(node);
-  if (reflected !== undefined && ts.isCallExpression(node)) {
-    return isMaybeFunction(node.arguments[0], checker) ? [reflected] : [];
+  if (reflected !== undefined) {
+    return isMaybeFunction(node.arguments[0], checker)
+      ? { holder: node.arguments[0], keys: [reflected] }
+      : undefined;
   }
   const isMoving =
-    ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
     MOVING_METHODS.has(node.expression.name.text) &&
     node.arguments.length > 0 &&
     isMaybeFunction(node.arguments[0], checker);
-  return isMoving ? (listDefinedKeys(node.arguments[0]) ?? [ANY_KEY]) : [];
+  return isMoving
+    ? { holder: node.arguments[0], keys: listDefinedKeys(node.arguments[0]) ?? [ANY_KEY] }
+    : undefined;
 };
 
 const isInUnnamed = (node: ts.Node) => {
@@ -811,7 +819,7 @@ export const isRunningObject = (node: ts.Identifier) => {
 const isOnlyReading = (node: ts.Identifier) => {
   if (isRunningObject(node)) return true;
   const key = isMemberAccess(node.parent) ? (getKeyText(node.parent) ?? "") : "";
-  if (key === "getPrototypeOf" || key === "prototype") return true;
+  if (key === "getPrototypeOf" || key === "prototype" || key === "name") return true;
   if (!isCalled(node.parent)) return false;
   return node.text === "Reflect"
     ? READING_METHODS.has(key) || RUNNING_METHODS.has(key)
@@ -840,17 +848,30 @@ const findFoundKey = (node: ts.Node & { text: string }, checker: ts.TypeChecker)
 const isWritingList = (node: MemberAccess) =>
   LIST_WRITERS.has(getKeyText(node) ?? "") || getMemberEffect(node) === "unknown";
 
+const isGivingBack = (value: ts.Node) =>
+  ts.isCallExpression(value.parent) && !isOnlyRead(getOutermostCast(value.parent));
+
+const isObjectReader = (node: ts.Identifier) =>
+  isMemberAccess(node.parent) &&
+  node.parent.expression === node &&
+  isCalled(node.parent) &&
+  PURE_OBJECT_METHODS.has(getKeyText(node.parent) ?? "");
+
 const readNames = (files: readonly ts.SourceFile[]) => {
   const counts = new Map<string, number>();
+  const readers = new Map<string, number>();
   const assigned = new Set<string>();
   const visit = (node: ts.Node) => {
     if (isTypeOnly(node) || isHelper(node) || isHelperCall(node)) return;
     if (isName(node)) counts.set(node.text, (counts.get(node.text) ?? 0) + 1);
     if (ts.isIdentifier(node) && isInTarget(node)) assigned.add(node.text);
+    if (ts.isIdentifier(node) && isObjectReader(node)) {
+      readers.set(node.text, (readers.get(node.text) ?? 0) + 1);
+    }
     ts.forEachChild(node, visit);
   };
   for (const file of files) visit(file);
-  return { counts, assigned };
+  return { counts, readers, assigned };
 };
 
 /** Creates the checks how code uses JavaScript's own objects. */
@@ -861,7 +882,20 @@ export const createBuiltinUses = (
 ) => {
   const writers = listWriters(files);
   const names = readNames(files);
-  const isUnread = createUnreadFields(files, checker);
+  const findMaker = createMakerFinder(
+    files,
+    checker,
+    (node) => findTakenKey(node, checker) !== undefined,
+  );
+
+  const addFunctionWrite = (write: FunctionWrite, changes: ChangedKeys) => {
+    const isLinking = write.keys.some((key) => key === "__proto__" || key === "prototype");
+    const made = write.holder === undefined || isLinking ? undefined : findMaker(write.holder);
+    for (const key of write.keys) {
+      if (made === undefined) changes.functions.add(key);
+      else if (made.kind === "function") addMember(changes, made.node, key);
+    }
+  };
 
   const isFromCaller = (node: ts.Node) => {
     const declaration = getValueSymbol(checker, node)?.valueDeclaration;
@@ -981,15 +1015,25 @@ export const createBuiltinUses = (
     !isOfProgram(node, checker) &&
     !isOfPackage(node, checker);
 
+  const isReadingAlias = (value: ts.Node) => {
+    const alias = value.parent;
+    if (!ts.isVariableDeclaration(alias) || !isConst(alias) || !ts.isIdentifier(alias.name)) {
+      return false;
+    }
+    const name = alias.name.text;
+    return names.counts.get(name) === (names.readers.get(name) ?? 0) + 1;
+  };
+
   const isHeld = (use: GlobalUse) => {
     const node = use.node;
     const value = getOutermostCast(node);
     if (
+      (use.name === "Object" && isReadingAlias(value)) ||
       isOnlyRead(value) ||
       isChangingOwn(value.parent.parent) ||
       isConverting(value, use.name) ||
       isHandedToPackage(value, checker) ||
-      listWrittenKeys(node, checker) !== undefined
+      (listWrittenKeys(node, checker) !== undefined && !isGivingBack(value))
     ) {
       return false;
     }
@@ -1065,8 +1109,11 @@ export const createBuiltinUses = (
       if (isInTarget(value) || ts.isDeleteExpression(value.parent)) {
         const key = getWrittenKey(node, checker);
         const isRelinkingOwn = key === "__proto__" && isFromCaller(skipCasts(node.expression));
-        if (!isRelinkingOwn) changes.builtins.add(key === "__proto__" ? ANY_KEY : key);
-        changes.functions.add(key);
+        if (key === "__proto__" && !isRelinkingOwn) changes.builtins.add(ANY_KEY);
+        if (key !== "__proto__" && findMaker(node.expression) === undefined) {
+          changes.builtins.add(key);
+        }
+        addFunctionWrite({ holder: node.expression, keys: [key] }, changes);
       }
     }
     ts.forEachChild(node, (inner) => addWritten(inner, changes));
@@ -1108,7 +1155,8 @@ export const createBuiltinUses = (
     if (isTypeOnly(node) || isHelper(node)) return;
     const taken = findTakenKey(node, checker);
     if (taken !== undefined) changes.builtins.add(taken);
-    for (const key of listFunctionKeys(node, checker, isUnread)) changes.functions.add(key);
+    const write = findFunctionWrite(node, checker);
+    if (write !== undefined) addFunctionWrite(write, changes);
     if (isMemberAccess(node) && isThisField(node) && isInUnnamed(node)) {
       for (const key of listWrittenKeys(node, checker) ?? []) changes.builtins.add(key);
     }
