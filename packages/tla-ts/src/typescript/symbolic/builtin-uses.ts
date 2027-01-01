@@ -749,9 +749,18 @@ const isInUnnamed = (node: ts.Node) => {
   return owner !== undefined && ts.isFunctionExpression(owner) && !getDeclaredName(owner);
 };
 
-const isUnknownKey = (node: ts.Expression, checker: ts.TypeChecker) => {
-  if (ts.isStringLiteralLike(node)) return false;
-  const type = checker.getTypeAtLocation(node);
+const isUnknownKey = (node: ts.Expression, checker: ts.TypeChecker): boolean => {
+  const key = skipCasts(node);
+  if (ts.isStringLiteralLike(key)) return false;
+  const declaration = checker.getSymbolAtLocation(key)?.valueDeclaration;
+  const isAssignedBefore =
+    declaration !== undefined &&
+    ts.isVariableDeclaration(declaration) &&
+    declaration.initializer !== undefined &&
+    declaration.getSourceFile() === key.getSourceFile() &&
+    declaration.end <= key.pos;
+  if (isAssignedBefore && isUnknownKey(declaration.initializer, checker)) return true;
+  const type = checker.getTypeAtLocation(key);
   const isKnown = (part: ts.Type) =>
     part.isStringLiteral()
       ? !LINK_NAMES.has(part.value)
@@ -763,6 +772,18 @@ const isPlainOwn = (node: ts.Expression, checker: ts.TypeChecker) => {
   const value = skipCasts(node);
   return isLiteral(value, checker) || (isMadeHere(value) && !ts.isFunctionLike(value));
 };
+
+const DEFAULTING_OPERATORS = new Set([
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
+/** Whether a target such as `held[key]` in `held[key] ??= {}` gives the value it has before. */
+const isGivingBefore = (target: ts.Node) =>
+  ts.isBinaryExpression(target.parent) &&
+  target.parent.left === target &&
+  DEFAULTING_OPERATORS.has(target.parent.operatorToken.kind);
 
 const CLASS_LINKS = new Set(["__proto__", "constructor", "getPrototypeOf", "prototype"]);
 
@@ -796,7 +817,7 @@ const findTakenKey = (node: ts.Node, checker: ts.TypeChecker) => {
   if (ts.isElementAccessExpression(node)) {
     const isTaking =
       isUnknownKey(node.argumentExpression, checker) &&
-      !isInTarget(getOutermostCast(node)) &&
+      (!isInTarget(getOutermostCast(node)) || isGivingBefore(getOutermostCast(node))) &&
       !isPrimitiveType(checker.getTypeAtLocation(node));
     if (!isTaking) return undefined;
     return isPlainOwn(node.expression, checker) ? OWN_TAKEN_KEY : TAKEN_KEY;
@@ -1110,6 +1131,7 @@ export const createBuiltinUses = (
     if (isName(node) && node.text === "getPrototypeOf" && !isOnlyCompared(node.parent)) {
       changes.builtins.add(HELD_KEY);
     }
+    if (findTakenKey(node, checker) !== undefined) changes.builtins.add(OWN_TAKEN_KEY);
     const use = ts.isIdentifier(node) ? findGlobal(node) : undefined;
     if (use !== undefined && isHeld(use)) {
       const found = ts.isIdentifier(use.node) ? getImport(use.node, checker) : undefined;

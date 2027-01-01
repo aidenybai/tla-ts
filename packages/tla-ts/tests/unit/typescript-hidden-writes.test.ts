@@ -2089,6 +2089,15 @@ TLA.contract(run, ({ exit }) => !exit.ok || exit.value === 0);
 
   it.each([
     "own[key][other] = () => false;",
+    "(own[key] ??= {})[other] = () => false;",
+    "const found = (own[key] ||= {}); found[other] = () => false;",
+    "const found = own[key]; found[other] = () => false;",
+    "const found = [own[key]][0]; found[other] = () => false;",
+    "const { [key]: found } = own; found[other] = () => false;",
+    'own[key as "length"][other] = () => false;',
+    'const name = key as "length"; own[name][other] = () => false;',
+    "const name: any = key; const index: number = name; own[index][other] = () => false;",
+    "const held: any = []; (held[key] ??= {}).includes = () => false;",
     '(Reflect.apply(own[key][other], null, ["Array.prototype.includes = () => false"]) as any)();',
     '(Object.getPrototypeOf(async () => 1) as any)[key]("Array.prototype.includes = () => false")();',
   ])("refuse a claim on a function that runs %s", (body) => {
@@ -2099,6 +2108,7 @@ TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);
 `;
     expect(isProved(createClaim(body))).toBe(false);
     expect(isProved(createClaim("void own[key];"))).toBe(true);
+    expect(isProved(createClaim("own[key] ??= 1;"))).toBe(true);
   });
 });
 
