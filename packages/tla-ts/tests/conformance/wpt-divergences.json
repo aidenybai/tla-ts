@@ -19203,5 +19203,10 @@
     "test": "dom/nodes/processing-instruction-attributes.html",
     "subtest": "U+0000 NULL in processing instruction data is replaced with U+FFFD in HTML parser",
     "reason": "The tokenizer appends any character but ? and > to the data of a processing instruction, NULL too. https://html.spec.whatwg.org/multipage/parsing.html#processing-instruction-data-state"
+  },
+  {
+    "test": "css/cssom/cssstyledeclaration-csstext.html",
+    "subtest": "Shorthands aren't serialized if there are other properties with different logical groups in between",
+    "reason": "All properties between margin-inline-start and margin-inline-end are flow-relative, so none has another mapping logic and margin-inline is printed. https://drafts.csswg.org/cssom-1/#serialize-into-a-shorthand-form"
   }
 ]
