@@ -372,9 +372,10 @@ PageAddressSpace(url) == IF WebUrlPart(url.port) \in {N("8002"), N("8445")} THEN
 \* A header's value without the spaces and tabs around it, which its receiver drops (RFC 9110 §5.5).
 ServerTrimmed(units) ==
   LET used == SelectSeq([i \in DOMAIN units |-> i], LAMBDA i : units[i] \notin {9, 32}) IN IF used = <<>> THEN <<>> ELSE SubSeq(units, used[1], used[Len(used)])
-PageAnswer(request, store) ==
-  LET received == ServerReceived(request, store)
-      trimmed == IF received.response = Absent THEN received ELSE [received EXCEPT !.response.list = [i \in DOMAIN @ |-> <<@[i][1], ServerTrimmed(@[i][2])>>]]
+\* A WebSocket's frame is answered with a list of frames.
+PageAnswer(request, store) == LET received == ServerReceived(request, store) IN IF "frame" \in DOMAIN request THEN received ELSE ServerSent(request, received)
+ServerSent(request, received) ==
+  LET trimmed == IF received.response = Absent THEN received ELSE [received EXCEPT !.response.list = [i \in DOMAIN @ |-> <<@[i][1], ServerTrimmed(@[i][2])>>]]
       \* HTTP/2 has no reason phrase (RFC 9113 §8.3.2).
       isSecond == trimmed.response # Absent /\ request.url.port = N("9000")
   IN IF isSecond THEN [trimmed EXCEPT !.response.text = <<>>] ELSE trimmed
