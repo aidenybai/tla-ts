@@ -554,6 +554,9 @@ export const createContracts = (options: ContractsOptions) => {
         pin(value);
         return value;
       }
+      if (value.bytes !== undefined) {
+        throw heap.refuse("pre or post of an ArrayBuffer or a DataView that the call changed");
+      }
       const copied = heap.createObject(value.className, value.prototype);
       copies.set(value, copied);
       copied.origin = value.origin ?? value;
