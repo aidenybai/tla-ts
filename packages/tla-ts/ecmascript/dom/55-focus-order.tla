@@ -1,8 +1,7 @@
-\* Sequential focus navigation (HTML §6.6.3 and §6.6.4). A scope is what an owner's tabindexes order: a document, a shadow tree, a slot, the
+\* Sequential focus navigation (HTML §6.6.3 and §6.6.4). A scope is what an owner's tabindexes order: a document, a shadow tree, a slot in any tree, the
 \* popovers that an element showed, or a box in a reading flow.
 FocusShownBy(s, element) == SelectSeq(WebTopLayer(s, O(s, element).slots.doc), LAMBDA one : WebIsShowing(s, one) /\ WebSlotOr(s, one, "trigger", Null) = element)
 FocusIsOwned(s, node) == WebState(s).hasOverlays /\ WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node) /\ WebSlotOr(s, node, "trigger", Null) # Null
-FocusIsSlot(s, node) == WebIsSlot(s, node) /\ WebIsShadowRoot(s, WebRoot(s, node))
 \* The containers that have a reading flow in a page's layout, each with the boxes that it orders, in turn (CSS Display 4, the reading-flow property).
 FocusMap(s, doc) ==
   LET got == ViewOf(s, doc)
@@ -44,7 +43,7 @@ FocusRead(f, holder) == ConcatMap(FocusSorted(f, f.flows[holder], FocusKids(f, h
 FocusIsBare(f, node) == IF LayoutTarget(node) \in DOMAIN f.cx.known THEN f.cx.known[LayoutTarget(node)].used[N("display")] = N("contents") ELSE FALSE
 \* The elements that are children of another in the flat tree, where a slot without a box stands for its own.
 FocusKids(f, node) ==
-  ConcatMap(LayoutKids(f.s, node), LAMBDA kid : IF ~WebIs(f.s, kid, "Element") THEN <<>> ELSE IF FocusIsOwned(f.s, kid) THEN <<>> ELSE IF FocusIsSlot(f.s, kid) /\ FocusIsBare(f, kid) THEN FocusKids(f, kid) ELSE <<kid>>)
+  ConcatMap(LayoutKids(f.s, node), LAMBDA kid : IF ~WebIs(f.s, kid, "Element") THEN <<>> ELSE IF FocusIsOwned(f.s, kid) THEN <<>> ELSE IF WebIsSlot(f.s, kid) /\ FocusIsBare(f, kid) THEN FocusKids(f, kid) ELSE <<kid>>)
 FocusKey(f, boxes, node) ==
   LET at == WebIndexIn(boxes, node)
       keys == ConcatMap(FocusKids(f, node), LAMBDA kid : <<FocusKey(f, boxes, kid)>>)
@@ -58,7 +57,7 @@ FocusVisit(f, boxes, node) ==
   LET isShut == WebShadowOf(f.s, node) # Null /\ NumLess(WebTabIndex(f.s, node), PosZero)
   IN IF FocusIsBare(f, node) /\ ~isShut THEN (IF FocusIsArea(f.s, node) THEN <<node>> ELSE <<>>) \o ConcatMap(FocusSorted(f, boxes, FocusKids(f, node)), LAMBDA kid : FocusVisit(f, boxes, kid)) \o FocusShown(f, node)
      ELSE FocusFlat(f, <<node>>) \o (IF FocusIsScope(f, node) THEN <<>> ELSE FocusFlat(f, FocusWalk(f, WebChildren(f.s, node))))
-FocusIsScope(f, node) == WebShadowOf(f.s, node) # Null \/ FocusIsSlot(f.s, node) \/ node \in DOMAIN f.flows
+FocusIsScope(f, node) == WebShadowOf(f.s, node) # Null \/ WebIsSlot(f.s, node) \/ node \in DOMAIN f.flows
 FocusWalk(f, nodes) ==
   ConcatMap(nodes, LAMBDA node : IF ~WebIs(f.s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(f.s, node) THEN <<>> ELSE <<node>> \o (IF FocusIsScope(f, node) THEN <<>> ELSE FocusWalk(f, WebChildren(f.s, node))))
 FocusShown(f, node) ==
@@ -66,13 +65,14 @@ FocusShown(f, node) ==
   IN IF WebState(f.s).hasOverlays THEN ConcatMap(FocusShownBy(f.s, node), LAMBDA one : FocusFlat(f, Whole(one))) ELSE <<>>
 FocusInner(f, node) ==
   LET s == f.s
-      held == IF ~FocusIsSlot(s, node) THEN <<>> ELSE IF WebSlotNodes(s, node) = <<>> THEN WebChildren(s, node) ELSE WebSlotNodes(s, node)
+      held == IF ~WebIsSlot(s, node) THEN <<>> ELSE IF WebSlotNodes(s, node) = <<>> THEN WebChildren(s, node) ELSE WebSlotNodes(s, node)
   IN (IF node \in DOMAIN f.flows THEN FocusRead(f, node) ELSE FocusFlat(f, FocusWalk(f, IF WebShadowOf(s, node) # Null THEN WebChildren(s, WebShadowOf(s, node)) ELSE held))) \o FocusShown(f, node)
 \* Whether a details element has the summary that HTML makes for one without its own, whose focus is then its host's (§15.5.5).
 FocusIsSummed(s, element) == IF WebIsHtml(s, element, {N("details")}) THEN WebIsRendered(s, element) /\ ~(\E kid \in Range(WebChildren(s, element)) : WebIsHtml(s, kid, {N("summary")})) ELSE FALSE
+\* Whether an element takes the focus in turn. A slot without a box takes none, as in every browser.
 FocusIsArea(s, element) ==
   LET isMuted == WebIsHtml(s, element, {N("dialog")}) /\ WebAttrOrAbsent(s, element, N("tabindex")) = Absent /\ ~WebIsEditingHost(s, element)
-  IN ~NumLess(WebTabIndex(s, element), PosZero) /\ ~WebDelegates(s, element) /\ ~isMuted /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
+  IN ~NumLess(WebTabIndex(s, element), PosZero) /\ ~WebDelegates(s, element) /\ ~isMuted /\ (~WebIsSlot(s, element) \/ WebIsRendered(s, element)) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
 FocusFlat(f, elements) ==
   LET s == f.s
       Rank(element) == LET own == NumToInt(WebTabIndex(s, element)) IN IF own < 0 /\ element \in DOMAIN f.flows /\ WebShadowOf(s, element) = Null THEN 0 ELSE own
