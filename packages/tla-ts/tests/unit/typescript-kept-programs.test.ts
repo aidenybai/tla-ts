@@ -924,4 +924,43 @@ TLA.contract(go, ({ args: [value], exit }) => exit.ok || value === 4);
       expect(source).toContain("\\E value \\in {1, 2, 3, 4}");
     },
   );
+
+  describe("Object as a function", () => {
+    const isTrue = (source: string) => {
+      try {
+        return /Contract[^\n]* ==\n\s*TRUE\n/.test(
+          compileSource(`import { TLA } from "tla";\n${source}`),
+        );
+      } catch (error) {
+        if (error instanceof TlaTypeScriptError) return false;
+        throw error;
+      }
+    };
+
+    it.each(["Object(value)", "new Object(value)", "(Object as any)(value)"])(
+      "gives back an object that the caller passes: %s",
+      (call) => {
+        const createSame = (result: number) => `
+export const put = (value: object): number => (${call} === value ? 1 : 2);
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${result});
+`;
+        expect(isTrue(createSame(1))).toBe(true);
+        expect(isTrue(createSame(2))).toBe(false);
+      },
+    );
+
+    it.each(["Object(Math).max = () => 0;", "Object(held).max = () => 0;"])(
+      "doesn't hide a write into one of JavaScript's own objects: %s",
+      (write) => {
+        const source = `
+const held: any = Math;
+export const put = (value: object) => { ${write} };
+export const top = (): number => Math.max(2, 1);
+TLA.contract(top, ({ exit }) => exit.ok && exit.value === 2);
+`;
+        expect(isTrue(source)).toBe(false);
+        expect(isTrue(source.replace(write, "Object(value);"))).toBe(true);
+      },
+    );
+  });
 });

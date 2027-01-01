@@ -693,6 +693,7 @@ const addNamed = (keys: readonly Key[], changes: ChangedKeys): readonly Key[] =>
 };
 
 const isOnlyReading = (node: ts.Identifier) => {
+  if (node.text === "Object" && isCalled(getOutermostCast(node))) return true;
   const key = isMemberAccess(node.parent) ? (getKeyText(node.parent) ?? "") : "";
   if (key === "getPrototypeOf" || key === "prototype") return true;
   if (!isCalled(node.parent)) return false;
