@@ -63,7 +63,12 @@ describe("prove refuses a program that doesn't parse", () => {
     ["a letter of a new Unicode version", "const _\u0897 = 1;", "size + 1"],
     ["a field named with an escape", "class Box { st\\u0061tic\n size = 1; }", "size + 1"],
     ["a type parameter named in", "type Kept<in in> = 1;", "size + 1"],
-  ])("proves %s, which Node runs and TypeScript reports", async (_title, declaration, next) => {
+    [
+      "a type parameter named in beside an enum",
+      "enum Mode { on, off }\ntype Kept<in in> = 1;",
+      "size + 1",
+    ],
+  ])("proves %s, which Node parses and TypeScript reports", async (_title, declaration, next) => {
     const source = `let size = 0;\n${declaration}\nexport const step = () => { size = ${next}; };\n${CLAIM}`;
     expect((await getProof(source)).isCompiled).toBe(false);
   });
@@ -73,6 +78,16 @@ describe("prove refuses a program that doesn't parse", () => {
     const bump = "var await = 1; var kept = await; exports.bump = (by) => by + 1;\n";
     const files = new Map([["/bump.cjs", bump]]);
     await expect(getProof(source, files, "/spec.mjs")).resolves.toBeDefined();
+  });
+
+  it("refuses a variable named await in an ES module", async () => {
+    const source = `var await = 1; var kept = await;\nlet size = 0;\nexport const step = () => { size += 1; };\n${CLAIM}`;
+    await expect(getProof(source, undefined, "/spec.mjs")).rejects.toThrow("Expression expected.");
+  });
+
+  it("refuses a missing parenthesis beside an enum", async () => {
+    const source = `enum Mode { on, off }\nlet size = 0;\nexport const add = () => { size = Math.max(size, 1 };\n${CLAIM}`;
+    await expect(getProof(source)).rejects.toThrow("/spec.ts:3:52 ',' expected.");
   });
 
   it("refuses a JavaScript file", async () => {

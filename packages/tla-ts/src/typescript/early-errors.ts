@@ -182,15 +182,37 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
 };
 
 const READ_CHECK = `
-const { stripTypeScriptTypes } = require("node:module");
 const vm = require("node:vm");
+const [language, kind] = process.argv.slice(1);
 const written = require("node:fs").readFileSync(0, "utf8");
-const code = process.argv[1] === "js" ? written : stripTypeScriptTypes(written);
-try {
-  new vm.SourceTextModule(code);
-} catch {
-  vm.compileFunction(code, ["exports", "require", "module", "__filename", "__dirname"]);
-}`;
+const strip = () => {
+  try {
+    return require("node:module").stripTypeScriptTypes(written);
+  } catch (error) {
+    // Node gives this code to an enum or a namespace, once it has parsed the whole file.
+    process.exit(error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? 0 : 1);
+  }
+};
+const code = language === "js" ? written : strip();
+const readers = {
+  module: () => new vm.SourceTextModule(code),
+  commonjs: () => vm.compileFunction(code, ["exports", "require", "module", "__filename", "__dirname"]),
+};
+const isRead = Object.keys(readers).some((name) => {
+  if (kind !== "open" && kind !== name) return false;
+  try {
+    readers[name]();
+    return true;
+  } catch {
+    return false;
+  }
+});
+process.exit(isRead ? 0 : 1);`;
+
+const getNodeKind = (fileName: string) => {
+  if (/\.m[jt]s$/.test(fileName)) return "module";
+  return /\.c[jt]s$/.test(fileName) ? "commonjs" : "open";
+};
 
 export const canNodeRead = (sourceFile: ts.SourceFile) => {
   const host = globalThis.process;
@@ -204,6 +226,7 @@ export const canNodeRead = (sourceFile: ts.SourceFile) => {
       "-e",
       READ_CHECK,
       isJavaScriptFile(sourceFile.fileName) ? "js" : "ts",
+      getNodeKind(sourceFile.fileName),
     ],
     { input: sourceFile.text, encoding: "utf8" },
   );
