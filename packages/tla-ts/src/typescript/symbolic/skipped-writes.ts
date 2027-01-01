@@ -415,7 +415,13 @@ export const isFreshValue = (
         isGlobal(node.expression)
       );
     }
-    const change = isAssigningAll(node) ? getChange(node) : undefined;
+    const isAssigning =
+      ts.isCallExpression(node) &&
+      isAssigningAll(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      isGlobal(node.expression.expression);
+    const change = isAssigning ? getChange(node) : undefined;
     if (change === undefined) return false;
     node = change.root;
   }

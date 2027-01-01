@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
+import { isOfProgram } from "./class-members";
 import { getOutermostCast, isConst, isStatic } from "./read-state";
 import { isMemberAccess } from "./skipped-writes";
 
@@ -31,7 +32,6 @@ interface MadeFunction {
   node: ts.Node;
 }
 
-/** An object that the program makes, and that isn't one of JavaScript's own. */
 interface MadeObject {
   kind: "object";
 }
@@ -184,6 +184,8 @@ export const createMakerFinder = (
         const isGiving =
           ts.isPropertyAccessExpression(method) &&
           method.expression.getText() === "Object" &&
+          !isOfProgram(method.expression, checker) &&
+          !known.assigned.has("Object") &&
           GIVING_METHODS.has(method.name.text) &&
           !known.detached.has(method.name.text) &&
           current.arguments.length > 0;

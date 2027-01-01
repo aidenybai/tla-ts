@@ -752,6 +752,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.reopenArguments = values.reopen;
   heap.declareShared = values.declareShared;
   heap.assumePlain = values.assumePlain;
+  heap.isIndexed = values.isIndexed;
+  heap.isRemoved = values.isRemoved;
+  heap.noteRemoved = values.noteRemoved;
   heap.shareMember = values.shareMember;
   heap.createUnknownList = (path, first) => {
     const unknownList = heap.createArray([]);

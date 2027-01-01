@@ -9,13 +9,13 @@ import {
   isCallingPackage,
   isPackageFile,
   HELD_KEY,
-  isOfProgram,
   isRunningObject,
   isTypeOnly,
   PASSIVE_NAMES,
   READING_METHODS,
   RUNNING_METHODS,
 } from "./builtin-uses";
+import { isOfProgram } from "./class-members";
 import { getGlobalEffect } from "./known-effects";
 import {
   getOutermostCast,

@@ -34,6 +34,14 @@ const listMembers = (type: ts.Type): readonly Member[] =>
 
 export const isOptional = (property: ts.Symbol) => (property.flags & ts.SymbolFlags.Optional) !== 0;
 
+const isNamedBySymbol = (property: ts.Symbol) => property.escapedName.toString().startsWith("__@");
+
+/** Finds the property with the same key, which getProperty doesn't do for a symbol. */
+export const findProperty = (type: ts.Type, property: ts.Symbol) =>
+  isNamedBySymbol(property)
+    ? type.getProperties().find((other) => other.escapedName === property.escapedName)
+    : type.getProperty(property.name);
+
 /** Creates the checks which values two types have in common. */
 export const createSharedTypes = (checker: ts.TypeChecker) => {
   const getLiteral = (type: ts.Type) => {
@@ -60,8 +68,9 @@ export const createSharedTypes = (checker: ts.TypeChecker) => {
   const isList = (type: ts.Type) => checker.isArrayType(type) || checker.isTupleType(type);
 
   const isFieldApart = (property: ts.Symbol, type: ts.Type, depth: number) => {
-    const other = type.getProperty(property.name);
+    const other = findProperty(type, property);
     if (isOptional(property) && (other === undefined || isOptional(other))) return false;
+    if (other === undefined && isNamedBySymbol(property)) return false;
     const otherType =
       other === undefined ? findIndexType(type, property.name) : checker.getTypeOfSymbol(other);
     return (
@@ -102,9 +111,7 @@ export const createSharedTypes = (checker: ts.TypeChecker) => {
 
   return {
     findIndexType,
-    /** Whether no value has both types. */
     isApart: (left: ts.Type, right: ts.Type) => isApart(left, right, DEPTH),
-    /** Lists the literals that a value of a kind can be in a type, or nothing if it can be any. */
     listLiterals: (type: ts.Type, kind: PrimitiveKind) => {
       const literals: (string | number | boolean)[] = [];
       for (const member of listMembers(type)) {

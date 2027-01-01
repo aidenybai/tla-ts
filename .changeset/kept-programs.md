@@ -30,6 +30,10 @@ These false claims no longer prove:
 - a claim that depends on a built-in such as `Math.max` or `Array.prototype.push` after `{ ...value }`, where nothing is known about the type of `value` and its getters may replace the built-in
 - a claim about a built-in such as `Math.max`, where an export that the prover can't follow replaces it
 - a claim that fails when two arguments are the same object, such as arguments of the types `{ a: number; b: number }` and `{ a: number; c: number }`, or two empty lists of different types
+- a claim that fails when two arguments are the same function or class, such as two of type `{ (): number; label: number }` that the function writes to
+- a claim that fails when two arguments whose types share a key such as `[Symbol.iterator]` are the same object
+- a claim that an object with an index signature holds no own `toString` or other key of `Object.prototype`
+- a claim about a built-in such as `Math.max`, where the program has its own variable named `Object` whose methods replace it
 
 The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`. It also runs only those getters of an options object that the called function reads, such as `fatal` of `new TextDecoder("utf-8", options)`, in the order in which it reads them.
 
@@ -42,6 +46,8 @@ Where the caller's code may run a callback that counts, as in `count++`, the pro
 The prover now follows a method that the program runs through `call`, `apply` or `bind`, such as `this.#raise.call(this)`. It also knows the value of a private field that holds a literal and that no code of its class writes.
 
 The prover now looks for code in imported packages that writes what the proof reads. It parses a file only when its text may hold such a write. The search adds about 20 to 60 milliseconds for a large package such as `motion`.
+
+The prover now follows a generator that a `for` loop, a spread or `yield*` runs to its end or leaves early. It also reads an argument of type `unknown`, `{}` or `object` as the object that the program finds it equal to, as in `value === (item as any)`.
 
 The prover no longer runs every function again when a run of one function learns something that only this function uses.
 

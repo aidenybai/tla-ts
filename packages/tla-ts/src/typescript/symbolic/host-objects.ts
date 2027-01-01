@@ -57,7 +57,9 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         if (property.kind !== "data" || key instanceof PrivateName) return false;
         const value = heap.get(holder, key);
         if (value instanceof JsObject || isOpaque(value)) return false;
-        isUnknown ||= value instanceof Symbolic;
+        if (!(value instanceof Symbolic) || value.type === "boolean") continue;
+        heap.listPlaces(value.value.text);
+        isUnknown = true;
       }
       holder = heap.getPrototypeOf(holder);
     }

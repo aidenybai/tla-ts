@@ -279,6 +279,11 @@ interface Hooks {
   /** Adds a field to an argument whose type doesn't declare it, where another argument that may be the same object does. */
   declareShared: (object: JsObject, key: Key) => void;
   assumePlain: () => void;
+  /** Whether an index signature declares a key that was read before any code of the caller ran. */
+  isIndexed: (object: JsObject, key: Key) => boolean;
+  /** Notes that the program deleted a declared field of an argument. */
+  noteRemoved: (object: JsObject, key: Key) => void;
+  isRemoved: (object: JsObject, key: Key) => boolean;
   shareMember: (object: JsObject, key: Key, member: JsValue) => void;
   listHandedReach: ((held: readonly Stored[]) => Reach | undefined) | undefined;
   createUnknownList: ((path: string, first: readonly JsValue[]) => JsObject) | undefined;
@@ -423,6 +428,8 @@ export const createHeap = (
   const fromSkipped = new Set<Stored>();
   const typesOfSkipped = new Map<string, string>();
   const argumentsOfAnyKind = new Set<string>();
+  const objectsOfTests = new Map<string, [string, JsObject]>();
+  const objectsOfArguments = new Map<string, JsObject>();
   const frozenArguments = new Set<string>();
   const naturals = new Set<string>();
   const primitivesOfSkipped = new Map<string, JsValue>();
@@ -614,7 +621,15 @@ export const createHeap = (
       ? decideKnown(getUnknown(test.key, "isChosen")) !== test.isNegated
       : decideKnown(test);
     recordAnswer(test.questions, possible, isTaken !== test.isNegated);
+    const same = objectsOfTests.get(test.key);
+    if (same !== undefined && isTaken !== test.isNegated) objectsOfArguments.set(same[0], same[1]);
     return isTaken;
+  };
+
+  const noteSameObject = (test: Symbolic, value: JsValue, object: JsValue) => {
+    if (isOpaque(value) && object instanceof JsObject) {
+      objectsOfTests.set(test.key, [value.key, object]);
+    }
   };
 
   const written = new Set<JsObject>();
@@ -840,6 +855,15 @@ export const createHeap = (
   const enter = () => {
     if (depth === MOST_CALLS) throw refuse(`calls that nest more than ${MOST_CALLS} deep`);
     depth++;
+  };
+
+  const nest = <Result>(run: () => Result) => {
+    enter();
+    try {
+      return run();
+    } finally {
+      depth--;
+    }
   };
 
   const isObject = (value: JsValue): value is JsObject => {
@@ -1169,10 +1193,13 @@ export const createHeap = (
     return call(trap, proxy.handler, [proxy.target, ...args]);
   };
 
+  const findSameObject = (value: JsValue) =>
+    (isOpaque(value) ? objectsOfArguments.get(value.key) : undefined) ?? value;
+
   const resolve = (stored: Stored): JsValue => {
-    if (!(stored instanceof Choice)) return stored;
+    if (!(stored instanceof Choice)) return findSameObject(stored);
     stored.member ??= stored.pick();
-    return stored.member.value;
+    return findSameObject(stored.member.value);
   };
 
   const toConcrete = (value: JsValue, what = "a value that depends on the state") => {
@@ -1403,7 +1430,7 @@ export const createHeap = (
       const maker = holder.origin ?? holder;
       const node = maker.code ?? heap.getClassNode(maker);
       const keys = node === undefined ? [] : members.map((known) => known?.get(node));
-      if (keys.some((written) => written !== undefined && isWritten(written))) return true;
+      if (keys.some((changed) => changed !== undefined && isWritten(changed))) return true;
     }
     return false;
   };
@@ -1725,8 +1752,10 @@ export const createHeap = (
       if (proxies === PROXY_CHAIN_LIMIT) throw createError("RangeError", ENGINE_OVERFLOW);
       object = getPrototypeOf(object);
     }
-    if (opened !== undefined && isOpenEnded(opened, key)) return reachUndeclared(opened, key);
-    return undefined;
+    if (opened === undefined || !isOpenEnded(opened, key)) return undefined;
+    return heap.isRemoved(opened, key)
+      ? createOpaque(`${getOpenedPath(opened)}${getKeyLabel(key)} of its prototypes`)
+      : reachUndeclared(opened, key);
   };
 
   const get = (value: JsValue, key: Key) => getWithReceiver(value, key, value);
@@ -1776,7 +1805,9 @@ export const createHeap = (
       if (current.opened !== undefined) runCallerGetter(current, key);
       const own = getOwn(current, key);
       if (own !== undefined && isPresent(own)) return true;
-      if (own === undefined && current.opened !== undefined) requireListed(current);
+      if (own === undefined && current.opened !== undefined && !heap.isIndexed(current, key)) {
+        requireListed(current);
+      }
       const prototype = getPrototypeOf(current);
       if (prototype === null) return false;
       current = prototype;
@@ -1961,7 +1992,8 @@ export const createHeap = (
     object.unknownKeys === undefined;
 
   const isOpenEnded = (object: JsObject, key: Key) =>
-    object.className === "Object" || typeof key === "symbol" || !isNumericKey(key);
+    (object.className === "Object" || typeof key === "symbol" || !isNumericKey(key)) &&
+    !heap.isIndexed(object, key);
 
   const isInherited = (object: JsObject, key: Key) => {
     let holder = getPrototypeOf(object);
@@ -1980,6 +2012,7 @@ export const createHeap = (
       ? getOpenedPath(object) !== undefined &&
         key !== "__proto__" &&
         isOpenEnded(object, key) &&
+        !heap.isRemoved(object, key) &&
         !isInherited(object, key)
       : own.kind === "data" && own.isUndeclared === true;
 
@@ -2104,6 +2137,9 @@ export const createHeap = (
       if (!own.isConfigurable) return false;
       if (object.host !== undefined) throw refuse(`a delete of the host's ${String(key)}`);
       if (object.typed !== undefined && typeof key === "string" && isNumericKey(key)) return false;
+      if (object.opened !== undefined && !isUndeclared(object, key, own)) {
+        heap.noteRemoved(object, key);
+      }
       touch(object);
       object.mapped?.delete(key);
       return object.properties.delete(key);
@@ -2334,7 +2370,10 @@ export const createHeap = (
   const runCallerGetter = (object: JsObject, key: Key) => {
     heap.declareShared(object, key);
     const own = object.properties.get(key);
-    if (own?.kind === "data" && own.isUndeclared !== true) return;
+    const isDeclared = own?.kind === "data" && own.isUndeclared !== true;
+    const isAbsent =
+      own === undefined && (heap.isIndexed(object, key) || heap.isRemoved(object, key));
+    if (isDeclared || isAbsent) return;
     const isElement = object.base !== undefined && typeof key === "string" && isNumericKey(key);
     if (!isElement) changeArguments();
   };
@@ -2393,13 +2432,14 @@ export const createHeap = (
       if (isApart(left, right) || isApart(right, left)) return false;
       if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
         const names = [getLabel(left), getLabel(right)].sort();
-        return (
-          names[0] === names[1] ||
-          getUnknown(names.join(" === "), "isSame", [
-            ...askEquality(left, right),
-            ...askEquality(right, left),
-          ])
-        );
+        if (names[0] === names[1]) return true;
+        const isSameValue = getUnknown(names.join(" === "), "isSame", [
+          ...askEquality(left, right),
+          ...askEquality(right, left),
+        ]);
+        noteSameObject(isSameValue, left, right);
+        noteSameObject(isSameValue, right, left);
+        return isSameValue;
       }
       if (getTypeName(left) !== getTypeName(right) || areTextsApart(left, right)) return false;
       if (isUnknown(left) || isUnknown(right)) {
@@ -2685,6 +2725,9 @@ export const createHeap = (
     readPackages: () => {},
     declareShared: () => {},
     assumePlain: () => {},
+    isIndexed: () => false,
+    noteRemoved: () => {},
+    isRemoved: () => false,
     shareMember: () => {},
     isRewritten: () => true,
     lostState: undefined,
@@ -2826,6 +2869,8 @@ export const createHeap = (
     refuse,
     refuseValue,
     isObject,
+    nest,
+    listPlaces,
     touch,
     setProperty,
     call,
@@ -3003,6 +3048,8 @@ export const createHeap = (
       fromSkipped.clear();
       typesOfSkipped.clear();
       argumentsOfAnyKind.clear();
+      objectsOfTests.clear();
+      objectsOfArguments.clear();
       frozenArguments.clear();
       naturals.clear();
       primitivesOfSkipped.clear();

@@ -8,6 +8,8 @@ type IterationKind = "keys" | "values" | "entries";
 export interface JsIterator extends IterableIterator<JsValue, unknown> {
   close?: () => IteratorResult<JsValue, unknown>;
   skip?: () => boolean;
+  /** Closes the iterator for a yield*, and tells whether the iterator says that it is done. */
+  leave?: () => boolean;
 }
 
 const iterateArray = (heap: Heap, array: JsValue, kind: IterationKind) => {
@@ -140,6 +142,14 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
     close,
     [Symbol.iterator]: () => values,
     skip: () => take(() => undefined) !== undefined,
+    leave: () => {
+      if (isDone) return true;
+      isDone = true;
+      const ending = heap.get(iterator, "return");
+      if (ending === undefined || ending === null) return true;
+      const result = callForObject(ending, iterator);
+      return heap.test(getTruth(heap.get(result, "done")));
+    },
     next: () => {
       const taken = take((result) => heap.get(result, "value"));
       return taken === undefined
@@ -155,6 +165,49 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
   return values;
 };
 
+/** Ends the body of a generator at a yield, because the code that takes its values stops. */
+export class Left {}
+
+type Give = (value: JsValue) => void;
+
+/** Runs the body of a generator, which hands over each value that it yields. */
+export type RunGenerator = (give: Give) => JsValue;
+
+type Ending<Result> =
+  | { kind: "result"; result: Result }
+  | { kind: "thrown"; error: Thrown }
+  | { kind: "left"; error: Left };
+
+/** Takes the values of a generator until take gives a result, where each yield waits for take. */
+export const takeValues = <Result>(
+  heap: Heap,
+  run: RunGenerator,
+  take: (value: JsValue) => Result | undefined,
+): Result | undefined => {
+  const left = new Left();
+  let ending: Ending<Result> | undefined;
+  try {
+    run((value) => {
+      if (ending !== undefined) throw heap.refuseValue("a yield in a generator that is closing");
+      try {
+        const result = take(value);
+        if (result === undefined) return;
+        ending = { kind: "result", result };
+      } catch (error) {
+        if (error instanceof Thrown) ending = { kind: "thrown", error };
+        else if (error instanceof Left) ending = { kind: "left", error };
+        else throw error;
+      }
+      throw left;
+    });
+  } catch (error) {
+    if (error !== left && !(error instanceof Thrown && ending?.kind === "thrown")) throw error;
+  }
+  if (ending === undefined) return undefined;
+  if (ending.kind !== "result") throw ending.error;
+  return ending.result;
+};
+
 /** Runs code that takes values, and closes them if it throws, where its error wins over one from closing. */
 export const closeOnThrow = <Result>(
   values: Pick<Iterator<JsValue, unknown>, "return">,
@@ -163,6 +216,7 @@ export const closeOnThrow = <Result>(
   try {
     return run();
   } catch (error) {
+    if (error instanceof Left) values.return?.();
     if (!(error instanceof Thrown)) throw error;
     try {
       values.return?.();

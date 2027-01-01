@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
-import { isAssignment, isUpdate } from "../../contracts/subject";
+import { getValueSymbol, isAssignment, isUpdate } from "../../contracts/subject";
 import { isTypeReference } from "../context";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
@@ -29,6 +29,21 @@ interface ClassMembersOptions {
 
 export const isLibraryNode = (node: ts.Node) =>
   /(?:^|\/)lib\.[\w.]*d\.ts$/.test(node.getSourceFile().fileName);
+
+const isDeclaringOnly = (node: ts.Node) =>
+  ts.canHaveModifiers(node) &&
+  ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ===
+    true;
+
+/** Whether the program itself declares what a name stands for. */
+export const isOfProgram = (node: ts.Node, checker: ts.TypeChecker) => {
+  const declaration = getValueSymbol(checker, node)?.valueDeclaration;
+  return (
+    declaration !== undefined &&
+    !declaration.getSourceFile().isDeclarationFile &&
+    ts.findAncestor(declaration, isDeclaringOnly) === undefined
+  );
+};
 
 const isHidden = (declaration: ts.Declaration) => {
   const name = ts.getNameOfDeclaration(declaration);

@@ -6,7 +6,7 @@ import { skipCasts } from "../context";
 import { isPrimitiveType } from "../proof-domains";
 import { isInTarget } from "../same/top-level";
 import { isLocalsTypeNode } from "../spec/locals";
-import { isLibraryNode } from "./class-members";
+import { isLibraryNode, isOfProgram } from "./class-members";
 import { getBase, getMemberEffect, isReturningOther } from "./known-effects";
 import {
   getOutermostCast,
@@ -218,21 +218,6 @@ export const isTypeOnly = (node: ts.Node) =>
   ts.isTypeParameterDeclaration(node) ||
   ts.isInterfaceDeclaration(node) ||
   ts.isTypeAliasDeclaration(node);
-
-const isDeclaringOnly = (node: ts.Node) =>
-  ts.canHaveModifiers(node) &&
-  ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ===
-    true;
-
-/** Whether the program itself declares what a name stands for. */
-export const isOfProgram = (node: ts.Node, checker: ts.TypeChecker) => {
-  const declaration = getValueSymbol(checker, node)?.valueDeclaration;
-  return (
-    declaration !== undefined &&
-    !declaration.getSourceFile().isDeclarationFile &&
-    ts.findAncestor(declaration, isDeclaringOnly) === undefined
-  );
-};
 
 const isNamingOnly = (node: ts.Identifier) =>
   isPropertyName(node) ||
@@ -594,14 +579,15 @@ const listLiteralKeys = (node: ts.Expression) => {
   return keys.includes("__proto__") ? undefined : keys;
 };
 
-const listDefinedKeys = (holder: ts.Node): readonly Key[] | undefined => {
+const listDefinedKeys = (holder: ts.Node, checker: ts.TypeChecker): readonly Key[] | undefined => {
   const call = holder.parent;
   if (!ts.isCallExpression(call) || call.arguments[0] !== holder) return undefined;
   const define = call.expression;
   const isOfObject =
     ts.isPropertyAccessExpression(define) &&
     ts.isIdentifier(define.expression) &&
-    define.expression.text === "Object";
+    define.expression.text === "Object" &&
+    !isOfProgram(define.expression, checker);
   if (!isOfObject) return undefined;
   const key = call.arguments[1];
   if (define.name.text === "assign" && call.arguments.length === 2) return listLiteralKeys(key);
@@ -622,7 +608,9 @@ const listWrittenKeys = (
     key = getWrittenKey(value.parent, checker);
     value = getOutermostCast(value.parent);
   }
-  return isInTarget(value) || ts.isDeleteExpression(value.parent) ? [key] : listDefinedKeys(value);
+  return isInTarget(value) || ts.isDeleteExpression(value.parent)
+    ? [key]
+    : listDefinedKeys(value, checker);
 };
 
 const isMadeHere = (node: ts.Expression): boolean => {
@@ -636,10 +624,11 @@ const isMadeHere = (node: ts.Expression): boolean => {
   );
 };
 
-const getLocked = (value: ts.Expression) =>
+const getLocked = (value: ts.Expression, checker: ts.TypeChecker) =>
   ts.isCallExpression(value) &&
   ts.isPropertyAccessExpression(value.expression) &&
   value.expression.expression.getText() === "Object" &&
+  !isOfProgram(value.expression.expression, checker) &&
   LOCKING_METHODS.has(value.expression.name.text) &&
   value.arguments.length === 1
     ? skipCasts(value.arguments[0])
@@ -667,7 +656,7 @@ const isLiteral = (node: ts.Expression, checker: ts.TypeChecker) => {
   ) {
     return false;
   }
-  const value = getLocked(skipCasts(declaration.initializer));
+  const value = getLocked(skipCasts(declaration.initializer), checker);
   return (
     ts.isObjectLiteralExpression(value) ||
     ts.isArrayLiteralExpression(value) ||
@@ -740,7 +729,7 @@ const findFunctionWrite = (node: ts.Node, checker: ts.TypeChecker): FunctionWrit
     node.arguments.length > 0 &&
     isMaybeFunction(node.arguments[0], checker);
   return isMoving
-    ? { holder: node.arguments[0], keys: listDefinedKeys(node.arguments[0]) ?? [ANY_KEY] }
+    ? { holder: node.arguments[0], keys: listDefinedKeys(node.arguments[0], checker) ?? [ANY_KEY] }
     : undefined;
 };
 
@@ -1100,7 +1089,8 @@ export const createBuiltinUses = (
       const target = ts.isCallExpression(call) ? call.arguments[0] : undefined;
       if (!isOwn) {
         const reflected = getReflectedKey(call);
-        const keys = reflected === undefined ? target && listDefinedKeys(target) : [reflected];
+        const keys =
+          reflected === undefined ? target && listDefinedKeys(target, checker) : [reflected];
         for (const key of keys ?? [ANY_KEY]) changes.builtins.add(key);
       }
     }
