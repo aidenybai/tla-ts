@@ -1,0 +1,25 @@
+{
+  "name": "@tla-ts/tsrs-darwin-x64",
+  "version": "7.1.0",
+  "private": true,
+  "description": "tsrs as a Node addon for darwin-x64, which tla runs TypeScript's checker with",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aidenybai/tla-ts.git",
+    "directory": "packages/tsrs/npm/darwin-x64"
+  },
+  "files": [
+    "tsrs.node"
+  ],
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "main": "tsrs.node",
+  "publishConfig": {
+    "access": "public"
+  }
+}

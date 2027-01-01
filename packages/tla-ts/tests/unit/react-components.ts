@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import { addFocus, getDriverCode, getFocusUse } from "../../src/typescript/spec/dom-focus";
 import { DOM_MODEL, DOM_MODULE, DRIVER, DRIVER_IMPORT } from "../../src/typescript/spec/react";
 import { DIST_CLI } from "./cli-harness";
+import { typescript6 } from "./typescript-6";
 
 const INDEX = pathToFileURL(join(import.meta.dirname, "../../dist/index.js")).href;
 
@@ -49,12 +50,12 @@ const useProgram = <Result>(
       copyFileSync(join(COMPONENTS, match[1]), join(directory, match[1]));
     writeFileSync(
       join(directory, "component.mjs"),
-      ts
+      typescript6
         .transpileModule(source, {
           compilerOptions: {
-            jsx: ts.JsxEmit.ReactJSX,
-            module: ts.ModuleKind.ESNext,
-            target: ts.ScriptTarget.ESNext,
+            jsx: typescript6.JsxEmit.ReactJSX,
+            module: typescript6.ModuleKind.ESNext,
+            target: typescript6.ScriptTarget.ESNext,
           },
         })
         .outputText.replace('from "tla"', `from ${JSON.stringify(INDEX)}`),

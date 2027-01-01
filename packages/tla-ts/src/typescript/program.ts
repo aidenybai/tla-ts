@@ -1418,10 +1418,13 @@ const isDeclared = (statement: ts.Statement) =>
   ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) ===
     true;
 
+export const isGlobalAugmentation = (node: ts.ModuleDeclaration): boolean =>
+  getTypeScriptFunction("isGlobalScopeAugmentation")(node);
+
 const findAmbientVariable = (sourceFile: ts.SourceFile, name: string) =>
   sourceFile.statements
     .flatMap((statement): readonly ts.Statement[] =>
-      isModuleDeclaration(statement) && (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0
+      isModuleDeclaration(statement) && isGlobalAugmentation(statement)
         ? statement.body !== undefined && ts.isModuleBlock(statement.body)
           ? statement.body.statements
           : []

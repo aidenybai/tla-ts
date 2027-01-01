@@ -1,4 +1,3 @@
-import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -24,6 +23,7 @@ import {
   runNode,
   runNodeOnJsx,
 } from "./typescript-cli-harness";
+import { typescript6 } from "./typescript-6";
 
 const getWarnedExit = (result: ReturnType<typeof runNode>) =>
   getExit(result).map((part) =>
@@ -120,13 +120,15 @@ const writeMappedPackage = (options: {
 
 // Node's exit running tsc's output of a project's main.ts, and the CLI's checking main.ts.
 const runTscOutput = (directory: string) => {
-  const project = ts.getParsedCommandLineOfConfigFile(
+  const project = typescript6.getParsedCommandLineOfConfigFile(
     join(directory, "tsconfig.json"),
     {},
-    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+    { ...typescript6.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
   );
   if (project === undefined) throw new Error("no project");
-  expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+  expect(typescript6.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(
+    false,
+  );
   const shown = getWarnedExit(runNode(directory, "out/main.js")).map((part) =>
     typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
   );
@@ -898,13 +900,15 @@ registerHooks({
         "main.ts": `import { two } from "${specifier}";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
       };
       for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
-      const project = ts.getParsedCommandLineOfConfigFile(
+      const project = typescript6.getParsedCommandLineOfConfigFile(
         join(directory, "tsconfig.json"),
         {},
-        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+        { ...typescript6.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
       );
       if (project === undefined) throw new Error("no project");
-      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      expect(typescript6.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(
+        false,
+      );
       const node = runNode(directory, "out/main.js");
       const shown = getExit(node).map((part) =>
         typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
@@ -1432,9 +1436,12 @@ registerHooks({
     ])("runs an import = in a .tsx file with no tsconfig, where the base is %s", (base, status) => {
       const source = getSource("an import =", base)["main.ts"];
       const directory = write({ "main.tsx": source });
-      const output = ts.transpileModule(source, {
+      const output = typescript6.transpileModule(source, {
         fileName: "main.tsx",
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
+        compilerOptions: {
+          module: typescript6.ModuleKind.CommonJS,
+          target: typescript6.ScriptTarget.ESNext,
+        },
       });
       writeFileSync(join(directory, "out.cjs"), output.outputText);
       expect(runNode(directory, "out.cjs").status).toBe(status);
@@ -1631,13 +1638,13 @@ registerHooks({
         [file]: `import { read } from "./${file}";\nread();\n${rest}`,
       };
       for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
-      const project = ts.getParsedCommandLineOfConfigFile(
+      const project = typescript6.getParsedCommandLineOfConfigFile(
         join(directory, "tsconfig.json"),
         {},
-        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+        { ...typescript6.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
       );
       if (project === undefined) throw new Error("no project");
-      ts.createProgram(project.fileNames, project.options).emit();
+      typescript6.createProgram(project.fileNames, project.options).emit();
       return [runNode(directory, "out/main.js"), runCli(directory, [file])];
     };
     const cases = [
@@ -1725,13 +1732,18 @@ registerHooks({
         return directory;
       };
       const getRuns = (directory: string) => {
-        const project = ts.getParsedCommandLineOfConfigFile(
+        const project = typescript6.getParsedCommandLineOfConfigFile(
           join(directory, "tsconfig.json"),
-          { module: ts.ModuleKind.CommonJS, moduleResolution: ts.ModuleResolutionKind.Node10 },
-          { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+          {
+            module: typescript6.ModuleKind.CommonJS,
+            moduleResolution: typescript6.ModuleResolutionKind.Node10,
+          },
+          { ...typescript6.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
         );
         if (project === undefined) throw new Error("no project");
-        expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+        expect(
+          typescript6.createProgram(project.fileNames, project.options).emit().emitSkipped,
+        ).toBe(false);
         return { node: runNode(directory, "out.cjs"), cli: runCli(directory, ["main.ts"]) };
       };
 
@@ -1921,13 +1933,15 @@ registerHooks({
         join(directory, "view.tsx"),
         `const h = (type: string, props: unknown, ...children: unknown[]): string => type + "(" + children.join(",") + ")";\nconst view: string = <p>{1}</p>;\nif (view !== "${expected}") throw new Error(view);\n`,
       );
-      const project = ts.getParsedCommandLineOfConfigFile(
+      const project = typescript6.getParsedCommandLineOfConfigFile(
         join(directory, "tsconfig.json"),
         {},
-        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+        { ...typescript6.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
       );
       if (project === undefined) throw new Error("no project");
-      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      expect(typescript6.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(
+        false,
+      );
       const node = runNode(directory, "view.js");
       expect(node.status).toBe(expected === "p(1)" ? 0 : 1);
       expect(getExit(runCli(directory, ["view.tsx"]))).toEqual(
@@ -1948,17 +1962,19 @@ registerHooks({
     writeFileSync(join(directory, "main.tsx"), "const value = 1;\n");
     const configPath = join(directory, "tsconfig.json");
     writeFileSync(configPath, config);
-    const project = ts.getParsedCommandLineOfConfigFile(
+    const project = typescript6.getParsedCommandLineOfConfigFile(
       configPath,
       {},
-      { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      { ...typescript6.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
     );
     if (project === undefined) throw new Error("no project");
-    const diagnostic = ts.getConfigFileParsingDiagnostics(project)[0];
+    const diagnostic = typescript6.getConfigFileParsingDiagnostics(project)[0];
     expect(diagnostic).toBeDefined();
     const result = runCli(directory, ["main.tsx"]);
     expect(result.status).toBe(255);
-    expect(result.stderr).toContain(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
+    expect(result.stderr).toContain(
+      typescript6.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+    );
     writeFileSync(configPath, '{"compilerOptions":{"jsx":"react"}}');
     expect(getExit(runCli(directory, ["main.tsx"]))).toEqual([0, ""]);
   });

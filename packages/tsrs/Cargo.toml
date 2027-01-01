@@ -1,0 +1,37 @@
+[package]
+name = "tla-ts-tsrs"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[lib]
+name = "tla_ts_tsrs"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+mimalloc-safe = { version = "0.2.0", default-features = false, features = [
+  "v3",
+  "local_dynamic_tls",
+] }
+napi = { version = "3", default-features = false, features = ["napi8"] }
+napi-derive = { version = "3", default-features = false }
+tsrs_api = "=7.1.0"
+tsrs_api_transport = "=7.1.0"
+tsrs_vfs = "=7.1.0"
+
+# On Linux arm64, V8 places its heap in the address range that compressed pointers need.
+[target.'cfg(all(target_os = "linux", target_arch = "aarch64"))'.dependencies]
+tsrs_core = { version = "=7.1.0", features = ["plain-ptrs"] }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+panic = "unwind"
+strip = "symbols"

@@ -1,9 +1,10 @@
+import { join } from "node:path";
 import { defineConfig } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
 import { getBuildId } from "./scripts/build-id";
 
 const TYPESCRIPT = "@typescript/typescript6";
-const TYPESCRIPT_LOADER = "typescript6.js";
+const TYPESCRIPT_ON_TSRS = join(import.meta.dirname, "src/tsrs/typescript.ts");
 
 const licenseBanner = `/**
  * @license tla-ts
@@ -13,8 +14,6 @@ const licenseBanner = `/**
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */`;
-
-const TYPESCRIPT_MODULE = "\0typescript";
 
 const BUILD_ID_NAME = "__TLA_TS_BUILD_ID__";
 
@@ -125,7 +124,7 @@ export default defineConfig({
     tasks: {
       runtime: {
         command: [
-          "bun build scripts/js-tla-runtime.ts --target=node --packages=external --outdir .scripts",
+          "bun build scripts/js-tla-runtime.ts --target=node --packages=external --tsconfig-override=tsconfig.tsrs.json --outdir .scripts",
           // The task cache doesn't track the Node binary, and the runtime records that Node's realm.
           `TLA_TS_NODE=${process.version} node --stack-size=4000 .scripts/js-tla-runtime.js dist`,
         ],
@@ -136,6 +135,8 @@ export default defineConfig({
   pack: {
     banner: licenseBanner,
     clean: true,
+    // Node loads the modules of tsrs one by one, which takes longer than the rest of the CLI.
+    deps: { alwaysBundle: [/^tsrs\//] },
     dts: true,
     entry: {
       index: "./src/index.ts",
@@ -156,21 +157,6 @@ export default defineConfig({
       if (format !== "es") return;
       options.plugins = [
         {
-          name: "load-typescript",
-          // Node scans TypeScript's entire CommonJS bundle for named exports on an ESM import.
-          resolveId: (specifier, importer) =>
-            specifier === TYPESCRIPT && !importer?.endsWith(".d.ts")
-              ? { id: `./${TYPESCRIPT_LOADER}`, external: true }
-              : undefined,
-          generateBundle() {
-            this.emitFile({
-              type: "asset",
-              fileName: TYPESCRIPT_LOADER,
-              source: `${licenseBanner}\nexport default process.getBuiltinModule("node:module").createRequire(import.meta.url)("${TYPESCRIPT}");\n`,
-            });
-          },
-        },
-        {
           name: "keep-language-module",
           // HACK: Bundlers drop unused calls of a module's namespace, but not calls of the object that inlining makes of it.
           resolveId: (specifier, importer) =>
@@ -186,17 +172,15 @@ export default defineConfig({
     platform: "neutral",
     plugins: [
       { name: "stamp-build-id", renderChunk: stampBuildId },
-      // Node lexes a CommonJS module's whole source to build the namespace an import gets, about 45 ms for TypeScript.
       {
-        name: "require-typescript",
+        name: "run-typescript-on-tsrs",
         resolveId: {
           order: "pre",
-          handler: (id: string) => (id === "@typescript/typescript6" ? TYPESCRIPT_MODULE : null),
+          handler: (specifier: string, importer: string | undefined) =>
+            specifier === TYPESCRIPT && importer?.endsWith(".d.ts") !== true
+              ? TYPESCRIPT_ON_TSRS
+              : null,
         },
-        load: (id: string) =>
-          id === TYPESCRIPT_MODULE
-            ? `import { createRequire } from "node:module";\nexport default createRequire(import.meta.url)("@typescript/typescript6");`
-            : null,
       },
     ],
     target: "esnext",
@@ -213,6 +197,7 @@ export default defineConfig({
       transform: stampBuildId,
     },
   ],
+  resolve: { alias: { [TYPESCRIPT]: TYPESCRIPT_ON_TSRS } },
   test: {
     globalSetup: ["./tests/setup/build.ts"],
     maxWorkers: 6,

@@ -630,7 +630,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       `type Bit = 0 | 1;\ninterface Compare<A> {\n  (self: A, that: A): -1 | 0 | 1;\n}\nconst dual = <F>(arity: number, body: (self: Bit, that: Bit) => number): F =>\n  ((...args: Bit[]) => (args.length >= arity ? body(args[0], args[1]) : (self: Bit) => body(self, args[0]))) as F;\nexport const add: {\n  (that: Bit): (self: Bit) => number;\n  (self: Bit, that: Bit): number;\n} = dual(2, (self: Bit, that: Bit) => {\n  if (self === 1 && that === ${last}) throw new Error("add " + self + that);\n  return self + that;\n});\nconst compare = (self: Bit, that: Bit): -1 | 0 | 1 => (self < that ? -1 : self > that ? 1 : 0);\nexport const Order: Compare<Bit> = compare;\n`;
     const NOTES = [
       "tla-ts calls add by its data-first signature (self: Bit, that: Bit): number, which dual dispatches to by its arity, 2",
-      "tla-ts calls Order by its type's signature (self: Bit, that: Bit): 0 | 1 | -1",
+      "tla-ts calls Order by its type's signature (self: Bit, that: Bit): -1 | 0 | 1",
     ];
 
     it("agrees with Node", () => {

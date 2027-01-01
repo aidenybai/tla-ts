@@ -1081,7 +1081,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       const body = statement.body;
       if (body !== undefined && isModuleBlock(body)) checkModules(body.statements);
       if (isStringLiteral(statement.name) || statement.name.text === "global") continue;
-      if ((statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0) continue;
       const keyword = statement
         .getChildren(sourceFile)
         .find(

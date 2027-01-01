@@ -8,6 +8,14 @@ ts.sys.readFile = (path, encoding) => {
   return readFile(path, encoding);
 };
 
+const getDeclaringFiles = (type: ts.Type) =>
+  new Set(
+    type.symbol.declarations?.map((declaration) => {
+      const path = declaration.getSourceFile().fileName;
+      return path.slice(path.lastIndexOf("/") + 1);
+    }),
+  );
+
 describe("parse TypeScript's default library for the first program that types code", () => {
   it("reads none of its declaration files to load the compiler and parse a script's file", async () => {
     const program = await import("../../src/typescript/program");
@@ -25,6 +33,9 @@ describe("parse TypeScript's default library for the first program that types co
     if (!ts.isVariableStatement(statement)) throw new Error("expected seen's declaration");
     const name = statement.declarationList.declarations[0].name;
     expect(made.checker.typeToString(made.checker.getTypeAtLocation(name))).toBe("Set<number>");
+    expect(getDeclaringFiles(made.checker.getTypeAtLocation(name))).not.toContain(
+      "lib.es2015.collection.d.ts",
+    );
     expect(libraryReads).toEqual([]);
   });
 
@@ -38,7 +49,9 @@ describe("parse TypeScript's default library for the first program that types co
     if (!ts.isVariableStatement(statement)) throw new Error("expected seen's declaration");
     const name = statement.declarationList.declarations[0].name;
     expect(made.checker.typeToString(made.checker.getTypeAtLocation(name))).toBe("WeakSet<object>");
-    expect(libraryReads.some((path) => path.endsWith("/lib.es2015.collection.d.ts"))).toBe(true);
+    expect(getDeclaringFiles(made.checker.getTypeAtLocation(name))).toContain(
+      "lib.es2015.collection.d.ts",
+    );
   });
 
   it("types a model that imports another file with the full library", async () => {

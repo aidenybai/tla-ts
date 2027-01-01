@@ -2,7 +2,8 @@
   "name": "@tla-ts/monorepo",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "packages/tsrs/npm/*"
   ],
   "type": "module",
   "scripts": {

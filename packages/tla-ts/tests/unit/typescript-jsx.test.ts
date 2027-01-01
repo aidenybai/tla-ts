@@ -1,9 +1,9 @@
-import ts from "@typescript/typescript6";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { compileAndCheck } from "./compile-worker";
 import { getExit, runNodeOnJsx } from "./typescript-cli-harness";
+import { LIBRARY_DIRECTORY } from "./typescript-6";
 
 const getFixture = (name: string) => {
   const path = join(import.meta.dirname, `../fixtures/typescript/jsx/${name}`);
@@ -73,7 +73,7 @@ describe("compiles JSX as the calls that TypeScript emits for it", () => {
   });
 
   it("compiles JSX without a file system", async () => {
-    const directory = dirname(ts.getDefaultLibFilePath({}));
+    const directory = LIBRARY_DIRECTORY;
     const libraries = new Map(
       readdirSync(directory)
         .filter((fileName) => /^lib\..*\.d\.ts$/.test(fileName))

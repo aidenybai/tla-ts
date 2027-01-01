@@ -2564,7 +2564,7 @@ if (seen !== "${expected}") throw new Error(seen);
 import { workerData } from "node:worker_threads";
 registerHooks({
   resolve: (specifier, context, next) => {
-    if (specifier === "@typescript/typescript6") {
+    if (specifier.startsWith("@tla-ts/tsrs-") || specifier === "tsrs/sync") {
       console.error(workerData?.sharedGroup === undefined ? "parent" : "group");
     }
     return next(specifier, context);
@@ -2749,7 +2749,7 @@ registerHooks({
         'import type { Done } from "./done.ts";\nexport interface Local {\n  readonly local: true;\n}\nconst make = (): ((value: Local | Done, name: string) => boolean) => (value) => "local" in value;\nexport const isLocal: { (value: Local | Done, name: string): boolean } = make();\n',
       );
       const note =
-        "tla-ts calls isLocal by its type's signature (value: Local | Done, name: string): boolean";
+        "tla-ts calls isLocal by its type's signature (value: Done | Local, name: string): boolean";
       expect(runCli(directory, ["second.ts"]).stdout).toContain(note);
       expect(runCli(directory, ["-shared", "first.ts", "second.ts"]).stdout).toContain(note);
     });

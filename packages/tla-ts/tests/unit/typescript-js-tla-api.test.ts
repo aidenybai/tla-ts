@@ -1,3 +1,4 @@
+import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
 import {
   globSync,
@@ -12,11 +13,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import ts from "@typescript/typescript6";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { type ExportCounts, getExportLines } from "../../src/typescript/spec/frame";
 import { createLibrary, readJsTlaFiles } from "../../src/typescript/spec/library";
 import { getRealmQuery, recordHostRealm } from "../../src/typescript/spec/realm";
+import { LIBRARY_DIRECTORY, typescript6 } from "./typescript-6";
 
 interface Outcome {
   status?: string;
@@ -45,7 +46,7 @@ interface SpecEdit {
 }
 
 const getLibraries = () => {
-  const directory = dirname(ts.getDefaultLibFilePath({}));
+  const directory = LIBRARY_DIRECTORY;
   return readdirSync(directory)
     .filter((fileName) => /^lib\..*\.d\.ts$/.test(fileName))
     .map((fileName) => [fileName, readFileSync(join(directory, fileName), "utf8")] as const);
@@ -1681,9 +1682,9 @@ describe("run a program on the files that a host passes, as Node runs it on them
     const runTranspiled = (source: string) =>
       runNode(
         {
-          "element.mjs": ts.transpileModule(source, {
+          "element.mjs": typescript6.transpileModule(source, {
             fileName: "element.tsx",
-            compilerOptions: ts.convertCompilerOptionsFromJson(
+            compilerOptions: typescript6.convertCompilerOptionsFromJson(
               JSON.parse(TSCONFIG).compilerOptions,
               "/",
             ).options,

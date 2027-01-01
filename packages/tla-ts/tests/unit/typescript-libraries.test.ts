@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { createLibrary, createProgram } from "../../src/typescript/program";
 import { createMemorySystem } from "../../src/typescript/system";
+import { LIBRARY_DIRECTORY } from "./typescript-6";
 
 const getEsnextLibraries = (fileName: string, libraries: Map<string, string>) => {
   if (libraries.has(fileName)) return libraries;
-  const text = readFileSync(join(dirname(ts.getDefaultLibFilePath({})), fileName), "utf8");
+  const text = readFileSync(join(LIBRARY_DIRECTORY, fileName), "utf8");
   libraries.set(fileName, text);
   for (const match of text.matchAll(/<reference lib="([^"]+)"/g)) {
     getEsnextLibraries(`lib.${match[1]}.d.ts`, libraries);

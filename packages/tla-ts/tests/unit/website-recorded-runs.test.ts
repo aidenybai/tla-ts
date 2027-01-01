@@ -1,9 +1,8 @@
 import { EventEmitter, once } from "node:events";
 import { globSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import ts from "@typescript/typescript6";
 import { afterAll, beforeEach, describe, expect, it } from "vite-plus/test";
 import { getProgramPaths, readProgram } from "../../../website/scripts/programs";
 import { recordRun } from "../../../website/scripts/record-run";
@@ -20,6 +19,7 @@ import { getExportLines } from "../../src/typescript/spec/frame";
 import { createLibrary, readJsTlaFiles } from "../../src/typescript/spec/library";
 import { type JsTlaHost, prepareHostRuntime } from "../../src/typescript/spec/prepare";
 import { getRealmQuery, recordHostRealm } from "../../src/typescript/spec/realm";
+import { LIBRARY_DIRECTORY } from "./typescript-6";
 
 const WEBSITE = join(import.meta.dirname, "../../../website");
 
@@ -40,7 +40,7 @@ const host: JsTlaHost = JSON.parse(
     realm: recordHostRealm(getRealmQuery(createLibrary(jsTlaFiles))),
   }),
 );
-const libraries = readTexts(dirname(ts.getDefaultLibFilePath({})), "lib.*.d.ts", "");
+const libraries = readTexts(LIBRARY_DIRECTORY, "lib.*.d.ts", "");
 const files = new Map(
   ["react", "react-dom"].flatMap((name) => [
     ...readTexts(join(WEBSITE, "node_modules", name), "**/*", `/node_modules/${name}/`),

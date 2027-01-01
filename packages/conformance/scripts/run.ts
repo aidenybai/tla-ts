@@ -13,6 +13,7 @@ const build = spawnSync(
     ...(name === "conformance" || name === "compare" ? ["scripts/cli-worker.ts"] : []),
     "--target=node",
     "--packages=external",
+    "--tsconfig-override=../tla-ts/tsconfig.tsrs.json",
     "--outdir",
     OUT_DIRECTORY,
     "--entry-naming",

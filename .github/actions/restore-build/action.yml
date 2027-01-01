@@ -16,7 +16,7 @@ runs:
         tree=$(git ls-tree HEAD -- \
           .github/actions/build .github/actions/install .github/actions/restore-build .github/workflows/ci.yml .node-version \
           package.json bun.lock vite.config.ts \
-          packages/tla-ts/{ecmascript,package.json,scripts,src,tsconfig.build.json,tsconfig.json,vite.config.ts} \
+          packages/tla-ts/{ecmascript,package.json,scripts,src,tsconfig.build.json,tsconfig.json,tsconfig.tsrs.json,vite.config.ts} \
           | git hash-object --stdin)
         echo "key=tla-dist-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$(bun --revision)-$tree" >> "$GITHUB_OUTPUT"
     - id: dist

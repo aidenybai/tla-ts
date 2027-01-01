@@ -20,6 +20,7 @@ const build = spawnSync(
     "src/sany/standard-data.ts",
     "--target=node",
     "--packages=external",
+    "--tsconfig-override=tsconfig.tsrs.json",
     `--define=__TLA_TS_BUILD_ID__=${JSON.stringify(getBuildId())}`,
     "--outdir",
     OUT_DIRECTORY,
