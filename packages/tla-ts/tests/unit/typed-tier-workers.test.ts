@@ -165,6 +165,19 @@ return { invariants: [], constraints: [], actionConstraints: [], composed, decod
     context.records.data[words - 1] = words;
   } };`;
 
+it("doesn't write into the empty buffers of a chunk of initial states", async () => {
+  const workers = createTypedWorkers(1, WORKER);
+  if (workers === undefined) throw new RangeError("The worker is not built");
+  onTestFinished(workers.stop);
+  workers.load(getProgram(READ_TABLES));
+  while (!workers.isReady()) await scheduler.wait(1);
+  workers.send(0, { ...createChunk(1), isInitial: true });
+  expect(workers.receive(5, () => false).records).toHaveLength(0);
+  const table = new Int32Array(new SharedArrayBuffer(4)).fill(7);
+  workers.send(0, { ...createChunk(2), coordHashes: table, claims: table });
+  expect(workers.receive(5, () => false).records[2]).toBe(14);
+});
+
 it("uses the buffers of a slot again, also those that the worker made larger", async () => {
   const workers = createTypedWorkers(1, WORKER);
   if (workers === undefined) throw new RangeError("The worker is not built");

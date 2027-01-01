@@ -670,14 +670,11 @@ const countParts = (variables: KeyVariable[], state: Plain[]) => {
   return count;
 };
 
-/** The hashes of the images of a parent, which its successors and the next parent start from. */
 class ParentKeys {
   state: Plain[] | undefined;
-  /** The values of the parent and of the one before it, which a search may write over in their states. */
   kept: Plain[];
   earlier: Plain[];
   number: number;
-  /** What the parent changes of the one before it. */
   readonly moved: ChangedParts;
   movedNumber: number;
   isMovedShort: boolean;
@@ -687,7 +684,6 @@ class ParentKeys {
   readonly totals: Int32Array;
   readonly removed: Int32Array;
   readonly hashes: Int32Array;
-  /** The number of the last parent that has each hash. */
   readonly known: Int32Array;
   summed: number;
 
@@ -729,7 +725,6 @@ class ParentKeys {
     this.movedNumber = NO_PARENT;
   }
 
-  /** Whether going on from the parent before is less work than starting from nothing. */
   private isNearEarlier(parent: Plain[]) {
     if (this.movedNumber === this.number) return this.isMovedShort;
     this.movedNumber = this.number;
@@ -765,7 +760,6 @@ class ParentKeys {
     this.addChanges(this.parts, parent, state, totals, added);
   }
 
-  /** Writes the sums of a state, given those of one that it changes. */
   private addChanges(
     parts: ChangedParts,
     from: Plain[],
