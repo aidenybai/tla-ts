@@ -1,11 +1,11 @@
 import {
+  CODE_KINDS,
   getBuiltBody,
   getDefinitionNameTable,
   getLazyDefinitionList,
   type LazyDefinitionList,
   type StoredCodeView,
 } from "./lazy-body";
-import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   hasSameSetAsPrevious,
   isRecursiveConstruction,
@@ -539,12 +539,14 @@ const toFormals = (names: string[]) => names.map((name) => ({ name, arity: 0 }))
 const getFormals = (definition: Definition) =>
   definition.kind === "Operator" ? definition.params : [];
 
-const getSubstituted = (expression: Expression): Expression | undefined =>
-  substitutionFrames.has(expression)
-    ? expression
-    : expression.kind === "Let"
-      ? getSubstituted(expression.body)
-      : undefined;
+const getSubstituted = (expression: Expression): Expression | undefined => {
+  let current = expression;
+  for (;;) {
+    if (substitutionFrames.has(current)) return current;
+    if (current.kind !== "Let") return undefined;
+    current = current.body;
+  }
+};
 
 const getMissingOriginalError = (expression: Expression) =>
   new TlaSyntaxError(
@@ -2365,18 +2367,22 @@ export const createLevelAnalyzer = (context: LevelContext) => {
   };
 
   const analyzeOriginal = (definition: Definition, target: Expression): LevelData => {
-    const found = findInDefinition(definition, target, new Map(), undefined);
-    if (!found) {
-      const original =
-        target.kind === "Let" && !target.location.range
-          ? target.body
-          : substitutionFrames.get(target)?.findLast((frame) => !frameSubstitutions.has(frame));
-      if (!original) throw getMissingOriginalError(target);
-      return analyzeOriginal(definition, original);
+    let current = target;
+    for (;;) {
+      const found = findInDefinition(definition, current, new Map(), undefined);
+      if (!found) {
+        const original =
+          current.kind === "Let" && !current.location.range
+            ? current.body
+            : substitutionFrames.get(current)?.findLast((frame) => !frameSubstitutions.has(frame));
+        if (!original) throw getMissingOriginalError(current);
+        current = original;
+        continue;
+      }
+      return found.instanced
+        ? analyzeSubstituted(found.expression, found.instanced, found.scope)
+        : analyze(found.expression, found.scope);
     }
-    return found.instanced
-      ? analyzeSubstituted(found.expression, found.instanced, found.scope)
-      : analyze(found.expression, found.scope);
   };
 
   const staleDefinitions = new Set<Definition>();

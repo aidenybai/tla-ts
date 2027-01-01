@@ -36,7 +36,7 @@ const CASES: readonly (readonly [string, string])[] = [
 it("places the baselines of text and of boxes without text", async () => {
   const printed = await print(
     CASES.map((one) => one[0]),
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(CASES.map((one) => one[1]));
 });
@@ -53,7 +53,7 @@ it("places ideographic baselines from a font's table, or an em apart, or at the 
       getPlaces('(N("ideo") :> -50)'),
       getPlaces("<<>>"),
     ],
-    false,
+    { isNative: false },
   );
   expect(printed).toEqual(["<<75, -5, 65, 5>>", "<<95, -5, 95, -5>>", "<<80, -20, 80, -20>>"]);
 });

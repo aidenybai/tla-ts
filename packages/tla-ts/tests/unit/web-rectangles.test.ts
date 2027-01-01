@@ -40,7 +40,7 @@ it("spans the container of a block in an inline box, from where the block doesn'
         getBlockRect({ position: "relative", top: TEN_PIXELS }, IS_STILL),
         getBlockRect({ position: "sticky" }, "[stuck |-> <<Absent, [shift |-> 10]>>]"),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual(["<<6, 11, 200>>", `<<6, ${11 - 640}, 200>>`, "<<6, 1, 200>>"]);
 });
@@ -48,7 +48,10 @@ it("spans the container of a block in an inline box, from where the block doesn'
 it("measures each radius to a corner, and keeps the sides' ratio where one keyword gives both", async () => {
   const getRadius = (isAlone: string) =>
     `NumToInt(MathFloor(RimReach(N("closest-corner"), FALSE, ${isAlone}, <<NumFromInt(175), NumFromInt(100)>>, <<NumFromInt(250), NumFromInt(275)>>, 2)))`;
-  expect(await print([getRadius("FALSE"), getRadius("TRUE")], false)).toEqual(["125", "141"]);
+  expect(await print([getRadius("FALSE"), getRadius("TRUE")], { isNative: false })).toEqual([
+    "125",
+    "141",
+  ]);
 });
 
 const getUncut = (styles: Readonly<Record<string, string>>, frags: string, place: number) =>
@@ -77,7 +80,7 @@ it("finds the whole box around a piece of it", async () => {
         getUncut(slice, LINES, 2),
         getUncut({ ...slice, direction: "rtl" }, LINES, 2),
       ],
-      false,
+      { isNative: false },
     ),
   ).toEqual([
     "<<0, 0, 40, 150>>",
@@ -96,7 +99,7 @@ it("takes a table with its captions as what a transform of the table is of", asy
     `[k |-> "${kind}", node |-> 1, x |-> 0, y |-> ${top}, w |-> 640, h |-> ${height}, border |-> <<64, 64, 64, 64>>, padding |-> <<0, 0, 0, 0>>]`;
   const getArea = (display: string) =>
     `LayoutTurnArea(N("content-box"), LayoutWrapped(<<${getPart("box", 320, 640)}, ${getPart("inline", 0, 320)}>>, 1, N("display") :> N("${display}")))`;
-  expect(await print([getArea("table"), getArea("block")], false)).toEqual([
+  expect(await print([getArea("table"), getArea("block")], { isNative: false })).toEqual([
     "<<0, 0, 640, 960>>",
     "<<64, 384, 512, 512>>",
   ]);
@@ -106,7 +109,7 @@ it("takes a table with its captions as what a transform of the table is of", asy
 it("measures an origin in the first part of an element without a box", async () => {
   const getArea = (kind: string) =>
     `LayoutTurnArea(N("border-box"), LayoutWrapped(<<[k |-> "${kind}", node |-> 1, x |-> 0, y |-> 64, w |-> 640, h |-> 320, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]>>, 1, N("display") :> N("inline")))`;
-  expect(await print([getArea("inline"), getArea("text")], false)).toEqual([
+  expect(await print([getArea("inline"), getArea("text")], { isNative: false })).toEqual([
     "<<0, 64, 640, 320>>",
     "<<0, 64, 640, 320>>",
   ]);

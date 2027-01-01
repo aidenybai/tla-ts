@@ -14,7 +14,9 @@ const getTold = (pieces: string) =>
   `ConcatMap(${pieces}, LAMBDA piece : ConcatMap(piece.points, LAMBDA p : CssNumberText(p[1]) \\o <<44>> \\o CssNumberText(p[2]) \\o <<32>>))`;
 
 const checkPieces = async (pieces: string, expected: string) =>
-  expect(await print([`${getTold(pieces)} = N("${expected} ")`], false)).toEqual(["TRUE"]);
+  expect(await print([`${getTold(pieces)} = N("${expected} ")`], { isNative: false })).toEqual([
+    "TRUE",
+  ]);
 
 const getScript = (script: number[], subroutine: number[]) => {
   const index = [...getShorts(1), 1, 1, subroutine.length + 1, ...subroutine];
@@ -94,7 +96,7 @@ it("refuses a composite glyph without a box, and an empty one with one", async (
     [0, 0b10100000, 0b00100000].map(
       (boxes) => `FontGlyphsOf(${getBytes(getTransformed(boxes))}, 0) = Absent`,
     ),
-    false,
+    { isNative: false },
   );
   expect(outcomes).toEqual(["TRUE", "TRUE", "FALSE"]);
 });
@@ -112,7 +114,7 @@ it("refuses numbers with leading zeros, or of more than 32 bits", async () => {
       (bytes) =>
         `LET got == FontBase128(${getBytes(bytes)}, 0) IN IF got = Absent THEN 0 - 1 ELSE got.v`,
     ),
-    false,
+    { isNative: false },
   );
   expect(outcomes).toEqual(["63", "128", "-1", "-1", "-1"]);
 });

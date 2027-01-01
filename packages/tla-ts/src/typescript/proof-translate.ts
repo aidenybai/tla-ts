@@ -14,8 +14,6 @@ import {
   isSetType,
   isStringType,
 } from "./proof-domains";
-import { hasLooseCheck } from "./proof-checks";
-import type { Lengths } from "./proof-lengths";
 import {
   applyEffect,
   closeDelta,
@@ -113,9 +111,10 @@ import {
   wrap,
   type BinaryOperator,
   type Binding,
-  type BoundedWrite,
   type Value,
 } from "./proof-values";
+
+const IS_IN_PLACE = true;
 
 const Kind = ts.SyntaxKind;
 
@@ -149,7 +148,6 @@ export interface ProofModule {
   /** The names the module defines at its top level, which a parameter or a bound name avoids. */
   takenNames: ReadonlySet<string>;
   written: ReadonlySet<ts.Symbol>;
-  lengths: ReadonlyMap<ts.Symbol, Lengths>;
 }
 
 interface Loop {
@@ -167,10 +165,7 @@ interface Scope {
   loop: Loop | undefined;
 }
 
-type PathKey =
-  | { kind: "field"; name: string }
-  | { kind: "index"; value: Value }
-  | { kind: "element"; value: Value; index: Value; isLoose: boolean };
+type PathKey = { kind: "field"; name: string } | { kind: "index"; value: Value };
 
 type Target =
   | {
@@ -295,25 +290,36 @@ const isWithin = (node: ts.Node, container: ts.Node) =>
   node.pos >= container.pos &&
   node.end <= container.end;
 
-export const skipOuter = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ||
-  ts.isAsExpression(node) ||
-  ts.isNonNullExpression(node) ||
-  ts.isSatisfiesExpression(node) ||
-  ts.isTypeAssertionExpression(node)
-    ? skipOuter(node.expression)
-    : node;
+export const skipOuter = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isNonNullExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 const getUse = (node: ts.Node): ts.Node => {
-  const parent = node.parent;
-  return (ts.isParenthesizedExpression(parent) ||
-    ts.isAsExpression(parent) ||
-    ts.isNonNullExpression(parent) ||
-    ts.isSatisfiesExpression(parent) ||
-    ts.isTypeAssertionExpression(parent)) &&
-    parent.expression === node
-    ? getUse(parent)
-    : node;
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (
+      (ts.isParenthesizedExpression(parent) ||
+        ts.isAsExpression(parent) ||
+        ts.isNonNullExpression(parent) ||
+        ts.isSatisfiesExpression(parent) ||
+        ts.isTypeAssertionExpression(parent)) &&
+      parent.expression === current
+    ) {
+      current = parent;
+      continue;
+    }
+    return current;
+  }
 };
 
 const isEscaping = (node: ts.Node) => {
@@ -541,7 +547,7 @@ export const createTranslator = (module: ProofModule) => {
   const requireBoolean = (node: ts.Expression, scope: Scope): Value => {
     checkBoolean(node);
     const inner = skipOuter(node);
-    if (ts.isBinaryExpression(inner)) return translateBinary(inner, scope, true);
+    if (ts.isBinaryExpression(inner)) return translateBinary(inner, scope, { isCondition: true });
     return ts.isPrefixUnaryExpression(inner) && inner.operator === Kind.ExclamationToken
       ? getNot(requireBoolean(inner.operand, scope))
       : translateExpression(inner, scope);
@@ -1120,14 +1126,14 @@ export const createTranslator = (module: ProofModule) => {
     receiver: Value,
     callbackNode: ts.Expression,
     scope: Scope,
-    isTest: boolean,
+    options: { isTest: boolean },
     build: (index: string, body: Value) => Value,
   ): Value => {
     const index = scope.names.getFresh("i");
     const element = getElement(receiver, index);
     const position = getTyped({ ...getBinary(MINUS, simple(index), ONE), isSimple: true });
     const callable = getCallback(callbackNode, scope);
-    if (isTest) requireTest(callable, callbackNode);
+    if (options.isTest) requireTest(callable, callbackNode);
     return build(index, translateCallback(callable, scope, [element, position], callbackNode));
   };
 
@@ -1198,32 +1204,39 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getStaticLength = (node: ts.Expression): number | undefined => {
-    const inner = skipOuter(node);
-    if (ts.isArrayLiteralExpression(inner)) {
-      return inner.elements.some(
-        (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element),
-      )
-        ? undefined
-        : inner.elements.length;
-    }
-    const type = getType(inner);
-    if (checker.isTupleType(type) && isTypeReference(type)) {
-      const target = type.target;
-      if ("hasRestElement" in target && target.hasRestElement === false) {
-        return checker.getTypeArguments(type).length;
+    let current = node;
+    for (;;) {
+      const inner = skipOuter(current);
+      if (ts.isArrayLiteralExpression(inner)) {
+        return inner.elements.some(
+          (element) => ts.isSpreadElement(element) || ts.isOmittedExpression(element),
+        )
+          ? undefined
+          : inner.elements.length;
       }
+      const type = getType(inner);
+      if (checker.isTupleType(type) && isTypeReference(type)) {
+        const target = type.target;
+        if ("hasRestElement" in target && target.hasRestElement === false) {
+          return checker.getTypeArguments(type).length;
+        }
+      }
+      if (!ts.isIdentifier(inner)) return undefined;
+      const symbol = getSymbol(inner);
+      const declaration = symbol?.valueDeclaration;
+      if (
+        symbol !== undefined &&
+        !module.written.has(symbol) &&
+        declaration !== undefined &&
+        ts.isVariableDeclaration(declaration) &&
+        (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
+        declaration.initializer !== undefined
+      ) {
+        current = declaration.initializer;
+        continue;
+      }
+      return undefined;
     }
-    if (!ts.isIdentifier(inner)) return undefined;
-    const symbol = getSymbol(inner);
-    const declaration = symbol?.valueDeclaration;
-    return symbol !== undefined &&
-      !module.written.has(symbol) &&
-      declaration !== undefined &&
-      ts.isVariableDeclaration(declaration) &&
-      (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
-      declaration.initializer !== undefined
-      ? getStaticLength(declaration.initializer)
-      : undefined;
   };
 
   const translateReduce = (
@@ -1297,14 +1310,14 @@ export const createTranslator = (module: ProofModule) => {
       };
     }
     if ((method === "every" || method === "some") && args.length === 1) {
-      return translateIteration(receiver, args[0], scope, true, (index, body) => ({
+      return translateIteration(receiver, args[0], scope, { isTest: true }, (index, body) => ({
         text: `${method === "every" ? "\\A" : "\\E"} ${index} \\in ${domain} : ${body.text}`,
         precedence: CONDITIONAL,
       }));
     }
     if (method === "map" && args.length === 1) {
       return {
-        ...translateIteration(receiver, args[0], scope, false, (index, body) =>
+        ...translateIteration(receiver, args[0], scope, { isTest: false }, (index, body) =>
           atom(`[${index} \\in ${domain} |-> ${body.text}]`),
         ),
         isFresh: true,
@@ -1639,7 +1652,7 @@ export const createTranslator = (module: ProofModule) => {
         translateExpression(node.whenFalse, scope),
       );
     }
-    if (ts.isBinaryExpression(node)) return translateBinary(node, scope, false);
+    if (ts.isBinaryExpression(node)) return translateBinary(node, scope, { isCondition: false });
     if (ts.isPropertyAccessExpression(node)) return translatePropertyAccess(node, scope);
     if (ts.isElementAccessExpression(node)) {
       if (node.questionDotToken !== undefined) {
@@ -1750,7 +1763,7 @@ export const createTranslator = (module: ProofModule) => {
   const translateBinary = (
     node: ts.BinaryExpression,
     scope: Scope,
-    isCondition: boolean,
+    options: { isCondition: boolean },
   ): Value => {
     const kind = node.operatorToken.kind;
     if (kind === Kind.EqualsToken || COMPOUND.has(kind)) {
@@ -1840,13 +1853,13 @@ export const createTranslator = (module: ProofModule) => {
     }
     if (kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken) {
       const isAnd = kind === Kind.AmpersandAmpersandToken;
-      const translate = isCondition ? requireBoolean : requireBooleanValue;
+      const translate = options.isCondition ? requireBoolean : requireBooleanValue;
       const left = translate(node.left, scope);
       if (left.constant === !isAnd) return left;
       const right = translate(node.right, scope);
       if (left.constant === isAnd) return right;
       const isLeftTyped = left.known === "typed";
-      if (!isCondition && !(right.known === "typed" && (isLeftTyped || !isAnd))) {
+      if (!options.isCondition && !(right.known === "typed" && (isLeftTyped || !isAnd))) {
         return isAnd
           ? getConditional(left, right, isLeftTyped ? FALSE : left)
           : getConditional(left, TRUE, right);
@@ -1953,17 +1966,12 @@ export const createTranslator = (module: ProofModule) => {
           node,
         );
       }
-      const key: PathKey = isArray(node.expression)
-        ? {
-            kind: "element",
-            value: getIndex(node.argumentExpression, scope),
-            index: requireNumber(node.argumentExpression, scope),
-            isLoose: hasLooseCheck(node.argumentExpression, ts.isNumericLiteral),
-          }
-        : { kind: "index", value: translateExpression(node.argumentExpression, scope) };
+      const value = isArray(node.expression)
+        ? getIndex(node.argumentExpression, scope)
+        : translateExpression(node.argumentExpression, scope);
       return {
         ...base,
-        keys: [...base.keys, key],
+        keys: [...base.keys, { kind: "index", value }],
         shape: base.shape === undefined ? undefined : `${base.shape}[]`,
       };
     }
@@ -2010,71 +2018,13 @@ export const createTranslator = (module: ProofModule) => {
     return { ...environment, values };
   };
 
-  const getClaimedLength = (target: Target & { kind: "value" }) =>
-    target.keys
-      .slice(0, -1)
-      .reduce(
-        (lengths: Lengths | undefined, key) =>
-          key.kind === "field"
-            ? lengths?.fields?.get(key.name)
-            : key.kind === "element"
-              ? lengths?.elements
-              : undefined,
-        module.lengths.get(target.symbol),
-      )?.length;
-
-  const writeTarget = (
-    target: Target & { kind: "value" },
-    environment: Environment,
-    change: (old: Value) => Value,
-  ): Environment => {
-    const key = target.keys.at(-1);
-    if (key === undefined || key.kind === "field") return updateTarget(target, environment, change);
-    const length = getClaimedLength(target);
-    const index = Number(key.value.text);
-    if (length !== undefined && Number.isInteger(index) && index >= 1 && index <= length) {
-      return updateTarget(target, environment, change);
-    }
-    const grown = updateTarget(
-      { ...target, keys: target.keys.slice(0, -1) },
-      environment,
-      (container) => ({
-        ...getApplication(key.kind === "element" ? "WriteElement" : "WriteKey", [
-          container,
-          key.value,
-          change(atom(`${wrap(container, ATOM)}[${key.value.text}]`)),
-        ]),
-        isFresh: target.isFresh,
-      }),
-      true,
-    );
-    if (length === undefined || key.kind === "index") return grown;
-    const bounded = {
-      // Z3 often runs out of time unless the condition has the form of the program's own check, < or <=.
-      isInside: key.isLoose
-        ? getBinary(AT_MOST, key.index, getNumber(BigInt(length - 1)))
-        : getBinary(LESS, key.index, getNumber(BigInt(length))),
-      kept: getPresent(updateTarget(target, environment, change).values.get(target.symbol)),
-    };
-    const values = new Map(grown.values).set(target.symbol, {
-      ...getConditional(
-        getBinary(AT_MOST, key.value, getNumber(BigInt(length))),
-        bounded.kept,
-        getPresent(grown.values.get(target.symbol)),
-      ),
-      isFresh: target.isFresh,
-      bounded,
-    });
-    return { ...grown, values };
-  };
-
   const recordDelta = (
     symbol: ts.Symbol,
     delta: Delta,
     environment: Environment,
     scope: Scope,
     node: ts.Node,
-    isMutation: boolean,
+    options: { isMutation: boolean },
   ): Environment => {
     const existing = environment.carried.get(symbol);
     const outer = scope.loop?.outerCarried.get(symbol);
@@ -2087,7 +2037,7 @@ export const createTranslator = (module: ProofModule) => {
       );
     }
     if (
-      isMutation &&
+      options.isMutation &&
       !variableSymbols.has(symbol) &&
       initial?.isFresh !== true &&
       outer === undefined
@@ -2134,7 +2084,9 @@ export const createTranslator = (module: ProofModule) => {
     }
     if (target.kind === "carried") {
       const record = (delta: Delta) => ({
-        environment: recordDelta(target.symbol, delta, scope.environment, scope, node, true),
+        environment: recordDelta(target.symbol, delta, scope.environment, scope, node, {
+          isMutation: true,
+        }),
         value: undefined,
       });
       if (isArray(receiver) && method === "push" && args.length >= 1) {
@@ -2163,14 +2115,14 @@ export const createTranslator = (module: ProofModule) => {
     }
     const current = getCurrent(target);
     const update = (change: (old: Value) => Value) =>
-      updateTarget(target, scope.environment, change, true);
+      updateTarget(target, scope.environment, change, IS_IN_PLACE);
     const updateRoot = (change: (old: Value) => Value) =>
       target.keys.length === 0
         ? updateTarget(
             target,
             scope.environment,
             (old) => ({ ...change(old), isFresh: target.isFresh }),
-            true,
+            IS_IN_PLACE,
           )
         : update(change);
     if (isArray(receiver)) {
@@ -2738,9 +2690,9 @@ export const createTranslator = (module: ProofModule) => {
           environment,
           scope,
           node,
-          false,
+          { isMutation: false },
         )
-      : writeTarget(target, environment, () => value);
+      : updateTarget(target, environment, () => value);
 
   const countTarget = (
     target: Target,
@@ -2750,7 +2702,7 @@ export const createTranslator = (module: ProofModule) => {
     node: ts.Node,
   ) => {
     if (target.kind === "value") {
-      return writeTarget(target, scope.environment, (old) =>
+      return updateTarget(target, scope.environment, (old) =>
         translateArithmetic(operator, old, operand, node),
       );
     }
@@ -2775,16 +2727,17 @@ export const createTranslator = (module: ProofModule) => {
       scope.environment,
       scope,
       node,
-      false,
+      { isMutation: false },
     );
   };
 
   const runEffect = (
-    node: ts.Expression,
+    written: ts.Expression,
     scope: Scope,
     rest: (environment: Environment) => Tree,
   ): Tree => {
-    if (ts.isParenthesizedExpression(node)) return runEffect(node.expression, scope, rest);
+    let node = written;
+    while (ts.isParenthesizedExpression(node)) node = node.expression;
     if (ts.isBinaryExpression(node)) {
       const kind = node.operatorToken.kind;
       const compound = COMPOUND.get(kind);
@@ -2819,7 +2772,9 @@ export const createTranslator = (module: ProofModule) => {
             );
           }
           return rest(
-            writeTarget(target, scope.environment, (old) => getBinary(CONCATENATION, old, operand)),
+            updateTarget(target, scope.environment, (old) =>
+              getBinary(CONCATENATION, old, operand),
+            ),
           );
         }
         if (!isNumberType(getType(node.left))) {
@@ -2919,11 +2874,16 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getRootSymbol = (node: ts.Expression): ts.Symbol | undefined => {
-    const inner = skipOuter(node);
-    if (ts.isIdentifier(inner)) return getSymbol(inner);
-    return ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)
-      ? getRootSymbol(inner.expression)
-      : undefined;
+    let current = node;
+    for (;;) {
+      const inner = skipOuter(current);
+      if (ts.isIdentifier(inner)) return getSymbol(inner);
+      if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) {
+        current = inner.expression;
+        continue;
+      }
+      return undefined;
+    }
   };
 
   const getDependencies = (node: ts.Node) => {
@@ -2947,7 +2907,7 @@ export const createTranslator = (module: ProofModule) => {
     labels: readonly string[],
     condition: ts.Expression | undefined,
     body: ts.Statement,
-    isTestedFirst: boolean,
+    options: { isTestedFirst: boolean },
     advance: (scope: Scope, next: (environment: Environment) => Tree) => Tree,
   ): Tree => {
     const run = (environment: Environment, iterations: number): Tree => {
@@ -2980,7 +2940,7 @@ export const createTranslator = (module: ProofModule) => {
       }
       return run(environment, iterations);
     };
-    return isTestedFirst ? checkCondition(scope.environment, 0) : run(scope.environment, 0);
+    return options.isTestedFirst ? checkCondition(scope.environment, 0) : run(scope.environment, 0);
   };
 
   const runLoop = (
@@ -2997,7 +2957,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
         statement.expression,
         statement.statement,
-        ts.isWhileStatement(statement),
+        { isTestedFirst: ts.isWhileStatement(statement) },
         (advanceScope, next) => next(advanceScope.environment),
       );
     }
@@ -3055,7 +3015,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
         statement.condition,
         statement.statement,
-        true,
+        { isTestedFirst: true },
         (advanceScope, next) =>
           incrementor === undefined
             ? next(advanceScope.environment)
@@ -3532,7 +3492,7 @@ export const createTranslator = (module: ProofModule) => {
           environment,
           scope,
           carried.node,
-          effect.kind === "set",
+          { isMutation: effect.kind === "set" },
         );
       }
       return withValue(environment, symbol, {
@@ -3597,12 +3557,7 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getVariableDomain = (variable: StateVariable) =>
-    getDomain(
-      checker,
-      variable.type,
-      variable.node.type ?? variable.node,
-      module.lengths.get(variable.symbol),
-    );
+    getDomain(checker, variable.type, variable.node.type ?? variable.node);
 
   const getInit = (variable: StateVariable) => {
     const initializer = variable.node.initializer;
@@ -3613,9 +3568,6 @@ export const createTranslator = (module: ProofModule) => {
     );
     return `${variable.name} = ${formatEquated(value)}`;
   };
-
-  const formatBoundedWrite = (prefix: string, write: BoundedWrite) =>
-    `(${write.isInside.text} => ${prefix}${formatEquated(write.kept)})`;
 
   const formatStep = (environment: Environment, column: number | undefined) => {
     const changed = module.variables.filter(
@@ -3629,7 +3581,6 @@ export const createTranslator = (module: ProofModule) => {
       ...changed.map((variable) => {
         const prefix = `${variable.name}' = `;
         const value = getPresent(environment.values.get(variable.symbol));
-        if (value.bounded !== undefined) return formatBoundedWrite(prefix, value.bounded);
         return `${prefix}${column === undefined || value.precedence !== CONDITIONAL ? formatEquated(value) : formatValue(value, bullet + prefix.length)}`;
       }),
       ...(unchanged.length === 0

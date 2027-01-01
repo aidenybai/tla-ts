@@ -38,11 +38,12 @@ const marks = new Map(
     .map((locale) => [locale.toLowerCase(), readMarks(locale)]),
 );
 
-const getFallback = (tag: string): string => {
-  const end = tag.lastIndexOf("-");
-  if (end === -1) return readMarks(ROOT);
-  const shorter = tag.slice(0, end);
-  return marks.get(shorter) ?? getFallback(shorter);
+const getFallback = (tag: string) => {
+  for (let end = tag.lastIndexOf("-"); end !== -1; end = tag.lastIndexOf("-", end - 1)) {
+    const own = marks.get(tag.slice(0, end));
+    if (own !== undefined) return own;
+  }
+  return readMarks(ROOT);
 };
 
 const likely: { supplemental: { likelySubtags: Record<string, string> } } = JSON.parse(

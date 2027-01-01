@@ -22,7 +22,7 @@ describe("SVG text", () => {
           getSpot("M0 50H100", 0, 96),
           getSpot("M0 50H100", -30, 20),
         ],
-        isNative,
+        { isNative },
       ),
     ).toEqual(["<<20, 53, 0>>", "<<60, 53, 0>>", "<<47, 20, 90>>", "<<>>", "<<>>"]);
   });
@@ -30,7 +30,7 @@ describe("SVG text", () => {
   it.each([true, false])("keeps marks with their letter (native: %s)", async (isNative) => {
     const letters = `<<[isTail |-> FALSE], [isTail |-> TRUE], [isTail |-> TRUE], [isTail |-> FALSE]>>`;
     expect(
-      await print([`ShapeTailed(${letters}, 2)`, `ShapeTailed(${letters}, 5)`], isNative),
+      await print([`ShapeTailed(${letters}, 2)`, `ShapeTailed(${letters}, 5)`], { isNative }),
     ).toEqual(["3", "4"]);
   });
 
@@ -40,7 +40,7 @@ describe("SVG text", () => {
         ["sub", "super"].map(
           (word) => `BaselineMoved([size |-> 1500], N("baseline-shift") :> N("${word}"))`,
         ),
-        isNative,
+        { isNative },
       ),
     ).toEqual(["300", "-500"]);
   });
@@ -54,7 +54,7 @@ describe("SVG text", () => {
           `SvgHintValue(N("path-length"), N("4"))[1].value = N("4px")`,
           `SvgHintValue(N("path-length"), N("-4"))`,
         ],
-        isNative,
+        { isNative },
       ),
     ).toEqual(["TRUE", "TRUE", "TRUE", "<<>>"]);
   });
@@ -65,7 +65,7 @@ describe("SVG text", () => {
         ["alignment-baseline", "dominant-baseline", "vertical-align"].map(
           (name) => `WebStyleValue(N("${name}"), CssTokensOf(N("text-after-edge"))) = Absent`,
         ),
-        isNative,
+        { isNative },
       ),
     ).toEqual(["FALSE", "FALSE", "TRUE"]);
   });
@@ -77,7 +77,7 @@ describe("SVG text", () => {
           `SvgCommaWords(N("")) = <<<<>>>>`,
           `SvgCommaWords(N("en , fr-CH")) = <<N("en"), N("fr-CH")>>`,
         ],
-        isNative,
+        { isNative },
       ),
     ).toEqual(["TRUE", "TRUE"]);
   });
@@ -94,7 +94,7 @@ describe("path animation", () => {
           `${getArc("PathHalf")}N("M 0 0 A 1 1 0 1 1 2 2")`,
           `${getArc("NumFromInt(2)")}N("M 0 0 A 1 1 0 0 1 2 2")`,
         ],
-        isNative,
+        { isNative },
       ),
     ).toEqual(["TRUE", "TRUE", "TRUE"]);
   });
@@ -111,7 +111,7 @@ describe("path animation", () => {
                own == SelectSeq(longhands, LAMBDA one : one.name = N("animation-timing-function"))
            IN own[1].typed = N("${easing}")`,
         ],
-        isNative,
+        { isNative },
       ),
     ).toEqual(["TRUE", "TRUE", "TRUE"]);
   });

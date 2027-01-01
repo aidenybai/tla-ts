@@ -16,7 +16,7 @@ it("sizes the tiles of an image", async () => {
         getTile(["auto"], "NumFromInt(2)", "NumFromInt(2)"),
         getTile(["10px"], "NumFromInt(2)", "Absent"),
       ],
-      true,
+      { isNative: true },
     ),
   ).toEqual(["<<150, 20>>", "<<10, 0>>", "<<20, 10>>", "<<10, 10>>"]);
 });

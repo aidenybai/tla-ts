@@ -1141,8 +1141,11 @@ export const getAssumeProveExpression = (assumeProve: AssumeProve): Expression =
 export const isAssumeProve = (expression: Expression) =>
   expression.kind === "Apply" && expression.operator === ASSUME_PROVE_OPERATOR;
 
-export const getAssumeProveBody = (body: Expression): Expression | undefined =>
-  body.kind === "Let" ? getAssumeProveBody(body.body) : isAssumeProve(body) ? body : undefined;
+export const getAssumeProveBody = (body: Expression): Expression | undefined => {
+  let current = body;
+  while (current.kind === "Let") current = current.body;
+  return isAssumeProve(current) ? current : undefined;
+};
 
 export const isNewDeclaration = (expression: Expression | undefined) =>
   expression?.kind === "Identifier" && expression.name === NEW_DECLARATION;

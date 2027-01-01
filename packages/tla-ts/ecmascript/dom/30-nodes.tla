@@ -212,26 +212,35 @@ WebInsertEach(s, nodes, parent, child, doc) ==
   LET placed == WebPutLink(WebAdopt(s, Head(nodes), doc), Head(nodes), parent, child)
       s1 == IF WebIsHtml(s, parent, {N("picture")}) THEN ImagePlaced(placed, Head(nodes), parent) ELSE IF MediaIs(s, parent) THEN MediaGained(placed, parent, Head(nodes)) ELSE placed
   IN WebInsertEach(IF WebState(s1).hasShadows THEN WebSlotsInserted(s1, Head(nodes), parent) ELSE s1, Tail(nodes), parent, child, doc)
-\* The insertion and post-connection steps of nodes that enter a document.
+\* The insertion steps of nodes that enter a document, and then the post-connection steps of those that have some (DOM §4.2.3). The sheet
+\* of a link, which the model may have at once, comes with the latter, since no script sees it sooner.
 WebFramers == {N("iframe"), N("frame")}
 WebLoaders == {N("object"), N("embed")}
-WebConnect(s, nodes) ==
+WebConnect(s, nodes) == WebConnectLate(WebConnectEach(s, nodes), SelectSeq(nodes, LAMBDA x : WebIsLate(s, x)))
+WebIsLate(s, node) ==
+  \/ WebIsHtml(s, node, {N("link"), N("meta"), N("portal")} \cup WebFramers) \/ WebIsScript(s, node)
+  \/ WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("option"), N("selectedcontent")})
+WebConnectLate(s, nodes) ==
   IF nodes = <<>> THEN s
-  ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnect(SheetInstruct(s, Head(nodes)), Tail(nodes))
-  ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnect(s, Tail(nodes))
-  ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnect(CspHide(s, Head(nodes)), nodes)
-  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnect(FitMeta(TongueMeta(RefreshMeta(NetMetaSeen(CspMeta(s, Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnect(CspBaseSeen(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnect(WebConnectFrame(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebConnect(EmbedQueue(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("portal")}) THEN WebConnect(PortalConnect(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), GateNames) THEN WebConnect(GateOpen(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnect(WebConnectScript(s, Head(nodes)), Tail(nodes))
-  ELSE IF ImageIs(s, Head(nodes)) THEN WebConnect(ImageConnected(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnect(OuterChanged(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, Head(nodes), {N("option"), N("selectedcontent")}) THEN WebConnect(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
-  ELSE IF WebIsHtml(s, Head(nodes), {N("style"), N("link")}) THEN WebConnect(WebLoadStyle(IF ExpectIs(s, Head(nodes)) THEN ExpectLook(s, Head(nodes)) ELSE s, Head(nodes)), Tail(nodes))
-  ELSE WebConnect(s, Tail(nodes))
+  ELSE IF ~WebIsConnected(s, Head(nodes)) THEN WebConnectLate(s, Tail(nodes))
+  ELSE IF WebIsScript(s, Head(nodes)) THEN WebConnectLate(WebConnectScript(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("meta")}) THEN WebConnectLate(SheetMeta(FitMeta(TongueMeta(RefreshMeta(NetMetaSeen(CspMeta(s, Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), WebFramers) THEN WebConnectLate(WebConnectFrame(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("portal")}) THEN WebConnectLate(PortalConnect(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("link")}) THEN WebConnectLate(WebLoadStyle(IF ExpectIs(s, Head(nodes)) THEN ExpectLook(s, Head(nodes)) ELSE s, Head(nodes)), Tail(nodes))
+  ELSE WebConnectLate(WebMirrorsConnected(s, Head(nodes)), Tail(nodes))
+WebConnectEach(s, nodes) ==
+  IF nodes = <<>> THEN s
+  ELSE IF WebIs(s, Head(nodes), "ProcessingInstruction") THEN WebConnectEach(SheetInstruct(s, Head(nodes)), Tail(nodes))
+  ELSE IF ~WebIs(s, Head(nodes), "Element") THEN WebConnectEach(s, Tail(nodes))
+  ELSE IF CspIsHiding(s, Head(nodes)) THEN WebConnectEach(CspHide(s, Head(nodes)), nodes)
+  ELSE IF WebIsHtml(s, Head(nodes), {N("base")}) THEN WebConnectEach(CspBaseSeen(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebConnectEach(EmbedQueue(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), GateNames) THEN WebConnectEach(GateOpen(s, Head(nodes)), Tail(nodes))
+  ELSE IF ImageIs(s, Head(nodes)) THEN WebConnectEach(ImageConnected(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIs(s, Head(nodes), "SVGUseElement") THEN WebConnectEach(OuterChanged(s, Head(nodes)), Tail(nodes))
+  ELSE IF WebIsHtml(s, Head(nodes), {N("style")}) THEN WebConnectEach(WebLoadStyle(s, Head(nodes)), Tail(nodes))
+  ELSE WebConnectEach(s, Tail(nodes))
 
 WebPreInsert(s, node, parent, child) ==
   LET valid == WebEnsureInsert(s, node, parent, child, {}) IN IF IsAbrupt(valid) THEN valid ELSE

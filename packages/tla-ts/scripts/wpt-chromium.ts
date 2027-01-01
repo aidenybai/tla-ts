@@ -79,7 +79,7 @@ const getLetterPixels = (sketch: string): Canvas => {
   return paintSketch(
     JSON.stringify(texts.map((row) => ({ ...row, color: "rgb(0, 0, 0)" }))),
     createPictureReader(),
-    true,
+    { hasBoxLetters: true },
   );
 };
 
@@ -125,7 +125,7 @@ const isMatched = (
 };
 
 const comparePictures = (sketch: string, pixels: Uint8Array): Difference[] => {
-  const picture = paintSketch(sketch, createPictureReader(), true);
+  const picture = paintSketch(sketch, createPictureReader(), { hasBoxLetters: true });
   const letters = getLetterPixels(sketch);
   let count = 0;
   let left = WIDTH;

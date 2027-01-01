@@ -47,10 +47,9 @@ describe.each([
 ])("$title", (version) => {
   it.each(DWEBP_FILES)("decodes $title as dwebp does", async (sample) => {
     const bytes = getSequence(Buffer.from(sample.file, "hex"));
-    const pictures = await print(
-      [`FoldLeftSeq(WebpDecode(${bytes}).block.pages)`],
-      version.isNative,
-    );
+    const pictures = await print([`FoldLeftSeq(WebpDecode(${bytes}).block.pages)`], {
+      isNative: version.isNative,
+    });
     expect(pictures.map(getDigest)).toEqual([sample.digest]);
   });
 
@@ -65,7 +64,7 @@ describe.each([
          IN <<seen.count, seen.loops.i, [i \\in 1..3 |-> seen.frames[i].delay.i],
               At(2, 4, 2), At(2, 9, 5), At(2, 10, 5) = At(1, 10, 5), At(3, 9, 5) = At(1, 9, 5)>>`,
       ],
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(getDigest(results[0])).toBe(DWEBP_FILES[3].digest);
     expect(results[1].replaceAll(/\s+/g, " ")).toBe(
@@ -81,7 +80,7 @@ describe.each([
       [file.subarray(0, 20), file.subarray(0, 300), marked].map(
         (bytes) => `WebpDecode(${getSequence(bytes)}) = Absent`,
       ),
-      version.isNative,
+      { isNative: version.isNative },
     );
     expect(results).toEqual(["TRUE", "TRUE", "TRUE"]);
   });

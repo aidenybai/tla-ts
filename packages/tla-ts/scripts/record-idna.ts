@@ -101,11 +101,15 @@ const writeTable = (name: string, rows: readonly string[]) => {
   }
   return `${name} ==\n  <<\n${lines.map((line) => `    ${line}`).join(",\n")}\n  >>`;
 };
-const writeRanges = (name: string, ranges: ReturnType<typeof getRanges>, hasValue: boolean) =>
+const writeRanges = (
+  name: string,
+  ranges: ReturnType<typeof getRanges>,
+  options: { hasValue: boolean },
+) =>
   writeTable(
     name,
     ranges.map(
-      (range) => `<<${range.first}, ${range.last}${hasValue ? `, "${range.value}"` : ""}>>`,
+      (range) => `<<${range.first}, ${range.last}${options.hasValue ? `, "${range.value}"` : ""}>>`,
     ),
   );
 
@@ -122,8 +126,8 @@ writeFileSync(
       "WebIdnaSpecial",
       special.map((entry) => `<<${entry[0]}, <<${entry[1].join(", ")}>>>>`),
     ),
-    writeRanges("WebIdnaIgnored", getStatusRanges("ignored"), false),
-    writeRanges("WebIdnaDisallowed", getStatusRanges("disallowed"), false),
-    writeRanges("WebJoiningTypes", readProperty("DerivedJoiningType.txt", "U"), true),
+    writeRanges("WebIdnaIgnored", getStatusRanges("ignored"), { hasValue: false }),
+    writeRanges("WebIdnaDisallowed", getStatusRanges("disallowed"), { hasValue: false }),
+    writeRanges("WebJoiningTypes", readProperty("DerivedJoiningType.txt", "U"), { hasValue: true }),
   ].join("\n")}\n`,
 );

@@ -160,8 +160,9 @@ export const readWebIdl = (directory: string) => {
         )
         // https://w3c.github.io/mediacapture-extensions/#the-mediastreamtrackaudiostats-interface has these in a partial interface that its IDL leaves out.
         .replace(
-          /(interface MediaStreamTrackAudioStats \{)/,
-          "$1 readonly attribute unsigned long long deliveredFrames;" +
+          /interface MediaStreamTrackAudioStats \{/,
+          (start) =>
+            `${start} readonly attribute unsigned long long deliveredFrames;` +
             " readonly attribute DOMHighResTimeStamp deliveredFramesDuration;" +
             " readonly attribute unsigned long long totalFrames;" +
             " readonly attribute DOMHighResTimeStamp totalFramesDuration;",
@@ -242,7 +243,8 @@ export const readWebIdl = (directory: string) => {
         // Deviation from Web Animations 2: the extracted IDL lacks these attributes, which the draft has.
         .replace(
           /(?<=attribute AnimationTrigger\? +trigger;)/,
-          " attribute (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) rangeStart;" +
+          () =>
+            " attribute (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) rangeStart;" +
             " attribute (TimelineRangeOffset or CSSNumericValue or CSSKeywordValue or DOMString) rangeEnd;",
         ),
     );
@@ -606,25 +608,25 @@ const getExoticFlags = (
   const chain = getInclusiveAncestors(idl, name).flatMap(
     (ancestor) => idl.interfaces.get(ancestor) ?? [],
   );
-  const findSpecial = (special: string, isIndexed: boolean) =>
+  const findSpecial = (special: string, options: { isIndexed: boolean }) =>
     chain
       .flatMap((ancestor) => ancestor.members)
       .filter((member) => member.type === "operation")
       .find(
         (member) =>
           member.special === special &&
-          (member.arguments[0]?.idlType.idlType === "unsigned long") === isIndexed,
+          (member.arguments[0]?.idlType.idlType === "unsigned long") === options.isIndexed,
       );
   const hasAttribute = (attribute: string) =>
     chain.some((ancestor) => getAttribute(ancestor.attributes, attribute) !== undefined);
-  const isIndexed = findSpecial("getter", true) !== undefined;
-  const isNamed = findSpecial("getter", false) !== undefined;
+  const isIndexed = findSpecial("getter", { isIndexed: true }) !== undefined;
+  const isNamed = findSpecial("getter", { isIndexed: false }) !== undefined;
   if (!isIndexed && !isNamed) return undefined;
   const writeSetter = (isIndexedSetter: boolean) => {
-    const value = findSpecial("setter", isIndexedSetter)?.arguments[1];
+    const value = findSpecial("setter", { isIndexed: isIndexedSetter })?.arguments[1];
     return value === undefined ? "Absent" : writeType(value.idlType, value.extAttrs);
   };
-  return `[isIndexed |-> ${getBoolean(isIndexed)}, isNamed |-> ${getBoolean(isNamed)}, itemType |-> ${writeSetter(true)}, nameType |-> ${writeSetter(false)}, isDeleted |-> ${getBoolean(findSpecial("deleter", false) !== undefined)}, isOverriding |-> ${getBoolean(hasAttribute("LegacyOverrideBuiltIns"))}, isHidden |-> ${getBoolean(hasAttribute("LegacyUnenumerableNamedProperties"))}]`;
+  return `[isIndexed |-> ${getBoolean(isIndexed)}, isNamed |-> ${getBoolean(isNamed)}, itemType |-> ${writeSetter(true)}, nameType |-> ${writeSetter(false)}, isDeleted |-> ${getBoolean(findSpecial("deleter", { isIndexed: false }) !== undefined)}, isOverriding |-> ${getBoolean(hasAttribute("LegacyOverrideBuiltIns"))}, isHidden |-> ${getBoolean(hasAttribute("LegacyUnenumerableNamedProperties"))}]`;
 };
 
 export const writeWebTables = (
@@ -715,9 +717,9 @@ export const writeWebTables = (
         : `${operatorPrefix}_${suffix}`;
     };
     const getKey = (member: Member) => getMemberKey(idl.mixinNames.get(member) ?? name, member);
-    const record = (member: Member, id: string, isImplemented: boolean) => {
-      members.push({ id, key: getKey(member), isImplemented });
-      return isImplemented;
+    const record = (member: Member, id: string, options: { isImplemented: boolean }) => {
+      members.push({ id, key: getKey(member), isImplemented: options.isImplemented });
+      return options.isImplemented;
     };
     const stop = `WebStop(<<${getText(name)}, m>>)`;
     const isGlobal = getAttribute(definition.attributes, "Global") !== undefined;
@@ -762,10 +764,16 @@ export const writeWebTables = (
       }
     }
     if (isHtml) {
-      if (record(constructors[0], `${name}()`, implemented.has("WebHtmlConstructor")))
+      if (
+        record(constructors[0], `${name}()`, {
+          isImplemented: implemented.has("WebHtmlConstructor"),
+        })
+      )
         arms.push(`m = "constructor" -> WebHtmlConstructor(s, f, ${getText(name)}, nt)`);
     } else if (constructors.length > 0) {
-      const isImplemented = record(constructors[0], `${name}()`, implemented.has(creator));
+      const isImplemented = record(constructors[0], `${name}()`, {
+        isImplemented: implemented.has(creator),
+      });
       arms.push(
         `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${isImplemented ? `${creator}(r.s, Val(r).this, Val(r).args)` : stop}`,
       );
@@ -838,7 +846,7 @@ export const writeWebTables = (
     for (const member of definition.members) {
       if (member.type === "const") {
         const value = getDefault(member.value);
-        record(member, `${name}.${member.name}`, true);
+        record(member, `${name}.${member.name}`, { isImplemented: true });
         const holders =
           definition.kind === "namespace" || definition.kind === "callback"
             ? [`Web${name}`]
@@ -878,11 +886,9 @@ export const writeWebTables = (
           const kind = SPECIAL_KINDS.get(
             `${member.arguments[0]?.idlType.idlType === "unsigned long" ? "indexed" : "named"} ${member.special}`,
           );
-          record(
-            member,
-            `${name}[${member.special}]`,
-            implemented.has(`${models.get(name) ?? name}_${kind}`),
-          );
+          record(member, `${name}[${member.special}]`, {
+            isImplemented: implemented.has(`${models.get(name) ?? name}_${kind}`),
+          });
           continue;
         }
         const table = member.special === "static" ? statics : operations;
@@ -981,45 +987,45 @@ export const writeWebTables = (
         typeof attribute.idl.idlType === "string" &&
         attribute.idl.idlType.endsWith("EventHandler");
       if (implemented.has(getter)) {
-        record(attribute.member, `${name}.${attribute.name}`, true);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: true });
         const read =
           name === "Window"
             ? `WebInPage(s, WebHomeOfWindow(s, this), LAMBDA t : ${getter}(t, this))`
             : `${getter}(s, this)`;
         arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(read)}`);
       } else if (isDescriptor) {
-        record(attribute.member, `${name}.${attribute.name}`, true);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: true });
         arms.push(
           `m = ${getText(`get ${attribute.name}`)} -> ${guard(`${name}_read(s, this, ${getUnits(getDescriptorName(attribute.name))})`)}`,
         );
       } else if (slotOwner !== undefined) {
-        record(attribute.member, `${name}.${attribute.name}`, true);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: true });
         const read =
           !operationNames.has("get") && implemented.has(`${slotOwner}_get`)
             ? `${slotOwner}_get(s, this, ${getText(attribute.name)})`
             : `Ok(s, Slots(s, this).${attribute.name})`;
         arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(read)}`);
       } else if (animatedType !== undefined) {
-        record(attribute.member, `${name}.${attribute.name}`, true);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: true });
         const read = `SvgAnimated(s, this, ${getText(attribute.name)}, ${getUnits(attribute.name)}, ${getText(animatedType)})`;
         arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guard(read)}`);
       } else if (isGetterReflected && implemented.has("WebReflectGet")) {
-        record(attribute.member, `${name}.${attribute.name}`, true);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: true });
         arms.push(
           `m = ${getText(`get ${attribute.name}`)} -> ${guard(`WebReflectGet(s, this, ${getReflection()})`)}`,
         );
       } else if (isEventHandler && implemented.has("WebHandlerGet")) {
-        record(attribute.member, `${name}.${attribute.name}`, true);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: true });
         arms.push(
           `m = ${getText(`get ${attribute.name}`)} -> ${guard(`WebHandlerGet(s, this, ${getUnits(attribute.name.slice(2))})`)}`,
         );
       } else if (isEvent && initialized.has(attribute.name) && implemented.has("WebEventGet")) {
-        record(attribute.member, `${name}.${attribute.name}`, true);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: true });
         arms.push(
           `m = ${getText(`get ${attribute.name}`)} -> ${guard(`WebEventGet(s, this, ${getText(attribute.name)}, ${attribute.type === '[k |-> "any"]' ? "Undefined" : "Null"})`)}`,
         );
       } else {
-        record(attribute.member, `${name}.${attribute.name}`, false);
+        record(attribute.member, `${name}.${attribute.name}`, { isImplemented: false });
         arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(stop)}`);
       }
       if (hasSetter) {
@@ -1035,7 +1041,7 @@ export const writeWebTables = (
           );
         const arm = `m = ${getText(`set ${attribute.name}`)} -> `;
         const noteSetter = (isImplemented: boolean) =>
-          record(attribute.member, `${name}.${attribute.name}=`, isImplemented);
+          record(attribute.member, `${name}.${attribute.name}=`, { isImplemented });
         if (forwards !== undefined && forwards?.type === "identifier") {
           arms.push(
             `${arm}${guard(`WebPutForwards(s, this, ${getUnits(attribute.name)}, ${getUnits(forwards.value)}, args)`)}`,
@@ -1100,7 +1106,9 @@ export const writeWebTables = (
         overloads[0].special === "getter" &&
         overloads[0].arguments[0]?.idlType.idlType === "unsigned long" &&
         implemented.has(`${models.get(name) ?? name}_at`);
-      record(overloads[0], `${name}.${operation.name}()`, isImplemented || isDefaulted || isItem);
+      record(overloads[0], `${name}.${operation.name}()`, {
+        isImplemented: isImplemented || isDefaulted || isItem,
+      });
       const id = operation.isStatic ? `static ${operation.name}` : operation.name;
       const isReacting =
         implemented.has("WebReact") &&
@@ -1202,14 +1210,13 @@ export const writeWebTables = (
         );
       }
       const hasEntries = kind === "pair" ? implemented.has(`${name}_pairs`) : false;
-      record(
-        member,
-        `${name}[Symbol.iterator]()`,
-        kind === "value" ||
+      record(member, `${name}[Symbol.iterator]()`, {
+        isImplemented:
+          kind === "value" ||
           isCollection ||
           hasEntries ||
           (hasType(member, "async_iterable") && implemented.has(`${name}_iterate`)),
-      );
+      });
       if (kind === "asyncValue" && "arguments" in member && implemented.has(`${name}_iterate`)) {
         arms.push(
           `m = "values" -> LET r == WebOperation(s, ${getText(name)}, FALSE, this, args, ${writeOverloads([member])}) IN IF IsAbrupt(r) THEN r ELSE WebAsyncIteration(r.s, Val(r).this, ${getText(name)}, Val(r).args[1])`,

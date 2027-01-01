@@ -23,13 +23,6 @@ export interface Value {
   negated?: Value;
   /** Whether the value has its declared type, or is a read of such a value that may be undefined. Any other number may be NaN. */
   known?: "typed" | "read";
-  bounded?: BoundedWrite;
-}
-
-/** A write to an array whose type invariant claims a length, which any write past that length breaks. */
-export interface BoundedWrite {
-  isInside: Value;
-  kept: Value;
 }
 
 export interface Binding {
@@ -230,5 +223,5 @@ export const formatLets = (lets: readonly Binding[], body: string, column: numbe
   const bindings = lets.map(formatBinding);
   return column === undefined
     ? `LET ${bindings.join(" ")} IN ${body}`
-    : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", `\n${pad(4)}`)}`;
+    : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", () => `\n${pad(4)}`)}`;
 };
