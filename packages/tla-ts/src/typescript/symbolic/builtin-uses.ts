@@ -346,6 +346,20 @@ const listWriters = (files: readonly ts.SourceFile[]) => {
 const isName = (node: ts.Node) =>
   ts.isMemberName(node) || ts.isStringLiteralLike(node) || ts.isNumericLiteral(node);
 
+const isRunOnThis = (method: ts.Node) => {
+  const value = getOutermostCast(method);
+  const user = value.parent;
+  if (!isMemberAccess(user) || user.expression !== value) return false;
+  const run = getOutermostCast(user).parent;
+  return (
+    CALLING_METHODS.has(getKeyText(user) ?? "") &&
+    ts.isCallExpression(run) &&
+    run.arguments.length > 0 &&
+    skipCasts(run.expression) === user &&
+    skipCasts(run.arguments[0]).kind === ts.SyntaxKind.ThisKeyword
+  );
+};
+
 const isTakingWriter = (name: ts.Node) => {
   const key =
     ts.isPropertyAccessExpression(name.parent) &&
@@ -355,7 +369,7 @@ const isTakingWriter = (name: ts.Node) => {
       : name;
   const holder = key.parent;
   if (ts.isComputedPropertyName(holder) || ("name" in holder && holder.name === key)) {
-    return isMemberAccess(holder) && !isCalled(getOutermostCast(holder));
+    return isMemberAccess(holder) && !isCalled(getOutermostCast(holder)) && !isRunOnThis(holder);
   }
   return !(
     isCalled(getOutermostCast(key)) ||

@@ -24,7 +24,7 @@ import {
   isHelperCall,
   SCHEDULERS,
 } from "./read-state";
-import { BUILTIN_METHODS, isMemberAccess } from "./skipped-writes";
+import { BUILTIN_METHODS, CALLING_METHODS, isMemberAccess } from "./skipped-writes";
 import type { PackageSearch } from "./package-writes";
 import { ANY_KEY, createChanges } from "./values";
 
@@ -145,6 +145,7 @@ export const createChangeSearch = (
     return (
       BUILTIN_METHODS.has(getName(name) ?? "") ||
       isOfProgram(name, checker) ||
+      (CALLING_METHODS.has(getName(name) ?? "") && isKnownCallee(holder)) ||
       (ts.isIdentifier(holder) &&
         (holder.text === "console" ||
           isRunningObject(holder) ||

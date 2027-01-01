@@ -1,8 +1,10 @@
 import ts from "@typescript/typescript6";
 import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
 import { getBinary, getNumber, PLUS, simple } from "../proof-values";
+import { isInTarget } from "../same/top-level";
 import { isLibraryNode } from "./class-members";
 import type { Heap } from "./heap";
+import { getOutermostCast } from "./read-state";
 import { isOtherObject, isOtherValue } from "./unknown-samples";
 import {
   Choice,
@@ -59,6 +61,31 @@ const UNKNOWN_FLAGS =
 
 const isSameNode = (left: ts.Node, right: ts.Node) =>
   left.pos === right.pos && left.getSourceFile().fileName === right.getSourceFile().fileName;
+
+const isWritten = (node: ts.Node, name: string): boolean =>
+  (ts.isPrivateIdentifier(node) &&
+    node.text === name &&
+    ts.isPropertyAccessExpression(node.parent) &&
+    isInTarget(getOutermostCast(node.parent))) ||
+  ts.forEachChild(node, (child) => isWritten(child, name)) === true;
+
+const readLiteral = (node: ts.Expression): string | number | boolean | undefined => {
+  if (ts.isStringLiteralLike(node)) return node.text;
+  if (ts.isNumericLiteral(node) && Number.isSafeInteger(Number(node.text)))
+    return Number(node.text);
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
+  return node.kind === ts.SyntaxKind.FalseKeyword ? false : undefined;
+};
+
+/** Reads the value of a private field that holds a literal and that no code of its class writes. */
+const readConstantField = (field: ClassField) => {
+  const name = field.node.name;
+  return ts.isPrivateIdentifier(name) &&
+    field.node.initializer !== undefined &&
+    !isWritten(field.node.parent, name.text)
+    ? readLiteral(field.node.initializer)
+    : undefined;
+};
 
 const isOwnObject = (value: Stored) => value instanceof JsObject && !isFromCaller(value);
 
@@ -283,6 +310,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         const key = isSpreadableKey ? Symbol.isConcatSpreadable : (field?.key ?? property.name);
         if (!isSpreadableKey && property.name.startsWith("__@")) continue;
         const fieldType = checker.getTypeOfSymbol(property);
+        const constant = field && readConstantField(field);
+        if (constant !== undefined) {
+          filled.add(key);
+          object.properties.set(key, createDataProperty(constant));
+          continue;
+        }
         const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
         const fieldPath =
           field === undefined ? `${place}.${String(key)}` : getPrivatePath(place, field);
@@ -304,7 +337,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       }
       for (const field of fields) {
         if (filled.has(field.key)) continue;
-        const value = heap.createOpaque(getPrivatePath(place, field));
+        const value = readConstantField(field) ?? heap.createOpaque(getPrivatePath(place, field));
         object.properties.set(field.key, createDataProperty(value));
       }
     });
