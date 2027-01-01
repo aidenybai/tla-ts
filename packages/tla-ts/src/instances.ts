@@ -91,6 +91,17 @@ export const withSubstitutionFrames = (expression: Expression, frames: Expressio
   return copy;
 };
 
+export const copySubstitute = (expression: Expression) => {
+  const copy = addFrames(expression, []);
+  copyResolution(expression, copy);
+  const frames = substitutionFrames.get(expression) ?? [];
+  substitutionFrames.set(
+    copy,
+    frames.filter((frame) => frameSubstitutions.has(frame)),
+  );
+  return copy;
+};
+
 export const withBoundFrames = (
   expression: Expression,
   frames: Expression[],
