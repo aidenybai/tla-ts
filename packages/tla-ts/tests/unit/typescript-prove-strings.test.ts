@@ -84,19 +84,28 @@ describe("prove knows how long a string is", () => {
     expect(await getUnproved(source)).not.toEqual([]);
   });
 
-  it("states the lengths only in a module that needs them", () => {
+  it("states each fact only where a step needs it", () => {
     expect(compileProofSpec({ source: JOINED, fileName: "strings.ts" }).source)
       .toContain(String.raw`
 AXIOM StringSequences == /\ \A text \in STRING : Len(text) \in Nat /\ (Len(text) = 0 <=> text = "")
-                         /\ \A left, right \in STRING : left \o right \in STRING /\ Len(left \o right) = Len(left) + Len(right)
                          /\ Len("!") = 1
                          /\ Len("a\\\"b") = 4
 
+AXIOM StringJoins == \A left, right \in STRING : left \o right \in STRING /\ Len(left \o right) = Len(left) + Len(right)
+
 VARIABLES line, size
 `);
-    expect(compileProofSpec({ source: SWAPPED, fileName: "strings.ts" }).source).toContain(
-      'Len(right)\n                         /\\ Len("ab") = 2\n\nVARIABLES',
+    const swapped = compileProofSpec({ source: SWAPPED, fileName: "strings.ts" }).source;
+    expect(swapped).toContain(
+      'text = "")\n                         /\\ Len("ab") = 2\n\nVARIABLES',
     );
+    expect(swapped).not.toContain("StringJoins");
+    const mixed = compileProofSpec({
+      source: SWAPPED.replace("last = word", 'last = word + ""'),
+      fileName: "strings.ts",
+    }).source;
+    expect(mixed).toContain("BY <2>1, StringSequences, StringJoins DEF");
+    expect(mixed).toContain("BY <2>2, StringSequences DEF");
     const source = 'let last = "";\nexport const save = (name: string) => { last = name; };\n';
     expect(compileProofSpec({ source, fileName: "strings.ts" }).source).not.toContain("AXIOM");
   });
