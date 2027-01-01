@@ -22,6 +22,8 @@ These false claims no longer prove:
 - a claim that `new` always throws for a constructor that the caller passes
 - a claim that a class can always extend a constructor that the caller passes, which fails for a bound one such as `Shape.bind(null)`
 - a claim that `path.format` always throws
+- a claim that an argument of type `{}` or `object` is never a list, a function or one of JavaScript's own objects, such as `value !== globalThis`
+- a claim about `concat` where a hidden getter of an argument may change what the claim reads
 - a claim that depends on a built-in such as `Math.max` or `Array.prototype.push` after `{ ...value }`, where nothing is known about the type of `value` and its getters may replace the built-in
 
 The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`. It also runs only those getters of an options object that the called function reads, such as `fatal` of `new TextDecoder("utf-8", options)`, in the order in which it reads them.
@@ -31,6 +33,10 @@ The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArray
 A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. The prover now follows a `using` declaration. It still stops where an error from the disposal hides another error.
 
 Where the caller's code may run a callback that counts, as in `count++`, the prover knows that the variable only moves in one direction from the value it held before.
+
+The prover now follows a method that the program runs through `call`, `apply` or `bind`, such as `this.#raise.call(this)`. It also knows the value of a private field that holds a literal and that no code of its class writes.
+
+A package that the program imports now slows a proof down less. The prover parses a file of it only when its text may write what the proof reads.
 
 The prover no longer runs every function again when a run of one function learns something that only this function uses.
 

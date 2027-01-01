@@ -75,6 +75,149 @@ TLA.contract(put, ({ exit }) => ${claim});
   });
 });
 
+describe("contracts on an instance from a list", () => {
+  const createFirst = (claim: string) => `
+export class Item { at = 0; run(): number { return 5; } raise(): void { this.at = 6; } }
+export const put = (list: Item[]): any => {
+  const held = list[0];
+  if (held === undefined) throw 1;
+  held.raise();
+  return held.run() + held.at;
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
+`;
+
+  it("run its methods", () => {
+    expect(isProved(createFirst("11"))).toBe(true);
+    expect(isProved(createFirst("5"))).toBe(false);
+  });
+});
+
+describe("contracts on a method that runs through call, apply or bind", () => {
+  const createRun = (name: string, run: string, body: string, claim: string) => `
+export class Item {
+  max: any = 0;
+  ${name}(by: any): void { this.max = by; }
+  run(): void { ${run.replaceAll("raise", `this.${name}`)} }
+}
+export const put = (held: Item): any => { ${body} };
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
+`;
+  const RUNS = [
+    "raise.call(this, 5);",
+    "raise.apply(this, [5]);",
+    "const go = raise.bind(this); go(5);",
+  ];
+  const CASES = ["#raise", "raise"].flatMap((name) => RUNS.map((run) => [name, run]));
+
+  it.each(CASES)("follow %s in %s", (name, run) => {
+    const body = "held.max = 0; held.run(); return held.max;";
+    expect(isProved(createRun(name, run, body, "5"))).toBe(true);
+    expect(isProved(createRun(name, run, body, "0"))).toBe(false);
+  });
+
+  it.each(["raise.call(Math as any, () => 7);", "raise.bind(Math as any)(() => 7);"])(
+    "see what %s writes into JavaScript's own objects",
+    (run) => {
+      const body = "held.run(); return Math.max(1, 0);";
+      expect(isProved(createRun("raise", run, body, "1"))).toBe(false);
+    },
+  );
+
+  it("see such a method taken to one of JavaScript's own objects", () => {
+    const taken =
+      "const box: any = Math; box.run = held.run; box.raise = held.raise; box.run(); return Math.max(1, 0);";
+    expect(isProved(createRun("raise", "raise.call(this, () => 7);", taken, "1"))).toBe(false);
+  });
+});
+
+describe("contracts on a private field that holds a literal", () => {
+  const createRead = (literal: string, members: string, claim: string) => `
+export class Item { #at: any = ${literal}; run(): any { return this.#at; } ${members} }
+export const put = (held: Item): any => held.run();
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
+`;
+
+  it.each(["4", '"a"', "true", "false"])("know the value %s", (literal) => {
+    expect(isProved(createRead(literal, "", literal))).toBe(true);
+    expect(isProved(createRead(literal, "", "5"))).toBe(false);
+  });
+
+  it("know the value in a class whose parent has a private field of that name", () => {
+    const parent = "class Base { #at = 1; up(): void { this.#at = 9; } }";
+    const source = createRead("4", "", "4").replace("class Item", "class Item extends Base");
+    expect(isProved(parent + source)).toBe(true);
+  });
+
+  it.each([
+    "up(): void { this.#at = 5; }",
+    "up(): void { this.#at++; }",
+    "up(): void { this.#at += 1; }",
+    "constructor(by: number) { this.#at = by; }",
+    "static up(other: any): void { (other.#at as any) = 5; }",
+    "static up(other: Item): void { [(other as Item).#at] = [5]; }",
+    "up = () => { const go = () => { for (this.#at of [7]); }; go(); };",
+  ])("don't know the value next to %s", (members) => {
+    expect(isProved(createRead("4", members, "4"))).toBe(false);
+  });
+
+  it("don't know the value of a field that only TypeScript calls private", () => {
+    const source = createRead("4", "", "4").replaceAll("#at", "at").replace("at:", "private at:");
+    expect(isProved(source)).toBe(false);
+  });
+});
+
+describe("contracts on an argument of any kind", () => {
+  const createCheck = (type: string, body: string, claim: string) => `
+const kept = {};
+const given: any[] = [];
+export const get = () => given;
+export const put = (value: ${type}): any => { ${body} };
+TLA.contract(put, ({ args, exit }) => ${claim});
+`;
+  const TYPES = ["{}", "object"];
+  const KINDS = [
+    "Array.isArray(value)",
+    "typeof value === 'function'",
+    "value instanceof Map",
+    "Object.getPrototypeOf(value) === null",
+    "Object.isFrozen(value)",
+    "value === (Math as any)",
+    "value === (given as any)",
+  ];
+  const CASES = TYPES.flatMap((type) => KINDS.map((kind) => [type, kind]));
+
+  it.each(CASES)("of type %s, know neither answer of %s", (type, kind) => {
+    const body = `return ${kind};`;
+    expect(isProved(createCheck(type, body, "!exit.ok || exit.value === true"))).toBe(false);
+    expect(isProved(createCheck(type, body, "!exit.ok || exit.value === false"))).toBe(false);
+    const isEither = "!exit.ok || exit.value === true || exit.value === false";
+    expect(isProved(createCheck(type, body, isEither))).toBe(true);
+  });
+
+  it.each(["string", "number", "boolean"])("of type {} may be a %s", (kind) => {
+    const body = `return typeof value === "${kind}";`;
+    expect(isProved(createCheck("{}", body, "!exit.ok || exit.value === false"))).toBe(false);
+    expect(isProved(createCheck("object", body, "exit.ok && exit.value === false"))).toBe(true);
+  });
+
+  it.each(TYPES)("of type %s, know that it isn't an object that no caller holds", (type) => {
+    const body = "return value !== kept;";
+    expect(isProved(createCheck(type, body, "exit.ok && exit.value === true"))).toBe(true);
+  });
+
+  it.each(TYPES)("of type %s, run what a field of it hides", (type) => {
+    const body = "(value as any).other; return Math.max(1, 0);";
+    expect(isProved(createCheck(type, body, "!exit.ok || exit.value === 1"))).toBe(false);
+  });
+
+  it.each(TYPES)("of type %s, give it back as it is", (type) => {
+    expect(isProved(createCheck(type, "return value;", "exit.ok && exit.value === args[0]"))).toBe(
+      true,
+    );
+  });
+});
+
 describe("contracts on an instance with private fields", () => {
   const CLASSES = `export class Base {
   #at = 1;

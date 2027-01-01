@@ -133,9 +133,9 @@ const FUNCTION_HEAD = new RegExp(
 
 const CLASS_HEAD = /class\b[^{(]*(?=\{)/y;
 
-const UNFINISHED = /^(?:[[(`=]|\.(?:[^\x00-\x7f]|\\u))/;
+const UNFINISHED = /^(?:[[(`=]|\.(?:\P{ASCII}|\\u))/u;
 
-const OTHER_VALUE = /^(?:[[({`/<@#]|[^\x00-\x7f]|\\u)/;
+const OTHER_VALUE = /^(?:[[({`/<@#]|\P{ASCII}|\\u)/u;
 
 const CONSTANT_KEY = /^\s*(?:(["'`])([^"'`\\\n$]*)\1|(\d+))\s*$/;
 
@@ -181,7 +181,7 @@ const isWordCharacter = (code: number) =>
   code === 36 ||
   code === 95;
 
-const OTHER_NAME_PART = /[\p{ID_Continue}\s\u200c\u200d\ud800-\udfff]/u;
+const OTHER_NAME_PART = /[\p{ID_Continue}\p{Join_Control}\p{Surrogate}\s]/u;
 
 const UNCLEAR = -1;
 

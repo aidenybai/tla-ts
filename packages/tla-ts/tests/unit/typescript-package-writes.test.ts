@@ -364,6 +364,7 @@ describe("laws next to a package that hides what it writes", () => {
     "Object.assign(Math, { [key]: 5 });",
     "Reflect.set(Math, key, 5);",
     "Reflect.deleteProperty(Math, key);",
+    "[Math[key], text] = [5, text];",
     "Math = { max: () => 5 };",
   ])("may break when the package runs %j", (code) => {
     expect(isKept(MAX_LAW, code)).toBe(false);
@@ -386,6 +387,14 @@ describe("laws next to a package that hides what it writes", () => {
     "Object.assign(([]).__proto__, { [key]: 5 });",
     "Object.getPrototypeOf([])[key] = 5;",
     "const held = Object.getPrototypeOf([]); held[key] = 5;",
+    "if (key) text = text; else [].constructor.prototype[key] = 5;",
+    "for (const one of [5]) [].constructor.prototype[key] = one;",
+    "delete [].constructor.prototype\n.includes;",
+    "delete [].__proto__[key];",
+    "const held = []['__proto__']; [held[key]] = [5];",
+    "++{}.__proto__[key];",
+    "'a' /* a */ .// b's 'c\n__proto__[key] = 5;",
+    "for (/a/.constructor // c\n [key] in { a: 1 });",
   ])("about a list may break when the package runs %j", (code) => {
     expect(isKept(LIST_LAW, code)).toBe(false);
   });
@@ -409,6 +418,7 @@ describe("laws next to a package that hides what it writes", () => {
     "[Math.__proto__] = [text];",
     "Object.setPrototypeOf(Math, text);",
     "const held = Math; held.__proto__ = text;",
+    "const held = Math; [held.__proto__] = [text];",
   ])("about an inherited member may break when the package runs %j", (code) => {
     const law =
       "export const isIn = TLA.forall((step: 0 | 1) => Math.valueOf() === Math || step > 1);";
