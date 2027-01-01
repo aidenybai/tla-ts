@@ -24,3 +24,11 @@ describe("block comments", () => {
     expect(() => getTexts("A == 1 (* a (* b *)")).toThrow(TlaSyntaxError);
   });
 });
+
+describe("columns", () => {
+  it("ends a string at its closing quote when a tab follows", () => {
+    const tokens = tokenize('---- MODULE M ----\nA == "ab"\t\t1\n====');
+    expect(tokens[6]).toMatchObject({ text: "ab", column: 6, endColumn: 9 });
+    expect(tokens[7]).toMatchObject({ text: "1", column: 25, endColumn: 25 });
+  });
+});

@@ -455,7 +455,7 @@ class Lexer {
   }
 
   getColumn() {
-    while (this.nextTab !== -1 && this.nextTab <= this.index) {
+    while (this.nextTab !== -1 && this.nextTab < this.index) {
       const tab = this.nextTab;
       if (tab >= this.columnBase) this.columnBase = tab + 1 - getTabStop(tab - this.columnBase);
       this.nextTab = this.source.indexOf("\t", Math.max(tab + 1, this.columnBase));
