@@ -2436,7 +2436,7 @@ TLA.contract(extend, ({ exit }) => exit.ok && (exit.value === ${claim}));
     expect(isProved(extendBase('"function" || exit.value === "thrown"'))).toBe(true);
   });
 
-  it("give one answer for one constructor", () => {
+  it("read the prototype of a constructor each time", () => {
     const extendTwice = (claim: string) => `
 export const put = (given: new () => object): any => {
   let one = 0;
@@ -2447,8 +2447,9 @@ export const put = (given: new () => object): any => {
 };
 TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${claim});
 `;
-    expect(isProved(extendTwice("true"))).toBe(true);
+    expect(isProved(extendTwice("true"))).toBe(false);
     expect(isProved(extendTwice("false"))).toBe(false);
+    expect(isProved(extendTwice("true || exit.value === false"))).toBe(true);
   });
 
   it("know which values can be extended", () => {

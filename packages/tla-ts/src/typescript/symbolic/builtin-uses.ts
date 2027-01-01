@@ -977,16 +977,19 @@ export const createBuiltinUses = (
     return member === undefined || !isHarmlessMember(member, name, checker);
   };
 
+  const getLoaded = (node: ts.Node): ts.Node | undefined => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      return isImportingOther(node) ? node.moduleSpecifier : undefined;
+    }
+    return ts.isCallExpression(node) && isLoadingOther(node, checker)
+      ? node.arguments[0]
+      : undefined;
+  };
+
   const listLoadedWrites = (node: ts.Node): Iterable<Key> => {
-    const isDeclaring = ts.isImportDeclaration(node) || ts.isExportDeclaration(node);
-    const isLoading = isDeclaring
-      ? isImportingOther(node)
-      : ts.isCallExpression(node) && isLoadingOther(node, checker);
-    if (!isLoading) return [];
-    const specifier = isDeclaring ? node.moduleSpecifier : node.arguments[0];
-    return specifier !== undefined && ts.isStringLiteralLike(specifier)
-      ? listPackageWrites(specifier)
-      : [ANY_KEY];
+    const loaded = getLoaded(node);
+    if (loaded === undefined) return [];
+    return ts.isStringLiteralLike(loaded) ? listPackageWrites(loaded) : [ANY_KEY];
   };
 
   const addHeld = (node: ts.Node, changes: ChangedKeys) => {

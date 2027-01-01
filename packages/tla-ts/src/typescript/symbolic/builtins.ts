@@ -721,8 +721,10 @@ export const createGlobals = (
     return heap.test(heap.equals(spreadable, undefined)) ? isArray(value) : isTruthy(spreadable);
   };
 
+  const isRecord = (value: JsObject) => value.className === "Object" && value.call === undefined;
+
   const isMaybeSpread = (value: JsValue): value is JsObject =>
-    isFromCaller(value) && findSpreadable(value) === null;
+    isFromCaller(value) && !isRecord(value) && findSpreadable(value) === null;
 
   const runHiddenSpread = (value: JsObject) => {
     heap.runHiddenCode("what a concat throws");
@@ -1266,17 +1268,24 @@ export const createGlobals = (
   );
   heap.defineHidden(errors.prototype, "name", "Error");
   heap.defineHidden(errors.prototype, "message", "");
+  const createErrorText = () => {
+    if (heap.createUnknownText === undefined)
+      throw heap.refuseValue("text that depends on the state");
+    return heap.createUnknownText(
+      `the text of an error from a caller ${heap.createObject("Object", null).id}`,
+    );
+  };
   tools.addMethods(errors.prototype, {
     toString: (receiver: JsValue) => {
       const error = tools.requireObject(receiver);
+      if (heap.isHidden(error, "name") || heap.isHidden(error, "message")) {
+        heap.runHiddenCode("what the text of an error throws");
+        return createErrorText();
+      }
       const name = heap.get(error, "name");
       const message = heap.get(error, "message");
       if ((name === undefined || message === undefined) && !tools.isComplete(error)) {
-        if (heap.createUnknownText === undefined)
-          throw heap.refuseValue("text that depends on the state");
-        return heap.createUnknownText(
-          `the text of an error from a caller ${heap.createObject("Object", null).id}`,
-        );
+        return createErrorText();
       }
       return [name === undefined ? "Error" : name, message === undefined ? "" : message]
         .map(heap.toText)

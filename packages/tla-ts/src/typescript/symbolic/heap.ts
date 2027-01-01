@@ -2613,6 +2613,7 @@ export const createHeap = (
     isPresent,
     getKeys,
     hasUnknownHostKeys,
+    isHidden: (object: JsObject, key: Key) => isUndeclared(object, key, getOwn(object, key)),
     hasAddedToHosts: () => addedToHosts.size > 0,
     isInterrupted: () => interruption !== undefined,
     isHostUnread: () => {

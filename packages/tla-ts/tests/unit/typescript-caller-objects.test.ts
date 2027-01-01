@@ -224,14 +224,14 @@ describe("contracts that read a field which the type of an argument doesn't decl
 
 describe("contracts that join lists", () => {
   it("run what an argument hides behind Symbol.isConcatSpreadable", () => {
-    for (const type of ["{ n: number }", "[number]", "number[]", "() => void"]) {
+    for (const type of ["[number]", "number[]", "() => void"]) {
       const body = "total = 1; ([7] as any[]).concat(held); return total;";
       expect(isProved(createPut(`held: ${type}`, body, "exit.value === 1"))).toBe(false);
     }
   });
 
   it("don't know whether an argument is spread", () => {
-    for (const type of ["{ n: number }", "[number, number]", "() => void"]) {
+    for (const type of ["[number, number]", "() => void"]) {
       const body = "return ([] as any[]).concat(held).length;";
       expect(isProved(createPut(`held: ${type}`, body, "exit.value === 1"))).toBe(false);
       expect(isProved(createPut(`held: ${type}`, body, "exit.value === 2"))).toBe(false);
@@ -239,7 +239,7 @@ describe("contracts that join lists", () => {
   });
 
   it("know the elements before an argument", () => {
-    for (const type of ["{ n: number }", "[number, number]", "number[]", "() => void"]) {
+    for (const type of ["[number, number]", "number[]", "() => void"]) {
       const body = "return ([7, 8] as any[]).concat(held)[1];";
       expect(isProved(createPut(`held: ${type}`, body, "exit.value === 8"))).toBe(true);
       expect(isProved(createPut(`held: ${type}`, body, "exit.value === 7"))).toBe(false);
@@ -256,21 +256,20 @@ describe("contracts that join lists", () => {
   it("know no element after a hole or after one that they drop", () => {
     const start =
       "const apply = Reflect.apply; const pop = Array.prototype.pop; const has = Object.hasOwn;";
-    const hole = `${start} const made = ([7, , 8] as any[]).concat(held); return has(made, 1) || has(made, 3);`;
-    expect(isProved(createPut("held: { n: number }", hole, "exit.value"))).toBe(false);
+    const joinList = (body: string) =>
+      `${start}${createPut("held: number[]", body, "exit.value === 7")}`;
+    const hole =
+      "const made = ([7, , 8] as any[]).concat(held); return has(made, 1) || has(made, 3) ? 7 : 1;";
     const createDrop = (list: string) =>
-      `${start} const made = (${list} as any[]).concat(held); apply(pop, made, []); return made[0];`;
-    expect(isProved(createPut("held: { n: number }", createDrop("[7]"), "exit.value === 7"))).toBe(
-      false,
-    );
-    expect(
-      isProved(createPut("held: { n: number }", createDrop("[7, 8]"), "exit.value === 7")),
-    ).toBe(true);
+      `const made = (${list} as any[]).concat(held); apply(pop, made, []); return made[0];`;
+    expect(isProved(joinList(hole))).toBe(false);
+    expect(isProved(joinList(createDrop("[7]")))).toBe(false);
+    expect(isProved(joinList(createDrop("[7, 8]")))).toBe(true);
   });
 
   it("count the elements before an argument", () => {
     const body = "return ([7, 8] as any[]).concat(held).length;";
-    const source = translate(createPut("held: { n: number }", body, "exit.value >= 2"));
+    const source = translate(createPut("held: () => void", body, "exit.value >= 2"));
     expect(source).toMatch(/_length \+ 2 >= 2/);
   });
 
