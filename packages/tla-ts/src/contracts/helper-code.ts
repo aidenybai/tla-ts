@@ -73,9 +73,10 @@ function $tlaIsAlike(left, right, seen) {
   if (!isSnapshot && (!$tlaIsObject(left) || !$tlaIsObject(right))) return false;
   if (isSnapshot && left.prototype !== right.prototype) return false;
   const prototype = Object.getPrototypeOf(left);
-  if (prototype !== Object.getPrototypeOf(right)) return false;
+  const other = Object.getPrototypeOf(right);
   if (seen.some((pair) => $tlaIsOne(pair[0], left) && $tlaIsOne(pair[1], right))) return true;
   const pairs = [...seen, [left, right]];
+  if (!$tlaIsOne(prototype, other) && (prototype === null || other === null || (prototype[$tlaOrigin] ?? prototype) !== (other[$tlaOrigin] ?? other) || !$tlaIsAlike(prototype, other, pairs))) return false;
   if (prototype !== Object.prototype && prototype !== Array.prototype && !$tlaIsSameContent(left, right, prototype, pairs)) return false;
   if (Array.isArray(left) && left.length !== right.length) return false;
   const keys = $tlaKeys(left);
@@ -123,6 +124,7 @@ const CHECK_CONTRACT_CODE = `
 function $tlaIsPrototypeChanged(prototype, other, seen) {
   if (prototype === undefined) return false;
   const change = process.getBuiltinModule("tla-ts:state", "changed", other, prototype);
+  if (change.length > 2) return change.slice(2).some((part) => $tlaIsChanged(part, other, seen));
   const [isChanged, parent] = typeof change === "object" ? change : [change];
   return isChanged || $tlaKeys(prototype).some((key) => key !== "constructor" && $tlaIsChanged(prototype[key], other, seen)) || $tlaIsPrototypeChanged(parent, other, seen);
 }
@@ -130,8 +132,11 @@ function $tlaIsChanged(value, other, seen) {
   if ((typeof value !== "object" && typeof value !== "function") || value === null || seen.includes(value)) return false;
   seen.push(value);
   const change = process.getBuiltinModule("tla-ts:state", "changed", other, value);
-  if (typeof change === "object" && ($tlaIsPrototypeChanged(change[1], other, seen) || change.slice(2).some((part) => $tlaIsChanged(part, other, seen)))) process.getBuiltinModule("tla-ts:state", "refuse", "pre, post or TLA.unchanged of an object whose prototype or proxied object the call changed");
   if (change === true || change[0] === true) return true;
+  if (typeof change === "object") {
+    if (change.length > 2) return change.slice(2).some((part) => $tlaIsChanged(part, other, seen));
+    if ($tlaIsPrototypeChanged(change[1], other, seen)) return true;
+  }
   if (value instanceof Map) return [...value].some((entry) => $tlaIsChanged(entry[0], other, seen) || $tlaIsChanged(entry[1], other, seen));
   if (value instanceof Set) return [...value].some((item) => $tlaIsChanged(item, other, seen));
   if (ArrayBuffer.isView(value) && $tlaIsChanged(value.buffer, other, seen)) return true;
@@ -153,12 +158,24 @@ function $tlaCreate(value, other, copies) {
   if (ArrayBuffer.isView(value)) return new ($tlaViewConstructor(Object.getPrototypeOf(value)))($tlaCopy(value.buffer, other, copies), value.byteOffset, value.length);
   return Object.create(Object.getPrototypeOf(value));
 }
+function $tlaCopyPrototype(prototype, other, copies) {
+  if (!$tlaIsPrototypeChanged(prototype, other, [])) return prototype;
+  const isProxy = process.getBuiltinModule("tla-ts:state", "changed", other, prototype).length > 2;
+  if (!isProxy && Object.hasOwn(prototype, "constructor")) process.getBuiltinModule("tla-ts:state", "refuse", "pre, post or TLA.unchanged of an instance of a class whose prototype the call changed");
+  return $tlaCopy(prototype, other, copies);
+}
 function $tlaCopy(value, other, copies) {
   if (!$tlaIsChanged(value, other, [])) return value;
   const known = copies.get(value);
   if (known !== undefined) return known;
+  const change = process.getBuiltinModule("tla-ts:state", "changed", other, value);
+  if (change.length > 2) {
+    const proxy = new Proxy($tlaCopy(change[2], other, copies), $tlaCopy(change[3], other, copies));
+    copies.set(value, proxy);
+    return proxy;
+  }
   const copy = $tlaCreate(value, other, copies);
-  const prototype = Object.getPrototypeOf(value);
+  const prototype = typeof change === "object" ? $tlaCopyPrototype(change[1], other, copies) : Object.getPrototypeOf(value);
   if (Object.getPrototypeOf(copy) !== prototype) Object.setPrototypeOf(copy, prototype);
   copies.set(value, copy);
   Object.defineProperty(copy, $tlaOrigin, { value: value[$tlaOrigin] ?? value });
