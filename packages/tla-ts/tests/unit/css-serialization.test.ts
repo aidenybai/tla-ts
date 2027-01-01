@@ -141,6 +141,14 @@ it("refuses a counter style whose numbers count siblings", async () => {
 });
 
 // https://drafts.csswg.org/css-images-4/#image-set-notation
+it("writes each option of an image set as an address with its resolution", () =>
+  checkRows([
+    ["background-image", "image-set('a.png' 2x)", 'image-set(url(\\"a.png\\") 2x)'],
+    ["background-image", "image-set(url(a.png))", 'image-set(url(\\"a.png\\") 1x)'],
+    ["background-image", "image-set(image-set(url(a.png)) 2x)"],
+  ]));
+
+// https://drafts.csswg.org/css-images-4/#image-set-notation
 it("gives each picture of a computed set its resolution", async () => {
   const rows = [
     ["image-set(url(a.png))", 'image-set(url("a.png") 1dppx)'],

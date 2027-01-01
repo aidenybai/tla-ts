@@ -21,6 +21,10 @@ CssAfter(list, more, Next(_)) == CssFirstEnds(ConcatMap(list, LAMBDA r : [k \in 
 CssIsBareZero(ts, i) == IF i > Len(ts) THEN FALSE ELSE ts[i].t = "number" /\ (IF ts[i].t = "number" THEN NumIsZero(StrToNum(ts[i].raw)) ELSE FALSE)
 CssNumbersFirst(items) ==
   LET Counts(item) == IF item.k = "type" THEN item.name \in {"number", "integer"} ELSE FALSE IN SelectSeq(items, Counts) \o SelectSeq(items, LAMBDA item : ~Counts(item))
+\* An option of an image set, whose string is an address and whose resolution is 1x unless it's told (https://drafts.csswg.org/css-images-4/#image-set-notation).
+CssSetOption(option) ==
+  LET image == IF option[1].t = "string" THEN [t |-> "url", v |-> option[1].v] ELSE option[1]
+  IN <<image>> \o (IF \E k \in 2..Len(option) : option[k].t \in {"number", "math"} THEN <<>> ELSE <<CssNumberOf(OneNum, N("x"))>>) \o Tail(option)
 CssMatch(g, ts, i) ==
   CASE g.k = "words" -> IF CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) \in g.words THEN CssOnly(CssWord(WebLower(ts[i].v)), i) ELSE <<>>
     [] g.k = "char" -> IF CssIsChar(ts, i, g.v) THEN CssOnly(CssChar(g.v), i) ELSE <<>>
@@ -31,7 +35,8 @@ CssMatch(g, ts, i) ==
          LET token == ts[i]
              isCall == IF i > Len(ts) THEN FALSE ELSE IF g.name = <<>> THEN token.t = "block" /\ token.v = 40 ELSE token.t = "function" /\ (WebLower(token.v) = g.name \/ (g.name = N("image-set") /\ WebLower(token.v) = N("-webkit-image-set")))
              args == CssAll(g.item, CssNoSpace(token.args))
-         IN IF ~isCall THEN <<>> ELSE IF args = Absent THEN <<>> ELSE CssOnly([t |-> "function", v |-> g.shown, args |-> args], i)
+             told == IF g.name # N("image-set") \/ args = Absent THEN args ELSE CssEachLayer(args, CssSetOption)
+         IN IF ~isCall THEN <<>> ELSE IF args = Absent THEN <<>> ELSE CssOnly([t |-> "function", v |-> g.shown, args |-> told], i)
     [] g.k = "one" -> CssFirstEnds(ConcatMap(IF CssIsBareZero(ts, i) THEN CssNumbersFirst(g.items) ELSE g.items, LAMBDA item : CssMatch(item, ts, i)))
     [] g.k = "required" -> SelectSeq(CssMatch(g.item, ts, i), LAMBDA r : r.i > i)
     [] g.k = "sequence" -> CssMatchSequence(g.items, 1, ts, i, TRUE)
