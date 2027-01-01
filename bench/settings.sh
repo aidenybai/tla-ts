@@ -1,4 +1,4 @@
-VARIANTS="52187ab 52187ab,XD=1"
+VARIANTS="ad0a0d3 ad0a0d3,XD=1"
 ROUNDS=9
 MINUTES=25
 JOBS_a="bench/Commit/Commit:1 bench/Commit/Commit:4 m393/M393:1 bench/EWD840/EWD840:1 bench/FastPaxos/FastPaxos:1"
