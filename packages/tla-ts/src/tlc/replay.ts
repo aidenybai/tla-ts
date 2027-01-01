@@ -76,6 +76,8 @@ import {
   toUnspecifiedSubscriptError,
   type UnchangedVariable,
   isComplete,
+  createTailCallOverflow,
+  TAIL_CALL_LIMIT,
 } from "../evaluate";
 import { describeNode, describeRange } from "../describe-expression";
 import {
@@ -294,7 +296,7 @@ const getVariable = (
 ): number | undefined => {
   let expression = givenExpression;
   let scope = givenScope;
-  for (;;) {
+  for (let link = 0; link < TAIL_CALL_LIMIT; link++) {
     const occurrence = frames && getNamedOccurrence(expression, frames);
     if (occurrence) return environment.variableIndex.get(occurrence.name);
     if (expression.kind === "Label") {
@@ -343,6 +345,7 @@ const getVariable = (
     }
     return undefined;
   }
+  throw createTailCallOverflow();
 };
 
 const getPrimedVariable = (
@@ -353,7 +356,7 @@ const getPrimedVariable = (
 ): number | undefined => {
   let expression = givenExpression;
   let scope = givenScope;
-  for (;;) {
+  for (let link = 0; link < TAIL_CALL_LIMIT; link++) {
     if (expression.kind === "Prime") {
       return getVariable(environment, expression.expression, scope, frames);
     }
@@ -383,6 +386,7 @@ const getPrimedVariable = (
     }
     return undefined;
   }
+  throw createTailCallOverflow();
 };
 
 const getComputation = (run: RunKind) =>
