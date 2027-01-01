@@ -1204,6 +1204,7 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getStaticLength = (node: ts.Expression): number | undefined => {
+    const visited = new Set<ts.Declaration>();
     let current = node;
     for (;;) {
       const inner = skipOuter(current);
@@ -1230,8 +1231,10 @@ export const createTranslator = (module: ProofModule) => {
         declaration !== undefined &&
         ts.isVariableDeclaration(declaration) &&
         (declaration.parent.flags & ts.NodeFlags.Const) !== 0 &&
-        declaration.initializer !== undefined
+        declaration.initializer !== undefined &&
+        !visited.has(declaration)
       ) {
+        visited.add(declaration);
         current = declaration.initializer;
         continue;
       }
