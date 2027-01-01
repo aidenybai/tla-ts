@@ -19,6 +19,10 @@ interface LinkErrorCase {
   entries: GraphEntry[];
 }
 
+interface ExportCase extends LinkErrorCase {
+  output: string;
+}
+
 const makeGraph = (entries: readonly GraphEntry[]): ProgramFile[] =>
   entries.map((entry) => ({
     sourceFile: ts.createSourceFile(entry.path, entry.code, ts.ScriptTarget.ESNext, true),
@@ -46,6 +50,24 @@ const keptText = (file: ProgramFile): string =>
   (file.prunedStatements ?? file.sourceFile.statements)
     .map((s) => s.getText(file.sourceFile))
     .join("\n");
+
+const printer = ts.createPrinter();
+
+const runKept = (files: readonly ProgramFile[]): string => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-tree-shake-"));
+  for (const file of files) {
+    const statements = file.prunedStatements ?? file.sourceFile.statements;
+    const code = statements.map((statement) =>
+      printer.printNode(ts.EmitHint.Unspecified, statement, file.sourceFile),
+    );
+    writeFileSync(join(directory, file.path), code.join("\n"));
+  }
+  const node = spawnSync(process.execPath, ["entry.mjs"], { cwd: directory, encoding: "utf8" });
+  rmSync(directory, { recursive: true, force: true });
+  return node.stdout + node.stderr;
+};
+
+const LOG_FILE = { path: "log.mjs", code: "export const log = [];\n" };
 
 describe("pruneModuleGraph", () => {
   it("prunes dead pure exports, dead pure modules, and keeps owner-attached prototypes", () => {
@@ -545,5 +567,98 @@ export const dead = [view, sym, desc];
 
     const graph = makeGraph(testCase.entries);
     expect(pruneModuleGraph(graph).map(keptText)).toEqual(graph.map(keptText));
+  });
+
+  it.each<ExportCase>([
+    {
+      name: "a branch on an export that shares its name with a local variable",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import { log } from "./log.mjs";\nimport { live } from "./lib.mjs";\nconsole.log(live, log);\n`,
+          targets: { "./log.mjs": 2, "./lib.mjs": 3 },
+        },
+        LOG_FILE,
+        {
+          path: "lib.mjs",
+          code: `import { log } from "./log.mjs";\nimport { flag } from "./flag.mjs";\nexport const live = 1;\nconst value = flag ? log.push("kept") : 0;\n`,
+          targets: { "./log.mjs": 2, "./flag.mjs": 4 },
+        },
+        {
+          path: "flag.mjs",
+          code: `const flag = false;\nconst other = true;\nconst value = flag ? 1 : 2;\nexport { other as flag };\n`,
+        },
+      ],
+      output: `1 [ 'kept' ]\n`,
+    },
+    {
+      name: "a branch on a namespace's export that shares its name with a local variable",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import { log } from "./log.mjs";\nimport { live } from "./lib.mjs";\nconsole.log(live, log);\n`,
+          targets: { "./log.mjs": 2, "./lib.mjs": 3 },
+        },
+        LOG_FILE,
+        {
+          path: "lib.mjs",
+          code: `import { log } from "./log.mjs";\nimport * as flags from "./flag.mjs";\nexport const live = 1;\nconst value = flags.flag ? log.push("kept") : 0;\n`,
+          targets: { "./log.mjs": 2, "./flag.mjs": 4 },
+        },
+        {
+          path: "flag.mjs",
+          code: `const flag = false;\nconst other = true;\nconst value = flag ? 1 : 2;\nexport { other as flag };\n`,
+        },
+      ],
+      output: `1 [ 'kept' ]\n`,
+    },
+    {
+      name: "a branch on a name that two star exports provide",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import { log } from "./log.mjs";\nimport { live } from "./lib.mjs";\nconsole.log(live, log);\n`,
+          targets: { "./log.mjs": 2, "./lib.mjs": 3 },
+        },
+        LOG_FILE,
+        {
+          path: "lib.mjs",
+          code: `import { log } from "./log.mjs";\nimport * as flags from "./flags.mjs";\nexport const live = 1;\nconst value = flags.flag ? 0 : log.push("kept");\n`,
+          targets: { "./log.mjs": 2, "./flags.mjs": 4 },
+        },
+        {
+          path: "flags.mjs",
+          code: `export * from "./on.mjs";\nexport * from "./off.mjs";\n`,
+          targets: { "./on.mjs": 5, "./off.mjs": 6 },
+        },
+        { path: "on.mjs", code: `export const flag = true;\n` },
+        { path: "off.mjs", code: `export const flag = false;\n` },
+      ],
+      output: `1 [ 'kept' ]\n`,
+    },
+    {
+      name: "an export behind a cycle of star exports",
+      entries: [
+        {
+          path: "entry.mjs",
+          code: `import { x } from "./first.mjs";\nimport { x as y } from "./second.mjs";\nconsole.log(x, y);\n`,
+          targets: { "./first.mjs": 2, "./second.mjs": 3 },
+        },
+        { path: "first.mjs", code: `export * from "./a.mjs";\n`, targets: { "./a.mjs": 4 } },
+        { path: "second.mjs", code: `export * from "./b.mjs";\n`, targets: { "./b.mjs": 5 } },
+        {
+          path: "a.mjs",
+          code: `export * from "./b.mjs";\nexport * from "./c.mjs";\n`,
+          targets: { "./b.mjs": 5, "./c.mjs": 6 },
+        },
+        { path: "b.mjs", code: `export * from "./a.mjs";\n`, targets: { "./a.mjs": 4 } },
+        { path: "c.mjs", code: `export const x = 1;\n` },
+      ],
+      output: "1 1\n",
+    },
+  ])("keeps $name", (testCase) => {
+    const graph = makeGraph(testCase.entries);
+    expect(runKept(graph)).toBe(testCase.output);
+    expect(runKept(pruneModuleGraph(graph))).toBe(testCase.output);
   });
 });
