@@ -1050,6 +1050,29 @@ return bytes.join() === "1,9,44" && words[0] === 4294967295 && words[2] === unde
     bytes instanceof Uint8Array && ArrayBuffer.isView(bytes) && [...bytes.slice(0, 2)].join() === "1,9";`,
   ],
   [
+    "reads and writes the bytes of an ArrayBuffer through views",
+    `const buffer = new ArrayBuffer(8);
+const view = new DataView(buffer);
+const bytes = new Uint8Array(buffer);
+const words = new Uint16Array(buffer, 2, 2);
+view.setFloat64(0, -1.5);
+const isShared = view.getBigUint64(0) === 0xbff8000000000000n && bytes.join() === "191,248,0,0,0,0,0,0";
+view.setUint16(2, 258);
+view.setInt32(4, 7, true);
+bytes[7] = 1;
+const part = new DataView(buffer, 4, 2);
+const copy = buffer.slice(2, 4);
+bytes[2] = 9;
+const names = [];
+for (const run of [() => view.getInt8(8), () => new DataView(buffer, 9), () => new DataView(bytes), () => DataView(buffer), () => new Uint16Array(buffer, 1), () => view.setInt8()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return isShared && words[1] === 7 && part.getUint8(0) === 7 && part.byteOffset === 4 && part.byteLength === 2 && view.getUint32(4, true) === 16777223 &&
+    new Uint8Array(copy).join() === "1,2" && copy.byteLength === 2 && bytes[2] === 9 && buffer[0] === undefined && Object.keys(buffer).length === 0 &&
+    ArrayBuffer.isView(view) && !ArrayBuffer.isView(buffer) && buffer instanceof ArrayBuffer && Object.prototype.toString.call(view) === "[object DataView]" &&
+    names.join() === "RangeError,RangeError,TypeError,TypeError,RangeError,none";`,
+  ],
+  [
     "encodes text",
     `let isRefused = false;
 try {
@@ -1060,6 +1083,36 @@ catch (error) {
 }
 return isRefused && encodeURIComponent("a b/\u00e9") === "a%20b%2F%C3%A9" && decodeURIComponent("%C3%A9") === "\u00e9" &&
     new TextEncoder().encode("\u00e9").join() === "195,169";`,
+  ],
+  [
+    "calls and extends the classes of the host as JavaScript does",
+    `class Coder extends TextEncoder {
+    count(text) { return this.encode(text).length; }
+}
+class Numbers extends Intl.NumberFormat {
+    double(value) { return this.format(2 * value); }
+}
+class Work extends Function {
+    twice(value) { return this(this(value)); }
+}
+const names = [];
+for (const run of [() => TextEncoder(), () => Intl.Segmenter(), () => Intl.PluralRules("en"), () => Intl.NumberFormat("en"), () => Intl.Collator()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+const coder = new Coder();
+return names.join() === "TypeError,TypeError,TypeError,none,none" && coder.count("\u00e9") === 2 && coder instanceof Coder && coder instanceof TextEncoder &&
+    new Numbers("en").double(1000) === "2,000" && Intl.NumberFormat("en").format(1000) === "1,000" && new Work("value", "return value + 1").twice(1) === 3;`,
+  ],
+  [
+    "extends only constructors with a prototype",
+    `const names = [];
+for (const Parent of [undefined, 1, {}, () => 1, Math.max, function () {}.bind(null), function* () {}, Proxy, Object.assign(function () {}, { prototype: 1 }), null, function () {}, class {}, Map]) {
+    try { class Child extends Parent {} names.push("none"); } catch (error) { names.push(error.name); }
+}
+class Plain {}
+class Bare extends null {}
+return names.slice(0, 9).every((name) => name === "TypeError") && names.slice(9).join() === "none,none,none,none" &&
+    Object.getPrototypeOf(Plain.prototype) === Object.prototype && Object.getPrototypeOf(Bare.prototype) === null;`,
   ],
   [
     "executes patterns",

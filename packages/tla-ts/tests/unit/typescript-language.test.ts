@@ -1381,6 +1381,7 @@ TLA.contract(climb, ({ args: [limit], exit }) => {
       "held.write();",
     ],
     ["a typed array", "new Uint8Array(1)", "held[0] = 1;"],
+    ["a view of another typed array", "new Uint8Array(2).subarray(1)", "held[0] = 1;"],
     ["a typed array in an object", "{ bytes: new Uint8Array(1) }", "held.bytes[0] = 1;"],
     ["the lastIndex of a pattern", "/a/g", "held.lastIndex = 1;"],
     [
@@ -1416,6 +1417,36 @@ TLA.contract(change, ({ args, pre, post, exit }) =>
     expect(results.proved.output).toMatch(/\[ERROR\]: 1\/\d+ obligations? failed\./);
     expect(results.proved.status).toBe(3);
   });
+
+  it.each([
+    ["an array of its bytes", "bytes", /\[ERROR\]: 1\/\d+ obligations? failed\./, 3],
+    ["an ArrayBuffer", "buffer", "pre or post of an ArrayBuffer or a DataView", 255],
+    ["a DataView", "view", "pre or post of an ArrayBuffer or a DataView", 255],
+  ])(
+    "never proves that %s is unchanged after a write through a DataView",
+    async (_title, held, refusal, status) => {
+      const getProgram = (claim: string) => `const buffer = new ArrayBuffer(2);
+const view = new DataView(buffer);
+const bytes = new Uint8Array(buffer);
+export const write = (index: 0 | 1, value: 5 | 6) => {
+  view.setUint8(index, value);
+};
+TLA.contract(write, ({ args: [index, value], pre, exit }) => exit.ok && ${claim});
+`;
+      const [wrong, right] = await Promise.all([
+        runBoth({ "main.ts": getProgram(`TLA.unchanged(() => ${held})`) }),
+        runBoth({
+          "main.ts": getProgram(
+            "bytes[index] === value && pre(() => bytes[1 - index]) === bytes[1 - index]",
+          ),
+        }),
+      ]);
+      expect(wrong.checked.output).toContain("Error: Invariant writeContract is violated");
+      expect(wrong.proved.output).toMatch(refusal);
+      expect(wrong.proved.status).toBe(status);
+      expect([right.checked.status, right.proved.status]).toEqual([0, 0]);
+    },
+  );
 
   it.each([
     [

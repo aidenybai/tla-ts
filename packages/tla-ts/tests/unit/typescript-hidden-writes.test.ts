@@ -2135,6 +2135,76 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
   });
 });
 
+describe("contracts beside a class that extends what a caller passes", () => {
+  const createClass = (type: string, parent: string, claim: string) => `
+export const put = (given: ${type}): any => {
+  const plain: any = () => 1;
+  try { class Own extends (${parent} as any) {} return 6; } catch { return 5; }
+};
+TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${claim});
+`;
+
+  it.each(["new () => object", "() => void", "{ size: number }", "any", "unknown"])(
+    "don't say that a value of the type %s can't be extended",
+    (type) => {
+      expect(isProved(createClass(type, "given", "5"))).toBe(false);
+    },
+  );
+
+  it("know which values can be extended", () => {
+    expect(isProved(createClass("new () => object", "given", "6"))).toBe(true);
+    expect(isProved(createClass("number", "undefined", "5"))).toBe(true);
+    expect(isProved(createClass("number", "plain", "5"))).toBe(true);
+  });
+});
+
+describe("contracts on bytes that several views share", () => {
+  const createBytes = (skipped: string, read: string, claim: string) => `
+export const put = (size: number): any => {
+  const buffer = new ArrayBuffer(8);
+  const one: any = new DataView(buffer);
+  const two: any = new DataView(buffer);
+  const bytes: any = new Uint8Array(buffer);
+  const other: any = new DataView(new ArrayBuffer(8));
+  try { ${skipped} } catch {}
+  return ${read};
+};
+TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
+`;
+  const createUsing = (write: string) =>
+    `using gone = { [Symbol.dispose]() { String(size); ${write}; } } as any;`;
+  const READS = [
+    "one.getInt8(0)",
+    "two.getInt8(0)",
+    "bytes[0]",
+    "new Uint8Array(buffer)[0]",
+    "new DataView(buffer).getInt8(0)",
+    "new Uint8Array(buffer.slice(0, 1))[0]",
+  ];
+
+  it.each([
+    "one.setInt8(0, 6)",
+    "bytes[0] = 6",
+    "bytes.fill(6)",
+    "new Uint8Array(buffer)[0] = 6",
+    "new DataView(one.buffer).setInt8(0, 6)",
+  ])("see the write %s in code that they skip", (write) => {
+    for (const read of READS) {
+      expect(isProved(createBytes(createUsing(write), read, "0"))).toBe(false);
+    }
+  });
+
+  it("see a write beside syntax that the prover doesn't know", () => {
+    const skipped = "class Odd { accessor size = (bytes[0] = 6); } new Odd();";
+    for (const read of READS) expect(isProved(createBytes(skipped, read, "0"))).toBe(false);
+  });
+
+  it("keep the bytes of a buffer that the code doesn't change", () => {
+    const skipped = createUsing("new DataView(one.buffer).setInt8(0, 6)");
+    expect(isProved(createBytes(skipped, "other.getInt8(0)", "0"))).toBe(true);
+  });
+});
+
 describe("contracts that call a built-in which the caller may have replaced", () => {
   const CODES = [
     "({ ...given });",

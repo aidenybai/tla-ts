@@ -482,10 +482,14 @@ export const createGlobals = (
   const functions = tools.addConstructor(
     "Function",
     1,
-    (_receiver, args) => {
+    (_receiver, args, newTarget) => {
       const texts = args.map(heap.toText);
       tools.runHost("Function", () => Function(...texts));
-      return compile(texts);
+      const compiled = compile(texts);
+      if (newTarget !== undefined && compiled instanceof JsObject) {
+        compiled.prototype = tools.getNewPrototype(newTarget, "Function");
+      }
+      return compiled;
     },
     Function,
   );

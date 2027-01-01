@@ -817,10 +817,15 @@ export const createHeap = (
     }
   };
 
+  const isSharingWith = (object: JsObject, items: ReadonlySet<Binding | JsObject>) => {
+    const parts = object.typed ?? object.bytes?.typed;
+    return parts !== undefined && items.has(parts.owner);
+  };
+
   const isReached = (item: Binding | JsObject, reach: Reach) =>
     reach.items.has(item) ||
     (item instanceof JsObject &&
-      ((item.typed !== undefined && reach.items.has(item.typed.owner)) ||
+      (isSharingWith(item, reach.items) ||
         (item.host !== undefined &&
           (reach.isHostReached || reach.isCallerReached || reach.isReplacingBuiltins))));
 

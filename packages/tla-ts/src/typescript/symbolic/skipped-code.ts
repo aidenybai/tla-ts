@@ -851,6 +851,7 @@ export const listReached = (options: ReachOptions): Reached => {
     value.term === undefined &&
     !value.isCopy &&
     (value.typed !== undefined ||
+      value.bytes !== undefined ||
       value.prototype === null ||
       heap.isIntrinsic(value.prototype) ||
       !(heap.isBuiltin(value.prototype) || value.prototype.host !== undefined)) &&
@@ -921,6 +922,7 @@ export const listReached = (options: ReachOptions): Reached => {
         prototype: null,
         proxy: value.proxy,
         typed: value.typed,
+        bytes: value.bytes,
       }),
     );
     readCaptured(value);

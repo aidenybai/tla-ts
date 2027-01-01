@@ -134,6 +134,7 @@ export const createSnapshots = (heap: Heap) => {
     if (object.typed !== undefined && object.typed.owner !== object) {
       throw heap.refuse("a view of another typed array in the state");
     }
+    if (object.bytes !== undefined) throw heap.refuse("an ArrayBuffer or a DataView in the state");
   };
 
   const copyContents = (object: JsObject, target: JsObject, depth: number, copies: Copies) => {
