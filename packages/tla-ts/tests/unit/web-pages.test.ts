@@ -30,7 +30,7 @@ setTimeout(() => {
 });
 
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
-it("lays out rows of vertical items, a table part in a line and a box that has no room", async () => {
+it("lays out rows of vertical items, a table part in a line and boxes that have no room", async () => {
   expect(
     await checkPage(`<style>
 body { margin: 0; font: 16px/1 monospace }
@@ -39,15 +39,24 @@ body { margin: 0; font: 16px/1 monospace }
 .rows > div + div { grid-row: 2 }
 #anchor { anchor-name: --spot; width: 20px; height: 20px; position: absolute; top: 0 }
 #tip { position: absolute; position-anchor: --spot; position-area: top; position-try-fallbacks: flip-block; width: 20px; height: 30px }
+#note, #side { position: absolute; transition: 1000s steps(2, start); transition-property: top, left }
+#note { position-anchor: --spot; top: anchor(bottom) }
+#side { left: 0; width: 50px; position-try-fallbacks: --near }
+@position-try --near { left: 20px }
 </style>
 <div class="rows" style="display: grid"><div>This is some text</div><div>The cat is separated</div></div>
 <div class="rows" style="display: grid-lanes"><div>This is some text</div><div>The cat is separated</div></div>
-<div id="anchor"></div><div id="tip"></div>
+<div id="anchor"></div><div id="tip"></div><div id="note"></div>
+<div style="position: relative; width: 100px"><div id="side"></div></div>
 <span id="item" style="display: inline list-item">B<b style="display: table-cell">T</b>C</span>
 <script>
 const tops = [...document.querySelectorAll(".rows > div, #tip")].map((box) => box.getBoundingClientRect().top);
 if (String(tops) !== "0,40,120,160,20") throw new Error("the tops are " + tops);
 if (item.getClientRects().length !== 1) throw new Error("the table part splits its line");
+anchor.style.top = "40px";
+side.style.left = "80px";
+const moving = [note.offsetTop, side.offsetLeft];
+if (String(moving) !== "40,10") throw new Error("the transitions are at " + moving);
 </script>`),
   ).toEqual([undefined, undefined]);
 });

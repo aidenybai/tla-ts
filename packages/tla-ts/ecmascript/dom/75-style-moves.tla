@@ -55,17 +55,25 @@ MotionShifted(given, doc, touched) ==
       old == CssReadyFor(past[doc], WebDocumentElement(past[doc], doc), LayoutTrees(past[doc], WebDocumentElement(past[doc], doc)))
       named == MotionNarrowed(ready.cx, MotionIsNamed)
       hasQueries == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
-      isWhole == touched = {} \/ ~isKnown \/ hasQueries
+      isWhole == touched = {} \/ ~isKnown \/ hasQueries \/ WebState(s).hasAnchors
       nodes == IF isWhole THEN WebIncludingDescendants(s, root) ELSE MotionScope(s, touched)
       targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(s, named, node, MotionIsNamed) ELSE <<>>)
       owned == IF isWhole THEN SelectSeq(WebState(s).owned, LAMBDA anim : O(s, O(s, anim).slots.owner.node).slots.doc = doc) ELSE ConcatMap(nodes, LAMBDA node : WebSlotOr(s, node, "owns", <<>>))
       others == {target \in WebState(s).veiled : O(s, target.node).slots.doc # doc \/ (~isWhole /\ target.node \notin Range(nodes))}
       hasStarting == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : ready.cx.laid[tree].entries[i].isStarting
-      start == [s |-> s, held |-> others, after |-> [ready.cx EXCEPT !.moves = IF @ = Absent THEN Absent ELSE [@ EXCEPT !.isSteady = TRUE]],
-                before |-> IF isKnown THEN [old.cx EXCEPT !.moves = ready.cx.moves] ELSE Absent]
+      isTied == WebState(s).hasAnchors /\ isKnown /\ \E i \in DOMAIN targets : MotionIsTied(s, ready.cx, targets[i])
+      now == IF isTied THEN MotionTied(SetWebState(s, [isSteady |-> TRUE, layouts |-> <<>>]), ready.cx) ELSE ready.cx
+      then == IF isTied THEN MotionTied(old.s, old.cx) ELSE old.cx
+      start == [s |-> s, held |-> others, after |-> [now EXCEPT !.moves = IF @ = Absent THEN Absent ELSE [@ EXCEPT !.isSteady = TRUE]],
+                before |-> IF isKnown THEN [then EXCEPT !.moves = ready.cx.moves] ELSE Absent]
       done == WebFold(LAMBDA acc, target : MotionStep(s, IF isKnown THEN old.s ELSE Absent, hasStarting, acc, target), start, targets)
       left == SelectSeq(owned, LAMBDA anim : IF O(done.s, anim).slots.owner = Absent THEN FALSE ELSE O(done.s, anim).slots.owner \notin Range(targets))
   IN IF root = Null THEN WebFold(MotionDropped, given, SelectSeq(WebState(given).owned, LAMBDA anim : O(given, O(given, anim).slots.owner.node).slots.doc = doc)) ELSE SetWebState(WebFold(MotionDropped, done.s, left), [veiled |-> done.held])
+\* Whether a layout may give a target lengths and a fallback that it moves to (CSS Anchor Positioning 1, Style & Layout Interleaving).
+MotionIsTied(s, cx, target) ==
+  CssComputed(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} /\ MotionIsTimed(MotionWays(s, cx, target))
+\* Styles with what a layout finds of anchored boxes.
+MotionTied(s, cx) == LET laid == LayoutFor(s, cx.doc).cx IN IF laid = Absent THEN cx ELSE [cx EXCEPT !.ties = laid.ties, !.tries = laid.tries]
 \* Style data with only the rules whose blocks pass, whatever container they ask about.
 MotionNarrowed(cx, Test(_)) ==
   LET Narrow(entries) == LET fitting == SelectSeq(entries, LAMBDA entry : Test(entry.block)) IN [i \in DOMAIN fitting |-> [fitting[i] EXCEPT !.queries = <<>>]] \o <<>>
@@ -171,15 +179,19 @@ MotionDeclared(s, cx, target) ==
       IsPassed(name) == IF WebIsCustomStyle(name) THEN LET known == CssRegistration(cx, name) IN IF known = Absent THEN TRUE ELSE known.inherits ELSE WebStyles[name].isInherited
       above == CssParentOf(s, target)
   IN {CssPhysicalName(s, cx, target, name) : name \in {one \in own : WebIsCustomStyle(one) \/ one \in DOMAIN WebStyles}} \cup (IF above = Absent THEN {} ELSE {name \in MotionDeclared(s, cx, above) : IsPassed(name)})
+MotionIsTimed(way) == \E i \in DOMAIN way.names : NumLess(PosZero, NumAdd(MotionMs(MotionItem(way.durations, i)[1]), MotionMs(MotionItem(way.delays, i)[1])))
 MotionShiftNames(s, cx, from, way, target, t) ==
   LET own == {O(t, anim).slots.name : anim \in {anim \in Range(MotionOwnedBy(t, target)) : O(t, anim).slots.class = "transition"}}
-      isTimed == \E i \in DOMAIN way.names : NumLess(PosZero, NumAdd(MotionMs(MotionItem(way.durations, i)[1]), MotionMs(MotionItem(way.delays, i)[1])))
       registered == DOMAIN cx.registry \cup DOMAIN cx.registered \cup DOMAIN from.cx.registry \cup DOMAIN from.cx.registered
       declared == MotionDeclared(s, cx, target) \cup MotionDeclared(from.s, from.cx, target) \cup {name \in registered : CssRegistration(cx, name) # CssRegistration(from.cx, name)}
       spread == [i \in DOMAIN way.names |-> MotionSpread(s, cx, target, way.names[i])] \o <<>>
       May(name) == \E i \in DOMAIN spread : spread[i] = Absent \/ (IF spread[i] = Absent THEN TRUE ELSE name \in spread[i])
-  IN own \cup (IF from = Absent \/ ~isTimed THEN {} ELSE {name \in declared : May(name) /\ (WebIsCustomStyle(name) \/ (IF WebIsCustomStyle(name) THEN TRUE ELSE WebStyles[name].longhands = <<>> /\ WebStyles[name].motion # "none"))})
-MotionTextOf(s, cx, target, name) == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name) ELSE CssComputed(s, cx, target, name)
+  IN own \cup (IF from = Absent \/ ~MotionIsTimed(way) THEN {} ELSE {name \in declared : May(name) /\ (WebIsCustomStyle(name) \/ (IF WebIsCustomStyle(name) THEN TRUE ELSE WebStyles[name].longhands = <<>> /\ WebStyles[name].motion # "none"))})
+MotionTextOf(s, cx, target, name) ==
+  LET text == CssComputed(s, cx, target, name)
+      ties == IF target \in DOMAIN cx.ties THEN cx.ties[target] ELSE <<>>
+  IN IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name) ELSE IF name \notin AnchorNamed THEN text ELSE IF ~AnchorIsNamed(text) THEN text
+     ELSE IF name \in DOMAIN ties THEN ties[name] ELSE Absent
 \* The syntax of a custom property, Empty where it has none, or Absent for any other property.
 MotionSyntax(cx, name) == IF ~WebIsCustomStyle(name) THEN Absent ELSE LET known == CssRegistration(cx, name) IN IF known = Absent THEN Empty ELSE known.node
 \* Whether two values can be interpolated without a jump.

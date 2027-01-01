@@ -8532,6 +8532,8 @@ RECURSIVE MotionLifted(_, _)
 RECURSIVE MotionIsWide(_)
 RECURSIVE MotionAsksStyle(_)
 RECURSIVE MotionShifted(_, _, _)
+RECURSIVE MotionIsTied(_, _, _)
+RECURSIVE MotionTied(_, _)
 RECURSIVE MotionKnow(_, _, _)
 RECURSIVE MotionIsMade(_, _, _)
 RECURSIVE MotionIsShown(_, _, _, _)
@@ -8548,6 +8550,7 @@ RECURSIVE MotionMatching(_, _, _, _, _)
 RECURSIVE MotionIsOf(_, _, _, _)
 RECURSIVE MotionIsRun(_, _, _, _)
 RECURSIVE MotionDeclared(_, _, _)
+RECURSIVE MotionIsTimed(_)
 RECURSIVE MotionShiftNames(_, _, _, _, _, _)
 RECURSIVE MotionTextOf(_, _, _, _)
 RECURSIVE MotionSyntax(_, _)
@@ -36779,7 +36782,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, filming |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, filming |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, isSteady |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -88700,7 +88703,7 @@ MotionMoveOf(s, anim, isInclusive) ==
 MotionIsIn(s, doc, anim) ==
   LET slots == O(s, anim).slots IN
   IF slots.effect = Null \/ slots.replace = "removed" THEN FALSE ELSE LET target == O(s, slots.effect).slots.target IN IF target = Null THEN FALSE ELSE O(s, target).slots.doc = doc /\ MotionIsInEffect(s, anim)
-MotionMoves(s) == IF WebState(s).moving = <<>> THEN Absent ELSE [from |-> s, isSteady |-> FALSE, only |-> Absent]
+MotionMoves(s) == IF WebState(s).moving = <<>> THEN Absent ELSE [from |-> s, isSteady |-> WebState(s).isSteady, only |-> Absent]
 MotionMovesOn(s, target) ==
   LET all == WebSlotOr(s, target.node, "movers", <<>>)
       Is(anim) == O(s, O(s, anim).slots.effect).slots.pseudo = target.pseudo /\ MotionIsIn(s, O(s, target.node).slots.doc, anim)
@@ -89909,17 +89912,23 @@ MotionShifted(given, doc, touched) ==
       old == CssReadyFor(past[doc], WebDocumentElement(past[doc], doc), LayoutTrees(past[doc], WebDocumentElement(past[doc], doc)))
       named == MotionNarrowed(ready.cx, MotionIsNamed)
       hasQueries == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : MotionIsWide(ready.cx.laid[tree].entries[i])
-      isWhole == touched = {} \/ ~isKnown \/ hasQueries
+      isWhole == touched = {} \/ ~isKnown \/ hasQueries \/ WebState(s).hasAnchors
       nodes == IF isWhole THEN WebIncludingDescendants(s, root) ELSE MotionScope(s, touched)
       targets == ConcatMap(nodes, LAMBDA node : IF WebIs(s, node, "Element") THEN MotionTargets(s, named, node, MotionIsNamed) ELSE <<>>)
       owned == IF isWhole THEN SelectSeq(WebState(s).owned, LAMBDA anim : O(s, O(s, anim).slots.owner.node).slots.doc = doc) ELSE ConcatMap(nodes, LAMBDA node : WebSlotOr(s, node, "owns", <<>>))
       others == {target \in WebState(s).veiled : O(s, target.node).slots.doc # doc \/ (~isWhole /\ target.node \notin Range(nodes))}
       hasStarting == \E tree \in DOMAIN ready.cx.laid : \E i \in DOMAIN ready.cx.laid[tree].entries : ready.cx.laid[tree].entries[i].isStarting
-      start == [s |-> s, held |-> others, after |-> [ready.cx EXCEPT !.moves = IF @ = Absent THEN Absent ELSE [@ EXCEPT !.isSteady = TRUE]],
-                before |-> IF isKnown THEN [old.cx EXCEPT !.moves = ready.cx.moves] ELSE Absent]
+      isTied == WebState(s).hasAnchors /\ isKnown /\ \E i \in DOMAIN targets : MotionIsTied(s, ready.cx, targets[i])
+      now == IF isTied THEN MotionTied(SetWebState(s, [isSteady |-> TRUE, layouts |-> <<>>]), ready.cx) ELSE ready.cx
+      then == IF isTied THEN MotionTied(old.s, old.cx) ELSE old.cx
+      start == [s |-> s, held |-> others, after |-> [now EXCEPT !.moves = IF @ = Absent THEN Absent ELSE [@ EXCEPT !.isSteady = TRUE]],
+                before |-> IF isKnown THEN [then EXCEPT !.moves = ready.cx.moves] ELSE Absent]
       done == WebFold(LAMBDA acc, target : MotionStep(s, IF isKnown THEN old.s ELSE Absent, hasStarting, acc, target), start, targets)
       left == SelectSeq(owned, LAMBDA anim : IF O(done.s, anim).slots.owner = Absent THEN FALSE ELSE O(done.s, anim).slots.owner \notin Range(targets))
   IN IF root = Null THEN WebFold(MotionDropped, given, SelectSeq(WebState(given).owned, LAMBDA anim : O(given, O(given, anim).slots.owner.node).slots.doc = doc)) ELSE SetWebState(WebFold(MotionDropped, done.s, left), [veiled |-> done.held])
+MotionIsTied(s, cx, target) ==
+  CssComputed(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} /\ MotionIsTimed(MotionWays(s, cx, target))
+MotionTied(s, cx) == LET laid == LayoutFor(s, cx.doc).cx IN IF laid = Absent THEN cx ELSE [cx EXCEPT !.ties = laid.ties, !.tries = laid.tries]
 MotionKnow(s, cx, target) ==
   LET up == MotionKnow(s, cx, CssParentOf(s, target)) IN
   IF target = Absent THEN cx ELSE IF target \in DOMAIN cx.known THEN cx ELSE [up EXCEPT !.known = (target :> [matches |-> CssMatchesFor(s, up, target), values |-> <<>>, moves |-> IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)]) @@ @]
@@ -90001,15 +90010,19 @@ MotionDeclared(s, cx, target) ==
       IsPassed(name) == IF WebIsCustomStyle(name) THEN LET known == CssRegistration(cx, name) IN IF known = Absent THEN TRUE ELSE known.inherits ELSE WebStyles[name].isInherited
       above == CssParentOf(s, target)
   IN {CssPhysicalName(s, cx, target, name) : name \in {one \in own : WebIsCustomStyle(one) \/ one \in DOMAIN WebStyles}} \cup (IF above = Absent THEN {} ELSE {name \in MotionDeclared(s, cx, above) : IsPassed(name)})
+MotionIsTimed(way) == \E i \in DOMAIN way.names : NumLess(PosZero, NumAdd(MotionMs(MotionItem(way.durations, i)[1]), MotionMs(MotionItem(way.delays, i)[1])))
 MotionShiftNames(s, cx, from, way, target, t) ==
   LET own == {O(t, anim).slots.name : anim \in {anim \in Range(MotionOwnedBy(t, target)) : O(t, anim).slots.class = "transition"}}
-      isTimed == \E i \in DOMAIN way.names : NumLess(PosZero, NumAdd(MotionMs(MotionItem(way.durations, i)[1]), MotionMs(MotionItem(way.delays, i)[1])))
       registered == DOMAIN cx.registry \cup DOMAIN cx.registered \cup DOMAIN from.cx.registry \cup DOMAIN from.cx.registered
       declared == MotionDeclared(s, cx, target) \cup MotionDeclared(from.s, from.cx, target) \cup {name \in registered : CssRegistration(cx, name) # CssRegistration(from.cx, name)}
       spread == [i \in DOMAIN way.names |-> MotionSpread(s, cx, target, way.names[i])] \o <<>>
       May(name) == \E i \in DOMAIN spread : spread[i] = Absent \/ (IF spread[i] = Absent THEN TRUE ELSE name \in spread[i])
-  IN own \cup (IF from = Absent \/ ~isTimed THEN {} ELSE {name \in declared : May(name) /\ (WebIsCustomStyle(name) \/ (IF WebIsCustomStyle(name) THEN TRUE ELSE WebStyles[name].longhands = <<>> /\ WebStyles[name].motion # "none"))})
-MotionTextOf(s, cx, target, name) == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name) ELSE CssComputed(s, cx, target, name)
+  IN own \cup (IF from = Absent \/ ~MotionIsTimed(way) THEN {} ELSE {name \in declared : May(name) /\ (WebIsCustomStyle(name) \/ (IF WebIsCustomStyle(name) THEN TRUE ELSE WebStyles[name].longhands = <<>> /\ WebStyles[name].motion # "none"))})
+MotionTextOf(s, cx, target, name) ==
+  LET text == CssComputed(s, cx, target, name)
+      ties == IF target \in DOMAIN cx.ties THEN cx.ties[target] ELSE <<>>
+  IN IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name) ELSE IF name \notin AnchorNamed THEN text ELSE IF ~AnchorIsNamed(text) THEN text
+     ELSE IF name \in DOMAIN ties THEN ties[name] ELSE Absent
 MotionSyntax(cx, name) == IF ~WebIsCustomStyle(name) THEN Absent ELSE LET known == CssRegistration(cx, name) IN IF known = Absent THEN Empty ELSE known.node
 MotionIsSmooth(s, cx, target, name, a, b) ==
   LET node == MotionSyntax(cx, name)

@@ -12,7 +12,7 @@ MotionIsIn(s, doc, anim) ==
   IF slots.effect = Null \/ slots.replace = "removed" THEN FALSE ELSE LET target == O(s, slots.effect).slots.target IN IF target = Null THEN FALSE ELSE O(s, target).slots.doc = doc /\ MotionIsInEffect(s, anim)
 \* A context's moves are Absent, or the state that they come from, without transitions where isSteady, with a list of
 \* their own for one target unless only is Absent.
-MotionMoves(s) == IF WebState(s).moving = <<>> THEN Absent ELSE [from |-> s, isSteady |-> FALSE, only |-> Absent]
+MotionMoves(s) == IF WebState(s).moving = <<>> THEN Absent ELSE [from |-> s, isSteady |-> WebState(s).isSteady, only |-> Absent]
 MotionMovesOn(s, target) ==
   LET all == WebSlotOr(s, target.node, "movers", <<>>)
       Is(anim) == O(s, O(s, anim).slots.effect).slots.pseudo = target.pseudo /\ MotionIsIn(s, O(s, target.node).slots.doc, anim)
