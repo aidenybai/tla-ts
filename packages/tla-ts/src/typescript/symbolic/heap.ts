@@ -40,6 +40,7 @@ export interface ObjectState {
   entries: Map<JsValue, JsValue> | undefined;
   elements: TypedArray | undefined;
   time: number;
+  unknownKeys: JsObject["unknownKeys"];
 }
 
 /** What a run changed of the objects and variables that the program's modules made. */
@@ -110,7 +111,11 @@ const copyState = (object: JsObject): ObjectState => ({
   entries: object.entries === undefined ? undefined : new Map(object.entries),
   elements: object.typed?.elements.slice(),
   time: object.time,
+  unknownKeys: object.unknownKeys,
 });
+
+const getQuotientText = (value: Quotient) =>
+  `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`;
 
 const writeState = (object: JsObject, state: ObjectState) => {
   object.prototype = state.prototype;
@@ -119,6 +124,7 @@ const writeState = (object: JsObject, state: ObjectState) => {
   object.base = state.base;
   object.entries = state.entries;
   object.time = state.time;
+  object.unknownKeys = state.unknownKeys;
   if (state.elements !== undefined) object.typed?.elements.set(state.elements);
 };
 
@@ -212,16 +218,20 @@ export const createHeap = (
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
-  let labels = new Map<JsObject, string>();
+  let labels = new Map<JsObject | symbol, string>();
   let instanceTests = new Map<string, Symbolic[]>();
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
-    if (!(value instanceof JsObject)) {
-      return value instanceof Symbolic ? value.value.text : `${typeof value} ${String(value)}`;
+    if (value instanceof Symbolic) return value.value.text;
+    if (value instanceof Quotient) return getQuotientText(value);
+    if (!(value instanceof JsObject) && typeof value !== "symbol") {
+      return `${typeof value} ${String(value)}`;
     }
-    if (value.opened !== undefined) return value.opened;
-    if (isOld(value)) return `object ${value.id}`;
+    if (value instanceof JsObject) {
+      if (value.opened !== undefined) return value.opened;
+      if (isOld(value)) return `object ${value.id}`;
+    }
     const label = labels.get(value) ?? `new object ${labels.size}`;
     labels.set(value, label);
     return label;
@@ -520,6 +530,13 @@ export const createHeap = (
     return new Thrown(error, heap.node);
   };
 
+  const getKeyLabel = (key: Key) =>
+    typeof key === "symbol"
+      ? `[${getLabel(key)}]`
+      : /^[\w$]+$/.test(key)
+        ? `.${key}`
+        : `[${JSON.stringify(key)}]`;
+
   const createOpaque = (name: string) => new Symbolic("opaque", simple(`?${name}`));
 
   const refuse = (what: string) => new TlaTypeScriptError(`tla-ts can't prove ${what}`, heap.node);
@@ -595,11 +612,7 @@ export const createHeap = (
     requireDescribed(value);
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
     requireKnown(value);
-    listPlaces(
-      value instanceof Symbolic
-        ? value.value.text
-        : `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`,
-    );
+    listPlaces(value instanceof Symbolic ? value.value.text : getQuotientText(value));
     throw refuse(what);
   };
 
@@ -754,6 +767,44 @@ export const createHeap = (
     };
   };
 
+  const isUncertain = (object: JsObject, key: Key) =>
+    object.unknownKeys !== undefined &&
+    !object.properties.has(key) &&
+    !object.unknownKeys.missing.has(key);
+
+  const copyUnknownKeys = (target: JsObject, source: JsValue) => {
+    const added =
+      source instanceof JsObject
+        ? source.unknownKeys
+        : isOpaque(source)
+          ? { source: source.value.text.slice(1), missing: new Set<Key>() }
+          : undefined;
+    if (added === undefined) return;
+    touch(target);
+    const settled = new Set([
+      ...added.missing,
+      ...(source instanceof JsObject ? getOrderedKeys(source) : []),
+    ]);
+    for (const key of getOrderedKeys(target)) {
+      const property = getPresent(target.properties.get(key));
+      if (settled.has(key)) continue;
+      if (property.kind === "accessor") {
+        throw refuse(`a copy of the keys of ${added.source} over a getter or a setter`);
+      }
+      const old = JSON.stringify(getLabel(resolve(property.value)));
+      const name = `(${old} or ${added.source}${getKeyLabel(key)})`;
+      target.properties.set(key, createDataProperty(createOpaque(name)));
+    }
+    const known = target.unknownKeys;
+    target.unknownKeys = {
+      source: known === undefined ? added.source : `(${known.source} or ${added.source})`,
+      missing:
+        known === undefined
+          ? settled
+          : new Set([...settled].filter((key) => known.missing.has(key))),
+    };
+  };
+
   const getOwn = (object: JsObject, key: Key): Property | undefined => {
     const trap = getTrap(object, "getOwnPropertyDescriptor");
     if (trap !== undefined) {
@@ -776,6 +827,9 @@ export const createHeap = (
         };
       }
       if (isNumericKey(key)) return readBase(object.base, Number(key));
+    }
+    if (isUncertain(object, key)) {
+      throw refuse(`whether a copy of ${object.unknownKeys?.source} has the key ${String(key)}`);
     }
     const mapped = object.mapped?.get(key);
     const own = object.properties.get(key);
@@ -912,6 +966,9 @@ export const createHeap = (
     while (object !== null) {
       const trap = getTrap(object, "get");
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
+      if (typeof key === "string" && isUncertain(object, key)) {
+        return createOpaque(`${object.unknownKeys?.source}${getKeyLabel(key)}`);
+      }
       const own = getOwn(object, key);
       if (own !== undefined) {
         if (own.kind === "data") return resolve(own.value);
@@ -920,7 +977,7 @@ export const createHeap = (
       object = getPrototypeOf(object);
     }
     if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
-      const added = createOpaque(`${opened.opened}.${String(key)}`);
+      const added = createOpaque(`${opened.opened}${getKeyLabel(key)}`);
       opened.properties.set(key, createDataProperty(added));
       return added;
     }
@@ -930,6 +987,9 @@ export const createHeap = (
   const get = (value: JsValue, key: Key) => getWithReceiver(value, key, value);
 
   const requireListed = (object: JsObject) => {
+    if (object.unknownKeys !== undefined) {
+      throw refuse(`the keys of a copy of ${object.unknownKeys.source}`);
+    }
     if (object.opened !== undefined || object.base !== undefined) {
       throw refuse(
         `the keys of ${object.opened ?? "an array of any length"}, which its type doesn't list`,
@@ -945,6 +1005,9 @@ export const createHeap = (
     const prototype = getPrototypeOf(object);
     return prototype !== null && has(prototype, key);
   };
+
+  const getCopiedKeys = (object: JsObject) =>
+    object.unknownKeys === undefined ? getKeys(object) : getOrderedKeys(object);
 
   const getHostKeys = (object: JsObject, host: object): Key[] => {
     const constructor: unknown = Object.getOwnPropertyDescriptor(host, "constructor")?.value;
@@ -1006,7 +1069,7 @@ export const createHeap = (
     ) {
       throw refuse("a write into an array of any length, other than a push or a pop");
     }
-    const known = getOwn(object, key);
+    const known = isUncertain(object, key) ? undefined : getOwn(object, key);
     if (known === undefined && !object.isExtensible) return false;
     if (known !== undefined && !known.isConfigurable) {
       if (known.kind === "accessor" || property.kind === "accessor") return false;
@@ -1044,6 +1107,15 @@ export const createHeap = (
     return true;
   };
 
+  const requireInheritedWritable = (object: JsObject, key: Key) => {
+    for (let parent = getPrototypeOf(object); parent !== null; parent = getPrototypeOf(parent)) {
+      const property = parent.proxy === undefined ? getOwn(parent, key) : undefined;
+      if (property?.kind === "data" && property.isWritable) return;
+      if (parent.proxy === undefined && property === undefined) continue;
+      throw refuse(`a write of the key ${String(key)} of a copy of ${object.unknownKeys?.source}`);
+    }
+  };
+
   const trySet = (object: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
     const trap = getTrap(object, "set");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
@@ -1053,6 +1125,10 @@ export const createHeap = (
         throw refuse("a write through an object that inherits a typed array");
       setElement(object, Number(key), toPrimitive(value, "number"));
       return true;
+    }
+    if (object === receiver && isUncertain(object, key)) {
+      requireInheritedWritable(object, key);
+      return define(object, key, createDataProperty(value));
     }
     const own = getOwn(object, key);
     if (own === undefined) {
@@ -1091,6 +1167,11 @@ export const createHeap = (
     const trap = getTrap(object, "deleteProperty");
     if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
     if (object.proxy !== undefined) return remove(object.proxy.target, key);
+    if (object.unknownKeys !== undefined && object.isExtensible) {
+      touch(object);
+      const missing = new Set(object.unknownKeys.missing).add(key);
+      object.unknownKeys = { ...object.unknownKeys, missing };
+    }
     const own = getOwn(object, key);
     if (own === undefined) return true;
     if (!own.isConfigurable) return false;
@@ -1151,6 +1232,7 @@ export const createHeap = (
 
   const seal = (value: JsValue) => {
     if (!(value instanceof JsObject) || isLocked(value)) return value;
+    if (value.unknownKeys !== undefined) requireListed(value);
     if (value.proxy !== undefined || isSharable(value)) {
       throw refuse("Object.seal of a proxy or of an object of the state");
     }
@@ -1361,6 +1443,8 @@ export const createHeap = (
     getCount: () => count,
     getFreezeCount: () => freezeCount,
     createOpaque,
+    copyUnknownKeys,
+    getCopiedKeys,
     requireDescribed,
     isNullish,
     getUnknown,

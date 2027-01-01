@@ -467,6 +467,7 @@ export const createContracts = (options: ContractsOptions) => {
     return (
       before.prototype === after.prototype &&
       before.isExtensible === after.isExtensible &&
+      before.unknownKeys === after.unknownKeys &&
       Object.is(before.time, after.time) &&
       isSameBase(before.base, after.base, isEqual) &&
       first.length === second.length &&
@@ -559,6 +560,7 @@ export const createContracts = (options: ContractsOptions) => {
       copied.origin = value.origin ?? value;
       copied.opened = value.opened;
       copied.isKnownClass = value.isKnownClass;
+      copied.unknownKeys = value.unknownKeys;
       copied.time = value.time;
       copied.pattern = value.pattern;
       copied.call = value.call;
@@ -656,6 +658,9 @@ export const createContracts = (options: ContractsOptions) => {
     ) {
       return false;
     }
+    if (!hasSameUnknownKeys(first, second)) {
+      throw heap.refuse("TLA.eq of a copy of a value whose type says nothing about it");
+    }
     const keys = new Set([...first.properties.keys(), ...second.properties.keys()]);
     return [...keys].every((key) => {
       const one = first.properties.get(key);
@@ -670,8 +675,22 @@ export const createContracts = (options: ContractsOptions) => {
     });
   };
 
+  const hasSameUnknownKeys = (first: JsObject, second: JsObject) => {
+    const one = first.unknownKeys;
+    const two = second.unknownKeys;
+    return (
+      one === two ||
+      (one !== undefined &&
+        two !== undefined &&
+        one.source === two.source &&
+        one.missing.size === two.missing.size &&
+        [...one.missing].every((key) => two.missing.has(key)))
+    );
+  };
+
   const isDescribedByType = (value: JsValue) =>
-    value instanceof JsObject && (value.base !== undefined || value.opened !== undefined);
+    value instanceof JsObject &&
+    (value.base !== undefined || value.opened !== undefined || value.unknownKeys !== undefined);
 
   const openParameters = (holds: JsValue) => {
     const node = getFunctionNode(holds);
