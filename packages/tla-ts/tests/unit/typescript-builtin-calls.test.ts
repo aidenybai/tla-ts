@@ -155,7 +155,7 @@ const callInNode = (code: string) => String(Function("show", createCall("show", 
 
 const createRealm = () => {
   const heap = createHeap(
-    ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest),
+    ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest, false),
     () => false,
     (_fact, name) => new Symbolic("boolean", simple(name)),
     () => undefined,
@@ -1132,6 +1132,7 @@ TLA.contract(read, ({ args, exit }) => ${claim});
     ],
   ])("asks what an unknown symbol says about a concat of %s", (item, missing, claim) => {
     const body = `if ([1].concat(${item} as never).length === 2) return 2;`;
+    // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
     expect(runWithNote(body, true)).toBe(1);
     expect(runWithNote(body, 0)).toBe(2);
     expect(runWithNote(body, undefined)).toBe(missing);

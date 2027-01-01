@@ -15,7 +15,8 @@ interface PackageFiles {
   [name: string]: string;
 }
 
-const isProved = (code: string, files: PackageFiles, hasTypes: boolean) => {
+const isProved = (code: string, files: PackageFiles, options: { hasTypes: boolean }) => {
+  const hasTypes = options.hasTypes;
   const main = Object.keys(files)[0];
   const manifest = {
     name: "pad",
@@ -86,7 +87,7 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     ],
   ])("hold with %s", (_name, code) => {
     const text = `${PLAIN} export class Pad { constructor() { this.max = 1; } }`;
-    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": text }, hasTypes)).toBe(true);
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": text }, { hasTypes })).toBe(true);
   });
 
   it.each([
@@ -109,7 +110,7 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     'globalThis[Symbol.for("pad")] ??= new Map();',
   ])("hold when the package runs %s", (code) => {
     const text = `${code} ${inBody(code)}`;
-    expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": text }, hasTypes)).toBe(true);
+    expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": text }, { hasTypes })).toBe(true);
   });
 
   it.each([
@@ -136,7 +137,7 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     "const held = text ? Math : undefined; held.max = () => 5;",
     "const held = globalThis; held.Math.max = () => 5;",
   ])("may break when the package runs %s", (code) => {
-    expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": inBody(code) }, hasTypes)).toBe(false);
+    expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": inBody(code) }, { hasTypes })).toBe(false);
   });
 
   it.each([
@@ -152,7 +153,7 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     "const held = text || []; const proto = held.__proto__; proto.includes = () => false;",
     "const last = first, first = Array; last.prototype.includes = () => false;",
   ])("about lists may break when the package runs %s", (code) => {
-    expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, hasTypes)).toBe(false);
+    expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, { hasTypes })).toBe(false);
   });
 
   it.each([
@@ -160,15 +161,15 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     "const held = { list: [] }; held.list.includes = () => false;",
     "const held = text.list; held.includes = () => false;",
   ])("about lists hold when the package runs %s", (code) => {
-    expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, hasTypes)).toBe(true);
+    expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, { hasTypes })).toBe(true);
   });
 
   it("about the keys of an object may break when the package adds one to every object", () => {
     const law =
       "export const isSmall = TLA.forall((step: 0 | 1) => { for (const _key in {}) return false; return step < 2; });";
     const text = inBody("Object.prototype.extra = 1;");
-    expect(isProved(`${CALL} ${law}`, { "index.js": text }, hasTypes)).toBe(false);
-    expect(isProved(`${CALL} ${law}`, { "index.js": PLAIN }, hasTypes)).toBe(true);
+    expect(isProved(`${CALL} ${law}`, { "index.js": text }, { hasTypes })).toBe(false);
+    expect(isProved(`${CALL} ${law}`, { "index.js": PLAIN }, { hasTypes })).toBe(true);
   });
 
   it.each([
@@ -178,8 +179,8 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     ],
     ["a write of its own", `Array.prototype.indexOf = Array.prototype.lastIndexOf; ${CALL}`],
   ])("may break when the package changes Math.max next to %s", (_name, code) => {
-    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": BREAKING }, hasTypes)).toBe(false);
-    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": PLAIN }, hasTypes)).toBe(true);
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": BREAKING }, { hasTypes })).toBe(false);
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": PLAIN }, { hasTypes })).toBe(true);
   });
 
   it.each([
@@ -205,7 +206,7 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
       },
     ],
   ])("may break when a file that the package %s does it", (_name, files) => {
-    expect(isProved(`${CALL} ${MAX_LAW}`, files, hasTypes)).toBe(false);
+    expect(isProved(`${CALL} ${MAX_LAW}`, files, { hasTypes })).toBe(false);
   });
 
   it.each([
@@ -213,7 +214,7 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     'export const load = async () => (await import("pad")).pad("a");',
     'export { pad } from "pad"; import { pad } from "pad"; export const load = async () => pad(1);',
   ])("may break with %s when the package changes Math.max", (code) => {
-    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": BREAKING }, hasTypes)).toBe(false);
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": BREAKING }, { hasTypes })).toBe(false);
   });
 });
 
@@ -226,7 +227,9 @@ describe("laws next to a use of globalThis", () => {
     "await 1; return (all.client ??= new Map());",
   ])("hold with %s", (code) => {
     const program = `const all = globalThis as any; export const load = async () => { ${code} };`;
-    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(true);
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, { hasTypes: false })).toBe(
+      true,
+    );
   });
 
   it.each([
@@ -236,12 +239,16 @@ describe("laws next to a use of globalThis", () => {
     "Math.max = Math.max || (() => 5);",
   ])("hold when the program starts with %s", (code) => {
     const program = `${code} export const load = async () => 1;`;
-    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(true);
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, { hasTypes: false })).toBe(
+      true,
+    );
   });
 
   it("hold next to a function that keeps Math.max as it is", () => {
     const program = "export const start = () => { Math.max = Math.max || (() => 5); };";
-    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(true);
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, { hasTypes: false })).toBe(
+      true,
+    );
   });
 
   it.each([
@@ -259,7 +266,9 @@ describe("laws next to a use of globalThis", () => {
     "await 1; for (const held of [all.Math]) held.max = () => 5;",
   ])("may break with %s", (code) => {
     const program = `const all = globalThis as any; export const load = async () => { ${code} };`;
-    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(false);
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, { hasTypes: false })).toBe(
+      false,
+    );
   });
 
   it.each([
@@ -282,7 +291,9 @@ describe("laws next to a use of globalThis", () => {
     ],
   ])("may break when the program starts with %s and later runs %s", (start, code) => {
     const program = `${start} export const load = async () => { ${code} };`;
-    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(false);
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, { hasTypes: false })).toBe(
+      false,
+    );
   });
 });
 

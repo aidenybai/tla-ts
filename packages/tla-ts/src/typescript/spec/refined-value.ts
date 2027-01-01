@@ -1,7 +1,11 @@
 import { foldNames } from "./library";
 import { defineConstructor, type Define } from "./view";
 
-export const defineRefinedValue = (define: Define, isExact: boolean) => {
+interface DefineRefinedValueOptions {
+  isExact: boolean;
+}
+
+export const defineRefinedValue = (define: Define, options: DefineRefinedValueOptions) => {
   const defineText = (prefix: string, getText: (name: string) => string) =>
     define(prefix, (name) => foldNames(getText(name)));
   const constructorOf = defineConstructor(define);
@@ -46,7 +50,8 @@ ${name}(s, p) ==
        [] OTHER -> ""`,
   );
   const node = defineText("RefinedNode", (name) => {
-    const getForm = (exact: string, shown: string) => JSON.stringify(isExact ? exact : shown);
+    const getForm = (exact: string, shown: string) =>
+      JSON.stringify(options.isExact ? exact : shown);
     return String.raw`RECURSIVE ${name}(_, _)
 ${name}(s, v) ==
   LET leaf(kind, form, value) == [kind |-> <<kind>>, shown |-> <<form, value>>, parts |-> <<>>, keys |-> <<>>]
@@ -134,7 +139,7 @@ ${name}(s, v, place, depth) ==
 };
 
 export const defineAbstractValues = (define: Define, place: string) => {
-  const refined = defineRefinedValue(define, true);
+  const refined = defineRefinedValue(define, { isExact: true });
   const binding = define(
     "RefinedBinding",
     (name) => String.raw`${name}(s, units) ==

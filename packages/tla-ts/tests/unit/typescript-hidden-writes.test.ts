@@ -948,9 +948,9 @@ TLA.contract(check, ({ exit, args }: any) => typeof args[0].note === "object" ||
 });
 
 describe("contracts beside an argument that may be an object of the module", () => {
-  const createHeld = (state: string, change: string, isLoud: boolean) => `${state}
+  const createHeld = (state: string, change: string, options: { isLoud: boolean }) => `${state}
 export const put = (held: { n: number }) => {
-  ${isLoud ? '"a".localeCompare("b");' : ""}
+  ${options.isLoud ? '"a".localeCompare("b");' : ""}
   ${change}
   return 1;
 };
@@ -980,8 +980,8 @@ export const give = () => { const made = { n: 0 }; list.push(made); return made;
     ],
     ["that loses the field", BOX, "delete box.n;"],
   ])("refuse one that reads a field of an object %s", (_name, state, change) => {
-    expect(isProved(createHeld(state, change, false))).toBe(false);
-    expect(isProved(createHeld(state, change, true))).toBe(false);
+    expect(isProved(createHeld(state, change, { isLoud: false }))).toBe(false);
+    expect(isProved(createHeld(state, change, { isLoud: true }))).toBe(false);
   });
 
   it.each([
@@ -995,8 +995,8 @@ export const give = () => { const made = { n: 0 }; list.push(made); return made;
     ["keeps its value", BOX, "box.n = box.n;"],
     ["gets its value back", BOX, "const before = box.n; box.n = 5; box.n = before;"],
   ])("prove where the object of the module %s", (_name, state, change) => {
-    expect(isProved(createHeld(state, change, false))).toBe(true);
-    expect(isProved(createHeld(state, change, true))).toBe(true);
+    expect(isProved(createHeld(state, change, { isLoud: false }))).toBe(true);
+    expect(isProved(createHeld(state, change, { isLoud: true }))).toBe(true);
   });
 });
 
@@ -2420,6 +2420,7 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${claim});
       try {
         return typeof class extends Parent {};
       } catch {
+        // HACK: a class that can't be extended is the only thing that throws here
         return "thrown";
       }
     };

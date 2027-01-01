@@ -68,7 +68,10 @@ const ready = new Promise((resolve) => {
 });
 beforeAll(() => ready);
 
-const checkModules = (files: Record<string, string>, isModule = true, isCodeReturned = false) => {
+const checkModules = (
+  files: Record<string, string>,
+  options: { isModule?: boolean; isCodeReturned?: boolean } = {},
+) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-modules-"));
   directories.push(directory);
   for (const entry of Object.entries({ "package.json": '{ "type": "module" }', ...files })) {
@@ -79,8 +82,8 @@ const checkModules = (files: Record<string, string>, isModule = true, isCodeRetu
     worker.postMessage({
       id: pending.length,
       path: join(directory, "main.js"),
-      isModule,
-      isCodeReturned,
+      isModule: options.isModule !== false,
+      isCodeReturned: options.isCodeReturned === true,
     });
     pending.push(resolve);
   });
@@ -555,11 +558,15 @@ if (self[key] === 1) throw new Error("observed");
     });
 
     it("agrees with Node", async () => {
-      expect((await checkModules(getScript("s,again"), false)).message).toBeUndefined();
+      expect(
+        (await checkModules(getScript("s,again"), { isModule: false })).message,
+      ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      expect((await checkModules(getScript("again,s"), false)).message).toContain(THREW);
+      expect((await checkModules(getScript("again,s"), { isModule: false })).message).toContain(
+        THREW,
+      );
     });
   });
 
@@ -609,7 +616,7 @@ if (self[key] === 1) throw new Error("observed");
 
   it("stops where a script imports itself, which Node loads again as a module", async () => {
     const files = { "main.js": `import("./main.js");` };
-    expect((await checkModules(files, false)).message).toContain(
+    expect((await checkModules(files, { isModule: false })).message).toContain(
       "tla-ts can't import the script it runs, which Node loads again as a module",
     );
   });
@@ -1926,7 +1933,10 @@ const log = [load, Box, Object.getOwnPropertyDescriptor(Box.prototype, "value").
   };
 
   it("agrees with Node", async () => {
-    const result = await checkModules(getFiles(getNodeLog()), true, true);
+    const result = await checkModules(getFiles(getNodeLog()), {
+      isModule: true,
+      isCodeReturned: true,
+    });
     expect(result.message).toBeUndefined();
     expect(result.code).not.toContain("which no function holds");
   });
@@ -4387,8 +4397,7 @@ stream.destroy(new Error("cut"));`,
         "main.js":
           'import { Readable } from "node:stream";\nexport const isUnused = () => Readable;',
       },
-      true,
-      true,
+      { isModule: true, isCodeReturned: true },
     );
     expect(result.message).toBeUndefined();
     expect(result.code).toContain("ProgramCallBuiltin");
@@ -4581,8 +4590,7 @@ log.push(mac.read().toString("hex"));`,
         "main.js":
           'import { createHash } from "node:crypto";\nexport const isUnused = () => createHash;',
       },
-      true,
-      true,
+      { isModule: true, isCodeReturned: true },
     );
     expect(result.message).toBeUndefined();
     expect(result.code).not.toContain("KeyObjectHandle");
@@ -6204,8 +6212,7 @@ log.push(await promise, view[1]);`,
   it("leaves zlib out of a program that imports it and doesn't use it", async () => {
     const result = await checkModules(
       { "main.js": 'import { gzip } from "node:zlib";\nexport const isUnused = () => gzip;' },
-      true,
-      true,
+      { isModule: true, isCodeReturned: true },
     );
     expect(result.message).toBeUndefined();
     expect(result.code).not.toContain("adler32");

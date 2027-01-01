@@ -25,7 +25,11 @@ import {
 
 /** Ends a path that a contract says nothing about. */
 export class Vacuous {
-  constructor(readonly isAssumedAway: boolean) {}
+  readonly isAssumedAway: boolean;
+
+  constructor(isAssumedAway: boolean) {
+    this.isAssumedAway = isAssumedAway;
+  }
 }
 
 /** Ends a path on which a contract doesn't hold. */
@@ -438,42 +442,45 @@ export const createContracts = (options: ContractsOptions) => {
     right: ArrayBase,
     isSameElement: (left: Stored, right: Stored) => boolean,
   ): boolean => {
-    const [older, newer] = left.id < right.id ? [left, right] : [right, left];
-    if (!isAssuming) {
-      return heap.test(
-        heap.getUnknown(`array ${newer.id - start} is array ${older.id - start}`, "isSameArray"),
-      );
-    }
-    if (newer.added.length > 0) {
-      if (older.added.length === 0) {
-        throw heap.refuse(
-          "a comparison of two arrays of any length, of which one has more elements added",
+    let currentLeft = left;
+    let currentRight = right;
+    for (;;) {
+      const [older, newer] =
+        currentLeft.id < currentRight.id
+          ? [currentLeft, currentRight]
+          : [currentRight, currentLeft];
+      if (!isAssuming) {
+        return heap.test(
+          heap.getUnknown(`array ${newer.id - start} is array ${older.id - start}`, "isSameArray"),
         );
       }
-      const isSameLast = isSameElement(
-        getPresent(newer.added.at(-1)),
-        getPresent(older.added.at(-1)),
+      if (newer.added.length > 0) {
+        if (older.added.length === 0) {
+          throw heap.refuse(
+            "a comparison of two arrays of any length, of which one has more elements added",
+          );
+        }
+        const isSameLast = isSameElement(
+          getPresent(newer.added.at(-1)),
+          getPresent(older.added.at(-1)),
+        );
+        if (!isSameLast) return false;
+        currentLeft = { ...newer, added: newer.added.slice(0, -1) };
+        currentRight = { ...older, added: older.added.slice(0, -1) };
+        continue;
+      }
+      const isSame = heap.getUnknown(
+        `array ${newer.length.text} - ${newer.removed} is array ${older.length.text} + ${getBaseOffset(older)}`,
+        "isSameArray",
       );
-      return (
-        isSameLast &&
-        isUnified(
-          { ...newer, added: newer.added.slice(0, -1) },
-          { ...older, added: older.added.slice(0, -1) },
-          isSameElement,
-        )
+      if (!heap.test(isSame)) return false;
+      if (!isEqual(heap.getBaseLength(newer), heap.getBaseLength(older))) return false;
+      const removed = Array.from({ length: newer.removed }, (_value, index) =>
+        readAt(newer, index - newer.removed),
       );
+      heap.defineBase(newer, { ...older, added: [...older.added, ...removed] });
+      return true;
     }
-    const isSame = heap.getUnknown(
-      `array ${newer.length.text} - ${newer.removed} is array ${older.length.text} + ${getBaseOffset(older)}`,
-      "isSameArray",
-    );
-    if (!heap.test(isSame)) return false;
-    if (!isEqual(heap.getBaseLength(newer), heap.getBaseLength(older))) return false;
-    const removed = Array.from({ length: newer.removed }, (_value, index) =>
-      readAt(newer, index - newer.removed),
-    );
-    heap.defineBase(newer, { ...older, added: [...older.added, ...removed] });
-    return true;
   };
 
   const isSameBase = (

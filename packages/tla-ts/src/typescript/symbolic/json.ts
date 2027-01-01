@@ -1,3 +1,4 @@
+import { isErrorNamed } from "../../realm-checks";
 import { getRelation } from "./arithmetic";
 import { isNumber, type Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
@@ -17,8 +18,13 @@ export const addJson = (
   const isCallable = (value: JsValue): value is JsObject =>
     heap.isObject(value) && value.call !== undefined;
 
-  const isList = (value: JsObject): boolean =>
-    value.proxy === undefined ? value.className === "Array" : isList(value.proxy.target);
+  const isList = (value: JsObject): boolean => {
+    let current = value;
+    for (;;) {
+      if (current.proxy === undefined) return current.className === "Array";
+      current = current.proxy.target;
+    }
+  };
 
   const listKeys = (object: JsObject) =>
     heap
@@ -138,7 +144,7 @@ export const addJson = (
     try {
       return JSON.parse(text);
     } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
+      if (!isErrorNamed(error, "SyntaxError")) throw error;
       throw heap.createHostError("SyntaxError", error.message);
     }
   };

@@ -1072,7 +1072,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       return [...others, { cell: joint.cell, value }];
     };
 
-    const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
+    const getChanges = (opened: readonly Opened[], flags: { isAction: boolean }): Change[] => {
       const lostBefore = heap.countLost();
       interpreter.loseMoved();
       if (heap.countLost() > lostBefore) throw new Restart();
@@ -1106,7 +1106,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         if (isWhole(object)) {
           const cell: Cell = { kind: "contents", object };
           const member =
-            isAction && object.typed === undefined && references.isDropped(object, changed)
+            flags.isAction && object.typed === undefined && references.isDropped(object, changed)
               ? copyLoaded(object, before)
               : copyWhole(object);
           const known = opened.find((inner) => isSameCell(inner.cell, cell))?.value;
@@ -1376,10 +1376,10 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     };
 
     const getClaimChanges = (programFunction: ProgramFunction, opened: readonly Opened[]) => {
-      if (!isFree(programFunction.kind)) return getChanges(opened, false);
+      if (!isFree(programFunction.kind)) return getChanges(opened, { isAction: false });
       if (heap.lostState !== undefined) return [];
       try {
-        return getChanges(opened, false);
+        return getChanges(opened, { isAction: false });
       } catch (error) {
         if (!(error instanceof TlaTypeScriptError)) throw error;
         heap.lostState = error;
@@ -1451,7 +1451,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           }
           dropWeakEntries(heap, heap.getChanges(), [result, ...given]);
           if (programFunction.kind === "action") noteHanded(result);
-          return { result, changes: getChanges(opened, true) };
+          return { result, changes: getChanges(opened, { isAction: true }) };
         } catch (error) {
           if (error instanceof Thrown) {
             if (!isLanguageFile || opened === undefined || programFunction.kind !== "action") {
@@ -1459,7 +1459,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
             }
             dropWeakEntries(heap, heap.getChanges(), [error.value, ...given]);
             noteHanded(error.value);
-            return { result: undefined, changes: getChanges(opened, true) };
+            return { result: undefined, changes: getChanges(opened, { isAction: true }) };
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
           if (error instanceof Vacuous) {

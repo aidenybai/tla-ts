@@ -38,6 +38,7 @@ const isLockedAsItCloses = () => {
       try {
         helper.next();
       } catch {
+        // HACK: V8 throws here only if it locks the helper before it closes
         isLocked = true;
       }
       return { done: true, value: undefined };
@@ -116,12 +117,14 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
 
   const isTrue = (value: JsValue) => heap.test(getTruth(value));
 
-  const findValue = (receiver: JsValue, callback: JsValue, isWanted: boolean) => {
+  const findValue = (receiver: JsValue, callback: JsValue, options: { isWanted: boolean }) => {
     const source = readVisit(receiver, callback);
     let index = 0;
     for (let next = source.values.next(); next.done !== true; next = source.values.next()) {
       const value = next.value;
-      if (closeOnThrow(source.values, () => isTrue(source.visit(value, index++))) === isWanted) {
+      if (
+        closeOnThrow(source.values, () => isTrue(source.visit(value, index++))) === options.isWanted
+      ) {
         source.values.return?.();
         return { value };
       }
@@ -250,9 +253,9 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
       }
       return result;
     },
-    some: (receiver, args) => findValue(receiver, args[0], true) !== undefined,
-    every: (receiver, args) => findValue(receiver, args[0], false) === undefined,
-    find: (receiver, args) => findValue(receiver, args[0], true)?.value,
+    some: (receiver, args) => findValue(receiver, args[0], { isWanted: true }) !== undefined,
+    every: (receiver, args) => findValue(receiver, args[0], { isWanted: false }) === undefined,
+    find: (receiver, args) => findValue(receiver, args[0], { isWanted: true })?.value,
     toArray: (receiver: JsValue) => {
       requireIterator(receiver);
       return heap.createArray([...iterate(heap, receiver, getItself)]);

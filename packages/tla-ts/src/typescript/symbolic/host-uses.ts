@@ -171,7 +171,15 @@ export const getOrigin = (
   };
 
   const getValueOrigin = (value: ts.Expression): Origin => {
-    const node = skipCasts(value);
+    let node = skipCasts(value);
+    while (
+      ts.isAwaitExpression(node) ||
+      ts.isVoidExpression(node) ||
+      ts.isPrefixUnaryExpression(node)
+    ) {
+      if (isLiteral(node) || isPrimitive(node)) return "plain";
+      node = skipCasts(ts.isPrefixUnaryExpression(node) ? node.operand : node.expression);
+    }
     if (isLiteral(node)) return "plain";
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return "function";
     if (ts.isIdentifier(node)) {
@@ -189,13 +197,6 @@ export const getOrigin = (
     }
     if (isMemberAccess(node)) return getMemberOrigin(node);
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) return getMadeOrigin(node);
-    if (
-      ts.isAwaitExpression(node) ||
-      ts.isVoidExpression(node) ||
-      ts.isPrefixUnaryExpression(node)
-    ) {
-      return getValueOrigin(ts.isPrefixUnaryExpression(node) ? node.operand : node.expression);
-    }
     if (ts.isBinaryExpression(node)) return joinAll([node.left, node.right]);
     if (ts.isConditionalExpression(node)) return joinAll([node.whenTrue, node.whenFalse]);
     return ts.isTemplateExpression(node)

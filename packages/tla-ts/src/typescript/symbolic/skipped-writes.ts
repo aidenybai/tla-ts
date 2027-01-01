@@ -402,19 +402,23 @@ export const isListingAll = (node: ts.Node) =>
       (node.arguments.length > 1 && node.arguments[1].kind !== ts.SyntaxKind.NullKeyword)));
 
 export const isFreshValue = (
-  node: ts.Expression,
+  given: ts.Expression,
   isGlobal: (name: ts.Identifier) => boolean,
 ): boolean => {
-  if (ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node)) return true;
-  if (ts.isNewExpression(node)) {
-    return (
-      ts.isIdentifier(node.expression) &&
-      ["Array", "Date", "Map", "Set", "WeakMap", "WeakSet"].includes(node.expression.text) &&
-      isGlobal(node.expression)
-    );
+  let node = given;
+  for (;;) {
+    if (ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node)) return true;
+    if (ts.isNewExpression(node)) {
+      return (
+        ts.isIdentifier(node.expression) &&
+        ["Array", "Date", "Map", "Set", "WeakMap", "WeakSet"].includes(node.expression.text) &&
+        isGlobal(node.expression)
+      );
+    }
+    const change = isAssigningAll(node) ? getChange(node) : undefined;
+    if (change === undefined) return false;
+    node = change.root;
   }
-  const change = isAssigningAll(node) ? getChange(node) : undefined;
-  return change !== undefined && isFreshValue(change.root, isGlobal);
 };
 
 /** Whether a name in code stands for an object that the code itself makes each time. */

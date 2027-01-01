@@ -26,14 +26,14 @@ interface Match {
   parts: readonly unknown[];
 }
 
-const getMatches = (text: string, pattern: RegExp | string, isEvery: boolean) => {
+const getMatches = (text: string, pattern: RegExp | string, options: { isEvery: boolean }) => {
   const matches: Match[] = [];
   const add = (found: string, ...parts: unknown[]) => {
     const start = parts.find((part) => typeof part === "number");
     matches.push({ text: found, start: Number(start), parts });
     return "";
   };
-  if (isEvery) text.replaceAll(pattern, add);
+  if (options.isEvery) text.replaceAll(pattern, add);
   else text.replace(pattern, add);
   return matches;
 };
@@ -228,9 +228,13 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     }
   };
 
-  const replace = (receiver: JsValue, args: readonly JsValue[], isEvery: boolean): JsValue => {
+  const replace = (
+    receiver: JsValue,
+    args: readonly JsValue[],
+    options: { isEvery: boolean },
+  ): JsValue => {
     requireText(receiver);
-    if (isEvery) requireGlobal(args[0], "replaceAll");
+    if (options.isEvery) requireGlobal(args[0], "replaceAll");
     return callPatternMethod("replace", [receiver, args[0], args[1]], (pattern) => {
       const text = heap.toText(receiver);
       const searched = pattern === undefined ? heap.toText(args[0]) : "";
@@ -240,14 +244,14 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         if (pattern !== undefined) {
           return runPattern(pattern, (search) => text.replace(search, replacement));
         }
-        return isEvery
+        return options.isEvery
           ? text.replaceAll(searched, replacement)
           : text.replace(searched, replacement);
       }
       const matches =
         pattern === undefined
-          ? getMatches(text, searched, isEvery)
-          : runPattern(pattern, (search) => getMatches(text, search, false));
+          ? getMatches(text, searched, options)
+          : runPattern(pattern, (search) => getMatches(text, search, { isEvery: false }));
       let result = "";
       let end = 0;
       for (const match of matches) {
@@ -264,8 +268,8 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
 
   const createMatchIterator = addIterator(heap, "".matchAll(/a/g));
   tools.addMethods(heap.getPrototype("String"), {
-    replace: (receiver, args) => replace(receiver, args, false),
-    replaceAll: (receiver, args) => replace(receiver, args, true),
+    replace: (receiver, args) => replace(receiver, args, { isEvery: false }),
+    replaceAll: (receiver, args) => replace(receiver, args, { isEvery: true }),
     match: (receiver, args) => {
       requireText(receiver);
       return callPatternMethod("match", [receiver, args[0]], (known) => {

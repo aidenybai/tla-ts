@@ -410,26 +410,32 @@ const isOfPackage = (name: ts.Node, checker: ts.TypeChecker) => {
 
 /** Whether a call runs code of a package. */
 export const isCallingPackage = (callee: ts.Expression, checker: ts.TypeChecker): boolean => {
-  const called = skipCasts(callee);
-  return (
-    isOfPackage(getCalledName(called), checker) ||
-    ((isMemberAccess(called) || ts.isCallExpression(called) || ts.isNewExpression(called)) &&
-      isCallingPackage(called.expression, checker))
-  );
+  let called = skipCasts(callee);
+  while (!isOfPackage(getCalledName(called), checker)) {
+    if (!isMemberAccess(called) && !ts.isCallExpression(called) && !ts.isNewExpression(called)) {
+      return false;
+    }
+    called = skipCasts(called.expression);
+  }
+  return true;
 };
 
 const isHandedToPackage = (node: ts.Node, checker: ts.TypeChecker): boolean => {
-  const value = getOutermostCast(node);
-  const holder = value.parent;
-  if (ts.isCallExpression(holder) || ts.isNewExpression(holder)) {
-    return holder.expression !== value && isCallingPackage(holder.expression, checker);
+  let current = node;
+  for (;;) {
+    const value = getOutermostCast(current);
+    const holder = value.parent;
+    if (ts.isCallExpression(holder) || ts.isNewExpression(holder)) {
+      return holder.expression !== value && isCallingPackage(holder.expression, checker);
+    }
+    const isWithin =
+      ts.isArrayLiteralExpression(holder) ||
+      ts.isPropertyAssignment(holder) ||
+      ts.isShorthandPropertyAssignment(holder) ||
+      ts.isObjectLiteralExpression(holder);
+    if (!isWithin) return false;
+    current = holder;
   }
-  const isWithin =
-    ts.isArrayLiteralExpression(holder) ||
-    ts.isPropertyAssignment(holder) ||
-    ts.isShorthandPropertyAssignment(holder) ||
-    ts.isObjectLiteralExpression(holder);
-  return isWithin && isHandedToPackage(holder, checker);
 };
 
 const isLoadingOther = (node: ts.CallExpression, checker: ts.TypeChecker) =>
@@ -924,14 +930,20 @@ export const createBuiltinUses = (
   };
 
   const isWholeGlobal = (node: ts.Node): boolean => {
-    if (!ts.isIdentifier(node)) return false;
-    if (!isOfProgram(node, checker)) return node.text === "globalThis";
-    const declaration = getValueSymbol(checker, node)?.valueDeclaration;
-    const value =
-      declaration !== undefined && ts.isVariableDeclaration(declaration) && isConst(declaration)
-        ? declaration.initializer
-        : undefined;
-    return value !== undefined && isWholeGlobal(skipCasts(value));
+    const visited = new Set<ts.Node>();
+    let current = node;
+    for (;;) {
+      if (!ts.isIdentifier(current)) return false;
+      if (!isOfProgram(current, checker)) return current.text === "globalThis";
+      const declaration = getValueSymbol(checker, current)?.valueDeclaration;
+      const value =
+        declaration !== undefined && ts.isVariableDeclaration(declaration) && isConst(declaration)
+          ? declaration.initializer
+          : undefined;
+      if (value === undefined || visited.has(value)) return false;
+      visited.add(value);
+      current = skipCasts(value);
+    }
   };
 
   const findGlobal = (node: ts.Identifier): GlobalUse | undefined => {

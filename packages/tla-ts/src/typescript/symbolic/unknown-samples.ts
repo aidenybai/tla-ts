@@ -19,12 +19,17 @@ const createRevoked = (target: object): object => {
 
 const REVOKED: readonly unknown[] = [createRevoked({}), createRevoked(() => undefined)];
 
-const createSample = (value: unknown, isExact: boolean): Sample => ({ value, isExact });
+const createSample = (value: unknown, options: { isExact: boolean }): Sample => ({
+  value,
+  isExact: options.isExact,
+});
 
 const SAMPLES: readonly Sample[] = [
-  ...[undefined, null, true, false, 0, -0, NaN, "", 0n].map((value) => createSample(value, true)),
+  ...[undefined, null, true, false, 0, -0, NaN, "", 0n].map((value) =>
+    createSample(value, { isExact: true }),
+  ),
   ...[1, 1.5, 2 ** 60, Infinity, "a", 1n, Symbol("a"), [], {}, () => undefined, ...REVOKED].map(
-    (value) => createSample(value, false),
+    (value) => createSample(value, { isExact: false }),
   ),
 ];
 
@@ -68,7 +73,7 @@ export const askLiteral = (subject: string, literal: unknown): Question => ({
     sample.isExact || !TESTS.every((getResult) => getResult(sample.value) === getResult(literal))
       ? sample.value === literal
       : undefined,
-  literal: createSample(literal, true),
+  literal: createSample(literal, { isExact: true }),
 });
 
 export const askSame = (subject: string, types?: readonly string[]): Question => ({

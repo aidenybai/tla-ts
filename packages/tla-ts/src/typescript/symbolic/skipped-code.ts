@@ -293,8 +293,8 @@ const isReadingFrame = (node: ts.Node, code: ts.Node) => {
 };
 
 const getRootName = (node: ts.Expression): string => {
-  const root = skipCasts(node);
-  if (isMemberAccess(root)) return getRootName(root.expression);
+  let root = skipCasts(node);
+  while (isMemberAccess(root)) root = skipCasts(root.expression);
   return ts.isIdentifier(root) ? root.text : "";
 };
 
@@ -500,18 +500,18 @@ export const listReached = (options: ReachOptions): Reached => {
     (isHoldingBuiltins && mentioned.has("set"));
 
   const isOwnHost = (node: ts.Expression, code: RunningCode): boolean => {
-    const root = skipCasts(node);
-    if (isMemberAccess(root)) {
+    let root = skipCasts(node);
+    while (isMemberAccess(root)) {
       const key = getKey(root);
       const holder = skipCasts(root.expression);
       const binding = ts.isIdentifier(holder) ? code.find(holder.text) : undefined;
       const value = binding && heap.resolve(binding.value);
-      return (
+      const isKept =
         key !== undefined &&
         !(value instanceof JsObject && value.properties.has(key)) &&
-        !isMovingFields() &&
-        isOwnHost(holder, code)
-      );
+        !isMovingFields();
+      if (!isKept) return false;
+      root = holder;
     }
     if (!ts.isIdentifier(root)) return false;
     const binding = isDeclaring(code.node, root.text) ? undefined : code.find(root.text);
@@ -711,41 +711,54 @@ export const listReached = (options: ReachOptions): Reached => {
       isOwnWriter || (typeof value.host === "function" && isWritingFunction(value.host.name));
   };
 
-  const isPrimitivePart = (node: ts.Expression): boolean =>
-    isMakingPrimitive(node) ||
-    (isMemberAccess(node.parent) &&
-      node.parent.expression === node &&
-      !isInTarget(node.parent) &&
-      !ts.isDeleteExpression(node.parent.parent) &&
-      isPrimitivePart(node.parent));
+  const isPrimitivePart = (node: ts.Expression): boolean => {
+    let current = node;
+    while (!isMakingPrimitive(current)) {
+      const parent = current.parent;
+      const isRead =
+        isMemberAccess(parent) &&
+        parent.expression === current &&
+        !isInTarget(parent) &&
+        !ts.isDeleteExpression(parent.parent);
+      if (!isRead) return false;
+      current = parent;
+    }
+    return true;
+  };
 
-  const readFields = (node: ts.Expression, stored: Stored): Stored => {
-    const parent = node.parent;
-    const key = getKey(parent);
-    if (
-      key === undefined ||
-      !isMemberAccess(parent) ||
-      parent.expression !== node ||
-      isInTarget(parent) ||
-      ts.isDeleteExpression(parent.parent) ||
-      isCalledWithHolder(getOutermostCast(parent))
-    ) {
-      return stored;
+  const readFields = (node: ts.Expression, written: Stored): Stored => {
+    let current = node;
+    let stored = written;
+    for (;;) {
+      const parent = current.parent;
+      const key = getKey(parent);
+      if (
+        key === undefined ||
+        !isMemberAccess(parent) ||
+        parent.expression !== current ||
+        isInTarget(parent) ||
+        ts.isDeleteExpression(parent.parent) ||
+        isCalledWithHolder(getOutermostCast(parent))
+      ) {
+        return stored;
+      }
+      const value = heap.resolve(stored);
+      if (value instanceof JsObject) meet(value);
+      if (value instanceof JsObject && isIncomplete(value) && isPrimitivePart(parent)) {
+        return undefined;
+      }
+      const property = value instanceof JsObject ? value.properties.get(key) : undefined;
+      const isHeld =
+        value instanceof JsObject &&
+        value.proxy === undefined &&
+        value.host === undefined &&
+        property?.kind === "data" &&
+        ((value.term === undefined && !isFromCaller(value)) ||
+          !(heap.resolve(property.value) instanceof JsObject));
+      if (!isHeld) return stored;
+      current = parent;
+      stored = property.value;
     }
-    const value = heap.resolve(stored);
-    if (value instanceof JsObject) meet(value);
-    if (value instanceof JsObject && isIncomplete(value) && isPrimitivePart(parent)) {
-      return undefined;
-    }
-    const property = value instanceof JsObject ? value.properties.get(key) : undefined;
-    return value instanceof JsObject &&
-      value.proxy === undefined &&
-      value.host === undefined &&
-      property?.kind === "data" &&
-      ((value.term === undefined && !isFromCaller(value)) ||
-        !(heap.resolve(property.value) instanceof JsObject))
-      ? readFields(parent, property.value)
-      : stored;
   };
 
   const isStaticField = (node: ts.Node) =>

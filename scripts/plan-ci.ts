@@ -12,7 +12,8 @@ const IGNORED_PREFIXES = [
 const IGNORED_PATHS = new Set([
   ".gitignore",
   "LICENSE",
-  "vite.config.ts",
+  ".oxfmtrc.json",
+  "oxlint.config.ts",
   ".github/CODEOWNERS",
   ".github/workflows/outside-pr.yml",
   ".github/workflows/pkg-pr-new.yml",

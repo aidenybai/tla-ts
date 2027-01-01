@@ -752,9 +752,11 @@ export const parsePcalAlgorithm = (
   };
 
   const getUnusedLabel = (): string => {
-    const label = `${params.labelRoot}${nextLabelNum}`;
-    nextLabelNum += 1;
-    return allLabels.has(label) ? getUnusedLabel() : label;
+    for (;;) {
+      const label = `${params.labelRoot}${nextLabelNum}`;
+      nextLabelNum += 1;
+      if (!allLabels.has(label)) return label;
+    }
   };
 
   const ensureLabel = (statement: PcalStmt) => {

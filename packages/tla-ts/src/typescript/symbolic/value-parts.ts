@@ -257,9 +257,9 @@ export const createCollector = () => {
   };
 };
 
-const listInfinities = (isLow: boolean, isHigh: boolean): readonly Part[] => [
-  ...(isLow ? [createConstant(-Infinity)] : []),
-  ...(isHigh ? [createConstant(Infinity)] : []),
+const listInfinities = (signs: { isLow: boolean; isHigh: boolean }): readonly Part[] => [
+  ...(signs.isLow ? [createConstant(-Infinity)] : []),
+  ...(signs.isHigh ? [createConstant(Infinity)] : []),
 ];
 
 const createRange = (range: Range): readonly Part[] => {
@@ -269,7 +269,8 @@ const createRange = (range: Range): readonly Part[] => {
   return [isExact && range.scale <= MOST_SCALE ? range : createTyped("number")];
 };
 
-const addRanges = (left: Range, right: Range, isTaken: boolean): readonly Part[] => {
+const addRanges = (left: Range, right: Range, options: { isTaken: boolean }): readonly Part[] => {
+  const isTaken = options.isTaken;
   const scale = Math.max(left.scale, right.scale);
   if (right.start !== undefined && (isTaken || left.start !== undefined)) {
     return [{ ...ANY_INTEGER, scale }];
@@ -285,10 +286,10 @@ const addRanges = (left: Range, right: Range, isTaken: boolean): readonly Part[]
     !Number.isFinite(first) && !Number.isFinite(second);
   return [
     ...createRange(range),
-    ...listInfinities(
-      isMeeting(left.low, isTaken ? right.high : right.low),
-      isMeeting(left.high, isTaken ? right.low : right.high),
-    ),
+    ...listInfinities({
+      isLow: isMeeting(left.low, isTaken ? right.high : right.low),
+      isHigh: isMeeting(left.high, isTaken ? right.low : right.high),
+    }),
   ];
 };
 
@@ -298,7 +299,7 @@ const multiplyRanges = (left: Range, right: Range): readonly Part[] => {
     return [
       ...createRange({ ...ANY_INTEGER, scale }),
       createConstant(-0),
-      ...listInfinities(true, true),
+      ...listInfinities({ isLow: true, isHigh: true }),
     ];
   }
   const products = [left.low, left.high].flatMap((first) =>
@@ -310,7 +311,7 @@ const multiplyRanges = (left: Range, right: Range): readonly Part[] => {
   return [
     ...createRange({ ...ANY_INTEGER, low, high, scale }),
     ...(isNegative && low <= 0 && high >= 0 ? [createConstant(-0)] : []),
-    ...listInfinities(low === -Infinity, high === Infinity),
+    ...listInfinities({ isLow: low === -Infinity, isHigh: high === Infinity }),
   ];
 };
 
@@ -331,8 +332,8 @@ const combineNumbers = (kind: ts.SyntaxKind, left: Part, right: Part): readonly 
     }
   }
   if (first !== undefined && second !== undefined) {
-    if (kind === Kind.PlusToken) return addRanges(first, second, false);
-    if (kind === Kind.MinusToken) return addRanges(first, second, true);
+    if (kind === Kind.PlusToken) return addRanges(first, second, { isTaken: false });
+    if (kind === Kind.MinusToken) return addRanges(first, second, { isTaken: true });
     if (kind === Kind.AsteriskToken) return multiplyRanges(first, second);
   }
   return [createTyped("number")];
