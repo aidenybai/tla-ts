@@ -22,7 +22,7 @@ export const WRONG_INVOCATION_EXCEPTION = getUnexpectedException("util.WrongInvo
 
 export const FILE_NOT_FOUND_EXCEPTION = getUnexpectedException("java.io.FileNotFoundException");
 
-const ENGINE_OVERFLOW = "Maximum call stack size exceeded";
+export const ENGINE_OVERFLOW = "Maximum call stack size exceeded";
 
 // V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with, and fails with a SyntaxError where it compiles a regular expression.
 export const isStackOverflow = (error: unknown) =>
