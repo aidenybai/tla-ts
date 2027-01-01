@@ -23,13 +23,6 @@ export interface Value {
   negated?: Value;
   /** Whether the value has its declared type, or is a read of such a value that may be undefined. Any other number may be NaN. */
   known?: "typed" | "read";
-  bounded?: BoundedWrite;
-}
-
-/** A write to an array whose type invariant claims a length, which any write past that length breaks. */
-export interface BoundedWrite {
-  isInside: Value;
-  kept: Value;
 }
 
 export interface Binding {
