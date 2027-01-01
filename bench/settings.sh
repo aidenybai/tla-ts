@@ -1,4 +1,4 @@
-VARIANTS="92e6694"
+VARIANTS="c5bb067"
 ROUNDS=9
 MINUTES=25
 JOBS_a="bench/MCBakery/MCBakery:1 bench/MCBakery/MCBakery:4 bench/GameOfLife/GameOfLife:1 bench/GameOfLife/GameOfLife:4"
