@@ -1,4 +1,11 @@
-import type { Arena, Cursor, Plain, TypedWorkerProgram } from "./typed-tier-runtime";
+import type {
+  Arena,
+  Cursor,
+  Plain,
+  TypedChunk,
+  TypedChunkResult,
+  TypedWorkerProgram,
+} from "./typed-tier-runtime";
 import type { TypedWorkers } from "./typed-tier-workers";
 
 const FIRST_STATES = 2048;
@@ -29,7 +36,8 @@ export const createInitialChecks = (
 ) => {
   const keys = states.keys;
   const parts: Part[] = [];
-  const spares: Uint8Array<SharedArrayBuffer>[] = [];
+  const spares: Pick<TypedChunk, "slot" | "bytes">[] = [];
+  let slots = 0;
   let part: Part | undefined;
   let found = 0;
   let received = 0;
@@ -43,24 +51,27 @@ export const createInitialChecks = (
     if (part !== undefined) parts.push(part);
     part = undefined;
   };
-  const finishPart = (bytes: Uint8Array<SharedArrayBuffer>, isFailed: boolean) => {
-    spares.push(bytes);
-    if (isFailed) checkPart(parts[received]);
+  const finishPart = (result: TypedChunkResult) => {
+    spares.push({ slot: result.slot, bytes: result.inputBytes });
+    if (result.isFailed) checkPart(parts[received]);
     received++;
   };
-  const getBytes = (length: number) => {
+  const getBuffer = (length: number) => {
     const spare = spares.pop();
-    if (spare !== undefined && spare.length >= length) return spare;
+    if (spare !== undefined && spare.bytes.length >= length) return spare;
     let capacity = MINIMUM_BYTES;
     while (capacity < length) capacity *= 2;
-    return new Uint8Array(new SharedArrayBuffer(capacity));
+    return {
+      slot: spare?.slot ?? slots++,
+      bytes: new Uint8Array(new SharedArrayBuffer(capacity)),
+    };
   };
   const sendParts = () => {
     for (let worker = 0; worker < workers.count; worker++) {
       while (sent < parts.length && workers.getPending(worker) < MAXIMUM_PENDING_PARTS) {
         const next = parts[sent++];
-        const bytes = getBytes(next.end - next.start);
-        bytes.set(keys.pages[next.page].subarray(next.start, next.end));
+        const buffer = getBuffer(next.end - next.start);
+        buffer.bytes.set(keys.pages[next.page].subarray(next.start, next.end));
         workers.send(worker, {
           kind: "chunk",
           isInitial: true,
@@ -68,7 +79,8 @@ export const createInitialChecks = (
           count: next.count,
           depth: 0,
           isFingerprinted: false,
-          bytes,
+          slot: buffer.slot,
+          bytes: buffer.bytes,
         });
       }
     }
@@ -77,7 +89,7 @@ export const createInitialChecks = (
     while (received < sent) {
       const result = workers.take(parts[received].first);
       if (result === undefined) return;
-      finishPart(result.inputBytes, result.isFailed);
+      finishPart(result);
     }
   };
   return {
@@ -113,7 +125,7 @@ export const createInitialChecks = (
         }
         if (received === parts.length) return;
         const result = workers.receive(parts[received].first, () => false);
-        finishPart(result.inputBytes, result.isFailed);
+        finishPart(result);
       }
     },
     isLoaded: () => found > FIRST_STATES,
