@@ -7,6 +7,7 @@ import {
   getReflected,
   HELD_KEY,
   isOfProgram,
+  isRunningObject,
   isTypeOnly,
   PASSIVE_NAMES,
   READING_METHODS,
@@ -131,7 +132,9 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
       BUILTIN_METHODS.has(getName(name) ?? "") ||
       isOfProgram(name, checker) ||
       (ts.isIdentifier(holder) &&
-        (holder.text === "console" || getGlobalEffect(holder) === "none") &&
+        (holder.text === "console" ||
+          isRunningObject(holder) ||
+          getGlobalEffect(holder) === "none") &&
         !isOfProgram(holder, checker))
     );
   };
@@ -170,6 +173,7 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
     return (
       run !== undefined &&
       (isKnownCallee(run) ||
+        (ts.isIdentifier(run) && isRunningObject(run)) ||
         (ts.isIdentifier(run) && PASSIVE_NAMES.has(run.text) && !isOfProgram(run, checker)))
     );
   };

@@ -1523,6 +1523,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           held.proxy === undefined &&
           held.prototype !== null &&
           heap.isIntrinsic(held.prototype) &&
+          [...(held.entries ?? [])].flat().every(isPrimitive) &&
           [...held.properties.values()].every(
             (property) =>
               property.kind === "data" &&
@@ -1548,6 +1549,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           (name) => isContents(name) && stopping.every((part) => isNeverStopped(part, name)),
         ) ||
         (listPushedAnywhere(value.code).some(isContents) &&
+          ![...heap.loaded].some(
+            (holder) => holder instanceof JsObject && listParts(holder).includes(contents),
+          ) &&
           files.every((file) => isOnlyPushedTo(file, isContents)))
       );
     };

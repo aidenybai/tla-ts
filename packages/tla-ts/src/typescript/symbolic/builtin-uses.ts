@@ -15,6 +15,7 @@ import {
   isPropertyName,
 } from "./read-state";
 import {
+  CALLING_METHODS,
   isKnownObjectCall,
   isMemberAccess,
   isPureObjectCall,
@@ -692,8 +693,22 @@ const addNamed = (keys: readonly Key[], changes: ChangedKeys): readonly Key[] =>
   return [];
 };
 
+/** Whether code runs Object as a function, which gives its argument back. */
+export const isRunningObject = (node: ts.Identifier) => {
+  const callee = getOutermostCast(node);
+  const user = callee.parent;
+  return (
+    node.text === "Object" &&
+    (isCalled(callee) ||
+      (isMemberAccess(user) && CALLING_METHODS.has(getKeyText(user) ?? "") && isCalled(user)) ||
+      (ts.isCallExpression(user) &&
+        user.arguments[0] === callee &&
+        RUNNING_METHODS.has(getReflected(user) ?? "")))
+  );
+};
+
 const isOnlyReading = (node: ts.Identifier) => {
-  if (node.text === "Object" && isCalled(getOutermostCast(node))) return true;
+  if (isRunningObject(node)) return true;
   const key = isMemberAccess(node.parent) ? (getKeyText(node.parent) ?? "") : "";
   if (key === "getPrototypeOf" || key === "prototype") return true;
   if (!isCalled(node.parent)) return false;

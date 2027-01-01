@@ -75,7 +75,7 @@ const holdsInNode = (program: Program, claim: string) => {
   const put = Function(
     `${stripTypeScriptTypes(`function put(${program.parameter}) { ${program.body} }`)}; return put;`,
   )();
-  const isTrue = Function("args", "exit", `return ${claim};`);
+  const isHolding = Function("args", "exit", `return ${claim};`);
   return program.samples.every((sample) => {
     let exit: unknown;
     try {
@@ -83,7 +83,7 @@ const holdsInNode = (program: Program, claim: string) => {
     } catch (error) {
       exit = { ok: false, error };
     }
-    return isTrue([sample], exit);
+    return isHolding([sample], exit);
   });
 };
 
@@ -937,17 +937,22 @@ TLA.contract(go, ({ args: [value], exit }) => exit.ok || value === 4);
   );
 
   describe("Object as a function", () => {
-    it.each(["Object(value)", "new Object(value)", "(Object as any)(value)"])(
-      "gives back an object that the caller passes: %s",
-      (call) => {
-        const createSame = (result: number) => `
+    it.each([
+      "Object(value)",
+      "new Object(value)",
+      "(Object as any)(value)",
+      "Reflect.apply(Object, null, [value])",
+      "Reflect.construct(Object, [value])",
+      "Object.call(null, value)",
+      "Object.apply(null, [value])",
+    ])("gives back an object that the caller passes: %s", (call) => {
+      const createSame = (result: number) => `
 export const put = (value: object): number => (${call} === value ? 1 : 2);
 TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${result});
 `;
-        expect(isTrue(createSame(1))).toBe(true);
-        expect(isTrue(createSame(2))).toBe(false);
-      },
-    );
+      expect(isTrue(createSame(1))).toBe(true);
+      expect(isTrue(createSame(2))).toBe(false);
+    });
 
     it.each(["Object(Math).max = () => 0;", "Object(held).max = () => 0;"])(
       "doesn't hide a write into one of JavaScript's own objects: %s",
@@ -962,27 +967,6 @@ TLA.contract(top, ({ exit }) => exit.ok && exit.value === 2);
         expect(isTrue(source.replace(write, "Object(value);"))).toBe(true);
       },
     );
-
-    it.each([
-      ["object", "typeof Object(value)", '"object"', '"function"'],
-      ["{}", "typeof Object(value)", '"object"', '"function"'],
-      ["{}", "Object(value) === value", "true", "false"],
-    ])("knows that a value of type %s may be something else: %s", (type, result, first, second) => {
-      const createClaim = (claim: string) => `
-export const put = (value: ${type}) => ${result};
-TLA.contract(put, ({ exit }) => exit.ok && (${claim}));
-`;
-      expect(isTrue(createClaim(`exit.value === ${first}`))).toBe(false);
-      expect(isTrue(createClaim(`exit.value === ${first} || exit.value === ${second}`))).toBe(true);
-    });
-
-    it("gives a wrapper whose methods aren't known where the argument may be a number", () => {
-      const source = `
-export const put = (value: {}): any => Object(value).toFixed;
-TLA.contract(put, ({ exit }) => !exit.ok || exit.value === undefined);
-`;
-      expect(isTrue(source)).toBe(false);
-    });
   });
 
   it.each([

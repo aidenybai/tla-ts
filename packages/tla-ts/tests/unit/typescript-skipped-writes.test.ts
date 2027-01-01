@@ -549,6 +549,10 @@ TLA.contract(size, ({ exit }) => exit.ok && exit.value <= ${most});
     ],
     ["new Array(12 - box.used); box.used += 1; kept.push(1);", "const box = { used: 0 };"],
     ["same.push(...(kept.length < 13 ? [1] : []));", "const same = kept;"],
+    [
+      "JSON.parse(all.get(0)!.length < 13 ? '1' : '{'); kept.push(1);",
+      "const all = new Map([[0, kept]]);",
+    ],
   ])("keep the bound of a list that stops growing: %s", (add, setup) => {
     const createStopping = (most: number) => `
 const kept: number[] = [];

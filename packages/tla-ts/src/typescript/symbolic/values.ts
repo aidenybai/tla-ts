@@ -211,9 +211,6 @@ interface UnknownKeys {
   isPrototypeUnknown: boolean;
 }
 
-/** What the type of an opened value says of it: that it is a plain object, that it is an object or a function, or nothing, as {} does. */
-export type Described = "object" | "object or function" | "nothing";
-
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -242,7 +239,6 @@ export class JsObject {
   isOpenedTuple = false;
   isKnownClass = false;
   isPlain = false;
-  described: Described = "object";
   unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;

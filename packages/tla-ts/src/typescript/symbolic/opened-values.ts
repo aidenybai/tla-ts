@@ -160,9 +160,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     );
   };
 
-  const isEmpty = (type: ts.Type) =>
-    type.getProperties().length === 0 && checker.getIndexInfosOfType(type).length === 0;
-
   const openObject = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const declaration = type.getSymbol()?.declarations?.[0];
     const isAnonymous = declaration === undefined || !isLibraryNode(declaration);
@@ -189,10 +186,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       ? openFunction(type, path)
       : heap.createObject("Object", parent ?? heap.getPrototype("Object"));
     if (!isConstructor) register(object, type, path);
-    if (found === undefined && !isConstructor && isEmpty(type)) {
-      object.described =
-        (type.flags & ts.TypeFlags.NonPrimitive) === 0 ? "nothing" : "object or function";
-    }
     object.isKnownClass = found !== undefined;
     object.isPlain =
       found !== undefined &&

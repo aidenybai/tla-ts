@@ -260,7 +260,7 @@ export const isHoldingChange = (node: ts.Node) => {
   return key !== undefined && isChangingName(key) && !isCalled(node) && !isInTarget(node);
 };
 
-const CALLING_METHODS = new Set(["apply", "bind", "call"]);
+export const CALLING_METHODS = new Set(["apply", "bind", "call"]);
 
 /** Whether a name in code only calls a function through a method such as `call`. */
 export const isCallingMethod = (node: ts.Node) =>
