@@ -172,7 +172,7 @@ XMLHttpRequest_overrideMimeType(s, this, a) ==
 XMLHttpRequest_get_responseType(s, this) == Ok(s, Xhr(s, this).type)
 XMLHttpRequest_set_responseType(s, this, v) ==
   LET slots == Xhr(s, this) IN
-  IF slots.state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isSync /\ WebPage(s).worker = Absent THEN WebThrow(s, "InvalidAccessError") ELSE Ok(SetSlots(s, this, [type |-> v]), Undefined)
+  IF v = SV("document") /\ WebPage(s).worker # Absent THEN Ok(s, Undefined) ELSE IF slots.state \in {3, 4} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.isSync /\ WebPage(s).worker = Absent THEN WebThrow(s, "InvalidAccessError") ELSE Ok(SetSlots(s, this, [type |-> v]), Undefined)
 XhrOwnMime(slots) == LET mime == FetchMime(slots.response.list) IN IF mime = Absent THEN MimeParse(N("text/xml")) ELSE mime
 XhrMime(slots) == IF slots.mime = Absent THEN XhrOwnMime(slots) ELSE slots.mime
 XhrEncoding(slots) ==
@@ -203,7 +203,7 @@ XhrDocument(s, this) ==
       parsed == IF isHtml THEN [s |-> HtmlParse(HtmlNewParser(doc.s, doc.v, text)).s, v |-> doc.v] ELSE XmlDocument(s, text, MimeEssence(mime), url)
   IN IF slots.response.bytes = Absent \/ ~(isHtml \/ MimeIsXml(mime)) \/ (isHtml /\ slots.type = EmptyStr) THEN Ok(s, Null)
      ELSE IF parsed.v = Null THEN Ok(SetSlots(parsed.s, this, [object |-> Null]), Null)
-     ELSE Ok(SetSlots(SetSlots(parsed.s, parsed.v, [charset |-> EncodingSniff(slots.bytes, name).name]), this, [object |-> parsed.v]), parsed.v)
+     ELSE Ok(SetSlots(SetSlots(parsed.s, parsed.v, [charset |-> EncodingSniff(slots.bytes, name).name, modified |-> NetDate(slots.response.list, N("last-modified"))]), this, [object |-> parsed.v]), parsed.v)
 XMLHttpRequest_get_responseXML(s, this) ==
   LET slots == Xhr(s, this) IN
   IF slots.type \notin {EmptyStr, SV("document")} THEN WebThrow(s, "InvalidStateError") ELSE IF slots.state # 4 THEN Ok(s, Null) ELSE IF slots.object # Null THEN Ok(s, slots.object) ELSE XhrDocument(s, this)

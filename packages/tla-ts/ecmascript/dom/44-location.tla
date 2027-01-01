@@ -16,14 +16,15 @@ WebBaseUrl(s, doc) ==
   IN IF bases = <<>> THEN WebSlotOr(s, doc, "baseOverride", fallback) ELSE IF WebFlag(s, bases[1], "isRefused") THEN fallback
      ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
 \* Parses a URL whose query is in the encoding of a document (HTML §2.4.2).
-WebEncodingParse(s, doc, units) ==
-  LET charset == WebCharset(s, doc)
+WebEncodingParse(s, doc, given) ==
+  LET units == WebScalars(given)
+      charset == WebCharset(s, doc)
       base == WebBaseUrl(s, doc)
       hash == WebFirstOf(units, {35}, 1)
       mark == WebFirstOf(units, {63}, 1)
       Miss(point) == N("%26%23") \o IntUnits(point) \o N("%3B")
       Octet(c) == IF c < 128 THEN <<c>> ELSE <<37, HexDigit(c \div 16), HexDigit(c % 16)>>
-      query == ConcatMap(EncodingEncode(charset, WebScalars(SubSeq(units, mark, hash - 1)), Miss), Octet)
+      query == ConcatMap(EncodingEncode(charset, SubSeq(units, mark, hash - 1), Miss), Octet)
       plain == WebParseUrl(units, base)
       isPlain == charset = "UTF-8" \/ mark >= hash \/ (\A i \in DOMAIN units : units[i] < 128 /\ (charset = "ISO-2022-JP" => units[i] \notin {14, 15, 27}))
   IN IF isPlain THEN plain ELSE IF ~plain.ok \/ plain.url.scheme \notin {N("http"), N("https"), N("file"), N("ftp")} THEN plain
