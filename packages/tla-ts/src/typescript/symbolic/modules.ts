@@ -474,7 +474,7 @@ export const runModules = (
     executeModule(module);
   };
 
-  const main = load(entry.fileName, entry);
+  const main = load(system.realpath(system.resolvePath(entry.fileName)), entry);
   linkPending();
   executeGraph(main, new Set());
   const listExports = (module: Module, holders: readonly Module[]): [string, Binding][] =>
