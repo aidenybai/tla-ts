@@ -1159,9 +1159,11 @@ const copyFrames = (
 ): void => {
   const lets = boundSubstitutions.lets;
   const replacedBodies = boundSubstitutions.replacedBodies;
+  const earlier = replacedBodies.get(source) ?? [];
   const replaced = substitutedExpressions.get(source);
-  if (replaced && substitutedExpressions.has(target)) {
-    replacedBodies.set(target, [...(replacedBodies.get(source) ?? []), replaced]);
+  const substitution = substitutedExpressions.get(target);
+  if (replaced && substitution) {
+    replacedBodies.set(target, substitution === replaced ? earlier : [...earlier, replaced]);
   }
   const frames = substitutionFrames.get(source);
   if (frames) substitutionFrames.set(target, frames);
