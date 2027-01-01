@@ -20,9 +20,13 @@ const copy = document.createElement("canvas").getContext("2d");
 copy.drawImage(canvas, 0, 0);
 expectSame("the upper row of the picture", copy.getImageData(0, 0, 2, 1).data, "255,0,0,255,0,0,255,128");
 expectSame("the lower row of the picture", copy.getImageData(1, 1, 1, 1).data, "255,0,0,255");
+const unseen = new OffscreenCanvas(1, 1).getContext("webgl");
+unseen.clearColor(1, 0, 0, 1);
+unseen.clear(unseen.COLOR_BUFFER_BIT);
 requestAnimationFrame(() => setTimeout(() => {
   gl.flush();
   expectSame("the emptied pixel", readPixel(gl, 0, 0), "0,0,0,0");
+  expectSame("the pixel that no page shows", readPixel(unseen, 0, 0), "255,0,0,255");
 }, 100));
 `),
   ).toEqual([undefined, undefined]);

@@ -1,7 +1,7 @@
 \* Shaders and programs of WebGL (WebGL 1.0 §5.14.9 and §5.14.10). A shader has the slots type, source, code, Absent before it is compiled, log and holders, the number
 \* of the programs it is attached to. A program has
 \*   shaders, the attached ones, bound, a function from the names of attributes to the indices that the page gives them, log and isValid
-\*   made, the executable, or Absent after a link that failed, links, how often it was linked, and values, the components of each uniform by the name of its variable
+\*   made, the executable, or Absent after a link that failed, link, a mark of the last link, and values, the components of each uniform by the name of its variable
 \*   asked, the varyings that transform feedback captures, and bindings, the binding point of each block.
 \* An executable has the code of both shaders, attributes, each [name, type, location, picks], uniforms, each [name, type, size, variable, at], where at counts the
 \* components before it in the variable, and varyings, each [from, to, isFlat].
@@ -16,7 +16,7 @@ WebGLRenderingContextBase_createShader(s, this, a) ==
       made == GlMake(s, this, "WebGLShader", [type |-> type, source |-> <<>>, code |-> Absent, log |-> <<>>, holders |-> 0])
   IN IF type \notin {GLenum.VERTEX_SHADER, GLenum.FRAGMENT_SHADER} THEN GlFailNull(s, this, GLenum.INVALID_ENUM) ELSE Ok(made.s, made.v)
 WebGLRenderingContextBase_createProgram(s, this, a) ==
-  LET made == GlMake(s, this, "WebGLProgram", [shaders |-> <<>>, bound |-> <<>>, made |-> Absent, links |-> 0, log |-> <<>>, isValid |-> FALSE, values |-> <<>>, asked |-> [names |-> <<>>, mode |-> GLenum.INTERLEAVED_ATTRIBS], bindings |-> <<>>]) IN Ok(made.s, made.v)
+  LET made == GlMake(s, this, "WebGLProgram", [shaders |-> <<>>, bound |-> <<>>, made |-> Absent, link |-> Null, log |-> <<>>, isValid |-> FALSE, values |-> <<>>, asked |-> [names |-> <<>>, mode |-> GLenum.INTERLEAVED_ATTRIBS], bindings |-> <<>>]) IN Ok(made.s, made.v)
 GlUnheld(s, shader) == SetSlots(s, shader, [holders |-> Slots(s, shader).holders - 1])
 \* Lets go of the shaders of a program that isn't there any more.
 GlReleased(s, program) == IF program = Null THEN s ELSE IF GlIsThere(s, program) THEN s ELSE SetSlots(WebFold(GlUnheld, s, Slots(s, program).shaders), program, [shaders |-> <<>>])
@@ -160,8 +160,9 @@ WebGLRenderingContextBase_linkProgram(s, this, a) ==
       made == [feedback |-> captured.list, mode |-> slots.asked.mode, blocks |-> GlBlocks(vertex, fragment)] @@ GlLinked(vertex, fragment, placed)
       values == WebFold(LAMBDA held, one : (one.name :> GlslZero(one.type).v) @@ held, <<>>, made.variables)
       whole == IF error # Absent THEN error ELSE captured.error
-  IN IF ~GlIsThere(s, a[1]) THEN GlFail(s, this, GLenum.INVALID_VALUE) ELSE IF GlIsCapturing(s, this, a[1]) THEN GlFail(s, this, GLenum.INVALID_OPERATION) ELSE IF whole # Absent THEN Ok(SetSlots(s, a[1], [made |-> Absent, links |-> slots.links + 1, log |-> whole \o N("\n"), isValid |-> FALSE]), Undefined)
-     ELSE Ok(SetSlots(s, a[1], [made |-> made, links |-> slots.links + 1, log |-> <<>>, isValid |-> FALSE, values |-> values, bindings |-> Repeat(0, Len(made.blocks)) \o <<>>]), Undefined)
+      link == GlMark(s)
+  IN IF ~GlIsThere(s, a[1]) THEN GlFail(s, this, GLenum.INVALID_VALUE) ELSE IF GlIsCapturing(s, this, a[1]) THEN GlFail(s, this, GLenum.INVALID_OPERATION) ELSE IF whole # Absent THEN Ok(SetSlots(link.s, a[1], [made |-> Absent, link |-> link.v, log |-> whole \o N("\n"), isValid |-> FALSE]), Undefined)
+     ELSE Ok(SetSlots(link.s, a[1], [made |-> made, link |-> link.v, log |-> <<>>, isValid |-> FALSE, values |-> values, bindings |-> Repeat(0, Len(made.blocks)) \o <<>>]), Undefined)
 WebGLRenderingContextBase_validateProgram(s, this, a) ==
   LET slots == Slots(s, a[1]) IN IF ~GlIsThere(s, a[1]) THEN GlFail(s, this, GLenum.INVALID_VALUE) ELSE Ok(SetSlots(s, a[1], [isValid |-> slots.made # Absent]), Undefined)
 WebGLRenderingContextBase_useProgram(s, this, a) ==
@@ -239,7 +240,7 @@ WebGLRenderingContextBase_getUniformLocation(s, this, a) ==
   LET slots == Slots(s, a[1])
       name == a[2].value
       found == GlUniformAt(slots.made.uniforms, name)
-      made == GlMake(s, this, "WebGLUniformLocation", [program |-> a[1], links |-> slots.links, row |-> found.row, element |-> found.element])
+      made == GlMake(s, this, "WebGLUniformLocation", [program |-> a[1], link |-> slots.link, row |-> found.row, element |-> found.element])
   IN CASE ~GlIsThere(s, a[1]) -> GlFailNull(s, this, GLenum.INVALID_VALUE)
        [] slots.made = Absent -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
        [] ~GlIsName(s, this, name) -> GlFailNull(s, this, GLenum.INVALID_VALUE)
@@ -256,7 +257,7 @@ WebGLRenderingContextBase_getUniform(s, this, a) ==
       isOne == size = 1
   IN CASE ~GlIsThere(s, a[1]) -> GlFailNull(s, this, GLenum.INVALID_VALUE)
        [] slots.made = Absent -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
-       [] place.program # a[1] \/ place.links # slots.links -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
+       [] place.program # a[1] \/ place.link # slots.link -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
        [] of = "bool" -> IF isOne THEN Ok(s, Bool(parts[1])) ELSE GlBooleans(s, parts)
        [] isOne -> Ok(s, Num(parts[1]))
        [] of = "float" -> GlArrayOf(s, parts, "Float32Array", "float32")
@@ -275,7 +276,7 @@ GlUniformError(s, this, location, kind, shape, list) ==
         CASE type.k = "sampler" -> kind = "int" /\ ~isMatrix /\ shape.n = 1
           [] type.k = "mat" -> shape = type
           [] OTHER -> ~isMatrix /\ shape.n = type.n /\ (type.of = kind \/ type.of = "bool")
-  IN IF program = Null THEN GLenum.INVALID_OPERATION ELSE IF place.program # program \/ place.links # Slots(s, program).links \/ Slots(s, program).made = Absent THEN GLenum.INVALID_OPERATION
+  IN IF program = Null THEN GLenum.INVALID_OPERATION ELSE IF place.program # program \/ place.link # Slots(s, program).link \/ Slots(s, program).made = Absent THEN GLenum.INVALID_OPERATION
      ELSE IF Len(list) < GlslSize(shape) \/ Len(list) % GlslSize(shape) # 0 THEN GLenum.INVALID_VALUE ELSE IF ~isFit \/ (row.size = 1 /\ Len(list) > size) THEN GLenum.INVALID_OPERATION
      ELSE IF type.k = "sampler" /\ \E k \in DOMAIN list : IF list[k].k = "int" THEN list[k].i \notin 0..(GlUnits - 1) ELSE TRUE THEN GLenum.INVALID_VALUE ELSE Absent
 GlSetUniform(s, this, location, kind, shape, list) ==

@@ -2,8 +2,9 @@
 \* those of three dimensions. Besides those of every context, one of WebGL 2.0 has the slots
 \*   samplers, a function from the number of a unit to its sampler, queries, a function from a target to the query that is active, draws and reads, the draw buffers and
 \*   the read buffer of the canvas, and points and feedback as in 94-webgl-blocks.tla.
-\* A query has target, 0 until it began, count and isReady, and a sync object isReady. Both get ready in a task of their own, since a page can't wait for them.
-GlTwoStart == [samplers |-> <<>>, queries |-> <<>>, draws |-> <<GLenum.BACK>>, reads |-> GLenum.BACK, points |-> Repeat(GlPointStart, GlMostPoints) \o <<>>, feedback |-> GlFeedbackStart]
+\* A query has target, 0 until it began, count and fence, and a sync object fence, the mark that
+\* it waits for, or Null. What ends while a context's mark waits shares it, and one task passes it, so a page that asks again and again has no more tasks.
+GlTwoStart == [samplers |-> <<>>, queries |-> <<>>, draws |-> <<GLenum.BACK>>, reads |-> GLenum.BACK, points |-> Repeat(GlPointStart, GlMostPoints) \o <<>>, feedback |-> GlFeedbackStart, fence |-> Null]
 GlTwoRows == << <<GlFeedbackName, "object", Null>> >>
 GlTwoLimitRows ==
   << <<GLenum.MAX_3D_TEXTURE_SIZE, "int", GlMostDeep>>, <<GLenum.MAX_ARRAY_TEXTURE_LAYERS, "int", GlMostLayers>>, <<GLenum.MAX_CLIENT_WAIT_TIMEOUT_WEBGL, "int", 0>>, <<GLenum.MAX_COLOR_ATTACHMENTS, "int", GlMostColors>>,
@@ -82,7 +83,7 @@ GlCounted(s, this, hasPassed) ==
   LET held == {target \in GlAnySamples : GlActiveQuery(s, this, target) # Null}
       query == GlActiveQuery(s, this, CHOOSE target \in held : TRUE)
   IN IF Slots(s, this).version = 1 \/ ~hasPassed THEN s ELSE IF held = {} THEN s ELSE SetSlots(s, query, [count |-> 1])
-WebGL2RenderingContextBase_createQuery(s, this, a) == LET made == GlMake(s, this, "WebGLQuery", [isBound |-> FALSE, target |-> 0, count |-> 0, isReady |-> FALSE]) IN Ok(made.s, made.v)
+WebGL2RenderingContextBase_createQuery(s, this, a) == LET made == GlMake(s, this, "WebGLQuery", [isBound |-> FALSE, target |-> 0, count |-> 0, fence |-> Null]) IN Ok(made.s, made.v)
 WebGL2RenderingContextBase_isQuery(s, this, a) == Ok(s, GlIsKnown(s, this, a[1]))
 WebGL2RenderingContextBase_deleteQuery(s, this, a) ==
   LET queries == Slots(s, this).queries IN IF ~GlIsLive(s, a[1]) THEN Ok(s, Undefined) ELSE GlDone(GlDelete(s, a[1]), this, [queries |-> [target \in DOMAIN queries |-> IF queries[target] = a[1] THEN Null ELSE queries[target]]])
@@ -93,34 +94,39 @@ WebGL2RenderingContextBase_beginQuery(s, this, a) ==
       isBusy == \E one \in peers : GlActiveQuery(s, this, one) # Null
       isActive == a[2] \in {GlActiveQuery(s, this, one) : one \in GlQueryTargets}
   IN IF target \notin GlQueryTargets THEN GlFail(s, this, GLenum.INVALID_ENUM) ELSE IF GlIsSpent(s, a[2]) \/ isBusy \/ isActive \/ slots.target \notin {0, target} THEN GlFail(s, this, GLenum.INVALID_OPERATION)
-     ELSE GlDone(SetSlots(s, a[2], [isBound |-> TRUE, target |-> target, count |-> 0, isReady |-> FALSE]), this, [queries |-> (target :> a[2]) @@ Slots(s, this).queries])
-GlReadyLater(s, object) == CanvasTask(s, [step |-> "ready", context |-> object])
-GlMakeReady(s, object) == SetSlots(s, object, [isReady |-> TRUE])
+     ELSE GlDone(SetSlots(s, a[2], [isBound |-> TRUE, target |-> target, count |-> 0, fence |-> Null]), this, [queries |-> (target :> a[2]) @@ Slots(s, this).queries])
+GlReadyLater(s, this, object) ==
+  LET fence == Slots(s, this).fence
+      made == GlMark(s)
+  IN IF fence # Null THEN SetSlots(s, object, [fence |-> fence])
+     ELSE CanvasTask(SetSlots(SetSlots(made.s, object, [fence |-> made.v]), this, [fence |-> made.v]), [step |-> "ready", context |-> this, fence |-> made.v])
+GlMakeReady(s, this, fence) == SetSlots(SetSlots(s, fence, [isPassed |-> TRUE]), this, [fence |-> Null])
+GlIsReady(s, object) == LET fence == Slots(s, object).fence IN IF fence = Null THEN FALSE ELSE Slots(s, fence).isPassed
 WebGL2RenderingContextBase_endQuery(s, this, a) ==
   LET target == GlInt(a[1]) query == GlActiveQuery(s, this, target) IN
-  IF target \notin GlQueryTargets THEN GlFail(s, this, GLenum.INVALID_ENUM) ELSE IF query = Null THEN GlFail(s, this, GLenum.INVALID_OPERATION) ELSE GlDone(GlReadyLater(s, query), this, [queries |-> (target :> Null) @@ Slots(s, this).queries])
+  IF target \notin GlQueryTargets THEN GlFail(s, this, GLenum.INVALID_ENUM) ELSE IF query = Null THEN GlFail(s, this, GLenum.INVALID_OPERATION) ELSE GlDone(GlReadyLater(s, this, query), this, [queries |-> (target :> Null) @@ Slots(s, this).queries])
 WebGL2RenderingContextBase_getQuery(s, this, a) == IF GlInt(a[1]) \notin GlQueryTargets \/ GlInt(a[2]) # GLenum.CURRENT_QUERY THEN GlFailNull(s, this, GLenum.INVALID_ENUM) ELSE Ok(s, GlActiveQuery(s, this, GlInt(a[1])))
 WebGL2RenderingContextBase_getQueryParameter(s, this, a) ==
   LET slots == Slots(s, a[1]) name == GlInt(a[2]) IN
   IF GlIsSpent(s, a[1]) \/ slots.target = 0 \/ GlActiveQuery(s, this, slots.target) = a[1] THEN GlFailNull(s, this, GLenum.INVALID_OPERATION)
-  ELSE CASE name = GLenum.QUERY_RESULT_AVAILABLE -> Ok(s, Bool(slots.isReady)) [] name = GLenum.QUERY_RESULT -> Ok(s, IntV(slots.count)) [] OTHER -> GlFailNull(s, this, GLenum.INVALID_ENUM)
+  ELSE CASE name = GLenum.QUERY_RESULT_AVAILABLE -> Ok(s, Bool(GlIsReady(s, a[1]))) [] name = GLenum.QUERY_RESULT -> Ok(s, IntV(slots.count)) [] OTHER -> GlFailNull(s, this, GLenum.INVALID_ENUM)
 
 \* Sync objects.
 WebGL2RenderingContextBase_fenceSync(s, this, a) ==
-  LET made == GlMake(s, this, "WebGLSync", [isBound |-> TRUE, isReady |-> FALSE]) IN
-  IF GlInt(a[1]) # GLenum.SYNC_GPU_COMMANDS_COMPLETE THEN GlFailNull(s, this, GLenum.INVALID_ENUM) ELSE IF GlInt(a[2]) # 0 THEN GlFailNull(s, this, GLenum.INVALID_VALUE) ELSE Ok(GlReadyLater(made.s, made.v), made.v)
+  LET made == GlMake(s, this, "WebGLSync", [isBound |-> TRUE, fence |-> Null]) IN
+  IF GlInt(a[1]) # GLenum.SYNC_GPU_COMMANDS_COMPLETE THEN GlFailNull(s, this, GLenum.INVALID_ENUM) ELSE IF GlInt(a[2]) # 0 THEN GlFailNull(s, this, GLenum.INVALID_VALUE) ELSE Ok(GlReadyLater(made.s, this, made.v), made.v)
 WebGL2RenderingContextBase_isSync(s, this, a) == Ok(s, GlIsKnown(s, this, a[1]))
 WebGL2RenderingContextBase_deleteSync(s, this, a) == Ok(IF a[1] = Null THEN s ELSE GlDelete(s, a[1]), Undefined)
 WebGL2RenderingContextBase_clientWaitSync(s, this, a) ==
   LET Lacking(error) == Ok(GlNote(s, this, error), IntV(GLenum.WAIT_FAILED)) IN
   IF Slots(s, this).loss # Absent THEN Ok(s, IntV(GLenum.WAIT_FAILED)) ELSE IF GlIsSpent(s, a[1]) THEN Lacking(GLenum.INVALID_OPERATION) ELSE IF GlInt(a[2]) \notin {0, GLenum.SYNC_FLUSH_COMMANDS_BIT} THEN Lacking(GLenum.INVALID_VALUE)
-  ELSE IF NumLess(PosZero, a[3].value) THEN Lacking(GLenum.INVALID_OPERATION) ELSE Ok(s, IntV(IF Slots(s, a[1]).isReady THEN GLenum.ALREADY_SIGNALED ELSE GLenum.TIMEOUT_EXPIRED))
+  ELSE IF NumLess(PosZero, a[3].value) THEN Lacking(GLenum.INVALID_OPERATION) ELSE Ok(s, IntV(IF GlIsReady(s, a[1]) THEN GLenum.ALREADY_SIGNALED ELSE GLenum.TIMEOUT_EXPIRED))
 WebGL2RenderingContextBase_waitSync(s, this, a) ==
   IF GlIsSpent(s, a[1]) THEN GlFail(s, this, GLenum.INVALID_OPERATION) ELSE IF GlInt(a[2]) # 0 \/ ~NumEqual(a[3].value, NumFromInt(-1)) THEN GlFail(s, this, GLenum.INVALID_VALUE) ELSE Ok(s, Undefined)
 WebGL2RenderingContextBase_getSyncParameter(s, this, a) ==
   LET name == GlInt(a[2]) IN
   IF GlIsSpent(s, a[1]) THEN GlFailNull(s, this, GLenum.INVALID_OPERATION)
-  ELSE CASE name = GLenum.OBJECT_TYPE -> Ok(s, IntV(GLenum.SYNC_FENCE)) [] name = GLenum.SYNC_STATUS -> Ok(s, IntV(IF Slots(s, a[1]).isReady THEN GLenum.SIGNALED ELSE GLenum.UNSIGNALED)) [] name = GLenum.SYNC_CONDITION -> Ok(s, IntV(GLenum.SYNC_GPU_COMMANDS_COMPLETE))
+  ELSE CASE name = GLenum.OBJECT_TYPE -> Ok(s, IntV(GLenum.SYNC_FENCE)) [] name = GLenum.SYNC_STATUS -> Ok(s, IntV(IF GlIsReady(s, a[1]) THEN GLenum.SIGNALED ELSE GLenum.UNSIGNALED)) [] name = GLenum.SYNC_CONDITION -> Ok(s, IntV(GLenum.SYNC_GPU_COMMANDS_COMPLETE))
          [] name = GLenum.SYNC_FLAGS -> Ok(s, IntV(0)) [] OTHER -> GlFailNull(s, this, GLenum.INVALID_ENUM)
 
 \* Draw buffers and the read buffer. Those of a framebuffer can be its own points alone, and the one of the canvas BACK.

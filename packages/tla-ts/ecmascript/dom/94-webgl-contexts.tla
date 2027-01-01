@@ -1,13 +1,13 @@
 \* WebGL rendering contexts (WebGL 1.0 and 2.0, https://registry.khronos.org/webgl/specs/latest/). GLenum, which the build writes, maps the names of the
 \* constants to their values. A context's slots are
 \*   canvas, version, asked and attributes, the creation parameters as asked for and as they are
-\*   loss, Absent or [isRestorable] while the context is lost, and era, which grows each time it is restored
+\*   loss, Absent or [isRestorable] while the context is lost, and era, a mark that is new each time it is restored
 \*   errors, the error flags that are set, and extensions, the objects of the enabled extensions by name
 \*   state, a function from the constant that getParameter takes to the value
 \*   units, what each texture unit binds, by the constant of the target, arrays, the default vertex array: [elements, list],
 \*   and array, the vertex array object that is bound, or Null
 \*   buffers, the drawing buffer as [color, depth, stencil] of images as in 94-webgl-pixels.tla, format, its sized format, size and space,
-\*   and shownIn, the frame that shows what was drawn to it, or Absent.
+\*   and stage, which is drawn until a frame shows what was drawn to it, then shown, and Absent where no frame empties it.
 \* The limits are the least that OpenGL ES 3.0 allows (tables 6.28 to 6.35), for both versions. This host draws without a graphics processor, so a page that asks
 \* for failIfMajorPerformanceCaveat gets no context.
 GlOnes == StrToNum(N("4294967295"))
@@ -54,15 +54,16 @@ GlArraysStart == [elements |-> Null, list |-> Repeat(GlAttributeStart, GlAttribu
 \* What a context is at first, and again once it is restored.
 GlStart(version, attributes, format, size) ==
   [errors |-> <<>>, extensions |-> <<>>, state |-> GlTable(GlRows(size) \o (IF version = 2 THEN GlMoreRows \o GlTwoRows ELSE <<>>)), units |-> Repeat(<<>>, GlUnits) \o <<>>, arrays |-> GlArraysStart, array |-> Null,
-   currents |-> Repeat([kind |-> "float", list |-> <<PosZero, PosZero, PosZero, OneNum>>], GlAttributes) \o <<>>, buffers |-> GlBuffersOf(attributes, format, size), size |-> size, format |-> format, shownIn |-> Absent] @@ (IF version = 2 THEN GlTwoStart ELSE <<>>)
+   currents |-> Repeat([kind |-> "float", list |-> <<PosZero, PosZero, PosZero, OneNum>>], GlAttributes) \o <<>>, buffers |-> GlBuffersOf(attributes, format, size), size |-> size, format |-> format, stage |-> Absent] @@ (IF version = 2 THEN GlTwoStart ELSE <<>>)
 GlModes == [webgl |-> 1, webgl2 |-> 2]
 GlGetContext(s, canvas, mode, options) ==
   LET Is(name) == options[name] = True
       attributes == [options EXCEPT !["antialias"] = False]
       size == GlSize(s, canvas)
       format == IF Is("alpha") THEN GLenum.RGBA8 ELSE GLenum.RGB8
-      made == WebAlloc(s, IF mode = "webgl" THEN "WebGLRenderingContext" ELSE "WebGL2RenderingContext",
-                       [canvas |-> canvas, version |-> GlModes[mode], asked |-> options, attributes |-> attributes, loss |-> Absent, era |-> 1, space |-> N("srgb"), unpackSpace |-> N("srgb")] @@ GlStart(GlModes[mode], attributes, format, size))
+      era == GlMark(s)
+      made == WebAlloc(era.s, IF mode = "webgl" THEN "WebGLRenderingContext" ELSE "WebGL2RenderingContext",
+                       [canvas |-> canvas, version |-> GlModes[mode], asked |-> options, attributes |-> attributes, loss |-> Absent, era |-> era.v, space |-> N("srgb"), unpackSpace |-> N("srgb")] @@ GlStart(GlModes[mode], attributes, format, size))
       failed == WebFireWith(s, canvas, "WebGLContextEvent", N("webglcontextcreationerror"), [cancelable |-> True, statusMessage |-> Str(N("This host draws WebGL without a graphics processor"))])
   IN IF Is("failIfMajorPerformanceCaveat") THEN Ok(failed.s, Null) ELSE Ok(GlShow(CanvasPutOn(made.s, canvas, [mode |-> mode, context |-> made.v]), made.v), made.v)
 GlIsMode(mode) == mode \in {"webgl", "webgl2"}
@@ -71,24 +72,30 @@ GlResized(s, canvas) ==
   LET this == CanvasOf(s, canvas).context
       slots == Slots(s, this)
       size == GlSize(s, canvas)
-  IN GlShow(SetSlots(s, this, [size |-> size, buffers |-> GlBuffersOf(slots.attributes, slots.format, size), shownIn |-> Absent]), this)
+  IN GlShow(SetSlots(s, this, [size |-> size, buffers |-> GlBuffersOf(slots.attributes, slots.format, size)]), this)
 
 \* The drawing buffer as the canvas shows it.
 GlPicture(slots) ==
   LET color == slots.buffers.color
       sides == slots.size
   IN [k |-> "drawn", width |-> sides[1], height |-> sides[2], space |-> slots.space, image |-> color, isMultiplied |-> slots.attributes["premultipliedAlpha"] = True]
+\* Whether the page shows what a canvas holds, which it doesn't for an offscreen canvas of its own.
+GlIsSeen(s, canvas) == WebIs(s, canvas, "HTMLCanvasElement") \/ WebSlotOr(s, canvas, "shower", Null) # Null
+\* Shows what was drawn. Where the page didn't ask to preserve it, the context waits for a frame.
 GlShow(s, this) ==
   LET slots == Slots(s, this)
       picture == GlPicture(slots)
       sides == CanvasSides(s, slots.canvas)
-  IN CanvasPutOn(SetSlots(s, this, [shownIn |-> WebState(s).paints]), slots.canvas, [image |-> IF sides[1] = 0 \/ sides[2] = 0 THEN [picture EXCEPT !.width = sides[1], !.height = sides[2]] ELSE picture])
+      isKept == slots.attributes["preserveDrawingBuffer"] = True \/ ~GlIsSeen(s, slots.canvas)
+      held == IF isKept THEN SetSlots(s, this, [stage |-> Absent]) ELSE WebFrameLater(SetWebState(SetSlots(s, this, [stage |-> "drawn"]), [unshown |-> WebState(s).unshown \cup {this}]))
+  IN CanvasPutOn(held, slots.canvas, [image |-> IF sides[1] = 0 \/ sides[2] = 0 THEN [picture EXCEPT !.width = sides[1], !.height = sides[2]] ELSE picture])
+\* A frame shows what was drawn since the last one.
+GlShown(s) == IF WebState(s).unshown = {} THEN s ELSE WebFold(LAMBDA held, this : SetSlots(held, this, [stage |-> "shown"]), SetWebState(s, [unshown |-> {}]), SetToSeqFrom(WebState(s).unshown, <<>>))
 \* The drawing buffer is emptied once a frame has shown it, where the page didn't ask to preserve it. That happens when something next uses it, so a page that
 \* looks at its canvas in between still finds the picture, which the specification leaves open.
 GlSettled(s, this) ==
   LET slots == Slots(s, this) IN
-  IF slots.shownIn = Absent \/ slots.attributes["preserveDrawingBuffer"] = True THEN s ELSE IF slots.shownIn = WebState(s).paints THEN s
-  ELSE SetSlots(s, this, [buffers |-> GlBuffersOf(slots.attributes, slots.format, slots.size), shownIn |-> Absent])
+  IF slots.stage = "shown" THEN SetSlots(s, this, [buffers |-> GlBuffersOf(slots.attributes, slots.format, slots.size), stage |-> Absent]) ELSE s
 
 \* Errors. A flag that is set already stays as it is, and getError takes the first one that was set.
 GlNote(s, this, error) == LET errors == Slots(s, this).errors IN IF error \in Range(errors) THEN s ELSE SetSlots(s, this, [errors |-> Append(errors, error)])
@@ -99,6 +106,9 @@ WebGLRenderingContextBase_getError(s, this, a) ==
   LET slots == Slots(s, this) IN
   IF slots.errors = <<>> THEN Ok(s, IntV(GLenum.NO_ERROR)) ELSE Ok(SetSlots(s, this, [errors |-> Tail(slots.errors)]), IntV(slots.errors[1]))
 
+\* An object that the page can't see. Two of them differ, and one that nothing holds any more is gone, so unlike a count, a mark doesn't keep a page from
+\* coming back to what it was.
+GlMark(s) == Alloc(s, MakeObject(Null, "ordinary", [isPassed |-> FALSE]))
 \* The steps before each method ("The WebGL context"): the result where the method doesn't run, or Absent. An object of the page is valid until its context is lost,
 \* and one that another context made is refused too. a has the arguments whose type is such an object.
 GlOwns(s, this, v) == LET slots == Slots(s, v) IN slots.context = this /\ slots.era = Slots(s, this).era /\ Slots(s, this).loss = Absent
@@ -108,7 +118,7 @@ GlHeld(s, this, a, result) ==
       isForeign == \E i \in DOMAIN a : IF IsObject(a[i]) THEN ~GlOwns(s, context, a[i]) ELSE FALSE
   IN IF Slots(s, context).loss # Absent THEN IF result = "made" THEN Absent ELSE value
      ELSE IF isForeign THEN Ok(GlNote(s, context, GLenum.INVALID_OPERATION), Val(value)) ELSE Absent
-GlMake(s, this, name, slots) == LET own == Slots(s, this) IN WebAlloc(s, name, [context |-> this, era |-> IF own.loss = Absent THEN own.era ELSE 0, label |-> <<>>, isDeleted |-> FALSE] @@ slots)
+GlMake(s, this, name, slots) == LET own == Slots(s, this) IN WebAlloc(s, name, [context |-> this, era |-> IF own.loss = Absent THEN own.era ELSE Null, label |-> <<>>, isDeleted |-> FALSE] @@ slots)
 WebGLObject_get_label(s, this) == Ok(s, Str(Slots(s, this).label))
 WebGLObject_set_label(s, this, v) == Ok(SetSlots(s, this, [label |-> v.value]), Undefined)
 
@@ -309,6 +319,7 @@ GlRunTask(s, task) ==
       after == Slots(told.s, task.context).loss
       size == GlSize(s, slots.canvas)
       attributes == slots.attributes
-      fresh == SetSlots(s, task.context, [loss |-> Absent, era |-> slots.era + 1] @@ [GlStart(slots.version, attributes, IF attributes["alpha"] = True THEN GLenum.RGBA8 ELSE GLenum.RGB8, size) EXCEPT !.extensions = slots.extensions])
-  IN IF task.step = "ready" THEN GlMakeReady(s, task.context) ELSE IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE]]) ELSE told.s
+      era == GlMark(s)
+      fresh == SetSlots(era.s, task.context, [loss |-> Absent, era |-> era.v] @@ [GlStart(slots.version, attributes, IF attributes["alpha"] = True THEN GLenum.RGBA8 ELSE GLenum.RGB8, size) EXCEPT !.extensions = slots.extensions])
+  IN IF task.step = "ready" THEN GlMakeReady(s, task.context, task.fence) ELSE IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE]]) ELSE told.s
      ELSE GlFire(GlShow(fresh, task.context), task.context, N("webglcontextrestored")).s
