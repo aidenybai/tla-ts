@@ -337,6 +337,7 @@ interface TypedCheck {
   livenessCheck: "default" | "final" | "off";
   isHandedOver: boolean;
   workers: number;
+  reportWorkersStart: (() => void) | undefined;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
@@ -12296,6 +12297,7 @@ const search = (
         pool = undefined;
         return index;
       }
+      check.reportWorkersStart?.();
       active.load({
         code: {
           source: compiled.workerSource ?? compiled.code.source,
