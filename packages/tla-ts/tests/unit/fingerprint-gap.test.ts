@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { divideFingerprints, joinRanges, searchParts } from "../../src/fingerprint-gap";
+import { divideFingerprints, joinRanges, searchParts, visitRuns } from "../../src/fingerprint-gap";
 
 const PAGE_FINGERPRINTS = 1 << 10;
 const WIDEST_GAP = 0x7fff_ffff_ffff_ffffn;
@@ -22,14 +22,18 @@ const findNaiveGap = (fingerprints: bigint[]) => {
   return narrowest;
 };
 
-const findGap = (fingerprints: bigint[], threads: number) => {
+const createPages = (fingerprints: bigint[]) => {
   const pages: Int32Array[] = [];
   for (let start = 0; start < fingerprints.length; start += PAGE_FINGERPRINTS) {
     const page = new BigInt64Array(PAGE_FINGERPRINTS);
     page.set(fingerprints.slice(start, start + PAGE_FINGERPRINTS));
     pages.push(new Int32Array(page.buffer));
   }
-  const shared = divideFingerprints({ pages, size: 2 * fingerprints.length }, threads);
+  return { pages, size: 2 * fingerprints.length };
+};
+
+const findGap = (fingerprints: bigint[], threads: number) => {
+  const shared = divideFingerprints(createPages(fingerprints), threads);
   const ranges = searchParts(shared);
   expect(ranges.map((range) => range.part)).toEqual([...new Uint8Array(threads).keys()]);
   expect(searchParts(shared)).toEqual([]);
@@ -48,6 +52,21 @@ describe("the gap between fingerprints", () => {
     }
   });
 
+  it.each([1, 4, 256])(
+    "is the same for %i parts with runs of very different lengths",
+    (threads) => {
+      for (let seed = 1; seed <= 6; seed++) {
+        const random = createRandom(seed);
+        const fingerprints = Array.from({ length: 6000 }, (_item, index) => {
+          const run = [3, 90, 91, 200][Math.min(3, Math.floor((index * index) / 9_000_000))];
+          const high = (run << 24) | (random() & 0xff_ffff);
+          return BigInt.asIntN(64, (BigInt(high) << 32n) | BigInt(random() >>> 0));
+        });
+        expect(findGap(fingerprints, threads)).toBe(findNaiveGap(fingerprints));
+      }
+    },
+  );
+
   it.each([
     ["in the middle", [(1n << 62n) - 3n, (1n << 62n) + 2n, 7n, -9n, -(1n << 60n)], 5n],
     ["only across the signs", [-1n, 0n], WIDEST_GAP],
@@ -59,5 +78,17 @@ describe("the gap between fingerprints", () => {
       expect(findGap(fingerprints, threads)).toBe(gap);
     }
     expect(findNaiveGap(fingerprints)).toBe(gap);
+  });
+
+  it("visits every fingerprint once, in runs that are each below the next", () => {
+    const random = createRandom(3);
+    for (const count of [0, 1, 1024, 2500]) {
+      const fingerprints = Array.from({ length: count }, () =>
+        BigInt.asIntN(64, (BigInt(random()) << 32n) | BigInt(random() >>> 0)),
+      );
+      const visited: bigint[] = [];
+      visitRuns(createPages(fingerprints), (run) => visited.push(...run.sort()));
+      expect(visited).toEqual([...BigInt64Array.from(fingerprints).sort()]);
+    }
   });
 });

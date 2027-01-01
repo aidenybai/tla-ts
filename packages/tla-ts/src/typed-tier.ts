@@ -5028,7 +5028,6 @@ const withWords = (
   };
 };
 
-/** The words of a union or a difference with a set that is kept as words. */
 const getCombinedWords = (
   program: Program,
   helper: ComparerHelper,

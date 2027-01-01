@@ -228,7 +228,6 @@ const groupPages = (shared: FingerprintParts) => {
   }
 };
 
-/** Gathers one run after another from grouped pages, in the same memory. */
 class RunReader {
   readonly shared: FingerprintParts;
   values: BigInt64Array;
