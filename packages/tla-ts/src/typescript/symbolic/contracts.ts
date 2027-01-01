@@ -244,6 +244,8 @@ export const createContracts = (options: ContractsOptions) => {
         ...(object.base?.elements.values() ?? []),
       ];
       for (const part of parts) add(part);
+      if (object.typed !== undefined) add(object.typed.owner);
+      if (object.bytes !== undefined) add(object.bytes);
     }
     return found;
   };
@@ -581,6 +583,9 @@ export const createContracts = (options: ContractsOptions) => {
         pin(value);
         return value;
       }
+      if (value.bytes !== undefined) {
+        throw heap.refuse("pre or post of an ArrayBuffer or a DataView that the call changed");
+      }
       const copied = heap.createObject(value.className, value.prototype);
       copies.set(value, copied);
       copied.origin = value.origin ?? value;
@@ -680,6 +685,7 @@ export const createContracts = (options: ContractsOptions) => {
     if (first.entries !== undefined || second.entries !== undefined) {
       throw heap.refuse("TLA.eq of a Map or a Set in a value that only its type describes");
     }
+    if (first.bytes !== undefined) throw heap.refuse("TLA.eq of an ArrayBuffer or a DataView");
     if (
       !Object.is(first.time, second.time) ||
       String(first.typed?.elements) !== String(second.typed?.elements) ||

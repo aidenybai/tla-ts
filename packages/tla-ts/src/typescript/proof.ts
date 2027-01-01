@@ -5,7 +5,6 @@ import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
 import { isBooleanType, isMaybeBooleanType } from "./proof-domains";
-import { findLengths } from "./proof-lengths";
 import { formatProofModule, PROOF_NAMES, type Definition } from "./proof-module";
 import { findSharedValue } from "./proof-sharing";
 import {
@@ -359,7 +358,6 @@ const readProofModule = (
       ...declared.map((declaredFunction) => declaredFunction.name),
     ]),
     written,
-    lengths: findLengths(files, variables, getValue),
   };
 };
 
