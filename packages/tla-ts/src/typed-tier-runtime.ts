@@ -136,6 +136,8 @@ export interface StateTable {
   zeroIndex: number;
   /** The slots of a chunk's states, read together so that the CPU loads them at the same time, and combined so that the compiler keeps the reads. */
   touched: number;
+  /** The memory of the shared hashes of a large table, which then grows where it is. */
+  memory: WebAssembly.Memory | undefined;
 }
 
 export interface FastEmitContext {
@@ -1148,6 +1150,37 @@ export class RecPool {
     if (rest === word) return set;
     const words = set.slice();
     words[id >>> 5] = rest;
+    return words;
+  }
+
+  withRecords(set: Plain[], records: Plain[]): Plain[] {
+    let words = set;
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.getId(record);
+      const word = Number(words[id >>> 5]) | 0;
+      const joined = word | (1 << (id & 31));
+      if (joined === word) continue;
+      if (words === set) words = set.slice();
+      words[id >>> 5] = joined;
+    }
+    return words;
+  }
+
+  withoutRecords(set: Plain[], records: Plain[]): Plain[] {
+    let words = set;
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.lookup(record);
+      if (id === -1) continue;
+      const word = Number(words[id >>> 5]) | 0;
+      const rest = word & ~(1 << (id & 31));
+      if (rest === word) continue;
+      if (words === set) words = set.slice();
+      words[id >>> 5] = rest;
+    }
     return words;
   }
 
