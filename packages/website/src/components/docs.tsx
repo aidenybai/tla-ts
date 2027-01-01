@@ -2,10 +2,20 @@ import { IconChevronSm } from "@pierre/icons";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { ScrollFade } from "@/components/scroll-fade";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { DOCS_GROUPS, DOCS_SLUGS, getDocsRoute } from "@/lib/docs";
 
 const LINK_CLASS_NAME =
   "rounded-xs text-sm text-faint transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint";
+
+const scrollToCurrentPage = (navigation: HTMLElement) => {
+  const link = navigation.querySelector("[aria-current]")?.getBoundingClientRect();
+  if (!link) return;
+  const frame = navigation.getBoundingClientRect();
+  navigation.scrollTop += link.top - frame.top - (frame.height - link.height) / 2;
+};
+
+const SCROLL_SCRIPT = `(${scrollToCurrentPage})(document.currentScript.parentElement)`;
 
 interface PartProps {
   children: ReactNode;
@@ -27,13 +37,9 @@ const DocsPages = (props: PagesProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const navigationId = useId();
   const navigationRef = useRef<HTMLElement>(null);
+  const isHydrated = useIsHydrated();
   useLayoutEffect(() => {
-    const navigation = navigationRef.current;
-    const current = navigation?.querySelector("[aria-current]");
-    if (!navigation || !current) return;
-    const frame = navigation.getBoundingClientRect();
-    const link = current.getBoundingClientRect();
-    navigation.scrollTop += link.top - frame.top - (frame.height - link.height) / 2;
+    if (isHydrated && navigationRef.current) scrollToCurrentPage(navigationRef.current);
   }, []);
   return (
     <aside className="flex flex-col gap-6 max-lg:mb-8 lg:sticky lg:top-28 lg:row-span-2 lg:-mb-28 lg:w-full lg:max-w-48 lg:self-start lg:justify-self-end">
@@ -86,6 +92,7 @@ const DocsPages = (props: PagesProps) => {
             </ul>
           </section>
         ))}
+        {!isHydrated && <script dangerouslySetInnerHTML={{ __html: SCROLL_SCRIPT }} />}
       </nav>
     </aside>
   );
