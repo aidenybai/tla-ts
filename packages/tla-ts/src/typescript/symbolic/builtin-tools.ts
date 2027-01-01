@@ -174,16 +174,25 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       { value: () => Iterator.from(iterate(heap, array)).map((inner) => toHost(inner, depth + 1)) },
     );
 
+  const addParts = (copy: object, object: JsObject, depth: number) => {
+    for (const key of heap.getKeys(object)) {
+      const isShown = heap.getOwn(object, key)?.isEnumerable === true;
+      if (!isShown || Object.hasOwn(copy, key)) continue;
+      const get = () => {
+        const part = toHost(heap.get(object, key), depth + 1);
+        addParts(copy, object, depth);
+        return part;
+      };
+      Object.defineProperty(copy, key, { get, enumerable: true, configurable: true });
+    }
+    return copy;
+  };
+
   const copyObject = (object: JsObject, depth: number) => {
     if (object.className !== "Object" || object.proxy !== undefined) {
       throw heap.refuseValue("a call of one of JavaScript's own functions with an object");
     }
-    return Object.fromEntries(
-      heap
-        .getKeys(object)
-        .filter((key) => heap.getOwn(object, key)?.isEnumerable === true)
-        .map((key) => [key, toHost(heap.get(object, key), depth + 1)]),
-    );
+    return addParts({}, object, depth);
   };
 
   const toHost = (value: JsValue, depth = 0): unknown => {

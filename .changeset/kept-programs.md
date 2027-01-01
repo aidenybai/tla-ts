@@ -23,7 +23,9 @@ These false claims no longer prove:
 - a claim that a class can always extend a constructor that the caller passes, which fails for a bound one such as `Shape.bind(null)`
 - a claim that depends on a built-in such as `Math.max` or `Array.prototype.push` after `{ ...value }`, where nothing is known about the type of `value` and its getters may replace the built-in
 
-The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`.
+The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`. It also runs only those getters of an options object that the called function reads, such as `fatal` of `new TextDecoder("utf-8", options)`, in the order in which it reads them.
+
+`encodeInto` of a TextEncoder and `copy` of a Buffer now count as a write into the list that they fill.
 
 A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. The prover now follows a `using` declaration. It still stops where an error from the disposal hides another error.
 

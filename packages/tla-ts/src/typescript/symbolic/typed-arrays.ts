@@ -405,6 +405,10 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
           const inputs = args.map((value) => tools.toHost(value));
           const view = Buffer.from(elements.buffer, elements.byteOffset, elements.byteLength);
           heap.touch(typed.owner);
+          const target = args[0];
+          if (name === "copy" && target instanceof JsObject && target.typed !== undefined) {
+            heap.touch(target.typed.owner);
+          }
           const result: unknown = tools.runHost(name, () => Reflect.apply(method, view, inputs));
           if (result === view) return receiver;
           return isUint8Array(result) && result.buffer === elements.buffer

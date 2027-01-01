@@ -46,14 +46,19 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
           if (name === "format") return heap.createUnknown("string");
           throw heap.refuseValue("a read of the time now");
         }
-        if (
-          host instanceof TextDecoder &&
-          args[1] instanceof JsObject &&
-          Boolean(heap.toConcrete(heap.get(args[1], "stream")))
-        ) {
-          throw heap.refuse("a TextDecoder that keeps part of its input for the next call");
-        }
         const inputs = args.map(tools.toHost);
+        const options = args[1];
+        if (host instanceof TextDecoder && options instanceof JsObject) {
+          inputs[1] = {
+            get stream() {
+              if (!heap.toConcrete(heap.get(options, "stream"))) return false;
+              throw heap.refuse("a TextDecoder that keeps part of its input for the next call");
+            },
+          };
+        }
+        if (name === "encodeInto" && options instanceof JsObject && options.typed !== undefined) {
+          heap.touch(options.typed.owner);
+        }
         return fromHost(
           tools.runHost(name, () => Reflect.apply(method, host, inputs)),
           name,

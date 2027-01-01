@@ -2151,6 +2151,20 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${claim});
     },
   );
 
+  it.each(["number[]", "readonly number[]", "[number, number]", "number[] | string"])(
+    "know that a value of the type %s can't be extended",
+    (type) => {
+      expect(isProved(createClass(type, "given", "5"))).toBe(true);
+      expect(isProved(createClass(type, "given", "6"))).toBe(false);
+    },
+  );
+
+  it("don't take a class for a list because its type allows both", () => {
+    const type = "number[] | (new () => object)";
+    expect(isProved(createClass(type, "given", "5"))).toBe(false);
+    expect(isProved(createClass(type, "given", "6"))).toBe(false);
+  });
+
   it("know that a bound constructor fits its type and can't be extended", () => {
     const given = class {}.bind(null);
     expect(() => class extends given {}).toThrow(TypeError);
@@ -2289,6 +2303,58 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringi
     expect(isProved(claim("==="))).toBe(true);
     expect(isProved(claim("!=="))).toBe(false);
   });
+
+  const DECODE = "new TextDecoder().decode(new Uint8Array([65, 255]), OPTIONS)";
+  const DECODER = 'new TextDecoder("utf-8", OPTIONS)';
+  const FORMAT = 'new Intl.NumberFormat("en", OPTIONS).format(0.5)';
+  it.each([
+    [DECODE, "{ get stream() { return note(1, false); } }"],
+    [DECODE, "{ get stream() { return note(1, order.length > 1); } }"],
+    [DECODE, "{ get other() { return note(1, 0); }, get stream() { return note(2, 0); } }"],
+    [DECODE, '{ get other() { throw new Error("no"); } }'],
+    [DECODE.replace("OPTIONS", "{}, OPTIONS"), "{ get stream() { return note(1, false); } }"],
+    [DECODER, "{ get fatal() { return note(1, 0); }, get ignoreBOM() { return note(2, 0); } }"],
+    [
+      DECODER,
+      "{ get fatal() { throw note(1, new Error()); }, get other() { return note(2, 0); } }",
+    ],
+    [FORMAT, '{ get style() { this.maximumFractionDigits = 0; return note(1, "percent"); } }'],
+    [FORMAT, "{ get style() { note(1, 0); }, get maximumFractionDigits() { return note(2, 0); } }"],
+    [FORMAT, '{ get localeMatcher() { this.style = "percent"; }, style: "decimal" }'],
+    [
+      "Buffer.from(OPTIONS)",
+      "{ get length() { return note(1, 1); }, get other() { note(2, 0); }, 0: 7 }",
+    ],
+  ])("read the options of %s as the host does: %s", (call, options) => {
+    const body = `
+  let order = "";
+  const note = (place, value) => { order += place; return value; };
+  let result = "";
+  try { result += ${call.replace("OPTIONS", options)}; } catch { result = "threw"; }
+  return order + " " + result;`;
+    const expected: unknown = new Function(body)();
+    const claim = (operator: string) => `
+export const put = (size: number): any => {${body}
+};
+TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringify(expected)});
+`;
+    expect(isProved(claim("==="))).toBe(true);
+    expect(isProved(claim("!=="))).toBe(false);
+  });
+
+  it.each(['new TextEncoder().encodeInto("a", bytes)', 'Buffer.from("a").copy(bytes)'])(
+    "see that %s writes into a list of the module",
+    (call) => {
+      const claim = (text: string) => `
+const bytes = new Uint8Array(4);
+export const put = (size: number): number => { ${call}; return bytes[0]; };
+TLA.contract(put, ({ exit, pre }) => ${text});
+`;
+      expect(isProved(claim("pre(() => bytes[0]) === 97"))).toBe(false);
+      expect(isProved(claim("TLA.unchanged(() => bytes)"))).toBe(false);
+      expect(isProved(claim("exit.ok && exit.value === 97"))).toBe(true);
+    },
+  );
 
   it("see a write beside syntax that the prover doesn't know", () => {
     const skipped = "class Odd { accessor size = (bytes[0] = 6); } new Odd();";

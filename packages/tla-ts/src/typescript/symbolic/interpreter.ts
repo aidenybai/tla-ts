@@ -1165,7 +1165,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       parent !== null &&
       !(heap.isObject(parent) && parent.isConstructor)
     ) {
-      if (isFromCaller(parent)) throw heap.createUnread();
+      if (isFromCaller(parent) && parent.className !== "Array") throw heap.createUnread();
       throw heap.createError("TypeError", "Class extends value is not a constructor or null");
     }
     const inherited = heap.isObject(parent) ? heap.get(parent, "prototype") : null;
