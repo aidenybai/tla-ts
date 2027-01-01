@@ -911,8 +911,12 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
     while (next < end || outer < outsideEnd) {
       const isOutside =
         outer < outsideEnd && (next === end || outside.places[outer] < fresh.places[next]);
-      if (isOutside) testState(outside.places[outer++], parent, statistics.distinct);
-      else addState(fresh.places[next++], parent);
+      if (isOutside) {
+        testState(outside.places[outer++], parent, statistics.distinct);
+      } else {
+        if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
+        addState(fresh.places[next++], parent);
+      }
     }
   };
   const fill = (states: Int32Array, start: number, index: number, following: number) => {
@@ -978,7 +982,6 @@ export const createWordNext = (search: WordSearch, context: FastEmitContext): Wo
     const end = fresh.ends[parent];
     const count = end - from;
     if (batch.outside?.isChecked === false) {
-      if (count > 0 && level.depth >= statistics.depth) statistics.depth = level.depth + 1;
       addInOrder(parent, batch.outside);
     } else if (count > 0) {
       if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;

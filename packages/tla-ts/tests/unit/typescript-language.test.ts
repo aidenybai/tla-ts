@@ -1035,6 +1035,7 @@ TLA.contract(climb, ({ args: [limit], exit }) => {
       "held.write();",
     ],
     ["a typed array", "new Uint8Array(1)", "held[0] = 1;"],
+    ["a view of another typed array", "new Uint8Array(2).subarray(1)", "held[0] = 1;"],
     ["a typed array in an object", "{ bytes: new Uint8Array(1) }", "held.bytes[0] = 1;"],
     ["the lastIndex of a pattern", "/a/g", "held.lastIndex = 1;"],
     [
