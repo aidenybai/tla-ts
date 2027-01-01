@@ -131,8 +131,8 @@ const loadColumns = (
   }
 };
 
-const countOwners = (owners: Int32Array, size: number, counts: Int32Array) => {
-  counts.fill(0);
+const countOwners = (owners: Int32Array, size: number, counts: Int32Array, lanes: number) => {
+  for (let lane = 0; lane < lanes; lane++) counts[lane] = 0;
   for (let index = 0; index < size; index++) counts[owners[index]]++;
 };
 
@@ -546,7 +546,7 @@ class WordBatch {
     this.states = lanes.emitted;
     this.owners = lanes.owners;
     this.holdCandidates(lanes.emittedSize);
-    countOwners(lanes.owners, size, this.successors);
+    countOwners(lanes.owners, size, this.successors, count);
     return sortCandidates(
       lanes.emitted,
       lanes.owners,
