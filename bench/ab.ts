@@ -21,7 +21,7 @@ for (const job of (process.env.JOBS ?? "").split(" ")) {
   for (; rounds < Number(process.env.ROUNDS) && Date.now() < deadline; rounds++) {
     for (const [index, [, command, settings]] of (rounds % 2 === 0 ? [...commands.entries()] : [...commands.entries()].reverse())) {
       const started = performance.now();
-      const result = spawnSync("/usr/bin/time", ["-f", "user %U\nsys %S\nmem %M", ...command, "-workers", workers, "-fp", "0", "-seed", "0", "-noTE", ...extra, `${path.slice(slash + 1)}.tla`], { cwd, encoding: "utf8", timeout: 90_000, env: { ...process.env, ...settings } });
+      const result = spawnSync("/usr/bin/time", ["-f", "user %U\nsys %S\nmem %M", ...command, "-workers", workers, "-fp", "0", "-seed", "0", "-noTE", ...extra, `${path.slice(slash + 1)}.tla`], { cwd, encoding: "utf8", timeout: 420_000, env: { ...process.env, ...settings } });
       const row = rows[index]!;
       for (const line of result.stderr.split("\n")) if (line.startsWith("PROBE")) console.log(`${line} ${commands[index]![0]} ${path} ${((performance.now() - started) / 1000).toFixed(2)}`);
       row.real.push((performance.now() - started) / 1000);
