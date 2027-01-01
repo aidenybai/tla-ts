@@ -67,8 +67,13 @@ const joinParts = (parts: readonly Held[]): Held => {
 };
 
 const getRoot = (node: ts.Expression): ts.Identifier | undefined => {
-  const inner = skipOuter(node);
-  return ts.isIdentifier(inner) ? inner : isAccess(inner) ? getRoot(inner.expression) : undefined;
+  let current = node;
+  for (;;) {
+    const inner = skipOuter(current);
+    if (ts.isIdentifier(inner)) return inner;
+    if (!isAccess(inner)) return undefined;
+    current = inner.expression;
+  }
 };
 
 const getWrite = (node: ts.Node): Write | undefined => {
@@ -96,14 +101,19 @@ const getWrite = (node: ts.Node): Write | undefined => {
 };
 
 const isRepeated = (node: ts.Node, declaration: ts.Node): boolean => {
-  const parent = node.parent;
-  return (
-    parent !== declaration.parent &&
-    !(node.pos <= declaration.pos && node.end >= declaration.end) &&
-    (ts.isIterationStatement(node, false) ||
-      ts.isFunctionLike(node) ||
-      isRepeated(parent, declaration))
-  );
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (
+      !(
+        parent !== declaration.parent &&
+        !(current.pos <= declaration.pos && current.end >= declaration.end)
+      )
+    )
+      return false;
+    if (ts.isIterationStatement(current, false) || ts.isFunctionLike(current)) return true;
+    current = parent;
+  }
 };
 
 const isDeclaredBy = (symbol: ts.Symbol, node: ts.Identifier) => {

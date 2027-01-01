@@ -143,7 +143,7 @@ export const printError = (error: TlaError, printer: MessagePrinter) => {
     return printer.print(
       code,
       MESSAGE_LEVEL.error,
-      formatInnerMessage(code, error.message, printer.isTool),
+      formatInnerMessage(code, error.message, { isTool: printer.isTool }),
     );
   }
   console.error(`${error.name}: ${error.message}`);

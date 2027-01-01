@@ -33,6 +33,7 @@ import {
 import { isDeserializer, isWideString, shareNumbers } from "./dependencies";
 import { CORE_SYMBOLS, DEFINITION_RESOLUTION, LOCAL_RESOLUTION, type Symbols } from "./resolve";
 import {
+  CODE_KINDS,
   deferNames,
   getDefinitionNameTable,
   getLazyBodiesGroup,
@@ -43,7 +44,6 @@ import {
   type LazyBodies,
   type LazyStoredCode,
 } from "./lazy-body";
-import { CODE_KINDS } from "./typescript/spec/code-store";
 
 export interface PlainContext {
   imported: Symbols;
