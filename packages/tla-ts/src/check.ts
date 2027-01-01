@@ -1,4 +1,5 @@
 import type { Expression, Module } from "./ast";
+import { isClockForksStop } from "./typescript/spec/clock-forks";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
 import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
@@ -2085,7 +2086,7 @@ const searchStates = (
           isPrintedOnly: true,
           isRebuildFailureKept: true,
         });
-        const replay = replayFailedSuccessor(index, liveSuccessors);
+        const replay = replayFailedSuccessor(error, index, liveSuccessors);
         const failure = createReplayedFailure(
           error,
           behavior,
@@ -2681,13 +2682,26 @@ const searchStates = (
       return { kind: "checked", callStack: getLiveCallStack(error, index, liveSuccessors) };
     }
   };
-  const replayFailedNext = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay => {
+  const replayFailedNext = (
+    error: unknown,
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+  ): FailedReplay => {
     const live = captureOutput(() => addFailedLiveState(index, liveSuccessors));
     const added = live.result;
     if (added.kind === "overflowed") return { result: {}, lines: live.lines, isOverflowed: true };
     if (added.callStack) {
       const result: FailureOptions = { phase: "behavior-graph", callStack: added.callStack };
       return { result, lines: live.lines, isOverflowed: false };
+    }
+    // Deviation from TLC: a step that forks at more comparisons of clock times than tla-ts takes isn't rerun for TLC's nested positions, since the slow evaluator would take each way again.
+    if (isClockForksStop(error)) {
+      return {
+        result: {},
+        lines: live.lines,
+        additional: added.additional,
+        isOverflowed: false,
+      };
     }
     const replay = captureOutput(() => replayNext(index));
     const result: FailureOptions =
@@ -2717,10 +2731,14 @@ const searchStates = (
     ),
     ...(replay.additional && { additionalViolation: replay.additional }),
   });
-  const replayFailedSuccessor = (index: number, liveSuccessors: LiveSuccessor[]): FailedReplay =>
+  const replayFailedSuccessor = (
+    error: unknown,
+    index: number,
+    liveSuccessors: LiveSuccessor[],
+  ): FailedReplay =>
     is174
       ? { ...captureOutput(() => replayNext(index)), isOverflowed: false }
-      : replayFailedNext(index, liveSuccessors);
+      : replayFailedNext(error, index, liveSuccessors);
   const replayOverflowedNext = (
     index: number,
     liveSuccessors: LiveSuccessor[] | undefined,
@@ -2805,7 +2823,7 @@ const searchStates = (
     if (isVirtualMachineError(error))
       return reportVirtualMachineError(error, index, liveSuccessors, counterExample);
     const checked = getNextFailureTrace(index, counterExample);
-    const replay = replayFailedNext(index, liveSuccessors);
+    const replay = replayFailedNext(error, index, liveSuccessors);
     const failure = createReplayedFailure(
       withNextStateExitCode(error),
       checked.behavior,
@@ -2960,7 +2978,7 @@ const searchStates = (
           isPrintedOnly: true,
           isRebuildFailureKept: true,
         });
-        const replay = replayFailedSuccessor(index, liveSuccessors);
+        const replay = replayFailedSuccessor(error, index, liveSuccessors);
         const failure = createReplayedFailure(error, behavior, replay, {
           phase: "next",
           ...replay.result,

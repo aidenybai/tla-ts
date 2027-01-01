@@ -1,3 +1,4 @@
+import { CLOCK_FORKS_STOP, MOST_CLOCK_FORKS } from "./clock-forks";
 import {
   type DefinitionPatch,
   type GeneratedDefinition,
@@ -18,10 +19,6 @@ export const CLOCK_FORK_STOP =
 
 export const SCHEDULER_FORK_STOP =
   "tla-ts can't tell which way a comparison of times the host's clock gives goes in React's scheduler outside a step or a load, which alone take each way. React schedules work after an effect or a removed element, for example";
-
-export const MOST_CLOCK_FORKS = 16;
-
-const CLOCK_FORKS_STOP = `tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times`;
 
 const CLOCK_OUTCOMES = String.raw`  {o \in ClockOrders :
      CASE o = "lt" -> ClockAdmits(t, u, v, ClockBound(BigIntNeg(c), FALSE))

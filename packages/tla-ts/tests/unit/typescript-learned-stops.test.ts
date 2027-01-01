@@ -13,7 +13,12 @@ const directory = mkdtempSync(join(tmpdir(), "tla-ts-learned-stops-"));
 
 afterAll(() => rmSync(directory, { recursive: true }));
 
-const checkModel = async (name: string, source: string, isLowerable = true) => {
+const checkModel = async (
+  name: string,
+  source: string,
+  isLowerable = true,
+  mostCalls = Number.POSITIVE_INFINITY,
+) => {
   const path = join(directory, `${name}.ts`);
   writeFileSync(path, source);
   const goals: unknown[] = [];
@@ -29,6 +34,7 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
     });
   const countCall = () => {
     calls[calls.length - 1]++;
+    if (calls[calls.length - 1] > mostCalls) throw new Error("the step ran too often");
   };
   const countedNatives: Natives = {
     ...natives,
@@ -72,6 +78,48 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
   });
   return { goals, prints, firstCalls: calls[0], message: result.failure?.message, result };
 };
+
+const FORKS_STOP = `The first argument of Assert evaluated to FALSE; the second argument was:
+"tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times"`;
+
+describe("a step whose comparisons of the clock's times fork too often", () => {
+  const SLOW_TURNS = `let last = 0;
+const poll = () => {
+  const now = performance.now();
+  const wasSlow = now - last >= 5;
+  last = now;
+  if (wasSlow) setImmediate(poll);
+};
+export const start = () => {
+  last = performance.now();
+  setImmediate(poll);
+};
+export const holds = () => last >= 0;
+`;
+
+  it("stops without running each way again", async () => {
+    const checked = await checkModel("turns", SLOW_TURNS, false, 19);
+    expect(checked).toMatchObject({
+      firstCalls: 19,
+      message: FORKS_STOP,
+      result: { failure: { exitCode: 14, callStack: undefined } },
+    });
+    expect(checked.result.failure?.trace).toHaveLength(1);
+  });
+
+  it.each([
+    [[], 75],
+    [["-workers", "2"], 75],
+    [["-dfid", "3"], 255],
+  ])("prints the stop and the state before it with %j", (flags, status) => {
+    writeFileSync(join(directory, "turns.ts"), SLOW_TURNS);
+    const result = runCli(directory, [...flags, "turns.ts"]);
+    expect(result.stdout).toContain(FORKS_STOP);
+    expect(result.stdout).toContain("Error: The behavior up to this point is:\nState 1:");
+    expect(result.stdout).not.toContain("nested");
+    expect(result.status).toBe(status);
+  });
+});
 
 describe("a model that stops at a Node library", () => {
   it("runs the step once before it compiles again", async () => {
