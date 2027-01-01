@@ -89,7 +89,7 @@ CssMatchNumber(g, ts, i) ==
        [] token.t \notin {"number", "dimension", "percentage"} -> <<>>
        [] unit \notin DOMAIN CssBases -> <<>>
        [] unit = <<>> /\ "length" \in bases /\ NumIsZero(n) -> CssOnly(CssNumberOf(PosZero, N("px")), i)
-       [] g.name = "integer" /\ unit = <<>> /\ token.value # Absent /\ CssInBounds(n, g) /\ NumLess(NumFromInt(2147483647), NumAbs(n)) -> CssOnly(CssNumberOf(NumFromInt(IF NumLess(n, PosZero) THEN -2147483647 ELSE 2147483647), unit), i)
+       [] g.name = "integer" /\ unit = <<>> /\ token.value # Absent /\ CssInBounds(n, g) /\ NumLess(NumFromInt(2147483647), NumAbs(n)) -> CssOnly(CssNumberOf(NumFromInt(IF NumLess(n, PosZero) THEN -2147483647 - 1 ELSE 2147483647), unit), i)
        [] CssBases[unit] \notin bases \/ ~CssInBounds(n, g) \/ (g.name = "integer" /\ ~NumIsIntegral(n)) \/ (g.name = "integer" /\ token.value = Absent) -> <<>>
        [] OTHER -> CssOnly(CssNumberOf(IF NumIsZero(n) THEN PosZero ELSE n, unit), i)
 CssMatchType(g, ts, i) ==
