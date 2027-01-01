@@ -372,43 +372,49 @@ interface NativeDomTables {
 }
 
 const decodeStoredUnits = (
-  code: StoredCodeView,
-  node: number,
+  givenCode: StoredCodeView,
+  givenNode: number,
   environment: Environment,
 ): string | undefined => {
-  const kind = code.kinds[node];
-  if (kind === CODE_KINDS.Units) return code.texts[code.names[node]];
-  if (
-    kind === CODE_KINDS.Apply &&
-    code.counts[node] === 1 &&
-    code.texts[code.names[node]] === "StringUnits"
-  ) {
-    const arg = code.operands[code.firsts[node]];
-    if (code.kinds[arg] === CODE_KINDS.String) return code.texts[code.names[arg]];
-  }
-  if (kind === CODE_KINDS.Tuple) {
-    const count = code.counts[node];
-    if (count === 0) return "";
-    const first = code.firsts[node];
-    const units: number[] = [];
-    units.length = count;
-    for (let index = 0; index < count; index++) {
-      const element = code.operands[first + index];
-      if (code.kinds[element] !== CODE_KINDS.Number) return undefined;
-      const numeric = Number(code.texts[code.names[element]]);
-      if (!Number.isInteger(numeric) || numeric < 0 || numeric > 0xffff) return undefined;
-      units[index] = numeric;
+  let code = givenCode;
+  let node = givenNode;
+  for (;;) {
+    const kind = code.kinds[node];
+    if (kind === CODE_KINDS.Units) return code.texts[code.names[node]];
+    if (
+      kind === CODE_KINDS.Apply &&
+      code.counts[node] === 1 &&
+      code.texts[code.names[node]] === "StringUnits"
+    ) {
+      const argument = code.operands[code.firsts[node]];
+      if (code.kinds[argument] === CODE_KINDS.String) return code.texts[code.names[argument]];
     }
-    return decodeCodeUnits(units);
+    if (kind === CODE_KINDS.Tuple) {
+      const count = code.counts[node];
+      if (count === 0) return "";
+      const first = code.firsts[node];
+      const units: number[] = [];
+      units.length = count;
+      for (let index = 0; index < count; index++) {
+        const element = code.operands[first + index];
+        if (code.kinds[element] !== CODE_KINDS.Number) return undefined;
+        const numeric = Number(code.texts[code.names[element]]);
+        if (!Number.isInteger(numeric) || numeric < 0 || numeric > 0xffff) return undefined;
+        units[index] = numeric;
+      }
+      return decodeCodeUnits(units);
+    }
+    if (kind === CODE_KINDS.Identifier) {
+      const target = environment.definitions.get(`${code.texts[code.names[node]]}@ProgramCode`);
+      if (target?.kind !== "Operator" || target.params.length !== 0) return undefined;
+      const stored = getStoredBody(target);
+      if (stored === undefined) return undefined;
+      code = stored.stored.code;
+      node = stored.stored.bodyNodes[stored.tree];
+      continue;
+    }
+    return undefined;
   }
-  if (kind === CODE_KINDS.Identifier) {
-    const target = environment.definitions.get(`${code.texts[code.names[node]]}@ProgramCode`);
-    if (target?.kind !== "Operator" || target.params.length !== 0) return undefined;
-    const stored = getStoredBody(target);
-    if (stored === undefined) return undefined;
-    return decodeStoredUnits(stored.stored.code, stored.stored.bodyNodes[stored.tree], environment);
-  }
-  return undefined;
 };
 
 const readNativeDomTables = (environment: Environment): NativeDomTables | null => {
@@ -2148,32 +2154,40 @@ const getHasBinding = (
   name: Value,
   constants: BindingConstants,
 ): Value | undefined => {
-  const kind = getField(environment, FIELDS.kind);
-  const bindings = getField(environment, FIELDS.b);
-  if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
-    return isFunctionValue(bindings)
-      ? createOk(shapes, state, createBool(shapes, hasKey(bindings, name)), constants.empty)
-      : undefined;
-  }
-  if (kind === "global") {
-    const declarative = getField(
-      getEnvironment(state, getField(environment, FIELDS.declRec) ?? 0),
-      FIELDS.b,
-    );
-    if (!isFunctionValue(declarative)) return undefined;
-    if (hasKey(declarative, name)) {
-      return createOk(shapes, state, createBool(shapes, true), constants.empty);
+  let current = environment;
+  for (;;) {
+    const kind = getField(current, FIELDS.kind);
+    const bindings = getField(current, FIELDS.b);
+    if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
+      return isFunctionValue(bindings)
+        ? createOk(shapes, state, createBool(shapes, hasKey(bindings, name)), constants.empty)
+        : undefined;
     }
-    const objectEnvironment = getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
-    return getField(objectEnvironment, FIELDS.kind) === "object" && objectEnvironment !== undefined
-      ? getHasBinding(shapes, state, objectEnvironment, name, constants)
+    if (kind === "global") {
+      const declarative = getField(
+        getEnvironment(state, getField(current, FIELDS.declRec) ?? 0),
+        FIELDS.b,
+      );
+      if (!isFunctionValue(declarative)) return undefined;
+      if (hasKey(declarative, name)) {
+        return createOk(shapes, state, createBool(shapes, true), constants.empty);
+      }
+      const objectEnvironment = getEnvironment(state, getField(current, FIELDS.objRec) ?? 0);
+      if (
+        getField(objectEnvironment, FIELDS.kind) === "object" &&
+        objectEnvironment !== undefined
+      ) {
+        current = objectEnvironment;
+        continue;
+      }
+      return undefined;
+    }
+    return kind === "object" &&
+      getField(current, FIELDS.withEnv) === false &&
+      getObjectDescriptor(shapes, state, current, name) !== undefined
+      ? createOk(shapes, state, createBool(shapes, true), constants.empty)
       : undefined;
   }
-  return kind === "object" &&
-    getField(environment, FIELDS.withEnv) === false &&
-    getObjectDescriptor(shapes, state, environment, name) !== undefined
-    ? createOk(shapes, state, createBool(shapes, true), constants.empty)
-    : undefined;
 };
 
 const getUnitsValue = (value: Value | undefined) => {
@@ -2226,46 +2240,46 @@ const getBindingValue = (
   name: Value,
   constants: BindingConstants,
 ): Value | undefined => {
-  const kind = getField(environment, FIELDS.kind);
-  const bindings = getField(environment, FIELDS.b);
-  if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
-    const binding = isFunctionValue(bindings) ? getEntry(bindings, name) : undefined;
-    if (binding === undefined) return undefined;
-    const value = getField(binding, FIELDS.value);
-    const isModule = kind === "module";
-    const type = getType(value);
-    if (isModule && type === "import" && value !== undefined) {
-      return getImportValue(shapes, state, value, constants);
+  let current = environment;
+  for (;;) {
+    const kind = getField(current, FIELDS.kind);
+    const bindings = getField(current, FIELDS.b);
+    if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
+      const binding = isFunctionValue(bindings) ? getEntry(bindings, name) : undefined;
+      if (binding === undefined) return undefined;
+      const value = getField(binding, FIELDS.value);
+      const isModule = kind === "module";
+      const type = getType(value);
+      if (isModule && type === "import" && value !== undefined) {
+        return getImportValue(shapes, state, value, constants);
+      }
+      return value === undefined ||
+        (isModule && type === undefined) ||
+        getField(binding, FIELDS.init) !== true
+        ? undefined
+        : createOk(shapes, state, value, constants.empty);
     }
-    return value === undefined ||
-      (isModule && type === undefined) ||
-      getField(binding, FIELDS.init) !== true
-      ? undefined
-      : createOk(shapes, state, value, constants.empty);
+    if (kind === "global") {
+      const declarativeEnvironment = getEnvironment(state, getField(current, FIELDS.declRec) ?? 0);
+      const declarative = getField(declarativeEnvironment, FIELDS.b);
+      if (!isFunctionValue(declarative) || declarativeEnvironment === undefined) return undefined;
+      const target = hasKey(declarative, name)
+        ? declarativeEnvironment
+        : getEnvironment(state, getField(current, FIELDS.objRec) ?? 0);
+      if (target === undefined) return undefined;
+      current = target;
+      continue;
+    }
+    if (kind !== "object") return undefined;
+    const descriptor = getObjectDescriptor(shapes, state, current, name);
+    const value = getField(descriptor, FIELDS.value);
+    const writable = getField(descriptor, FIELDS.writable);
+    return value !== undefined &&
+      writable !== undefined &&
+      (!isEqualLikeTlc(value, constants.absent) || !isEqualLikeTlc(writable, constants.absent))
+      ? createOk(shapes, state, value, constants.empty)
+      : undefined;
   }
-  if (kind === "global") {
-    const declarativeEnvironment = getEnvironment(
-      state,
-      getField(environment, FIELDS.declRec) ?? 0,
-    );
-    const declarative = getField(declarativeEnvironment, FIELDS.b);
-    if (!isFunctionValue(declarative) || declarativeEnvironment === undefined) return undefined;
-    const target = hasKey(declarative, name)
-      ? declarativeEnvironment
-      : getEnvironment(state, getField(environment, FIELDS.objRec) ?? 0);
-    return target === undefined
-      ? undefined
-      : getBindingValue(shapes, state, target, name, constants);
-  }
-  if (kind !== "object") return undefined;
-  const descriptor = getObjectDescriptor(shapes, state, environment, name);
-  const value = getField(descriptor, FIELDS.value);
-  const writable = getField(descriptor, FIELDS.writable);
-  return value !== undefined &&
-    writable !== undefined &&
-    (!isEqualLikeTlc(value, constants.absent) || !isEqualLikeTlc(writable, constants.absent))
-    ? createOk(shapes, state, value, constants.empty)
-    : undefined;
 };
 
 const getBindingConstants = (context: Context): BindingConstants | undefined => {
@@ -2752,6 +2766,7 @@ const resolveExportNative = (
     }
     return NO_RESOLUTION_VALUE;
   }
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the result lists the pairs in the order of this map
   const pairKey = `${modIndex}\0${nameKey}`;
   if (visitedPairs.has(pairKey)) return NO_RESOLUTION_VALUE;
   visitedPairs.set(pairKey, trackSet ? createTuple([modIndex, nameVal]) : null);
@@ -3109,6 +3124,7 @@ const createEsRuntimeOperators = (
         }
         const pk = getUnitsText(pair[1]);
         if (pk === undefined) return undefined;
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the result lists the pairs in the order of this map
         visitedPairs.set(`${pair[0]}\0${pk}`, resolveSetVal.elements[i]);
       }
       const result = resolveExportNative(modules, modIndex, nameVal, nameKey, visitedPairs, true);

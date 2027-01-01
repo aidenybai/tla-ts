@@ -213,6 +213,12 @@ import {
 } from "./values";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
+const SHOULD_USE_STARTUP_CACHE = true;
+const SHOULD_DEFER_SAVE = true;
+const IS_SUCCESSOR_WRITTEN = true;
+const IS_NOT_EXPANDED = false;
+const IS_EXPANDED = true;
+
 export interface CheckOptions {
   source: string | Module;
   config: string | ModelConfig;
@@ -789,8 +795,8 @@ const searchStates = (
     typedTier !== undefined && options.coverage === undefined
       ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
       : undefined,
-    true,
-    true,
+    SHOULD_USE_STARTUP_CACHE,
+    SHOULD_DEFER_SAVE,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
   const environment = getCoverageEnvironment(specification.environment, options.coverage);
@@ -1241,7 +1247,11 @@ const searchStates = (
                     status: violation.status,
                     violation: {
                       name: violation.name,
-                      ...getViolationTrace(index, { state: next, action: action.name }, true),
+                      ...getViolationTrace(
+                        index,
+                        { state: next, action: action.name },
+                        IS_SUCCESSOR_WRITTEN,
+                      ),
                       loopStart: undefined,
                     },
                   });
@@ -1549,10 +1559,9 @@ const searchStates = (
     if (!(error instanceof TlaEvaluationError)) throw error;
     return {
       ...createResult("error", undefined, {
-        ...getFailureMessage(
-          error,
-          failureOptions.phase !== undefined && failureOptions.phase !== "initial",
-        ),
+        ...getFailureMessage(error, {
+          isNextState: failureOptions.phase !== undefined && failureOptions.phase !== "initial",
+        }),
         ...behavior,
         ...(postcondition && { postcondition }),
         initialState:
@@ -2686,7 +2695,7 @@ const searchStates = (
     const sourceState =
       liveness && stateWriter && getStoredGraphState(index, states[index], depths[index]);
     try {
-      const added = addLiveState(index, liveSuccessors, sourceState, false);
+      const added = addLiveState(index, liveSuccessors, sourceState, IS_NOT_EXPANDED);
       return { kind: "checked", callStack: undefined, additional: added?.violation };
     } catch (error) {
       // TLC's setErrState refuses a StackOverflowError after the first error, except under -continue.
@@ -2999,7 +3008,7 @@ const searchStates = (
     current.isExpanding = false;
     const result = outcome;
     if (result?.violation && !is174) {
-      const live = addReportedLiveState(index, liveSuccessors, sourceState, false);
+      const live = addReportedLiveState(index, liveSuccessors, sourceState, IS_NOT_EXPANDED);
       const report = live.result;
       return {
         ...result,
@@ -3017,7 +3026,7 @@ const searchStates = (
         name: "deadlock",
         ...traces.getStateTrace(index),
       });
-      const live = addReportedLiveState(index, liveSuccessors, sourceState, true);
+      const live = addReportedLiveState(index, liveSuccessors, sourceState, IS_EXPANDED);
       const violation = deadlock.violation && withTrailingOutput(deadlock.violation, live.lines);
       const report = live.result;
       if (report.kind === "continued") {
@@ -3036,7 +3045,7 @@ const searchStates = (
         : counted;
     }
     try {
-      return addLiveState(index, liveSuccessors, sourceState, true);
+      return addLiveState(index, liveSuccessors, sourceState, IS_EXPANDED);
     } catch (error) {
       return reportLiveFailure(error, index, liveSuccessors);
     }

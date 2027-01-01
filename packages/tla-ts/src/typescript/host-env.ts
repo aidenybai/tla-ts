@@ -1,3 +1,4 @@
+import { listEnvironmentVariables } from "../environment-variables";
 import { listProcessKeys } from "../worker";
 import { HOST_BUILTINS, isOwnThread } from "./spec/host-builtins";
 import { foldNames } from "./spec/library";
@@ -60,9 +61,7 @@ export const getLiveHostProcess = (): HostProcess => ({
   arch: process.arch,
   version: process.version,
   cwd: process.cwd(),
-  env: Object.entries(process.env).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
+  env: listEnvironmentVariables(),
   versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
     entry[1] === undefined ? [] : [[entry[0], entry[1]]],
   ),

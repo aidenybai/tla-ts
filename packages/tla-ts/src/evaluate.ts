@@ -1,5 +1,4 @@
-import { getBodyModule, getLazyStoredBody } from "./lazy-body";
-import { CODE_KINDS } from "./typescript/spec/code-store";
+import { CODE_KINDS, getBodyModule, getLazyStoredBody } from "./lazy-body";
 import {
   getChildren,
   getExceptAtExpression,
@@ -991,25 +990,33 @@ export const getZeroArityBody = (name: string, environment: Environment) => {
   return definition?.kind === "Operator" && definition.params.length === 0 ? definition : undefined;
 };
 
+// Deviation from TLC: Spec#getPrimedVar and getVar call themselves for each definition, so a chain of thousands of definitions that ends in a variable overflows TLC's stack.
 export const getStaticVariableIndex = (
-  expression: Expression,
+  givenExpression: Expression,
   environment: Environment,
-  isPrimed: boolean,
+  isGivenPrimed: boolean,
   visited = new Set<Definition>(),
 ): number | undefined => {
-  if (expression.kind === "Prime" && isPrimed) {
-    return getStaticVariableIndex(expression.expression, environment, false, visited);
+  let expression = givenExpression;
+  let isPrimed = isGivenPrimed;
+  for (;;) {
+    if (expression.kind === "Prime" && isPrimed) {
+      expression = expression.expression;
+      isPrimed = false;
+      continue;
+    }
+    if (expression.kind === "Label") {
+      expression = expression.body;
+      continue;
+    }
+    if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
+    const index = environment.variableIndex.get(expression.name);
+    if (index !== undefined) return isPrimed ? undefined : index;
+    const definition = getZeroArityBody(expression.name, environment);
+    if (!definition || visited.has(definition)) return undefined;
+    visited.add(definition);
+    expression = definition.body;
   }
-  if (expression.kind === "Label") {
-    return getStaticVariableIndex(expression.body, environment, isPrimed, visited);
-  }
-  if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
-  const index = environment.variableIndex.get(expression.name);
-  if (index !== undefined) return isPrimed ? undefined : index;
-  const definition = getZeroArityBody(expression.name, environment);
-  if (!definition || visited.has(definition)) return undefined;
-  visited.add(definition);
-  return getStaticVariableIndex(definition.body, environment, isPrimed, visited);
 };
 
 export interface UnchangedVariable {
@@ -1810,12 +1817,17 @@ export const getDeferredValue = (
 };
 
 export const getBodyLiteral = (body: Expression, environment: Environment): Value | undefined => {
-  if (body.kind === "Let" && environment.boundSubstitutions.lets.has(body)) {
-    return getBodyLiteral(body.body, environment);
+  let current = body;
+  for (;;) {
+    if (current.kind === "Let" && environment.boundSubstitutions.lets.has(current)) {
+      current = current.body;
+      continue;
+    }
+    return (current.kind === "Number" || current.kind === "String") &&
+      !substitutedExpressions.has(current)
+      ? current.value
+      : undefined;
   }
-  return (body.kind === "Number" || body.kind === "String") && !substitutedExpressions.has(body)
-    ? body.value
-    : undefined;
 };
 
 export const getLookupValue = (definition: Definition, environment: Environment) =>
@@ -2502,11 +2514,17 @@ export const resolveGlobalOperator = (
   name: string,
   environment: Environment,
 ): Operator | undefined => {
-  const target = environment.substitutions.get(name);
-  if (target !== undefined) return resolveGlobalOperator(target, environment);
-  const definition = environment.definitions.get(name);
-  if (definition?.kind === "Operator") return getDefinitionClosure(definition);
-  return environment.builtins.get(name);
+  let current = name;
+  for (;;) {
+    const target = environment.substitutions.get(current);
+    if (target !== undefined) {
+      current = target;
+      continue;
+    }
+    const definition = environment.definitions.get(current);
+    if (definition?.kind === "Operator") return getDefinitionClosure(definition);
+    return environment.builtins.get(current);
+  }
 };
 
 export const resolveApplyOperator = (
@@ -2694,24 +2712,27 @@ const createThunk = (expression: Expression, context: Context, site: Thunk["site
 });
 
 export const findGlobalName = (name: string, environment: Environment): GlobalName | undefined => {
-  const variableIndex = environment.variableIndex.get(name);
-  if (variableIndex !== undefined) return { kind: "Variable", index: variableIndex };
-  const constant = environment.constants.get(name);
-  if (constant !== undefined) return { kind: "Value", value: constant };
-  const target = environment.substitutions.get(name);
-  if (target !== undefined) {
-    const substitute = environment.reevaluatedSubstitutes.get(name);
-    return substitute
-      ? { kind: "Definition", definition: substitute }
-      : findGlobalName(target, environment);
+  let current = name;
+  for (;;) {
+    const variableIndex = environment.variableIndex.get(current);
+    if (variableIndex !== undefined) return { kind: "Variable", index: variableIndex };
+    const constant = environment.constants.get(current);
+    if (constant !== undefined) return { kind: "Value", value: constant };
+    const target = environment.substitutions.get(current);
+    if (target !== undefined) {
+      const substitute = environment.reevaluatedSubstitutes.get(current);
+      if (substitute) return { kind: "Definition", definition: substitute };
+      current = target;
+      continue;
+    }
+    const definition = environment.definitions.get(current);
+    if (definition) return { kind: "Definition", definition };
+    const builtin = environment.builtins.get(current);
+    if (builtin && builtin.arity === 0 && !builtin.isStateLevel && !builtin.isLazy) {
+      return { kind: "Value", value: builtin.evaluate([]) };
+    }
+    return undefined;
   }
-  const definition = environment.definitions.get(name);
-  if (definition) return { kind: "Definition", definition };
-  const builtin = environment.builtins.get(name);
-  if (builtin && builtin.arity === 0 && !builtin.isStateLevel && !builtin.isLazy) {
-    return { kind: "Value", value: builtin.evaluate([]) };
-  }
-  return undefined;
 };
 
 const isStoredSubstitute = (
@@ -2745,10 +2766,26 @@ export const getCalledBody = (
   return isOwned ? (getCalledBody(expression, body.body, environment) ?? body.body) : undefined;
 };
 
+const getStoredSubstitute = (
+  reference: Expression & { kind: "Identifier" },
+  environment: Environment,
+) => {
+  let stored = reference;
+  for (;;) {
+    const substitute = environment.boundSubstitutions.references.get(stored);
+    if (!isStoredSubstitute(substitute, environment)) return stored;
+    stored = substitute;
+  }
+};
+
 const compileArgumentBinder = (
-  argument: Expression,
+  written: Expression,
   environment: Environment,
 ): ((context: Context) => ArgumentBinding) => {
+  const argument =
+    written.kind === "Identifier" && !written.resolution?.isSelf
+      ? getStoredSubstitute(written, environment)
+      : written;
   const isLiteral =
     (argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value))) &&
     !(environment.coverage && substitutedExpressions.has(argument));
@@ -2767,10 +2804,6 @@ const compileArgumentBinder = (
       createThunk(argument, context, coverage.current === -1 ? undefined : coverage.current);
   }
   if (argument.kind === "Identifier" && !argument.resolution?.isSelf) {
-    const substitute = environment.boundSubstitutions.references.get(argument);
-    if (isStoredSubstitute(substitute, environment)) {
-      return compileArgumentBinder(substitute, environment);
-    }
     const global = isLocallyResolved(argument)
       ? undefined
       : findGlobalName(argument.name, environment);
@@ -3892,12 +3925,10 @@ export const evaluate = (expression: Expression, context: Context): Value =>
   getEntryEvaluator(expression, context.environment)(context);
 
 const compileIdentifier = (
-  expression: Expression & { kind: "Identifier" },
+  reference: Expression & { kind: "Identifier" },
   environment: Environment,
 ): Evaluator => {
-  const substitute = environment.boundSubstitutions.references.get(expression);
-  if (isStoredSubstitute(substitute, environment))
-    return compileIdentifier(substitute, environment);
+  const expression = getStoredSubstitute(reference, environment);
   const name = expression.name;
   const global = isLocallyResolved(expression) ? undefined : findGlobalName(name, environment);
   if (global?.kind === "Variable") {
@@ -4458,9 +4489,18 @@ const compileClosureCall = (
       target.params.length === 1 &&
       target.params[0].arity === 0
     ) {
-      return compileClosureCall(target, [args[1]], environment, undefined);
+      return compileBoundCall(target, [args[1]], environment, undefined);
     }
   }
+  return compileBoundCall(closure, args, environment, called);
+};
+
+const compileBoundCall = (
+  closure: Closure,
+  args: Expression[],
+  environment: Environment,
+  called: Expression | undefined,
+): Evaluator => {
   const bindArguments = compileArgumentScope(closure, args, environment);
   let body: Evaluator | undefined;
   const call: Evaluator = (context) => {
@@ -4939,10 +4979,12 @@ export const keepLazy = (expression: Expression, environment: Environment) => {
   }
 };
 
-const getScopeNames = (expression: Expression) => {
+const getScopeNames = (expression: Expression, environment: Environment) => {
   const names = new Set<string>();
   const visit = (node: Expression): boolean => {
-    if (node.kind === "Subexpression") return false;
+    if (node.kind === "Subexpression" || environment.boundSubstitutions.calls.has(node)) {
+      return false;
+    }
     const name = getReferencedName(node);
     if (name !== undefined) names.add(name);
     if (node.kind === "ExceptAt") names.add(EXCEPT_AT);
@@ -5067,7 +5109,7 @@ export const getFunctionBuilder = (
   };
   const template = getLazyFunctionTemplate(bounds, expression.body);
   const buildLazy = getLazyFunctionBuilder(expression, template, isVaryingBody);
-  const bodyNames = getScopeNames(expression.body);
+  const bodyNames = getScopeNames(expression.body, environment);
   const name = expression.definition?.isSelfReferential ? expression.definition.name : undefined;
   const createLazy = (domain: Value, context: Context) => {
     const outer = trimScope(context.scope, bodyNames);

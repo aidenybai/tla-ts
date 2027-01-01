@@ -11,6 +11,11 @@ interface ExportEntries {
   stars: (ts.SourceFile | undefined)[];
 }
 
+interface VisitedExport {
+  fileName: string;
+  name: string;
+}
+
 export interface ExportBinding {
   kind: "binding";
   file: ts.SourceFile;
@@ -129,11 +134,11 @@ export const createModuleExports = (checker: ts.TypeChecker) => {
   const resolveExport = (
     file: ts.SourceFile,
     name: string,
-    visited: readonly string[] = [],
+    visited: readonly VisitedExport[] = [],
   ): ExportResolution | undefined => {
-    const key = `${file.fileName}\0${name}`;
-    if (visited.includes(key)) return undefined;
-    const reached = [...visited, key];
+    if (visited.some((entry) => entry.fileName === file.fileName && entry.name === name))
+      return undefined;
+    const reached = [...visited, { fileName: file.fileName, name }];
     const entries = getEntries(file);
     const local = entries.locals.get(name);
     if (local !== undefined) return { kind: "binding", file, name, local };

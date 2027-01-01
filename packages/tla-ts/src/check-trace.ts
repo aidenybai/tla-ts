@@ -651,14 +651,22 @@ export const createTraceBuilder = (context: TraceContext) => {
     // Deviation from TLC: Worker#doPostCondition rebuilds the states it doesn't read from the trace file with no worker id, so Trace in their alias fails with an ArrayIndexOutOfBoundsException.
     const writtenEnd = known === 2 && !traceOptions.isSuccessorWritten ? last - 1 : last;
     const postconditionAliasObjects = printed.map(() => ({}));
-    const getAliases = (isPostcondition = false, end = printed.length) =>
+    const getAliases = (flags: { isPostcondition?: boolean } = {}, end = printed.length) =>
       alias === undefined
         ? []
         : printed.slice(0, end).map((_step, position) =>
-            getAlias(alias, position, isPostcondition ? postconditionAliasObjects[position] : {}, {
-              isPathRebuilt:
-                isPostcondition && context.isTraceRebuilt && position > 0 && position < writtenEnd,
-            }),
+            getAlias(
+              alias,
+              position,
+              flags.isPostcondition === true ? postconditionAliasObjects[position] : {},
+              {
+                isPathRebuilt:
+                  flags.isPostcondition === true &&
+                  context.isTraceRebuilt &&
+                  position > 0 &&
+                  position < writtenEnd,
+              },
+            ),
           );
     const aliases = inTurnAliases ?? getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
@@ -761,7 +769,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     // TLC's Worker#doPostCondition evaluates the alias of each state again after it rebuilds the trace.
     const postconditionAliases =
       shouldRebuildAgain && !traceFailure && !isInitialMissed
-        ? getAliases(true, postconditionAliasEnd)
+        ? getAliases({ isPostcondition: true }, postconditionAliasEnd)
         : [];
     const prefixOutput = isLasso
       ? [

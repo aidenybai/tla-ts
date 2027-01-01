@@ -11,6 +11,8 @@ import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
 import { getUnitsOf, getUnitsText } from "./units";
 
+const IS_BOUNDED = true;
+
 const SK = ts.SyntaxKind;
 const forEachChild = ts.forEachChild;
 const SK_LAST_TOKEN = SK.LastToken;
@@ -186,20 +188,15 @@ const FUNCTION_KINDS = new Map<string, FunctionKind>([
   ["AsyncGeneratorFunction", "asyncGenerator"],
 ]);
 
-const getCalleeName = (node: ts.Expression): string | undefined => {
-  if (node.kind === SK_PARENTHESIZED_EXPRESSION) {
-    return getCalleeName((node as ts.ParenthesizedExpression).expression);
+const getCalleeName = (callee: ts.Expression): string | undefined => {
+  let node = callee;
+  for (;;) {
+    if (ts.isParenthesizedExpression(node)) node = node.expression;
+    else if (ts.isBinaryExpression(node) && node.operatorToken.kind === SK_COMMA_TOKEN)
+      node = node.right;
+    else if (ts.isIdentifier(node)) return node.text;
+    else return ts.isPropertyAccessExpression(node) ? node.name.text : undefined;
   }
-  if (
-    node.kind === SK_BINARY_EXPRESSION &&
-    (node as ts.BinaryExpression).operatorToken.kind === SK_COMMA_TOKEN
-  ) {
-    return getCalleeName((node as ts.BinaryExpression).right);
-  }
-  if (node.kind === SK_IDENTIFIER) return (node as ts.Identifier).text;
-  return node.kind === SK_PROPERTY_ACCESS_EXPRESSION
-    ? (node as ts.PropertyAccessExpression).name.text
-    : undefined;
 };
 
 const getEvalAliases = (sourceFile: ts.SourceFile, evalPositions: readonly number[]) => {
@@ -398,7 +395,7 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
         isInFunction: applyFunction(key, "newTarget") === true,
         hasSuperProperty: applyFunction(key, "superProperty") === true,
         hasSuperCall: applyFunction(key, "superCall") === true,
-        privateNames: getNormalizedSetElements(applyFunction(key, "privateNames"), true)
+        privateNames: getNormalizedSetElements(applyFunction(key, "privateNames"), IS_BOUNDED)
           .map(getUnitsText)
           .sort(),
       },

@@ -1036,7 +1036,8 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
       const distance = lowerDistance(measure, head);
       const tested =
         condition === undefined
-          ? [{ path: head, value: getConstant(true, node) }]
+          ? // oxlint-disable-next-line tla-ts/no-positional-flags -- this boolean is a value, not an option
+            [{ path: head, value: getConstant(true, node) }]
           : evaluate(condition, head);
       return tested.flatMap((evaluation): Path[] => {
         if (evaluation.path.completion !== undefined) return [evaluation.path];

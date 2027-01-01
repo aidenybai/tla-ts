@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { PairSet } from "../pair-map";
 import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
 import {
@@ -1196,7 +1197,9 @@ const getExtension = (path: string) =>
 const createLibraryHost = (libraries: ReadonlyMap<string, string>): ts.CompilerHost => ({
   getSourceFile: (fileName, languageVersion) => {
     const text = libraries.get(fileName);
-    return text === undefined ? undefined : ts.createSourceFile(fileName, text, languageVersion);
+    return text === undefined
+      ? undefined
+      : ts.createSourceFile(fileName, text, languageVersion, false);
   },
   getDefaultLibFileName: (options) => ts.getDefaultLibFileName(options),
   getDefaultLibLocation: () => "",
@@ -1478,7 +1481,7 @@ export const findAmbientDeclaration = (path: string, name: string) => {
   for (const fileName of getProjectFiles(path, system)) {
     const text = system.readFile(fileName);
     if (text?.includes("declare") !== true || !text.includes(name)) continue;
-    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.ESNext);
+    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.ESNext, false);
     const declared = findAmbientVariable(sourceFile, name);
     if (declared === undefined) continue;
     const line = sourceFile.getLineAndCharacterOfPosition(declared.getStart(sourceFile)).line + 1;
@@ -1787,6 +1790,7 @@ const getImportingProject = (path: string, text: string, system: ProgramSystem) 
   if (configPath === undefined || !isRejectedByNode(path, text)) return undefined;
   const project = findProject(configPath, file, system, parseProjectImports);
   if (project === undefined) return undefined;
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- getProject finds the entry by this text, and no path holds the separator
   system.projects.set(`${configPath}\0${file}`, { project, fileNames: new Set([file]) });
   return getProject(path, system);
 };
@@ -2159,7 +2163,7 @@ const createRootsProgram = (
           const text = system.readFile(fileName);
           return text === undefined
             ? undefined
-            : ts.createSourceFile(fileName, text, languageVersion);
+            : ts.createSourceFile(fileName, text, languageVersion, false);
         },
         fileExists: (fileName) =>
           isLibraryFile(fileName) ? libraryHost.fileExists(fileName) : system.fileExists(fileName),
@@ -2256,7 +2260,7 @@ const createRootsProgram = (
       return (
         reused ??
         rememberJsDocMode(
-          ts.createSourceFile(fileName, JSON_DECLARATIONS.text, languageVersion),
+          ts.createSourceFile(fileName, JSON_DECLARATIONS.text, languageVersion, false),
           languageVersion,
         )
       );
@@ -2306,6 +2310,7 @@ const createRootsProgram = (
       const nodeOptions = getNodeOptions(given);
       const languageVersion = fileName === roots[0] ? parseAllJsDoc(nodeOptions) : nodeOptions;
       if (runFiles !== undefined) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- JSON text holds no line break, so it ends at the separator
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);
         if (
@@ -2583,15 +2588,16 @@ export const followImports = (given: ImportSearch) => {
   );
   const files = new Map(given.files.map((file) => [system.realpath(file.path), file]));
   const imported = new Set<string>();
-  const resolved = new Set<string>();
+  const resolvedFromJavaScript = new PairSet<string, string>();
+  const resolvedFromTypeScript = new PairSet<string, string>();
   for (const file of files.values()) {
     const isJavaScript = isJavaScriptFile(file.path);
+    const resolved = isJavaScript ? resolvedFromJavaScript : resolvedFromTypeScript;
     const directory = file.path.slice(0, file.path.lastIndexOf("/"));
     for (const match of file.text.matchAll(IMPORTED_NAME)) {
       const name = match[1] === "path" && !/^[./]/.test(match[3]) ? `./${match[3]}` : match[3];
-      const key = `${isJavaScript}\0${directory}\0${name}`;
-      if (resolved.has(key)) continue;
-      resolved.add(key);
+      if (resolved.has(directory, name)) continue;
+      resolved.add(directory, name);
       const typed = isJavaScript
         ? undefined
         : ts.resolveModuleName(name, file.path, options, system, resolutions).resolvedModule;
@@ -2642,7 +2648,9 @@ export const findCallerProgram = (given: CallerSearch) => {
     const checkedFile = checkedFiles.get(candidate.path);
     if (checkedFile?.text === candidate.text) return given.isCaller(checkedFile);
     if (isJavaScriptFile(candidate.path)) {
-      return given.isCaller(ts.createSourceFile(candidate.path, candidate.text, languageVersion));
+      return given.isCaller(
+        ts.createSourceFile(candidate.path, candidate.text, languageVersion, false),
+      );
     }
     const jsDocParsingMode = mayReadJsDoc(candidate.text)
       ? ts.JSDocParsingMode.ParseAll

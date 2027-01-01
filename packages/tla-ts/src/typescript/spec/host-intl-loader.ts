@@ -16,6 +16,7 @@ export const getHostIntlDataSync = (): HostIntlDataModule => {
     try {
       loaded = req("./host-intl-data.js") as HostIntlDataModule;
     } catch {
+      // HACK: the file has no extension outside the build, so any error tries that name
       loaded = req("./host-intl-data") as HostIntlDataModule;
     }
     if (loaded !== undefined) return loaded;

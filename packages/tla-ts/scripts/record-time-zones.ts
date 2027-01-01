@@ -39,12 +39,15 @@ const getTransitions = (key: string) => {
   const times: number[] = [];
   const offsets: number[] = [];
   const step = (zoned: Temporal.ZonedDateTime): boolean => {
-    const next = zoned.getTimeZoneTransition("next");
-    if (next === null) return true;
-    if (next.epochMilliseconds / 1000 >= END_SECONDS) return false;
-    times.push(next.epochMilliseconds / 1000);
-    offsets.push(next.offsetNanoseconds / 1e9);
-    return step(next);
+    let current = zoned;
+    for (;;) {
+      const next = current.getTimeZoneTransition("next");
+      if (next === null) return true;
+      if (next.epochMilliseconds / 1000 >= END_SECONDS) return false;
+      times.push(next.epochMilliseconds / 1000);
+      offsets.push(next.offsetNanoseconds / 1e9);
+      current = next;
+    }
   };
   const first = new Temporal.ZonedDateTime(-8640000000000000000000n, key);
   const isFinal = step(first);
