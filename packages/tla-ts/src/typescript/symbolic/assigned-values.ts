@@ -120,6 +120,10 @@ const isPlain = (part: Part) =>
 const isSamePart = (left: Part, right: Part) =>
   left.kind === "constant" && right.kind === "constant" && isSame(left.value, right.value);
 
+const isPatternDefault = (node: ts.BinaryExpression) =>
+  (ts.isArrayLiteralExpression(node.parent) || ts.isPropertyAssignment(node.parent)) &&
+  isInTarget(node.parent);
+
 const getStatementExpression = (statement: ts.Statement) =>
   ts.isExpressionStatement(statement) ? skipCasts(statement.expression) : undefined;
 
@@ -198,6 +202,9 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
     }
     if (ts.isForInStatement(user)) return [createTyped("string")];
     if (ts.isBinaryExpression(user) && user.left === outer) {
+      if (isPatternDefault(user)) {
+        return addDefault(readPattern(user, user.parent), user.right);
+      }
       const operator = user.operatorToken.kind;
       if (operator === Kind.EqualsToken) return evaluate(user.right, current);
       const kind = COMPOUND_OPERATORS.get(operator);
@@ -209,10 +216,17 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
     return readPattern(outer, user);
   };
 
+  const addDefault = (given: Values, initial: ts.Expression | undefined): Values => {
+    const isMissing = (part: Part) => part.kind === "constant" && part.value === undefined;
+    return initial !== undefined && given?.some(isMissing) === true
+      ? joinValues([given.filter((part) => !isMissing(part)), evaluate(initial)])
+      : given;
+  };
+
   const readPattern = (target: ts.Node, user: ts.Node): Values => {
     if (ts.isSpreadElement(user) || ts.isSpreadAssignment(user)) return [createTyped("object")];
     const isNamed =
-      (ts.isShorthandPropertyAssignment(user) && user.objectAssignmentInitializer === undefined) ||
+      ts.isShorthandPropertyAssignment(user) ||
       (ts.isPropertyAssignment(user) && user.initializer === target);
     const pattern = isNamed ? getOutermostCast(user.parent) : undefined;
     const source = pattern?.parent;
@@ -225,7 +239,11 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
       return undefined;
     }
     const value = findField(source.right, getFieldName(user));
-    return value === undefined ? undefined : evaluate(value);
+    if (value === undefined) return undefined;
+    return addDefault(
+      evaluate(value),
+      ts.isShorthandPropertyAssignment(user) ? user.objectAssignmentInitializer : undefined,
+    );
   };
 
   const getFieldName = (property: ts.ObjectLiteralElementLike) =>
@@ -321,11 +339,7 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
     const index = code.parameters.indexOf(parameter);
     const callees = isCalled(getOutermostCast(code)) ? [code] : listFunctionUses(code);
     const given = callees && joinValues(callees.map((callee) => readGiven(callee, index)));
-    if (given === undefined || parameter.initializer === undefined) return given;
-    const isMissing = (part: Part) => part.kind === "constant" && part.value === undefined;
-    return given.some(isMissing)
-      ? joinValues([given.filter((part) => !isMissing(part)), evaluate(parameter.initializer)])
-      : given;
+    return addDefault(given, parameter.initializer);
   };
 
   const readDeclaration = (node: ts.Identifier): Values => {

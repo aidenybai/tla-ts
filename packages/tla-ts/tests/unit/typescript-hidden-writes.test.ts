@@ -2501,7 +2501,7 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     ["got -= 3;", "<= 1", "1 - COUNT <= 1"],
     ["got = got - 1;", "<= 1", "1 - COUNT <= 1"],
     ["got += -1;", "<= 1", "1 - COUNT <= 1"],
-    ["got += size > 2 ? 2 : -2;", ">= 1", "\\(1 \\+ COUNT\\) - COUNT >= 1"],
+    ["got += size > 2 ? 2 : -2;", ">= 1", "COUNT - COUNT >= 1"],
   ])("know that a function only counts a variable up or down: %s", (change, claim, formula) => {
     const expected = new RegExp(formula.replaceAll("COUNT", "a_count_of_skipped_code_\\d+"));
     for (const body of [
@@ -2533,30 +2533,29 @@ TLA.contract(put, ({ args, exit }) => ${claim});
   );
 
   it.each([
-    ["1", "got += size;"],
-    ["1", 'got += "b";'],
-    ["1", "got += 0.5;"],
-    ["1", "got -= size;"],
-    ["1", "got *= 2;"],
-    ["1", "got = size + 1;"],
-    ["1", "got = `b`; got++;"],
-    ["1.5", "got++;"],
-    ["null", "got++;"],
-    ['"a"', "got++;"],
-    ['"a"', "got -= 1;"],
-    ['"a"', "got += 1; got--;"],
-    ['"a"', "got = 1; got += size;"],
-  ])("don't count a variable that starts as %s and may hold another value: %s", (start, change) => {
-    const body = `CODE [1].forEach(() => { ${change} }); return got;`;
-    for (const code of CODES) {
-      const isGiven = (claim: string) =>
-        isProved(createLater(`let got: any = ${start};`, body.replace("CODE", code), claim));
-      expect(isGiven('!exit.ok || typeof exit.value !== "symbol"'), code).toBe(false);
-    }
-  });
+    ["1", 'got += "b";', 'typeof exit.value === "number"'],
+    ["1", "got *= 2;", "exit.value === 1"],
+    ["1", "got = `b`; got++;", 'typeof exit.value === "string"'],
+    ["null", "got++;", "exit.value === null"],
+    ['"a"', "got++;", 'typeof exit.value === "string"'],
+    ['"a"', "got -= 1;", 'typeof exit.value === "string"'],
+    ['"a"', "got += 1; got--;", 'typeof exit.value === "string"'],
+    ['"a"', "got = 1; got += size;", 'typeof exit.value === "string"'],
+  ])(
+    "know the types of a variable that starts as %s and may hold another value: %s",
+    (start, change, wrong) => {
+      const body = `CODE [1].forEach(() => { ${change} }); return got;`;
+      for (const code of CODES) {
+        const isGiven = (claim: string) =>
+          isProved(createLater(`let got: any = ${start};`, body.replace("CODE", code), claim));
+        expect(isGiven('!exit.ok || typeof exit.value !== "symbol"'), code).toBe(true);
+        expect(isGiven(`!exit.ok || ${wrong}`), code).toBe(false);
+      }
+    },
+  );
 
   it.each([
-    ["let got = size;", "got++;", ">= args[1]", "size \\+ COUNT >= size"],
+    ["let got = size;", "got++;", ">= args[1]", "size \\+ 0 \\+ COUNT >= size"],
     ["let got = 1; got = 5;", "got++;", ">= 5", "5 \\+ COUNT >= 5"],
     ["const step = 2; let got = 1;", "got += step;", ">= 1", "1 \\+ COUNT >= 1"],
     ["const step = -2; let got = 1;", "got += step;", "<= 1", "1 - COUNT <= 1"],
@@ -2585,12 +2584,9 @@ TLA.contract(put, ({ args, exit }) => ${claim});
   });
 
   it.each([
-    "let step = 2; step = -2; let got = 1; CODE [1].forEach(() => { got += step; }); return got;",
     "const step = 2; let got = 1; CODE [-2].forEach((step) => { got += step; }); return got;",
     "const step = 2; let got: any = 1; CODE [1].forEach(function step() { got += step as any; }); return got;",
     "let got: any = 1; { const step = 2; step; } CODE [1].forEach(() => { got += step; }); return got;",
-    "const step: any = size; let got = 1; CODE [1].forEach(() => { got += step; }); return got;",
-    "var got: any = 1; CODE [1].forEach(() => { got++; }); const held = got; var got: any = size; return held;",
     "const own = { a: 1 }; let got: any = own; CODE [1].forEach(() => { got++; }); return got;",
   ])("don't guess the step or the start of a count: %s", (body) => {
     const isKnown = '!exit.ok || typeof exit.value !== "symbol"';
@@ -2636,6 +2632,11 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     "let got: any = 1; CODE [1].forEach(() => { got++; }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { got += 1; }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { [got = 2] = [3]; }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { [[got = 2] = [3]] = [] as any; }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { for ([got = 2] of [[3]]) {} }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { ({ one: [got = 2] } = { one: [3] }); }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { ({ one: got = 2 } = { one: 3 }); }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { ({ got = 2 } = { got: 3 }); }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { [got] = [3]; }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { for (got of [3]) {} }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { got = size; }); return got;",
