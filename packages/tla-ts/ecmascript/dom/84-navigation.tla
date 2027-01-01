@@ -390,14 +390,13 @@ NavReplace(s, id, isSevered) ==
 \* The object that scripts have for a page's Window.
 WebProxy(s, id) == E(s, s.realms[id].globalEnv).this
 
-\* Runs the script of a javascript: URL (§7.4.2.3.2), whose string, if it gives one, is the source of a new document.
+\* Runs the script of a javascript: URL (§7.4.2.3.2), whose string, if it gives one, is the source of a new document,
+\* unless the script has begun another navigation.
 NavScript(begun, task) ==
   LET from == task.how.from
       encoded == WebFrom(WebWriteUrl(task.url), 12)
-      code == IF from.csp.list = <<>> THEN Ok(begun, Str(encoded)) ELSE WebInPage(begun, from.client, LAMBDA t : TrustConvert(t, "TrustedScript", encoded, N("Location href")))
-      turned == IF IsAbrupt(code) THEN [ok |-> FALSE] ELSE IF Val(code).value = encoded THEN [ok |-> TRUE, url |-> task.url] ELSE WebParseUrl(N("javascript:") \o Val(code).value, Empty)
-      checked == IF ~turned.ok THEN [s |-> code.s, isBlocked |-> TRUE] ELSE IF from.csp.list = <<>> THEN [s |-> code.s, isBlocked |-> FALSE]
-                 ELSE WebInPage(code.s, from.client, LAMBDA t : CspInlineIn(t, from.csp, "navigation", Null, WebWriteUrl(turned.url)))
+      turned == IF from.csp.list = <<>> THEN [s |-> begun, isBlocked |-> FALSE, url |-> task.url] ELSE WebInPage(begun, from.client, LAMBDA t : TrustScriptUrl(t, task.url, encoded))
+      checked == IF turned.isBlocked \/ from.csp.list = <<>> THEN turned ELSE WebInPage(turned.s, from.client, LAMBDA t : CspInlineIn(t, from.csp, "navigation", Null, WebWriteUrl(turned.url)))
       s == checked.s
       page == WebPage(s)
       source == WebUtf8Decode(WebPercentDecode(WebFrom(WebWriteUrl(turned.url), 12)))
@@ -413,7 +412,7 @@ NavScript(begun, task) ==
       isFirst == task.how.isInsertion /\ page.isInitial /\ page.container # Null
   IN IF ~isAllowed THEN IF isFirst THEN WebFrameLoaded(s, page.container) ELSE NavStay(s)
      ELSE IF WebPage(left.s).isClosed THEN left.s
-     ELSE IF isString THEN NavShow(left.s, shown, url, given)
+     ELSE IF isString /\ WebPage(left.s).navigation = 0 THEN NavShow(left.s, shown, url, given)
      ELSE IF isFirst /\ WebPage(left.s).navigation = 0 THEN WebFrameLoaded(left.s, page.container) ELSE stayed
 
 \* Session history (§7.4.1). A page's entries are [url, state, doc, step, how, place, mode], where how says where the document came from. The top

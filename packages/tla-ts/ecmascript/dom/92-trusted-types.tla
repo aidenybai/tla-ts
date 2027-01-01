@@ -111,6 +111,14 @@ TrustConvert(s, type, units, sink) ==
       refused == TrustMismatch(got.s, sink, units)
   IN IF ~TrustNeeds(s, FALSE) THEN Ok(s, Str(units)) ELSE IF IsAbrupt(got) THEN got ELSE IF Val(got) # Empty THEN got
      ELSE IF refused.isBlocked THEN ThrowTypeError(refused.s) ELSE Ok(refused.s, Str(units))
+\* The URL that a javascript: URL with a script runs, as [s, isBlocked, url]. A default policy that gives no URL breaks the rule too.
+TrustScriptUrl(s, url, source) ==
+  LET sink == N("Location href")
+      got == IF TrustDefaultHas(s, "TrustedScript") THEN TrustAsk(s, TrustDefault(s), "TrustedScript", Str(source), <<TrustName("TrustedScript"), Str(sink)>>) ELSE Ok(s, Empty)
+      given == IF IsAbrupt(got) THEN Empty ELSE Val(got)
+      turned == IF given = Empty THEN [ok |-> FALSE] ELSE WebParseUrl(N("javascript:") \o given.value, Empty)
+      refused == TrustMismatch(got.s, sink, source)
+  IN IF ~TrustNeeds(s, FALSE) THEN [s |-> s, isBlocked |-> FALSE, url |-> url] ELSE IF turned.ok THEN [s |-> got.s, isBlocked |-> FALSE, url |-> turned.url] ELSE [s |-> refused.s, isBlocked |-> refused.isBlocked, url |-> url]
 \* The options that a parser of HTML takes (§4.6): what was given, or a TrustedHTMLParserOptions.
 TrustOptions(s, home, options, isRequired, sink, isAuthors) ==
   IF ~SanitizerIsRecord(options) \/ ~TrustIsOn(s, home) THEN Ok(s, options) ELSE WebInPage(s, home, LAMBDA t : TrustVet(t, options, isRequired, sink, isAuthors))
