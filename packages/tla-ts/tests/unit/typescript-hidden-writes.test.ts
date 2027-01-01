@@ -880,7 +880,7 @@ TLA.loopInvariant(count, ({ locals }) => locals.index >= 0);
       source: desugar(source, "spec.ts", "prove"),
       fileName: "/spec.ts",
     });
-    expect(proof.assumptions.slice(0, 2)).toEqual([
+    expect(proof.assumptions?.slice(0, 2)).toEqual([
       "count: every number is an integer",
       "count: each loop that has a TLA.loopInvariant ends",
     ]);
