@@ -116,20 +116,30 @@ describe("prove refuses a program that doesn't parse", () => {
     );
 
   it.each([
-    "let last: null | () => void = null;",
-    "type Kept<in in> = 1;",
-    "const _\u0897 = 1; const pick = <T,>(value: T) => <></>;",
-  ])("proves %s beside JSX, which Node can't read", async (declaration) => {
-    await expect(getWithJsx("<b>{a}</b>", declaration)).resolves.toBeDefined();
+    ["<b>{a}</b>", "let last: null | () => void = null;"],
+    ["<b>{a}</b>", "type Kept<in in> = 1;"],
+    ["<b>{a}</b>", "const _\u0897 = 1; const pick = <T,>(value: T) => <></>;"],
+    [
+      "<b title={a} {...{ a }}>{/* none */}{[a].map((b: null | () => void) => <i>{b}</i>)}</b>",
+      "type Kept<in in> = 1;",
+    ],
+  ])("proves the JSX %s beside %s, which Node can't read", async (jsx, declaration) => {
+    await expect(getWithJsx(jsx, declaration)).resolves.toBeDefined();
   });
 
   it.each([
     ["<b>{a}</b>", "const most = Math.max(1, 2;"],
-    ["<b>{Math.max(a, 1}</b>", ""],
+    ["<b>{Math.max(a, 1}</b>", "const last = 1;"],
+    ["<b>{[a].map((b) => <i>{Math.max(b, 1}</i>)}</b>", "const last = 1;"],
+    ["<b>{a;}</b>", "const last = 1;"],
+    ["<b>{a a}</b>", "const last = 1;"],
+    ["<b>{a</b>", "const last = 1;"],
+    ["<b>{a}</i>", "const last = 1;"],
+    ["<b title=>{a}</b>", "const last = 1;"],
     ["<b>{a}", "const last = 1;"],
-  ])("refuses the JSX %s beside '%s'", async (jsx, declaration) => {
+  ])("refuses the JSX %s beside %s", async (jsx, declaration) => {
     await expect(getWithJsx(jsx, declaration)).rejects.toThrow(
-      /expected\.|no corresponding closing tag/,
+      /^\/spec\.tsx:\d+:\d+ (?!tla-ts can't)/,
     );
   });
 

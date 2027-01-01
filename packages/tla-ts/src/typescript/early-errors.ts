@@ -217,17 +217,47 @@ const getNodeKind = (fileName: string) => {
   return /\.c[jt]s$/.test(fileName) ? "commonjs" : "open";
 };
 
-const getJsxNodes = (sourceFile: ts.SourceFile) => {
+const findOutermost = (root: ts.Node, isFound: (node: ts.Node) => boolean) => {
   const found: ts.Node[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) {
-      found.push(node);
-    } else {
-      ts.forEachChild(node, visit);
-    }
+    if (isFound(node)) found.push(node);
+    else ts.forEachChild(node, visit);
   };
-  visit(sourceFile);
+  ts.forEachChild(root, visit);
   return found;
+};
+
+const isJsx = (node: ts.Node) =>
+  ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node);
+
+const isJsxCode = (node: ts.Node) => ts.isJsxExpression(node) || ts.isJsxSpreadAttribute(node);
+
+const isInJsxMarkup = (sourceFile: ts.SourceFile, position: number) => {
+  let node: ts.Node = sourceFile;
+  let isMarkup = false;
+  for (;;) {
+    const child = ts.forEachChild(node, (candidate) =>
+      position >= candidate.getStart(sourceFile) && position < candidate.end
+        ? candidate
+        : undefined,
+    );
+    if (child === undefined) return isMarkup;
+    if (isJsx(child)) isMarkup = true;
+    else if (isJsxCode(child)) isMarkup = false;
+    node = child;
+  }
+};
+
+// Node can't read JSX, so it gets an array of the expressions in it.
+const getTextWithoutJsx = (root: ts.Node): string => {
+  const start = root.getStart();
+  return findOutermost(root, isJsx).reduceRight(
+    (text, jsx) =>
+      `${text.slice(0, jsx.getStart() - start)}[${findOutermost(jsx, isJsxCode)
+        .map((code) => getTextWithoutJsx(code).replace(/^\{([^]*)\}$/, "$1"))
+        .join(", ")}]${text.slice(jsx.end - start)}`,
+    root.getText(),
+  );
 };
 
 // TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node reads in all but a few places.
@@ -241,15 +271,7 @@ export const canNodeRead = (
   const childProcess = host?.getBuiltinModule?.("node:child_process");
   const unusual = errors.filter((error) => !USUALLY_READ_CODES.has(error.code));
   if (childProcess === undefined) return unusual.length === 0;
-  const jsxNodes = getJsxNodes(sourceFile);
-  const isInJsx = (position: number) =>
-    jsxNodes.some((node) => position >= node.getStart(sourceFile) && position <= node.end);
-  if (unusual.some((error) => isInJsx(error.start))) return false;
-  // Node can't read JSX, so it gets a number in its place.
-  const input = jsxNodes.reduceRight(
-    (text, node) => `${text.slice(0, node.getStart(sourceFile))}(0)${text.slice(node.end)}`,
-    sourceFile.text,
-  );
+  if (unusual.some((error) => isInJsxMarkup(sourceFile, error.start))) return false;
   const run = childProcess.spawnSync(
     host.versions.bun === undefined ? host.execPath : "node",
     [
@@ -260,7 +282,7 @@ export const canNodeRead = (
       isJavaScriptFile(sourceFile.fileName) ? "js" : "ts",
       getNodeKind(sourceFile.fileName),
     ],
-    { input, encoding: "utf8" },
+    { input: getTextWithoutJsx(sourceFile), encoding: "utf8" },
   );
   return run.error === undefined ? run.status === 0 : unusual.length === 0;
 };
