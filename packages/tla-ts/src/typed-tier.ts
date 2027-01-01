@@ -14910,8 +14910,7 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
-const GROWTH_BEFORE_COLLECTION = process.env.XG === undefined ? 4 : Number(process.env.XG);
-const INTERVAL = process.env.XC === undefined ? COLLECTION_STATES : 2 ** Number(process.env.XC);
+const GROWTH_BEFORE_COLLECTION = 4;
 
 const search = (
   environment: Environment,
@@ -16178,14 +16177,14 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
-    let collectAt = process.env.XG === undefined ? 2 * statistics.distinct : Infinity;
-    let collectAfter = first + INTERVAL;
+    let collectAt = 2 * statistics.distinct;
+    let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
       if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
         collectGarbage();
         collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
-        collectAfter = chunkEnd + INTERVAL;
+        collectAfter = chunkEnd + COLLECTION_STATES;
       }
       unread.page = keys.pages.length - 1;
       unread.data = keys.pages[unread.page];

@@ -1,5 +1,4 @@
 import { COLLECTION_STATES, collectGarbage } from "./collect-garbage";
-const INTERVAL = process.env.XC === undefined ? COLLECTION_STATES : 2 ** Number(process.env.XC);
 import { searchParts } from "./fingerprint-gap";
 import { isRuleEngineLoaded } from "./rule-plans";
 import { createChunkExpander, type ReplaceSearch } from "./typed-tier-runtime";
@@ -42,7 +41,7 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
     }
     answer(createResultMessage(buffers, expander.expand(readChunk(buffers, message))));
     expanded += message.count;
-    if (expanded >= INTERVAL) {
+    if (expanded >= COLLECTION_STATES) {
       expanded = 0;
       collectGarbage();
     }
