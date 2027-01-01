@@ -87,20 +87,14 @@ const PLAIN_TYPES = new Set(["boolean", "number", "string", "undefined"]);
 const isWithin = (node: ts.Node, outer: ts.Node) =>
   ts.findAncestor(node, (ancestor) => ancestor === outer) !== undefined;
 
-const getRunner = (node: ts.Node) => {
-  let child = node;
-  let outer = node.parent;
-  while (outer !== undefined) {
-    const isRunning =
+const getRunner = (node: ts.Node) =>
+  ts.findAncestor(
+    node.parent,
+    (outer) =>
       ts.isFunctionLike(outer) ||
       ts.isPropertyDeclaration(outer) ||
-      ts.isClassStaticBlockDeclaration(outer);
-    if (isRunning && !ts.isComputedPropertyName(child) && !ts.isDecorator(child)) return outer;
-    child = outer;
-    outer = outer.parent;
-  }
-  return undefined;
-};
+      ts.isClassStaticBlockDeclaration(outer),
+  );
 
 const isFieldName = (node: ts.Identifier) =>
   isPropertyName(node) ||
@@ -397,7 +391,7 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
 
   const getSequence = (code: ts.Node | undefined, symbols: readonly ts.Symbol[]) => {
     if (code === undefined || !("body" in code) || !ts.isFunctionLike(code)) return undefined;
-    if (!ts.isBlock(code.body) || code.parameters.length > 0) return undefined;
+    if (!ts.isBlock(code.body)) return undefined;
     const targets: ts.Identifier[] = [];
     for (const statement of code.body.statements) {
       const expression = getStatementExpression(statement);
@@ -542,7 +536,6 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
     const held = isFollowed ? program.getHeld(symbol) : undefined;
     const sources: ReadValues[] = [];
     if (held !== undefined) sources.push(() => held.values.map(createConstant));
-    const seen = new Set<ts.Node>();
     for (const node of uses) {
       const isNaming = isNamingItself(node);
       if (!isNaming && !isInTarget(node)) continue;
@@ -557,9 +550,9 @@ export const getAssigned = (used: ts.Identifier, program: Program): Assigned | u
         continue;
       }
       const sequence = isApart ? getSequence(runner, [symbol]) : undefined;
-      if (sequence === undefined) sources.push(() => assign(node, readPlace(symbol)));
-      else if (!seen.has(runner ?? node)) sources.push(() => runSequence(sequence, symbol));
-      seen.add(runner ?? node);
+      if (sequence?.includes(node) !== true) {
+        sources.push(() => assign(node, readPlace(symbol)));
+      } else if (sequence[0] === node) sources.push(() => runSequence(sequence, symbol));
     }
     return sources;
   };

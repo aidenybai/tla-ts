@@ -82,7 +82,7 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
   return value;
 };
 
-const getOffset = (value: Value) => {
+export const getOffset = (value: Value) => {
   const sum = /^(.+) ([+-]) (\d+)$/.exec(value.text);
   if (sum === null || value.operator !== sum[2]) return { base: value.text, offset: 0n };
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };

@@ -691,29 +691,231 @@ const CALLBACK_PROGRAMS: CallbackProgram[] = [
     right: "value === 2",
     wrong: "value === 1",
   },
+  {
+    setup: "let n: any = 1; const step: any = [2][0]; const bump = () => { n = step; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 2",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = 1n; n = n + 1; n = 3; };",
+    work: "Array.isArray(bump);",
+    result: "typeof n",
+    right: 'value === "number" || value === "bigint"',
+    wrong: 'value === "number"',
+  },
+  {
+    setup:
+      "let n: any = 1; const fail = () => { throw new Error(); }; const bump = () => { n = 4; n = fail(); };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 4 || value === undefined",
+    wrong: "value === 1 || value === undefined",
+  },
+  {
+    setup:
+      "let n: any = 1; let m: any = 1; const make = () => ({ [(n = 7)]() { n = 2; m = 2; } });",
+    work: "Array.isArray(make);",
+    result: "n * 10 + m",
+    right:
+      "value === 11 || value === 71 || value === 21 || value === 22 || value === 12 || value === 72",
+    wrong: "value === 11 || value === 22",
+  },
+  {
+    setup:
+      "let n: any = 1; let m: any = 1; const bump = () => { n = 2; m = 2; }; const drop = () => { if (n === 2) m = 1; };",
+    work: "Array.isArray([bump, drop]);",
+    result: "n * 10 + m",
+    right: "value === 11 || value === 12 || value === 21 || value === 22",
+    wrong: "value === 11 || value === 22",
+  },
+  {
+    setup:
+      "let n: any = 1; const bump = () => { n = 2; }; const never = (): void => { n = 9; never(); };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 2",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1;",
+    work: "for (const _part of Array.isArray(0) as any) n = 3;",
+    result: "n",
+    right: "value === 1 || value === 3",
+    wrong: "value === 1",
+  },
+  {
+    setup: "let n: any = 1; let m: any = 5; const bump = () => { n = m; };",
+    work: "for (const _part of Array.isArray(0) as any) m = 6; Array.isArray(bump);",
+    result: "n",
+    right: "value === 1 || value === 5 || value === 6",
+    wrong: "value === 1 || value === 5",
+  },
+  {
+    setup: "let n: any = 3; const bump = () => { n -= 2; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value <= 3",
+    wrong: "value >= 0",
+  },
+  {
+    setup: "let n: any = 0; let m: any = 0; const bump = () => { n += 0.25; m = 0.5; n += m; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value >= 0",
+    wrong: "value !== 0.75",
+  },
+  {
+    setup: "let n: any = Infinity; const bump = () => { n -= 5; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === Infinity",
+    wrong: "value === 5",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n = n - 1; n = n * 4; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value <= 1",
+    wrong: "value >= 0",
+  },
+  {
+    setup: "const step: any = [3][0]; let n: any = step; const bump = () => { n++; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value >= 3",
+    wrong: "value <= 4",
+  },
+  {
+    setup: "let n: any = 1n; const bump = () => { n = -n; n = n + 1; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === 1n || value === -1n",
+    wrong: "value === 1n",
+  },
+  {
+    setup: "let n: any = 1; const bump = () => { n++; }; const cut = () => { n = n & 6; };",
+    work: "Array.isArray([bump, cut]);",
+    result: "n",
+    right: 'typeof value === "number"',
+    wrong: "value >= 1",
+  },
+  {
+    setup: "let n: any = 1;",
+    work: "try { Math.max((n = 2), 1); } catch {}",
+    result: "n",
+    right: "value === 1 || value === 2",
+    wrong: "value === 2",
+  },
+  {
+    setup: "let n: any = size; const bump = () => { n++; }; const set = () => { n = -50; };",
+    work: "Array.isArray([bump, set]);",
+    result: "n",
+    right: "value >= size || value >= -50",
+    wrong: "value !== -50 || size === 0",
+  },
+  {
+    setup: "let n: any = size; const bump = () => { n--; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value <= size",
+    wrong: "value === size",
+  },
+  {
+    setup:
+      "let n: any = 0.25; let m: any = 0.5; const bump = () => { n += 0.5; }; const drop = () => { m -= 0.5; };",
+    work: "Array.isArray([bump, drop]);",
+    result: "[n, m]",
+    right: "value[0] >= 0.25",
+    wrong: "value[0] >= value[1]",
+  },
+  {
+    setup:
+      "let n: any = 0.75; let m: any = 0.5; const bump = () => { n += 0.5; }; const drop = () => { m -= 0.5; };",
+    work: "Array.isArray([bump, drop]);",
+    result: "[n, m]",
+    right: "value[0] > value[1]",
+    wrong: "value[0] === 0.75",
+  },
+  {
+    setup:
+      "let n: any = 0.75; let m: any = 0.5; const bump = () => { n += 0.5; }; const drop = () => { m -= 0.5; };",
+    work: "Array.isArray([bump, drop]);",
+    result: "[n, m]",
+    right: "value[1] < value[0]",
+    wrong: "value[1] === 0.5",
+  },
+  {
+    setup: "",
+    work: "",
+    result: "size / 3",
+    right: 'typeof value === "number"',
+    wrong: "size < 1 || value >= 0.33333333333333337",
+  },
+  {
+    setup: "let n: any = size; let m: any = 0; const bump = () => { n = m; m++; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === size || value >= 0",
+    wrong: "value >= 0",
+  },
+  {
+    setup: "let n: any = size > 1; let m: any = 0; const bump = () => { n = m; m++; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value === true || value === false || value >= 0",
+    wrong: "value !== true",
+  },
+  {
+    setup: "let n: any = size; const bump = () => { n++; };",
+    work: "Array.isArray(bump);",
+    result: "n",
+    right: "value >= size",
+    wrong: "value === size",
+  },
+  {
+    setup: "let n: any = 0; const bump = () => { n += 3; }; const turn = () => { n = ~n; };",
+    work: "Array.isArray([bump, turn]);",
+    result: "n",
+    right: 'typeof value === "number"',
+    wrong: "value !== 5",
+  },
 ];
 
-const CALL_ORDERS = [[], [0], [0, 0], [0, 0, 0], [1], [0, 1], [1, 0]];
+const CALL_ORDERS = [[], [0], [0, 0], [0, 0, 0], [1], [0, 1], [1, 0], [0, 0, 1, 0, 0, 0, 0]];
 
-const runCallbacks = (program: CallbackProgram, order: readonly number[]): unknown => {
+const listResults = (program: CallbackProgram, order: readonly number[], size: number) => {
   const run = (part: unknown) => {
     const parts = Array.isArray(part) ? part : [part];
     for (const index of order) {
       const item: unknown = parts[index];
-      if (typeof item === "function") item();
+      try {
+        if (typeof item === "function") item();
+      } catch {
+        continue;
+      }
     }
-    return true;
+    return [1];
   };
   const code = `function put() { "use strict"; ${program.setup} ${program.work} return ${program.result}; }`;
-  return Function(
-    "Array",
-    "Math",
-    `${stripTypeScriptTypes(code)}; return put();`,
-  )({ isArray: run }, { max: run });
+  const put = Function("Array", "Math", "size", `${stripTypeScriptTypes(code)}; return put();`);
+  const refusing = {
+    get max() {
+      throw new Error("a getter of a caller");
+    },
+  };
+  return [{ max: run }, refusing].flatMap((math): unknown[] => {
+    try {
+      return [put({ isArray: run }, math, size)];
+    } catch {
+      return [];
+    }
+  });
 };
 
-const isHolding = (claim: string, value: unknown): unknown =>
-  Function("value", `return ${claim};`)(value);
+const isHolding = (claim: string, value: unknown, size: number): unknown =>
+  Function("value", "size", `return ${claim};`)(value, size);
 
 describe("contracts whose code uses a built-in in an unusual way", () => {
   it.each(listClaims())(
@@ -1215,18 +1417,23 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
   it.each(CALLBACK_PROGRAMS)(
     "knows what a callback may have set: $setup $work $result",
     async (program) => {
-      const values = CALL_ORDERS.map((order) => runCallbacks(program, order));
-      expect(values.every((value) => isHolding(program.right, value))).toBe(true);
-      expect(values.every((value) => isHolding(program.wrong, value))).toBe(false);
+      const isAlwaysHolding = (claim: string) =>
+        [-3, 0, 1, 4].every((size) =>
+          CALL_ORDERS.every((order) =>
+            listResults(program, order, size).every((value) => isHolding(claim, value, size)),
+          ),
+        );
+      expect(isAlwaysHolding(program.right)).toBe(true);
+      expect(isAlwaysHolding(program.wrong)).toBe(false);
       const createClaim = (claim: string) => () =>
         compileSource(`import { TLA } from "tla";
-export const put = (given: any): any => {
+export const put = (given: any, size: number): any => {
   ${program.setup}
   "a" in given;
   ${program.work}
   return ${program.result};
 };
-TLA.contract(put, ({ exit }) => !exit.ok || ${claim.replaceAll("value", "exit.value")});
+TLA.contract(put, ({ args, exit }) => !exit.ok || ${claim.replaceAll("value", "exit.value").replaceAll("size", "args[1]")});
 `);
       expect(await isSourceProved(createClaim(program.right))).toBe(true);
       expect(await isSourceProved(createClaim(program.wrong))).toBe(false);
@@ -1234,10 +1441,11 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim.replaceAll("value", "exit.va
   );
 
   describe("an export that the prover skips and that sets a static field of another class", () => {
-    const createClasses = (key: string, field: string, code: string, others = "") => `
+    const createClasses = (key: string, field: string, code: string, others = "", above = "") => `
 import { TLA } from "tla";
+${above}
 class Tool { static ${key} = 0; }
-class Other { ${field} static raise() { ${code}; } }
+class Other ${above && "extends Base"} { ${field} static raise() { ${code}; } }
 ${others}
 export const raiseLater = async () => { Other.raise(); };
 export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
@@ -1285,10 +1493,57 @@ export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
         'Other["count"] = 5',
         'export const copy = () => { Tool["count"] = (new Other() as any).constructor["count"]; };',
       ],
-    ])("refuses a law that it may reach: %s %s %s", (held, code, others) => {
-      expect(() => compileSource(createClasses('"count"', held, code, others))).toThrow(
+      [
+        field,
+        'Other["count"] = 5',
+        'export const copy = () => { Tool["count"] = (Other as any).prototype.constructor["count"]; };',
+      ],
+      [
+        field,
+        'Other["count"] = 5',
+        'export const copy = () => { Tool["count"] = Other["give"](); };',
+        'class Base { static give(): any { return this["count"]; } static count: any; }',
+      ],
+      [
+        `${field} give() {}`,
+        'Other["count"] = 5',
+        'export const copy = () => { Tool["count"] = (Other as any)["give"](); };',
+        'class Base { static give(): any { return this["count"]; } static count: any; }',
+      ],
+      [
+        `${field} static #hidden = 1;`,
+        'Other["count"] = 5',
+        'const Same = Other; export const copy = () => { Tool["count"] = Same["count"]; };',
+      ],
+    ])("refuses a law that it may reach: %s %s %s %s", (held, code, others, above = "") => {
+      expect(() => compileSource(createClasses('"count"', held, code, others, above))).toThrow(
         "which suspends",
       );
+    });
+
+    it("refuses a law that a class of another file under another name may reach", () => {
+      const createSource = (copied: string) =>
+        compileSymbolicProofSpec({
+          source: desugar(
+            `import { TLA } from "tla";
+import Same from "./other.ts";
+class Tool { static "count" = 0; }
+export const raiseLater = async () => { Same.raise(); };
+export const copy = () => { Tool["count"] = ${copied}; };
+export const isSmall = TLA.forall((step: 0 | 1) => Tool["count"] + step < 2);
+`,
+            "spec.ts",
+            "prove",
+          ),
+          fileName: "/spec.ts",
+          files: new Map([
+            [
+              "/other.ts",
+              'export default class Other { static "count" = 0; static raise() { Other["count"] = 5; } }',
+            ],
+          ]),
+        });
+      expect(() => createSource('Same["count"]')).toThrow("which suspends");
     });
   });
 });

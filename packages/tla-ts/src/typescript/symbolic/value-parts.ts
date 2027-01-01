@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getOffset } from "./arithmetic";
 import { getTypeName, isOpaque, isPrimitive, JsObject, Symbolic, type JsValue } from "./values";
 
 const Kind = ts.SyntaxKind;
@@ -107,6 +108,22 @@ const getNumberRange = (value: JsValue): Range | undefined => {
   return scale && { ...ANY_INTEGER, low: value, high: value, scale };
 };
 
+const getDistance = (value: JsValue, start: JsValue): Range | undefined => {
+  if (!(value instanceof Symbolic && start instanceof Symbolic)) return undefined;
+  if (value.type !== "number" || start.type !== "number") return undefined;
+  const known = getOffset(start.value);
+  const moved = getOffset(value.value);
+  const distance = Number(moved.offset - known.offset);
+  return known.base === moved.base
+    ? { ...ANY_INTEGER, start, low: distance, high: distance }
+    : undefined;
+};
+
+const getPlace = (value: JsValue, start: JsValue) =>
+  start === undefined && typeof value === "number"
+    ? getNumberRange(value)
+    : getDistance(value, start);
+
 const getRange = (part: Part): Range | undefined => {
   if (part.kind === "range") return part;
   if (part.kind === "type") return part.type === "boolean" ? TRUTH_RANGE : undefined;
@@ -157,15 +174,21 @@ export const createCollector = () => {
       return true;
     }
     let joined = range;
-    if (range.start === undefined) {
-      for (const value of constants.values()) {
-        const inner = isPrimitive(value) ? getNumberRange(value) : undefined;
-        if (inner !== undefined) joined = joinRanges(joined, inner);
-      }
-      dropConstants((value) => isPrimitive(value) && getNumberRange(value) !== undefined);
-    } else constants.delete(range.start);
+    for (const value of constants.values()) {
+      const inner = getPlace(value, range.start);
+      if (inner !== undefined) joined = joinRanges(joined, inner);
+    }
+    dropConstants((value) => getPlace(value, range.start) !== undefined);
     ranges.set(range.start, joined);
     return true;
+  };
+
+  const findRange = (value: JsValue) => {
+    for (const start of [...ranges.keys(), ...constants.values()]) {
+      const range = getDistance(value, start);
+      if (range !== undefined) return range;
+    }
+    return getNumberRange(value);
   };
 
   const addConstant = (value: JsValue) => {
@@ -174,8 +197,8 @@ export const createCollector = () => {
     if (constants.has(key) || (isPartType(type) && !isOpaque(value) && types.has(type))) {
       return false;
     }
-    const range = getNumberRange(value);
-    if (range !== undefined && type === "number" && ranges.has(range.start)) return addRange(range);
+    const range = type === "number" ? findRange(value) : undefined;
+    if (range !== undefined && ranges.has(range.start)) return addRange(range);
     constants.set(key, value);
     const isAlike = (other: JsValue) =>
       isPrimitive(other) && other !== null && getTypeName(other) === type;
