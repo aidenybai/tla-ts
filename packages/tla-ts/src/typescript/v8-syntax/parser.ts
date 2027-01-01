@@ -302,8 +302,12 @@ const getLine = (source: string, position: number) => {
   return line;
 };
 
-export const getV8SyntaxError = (source: string, isModule: boolean) => {
-  const scanner = createScanner(source, isModule);
+interface V8SyntaxErrorOptions {
+  isModule: boolean;
+}
+
+export const getV8SyntaxError = (source: string, options: V8SyntaxErrorOptions) => {
+  const scanner = createScanner(source, options.isModule);
   let pendingError: { location: Location; message: string } | undefined;
   let scope: Scope = createScope(SCOPE_TYPE.Script, undefined);
   let functionState: FunctionState = { scope, loopNestingDepth: 0, targets: [] };
@@ -403,7 +407,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
   const isAwaitAsIdentifierDisallowedFor = (kind: number) =>
     isAsyncFunction(kind) || kind === FUNCTION_KIND.ClassStaticInitializerFunction;
   const isAwaitAsIdentifierDisallowed = () =>
-    isModule || isAwaitAsIdentifierDisallowedFor(functionState.scope.functionKind);
+    options.isModule || isAwaitAsIdentifierDisallowedFor(functionState.scope.functionKind);
 
   const expectSemicolon = () => {
     const token = peek();
@@ -946,7 +950,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
         token,
         isStrict(),
         isGeneratorFunction(kind),
-        isModule || isAwaitAsIdentifierDisallowedFor(kind),
+        options.isModule || isAwaitAsIdentifierDisallowedFor(kind),
       )
     ) {
       reportUnexpectedToken(token);
@@ -2222,7 +2226,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
         isSourcePhase = true;
       } else {
         expectContextualKeyword("meta", "import.meta", at);
-        if (!isModule) {
+        if (!options.isModule) {
           reportMessageAt(scanner.getLocation(), "kImportMetaOutsideModule");
           return createFailure();
         }
@@ -2230,7 +2234,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
       }
     }
     if (peek() !== TOKEN.LeftParen) {
-      if (!isModule) {
+      if (!options.isModule) {
         reportMessageAt(scanner.getLocation(), "kImportOutsideModule");
       } else {
         reportUnexpectedToken(next());
@@ -3714,7 +3718,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
       const importName = parseExportSpecifierName();
       let localName = importName;
       if (checkContextualKeyword("as")) localName = parsePropertyName();
-      if (!isValidIdentifier(scanner.getCurrentToken(), true, false, isModule)) {
+      if (!isValidIdentifier(scanner.getCurrentToken(), true, false, options.isModule)) {
         reportMessage("kUnexpectedReserved");
         return false;
       }
@@ -3893,7 +3897,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
             stringLocalNameLocation = scanner.getLocation();
           } else if (
             reservedLocation.start < 0 &&
-            !isValidIdentifier(nameToken, true, false, isModule)
+            !isValidIdentifier(nameToken, true, false, options.isModule)
           ) {
             reservedLocation = scanner.getLocation();
           }
@@ -4003,12 +4007,12 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
   };
 
   const parseProgram = () => {
-    const programScope = isModule
+    const programScope = options.isModule
       ? createScope(SCOPE_TYPE.Module, scope, FUNCTION_KIND.Module)
       : scope;
     withFunctionState(programScope, () => {
       const begin = scanner.getLocation().start;
-      if (isModule) {
+      if (options.isModule) {
         while (peek() !== TOKEN.Eos) {
           if (parseModuleItem() === "null") break;
         }

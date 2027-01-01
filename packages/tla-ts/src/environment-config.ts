@@ -206,12 +206,18 @@ export const createScopedOverrides = (
   const scopedKeys = getModuleEntryKeys(config, getSymbols);
   // Deviation from TLC: a copy passes an override its instance's arguments too, and the ArrayIndexOutOfBoundsException crashes TLC.
   const getOverride = (
-    key: string,
-    prefix: number,
+    givenKey: string,
+    givenPrefix: number,
   ): Pick<CopySource, "source" | "prefix"> | undefined => {
-    if (scopedKeys.has(key)) return { source: getCopyKey(key), prefix };
-    const copy = copySources.get(key);
-    return copy && getOverride(copy.source, prefix + copy.prefix);
+    let key = givenKey;
+    let prefix = givenPrefix;
+    for (;;) {
+      if (scopedKeys.has(key)) return { source: getCopyKey(key), prefix };
+      const copy = copySources.get(key);
+      if (!copy) return undefined;
+      key = copy.source;
+      prefix = prefix + copy.prefix;
+    }
   };
   return getOverride;
 };
