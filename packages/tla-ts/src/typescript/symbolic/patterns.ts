@@ -26,14 +26,14 @@ interface Match {
   parts: readonly unknown[];
 }
 
-const getMatches = (text: string, pattern: RegExp | string, isEvery: boolean) => {
+const getMatches = (text: string, pattern: RegExp | string, options: { isEvery: boolean }) => {
   const matches: Match[] = [];
   const add = (found: string, ...parts: unknown[]) => {
     const start = parts.find((part) => typeof part === "number");
     matches.push({ text: found, start: Number(start), parts });
     return "";
   };
-  if (isEvery) text.replaceAll(pattern, add);
+  if (options.isEvery) text.replaceAll(pattern, add);
   else text.replace(pattern, add);
   return matches;
 };
@@ -250,8 +250,8 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       }
       const matches =
         pattern === undefined
-          ? getMatches(text, searched, options.isEvery)
-          : runPattern(pattern, (search) => getMatches(text, search, false));
+          ? getMatches(text, searched, options)
+          : runPattern(pattern, (search) => getMatches(text, search, { isEvery: false }));
       let result = "";
       let end = 0;
       for (const match of matches) {

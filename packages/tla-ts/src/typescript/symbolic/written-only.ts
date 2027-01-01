@@ -59,18 +59,23 @@ const isImported = (node: ts.Identifier) =>
   });
 
 const isDiagnosticsModule = (node: ts.Expression): boolean => {
-  if (ts.isIdentifier(node)) {
-    const value = getConstant(node);
-    return value === undefined ? isImported(node) : isDiagnosticsModule(value);
+  const visited = new Set<ts.Node>();
+  let current = node;
+  while (ts.isIdentifier(current)) {
+    const value = getConstant(current);
+    if (value === undefined) return isImported(current);
+    if (visited.has(value)) return false;
+    visited.add(value);
+    current = value;
   }
   return (
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.name.text === "getBuiltinModule" &&
-    node.expression.expression.getText() === "process" &&
-    node.arguments.length === 1 &&
-    ts.isStringLiteralLike(node.arguments[0]) &&
-    isDiagnostics(node.arguments[0].text)
+    ts.isCallExpression(current) &&
+    ts.isPropertyAccessExpression(current.expression) &&
+    current.expression.name.text === "getBuiltinModule" &&
+    current.expression.expression.getText() === "process" &&
+    current.arguments.length === 1 &&
+    ts.isStringLiteralLike(current.arguments[0]) &&
+    isDiagnostics(current.arguments[0].text)
   );
 };
 
@@ -97,8 +102,11 @@ const isGivenTo = (node: ts.Node, methods: ReadonlySet<string>) => {
 const isSubscribed = (node: ts.Node) => isGivenTo(node, SUBSCRIBING);
 
 const findRunning = (node: ts.Node): ts.SignatureDeclaration | undefined => {
-  const running = ts.findAncestor(node.parent, ts.isFunctionLike);
-  return running !== undefined && isGivenTo(running, RUNNING) ? findRunning(running) : running;
+  let running = ts.findAncestor(node.parent, ts.isFunctionLike);
+  while (running !== undefined && isGivenTo(running, RUNNING)) {
+    running = ts.findAncestor(running.parent, ts.isFunctionLike);
+  }
+  return running;
 };
 
 const listUses = (scope: ts.Node, name: string) => {
@@ -129,19 +137,28 @@ const isOnlySubscribed = (declaration: ts.VariableDeclaration, scope: ts.Node) =
   });
 
 const isSubscriber = (node: ts.Node, scope: ts.Node): boolean => {
-  const parent = node.parent;
-  if (isSubscribed(node)) return true;
-  if (ts.isVariableDeclaration(parent)) return isOnlySubscribed(parent, scope);
-  if (ts.isPropertyAssignment(parent)) return isSubscriber(parent.parent, scope);
-  if (ts.isObjectLiteralExpression(parent)) return isSubscriber(parent, scope);
-  if (!ts.isBinaryExpression(parent) || !ts.isPropertyAccessExpression(parent.left)) return false;
-  const owner = parent.left.expression;
-  const declared = ts.isIdentifier(owner) ? listUses(scope, owner.text)[0].parent : undefined;
-  return (
-    declared !== undefined &&
-    ts.isVariableDeclaration(declared) &&
-    isOnlySubscribed(declared, scope)
-  );
+  let current = node;
+  for (;;) {
+    const parent = current.parent;
+    if (isSubscribed(current)) return true;
+    if (ts.isVariableDeclaration(parent)) return isOnlySubscribed(parent, scope);
+    if (ts.isPropertyAssignment(parent)) {
+      current = parent.parent;
+      continue;
+    }
+    if (ts.isObjectLiteralExpression(parent)) {
+      current = parent;
+      continue;
+    }
+    if (!ts.isBinaryExpression(parent) || !ts.isPropertyAccessExpression(parent.left)) return false;
+    const owner = parent.left.expression;
+    const declared = ts.isIdentifier(owner) ? listUses(scope, owner.text)[0].parent : undefined;
+    return (
+      declared !== undefined &&
+      ts.isVariableDeclaration(declared) &&
+      isOnlySubscribed(declared, scope)
+    );
+  }
 };
 
 const getFirst = (node: ts.Expression | undefined): WrittenOnly["first"] | "other" => {
@@ -186,8 +203,8 @@ const isCounted = (use: ts.Identifier) => {
 };
 
 const isPrinted = (node: ts.Node): boolean => {
-  const parent = node.parent;
-  if (ts.isArrayLiteralExpression(parent)) return isPrinted(parent);
+  let parent = node.parent;
+  while (ts.isArrayLiteralExpression(parent)) parent = parent.parent;
   return ts.isCallExpression(parent) && parent.expression.getText() === "JSON.stringify";
 };
 

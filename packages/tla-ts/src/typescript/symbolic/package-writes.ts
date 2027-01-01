@@ -228,21 +228,29 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
   };
 
   const isNeverRun = (node: ts.Node): boolean => {
-    const outer = node.parent;
-    if (outer === undefined || ts.isFunctionLike(outer) || ts.isSourceFile(outer)) return false;
-    if (ts.isIfStatement(outer) && outer.thenStatement === node && isNeverTrue(outer.expression)) {
-      return true;
-    }
-    if (ts.isBinaryExpression(outer) && outer.right === node) {
-      const operator = outer.operatorToken.kind;
-      const isFallback =
-        operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken;
-      if (isFallback && isPresent(outer.left)) return true;
-      if (operator === ts.SyntaxKind.AmpersandAmpersandToken && isNeverTrue(outer.left)) {
+    let current = node;
+    for (;;) {
+      const outer = current.parent;
+      if (outer === undefined || ts.isFunctionLike(outer) || ts.isSourceFile(outer)) return false;
+      if (
+        ts.isIfStatement(outer) &&
+        outer.thenStatement === current &&
+        isNeverTrue(outer.expression)
+      ) {
         return true;
       }
+      if (ts.isBinaryExpression(outer) && outer.right === current) {
+        const operator = outer.operatorToken.kind;
+        const isFallback =
+          operator === ts.SyntaxKind.BarBarToken ||
+          operator === ts.SyntaxKind.QuestionQuestionToken;
+        if (isFallback && isPresent(outer.left)) return true;
+        if (operator === ts.SyntaxKind.AmpersandAmpersandToken && isNeverTrue(outer.left)) {
+          return true;
+        }
+      }
+      current = outer;
     }
-    return isNeverRun(outer);
   };
 
   const isKeeping = (target: ts.Expression) => {
@@ -448,7 +456,7 @@ const HARMLESS_MENTION = new RegExp(
   "g",
 );
 
-const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(["'])([^"'\n]+)\1/g;
+const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?(["'])([^"'\n]+)\1/g;
 
 export type PackageSearch = (specifier: ts.StringLiteralLike) => Iterable<Key>;
 
@@ -461,10 +469,10 @@ export const createPackageSearch = (
   const resolveModule = createModuleResolver(entry, system);
   const files = new Map<string, FileWrites>();
 
-  const findPath = (specifier: ts.StringLiteralLike, isRequire: boolean) => {
+  const findPath = (specifier: ts.StringLiteralLike, options: { isRequire: boolean }) => {
     const path = isNodeModule(specifier.text)
       ? undefined
-      : resolveModule(specifier, isRequire).file;
+      : resolveModule(specifier, options.isRequire).file;
     return path !== undefined && SCRIPT.test(path) ? path : undefined;
   };
 
@@ -475,7 +483,7 @@ export const createPackageSearch = (
         : undefined;
     return named !== undefined && system.fileExists(named)
       ? named
-      : findPath(createRequireLiteral(from, text), isRequire);
+      : findPath(createRequireLiteral(from, text), { isRequire });
   };
 
   const readWrites = (path: string): FileWrites => {
@@ -497,7 +505,7 @@ export const createPackageSearch = (
 
   return (specifier) => {
     if (isNodeModule(specifier.text)) return [ANY_KEY];
-    const first = findPath(specifier, false);
+    const first = findPath(specifier, { isRequire: false });
     const keys = new Set<Key>();
     const paths = new Set(first === undefined ? [] : [first]);
     for (const path of paths) {

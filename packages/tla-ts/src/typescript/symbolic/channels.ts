@@ -16,6 +16,7 @@ import {
 
 const MOST_LISTED = 8;
 const ENDLESS = "endless";
+const IS_TRANSFORMED = true;
 const TRACED = ["start", "end", "asyncStart", "asyncEnd", "error"] as const;
 
 interface Register {
@@ -170,7 +171,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
     );
     const start = value.code === undefined ? value.id : value.code.pos;
     const file = value.code?.getSourceFile().fileName ?? "";
-    heap.channelFunctions.set([file, start, ...captured].join(), value);
+    heap.channelFunctions.set(JSON.stringify([file, start, ...captured]), value);
   };
 
   const add = (register: Register, name: Key, value: JsValue) => {
@@ -366,7 +367,7 @@ export const createChannels = (heap: Heap, tools: Tools, runInStorage: RunInStor
       bindStore: (receiver, args) => {
         const name = getName(receiver);
         noteFunction(args[1]);
-        if (args[1] !== undefined) write(transformed, name, true);
+        if (args[1] !== undefined) write(transformed, name, IS_TRANSFORMED);
         if (isEndless(stores, name)) return undefined;
         remove(stores, name, args[0]);
         add(stores, name, args[0]);

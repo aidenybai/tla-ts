@@ -33,12 +33,15 @@ const isFunctionDeclared = (node: ts.Declaration) =>
   (ts.isVariableDeclaration(node) && isConst(node) && isFunctionValue(node.initializer));
 
 const getReadEnd = (node: ts.Node): ts.Node => {
-  const owner = getOutermostCast(node);
-  const parent = owner.parent;
-  return (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) &&
-    parent.expression === owner
-    ? getReadEnd(parent)
-    : owner;
+  let owner = getOutermostCast(node);
+  for (;;) {
+    const parent = owner.parent;
+    const isRead =
+      (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) &&
+      parent.expression === owner;
+    if (!isRead) return owner;
+    owner = getOutermostCast(parent);
+  }
 };
 
 const isMade = (node: ts.Expression | undefined) => {

@@ -88,13 +88,18 @@ const isIntroducing = (node: ts.Node) =>
     : ("name" in node.parent && node.parent.name === node) ||
       !(ts.isMemberName(node) || ts.isNumericLiteral(node));
 
-const getUnit = (node: ts.Node): ts.Node =>
-  ts.isParameter(node) ||
-  ts.isClassElement(node) ||
-  ts.isSourceFile(node.parent) ||
-  (ts.isStatement(node) && !ts.isBlock(node))
-    ? node
-    : getUnit(node.parent);
+const getUnit = (node: ts.Node): ts.Node => {
+  let current = node;
+  while (
+    !ts.isParameter(current) &&
+    !ts.isClassElement(current) &&
+    !ts.isSourceFile(current.parent) &&
+    (!ts.isStatement(current) || ts.isBlock(current))
+  ) {
+    current = current.parent;
+  }
+  return current;
+};
 
 const isDeclaringOnly = (unit: ts.Node, code: ts.Node) => {
   if (unit === code || !ts.isVariableStatement(unit)) return unit === code;

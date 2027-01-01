@@ -2554,10 +2554,9 @@ export const createInterpreter = (
   };
 
   const isGlobalRead = (value: ts.Expression, scope: Scope): boolean => {
-    const node = skipCasts(value);
-    return isMemberAccess(node) && getKey(node) !== undefined
-      ? isGlobalRead(node.expression, scope)
-      : ts.isIdentifier(node) && find(scope, node.text) === undefined;
+    let node = skipCasts(value);
+    while (isMemberAccess(node) && getKey(node) !== undefined) node = skipCasts(node.expression);
+    return ts.isIdentifier(node) && find(scope, node.text) === undefined;
   };
 
   const skipCall = (

@@ -101,10 +101,13 @@ export const isWritingName = (name: string) => WRITING_NAMES.has(name);
 const isNamed = (node: ts.Node, names: ReadonlySet<string>) =>
   (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && names.has(node.text);
 
-export const getOutermostCast = (node: ts.Node): ts.Node =>
-  ts.isExpression(node.parent) && skipCasts(node.parent) !== node.parent
-    ? getOutermostCast(node.parent)
-    : node;
+export const getOutermostCast = (node: ts.Node): ts.Node => {
+  let current = node;
+  while (ts.isExpression(current.parent) && skipCasts(current.parent) !== current.parent) {
+    current = current.parent;
+  }
+  return current;
+};
 
 export const isCalled = (node: ts.Node) =>
   (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&

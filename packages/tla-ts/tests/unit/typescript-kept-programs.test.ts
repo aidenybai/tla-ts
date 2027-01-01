@@ -1213,6 +1213,7 @@ const listResults = (
       try {
         if (typeof item === "function") item();
       } catch {
+        // HACK: the generated programs pass functions that throw any error
         continue;
       }
     }
@@ -1229,6 +1230,7 @@ const listResults = (
     try {
       return [put({ isArray: run }, math, size)];
     } catch {
+      // HACK: a generated program that throws any error has no result to compare
       return [];
     }
   });

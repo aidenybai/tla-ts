@@ -144,25 +144,31 @@ const findPush = (node: ts.Node): Push | undefined => {
 };
 
 const isStored = (value: ts.Node, push: ts.Node): boolean => {
-  const outer = getOutermostCast(value).parent;
-  return (
-    outer === push ||
-    ((ts.isPropertyAssignment(outer) ||
+  let outer = getOutermostCast(value).parent;
+  while (outer !== push) {
+    const isPart =
+      ts.isPropertyAssignment(outer) ||
       ts.isShorthandPropertyAssignment(outer) ||
       ts.isObjectLiteralExpression(outer) ||
-      ts.isArrayLiteralExpression(outer)) &&
-      isStored(outer, push))
-  );
+      ts.isArrayLiteralExpression(outer);
+    if (!isPart) return false;
+    outer = getOutermostCast(outer).parent;
+  }
+  return true;
 };
 
 const getOutermostSum = (value: ts.Node): ts.Node => {
-  const inner = getOutermostCast(value);
-  const outer = inner.parent;
-  const isPart =
-    ts.isTemplateSpan(outer) ||
-    ts.isTemplateExpression(outer) ||
-    (ts.isBinaryExpression(outer) && outer.operatorToken.kind === ts.SyntaxKind.PlusToken);
-  return isPart ? getOutermostSum(outer) : inner;
+  let current = value;
+  for (;;) {
+    const inner = getOutermostCast(current);
+    const outer = inner.parent;
+    const isPart =
+      ts.isTemplateSpan(outer) ||
+      ts.isTemplateExpression(outer) ||
+      (ts.isBinaryExpression(outer) && outer.operatorToken.kind === ts.SyntaxKind.PlusToken);
+    if (!isPart) return inner;
+    current = outer;
+  }
 };
 
 const isLengthStored = (length: ts.Node, push: ts.Node) => {
@@ -191,25 +197,30 @@ const isAboutParameters = (test: ts.Node, code: ts.SignatureDeclaration): boolea
 };
 
 const isAlwaysRun = (node: ts.Node, code: ts.SignatureDeclaration): boolean => {
-  const outer = node.parent;
-  if (outer === code) return true;
-  if (ts.isArrowFunction(outer)) {
-    const call = outer.parent;
-    return (
-      ts.isCallExpression(call) &&
-      isMemberAccess(call.expression) &&
-      CALLBACK_PARAMETERS.has(getKey(call.expression) ?? "") &&
-      isPlainLiteral(call.expression.expression) &&
-      isAlwaysRun(call, code)
-    );
+  let current = node;
+  for (;;) {
+    const outer = current.parent;
+    if (outer === code) return true;
+    if (ts.isArrowFunction(outer)) {
+      const call = outer.parent;
+      const isVisiting =
+        ts.isCallExpression(call) &&
+        isMemberAccess(call.expression) &&
+        CALLBACK_PARAMETERS.has(getKey(call.expression) ?? "") &&
+        isPlainLiteral(call.expression.expression);
+      if (!isVisiting) return false;
+      current = call;
+      continue;
+    }
+    const isRun =
+      ts.isBlock(outer) ||
+      ts.isExpressionStatement(outer) ||
+      (ts.isTryStatement(outer) && outer.tryBlock === current) ||
+      (ts.isForOfStatement(outer) && isPlainLiteral(outer.expression)) ||
+      (ts.isIfStatement(outer) && isAboutParameters(outer.expression, code));
+    if (!isRun) return false;
+    current = outer;
   }
-  const isRun =
-    ts.isBlock(outer) ||
-    ts.isExpressionStatement(outer) ||
-    (ts.isTryStatement(outer) && outer.tryBlock === node) ||
-    (ts.isForOfStatement(outer) && isPlainLiteral(outer.expression)) ||
-    (ts.isIfStatement(outer) && isAboutParameters(outer.expression, code));
-  return isRun && isAlwaysRun(outer, code);
 };
 
 /** Lists the names of the lists that a function pushes to whatever the state holds. */
