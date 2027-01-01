@@ -456,10 +456,18 @@ export const createGlobals = (
     },
     hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) => {
       useMethod(receiver, "hasOwnProperty");
+      if (isOpaque(receiver)) {
+        heap.toKey(args[0]);
+        return askHidden(receiver, "Object.prototype.hasOwnProperty");
+      }
       return heap.findOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined;
     },
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) => {
       useMethod(receiver, "propertyIsEnumerable");
+      if (isOpaque(receiver)) {
+        heap.toKey(args[0]);
+        return askHidden(receiver, "Object.prototype.propertyIsEnumerable");
+      }
       return heap.findOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true;
     },
     isPrototypeOf: (receiver: JsValue, args: readonly JsValue[]) => {

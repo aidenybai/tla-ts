@@ -124,6 +124,15 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
     },
   );
 
+  it("know that the function of a caller may do anything", () => {
+    const source = createPut(
+      "go: () => void",
+      "total = 1; go.call(undefined); return total;",
+      "exit.value === 1",
+    );
+    expect(isProved(source)).toBe(false);
+  });
+
   it("see such a method taken to one of JavaScript's own objects", () => {
     const taken =
       "const box: any = Math; box.run = held.run; box.raise = held.raise; box.run(); return Math.max(1, 0);";
@@ -167,12 +176,129 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
   });
 });
 
+describe("contracts on two arguments that may be one object", () => {
+  const createShared = (parameters: string, body: string, claim: string) => `
+interface User { name: string }
+interface Admin extends User { n: number; in: { k: number } }
+interface Box { user: User }
+interface AdminBox extends Box { user: Admin }
+export const put = (${parameters}): any => { ${body} };
+TLA.contract(put, ({ args, exit, pre }) => !exit.ok || (${claim}));
+`;
+  const TWO = "value: User, item: Admin";
+  const ONE = "exit.value === 1";
+
+  it.each(["User", "{}", "object", "{ name?: string }"])(
+    "know a field that only the second type declares next to %s",
+    (type) => {
+      const parameters = `value: ${type}, item: Admin`;
+      const set = "item.n = 1; return item.n;";
+      expect(isProved(createShared(parameters, set, ONE))).toBe(true);
+      expect(isProved(createShared(parameters, set, "exit.value === 2"))).toBe(false);
+      const isNumber = 'exit.value === "number"';
+      expect(isProved(createShared(parameters, "return typeof item.n;", isNumber))).toBe(true);
+      const run = "item.n = 1; return Math.max(1, 0);";
+      expect(isProved(createShared(parameters, run, ONE))).toBe(true);
+    },
+  );
+
+  it.each([
+    ["value: Box, item: Admin", "item.n = 1; return item.n;"],
+    ["value: Box, item: AdminBox", "item.user.n = 1; return item.user.n;"],
+    ["value: Box, item: AdminBox", "value.user.name; item.user.n = 1; return item.user.n;"],
+    ["value: { user?: User }, item: AdminBox", "item.user.n = 1; return item.user.n;"],
+    [
+      "value: User, item: Admin, last: Admin & { m: number }",
+      "last.m = 1; item.n = 3; return last.m;",
+    ],
+    [
+      "value: User[], item: Admin[]",
+      "const one = item[0]; if (!one) return 1; one.n = 1; return one.n;",
+    ],
+    [
+      "value: User[], item: Admin[], at: number",
+      "const one = item[at]; if (!one) return 1; one.n = 1; return one.n;",
+    ],
+    [
+      "value: User[], item: Admin[]",
+      "const one = item.pop(); if (!one) return 1; one.n = 1; return one.n;",
+    ],
+    [
+      "value: User[][], item: Admin[][]",
+      "const one = item[0]?.[0]; if (!one) return 1; one.n = 1; return one.n;",
+    ],
+    [
+      "value: readonly User[], item: Admin[]",
+      "item.push({ name: 'a', n: 1, in: { k: 1 } }); return item[item.length - 1].n;",
+    ],
+    [TWO, "Object.freeze(value); item.n = 1; return item.n;"],
+  ])("with %s, know the field after %s", (parameters, body) => {
+    expect(isProved(createShared(parameters, body, ONE))).toBe(true);
+    expect(isProved(createShared(parameters, body, "exit.value === 2"))).toBe(false);
+  });
+
+  it("compare such a field with its value before the call", () => {
+    const late = "value.name = 'a'; item.n = item.n + 1;";
+    expect(isProved(createShared(TWO, late, "args[1].n === pre(() => args[1].n) + 1"))).toBe(true);
+    expect(isProved(createShared(TWO, late, "args[1].n === pre(() => args[1].n)"))).toBe(false);
+    const name = "args[1].name === pre(() => args[1].name)";
+    expect(isProved(createShared(TWO, "value.name = 'a';", name))).toBe(false);
+    const inner = "args[1].in.k === pre(() => args[1].in.k)";
+    expect(isProved(createShared(TWO, "item.n = 1;", inner))).toBe(true);
+    expect(isProved(createShared(TWO, "item.in.k += 1;", inner))).toBe(false);
+  });
+
+  it.each([
+    "item.n = 1; (value as any).n = 2; return item.n;",
+    "item.n = 1; Object.assign(value, { n: 2 }); return item.n;",
+    "item.n = 1; Object.defineProperty(value, 'n', { value: 2 }); return item.n;",
+    "item.n = 1; (value as any).other; return item.n;",
+    "item.name = 'a'; value.name = 'b'; return item.name === 'a' ? 1 : 2;",
+    "delete (value as any).n; return typeof item.n === 'number' ? 1 : 2;",
+    "delete (item as any).n; return typeof item.n === 'number' ? 1 : 2;",
+    "return value !== item ? 1 : 2;",
+    "Object.freeze(value); try { item.n = 1; } catch { return 2; } return 1;",
+  ])("don't forget that they may be one in %s", (body) => {
+    expect(isProved(createShared(TWO, body, ONE))).toBe(false);
+  });
+
+  it("keep a field deleted that the first type declares", () => {
+    const body = "delete (value as any).n; return typeof item.n;";
+    const source = `export class Item { n = 0; }${createShared("value: { n: number }, item: Item", body, 'exit.value === "number"')}`;
+    expect(isProved(source)).toBe(false);
+  });
+
+  it("read a field again after a caller's code ran", () => {
+    const parameters = `${TWO}, go: () => void`;
+    const body = "const old = item.n; go(); return item.n === old;";
+    expect(isProved(createShared(parameters, body, "exit.value"))).toBe(false);
+    const before = "args[1].n === pre(() => args[1].n)";
+    expect(isProved(createShared(parameters, "go();", before))).toBe(false);
+  });
+});
+
+describe("contracts on a list that a caller passes", () => {
+  const READS = ["list[0];", "list[index];", "list[list.length - 1];", "list[0] ?? 3;"];
+
+  it.each(READS)("keep what it doesn't change in %s", (read) => {
+    const createRead = (body: string, claim: string) =>
+      createPut("held: { n: number }, list: number[], index: number", body, claim);
+    const written = `held.n = 1; ${read} return held.n;`;
+    expect(isProved(createRead(written, "exit.value === 1"))).toBe(true);
+    expect(isProved(createRead(written, "exit.value === 2"))).toBe(false);
+    const kept = `const before = held.n; ${read} return before === held.n;`;
+    expect(isProved(createRead(kept, "exit.value"))).toBe(true);
+  });
+});
+
 describe("contracts on an argument of any kind", () => {
   const createCheck = (type: string, body: string, claim: string) => `
 const kept = {};
 const given: any[] = [];
 export const get = () => given;
-export const put = (value: ${type}): any => { ${body} };
+let total = 1;
+export const raise = (): void => { total = 5; };
+export const put = (value: ${type}, other: { n: number }): any => { ${body} };
 TLA.contract(put, ({ args, exit }) => ${claim});
 `;
   const TYPES = ["{}", "object"];
@@ -184,6 +310,10 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     "Object.isFrozen(value)",
     "value === (Math as any)",
     "value === (given as any)",
+    "value === (other as any)",
+    "Object.hasOwn(value, 'a')",
+    "Object.keys(Object(value)).length === 0",
+    "(Object.create(value) as any).a === undefined",
   ];
   const CASES = TYPES.flatMap((type) => KINDS.map((kind) => [type, kind]));
 
@@ -195,7 +325,7 @@ TLA.contract(put, ({ args, exit }) => ${claim});
     expect(isProved(createCheck(type, body, isEither))).toBe(true);
   });
 
-  it.each(["string", "number", "boolean"])("of type {} may be a %s", (kind) => {
+  it.each(["string", "number", "boolean", "bigint", "symbol"])("of type {} may be a %s", (kind) => {
     const body = `return typeof value === "${kind}";`;
     expect(isProved(createCheck("{}", body, "!exit.ok || exit.value === false"))).toBe(false);
     expect(isProved(createCheck("object", body, "exit.ok && exit.value === false"))).toBe(true);
@@ -209,6 +339,89 @@ TLA.contract(put, ({ args, exit }) => ${claim});
   it.each(TYPES)("of type %s, run what a field of it hides", (type) => {
     const body = "(value as any).other; return Math.max(1, 0);";
     expect(isProved(createCheck(type, body, "!exit.ok || exit.value === 1"))).toBe(false);
+  });
+
+  const TRAPPED = [
+    "Object.getPrototypeOf(value);",
+    "Object.freeze(value);",
+    "Object.isFrozen(value);",
+    "Object.prototype.toString.call(value);",
+  ];
+  const TRAPS = TYPES.flatMap((type) => TRAPPED.map((run) => [type, run]));
+
+  it.each(TRAPS)("of type %s, may be a proxy whose trap runs in %s", (type, run) => {
+    const body = `total = 1; ${run} return total;`;
+    expect(isProved(createCheck(type, body, "!exit.ok || exit.value === 1"))).toBe(false);
+    expect(isProved(createCheck(type, body, "exit.ok"))).toBe(false);
+  });
+
+  const NARROWED: [string, string, string][] = [
+    ["Object.isFrozen(Object.freeze(value))", "1", "exit.value === true"],
+    ["Object.getPrototypeOf(value)", "typeof made === 'object'", "exit.value !== undefined"],
+    ["(other.n = 1)", "other.n", "exit.value === 1"],
+    ["Object.freeze(value)", "(other.n = 1, other.n)", "exit.value === 1"],
+  ];
+
+  it.each(NARROWED)("keep proving after %s", (run, returned, claim) => {
+    for (const type of TYPES) {
+      const result = returned === "1" ? "made" : returned;
+      const body = `const made = ${run}; return ${result};`;
+      expect(isProved(createCheck(type, body, `!exit.ok || ${claim}`))).toBe(true);
+    }
+  });
+
+  it.each(TYPES)("of type %s, may be a function with any field", (type) => {
+    const createFunction = (body: string) =>
+      createCheck(
+        type,
+        `if (typeof value !== "function") return 1; ${body}`,
+        "!exit.ok || exit.value === 1",
+      );
+    for (const answer of ["Object.hasOwn(value, 'n')", "!Object.hasOwn(value, 'n')"]) {
+      expect(isProved(createFunction(`return ${answer} ? 1 : 2;`))).toBe(false);
+    }
+    expect(
+      isProved(
+        createFunction("total = 1; Object.prototype.toString.call(value); return total as any;"),
+      ),
+    ).toBe(false);
+    expect(isProved(createFunction("other.n = 1; return other.n;"))).toBe(true);
+  });
+
+  it.each(["hasOwnProperty", "propertyIsEnumerable"])(
+    "know neither answer of %s, which may run code",
+    (method) => {
+      for (const type of TYPES) {
+        const body = `total = 1; const held = (value as any).${method}("n");`;
+        const createAnswer = (returned: string, claim: string) =>
+          createCheck(type, `${body} return ${returned};`, `!exit.ok || ${claim}`);
+        expect(isProved(createAnswer("3", "exit.value === 3"))).toBe(true);
+        expect(isProved(createAnswer("total", "exit.value === 1"))).toBe(false);
+        expect(isProved(createAnswer("held", "exit.value === true"))).toBe(false);
+        expect(isProved(createAnswer("held", "exit.value === false"))).toBe(false);
+      }
+    },
+  );
+
+  it.each(TYPES)("of type %s, may have a prototype of its own", (type) => {
+    const check = "made === null || made === Object.prototype || Array.isArray(value)";
+    const body = `if (typeof value !== "object") return true; const made = Object.getPrototypeOf(value); return ${check};`;
+    expect(isProved(createCheck(type, body, "!exit.ok || exit.value === true"))).toBe(false);
+  });
+
+  it.each(TYPES)("of type %s, may be a list for a method that they lend", (type) => {
+    const body = "Array.prototype.slice.call(value as any); return 1;";
+    expect(isProved(createCheck(type, body, "!exit.ok"))).toBe(false);
+  });
+
+  it("of a type that says more, have what it says", () => {
+    const isObject = 'exit.ok && exit.value === "object"';
+    const body = "return typeof value;";
+    expect(isProved(createCheck("{ [key: string]: number }", body, isObject))).toBe(true);
+    const isFunction = 'exit.ok && exit.value === "function"';
+    expect(isProved(createCheck("new () => object", body, isFunction))).toBe(true);
+    const empty = `export class Empty {}${createCheck("Empty", "return value instanceof Empty;", "exit.ok && exit.value === true")}`;
+    expect(isProved(empty)).toBe(true);
   });
 
   it.each(TYPES)("of type %s, give it back as it is", (type) => {
@@ -258,11 +471,18 @@ TLA.contract(put, ({ exit }) => ${claim});
       "/node_modules/pad/index.d.ts":
         "export declare class Pad { #private; read(): number; set(to: number): void; }",
     };
+    const constant = {
+      ...files,
+      "/node_modules/pad/index.js": "export class Pad { #at = 1; read() { return this.#at; } }",
+    };
     const createPad = (body: string, claim: string) => `
 import { Pad } from "pad";
 const put = (held: Pad): any => { ${body} };
 TLA.contract(put, ({ exit }) => ${claim});
 `;
+    const isOne = "exit.ok && exit.value === 1";
+    expect(isProved(createPad("return held.read();", isOne), constant)).toBe(true);
+    expect(isProved(createPad("return held.read();", isOne), files)).toBe(false);
     const set = "held.set(3); return held.read();";
     expect(isProved(createPad("return held.read();", "!exit.ok"), files)).toBe(false);
     expect(isProved(createPad(set, "exit.ok && exit.value === 3"), files)).toBe(true);

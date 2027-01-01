@@ -274,6 +274,9 @@ interface Hooks {
   isLostByContract: boolean;
   claimedArguments: ClaimedArguments | undefined;
   reopenArguments: (() => void) | undefined;
+  /** Adds a field to an argument whose type doesn't declare it, where another argument that may be the same object does. */
+  declareShared: (object: JsObject, key: Key) => void;
+  shareMember: (object: JsObject, key: Key, member: JsValue) => void;
   listHandedReach: ((held: readonly Stored[]) => Reach | undefined) | undefined;
   createUnknownList: ((path: string, first: readonly JsValue[]) => JsObject) | undefined;
   createUnknownText: ((place: string) => JsValue) | undefined;
@@ -314,6 +317,8 @@ export type StateMethod = (name: string, args: readonly JsValue[]) => JsValue;
 const createEpoch = (): Epoch => ({ bindings: new Map(), objects: new Map() });
 
 const FIXED_GLOBALS: ReadonlySet<Key> = new Set(["Infinity", "NaN", "process", "undefined"]);
+
+const TAKING_ANY_RECEIVER = ["toString", "hasOwnProperty", "propertyIsEnumerable"];
 
 const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
   "push",
@@ -458,6 +463,20 @@ export const createHeap = (
   };
 
   const mark = () => epochs.push(createEpoch()) - 1;
+
+  const addField = (
+    object: JsObject,
+    key: Key,
+    property: Property,
+    options: { isInitial: boolean },
+  ) => {
+    object.properties.set(key, property);
+    if (!options.isInitial) return;
+    for (const epoch of [...epochs, ...visits.map((visit) => visit.hidden)]) {
+      const state = epoch.objects.get(object);
+      if (state !== undefined && !state.properties.has(key)) state.properties.set(key, property);
+    }
+  };
 
   const findAt = <State>(position: number, find: (epoch: Epoch) => State | undefined) => {
     let index = position;
@@ -808,17 +827,20 @@ export const createHeap = (
     return value instanceof JsObject;
   };
 
-  const isObjectToString = (callee: JsObject) => {
-    const known = getPrototype("Object").properties.get("toString");
-    return known?.kind === "data" && known.value === callee;
+  const isTakingAnyReceiver = (callee: JsObject) => {
+    const methods = getPrototype("Object").properties;
+    return TAKING_ANY_RECEIVER.some((name) => {
+      const known = methods.get(name);
+      return known?.kind === "data" && known.value === callee;
+    });
   };
 
   const requireReadable = (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => {
     if ([receiver, ...args].some(isOpaque)) {
       const name = callee.properties.get("name");
       const text = name?.kind === "data" ? String(name.value) : "";
-      const isTagged = isOfAnyKind(receiver) && isObjectToString(callee);
-      if (!isTagged && (!OPAQUE_ARGUMENTS.has(text) || isOpaque(receiver))) {
+      const isFollowed = isOfAnyKind(receiver) && isTakingAnyReceiver(callee);
+      if (!isFollowed && (!OPAQUE_ARGUMENTS.has(text) || isOpaque(receiver))) {
         throw refuseValue(`${text || "a call"} of a value whose type says nothing about it`);
       }
     }
@@ -1480,6 +1502,7 @@ export const createHeap = (
         }
         if (isNumericKey(key)) return readBase(object.base, Number(key));
       }
+      if (object.opened !== undefined) heap.declareShared(object, key);
       if (isMaybeReplaced(object, key)) throw createUnread();
       if (typeof key === "string" && isUnreadField(object, key)) throw createUnread();
       if (isUncertain(object, key)) {
@@ -1558,7 +1581,9 @@ export const createHeap = (
   const readElement = (object: JsObject, index: JsValue): JsValue => {
     const found =
       object.base === undefined ? undefined : readBase(object.base, toPrimitive(index, "number"));
-    return found?.kind === "data" ? resolve(found.value) : undefined;
+    const element = found?.kind === "data" ? resolve(found.value) : undefined;
+    if (object.opened !== undefined) heap.shareMember(object, "0", element);
+    return element;
   };
 
   const pushElement = (array: JsObject, value: Stored) => {
@@ -1579,7 +1604,9 @@ export const createHeap = (
     if (!test(getRelation(">", kept, 0, heap.node))) return undefined;
     touch(array);
     array.base = { ...base, removed: base.removed + 1 };
-    return resolve(base.readElement(addOffset(base.length, -base.removed - 1)));
+    const element = resolve(base.readElement(addOffset(base.length, -base.removed - 1)));
+    if (array.opened !== undefined) heap.shareMember(array, "0", element);
+    return element;
   };
 
   const toKnownNumber = (value: JsValue, what: string) => {
@@ -1649,7 +1676,9 @@ export const createHeap = (
         if (own.kind === "data") {
           if (own.isUndeclared === true) return reachUndeclared(object, key);
           const known = resolve(own.value);
-          return object.opened === undefined ? known : requireApart(object, key, known);
+          if (object.opened === undefined) return known;
+          heap.shareMember(object, key, known);
+          return requireApart(object, key, known);
         }
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
@@ -1682,7 +1711,19 @@ export const createHeap = (
   };
 
   const findOwn = (object: JsObject, key: Key) => {
+    const isHidden = isUndeclared(object, key, object.properties.get(key));
     if (object.opened !== undefined) runCallerGetter(object, key);
+    if (isHidden && heap.unread === undefined && interruption?.hasOpened === true) {
+      const ask = () => test(createUnknown(unknownCount++, "boolean"));
+      return ask()
+        ? {
+            ...createDataProperty(createSkippedValue(getKeyLabel(key), unknownCount++)),
+            isWritable: ask(),
+            isEnumerable: ask(),
+            isConfigurable: ask(),
+          }
+        : undefined;
+    }
     const own = getOwn(object, key);
     return own !== undefined && isPresent(own) ? own : undefined;
   };
@@ -2249,6 +2290,7 @@ export const createHeap = (
   };
 
   const runCallerGetter = (object: JsObject, key: Key) => {
+    heap.declareShared(object, key);
     const own = object.properties.get(key);
     if (own?.kind === "data" && own.isUndeclared !== true) return;
     const isElement = object.base !== undefined && typeof key === "string" && isNumericKey(key);
@@ -2598,6 +2640,8 @@ export const createHeap = (
     isRestCounted: false,
     listChanges: () => createChanges(),
     readPackages: () => {},
+    declareShared: () => {},
+    shareMember: () => {},
     isRewritten: () => true,
     lostState: undefined,
     isLostByContract: false,
@@ -2630,6 +2674,7 @@ export const createHeap = (
     createOpaque,
     createFitting,
     isOfAnyKind,
+    addField,
     requireOfAnyKind,
     readHiddenPrototype,
     isFrozenArgument: (value: Symbolic) => frozenArguments.has(value.key),

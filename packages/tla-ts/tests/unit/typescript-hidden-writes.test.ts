@@ -1887,7 +1887,7 @@ TLA.contract(put, ({ args, exit, pre }) => ${claim});
   });
 
   it.each([
-    "if (held.sizes[0] === 1) held;",
+    "if ((held.sizes as any).other === 1) held;",
     "({ ...note });",
     "(held as any).other = 2;",
     "String(note); if (held.kind === 1) held;",

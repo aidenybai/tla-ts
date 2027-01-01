@@ -4,7 +4,6 @@ import { getBinary, getNumber, PLUS, simple } from "../proof-values";
 import { isInTarget } from "../same/top-level";
 import { isLibraryNode } from "./class-members";
 import type { Heap } from "./heap";
-import { getOutermostCast } from "./read-state";
 import { isOtherObject, isOtherValue } from "./unknown-samples";
 import {
   Choice,
@@ -66,7 +65,7 @@ const isWritten = (node: ts.Node, name: string): boolean =>
   (ts.isPrivateIdentifier(node) &&
     node.text === name &&
     ts.isPropertyAccessExpression(node.parent) &&
-    isInTarget(getOutermostCast(node.parent))) ||
+    isInTarget(node.parent)) ||
   ts.forEachChild(node, (child) => isWritten(child, name)) === true;
 
 const readLiteral = (node: ts.Expression): string | number | boolean | undefined => {
@@ -101,6 +100,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   let known: Known[] = [];
   let types = new Map<JsObject, ts.Type>();
   let openings: Opening[] = [];
+  let sharedTypes = new Map<JsObject, ts.Type[]>();
+  let declaredKeys = new Map<JsObject, Set<Key>>();
+  let hasReopened = false;
 
   const fill = (object: JsObject, path: string, fillAt: (place: string) => void) => {
     fillAt(path);
@@ -108,14 +110,101 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   };
 
   const reopen = () => {
+    hasReopened = true;
     for (const opening of openings.slice()) {
       heap.touch(opening.object);
       opening.fill(heap.nameUnknown(opening.path));
     }
   };
 
+  const isOfClass = (type: ts.Type) =>
+    type.getSymbol()?.declarations?.some(ts.isClassLike) === true;
+
+  const isApartByClass = (left: ts.Type, right: ts.Type) =>
+    isOfClass(left) && (isOfClass(right) ? left.getSymbol() !== right.getSymbol() : isEmpty(right));
+
   const isComparable = (left: ts.Type, right: ts.Type) =>
-    checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left);
+    !isApartByClass(left, right) &&
+    !isApartByClass(right, left) &&
+    (checker.isTypeAssignableTo(left, right) || checker.isTypeAssignableTo(right, left));
+
+  const shareType = (object: JsObject, type: ts.Type) => {
+    const shared = sharedTypes.get(object);
+    if (shared !== undefined) {
+      if (!shared.includes(type)) shared.push(type);
+      return;
+    }
+    const own = known.find((other) => other.object === object)?.type.getProperties() ?? [];
+    sharedTypes.set(object, [type]);
+    declaredKeys.set(object, new Set(own.map((property) => property.name)));
+  };
+
+  /** Gives a part of an object that two arguments may share the type that each of them declares for it. */
+  const shareMember = (object: JsObject, key: Key, member: JsValue) => {
+    if (typeof key !== "string" || !(member instanceof JsObject) || member.opened === undefined) {
+      return;
+    }
+    for (const type of sharedTypes.get(object) ?? []) {
+      const property = object.className === "Array" ? undefined : type.getProperty(key);
+      const inner =
+        object.className === "Array"
+          ? getElementType(type)
+          : property && checker.getTypeOfSymbol(property);
+      if (inner !== undefined) shareType(member, checker.getNonNullableType(inner));
+    }
+  };
+
+  const findShared = (object: JsObject, key: string) => {
+    for (const type of sharedTypes.get(object) ?? []) {
+      const property = type.getProperty(key);
+      const isMethod =
+        isOfClass(type) &&
+        ((property?.flags ?? 0) & (ts.SymbolFlags.Accessor | ts.SymbolFlags.Method)) !== 0;
+      if (property !== undefined && !isMethod && type.getProperties().includes(property)) {
+        return property;
+      }
+    }
+    return undefined;
+  };
+
+  /** Adds a field that only the type of another argument declares, where both arguments may be one object. */
+  const declareShared = (object: JsObject, key: Key) => {
+    if (typeof key !== "string" || object.className !== "Object" || object.properties.has(key)) {
+      return;
+    }
+    const property = findShared(object, key);
+    const keys = declaredKeys.get(object) ?? new Set();
+    if (property === undefined || keys.has(key)) return;
+    declaredKeys.set(object, keys.add(key));
+    const path = object.opened ?? "";
+    const isWritable =
+      object.isExtensible ||
+      heap.test(heap.getUnknown(`${path}.${key} is writable`, `${path}_isWritable`));
+    const field = {
+      ...createField(property, `${hasReopened ? heap.nameUnknown(path) : path}.${key}`),
+      isWritable,
+      isConfigurable: object.isExtensible,
+    };
+    heap.addField(object, key, field, { isInitial: !hasReopened });
+    openings.push({
+      object,
+      path,
+      fill: (place) => {
+        object.properties.set(key, createField(property, `${place}.${key}`));
+      },
+    });
+  };
+
+  const createField = (property: ts.Symbol, path: string): Property & { kind: "data" } => {
+    const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
+    const type = checker.getTypeOfSymbol(property);
+    return {
+      ...createDataProperty(
+        open(isOptional ? checker.getNullableType(type, ts.TypeFlags.Undefined) : type, path),
+      ),
+      optionalPath: isOptional ? path : undefined,
+    };
+  };
 
   const findAlias = (
     type: ts.Type,
@@ -142,6 +231,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         `a read of ${path} from an earlier state, which may be an object that the call changed: read that part inside pre`,
       );
     }
+    if (alias?.opened !== undefined) shareType(alias, type);
     return alias;
   };
 
@@ -309,31 +399,23 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           continue;
         const key = isSpreadableKey ? Symbol.isConcatSpreadable : (field?.key ?? property.name);
         if (!isSpreadableKey && property.name.startsWith("__@")) continue;
-        const fieldType = checker.getTypeOfSymbol(property);
         const constant = field && readConstantField(field);
         if (constant !== undefined) {
           filled.add(key);
           object.properties.set(key, createDataProperty(constant));
           continue;
         }
-        const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
         const fieldPath =
           field === undefined ? `${place}.${String(key)}` : getPrivatePath(place, field);
         const old = object.properties.get(key);
         filled.add(key);
-        object.properties.set(key, {
-          ...createDataProperty(
-            old?.kind === "data" && isOwnObject(old.value)
-              ? heap.createOpaque(fieldPath)
-              : open(
-                  isOptional
-                    ? checker.getNullableType(fieldType, ts.TypeFlags.Undefined)
-                    : fieldType,
-                  fieldPath,
-                ),
-          ),
-          optionalPath: isOptional ? fieldPath : undefined,
-        });
+        const created = createField(property, fieldPath);
+        object.properties.set(
+          key,
+          old?.kind === "data" && isOwnObject(old.value)
+            ? { ...created, value: heap.createOpaque(fieldPath) }
+            : created,
+        );
       }
       for (const field of fields) {
         if (filled.has(field.key)) continue;
@@ -404,7 +486,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     type.getProperties().length === 0 &&
     type.getConstructSignatures().length === 0 &&
     checker.getIndexInfosOfType(type).length === 0 &&
-    type.getSymbol()?.declarations?.some(ts.isClassLike) !== true;
+    !isOfClass(type);
 
   const openAny = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const isKind = (kind: string) =>
@@ -483,10 +565,15 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     getElementType,
     getType: (object: JsObject) => types.get(object),
     reopen,
+    declareShared,
+    shareMember,
     reset: () => {
       known = [];
       openings = [];
       types = new Map();
+      sharedTypes = new Map();
+      declaredKeys = new Map();
+      hasReopened = false;
     },
   };
 };

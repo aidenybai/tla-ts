@@ -304,7 +304,7 @@ const isKept = (law: string, code: string) =>
   isProved(
     `${HIDING_CALL} ${law}`,
     { "index.cjs": `exports.pad = (text, key) => { ${code}\nreturn text; };` },
-    false,
+    { hasTypes: false },
   );
 
 describe("laws next to a package that hides what it writes", () => {

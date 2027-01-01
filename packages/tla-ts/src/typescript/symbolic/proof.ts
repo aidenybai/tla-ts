@@ -749,6 +749,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   let isLawRunning = false;
   heap.isCallRunning = () => isLawRunning || contracts.isCallRunning();
   heap.reopenArguments = values.reopen;
+  heap.declareShared = values.declareShared;
+  heap.shareMember = values.shareMember;
   heap.createUnknownList = (path, first) => {
     const unknownList = heap.createArray([]);
     unknownList.base = values.createBase(undefined, `${path} ${unknownList.id}`, first);
