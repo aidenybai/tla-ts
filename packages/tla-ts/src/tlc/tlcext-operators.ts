@@ -63,6 +63,12 @@ const checkFingerprint = (value: Value) => {
   if (error) throw error;
 };
 
+export const getCheckedFingerprint = (value: Value) => {
+  normalizeDeeply(value);
+  checkFingerprint(value);
+  return getTlcFingerprint([value]);
+};
+
 export const createActionRecord = (action: string | undefined) =>
   createTlcRecord([
     ["name", action ?? "UnnamedAction"],
@@ -417,12 +423,9 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
       }),
       isStateLevel: false,
     },
-    defineOperator("TLCFP", 1, (args) => {
-      const value = getValue(args, 0, "TLCFP");
-      normalizeDeeply(value);
-      checkFingerprint(value);
-      return Number(BigInt.asIntN(32, getTlcFingerprint([value])));
-    }),
+    defineOperator("TLCFP", 1, (args) =>
+      Number(BigInt.asIntN(32, getCheckedFingerprint(getValue(args, 0, "TLCFP")))),
+    ),
     // Deviation from TLC: TLCExt#tlcDefByName lacks a minLevel, so TLC evaluates a constant definition with it as it starts, running the argument before a null getSpecProcessor() fails.
     defineLazyOperator("TLCEvalDefinition", 1, (args, context) => {
       const name = getThunk(args, 0, "TLCEvalDefinition")();

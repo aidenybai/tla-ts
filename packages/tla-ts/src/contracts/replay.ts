@@ -2,6 +2,7 @@ import type { Violation } from "../check";
 import { check } from "../parallel";
 import { compileProgram } from "../compile";
 import { getPresent } from "../get-present";
+import { MIXED_MODULE, MIXED_SOURCE } from "../mixed-equality";
 import { getParentDirectory } from "../paths";
 import { applyFunction, formatValue, type Value } from "../values";
 import { isOpaqueType } from "./domains";
@@ -160,7 +161,7 @@ export const contract = () => ({ contractCall, contractDepth${variables.map((var
   });
   const isInitChecked = init !== undefined && formulas.isReplayable(init.lambda.body, ghosts);
   const abstract = `---- MODULE TlaTsContract ----
-EXTENDS Integers, Sequences, FiniteSets
+EXTENDS Integers, Sequences, FiniteSets${specification.isComparingMixed ? `, ${MIXED_MODULE}` : ""}
 VARIABLES ${[...HARNESS_VARIABLES, ...variables.map((variable) => variable.name)].join(", ")}
 
 ${specification.definitions}
@@ -179,6 +180,7 @@ ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
       files: new Map([
         ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
         [`${directory}/TlaTsContract.tla`, abstract],
+        [`${directory}/${MIXED_MODULE}.tla`, MIXED_SOURCE],
       ]),
     },
     { isLowerable: !hasSecondCall },

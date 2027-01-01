@@ -6,7 +6,6 @@ import type { ContractFormulas } from "./contract-formula";
 import { getValueDomain } from "./domains";
 import type { Claim } from "./execute";
 import { getImplication, getState, type Lowering, type Scope, type Term } from "./lower";
-import { MIXED_EQUAL } from "../mixed-equality";
 import { createWriter } from "./module-writer";
 import {
   type Contract,
@@ -41,6 +40,7 @@ export interface Action {
 
 export interface Specification {
   definitions: string;
+  isComparingMixed: boolean;
   names: readonly string[];
   actions: readonly Action[];
 }
@@ -219,12 +219,8 @@ export const createSpecification = (
     }
   }
   return {
-    definitions: [
-      ...(moduleWriter.isComparingMixed()
-        ? [`${MIXED_EQUAL}(tlaTsLeft, tlaTsRight) == tlaTsLeft = tlaTsRight`]
-        : []),
-      ...moduleWriter.getSections(),
-    ].join("\n\n"),
+    definitions: moduleWriter.getSections().join("\n\n"),
+    isComparingMixed: moduleWriter.isComparingMixed(),
     names: [...names, ...moduleWriter.getDefinedNames()],
     actions,
   };
