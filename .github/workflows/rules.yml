@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm]
-        part: [0, 1, 2, 3]
+        os: [macos-15]
+        part: [0, 1, 2]
         workers: ["1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
@@ -41,4 +41,4 @@ jobs:
       - env:
           ONLY: "summerset/tla+/paxos/Paxos_MC.cfg@1,MCTxnsMoveRange.cfg@1,TokenRing.cfg@1,TokenRing.cfg@4,SlushSmall@1,SlidingPuzzles.cfg@4,SlidingPuzzles.cfg@1,SingleLaneBridge/MC.cfg@1,MCDisruptor_MPMC_liveliness@1,acp/ACP_SB_TLC.cfg@1,pcal/MacroQuicksort@1,EmptySetEqAssume@1,TransitiveClosure@1,VoucherIssue.cfg@1"
           SETS: "native:;one:TLA_TS_SECOND_THREAD=0"
-        run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 9
+        run: python3 bench/sweep.py ${{ matrix.part }} 3 ${{ matrix.workers }} 9
