@@ -80,12 +80,17 @@ RoleNative(s, node) ==
       cell == IF holder = Null THEN N("cell") ELSE IF RoleGiven(s, holder) \in {N("grid"), N("treegrid")} THEN N("gridcell") ELSE N("cell")
       part == IF WebAncestor(s, node, RoleSections \cup {N("main")}) = Null THEN <<N("banner"), N("contentinfo")>> ELSE <<N("sectionheader"), N("sectionfooter")>>
   IN CASE WebIsHtml(s, node, {N("a"), N("area")}) -> IF WebLinkHref(s, node) = Absent THEN N("generic") ELSE N("link")
-       [] WebIsHtml(s, node, {N("img")}) -> IF WebHasAttr(s, node, N("alt")) /\ ~RoleSays(RoleWord(s, node, N("alt"))) /\ ~RoleSays(RoleWord(s, node, N("aria-label"))) /\ RoleAims(s, node, N("aria-labelledby")) = <<>> THEN N("none") ELSE N("image")
+       [] WebIsHtml(s, node, {N("img")}) ->
+            LET Holds(name) == RoleSays(RoleWord(s, node, name))
+                \* An image without a source and a name represents nothing (HTML §4.8.3).
+                isNothing == ~Holds(N("alt")) /\ (WebHasAttr(s, node, N("alt")) \/ ~(Holds(N("title")) \/ Holds(N("src")) \/ Holds(N("srcset"))))
+            IN IF isNothing /\ ~Holds(N("aria-label")) /\ ~RoleSays(ConcatMap(RoleAims(s, node, N("aria-labelledby")), LAMBDA one : Val(Node_get_textContent(s, one)).value)) THEN N("none") ELSE N("image")
        [] WebIsHtml(s, node, {N("input")}) ->
             IF type = N("checkbox") THEN IF WebHasAttr(s, node, N("switch")) THEN N("switch") ELSE N("checkbox") ELSE
             IF type \in {N("email"), N("search"), N("tel"), N("text"), N("url")} /\ (IF list = Null THEN FALSE ELSE WebIsHtml(s, list, {N("datalist")})) THEN N("combobox") ELSE IF type \in DOMAIN RoleOfInput THEN RoleOfInput[type] ELSE N("generic")
        [] WebIsHtml(s, node, {N("aside")}) ->
             LET above == WebAncestor(s, node, RoleSections \cup {N("main")}) IN IF above = Null \/ WebIsHtml(s, above, {N("main")}) \/ RoleIsNamed(s, node) THEN N("complementary") ELSE N("generic")
+       [] WebIsHtml(s, node, {N("li")}) -> IF RoleIsListed(s, O(s, node).slots.parent) \/ RoleIsTaken(s, node) THEN N("listitem") ELSE N("generic")
        [] WebIsHtml(s, node, {N("section")}) -> IF RoleIsNamed(s, node) THEN N("region") ELSE N("generic")
        [] WebIsHtml(s, node, {N("header")}) -> part[1]
        [] WebIsHtml(s, node, {N("footer")}) -> part[2]
@@ -98,11 +103,17 @@ RoleNative(s, node) ==
        [] WebIs(s, node, "SVGElement") -> IF local \in DOMAIN RoleOfSvg /\ (local \in {N("svg"), N("text")} \/ RoleIsDrawn(s, node)) THEN RoleOfSvg[local] ELSE N("none")
        [] WebIs(s, node, "MathMLElement") /\ local = N("math") -> N("math")
        [] OTHER -> N("generic")
-\* Whether an item of a list or a part of a table loses its role with it (WAI-ARIA §5.3.3).
+\* Whether an item is in a list, with nothing but generic elements between (HTML-AAM §3.5).
+RoleIsListed(s, up) ==
+  IF up = Null THEN FALSE ELSE IF ~WebIs(s, up, "Element") THEN FALSE
+  ELSE LET role == RoleOf(s, up) IN role = N("list") \/ (role \in {N("generic"), N("none")} /\ RoleIsListed(s, O(s, up).slots.parent))
+RoleIsTaken(s, node) ==
+  \E one \in Range(WebDescendants(s, WebRoot(s, node))) :
+    IF ~WebIs(s, one, "Element") \/ WebIsHtml(s, one, {N("li")}) THEN FALSE ELSE WebHasAttr(s, one, N("aria-owns")) /\ node \in Range(RoleAims(s, one, N("aria-owns"))) /\ RoleOf(s, one) = N("list")
+\* Whether a part of a table loses its role with it (WAI-ARIA §5.3.3).
 RoleIsLost(s, node) ==
-  LET holder == IF WebIsHtml(s, node, {N("li")}) THEN O(s, node).slots.parent
-                ELSE IF WebIsHtml(s, node, {N("caption"), N("tbody"), N("td"), N("tfoot"), N("th"), N("thead"), N("tr")}) THEN WebAncestor(s, node, {N("table")}) ELSE Null
-  IN IF holder = Null THEN FALSE ELSE WebIsHtml(s, holder, {N("menu"), N("ol"), N("table"), N("ul")}) /\ RoleOf(s, holder) = N("none") /\ ~RoleStays(s, node)
+  LET holder == IF WebIsHtml(s, node, {N("caption"), N("tbody"), N("td"), N("tfoot"), N("th"), N("thead"), N("tr")}) THEN WebAncestor(s, node, {N("table")}) ELSE Null
+  IN IF holder = Null THEN FALSE ELSE RoleOf(s, holder) = N("none") /\ ~RoleStays(s, node)
 \* The least role of an element that a user can do something with (HTML-AAM §3.4).
 RoleLeast(s, node, role) ==
   IF role \in {N("generic"), N("none")} /\ WebIs(s, node, "HTMLElement") /\ (WebHasAttr(s, node, N("autofocus")) \/ WebHasAttr(s, node, N("popover")) \/ (WebHasAttr(s, node, N("draggable")) /\ WebLower(RoleWord(s, node, N("draggable"))) # N("false"))) THEN N("group") ELSE role
@@ -139,7 +150,9 @@ RoleGenerated(at, node, name) ==
       pieces == IF name = N("::marker") /\ word = N("normal") THEN tally.pieces
                 ELSE IF word \in {N("none"), N("normal")} THEN <<>> ELSE TallyContent(at.g, target, IF isTallied THEN tally.counters ELSE <<>>, 0, TRUE).pieces
       text == ConcatMap(pieces, LAMBDA piece : IF piece.k = "text" THEN piece.units ELSE <<>>)
-  IN IF target \notin DOMAIN at.g.cx.known THEN <<>> ELSE IF v[N("display")] = N("none") \/ v[N("visibility")] # N("visible") \/ (name = N("::marker") /\ ~isTallied) THEN <<>>
+      \* A summary's triangle stands for its state, which isn't part of its name.
+      isArrow == name = N("::marker") /\ word = N("normal") /\ CssComputed(at.g.s, at.g.cx, LayoutTarget(node), N("list-style-type")) \in {N("disclosure-open"), N("disclosure-closed")}
+  IN IF target \notin DOMAIN at.g.cx.known \/ isArrow THEN <<>> ELSE IF v[N("display")] = N("none") \/ v[N("visibility")] # N("visible") \/ (name = N("::marker") /\ ~isTallied) THEN <<>>
      ELSE RoleApart(IF name = N("::marker") THEN N("inline") ELSE v[N("display")], text)
 RoleNothing(seen) == [text |-> <<>>, seen |-> seen]
 \* The texts of some nodes, with a separator between them.
@@ -218,6 +231,8 @@ RoleNamed(at, seen, node, how) ==
       label == RoleWord(s, node, N("aria-label"))
       hosts == IF role = N("none") /\ ~WebIsHtml(s, node, {N("caption"), N("label"), N("legend")}) THEN <<>> ELSE RoleHost(at, seen, node, how)
       good == SelectSeq(hosts, LAMBDA one : RoleSays(one.text))
+      \* HTML-AAM names the cells and rows of a table by attributes only.
+      isCell == RoleGiven(s, node) = <<>> /\ WebIsHtml(s, node, {N("td"), N("th"), N("tr")})
       content == RoleContent(at, seen, node, how)
   IN CASE isGone -> RoleNothing(seen)
        [] isFaint -> RoleContent(at, seen, node, how)
@@ -226,7 +241,7 @@ RoleNamed(at, seen, node, how) ==
        [] RoleSays(label) /\ ~WebIsSlot(s, node) -> [text |-> label, seen |-> seen]
        [] good # <<>> -> good[1]
        [] ShapeLocal(s, node) \in TextUndrawn -> RoleNothing(seen)
-       [] (how.isIn \/ role \in RoleNamedByContent) /\ RoleSays(content.text) -> content
+       [] (how.isIn \/ (role \in RoleNamedByContent /\ ~isCell)) /\ RoleSays(content.text) -> content
        [] WebIsHtml(s, node, {N("img")}) /\ role = N("none") -> RoleNothing(seen)
        [] RoleSays(RoleWord(s, node, N("title"))) -> [text |-> RoleWord(s, node, N("title")), seen |-> seen]
        [] OTHER -> IF how.isIn THEN content ELSE RoleNothing(seen)

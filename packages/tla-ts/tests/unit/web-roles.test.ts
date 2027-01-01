@@ -56,15 +56,17 @@ it("computes the role and the name of elements", async () => {
 <nav role="region group" data-told="group: "></nav>
 <nav role="command" aria-label="main" data-told="navigation: main"></nav>
 <h1 role="none" tabindex="0" data-told="heading: Call">Call</h1>
-<ul role="none"><li data-told="none: ">one</li></ul>
-<table data-told="table: Sizes"><caption>Sizes</caption><tr><th data-told="columnheader: a">a</th><th>b</th></tr>
-<tr><th data-told="rowheader: 1">1</th><td data-told="cell: 2">2</td></tr></table>
+<ul role="none"><li data-told="generic: ">one</li></ul><ul><i><li data-told="listitem: ">two</li></i></ul><div role="list" aria-owns="taken"></div><li id="taken" data-told="listitem: ">three</li>
+<table data-told="table: Sizes"><caption>Sizes</caption><tr><th data-told="columnheader: ">a</th><th>b</th></tr>
+<tr><th data-told="rowheader: ">1</th><td title="two" data-told="cell: two">2</td></tr></table>
 <main><aside data-told="complementary: "></aside><article><aside data-told="generic: "></aside></article></main>
 <button class="led" data-told="button: before go after">go</button>
 <button class="parted" data-told="button: one two"><b>one</b><b>two</b></button>
 <button aria-labelledby="lost" data-told="button: foo bar">x</button><span id="lost" hidden>foo <i hidden>bar</i></span>
 <h2 data-told="heading: seen, shown">seen, <i style="visibility: hidden">gone <b style="visibility: visible">shown</b></i><s aria-hidden="true">aside</s></h2>
+<details><summary data-told="html-summary: More">More</summary></details>
 <label>Flash <input type="checkbox" data-told="checkbox: Flash 3 times"> <input value="3" aria-label="count" data-told="textbox: count"> times</label>
+<img data-told="none: "><img src="data:,a" data-told="image: "><img alt="" aria-labelledby="lost" data-told="image: foo bar">
 <a href="#" title="tip" data-told="link: tip"><img alt=""></a>
 <a href="#" aria-owns="moved" data-told="link: to there">to </a><p><span id="moved">there</span></p>
 <section id="bar" role="toolbar" data-tree=",,,mixed,held,far"><div><b id="mixed" role="checkbox" aria-checked="mixed" data-tree="mixed,,bar"></b>
