@@ -1,0 +1,483 @@
+import ts from "@typescript/typescript6";
+import { isNodeModule } from "../common-js";
+import { skipCasts } from "../context";
+import { isInTarget } from "../same/top-level";
+import { createModuleResolver } from "../spec/resolve";
+import type { ProgramSystem } from "../system";
+import { createRequireLiteral, type FileParser } from "./modules";
+import { getOutermostCast, getWrittenTarget } from "./read-state";
+import { isMemberAccess } from "./skipped-writes";
+import { ANY_KEY, type Key } from "./values";
+
+interface Named {
+  value: unknown;
+  isShared: boolean;
+}
+
+interface FileWrites {
+  keys: ReadonlySet<Key>;
+  /** The other files that the file loads. */
+  loaded: readonly string[];
+}
+
+const OUTSIDE_NAMES = new Set(["console", "localStorage", "process", "sessionStorage"]);
+
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+
+const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
+
+const isHolding = (value: unknown): value is object =>
+  (typeof value === "object" && value !== null) || typeof value === "function";
+
+const readMember = (holder: object, key: string): unknown => {
+  if (key === "__proto__") return Object.getPrototypeOf(holder);
+  for (let owner: object | null = holder; owner !== null; owner = Object.getPrototypeOf(owner)) {
+    const found = Object.getOwnPropertyDescriptor(owner, key);
+    if (found !== undefined) return found.value;
+  }
+  return undefined;
+};
+
+const findLiteral = (node: ts.Expression): Named | undefined => {
+  if (ts.isArrayLiteralExpression(node)) return { value: [], isShared: false };
+  if (ts.isObjectLiteralExpression(node)) return { value: {}, isShared: false };
+  if (ts.isFunctionLike(node)) return { value: () => undefined, isShared: false };
+  if (ts.isRegularExpressionLiteral(node)) return { value: /a/, isShared: false };
+  return ts.isStringLiteralLike(node) ? { value: node.text, isShared: false } : undefined;
+};
+
+const isBlockScoped = (node: ts.Node) =>
+  ts.isClassDeclaration(node) ||
+  ts.isFunctionDeclaration(node) ||
+  (ts.isVariableDeclaration(node) &&
+    (ts.getCombinedNodeFlags(node) & ts.NodeFlags.BlockScoped) !== 0);
+
+const getScope = (declaration: ts.Node): ts.Node => {
+  if (ts.isFunctionExpression(declaration) || ts.isClassExpression(declaration)) return declaration;
+  const isInBlock = isBlockScoped(declaration);
+  return (
+    ts.findAncestor(
+      declaration.parent,
+      (outer) =>
+        ts.isFunctionLike(outer) ||
+        ts.isClassStaticBlockDeclaration(outer) ||
+        ts.isCatchClause(outer) ||
+        (isInBlock &&
+          (ts.isBlock(outer) || ts.isCaseBlock(outer) || ts.isIterationStatement(outer, false))),
+    ) ?? declaration.getSourceFile()
+  );
+};
+
+type Declarations = ReadonlyMap<string, readonly ts.Node[]>;
+
+const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) => {
+  const scopesOfNames = new Map<string, ReadonlyMap<ts.Node, ts.Node>>();
+
+  const listScopes = (name: string) => {
+    const known = scopesOfNames.get(name);
+    if (known !== undefined) return known;
+    const named = declarations.get(name) ?? [];
+    const scopes = new Map(named.map((declaration) => [getScope(declaration), declaration]));
+    scopesOfNames.set(name, scopes);
+    return scopes;
+  };
+
+  const findDeclared = (node: ts.Identifier) => {
+    const scopes = listScopes(node.text);
+    if (scopes.size === 0) return undefined;
+    const scope = ts.findAncestor(node, (outer) => scopes.has(outer));
+    return scope && scopes.get(scope);
+  };
+
+  const findGiven = (parameter: ts.ParameterDeclaration) => {
+    const code = parameter.parent;
+    if (!ts.isFunctionExpression(code) && !ts.isArrowFunction(code)) return undefined;
+    const callee = getOutermostCast(code);
+    return ts.isCallExpression(callee.parent) && callee.parent.expression === callee
+      ? callee.parent.arguments[code.parameters.indexOf(parameter)]
+      : undefined;
+  };
+
+  const findNamed = (expression: ts.Expression, seen: ReadonlySet<ts.Node>): Named | undefined => {
+    const node = skipCasts(expression);
+    if (seen.has(node)) return undefined;
+    const inner = new Set([...seen, node]);
+    if (ts.isIdentifier(node)) {
+      const declaration = findDeclared(node);
+      if (declaration === undefined) {
+        const isKnown =
+          node.text !== "undefined" && !OUTSIDE_NAMES.has(node.text) && node.text in globalThis;
+        return isKnown ? { value: readMember(globalThis, node.text), isShared: true } : undefined;
+      }
+      const given = ts.isParameter(declaration) ? findGiven(declaration) : undefined;
+      const source =
+        given ?? (ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined);
+      return source && findNamed(source, inner);
+    }
+    if (isMemberAccess(node)) {
+      const holder = findNamed(node.expression, inner);
+      const key = getKey(node);
+      if (holder === undefined || typeof key !== "string") return undefined;
+      const target: unknown = Object(holder.value);
+      if (!isHolding(target) || !(key in target)) return undefined;
+      const isOutside = target === globalThis && OUTSIDE_NAMES.has(key);
+      const isOwn = !holder.isShared && Object.hasOwn(target, key);
+      return isOutside ? undefined : { value: readMember(target, key), isShared: !isOwn };
+    }
+    if (ts.isCallExpression(node) && getMethod(node, ["Object", "Reflect"]) === "getPrototypeOf") {
+      const held = node.arguments.length === 1 ? findNamed(node.arguments[0], inner) : undefined;
+      return held && { value: Object.getPrototypeOf(Object(held.value)), isShared: true };
+    }
+    if (ts.isConditionalExpression(node)) {
+      return findNamed(node.whenTrue, inner) ?? findNamed(node.whenFalse, inner);
+    }
+    if (ts.isBinaryExpression(node) && !isComparing(node.operatorToken.kind)) {
+      return findNamed(node.left, inner) ?? findNamed(node.right, inner);
+    }
+    return findLiteral(node);
+  };
+
+  const getMethod = (node: ts.CallExpression, holders: readonly string[]) => {
+    const callee = skipCasts(node.expression);
+    return ts.isPropertyAccessExpression(callee) &&
+      ts.isIdentifier(callee.expression) &&
+      holders.includes(callee.expression.text) &&
+      findDeclared(callee.expression) === undefined
+      ? callee.name.text
+      : undefined;
+  };
+
+  const getConstant = (node: ts.Expression): Key | undefined => {
+    const key = skipCasts(node);
+    if (ts.isStringLiteralLike(key) || ts.isNumericLiteral(key)) return key.text;
+    const declaration = ts.isIdentifier(key) ? findDeclared(key) : undefined;
+    const value =
+      declaration !== undefined && ts.isVariableDeclaration(declaration)
+        ? declaration.initializer
+        : undefined;
+    return value !== undefined && ts.isStringLiteralLike(value) ? value.text : undefined;
+  };
+
+  const getKey = (node: ts.PropertyAccessExpression | ts.ElementAccessExpression) =>
+    ts.isPropertyAccessExpression(node) ? node.name.text : getConstant(node.argumentExpression);
+
+  const isComparing = (kind: ts.SyntaxKind) =>
+    kind !== ts.SyntaxKind.BarBarToken &&
+    kind !== ts.SyntaxKind.QuestionQuestionToken &&
+    kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
+    kind !== ts.SyntaxKind.EqualsToken;
+
+  const findPresent = (node: ts.Expression) => findNamed(node, new Set());
+
+  const isPresent = (expression: ts.Expression): boolean => {
+    const node = skipCasts(expression);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.InKeyword) {
+      const held = findPresent(node.right);
+      const key = getConstant(node.left);
+      return held?.isShared === true && key !== undefined && key in Object(held.value);
+    }
+    return findPresent(node)?.isShared === true;
+  };
+
+  const isNamingMissing = (node: ts.Expression) => {
+    const value = skipCasts(node);
+    return (
+      ts.isVoidExpression(value) ||
+      value.kind === ts.SyntaxKind.NullKeyword ||
+      (ts.isIdentifier(value) && value.text === "undefined") ||
+      (ts.isStringLiteralLike(value) && value.text === "undefined")
+    );
+  };
+
+  const isNeverTrue = (expression: ts.Expression): boolean => {
+    const node = skipCasts(expression);
+    if (ts.isPrefixUnaryExpression(node)) {
+      return node.operator === ts.SyntaxKind.ExclamationToken && isPresent(node.operand);
+    }
+    if (!ts.isBinaryExpression(node)) return false;
+    const operator = node.operatorToken.kind;
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return isNeverTrue(node.left) || isNeverTrue(node.right);
+    }
+    if (operator === ts.SyntaxKind.BarBarToken) {
+      return isNeverTrue(node.left) && isNeverTrue(node.right);
+    }
+    const sides = [node.left, node.right].map(skipCasts);
+    const isNegated =
+      operator === ts.SyntaxKind.ExclamationEqualsToken ||
+      operator === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+    const isEqual =
+      operator === ts.SyntaxKind.EqualsEqualsToken ||
+      operator === ts.SyntaxKind.EqualsEqualsEqualsToken;
+    return sides.some((side, index) => {
+      const other = sides[1 - index];
+      if (isEqual && isNamingMissing(other)) {
+        return isPresent(ts.isTypeOfExpression(side) ? side.expression : side);
+      }
+      const held =
+        isNegated && ts.isTypeOfExpression(side) ? findPresent(side.expression) : undefined;
+      return (
+        held?.isShared === true && ts.isStringLiteralLike(other) && typeof held.value === other.text
+      );
+    });
+  };
+
+  const isNeverRun = (node: ts.Node): boolean => {
+    const outer = node.parent;
+    if (outer === undefined || ts.isFunctionLike(outer) || ts.isSourceFile(outer)) return false;
+    if (ts.isIfStatement(outer) && outer.thenStatement === node && isNeverTrue(outer.expression)) {
+      return true;
+    }
+    if (ts.isBinaryExpression(outer) && outer.right === node) {
+      const operator = outer.operatorToken.kind;
+      const isFallback =
+        operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken;
+      if (isFallback && isPresent(outer.left)) return true;
+      if (operator === ts.SyntaxKind.AmpersandAmpersandToken && isNeverTrue(outer.left)) {
+        return true;
+      }
+    }
+    return isNeverRun(outer);
+  };
+
+  const isKeeping = (target: ts.Expression) => {
+    const write = target.parent;
+    if (!ts.isBinaryExpression(write) || write.left !== target || !isPresent(target)) return false;
+    const operator = write.operatorToken.kind;
+    const value = skipCasts(write.right);
+    return (
+      operator === ts.SyntaxKind.BarBarEqualsToken ||
+      operator === ts.SyntaxKind.QuestionQuestionEqualsToken ||
+      (operator === ts.SyntaxKind.EqualsToken &&
+        ts.isBinaryExpression(value) &&
+        !isComparing(value.operatorToken.kind) &&
+        value.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken &&
+        value.left.getText() === target.getText())
+    );
+  };
+
+  const listKeys = (node: ts.Expression | undefined): readonly Key[] => {
+    const value = node && skipCasts(node);
+    return value !== undefined && ts.isObjectLiteralExpression(value)
+      ? value.properties.map((property) =>
+          property.name === undefined || ts.isComputedPropertyName(property.name)
+            ? ANY_KEY
+            : property.name.text,
+        )
+      : [ANY_KEY];
+  };
+
+  const listWritten = (holder: ts.Expression, keys: readonly Key[]): readonly Key[] => {
+    const held = findPresent(holder);
+    if (held?.isShared !== true || !isHolding(held.value)) return [];
+    const isWhole = held.value === globalThis;
+    return keys.flatMap((key) => {
+      if (isWhole && (typeof key !== "string" || !(key in globalThis))) return [];
+      return key === "__proto__" ? [ANY_KEY] : [key];
+    });
+  };
+
+  const listCallWrites = (node: ts.CallExpression): readonly Key[] => {
+    const method = getMethod(node, ["Object", "Reflect"]) ?? "";
+    const target = node.arguments[0];
+    if (target === undefined) return [];
+    if (["defineProperty", "deleteProperty", "set"].includes(method)) {
+      const key = node.arguments[1];
+      return listWritten(target, [(key && getConstant(key)) ?? ANY_KEY]);
+    }
+    if (method === "assign") {
+      return node.arguments.slice(1).flatMap((source) => listWritten(target, listKeys(source)));
+    }
+    if (method === "defineProperties") return listWritten(target, listKeys(node.arguments[1]));
+    return method === "setPrototypeOf" || LOCKING_METHODS.has(method)
+      ? listWritten(target, [ANY_KEY])
+      : [];
+  };
+
+  const listNodeWrites = (node: ts.Node): readonly Key[] => {
+    if (ts.isCallExpression(node)) return listCallWrites(node);
+    if (!ts.isIdentifier(node) && !isMemberAccess(node)) return [];
+    const isWritten = isInTarget(node) || ts.isDeleteExpression(getOutermostCast(node).parent);
+    if (!isWritten || isKeeping(node)) return [];
+    if (isMemberAccess(node)) return listWritten(node.expression, [getKey(node) ?? ANY_KEY]);
+    return findDeclared(node) === undefined && findPresent(node) !== undefined ? [node.text] : [];
+  };
+
+  return writes.flatMap((node) => (isNeverRun(node) ? [] : listNodeWrites(node)));
+};
+
+const WRITING_METHODS = new Set([
+  ...LOCKING_METHODS,
+  "assign",
+  "defineProperties",
+  "defineProperty",
+  "deleteProperty",
+  "set",
+  "setPrototypeOf",
+]);
+
+const getRoot = (node: ts.Expression): ts.Expression => {
+  const value = skipCasts(node);
+  return isMemberAccess(value) ? getRoot(value.expression) : value;
+};
+
+const isNaming = (node: ts.Node): node is ts.NamedDeclaration =>
+  ts.isVariableDeclaration(node) ||
+  ts.isParameter(node) ||
+  ts.isBindingElement(node) ||
+  ts.isFunctionDeclaration(node) ||
+  ts.isFunctionExpression(node) ||
+  ts.isClassLike(node) ||
+  ts.isImportClause(node) ||
+  ts.isImportSpecifier(node) ||
+  ts.isNamespaceImport(node);
+
+const listTargets = (target: ts.Node): readonly ts.Expression[] => {
+  if (ts.isIdentifier(target) || isMemberAccess(target)) return [target];
+  const found: ts.Expression[] = [];
+  const visit = (node: ts.Node) => {
+    if ((ts.isIdentifier(node) || isMemberAccess(node)) && isInTarget(node)) found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(target);
+  return found;
+};
+
+const findWriting = (file: ts.SourceFile) => {
+  const holders = new Map<ts.Node, ts.Expression>();
+  const sources = new Map<string, ts.Expression[]>();
+  const declarations = new Map<string, ts.Node[]>();
+
+  const addSource = (name: ts.Node, source: ts.Expression | undefined) => {
+    if (source === undefined || !ts.isIdentifier(name)) return;
+    const known = sources.get(name.text);
+    if (known === undefined) sources.set(name.text, [source]);
+    else known.push(source);
+  };
+
+  const visit = (node: ts.Node) => {
+    if (isNaming(node) && node.name !== undefined && ts.isIdentifier(node.name)) {
+      const known = declarations.get(node.name.text);
+      if (known === undefined) declarations.set(node.name.text, [node]);
+      else known.push(node);
+    }
+    if (ts.isVariableDeclaration(node)) addSource(node.name, node.initializer);
+    if (ts.isCallExpression(node)) {
+      const callee = skipCasts(node.expression);
+      if (ts.isFunctionExpression(callee) || ts.isArrowFunction(callee)) {
+        for (const [index, parameter] of callee.parameters.entries()) {
+          addSource(parameter.name, node.arguments[index]);
+        }
+      }
+      const isWriter =
+        ts.isPropertyAccessExpression(callee) &&
+        WRITING_METHODS.has(callee.name.text) &&
+        node.arguments.length > 0;
+      if (isWriter) holders.set(node, node.arguments[0]);
+    }
+    const isLoop = ts.isForOfStatement(node) || ts.isForInStatement(node);
+    const target = isLoop ? node.initializer : getWrittenTarget(node);
+    for (const written of target === undefined ? [] : listTargets(target)) {
+      holders.set(written, written);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+
+  const isMaybeShared = (expression: ts.Expression, seen: Set<ts.Node>): boolean => {
+    const node = getRoot(expression);
+    if (seen.has(node)) return false;
+    seen.add(node);
+    if (ts.isIdentifier(node)) {
+      const isGlobal = node.text in globalThis && !OUTSIDE_NAMES.has(node.text);
+      return isGlobal || (sources.get(node.text) ?? []).some((held) => isMaybeShared(held, seen));
+    }
+    if (ts.isConditionalExpression(node)) {
+      return isMaybeShared(node.whenTrue, seen) || isMaybeShared(node.whenFalse, seen);
+    }
+    return ts.isBinaryExpression(node)
+      ? isMaybeShared(node.left, seen) || isMaybeShared(node.right, seen)
+      : node !== skipCasts(expression) || ts.isCallExpression(node);
+  };
+
+  const writes = [...holders].flatMap((held) =>
+    isMaybeShared(held[1], new Set()) ? [held[0]] : [],
+  );
+  return { writes, declarations };
+};
+
+const PRIMITIVE_NAMES = new Set(["Infinity", "NaN", "undefined"]);
+
+const GLOBAL_NAMES = Object.getOwnPropertyNames(globalThis)
+  .filter((name) => !PRIMITIVE_NAMES.has(name) && !OUTSIDE_NAMES.has(name))
+  .join("|");
+
+const MENTION = new RegExp(
+  `(?<![\\w$.#])(?:${GLOBAL_NAMES})(?![\\w$])|__proto__|getPrototypeOf|\\bconstructor\\b(?!\\()`,
+);
+
+const HARMLESS_MENTION = new RegExp(
+  `(?<![\\w$.#])(?:(?:extends|instanceof|new|typeof)\\s+(?:${GLOBAL_NAMES})(?![\\w$])|(?:${GLOBAL_NAMES})(?:\\.(?!getPrototypeOf\\b|constructor\\b|__proto__\\b)[\\w$]+)*\\(|Symbol\\.[\\w$]+(?![\\w$]|\\s*=[^=]))`,
+  "g",
+);
+
+const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(["'])([^"'\n]+)\1/g;
+
+export type PackageSearch = (specifier: ts.StringLiteralLike) => Iterable<Key>;
+
+/** Creates a search for the members of JavaScript's own objects that a package's code, and the packages that it loads, write by name. */
+export const createPackageSearch = (
+  entry: string,
+  system: ProgramSystem,
+  parse: FileParser,
+): PackageSearch => {
+  const resolveModule = createModuleResolver(entry, system);
+  const files = new Map<string, FileWrites>();
+
+  const findPath = (specifier: ts.StringLiteralLike, isRequire: boolean) => {
+    const path = isNodeModule(specifier.text)
+      ? undefined
+      : resolveModule(specifier, isRequire).file;
+    return path !== undefined && SCRIPT.test(path) ? path : undefined;
+  };
+
+  const findLoaded = (from: string, text: string, isRequire: boolean) => {
+    const named =
+      text.startsWith(".") && SCRIPT.test(text)
+        ? system.resolvePath(`${from.slice(0, from.lastIndexOf("/"))}/${text}`)
+        : undefined;
+    return named !== undefined && system.fileExists(named)
+      ? named
+      : findPath(createRequireLiteral(from, text), isRequire);
+  };
+
+  const readWrites = (path: string): FileWrites => {
+    const known = files.get(path);
+    if (known !== undefined) return known;
+    const text = system.readFile(path) ?? "";
+    const code = MENTION.test(text.replaceAll(HARMLESS_MENTION, ""))
+      ? findWriting(parse(path, text))
+      : undefined;
+    const found = {
+      keys: new Set(code && listFileWrites(code.writes, code.declarations)),
+      loaded: [...text.matchAll(SPECIFIER)].flatMap(
+        (match) => findLoaded(path, match[2], match[0].startsWith("require")) ?? [],
+      ),
+    };
+    files.set(path, found);
+    return found;
+  };
+
+  return (specifier) => {
+    if (isNodeModule(specifier.text)) return [ANY_KEY];
+    const first = findPath(specifier, false);
+    const keys = new Set<Key>();
+    const paths = new Set(first === undefined ? [] : [first]);
+    for (const path of paths) {
+      const found = readWrites(path);
+      for (const key of found.keys) keys.add(key);
+      for (const loaded of found.loaded) paths.add(loaded);
+    }
+    return keys;
+  };
+};

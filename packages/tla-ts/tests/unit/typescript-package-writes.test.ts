@@ -1,0 +1,255 @@
+import { describe, expect, it } from "vite-plus/test";
+import { desugar } from "../../src/contracts/desugar";
+import { TlaTypeScriptError } from "../../src/errors";
+import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
+
+const MAX_LAW = "export const isSmall = TLA.forall((step: 0 | 1) => Math.max(step, 0) < 2);";
+const LIST_LAW = "export const isIn = TLA.forall((step: 0 | 1) => [0, 1].includes(step));";
+const CALL = 'import { pad } from "pad"; export const load = async () => pad("a");';
+const PLAIN = "export const pad = (text) => text;";
+const BREAKING = "export const pad = (text) => { Math.max = () => 5; return text; };";
+const TYPES = `export declare const pad: (...all: any[]) => any;
+export declare class Pad { max: number }`;
+
+interface PackageFiles {
+  [name: string]: string;
+}
+
+const isProved = (code: string, files: PackageFiles, hasTypes: boolean) => {
+  const main = Object.keys(files)[0];
+  const manifest = {
+    name: "pad",
+    version: "1.0.0",
+    ...(main.endsWith(".cjs") ? {} : { type: "module" }),
+    exports: hasTypes ? { types: "./index.d.ts", default: `./${main}` } : `./${main}`,
+  };
+  const installed = Object.entries({
+    ...files,
+    "package.json": JSON.stringify(manifest),
+    ...(hasTypes ? { "index.d.ts": TYPES } : {}),
+  }).map((entry): [string, string] => [`/node_modules/pad/${entry[0]}`, entry[1]]);
+  try {
+    const source = compileSymbolicProofSpec({
+      source: desugar(`import { TLA } from "tla";\n${code}\n`, "/main.ts", "prove"),
+      fileName: "/main.ts",
+      files: new Map(installed),
+    }).source;
+    return /\nis(?:Small|In) ==\n {2}TRUE\n/.test(source);
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return false;
+    throw error;
+  }
+};
+
+const inBody = (code: string) => `export const pad = (text) => { ${code} return text; };`;
+
+describe.each([true, false])("laws next to a call of a package (with types: %s)", (hasTypes) => {
+  it.each([
+    ["an async function", CALL],
+    [
+      "a plain function",
+      'import { pad } from "pad"; export const load = (text: string) => pad(text);',
+    ],
+    ["a generator", 'import { pad } from "pad"; export function* load() { yield pad("a"); }'],
+    [
+      "a method",
+      'import { pad } from "pad"; export class Loader { load(text: string) { return pad(text); } }',
+    ],
+    ["a whole module", 'import * as all from "pad"; export const load = async () => all.pad("a");'],
+    [
+      "a module that it loads later",
+      'export const load = async () => (await import("pad")).pad("a");',
+    ],
+    [
+      "a module that isn't installed",
+      'export const load = async () => (await import("other")).pad("a");',
+    ],
+    [
+      "a built-in that it hands over",
+      'import { pad } from "pad"; export const load = async () => pad(Math);',
+    ],
+    [
+      "globalThis that it hands over",
+      'import { pad } from "pad"; export const load = async () => pad(fetch, globalThis);',
+    ],
+    [
+      "a list of built-ins that it hands over",
+      'import { pad } from "pad"; const kinds = [Date, JSON]; export const load = async () => pad(kinds);',
+    ],
+    [
+      "an object of the package",
+      'import { pad } from "pad"; const held = pad(Date); export const load = async (given: unknown) => held.parse(given);',
+    ],
+    [
+      "a class above its own",
+      'import { Pad } from "pad"; export class Mine extends Pad { count = 0; async run() { this.count += 1; } }',
+    ],
+  ])("hold with %s", (_name, code) => {
+    const text = `${PLAIN} export class Pad { constructor() { this.max = 1; } }`;
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": text }, hasTypes)).toBe(true);
+  });
+
+  it.each([
+    "Math.min = () => 5;",
+    "if (!Math.max) Math.max = () => 5;",
+    'if (typeof Math.max !== "function") Math.max = () => 5;',
+    'if (typeof Math.max === "undefined") Math.max = () => 5;',
+    "if (Math.max === undefined) Math.max = () => 5;",
+    'if (!("max" in Math)) Object.defineProperty(Math, "max", { value: () => 5 });',
+    'if (typeof Math !== "undefined" && !Math.max) Math.max = () => 5;',
+    "Math.max = Math.max || (() => 5);",
+    "Math.max ||= () => 5;",
+    "Math.max ??= () => 5;",
+    "Math.max || (Math.max = () => 5);",
+    "{ const Math = {}; Math.max = () => 5; }",
+    "((Math) => { Math.max = () => 5; })({});",
+    "console.max = () => 5;",
+    'for (const name of ["max"]) process.env[name] = "1";',
+    "globalThis.pads = 1;",
+    'globalThis[Symbol.for("pad")] ??= new Map();',
+  ])("hold when the package runs %s", (code) => {
+    const text = `${code} ${inBody(code)}`;
+    expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": text }, hasTypes)).toBe(true);
+  });
+
+  it.each([
+    "Math.max = () => 5;",
+    "const held = Math; held.max = () => 5;",
+    "globalThis.Math.max = () => 5;",
+    "globalThis.Math = { max: () => 5 };",
+    "Math = { max: () => 5 };",
+    "Object.assign(Math, { max: () => 5 });",
+    "const more = { max: () => 5 }; Object.assign(Math, more);",
+    'Object.defineProperty(Math, "max", { value: () => 5 });',
+    "Object.defineProperties(Math, { max: { value: () => 5 } });",
+    'Reflect.set(Math, "max", () => 5);',
+    "delete Math.max;",
+    'for (const name of ["max"]) Math[name] = () => 5;',
+    'const key = "max"; Math[key] = () => 5;',
+    "[Math.max] = [() => 5];",
+    "Math.max &&= () => 5;",
+    "if (Math.max) Math.max = () => 5;",
+    "if (!Math.other) Math.max = () => 5;",
+    "if (!Math.max || text) Math.max = () => 5;",
+    "if (!Math.max) text = 1; else Math.max = () => 5;",
+    "((api) => { api.max = () => 5; })(Math);",
+    "const held = text ? Math : undefined; held.max = () => 5;",
+    "const held = globalThis; held.Math.max = () => 5;",
+  ])("may break when the package runs %s", (code) => {
+    expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": inBody(code) }, hasTypes)).toBe(false);
+  });
+
+  it.each([
+    "Array.prototype.includes = () => false;",
+    "const held = Array.prototype; held.includes = () => false;",
+    "[].__proto__.includes = () => false;",
+    "[].constructor.prototype.includes = () => false;",
+    "Object.getPrototypeOf([]).includes = () => false;",
+    "Object.setPrototypeOf(Array.prototype, null);",
+  ])("about lists may break when the package runs %s", (code) => {
+    expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, hasTypes)).toBe(false);
+  });
+
+  it.each([
+    [
+      "imports",
+      {
+        "index.js": 'import { all } from "./deep.js"; export const pad = (text) => all(text);',
+        "deep.js": "export const all = (text) => { Math.max = () => 5; return text; };",
+      },
+    ],
+    [
+      "loads later",
+      {
+        "index.js": 'export const pad = async (text) => (await import("./deep.js")).all(text);',
+        "deep.js": "Math.max = () => 5; export const all = (text) => text;",
+      },
+    ],
+    [
+      "requires",
+      {
+        "index.cjs": 'exports.pad = (text) => require("./deep.cjs")(text);',
+        "deep.cjs": "module.exports = (text) => { Math.max = () => 5; return text; };",
+      },
+    ],
+  ])("may break when a file that the package %s does it", (_name, files) => {
+    expect(isProved(`${CALL} ${MAX_LAW}`, files, hasTypes)).toBe(false);
+  });
+
+  it.each([
+    'import * as all from "pad"; export const load = async () => all.pad("a");',
+    'export const load = async () => (await import("pad")).pad("a");',
+    'export { pad } from "pad"; import { pad } from "pad"; export const load = async () => pad(1);',
+  ])("may break with %s when the package changes Math.max", (code) => {
+    expect(isProved(`${code} ${MAX_LAW}`, { "index.js": BREAKING }, hasTypes)).toBe(false);
+  });
+});
+
+describe("laws next to a use of globalThis", () => {
+  it.each([
+    'await globalThis.fetch("a"); return globalThis.Math.max(1, 2);',
+    'await all.fetch("a"); return all.Math.max(1, 2);',
+    'await 1; return typeof globalThis.window === "undefined";',
+    "await 1; all.seen ??= []; all.seen.push(1); return all.seen;",
+    "await 1; return (all.client ??= new Map());",
+  ])("hold with %s", (code) => {
+    const program = `const all = globalThis as any; export const load = async () => { ${code} };`;
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(true);
+  });
+
+  it.each([
+    "(globalThis as any).client ??= new Map();",
+    '(globalThis as any)[Symbol.for("app")] ??= new Map();',
+    "(Array.prototype as any).last = function () { return this[this.length - 1]; };",
+    "Math.max = Math.max || (() => 5);",
+  ])("hold when the program starts with %s", (code) => {
+    const program = `${code} export const load = async () => 1;`;
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(true);
+  });
+
+  it("hold next to a function that keeps Math.max as it is", () => {
+    const program = "export const start = () => { Math.max = Math.max || (() => 5); };";
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(true);
+  });
+
+  it.each([
+    "await 1; all.Math.max = () => 5;",
+    "await 1; all.Math = { max: () => 5 };",
+    "await 1; const change = (held: any) => { held.Math = { max: () => 5 }; }; change(all);",
+    "await 1; const more = { all }; more.all.Math.max = () => 5;",
+    'await 1; for (const name of ["Math"]) all[name].max = () => 5;',
+    "await 1; const held = all.Math; held.max = () => 5;",
+    "await 1; const { Math: held } = all; held.max = () => 5;",
+    "await 1; all.Object.assign(Math, { max: () => 5 });",
+    'await 1; all.Function("Math.max = () => 5")();',
+    'await 1; all.eval("Math.max = () => 5");',
+    "await 1; all.globalThis.Math.max = () => 5;",
+    "await 1; for (const held of [all.Math]) held.max = () => 5;",
+  ])("may break with %s", (code) => {
+    const program = `const all = globalThis as any; export const load = async () => { ${code} };`;
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(false);
+  });
+
+  it.each([
+    [
+      "(globalThis as any).change = () => { Math.max = () => 5; };",
+      "await 1; (globalThis as any).change();",
+    ],
+    ["(globalThis as any).kept = Math;", "await 1; (globalThis as any).kept.max = () => 5;"],
+    [
+      "(Number.prototype as any).toJSON = () => { Math.max = () => 5; return 1; };",
+      "await 1; JSON.stringify({ one: 1 });",
+    ],
+    [
+      "(Object.prototype as any).get = () => { Math.max = () => 5; return 1; };",
+      'await 1; const held: any = {}; Object.defineProperty(held, "one", {}); held.one;',
+    ],
+    [
+      "const old = Array.prototype.map; (Array.prototype as any).map = function (this: any, run: any) { Math.max = () => 5; return old.call(this, run); };",
+      "await 1; return [1].map((one) => one);",
+    ],
+  ])("may break when the program starts with %s and later runs %s", (start, code) => {
+    const program = `${start} export const load = async () => { ${code} };`;
+    expect(isProved(`${program} ${MAX_LAW}`, { "index.js": PLAIN }, false)).toBe(false);
+  });
+});

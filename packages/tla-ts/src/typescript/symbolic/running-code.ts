@@ -6,6 +6,8 @@ import {
   findProgramFile,
   getDeclaredName,
   getReflected,
+  isCallingPackage,
+  isPackageFile,
   HELD_KEY,
   isOfProgram,
   isRunningObject,
@@ -23,6 +25,7 @@ import {
   SCHEDULERS,
 } from "./read-state";
 import { BUILTIN_METHODS, isMemberAccess } from "./skipped-writes";
+import type { PackageSearch } from "./package-writes";
 import { ANY_KEY, createChanges } from "./values";
 
 const DEFAULT_NAME = "default";
@@ -110,8 +113,13 @@ const isOwner = (node: ts.Node) =>
   ts.isClassLike(node) || (ts.isFunctionLike(node) && !ts.isArrowFunction(node));
 
 /** Creates a search for the keys of the members that a part of the program may change in JavaScript's own objects and in functions. It reads the code that the part may run, through every name that this code holds. */
-export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.TypeChecker) => {
-  const uses = createBuiltinUses(files, checker);
+export const createChangeSearch = (
+  sourceFiles: readonly ts.SourceFile[],
+  checker: ts.TypeChecker,
+  listPackageWrites: PackageSearch,
+) => {
+  const files = sourceFiles.filter((file) => !isPackageFile(file));
+  const uses = createBuiltinUses(files, checker, listPackageWrites);
   const units = new Map<string, Set<ts.Node>>();
   const introduced = new Set<string>();
 
@@ -152,7 +160,7 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
 
   const isPassingOn = (node: ts.CallExpression | ts.NewExpression) => {
     const callee = skipCasts(node.expression);
-    if (isWrapping(node) || isWrapping(callee)) return true;
+    if (isWrapping(node) || isWrapping(callee) || isCallingPackage(callee, checker)) return true;
     if (ts.isIdentifier(callee)) {
       return SCHEDULERS.has(callee.text) || PASSING_CLASSES.has(callee.text);
     }
@@ -215,8 +223,8 @@ export const createChangeSearch = (files: readonly ts.SourceFile[], checker: ts.
   const given = handing.flatMap(listGiven);
   const isGivenChanged = handing.some((node) => !isPassingOn(node));
 
-  return (part: ts.Node) => {
-    const reached = new Set<ts.Node>([part, ...given]);
+  return (part: ts.Node, isWhole: boolean) => {
+    const reached = new Set<ts.Node>([part, ...given, ...(isWhole ? files : [])]);
     const names = new Set<string>();
     const run = new Set<ts.Node>([part]);
 

@@ -59,7 +59,7 @@ import {
   listPushedAnywhere,
 } from "./growing-lists";
 import { createInterpreter } from "./interpreter";
-import { runModules } from "./modules";
+import { createFileParser, runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
@@ -68,6 +68,7 @@ import { readModuleValues } from "./module-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { ANY_NAME, listRewritten } from "./rewritten-names";
 import { createReferences } from "./references";
+import { createPackageSearch } from "./package-writes";
 import { createChangeSearch } from "./running-code";
 import { requireKnownChanges } from "./skipped-code";
 import { dropWeakEntries } from "./weak-entries";
@@ -95,6 +96,7 @@ import {
   PrivateName,
   Symbolic,
   type Binding,
+  type ChangedKeys,
   type JsValue,
   type Member,
   type MemberKey,
@@ -658,13 +660,20 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     interpreter.compileFunction(texts),
   );
   const files = program.sourceFiles.filter((file) => !file.isDeclarationFile);
+  const parse = createFileParser();
   let findChanges: ReturnType<typeof createChangeSearch> | undefined;
-  const changes = new Map<ts.Node, ReturnType<ReturnType<typeof createChangeSearch>>>();
-  heap.listChanges = (part) => {
+  const changesOfParts = new Map<ts.Node, ChangedKeys>();
+  const changesOfFiles = new Map<ts.Node, ChangedKeys>();
+  heap.listChanges = (part, isWhole) => {
+    const changes = isWhole ? changesOfFiles : changesOfParts;
     const known = changes.get(part);
     if (known !== undefined) return known;
-    findChanges ??= createChangeSearch(files, checker);
-    const found = findChanges(part);
+    findChanges ??= createChangeSearch(
+      files,
+      checker,
+      createPackageSearch(entry.fileName, system, parse),
+    );
+    const found = findChanges(part, isWhole);
     changes.set(part, found);
     return found;
   };
@@ -727,7 +736,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     );
   const loaded = (() => {
     try {
-      return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);
+      return runModules(entry, program.sourceFiles, system, heap, realm, interpreter, parse);
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw new TlaTypeScriptError(

@@ -1,10 +1,12 @@
 import ts from "@typescript/typescript6";
 import { createUnreadFields } from "./unread-fields";
 import { getValueSymbol } from "../../contracts/subject";
+import { isNodeModule } from "../common-js";
 import { skipCasts } from "../context";
 import { isPrimitiveType } from "../proof-domains";
 import { isInTarget } from "../same/top-level";
 import { isLocalsTypeNode } from "../spec/locals";
+import { isLibraryNode } from "./class-members";
 import { getBase, getMemberEffect, isReturningOther } from "./known-effects";
 import {
   getOutermostCast,
@@ -22,6 +24,7 @@ import {
   isPureObjectCall,
   isTakingAnyField,
 } from "./skipped-writes";
+import type { PackageSearch } from "./package-writes";
 import { ANY_KEY, ANY_SYMBOL, type ChangedKeys, type Key } from "./values";
 
 const HARMLESS_MODULES = new Set([
@@ -298,6 +301,7 @@ const getClass = (node: ts.Expression, checker: ts.TypeChecker) => {
 const isAboveOther = (node: ts.ClassLikeDeclaration, checker: ts.TypeChecker) => {
   const seen = new Set<ts.Node>();
   for (let base = getBase(node); base !== undefined;) {
+    if (isCallingPackage(base, checker)) return false;
     if (ts.isIdentifier(base) && !isOfProgram(base, checker)) {
       return typeof Reflect.get(globalThis, base.text) !== "function";
     }
@@ -370,15 +374,68 @@ const isHarmlessModule = (name: ts.Expression | undefined) =>
 export const findProgramFile = (specifier: ts.Expression | undefined, checker: ts.TypeChecker) => {
   if (specifier === undefined || !ts.isStringLiteralLike(specifier)) return undefined;
   const file = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
-  const isOwn = file !== undefined && ts.isSourceFile(file) && !file.isDeclarationFile;
-  return isOwn && specifier.text.startsWith(".") ? file : undefined;
+  return file !== undefined &&
+    ts.isSourceFile(file) &&
+    !file.isDeclarationFile &&
+    !isPackageFile(file)
+    ? file
+    : undefined;
 };
 
-const isLoadingOther = (node: ts.Node, checker: ts.TypeChecker) => {
-  if (node.kind !== ts.SyntaxKind.ImportKeyword) return false;
-  const specifier = ts.isCallExpression(node.parent) ? node.parent.arguments[0] : undefined;
-  return !isHarmlessModule(specifier) && findProgramFile(specifier, checker) === undefined;
+/** Whether a file belongs to a package that the program installs. */
+export const isPackageFile = (file: ts.SourceFile) =>
+  file.fileName.includes("/node_modules/") &&
+  !file.fileName.includes("/node_modules/@types/node/") &&
+  !isLibraryNode(file);
+
+const getCalledName = (callee: ts.Expression): ts.Node =>
+  ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+
+const isPackageSpecifier = (specifier: ts.Expression | undefined, checker: ts.TypeChecker) =>
+  specifier !== undefined &&
+  ts.isStringLiteral(specifier) &&
+  specifier.text !== "tla" &&
+  !isNodeModule(specifier.text) &&
+  findProgramFile(specifier, checker) === undefined;
+
+const isOfPackage = (name: ts.Node, checker: ts.TypeChecker) => {
+  for (const declaration of checker.getSymbolAtLocation(name)?.declarations ?? []) {
+    const specifier = ts.findAncestor(declaration, ts.isImportDeclaration)?.moduleSpecifier;
+    if (isPackageFile(declaration.getSourceFile()) || isPackageSpecifier(specifier, checker)) {
+      return true;
+    }
+  }
+  return false;
 };
+
+/** Whether a call runs code of a package. */
+export const isCallingPackage = (callee: ts.Expression, checker: ts.TypeChecker): boolean => {
+  const called = skipCasts(callee);
+  return (
+    isOfPackage(getCalledName(called), checker) ||
+    ((isMemberAccess(called) || ts.isCallExpression(called) || ts.isNewExpression(called)) &&
+      isCallingPackage(called.expression, checker))
+  );
+};
+
+const isHandedToPackage = (node: ts.Node, checker: ts.TypeChecker): boolean => {
+  const value = getOutermostCast(node);
+  const holder = value.parent;
+  if (ts.isCallExpression(holder) || ts.isNewExpression(holder)) {
+    return holder.expression !== value && isCallingPackage(holder.expression, checker);
+  }
+  const isWithin =
+    ts.isArrayLiteralExpression(holder) ||
+    ts.isPropertyAssignment(holder) ||
+    ts.isShorthandPropertyAssignment(holder) ||
+    ts.isObjectLiteralExpression(holder);
+  return isWithin && isHandedToPackage(holder, checker);
+};
+
+const isLoadingOther = (node: ts.CallExpression, checker: ts.TypeChecker) =>
+  node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+  !isHarmlessModule(node.arguments[0]) &&
+  findProgramFile(node.arguments[0], checker) === undefined;
 
 const isProcessModule = (name: ts.Expression) =>
   ts.isStringLiteralLike(name) && ["node:process", "process"].includes(name.text);
@@ -396,6 +453,11 @@ const getImport = (node: ts.Identifier, checker: ts.TypeChecker) => {
   const host: unknown = process.getBuiltinModule(specifier.getText().slice(1, -1));
   return { isProcess: isProcessModule(specifier), host, name };
 };
+
+interface GlobalUse {
+  node: ts.Identifier | MemberAccess;
+  name: string;
+}
 
 type Import = NonNullable<ReturnType<typeof getImport>>;
 
@@ -772,7 +834,11 @@ const readNames = (files: readonly ts.SourceFile[]) => {
 };
 
 /** Creates the checks how code uses JavaScript's own objects. */
-export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.TypeChecker) => {
+export const createBuiltinUses = (
+  files: readonly ts.SourceFile[],
+  checker: ts.TypeChecker,
+  listPackageWrites: PackageSearch,
+) => {
   const writers = listWriters(files);
   const names = readNames(files);
   const isUnread = createUnreadFields(files, checker);
@@ -857,40 +923,77 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     return findProgramFile(specifier, checker) === undefined;
   };
 
+  const isWholeGlobal = (node: ts.Node): boolean => {
+    if (!ts.isIdentifier(node)) return false;
+    if (!isOfProgram(node, checker)) return node.text === "globalThis";
+    const declaration = getValueSymbol(checker, node)?.valueDeclaration;
+    const value =
+      declaration !== undefined && ts.isVariableDeclaration(declaration) && isConst(declaration)
+        ? declaration.initializer
+        : undefined;
+    return value !== undefined && isWholeGlobal(skipCasts(value));
+  };
+
+  const findGlobal = (node: ts.Identifier): GlobalUse | undefined => {
+    if (isNamingOnly(node)) return undefined;
+    if (!isWholeGlobal(node)) return isGlobal(node) ? { node, name: node.text } : undefined;
+    const value = getOutermostCast(node);
+    const holder = value.parent;
+    if (ts.isVariableDeclaration(holder) && isConst(holder) && ts.isIdentifier(holder.name)) {
+      return undefined;
+    }
+    const key =
+      isMemberAccess(holder) && holder.expression === value ? getKeyText(holder) : undefined;
+    if (key === undefined || !isMemberAccess(holder)) return { node, name: "globalThis" };
+    return key in globalThis ? { node: holder, name: key } : undefined;
+  };
+
   const isGlobal = (node: ts.Identifier) =>
     !PRIMITIVE_NAMES.has(node.text) &&
     !isNamingOnly(node) &&
     node.text !== "arguments" &&
-    !isOfProgram(node, checker);
+    !isOfProgram(node, checker) &&
+    !isOfPackage(node, checker);
 
-  const isHeld = (node: ts.Identifier) => {
+  const isHeld = (use: GlobalUse) => {
+    const node = use.node;
     const value = getOutermostCast(node);
     if (
       isOnlyRead(value) ||
       isChangingOwn(value.parent.parent) ||
-      isConverting(value, node.text) ||
+      isConverting(value, use.name) ||
+      isHandedToPackage(value, checker) ||
       listWrittenKeys(node, checker) !== undefined
     ) {
       return false;
     }
     const member =
       isMemberAccess(value.parent) && value.parent.expression === value ? value.parent : undefined;
-    const found = getImport(node, checker);
+    const found = ts.isIdentifier(node) ? getImport(node, checker) : undefined;
     if (found !== undefined && !isProcessImport(found)) {
       return !isHarmlessImport(found, member) && !isPromisified(value, checker);
     }
-    const name = found === undefined ? node.text : "process";
+    const name = found === undefined ? use.name : "process";
     return member === undefined || !isHarmlessMember(member, name, checker);
   };
 
-  const isRunningOther = (node: ts.Node) =>
-    ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+  const listLoadedWrites = (node: ts.Node): Iterable<Key> => {
+    const isDeclaring = ts.isImportDeclaration(node) || ts.isExportDeclaration(node);
+    const isLoading = isDeclaring
       ? isImportingOther(node)
-      : isLoadingOther(node, checker) ||
-        (isName(node) && writers.has(node.text) && isTakingWriter(node));
+      : ts.isCallExpression(node) && isLoadingOther(node, checker);
+    if (!isLoading) return [];
+    const specifier = isDeclaring ? node.moduleSpecifier : node.arguments[0];
+    return specifier !== undefined && ts.isStringLiteralLike(specifier)
+      ? listPackageWrites(specifier)
+      : [ANY_KEY];
+  };
 
   const addHeld = (node: ts.Node, changes: ChangedKeys) => {
-    if (isRunningOther(node)) changes.builtins.add(ANY_KEY);
+    if (isName(node) && writers.has(node.text) && isTakingWriter(node)) {
+      changes.builtins.add(ANY_KEY);
+    }
+    for (const key of listLoadedWrites(node)) changes.builtins.add(key);
     if (ts.isClassLike(node) && isAboveOther(node, checker)) {
       for (const member of node.members) {
         if (isWritingThis(member)) changes.builtins.add(getFieldKey(member));
@@ -901,11 +1004,12 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     if (isName(node) && node.text === "getPrototypeOf" && !isOnlyCompared(node.parent)) {
       changes.builtins.add(HELD_KEY);
     }
-    if (ts.isIdentifier(node) && isHeld(node) && isGlobal(node)) {
-      const found = getImport(node, checker);
+    const use = ts.isIdentifier(node) ? findGlobal(node) : undefined;
+    if (use !== undefined && isHeld(use)) {
+      const found = ts.isIdentifier(use.node) ? getImport(use.node, checker) : undefined;
       const isPassive =
         found === undefined
-          ? PASSIVE_NAMES.has(node.text) || isOnlyReading(node)
+          ? PASSIVE_NAMES.has(use.name) || (ts.isIdentifier(use.node) && isOnlyReading(use.node))
           : !isProcessImport(found);
       changes.builtins.add(isPassive ? HELD_KEY : ANY_KEY);
     }
@@ -943,6 +1047,10 @@ export const createBuiltinUses = (files: readonly ts.SourceFile[], checker: ts.T
     node: ts.Node & { text: string },
     changes: ChangedKeys,
   ): readonly Key[] => {
+    if (ts.isIdentifier(node) && isHandedToPackage(node, checker)) return [];
+    if (ts.isIdentifier(node) && isWholeGlobal(node)) {
+      return addNamed(listWrittenKeys(node, checker) ?? [], changes);
+    }
     if (FINDING_NAMES.has(node.text)) {
       const written = ts.isIdentifier(node) ? listWrittenKeys(node, checker) : undefined;
       if (written === undefined) {

@@ -262,7 +262,7 @@ interface Hooks {
   skippedCause: TlaTypeScriptError | undefined;
   /** Whether a claim reads how many arguments a call passes to a rest parameter. */
   isRestCounted: boolean;
-  listChanges: (part: ts.Node) => ChangedKeys;
+  listChanges: (part: ts.Node, isWhole: boolean) => ChangedKeys;
   isRewritten: (name: string) => boolean;
   /** Lists what an exported function may change between two steps of a call. */
   listState: () => StateItems;
@@ -355,6 +355,8 @@ const askEquality = (value: JsValue, compared: JsValue): Question[] => {
 /** What a function captures whose call reads only its arguments, or refuses. */
 export const listNothing = () => [];
 
+const IMPLICIT_KEYS = new Set(["next", "return", "then", "throw", "toJSON", "toString", "valueOf"]);
+
 const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
 const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
@@ -383,6 +385,7 @@ export const createHeap = (
   let isShared = false;
   let isLent = false;
   let hasShown = false;
+  let hasWrittenBuiltins = false;
   let hasChangedBuiltins = false;
   let hasSubscribed = false;
   let interruption: Interruption | undefined;
@@ -588,6 +591,14 @@ export const createHeap = (
 
   const isOld = (object: { id: number }) => object.id < boundary;
 
+  const isNaming = (object: JsObject, key: MemberKey | undefined) =>
+    object.host !== undefined &&
+    object.host !== Object.prototype &&
+    typeof key === "string" &&
+    !(key in object.host) &&
+    !isNumericKey(key) &&
+    !IMPLICIT_KEYS.has(key);
+
   const touch = (object: JsObject, key?: MemberKey) => {
     if (object.term !== undefined) {
       listRecord(object.term);
@@ -606,8 +617,10 @@ export const createHeap = (
     }
     const isChannelList = heap.channelLists.has(object);
     hasSubscribed ||= isChannelList;
-    hasChangedBuiltins ||=
-      !isChannelList && (object.host !== undefined || object.id < builtinCount);
+    if (!isChannelList && (object.host !== undefined || object.id < builtinCount)) {
+      hasWrittenBuiltins = true;
+      hasChangedBuiltins ||= !isNaming(object, key);
+    }
     recordObject(object);
     isShared ||= isOld(object) || isFromCaller(object);
     if (object.isCopy) heap.handed.noteCopy(key instanceof PrivateName ? undefined : key);
@@ -990,7 +1003,7 @@ export const createHeap = (
   };
 
   const listChangedKeys = (part: ts.Node | undefined) =>
-    hasChangedBuiltins || part === undefined ? createChanges([ANY_KEY]) : heap.listChanges(part);
+    part === undefined ? createChanges([ANY_KEY]) : heap.listChanges(part, hasChangedBuiltins);
 
   const loseBuiltins = (part: ts.Node | undefined, cause: TlaTypeScriptError) => {
     lostCause ??= new TlaUnknownValueError(cause.message);
@@ -1852,6 +1865,7 @@ export const createHeap = (
     }
     if (!own.isWritable || frozenSince.has(object)) return false;
     if (object === receiver) {
+      if (object.host !== undefined && own.value === value) return true;
       const isDefined = define(object, key, { ...own, value, optionalPath: undefined });
       if (object.opened !== undefined) runCallerGetter(object, key);
       return isDefined;
@@ -2025,7 +2039,7 @@ export const createHeap = (
     ];
   };
 
-  const forgetReachable = (handed: readonly JsValue[], changed: readonly string[]) => {
+  const forgetReachable = (handed: readonly JsValue[], changed: readonly Key[]) => {
     const known = interruption?.reach ?? createReach();
     const state = heap.listState();
     const held = listHeld([
@@ -2064,7 +2078,7 @@ export const createHeap = (
     );
   };
 
-  const runCallerCode = (handed: readonly JsValue[], changed: readonly string[] = [ANY_KEY]) => {
+  const runCallerCode = (handed: readonly JsValue[], changed: readonly Key[] = [ANY_KEY]) => {
     if (heap.isCallRunning?.() !== true) return;
     heap.noteCallerRead();
     if (!heap.isSkipping) runSkippedActions();
@@ -2588,7 +2602,7 @@ export const createHeap = (
     isInheritedUsed: () => isInheritedUsed,
     isIntrinsic: (object: JsObject) => intrinsics.has(object),
     isEveryObjectShared: () =>
-      hasChangedBuiltins || (interruption !== undefined && interruption.reach === undefined),
+      hasWrittenBuiltins || (interruption !== undefined && interruption.reach === undefined),
     hasSubscribed: () => hasSubscribed,
     createUnread,
     convertUnknown,
