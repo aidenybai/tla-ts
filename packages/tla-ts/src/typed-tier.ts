@@ -16413,7 +16413,8 @@ const search = (
       while (merged < statistics.distinct) {
         if (getRecordCount() !== recordCount) {
           recordCount = getRecordCount();
-          waitExpander?.loadRecords(structuredClone(sendRecords(active)));
+          const recPools = sendRecords(active);
+          waitExpander?.loadRecords(structuredClone(recPools));
         }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
