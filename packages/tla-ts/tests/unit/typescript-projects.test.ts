@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import ts from "@typescript/typescript6";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
@@ -680,6 +680,14 @@ exports.getFirst = (isLong) => digits[0].toFixed(isLong ? 1 : 0);
     expect(program.sourceFiles.map((file) => file.fileName)).toContain(library);
     expect([...system.parsedFiles.keys()]).toContain(entry.path);
     expect([...system.parsedFiles.keys()]).not.toContain(library);
+  });
+
+  it("reads a script next to TypeScript's own declarations as a program's module", () => {
+    const entry = writeModel(3);
+    const script = join(dirname(ts.getDefaultLibFilePath({})), "watchGuard.js");
+    const source = `import "${script}";\n${entry.source}`;
+    const program = createProgram(source, entry.path, undefined, getHostSystem());
+    expect(program.sourceFiles.map((file) => file.fileName)).toContain(script);
   });
 
   it("keeps no parsed file once a model is compiled", () => {
