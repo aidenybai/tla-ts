@@ -86,7 +86,9 @@ ViewGlide(s, task) ==
       targets == WebSlotOr(s, target, "snapping", <<Null, Null>>)
       isChanged == targets # WebSlotOr(s, target, "snapped", <<Null, Null>>)
       made == ViewResult(DropSlot(SetSlots(Slid(glide.to), target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
-  IN IF glide = Absent THEN s ELSE IF glide.key # task.key THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
+      \* No scroll ends where the scrolling box is gone.
+      isGone == WebIs(s, target, "Element") /\ ~WebIsRendered(s, target)
+  IN IF glide = Absent THEN s ELSE IF glide.key # task.key THEN s ELSE IF isGone THEN ViewHalt(s, target) ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
 
 \* What a scroll of an element or a document moves, or Absent.
 ViewTargetOf(got, this) ==
