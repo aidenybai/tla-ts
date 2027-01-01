@@ -77,6 +77,12 @@ const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
     : undefined;
 };
 
+const GAP_SKIPPERS: ReadonlySet<string> = new Set(["every", "forEach", "map", "some"]);
+
+const hasGapSkipper = (node: ts.Node): boolean =>
+  (ts.isPropertyAccessExpression(node) && GAP_SKIPPERS.has(node.name.text)) ||
+  ts.forEachChild(node, hasGapSkipper) === true;
+
 const getRootIdentifier = (node: ts.Expression): ts.Identifier | undefined =>
   ts.isIdentifier(node)
     ? node
@@ -360,6 +366,7 @@ const readProofModule = (
     ]),
     written,
     lengths: findLengths(files, variables, getValue),
+    isSkippingGaps: files.some(hasGapSkipper),
   };
 };
 

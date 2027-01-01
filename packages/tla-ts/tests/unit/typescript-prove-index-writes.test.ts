@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -183,4 +184,48 @@ describe("prove reads an element of an array that only grows", () => {
       expect(spec.source).toContain(`TypeOK == items \\in ${domain}\n`);
     },
   );
+});
+
+const createReader = (body: string, value: number) => `let last = 0;
+export const step = (index: number) => {
+  ${body};
+};
+export const holds = () => last === 0 || last === ${value};
+`;
+
+const runReader = (body: string, index: number): unknown =>
+  new Function("index", `let last = 0; ${stripTypeScriptTypes(body)}; return last;`)(index);
+
+describe("prove reads an array after a write that may leave a gap", () => {
+  it.each([
+    ["own[2] = 5; own.forEach(() => { last += 1; })", 2, 3],
+    ["own[own.length + 1] = 5; own.forEach(() => { last += 1; })", 2, 3],
+    ["own[2] = 5; own.slice().forEach(() => { last += 1; })", 2, 3],
+    ["own[2] = 5; own.concat([9]).forEach(() => { last += 1; })", 3, 4],
+    ["own[2] = 5; own.forEach((_one, at) => { if (at === 1) last = 1; })", 0, 1],
+    ["own[2] = 5; last = own.some((_one, at) => at === 1) ? 1 : 2", 2, 1],
+    ["own[2] = 5; last = own.every((_one, at) => at !== 1) ? 1 : 2", 1, 2],
+    ["own[2] = 5; const two = own.map((_one, at) => at); last = two[1] === 1 ? 1 : 2", 2, 1],
+    ["own[index] = 5; own.forEach(() => { last += 1; })", 2, 3],
+  ])("rejects a claim that counts the gap: %s", async (body, right, wrong) => {
+    const whole = `const own: number[] = [1]; last = 0; ${body}`;
+    expect(runReader(whole, 2)).toBe(right);
+    expect(await proveProgram(createReader(whole, wrong))).toBe(false);
+  });
+
+  it.each([
+    ["own[own.length] = 5; own.forEach(() => { last += 1; })", 3, 2],
+    ["own[2] = 5; own.forEach(() => { last += 1; })", 3, 2],
+    ["own[1] = 5; last = own.every((one) => one > 0) ? 1 : 2", 1, 2],
+    [
+      "if (index >= 0 && index < 2) own[index] = 5; last = own.some((one) => one < 0) ? 1 : 2",
+      2,
+      1,
+    ],
+  ])("proves a claim after a write that leaves no gap: %s", async (body, right, wrong) => {
+    const whole = `const own: number[] = [1, 2]; last = 0; ${body}`;
+    expect(runReader(whole, 1)).toBe(right);
+    expect(await proveProgram(createReader(whole, right))).toBe(true);
+    expect(await proveProgram(createReader(whole, wrong))).toBe(false);
+  });
 });

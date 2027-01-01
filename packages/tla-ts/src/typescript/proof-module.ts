@@ -45,6 +45,10 @@ const HELPERS: readonly Definition[] = [
     name: "WriteKey",
     text: "WriteKey(r, k, v) == [n \\in DOMAIN r \\cup {k} |-> IF n = k THEN v ELSE r[n]]",
   },
+  {
+    name: "WriteDense",
+    text: "WriteDense(s, i, v) == IF i <= Len(s) + 1 THEN WriteElement(s, i, v) ELSE s[i]",
+  },
   { name: "SeqFrom", text: "SeqFrom(S, n) == {s \\in Seq(S) : Len(s) >= n}" },
 ];
 
