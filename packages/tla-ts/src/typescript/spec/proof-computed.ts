@@ -5,7 +5,8 @@ import {
   type OperatorDefinition,
 } from "../../ast";
 import { TlaEvaluationError } from "../../errors";
-import { LOCAL_RESOLUTION } from "../../resolve";
+import { mapChildren } from "../../instances";
+import { getPatternNames, LOCAL_RESOLUTION } from "../../resolve";
 import { bindValue, evaluate, type Scope } from "../../evaluate";
 import {
   getSequenceElements,
@@ -17,8 +18,6 @@ import { getProperties } from "./proof-arrays";
 import {
   applyOperators,
   getExpressionReferences,
-  getPatternNames,
-  mapChildren,
   mapExpression,
   mapScoped,
 } from "./proof-expressions";
