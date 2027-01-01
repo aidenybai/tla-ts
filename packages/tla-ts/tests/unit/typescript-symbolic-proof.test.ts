@@ -1007,6 +1007,14 @@ catch (error) {
 return Array.isArray(proxy) && Object.prototype.toString.call(proxy) === "[object Array]" && proxy.map((value) => value * 2).join() === "2,4";`,
   ],
   [
+    "overflows the stack in a circular prototype chain",
+    `const target = {};
+const proxy = new Proxy(target, {});
+Object.setPrototypeOf(target, proxy);
+const describe = (run) => { try { run(); } catch (error) { return error.name; } };
+return [() => "part" in proxy, () => proxy.part, () => { proxy.part = 1; }].map(describe).join() === "RangeError,RangeError,RangeError";`,
+  ],
+  [
     "stops extension",
     `try {
     Object.setPrototypeOf(Object.freeze({}), null);
