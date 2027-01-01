@@ -197,7 +197,7 @@ SketchVeils(got, node, Told(_)) ==
      ELSE IF Len(own) = 1 THEN Piece(IF InkIsShape(got, node) THEN [port |-> Port(port, RimEdge(own[1]))] @@ own[1] ELSE own[1]) ELSE SketchObject(<<<<N("kind"), N("\"pieces\"")>>, <<N("veils"), SketchList([i \in DOMAIN own |-> Piece(own[i])] \o <<>>)>>>>)
 SketchMaskUrl(got, node) ==
   LET text == RimValue(got, node, N("mask-image"))
-      IsUnknown(mask) == mask # Null /\ ~VectorIsKnown(got, mask)
+      IsUnknown(mask) == mask # Null /\ ~VectorIsVeil(got, mask)
   IN IF text = N("none") THEN <<>> ELSE IF \E mask \in Range(VectorMasks(got, node, text)) : IsUnknown(mask) THEN N("mask-image:") \o text \o <<59>> ELSE <<>>
 \* Where the painter finds an image: at its address where that's a file of the server's, or else in the address itself.
 SketchUrl(request) ==

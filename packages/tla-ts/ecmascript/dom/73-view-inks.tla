@@ -31,10 +31,11 @@ InkPaint(paint) ==
       Stop(stop) == SketchNumbers(<<stop.at>> \o [i \in 1..3 |-> NumMul(stop.c[i], CanvasByte)] \o <<stop.alpha>>)
       size == <<NumFromInt(paint.image.width), NumFromInt(paint.image.height)>>
       \* A paint whose space is squeezed flat has no color anywhere.
-      isFlat == paint.k \notin {"color", "unknown"} /\ (IF paint.k \in {"color", "unknown"} THEN FALSE ELSE \E i \in DOMAIN paint.inverse.m : ~NumIsFinite(paint.inverse.m[i]))
+      isFlat == (IF paint.k \in {"color", "unknown", "filtered"} THEN FALSE ELSE \E i \in DOMAIN paint.inverse.m : ~NumIsFinite(paint.inverse.m[i]))
   IN CASE isFlat -> SketchObject(<<Kind(N("color")), <<N("color"), N("[0,0,0,0]")>>>>)
        [] paint.k = "color" -> SketchObject(<<Kind(N("color")), <<N("color"), InkColor(paint.c)>>>>)
        [] paint.k = "unknown" -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(paint.what)>>>>)
+       [] paint.k = "filtered" -> SketchObject(<<Kind(N("filtered")), <<N("filter"), QuoteJSONString(paint.text)>>, <<N("axes"), SketchNumbers(paint.axes)>>, <<N("references"), SketchList(paint.references)>>, <<N("drawing"), InkDrawing(paint.ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
        [] paint.k = "image" /\ "source" \in DOMAIN paint -> SketchObject(<<Kind(N("picture")), inverse, <<N("size"), SketchNumbers(size)>>, <<N("source"), QuoteJSONString(paint.source)>>>>)
        [] paint.k = "image" /\ (IF paint.k = "image" THEN VectorMisses(paint.image.ops) ELSE FALSE) -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(N("a picture in an SVG image"))>>>>)
        [] paint.k = "image" -> SketchObject(<<Kind(N("image")), inverse, <<N("isRepeated"), SketchTruth(paint.repeats[1])>>, <<N("drawing"), InkDrawing(paint.image.ops, size, size)>>>>)
@@ -133,4 +134,4 @@ InkIsClip(got, clip) ==
          /\ (IF use = Absent THEN TRUE ELSE IF ShapeLocal(got.s, use.of) = N("text") THEN TextIsOutlined(got, use.of) ELSE TRUE)
          /\ ShapeValue(got, kid, N("clip-path")) = N("none") \/ ShapeUrl(ShapeValue(got, kid, N("clip-path"))) # <<>>
 InkVeil(veil) == SketchObject(<<<<N("kind"), N("\"drawing\"")>>, <<N("region"), SketchObject(InkShape(veil.region))>>, <<N("isLuminous"), SketchTruth(veil.isLight)>>, <<N("drawing"), InkDrawing(veil.ops, <<OneNum, OneNum>>, <<OneNum, OneNum>>)>>>>)
-InkMask(got, node, mask, mode) == LET view == InkView(got, node) IN InkVeil(VectorMask(got, InkBox(got, node, view), mask, mode, view, InkWhole(got, node), {}, InkSheet))
+InkMask(got, node, mask, mode) == LET view == InkView(got, node) IN InkVeil(VectorMask(got, InkBox(got, node, view), mask, mode, view, InkWhole(got, node), {}, [isVeil |-> TRUE] @@ InkSheet))

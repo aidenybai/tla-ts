@@ -24,6 +24,7 @@ import {
   getBounds,
   getGaps,
   getPlacement,
+  getPoint,
   getSpread,
   getWinding,
   growBounds,
@@ -37,6 +38,7 @@ import { isInLetter, placeLetter } from "./wpt-glyphs";
 import type { LetterOutline, PlacedLetter } from "./wpt-glyphs";
 import type { Clip, Mask, Outline, Placed } from "./wpt-regions";
 import { toLinear } from "./wpt-rasters";
+import { MOST_MOVED, runDrawing } from "./wpt-sieves";
 import { createVeil, joinAlphas } from "./wpt-veils";
 import type { Veil } from "./wpt-veils";
 
@@ -193,12 +195,19 @@ const getUnknownInk = (canvas: Canvas, what: string, row: Placed) =>
 
 type GetVeil = (pointX: number, pointY: number) => number;
 
-const createOwnVeil = (veil: Veil, readPicture: ReadPicture): GetVeil | undefined => {
+const createOwnVeil = (
+  canvas: Canvas,
+  veil: Veil,
+  readPicture: ReadPicture,
+): GetVeil | undefined => {
   if (veil.kind === "drawing") {
-    return (pointX, pointY) => getDrawingAlpha(veil, pointX, pointY, readPicture);
+    const drawing = runDrawing(veil.drawing, canvas, readPicture);
+    if (drawing === undefined) return undefined;
+    const drawn = { ...veil, drawing };
+    return (pointX, pointY) => getDrawingAlpha(drawn, pointX, pointY, readPicture);
   }
   if (veil.kind !== "images") {
-    const parts = veil.veils.map((part) => createOwnVeil(part, readPicture));
+    const parts = veil.veils.map((part) => createOwnVeil(canvas, part, readPicture));
     const known = parts.filter((part) => part !== undefined);
     if (known.length < parts.length) return undefined;
     return (pointX, pointY) =>
@@ -217,8 +226,12 @@ const createOwnVeil = (veil: Veil, readPicture: ReadPicture): GetVeil | undefine
   };
 };
 
-const createGetVeil = (given: readonly Veil[], readPicture: ReadPicture): GetVeil | undefined => {
-  const veils = given.map((veil) => createOwnVeil(veil, readPicture));
+const createGetVeil = (
+  canvas: Canvas,
+  given: readonly Veil[],
+  readPicture: ReadPicture,
+): GetVeil | undefined => {
+  const veils = given.map((veil) => createOwnVeil(canvas, veil, readPicture));
   const known = veils.filter((veil) => veil !== undefined);
   if (known.length < veils.length) return undefined;
   return (pointX, pointY) => known.reduce((product, getOwn) => product * getOwn(pointX, pointY), 1);
@@ -252,11 +265,6 @@ const visitPixels = (
 };
 
 const getFullVeil = () => 1;
-
-const getPoint = (canvas: Canvas, spot: number) => [
-  canvas.left + (spot % canvas.width) + canvas.sample.across,
-  canvas.top + Math.floor(spot / canvas.width) + canvas.sample.down,
-];
 
 const getInk = (canvas: Canvas, color: Color, row: Row) =>
   color.kind === "plain" ? color.value : getUnknownInk(canvas, color.what, row);
@@ -1130,8 +1138,6 @@ const applyFilter = (
   }
 };
 
-const MOST_MOVED = 800;
-
 const MOST_HAZE = 100;
 
 const getMirrored = (place: number, start: number, size: number) => {
@@ -1221,7 +1227,7 @@ const paintGroup = (
       : createGlass(canvas, group, group.box, readPicture);
   if (drawn !== layer) putLayer(drawn, layer, getFullVeil, "normal");
   applyFilter(drawn, `filter:${group.filter}`, steps, readPicture);
-  const getOwn = createGetVeil(group.veils, readPicture) ?? getFullVeil;
+  const getOwn = createGetVeil(canvas, group.veils, readPicture) ?? getFullVeil;
   const getVeil: GetVeil = (pointX, pointY) =>
     group.clips.every((clip) => isInClip(clip, pointX, pointY)) &&
     group.masks.every((mask) => isInMask(mask, pointX, pointY))
@@ -1303,7 +1309,7 @@ const paintRows = (
     return letters;
   };
   const paintRow = (canvas: Canvas, row: Row) => {
-    const getVeil = createGetVeil(row.veils, readPicture);
+    const getVeil = createGetVeil(canvas, row.veils, readPicture);
     if (row.cover !== "" || getVeil === undefined) {
       const ink = getUnknownInk(canvas, row.cover || "a mask", row);
       visitPixels(canvas, row, getFullVeil, (spot) => putInk(canvas, spot, ink, 1));
