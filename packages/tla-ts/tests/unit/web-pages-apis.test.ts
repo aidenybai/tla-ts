@@ -31,3 +31,15 @@ ask(Response.redirect("http://a.test/?\\u00e9").headers.get("location") === "htt
     ),
   ).toEqual([undefined, undefined]);
 });
+
+// https://w3c.github.io/FileAPI/#slice-blob
+it("makes the parts of another page's blob in the realm of that page", async () => {
+  expect(
+    await checkPage(`<iframe id="frame"></iframe>
+<script>
+const other = frame.contentWindow;
+const blob = new other.Blob(["text"]);
+if (!(Blob.prototype.slice.call(blob) instanceof other.Blob)) throw new Error("a part");
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
