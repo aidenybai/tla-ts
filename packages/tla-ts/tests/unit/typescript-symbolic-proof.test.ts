@@ -1015,6 +1015,19 @@ const describe = (run) => { try { run(); } catch (error) { return error.name; } 
 return [() => "part" in proxy, () => proxy.part, () => { proxy.part = 1; }].map(describe).join() === "RangeError,RangeError,RangeError";`,
   ],
   [
+    "refuses a prototype that makes a circle without a proxy",
+    `const first = {}, second = {};
+Object.setPrototypeOf(first, second);
+const describe = (run) => { try { run(); } catch (error) { return error.name; } };
+return [() => Object.setPrototypeOf(second, first), () => { second.__proto__ = first; }, () => Object.setPrototypeOf(first, first)].map(describe).join() === "TypeError,TypeError,TypeError" && Object.getPrototypeOf(second) === Object.prototype && !("part" in first);`,
+  ],
+  [
+    "reads through a long prototype chain",
+    `let last = { part: 1 };
+for (let link = 0; link < 10000; link++) last = { __proto__: last };
+return last.part === 1 && "part" in last;`,
+  ],
+  [
     "stops extension",
     `try {
     Object.setPrototypeOf(Object.freeze({}), null);

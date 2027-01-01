@@ -190,8 +190,8 @@ const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
 const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
 
-// V8 overflows its stack where a proxy in the prototype chain of its own target makes the chain a circle.
-const PROTOTYPE_CHAIN_LIMIT = 1 << 20;
+// V8 overflows its stack after some 4,800 proxies in a prototype chain, and only a proxy can make the chain a circle.
+const PROXY_CHAIN_LIMIT = 1 << 13;
 
 /** Makes an empty heap. The caller sets node to what it evaluates, for an error to name. */
 export const createHeap = (
@@ -922,7 +922,7 @@ export const createHeap = (
     }
     let object: JsObject | null = getObject(value);
     const opened = object.opened === undefined ? undefined : object;
-    let link = 0;
+    let proxies = 0;
     while (object !== null) {
       const trap = getTrap(object, "get");
       if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
@@ -931,8 +931,9 @@ export const createHeap = (
         if (own.kind === "data") return resolve(own.value);
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
+      if (object.proxy !== undefined) proxies++;
+      if (proxies === PROXY_CHAIN_LIMIT) throw createError("RangeError", ENGINE_OVERFLOW);
       object = getPrototypeOf(object);
-      if (++link === PROTOTYPE_CHAIN_LIMIT) throw createError("RangeError", ENGINE_OVERFLOW);
     }
     if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
       const added = createOpaque(`${opened.opened}.${String(key)}`);
@@ -954,7 +955,9 @@ export const createHeap = (
 
   const has = (object: JsObject, key: Key): boolean => {
     let current = object;
-    for (let link = 0; link < PROTOTYPE_CHAIN_LIMIT; link++) {
+    let proxies = 0;
+    while (proxies < PROXY_CHAIN_LIMIT) {
+      if (current.proxy !== undefined) proxies++;
       const trap = getTrap(current, "has");
       if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
       if (getOwn(current, key) !== undefined) return true;
@@ -1077,7 +1080,9 @@ export const createHeap = (
 
   const trySet = (object: JsObject, key: Key, value: JsValue, receiver: JsObject): boolean => {
     let current = object;
-    for (let link = 0; link < PROTOTYPE_CHAIN_LIMIT; link++) {
+    let proxies = 0;
+    while (proxies < PROXY_CHAIN_LIMIT) {
+      if (current.proxy !== undefined) proxies++;
       const trap = getTrap(current, "set");
       if (trap !== undefined) return isTrue(runTrap(current, trap, [key, value, receiver]));
       if (current.proxy !== undefined) {
