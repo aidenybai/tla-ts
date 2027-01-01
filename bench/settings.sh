@@ -1,4 +1,4 @@
-VARIANTS="3de6e60"
+VARIANTS="28cdbcb"
 ROUNDS=1
 MINUTES=1
 JOBS_a="narrow/W4:1"

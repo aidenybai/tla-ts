@@ -15796,10 +15796,10 @@ const search = (
           const offset = (2 * index) & (FINGERPRINT_PAGE_SIZE - 1);
           const key = `${page[offset]},${page[offset + 1]}`;
           const known = seen.get(key);
-          if (known !== undefined && shown++ < 8) dbg.push(`DUP ${key} at ${known} tag ${dbgTags[known]} and ${index} tag ${dbgTags[index]}`);
+          if (known !== undefined && shown++ < 4) dbg.push(`DUP ${key} at ${known} tag ${dbgTags[known]} and ${index} tag ${dbgTags[index]}`);
           seen.set(key, index);
         }
-        if (shown > 0) globalThis.process.stderr.write(`DBG held ${fingerprints.size >> 1} distinct ${statistics.distinct} dups ${shown}\n${dbg.join("\n")}\n`);
+        dbg.push(`chunks ${dbgTags.filter((tag) => tag === 2).length}`); globalThis.process.stderr.write(`DBG held ${fingerprints.size >> 1} distinct ${statistics.distinct} dups ${shown}\n${dbg.join("\n")}\n`);
       }
       freeArray(table.hashes);
       visitRuns(fingerprints, innerVisit);
@@ -16192,7 +16192,7 @@ const search = (
         const low = result.records[record] | 0;
         const high = result.records[record + 1] | 0;
         if (low !== stateFingerprinter.words[0] || high !== stateFingerprinter.words[1]) {
-          if (dbg.length < 40) dbg.push(`WRONG at ${merged}+${index} of ${result.count} failed ${result.isFailed} missing ${result.isRecordMissing} state ${JSON.stringify(state)} got ${low},${high} want ${stateFingerprinter.words.join()} records ${getRecordCount()} pools ${program.plains.recPoolList.map((each) => `${each.count}/${each.fpChunkMode}/${each.fpDirty}/${each.tablesVersion}`).join()}`);
+          if (dbg.length < 12) dbg.push(`WRONG at ${merged}+${index} of ${result.count} failed ${result.isFailed} missing ${result.isRecordMissing} state ${JSON.stringify(state)} got ${low},${high} want ${stateFingerprinter.words.join()} records ${getRecordCount()} helper ${JSON.stringify(Object(result).dbg)} ${Object(result).dbgHashes.join(' ')} pools ${program.plains.recPoolList.map((each) => `${each.count}/${each.fpChunkMode}/${each.fpDirty}/${each.tablesVersion}`).join()}`);
         }
         record += headWords + stepWords * result.records[record + 3];
       }
