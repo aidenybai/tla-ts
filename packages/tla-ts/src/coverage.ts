@@ -855,7 +855,7 @@ export const buildCoverage = (
               node !== -1 && node < coverage.expressions.length;
               node = coverage.nextSibling[node]
             ) {
-              tops.push(node);
+              if (coverage.twins[node] === -1 && !instanced.includes(node)) tops.push(node);
             }
             pairTwins(coverage, instanced, tops);
             instanced.push(...tops.filter((node) => coverage.twins[node] === -1));

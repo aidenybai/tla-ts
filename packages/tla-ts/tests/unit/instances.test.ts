@@ -11,7 +11,12 @@ import {
 } from "../../src";
 import { createSanyError, UNEXPECTED_EXCEPTION } from "../../src/errors";
 import { simulate } from "../../src/simulate";
-import { checkFixture, formatCallStackLines, getModuleLoader } from "./check-harness";
+import {
+  checkFixture,
+  formatCallStackLines,
+  formatCoverage,
+  getModuleLoader,
+} from "./check-harness";
 
 const DIRECTORY = join(import.meta.dirname, "../fixtures/instances");
 
@@ -2874,6 +2879,19 @@ describe("a LET with an INSTANCE that replaces a constant or variable of another
   ])("takes TLC's value in %s", async (_title, definition, expression, value) => {
     const result = await checkInvariant(definition, `(${expression}) = ${value}`);
     expect(result.status).toBe("success");
+  });
+
+  it("lists UNCHANGED of the module once in the coverage of two nested LET instances, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE s\nVal == s\nStay == UNCHANGED Val\n====\nI == INSTANCE Inner WITH s <- x\nInit == x = 0\nNext == UNCHANGED x\nInv == LET Z == INSTANCE Inner WITH s <- (LET W == INSTANCE Inner WITH s <- x IN W!Val) IN x = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 21 of module M: 0",
+      "line 11, col 92 to line 11, col 96 of module M: 1",
+    ]);
   });
 
   it("rejects a state-level definition of the LET instance for a constant", async () => {
