@@ -706,6 +706,18 @@ iframe {
 video {
   object-fit: contain;
 }
+img,
+video,
+canvas {
+  overflow: clip;
+  overflow-clip-margin: content-box;
+}
+iframe,
+embed,
+object {
+  overflow: clip !important;
+  overflow-clip-margin: content-box !important;
+}
 
 img:is([sizes="auto" i], [sizes^="auto," i]) {
   contain: size !important;

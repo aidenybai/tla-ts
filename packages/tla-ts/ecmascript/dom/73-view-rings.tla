@@ -12,6 +12,11 @@ SketchBare(got, node, common, own, fields) ==
 SketchFour(text) == SketchList(<<text, text, text, text>>)
 \* The rectangle of a fragment with each side moved out by some amounts.
 SketchSpread(frag, outs) == [frag EXCEPT !.x = @ - outs[4], !.y = @ - outs[1], !.w = @ + outs[2] + outs[4], !.h = @ + outs[1] + outs[3]]
+\* How far outside of its content a replaced box shows a picture, where any overflow but visible clips it.
+SketchReach(got, frag, Value(_)) ==
+  LET isHeld == Range(WebSplit(Value(N("contain")), 1, 1, <<>>)) \cap {N("paint"), N("strict"), N("content")} # {}
+      Of(i) == IF ~isHeld /\ Value(IF i \in {1, 3} THEN N("overflow-y") ELSE N("overflow-x")) = N("visible") THEN LayoutLimit \div 64 ELSE frag.padding[i] + LayoutClipMargin(got, frag.node, i, frag, FALSE)
+  IN [i \in 1..4 |-> Of(i)] \o <<>>
 SketchOutline(got, frag, at, common, Value(_)) ==
   LET node == frag.node
       style == Value(N("outline-style"))

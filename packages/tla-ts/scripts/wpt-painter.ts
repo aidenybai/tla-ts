@@ -118,6 +118,8 @@ interface BoxRow extends SketchRow {
   backdrop: Backdrop | null;
   frame: Frame | null;
   content: Content | null;
+  /** Whether the content shows in the whole row, where its box doesn't clip it. */
+  isOpen?: boolean;
   /** What a frame shows. */
   page?: FramePage;
   /** The picture of an element that a view transition shows. */
@@ -996,7 +998,7 @@ const paintBox = (
         apart.alphas[0] = 0;
       }
     }
-    if (typeof content === "object" && isIn(2, inner, innerRadii)) {
+    if (typeof content === "object" && (row.isOpen || isIn(2, inner, innerRadii))) {
       const shade = getLayerShade(row, content, across, down);
       if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha * veil);
       if (shade?.isGuarded) guardSpot(canvas, spot);

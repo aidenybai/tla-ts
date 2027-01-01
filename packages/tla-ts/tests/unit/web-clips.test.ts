@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { paintSketch, WIDTH } from "../../scripts/wpt-painter";
-import { getBox } from "./web-boxes";
 import { getPlacement } from "../../scripts/wpt-regions";
+import { getBox } from "./web-boxes";
 
 const BLUE = "0000ff";
 const RED = "ff0000";
@@ -113,4 +113,31 @@ it("ends a clip without other edges where its one edge is", () => {
   const clip = { quad: [-far, -far, far, -far, far, 140, -far, 140], size: [2 * far, far + 140] };
   expect(getPlacement(clip, 16.5, 139.5)).toBeDefined();
   expect(getPlacement(clip, 16.5, 140.5)).toBeUndefined();
+});
+
+// https://drafts.csswg.org/css-overflow-4/#overflow-control
+it("shows a picture past its box where nothing clips it", () => {
+  const picture = {
+    width: 40,
+    height: 40,
+    octets: new Uint8Array(40 * 40 * 4).map((_value, index) => (index % 4 === 3 ? 255 : 0)),
+  };
+  const box = {
+    ...getBox(0, 0, 100, "transparent"),
+    paddings: [40, 40, 40, 40],
+    content: {
+      source: "a",
+      paint: "",
+      fit: "none",
+      position: "0% 0%",
+      view: [0, 0, 1, 1],
+      drawing: null,
+    },
+  };
+  const getPixels = (row: object) => {
+    const canvas = paintSketch(JSON.stringify([row]), () => picture);
+    return [45, 65, 85].map((place) => canvas.pixels[place * WIDTH + place]);
+  };
+  expect(getPixels(box)).toEqual([0, 0xffffff, 0xffffff]);
+  expect(getPixels({ ...box, isOpen: true })).toEqual([0, 0, 0xffffff]);
 });
