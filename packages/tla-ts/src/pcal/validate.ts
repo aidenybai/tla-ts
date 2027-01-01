@@ -89,6 +89,11 @@ const isIdChar = (char: string) => /^[\p{L}\p{Nd}_]$/u.test(char);
 
 const findToken = (lines: string[], location: PcalSearchLocation, token: string) => {
   while (location.line < lines.length) {
+    if (!lines[location.line].includes(token)) {
+      location.line += 1;
+      location.column = 0;
+      continue;
+    }
     const line = gotoNextNonSpace(lines, location);
     if (line.startsWith(token, location.column)) {
       const end = location.column + token.length;
