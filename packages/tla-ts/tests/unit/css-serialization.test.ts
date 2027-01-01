@@ -124,6 +124,22 @@ it("takes named families and absolute colors in a palette", async () => {
   ]);
 });
 
+// https://drafts.csswg.org/css-values-5/#tree-counting
+it("refuses a counter style whose numbers count siblings", async () => {
+  const getValue = (name: string, text: string) =>
+    `CssDescriptorValue("@counter-style", N("${name}"), CssTokensOf(N("${text}"))) = Absent`;
+  expect(
+    await print(
+      [
+        getValue("range", "calc(max(sibling-index(), 2)) infinite"),
+        getValue("pad", "calc(max(sibling-count(), 2)) x"),
+        getValue("range", "calc(max(1, 2)) infinite"),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE"]);
+});
+
 // https://drafts.csswg.org/css-images-4/#image-set-notation
 it("gives each picture of a computed set its resolution", async () => {
   const rows = [

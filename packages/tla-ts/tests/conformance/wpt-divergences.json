@@ -19148,5 +19148,10 @@
     "test": "html/browsers/browsing-the-web/navigating-across-documents/plugin-document.historical.html",
     "subtest": "Same-origin PDFs must not create accessible Document objects",
     "reason": "HTML lets a browser have no PDF viewer. The model has none, so it downloads the file and the frame keeps its first document. https://html.spec.whatwg.org/multipage/system-state.html#pdf-viewing-support"
+  },
+  {
+    "test": "css/css-values/tree-counting/sibling-function-descriptors.tentative.html",
+    "subtest": "sibling-count() should not be allowed in @counter-style descriptors",
+    "reason": "The last valid value of negative in the sheet is linear-gradient(green, green), as a symbol may be an image, and the test expects the value before it. https://drafts.csswg.org/css-counter-styles-3/#typedef-symbol"
   }
 ]
