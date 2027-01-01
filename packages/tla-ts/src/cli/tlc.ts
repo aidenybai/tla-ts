@@ -661,6 +661,7 @@ const checkSpec = async (
             );
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
+        isRestartStop: isLoweredStop,
         answerHost: compiled?.answerHost,
         orderView: compiled?.orderView,
         workers: args.workers,
@@ -797,7 +798,6 @@ const checkSpec = async (
       };
       // Deviation from TLC: its recorder appends every trace it prints to one trace spec, as under -continue or after a simulation error, which is no behavior of the spec, so tla-ts writes the last trace's.
       let recordedTraceSpec: string | undefined;
-      let didLoweredStop = false;
       const getOutputPrinter = (
         output: SimulationOutput | DepthFirstOutput,
         attempt: Pick<CliSettings, "shouldLearnStop">,
@@ -806,9 +806,7 @@ const checkSpec = async (
           if (attempt.shouldLearnStop?.(output.message) === true) {
             throw new TlaEvalSourceError(output.message, undefined);
           }
-          if (isLoweredStop?.(output.message) === true) didLoweredStop = true;
         }
-        if (didLoweredStop) return undefined;
         if (output.kind === "trace-spec") {
           recordedTraceSpec = output.text;
           return undefined;
@@ -845,7 +843,6 @@ const checkSpec = async (
             },
           }),
         );
-        if (didLoweredStop) return dropLoweredRun();
         const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
         for (const line of unmetLines) console.log(line);
         printFinished();
@@ -872,7 +869,6 @@ const checkSpec = async (
             },
           }),
         );
-        if (didLoweredStop) return dropLoweredRun();
         const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
         for (const line of unmetLines) console.log(line);
         printFinished();
@@ -968,6 +964,12 @@ const checkSpec = async (
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
+      if (
+        innerError instanceof TlaEvalSourceError &&
+        isLoweredStop?.(innerError.message) === true
+      ) {
+        return dropLoweredRun();
+      }
       if (innerError instanceof TlaEndlessLoopError && innerError.exportIndex !== undefined) {
         if (held !== undefined) clearHeldOutput(held);
         return { endlessExport: innerError.exportIndex, reason: innerError.reason };

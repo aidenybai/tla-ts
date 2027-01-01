@@ -301,6 +301,7 @@ export const checkWithClock = async (
       }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
+        if (options.isRestartStop?.(error.message) === true) throw error;
         const key = learning.learnStop(error.message);
         return checkRecompiled([...hostKeys, key === undefined ? error.key : await key]);
       }

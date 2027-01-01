@@ -219,6 +219,8 @@ export interface CliSettings {
   /** The host's answers that this run asked for, which the next run starts with. */
   hostKeys?: Value[];
   shouldLearnStop?: (message: string) => boolean;
+  /** Whether a failed Assert with this message ends the check with a TlaEvalSourceError, for the caller to start another. */
+  isRestartStop?: (message: string) => boolean;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;

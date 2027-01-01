@@ -78,7 +78,8 @@ export const createLearner = async (givenOptions: RunOptions, learnedGoals: Set<
     options: {
       ...options,
       isSanyAccepted,
-      shouldLearnStop: (message: string) => getNewGoal(message) !== undefined,
+      shouldLearnStop: (message: string) =>
+        options.isRestartStop?.(message) === true || getNewGoal(message) !== undefined,
       loadModule:
         loadCompiledModule === undefined || loadCompiledModule === options.loadModule
           ? options.loadModule
@@ -138,7 +139,13 @@ export const runLearning = async <Result>(
     try {
       return run(learner.options);
     } catch (error) {
-      if (!(error instanceof TlaEvalSourceError) || learner.learning === undefined) throw error;
+      if (
+        !(error instanceof TlaEvalSourceError) ||
+        learner.learning === undefined ||
+        options.isRestartStop?.(error.message) === true
+      ) {
+        throw error;
+      }
       const key = learner.learning.learnStop(error.message);
       attemptOptions = await learner.learning.recompile([
         key === undefined ? error.key : await key,
