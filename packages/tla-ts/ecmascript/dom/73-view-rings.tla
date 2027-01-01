@@ -108,7 +108,7 @@ SketchFrame(got, frag, element, common, Value(_)) ==
   IN IF Value(N("border-image-source")) = N("none") THEN <<>> ELSE IF source.text = N("none") \/ own.w <= 0 \/ own.h <= 0 THEN <<>> ELSE <<SketchBare(got, frag.node, common, own, N("frame") :> told)>>
 SketchIsLocal(got, frag, word) == word = N("local") /\ frag.k = "box" /\ ViewIsScroller(got, frag.node)
 \* The area that places a background image fixed to the viewport or to what a box scrolls (CSS Backgrounds 3 §2.5), from the corner of the
-\* border box, or Absent. A transform fixes it to the box (CSS Transforms 1 §2).
+\* border box, or Absent. A cell has the moor of a row or column whose background it shows. A transform fixes it to the box (CSS Transforms 1 §2).
 SketchMooring(got, frag, element, word, origin) ==
   LET root == WebDocumentElement(got.s, got.doc)
       \* What announces a transform is painted as if it had one (CSS Will Change 1 §2).
@@ -116,6 +116,7 @@ SketchMooring(got, frag, element, word, origin) ==
       isTurned == element # root /\ \E up \in Range(LayoutUps(got.s, frag.node)) : IsTurned(up)
       own == RimOuts(frag, origin)
       area == IF word = N("fixed") /\ ~isTurned THEN <<0 - frag.x, 0 - frag.y, got.view[1], got.view[2]>> ELSE IF SketchIsLocal(got, frag, word) THEN SketchScrolled(frag, origin)
+              ELSE IF "moor" \in DOMAIN frag THEN frag.moor
               ELSE IF "past" \in DOMAIN frag THEN LET Inset(i) == LayoutUnits(NumNeg(own[i])) IN <<Inset(4), Inset(1), LayoutMax(frag.w - Inset(2) - Inset(4), 0), LayoutMax(frag.h - Inset(1) - Inset(3), 0)>>
               ELSE LET all == RimUncut(got, frag)
                        Side(i) == IF origin = N("border-box") THEN 0 ELSE all.border[i] + (IF origin = N("content-box") THEN all.padding[i] ELSE 0)

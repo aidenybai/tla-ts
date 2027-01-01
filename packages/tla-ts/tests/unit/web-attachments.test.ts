@@ -81,3 +81,16 @@ describe("attached backgrounds", () => {
     expect(getInk(getBox("box", 0, null, [10, 10, 20, 20]), 35, 15)).toBe("ffffff");
   });
 });
+
+// https://drafts.csswg.org/css-tables-3/#drawing-cell-backgrounds
+it("places the background of a row in a cell by the row", async () => {
+  const cell = `[k |-> "box", node |-> [type |-> "object", id |-> 7], x |-> 6400, y |-> 640, w |-> 1280, h |-> 2560, moor |-> <<-6400, 0, 12800, 1280>>]`;
+  expect(
+    await print(
+      [
+        `SketchMooring([s |-> [objs |-> <<>>], doc |-> Null], ${cell}, Null, N("scroll"), N("padding-box"))`,
+      ],
+      false,
+    ),
+  ).toEqual(["<<-6400, 0, 12800, 1280>>"]);
+});

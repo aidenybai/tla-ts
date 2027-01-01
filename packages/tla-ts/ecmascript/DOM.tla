@@ -84671,6 +84671,7 @@ SketchMooring(got, frag, element, word, origin) ==
       isTurned == element # root /\ \E up \in Range(LayoutUps(got.s, frag.node)) : IsTurned(up)
       own == RimOuts(frag, origin)
       area == IF word = N("fixed") /\ ~isTurned THEN <<0 - frag.x, 0 - frag.y, got.view[1], got.view[2]>> ELSE IF SketchIsLocal(got, frag, word) THEN SketchScrolled(frag, origin)
+              ELSE IF "moor" \in DOMAIN frag THEN frag.moor
               ELSE IF "past" \in DOMAIN frag THEN LET Inset(i) == LayoutUnits(NumNeg(own[i])) IN <<Inset(4), Inset(1), LayoutMax(frag.w - Inset(2) - Inset(4), 0), LayoutMax(frag.h - Inset(1) - Inset(3), 0)>>
               ELSE LET all == RimUncut(got, frag)
                        Side(i) == IF origin = N("border-box") THEN 0 ELSE all.border[i] + (IF origin = N("content-box") THEN all.padding[i] ELSE 0)
@@ -85306,7 +85307,7 @@ SketchFrag(got, at) ==
       Piece(cell) ==
         LET is == Cell(cell) IN
         IF cell[ground.name] \notin ground.first..ground.final THEN <<>>
-        ELSE SketchPiece(got, at, IF RimValue(got, frag.node, N("background-image")) = N("none") THEN is @@ frag ELSE [frag EXCEPT !.clip = Append(@, <<frag.node, is.x, is.y, is.x + is.w, is.y + is.h>>)])
+        ELSE SketchPiece(got, at, [moor |-> <<frag.x - is.x, frag.y - is.y, frag.w, frag.h>>] @@ is @@ frag)
   IN IF "ground" \in DOMAIN frag THEN ConcatMap(ground.cells, Piece) ELSE IF frag.k = "text" THEN ConcatMap(SketchRuns(got.s, frag), LAMBDA run : SketchPiece(got, at, run)) ELSE SketchPiece(got, at, frag)
 SketchIsCut(got, node) == IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN FALSE ELSE FetchFind(LayoutValues(got, node)[N("background-clip")], N("text"), 1) # 0
 SketchCutters(got, node) ==

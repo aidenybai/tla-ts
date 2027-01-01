@@ -105,7 +105,7 @@ SketchFrag(got, at) ==
       Piece(cell) ==
         LET is == Cell(cell) IN
         IF cell[ground.name] \notin ground.first..ground.final THEN <<>>
-        ELSE SketchPiece(got, at, IF RimValue(got, frag.node, N("background-image")) = N("none") THEN is @@ frag ELSE [frag EXCEPT !.clip = Append(@, <<frag.node, is.x, is.y, is.x + is.w, is.y + is.h>>)])
+        ELSE SketchPiece(got, at, [moor |-> <<frag.x - is.x, frag.y - is.y, frag.w, frag.h>>] @@ is @@ frag)
   IN IF "ground" \in DOMAIN frag THEN ConcatMap(ground.cells, Piece) ELSE IF frag.k = "text" THEN ConcatMap(SketchRuns(got.s, frag), LAMBDA run : SketchPiece(got, at, run)) ELSE SketchPiece(got, at, frag)
 \* Whether an element's background shows in its text.
 SketchIsCut(got, node) == IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN FALSE ELSE FetchFind(LayoutValues(got, node)[N("background-clip")], N("text"), 1) # 0
