@@ -19,3 +19,24 @@ onload = () => {
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://www.w3.org/TR/1999/REC-xpath-19991116/#function-id
+it("evaluates XPath in trees outside the document", async () => {
+  expect(
+    await checkPage(`<div id="inside"></div>
+<script>
+const loose = document.createElement("div");
+loose.innerHTML = '<p id="first"></p><p id="inside"></p>';
+const find = (expression, context) => {
+  const found = document.evaluate(expression, context, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE);
+  return Array.from({ length: found.snapshotLength }, (_value, index) => found.snapshotItem(index));
+};
+const same = (name, got, wanted) => {
+  if (got.length !== wanted.length || got.some((node, index) => node !== wanted[index])) throw new Error(name);
+};
+same("id", find('id("inside")', loose), [inside]);
+same("children", find("p[2] | p[1]", loose), [...loose.children]);
+same("following", find("following::p", loose.firstChild), [loose.lastChild]);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
