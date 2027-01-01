@@ -101,3 +101,13 @@ it("takes a table with its captions as what a transform of the table is of", asy
     "<<64, 384, 512, 512>>",
   ]);
 });
+
+// https://drafts.csswg.org/css-transforms-1/#transform-origin-property
+it("measures an origin in the first part of an element without a box", async () => {
+  const getArea = (kind: string) =>
+    `LayoutTurnArea(N("border-box"), LayoutWrapped(<<[k |-> "${kind}", node |-> 1, x |-> 0, y |-> 64, w |-> 640, h |-> 320, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]>>, 1, N("display") :> N("inline")))`;
+  expect(await print([getArea("inline"), getArea("text")], false)).toEqual([
+    "<<0, 64, 640, 320>>",
+    "<<0, 64, 640, 320>>",
+  ]);
+});

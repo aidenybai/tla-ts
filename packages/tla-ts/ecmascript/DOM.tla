@@ -78691,7 +78691,8 @@ LayoutTurnArea(kind, box) ==
   IN <<box.x + Room(4), box.y + Room(1), box.w - Room(4) - Room(2), box.h - Room(1) - Room(3)>>
 LayoutWrapped(frags, node, v) ==
   LET parts == SelectSeq(frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
-      own == SelectSeq(parts, LAMBDA one : one.k = "box")[1]
+      boxes == SelectSeq(parts, LAMBDA one : one.k = "box")
+      own == IF boxes = <<>> THEN SelectSeq(frags, LAMBDA one : one.node = node)[1] ELSE boxes[1]
       Least(Of(_)) == WebFold(LAMBDA acc, one : LayoutMin(acc, Of(one)), LayoutLimit, parts)
       Most(Of(_)) == WebFold(LAMBDA acc, one : LayoutMax(acc, Of(one)), 0 - LayoutLimit, parts)
       x == Least(LAMBDA one : one.x)
