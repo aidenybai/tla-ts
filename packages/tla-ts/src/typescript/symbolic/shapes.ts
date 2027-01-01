@@ -174,6 +174,7 @@ export const createShapes = (
 
   const isRecord = (object: JsObject) =>
     isPlain(object) &&
+    object.unknownKeys === undefined &&
     object.properties.size > 0 &&
     [...object.properties].every(
       (entry) =>

@@ -86,6 +86,7 @@ export interface DataProperty {
   isWritable: boolean;
   isEnumerable: boolean;
   isConfigurable: boolean;
+  optionalPath?: string;
 }
 
 export interface AccessorProperty {
@@ -166,6 +167,11 @@ export interface CreatedClosure {
   setReceiver: (receiver: JsValue) => void;
 }
 
+interface UnknownKeys {
+  source: string;
+  missing: ReadonlySet<Key>;
+}
+
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -191,6 +197,7 @@ export class JsObject {
   term: string | undefined = undefined;
   opened: string | undefined = undefined;
   isKnownClass = false;
+  unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
   isCopy = false;
@@ -273,6 +280,7 @@ export const isSameProperty = (left: Property, right: Property | undefined) =>
   (left.kind === "data"
     ? right.kind === "data" &&
       left.isWritable === right.isWritable &&
+      left.optionalPath === right.optionalPath &&
       isSame(left.value, right.value)
     : right.kind === "accessor" && left.get === right.get && left.set === right.set);
 

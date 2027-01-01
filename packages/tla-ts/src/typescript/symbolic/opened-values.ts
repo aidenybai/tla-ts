@@ -207,15 +207,16 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       if (key === undefined && name.startsWith("__@")) continue;
       const fieldType = checker.getTypeOfSymbol(property);
       const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0;
-      object.properties.set(
-        key ?? name,
-        createDataProperty(
+      const fieldPath = `${path}.${typeof key === "symbol" ? String(key) : name}`;
+      object.properties.set(key ?? name, {
+        ...createDataProperty(
           open(
             isOptional ? checker.getNullableType(fieldType, ts.TypeFlags.Undefined) : fieldType,
-            `${path}.${typeof key === "symbol" ? String(key) : name}`,
+            fieldPath,
           ),
         ),
-      );
+        optionalPath: isOptional ? fieldPath : undefined,
+      });
     }
     return object;
   };
