@@ -152,7 +152,7 @@ export const createGlobals = (
   const readDescriptor = (value: JsValue, key: JsValue) => {
     const object = requireOwner(value);
     heap.requireKnownLock(object);
-    const property = heap.getOwn(object, heap.toKey(key));
+    const property = heap.getListedOwn(object, heap.toKey(key));
     return property === undefined ? undefined : heap.createDescriptor(property);
   };
 
@@ -282,14 +282,14 @@ export const createGlobals = (
         heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "symbol"),
       ),
     hasOwn: (_receiver, args) =>
-      heap.getOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
+      heap.getListedOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
     is: (_receiver, args) => isSameValue(args[0], args[1]),
   });
   tools.addMethods(objects.prototype, {
     hasOwnProperty: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.getOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
+      heap.getListedOwn(requireOwner(receiver), heap.toKey(args[0])) !== undefined,
     propertyIsEnumerable: (receiver: JsValue, args: readonly JsValue[]) =>
-      heap.getOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
+      heap.getListedOwn(requireOwner(receiver), heap.toKey(args[0]))?.isEnumerable === true,
     isPrototypeOf: (receiver: JsValue, args: readonly JsValue[]) => {
       if (!(args[0] instanceof JsObject)) return false;
       heap.getObject(receiver);
@@ -1245,7 +1245,9 @@ export const createGlobals = (
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
       if (args.length === 0) return "";
       if (args[0] instanceof Symbolic && args[0].type === "string") return args[0];
-      return typeof args[0] === "symbol" ? String(args[0]) : heap.toText(args[0]);
+      if (typeof args[0] === "symbol") return String(args[0]);
+      const text = heap.toPrimitive(args[0], "string");
+      return isUnknown(text) ? heap.createUnknown("string") : heap.toText(text);
     },
     String,
   );

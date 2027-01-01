@@ -608,6 +608,15 @@ export const createHeap = (
     return concrete instanceof JsObject || Boolean(concrete);
   };
 
+  const isOpenEnded = (object: JsObject) =>
+    object.opened !== undefined && object.className !== "Array" && !object.isKnownClass;
+
+  const getListedOwn = (object: JsObject, key: Key) => {
+    const own = getOwn(object, key);
+    if (own === undefined && isOpenEnded(object)) requireListed(object);
+    return own;
+  };
+
   const isGivenPrototype = (object: JsObject) =>
     object.opened !== undefined && object.prototype === null;
 
@@ -923,12 +932,9 @@ export const createHeap = (
         if (own.kind === "data") return resolve(own.value);
         return own.get === undefined ? undefined : call(own.get, receiver, []);
       }
-      const isOpen =
-        object.opened !== undefined &&
-        object.className !== "Array" &&
-        !object.isKnownClass &&
-        (object.call === undefined || typeof key === "string");
-      if (isOpen) opened ??= object;
+      if (isOpenEnded(object) && (object.call === undefined || typeof key === "string")) {
+        opened ??= object;
+      }
       object = isGivenPrototype(object) ? null : getPrototypeOf(object);
     }
     if (opened !== undefined) {
@@ -1431,6 +1437,7 @@ export const createHeap = (
     getPrototype,
     getPrototypeOf,
     isGivenPrototype,
+    getListedOwn,
     refuse,
     touch,
     setProperty,

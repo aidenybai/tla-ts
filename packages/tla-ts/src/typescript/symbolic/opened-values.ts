@@ -108,9 +108,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         isEnumerable: false,
       });
     }
-    const text = createChoice(
-      () => new Symbolic("string", simple(options.createParameter(`${path} as text`, "STRING"))),
-    );
+    const text = createChoice(() => heap.createUnknown("string"));
     opened.source = () => heap.resolve(text);
     return opened;
   };
