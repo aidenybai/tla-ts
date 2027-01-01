@@ -83,6 +83,7 @@ ShotRun(s, video) ==
       id == WebPageOfNode(s, video)
       time == Num(MotionPageTime(s, id))
       fields == [presentationTime |-> time, expectedDisplayTime |-> time, width |-> IntV(m.file.width), height |-> IntV(m.file.height), mediaTime |-> Num(now.at), presentedFrames |-> IntV(shots.count + 1)]
+                @@ (IF PeerIsSource(s, m) THEN [rtpTimestamp |-> Num(MathFloor(NumMul(WebClockNumber(s), NumFromInt(90))))] ELSE <<>>)
       last == shots.list[Len(shots.list)].handle
       begun == SetSlots(s, video, [shots |-> [shots EXCEPT !.last = now, !.count = @ + 1]])
       Metadata(t) == WebInPage(t, id, LAMBDA u : WebOfDictionary(u, "VideoFrameCallbackMetadata", fields))

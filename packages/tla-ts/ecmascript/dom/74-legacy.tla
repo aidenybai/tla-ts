@@ -50,7 +50,9 @@ WebNowOf(s) ==
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2])), NumFromInt(WebState(s).time))
 WebTwoDigits(n) == <<48 + (n \div 10), 48 + (n % 10)>>
 Document_get_lastModified(s, this) ==
-  LET f == DateFields(WebNowOf(s)) IN
+  LET modified == WebSlotOr(s, this, "modified", Absent)
+      f == DateFields(IF modified = Absent THEN WebNowOf(s) ELSE modified)
+  IN
   Ok(s, Str(WebTwoDigits(f.month + 1) \o <<47>> \o WebTwoDigits(f.date) \o <<47>> \o WebPadded(f.year, 4) \o <<32>> \o WebTwoDigits(f.hour) \o <<58>> \o WebTwoDigits(f.minute) \o <<58>> \o WebTwoDigits(f.second)))
 
 \* Cookies (RFC 6265bis §5). The agent's cookies holds [name, value, host, isHostOnly, path, expires, isSecure, isHttpOnly, site,

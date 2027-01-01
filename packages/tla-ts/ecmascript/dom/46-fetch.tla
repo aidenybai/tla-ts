@@ -207,7 +207,7 @@ Body_textStream(s, this, a) ==
 \* A body's form data as [s, entries], where entries is Absent for octets that aren't any.
 FetchFind(units, sought, i) == IF i + Len(sought) - 1 > Len(units) THEN 0 ELSE IF SubSeq(units, i, i + Len(sought) - 1) = sought THEN i ELSE FetchFind(units, sought, i + 1)
 FetchParseForm(s, mime, bytes) ==
-  LET pairs == WebParseForm(bytes)
+  LET pairs == WebParseForm(WebEscapeOctets(bytes, {}))
       boundary == MimeParameter(mime, N("boundary"))
   IN CASE mime = Absent -> [s |-> s, entries |-> Absent]
        [] MimeEssence(mime) = N("application/x-www-form-urlencoded") -> [s |-> s, entries |-> [i \in DOMAIN pairs |-> [name |-> pairs[i][1], value |-> Str(pairs[i][2])]]]
@@ -269,7 +269,7 @@ FetchRequestStart ==
   [method |-> N("GET"), referrer |-> N("about:client"), referrerPolicy |-> EmptyStr, mode |-> SV("no-cors"), credentials |-> SV("same-origin"), cache |-> SV("default"), redirect |-> SV("follow"),
    integrity |-> EmptyStr, keepalive |-> FALSE, destination |-> EmptyStr, body |-> Null]
 FetchReferrer(s, units) ==
-  LET parsed == WebEncodingParse(s, WebPage(s).document, units) IN
+  LET parsed == WebParseUrl(units, WebBaseUrl(s, WebPage(s).document)) IN
   CASE units = <<>> -> Ok(s, <<>>)
     [] ~parsed.ok -> ThrowTypeError(s)
     [] parsed.url.scheme = N("about") /\ WebWritePath(parsed.url) = N("client") -> Ok(s, N("about:client"))
@@ -278,7 +278,7 @@ Request_new(s, this, a) ==
   LET input == a[1]
       init == a[2]
       isText == ~IsObject(input)
-      parsed == WebEncodingParse(s, WebPage(s).document, input.value)
+      parsed == WebParseUrl(input.value, WebBaseUrl(s, WebPage(s).document))
       from == IF isText THEN FetchRequestStart @@ [url |-> parsed.url] ELSE O(s, input).slots
       HasInit(key) == key \in DOMAIN init
       isInit == DOMAIN init # {}
@@ -382,7 +382,7 @@ Response_new(s, this, a) ==
   IN IF a[1] = Null THEN FetchInitialize(s1, this, a[2], Null) ELSE IF IsAbrupt(body) THEN body ELSE FetchInitialize(body.s, this, a[2], Val(body))
 Response_error(s, this, a) == FetchNewResponse(s, [kind |-> SV("error"), status |-> 0], <<>>, "immutable")
 Response_redirect(s, this, a) ==
-  LET parsed == WebEncodingParse(s, WebPage(s).document, a[1].value)
+  LET parsed == WebParseUrl(a[1].value, WebBaseUrl(s, WebPage(s).document))
       status == NumToInt(a[2].value)
   IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE IF status \notin {301, 302, 303, 307, 308} THEN ThrowError(s, "RangeError")
      ELSE FetchNewResponse(s, [status |-> status], <<<<N("Location"), WebWriteUrl(parsed.url)>>>>, "immutable")
