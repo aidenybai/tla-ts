@@ -2313,7 +2313,9 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringi
     [DECODE, "{ get other() { return note(1, 0); }, get stream() { return note(2, 0); } }"],
     [DECODE, '{ get other() { throw new Error("no"); } }'],
     [DECODE.replace("OPTIONS", "{}, OPTIONS"), "{ get stream() { return note(1, false); } }"],
+    [DECODE.replace("()", '("latin1")'), "{ get stream() { return note(1, false); } }"],
     [DECODER, "{ get fatal() { return note(1, 0); }, get ignoreBOM() { return note(2, 0); } }"],
+    [DECODER.replace("utf-8", "none"), "{ get fatal() { return note(1, 0); } }"],
     [
       DECODER,
       "{ get fatal() { throw note(1, new Error()); }, get other() { return note(2, 0); } }",
@@ -2321,6 +2323,7 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value ${operator} ${JSON.stringi
     [FORMAT, '{ get style() { this.maximumFractionDigits = 0; return note(1, "percent"); } }'],
     [FORMAT, "{ get style() { note(1, 0); }, get maximumFractionDigits() { return note(2, 0); } }"],
     [FORMAT, '{ get localeMatcher() { this.style = "percent"; }, style: "decimal" }'],
+    [FORMAT, '{ get localeMatcher() { this.style = "percent"; } }'],
     [
       "Buffer.from(OPTIONS)",
       "{ get length() { return note(1, 1); }, get other() { note(2, 0); }, 0: 7 }",

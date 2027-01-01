@@ -176,8 +176,6 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const addParts = (copy: object, object: JsObject, depth: number) => {
     for (const key of heap.getKeys(object)) {
-      const isShown = heap.getOwn(object, key)?.isEnumerable === true;
-      if (!isShown || Object.hasOwn(copy, key)) continue;
       const get = () => {
         const part = toHost(heap.get(object, key), depth + 1);
         addParts(copy, object, depth);
