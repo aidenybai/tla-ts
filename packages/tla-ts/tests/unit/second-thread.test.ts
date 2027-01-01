@@ -241,6 +241,32 @@ const HASHED_SPECS: [string, string][] = [
   ["a broken invariant of a late state", "~(level[1] = 5 /\\ level[2] = 4 /\\ <<3, 3>> \\in sent)"],
 ];
 
+const LIMIT = "level[1] + level[2] < 7";
+
+const CONSTRAINED_SPECS: [string, string, string][] = [
+  ["every state", "TRUE", LIMIT],
+  [
+    "a broken invariant of a state outside it",
+    "~(level[1] + level[2] = 7 /\\ level[3] + level[4] = 12 /\\ level[5] = 5)",
+    LIMIT,
+  ],
+  [
+    "a broken invariant of a state inside it",
+    "~(level[1] = 5 /\\ level[3] + level[4] = 12 /\\ level[5] = 5 /\\ <<6, 3>> \\in sent)",
+    LIMIT,
+  ],
+  [
+    "a constraint that fails to evaluate",
+    "TRUE",
+    `${LIMIT} /\\ (level[3] + level[4] + level[6] < 18 \\/ 1 \\div (level[5] - 6) # 7)`,
+  ],
+  [
+    "an invariant that fails to evaluate outside it",
+    `${LIMIT} \\/ level[3] + level[4] < 12 \\/ 1 \\div (level[5] - 5) # 7`,
+    LIMIT,
+  ],
+];
+
 const REFINING = `---- MODULE M ----
 EXTENDS Integers
 VARIABLES board, clock
@@ -563,6 +589,23 @@ describe("a property of steps whose action", () => {
       expect(result.lines).toEqual(expected.lines);
       expect(result.status).toBe(expected.status);
     }
+  });
+});
+
+describe.each([1, 4])("packed states under a constraint with %i workers", (workers) => {
+  it.each(CONSTRAINED_SPECS)("are searched for %s as one by one", (_name, invariant, limit) => {
+    const spec = HASHED.replace("INVARIANT_HERE", invariant);
+    writeFileSync(join(DIRECTORY, "M.tla"), spec.replace("====", `Limit == ${limit}\n====`));
+    writeFileSync(
+      join(DIRECTORY, "M.cfg"),
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTRAINT Limit\n",
+    );
+    const expected = run(0, "M.tla", 1, "0");
+    const result = run(1, "M.tla", workers, "1", FAST_CLOCK);
+    expect(result.threads).toBeGreaterThan(expected.threads);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
   });
 });
 
