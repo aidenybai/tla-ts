@@ -10,8 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
-        part: [0, 1, 2, 3]
-        workers: ["1", "4"]
+        part: [a, b, c, d, e, f, g, h]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     steps:
@@ -38,4 +37,8 @@ jobs:
           for folder in . packages/tla-ts packages/lint-plugin packages/conformance; do [ -d $folder/node_modules ] && ln -s "$PWD/$folder/node_modules" ../main/$folder/node_modules; done
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
-      - run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 5
+      - run: |
+          set -a; . bench/settings.sh; JOBS=$JOBS_${{ matrix.part }}; PROFILES=$PROFILES_${{ matrix.part }}; TIMELINES=$TIMELINES_${{ matrix.part }}; set +a
+          bun bench/ab.ts
+      - if: always()
+        run: PART=${{ matrix.part }} bash bench/perf.sh
