@@ -1909,4 +1909,27 @@ describe("a fair action that Next splits into matches TLC", () => {
       result.distinctStates,
     ]).toEqual([true, 255, 3, 3]);
   });
+
+  it.each([
+    ["one word", 4],
+    ["two words", 40],
+  ])("finds a fair ring of steps whose actions take %s", async (_words, size) => {
+    const source = `---- MODULE Ring ----
+EXTENDS Naturals
+VARIABLE place
+Move(from) == place = from /\\ place' = (from + 1) % ${size}
+Back == place > 0 /\\ place' = place - 1
+Next == Back \\/ \\E from \\in 0..${size - 1} : Move(from)
+Closed == place = 0 /\\ [][Next]_place /\\ \\A from \\in 1..${size - 1} : []<><<Move(from)>>_place
+Open == place = 0 /\\ [][Next]_place /\\ \\A from \\in 1..${size - 2} : []<><<Move(from)>>_place
+Returns == []<>(place = 0)
+====`;
+    const [closed, open] = await Promise.all(
+      ["Closed", "Open"].map((name) =>
+        check({ source, config: `SPECIFICATION ${name}\nPROPERTY Returns` }),
+      ),
+    );
+    expect([closed.status, closed.distinctStates]).toEqual(["success", size]);
+    expect([open.status, open.distinctStates]).toEqual(["liveness-violation", size]);
+  });
 });
