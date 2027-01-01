@@ -155,7 +155,7 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   tools.addAccessor(common, "byteLength", (receiver) => requireTyped(receiver).elements.byteLength);
   tools.addAccessor(common, "byteOffset", (receiver) => {
     const typed = requireTyped(receiver);
-    if (typed.isPooled) throw heap.refuse("the byteOffset of a Buffer, whose bytes Node places");
+    if (typed.isPooled) throw heap.refuse("the byteOffset of a Buffer in Node's pool");
     return typed.elements.byteOffset;
   });
   tools.addAccessor(common, "buffer", (receiver) => {
@@ -394,15 +394,14 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
   }
   heap.defineHidden(globals, "DataView", views);
 
+  const isInPool = (bytes: Uint8Array) =>
+    bytes.byteOffset !== 0 ||
+    ("Buffer" in globalThis && bytes.buffer === Buffer.allocUnsafe(1).buffer);
+
   const createCopy = (bytes: Uint8Array) => {
     const prototype = heap.getHosted(Object.getPrototypeOf(bytes), "a typed array");
     const created = heap.createObject("TypedArray", prototype);
-    created.typed = new TypedParts(
-      new Uint8Array(bytes),
-      created,
-      undefined,
-      Object.getPrototypeOf(bytes) !== Uint8Array.prototype,
-    );
+    created.typed = new TypedParts(new Uint8Array(bytes), created, undefined, isInPool(bytes));
     return created;
   };
 

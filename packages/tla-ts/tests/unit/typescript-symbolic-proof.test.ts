@@ -255,6 +255,13 @@ return log.join() === "closed,RangeError,TypeError,TypeError,0,1,2,3,4" &&
   Map.groupBy([1, 2], () => shared).get(shared).length === 2 && Map.groupBy.length === 2 && Map.groupBy.name === "groupBy";`,
   ],
   [
+    "knows the place of the bytes of a Buffer outside Node's pool",
+    `const long = Buffer.from("a".repeat(100000));
+return Buffer.alloc(3).byteOffset === 0 && Buffer.alloc(8, "a").subarray(2).byteOffset === 2 && Buffer.alloc(8).subarray(2).slice(1).byteOffset === 3 && Buffer.alloc(100000).byteOffset === 0 &&
+  Buffer.from("").byteOffset === 0 && Buffer.from([]).byteOffset === 0 && Buffer.concat([]).byteOffset === 0 && long.byteOffset === 0 && long.subarray(5).byteOffset === 5 &&
+  Buffer.from("YWJj\\n".repeat(20000), "base64").byteOffset === 0 && Buffer.from("abc").subarray(3).length === 0 && new TextEncoder().encode("abc").byteOffset === 0;`,
+  ],
+  [
     "passes one entry object to Object.fromEntries many times",
     `const pair = ["", 0];
 let count = 0;
@@ -2215,6 +2222,17 @@ export const isRight = () => ${claim};
     `);
   });
 
+  it("tells a Buffer in Node's pool from an equal one outside it", () => {
+    const source = `let held = Buffer.alloc(1);
+export const fill = () => {
+  held = Buffer.from([0]);
+};
+export const isAtStart = () => held.byteOffset === 0;
+`;
+    expect(() => compileProgram(source)).toThrow("the byteOffset of a Buffer in Node's pool");
+    expect(() => compileProgram(source.replace("from([0])", "alloc(1, 7)"))).not.toThrow();
+  });
+
   it("allows for both a closed and an open iterator after Object.fromEntries fails", () => {
     const source = `${COUNTER}export const holds = () => {
   let closed = 0;
@@ -2876,7 +2894,23 @@ export const isCounted = () => count >= 0;
       [
         "the place of a Buffer in Node's pool",
         'Buffer.from("abc").subarray(1).byteOffset === 1',
-        "the byteOffset of a Buffer, whose bytes Node places",
+        "the byteOffset of a Buffer in Node's pool",
+      ],
+      ...[
+        'Buffer.from("abc")',
+        "Buffer.from([1, 2])",
+        "Buffer.from(Buffer.alloc(2))",
+        'Buffer.from("YWJj", "base64")',
+        "Buffer.concat([Buffer.alloc(1)])",
+      ].map((made) => [
+        `the place of ${made}`,
+        `${made}.byteOffset === 0`,
+        "the byteOffset of a Buffer in Node's pool",
+      ]),
+      [
+        "the bytes of Buffer.allocUnsafeSlow",
+        "Buffer.allocUnsafeSlow(3).byteOffset === 0",
+        "a call of the host's allocUnsafeSlow",
       ],
       [
         "a loop over an array that loses its buffer",
