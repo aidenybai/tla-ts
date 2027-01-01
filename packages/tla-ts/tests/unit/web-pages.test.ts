@@ -29,6 +29,23 @@ setTimeout(() => {
   ).toEqual([undefined, undefined]);
 });
 
+// https://html.spec.whatwg.org/multipage/canvas.html#dom-canvas-getcontext
+it("gives a canvas one context when its options ask for another, and writes none of rgb() as zero", async () => {
+  expect(
+    await checkPage(`<canvas id="board"></canvas>
+<script>
+const inner = [];
+const outer = board.getContext("2d", { get alpha() { inner.push(board.getContext("2d")); return false; } });
+if (outer === null || outer !== inner[0]) throw new Error("the canvas has two contexts");
+const written = ["rgb(none none none)", "rgb(300 none 400)", "color(srgb 1 none 1)"].map((color) => {
+  outer.fillStyle = color;
+  return outer.fillStyle;
+});
+if (String(written) !== "#000000,#ff00ff,color(srgb 1 none 1)") throw new Error("the colors are " + written);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
 it("lays out rows of vertical items, a table part in a line, boxes that have no room, sizes from a ratio, keyframes with references and trimmed columns", async () => {
   expect(
