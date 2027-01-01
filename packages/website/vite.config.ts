@@ -1008,9 +1008,11 @@ const loadPrerender = async () => {
     appType: "custom",
     cacheDir: "node_modules/.vite-prerender",
   });
-  const prerender = await server.ssrLoadModule("/src/prerender.tsx");
-  await server.close();
-  return prerender;
+  try {
+    return await server.ssrLoadModule("/src/prerender.tsx");
+  } finally {
+    await server.close();
+  }
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
@@ -1026,116 +1028,122 @@ const getVersion = () =>
 
 const shells = new Map<string, string>();
 
-const pages = (): Plugin => ({
-  name: "pages",
-  generateBundle() {
-    for (const entry of PATCHES)
-      this.emitFile({ type: "asset", fileName: entry[0].slice(1), source: entry[1] });
-    this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
-    this.emitFile({ type: "asset", fileName: "llms.txt", source: getLlms() });
-    for (const file of getBugFiles())
-      this.emitFile({ type: "asset", fileName: file[0], source: file[1] });
-    for (const slug of DOCS_SLUGS) {
+const pages = (): Plugin => {
+  let prerendering: ReturnType<typeof loadPrerender> | undefined;
+  return {
+    name: "pages",
+    buildStart() {
+      prerendering = undefined;
+    },
+    generateBundle() {
+      for (const entry of PATCHES)
+        this.emitFile({ type: "asset", fileName: entry[0].slice(1), source: entry[1] });
+      this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
+      this.emitFile({ type: "asset", fileName: "llms.txt", source: getLlms() });
+      for (const file of getBugFiles())
+        this.emitFile({ type: "asset", fileName: file[0], source: file[1] });
+      for (const slug of DOCS_SLUGS) {
+        this.emitFile({
+          type: "asset",
+          fileName: getChapterFile(slug),
+          source: readFileSync(getDocsUrl(slug), "utf8").replace(
+            DOCS_LINK,
+            (_match, route: string, hash = "") => `](${ORIGIN}${route}.md${hash})`,
+          ),
+        });
+      }
       this.emitFile({
         type: "asset",
-        fileName: getChapterFile(slug),
-        source: readFileSync(getDocsUrl(slug), "utf8").replace(
-          DOCS_LINK,
-          (_match, route: string, hash = "") => `](${ORIGIN}${route}.md${hash})`,
-        ),
+        fileName: "sitemap.xml",
+        source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES, ...CHAPTER_ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
       });
-    }
-    this.emitFile({
-      type: "asset",
-      fileName: "sitemap.xml",
-      source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${["/", ...ROUTES, ...CHAPTER_ROUTES].map((route) => `  <url><loc>${ORIGIN}${route}</loc></url>`).join("\n")}\n</urlset>\n`,
-    });
-  },
-  configureServer(server) {
-    server.middlewares.use((request, response, next) => {
-      const patch = PATCHES.get(request.url?.split("?")[0] ?? "");
-      if (patch === undefined) return next();
-      response.setHeader("Content-Type", "text/plain; charset=utf-8");
-      response.end(patch);
-    });
-    server.middlewares.use("/version", (_request, response) => {
-      response.setHeader("Content-Type", "text/plain; charset=utf-8");
-      response.end(getVersion());
-    });
-    server.middlewares.use((request, _response, next) => {
-      const route = request.url?.replace(/\/$/, "");
-      if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
-      if (route !== undefined && CHAPTER_ROUTES.includes(route))
-        request.url = `${getShellRoute(route)}.html`;
-      next();
-    });
-  },
-  transformIndexHtml: {
-    order: "post",
-    async handler(html, context) {
-      if (context.server) {
-        const requested = context.originalUrl?.replace(/[?#].*$/, "").replace(/\/$/, "");
-        const shellRoute = context.path.slice(0, -".html".length);
-        return SHELL_ROUTES.includes(shellRoute)
-          ? fillHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? shellRoute)
-          : html;
-      }
-      const prerender = await loadPrerender();
-      const route = context.path.replace(/(?:index)?\.html$/, "");
-      const pageFile = getPageFile(route).slice(1);
-      const page = Object.values(context.bundle ?? {}).find(
-        (chunk) => chunk.type === "chunk" && chunk.facadeModuleId?.endsWith(pageFile),
-      );
-      const preloadedFonts = [...PRELOADED_FONTS, ...(PRELOADED_ROUTE_FONTS.get(route) ?? [])];
-      const fontPreloads = Object.values(context.bundle ?? {})
-        .filter(
-          (asset) =>
-            asset.type === "asset" && asset.names.some((name) => preloadedFonts.includes(name)),
-        )
-        .map(
-          (asset) =>
-            `<link rel="preload" as="font" type="font/woff2" crossorigin href="/${asset.fileName}">`,
-        );
-      const preloads = [
-        ...fontPreloads,
-        ...(page?.type === "chunk" ? [page.fileName, ...page.imports] : []).map(
-          (fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`,
-        ),
-      ].join("");
-      const shell = html
-        .replace("</head>", () => `${preloads}</head>`)
-        .replace(STYLESHEET, (link, fileName) => {
-          const styles = context.bundle?.[fileName];
-          return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
-        });
-      if (!SHELL_ROUTES.includes(route)) return fillRoot(shell, prerender.getHtml(route));
-      shells.set(route, shell);
-      return fillRoot(fillHead(shell, route), prerender.getHtml(route));
     },
-  },
-  async writeBundle(options) {
-    await writeCards(options.dir ?? "dist");
-    const prerender = await loadPrerender();
-    for (const route of SHELL_ROUTES)
-      mkdirSync(join(options.dir ?? "dist", route), { recursive: true });
-    const highlight = await createHighlighter();
-    for (const route of CHAPTER_ROUTES) {
-      const sections =
-        getShellRoute(route) === BUGS_ROUTE
-          ? getBugSections(route.slice(BUGS_ROUTE.length + 1), highlight)
-          : undefined;
-      if (sections)
-        writeFileSync(join(options.dir ?? "dist", `${route}.json`), JSON.stringify(sections));
-      writeFileSync(
-        join(options.dir ?? "dist", `${route}.html`),
-        fillRoot(
-          fillHead(shells.get(getShellRoute(route)) ?? "", route),
-          prerender.getHtml(route, sections),
-        ),
-      );
-    }
-  },
-});
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const patch = PATCHES.get(request.url?.split("?")[0] ?? "");
+        if (patch === undefined) return next();
+        response.setHeader("Content-Type", "text/plain; charset=utf-8");
+        response.end(patch);
+      });
+      server.middlewares.use("/version", (_request, response) => {
+        response.setHeader("Content-Type", "text/plain; charset=utf-8");
+        response.end(getVersion());
+      });
+      server.middlewares.use((request, _response, next) => {
+        const route = request.url?.replace(/\/$/, "");
+        if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
+        if (route !== undefined && CHAPTER_ROUTES.includes(route))
+          request.url = `${getShellRoute(route)}.html`;
+        next();
+      });
+    },
+    transformIndexHtml: {
+      order: "post",
+      async handler(html, context) {
+        if (context.server) {
+          const requested = context.originalUrl?.replace(/[?#].*$/, "").replace(/\/$/, "");
+          const shellRoute = context.path.slice(0, -".html".length);
+          return SHELL_ROUTES.includes(shellRoute)
+            ? fillHead(html, CHAPTER_ROUTES.find((route) => route === requested) ?? shellRoute)
+            : html;
+        }
+        const prerender = await (prerendering ??= loadPrerender());
+        const route = context.path.replace(/(?:index)?\.html$/, "");
+        const pageFile = getPageFile(route).slice(1);
+        const page = Object.values(context.bundle ?? {}).find(
+          (chunk) => chunk.type === "chunk" && chunk.facadeModuleId?.endsWith(pageFile),
+        );
+        const preloadedFonts = [...PRELOADED_FONTS, ...(PRELOADED_ROUTE_FONTS.get(route) ?? [])];
+        const fontPreloads = Object.values(context.bundle ?? {})
+          .filter(
+            (asset) =>
+              asset.type === "asset" && asset.names.some((name) => preloadedFonts.includes(name)),
+          )
+          .map(
+            (asset) =>
+              `<link rel="preload" as="font" type="font/woff2" crossorigin href="/${asset.fileName}">`,
+          );
+        const preloads = [
+          ...fontPreloads,
+          ...(page?.type === "chunk" ? [page.fileName, ...page.imports] : []).map(
+            (fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`,
+          ),
+        ].join("");
+        const shell = html
+          .replace("</head>", () => `${preloads}</head>`)
+          .replace(STYLESHEET, (link, fileName) => {
+            const styles = context.bundle?.[fileName];
+            return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
+          });
+        if (!SHELL_ROUTES.includes(route)) return fillRoot(shell, prerender.getHtml(route));
+        shells.set(route, shell);
+        return fillRoot(fillHead(shell, route), prerender.getHtml(route));
+      },
+    },
+    async writeBundle(options) {
+      await writeCards(options.dir ?? "dist");
+      const prerender = await (prerendering ??= loadPrerender());
+      for (const route of SHELL_ROUTES)
+        mkdirSync(join(options.dir ?? "dist", route), { recursive: true });
+      const highlight = await createHighlighter();
+      for (const route of CHAPTER_ROUTES) {
+        const sections =
+          getShellRoute(route) === BUGS_ROUTE
+            ? getBugSections(route.slice(BUGS_ROUTE.length + 1), highlight)
+            : undefined;
+        if (sections)
+          writeFileSync(join(options.dir ?? "dist", `${route}.json`), JSON.stringify(sections));
+        writeFileSync(
+          join(options.dir ?? "dist", `${route}.html`),
+          fillRoot(
+            fillHead(shells.get(getShellRoute(route)) ?? "", route),
+            prerender.getHtml(route, sections),
+          ),
+        );
+      }
+    },
+  };
+};
 
 export default defineConfig({
   plugins: [

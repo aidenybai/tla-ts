@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { getPath, getStatesById, type Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { getStateSquare, type MazeView } from "./maze-scene";
+import { getStateSquare, type MazeMap, type MazeView } from "./maze-scene";
 
 const TRY_MS = 115;
 
-interface MazeReplay {
+export interface MazeReplay {
   view: MazeView;
   isBugShown: boolean;
 }
 
 interface ReplayControls {
+  map: MazeMap;
   isPaused: boolean;
   isBugHeld: boolean;
 }
@@ -62,6 +63,7 @@ export const useMazeReplay = (
   const isBugShown = isDone && tried.isFailing;
   return {
     view: {
+      map: controls.map,
       player,
       cameFrom,
       yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),

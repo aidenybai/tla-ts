@@ -22,6 +22,7 @@ const {
   isBindingElement,
   isBlock,
   isBreakOrContinueStatement,
+  isCallExpression,
   isCallSignatureDeclaration,
   isClassDeclaration,
   isClassLike,
@@ -59,6 +60,7 @@ const {
   isNamedImports,
   isNamespaceExport,
   isNamespaceImport,
+  isNewExpression,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
   isParameter,
@@ -1064,6 +1066,34 @@ const canReadDiagnostics = (file: ts.SourceFile) =>
   ts.isExternalModule(file) ||
   !COMPUTED_ASSIGNMENT.test(file.text);
 
+const NODE_GLOBALS = new Set(["Buffer", "module", "process", "require"]);
+
+const isUsingMissingGlobal = (file: ts.SourceFile, isWithoutNodeTypes: boolean) => {
+  const used = new Set<string>();
+  const declared = new Set<string>();
+  const visit = (node: ts.Node) => {
+    if (isIdentifier(node)) {
+      const parent = node.parent;
+      if ("name" in parent && parent.name === node) declared.add(node.text);
+      if (
+        isPropertyAccessExpression(parent) ||
+        isCallExpression(parent) ||
+        isNewExpression(parent)
+      ) {
+        used.add(node.text);
+      }
+    }
+    forEachChild(node, visit);
+  };
+  visit(file);
+  return [...used].some(
+    (name) =>
+      !declared.has(name) &&
+      !(isWithoutNodeTypes && NODE_GLOBALS.has(name)) &&
+      !CORE_PRELUDE.text.includes(name),
+  );
+};
+
 let lastFastProgram: { optionsKey: string; program: ts.Program } | undefined;
 
 const tryCreateFastProgram = (
@@ -1104,8 +1134,10 @@ const tryCreateFastProgram = (
           },
           system,
         );
+  const isWithoutNodeTypes = isSimpleCandidate && options.types?.length === 0;
   if (
     !canReadDiagnostics(rootFile) ||
+    isUsingMissingGlobal(rootFile, isWithoutNodeTypes) ||
     (isImportCandidate &&
       !canUseCorePreludeWithImports(rootFile) &&
       !canUseCorePreludeForPrimitiveExports(rootFile))
@@ -1139,14 +1171,13 @@ const tryCreateFastProgram = (
     oldProgram: oldFast,
   });
   lastFastProgram = { optionsKey: fastOptionsKey, program };
-  const lacksNodeGlobals = isSimpleCandidate && options.types?.length === 0;
   const isCovered =
     program
       .getSemanticDiagnostics(rootFile)
       .every(
         (diagnostic) =>
           (isImportCandidate && UNRESOLVED_IMPORT_ERRORS.has(diagnostic.code)) ||
-          (lacksNodeGlobals && UNRESOLVED_NODE_GLOBAL_ERRORS.has(diagnostic.code)),
+          (isWithoutNodeTypes && UNRESOLVED_NODE_GLOBAL_ERRORS.has(diagnostic.code)),
       ) && listsOnlyOwnKeys(rootFile, rootFile, program.getTypeChecker());
   return isCovered ? program : undefined;
 };

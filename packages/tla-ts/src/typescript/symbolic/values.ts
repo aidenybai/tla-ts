@@ -122,6 +122,9 @@ export type ObjectClass =
   | "RegExp"
   | "Date"
   | "TypedArray"
+  | "ArrayBuffer"
+  | "SharedArrayBuffer"
+  | "DataView"
   | "Proxy";
 
 export type TypedArray =
@@ -182,6 +185,7 @@ export class JsObject {
   isRevoked = false;
   pattern: RegExp | undefined = undefined;
   typed: TypedParts | undefined = undefined;
+  bytes: JsObject | undefined = undefined;
   time = NaN;
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
@@ -191,6 +195,7 @@ export class JsObject {
   base: ArrayBase | undefined = undefined;
   findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
   isCopy = false;
+  boundTarget: JsObject | undefined = undefined;
   constructor(id: number, className: ObjectClass, prototype: JsObject | null) {
     this.id = id;
     this.className = className;
@@ -200,7 +205,7 @@ export class JsObject {
 
 /** The values that an object refers to, apart from those that its function captures. */
 export const listParts = (
-  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed">,
+  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed" | "bytes">,
 ): Stored[] => [
   ...[...object.properties.values()].flatMap((property) =>
     property.kind === "data" ? [property.value] : [property.get, property.set],
@@ -210,6 +215,7 @@ export const listParts = (
   object.proxy?.target,
   object.proxy?.handler,
   object.typed?.owner,
+  object.bytes,
 ];
 
 export const isPrimitive = (value: Stored): value is Primitive =>

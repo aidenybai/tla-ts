@@ -3,7 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
-import { createUnknownTest, getEquality, getRelation } from "./arithmetic";
+import { createUnknownTest, getEquality, getRelation, getTruth } from "./arithmetic";
 import {
   createDataProperty,
   getElements,
@@ -171,6 +171,16 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
   "getBuiltinModule",
 ]);
 
+const TYPE_NAMES = [
+  "object",
+  "function",
+  "string",
+  "number",
+  "boolean",
+  "symbol",
+  "bigint",
+] as const;
+
 const HOST_STACK = Symbol("stack");
 
 /** What a function captures whose call reads only its arguments, or refuses. */
@@ -203,6 +213,7 @@ export const createHeap = (
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
   let labels = new Map<JsObject, string>();
+  let instanceTests = new Map<string, Symbolic[]>();
   let baseDefinitions = new Map<number, ArrayBase>();
 
   const getLabel = (value: JsValue): string => {
@@ -896,41 +907,37 @@ export const createHeap = (
     return getPrototype(typeof value === "symbol" ? "Symbol" : "BigInt");
   };
 
-  const get = (givenValue: JsValue, key: Key, givenReceiver = givenValue): JsValue => {
-    let value = givenValue;
-    let receiver = givenReceiver;
-    for (;;) {
-      if (typeof value === "string" && typeof key === "string") {
-        if (key === "length") return value.length;
-        if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
-      }
-      if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
-        const known = getPrototype("String").properties.get(key);
-        if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
-        value = toConcrete(value, `${key} of a string that depends on the state`);
-        receiver = value;
-        continue;
-      }
-      let object: JsObject | null = getObject(value);
-      const opened = object.opened === undefined ? undefined : object;
-      while (object !== null) {
-        const trap = getTrap(object, "get");
-        if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
-        const own = getOwn(object, key);
-        if (own !== undefined) {
-          if (own.kind === "data") return resolve(own.value);
-          return own.get === undefined ? undefined : call(own.get, receiver, []);
-        }
-        object = getPrototypeOf(object);
-      }
-      if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
-        const added = createOpaque(`${opened.opened}.${String(key)}`);
-        opened.properties.set(key, createDataProperty(added));
-        return added;
-      }
-      return undefined;
+  const getWithReceiver = (value: JsValue, key: Key, receiver: JsValue): JsValue => {
+    if (typeof value === "string" && typeof key === "string") {
+      if (key === "length") return value.length;
+      if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
     }
+    if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
+      const known = getPrototype("String").properties.get(key);
+      if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
+      return get(toConcrete(value, `${key} of a string that depends on the state`), key);
+    }
+    let object: JsObject | null = getObject(value);
+    const opened = object.opened === undefined ? undefined : object;
+    while (object !== null) {
+      const trap = getTrap(object, "get");
+      if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
+      const own = getOwn(object, key);
+      if (own !== undefined) {
+        if (own.kind === "data") return resolve(own.value);
+        return own.get === undefined ? undefined : call(own.get, receiver, []);
+      }
+      object = getPrototypeOf(object);
+    }
+    if (opened !== undefined && opened.className === "Object" && !opened.isKnownClass) {
+      const added = createOpaque(`${opened.opened}.${String(key)}`);
+      opened.properties.set(key, createDataProperty(added));
+      return added;
+    }
+    return undefined;
   };
+
+  const get = (value: JsValue, key: Key) => getWithReceiver(value, key, value);
 
   const requireListed = (object: JsObject) => {
     if (object.opened !== undefined || object.base !== undefined) {
@@ -1260,6 +1267,46 @@ export const createHeap = (
 
   const test = (value: JsValue) => (value instanceof Symbolic ? decide(value) : value === true);
 
+  const hasDefaultInstanceTest = (constructor: JsObject) => {
+    if (constructor.call === undefined) return false;
+    let tested: JsObject | undefined = constructor;
+    while (tested !== undefined) {
+      let object: JsObject | null = tested;
+      while (object !== null && object !== functionPrototype) {
+        if (object.proxy !== undefined || object.properties.has(Symbol.hasInstance)) return false;
+        object = object.prototype;
+      }
+      tested = tested.boundTarget;
+    }
+    return true;
+  };
+
+  const testInstance = (value: Symbolic, constructor: JsValue) => {
+    const label = getLabel(value);
+    const isDefault = constructor instanceof JsObject && hasDefaultInstanceTest(constructor);
+    const relation = isDefault ? "instanceof" : "passes the test of";
+    const isInstance = getUnknown(`${label} ${relation} ${getLabel(constructor)}`, "isInstance");
+    if (isDefault) {
+      instanceTests.set(label, [...(instanceTests.get(label) ?? []), isInstance]);
+    }
+    return isInstance;
+  };
+
+  const readTypeName = (value: JsValue) =>
+    isOpaque(value)
+      ? (TYPE_NAMES.find((name) => test(getUnknown(`${getLabel(value)} is a ${name}`, "isType"))) ??
+        "undefined")
+      : getTypeName(value);
+
+  const testObject = (value: JsValue): boolean => {
+    if (!isOpaque(value)) return value instanceof JsObject;
+    if ((instanceTests.get(getLabel(value)) ?? []).some(decide)) return true;
+    const type = readTypeName(value);
+    return type === "object"
+      ? test(getTruth(value)) || !test(equals(value, null))
+      : type === "function";
+  };
+
   const findEntry = (map: JsObject, key: JsValue) => {
     const entries = getPresent(map.entries);
     if (isPrimitive(key) && [...entries.keys()].every(isPrimitive)) {
@@ -1299,7 +1346,8 @@ export const createHeap = (
 
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
-    return toText(value);
+    const primitive = toPrimitive(value, "string");
+    return typeof primitive === "symbol" ? primitive : toText(primitive);
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
@@ -1425,6 +1473,7 @@ export const createHeap = (
     getKeys,
     getObject,
     get,
+    getWithReceiver,
     has,
     set,
     trySet,
@@ -1440,6 +1489,9 @@ export const createHeap = (
     isNegativeZero,
     equals,
     test,
+    readTypeName,
+    testInstance,
+    testObject,
     isOld,
     listRecord,
     findEntry,
@@ -1464,6 +1516,7 @@ export const createHeap = (
       epochs = [];
       visits = [];
       labels = new Map();
+      instanceTests = new Map();
       baseDefinitions = new Map();
       bindings = new Map();
       objects = new Map();

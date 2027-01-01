@@ -73,9 +73,9 @@ const TLA_TS_TLAPM = [...TLA_TS, "tlapm"];
 const SEARCH_PATH = [dirname(TLAPM_BINARY), process.env.PATH].join(delimiter);
 
 const SETUP_COMMANDS = new Map([
-  [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
-  [TLAPM_BINARY, "pnpm --filter @tla-ts/conformance fetch-tlapm"],
-  [TLA_TS_CLI, "pnpm --filter tla build"],
+  [TLC_JAR, "bun run --cwd packages/conformance fetch-tlc"],
+  [TLAPM_BINARY, "bun run --cwd packages/conformance fetch-tlapm"],
+  [TLA_TS_CLI, "bun run --cwd packages/tla-ts build"],
 ]);
 
 export class MissingHostFileError extends Error {

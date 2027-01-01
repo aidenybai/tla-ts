@@ -68,7 +68,7 @@ const REASONS = ["false", "timeout"];
 
 const VERSION = `tla-ts ${version}`;
 
-const WRITER = `${VERSION} fp2`;
+const WRITER = `${VERSION} fp3`;
 
 const CHECKED_VERSIONS = new Map([
   [PROVERS.zenon.field, 3],

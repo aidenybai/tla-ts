@@ -41,6 +41,20 @@ export const trimJava = (text: string) => {
 const JAVA_DECIMAL = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const JAVA_HEXADECIMAL = /^([+-]?)0[xX]([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?[pP]([+-]?\d+)[fFdD]?$/;
 
+const parseHexadecimalDouble = (digits: string, exponent: number) => {
+  const significand = BigInt(`0x${digits}`);
+  if (significand === 0n) return 0;
+  const size = significand.toString(2).length;
+  const droppedBits = Math.max(size - 53, -1074 - exponent);
+  if (droppedBits <= 0) return Number(significand) * 2 ** exponent;
+  if (droppedBits > size) return 0;
+  const kept = significand >> BigInt(droppedBits);
+  const dropped = BigInt.asUintN(droppedBits, significand);
+  const half = 1n << BigInt(droppedBits - 1);
+  const isRoundedUp = dropped > half || (dropped === half && kept % 2n === 1n);
+  return Number(isRoundedUp ? kept + 1n : kept) * 2 ** (exponent + droppedBits);
+};
+
 export const parseJavaDouble = (text: string) => {
   const trimmed = trimJava(text);
   if (JAVA_DECIMAL.test(trimmed)) return Number(trimmed.replace(/[fFdD]$/, ""));
@@ -49,8 +63,7 @@ export const parseJavaDouble = (text: string) => {
   const fraction = hexadecimal[3] ?? "";
   const digits = `${hexadecimal[2]}${fraction}`;
   if (digits === "") return undefined;
-  const magnitude =
-    Number.parseInt(digits, 16) * 2 ** (Number(hexadecimal[4]) - 4 * fraction.length);
+  const magnitude = parseHexadecimalDouble(digits, Number(hexadecimal[4]) - 4 * fraction.length);
   return hexadecimal[1] === "-" ? -magnitude : magnitude;
 };
 
@@ -119,7 +132,8 @@ export const decodeJavaUtf8 = (
       }
     } else if (b1 >> 4 === 0xe) {
       if (remaining < 3) {
-        replace(remaining > 1 && isMalformed3_2(b1, bytes[sp + 1]) ? 1 : remaining);
+        if (remaining > 1 && isMalformed3_2(b1, bytes[sp + 1])) replace(1, 2);
+        else replace(remaining);
       } else {
         const b2 = bytes[sp + 1];
         const b3 = bytes[sp + 2];

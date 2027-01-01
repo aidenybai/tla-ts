@@ -106,7 +106,7 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         isPattern &&
         newTarget === undefined &&
         args[1] === undefined &&
-        heap.get(given, "constructor") === constructor.constructor
+        heap.test(heap.equals(heap.get(given, "constructor"), constructor.constructor))
       ) {
         return given;
       }

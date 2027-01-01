@@ -1,0 +1,38 @@
+{
+  "name": "@tla-ts/paper",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#figures/*": "./figures/*.ts",
+    "#explore": "./study/service/explore.ts",
+    "#lib": "./study/lib.ts",
+    "#run-tool": "./study/run-tool.ts"
+  },
+  "scripts": {
+    "build": "latexmk -pdf -interaction=nonstopmode -halt-on-error paper.tex",
+    "arxiv": "node arxiv.ts",
+    "figures": "node figures/render.ts",
+    "tables": "node study/tables.ts",
+    "study": "node study/study.ts",
+    "modes": "node study/modes.ts",
+    "prove": "node study/prove.ts",
+    "solid": "node study/solid/run.ts",
+    "replay": "node study/overview/replay.ts",
+    "prove-faults": "node study/prove-faults.ts",
+    "contracts": "node study/contracts/study.ts",
+    "scale": "node study/service/scale.ts",
+    "services": "node study/service/study.ts"
+  },
+  "devDependencies": {
+    "@tanstack/query-core": "5.109.0",
+    "async-mutex": "0.5.0",
+    "dataloader": "2.2.3",
+    "esbuild": "0.28.2",
+    "fast-check": "5.0.1",
+    "lru-cache": "11.6.8",
+    "p-limit": "7.3.3",
+    "p-memoize": "9.0.0",
+    "typescript": "5.9.3",
+    "zustand": "5.1.1"
+  }
+}
