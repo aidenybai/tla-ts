@@ -598,6 +598,10 @@ const SERVER = SERVER_TEXT.split(/^(?=\w+(?:\((?:[^()]|\([^()]*\))*\))? ==)/m).f
       ];
 });
 
+const isImportedByWorker = (resource: PageResource, markup: string) =>
+  resource.url.endsWith("/common/security-features/resources/common.sub.js") &&
+  /"(?:shared)?worker-module\b/.test(markup);
+
 export const getPage = (
   address: string,
   learned: readonly PageResource[],
@@ -617,7 +621,9 @@ export const getPage = (
     charset: markup === undefined ? getPageCharset(file) : "utf-8",
     resources: [
       ...learned,
-      ...getResources(id, source),
+      ...getResources(id, source).map((resource) =>
+        isImportedByWorker(resource, source) ? { ...resource, isModule: true } : resource,
+      ),
       ...(headers === undefined
         ? []
         : isDocument(file)

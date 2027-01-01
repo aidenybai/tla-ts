@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { getPageScripts } from "../../src/typescript/spec/page";
 import { checkPage } from "./web-page-check";
 
 // https://html.spec.whatwg.org/multipage/urls-and-fetching.html#encoding-parsing-a-url
@@ -10,6 +11,24 @@ link.setAttribute("href", "http://a.test/\\uD800?\\uDC00#\\uD800b");
 if (link.href !== "http://a.test/%EF%BF%BD?%EF%BF%BD#%EF%BF%BDb") throw new Error(link.href);
 </script>`),
   ).toEqual([undefined, undefined]);
+});
+
+it("compiles a long script as a module where a module of the page's server imports it", () => {
+  const script = {
+    url: "http://a.test/long.js",
+    type: "text/javascript",
+    source: "self.count = 1;\n".repeat(2000),
+  };
+  const modules = [true, false].map((isModule) =>
+    getPageScripts({
+      url: "http://a.test/",
+      source: '<script src="long.js"></script>',
+      resources: [{ ...script, isModule }],
+    })
+      .filter((innerScript) => innerScript.isModule)
+      .map((innerScript) => innerScript.url),
+  );
+  expect(modules).toEqual([[script.url], []]);
 });
 
 // https://fetch.spec.whatwg.org/#dom-request
