@@ -1,4 +1,4 @@
-import { collectGarbage, isBun } from "./collect-garbage";
+import { COLLECTION_STATES, collectGarbage, isBun } from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -10859,7 +10859,7 @@ const copyPairs = (
 const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
-const SMALL_TABLE_MASK = (1 << 20) - 1;
+const SMALL_TABLE_MASK = (1 << 18) - 1;
 const LEAST_RESERVED_SLOTS = 1 << 22;
 const EMPTY_PAGE = new Uint8Array(0);
 const NO_STATE: Plain[] = [];
@@ -14903,6 +14903,7 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
+const GROWTH_BEFORE_COLLECTION = 4;
 
 const search = (
   environment: Environment,
@@ -15489,6 +15490,7 @@ const search = (
     compiled.invariants.length > 0 &&
     program.plains.recPoolList.length === 0;
   const initialProgram = areChecksShared ? createWorkerProgram() : undefined;
+  const initialsStartedAt = initialProgram === undefined ? 0 : performance.now();
   const initialChecks =
     pool &&
     initialProgram &&
@@ -15498,6 +15500,7 @@ const search = (
       check: (state) => {
         if (!holdsInvariants(compiled, state)) throw STOP;
       },
+      isLong: () => performance.now() - initialsStartedAt >= LEAST_MS_BEFORE_THREADS,
     });
   program.level.value = 1;
   try {
@@ -15516,7 +15519,10 @@ const search = (
       live?.addInitialState(stateIndex, state);
     });
     initialChecks?.finish();
-    if (initialChecks?.isLoaded() === true) workerProgram = initialProgram;
+    if (initialChecks?.isLoaded() === true) {
+      workerProgram = initialProgram;
+      collectGarbage();
+    }
   } catch (error) {
     if (error === STOP) throw DEOPT;
     throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
@@ -15980,8 +15986,9 @@ const search = (
     mainExpander: ChunkExpander | undefined,
     createWaitExpander: () => ChunkExpander,
   ) => {
-    const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
-    const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
+    const room = Math.max(1 << 12, Math.ceil(1.25 * (statistics.distinct - first)));
+    const starts: Words = { data: new Int32Array(room), size: 0 };
+    const pageIndexes: Words = { data: new Int32Array(room), size: 0 };
     const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
@@ -16162,8 +16169,15 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
+    let collectAt = 2 * statistics.distinct;
+    let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
+      if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
+        collectGarbage();
+        collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
+        collectAfter = chunkEnd + COLLECTION_STATES;
+      }
       unread.page = keys.pages.length - 1;
       unread.data = keys.pages[unread.page];
       unread.position = keys.size;
@@ -16475,9 +16489,12 @@ const search = (
     if (isSharingRows && (index < SHARED_ROWS_HANDOFF || stateMs < SHARED_ROW_MS)) return index;
     if (workerProgram === undefined) {
       if (elapsed < LEAST_MS_BEFORE_THREADS) return index;
+      const before = performance.now();
+      if (process.env.XD !== undefined) console.error("PROBE START ms", before | 0, "elapsed", elapsed | 0, "waiting", waiting, "last", lastWaiting, "expanded", index + 1, "waitingMs", (waiting * stateMs) | 0);
       workerProgram = createWorkerProgram();
       collectGarbage();
       active.load(workerProgram);
+      if (process.env.XD !== undefined) console.error("PROBE LOADED took", (performance.now() - before).toFixed(1));
       sentRules = 0;
       if (active.count >= MINIMUM_PREPARED_WORKERS) {
         compiled.prepareRules?.((statistics.distinct / (index + 1)) ** GROWTH_STEPS);
@@ -16486,6 +16503,7 @@ const search = (
     }
     if (!active.isReady()) return index;
     if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
+    if (process.env.XD !== undefined) console.error("PROBE READY ms", performance.now() | 0, "expanded", index + 1, "waitingMs", (waiting * stateMs) | 0);
     const recPools = sendRecords(active);
     const loadedProgram = workerProgram;
     const createWaitExpander = () => {
@@ -16826,6 +16844,7 @@ const search = (
       if (index + 1 === mergeAt) index = skipMerged(index);
     }
   }
+  if (process.env.XD !== undefined) console.error("PROBE END ms", performance.now() | 0, "distinct", statistics.distinct);
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
