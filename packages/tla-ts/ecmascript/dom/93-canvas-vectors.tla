@@ -14,8 +14,9 @@ VectorAim(url) ==
   IN [view |-> SvgJoin(SelectSeq(parts, LAMBDA part : ~IsTime(part)), <<38>>), rest |-> IF at = 0 THEN <<>> ELSE Read(WebFrom(fragment, at + 3)), start |-> IF start = Absent THEN PosZero ELSE start]
 CanvasVector(s, element, request, size) ==
   LET aim == VectorAim(WebFieldOr(request.data, "url", request.url))
-      own == IF WebIsConnected(s, element) THEN VectorOwn(s, element) ELSE <<>>
-  IN [k |-> "vector", place |-> NumAdd(aim.start, IF request.data = Absent THEN PosZero ELSE WebFieldOr(request.data, "place", PosZero)), isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view, params |-> VectorParams(CssTokensOf(aim.rest), LAMBDA name : Absent) @@ own]
+      isHeld == WebIsConnected(s, element)
+      own == IF isHeld THEN VectorOwn(s, element) ELSE <<>>
+  IN [k |-> "vector", isDark |-> IF isHeld THEN CssIsDarkIn(CssReady(s, element), LayoutTarget(element)) ELSE FALSE, place |-> NumAdd(aim.start, IF request.data = Absent THEN PosZero ELSE WebFieldOr(request.data, "place", PosZero)), isStretched |-> ImageIsSvg(s, element), width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> aim.view, params |-> VectorParams(CssTokensOf(aim.rest), LAMBDA name : Absent) @@ own]
 \* The link parameters of an element, whose own properties have the values that they don't tell.
 VectorOwn(s, element) ==
   LET ready == CssReady(s, element)
@@ -162,7 +163,7 @@ VectorOpened(s, vector, size) ==
       viewed == VectorViewed(VectorBoxed(read.s, root), root, vector.view)
       \* An image element places the picture itself (SVG 2 §12.3).
       placed == IF vector.isStretched THEN WebSetText(viewed, root, N("preserveAspectRatio"), N("none")).s ELSE viewed
-      s1 == SetSlots(VectorLoaded(placed, read.v), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
+      s1 == SetSlots(VectorLoaded(placed, read.v), read.v, [sides |-> size, params |-> vector.params, isDark |-> vector.isDark, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
   IN [s |-> VectorPlayed(s1, read.v, vector.place),
       doc |-> read.v, root |-> root, turns |-> IF vector.view = <<>> THEN Absent ELSE VectorLink(viewed, root, vector.view)[N("transform")]]
 VectorPicture(s, vector, size, width, height, space) ==
