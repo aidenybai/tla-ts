@@ -46,6 +46,15 @@ export const ask = (subject: string, holds: (value: unknown) => boolean): Questi
 const isObject = (value: unknown) =>
   (typeof value === "object" && value !== null) || typeof value === "function";
 
+const isList = (value: unknown) => !isRevokedProxy(value) && Array.isArray(value);
+
+/** Whether a value is an object or a function, but not a list. */
+export const isOtherObject = (value: unknown) => isObject(value) && !isList(value);
+
+/** Whether a value is neither a list, nor null, undefined, a text, a number or a boolean. */
+export const isOtherValue = (value: unknown) =>
+  isOtherObject(value) || typeof value === "bigint" || typeof value === "symbol";
+
 export const askObject = (subject: string) => ask(subject, isObject);
 
 export const askInstance = (subject: string): Question => ({

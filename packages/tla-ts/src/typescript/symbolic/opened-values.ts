@@ -3,6 +3,7 @@ import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-d
 import { getBinary, getNumber, PLUS, simple } from "../proof-values";
 import { isLibraryNode } from "./class-members";
 import type { Heap } from "./heap";
+import { isOtherObject, isOtherValue } from "./unknown-samples";
 import {
   Choice,
   createDataProperty,
@@ -366,6 +367,30 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         );
   };
 
+  const isEmpty = (type: ts.Type) =>
+    type.getProperties().length === 0 &&
+    type.getConstructSignatures().length === 0 &&
+    checker.getIndexInfosOfType(type).length === 0 &&
+    type.getSymbol()?.declarations?.some(ts.isClassLike) !== true;
+
+  const openAny = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
+    const isKind = (kind: string) =>
+      heap.test(heap.getUnknown(`${path} is a ${kind}`, `${path}_is_${kind}`));
+    if (isKind("plain object")) return openObject(type, path, choice, others);
+    if (isKind("list")) return openArray(type, path, choice, others);
+    if ((type.flags & ts.TypeFlags.NonPrimitive) !== 0) {
+      return heap.createFitting(path, isOtherObject);
+    }
+    const primitive = [
+      checker.getStringType(),
+      checker.getNumberType(),
+      checker.getBooleanType(),
+    ].find((inner) => isKind(checker.typeToString(inner)));
+    return primitive === undefined
+      ? heap.createFitting(path, isOtherValue)
+      : heap.resolve(openMember(primitive, path, undefined, others));
+  };
+
   const openMember = (
     type: ts.Type,
     path: string,
@@ -405,10 +430,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       });
       return array;
     }
-    const pick = (chosen: Choice) =>
-      checker.isArrayType(type)
-        ? openArray(type, path, chosen, others)
+    const pick = (chosen: Choice) => {
+      if (checker.isArrayType(type)) return openArray(type, path, chosen, others);
+      return isEmpty(type)
+        ? openAny(type, path, chosen, others)
         : openObject(type, path, chosen, others);
+    };
     return choice === undefined ? createChoice(pick) : pick(choice);
   };
 

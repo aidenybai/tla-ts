@@ -331,6 +331,12 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
   "indexOf",
   "getBuiltinModule",
   "Boolean",
+  "Object",
+  "create",
+  "freeze",
+  "getPrototypeOf",
+  "hasOwn",
+  "isFrozen",
   "is",
   "isArray",
   "isFinite",
@@ -404,6 +410,8 @@ export const createHeap = (
   const described = new Set<Symbolic>();
   const fromSkipped = new Set<Stored>();
   const typesOfSkipped = new Map<string, string>();
+  const argumentsOfAnyKind = new Set<string>();
+  const frozenArguments = new Set<string>();
   const naturals = new Set<string>();
   const primitivesOfSkipped = new Map<string, JsValue>();
   const endsOfTexts = new Map<string, Ends>();
@@ -774,6 +782,13 @@ export const createHeap = (
 
   const createOpaque = (name: string) => new Symbolic("opaque", simple(`?${name}`));
 
+  const createFitting = (name: string, isFitting: (value: unknown) => boolean) => {
+    const value = createOpaque(name);
+    argumentsOfAnyKind.add(value.key);
+    recordAnswer([ask(value.key, isFitting)], possible, true);
+    return value;
+  };
+
   const refuse = (what: string) => new TlaTypeScriptError(`tla-ts can't prove ${what}`, heap.node);
 
   const refuseValue = (what: string) =>
@@ -789,11 +804,17 @@ export const createHeap = (
     return value instanceof JsObject;
   };
 
+  const isObjectToString = (callee: JsObject) => {
+    const known = getPrototype("Object").properties.get("toString");
+    return known?.kind === "data" && known.value === callee;
+  };
+
   const requireReadable = (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => {
     if ([receiver, ...args].some(isOpaque)) {
       const name = callee.properties.get("name");
       const text = name?.kind === "data" ? String(name.value) : "";
-      if (!OPAQUE_ARGUMENTS.has(text) || isOpaque(receiver)) {
+      const isTagged = isOfAnyKind(receiver) && isObjectToString(callee);
+      if (!isTagged && (!OPAQUE_ARGUMENTS.has(text) || isOpaque(receiver))) {
         throw refuseValue(`${text || "a call"} of a value whose type says nothing about it`);
       }
     }
@@ -1971,7 +1992,29 @@ export const createHeap = (
     );
   };
 
+  const isOfAnyKind = (value: JsValue): value is Symbolic =>
+    isOpaque(value) && argumentsOfAnyKind.has(value.key);
+
+  const requireOfAnyKind = (value: JsValue) => {
+    if (!isOfAnyKind(value)) requireDescribed(value);
+  };
+
+  const readHiddenPrototype = (value: Symbolic) => {
+    requireOfAnyKind(value);
+    runTraps("what Object.getPrototypeOf throws");
+    return createFitting(
+      `the prototype of ${getLabel(value)} ${unknownCount++}`,
+      (held) => typeof held === "object" || typeof held === "function",
+    );
+  };
+
   const freeze = (value: JsValue) => {
+    requireOfAnyKind(value);
+    if (isOfAnyKind(value) && testObject(value)) {
+      runTraps("what a freeze throws");
+      frozenArguments.add(value.key);
+      return value;
+    }
     if (!(value instanceof JsObject) || isLocked(value)) return value;
     if (value.proxy !== undefined) throw refuse("Object.freeze of a proxy");
     if (isSharable(value)) {
@@ -2026,6 +2069,13 @@ export const createHeap = (
     value === undefined ||
     value === null ||
     (isOpaque(value) && (test(equals(value, undefined)) || test(equals(value, null))));
+
+  const isApart = (argument: JsValue, object: JsValue) =>
+    isOfAnyKind(argument) &&
+    object instanceof JsObject &&
+    object.id >= builtinCount &&
+    getOpenedPath(object) === undefined &&
+    !heap.handed.has(object.origin ?? object);
 
   const isArgument = (object: JsObject, argument: JsObject) => {
     if (argument.opened === undefined || !heap.handed.has(object)) return false;
@@ -2142,7 +2192,8 @@ export const createHeap = (
   const runCallerGetter = (object: JsObject, key: Key) => {
     const own = object.properties.get(key);
     if (own?.kind === "data" && own.isUndeclared !== true) return;
-    changeArguments();
+    const isElement = object.base !== undefined && typeof key === "string" && isNumericKey(key);
+    if (!isElement) changeArguments();
   };
 
   const throwSometimes = (name: string) => {
@@ -2153,6 +2204,11 @@ export const createHeap = (
 
   const runHiddenCode = (thrown: string) => {
     changeArguments();
+    throwSometimes(thrown);
+  };
+
+  const runTraps = (thrown: string) => {
+    runCallerCode([], []);
     throwSometimes(thrown);
   };
 
@@ -2188,6 +2244,7 @@ export const createHeap = (
     if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
       throw new Pending();
     }
+    if (isApart(left, right) || isApart(right, left)) return false;
     if (isOpaque(left) || isOpaque(right) || areOpenedFunctions(left, right)) {
       const names = [getLabel(left), getLabel(right)].sort();
       return (
@@ -2257,6 +2314,9 @@ export const createHeap = (
     if (hasSkipped() && interruption?.hasOpened === true) throw createUnread();
     if (!described.has(value)) runCallerCode([], []);
     const isDefault = constructor instanceof JsObject && hasDefaultInstanceTest(constructor);
+    const isMadeLater =
+      isDefault && isApart(value, constructor) && !isOld(constructor) && !hasShown && !isLent;
+    if (isMadeLater) return false;
     const relation = isDefault ? "instanceof" : "passes the test of";
     return getUnknown(
       `${getLabel(value)} ${relation} ${getLabel(constructor)}`,
@@ -2501,6 +2561,11 @@ export const createHeap = (
     getCount: () => count,
     getFreezeCount: () => freezeCount,
     createOpaque,
+    createFitting,
+    isOfAnyKind,
+    requireOfAnyKind,
+    readHiddenPrototype,
+    isFrozenArgument: (value: Symbolic) => frozenArguments.has(value.key),
     equalsStrictly,
     isSameKey,
     copyUnknownKeys,
@@ -2678,6 +2743,7 @@ export const createHeap = (
     convertUnknown,
     runCallerCode,
     runHiddenCode,
+    runTraps,
     share: () => {
       isShared = true;
       isLent = true;
@@ -2777,6 +2843,8 @@ export const createHeap = (
       epochs = [];
       fromSkipped.clear();
       typesOfSkipped.clear();
+      argumentsOfAnyKind.clear();
+      frozenArguments.clear();
       naturals.clear();
       primitivesOfSkipped.clear();
       endsOfTexts.clear();

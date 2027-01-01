@@ -270,6 +270,18 @@ export const createGlobals = (
     return wrapper;
   };
 
+  const createUnlisted = (className: ObjectClass, source: string) => {
+    const object = heap.createObject(className, heap.getPrototype("Object"));
+    object.unknownKeys = { source, missing: new Set(), isPrototypeUnknown: true };
+    return object;
+  };
+
+  const askHidden = (value: JsValue, name: string) => {
+    heap.requireOfAnyKind(value);
+    heap.runTraps(`what ${name} throws`);
+    return heap.createUnknown("boolean");
+  };
+
   const objects = tools.addConstructor(
     "Object",
     1,
@@ -277,9 +289,10 @@ export const createGlobals = (
       if (newTarget !== undefined && newTarget !== objects.constructor) {
         return heap.createObject("Object", tools.getNewPrototype(newTarget, "Object"));
       }
-      if (args[0] instanceof JsObject) return args[0];
-      if (args[0] !== undefined && args[0] !== null) throw heap.refuse("a primitive's object");
-      return heap.createPlain();
+      if (heap.testObject(args[0])) return args[0];
+      return heap.isNullish(args[0])
+        ? heap.createPlain()
+        : createUnlisted("Wrapper", "the object of a primitive");
     },
     Object,
   );
@@ -323,7 +336,14 @@ export const createGlobals = (
     },
     freeze: (_receiver, args) => heap.freeze(args[0]),
     seal: (_receiver, args) => heap.seal(args[0]),
-    isFrozen: (_receiver, args) => !(args[0] instanceof JsObject) || heap.isFrozen(args[0]),
+    isFrozen: (_receiver, args) => {
+      if (!isOpaque(args[0])) return !(args[0] instanceof JsObject) || heap.isFrozen(args[0]);
+      return (
+        heap.isFrozenArgument(args[0]) ||
+        !heap.testObject(args[0]) ||
+        askHidden(args[0], "Object.isFrozen")
+      );
+    },
     isExtensible: (_receiver, args) => {
       if (!(args[0] instanceof JsObject)) return false;
       if (args[0].proxy !== undefined) throw heap.refuse("Object.isExtensible of a proxy");
@@ -332,14 +352,17 @@ export const createGlobals = (
     },
     create: (_receiver, args) => {
       const prototype = args[0];
-      const object = heap.createObject(
-        "Object",
-        prototype === null ? null : tools.requireObject(prototype),
-      );
+      heap.requireOfAnyKind(prototype);
+      const object =
+        isOpaque(prototype) && heap.testObject(prototype)
+          ? createUnlisted("Object", "an object with an unknown prototype")
+          : heap.createObject("Object", prototype === null ? null : tools.requireObject(prototype));
       return args[1] === undefined ? object : defineAll(object, args[1]);
     },
-    getPrototypeOf: (_receiver, args) =>
-      args[0] instanceof JsObject ? heap.getPrototypeOf(args[0]) : heap.getObject(args[0]),
+    getPrototypeOf: (_receiver, args) => {
+      if (isOpaque(args[0])) return heap.readHiddenPrototype(args[0]);
+      return args[0] instanceof JsObject ? heap.getPrototypeOf(args[0]) : heap.getObject(args[0]);
+    },
     setPrototypeOf: (_receiver, args) => {
       if (args[0] === undefined || args[0] === null) {
         throw heap.createError("TypeError", "Object.setPrototypeOf called on null or undefined");
@@ -367,8 +390,15 @@ export const createGlobals = (
       heap.createArray(
         heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "symbol"),
       ),
-    hasOwn: (_receiver, args) =>
-      heap.findOwn(requireOwner(args[0]), heap.toKey(args[1])) !== undefined,
+    hasOwn: (_receiver, args) => {
+      const key = heap.toKey(args[1]);
+      if (isOpaque(args[0]) && !heap.isNullish(args[0])) {
+        return askHidden(args[0], "Object.hasOwn");
+      }
+      return args[0] instanceof Symbolic && args[0].type === "string"
+        ? heap.createUnknown("boolean")
+        : heap.findOwn(requireOwner(args[0]), key) !== undefined;
+    },
     is: (_receiver, args) => isSameValue(args[0], args[1]),
   });
   const defineAccessor = (
@@ -446,6 +476,10 @@ export const createGlobals = (
       useMethod(receiver, "toString");
       if (receiver === undefined) return "[object Undefined]";
       if (receiver === null) return "[object Null]";
+      if (isOpaque(receiver)) {
+        heap.runTraps("what Object.prototype.toString throws");
+        return heap.createUnknown("string");
+      }
       const tag = heap.get(receiver, Symbol.toStringTag);
       if (typeof tag === "string") return `[object ${tag}]`;
       const primitive = receiver instanceof JsObject ? receiver.primitive : receiver;
