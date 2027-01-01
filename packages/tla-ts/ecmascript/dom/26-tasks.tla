@@ -257,6 +257,7 @@ WebRunTask(s, timer) ==
     [] task.kind = "image" -> ImageRunTask(s, task)
     [] task.kind = "embed" -> EmbedRunTask(s, task)
     [] task.kind = "socket" -> SocketRun(s, task)
+    [] task.kind = "peer" -> PeerRun(s, task)
     [] task.kind \in {"worker", "serve"} -> WebRunWorkerTask(s, task)
     [] task.kind = "hashChange" -> WebHashChange(s, task)
     [] task.kind = "fetched" -> WebFetched(s, task)
