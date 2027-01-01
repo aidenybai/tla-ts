@@ -19208,5 +19208,60 @@
     "test": "css/cssom/cssstyledeclaration-csstext.html",
     "subtest": "Shorthands aren't serialized if there are other properties with different logical groups in between",
     "reason": "All properties between margin-inline-start and margin-inline-end are flow-relative, so none has another mapping logic and margin-inline is printed. https://drafts.csswg.org/cssom-1/#serialize-into-a-shorthand-form"
+  },
+  {
+    "test": "css/css-lists/foo-counter-reversed-007a.html",
+    "subtest": "looks like its reference",
+    "reason": "Items after a nested list inherit its counter, and items after a div that holds a nested list don't. The reference numbers both alike. https://drafts.csswg.org/css-lists-3/#inheriting-counters"
+  },
+  {
+    "test": "css/css-lists/foo-counter-reversed-007b.html",
+    "subtest": "looks like its reference",
+    "reason": "Items after a nested list inherit its counter, and items after a div that holds a nested list don't. The reference numbers both alike. https://drafts.csswg.org/css-lists-3/#inheriting-counters"
+  },
+  {
+    "test": "css/css-lists/foo-counter-reversed-009a.html",
+    "subtest": "looks like its reference",
+    "reason": "Items after a nested list inherit its counter, and items after a div that holds a nested list don't. The reference numbers both alike. https://drafts.csswg.org/css-lists-3/#inheriting-counters"
+  },
+  {
+    "test": "css/css-lists/foo-counter-reversed-009b.html",
+    "subtest": "looks like its reference",
+    "reason": "Items after a nested list inherit its counter, and items after a div that holds a nested list don't. The reference numbers both alike. https://drafts.csswg.org/css-lists-3/#inheriting-counters"
+  },
+  {
+    "test": "css/css-lists/li-value-reversed-009a.html",
+    "subtest": "looks like its reference",
+    "reason": "Items after a nested list are in the scope of its counter, so none gives the outer list a start and it starts at 0. https://drafts.csswg.org/css-lists-3/#counter-scope"
+  },
+  {
+    "test": "css/css-lists/li-value-reversed-009b.html",
+    "subtest": "looks like its reference",
+    "reason": "Items after a nested list are in the scope of its counter, so none gives the outer list a start and it starts at 0. https://drafts.csswg.org/css-lists-3/#counter-scope"
+  },
+  {
+    "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-001.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-002.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-003.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-004.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/grid-placement/row-explicit-placement-005.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
   }
 ]

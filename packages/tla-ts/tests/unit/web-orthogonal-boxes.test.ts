@@ -43,3 +43,22 @@ it("takes percent paddings from the height that percentages in a box are of", as
     "FALSE",
   ]);
 });
+
+it("gives a box a width from its height where lines in it run down", async () => {
+  const getPassed = (isCrossed: boolean, height: string, display: string, flow: string) =>
+    `LET v == (N("width") :> N("auto")) @@ (N("aspect-ratio") :> N("auto"))
+         kid == [k |-> "block", node |-> ${NODE}, display |-> N("block"), flow |-> "${flow}", kids |-> <<>>, v |-> (N("height") :> N("${height}")) @@ v]
+         turned == [turn |-> [a |-> 1, b |-> 1, isCrossed |-> ${isCrossed ? "TRUE" : "FALSE"}]] @@ kid
+     IN GridPasses([k |-> "block", node |-> ${NODE}, display |-> N("${display}"), flow |-> "flow", kids |-> <<turned>>, v |-> v])`;
+  expect(
+    await print(
+      [
+        getPassed(true, "auto", "flex", "flow"),
+        getPassed(true, "50%", "block", "flow"),
+        getPassed(true, "auto", "flex", "positioned"),
+        getPassed(false, "auto", "flex", "flow"),
+      ],
+      false,
+    ),
+  ).toEqual(["TRUE", "TRUE", "FALSE", "FALSE"]);
+});

@@ -381,6 +381,14 @@ GridLean(box, item, axis, given, edges, placed, size) ==
 GridUpright == [side |-> "none", reach |-> 0]
 \* What items hold to share a baseline, by the side and the track that they are held to.
 GridHeld(one, isBackward) == <<one.lean.side, IF (one.lean.side = "low") # isBackward THEN one.first ELSE one.last>>
+\* The least and most outer heights of an item whose outer height is known. A crossed item can take the height of its longest word or that of
+\* its one longest line.
+GridLimits(g, item, edges, wide, outer, isOpenShare) ==
+  LET around == FlexExtra(edges)[2] + FlexSpace(FlexMargins(edges, 2))
+      isLined == ModeIsCrossed(item) /\ item.display # N("embedded") /\ (IF item.node = Null THEN TRUE ELSE item.v[N("height")] = N("auto") \/ (GridIsShare(item) /\ isOpenShare))
+      lined == LayoutSpan(ModeInto(g, item), ModeInner(item))
+      Bound(size) == FlexClamp(g, item, edges, 2, <<wide, Absent>>, size) + around
+  IN IF isLined THEN <<Bound(lined[1]), Bound(lined[2])>> ELSE <<outer, outer>>
 GridReaches(entries, isBackward) ==
   LET Step(acc, one) == LET key == GridHeld(one, isBackward) IN IF one.lean.side = "none" THEN acc ELSE (key :> IF key \in DOMAIN acc THEN LayoutMax(acc[key], one.lean.reach) ELSE one.lean.reach) @@ acc
   IN WebFold(Step, <<>>, entries)
@@ -419,11 +427,11 @@ GridReady(g, box, item, plan, i, heights) ==
      ELSE [g |-> inner, item |-> [settled EXCEPT !.v = (N("height") :> GridSizeText(item, edges, 2, filled)) @@ LayoutUncalced(settled.v, {N("height")}) @@ @]]
 GridIsShare(item) == FetchFind(item.v[N("height")], <<37>>, 1) # 0
 GridIsScaled(item) == (item.display = N("embedded") \/ AspectOf(item) # Absent) /\ item.v[N("width")] = N("auto")
-\* Whether some content of a box with a height gets a width from it, by a ratio.
+\* Whether some content of a box with a height gets a width from it, by a ratio or as its lines run down.
 GridPasses(box) ==
   LET Reaches(kid) ==
         IF kid.k \notin {"block", "atom", "inline"} THEN FALSE ELSE IF kid.node = Null \/ kid.k = "inline" THEN GridPasses(kid) ELSE IF kid.flow = "positioned" THEN FALSE
-        ELSE IF GridIsShare(kid) THEN GridIsScaled(kid) \/ GridPasses(kid) ELSE (IF box.k = "inline" THEN FALSE ELSE LayoutIsGrid(box) \/ LayoutIsFlex(box)) /\ kid.v[N("height")] = N("auto") /\ GridPasses(kid)
+        ELSE IF ModeIsCrossed(kid) THEN TRUE ELSE IF GridIsShare(kid) THEN GridIsScaled(kid) \/ GridPasses(kid) ELSE (IF box.k = "inline" THEN FALSE ELSE LayoutIsGrid(box) \/ LayoutIsFlex(box)) /\ kid.v[N("height")] = N("auto") /\ GridPasses(kid)
   IN \E i \in DOMAIN box.kids : Reaches(box.kids[i])
 \* Whether an item's width follows the height of its rows: its lines cross the grid's, or that height gives it or its content a width.
 GridFollows(box, item) ==
@@ -532,14 +540,10 @@ GridLaid(g, box, given, w, h, own, tried) ==
       measured == [i \in DOMAIN items |-> Measured(i)] \o <<>>
       Down(i) ==
         LET one == measured[i]
-            around == FlexExtra(one.edges)[2] + FlexSpace(FlexMargins(one.edges, 2))
-            outer == one.h + around
-            \* A crossed item can take the height of its longest word or that of its one longest line.
-            isLined == ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE items[i].v[N("height")] = N("auto") \/ (GridIsShare(items[i]) /\ GridSetRow(plan, GridSpans(plan.placement, i, 2)) = Absent))
-            lined == LayoutSpan(ModeInto(g, items[i]), ModeInner(items[i]))
-            Bound(size) == FlexClamp(g, items[i], one.edges, 2, <<one.area[2], Absent>>, size) + around
+            outer == one.h + FlexExtra(one.edges)[2] + FlexSpace(FlexMargins(one.edges, 2))
+            limits == GridLimits(g, items[i], one.edges, one.area[2], outer, GridSetRow(plan, GridSpans(plan.placement, i, 2)) = Absent)
         IN IF SubgridIsTied(items[i], 2) THEN SubgridEntries(g, items[i], 2, one.w)
-           ELSE <<GridContribution(g, items[i], 2, one.edges, IF isLined THEN Bound(lined[1]) ELSE outer, IF isLined THEN Bound(lined[2]) ELSE outer, one.leans[2]) @@ GridSpans(plan.placement, i, 2)>>
+           ELSE <<GridContribution(g, items[i], 2, one.edges, limits[1], limits[2], one.leans[2]) @@ GridSpans(plan.placement, i, 2)>>
       down == ConcatMap(GridUpTo(Len(items)), Down)
       Leans(axis) == [i \in DOMAIN items |-> GridSpans(plan.placement, i, axis) @@ [lean |-> measured[i].leans[axis]]] \o <<>>
       Reaches(axis) == LET shared == SubgridShared(box, axis) IN IF shared # Absent /\ (IF shared = Absent THEN FALSE ELSE shared.reaches # Absent) THEN shared.reaches ELSE IF axis = 2 THEN GridReaches(down, FALSE) ELSE GridReaches(Leans(1) \o SelectSeq(across, LAMBDA one : one.isNested), isRight)
