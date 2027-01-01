@@ -14884,8 +14884,7 @@ const NEAR_GROWTH_STATES = 8 * CHUNK_STATES;
 const GROWTH_STATE_MS = 8e-5;
 const MAXIMUM_GROWTH_CHUNKS = 64;
 const SECOND_THREAD_HANDOFF = 512;
-const LEAST_MS_BEFORE_THREADS = isBun ? Number(process.env.XL ?? 300) : 0;
-const XG = Number(process.env.XG ?? 0);
+const LEAST_MS_BEFORE_THREADS = isBun ? 300 : 0;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
 const SHARED_ROWS_HANDOFF = 1 << 15;
@@ -16163,15 +16162,8 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
-    let mergedChunks = 0;
-    let collectAt = XG > 1 ? 2 * statistics.distinct : Infinity;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
-      mergedChunks++;
-      if ((XG === 1 && mergedChunks === 16) || statistics.distinct >= collectAt) {
-        collectGarbage();
-        collectAt = XG > 1 ? XG * statistics.distinct : Infinity;
-      }
       unread.page = keys.pages.length - 1;
       unread.data = keys.pages[unread.page];
       unread.position = keys.size;

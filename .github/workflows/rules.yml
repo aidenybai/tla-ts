@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm]
-        part: [0, 1, 2, 3]
+        os: [macos-15]
+        part: [0, 1]
         workers: ["1"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
@@ -39,6 +39,6 @@ jobs:
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
       - env:
-          ONLY: "pcal/MacroQuicksort@1,pcal/MacroQuicksort@4,test-model/examples/SingleLaneBridge/MC@1,SlushSmall@1,Paxos_MC@1,MCCheckpointCoordinationF@1"
-          SETS: "plain:;once:XG=1;both:XG=1+XW=8;two:XG=2;four:XG=4;twoboth:XG=2+XW=8;small:XO=1;late:XL=350"
-        run: python3 bench/sweep.py ${{ matrix.part }} 4 ${{ matrix.workers }} 11
+          ONLY: "TransitiveClosure.cfg#max@4,TransitiveClosure.cfg#max@1,EmptySetEqAssume@1"
+          SETS: "plain:"
+        run: python3 bench/sweep.py ${{ matrix.part }} 2 ${{ matrix.workers }} 21
