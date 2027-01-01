@@ -2,6 +2,7 @@ import { DELIMITERS, prettyPrint, WIDTH } from "./pretty-print";
 import {
   formatValue,
   getFunctionClass,
+  getWrittenKeys,
   isFieldName,
   isSequenceDomain,
   type FunctionValue,
@@ -40,7 +41,7 @@ const layOut = (
   }
   const kind = getKind(value);
   if (value.kind === "Function") {
-    if (value.writtenKeys !== undefined) return undefined;
+    if (getWrittenKeys(value) !== value.domain) return undefined;
     if (value.domain.length === 0 && getFunctionClass(value) !== "tuple") return undefined;
   }
   const delimiters = DELIMITERS[kind];

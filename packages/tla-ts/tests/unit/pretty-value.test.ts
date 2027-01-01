@@ -7,6 +7,7 @@ import {
   createRecord,
   createSet,
   createTuple,
+  createWrittenRecord,
   formatValue,
   type Value,
 } from "../../src/values";
@@ -66,6 +67,8 @@ describe("createValueFormatter", () => {
       ...getValues([...ATOMS, ...words], 3),
       ...getValues(getValues(ATOMS, 3), 6),
       ...ODD_ATOMS.flatMap((atom) => getValues([atom, ...ATOMS], 12)),
+      ...words.map((word) => createFunction([[createTuple([0, createTuple([word, 1])]), 0]])),
+      createWrittenRecord(["a", "type"], [1, 0], ["request", 1], ["type", "a"]),
     ];
     const formatVariable = createValueFormatter();
     expect(values.map((value, index) => formatVariable(value, `variable${index}`))).toEqual(

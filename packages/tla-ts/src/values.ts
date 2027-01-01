@@ -656,7 +656,7 @@ const setWrittenOrder = (functionValue: FunctionValue, keys: Value[]) => {
   return functionValue;
 };
 
-const getWrittenKeys = (functionValue: FunctionValue) =>
+export const getWrittenKeys = (functionValue: FunctionValue) =>
   (functionValue.hash !== 0 || functionValue.fingerprint !== 0
     ? undefined
     : functionValue.writtenKeys) ?? functionValue.domain;
