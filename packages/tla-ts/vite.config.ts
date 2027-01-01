@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { defineConfig, minify } from "vite-plus";
 import type { PackUserConfig } from "vite-plus/pack";
@@ -54,8 +55,11 @@ const BUILD_ID_NAME = "__TLA_TS_BUILD_ID__";
 
 const stampBuildId = (code: string) =>
   code.includes(BUILD_ID_NAME)
-    ? code.replaceAll(BUILD_ID_NAME, JSON.stringify(getBuildId()))
+    ? code.replaceAll(BUILD_ID_NAME, () => JSON.stringify(getBuildId()))
     : null;
+
+// Node's tmpdir gives a path through macOS's link from /var to /private/var, but a program prints the real one.
+const TEST_ENVIRONMENT = { TMPDIR: realpathSync(tmpdir()), TZ: "UTC" };
 
 const SLOW_TESTS = [
   "compile",
@@ -246,7 +250,7 @@ export default defineConfig({
           name: "unit",
           include: ["tests/unit/**/*.test.ts"],
           exclude: SLOW_TESTS,
-          env: { TZ: "UTC" },
+          env: TEST_ENVIRONMENT,
           testTimeout: 30_000,
         },
       },
@@ -254,7 +258,7 @@ export default defineConfig({
         test: {
           name: "slow",
           include: SLOW_TESTS,
-          env: { TZ: "UTC" },
+          env: TEST_ENVIRONMENT,
           hookTimeout: 600_000,
           testTimeout: 900_000,
         },

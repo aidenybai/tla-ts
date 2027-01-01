@@ -29,11 +29,11 @@ const readFixture = (directory: string, name: string) => ({
   loadModule: getModuleLoader(directory),
 });
 
-const getPrintedLines = async (directory: string, name: string, isTyped: boolean) => {
+const getPrintedLines = async (directory: string, name: string, options: { isTyped: boolean }) => {
   const lines: string[] = [];
   await check({
     ...readFixture(directory, name),
-    maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+    maxSetSize: options.isTyped ? undefined : INTERPRETED_SET_SIZE,
     onPrint: (line) => lines.push(String(line)),
   });
   return lines;
@@ -41,10 +41,10 @@ const getPrintedLines = async (directory: string, name: string, isTyped: boolean
 
 const checkFixture = (
   name: string,
-  isWarningEnabled: boolean,
-  isTyped = true,
-  maxSetSize = isTyped ? undefined : INTERPRETED_SET_SIZE,
-) => check({ ...readFixture(FIXTURES, name), isWarningEnabled, maxSetSize });
+  options: { isWarningEnabled: boolean; isTyped?: boolean },
+  maxSetSize = options.isTyped !== false ? undefined : INTERPRETED_SET_SIZE,
+) =>
+  check({ ...readFixture(FIXTURES, name), isWarningEnabled: options.isWarningEnabled, maxSetSize });
 
 const checkOnTier = async (options: CheckOptions) => {
   let isTierDeclined = false;
@@ -196,7 +196,10 @@ describe("typed tier matches TLC", () => {
     ["FairDisjuncts", 337],
     ["ScalarMemberships", 96],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
-    const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
+    const results = await Promise.all([
+      checkFixture(name, { isWarningEnabled: false }),
+      checkFixture(name, { isWarningEnabled: true }),
+    ]);
     expect(results.map((result) => result.generatedStates)).toEqual([
       generatedStates,
       generatedStates,
@@ -226,7 +229,7 @@ describe("typed tier matches TLC", () => {
     ["TupleDomain", "error", undefined],
     ["EmptyMembership", "error", undefined],
   ])("reports the property %s violates, as TLC does", async (name, status, property) => {
-    const result = await checkFixture(name, true);
+    const result = await checkFixture(name, { isWarningEnabled: true });
     expect([result.status, result.violation?.name]).toEqual([status, property]);
   });
 
@@ -238,8 +241,8 @@ describe("typed tier matches TLC", () => {
     "ProjectedDeadlock",
   ])("reports the deadlock in %s as the interpreter does", async (name) => {
     const [typed, interpreted] = await Promise.all([
-      checkFixture(name, true),
-      checkFixture(name, true, false),
+      checkFixture(name, { isWarningEnabled: true }),
+      checkFixture(name, { isWarningEnabled: true, isTyped: false }),
     ]);
     expect(typed).toEqual(interpreted);
   });
@@ -273,8 +276,8 @@ describe("typed tier matches TLC", () => {
     "reports where %s breaks a property as TLC does, as the interpreter does",
     async (name, status, property, counts) => {
       const [typed, interpreted] = await Promise.all([
-        checkFixture(name, true),
-        checkFixture(name, true, false),
+        checkFixture(name, { isWarningEnabled: true }),
+        checkFixture(name, { isWarningEnabled: true, isTyped: false }),
       ]);
       expect([
         typed.status,
@@ -428,8 +431,8 @@ describe("typed tier matches TLC", () => {
     "InstancedSpec",
   ])("checks %s as the interpreter does", async (name) => {
     const [typed, interpreted] = await Promise.all([
-      checkFixture(name, true),
-      checkFixture(name, true, false),
+      checkFixture(name, { isWarningEnabled: true }),
+      checkFixture(name, { isWarningEnabled: true, isTyped: false }),
     ]);
     expect(typed).toEqual(interpreted);
   });
@@ -514,7 +517,7 @@ describe("typed tier matches TLC", () => {
   );
 
   it("reports the first assumption that is false, as TLC does", async () => {
-    const result = await checkFixture("ViolatedAssumption", true);
+    const result = await checkFixture("ViolatedAssumption", { isWarningEnabled: true });
     expect([result.status, result.violation?.name]).toEqual([
       "assumption-violation",
       "line 7, col 8 to line 7, col 62 of module ViolatedAssumption",
@@ -522,7 +525,7 @@ describe("typed tier matches TLC", () => {
   });
 
   it("reports TLC's error where evaluating an assumption fails", async () => {
-    const result = await checkFixture("FailedAssumption", true);
+    const result = await checkFixture("FailedAssumption", { isWarningEnabled: true });
     expect([result.status, result.violation?.name, result.violation?.message]).toEqual([
       "assumption-violation",
       "line 4, col 8 to line 4, col 54 of module FailedAssumption",
@@ -545,7 +548,7 @@ describe("typed tier matches TLC", () => {
   });
 
   it("reports TLC's error where an assumption reads a variable through a replaced operator", async () => {
-    const result = await checkFixture("StateAssumption", true);
+    const result = await checkFixture("StateAssumption", { isWarningEnabled: true });
     expect([result.status, result.violation?.message]).toEqual([
       "assumption-violation",
       "In evaluation, the identifier x is either undefined or not an operator.\nline 7, col 9 to line 7, col 9 of module StateAssumption",
@@ -553,7 +556,7 @@ describe("typed tier matches TLC", () => {
   });
 
   it("reports TLC's error comparing a function on an interval with one on model values", async () => {
-    const result = await checkFixture("MixedKeys", true);
+    const result = await checkFixture("MixedKeys", { isWarningEnabled: true });
     expect([result.status, result.failure?.message]).toEqual([
       "error",
       "Attempted to compare an integer with non-integer:\nm1.",
@@ -561,7 +564,7 @@ describe("typed tier matches TLC", () => {
   });
 
   it("reports TLC's error ordering a function on an interval with one on model values", async () => {
-    const result = await checkFixture("MixedKeyOrder", true);
+    const result = await checkFixture("MixedKeyOrder", { isWarningEnabled: true });
     expect([result.status, result.failure?.message]).toEqual([
       "error",
       "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare integer with non-integer\nm1.",
@@ -1122,7 +1125,7 @@ Inv == Cardinality(seen) < 4`,
   });
 
   it("orders joined strings by when a step creates them, as TLC does", async () => {
-    const result = await checkFixture("JoinedOrder", true);
+    const result = await checkFixture("JoinedOrder", { isWarningEnabled: true });
     expect([result.status, result.violation?.name, result.distinctStates]).toEqual([
       "invariant-violation",
       "IsLaterNameFirst",
@@ -1269,7 +1272,7 @@ Unreached == ~(left = ${row.left} /\\ right = ${row.right})
       "In applying the function\n[n \\in Nat, v \\in 1..2 |-> <expression line 4, col 40 to line 4, col 71 of module OutsideDomain>],\nthe argument number 2 is:\n3\nwhich is not in the function's domain (Nat \\X 1..2).\n",
     ],
   ])("reports TLC's error where %s's assumption fails", async (name, assumption, message) => {
-    const result = await checkFixture(name, true);
+    const result = await checkFixture(name, { isWarningEnabled: true });
     expect([result.status, result.violation?.name, result.violation?.message]).toEqual([
       "assumption-violation",
       assumption,
@@ -1279,8 +1282,8 @@ Unreached == ~(left = ${row.left} /\\ right = ${row.right})
 
   it("reports TLC's error where a set outgrows maxSetSize, as the interpreter does", async () => {
     const [typed, interpreted] = await Promise.all([
-      checkFixture("GrowingSet", false, true, 20),
-      checkFixture("GrowingSet", false, false, 20),
+      checkFixture("GrowingSet", { isWarningEnabled: false, isTyped: true }, 20),
+      checkFixture("GrowingSet", { isWarningEnabled: false, isTyped: false }, 20),
     ]);
     expect(typed.failure?.message).toContain("too many elements (>20)");
     expect(typed).toEqual(interpreted);
@@ -1460,8 +1463,8 @@ Unreached == ~(left = ${row.left} /\\ right = ${row.right})
 
   it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
     const [typed, interpreted] = await Promise.all([
-      checkFixture("StutteringConstraint", true),
-      checkFixture("StutteringConstraint", true, false),
+      checkFixture("StutteringConstraint", { isWarningEnabled: true }),
+      checkFixture("StutteringConstraint", { isWarningEnabled: true, isTyped: false }),
     ]);
     expect(typed.failure?.message).toBe("The second argument of \\div is 0.");
     expect(typed).toEqual(interpreted);
@@ -1513,8 +1516,8 @@ Unreached == ~(left = ${row.left} /\\ right = ${row.right})
     "finds the fingerprint distance TLC reports in %s, as the interpreter does",
     async (name, generatedStates, distinctStates, probability) => {
       const [typed, interpreted] = await Promise.all([
-        checkFixture(name, false),
-        checkFixture(name, false, false),
+        checkFixture(name, { isWarningEnabled: false }),
+        checkFixture(name, { isWarningEnabled: false, isTyped: false }),
       ]);
       expect([typed.generatedStates, typed.distinctStates]).toEqual([
         generatedStates,
@@ -1578,7 +1581,7 @@ Next ==
   });
 
   it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
-    const result = await checkFixture("PackedImages", false);
+    const result = await checkFixture("PackedImages", { isWarningEnabled: false });
     expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);
     expect(getActualProbability(result.fingerprintDistance ?? 0n)).toBe(9.4e-12);
   });
@@ -1602,14 +1605,14 @@ Next ==
     expect(await getCounts(false)).toEqual(expected);
   });
 
-  const checkCounter = async (init: string, next: string, isTyped: boolean) => {
+  const checkCounter = async (init: string, next: string, options: { isTyped: boolean }) => {
     let now = 0;
     const reported: (CheckProgress["kind"] | SearchStatistics)[] = [];
     const result = await checkWithClock(
       {
         source: `---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == ${init}\nNext == x < 1000 /\\ x' = ${next}\n====`,
         config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
-        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+        maxSetSize: options.isTyped ? undefined : INTERPRETED_SET_SIZE,
         onProgress: (progress) =>
           reported.push(progress.kind === "progress" ? progress.statistics : progress.kind),
       },
@@ -1621,7 +1624,7 @@ Next ==
   it.each([true, false])(
     "reports its progress every minute after the initial states when isTyped is %s, as TLC does",
     async (isTyped) => {
-      const checked = await checkCounter("x = 0", "x + 1", isTyped);
+      const checked = await checkCounter("x = 0", "x + 1", { isTyped });
       const progress = checked.reported.filter((entry) => typeof entry !== "string");
       expect(checked.reported.slice(0, 3)).toEqual([
         "parsed",
@@ -1641,7 +1644,7 @@ Next ==
   it.each([true, false])(
     "leaves the state it expands off the queue it reports when isTyped is %s, as TLC's worker does",
     async (isTyped) => {
-      const checked = await checkCounter("x \\in 0..9", "x + 10", isTyped);
+      const checked = await checkCounter("x \\in 0..9", "x + 10", { isTyped });
       const progress = checked.reported.filter((entry) => typeof entry !== "string");
       const searched = progress.filter((statistics) => statistics.generatedStates < 1010);
       expect(searched.length).toBeGreaterThan(0);
@@ -1760,7 +1763,7 @@ Next ==
   });
 
   it("reports the initial states once when the interpreter checks again what the tier searched", async () => {
-    const checked = await checkCounter("x = 0", "x + 1 + 0 \\div (500 - x)", true);
+    const checked = await checkCounter("x = 0", "x + 1 + 0 \\div (500 - x)", { isTyped: true });
     expect([
       checked.status,
       checked.reported.filter((entry) => entry === "initial-states-computed").length,
@@ -1893,7 +1896,7 @@ Next ==
 
   it("prints the set filters CarTalkPuzzle defines, as TLC does", async () => {
     const getLines = (isTyped: boolean) =>
-      getPrintedLines(join(FIXTURES, "car-talk"), "MCCarTalk", isTyped);
+      getPrintedLines(join(FIXTURES, "car-talk"), "MCCarTalk", { isTyped });
     const expected = [
       "{<<1, 3, 9>>}",
       [
@@ -1918,8 +1921,8 @@ Next ==
 
   it("prints a set filter through a definition that names it, as TLC does", async () => {
     const expected = ["{<<1, 2, 3>>, <<1, 2, 4>>, <<1, 3, 4>>, <<2, 3, 4>>}"];
-    expect(await getPrintedLines(FIXTURES, "FilterAlias", true)).toEqual(expected);
-    expect(await getPrintedLines(FIXTURES, "FilterAlias", false)).toEqual(expected);
+    expect(await getPrintedLines(FIXTURES, "FilterAlias", { isTyped: true })).toEqual(expected);
+    expect(await getPrintedLines(FIXTURES, "FilterAlias", { isTyped: false })).toEqual(expected);
   });
 
   it.each([
@@ -2705,8 +2708,8 @@ Next ==
 
   it("branches on the right side of => only with warnings off, like TLC", async () => {
     const results = await Promise.all([
-      checkFixture("ImpliesBranches", false),
-      checkFixture("ImpliesBranches", true),
+      checkFixture("ImpliesBranches", { isWarningEnabled: false }),
+      checkFixture("ImpliesBranches", { isWarningEnabled: true }),
     ]);
     expect(results.map((result) => [result.generatedStates, result.distinctStates])).toEqual([
       [6, 4],

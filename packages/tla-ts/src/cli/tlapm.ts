@@ -757,7 +757,9 @@ export const runTlapm = async (args: string[]) => {
           ? `(* will not use fingerprints (because of option \`--nofp\`), but will now load fingerprints from the file \`${loadedPath}\`, in order to overwrite with the new fingerprints, and then save the results at the end. *)`
           : `(* loading fingerprints in ${JSON.stringify(loadedPath)} *)`,
       );
-      const problem = loadFingerprints(settings.fingerprints, loadedPath, parsed.has("--safefp"));
+      const problem = loadFingerprints(settings.fingerprints, loadedPath, {
+        isSafe: parsed.has("--safefp"),
+      });
       if (problem !== undefined) console.error(problem);
     }
     if (parsed.has("--summary")) console.log(formatSummary(module));
