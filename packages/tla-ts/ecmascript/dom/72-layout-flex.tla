@@ -240,7 +240,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
       most == IF isRow \/ h # Absent THEN given ELSE LayoutClamp(v, LayoutLimit, N("height"), Absent, FlexExtra(extra)[2])
       lines == FlexLines(items, isWrapped, most, gaps[m])
       Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps[m] * (Len(line) - 1)
-      size == IF given # Absent THEN given ELSE LayoutClamp(v, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines), N("height"), Absent, FlexExtra(extra)[2])
+      size == IF given # Absent THEN given ELSE LayoutClamp(v, LayoutCalced(v, N("height"), WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines), Absent, FlexExtra(extra)[2]), N("height"), Absent, FlexExtra(extra)[2])
       sized == [i \in DOMAIN lines |-> FlexSized(g, box, lines[i], FlexResolve(g, lines[i], m, room, size, gaps[m]), m, room)] \o <<>>
       crosses == IF ~isWrapped /\ room[c] # Absent THEN <<room[c]>> ELSE [i \in DOMAIN sized |-> IF isWrapped \/ isRow = FALSE THEN FlexLineTall(sized[i], c) ELSE LayoutClamp(v, FlexLineTall(sized[i], c), N("height"), Absent, FlexExtra(extra)[2])] \o <<>>
       used == LayoutSum(crosses) + gaps[c] * LayoutMax(Len(lines) - 1, 0)

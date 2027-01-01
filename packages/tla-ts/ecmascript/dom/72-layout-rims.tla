@@ -17,6 +17,9 @@ TableRims(box, grid) ==
       Taken(cell) == (cell.row..(cell.row + cell.rows - 1)) \X (cell.col..(cell.col + cell.cols - 1))
       owner == WebFold(LAMBDA acc, i : [slot \in Taken(grid.cells[i]) |-> i] @@ acc, <<>>, [i \in DOMAIN grid.cells |-> i] \o <<>>)
       At(row, col) == IF <<row, col>> \in DOMAIN owner THEN owner[<<row, col>>] ELSE 0
+      \* No border crosses a cell, even where another one covers a part of it.
+      lapped == {i \in DOMAIN grid.cells : \E slot \in Taken(grid.cells[i]) : owner[slot] # i}
+      IsInside(slots) == \E i \in lapped : slots \subseteq Taken(grid.cells[i])
       isRight == box.v[N("direction")] = N("rtl")
       begin == IF isRight THEN 2 ELSE 4
       end == IF isRight THEN 4 ELSE 2
@@ -33,10 +36,10 @@ TableRims(box, grid) ==
       Columned(col, side) == Strips(col, N("table-column"), side) \o Strips(col, N("table-column-group"), side)
       Outer(isOuter, col, side) == IF isOuter THEN Columned(col, side) \o TableRim(box, side) ELSE <<>>
       Across(line, col) ==
-        IF At(line, col) # 0 /\ At(line, col) = At(line + 1, col) THEN Absent
+        IF At(line, col) # 0 /\ At(line, col) = At(line + 1, col) THEN Absent ELSE IF IsInside({<<line, col>>, <<line + 1, col>>}) THEN Absent
         ELSE TableWinner(Cell(line, col, 3) \o Cell(line + 1, col, 1) \o Row(line, 3) \o Row(line + 1, 1) \o Group(line, 3) \o Group(line + 1, 1) \o Outer(line = 0, col, 1) \o Outer(line = rows, col, 3))
       Along(line, row) ==
-        IF At(row, line) # 0 /\ At(row, line) = At(row, line + 1) THEN Absent
+        IF At(row, line) # 0 /\ At(row, line) = At(row, line + 1) THEN Absent ELSE IF IsInside({<<row, line>>, <<row, line + 1>>}) THEN Absent
         ELSE TableWinner(Cell(row, line, end) \o Cell(row, line + 1, begin) \o (IF line = 0 THEN Row(row, begin) \o Group(row, begin) ELSE <<>>) \o (IF line = cols THEN Row(row, end) \o Group(row, end) ELSE <<>>)
                          \o Columned(line, end) \o Columned(line + 1, begin) \o (IF line = 0 THEN TableRim(box, begin) ELSE <<>>) \o (IF line = cols THEN TableRim(box, end) ELSE <<>>))
   IN [across |-> [at \in (0..rows) \X (1..cols) |-> Across(at[1], at[2])], along |-> [at \in (0..cols) \X (1..rows) |-> Along(at[1], at[2])]]
