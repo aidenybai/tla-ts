@@ -450,20 +450,48 @@ const isRunningText = (node: ts.Node, name: string) => {
   );
 };
 
-const getFixedValue = (node: ts.Identifier) => {
-  const parent = node.parent;
+const listConstants = (value: ts.Expression): readonly JsValue[] | undefined => {
+  const node = skipCasts(value);
+  if (ts.isConditionalExpression(node)) {
+    const first = listConstants(node.whenTrue);
+    const second = listConstants(node.whenFalse);
+    return first === undefined || second === undefined ? undefined : [...first, ...second];
+  }
+  if (ts.isNumericLiteral(node)) return [Number(node.text)];
+  if (ts.isBigIntLiteral(node)) return [BigInt(node.text.slice(0, -1))];
+  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (node.kind === Kind.TrueKeyword) return [true];
+  if (node.kind === Kind.FalseKeyword) return [false];
+  if (node.kind === Kind.NullKeyword) return [null];
+  if (ts.isIdentifier(node) && node.text === "undefined") return [undefined];
+  const isNegative =
+    ts.isPrefixUnaryExpression(node) &&
+    node.operator === Kind.MinusToken &&
+    ts.isNumericLiteral(node.operand) &&
+    Number(node.operand.text) > 0;
+  return isNegative ? [-Number(node.operand.text)] : undefined;
+};
+
+const KEEPING_ASSIGNMENTS: readonly ts.SyntaxKind[] = [
+  Kind.EqualsToken,
+  Kind.BarBarEqualsToken,
+  Kind.AmpersandAmpersandEqualsToken,
+  Kind.QuestionQuestionEqualsToken,
+];
+
+const listGivenConstants = (name: ts.Identifier) => {
+  const parent = getOutermostCast(name).parent;
+  if (ts.isVariableDeclaration(parent)) {
+    const isPlain =
+      ts.isVariableDeclarationList(parent.parent) && ts.isVariableStatement(parent.parent.parent);
+    if (parent.initializer !== undefined) return listConstants(parent.initializer);
+    return isPlain ? [undefined] : undefined;
+  }
   const isAssigned =
     ts.isBinaryExpression(parent) &&
-    parent.operatorToken.kind === Kind.EqualsToken &&
+    KEEPING_ASSIGNMENTS.includes(parent.operatorToken.kind) &&
     !isInTarget(parent);
-  if (!isAssigned && !ts.isVariableDeclaration(parent)) return undefined;
-  const given = isAssigned ? parent.right : parent.initializer;
-  const value = given === undefined ? undefined : skipCasts(given);
-  if (value === undefined) return undefined;
-  if (ts.isNumericLiteral(value)) return Number(value.text);
-  if (ts.isStringLiteralLike(value)) return value.text;
-  if (value.kind === Kind.TrueKeyword) return true;
-  return value.kind === Kind.FalseKeyword ? false : undefined;
+  return isAssigned ? listConstants(parent.right) : undefined;
 };
 
 /** Runs a program's code over a heap, whose values may depend on the state. */
@@ -550,19 +578,22 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     return skipped.every((part) => !isMaybeAssigned(nodes, part));
   };
 
-  const chooseFixed = (binding: Binding) => {
+  const chooseConstant = (binding: Binding) => {
     const isHidden =
       heap.unread !== undefined ||
       heap.isOld(binding) ||
       [...files].some((file) => isReadingCode(file, binding.name));
     if (isHidden) throw heap.createUnread();
     const nodes = [...files].flatMap((file) => listNamed(file, binding.name));
-    const given = [
-      ...new Set(nodes.filter((node) => isDeclared(node) || isInTarget(node)).map(getFixedValue)),
-    ];
-    if (given.includes(undefined)) throw heap.createUnread();
-    const chosen = given.find(
-      (_value, index) => index === given.length - 1 || heap.test(heap.createUnknown("boolean")),
+    const given = new Set<JsValue>();
+    for (const node of nodes) {
+      if (!isDeclared(node) && !isInTarget(node)) continue;
+      const constants = listGivenConstants(node);
+      if (constants === undefined) throw heap.createUnread();
+      for (const constant of constants) given.add(constant);
+    }
+    const chosen = [...given].find(
+      (_constant, index) => index === given.size - 1 || heap.test(heap.createUnknown("boolean")),
     );
     heap.setBinding(binding, chosen);
     return chosen;
@@ -577,7 +608,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       !isDeclaration(value, binding) &&
       !isKeptBySkipped(binding)
     ) {
-      return chooseFixed(binding);
+      return chooseConstant(binding);
     }
     return value;
   };

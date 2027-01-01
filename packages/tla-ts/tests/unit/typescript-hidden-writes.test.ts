@@ -2136,12 +2136,74 @@ TLA.contract(put, ({ args, exit }) => ${claim});
   });
 
   it.each([
+    ["got = null;", "null"],
+    ["got = undefined;", "undefined"],
+    ["got = -2;", "-2"],
+    ["got = 2n;", "2n"],
+    ['got = "b";', '"b"'],
+    ["got = true;", "true"],
+    ["got = false;", "false"],
+    ["got &&= 2;", "2"],
+    ["got = size > 2 ? 2 : 2;", "2"],
+    ["(got as any) = 2;", "2"],
+    ["got! = 2;", "2"],
+  ])("know the constant that a function gives a variable: %s", (change, given) => {
+    const body = `CODE [1].forEach(() => { ${change} }); return got;`;
+    for (const code of CODES) {
+      const isGiven = (claim: string) =>
+        isProved(createLater("let got: any = 1;", body.replace("CODE", code), claim));
+      expect(isGiven(`!exit.ok || exit.value === 1 || exit.value === ${given}`), code).toBe(true);
+      expect(isGiven(isOne), code).toBe(false);
+      expect(isGiven(`!exit.ok || exit.value === ${given}`), code).toBe(false);
+    }
+  });
+
+  it.each([
+    ["let got: any;", "got = 2;", "undefined"],
+    ["let got: any = null;", "got ??= 2;", "null"],
+    ["let got: any = 0;", "got ||= 2;", "0"],
+  ])("know the constant that a variable starts with: %s %s", (setup, change, start) => {
+    const body = `CODE [1].forEach(() => { ${change} }); return got;`;
+    for (const code of CODES) {
+      const isGiven = (claim: string) =>
+        isProved(createLater(setup, body.replace("CODE", code), claim));
+      expect(isGiven(`!exit.ok || exit.value === 2 || exit.value === ${start}`), code).toBe(true);
+      expect(isGiven(`!exit.ok || exit.value === ${start}`), code).toBe(false);
+      expect(isGiven("!exit.ok || exit.value === 2"), code).toBe(false);
+    }
+  });
+
+  it("don't take a variable of a loop or a negative zero for a constant", () => {
+    const loop =
+      "const bump = () => { got = 2; }; for (var got of [size + 3] as any) {} CODE Array.isArray(bump); return got;";
+    const zero = "CODE [1].forEach(() => { got = -0; }); return got;";
+    for (const code of CODES) {
+      const isKnown = `${isOneOrTwo} || exit.value === undefined`;
+      expect(
+        isProved(createLater("var got: any = 1;", loop.replace("CODE", code), isKnown)),
+        code,
+      ).toBe(false);
+      expect(
+        isProved(
+          createLater(
+            "let got: any = 1;",
+            zero.replace("CODE", code),
+            "!exit.ok || 1 / exit.value > 0",
+          ),
+        ),
+        code,
+      ).toBe(false);
+    }
+  });
+
+  it.each([
     "let got: any = 1; CODE [1].forEach(() => { got++; }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { got += 1; }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { [got = 2] = [3]; }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { [got] = [3]; }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { for (got of [3]) {} }); return got;",
     "let got: any = 1; CODE [1].forEach(() => { got = size; }); return got;",
+    "let got: any = 1; CODE [1].forEach(() => { got = size > 2 ? 2 : 3; }); return got;",
     'let got: any = 1; CODE [1].forEach(() => { eval("got = 3"); }); return got;',
   ])("don't guess another value that a function gives a variable: %s", (body) => {
     for (const code of CODES) {
