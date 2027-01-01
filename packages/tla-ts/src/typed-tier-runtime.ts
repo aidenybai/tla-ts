@@ -305,6 +305,8 @@ export interface TypedChunk {
   count: number;
   depth: number;
   isFingerprinted: boolean;
+  /** Names its buffers, which a later chunk with the same slot uses again. */
+  slot: number;
   bytes: Uint8Array<SharedArrayBuffer>;
   /** Left out, as are the claims, when the worker has them from an earlier chunk. */
   coordHashes?: Int32Array<SharedArrayBuffer>;
@@ -324,6 +326,7 @@ export interface TypedChunkResult {
   /** Whether a state had a record that the worker's pools don't have yet. */
   isRecordMissing: boolean;
   isFingerprinted: boolean;
+  slot: number;
   records: Int32Array<SharedArrayBuffer>;
   bytes: Uint8Array<SharedArrayBuffer>;
   inputBytes: Uint8Array<SharedArrayBuffer>;
@@ -382,7 +385,8 @@ export const MINIMUM_INTEGER = -2147483648;
 /** Stands for a field that a record doesn't have, or whose value a word can't hold. */
 export const MISSING_FIELD = MINIMUM_INTEGER;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
-export const PAGE_SIZE = 1 << 24;
+const FIRST_PAGE_SIZE = 1 << 21;
+const PAGE_SIZE = 1 << 24;
 export const RESERVED_BYTES = 1 << 18;
 const REC_POOL_SLOTS = 64;
 const MINIMUM_SORTED_IMAGES = 24;
@@ -1479,7 +1483,7 @@ export const checkInteger = (value: number) =>
   value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER ? HELPERS.deopt() : value;
 
 export const createArena = (): Arena => {
-  const page = new Uint8Array(PAGE_SIZE);
+  const page = new Uint8Array(FIRST_PAGE_SIZE);
   return {
     pages: [page],
     ends: [],
@@ -1491,10 +1495,15 @@ export const createArena = (): Arena => {
   };
 };
 
-export const addPage = (arena: Arena) => {
+/** Goes on in a new page, which has room for the state that the arena is writing and for more bytes after it. */
+export const addPage = (arena: Arena, more = RESERVED_BYTES) => {
   const length = arena.size - arena.start;
-  if (length + RESERVED_BYTES > PAGE_SIZE) throw DEOPT;
-  const page = arena.spares.pop() ?? new Uint8Array(PAGE_SIZE);
+  const least = length + more;
+  if (least > PAGE_SIZE) throw DEOPT;
+  let size = Math.min(Math.max(arena.data.length, FIRST_PAGE_SIZE) * 2, PAGE_SIZE);
+  while (size < least) size *= 2;
+  const spare = arena.spares.pop();
+  const page = spare !== undefined && spare.length >= least ? spare : new Uint8Array(size);
   page.set(arena.data.subarray(arena.start, arena.size));
   arena.ends.push(arena.start);
   arena.pages.push(page);
@@ -2907,6 +2916,7 @@ const createExpand = (
       isFailed,
       isRecordMissing: false,
       isFingerprinted: false,
+      slot: chunk.slot,
       records: records.data,
       bytes: bytes.data,
       inputBytes: chunk.bytes,
@@ -3033,6 +3043,7 @@ const createExpand = (
       isFailed,
       isRecordMissing,
       isFingerprinted: chunk.isFingerprinted,
+      slot: chunk.slot,
       records: records.data,
       bytes: bytes.data,
       inputBytes: chunk.bytes,

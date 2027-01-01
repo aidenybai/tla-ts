@@ -312,7 +312,9 @@ const createFilters = (
   return filters;
 };
 
-/** Finds the image of a state that TLC keeps under `SYMMETRY`, the smallest, and reuses what a step leaves of the parent. */
+const NO_VALUE: Plain = [];
+
+/** Finds the image of a state that TLC keeps under `SYMMETRY`, the smallest, and reuses what the state shares with its parent, or with the last state without one. */
 export const createRepresentative = (
   plan: StateImagePlan,
   inputs: Pick<CodeInputs, "atoms" | "ranks">,
@@ -327,11 +329,12 @@ export const createRepresentative = (
   const atomCount = inputs.ranks.length;
   const everyImage = Int32Array.from({ length: imageCount + 1 }, (_image, index) => index);
   const listed = new Int32Array(imageCount + 1);
-  const parentListed = new Int32Array(count * (imageCount + 1));
-  const parentLeft = new Int32Array(count);
-  const parentImages = new Int32Array(count);
-  const parentValues: Plain[] = plan.variables.map(() => 0);
-  let parent: Plain[] | undefined;
+  const keptListed = new Int32Array(count * (imageCount + 1));
+  const keptLeft = new Int32Array(count);
+  const keptChoices = new Int32Array(count).fill(-1);
+  const keptImages: Plain[] = plan.variables.map(() => 0);
+  const keptValues: Plain[] = plan.variables.map(() => NO_VALUE);
+  let hasParent = false;
   let nodes: ImageNode[] | undefined;
   let packedSets: (PackedSet | undefined)[] = [];
   let filters: ImageFilter[] = [];
@@ -339,20 +342,31 @@ export const createRepresentative = (
   const permuteVariable = (node: ImageNode, position: number, chosen: number, state: Plain[]) => {
     const variable = variables[position];
     const value = state[variable];
-    const isShared = parent !== undefined && value === parent[variable];
-    if (isShared && parentImages[position] === chosen) return parentValues[position];
+    const isShared = value === keptValues[position];
+    if (isShared && keptChoices[position] === chosen) return keptImages[position];
     image.select(chosen);
     const permuted = image.permute(node, value);
     if (isShared) {
-      parentImages[position] = chosen;
-      parentValues[position] = permuted;
+      keptChoices[position] = chosen;
+      keptImages[position] = permuted;
     }
     return permuted;
   };
+  const keep = (state: Plain[]) => {
+    let isPrefixSame = true;
+    for (let position = 0; position < count; position++) {
+      const value = state[variables[position]];
+      const isSame = value === keptValues[position];
+      isPrefixSame = isPrefixSame && isSame;
+      if (!isPrefixSame) keptLeft[position] = 0;
+      if (isSame) continue;
+      keptChoices[position] = -1;
+      keptValues[position] = value;
+    }
+  };
   const startParent = (state: Plain[] | undefined) => {
-    parent = state;
-    parentLeft.fill(0);
-    parentImages.fill(-1);
+    hasParent = state !== undefined;
+    if (state !== undefined) keep(state);
   };
   const represent = (state: Plain[]): Plain[] => {
     if (nodes === undefined) {
@@ -362,26 +376,27 @@ export const createRepresentative = (
       filters = createFilters(plan.plans, packedSets, inputs.ranks, imageCount);
       imageRanks = getImageRanks(inputs.ranks, inputs.atoms);
     }
+    if (!hasParent) keep(state);
     const smallest = state.slice();
     listed.set(everyImage);
     let left = imageCount + 1;
     let first = 0;
-    let isShared = parent !== undefined;
+    let isShared = true;
     for (; first < filters.length && left > 1; first++) {
       const variable = variables[first];
-      isShared = isShared && state[variable] === parent?.[variable];
+      isShared = isShared && state[variable] === keptValues[first];
       const place = first * (imageCount + 1);
-      if (isShared && parentLeft[first] !== 0) {
-        left = parentLeft[first];
-        for (let index = 0; index < left; index++) listed[index] = parentListed[place + index];
+      if (isShared && keptLeft[first] !== 0) {
+        left = keptLeft[first];
+        for (let index = 0; index < left; index++) listed[index] = keptListed[place + index];
         continue;
       }
       const filter = filters[first];
       if (!filter.load(state[variable])) break;
       left = filter.keepSmallest(imageRanks, listed, left);
       if (!isShared) continue;
-      parentLeft[first] = left;
-      for (let index = 0; index < left; index++) parentListed[place + index] = listed[index];
+      keptLeft[first] = left;
+      for (let index = 0; index < left; index++) keptListed[place + index] = listed[index];
     }
     const start = listed[0] - 1;
     if (left === 1 || first === count) {

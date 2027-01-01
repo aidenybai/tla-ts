@@ -51,6 +51,7 @@ const createChunk = (mark: number): TypedChunk => ({
   count: 1,
   depth: 1,
   isFingerprinted: false,
+  slot: 0,
   bytes: new Uint8Array(new SharedArrayBuffer(4)).fill(mark),
 });
 
@@ -154,4 +155,54 @@ it.each([
   });
   expect(new Set(sent)).toEqual(new Set(lookups === 17 ? [32 - 32 / distance] : [31, 32]));
   expect(sent.filter((count) => count < 32)).toHaveLength(lookups);
+});
+
+const GROW_RECORDS = `const composed = [0]; let words = 0;
+return { invariants: [], constraints: [], actionConstraints: [], composed, decode: () => [], next: () => {},
+  createWorkerNext: (context) => () => {
+    words += 1 << 16;
+    while (context.records.data.length < words) context.growRecords(context.records);
+    context.records.data[words - 1] = words;
+  } };`;
+
+it("doesn't write into the empty buffers of a chunk of initial states", async () => {
+  const workers = createTypedWorkers(1, WORKER);
+  if (workers === undefined) throw new RangeError("The worker is not built");
+  onTestFinished(workers.stop);
+  workers.load(getProgram(READ_TABLES));
+  while (!workers.isReady()) await scheduler.wait(1);
+  workers.send(0, { ...createChunk(1), isInitial: true });
+  expect(workers.receive(5, () => false).records).toHaveLength(0);
+  const table = new Int32Array(new SharedArrayBuffer(4)).fill(7);
+  workers.send(0, { ...createChunk(2), coordHashes: table, claims: table });
+  expect(workers.receive(5, () => false).records[2]).toBe(14);
+});
+
+it("uses the buffers of a slot again, also those that the worker made larger", async () => {
+  const workers = createTypedWorkers(1, WORKER);
+  if (workers === undefined) throw new RangeError("The worker is not built");
+  onTestFinished(workers.stop);
+  workers.load(getProgram(GROW_RECORDS));
+  while (!workers.isReady()) await scheduler.wait(1);
+  const expand = (chunk: TypedChunk) => {
+    workers.send(0, chunk);
+    return workers.receive(5, () => false);
+  };
+  const first = expand(createChunk(1));
+  expect(first.records[(1 << 16) - 1]).toBe(1 << 16);
+  const next = {
+    ...createChunk(2),
+    recycledRecords: first.records,
+    recycledBytes: first.bytes,
+  };
+  const second = expand(next);
+  expect(second.records[(1 << 17) - 1]).toBe(1 << 17);
+  expect(second.bytes).toBe(first.bytes);
+  expect(second.inputBytes).toBe(next.bytes);
+  const other = expand({ ...createChunk(3), slot: 1 });
+  expect(other.records).not.toBe(second.records);
+  expect(other.inputBytes[0]).toBe(3);
+  const last = expand({ ...createChunk(4), recycledRecords: second.records });
+  expect(last.records[(1 << 18) - 1]).toBe(1 << 18);
+  expect(last.inputBytes[0]).toBe(4);
 });
