@@ -17,7 +17,15 @@ import {
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
 import { Pending, Thrown, type Heap } from "./heap";
-import { closeAfter, iterate, Left, takeValues, type RunGenerator } from "./iteration";
+import {
+  closeAfter,
+  delegate,
+  isOwnMethod,
+  iterate,
+  Left,
+  takeValues,
+  type RunGenerator,
+} from "./iteration";
 import { getOutermostCast, isDeclared, isInHelper } from "./read-state";
 import { isVar, listReached, type RunningCode } from "./skipped-code";
 import { isInTarget } from "../same/top-level";
@@ -63,6 +71,12 @@ type Completion =
   | { kind: "return"; value: JsValue }
   | { kind: "break" | "continue"; label: string | undefined };
 
+interface GeneratorRun {
+  /** Gives the generator its prototype, which JavaScript reads after the parameters. */
+  start: () => void;
+  give: (value: JsValue) => void;
+}
+
 interface Frame {
   isStrict: boolean;
   receiver: JsValue;
@@ -75,8 +89,7 @@ interface Frame {
   home: JsObject | undefined;
   /** The arguments of the call, or undefined outside a function. */
   args: readonly JsValue[] | undefined;
-  /** Hands over a value that a generator yields, or undefined outside a generator. */
-  give: ((value: JsValue) => void) | undefined;
+  generator: GeneratorRun | undefined;
   /** The arguments object, once the function reads it. */
   argumentList: JsObject | undefined;
   /** The parameters that the arguments object shares, or undefined where it shares none. */
@@ -327,6 +340,7 @@ const readUsage = (root: FunctionLike): Usage => {
 
 const ASYNC_FUNCTION: object = Object.getPrototypeOf(async () => {});
 const GENERATOR_FUNCTION: GeneratorFunction = Object.getPrototypeOf(function* () {});
+const ITERATOR_PROTOTYPE: object = Object.getPrototypeOf(GENERATOR_FUNCTION.prototype);
 const ASYNC_GENERATOR_FUNCTION: AsyncGeneratorFunction = Object.getPrototypeOf(
   async function* () {},
 );
@@ -525,6 +539,10 @@ export const createInterpreter = (
 
   const open: ("try" | "subject")[] = [];
   const generators = new WeakMap<JsObject, RunGenerator>();
+  const iterateItself = heap.get(
+    heap.getHosted(ITERATOR_PROTOTYPE, "Iterator's prototype"),
+    Symbol.iterator,
+  );
   let iterated: JsValue;
 
   const files = new Set<ts.SourceFile>();
@@ -1072,6 +1090,7 @@ export const createInterpreter = (
         parameter.dotDotDotToken === undefined ? args[index] : heap.createArray(args.slice(index));
       assignPart(parameter.name, parameter.initializer, value, scope, "initialize");
     }
+    if (isGenerator(node)) frame.generator?.start();
     if (!ts.isBlock(body)) return evaluate(body, scope);
     declareVariables(body, scope);
     declareStatements(body.statements, scope);
@@ -1142,16 +1161,16 @@ export const createInterpreter = (
       (node.body !== undefined && ts.isBlock(node.body) && hasUseStrict(node.body.statements));
     const isAsync = hasModifier(node, Kind.AsyncKeyword);
     const isGenerating = isGenerator(node);
-    const isSuspending = isAsync || isGenerating;
+    const isPausing = isAsync || isGenerating;
     const isConstructor =
-      !isSuspending && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node));
+      !isPausing && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node));
     const created = heap.createFunction(
       options.name,
       optional === -1 ? parameters.length : optional,
       (receiver, args, newTarget) => {
         const isIterated = iterated === created;
         iterated = undefined;
-        if (isSuspending && !isIterated)
+        if (isPausing && !isIterated)
           throw heap.refuseValue(`a call of ${options.name || "a function"}, which suspends`);
         if (isArrow) return runFunction(node, scope, scope.frame, args);
         const made =
@@ -1169,14 +1188,26 @@ export const createInterpreter = (
           home: options.home,
           args,
           argumentList: undefined,
-          give: undefined,
+          generator: undefined,
           shared: undefined,
         };
         if (isIterated) {
-          const generator = heap.createObject("Object", readGeneratorPrototype(created));
-          generators.set(generator, (give) =>
-            heap.nest(() => runFunction(node, scope, { ...frame, give }, args)),
-          );
+          const generator = heap.createObject("Object", null);
+          const start = () => {
+            generator.prototype = readGeneratorPrototype(created);
+          };
+          generators.set(generator, (give) => {
+            const giveOpen = (value: JsValue) => {
+              try {
+                give(value);
+              } catch (error) {
+                if (error instanceof Left) requireGeneratorMethod(generator, "return");
+                throw error;
+              }
+            };
+            const inner: Frame = { ...frame, generator: { start, give: giveOpen } };
+            return heap.nest(() => runFunction(node, scope, inner, args));
+          });
           return generator;
         }
         const result = runFunction(node, scope, frame, args);
@@ -1232,17 +1263,20 @@ export const createInterpreter = (
     return created;
   };
 
+  const requireGeneratorMethod = (generator: JsObject, key: "next" | "return") => {
+    const method = heap.getHosted(GENERATOR_FUNCTION.prototype[key], key);
+    if (!isOwnMethod(heap, generator, key, method)) {
+      throw heap.refuseValue("a generator whose methods changed");
+    }
+  };
+
   const readGeneratorPrototype = (created: JsObject) => {
-    const host = GENERATOR_FUNCTION.prototype;
     const given = heap.get(created, "prototype");
-    const prototype = heap.isObject(given) ? given : heap.getHosted(host, "generator's prototype");
-    const iterator = heap.get(prototype, Symbol.iterator);
-    if (
-      heap.get(prototype, "next") !== heap.getHosted(host.next, "next") ||
-      heap.get(prototype, "return") !== heap.getHosted(host.return, "return") ||
-      !heap.isObject(iterator) ||
-      !heap.isBuiltin(iterator)
-    ) {
+    const prototype = heap.isObject(given)
+      ? given
+      : heap.getHosted(GENERATOR_FUNCTION.prototype, "generator's prototype");
+    requireGeneratorMethod(prototype, "next");
+    if (!isOwnMethod(heap, prototype, Symbol.iterator, iterateItself)) {
       throw heap.refuseValue("a generator whose methods changed");
     }
     return prototype;
@@ -1332,7 +1366,7 @@ export const createInterpreter = (
     home,
     args: undefined,
     argumentList: undefined,
-    give: undefined,
+    generator: undefined,
     shared: undefined,
   });
 
@@ -1433,7 +1467,7 @@ export const createInterpreter = (
           home: prototype,
           args,
           argumentList: undefined,
-          give: undefined,
+          generator: undefined,
           shared: undefined,
         };
         if (!isDerived) initializeFields(parts, frame.receiver);
@@ -1565,7 +1599,7 @@ export const createInterpreter = (
   };
 
   const evaluateYield = (node: ts.YieldExpression, scope: Scope) => {
-    const give = scope.frame.give;
+    const give = scope.frame.generator?.give;
     if (give === undefined) throw heap.refuse(node.getText());
     const value = node.expression && evaluate(node.expression, scope);
     if (node.asteriskToken === undefined) {
@@ -1573,19 +1607,18 @@ export const createInterpreter = (
       return undefined;
     }
     const run = findGenerator(value);
-    if (run !== undefined) return run(give);
-    const values = iterate(heap, value);
-    for (let next = values.next(); next.done !== true; next = values.next()) {
+    if (run === undefined) return delegate(heap, value, give);
+    let left: Left | undefined;
+    const result = run((inner) => {
       try {
-        give(next.value);
+        give(inner);
       } catch (error) {
-        if (error instanceof Left && values.leave?.() === false) {
-          throw heap.refuseValue("a yield in a generator that is closing");
-        }
+        if (error instanceof Left) left = error;
         throw error;
       }
-    }
-    return undefined;
+    });
+    if (left !== undefined) throw left;
+    return result;
   };
 
   const evaluateArguments = (
@@ -1602,6 +1635,7 @@ export const createInterpreter = (
     if (heap.testObject(left) && heap.testObject(right)) return heap.equals(left, right);
     const leftPrimitive = heap.toPrimitive(left, "default");
     const rightPrimitive = heap.toPrimitive(right, "default");
+    if (isUnknown(leftPrimitive) || isUnknown(rightPrimitive)) return heap.createUnknown("boolean");
     const getType = (value: JsValue) => (value instanceof Symbolic ? value.type : typeof value);
     if (getType(leftPrimitive) !== getType(rightPrimitive)) {
       const first = heap.toConcrete(leftPrimitive);
@@ -1622,7 +1656,15 @@ export const createInterpreter = (
     if (kind === Kind.EqualsEqualsToken) return equalsLoosely(left, right);
     if (kind === Kind.ExclamationEqualsToken) return negate(equalsLoosely(left, right));
     if (kind === Kind.InKeyword) {
-      if (heap.isObject(right)) return heap.has(right, heap.toKey(left));
+      if (right instanceof JsObject) return heap.has(right, heap.toKey(left));
+      if (isOpaque(right)) {
+        if (heap.unread !== undefined) throw new Pending();
+        if (heap.testObject(right)) {
+          heap.toKey(left);
+          heap.runHiddenCode("what an in throws");
+          return heap.test(heap.createUnknown("boolean"));
+        }
+      }
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
     if (kind === Kind.InstanceOfKeyword) {

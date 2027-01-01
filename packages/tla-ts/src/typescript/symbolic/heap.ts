@@ -343,6 +343,7 @@ const OPAQUE_ARGUMENTS: ReadonlySet<string> = new Set([
   "bind",
   "includes",
   "indexOf",
+  "concat",
   "getBuiltinModule",
   "Boolean",
   "Object",
@@ -1805,11 +1806,11 @@ export const createHeap = (
       if (current.opened !== undefined) runCallerGetter(current, key);
       const own = getOwn(current, key);
       if (own !== undefined && isPresent(own)) return true;
-      if (own === undefined && current.opened !== undefined && !heap.isIndexed(current, key)) {
-        requireListed(current);
-      }
+      const isAbsent = own === undefined && current.opened !== undefined;
+      if (isAbsent && !heap.isIndexed(current, key)) requireListed(current);
       const prototype = getPrototypeOf(current);
       if (prototype === null) return false;
+      if (isAbsent) return has(prototype, key) && test(createUnknown(unknownCount++, "boolean"));
       current = prototype;
     }
     throw createError("RangeError", ENGINE_OVERFLOW);
@@ -2321,7 +2322,11 @@ export const createHeap = (
     const changes = createChanges(changed);
     hasShown ||= isLent || own.length > 0;
     const isRunningOwn = [...held, ...known.items].some(
-      (item) => item instanceof JsObject && item.id >= boundary && item.call !== undefined,
+      (item) =>
+        item instanceof JsObject &&
+        item.id >= boundary &&
+        item.call !== undefined &&
+        item.opened === undefined,
     );
     const handedReach = isRunningOwn
       ? heap.listHandedReach?.([
@@ -2581,6 +2586,12 @@ export const createHeap = (
     if (isOpaque(value) && isUnknown(value)) return readSkippedPrimitive(value);
     if (!(value instanceof JsObject)) return value;
     const exotic = get(value, Symbol.toPrimitive);
+    if (getOpenedPath(value) !== undefined && isOpaque(exotic)) {
+      runHiddenCode("what a conversion throws");
+      const isNumber =
+        hint === "number" || (hint === "default" && test(createUnknown(unknownCount++, "boolean")));
+      return createUnknown(unknownCount++, isNumber ? "number" : "string");
+    }
     if (exotic !== undefined && exotic !== null) {
       const converted = call(exotic, value, [hint]);
       if (!(converted instanceof JsObject)) return converted;

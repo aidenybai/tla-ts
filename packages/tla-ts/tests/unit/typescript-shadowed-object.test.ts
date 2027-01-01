@@ -54,9 +54,7 @@ describe("the proof next to code with its own Object", () => {
       ["const held = Object.assign({}, {}); held.count = 5;", "{ assign: () => state }", STATE],
       ["Object.assign({}).count = () => 5;", "{ assign: () => Tool }", TOOL],
       ["Object.freeze(Tool);", "{ freeze: (given: any) => { given.count = () => 5; } }", TOOL],
-    ].flatMap(([use, object, read]) =>
-      createPrograms(use, object).map((program) => [program, read]),
-    ),
+    ].flatMap((row) => createPrograms(row[0], row[1]).map((program) => [program, row[2]])),
   )("doesn't take it for the built-in one: %s %s", (program, read) => {
     const body = `
 const state: any = { count: 0 };

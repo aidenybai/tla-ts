@@ -34,6 +34,7 @@ These false claims no longer prove:
 - a claim that fails when two arguments whose types share a key such as `[Symbol.iterator]` are the same object
 - a claim that an object with an index signature holds no own `toString` or other key of `Object.prototype`
 - a claim about a built-in such as `Math.max`, where the program has its own variable named `Object` whose methods replace it
+- a claim that `"toString" in value` is always true for an object with an index signature, which fails for `Object.create(null)`
 
 The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArrayBuffer` and typed arrays over a buffer in the order in which JavaScript does. An argument that JavaScript never converts no longer runs its `valueOf`. It also runs only those getters of an options object that the called function reads, such as `fatal` of `new TextDecoder("utf-8", options)`, in the order in which it reads them.
 
@@ -47,7 +48,11 @@ The prover now follows a method that the program runs through `call`, `apply` or
 
 The prover now looks for code in imported packages that writes what the proof reads. It parses a file only when its text may hold such a write. The search adds about 20 to 60 milliseconds for a large package such as `motion`.
 
-The prover now follows a generator that a `for` loop, a spread or `yield*` runs to its end or leaves early. It also reads an argument of type `unknown`, `{}` or `object` as the object that the program finds it equal to, as in `value === (item as any)`.
+The prover now follows a generator that a `for` loop, a spread or `yield*` runs to its end or leaves early. It stops where the program changes the methods of the generator, or where `yield*` takes results that run code as it reads them.
+
+The prover now follows `String`, `Number`, `+`, a template and `==` where they convert a function or a list of the caller, whose own methods may throw or give any text. It also follows `"key" in value` for a value of any type.
+
+The prover also reads an argument of type `unknown`, `{}` or `object` as the object that the program finds it equal to, as in `value === (item as any)`.
 
 The prover no longer runs every function again when a run of one function learns something that only this function uses.
 

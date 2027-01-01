@@ -1,15 +1,20 @@
 import { getPresent } from "../../get-present";
 import { getTruth } from "./arithmetic";
 import { listNothing, Thrown, type Heap } from "./heap";
-import { createStoredKey, JsObject, listParts, type JsValue } from "./values";
+import {
+  createStoredKey,
+  isFromCaller,
+  JsObject,
+  listParts,
+  type JsValue,
+  type Key,
+} from "./values";
 
 type IterationKind = "keys" | "values" | "entries";
 
 export interface JsIterator extends IterableIterator<JsValue, unknown> {
   close?: () => IteratorResult<JsValue, unknown>;
   skip?: () => boolean;
-  /** Closes the iterator for a yield*, and tells whether the iterator says that it is done. */
-  leave?: () => boolean;
 }
 
 const iterateArray = (heap: Heap, array: JsValue, kind: IterationKind) => {
@@ -110,29 +115,35 @@ export const addIterator = (heap: Heap, hostIterator: Iterator<unknown>) => {
   };
 };
 
+const callForObject = (
+  heap: Heap,
+  called: JsValue,
+  receiver: JsValue,
+  args: readonly JsValue[],
+) => {
+  const result = heap.call(called, receiver, args);
+  if (heap.testObject(result)) return result;
+  throw heap.createError("TypeError", "an iterator gives a value that is not an object");
+};
+
 /** The values that for...of and a spread take from a value. */
 export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterator => {
   if (heap.isText(value)) {
     heap.getOwn(heap.getPrototype("String"), Symbol.iterator);
     return heap.toText(value)[Symbol.iterator]();
   }
-  const callForObject = (called: JsValue, receiver: JsValue) => {
-    const result = heap.call(called, receiver, []);
-    if (heap.testObject(result)) return result;
-    throw heap.createError("TypeError", "an iterator gives a value that is not an object");
-  };
-  const iterator = callForObject(method ?? heap.get(value, Symbol.iterator), value);
+  const iterator = callForObject(heap, method ?? heap.get(value, Symbol.iterator), value, []);
   const next = heap.get(iterator, "next");
   let isDone = false;
   const close = (): IteratorResult<JsValue, unknown> => {
     const ending = heap.get(iterator, "return");
-    if (ending !== undefined && ending !== null) callForObject(ending, iterator);
+    if (ending !== undefined && ending !== null) callForObject(heap, ending, iterator, []);
     return { done: true, value: undefined };
   };
   const take = <Taken>(read: (result: JsValue) => Taken) => {
     if (isDone) return undefined;
     isDone = true;
-    const result = callForObject(next, iterator);
+    const result = callForObject(heap, next, iterator, []);
     if (heap.test(getTruth(heap.get(result, "done")))) return undefined;
     const taken = { value: read(result) };
     isDone = false;
@@ -142,14 +153,6 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
     close,
     [Symbol.iterator]: () => values,
     skip: () => take(() => undefined) !== undefined,
-    leave: () => {
-      if (isDone) return true;
-      isDone = true;
-      const ending = heap.get(iterator, "return");
-      if (ending === undefined || ending === null) return true;
-      const result = callForObject(ending, iterator);
-      return heap.test(getTruth(heap.get(result, "done")));
-    },
     next: () => {
       const taken = take((result) => heap.get(result, "value"));
       return taken === undefined
@@ -177,6 +180,67 @@ type Ending<Result> =
   | { kind: "result"; result: Result }
   | { kind: "thrown"; error: Thrown }
   | { kind: "left"; error: Left };
+
+const findHolder = (heap: Heap, object: JsObject, key: Key) => {
+  let holder: JsObject | null = object;
+  while (
+    holder !== null &&
+    holder.proxy === undefined &&
+    heap.getOwn(holder, key) === undefined &&
+    !isFromCaller(holder)
+  ) {
+    holder = heap.getPrototypeOf(holder);
+  }
+  return holder;
+};
+
+/** Whether reading a key of an object gives a value that the object holds, and runs no code. */
+const isHeld = (heap: Heap, object: JsObject, key: Key) => {
+  const holder = findHolder(heap, object, key);
+  return (
+    holder === null ||
+    (holder.proxy === undefined &&
+      !isFromCaller(holder) &&
+      heap.getOwn(holder, key)?.kind === "data")
+  );
+};
+
+/** Whether an object still has the host's own method, which reading it gives without running code. */
+export const isOwnMethod = (heap: Heap, object: JsObject, key: Key, method: JsValue) =>
+  isHeld(heap, object, key) && heap.get(object, key) === method;
+
+/** Hands over the values of an iterable, as yield* does, and gives the value that it ends with. */
+export const delegate = (heap: Heap, value: JsValue, give: Give): JsValue => {
+  if (heap.isText(value)) {
+    for (const part of iterate(heap, value)) give(part);
+    return undefined;
+  }
+  const iterator = callForObject(heap, heap.get(value, Symbol.iterator), value, []);
+  const next = heap.get(iterator, "next");
+  const readResult = (method: JsValue) => {
+    const result = callForObject(heap, method, iterator, [undefined]);
+    if (!(
+      result instanceof JsObject && ["done", "value"].every((key) => isHeld(heap, result, key))
+    )) {
+      throw heap.refuseValue("a yield* whose iterator gives results that run code");
+    }
+    const isDone = heap.test(getTruth(heap.get(result, "done")));
+    return { isDone, value: heap.get(result, "value") };
+  };
+  for (let result = readResult(next); ; result = readResult(next)) {
+    if (result.isDone) return result.value;
+    try {
+      give(result.value);
+    } catch (error) {
+      if (!(error instanceof Left)) throw error;
+      const ending = heap.get(iterator, "return");
+      if (ending !== undefined && ending !== null && !readResult(ending).isDone) {
+        throw heap.refuseValue("a yield in a generator that is closing");
+      }
+      throw error;
+    }
+  }
+};
 
 /** Takes the values of a generator until take gives a result, where each yield waits for take. */
 export const takeValues = <Result>(

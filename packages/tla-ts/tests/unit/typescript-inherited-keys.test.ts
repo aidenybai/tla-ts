@@ -34,6 +34,8 @@ describe("the proof of a key that every object inherits", () => {
     [COUNTS, 'return typeof counts["constructor"];', 'exit.value === "function"'],
     [COUNTS, 'return Object.hasOwn(counts, "toString");', "exit.value === false"],
     [COUNTS, 'return Object.hasOwn(counts, "toString");', "exit.value === true"],
+    [COUNTS, 'return "toString" in counts;', "exit.value === true"],
+    [COUNTS, 'return "toString" in counts;', "exit.value === false"],
     [COUNTS, "return (counts as any).valueOf === 1;", "exit.value === false"],
     [COUNTS, "return counts.toString === ({} as any).toString;", "exit.value === true"],
     [
@@ -85,6 +87,46 @@ describe("the proof of a key that every object inherits", () => {
     expect(isProved(createClaim(given, body, claim))).toBe(false);
   });
 
+  it("knows only the type of in for a value of any type", () => {
+    const body = 'return "a" in (value as any);';
+    const claim = (text: string) => createClaim("value: unknown", body, text);
+    expect(isProved(claim('typeof exit.value === "boolean"'))).toBe(true);
+    expect(isProved(claim("exit.value === true"))).toBe(false);
+    expect(isProved(claim("exit.value === false"))).toBe(false);
+    expect(isProved(claim("false"))).toBe(false);
+  });
+
+  it.each([
+    [
+      "value: unknown",
+      'if (typeof value !== "string") return true; "a" in (value as any); return false;',
+      "exit.value === true",
+      "exit.value === false",
+    ],
+    [
+      "value: unknown",
+      'let count = 0; const key: any = { toString: () => { count += 1; return "a"; } }; key in (value as any); return count;',
+      "exit.value === 1",
+      "exit.value === 0",
+    ],
+    [
+      COUNTS,
+      'return ("a" in counts) === Object.hasOwn(counts, "a");',
+      "exit.value === true",
+      "exit.value === false",
+    ],
+  ])("follows in: %s, %s", (given, body, right, wrong) => {
+    expect(isProved(createClaim(given, body, right))).toBe(true);
+    expect(isProved(createClaim(given, body, wrong))).toBe(false);
+  });
+
+  it("lets in run the code of a value of any type", () => {
+    const given = "value: unknown, item: { a: number }";
+    const body = 'item.a = 1; "a" in (value as any); return item.a;';
+    expect(isProved(createClaim(given, body, 'typeof exit.value === "number"'))).toBe(true);
+    expect(isProved(createClaim(given, body, "exit.value === 1"))).toBe(false);
+  });
+
   it("takes the method of every object where the type has no index signature", () => {
     const claim = createClaim(VALUE, 'return value.hasOwnProperty("a");', "exit.value === true");
     expect(isProved(claim)).toBe(true);
@@ -108,7 +150,6 @@ describe("the proof of a key that every object inherits", () => {
       "const kind = typeof counts.toString; return kind === 'function' || kind === 'number';",
       "exit.value === true",
     ],
-    [COUNTS, 'return "toString" in counts;', "exit.value === true"],
     [
       COUNTS,
       'delete (counts as any).toString; return Object.hasOwn(counts, "toString");',

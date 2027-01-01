@@ -975,6 +975,12 @@ export const createGlobals = (
         first ??= joined.size === end ? [...joined.values()] : [];
       };
       for (const value of [receiver, ...args]) {
+        if (isOpaque(value)) {
+          heap.requireOfAnyKind(value);
+          heap.runHiddenCode("what a concat throws");
+          loseLength();
+          continue;
+        }
         if (isMaybeSpread(value)) {
           const spread = runHiddenSpread(value);
           if (spread === undefined) loseLength();
@@ -988,7 +994,8 @@ export const createGlobals = (
         }
         const given = heap.get(value, "length");
         if (given instanceof Symbolic && given.type === "number") {
-          tools.requireData(value);
+          if (isFromCaller(value)) heap.runHiddenCode("what a concat throws");
+          else tools.requireData(value);
           loseLength();
           continue;
         }
@@ -1599,8 +1606,11 @@ export const createGlobals = (
       }
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
       if (args.length === 0) return "";
-      if (args[0] instanceof Symbolic && args[0].type === "string") return args[0];
-      return typeof args[0] === "symbol" ? String(args[0]) : heap.toText(args[0]);
+      if (typeof args[0] === "symbol") return String(args[0]);
+      const primitive = heap.toPrimitive(args[0], "string");
+      return primitive instanceof Symbolic && primitive.type === "string"
+        ? primitive
+        : heap.toText(primitive);
     },
     String,
   );
