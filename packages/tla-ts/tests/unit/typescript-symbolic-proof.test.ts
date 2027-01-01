@@ -1061,6 +1061,36 @@ return isRefused && encodeURIComponent("a b/\u00e9") === "a%20b%2F%C3%A9" && dec
     new TextEncoder().encode("\u00e9").join() === "195,169";`,
   ],
   [
+    "calls and extends the classes of the host as JavaScript does",
+    `class Coder extends TextEncoder {
+    count(text) { return this.encode(text).length; }
+}
+class Numbers extends Intl.NumberFormat {
+    double(value) { return this.format(2 * value); }
+}
+class Work extends Function {
+    twice(value) { return this(this(value)); }
+}
+const names = [];
+for (const run of [() => TextEncoder(), () => Intl.Segmenter(), () => Intl.PluralRules("en"), () => Intl.NumberFormat("en"), () => Intl.Collator()]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+const coder = new Coder();
+return names.join() === "TypeError,TypeError,TypeError,none,none" && coder.count("\u00e9") === 2 && coder instanceof Coder && coder instanceof TextEncoder &&
+    new Numbers("en").double(1000) === "2,000" && Intl.NumberFormat("en").format(1000) === "1,000" && new Work("value", "return value + 1").twice(1) === 3;`,
+  ],
+  [
+    "extends only constructors with a prototype",
+    `const names = [];
+for (const Parent of [undefined, 1, {}, () => 1, Math.max, function () {}.bind(null), function* () {}, Proxy, Object.assign(function () {}, { prototype: 1 }), null, function () {}, class {}, Map]) {
+    try { class Child extends Parent {} names.push("none"); } catch (error) { names.push(error.name); }
+}
+class Plain {}
+class Bare extends null {}
+return names.slice(0, 9).every((name) => name === "TypeError") && names.slice(9).join() === "none,none,none,none" &&
+    Object.getPrototypeOf(Plain.prototype) === Object.prototype && Object.getPrototypeOf(Bare.prototype) === null;`,
+  ],
+  [
     "executes patterns",
     `const pattern = /(?<key>[a-z])(\\d)?/dg;
 const first = pattern.exec("a1b");
