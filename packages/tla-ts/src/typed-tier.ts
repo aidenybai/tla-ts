@@ -15153,6 +15153,9 @@ const search = (
   };
   const fingerprintState = (state: Plain[]) =>
     stateFingerprinter.fingerprint(isRepresented ? compiled.represent(state) : state);
+  const dbg: string[] = [];
+  const dbgTags: number[] = [];
+  const dbgTag = (tag: number) => { while (dbgTags.length < fingerprints.size >> 1) dbgTags.push(tag); };
   const addFingerprint = (state: Plain[]) => {
     fingerprintState(state);
     addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
@@ -15782,7 +15785,22 @@ const search = (
       return joinRanges(threads.searchFingerprints(shared, !isMerging));
     },
     forEachFingerprintRun: (innerVisit) => {
+      dbgTag(1);
       addLastFingerprints();
+      dbgTag(3);
+      {
+        const seen = new Map<string, number>();
+        let shown = 0;
+        for (let index = 0; index < fingerprints.size >> 1; index++) {
+          const page = fingerprints.pages[Math.floor((2 * index) / FINGERPRINT_PAGE_SIZE)];
+          const offset = (2 * index) & (FINGERPRINT_PAGE_SIZE - 1);
+          const key = `${page[offset]},${page[offset + 1]}`;
+          const known = seen.get(key);
+          if (known !== undefined && shown++ < 8) dbg.push(`DUP ${key} at ${known} tag ${dbgTags[known]} and ${index} tag ${dbgTags[index]}`);
+          seen.set(key, index);
+        }
+        if (shown > 0) globalThis.process.stderr.write(`DBG held ${fingerprints.size >> 1} distinct ${statistics.distinct} dups ${shown}\n${dbg.join("\n")}\n`);
+      }
       freeArray(table.hashes);
       visitRuns(fingerprints, innerVisit);
     },
@@ -16156,11 +16174,28 @@ const search = (
       return true;
     };
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
+      dbgTag(2);
       freeChunks.push(result);
       unread.page = keys.pages.length - 1;
       unread.data = keys.pages[unread.page];
       unread.position = keys.size;
       moveReader(chunkEnd);
+    };
+    const dbgCheck = (result: TypedChunkResult, merged: number) => {
+      dbgTag(1);
+      if (!result.isFingerprinted) { if (dbg.length < 40) dbg.push(`plain chunk ${merged}+${result.count} flag ${isFingerprintedOnRead}`); return; }
+      const cursor = { data: result.inputBytes, position: 0 };
+      let record = 0;
+      for (let index = 0; index < result.count; index++) {
+        const state = compiled.decode(cursor);
+        fingerprintState(state);
+        const low = result.records[record] | 0;
+        const high = result.records[record + 1] | 0;
+        if (low !== stateFingerprinter.words[0] || high !== stateFingerprinter.words[1]) {
+          if (dbg.length < 40) dbg.push(`WRONG at ${merged}+${index} of ${result.count} failed ${result.isFailed} missing ${result.isRecordMissing} state ${JSON.stringify(state)} got ${low},${high} want ${stateFingerprinter.words.join()} records ${getRecordCount()} pools ${program.plains.recPoolList.map((each) => `${each.count}/${each.fpChunkMode}/${each.fpDirty}/${each.tablesVersion}`).join()}`);
+        }
+        record += headWords + stepWords * result.records[record + 3];
+      }
     };
     const addStates = (result: TypedChunkResult, merged: number, source: Int32Array) => {
       const count = result.count;
@@ -16218,6 +16253,8 @@ const search = (
       }
       chunks.delete(merged);
       const chunkEnd = merged + result.count;
+      dbgCheck(result, merged);
+      if (result.isFailed) dbg.push(`partial ${merged}+${result.count} missing ${result.isRecordMissing}`);
       if (packedStates !== undefined) {
         packedStates.escapes += result.escapes ?? 0;
         for (const value of result.hashedValues ?? []) packedStates.values.add(value);
