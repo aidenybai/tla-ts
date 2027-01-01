@@ -14,6 +14,7 @@ import {
   Symbolic,
   type ArrayBase,
   type ClassField,
+  type DataProperty,
   type JsValue,
   type Key,
   type MemberKey,
@@ -110,6 +111,16 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     openings.push({ object, path, fill: fillAt });
   };
 
+  const refill = (object: JsObject, key: MemberKey, created: DataProperty, path: string) => {
+    const old = object.properties.get(key);
+    object.properties.set(
+      key,
+      old?.kind === "data" && isOwnObject(old.value)
+        ? { ...created, value: heap.createOpaque(path) }
+        : created,
+    );
+  };
+
   const reopen = () => {
     hasReopened = true;
     for (const opening of openings.slice()) {
@@ -121,8 +132,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const isOfClass = (type: ts.Type) =>
     type.getSymbol()?.declarations?.some(ts.isClassLike) === true;
 
-  const isApartByClass = (left: ts.Type, right: ts.Type) =>
-    isOfClass(left) && (isOfClass(right) ? left.getSymbol() !== right.getSymbol() : isEmpty(right));
+  const isApartByClass = (left: ts.Type, right: ts.Type) => isOfClass(left) && isEmpty(right);
 
   const isComparable = (left: ts.Type, right: ts.Type) =>
     !isApartByClass(left, right) &&
@@ -185,7 +195,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return undefined;
   };
 
-  /** Adds a field that an index signature covers, or that only the type of another argument declares, where both arguments may be one object. */
   const declareShared = (object: JsObject, key: Key) => {
     if (typeof key !== "string" || object.className !== "Object" || object.properties.has(key)) {
       return;
@@ -213,13 +222,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     openings.push({
       object,
       path,
-      fill: (place) => {
-        object.properties.set(key, create(`${place}.${key}`));
-      },
+      fill: (place) => refill(object, key, create(`${place}.${key}`), `${place}.${key}`),
     });
   };
 
-  const createOptionalField = (type: ts.Type, path: string): Property & { kind: "data" } => ({
+  const createOptionalField = (type: ts.Type, path: string): DataProperty => ({
     ...createDataProperty(open(checker.getNullableType(type, ts.TypeFlags.Undefined), path)),
     optionalPath: path,
   });
@@ -343,6 +350,66 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     );
   };
 
+  const isExtending = (prototype: JsObject, base: JsObject | null) => {
+    for (let holder = prototype.prototype; holder !== null; holder = holder.prototype) {
+      if (holder === base) return true;
+    }
+    return false;
+  };
+
+  const listPrivateFields = (found: FoundClass | undefined) =>
+    (found?.listFields() ?? []).filter((field) => field.key instanceof PrivateName);
+
+  const getPrivatePath = (place: string, field: ClassField, fields: readonly ClassField[]) => {
+    const hasTwin = fields.some(
+      (other) => other !== field && other.node.name.getText() === field.node.name.getText(),
+    );
+    return `${place}.${field.node.name.getText()}${hasTwin ? ` ${fields.indexOf(field)}` : ""}`;
+  };
+
+  const isDeclaring = (property: ts.Symbol, field: ClassField) => {
+    const declared = property.valueDeclaration;
+    return (
+      declared !== undefined &&
+      ts.isPropertyDeclaration(declared) &&
+      isSameNode(declared.name, field.node.name)
+    );
+  };
+
+  const createPrivateField = (type: ts.Type, field: ClassField, path: string) => {
+    const constant = readConstantField(field);
+    if (constant !== undefined) return createDataProperty(constant);
+    const property = type.getProperties().find((member) => isDeclaring(member, field));
+    return property === undefined
+      ? createDataProperty(heap.createOpaque(path))
+      : createField(property, path);
+  };
+
+  const narrowClass = (object: JsObject, type: ts.Type, found: FoundClass, prototype: JsObject) => {
+    heap.setInitialPrototype(object, prototype);
+    for (const method of found.listMethods()) {
+      if (!object.properties.has(method.name)) {
+        heap.addField(object, method.name, method.property, { isInitial: true });
+      }
+    }
+    const path = `${object.opened} as ${checker.typeToString(type)}`;
+    const place = hasReopened ? heap.nameUnknown(path) : path;
+    const fields = listPrivateFields(found);
+    for (const field of fields.filter((inner) => !object.properties.has(inner.key))) {
+      const key = getPrivatePath("", field, fields);
+      const created = createPrivateField(type, field, `${place}${key}`);
+      heap.addField(object, field.key, created, { isInitial: !hasReopened });
+      openings.push({
+        object,
+        path,
+        fill: (next) => {
+          const name = `${next}${key}`;
+          refill(object, field.key, createPrivateField(type, field, name), name);
+        },
+      });
+    }
+  };
+
   const openObject = (type: ts.Type, path: string, choice: Choice, others: readonly JsObject[]) => {
     const declaration = type.getSymbol()?.declarations?.[0];
     const isAnonymous = declaration === undefined || !isLibraryNode(declaration);
@@ -364,7 +431,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const alias = isConstructor
       ? undefined
       : findAlias(type, path, choice, others, "Object", parent);
-    if (alias !== undefined) return alias;
+    if (alias !== undefined) {
+      if (found !== undefined && parent !== undefined && isExtending(parent, alias.prototype)) {
+        narrowClass(alias, type, found, parent);
+      }
+      return alias;
+    }
     const object = isConstructor
       ? openFunction(type, path)
       : heap.createObject("Object", parent ?? heap.getPrototype("Object"));
@@ -381,13 +453,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         `${path.split(/[.[]/)[0]} holds a ${checker.typeToString(type)} itself, not an instance of a class that extends it`,
       );
     }
-    const fields = (found?.listFields() ?? []).filter((field) => field.key instanceof PrivateName);
-    const getPrivatePath = (place: string, field: ClassField) => {
-      const hasTwin = fields.some(
-        (other) => other !== field && other.node.name.getText() === field.node.name.getText(),
-      );
-      return `${place}.${field.node.name.getText()}${hasTwin ? ` ${fields.indexOf(field)}` : ""}`;
-    };
+    const fields = listPrivateFields(found);
     for (const method of found?.listMethods() ?? []) {
       object.properties.set(method.name, method.property);
     }
@@ -431,20 +497,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           continue;
         }
         const fieldPath =
-          field === undefined ? `${place}.${String(key)}` : getPrivatePath(place, field);
-        const old = object.properties.get(key);
+          field === undefined ? `${place}.${String(key)}` : getPrivatePath(place, field, fields);
         filled.add(key);
-        const created = createField(property, fieldPath);
-        object.properties.set(
-          key,
-          old?.kind === "data" && isOwnObject(old.value)
-            ? { ...created, value: heap.createOpaque(fieldPath) }
-            : created,
-        );
+        refill(object, key, createField(property, fieldPath), fieldPath);
       }
       for (const field of fields) {
         if (filled.has(field.key)) continue;
-        const value = readConstantField(field) ?? heap.createOpaque(getPrivatePath(place, field));
+        const value =
+          readConstantField(field) ?? heap.createOpaque(getPrivatePath(place, field, fields));
         object.properties.set(field.key, createDataProperty(value));
       }
     });

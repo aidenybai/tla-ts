@@ -366,6 +366,62 @@ TLA.contract(read, ({ args, exit }) => exit.ok && ${claim});
   });
 });
 
+describe("contracts on two arguments of related classes", () => {
+  const CLASSES = `
+export class User {
+  id = 0;
+  #own = 0;
+  get(): number { return this.#own; }
+  set(next: number): void { this.#own = next; }
+  kind(): number { return 1; }
+}
+export class Member extends User {
+  #own = 0;
+  own(): number { return this.#own; }
+  setOwn(next: number): void { this.#own = next; }
+}
+export class Admin extends Member {
+  #own = 0;
+  #double(): number { return this.#own * 2; }
+  rank(): number { return this.#own; }
+  setRank(next: number): void { this.#own = next; }
+  rise(): number { this.#own = 4; return this.#double(); }
+  kind(): number { return 2; }
+}`;
+  const ORDERS = ["user: User, admin: Admin", "admin: Admin, user: User"];
+  const createUse = (parameters: string, body: string, claim: string) => `
+${CLASSES}
+export const run = (${parameters}): any => { ${body} };
+TLA.contract(run, ({ exit }) => exit.ok && (${claim}));
+`;
+
+  it.each([
+    ["user.id = 1; admin.setRank(2); return admin.rank();", "exit.value === 2"],
+    ["user.id = 1; return admin.rise();", "exit.value === 8"],
+    ["user.get(); return admin.kind();", "exit.value === 2"],
+    ["user.id = 1; return admin instanceof Admin;", "exit.value"],
+    ["user.get(); return admin.own() === admin.own();", "exit.value"],
+    ["Object.freeze(user); admin.setRank(4); return admin.rank();", "exit.value === 4"],
+  ])("prove what %s does", (body, claim) => {
+    for (const parameters of ORDERS) {
+      expect(isProved(createUse(parameters, body, claim))).toBe(true);
+    }
+  });
+
+  it.each([
+    ["user.id = 1; admin.id = 2; return user.id;", "exit.value === 1"],
+    ["user.id = 1; admin.id = 2; return user.id;", "exit.value === 2"],
+    ["user.get(); return user.kind();", "exit.value === 1"],
+    ["return (user as any) === admin;", "!exit.value"],
+    ["user.get(); return admin.own() === admin.rank();", "exit.value"],
+    ["user.get(); return admin.get() === admin.own();", "exit.value"],
+  ])("refuse what %s doesn't always do", (body, claim) => {
+    for (const parameters of ORDERS) {
+      expect(isProved(createUse(parameters, body, claim))).toBe(false);
+    }
+  });
+});
+
 describe("contracts on an argument of any kind", () => {
   const createCheck = (type: string, body: string, claim: string) => `
 const kept = {};

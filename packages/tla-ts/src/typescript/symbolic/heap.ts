@@ -466,7 +466,7 @@ export const createHeap = (
 
   const addField = (
     object: JsObject,
-    key: Key,
+    key: MemberKey,
     property: Property,
     options: { isInitial: boolean },
   ) => {
@@ -475,6 +475,15 @@ export const createHeap = (
     for (const epoch of [...epochs, ...visits.map((visit) => visit.hidden)]) {
       const state = epoch.objects.get(object);
       if (state !== undefined && !state.properties.has(key)) state.properties.set(key, property);
+    }
+  };
+
+  const setInitialPrototype = (object: JsObject, prototype: JsObject) => {
+    const former = object.prototype;
+    object.prototype = prototype;
+    for (const epoch of [...epochs, ...visits.map((visit) => visit.hidden)]) {
+      const state = epoch.objects.get(object);
+      if (state?.prototype === former) state.prototype = prototype;
     }
   };
 
@@ -2675,6 +2684,7 @@ export const createHeap = (
     createFitting,
     isOfAnyKind,
     addField,
+    setInitialPrototype,
     requireOfAnyKind,
     readHiddenPrototype,
     isFrozenArgument: (value: Symbolic) => frozenArguments.has(value.key),

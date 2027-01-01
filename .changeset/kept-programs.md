@@ -23,6 +23,9 @@ These false claims no longer prove:
 - a claim that a class can always extend a constructor that the caller passes, which fails for a bound one such as `Shape.bind(null)`
 - a claim that `path.format` always throws
 - a claim that an argument of type `{}` or `object` is never a list, a function or one of JavaScript's own objects, such as `value !== globalThis`
+- a claim that an object with an index signature, such as `{ [key: string]: number }`, lacks a key
+- a claim that two private fields with the same name in a class and its parent hold the same value
+- a claim that a value of a type parameter equals itself, such as `exit.value === args[0].value`, which fails for `NaN`
 - a claim about `concat` where a hidden getter of an argument may change what the claim reads
 - a claim that depends on a built-in such as `Math.max` or `Array.prototype.push` after `{ ...value }`, where nothing is known about the type of `value` and its getters may replace the built-in
 
@@ -36,7 +39,7 @@ Where the caller's code may run a callback that counts, as in `count++`, the pro
 
 The prover now follows a method that the program runs through `call`, `apply` or `bind`, such as `this.#raise.call(this)`. It also knows the value of a private field that holds a literal and that no code of its class writes.
 
-A package that the program imports now slows a proof down less. The prover parses a file of it only when its text may write what the proof reads.
+The prover now looks for code in imported packages that writes what the proof reads. It parses a file only when its text may hold such a write. The search adds about 20 to 60 milliseconds for a large package such as `motion`.
 
 The prover no longer runs every function again when a run of one function learns something that only this function uses.
 
