@@ -34,7 +34,12 @@ describe("the proof of a conversion that runs code of the caller", () => {
     ["(count: number) => number", "String(note)", "string"],
     ["[boolean, boolean]", "`${note}`", "string"],
     ["[boolean, boolean]", "Math.abs(note as any)", "number"],
-    ["[boolean, boolean]", "-note", "number"],
+    ["[boolean, boolean]", "+note", "number"],
+    ["() => void", "(note as any) < 1", "boolean"],
+    ["() => void", "(note as any) * 2", "number"],
+    ["() => void", "-(+note)", "number"],
+    ["() => void", "(note as any) * (2n as any)", "bigint"],
+    ["() => void", "(note as any) >>> (note as any)", "number"],
   ])("knows only the type of the result for %s in %s", (given, body, type) => {
     expect(isProved(given, body, `!exit.ok || typeof exit.value === "${type}"`)).toBe(true);
     expect(isProved(given, body, `exit.ok && typeof exit.value === "${type}"`)).toBe(false);
@@ -52,6 +57,31 @@ describe("the proof of a conversion that runs code of the caller", () => {
   ])("doesn't know the result for %s in %s", (given, body, value) => {
     expect(isProved(given, body, `!exit.ok || exit.value === ${value}`)).toBe(false);
   });
+
+  it.each([
+    ["() => void", "-note"],
+    ["() => void", "~note"],
+    ["() => void", "(note as any) * (note as any)"],
+    ["() => void", "(note as any) - (note as any)"],
+    ["() => void", "(note as any) * (2n as any)"],
+    ["() => void", "{ let count: any = note; count++; return count; }"],
+    ["() => void", "{ let count: any = note; return --count; }"],
+    ["[boolean, boolean]", "-note"],
+    ["{ run: () => void; other: any }", "(note.run as any) * note.other"],
+  ])("knows that %s may convert to a BigInt in %s", (given, body) => {
+    expect(isProved(given, body, '!exit.ok || typeof exit.value === "number"')).toBe(false);
+  });
+
+  it.each(["-note", "-(-note)", "~-note", "{ let count: any = note; count++; return count; }"])(
+    "knows that %s gives a number or a BigInt",
+    (body) => {
+      const isNumeric = 'typeof exit.value === "number" || typeof exit.value === "bigint"';
+      expect(isProved("() => void", body, `!exit.ok || ${isNumeric}`)).toBe(true);
+      expect(isProved("() => void", body, "!exit.ok || exit.value !== 5n")).toBe(false);
+      const isBigInt = '!exit.ok || typeof exit.value === "bigint"';
+      expect(isProved("() => void", body, isBigInt)).toBe(false);
+    },
+  );
 
   it("lets each conversion throw", () => {
     const body = `{

@@ -1682,9 +1682,16 @@ export const createInterpreter = (
     if (typeof first === "symbol" || typeof second === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
+    const isJoining = kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second));
+    if (relation === undefined && !isJoining && heap.testBigInts(first, second)) {
+      if (kind === Kind.GreaterThanGreaterThanGreaterThanToken) {
+        throw heap.createError("TypeError", "BigInts have no unsigned right shift, use >> instead");
+      }
+      return heap.createBigInt();
+    }
     if (
       relation === undefined &&
-      !(kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second))) &&
+      !isJoining &&
       (typeof first === "bigint" || typeof second === "bigint")
     ) {
       if (typeof first !== "bigint" || typeof second !== "bigint") {
@@ -1721,9 +1728,7 @@ export const createInterpreter = (
       const remainder = getArithmetic("%", mask === first ? second : first, size, heap.node);
       return getArithmetic("%", getArithmetic("+", remainder, size, heap.node), size, heap.node);
     }
-    if (kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second))) {
-      return heap.joinTexts(first, second);
-    }
+    if (isJoining) return heap.joinTexts(first, second);
     const operator = OPERATORS.get(kind);
     if (relation === undefined && (isUnknown(first) || isUnknown(second))) {
       for (const value of [first, second]) heap.requireDescribed(value);
@@ -2095,7 +2100,13 @@ export const createInterpreter = (
     if (operator === Kind.PlusPlusToken || operator === Kind.MinusMinusToken) {
       let before: JsValue = undefined;
       let after: JsValue = undefined;
-      update(node.operand, scope, (value) => {
+      update(node.operand, scope, (given) => {
+        const value = heap.toPrimitive(given, "number");
+        if (heap.testBigInts(value)) {
+          before = heap.createBigInt();
+          after = heap.createBigInt();
+          return { value: after };
+        }
         before = typeof value === "bigint" ? value : applyBinary(Kind.MinusToken, value, 0);
         after = applyBinary(
           operator === Kind.PlusPlusToken ? Kind.PlusToken : Kind.MinusToken,
@@ -2113,9 +2124,14 @@ export const createInterpreter = (
     if (typeof primitive === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
+    if (operator !== Kind.PlusToken && heap.testBigInts(primitive)) return heap.createBigInt();
     heap.requireDescribed(primitive);
     if (!isPrimitive(primitive)) {
-      if (operator === Kind.TildeToken) return ~Number(heap.toConcrete(primitive));
+      if (operator === Kind.TildeToken) {
+        return isUnknown(primitive)
+          ? heap.createUnknown("number")
+          : ~Number(heap.toConcrete(primitive));
+      }
       return operator === Kind.PlusToken
         ? realm.toNumber(primitive)
         : applyBinary(Kind.AsteriskToken, realm.toNumber(primitive), -1);

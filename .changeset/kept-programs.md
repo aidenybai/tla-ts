@@ -42,6 +42,8 @@ The prover now converts the arguments of `DataView`, `ArrayBuffer`, `SharedArray
 
 A function that returns a boolean and has a contract may now write module state or call code that the prover can't follow. The claim that it always returns `true` stays. The prover now follows a `using` declaration. It still stops where an error from the disposal hides another error.
 
+An export that the prover leaves out may read a field by a key that only a run knows, such as `held[key]`. Laws beside it prove, and the output says that the export changes nothing that they read. A law still stops where the export writes a key that the law reads, such as `held[key].max = value` beside `Math.max`.
+
 Where the caller's code may run a callback that counts, as in `count++`, the prover knows that the variable only moves in one direction from the value it held before.
 
 The prover now follows a method that the program runs through `call`, `apply` or `bind`, such as `this.#raise.call(this)`. It also knows the value of a private field that holds a literal and that no code of its class writes.
@@ -50,7 +52,7 @@ The prover now looks for code in imported packages that writes what the proof re
 
 The prover now follows a generator that a `for` loop, a spread or `yield*` runs to its end or leaves early. It stops where the program changes the methods of the generator, or where `yield*` takes results that run code as it reads them.
 
-The prover now follows `String`, `Number`, `+`, a template and `==` where they convert a function or a list of the caller, whose own methods may throw or give any text. It also follows `"key" in value` for a value of any type.
+The prover now follows `String`, `Number`, `+`, a template and `==` where they convert a function or a list of the caller, whose own methods may throw or give any text. It knows that such a value may give a BigInt, as in `-value`. It also follows `"key" in value` for a value of any type.
 
 The prover also reads an argument of type `unknown`, `{}` or `object` as the object that the program finds it equal to, as in `value === (item as any)`.
 

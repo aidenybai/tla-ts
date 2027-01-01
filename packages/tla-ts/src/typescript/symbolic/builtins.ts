@@ -603,7 +603,7 @@ export const createGlobals = (
     (value !== undefined || heap.has(heap.getObject(array), String(index)));
 
   const toNumber = (value: JsValue): JsValue => {
-    const primitive = heap.toPrimitive(value, "number");
+    const primitive = heap.settleNumber(heap.toPrimitive(value, "number"));
     if (typeof primitive === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
