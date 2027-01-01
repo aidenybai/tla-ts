@@ -671,14 +671,15 @@ WebToggleDetails(s, details) == IF WebHasAttr(s, details, N("open")) THEN WebDro
 \* Submission (§4.10.22), up to the navigation that it plans.
 WebSubmit(s, form, submitter, isByUser) ==
   LET isUnchecked == WebHasAttr(s, form, N("novalidate")) \/ (submitter # form /\ WebHasAttr(s, submitter, N("formnovalidate")))
-      judged == WebFold(LAMBDA acc, x : SetSlots(acc, x, [isJudged |-> TRUE]), s, WebControls(s, form, WebListed))
+      judged == WebFold(LAMBDA acc, x : SetSlots(acc, x, [isJudged |-> TRUE]), SetSlots(s, form, [isSubmitting |-> TRUE]), WebControls(s, form, WebListed))
       checked == IF isUnchecked THEN Ok(judged, True) ELSE WebCheckForm(judged, form)
       fired == WebFireWith(checked.s, form, "SubmitEvent", N("submit"),
                            [bubbles |-> True, cancelable |-> True, submitter |-> IF submitter = form THEN Null ELSE submitter])
+      Ended(t) == SetSlots(t, form, [isSubmitting |-> FALSE])
   IN CASE ~WebIsConnected(s, form) \/ WebFlag(s, form, "isSubmitting") -> s
-       [] Val(checked) = False -> checked.s
-       [] Val(fired) = False -> fired.s
-       [] OTHER -> NavSubmit(fired.s, form, submitter, isByUser)
+       [] Val(checked) = False -> Ended(checked.s)
+       [] Val(fired) = False -> Ended(fired.s)
+       [] OTHER -> NavSubmit(Ended(fired.s), form, submitter, isByUser)
 HTMLFormElement_requestSubmit(s, this, a) ==
   LET submitter == a[1]
       isButton == \/ WebIsHtml(s, submitter, {N("button")}) /\ WebButtonType(s, submitter) = N("submit")

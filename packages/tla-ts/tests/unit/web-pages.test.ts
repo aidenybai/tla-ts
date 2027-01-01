@@ -46,6 +46,24 @@ if (String(written) !== "#000000,#ff00ff,color(srgb 1 none 1)") throw new Error(
   ).toEqual([undefined, undefined]);
 });
 
+// https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm
+it("submits a form once when its submit and invalid events ask for it again", async () => {
+  expect(
+    await checkPage(`<form id="order" target="none"><input id="count" required><button id="send"></button></form>
+<script>
+const seen = [];
+count.oninvalid = () => { seen.push("invalid"); if (seen.length < 9) send.click(); };
+order.onsubmit = (event) => { event.preventDefault(); seen.push("submit"); if (seen.length < 9) order.requestSubmit(); };
+send.click();
+count.value = "2";
+send.click();
+send.click();
+order.remove();
+if (String(seen) !== "invalid,submit,submit") throw new Error("the form fires " + seen);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply
 it("lays out rows of vertical items, a table part in a line, boxes that have no room, sizes from a ratio, keyframes with references and trimmed columns", async () => {
   expect(
