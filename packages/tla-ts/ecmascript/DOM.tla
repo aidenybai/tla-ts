@@ -3849,6 +3849,7 @@ RECURSIVE FocusIsShown(_, _)
 RECURSIVE FocusKeyed(_)
 RECURSIVE WebHoldsFocus(_, _)
 RECURSIVE WebHoldsFlat(_, _, _)
+RECURSIVE WebIsUnslotted(_, _)
 RECURSIVE HTMLElement_get_innerText(_, _)
 RECURSIVE HTMLElement_get_outerText(_, _)
 RECURSIVE WebLinesOf(_, _, _, _)
@@ -60880,7 +60881,8 @@ WebOpenDialog(s, dialog, isModal, source) ==
       isStopped == Val(fired) = False \/ WebIsOpen(s1, dialog) \/ (isModal /\ (~WebIsConnected(s1, dialog) \/ WebIsShowing(s1, dialog)))
       s2 == WebSetText(WebQueueToggle(s1, dialog, "dialogToggle", N("closed"), N("open"), source), dialog, N("open"), <<>>).s
       s3 == IF isModal THEN WebEnterTop(SetSlots(s2, dialog, [isModal |-> TRUE]), dialog) ELSE s2
-      s4 == SetSlots(s3, dialog, [lastFocus |-> WebFocusedOf(s3, dialog)])
+      page == WebPageOfNode(s3, dialog)
+      s4 == SetSlots(s3, dialog, [lastFocus |-> IF page = 0 THEN Null ELSE UserFocus(s3, WebTopPage(s3, page)).focused])
       s5 == WebHideUntil(s4, doc, WebPopoverAbove(s4, dialog, Null), FALSE, TRUE)
   IN CASE WebIsOpen(s, dialog) -> IF WebIsModal(s, dialog) = isModal THEN Ok(s, Undefined) ELSE WebThrow(s, "InvalidStateError")
        [] isModal /\ isUnfit -> WebThrow(s, "InvalidStateError")
@@ -66031,7 +66033,7 @@ HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
 WebFocusOn(s, this, a) ==
   LET isRoot == WebIsActive(s, WebRootHost(s, this)) /\ this = WebDocumentElement(s, O(s, this).slots.doc) /\ WebFocusArea(s, this) = Null
       area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null
-      now == WebPage(s).focused
+      isHeld == (isRoot \/ area # Null) /\ FocusNow(s, WebTopPage(s, s.realmId)) = FocusChain(s, s.realmId, IF isRoot THEN Null ELSE area)
       way == IF "focusVisible" \in DOMAIN a[1] THEN IF a[1]["focusVisible"] = False THEN "hidden" ELSE "shown" ELSE IF WebState(s).isPointed THEN "plain" ELSE "shown"
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
       noted == SetWebPage(SetWebState(s, [focusWay |-> way]), [startAt |-> area])
@@ -66040,7 +66042,8 @@ WebFocusOn(s, this, a) ==
         LET how == [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]
             shown == ViewShow(state, IF isRoot THEN this ELSE area, how).s
         IN IF isRoot THEN shown ELSE IF EditIsText(shown, area) THEN FieldShown(shown, area, [how EXCEPT !.isNearest = TRUE]) ELSE shown
-  IN Ok(IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null)) ELSE IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
+  IN Ok(IF isHeld \/ (~isRoot /\ area = Null) THEN s ELSE IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null))
+        ELSE IF frame # 0 THEN Shown(WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s) ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
 WebFocusSelects(s, area) ==
   LET doc == O(s, area).slots.doc
       selected == WebPage(s).selected
@@ -66068,7 +66071,9 @@ Document_hasFocus(s, this, a) ==
 FocusFixed(s) ==
   LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused) /\ ~FocusScrolls(s, page.focused)
       lost == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, IsLost)
-  IN IF WebState(s).isFocusing THEN WebFold(LAMBDA acc, id : SetWebPageAt(acc, id, [focused |-> Null]), s, lost) ELSE s
+      Fixed(acc, id) ==
+        IF \E entry \in Range(FocusNow(acc, WebTopPage(acc, id))) : entry.id = id THEN WebInPage(acc, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE SetWebPageAt(acc, id, [focused |-> Null])
+  IN IF WebState(s).isFocusing THEN WebFold(Fixed, s, lost) ELSE s
 WebFocusRemoved(s, node) ==
   LET id == IF WebPageOfNode(s, node) = 0 THEN s.realmId ELSE WebPageOfNode(s, node)
       focused == WebPageAt(s, id).focused
@@ -66089,7 +66094,9 @@ FocusIsShown(s, node) ==
   LET way == WebState(s).focusWay IN WebFocusedOf(s, node) = node /\ way # "hidden" /\ (way = "shown" \/ FocusTakesKeys(s, node))
 FocusKeyed(s) == IF WebState(s).focusWay = "shown" /\ ~WebState(s).isPointed THEN s ELSE SetWebState(WebUnstyled(s), [focusWay |-> "shown", isPointed |-> FALSE])
 WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
-WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ (~LayoutIsTop(s, below) /\ WebHoldsFlat(s, node, WebFlatParent(s, below)))
+WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ (~LayoutIsTop(s, below) /\ ~WebIsUnslotted(s, below) /\ WebHoldsFlat(s, node, WebFlatParent(s, below)))
+WebIsUnslotted(s, node) ==
+  LET parent == WebLink(s, node, "parent") IN IF parent = Null \/ WebLink(s, node, "assigned") # Null THEN FALSE ELSE WebShadowOf(s, parent) # Null
 HTMLElement_get_innerText(s, this) ==
   IF WebIsRendered(s, this) THEN TextRendered(s, this) ELSE Node_get_textContent(s, this)
 HTMLElement_get_outerText(s, this) == HTMLElement_get_innerText(s, this)

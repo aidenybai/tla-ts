@@ -174,7 +174,8 @@ WebOpenDialog(s, dialog, isModal, source) ==
       isStopped == Val(fired) = False \/ WebIsOpen(s1, dialog) \/ (isModal /\ (~WebIsConnected(s1, dialog) \/ WebIsShowing(s1, dialog)))
       s2 == WebSetText(WebQueueToggle(s1, dialog, "dialogToggle", N("closed"), N("open"), source), dialog, N("open"), <<>>).s
       s3 == IF isModal THEN WebEnterTop(SetSlots(s2, dialog, [isModal |-> TRUE]), dialog) ELSE s2
-      s4 == SetSlots(s3, dialog, [lastFocus |-> WebFocusedOf(s3, dialog)])
+      page == WebPageOfNode(s3, dialog)
+      s4 == SetSlots(s3, dialog, [lastFocus |-> IF page = 0 THEN Null ELSE UserFocus(s3, WebTopPage(s3, page)).focused])
       s5 == WebHideUntil(s4, doc, WebPopoverAbove(s4, dialog, Null), FALSE, TRUE)
   IN CASE WebIsOpen(s, dialog) -> IF WebIsModal(s, dialog) = isModal THEN Ok(s, Undefined) ELSE WebThrow(s, "InvalidStateError")
        [] isModal /\ isUnfit -> WebThrow(s, "InvalidStateError")

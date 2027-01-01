@@ -131,10 +131,11 @@ HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
       \* A label that can't have the focus gives it to its control, as in every browser.
       target == IF control # Null /\ WebFocusArea(s, this) = Null THEN control ELSE this
   IN IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, target, a)) ELSE Ok(s, Undefined)
+\* What has the focus already neither moves it nor scrolls (https://html.spec.whatwg.org/multipage/interaction.html#focusing-steps).
 WebFocusOn(s, this, a) ==
   LET isRoot == WebIsActive(s, WebRootHost(s, this)) /\ this = WebDocumentElement(s, O(s, this).slots.doc) /\ WebFocusArea(s, this) = Null
       area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null
-      now == WebPage(s).focused
+      isHeld == (isRoot \/ area # Null) /\ FocusNow(s, WebTopPage(s, s.realmId)) = FocusChain(s, s.realmId, IF isRoot THEN Null ELSE area)
       way == IF "focusVisible" \in DOMAIN a[1] THEN IF a[1]["focusVisible"] = False THEN "hidden" ELSE "shown" ELSE IF WebState(s).isPointed THEN "plain" ELSE "shown"
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
       noted == SetWebPage(SetWebState(s, [focusWay |-> way]), [startAt |-> area])
@@ -143,7 +144,8 @@ WebFocusOn(s, this, a) ==
         LET how == [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]
             shown == ViewShow(state, IF isRoot THEN this ELSE area, how).s
         IN IF isRoot THEN shown ELSE IF EditIsText(shown, area) THEN FieldShown(shown, area, [how EXCEPT !.isNearest = TRUE]) ELSE shown
-  IN Ok(IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null)) ELSE IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
+  IN Ok(IF isHeld \/ (~isRoot /\ area = Null) THEN s ELSE IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null))
+        ELSE IF frame # 0 THEN Shown(WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s) ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
 \* Where the selection goes as a script focuses what takes text: before a text control, or to the start of an editing host's text.
 WebFocusSelects(s, area) ==
   LET doc == O(s, area).slots.doc
@@ -169,11 +171,14 @@ Window_focus(s, this, a) ==
 Window_blur(s, this, a) == Ok(s, Undefined)
 Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
-\* What focus fixes up in a frame: a page whose focused element can't have the focus any longer loses it, which no event tells of (HTML §6.6.4).
+\* What focus fixes up in a frame: a page whose focused element can't have the focus any longer gives it to its viewport
+\* (https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering).
 FocusFixed(s) ==
   LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused) /\ ~FocusScrolls(s, page.focused)
       lost == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, IsLost)
-  IN IF WebState(s).isFocusing THEN WebFold(LAMBDA acc, id : SetWebPageAt(acc, id, [focused |-> Null]), s, lost) ELSE s
+      Fixed(acc, id) ==
+        IF \E entry \in Range(FocusNow(acc, WebTopPage(acc, id))) : entry.id = id THEN WebInPage(acc, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE SetWebPageAt(acc, id, [focused |-> Null])
+  IN IF WebState(s).isFocusing THEN WebFold(Fixed, s, lost) ELSE s
 \* The focus of a page whose focused element left it, which no event tells of.
 WebFocusRemoved(s, node) ==
   LET id == IF WebPageOfNode(s, node) = 0 THEN s.realmId ELSE WebPageOfNode(s, node)
@@ -198,7 +203,10 @@ FocusIsShown(s, node) ==
 \* Shows where the focus is once keys are used.
 FocusKeyed(s) == IF WebState(s).focusWay = "shown" /\ ~WebState(s).isPointed THEN s ELSE SetWebState(WebUnstyled(s), [focusWay |-> "shown", isPointed |-> FALSE])
 WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
-WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ (~LayoutIsTop(s, below) /\ WebHoldsFlat(s, node, WebFlatParent(s, below)))
+WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ (~LayoutIsTop(s, below) /\ ~WebIsUnslotted(s, below) /\ WebHoldsFlat(s, node, WebFlatParent(s, below)))
+\* Whether a shadow host's child has no slot, so that the flat tree leaves it out.
+WebIsUnslotted(s, node) ==
+  LET parent == WebLink(s, node, "parent") IN IF parent = Null \/ WebLink(s, node, "assigned") # Null THEN FALSE ELSE WebShadowOf(s, parent) # Null
 
 \* innerText and outerText (HTML §3.2.7).
 HTMLElement_get_innerText(s, this) ==
