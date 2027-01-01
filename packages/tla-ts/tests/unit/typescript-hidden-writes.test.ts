@@ -2166,6 +2166,28 @@ TLA.contract(put, ({ exit }) => exit.ok && exit.value === ${claim});
     }
   });
 
+  it("know that a bound class fits a type with a prototype and can't be extended", () => {
+    class Base {}
+    const extend = (Parent: typeof Base) => {
+      try {
+        return typeof class extends Parent {};
+      } catch {
+        return "thrown";
+      }
+    };
+    expect([extend(Base), extend(Base.bind(null))]).toEqual(["function", "thrown"]);
+    const extendBase = (claim: string) => `
+class Base {}
+export const extend = (Parent: typeof Base): string => {
+  try { class Own extends Parent {} return typeof Own; } catch { return "thrown"; }
+};
+TLA.contract(extend, ({ exit }) => exit.ok && (exit.value === ${claim}));
+`;
+    expect(isProved(extendBase('"function"'))).toBe(false);
+    expect(isProved(extendBase('"thrown"'))).toBe(false);
+    expect(isProved(extendBase('"function" || exit.value === "thrown"'))).toBe(true);
+  });
+
   it("give one answer for one constructor", () => {
     const extendTwice = (claim: string) => `
 export const put = (given: new () => object): any => {

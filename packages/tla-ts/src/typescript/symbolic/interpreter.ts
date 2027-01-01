@@ -1169,13 +1169,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.createError("TypeError", "Class extends value is not a constructor or null");
     }
     const inherited = heap.isObject(parent) ? heap.get(parent, "prototype") : null;
-    const hasOwnPrototype =
-      inherited === undefined &&
-      isFromCaller(parent) &&
+    const isExtendable =
+      !isFromCaller(parent) ||
       heap.test(heap.getUnknown(`${heap.getLabel(parent)} has a prototype`, "hasPrototype"));
     const parentPrototype =
-      heritage === undefined || hasOwnPrototype ? heap.getPrototype("Object") : inherited;
-    if (parentPrototype !== null && !heap.isObject(parentPrototype)) {
+      heritage === undefined || (inherited === undefined && isFromCaller(parent))
+        ? heap.getPrototype("Object")
+        : inherited;
+    if (!isExtendable || (parentPrototype !== null && !heap.isObject(parentPrototype))) {
       throw heap.createError("TypeError", "Class extends value does not have valid prototype");
     }
     const prototype = heap.createObject("Object", parentPrototype);
