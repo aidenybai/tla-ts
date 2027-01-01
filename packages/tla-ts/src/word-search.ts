@@ -1,14 +1,10 @@
 import { getNextSlot } from "./state-slots";
-import { hashScalar } from "./rule-hash";
 import { LANES, type LaneRunner } from "./rule-lanes";
 import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
 import type { PackedStates } from "./packed-states";
 import type { RuleProgram } from "./rule-program";
-import { HashPlanKind } from "./rule-plans";
 import { claimState, isClaimed, MERGED } from "./state-claims";
 import { HASHED_WORDS, hashStateWords } from "./state-codec";
-import type { FingerprintTables, HashStep } from "./state-hasher";
-import { INT_VALUE } from "./tlc/value-tags";
 import {
   addPage,
   DEOPT,
@@ -16,7 +12,6 @@ import {
   FIRST_UNCACHED_MASK,
   type ExpandWords,
   type WordExpander,
-  type WordFingerprinter,
   type FastEmitContext,
   type Plain,
   type StateTable,
@@ -28,8 +23,6 @@ const MINIMUM_LANES = 8;
 const MINIMUM_BATCH = 2;
 const MAXIMUM_FAILURES = 4;
 const EXPECTED_SUCCESSORS = 8;
-const HIGH = 1;
-const LOW = 0;
 
 type Invariant = (state: Plain[], parent?: Plain[]) => boolean;
 type NextStates = (state: Plain[], emit: (state: Plain[], isUnchanged: boolean) => void) => void;
@@ -1116,164 +1109,4 @@ export const createWordWorkerNext = (
     context.successors = batch.successors[parent];
     batch.finish(parent);
   };
-};
-
-const addZeros = (
-  lows: Int32Array,
-  highs: Int32Array,
-  count: number,
-  runs: Int32Array,
-  start: number,
-) => {
-  for (let lane = 0; lane < count; lane++) {
-    const low = lows[lane] | 0;
-    const high = highs[lane] | 0;
-    const low0 = start | (low & 255);
-    const low1 = start | 256 | ((low >>> 8) & 255);
-    const low2 = start | 512 | ((low >>> 16) & 255);
-    const low3 = start | 768 | (low >>> 24);
-    const high0 = start | 1024 | (high & 255);
-    const high1 = start | 1280 | ((high >>> 8) & 255);
-    const high2 = start | 1536 | ((high >>> 16) & 255);
-    const high3 = start | 1792 | (high >>> 24);
-    lows[lane] =
-      runs[low0] ^
-      runs[low1] ^
-      runs[low2] ^
-      runs[low3] ^
-      runs[high0] ^
-      runs[high1] ^
-      runs[high2] ^
-      runs[high3];
-    highs[lane] =
-      runs[low0 | 2048] ^
-      runs[low1 | 2048] ^
-      runs[low2 | 2048] ^
-      runs[low3 | 2048] ^
-      runs[high0 | 2048] ^
-      runs[high1 | 2048] ^
-      runs[high2 | 2048] ^
-      runs[high3 | 2048];
-  }
-};
-
-const addWords = (words: Int32Array, count: number, added: number) => {
-  for (let lane = 0; lane < count; lane++) words[lane] ^= added;
-};
-
-const addTerms = (
-  states: Int32Array,
-  start: number,
-  width: number,
-  count: number,
-  terms: Int32Array,
-  table: Int32Array,
-  lows: Int32Array,
-  highs: Int32Array,
-) => {
-  for (let term = 0; term < terms.length; term += 4) {
-    const shift = terms[term + 1] | 0;
-    const mask = terms[term + 2] | 0;
-    const offset = terms[term + 3] | 0;
-    let place = (start + terms[term]) | 0;
-    for (let lane = 0; lane < count; lane++) {
-      const entry = (((states[place] >>> shift) & mask) << 1) + offset;
-      highs[lane] ^= table[entry];
-      lows[lane] ^= table[entry + 1];
-      place = (place + width) | 0;
-    }
-  }
-};
-
-const addIntegers = (
-  states: Int32Array,
-  start: number,
-  width: number,
-  count: number,
-  slices: Int32Array,
-  lows: Int32Array,
-  highs: Int32Array,
-) => {
-  let place = start | 0;
-  for (let lane = 0; lane < count; lane++) {
-    const high = highs[lane] | 0;
-    const low = lows[lane] | 0;
-    const index = (INT_VALUE ^ low) & 255;
-    const bits = ((low >>> 8) | (high << 24)) ^ slices[index] ^ states[place];
-    lows[lane] =
-      (high >>> 8) ^
-      slices[1024 | index] ^
-      slices[768 | (bits & 255)] ^
-      slices[512 | ((bits >>> 8) & 255)] ^
-      slices[256 | ((bits >>> 16) & 255)] ^
-      slices[bits >>> 24];
-    highs[lane] =
-      slices[1792 | (bits & 255)] ^
-      slices[1536 | ((bits >>> 8) & 255)] ^
-      slices[1280 | ((bits >>> 16) & 255)] ^
-      slices[1024 | (bits >>> 24)];
-    place = (place + width) | 0;
-  }
-};
-
-/** Fingerprints states of 32-bit words, or returns undefined if a variable needs more than a table or its number. */
-export const createWordFingerprinter = (
-  steps: HashStep[],
-  tables: FingerprintTables,
-  width: number,
-): WordFingerprinter | undefined => {
-  const isDirect = steps.every(
-    (step) =>
-      step.plan === undefined ||
-      step.plan.kind === HashPlanKind.Integer ||
-      step.plan.kind === HashPlanKind.Entry,
-  );
-  if (!isDirect) return undefined;
-  const slices = tables.slices;
-  const zeroRuns = tables.zeroRuns;
-  const zeroRunStarts = tables.zeroRunStarts;
-  const lows = new Int32Array(BATCH_STATES);
-  const highs = new Int32Array(BATCH_STATES);
-  const pair = new Int32Array(2);
-  const addEntry = (table: Int32Array, entry: number, lane: number) => {
-    pair[HIGH] = highs[lane];
-    pair[LOW] = lows[lane];
-    hashScalar(pair, HIGH, LOW, slices, zeroRuns, zeroRunStarts, table, entry);
-    highs[lane] = pair[HIGH];
-    lows[lane] = pair[LOW];
-  };
-  const fingerprint = (states: Int32Array, start: number, count: number) => {
-    for (let index = 0; index < steps.length; index++) {
-      const step = steps[index];
-      const table = step.table;
-      if (step.isStart) {
-        const high = table[1] | 0;
-        const low = table[2] | 0;
-        for (let lane = 0; lane < count; lane++) {
-          highs[lane] = high;
-          lows[lane] = low;
-        }
-      } else if (zeroRunStarts[table[0]] >= 0) {
-        addZeros(lows, highs, count, zeroRuns, zeroRunStarts[table[0]]);
-        addWords(highs, count, table[1]);
-        addWords(lows, count, table[2]);
-      } else {
-        for (let lane = 0; lane < count; lane++) addEntry(table, 0, lane);
-      }
-      if (step.terms.length > 0) {
-        addTerms(states, start, width, count, step.terms, step.termTable, lows, highs);
-      }
-      const plan = step.plan;
-      if (plan === undefined) continue;
-      const first = start + step.variable;
-      if (plan.kind === HashPlanKind.Integer) {
-        addIntegers(states, first, width, count, slices, lows, highs);
-      } else {
-        for (let lane = 0; lane < count; lane++) {
-          addEntry(plan.table, states[first + lane * width] * 3, lane);
-        }
-      }
-    }
-  };
-  return { lows, highs, fingerprint };
 };

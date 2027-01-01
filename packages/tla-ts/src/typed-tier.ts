@@ -1,4 +1,4 @@
-import { collectGarbage, isBun } from "./collect-garbage";
+import { COLLECTION_STATES, collectGarbage, isBun } from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -10859,7 +10859,7 @@ const copyPairs = (
 const LEAST_SHARED_FINGERPRINTS = 1 << 16;
 const TABLE_LOAD = 7 / 8;
 const INITIAL_TABLE_MASK = (1 << 17) - 1;
-const SMALL_TABLE_MASK = (1 << 20) - 1;
+const SMALL_TABLE_MASK = (1 << 18) - 1;
 const LEAST_RESERVED_SLOTS = 1 << 22;
 const EMPTY_PAGE = new Uint8Array(0);
 const NO_STATE: Plain[] = [];
@@ -13821,7 +13821,8 @@ interface LiveWords {
   successors: Plain[][] | undefined;
   expanded: number;
   source: number;
-  pages: Words;
+  /** The index of the first state in each page. */
+  pageFirsts: number[];
   starts: Words;
 }
 
@@ -13966,6 +13967,16 @@ const reserveWords = (words: Words, count: number) => {
   while (words.size + count > words.data.length) growWords(words);
 };
 
+const addPageFirst = (pageFirsts: number[], page: number, index: number) => {
+  while (pageFirsts.length <= page) pageFirsts.push(index);
+};
+
+const findStatePage = (pageFirsts: number[], from: number, index: number): number => {
+  let page = from;
+  while (page + 1 < pageFirsts.length && pageFirsts[page + 1] <= index) page++;
+  return page;
+};
+
 const mergeStates = (
   records: Int32Array,
   count: number,
@@ -13973,15 +13984,13 @@ const mergeStates = (
   table: StateTable,
   keys: Arena,
   starts: Words,
-  pageIndexes: Words,
+  pageFirsts: number[],
   known: number,
   summaries: Int32Array,
 ) => {
   const total = countRecords(records, count, 3) | 0;
   reserveWords(starts, total);
-  reserveWords(pageIndexes, total);
   const startData = starts.data;
-  const pageData = pageIndexes.data;
   let limit = (keys.data.length - RESERVED_BYTES) >> 2;
   let hashes = table.hashes;
   let mask = table.mask | 0;
@@ -13989,7 +13998,7 @@ const mergeStates = (
   let capacity = table.capacity | 0;
   let target = keys.words;
   let size = keys.size >> 2;
-  let page = (keys.pages.length - 1) | 0;
+  addPageFirst(pageFirsts, keys.pages.length - 1, known);
   let stored = starts.size | 0;
   let distinct = known | 0;
   let record = 0;
@@ -14031,10 +14040,9 @@ const mergeStates = (
         target = keys.words;
         limit = (keys.data.length - RESERVED_BYTES) >> 2;
         size = 0;
-        page = (page + 1) | 0;
+        addPageFirst(pageFirsts, keys.pages.length - 1, distinct - 1);
       }
       startData[stored] = size << 2;
-      pageData[stored] = page;
       stored = (stored + 1) | 0;
       for (let word = 0; word < length; word = (word + 1) | 0) {
         target[(size + word) | 0] = source[(from + word) | 0];
@@ -14045,7 +14053,6 @@ const mergeStates = (
   }
   keys.size = size << 2;
   starts.size = stored;
-  pageIndexes.size = stored;
   return distinct;
 };
 
@@ -14903,6 +14910,7 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
+const GROWTH_BEFORE_COLLECTION = 4;
 
 const search = (
   environment: Environment,
@@ -15208,7 +15216,12 @@ const search = (
       return undefined;
     }
     if (compiled.packedStates === undefined) {
-      return check.engine?.createWordFingerprinter(steps, fingerprinterCode, stateWords);
+      return check.engine?.createWordFingerprinter(
+        steps,
+        fingerprinterCode,
+        program.plains.recPoolList,
+        stateWords,
+      );
     }
     return check.engine?.createRowFingerprinter(
       steps,
@@ -15389,7 +15402,7 @@ const search = (
   const readKeptState = (index: number) => {
     if (liveWords === undefined) throw DEOPT;
     return compiled.decode({
-      data: keys.pages[liveWords.pages.data[index]],
+      data: keys.pages[findStatePage(liveWords.pageFirsts, 0, index)],
       position: liveWords.starts.data[index],
     });
   };
@@ -15489,6 +15502,7 @@ const search = (
     compiled.invariants.length > 0 &&
     program.plains.recPoolList.length === 0;
   const initialProgram = areChecksShared ? createWorkerProgram() : undefined;
+  const initialsStartedAt = initialProgram === undefined ? 0 : performance.now();
   const initialChecks =
     pool &&
     initialProgram &&
@@ -15498,6 +15512,7 @@ const search = (
       check: (state) => {
         if (!holdsInvariants(compiled, state)) throw STOP;
       },
+      isLong: () => performance.now() - initialsStartedAt >= LEAST_MS_BEFORE_THREADS,
     });
   program.level.value = 1;
   try {
@@ -15514,9 +15529,13 @@ const search = (
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
+      if ((statistics.distinct & (COLLECTION_STATES - 1)) === 0) collectGarbage();
     });
     initialChecks?.finish();
-    if (initialChecks?.isLoaded() === true) workerProgram = initialProgram;
+    if (initialChecks?.isLoaded() === true) {
+      workerProgram = initialProgram;
+      collectGarbage();
+    }
   } catch (error) {
     if (error === STOP) throw DEOPT;
     throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
@@ -15802,7 +15821,7 @@ const search = (
       successors: undefined,
       expanded: -1,
       source: 0,
-      pages: { data: new Int32Array(1 << 12), size: 0 },
+      pageFirsts: [0],
       starts: { data: new Int32Array(1 << 12), size: 0 },
     };
     const cursor = { data: keys.pages[0], position: 0 };
@@ -15811,8 +15830,8 @@ const search = (
         page++;
         cursor.data = keys.pages[page];
         cursor.position = 0;
+        addPageFirst(words.pageFirsts, page, index);
       }
-      pushWord(words.pages, page);
       pushWord(words.starts, cursor.position);
       pushWord(words.states, evaluator.getStateBits(compiled.decode(cursor)));
     }
@@ -15980,8 +15999,10 @@ const search = (
     mainExpander: ChunkExpander | undefined,
     createWaitExpander: () => ChunkExpander,
   ) => {
-    const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
-    const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
+    const room = Math.max(1 << 12, Math.ceil(1.25 * (statistics.distinct - first)));
+    const starts: Words = { data: new Int32Array(room), size: 0 };
+    const pageFirsts: number[] = [];
+    addPageFirst(pageFirsts, reader.page, 0);
     const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
@@ -16006,8 +16027,8 @@ const search = (
     let waitedMs = 0;
     let waitExpander: ChunkExpander | undefined;
     const addStart = () => {
+      addPageFirst(pageFirsts, keys.pages.length - 1, base + starts.size);
       pushWord(starts, keys.start);
-      pushWord(pageIndexes, keys.pages.length - 1);
     };
     const readStarts = () => {
       while (base + starts.size < statistics.distinct) {
@@ -16015,16 +16036,18 @@ const search = (
           unread.page++;
           unread.data = keys.pages[unread.page];
           unread.position = 0;
+          addPageFirst(pageFirsts, unread.page, base + starts.size);
         }
         pushWord(starts, unread.position);
-        pushWord(pageIndexes, unread.page);
         if (compiled.stateBytes === undefined) compiled.decode(unread);
         else unread.position += compiled.stateBytes;
       }
     };
     const moveReader = (merged: number) => {
       const isQueueEmpty = merged >= statistics.distinct;
-      const page = isQueueEmpty ? keys.pages.length - 1 : pageIndexes.data[merged - base];
+      const page = isQueueEmpty
+        ? keys.pages.length - 1
+        : findStatePage(pageFirsts, reader.page, merged);
       const position = isQueueEmpty ? keys.size : starts.data[merged - base];
       const isDue =
         page > reader.page ||
@@ -16043,9 +16066,7 @@ const search = (
       reader.position = position;
       if (merged - base <= starts.size >> 1) return;
       starts.data.copyWithin(0, merged - base, starts.size);
-      pageIndexes.data.copyWithin(0, merged - base, pageIndexes.size);
       starts.size -= merged - base;
-      pageIndexes.size -= merged - base;
       base = merged;
     };
     const getLevelEnd = () => (dispatched < level.end ? level.end : statistics.distinct);
@@ -16060,19 +16081,13 @@ const search = (
         return undefined;
       }
       const levelEnd = getLevelEnd();
-      const chunkPage = pageIndexes.data[dispatched - base];
-      let end = dispatched + 1;
-      while (
-        end < levelEnd &&
-        end - dispatched < size &&
-        pageIndexes.data[end - base] === chunkPage
-      ) {
-        end++;
-      }
+      const chunkPage = findStatePage(pageFirsts, reader.page, dispatched);
+      const pageEnd = pageFirsts[chunkPage + 1] ?? statistics.distinct;
+      const end = Math.min(levelEnd, dispatched + size, pageEnd);
       if (!isPartial && end - dispatched < size && end === statistics.distinct) return undefined;
       const byteStart = starts.data[dispatched - base];
       const byteEnd =
-        end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
+        end < pageEnd
           ? starts.data[end - base]
           : chunkPage === keys.pages.length - 1
             ? keys.size
@@ -16162,8 +16177,15 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
+    let collectAt = 2 * statistics.distinct;
+    let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
+      if (statistics.distinct >= collectAt || chunkEnd >= collectAfter) {
+        collectGarbage();
+        collectAt = GROWTH_BEFORE_COLLECTION * statistics.distinct;
+        collectAfter = chunkEnd + COLLECTION_STATES;
+      }
       unread.page = keys.pages.length - 1;
       unread.data = keys.pages[unread.page];
       unread.position = keys.size;
@@ -16187,7 +16209,7 @@ const search = (
         table,
         keys,
         starts,
-        pageIndexes,
+        pageFirsts,
         distinct,
         summaries,
       );
@@ -16318,11 +16340,11 @@ const search = (
             for (let offset = 0; offset < wLen; offset++) {
               dstWords[wDst + offset] = srcWords[wSrc + offset];
             }
+            addPageFirst(pageFirsts, keys.pages.length - 1, base + starts.size);
             pushWord(starts, keys.size);
-            pushWord(pageIndexes, keys.pages.length - 1);
             if (words !== undefined) {
+              addPageFirst(words.pageFirsts, keys.pages.length - 1, words.starts.size);
               pushWord(words.starts, keys.size);
-              pushWord(words.pages, keys.pages.length - 1);
               pushWord(words.states, records[step + 4]);
               pushWord(liveFingerprints, records[step + 5]);
             }
