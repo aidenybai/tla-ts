@@ -103,10 +103,11 @@ WebGLRenderingContextBase_getError(s, this, a) ==
 \* and one that another context made is refused too. a has the arguments whose type is such an object.
 GlOwns(s, this, v) == LET slots == Slots(s, v) IN slots.context = this /\ slots.era = Slots(s, this).era /\ Slots(s, this).loss = Absent
 GlHeld(s, this, a, result) ==
-  LET value == Ok(s, IF result = "null" THEN Null ELSE Undefined)
-      isForeign == \E i \in DOMAIN a : IF IsObject(a[i]) THEN ~GlOwns(s, this, a[i]) ELSE FALSE
-  IN IF Slots(s, this).loss # Absent THEN IF result = "made" THEN Absent ELSE value
-     ELSE IF isForeign THEN Ok(GlNote(s, this, GLenum.INVALID_OPERATION), Val(value)) ELSE Absent
+  LET context == WebSlotOr(s, this, "context", this)
+      value == Ok(s, IF result = "null" THEN Null ELSE Undefined)
+      isForeign == \E i \in DOMAIN a : IF IsObject(a[i]) THEN ~GlOwns(s, context, a[i]) ELSE FALSE
+  IN IF Slots(s, context).loss # Absent THEN IF result = "made" THEN Absent ELSE value
+     ELSE IF isForeign THEN Ok(GlNote(s, context, GLenum.INVALID_OPERATION), Val(value)) ELSE Absent
 GlMake(s, this, name, slots) == LET own == Slots(s, this) IN WebAlloc(s, name, [context |-> this, era |-> IF own.loss = Absent THEN own.era ELSE 0, label |-> <<>>, isDeleted |-> FALSE] @@ slots)
 WebGLObject_get_label(s, this) == Ok(s, Str(Slots(s, this).label))
 WebGLObject_set_label(s, this, v) == Ok(SetSlots(s, this, [label |-> v.value]), Undefined)
@@ -152,7 +153,7 @@ WebGLRenderingContextBase_getParameter(s, this, a) ==
       bindings == IF isTwo THEN GlMoreTextureQueries @@ GlTextureQueries ELSE GlTextureQueries
       reading == GlReadWay(s, this)
       Text(units) == Ok(s, Str(units))
-      more == IF isTwo THEN GlTwoFact(s, this, name) ELSE Absent
+      more == IF isTwo THEN GlTwoFact(s, this, name) ELSE GlOldFact(s, this, name)
   IN CASE name \in DOMAIN slots.state -> GlValue(s, GlStateKinds[name], slots.state[name])
        [] name \in DOMAIN GlLimits -> GlValue(s, GlLimitKinds[name], GlLimits[name])
        [] name \in DOMAIN bindings -> Ok(s, GlBound(s, this, GlUnit(s, this), bindings[name]))
@@ -199,7 +200,7 @@ WebGLRenderingContextBase_blendColor(s, this, a) == GlKeep(s, this, GLenum.BLEND
 WebGLRenderingContextBase_clearColor(s, this, a) == GlKeep(s, this, GLenum.COLOR_CLEAR_VALUE :> IF GlIsTwo(s, this) THEN GlFour(a) ELSE GlFourClamped(a))
 WebGLRenderingContextBase_clearDepth(s, this, a) == GlKeep(s, this, GLenum.DEPTH_CLEAR_VALUE :> GlClamped(a[1].value))
 WebGLRenderingContextBase_clearStencil(s, this, a) == GlKeep(s, this, GLenum.STENCIL_CLEAR_VALUE :> GlInt(a[1]))
-GlEquations(s, this) == {GLenum.FUNC_ADD, GLenum.FUNC_SUBTRACT, GLenum.FUNC_REVERSE_SUBTRACT} \cup (IF GlIsTwo(s, this) THEN {GLenum.MIN, GLenum.MAX} ELSE {})
+GlEquations(s, this) == {GLenum.FUNC_ADD, GLenum.FUNC_SUBTRACT, GLenum.FUNC_REVERSE_SUBTRACT} \cup (IF GlIsTwo(s, this) \/ GlHas(s, this, "EXT_blend_minmax") THEN {GLenum.MIN, GLenum.MAX} ELSE {})
 GlBlendEquation(s, this, color, alpha) == GlKeepIf(s, this, {color, alpha} \subseteq GlEquations(s, this), (GLenum.BLEND_EQUATION_RGB :> color) @@ (GLenum.BLEND_EQUATION_ALPHA :> alpha))
 WebGLRenderingContextBase_blendEquation(s, this, a) == GlBlendEquation(s, this, GlInt(a[1]), GlInt(a[1]))
 WebGLRenderingContextBase_blendEquationSeparate(s, this, a) == GlBlendEquation(s, this, GlInt(a[1]), GlInt(a[2]))
@@ -235,7 +236,7 @@ WebGLRenderingContextBase_finish(s, this, a) == Ok(s, Undefined)
 WebGLRenderingContextBase_flush(s, this, a) == Ok(s, Undefined)
 WebGLRenderingContextBase_hint(s, this, a) ==
   LET target == GlInt(a[1])
-      targets == {GLenum.GENERATE_MIPMAP_HINT} \cup (IF GlIsTwo(s, this) THEN {GLenum.FRAGMENT_SHADER_DERIVATIVE_HINT} ELSE {})
+      targets == {GLenum.GENERATE_MIPMAP_HINT} \cup (IF GlHasSlopes(s, this) THEN {GLenum.FRAGMENT_SHADER_DERIVATIVE_HINT} ELSE {})
   IN GlKeepIf(s, this, target \in targets /\ GlInt(a[2]) \in {GLenum.FASTEST, GLenum.NICEST, GLenum.DONT_CARE}, target :> GlInt(a[2]))
 WebGLRenderingContextBase_lineWidth(s, this, a) ==
   IF NumIsNaN(a[1].value) \/ ~NumLess(PosZero, a[1].value) THEN GlFail(s, this, GLenum.INVALID_VALUE) ELSE GlKeep(s, this, GLenum.LINE_WIDTH :> a[1].value)
@@ -276,7 +277,7 @@ WebGLRenderingContextBase_stencilOp(s, this, a) == GlStencilOp(s, this, GLenum.F
 WebGLRenderingContextBase_stencilOpSeparate(s, this, a) == GlStencilOp(s, this, GlInt(a[1]), <<GlInt(a[2]), GlInt(a[3]), GlInt(a[4])>>)
 
 \* Extensions. Each is an object that the page gets once it asks for it, until the context is lost.
-GlExtensions(version) == <<[units |-> N("WEBGL_lose_context"), name |-> "WEBGL_lose_context"]>>
+GlExtensions(version) == (IF version = 2 THEN <<>> ELSE GlOldExtensions) \o <<[units |-> N("WEBGL_lose_context"), name |-> "WEBGL_lose_context"]>>
 WebGLRenderingContextBase_getSupportedExtensions(s, this, a) == LET list == GlExtensions(Slots(s, this).version) IN CreateArrayFromList(s, [i \in DOMAIN list |-> Str(list[i].units)] \o <<>>)
 WebGLRenderingContextBase_getExtension(s, this, a) ==
   LET slots == Slots(s, this)
@@ -284,7 +285,8 @@ WebGLRenderingContextBase_getExtension(s, this, a) ==
       found == SelectSeq(GlExtensions(slots.version), LAMBDA one : WebLower(one.units) = asked)
       name == found[1].name
       made == WebAlloc(s, name, [context |-> this])
-  IN IF found = <<>> THEN Ok(s, Null) ELSE IF name \in DOMAIN slots.extensions THEN Ok(s, slots.extensions[name]) ELSE Ok(SetSlots(made.s, this, [extensions |-> (name :> made.v) @@ slots.extensions]), made.v)
+      state == IF name = "OES_standard_derivatives" THEN (GLenum.FRAGMENT_SHADER_DERIVATIVE_HINT :> GLenum.DONT_CARE) @@ slots.state ELSE slots.state
+  IN IF found = <<>> THEN Ok(s, Null) ELSE IF name \in DOMAIN slots.extensions THEN Ok(s, slots.extensions[name]) ELSE Ok(SetSlots(made.s, this, [extensions |-> (name :> made.v) @@ slots.extensions, state |-> state]), made.v)
 
 \* The loss of a context ("The Context Lost Event" and "The Context Restored Event"), which only WEBGL_lose_context brings about here.
 GlTask(s, this, step) == CanvasTask(s, [step |-> step, context |-> this])

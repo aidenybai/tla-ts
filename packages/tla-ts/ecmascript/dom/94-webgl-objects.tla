@@ -303,7 +303,7 @@ WebGLRenderingContextBase_getVertexAttrib(s, this, a) ==
        [] name = GLenum.CURRENT_VERTEX_ATTRIB ->
             CASE current.kind = "float" -> GlArrayOf(s, current.list, "Float32Array", "float32") [] current.kind = "int" -> GlArrayOf(s, current.list, "Int32Array", "int32") [] OTHER -> GlArrayOf(s, current.list, "Uint32Array", "uint32")
        [] name = GLenum.VERTEX_ATTRIB_ARRAY_INTEGER /\ isTwo -> Ok(s, Bool(one.isInteger))
-       [] name = GLenum.VERTEX_ATTRIB_ARRAY_DIVISOR /\ isTwo -> Ok(s, IntV(one.divisor))
+       [] name = GLenum.VERTEX_ATTRIB_ARRAY_DIVISOR /\ (isTwo \/ GlHas(s, this, "ANGLE_instanced_arrays")) -> Ok(s, IntV(one.divisor))
        [] OTHER -> GlFailNull(s, this, GLenum.INVALID_ENUM)
 WebGLRenderingContextBase_getVertexAttribOffset(s, this, a) ==
   LET index == GlInt(a[1]) IN

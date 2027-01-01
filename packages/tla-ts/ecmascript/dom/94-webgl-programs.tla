@@ -36,7 +36,7 @@ WebGLRenderingContextBase_shaderSource(s, this, a) == IF ~GlIsThere(s, a[1]) THE
 WebGLRenderingContextBase_getShaderSource(s, this, a) == IF ~GlIsThere(s, a[1]) THEN GlFailNull(s, this, GLenum.INVALID_VALUE) ELSE Ok(s, Str(Slots(s, a[1]).source))
 GlErrorText(error) == N("ERROR: 0:") \o IntUnits(error.line) \o N(": ") \o error.text \o N("\n")
 \* The extensions of shading that #extension can name, which are those of the context that are on.
-GlShading(s, this) == {}
+GlShading(s, this) == IF GlHas(s, this, "OES_standard_derivatives") THEN {N("GL_OES_standard_derivatives")} ELSE {}
 WebGLRenderingContextBase_compileShader(s, this, a) ==
   LET slots == Slots(s, a[1])
       code == GlslChecked(slots.source, Slots(s, this).version, GlShading(s, this), IF slots.type = GLenum.VERTEX_SHADER THEN "vertex" ELSE "fragment", IF GlIsTwo(s, this) THEN GlMostColors ELSE 1)

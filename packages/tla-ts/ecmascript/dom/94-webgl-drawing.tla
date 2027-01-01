@@ -491,7 +491,7 @@ WebGLRenderingContextBase_drawArrays(s, this, a) == GlArraysDraw(s, this, GlInt(
 GlIndexTypes == (GLenum.UNSIGNED_BYTE :> "uint8") @@ (GLenum.UNSIGNED_SHORT :> "uint16")
 \* The indices of a draw. In WebGL 2.0 the greatest index ends a primitive and starts the next one.
 GlElementsDraw(s, this, mode, count, type, offset, instances) ==
-  LET types == IF GlIsTwo(s, this) THEN GlIndexTypes @@ (GLenum.UNSIGNED_INT :> "uint32") ELSE GlIndexTypes
+  LET types == IF GlIsTwo(s, this) \/ GlHas(s, this, "OES_element_index_uint") THEN GlIndexTypes @@ (GLenum.UNSIGNED_INT :> "uint32") ELSE GlIndexTypes
       size == ElementSize(types[type])
       buffer == GlArrays(s, this).elements
       block == Slots(s, buffer).block

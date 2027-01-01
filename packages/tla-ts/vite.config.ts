@@ -164,6 +164,7 @@ const SLOW_TESTS = [
   "web-pages-scrolls",
   "web-pages-webgl",
   "web-pages-webgl-drawing",
+  "web-pages-webgl-extensions",
   "web-pages-webgl-images",
   "web-pages-webgl-shaders",
   "web-pages-webgl2",
