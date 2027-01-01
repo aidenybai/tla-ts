@@ -557,11 +557,16 @@ export const getEnteredFrames = (expression: Expression, frames: Expression[]) =
     (frame) => frameSubstitutions.has(frame) && !frames.includes(frame),
   );
 
-const getUnboundBody = (expression: Expression, environment: Environment): Expression =>
-  expression.kind === "Let" &&
-  (expression.location.range === undefined || environment.boundSubstitutions.lets.has(expression))
-    ? getUnboundBody(expression.body, environment)
-    : expression;
+const getUnboundBody = (expression: Expression, environment: Environment) => {
+  let body = expression;
+  while (
+    body.kind === "Let" &&
+    (body.location.range === undefined || environment.boundSubstitutions.lets.has(body))
+  ) {
+    body = body.body;
+  }
+  return body;
+};
 
 const getReplaced = (substitution: Substitution) =>
   substitution.replacement.kind === "Lambda"
