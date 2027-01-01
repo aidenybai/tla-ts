@@ -253,7 +253,7 @@ ViewUsed(got, node, name, text) ==
   IN IF own = <<>> THEN text ELSE IF units = Absent THEN text ELSE CssNumberText(IF zoom = OneNum THEN LayoutNum(units) ELSE NumDiv(LayoutNum(units), zoom)) \o N("px")
 
 \* Offsets (§7.2). Every body element has no offset parent, not only the page's.
-ViewOffsetParent(s, got, element) ==
+ViewOffsetHolder(s, got, element) ==
   LET v == LayoutValues(got, element)
       isFixed == v[N("position")] = N("fixed")
       Fits(node) ==
@@ -261,8 +261,13 @@ ViewOffsetParent(s, got, element) ==
         IF ShapeLocal(s, node) = N("foreignObject") THEN TRUE
         ELSE IF isFixed THEN LayoutHoldsAll(up)
         ELSE LayoutHolds(up) \/ node = WebBody(s, got.doc) \/ (v[N("position")] = N("static") /\ WebIsHtml(s, node, {N("td"), N("th"), N("table")})) \/ up[N("-zoom")] # v[N("-zoom")]
-      found == ViewFirst(s, element, LAMBDA node : IF ViewIsShut(s, node, element) THEN ViewIsPinned(s, got, node) ELSE Fits(node))
-  IN IF got.own = <<>> \/ element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) \/ found = Null THEN Null ELSE IF ViewIsShut(s, found, element) THEN Null ELSE found
+  IN IF element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) THEN Null ELSE ViewFirst(s, element, Fits)
+\* One that is hidden in a shadow tree gives way to its own, as in every browser (https://github.com/w3c/csswg-drafts/issues/12392).
+ViewOffsetSeen(s, got, node, element) ==
+  LET holder == ViewOffsetHolder(s, got, node)
+      root == WebRoot(s, holder)
+  IN IF holder = Null THEN Null ELSE IF WebIsShadowRoot(s, root) /\ ~WebIsIncludingAncestor(s, root, element) THEN ViewOffsetSeen(s, got, holder, element) ELSE holder
+ViewOffsetParent(s, got, element) == IF got.own = <<>> THEN Null ELSE ViewOffsetSeen(s, got, element, element)
 HTMLElement_get_offsetParent(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewOffsetParent(got.s, got, this))
 ViewScrolledBy(got, node, up, i) ==
   LET holder == ViewHolder(got.s, got, node) IN
