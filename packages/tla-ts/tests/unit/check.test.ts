@@ -2104,7 +2104,8 @@ Next == x' = x
         isTool: false,
         isDiffTrace: false,
         version: "master",
-        print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+        print: (code, level, text) =>
+          lines.push(formatMessage({ isTool: false }, code, level, text)),
         printOutput: (text) => lines.push(text),
       };
       const timing: Timing = {
@@ -3554,7 +3555,7 @@ ASSUME TLCFP(a) = -887695703
       isTool: false,
       isDiffTrace: false,
       version: "master",
-      print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+      print: (code, level, text) => lines.push(formatMessage({ isTool: false }, code, level, text)),
       printOutput: (text) => lines.push(text),
     };
     const timing: Timing = {

@@ -425,57 +425,62 @@ const reduceOperator = (stack: StackElement[], operator: Operator) => {
 };
 
 const reduceStack = (state: ParserState): string | undefined => {
-  const stack = getOperatorStack(state);
-  const top = stack.length - 1;
-  const right = stack[top];
-  const middle = stack[top - 1];
-  const left = stack[top - 2];
-  if (right.operator === undefined || right.operator.fix === "prefix") return undefined;
-  if (middle.operator?.fix === "postfix") {
-    reducePostfix(stack, top);
-    return reduceStack(state);
-  }
-  if (middle.operator !== undefined) {
-    const mixfix = getMixfix(right.operator);
-    return mixfix !== undefined && isTighter(middle.operator, mixfix)
-      ? `\n  Precedence conflict between ops ${middle.operator.name} in block ${formatLocation(state, middle.node.first, middle.node.last)} and ${mixfix.name}.`
-      : undefined;
-  }
-  if (left === undefined) return undefined;
-  if (left.operator === undefined) {
-    return `Expression at location ${formatLocation(state, left.node.first, left.node.last)} and expression at location ${formatLocation(state, middle.node.first, middle.node.last)} follow each other without any intervening operator.`;
-  }
-  if (right.operator.fix === "postfix") {
-    if (isLooser(left.operator, right.operator)) return undefined;
-    if (!isTighter(left.operator, right.operator)) {
-      return `Precedence conflict between ops ${left.operator.name} in block ${formatLocation(state, right.node.first, right.node.last)} and ${right.operator.name}.`;
+  for (;;) {
+    const stack = getOperatorStack(state);
+    const top = stack.length - 1;
+    const right = stack[top];
+    const middle = stack[top - 1];
+    const left = stack[top - 2];
+    if (right.operator === undefined || right.operator.fix === "prefix") return undefined;
+    if (middle.operator?.fix === "postfix") {
+      reducePostfix(stack, top);
+
+      continue;
     }
-    reduceOperator(stack, left.operator);
-    return reduceStack(state);
+    if (middle.operator !== undefined) {
+      const mixfix = getMixfix(right.operator);
+      return mixfix !== undefined && isTighter(middle.operator, mixfix)
+        ? `\n  Precedence conflict between ops ${middle.operator.name} in block ${formatLocation(state, middle.node.first, middle.node.last)} and ${mixfix.name}.`
+        : undefined;
+    }
+    if (left === undefined) return undefined;
+    if (left.operator === undefined) {
+      return `Expression at location ${formatLocation(state, left.node.first, left.node.last)} and expression at location ${formatLocation(state, middle.node.first, middle.node.last)} follow each other without any intervening operator.`;
+    }
+    if (right.operator.fix === "postfix") {
+      if (isLooser(left.operator, right.operator)) return undefined;
+      if (!isTighter(left.operator, right.operator)) {
+        return `Precedence conflict between ops ${left.operator.name} in block ${formatLocation(state, right.node.first, right.node.last)} and ${right.operator.name}.`;
+      }
+      reduceOperator(stack, left.operator);
+
+      continue;
+    }
+    const mixfix = getMixfix(left.operator);
+    const operator =
+      mixfix !== undefined && (top === 2 || stack[top - 3].operator !== undefined)
+        ? mixfix
+        : left.operator;
+    if (isLooser(operator, right.operator)) return undefined;
+    if (
+      !isTighter(operator, right.operator) &&
+      !(operator === right.operator && operator.isLeftAssociative)
+    ) {
+      return `\n  Precedence conflict between ops ${operator.name} in block ${formatLocation(state, left.node.first, left.node.last)} and ${right.operator.name}.`;
+    }
+    if (operator.fix !== "postfix") {
+      reduceOperator(stack, operator);
+
+      continue;
+    }
+    const location = formatLocation(state, left.node.first, left.node.last);
+    if (left.node.first.beginLine < middle.node.first.beginLine && right.operator.name === "=") {
+      return `\n  *** Hint *** You may have mistyped ==\n  Illegal combination of operators ${operator.name} in block ${location} and =.`;
+    }
+    return right.operator === VOID_OPERATOR
+      ? `\n Error following expression at  ${location}, missing operator or separator.`
+      : `\n  Illegal combination of operators ${operator.name} in block ${location} and ${right.operator.name}.`;
   }
-  const mixfix = getMixfix(left.operator);
-  const operator =
-    mixfix !== undefined && (top === 2 || stack[top - 3].operator !== undefined)
-      ? mixfix
-      : left.operator;
-  if (isLooser(operator, right.operator)) return undefined;
-  if (
-    !isTighter(operator, right.operator) &&
-    !(operator === right.operator && operator.isLeftAssociative)
-  ) {
-    return `\n  Precedence conflict between ops ${operator.name} in block ${formatLocation(state, left.node.first, left.node.last)} and ${right.operator.name}.`;
-  }
-  if (operator.fix !== "postfix") {
-    reduceOperator(stack, operator);
-    return reduceStack(state);
-  }
-  const location = formatLocation(state, left.node.first, left.node.last);
-  if (left.node.first.beginLine < middle.node.first.beginLine && right.operator.name === "=") {
-    return `\n  *** Hint *** You may have mistyped ==\n  Illegal combination of operators ${operator.name} in block ${location} and =.`;
-  }
-  return right.operator === VOID_OPERATOR
-    ? `\n Error following expression at  ${location}, missing operator or separator.`
-    : `\n  Illegal combination of operators ${operator.name} in block ${location} and ${right.operator.name}.`;
 };
 
 const pushOnStack = (isOperator: (node: SyntaxNode) => boolean) =>
