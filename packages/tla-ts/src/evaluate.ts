@@ -474,6 +474,7 @@ export interface Environment {
   enabledSubstitutions: WeakSet<Expression>;
   boundSubstitutions: BoundSubstitutions;
   instanceParams: Set<OperatorParam>;
+  instanceArguments: WeakSet<Expression>;
   evaluators: WeakMap<Expression, Evaluator>;
   entryEvaluators: WeakMap<Expression, Evaluator>;
   operatorCodes: WeakMap<Expression, OperatorCode>;
@@ -827,7 +828,30 @@ export const lookupScope = (scope: Scope | undefined, name: string): Binding | u
   return undefined;
 };
 
-export const getSubstituteClosure = (
+// The body of an instance names its own definition, so TLC sees no arguments in a call that passes on only the parameters of the INSTANCE.
+export const isArgumentFreeCall = (
+  expression: Expression & { kind: "Apply" },
+  environment: Environment,
+) => {
+  for (const argument of expression.args) {
+    if (!environment.instanceArguments.has(argument)) return false;
+  }
+  return expression.args.length > 0;
+};
+
+export const getArgumentFreeClosure = (
+  expression: Expression & { kind: "Apply" },
+  scope: Scope | undefined,
+  environment: Environment,
+) => {
+  if (expression.resolution?.isSubstitute) return getSubstituteClosure(expression, scope);
+  if (!isArgumentFreeCall(expression, environment)) return undefined;
+  if (isLocallyResolved(expression)) return getSubstituteClosure(expression, scope);
+  const operator = resolveGlobalOperator(expression.operator, environment);
+  return operator?.kind === "Closure" ? operator : undefined;
+};
+
+const getSubstituteClosure = (
   expression: Expression & { kind: "Apply" },
   scope: Scope | undefined,
 ) => {
@@ -989,6 +1013,14 @@ export const getZeroArityBody = (name: string, environment: Environment) => {
   return definition?.kind === "Operator" && definition.params.length === 0 ? definition : undefined;
 };
 
+const getUncalledDefinition = (expression: Expression, environment: Environment) => {
+  if (isLocallyResolved(expression)) return undefined;
+  if (expression.kind === "Identifier") return getZeroArityBody(expression.name, environment);
+  if (expression.kind !== "Apply" || !isArgumentFreeCall(expression, environment)) return undefined;
+  const definition = getDefinition(expression.operator, environment);
+  return definition?.kind === "Operator" ? definition : undefined;
+};
+
 // Deviation from TLC: Spec#getPrimedVar and getVar call themselves for each definition, so a chain of thousands of definitions that ends in a variable overflows TLC's stack.
 export const getStaticVariableIndex = (
   givenExpression: Expression,
@@ -1008,10 +1040,11 @@ export const getStaticVariableIndex = (
       expression = expression.body;
       continue;
     }
-    if (expression.kind !== "Identifier" || isLocallyResolved(expression)) return undefined;
-    const index = environment.variableIndex.get(expression.name);
-    if (index !== undefined) return isPrimed ? undefined : index;
-    const definition = getZeroArityBody(expression.name, environment);
+    if (expression.kind === "Identifier" && !isLocallyResolved(expression)) {
+      const index = environment.variableIndex.get(expression.name);
+      if (index !== undefined) return isPrimed ? undefined : index;
+    }
+    const definition = getUncalledDefinition(expression, environment);
     if (!definition || visited.has(definition)) return undefined;
     visited.add(definition);
     expression = definition.body;
@@ -1031,7 +1064,7 @@ export const getUnchangedVariables = (
   expression: Expression,
   environment: Environment,
   isEnabled = false,
-  visited = new Set<string>(),
+  visited = new Set<Definition>(),
   written = expression,
 ): UnchangedVariable[] | undefined => {
   if (expression.kind === "Tuple") {
@@ -1045,12 +1078,13 @@ export const getUnchangedVariables = (
     const index = getStaticVariableIndex(expression.body, environment, false);
     return index === undefined ? undefined : [{ index, expression: written }];
   }
-  if (expression.kind !== "Identifier" || visited.has(expression.name)) return undefined;
-  const index = environment.variableIndex.get(expression.name);
-  if (index !== undefined) return [{ index, expression: written }];
-  const definition = getZeroArityBody(expression.name, environment);
-  if (!definition) return undefined;
-  visited.add(expression.name);
+  if (expression.kind === "Identifier") {
+    const index = environment.variableIndex.get(expression.name);
+    if (index !== undefined) return [{ index, expression: written }];
+  }
+  const definition = getUncalledDefinition(expression, environment);
+  if (!definition || visited.has(definition)) return undefined;
+  visited.add(definition);
   return getUnchangedVariables(definition.body, environment, isEnabled, visited, written);
 };
 

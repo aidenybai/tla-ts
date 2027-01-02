@@ -44,7 +44,8 @@ import {
   getEnteredFunctionBody,
   hasStartupValue,
   getStaticVariableIndex,
-  getSubstituteClosure,
+  getArgumentFreeClosure,
+  isArgumentFreeCall,
   getUnassignedVariables,
   getUncachedDefinitions,
   getUnchangedVariables,
@@ -266,8 +267,8 @@ const getRuntimeVariableIndex = (
       scope = letScope;
       continue;
     }
-    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
-      const closure = getSubstituteClosure(expression, scope);
+    if (expression.kind === "Apply") {
+      const closure = getArgumentFreeClosure(expression, scope, run.environment);
       if (!closure) return undefined;
       const callScope = bindOperatorArguments(
         closure,
@@ -306,10 +307,11 @@ const getRuntimeVariableIndex = (
   throw createTailCallOverflow();
 };
 
-const isPossiblyAssignable = (target: Expression, isInit: boolean) =>
+const isPossiblyAssignable = (target: Expression, environment: Environment, isInit: boolean) =>
   target.kind === "Let" ||
   (target.kind === "Identifier" && (isInit || isLocallyResolved(target))) ||
-  (target.kind === "Apply" && target.resolution?.isSubstitute === true) ||
+  (target.kind === "Apply" &&
+    (target.resolution?.isSubstitute === true || isArgumentFreeCall(target, environment))) ||
   (!isInit && target.kind === "Prime");
 
 const ACTION_KINDS = new Set([
@@ -339,7 +341,7 @@ const isGuard = (expression: Expression, environment: Environment, isInit: boole
   if (expression.kind !== "Apply") return true;
   if (expression.operator === "=>") return false;
   if (isAssignmentOperator(expression.operator)) {
-    if (isPossiblyAssignable(expression.args[0], isInit)) return false;
+    if (isPossiblyAssignable(expression.args[0], environment, isInit)) return false;
     if (getAssignableIndex(expression.args[0], environment, isInit) !== undefined) return false;
   }
   if (isLocallyResolved(expression)) return false;
@@ -481,7 +483,8 @@ export const isEnabledUnlikeSteps = (expression: Expression, environment: Enviro
       assigned.add(index);
       return;
     }
-    const isUnresolvedAssignment = isAssignment && isPossiblyAssignable(inner.args[0], false);
+    const isUnresolvedAssignment =
+      isAssignment && isPossiblyAssignable(inner.args[0], environment, false);
     if (isUnresolvedAssignment) {
       for (const variableIndex of environment.variableIndex.values()) assigned.add(variableIndex);
     }
@@ -1021,7 +1024,46 @@ const compileEnabledUnchanged = (
   };
 };
 
+const compileLet = (
+  expression: Expression & { kind: "Let" },
+  environment: Environment,
+  body: Runner,
+): Runner => {
+  const reevaluated = getReevaluatedDefinitions(expression.definitions, environment);
+  const sites = getLetSites(expression.definitions);
+  // TLC's Tool#enabled binds a LET's definitions to lazy values it caches, where Tool#getNextStates evaluates them at every use. Both bind an instance's substitutions with getVal(..., false), which caches nothing.
+  const cached = environment.boundSubstitutions.lets.has(expression)
+    ? reevaluated
+    : {
+        impure: getUncachedDefinitions(expression.definitions, environment),
+        streamed: new Set<Definition>(),
+      };
+  return (run, scope, partial, action, isFixed, onComplete) =>
+    body(
+      run,
+      bindDefinitions(
+        expression.definitions,
+        getContext(run, scope, partial),
+        run.isEnabled ? cached : reevaluated,
+        sites,
+      ),
+      partial,
+      action,
+      isFixed,
+      onComplete,
+    );
+};
+
 const compileUnchanged = (expression: Expression, environment: Environment): Runner => {
+  if (expression.kind === "Let" && environment.boundSubstitutions.lets.has(expression)) {
+    return compileLet(expression, environment, (run, scope, partial, action, isFixed, onComplete) =>
+      getRunner(
+        getUnchangedWrapper(expression.body, environment, run.isEnabled),
+        environment,
+        false,
+      )(run, scope, partial, action, isFixed, onComplete),
+    );
+  }
   const unchanged = getUnchangedWrapper(expression, environment, false);
   const isVariables = getUnchangedVariables(expression, environment) !== undefined;
   if (isVariables || expression.kind === "Tuple") {
@@ -1089,8 +1131,8 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const context = getContext(run, scope, partial);
-    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
-      const substitute = getSubstituteClosure(expression, scope);
+    if (expression.kind === "Apply") {
+      const substitute = getArgumentFreeClosure(expression, scope, environment);
       if (substitute) {
         getRunner(
           getUnchangedWrapper(substitute.body, environment, run.isEnabled),
@@ -1708,32 +1750,8 @@ const compileAction = (
         body(run, scope, partial, action, isFixed, onComplete);
       };
     }
-    case "Let": {
-      const body = getChildRunner(expression.body);
-      const reevaluated = getReevaluatedDefinitions(expression.definitions, environment);
-      const sites = getLetSites(expression.definitions);
-      // TLC's Tool#enabled binds a LET's definitions to lazy values it caches, where Tool#getNextStates evaluates them at every use. Both bind an instance's substitutions with getVal(..., false), which caches nothing.
-      const cached = environment.boundSubstitutions.lets.has(expression)
-        ? reevaluated
-        : {
-            impure: getUncachedDefinitions(expression.definitions, environment),
-            streamed: new Set<Definition>(),
-          };
-      return (run, scope, partial, action, isFixed, onComplete) =>
-        body(
-          run,
-          bindDefinitions(
-            expression.definitions,
-            getContext(run, scope, partial),
-            run.isEnabled ? cached : reevaluated,
-            sites,
-          ),
-          partial,
-          action,
-          isFixed,
-          onComplete,
-        );
-    }
+    case "Let":
+      return compileLet(expression, environment, getChildRunner(expression.body));
     case "Unchanged":
       return isInit
         ? compileGuard(expression)
@@ -1806,7 +1824,7 @@ const compileAction = (
           if (expression.operator !== "=") return compileMembership(expression, () => index);
           return compileConjunction([expression], environment, isInit);
         }
-        if (isPossiblyAssignable(args[0], isInit)) {
+        if (isPossiblyAssignable(args[0], environment, isInit)) {
           return compileDynamicAssignment(expression, isInit);
         }
       }

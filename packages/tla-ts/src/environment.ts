@@ -4537,6 +4537,7 @@ export const createEnvironment = (
     enabledSubstitutions,
     boundSubstitutions,
     instanceParams,
+    instanceArguments: subexpressionRecords.instanceArguments,
     evaluators: new WeakMap(),
     entryEvaluators: new WeakMap(),
     operatorCodes: new WeakMap(),
