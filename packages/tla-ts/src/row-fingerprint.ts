@@ -83,8 +83,7 @@ class RowOperation {
   readonly chunk: Chunk;
   readonly lengths: Int32Array;
   readonly items: Chunk[];
-  readonly itemBits: number;
-  readonly firstItem: number;
+  readonly itemStarts: Int32Array;
   readonly itemBytes: number;
   readonly distance: number;
 
@@ -93,8 +92,7 @@ class RowOperation {
     chunk: Chunk,
     lengths: Int32Array = new Int32Array(1),
     items: Chunk[] = [],
-    itemBits = 0,
-    firstItem = 0,
+    itemStarts: Int32Array = new Int32Array(0),
     itemBytes = 0,
     distance = 0,
   ) {
@@ -102,8 +100,7 @@ class RowOperation {
     this.chunk = chunk;
     this.lengths = lengths;
     this.items = items;
-    this.itemBits = itemBits | 0;
-    this.firstItem = firstItem | 0;
+    this.itemStarts = itemStarts;
     this.itemBytes = itemBytes | 0;
     this.distance = distance | 0;
   }
@@ -321,8 +318,10 @@ class RowBuilder {
       return [{ word, bit: bit + leaf.first, bits, distance, isLimited: false, getEntry }];
     }
     if (leaf.kind !== LeafKind.Scalar) return undefined;
-    const isInteger = node?.kind === HashPlanKind.Integer;
-    if (node?.kind === HashPlanKind.Mixed) return undefined;
+    const isMixed = node?.kind === HashPlanKind.Mixed;
+    if (isMixed && layout?.kind !== LayoutKind.Number) return undefined;
+    const hasOthers = layout !== undefined && layout.others.length > 0;
+    const isInteger = isMixed ? !hasOthers : node?.kind === HashPlanKind.Integer;
     if (layout === undefined) {
       if (isInteger) return this.placeInteger(word, distance);
       const isMask = node?.kind === HashPlanKind.Integers;
@@ -342,6 +341,16 @@ class RowBuilder {
       return low === 0 ? this.placeWide(word, bit, bits, distance) : undefined;
     }
     if (bits > MAXIMUM_CHUNK_BITS) return undefined;
+    if (hasOthers) {
+      const row = new Int32Array(1);
+      const getOther = (code: number) => {
+        row[0] = code;
+        return node === undefined
+          ? NOT_MEASURED
+          : this.measureValue(node, readPacked(layout, row, 0, 0));
+      };
+      return [{ word, bit, bits, distance, isLimited: false, getEntry: getOther }];
+    }
     const getEntry = isInteger
       ? (value: number) => getInteger(value + low)
       : (value: number) => getKnown(value + low);
@@ -385,6 +394,7 @@ class RowBuilder {
       const layout = place?.layout;
       const isScalar = layout?.kind === LayoutKind.Number || layout?.kind === LayoutKind.Boolean;
       if (place === undefined || layout === undefined || !isScalar) return undefined;
+      if (layout.others.length > 0) return undefined;
       if (word !== -1 && word !== place.word) return undefined;
       word = place.word;
       places.push({ bit: place.bit, bits: layout.bits, low: layout.low });
@@ -478,8 +488,7 @@ class RowBuilder {
         chunk,
         undefined,
         element.chunks,
-        item.bits,
-        place.bit + layout.lengthBits,
+        Int32Array.from(layout.starts, (start) => place.bit + start),
         size,
         distance,
       ),
@@ -487,13 +496,53 @@ class RowBuilder {
     return true;
   }
 
-  measureValue(node: HashNode, value: Plain): Extension {
-    const [high, low] = this.builder.measure((hasher) => hasher.add(node, value));
+  measureBytes(add: (hasher: StateHasher) => void): Extension {
+    const [high, low] = this.builder.measure(add);
     const [movedHigh, movedLow] = this.builder.measure((hasher) => {
       hasher.words[0] = 1;
-      hasher.add(node, value);
+      add(hasher);
     });
     return [this.lengths.find(movedHigh ^ high, movedLow ^ low), high, low];
+  }
+
+  measureValue(node: HashNode, value: Plain): Extension {
+    return this.measureBytes((hasher) => hasher.add(node, value));
+  }
+
+  getListParts(piece: ItemsPiece): VaryingPart[] | undefined {
+    const place = this.getPlace(piece.holder, piece.item);
+    const layout = place?.layout;
+    if (place === undefined || layout?.kind !== LayoutKind.List) return undefined;
+    if (layout.bits <= MAXIMUM_PART_BITS) return this.getValueParts(piece);
+    const item = layout.items[0];
+    const lengthBits = layout.lengthBits;
+    if (lengthBits + item.bits > MAXIMUM_PART_BITS) return undefined;
+    const node = piece.node;
+    const isSequence = node.kind === HashPlanKind.Sequence;
+    const itemScale = 2 ** item.bits;
+    const length: Digit = { word: place.word, bit: place.bit, bits: lengthBits, low: 0, scale: 1 };
+    const row = new Int32Array(1);
+    const slots = Array.from({ length: layout.capacity }, (_slot, slot) => {
+      const start = place.bit + layout.starts[slot];
+      const word = place.word + (start >>> 5);
+      const digits = [
+        { ...length, scale: itemScale },
+        { word, bit: start & 31, bits: item.bits, low: 0, scale: 1 },
+      ];
+      return new VaryingPart(digits, undefined, (index) => {
+        if (index >>> item.bits <= slot) return NO_ENTRY;
+        row[0] = index & (itemScale - 1);
+        const value = readPacked(item, row, 0, 0);
+        return this.measureBytes((hasher) => {
+          if (isSequence) hasher.addInteger(slot + 1);
+          hasher.add(node.items[0], value);
+        });
+      });
+    });
+    const header = new VaryingPart([length], undefined, (count) =>
+      this.measureBytes((hasher) => hasher.addLength(node.kind, count)),
+    );
+    return [header, ...slots];
   }
 
   getBitParts(node: HashNode, place: Place): VaryingPart[] | undefined {
@@ -555,6 +604,13 @@ class RowBuilder {
     this.segments.unshift(new Segment());
   }
 
+  addVarying(varying: VaryingPart[], parts: PlacedBits[], constants: Constant[], distance: number) {
+    this.addRegion(parts, constants);
+    for (const [index, part] of varying.toReversed().entries()) {
+      this.startSegment(part, index === 0 ? distance : 0);
+    }
+  }
+
   getJoinedParts(piece: JoinedPiece): VaryingPart[] | undefined {
     const leaf = piece.leaf;
     const digits: Digit[] = [];
@@ -563,6 +619,7 @@ class RowBuilder {
       const layout = place?.layout;
       const isScalar = layout?.kind === LayoutKind.Number || layout?.kind === LayoutKind.Boolean;
       if (place === undefined || layout === undefined || !isScalar) return undefined;
+      if (layout.others.length > 0) return undefined;
       const scale = leaf.count ** (leaf.first - 1 - item);
       digits.push({
         word: place.word,
@@ -589,13 +646,10 @@ class RowBuilder {
           this.isSupported = false;
           return;
         }
-        this.addRegion(parts, constants);
-        for (const part of varying.toReversed()) {
-          this.startSegment(part, distance);
-          distance = 0;
-        }
+        this.addVarying(varying, parts, constants, distance);
         parts = [];
         constants = [];
+        distance = 0;
         continue;
       }
       if (piece.kind !== "entries") {
@@ -605,13 +659,15 @@ class RowBuilder {
           header?.kind === "entries" &&
           header.leaf?.kind === LeafKind.Length &&
           this.addList(header, piece, parts, constants, distance);
-        if (!isList) {
+        const varying = isList || piece.kind !== "items" ? undefined : this.getListParts(piece);
+        if (varying !== undefined) this.addVarying(varying, parts, constants, distance);
+        else if (!isList) {
           this.isSupported = false;
           return;
         }
         parts = [];
         constants = [];
-        distance += INTEGER_BYTES;
+        distance = varying === undefined ? distance + INTEGER_BYTES : 0;
         continue;
       }
       const leaf = piece.leaf;
@@ -837,20 +893,19 @@ class RowFingerprints implements WordFingerprinter {
     const lengthBit = operation.chunk.bit | 0;
     const lengthMask = operation.chunk.mask | 0;
     const items = operation.items;
-    const itemBits = operation.itemBits | 0;
-    const firstItem = operation.firstItem | 0;
+    const itemStarts = operation.itemStarts;
     const itemBytes = operation.itemBytes | 0;
     const distance = operation.distance | 0;
     let place = (start + operation.chunk.word) | 0;
     for (let lane = 0; lane < count; lane++) {
-      const word = states[place] | 0;
-      const length = (word >>> lengthBit) & lengthMask;
+      const length = (states[place] >>> lengthBit) & lengthMask;
       let high = 0;
       let low = 0;
       const last = following[lane] | 0;
       let after = (last + distance) | 0;
       for (let item = (length - 1) | 0; item >= 0; item = (item - 1) | 0) {
-        const bits = word >>> ((firstItem + Math.imul(item, itemBits)) | 0);
+        const itemStart = itemStarts[item] | 0;
+        const bits = states[place + (itemStart >>> 5)] >>> (itemStart & 31);
         for (let index = 0; index < items.length; index++) {
           const chunk = items[index];
           const table = this.getStart(chunk, after) | 0;

@@ -361,6 +361,8 @@ interface Compiled {
   emit: () => string;
   /** The code for the size of a set, if that doesn't need its elements in an array. */
   emitSize?: () => string | undefined;
+  /** The code for the elements of a set in any order, where one can be there more than once. */
+  emitUnsorted?: () => string | undefined;
   /** The header of a loop over a set that isn't built first, so its tests run between the loop's steps. */
   emitLoop?: (name: string) => string | undefined;
   isInfallible?: () => boolean;
@@ -8675,6 +8677,31 @@ const SET_OPERATIONS = new Map<string, { mask: string; helper: ComparerHelper }>
   ["\\", { mask: "& ~", helper: "difference" }],
 ]);
 
+const getExtremeItem = (program: Program, expression: Expression & { kind: "Choose" }) => {
+  const body = expression.body;
+  const set = expression.set;
+  const environment = program.environment;
+  if (environment.coverage || set?.kind !== "Identifier" || body.kind !== "Forall")
+    return undefined;
+  const test = body.body;
+  const bound = body.bounds[0];
+  const isSameSet =
+    body.bounds.length === 1 && bound.set.kind === "Identifier" && bound.set.name === set.name;
+  if (!isSameSet || test.kind !== "Apply" || test.args.length !== 2) return undefined;
+  if (expression.pattern.kind !== "Name" || bound.pattern.kind !== "Name") return undefined;
+  const chosen = expression.pattern.name;
+  const other = bound.pattern.name;
+  const names = test.args.map((side) => (side.kind === "Identifier" ? side.name : undefined));
+  const isForward = names[0] === chosen && names[1] === other;
+  const isBackward = names[0] === other && names[1] === chosen;
+  if (chosen === other || (!isForward && !isBackward)) return undefined;
+  const isDefined =
+    isLocallyResolved(test) || findGlobalName(test.operator, environment)?.kind === "Definition";
+  const operator = COMPARISONS.get(test.operator);
+  if (isDefined || (operator !== ">=" && operator !== "<=")) return undefined;
+  return (operator === ">=") === isForward ? "last" : "first";
+};
+
 const compileBuiltin = (
   program: Program,
   expression: Expression & { kind: "Apply" },
@@ -9276,7 +9303,7 @@ const compileBuiltin = (
         emit: () =>
           isMask(innerSet, program.plains)
             ? `(${operand.emit()}).reduce((union, mask) => union | mask, 0)`
-            : `${getComparerHelperCode(program, element, "normalize")}((${operand.emit()}).flat())`,
+            : `${getComparerHelperCode(program, element, "normalize")}((${operand.emitUnsorted?.() ?? operand.emit()}).flat())`,
       };
     }
     if (operator === "Cardinality") {
@@ -9471,10 +9498,25 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
       const stop = isUniformPredicate(expression.pattern, expression.body, program.environment)
         ? " else return H.deopt();"
         : "";
+      const extreme = getExtremeItem(program, expression);
+      const set = extreme && compileValue(program, expression.set, frame);
+      const element = bounds.loops[0].element;
+      if (set !== undefined) unify(getSetElement(set), element);
+      const numbers = getName(program, "s");
+      const getExtremeCode = () => {
+        if (set === undefined || resolveType(element).kind !== "Int") return undefined;
+        if (isMask(set.type, program.plains)) {
+          const bit = extreme === "last" ? numbers : `${numbers} & -${numbers}`;
+          return `((${numbers}) => ${numbers} === 0 ? H.deopt() : 31 - Math.clz32(${bit}))(${set.emit()})`;
+        }
+        const index = extreme === "last" ? `${numbers}.length - 1` : "0";
+        return `((${numbers}) => ${numbers}[${index}] ?? H.deopt())(${set.emit()})`;
+      };
       // TLC chooses the first element, in its order, that satisfies the predicate.
       return {
-        type: bounds.loops[0].element,
+        type: element,
         emit: () =>
+          getExtremeCode() ??
           `(() => { ${bounds.getHeaders()} { if (${predicate.emit()}) return ${bounds.loops[0].name};${stop} } return H.deopt(); })()`,
       };
     }
@@ -9552,11 +9594,16 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
       const result = getName(program, "r");
       const isBounded = bounds.loops.length === 1 && bounds.loops[0].isBounded;
       const type: SetType = { kind: "Set", element: element.type };
+      const getCollected = (code: string) =>
+        `(() => { const ${result} = []; ${bounds.getHeaders()} { ${isBounded ? `${result}.push(${element.emit()})` : getBoundedPush(result, element.emit())}; } return ${code}; })()`;
       return {
         type,
+        emitUnsorted: () => (isMask(type, program.plains) ? undefined : getCollected(result)),
         emit: () => {
           if (!isMask(type, program.plains)) {
-            return `(() => { const ${result} = []; ${bounds.getHeaders()} { ${isBounded ? `${result}.push(${element.emit()})` : getBoundedPush(result, element.emit())}; } return ${getComparerHelperCode(program, element.type, "normalize")}(${result}); })()`;
+            return getCollected(
+              `${getComparerHelperCode(program, element.type, "normalize")}(${result})`,
+            );
           }
           const bitCode = getMaskBitExpr(program, type, element);
           if (isBounded) {
@@ -15547,7 +15594,8 @@ const searchStates = (
     return stateFingerprinter.words;
   };
   const getWordFingerprinter = () => {
-    if (compiled.createWordNext === undefined || isRepresented) return undefined;
+    const isPlainUsed = isRepresented && compiled.rowImages === undefined;
+    if (compiled.createWordNext === undefined || isPlainUsed) return undefined;
     const steps = fingerprinterCode?.steps;
     if (fingerprinterCode === undefined || steps === undefined) {
       return undefined;
@@ -15560,12 +15608,13 @@ const searchStates = (
         stateWords,
       );
     }
-    return check.engine?.createRowFingerprinter(
+    return check.engine?.createImageFingerprinter(
       steps,
       fingerprinterCode,
       program.plains.recPoolList,
       compiled.packedStates,
       fingerprintRow,
+      compiled.rowImages,
     );
   };
   const wordFingerprinter = getWordFingerprinter();
@@ -15912,6 +15961,7 @@ const searchStates = (
       if (index >= given.expanded) compiled.encode(state, keys);
     });
     if (statistics.distinct !== distinct) throw new PackedRowsFound(undefined, [], undefined);
+    if (compiled.packedStates !== undefined) compiled.packedStates.escapes = 0;
     return given.initialStates;
   };
   const initialStates = progress === undefined ? visitInitialStates() : restoreStates(progress);
@@ -15965,12 +16015,13 @@ const searchStates = (
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
     if (isViolated) stopOnViolation(successor, distinct);
   };
-  const canExpandWords =
-    isEncoded &&
+  const isPackable =
+    check.view === undefined &&
     !isTakingSteps &&
     live === undefined &&
     compiled.actionConstraints.length === 0 &&
     compiled.actionProperties === undefined;
+  const canExpandWords = isPackable && (isEncoded || compiled.packedStates !== undefined);
   const useFastSuccessor =
     canExpandWords && (compiled.constraints.length === 0 || compiled.packedStates !== undefined);
   const invariantCount = compiled.invariants.length;
@@ -16973,6 +17024,17 @@ const searchStates = (
     }
     return states;
   };
+  const sampleExpanded = (count: number) => {
+    const states: Plain[][] = [];
+    if (expandedPages.length !== reader.page) return states;
+    const pages = [...expandedPages, reader.data];
+    const ends = [...keys.ends.slice(0, reader.page), reader.position];
+    const step = Math.ceil(count / PACKED_SAMPLE_STATES);
+    forEachKeptState({ pages, ends, decode: compiled.decode }, (state, index) => {
+      if (index % step === 0) states.push(state.map(copyPlain));
+    });
+    return states;
+  };
   const getProgress = (
     expanded: number,
     rows: RowPlan,
@@ -17012,7 +17074,8 @@ const searchStates = (
       if (compiled.stateBytes !== undefined) return;
       if (statistics.distinct > MAXIMUM_PACKED_SEARCH_STATES) return;
     }
-    const states = [...plains.packedStates, ...sampleStates(first)];
+    const earlier = isPacked ? plains.packedStates : sampleExpanded(first);
+    const states = [...earlier, ...sampleStates(first)];
     const found =
       plains.packings === MAXIMUM_PACKINGS
         ? undefined
@@ -17023,6 +17086,7 @@ const searchStates = (
             compiled,
             new RuleLevel(program.level),
             states,
+            earlier.length >>> 1,
           );
     const rows = found?.rows;
     if (isPacked || rows !== undefined) {
@@ -17038,7 +17102,7 @@ const searchStates = (
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
   const packingCheck =
-    canExpandWords && isPackingPossible && compiled.packedStates === undefined
+    isPackable && isPackingPossible && compiled.packedStates === undefined
       ? PACKED_SEARCH_STATES
       : Infinity;
   isExpandedKept = packingCheck !== Infinity;
