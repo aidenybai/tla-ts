@@ -881,8 +881,6 @@ const checkSpec = async (
       }
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
       if (isMaglevBuilt(process.config.variables)) setFlagsFromString("--turbo-filter=-*");
-      // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
-      if (args.workers > 1) setFlagsFromString("--sparkplug");
       const callGraph =
         compiled?.serviceVariables === undefined || args.tracePath !== undefined
           ? undefined
@@ -899,6 +897,8 @@ const checkSpec = async (
         isService: compiled?.serviceVariables !== undefined,
         stateGraph: callGraph?.stateGraph,
         onLongSearch: optimizeEverywhere,
+        // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
+        onWorkersStart: () => setFlagsFromString("--sparkplug"),
       }).finally(optimizeEverywhere);
       const result = callGraph?.getResult(checked) ?? checked;
       if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {

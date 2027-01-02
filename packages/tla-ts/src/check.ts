@@ -2263,6 +2263,7 @@ const searchStates = (
       livenessCheck: options.livenessCheck ?? "default",
       isHandedOver: isTierDeferred,
       workers: options.workers ?? 1,
+      reportWorkersStart: options.onWorkersStart,
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;
@@ -2575,6 +2576,7 @@ const searchStates = (
     startLevels: readonly number[],
     leastWaiting: number,
   ) => {
+    options.onWorkersStart?.();
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
     const lazySets = values && getLazySets(values.unsent);

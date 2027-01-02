@@ -319,7 +319,6 @@ const syncFingerprintCache = () => {
     lastPolynomialIndex = activePolynomialIndex;
     lastStringOrderEpoch = getStringOrderEpoch();
     invalidateAllFingerprintCache();
-    ensurePrecomputedRecordFps();
     return;
   }
   const strEpoch = getStringOrderEpoch();
@@ -332,7 +331,6 @@ const syncFingerprintCache = () => {
       }
     }
   }
-  if (precomputedRecordFpPoly !== activePolynomialIndex) ensurePrecomputedRecordFps();
 };
 
 const getCacheOffset = (id: number) =>
@@ -794,7 +792,7 @@ export const setFingerprintPolynomial = (index: number) => {
   for (let zeros = 1; zeros < 4; zeros++) {
     extendSlice(lows[zeros - 1], highs[zeros - 1], lows[zeros], highs[zeros]);
   }
-  precomputedRecordFpPoly = -1;
+  if (precomputedRecordFpPoly !== -1) ensurePrecomputedRecordFps();
 };
 
 setFingerprintPolynomial(0);
@@ -2614,6 +2612,7 @@ const extendValue = (value: Value): number => {
           }
         } else if (count === 2 && domain[0] === "type" && domain[1] === "value") {
           cachedTypedFpShape = shape;
+          ensurePrecomputedRecordFps();
           const kind = range[0];
           const rv = range[1];
           if (kind === "boolean" && typeof rv === "boolean") {
@@ -2635,6 +2634,7 @@ const extendValue = (value: Value): number => {
           }
         } else if (count === 2 && domain[0] === "type" && domain[1] === "id") {
           cachedObjRefTypeFirstFpShape = shape;
+          ensurePrecomputedRecordFps();
           const id = range[1];
           if (range[0] === "object" && typeof id === "number" && (id & 0xffff) === id) {
             shiftHighLowByBytes(37);
@@ -2652,6 +2652,7 @@ const extendValue = (value: Value): number => {
           domain[5] === "configurable"
         ) {
           cachedDataDescFpShape = shape;
+          ensurePrecomputedRecordFps();
         } else if (
           count === 5 &&
           domain[0] === "value" &&
@@ -2661,8 +2662,10 @@ const extendValue = (value: Value): number => {
           domain[4] === "deletable"
         ) {
           cachedBindingFpShape = shape;
+          ensurePrecomputedRecordFps();
         } else if (count === 1 && domain[0] === "none") {
           cachedNoneFpShape = shape;
+          ensurePrecomputedRecordFps();
           if (range[0] === true) {
             shiftHighLowByBytes(16);
             high ^= noneTrueHi;
@@ -2671,6 +2674,7 @@ const extendValue = (value: Value): number => {
           }
         } else if (count === 2 && domain[0] === "id" && domain[1] === "type") {
           cachedObjRefFpShape = shape;
+          ensurePrecomputedRecordFps();
           const id = range[0];
           if (range[1] === "object" && typeof id === "number" && (id & 0xffff) === id) {
             shiftHighLowByBytes(37);
@@ -2680,6 +2684,7 @@ const extendValue = (value: Value): number => {
           }
         } else if (count === 1 && domain[0] === "type") {
           cachedTypeOnlyFpShape = shape;
+          ensurePrecomputedRecordFps();
           const t = range[0];
           if (t === "undefined") {
             shiftHighLowByBytes(28);
@@ -2702,6 +2707,7 @@ const extendValue = (value: Value): number => {
           domain[4] === "neg"
         ) {
           cachedIntNumFpShape = shape;
+          ensurePrecomputedRecordFps();
         }
       }
       const isTupleClass = !isRecordShape && functionValue.functionClass === "tuple";
@@ -3165,7 +3171,6 @@ const ensurePrecomputedRecordFps = () => {
 
 export const getTlcFingerprint = (state: Value[]) => {
   syncFingerprintCache();
-  ensurePrecomputedRecordFps();
   const outerHigh = high;
   const outerLow = low;
   high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
@@ -3179,7 +3184,6 @@ export const getTlcFingerprint = (state: Value[]) => {
 
 const getExtendedFingerprints = (count: number, extend: (position: number) => void) => {
   syncFingerprintCache();
-  ensurePrecomputedRecordFps();
   const fingerprints = new BigInt64Array(count);
   const words = new Int32Array(fingerprints.buffer);
   const outerHigh = high;
