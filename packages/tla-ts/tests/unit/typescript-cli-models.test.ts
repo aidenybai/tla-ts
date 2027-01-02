@@ -2765,9 +2765,9 @@ export const measure = (box: Box) => {
         writeFileSync(join(directory, "model.ts"), getWritingSource(most));
         const native = runMode(directory, "differential");
         expect(native.stderr).toBe("");
-        expect(native.status).toBe(most === largest ? 0 : 10);
+        expect(native.status).toBe(most === largest ? 0 : 14);
         expect(native.stdout).toContain(
-          most === largest ? "No error has been found" : `measure throws: size ${largest}`,
+          most === largest ? "No error has been found" : `"size ${largest}"`,
         );
         expect(getReport(native)).toBe(getReport(runMode(directory, "off")));
       }
