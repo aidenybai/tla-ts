@@ -44,6 +44,7 @@ import {
   TlaSyntaxError,
   TlaTypeScriptError,
   type SanyError,
+  type TlaAssertionError,
 } from "./errors";
 import {
   bindOperatorArguments,
@@ -4530,7 +4531,8 @@ export const createEnvironment = (
     // eslint-disable-next-line unicorn/no-new-array
     preparedStartup: new Array<PreparedValues | undefined>(facts.ids.size).fill(undefined),
     deferredStartup: new DeferredStartupTable(facts.ids),
-    startupErrors: [],
+    // eslint-disable-next-line unicorn/no-new-array
+    startupErrors: new Array<TlaAssertionError | undefined>(facts.ids.size).fill(undefined),
     startStates: undefined,
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
