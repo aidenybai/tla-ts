@@ -330,6 +330,26 @@ describe("a package's function that loads a file with", () => {
   });
 });
 
+it("finds a write of a built-in's field that is read-only but not permanent", () => {
+  const law = "export const isSmall = TLA.forall((step: 0 | 1) => Date.length + step < 9);";
+  const code =
+    'export const pad = (text) => { Object.defineProperty(Date, "length", { value: 9 }); return text; };';
+  const isHeld = (text: string) =>
+    isProved(`${CALL} ${law}`, { "index.js": text }, { hasTypes: false });
+  expect(isHeld(code)).toBe(false);
+  expect(isHeld(PLAIN)).toBe(true);
+});
+
+it.each(["undefined === void 0", "NaN !== NaN", "Infinity > step", "Math.PI > 3"])(
+  "proves %s next to a package that no law can trust",
+  (claim) => {
+    const law = `export const isSmall = TLA.forall((step: 0 | 1) => step < 2 && ${claim});`;
+    const code =
+      "export const pad = (text) => { for (const key of text.split('.')) globalThis[key] = 5; return text; };";
+    expect(isProved(`${CALL} ${law}`, { "index.js": code }, { hasTypes: false })).toBe(true);
+  },
+);
+
 it("finds a file that a package imports with a query", () => {
   const files = {
     "package.json": '{ "name": "pad", "type": "module", "exports": "./index.js" }',

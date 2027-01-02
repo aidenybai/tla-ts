@@ -748,7 +748,15 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     if (file === undefined) return true;
     return key === ANY_KEY ? file.isWritingAny() : typeof key === "string" && file.isWriting(key);
   };
-  heap.readPackages = (key) => {
+  const isPermanent = (object: JsObject | undefined, key: Key) => {
+    if (object?.host === undefined) return false;
+    const descriptor = Object.getOwnPropertyDescriptor(object.host, key);
+    return descriptor?.writable === false && descriptor.configurable === false;
+  };
+  heap.readPackages = (key, object) => {
+    const isSettled = packageFiles.length === 0 || unwritten.has(key);
+    if (waitingPackages.length === 0 && isSettled) return;
+    if (isPermanent(object, key)) return;
     const found = waitingPackages.splice(0).flatMap(packages.listPossible);
     if (found.length > 0) unwritten.clear();
     packageFiles.push(...found);

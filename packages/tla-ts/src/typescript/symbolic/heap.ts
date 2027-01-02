@@ -291,7 +291,7 @@ interface Hooks {
   isRestCounted: boolean;
   listChanges: (part: ts.Node, options: ChangeSearchOptions) => ChangedKeys;
   /** Reads what the packages that skipped code loads write, before something depends on a key that they may write. */
-  readPackages: (key: Key) => void;
+  readPackages: (key: Key, object?: JsObject) => void;
   isRewritten: (name: string) => boolean;
   listDeclared: ListDeclared;
   /** Lists what an exported function may change between two steps of a call. */
@@ -1680,18 +1680,18 @@ export const createHeap = (
     (hasNames(changes.extended.get(object.host)) || hasNames(changes.extended.get(ANY_KEY)));
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
-    if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages(key);
+    const isAsked = boundary > 0 && !isInHelper(heap.node);
     if (object.id >= builtinCount) {
+      if (!isAsked || !isOld(object) || !isOwnFunction(object)) return false;
+      heap.readPackages(key, object);
       return (
-        isOld(object) &&
-        isOwnFunction(object) &&
-        !isInHelper(heap.node) &&
-        (isOfChanges(object, heap.unread?.changes, (keys) => isIn(keys, key)) ||
-          isOfChanges(object, interruption?.changes, (keys) => isIn(keys, key)) ||
-          (isOfChanges(object, interruption?.changes.assumed, (keys) => isIn(keys, key)) &&
-            isHoldingMethod(object, key)))
+        isOfChanges(object, heap.unread?.changes, (keys) => isIn(keys, key)) ||
+        isOfChanges(object, interruption?.changes, (keys) => isIn(keys, key)) ||
+        (isOfChanges(object, interruption?.changes.assumed, (keys) => isIn(keys, key)) &&
+          isHoldingMethod(object, key))
       );
     }
+    if (isAsked) heap.readPackages(key, object);
     const isChanged =
       isExtendedBy(object, key, heap.unread?.changes) ||
       isExtendedBy(object, key, interruption?.changes) ||
@@ -1728,9 +1728,9 @@ export const createHeap = (
     isMaybeReplaced(object, key);
 
   const isMaybeExtended = (object: JsObject) => {
-    if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages(ANY_KEY);
     const isOwn = object.id >= builtinCount;
     if (isInHelper(heap.node) || (isOwn && !(isOld(object) && isOwnFunction(object)))) return false;
+    if (boundary > 0) heap.readPackages(ANY_KEY);
     return (
       (isOwn
         ? isOfChanges(object, heap.unread?.changes, hasNames) ||
