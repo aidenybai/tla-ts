@@ -9,7 +9,7 @@ import {
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ENDLESS =
-    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
+    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 110 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
 
   const PRESSES: ComponentStep[] = [
     { kind: "mount", name: "Counter", props: { step: 1 } },
@@ -59,6 +59,11 @@ describe("checks the React components a file exports as React renders them in No
       "click button 1: fewPresses is true",
     ]);
     expect(outcome.stop).toBe(ENDLESS);
+    expect(outcome.events).toEqual([
+      'mount Counter {"step":1}',
+      ...Array.from({ length: 111 }, () => "click button 1"),
+    ]);
+    expect(outcome.failedStatus).toBe(75);
     expect(outcome.verdict).toBeUndefined();
   });
 
@@ -1070,7 +1075,7 @@ describe("checks the React components a file exports as React renders them in No
     ]);
     expect(outcome.node).toEqual([]);
     expect(outcome.stop).toBe(
-      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
+      ENDLESS.replace("within 110 events", "within 110 events, counting calls of empty"),
     );
     expect(outcome.verdict).toBeUndefined();
   });
@@ -1112,7 +1117,7 @@ describe("checks the React components a file exports as React renders them in No
       [["await Promise.resolve();", "return;"], ["items[0].toUpperCase()", "items.length"], HELD],
     );
     expect(outcome.stop).toBe(
-      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
+      ENDLESS.replace("within 110 events", "within 110 events, counting calls of empty"),
     );
     expect(outcome.verdict).toBeUndefined();
   });

@@ -145,6 +145,7 @@ export const checkComponents = (
       thrown: [
         ...output.matchAll(/^"([\w ]+(?: \\"(?:[^"\\]|\\.)*\\")? (?:throws|leaves).*)"$/gm),
       ].map((match) => JSON.parse(`"${match[1]}"`)),
+      failedStatus: cli.status === 0 ? undefined : cli.status,
       stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
       difference: /^.*differs from JS\.tla's:\n.*$/m.exec(output)?.[0],
       events: [...output.matchAll(/^\/\\ event = "((?:[^"\\]|\\.)*)"$/gm)].map((match) =>
