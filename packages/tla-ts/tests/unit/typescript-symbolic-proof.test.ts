@@ -2399,6 +2399,55 @@ TLA.forall((value: unknown) => {
     );
   });
 
+  it.each([
+    ["a type", "typeof text === 'string'", "typeof text === 'number'"],
+    ["a comparison", "typeof (text === 'v1') === 'boolean'", "text !== 'v1'"],
+    ["two comparisons", "(text === 'v1' ? 1 : 2) + (text === 'v2' ? 1 : 2) > 1", "text === 'v1'"],
+    ["two texts", "typeof text === typeof `v${value}`", "text !== `v${value}`"],
+    ["a falsy test", "(text ? 1 : 2) < 3", "!text"],
+    ["a message", "new Error(text) instanceof Error", "new Error(text).message === ''"],
+  ])("carries a text built from any number through %s", async (_name, right, wrong) => {
+    const getSource = (claim: string) => `import { TLA } from "tla";
+TLA.forall((value: number) => {
+  const text = \`v\${value}\`;
+  return ${claim};
+});
+`;
+    expect(await compileLaw(getSource(right))).toMatch(/ ==\s+TRUE/);
+    expect(await compileLaw(getSource(wrong))).not.toMatch(/ ==\s+TRUE/);
+  });
+
+  it("keeps the state after an error whose message holds any number", async () => {
+    const getSource = (claim: string) => `let count = 0;
+let last = "";
+export const step = (value: number) => {
+  last = \`set \${value}\`;
+  if (value > 5) throw new RangeError("too big: " + value);
+  count = value;
+};
+export const holds = () => ${claim};
+`;
+    const right = compileProgram(getSource("count <= 5 && typeof last === 'string'"));
+    expect(right).toContain("value \\in Int");
+    expect(compileProgram(getSource("last !== 'set 1'"))).not.toMatch(/holds ==\s+TRUE/);
+  });
+
+  it.each([
+    "text.length > 0",
+    "text.startsWith('v')",
+    "Number(text) > 0",
+    "({ v1: 1 })[text] === 1",
+  ])("refuses to read a text built from any number in %s", async (claim) => {
+    await expect(
+      compileLaw(`import { TLA } from "tla";
+TLA.forall((value: number) => {
+  const text: string = \`v\${value}\`;
+  return ${claim};
+});
+`),
+    ).rejects.toThrow("text that depends on the state");
+  });
+
   it("lets a test of the time or of a random value go either way", () => {
     const source = compileProgram(`let count = 0;
 let last = 0;

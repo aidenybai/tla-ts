@@ -995,7 +995,7 @@ export const createGlobals = (
   const createThrowable: Construct = (args, prototype) => {
     const error = heap.createObject("Error", prototype);
     heap.addStack(error);
-    if (args[0] !== undefined) heap.defineHidden(error, "message", heap.toText(args[0]));
+    if (args[0] !== undefined) heap.defineHidden(error, "message", heap.joinText([args[0]]));
     if (args[1] instanceof JsObject && heap.has(args[1], "cause")) {
       heap.defineHidden(error, "cause", heap.get(args[1], "cause"));
     }
@@ -1244,7 +1244,7 @@ export const createGlobals = (
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
       if (args.length === 0) return "";
       if (args[0] instanceof Symbolic && args[0].type === "string") return args[0];
-      return typeof args[0] === "symbol" ? String(args[0]) : heap.toText(args[0]);
+      return typeof args[0] === "symbol" ? String(args[0]) : heap.joinText([args[0]]);
     },
     String,
   );
