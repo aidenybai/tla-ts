@@ -6,11 +6,17 @@ import {
   writePacked,
   type PackedLayout,
 } from "./packed-layout";
-import { hashStateWords, HASHED_WORDS, type StateCodec, type StatePlan } from "./state-codec";
+import {
+  hashStateWords,
+  HASHED_WORDS,
+  type StateCodec,
+  type StatePlan,
+  type VariablePlan,
+} from "./state-codec";
 import { PlanKind } from "./rule-plans";
 import { addPage, DEOPT, ESCAPED, type Arena, type Cursor, type Plain } from "./typed-tier-runtime";
 
-export const RowKind = { Word: 0, Boolean: 1, Packed: 2, Hashed: 3 } as const;
+export const RowKind = { Word: 0, Boolean: 1, Packed: 2, Hashed: 3, Records: 4 } as const;
 
 /** Where a variable is in the words of a packed state. */
 export interface RowVariable {
@@ -18,6 +24,8 @@ export interface RowVariable {
   start: number;
   /** Absent for a variable that isn't packed. */
   layout: PackedLayout | undefined;
+  /** How many words it takes. */
+  width: number;
 }
 
 /** How a state is a row of words. */
@@ -151,6 +159,64 @@ const toWord = (value: Plain) => {
   return word;
 };
 
+/** Numbers the sets of records that rows hold as words. */
+export class RecordSets {
+  readonly list: Plain[];
+  private readonly width: number;
+  private words: Int32Array;
+  private places: Int32Array;
+
+  constructor(width: number) {
+    this.width = width;
+    this.list = [];
+    this.words = new Int32Array(64 * width);
+    this.places = new Int32Array(128).fill(-1);
+  }
+
+  private findSlot(states: Int32Array, start: number): number {
+    const width = this.width;
+    const words = this.words;
+    const places = this.places;
+    const mask = places.length - 1;
+    let hash = 0;
+    for (let word = 0; word < width; word++) hash = finish(hash ^ states[start + word]);
+    for (let slot = hash & mask; ; slot = (slot + 1) & mask) {
+      const place = places[slot] | 0;
+      if (place === -1) return slot;
+      let word = 0;
+      while (word < width && words[place * width + word] === states[start + word]) word++;
+      if (word === width) return slot;
+    }
+  }
+
+  private grow() {
+    const words = new Int32Array(this.words.length * 2);
+    words.set(this.words);
+    this.words = words;
+    this.places = new Int32Array(this.places.length * 2).fill(-1);
+    for (let place = 0; place < this.list.length; place++) {
+      this.places[this.findSlot(words, place * this.width)] = place;
+    }
+  }
+
+  getPlace(states: Int32Array, start: number): number {
+    const slot = this.findSlot(states, start);
+    const known = this.places[slot] | 0;
+    if (known !== -1) return known;
+    const place = this.list.length;
+    const width = this.width;
+    this.words.set(states.subarray(start, start + width), place * width);
+    this.places[slot] = place;
+    this.list.push(readRecords(states, start, width));
+    if (this.list.length * 2 >= this.places.length) this.grow();
+    return place;
+  }
+}
+
+/** Reads the words of a set of records. */
+export const readRecords = (words: Int32Array, start: number, width: number): Plain[] =>
+  Array.from(words.subarray(start, start + width));
+
 /** Reads and writes states as rows of words. */
 export class PackedStates {
   readonly plan: RowPlan;
@@ -192,6 +258,9 @@ export class PackedStates {
       else if (variable.kind === RowKind.Hashed) {
         words[place] = this.values.add(value);
         words[place + 1] = this.values.words[1];
+      } else if (variable.kind === RowKind.Records) {
+        if (!Array.isArray(value) || value.length !== variable.width) throw DEOPT;
+        for (let word = 0; word < variable.width; word++) words[place + word] = toWord(value[word]);
       } else words[place] = toWord(value);
     }
   }
@@ -210,6 +279,8 @@ export class PackedStates {
       if (variable.layout !== undefined) state.push(readPacked(variable.layout, words, place, 0));
       else if (variable.kind === RowKind.Hashed) {
         state.push(this.values.get(words[place], words[place + 1]));
+      } else if (variable.kind === RowKind.Records) {
+        state.push(readRecords(words, place, variable.width));
       } else state.push(variable.kind === RowKind.Boolean ? words[place] !== 0 : words[place]);
     }
     return state;
@@ -257,6 +328,16 @@ const isLayoutFor = (layout: PackedLayout, plan: StatePlan, depth = 0): boolean 
       return plan.kind === PlanKind.Boolean;
     case LayoutKind.List:
       return plan.kind === PlanKind.List && isLayoutFor(layout.items[0], plan.items[0], depth + 1);
+    case LayoutKind.Tagged:
+      return (
+        plan.kind === PlanKind.Tagged &&
+        layout.lengths.length === plan.shapes.length &&
+        plan.shapes.every(
+          (shape, tag) =>
+            layout.lengths[tag] === shape.length + 1 &&
+            shape.every((item, index) => isLayoutFor(layout.items[index + 1], item, depth + 1)),
+        )
+      );
   }
   return (
     plan.kind === PlanKind.Fixed &&
@@ -266,10 +347,13 @@ const isLayoutFor = (layout: PackedLayout, plan: StatePlan, depth = 0): boolean 
 };
 
 /** Whether states with these types can be such rows. */
-export const isRowPlanFor = (rows: RowPlan, plans: StatePlan[]) =>
+export const isRowPlanFor = (rows: RowPlan, plans: VariablePlan[]) =>
   rows.variables.length === plans.length &&
   rows.variables.every((variable, index) => {
-    const plan = plans[index];
+    const plan = plans[index].plan;
+    const recordWords = plans[index].recordWords ?? 0;
+    const isRecords = variable.kind === RowKind.Records;
+    if (isRecords || recordWords > 0) return isRecords && variable.width === recordWords;
     if (variable.layout !== undefined) return isLayoutFor(variable.layout, plan);
     if (variable.kind === RowKind.Hashed) return !isWordPlan(plan);
     return (
@@ -281,32 +365,33 @@ const isWordPlan = (plan: StatePlan) =>
   plan.kind === PlanKind.Scalar || plan.kind === PlanKind.Packed || plan.kind === PlanKind.Boolean;
 
 /** Finds how to pack the states of a search from some of them, or returns undefined if they are better as they are. */
-export const findRowPlan = (plans: StatePlan[], states: Plain[][]): RowPlan | undefined => {
-  const variables = plans.map((plan, variable): RowVariable => {
+export const findRowPlan = (plans: VariablePlan[], states: Plain[][]): RowPlan | undefined => {
+  const variables = plans.map((given, variable): RowVariable => {
+    const plan = given.plan;
+    const recordWords = given.recordWords ?? 0;
+    const place = { start: 0, layout: undefined };
+    if (recordWords > 0) return { ...place, kind: RowKind.Records, width: recordWords };
     if (isWordPlan(plan)) {
       const kind = plan.kind === PlanKind.Boolean ? RowKind.Boolean : RowKind.Word;
-      return { kind, start: 0, layout: undefined };
+      return { ...place, kind, width: 1 };
     }
     const layout = findLayout(plan, states, variable);
-    return { kind: layout === undefined ? RowKind.Hashed : RowKind.Packed, start: 0, layout };
+    if (layout === undefined) return { ...place, kind: RowKind.Hashed, width: 2 };
+    return { kind: RowKind.Packed, start: 0, layout, width: getWordCount(layout.bits) };
   });
   const values = new HashedValues();
   for (const [index, variable] of variables.entries()) {
-    if (variable.kind !== RowKind.Hashed) continue;
+    if (variable.kind !== RowKind.Hashed && variable.kind !== RowKind.Records) continue;
     for (const state of states) values.add(state[index]);
   }
   if (values.list.length > states.length * MAXIMUM_HASHED_SHARE) return undefined;
-  const getWords = (variable: RowVariable) => {
-    if (variable.layout !== undefined) return getWordCount(variable.layout.bits);
-    return variable.kind === RowKind.Hashed ? 2 : 1;
-  };
   const isEscapable = variables.some((variable) => variable.kind === RowKind.Packed);
   const packed = variables.filter((variable) => variable.kind === RowKind.Packed);
   const others = variables.filter((variable) => variable.kind !== RowKind.Packed);
-  let width = isEscapable && packed.every((variable) => getWords(variable) === 0) ? 1 : 0;
+  let width = isEscapable && packed.every((variable) => variable.width === 0) ? 1 : 0;
   for (const variable of [...packed, ...others]) {
     variable.start = width;
-    width += getWords(variable);
+    width += variable.width;
   }
   if (isEscapable) width = Math.max(width, LEAST_ESCAPABLE_WORDS);
   return width > MAXIMUM_ROW_WORDS ? undefined : { width, variables, isEscapable };

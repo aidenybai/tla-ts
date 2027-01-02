@@ -53,6 +53,8 @@ export const getPlanNode = (plan: StatePlan, nodes: Map<StatePlan, PlanNode>): P
 export interface VariablePlan {
   plan: StatePlan;
   hashKind: number;
+  /** The words that always hold the variable, if it is a set of numbered records. */
+  recordWords?: number;
 }
 
 export interface StateCodec {

@@ -9,8 +9,10 @@ import {
 } from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
 import {
+  ATOM_BASE,
   countBits,
   DEOPT,
+  getTestRow,
   isSame,
   MASK_BITS,
   toKeyInt,
@@ -22,13 +24,13 @@ const HAS_PUSHED = 127 satisfies typeof Operation.HasPushed;
 const STORE_ITEM = 52 satisfies typeof Operation.StoreItem;
 const ADD = 25 satisfies typeof Operation.Add;
 const JUMP_ITEM_NOT_EQUAL = 76 satisfies typeof Operation.JumpItemNotEqual;
-const MAXIMUM_SHORT_SET = 8;
-const MAXIMUM_SCANNED_SET = 16;
+export const MAXIMUM_SHORT_SET = 8;
+export const MAXIMUM_SCANNED_SET = 16;
 
 // Bun's AOT compiler knows the type of a parameter, but not of a typed array it reads from an array.
-const readWord = (table: Int32Array, index: number): number => table[index] | 0;
+export const readWord = (table: Int32Array, index: number): number => table[index] | 0;
 
-const getFirstId = (
+export const getFirstId = (
   first: Int32Array,
   second: Int32Array,
   third: Int32Array,
@@ -44,7 +46,37 @@ const getFirstId = (
   return order[31 - Math.clz32(ranked & -ranked)] | 0;
 };
 
-const countShared = (left: Plain, right: Plain, mostShift: number): number => {
+/** Writes the numbers of the records that a set and a filter share, in the order of their ranks. */
+export const selectIds = (
+  sets: Int32Array,
+  first: number,
+  ids: Int32Array,
+  start: number,
+  step: number,
+  filter: Int32Array,
+  ranks: Int32Array,
+  count: number,
+): number => {
+  let end = start | 0;
+  for (let word = 0; word < count; word = (word + 1) | 0) {
+    let rest = sets[(first + Math.imul(word, step)) | 0] & filter[word];
+    while (rest !== 0) {
+      const id = ((word << 5) + 31 - Math.clz32(rest & -rest)) | 0;
+      const rank = ranks[id] | 0;
+      let place = end;
+      while (place > start && (ranks[ids[place - step]] | 0) > rank) {
+        ids[place] = ids[place - step];
+        place = (place - step) | 0;
+      }
+      ids[place] = id;
+      end = (end + step) | 0;
+      rest &= rest - 1;
+    }
+  }
+  return end;
+};
+
+export const countShared = (left: Plain, right: Plain, mostShift: number): number => {
   if (!Array.isArray(left) || !Array.isArray(right)) return 0;
   const count = left.length | 0;
   const known = right.length | 0;
@@ -157,7 +189,12 @@ const findRecord = (
   }
 };
 
-const getItem = (registers: Int32Array, references: Plain[], kind: number, index: number) => {
+export const getItem = (
+  registers: Int32Array,
+  references: Plain[],
+  kind: number,
+  index: number,
+) => {
   if (kind === ItemKind.Array) return references[index];
   return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
 };
@@ -285,6 +322,24 @@ const makeArray = (
   return items;
 };
 
+const isRecordPushed = (
+  pool: RecPool,
+  id: number,
+  current: RuleStep,
+  references: Plain[],
+): boolean => {
+  const record = pool.records[id];
+  let push = current;
+  for (let index = 0; index < record.length; index++) {
+    push = push.next;
+    const isAtom = push.second === ItemKind.Array;
+    const item = record[index];
+    const isHeld = isAtom ? item === references[push.first] : !(Number(item) >= ATOM_BASE);
+    if (!isHeld) return false;
+  }
+  return true;
+};
+
 const findPushed = (
   pool: RecPool,
   current: RuleStep,
@@ -318,7 +373,9 @@ const findPushed = (
     const base = Math.imul(id, pool.maxLen);
     let index = 0;
     while (index < count && keys[base + index] === pushed[index]) index++;
-    if (index === count) return id;
+    if (index === count && (!pool.isMixed || isRecordPushed(pool, id, current, references))) {
+      return id;
+    }
   }
 };
 
@@ -1155,6 +1212,23 @@ export const runWords = (
         current = current.next;
         continue;
       }
+      case 132 satisfies typeof Operation.GetTestRow:
+        registers[target] = getTestRow(references[first]) | 0;
+        current = current.next;
+        continue;
+      case 131 satisfies typeof Operation.SelectIds:
+        registers[target] = selectIds(
+          registers,
+          first,
+          tables[second],
+          0,
+          1,
+          tables[second + 1],
+          tables[second + 2],
+          current.third | 0,
+        );
+        current = current.next;
+        continue;
       case 103 satisfies typeof Operation.FirstId:
         registers[target] = getFirstId(
           tables[second],
