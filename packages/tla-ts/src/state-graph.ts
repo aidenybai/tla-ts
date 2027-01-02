@@ -163,10 +163,8 @@ const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter =
   const pieces = createDumpPieces();
   const writer = new PrettyWriter();
   let stateCount = 0;
-  let lastStateEnd = 0;
   const writeState = (state: GraphState) => {
     stateCount++;
-    writer.length = lastStateEnd;
     const record = state.getRecord();
     writer.writeText("State ");
     writer.writeNumber(stateCount);
@@ -174,7 +172,6 @@ const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter =
     writeRecord(writer, record);
     writer.writeText("\n");
     if (writer.length >= PIECE_LENGTH) pieces.add(writer.takeBytes());
-    lastStateEnd = writer.length;
   };
   const writeSuccessor = (_state: GraphState, successor: GraphState, isSeen: boolean) => {
     if (!isSeen) writeState(successor);
@@ -186,7 +183,6 @@ const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter =
     writeConstrained: () => {},
     writeStuttering: writeState,
     close: () => {
-      writer.length = lastStateEnd;
       const rest = writer.takeBytes();
       const all = pieces.getAll();
       writeFile?.(dump.path, joinPieces([...all, all.length === 0 ? DECODER.decode(rest) : rest]));
