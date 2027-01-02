@@ -651,7 +651,7 @@ export const getFingerprint = (
   let prefix = "";
   if (frontends !== undefined && frontends.size > 0) {
     for (const frontend of FRONTENDS) if (frontends.has(frontend)) prefix += `${frontend};`;
-    if (frontends.has("enabledaxioms")) prefix += String(methods?.isEnabledAxiomsSound);
+    if (frontends.has("enabledaxioms")) prefix += `v2;${methods?.isEnabledAxiomsSound}`;
   }
   const sequent = obligation.sequent;
   const exact = computeFingerprint(sequent, frontends, prefix);

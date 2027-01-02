@@ -449,6 +449,39 @@ export const normalizeSequent = (sequent: Sequent): Sequent => {
     : { context: letHyps, active };
 };
 
+interface ExpandedOperators {
+  isEnabled: boolean;
+  isCdot: boolean;
+  isAutoUse: boolean;
+}
+
+const expandOperators = (
+  sequent: Sequent,
+  operators: ExpandedOperators,
+  onWarning: Warn,
+): Sequent => {
+  const anonymizer = createAnonymizer(
+    () => {
+      throw new TlapmBugError();
+    },
+    () => {
+      throw new TlapmBugError();
+    },
+    () => {},
+  );
+  const expression: Expr = { kind: "Sequent", sequent };
+  const result =
+    operators.isEnabled || operators.isCdot
+      ? expandActionOperators(anonymizer, onWarning, undefined, expression, operators)
+      : lambdify(anonymizer, onWarning, undefined, expression, {
+          isEnabled: true,
+          isCdot: true,
+          isAutoUse: operators.isAutoUse,
+        });
+  if (result.kind !== "Sequent") throw new TlapmBugError();
+  return result.sequent;
+};
+
 // Only the first frontend the methods cite, in tlapm's order, transforms the obligation.
 const expandEnabledCdot = (
   sequent: Sequent,
@@ -468,32 +501,13 @@ const expandEnabledCdot = (
       onWarning({ text: "expr has ENABLEDaxioms property ===", channel: "stdout" });
     if (isEnabledAxiomsSound === false)
       throw new TlaProverError("ENABLEDaxioms depends on assumptions of level > 1 \n\n");
-    return implicationToEnabled(sequent, locus, onWarning);
+    // Deviation from tlapm: the provers decide a step on two actions that may prime the same variable.
+    return (
+      implicationToEnabled(sequent, locus, onWarning) ??
+      expandOperators(sequent, { isEnabled: true, isCdot: false, isAutoUse: true }, onWarning)
+    );
   }
-  const anonymizer = createAnonymizer(
-    () => {
-      throw new TlapmBugError();
-    },
-    () => {
-      throw new TlapmBugError();
-    },
-    () => {},
-  );
-  const expression: Expr = { kind: "Sequent", sequent };
-  const result =
-    isEnabled || isCdot
-      ? expandActionOperators(anonymizer, onWarning, undefined, expression, {
-          isEnabled,
-          isCdot,
-          isAutoUse,
-        })
-      : lambdify(anonymizer, onWarning, undefined, expression, {
-          isEnabled: true,
-          isCdot: true,
-          isAutoUse,
-        });
-  if (result.kind !== "Sequent") throw new TlapmBugError();
-  return result.sequent;
+  return expandOperators(sequent, { isEnabled, isCdot, isAutoUse }, onWarning);
 };
 
 export interface DeferredHiddenTable {

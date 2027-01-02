@@ -18,6 +18,26 @@ const loadModule = getModuleLoader("prove");
 const proveFixture = (name: string, options: Partial<ProveOptions> = {}) =>
   prove({ cache: false, source: loadModule(name) ?? "", loadModule, ...options });
 
+const proveEnabled = (left: string, right: string, theorem: string, definitions = "") =>
+  prove({
+    cache: false,
+    backends: [{ name: "smt", timeLimitMs: 1000 }],
+    source: `---- MODULE EnabledActions ----
+EXTENDS TLAPS
+VARIABLES x, y
+C == x' = 1
+f == <<x, y>>
+Sets(v) == v' = 1
+${definitions}
+A == ${left}
+B == ${right}
+THEOREM ASSUME ${theorem}
+<1>1. A \\in BOOLEAN OMITTED
+<1>2. B \\in BOOLEAN OMITTED
+<1> QED BY <1>1, <1>2, ENABLEDaxioms
+====`,
+  });
+
 const getCommands = (script: string) =>
   script
     .split("\n")
@@ -116,6 +136,66 @@ THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
     });
     expect(result.obligations[0].status).toBe(status);
   });
+
+  it.each([
+    ["x' = 1", "x' = 2"],
+    ["C /\\ y' = 1", "x' = 2"],
+    ["f' = 1", "x' = 2"],
+    ["UNCHANGED f", "x' = 2"],
+    ["Sets(x)", "x' = 2"],
+  ])(
+    "rejects an ENABLEDaxioms step that joins the hidden actions %s and %s",
+    async (left, right) => {
+      const result = await proveEnabled(
+        left,
+        right,
+        "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)",
+      );
+      expect(result.obligations.map((obligation) => obligation.status)).toContain("failed");
+    },
+  );
+
+  it.each([
+    { right: "y' = 2", depth: 30, failures: [] },
+    { right: "x' = 2", depth: 3, failures: ["failed"] },
+  ])(
+    "decides an ENABLEDaxioms step on $right and an action that nests $depth definitions",
+    async (step) => {
+      const definitions = Array.from(
+        { length: step.depth },
+        (_value, index) =>
+          `Nest${index + 1}(v) == Nest${index}(v) /\\ \\E z \\in {1} : Nest${index}(v)`,
+      );
+      const result = await proveEnabled(
+        `Nest${step.depth}(x)`,
+        step.right,
+        "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)",
+        ["Nest0(v) == v' = 1", ...definitions].join("\n"),
+      );
+      const statuses = result.obligations.map((obligation) => obligation.status);
+      expect(statuses.filter((status) => status === "failed")).toEqual(step.failures);
+    },
+  );
+
+  it.each([
+    ["x' = 1", "y' = 2", "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)"],
+    ["x' = 1", "x' = 1", "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)"],
+    ["[y' = 1]_x", "x' = 2", "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)"],
+    ["Sets(y)", "C", "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)"],
+    ["Sets(x)", "y' = f", "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)"],
+    ["x' = 1", "x = 2", "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)"],
+    ["x' = 1", "x' = 2", "ENABLED (A /\\ B) PROVE ENABLED A /\\ ENABLED B"],
+    ["x' = 1", "x' = 2", "ENABLED A \\/ ENABLED B PROVE ENABLED (A \\/ B)"],
+  ])(
+    "proves an ENABLEDaxioms step on the hidden actions %s and %s: %s",
+    async (left, right, theorem) => {
+      const result = await proveEnabled(left, right, theorem);
+      expect(result.obligations.map((obligation) => obligation.status)).not.toContain("failed");
+      expect(result.obligations.map((obligation) => obligation.status)).not.toContain(
+        "unsupported",
+      );
+    },
+  );
 
   it("numbers the defaults of incomplete CASE expressions across obligations", async () => {
     const source = String.raw`---- MODULE G ----
