@@ -2000,6 +2000,20 @@ Spec == Init /\\ [][Next]_x
     ).toEqual(["line 6, col 7 to line 6, col 9 of module Fields\n\nThe field"]);
   });
 
+  it.each([
+    ["itself", "RECURSIVE Loop(_)\nLoop(n) == IF TRUE THEN 1 ELSE Loop(1)"],
+    ["another that calls it", "RECURSIVE Loop(_), Back(_)\nLoop(n) == Back(1)\nBack(n) == Loop(1)"],
+  ])(
+    "warns about a clashing field whose value calls a recursive operator that calls %s, where SANY overflows the stack",
+    async (_description, definitions) => {
+      const report = await getReport({
+        Fields: `---- MODULE Fields ----\n${definitions}\nfoo == 1\nr == [foo |-> Loop(1)]\n====\n`,
+      });
+      expect(report.isFailed).toBe(false);
+      expect(report.text).toContain('The field name "foo" in the record constructor');
+    },
+  );
+
   it("defers its checks for a clashing field whose domain a field of Int exempts, as SANY warns of nothing", async () => {
     const modules = {
       IntField:
