@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, type CheckResult } from "../../src";
-import { FIXTURES, getModuleLoader } from "./check-harness";
+import { FIXTURES, formatCallStackLines, formatCoverage, getModuleLoader } from "./check-harness";
 
 const DIRECTORY = join(FIXTURES, "action-composition");
 
@@ -103,5 +103,167 @@ describe("action composition with TLC's tlc2.tool.impl.Tool.cdot property", () =
       "Evaluating action property Prop failed.\nTLC expected a boolean value, but did not find one. 3",
       75,
     ]);
+  });
+
+  it.each([
+    [
+      "a guard before A \\cdot B",
+      "Next == x < 3 /\\ ((x' = x + 1 /\\ y' = 0) \\cdot (x' = x + 1 /\\ y' = x))",
+      "",
+      [5, 3],
+      [
+        ["line 4, col 9 to line 4, col 22 of module M: 1"],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "line 5, col 19 to line 5, col 69 of module M: 2",
+        ],
+      ],
+    ],
+    [
+      "A \\cdot B of named actions",
+      "A == x' = x + 1 /\\ y' = y\nB == y' = (y + x) % 3 /\\ x' = x\nNext == x < 3 /\\ A \\cdot B",
+      "",
+      [7, 4],
+      [
+        ["line 4, col 9 to line 4, col 22 of module M: 1"],
+        [
+          "line 7, col 9 to line 7, col 13 of module M: 4",
+          "line 7, col 18 to line 7, col 26 of module M: 3",
+        ],
+      ],
+    ],
+    [
+      "A \\cdot B whose first part takes several steps",
+      "A == \\E d \\in {1,2} : x' = x + d /\\ y' = d\nNext == x < 3 /\\ A \\cdot (x' = x /\\ y' = y + 1)",
+      "",
+      [17, 7],
+      [
+        ["line 4, col 9 to line 4, col 22 of module M: 1"],
+        [
+          "line 6, col 9 to line 6, col 13 of module M: 7",
+          "line 5, col 23 to line 5, col 42 of module M: 8",
+          "line 5, col 15 to line 5, col 19 of module M: 4:12",
+          "line 6, col 27 to line 6, col 46 of module M: 8",
+        ],
+      ],
+    ],
+    [
+      "A \\cdot B after every variable has its value",
+      "Next == x < 6 /\\ y' = y /\\ x' \\in {x + 2, x + 3} /\\ ((x' = x + 1) \\cdot (x' = x + 1))",
+      "",
+      [4, 4],
+      [
+        ["line 4, col 9 to line 4, col 22 of module M: 1"],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 4",
+          "line 5, col 18 to line 5, col 23 of module M: 3",
+          "line 5, col 28 to line 5, col 48 of module M: 3",
+          "|line 5, col 35 to line 5, col 48 of module M: 3:9",
+          "||line 5, col 36 to line 5, col 40 of module M: 3",
+          "||line 5, col 43 to line 5, col 47 of module M: 3",
+          "line 5, col 54 to line 5, col 84 of module M: 6",
+        ],
+      ],
+    ],
+    [
+      "A \\cdot B in an action property",
+      "Next == x < 3 /\\ x' = x + 1 /\\ y' = y\nP == [][(x' = x + 1 /\\ y' = y) \\cdot (x' = x /\\ y' = y)]_x",
+      "PROPERTY P",
+      [4, 4],
+      [
+        ["line 4, col 9 to line 4, col 22 of module M: 1"],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 4",
+          "line 5, col 18 to line 5, col 27 of module M: 3",
+          "line 5, col 32 to line 5, col 37 of module M: 3",
+        ],
+        ["line 6, col 8 to line 6, col 58 of module M: 3"],
+      ],
+    ],
+  ])(
+    "counts the coverage of %s as TLC does",
+    async (_title, definitions, config, states, lines) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${config}`,
+        systemProperties: getSystemProperties("true"),
+        coverage: 1,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        ...states,
+      ]);
+      expect(formatCoverage(result)).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
+      "an action",
+      "Next == A \\cdot B \\/ A",
+      "CHECK_DEADLOCK FALSE",
+      [
+        ["line 4, col 9 to line 4, col 13 of module M: 1"],
+        ["line 5, col 15 to line 5, col 24 of module M: 0"],
+        ["line 5, col 15 to line 5, col 24 of module M: 0"],
+      ],
+    ],
+    [
+      "ENABLED",
+      "Next == A\nInv == ENABLED (A \\cdot B)",
+      "INVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      [
+        ["line 4, col 9 to line 4, col 13 of module M: 2"],
+        ["line 5, col 15 to line 5, col 24 of module M: 0"],
+        [
+          "line 8, col 8 to line 8, col 26 of module M: 2",
+          "|line 5, col 15 to line 5, col 24 of module M: 0",
+        ],
+      ],
+    ],
+  ])(
+    "counts no evaluation of a disabled A \\cdot B in %s, as TLC fails before it counts one",
+    async (_title, definitions, config, lines) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 1\nA == x < 4 /\\ x' = x + 1\nB == x' = x - 1\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\n${config}`,
+        coverage: 1,
+      });
+      expect(formatCoverage(result)).toEqual(lines);
+    },
+  );
+
+  it.each([
+    [
+      "the first part of A \\cdot B",
+      "Next == (x' = x + 1 /\\ y' = 1 \\div x) \\cdot (x' = x /\\ y' = y)",
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 10 to line 5, column 36 in M",
+        "Line 5, column 10 to line 5, column 19 in M",
+        "Line 5, column 24 to line 5, column 36 in M",
+        "Line 5, column 29 to line 5, column 36 in M",
+      ],
+    ],
+    [
+      "the second part of A \\cdot B",
+      "Next == (x' = x + 1 /\\ y' = y) \\cdot (x' = x /\\ y' = 1 \\div (x - 2))",
+      [
+        "Line 5, column 9 to line 5, column 68 in M",
+        "Line 5, column 39 to line 5, column 67 in M",
+        "Line 5, column 39 to line 5, column 44 in M",
+        "Line 5, column 49 to line 5, column 67 in M",
+        "Line 5, column 54 to line 5, column 67 in M",
+      ],
+    ],
+  ])("prints the call stack of an error in %s as TLC does", async (_title, definitions, lines) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\n${definitions}\n====`,
+      config: "INIT Init\nNEXT Next",
+      systemProperties: getSystemProperties("true"),
+    });
+    expect(formatCallStackLines(result)).toEqual(lines);
   });
 });

@@ -980,6 +980,13 @@ export const expectBooleanBody = (
 export const isActionCompositionEnabled = (runtime: CheckerRuntime) =>
   runtime.properties.get("tlc2.tool.impl.Tool.cdot")?.toLowerCase() === "true";
 
+export const createCompositionError = (runtime: CheckerRuntime) =>
+  new TlaEvaluationError(
+    runtime.version === "1.7.4"
+      ? "The current version of TLC does not support action composition."
+      : "The current version of TLC does not support action composition.  An incomplete implementation can be enabled via the tlc2.tool.impl.Tool.cdot=true java property.",
+  );
+
 export const getDefinition = (name: string, environment: Environment) =>
   environment.definitions.get(environment.substitutions.get(name) ?? name);
 
@@ -4834,11 +4841,7 @@ const compileApply = (
       if (isActionCompositionEnabled(environment.runtime)) {
         return environment.compiler.holdsComposition(args[0], args[1], context);
       }
-      throw new TlaEvaluationError(
-        environment.runtime.version === "1.7.4"
-          ? "The current version of TLC does not support action composition."
-          : "The current version of TLC does not support action composition.  An incomplete implementation can be enabled via the tlc2.tool.impl.Tool.cdot=true java property.",
-      );
+      throw createCompositionError(environment.runtime);
     };
   }
   const binders = args.map((argument) => compileArgumentBinder(argument, environment));
