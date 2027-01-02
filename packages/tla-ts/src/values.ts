@@ -683,7 +683,7 @@ const setWrittenOrder = (functionValue: FunctionValue, keys: Value[]) => {
   return functionValue;
 };
 
-const getWrittenKeys = (functionValue: FunctionValue) =>
+export const getWrittenKeys = (functionValue: FunctionValue) =>
   (functionValue.hash !== 0 || functionValue.fingerprint !== 0
     ? undefined
     : functionValue.writtenKeys) ?? functionValue.domain;
@@ -1651,6 +1651,8 @@ const printing = { isExpanded: true, isViewPrinted: false };
 
 export const isLazyValueExpanded = () => printing.isExpanded;
 
+export const isViewPrinted = () => printing.isViewPrinted;
+
 interface ValueOptions {
   version?: TlcVersion;
   maxSetSize?: number;
@@ -1674,6 +1676,9 @@ export const setViewText = (
   if (printing.isViewPrinted) viewTexts.set(state, getText);
   return state;
 };
+
+export const getViewText = (state: Record<string, Value>, level?: number) =>
+  viewTexts.get(state)?.(level);
 
 const aliasNames = new WeakMap<Record<string, Value>, string>();
 const aliasedStates = new WeakMap<Record<string, Value>, () => Record<string, Value>>();
@@ -8209,7 +8214,7 @@ export const createUnsortedCopy = (set: SetValue, added: Value[]): SetValue => {
   return copy;
 };
 
-const isSequenceDomain = (keys: Value[]) =>
+export const isSequenceDomain = (keys: Value[]) =>
   (keys instanceof IntervalElements && keys.interval.low === 1) ||
   keys.every((key, index) => key === index + 1);
 
@@ -11215,7 +11220,7 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
   }
 };
 
-const isFieldName = (name: string) =>
+export const isFieldName = (name: string) =>
   /^[\p{L}\p{Nd}_]*$/u.test(name) &&
   /\p{L}/u.test(name) &&
   (name.length < 4 || !/^[WS]F_/.test(name));
@@ -11462,6 +11467,13 @@ const formatLazyParameters = (source: LazyFunctionSource) => {
   return writer.parts.join("");
 };
 
+export const getEmptyFunctionText = (value: Value) => {
+  const functionClass = getFunctionClass(value);
+  if (functionClass === "tuple") return "<<>>";
+  if (isVersion174) return "<< >>";
+  return functionClass === "record" ? "[]" : "<<>>";
+};
+
 const writeFunction = (
   writer: ValueWriter,
   value: FunctionValue | LazyFunctionValue,
@@ -11469,12 +11481,7 @@ const writeFunction = (
   isStrict: boolean,
   isNormalized: boolean,
 ): void => {
-  if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {
-    return writeText(writer, "<< >>");
-  }
-  if (functionValue.domain.length === 0 && getFunctionClass(value) === "record") {
-    return writeText(writer, "[]");
-  }
+  if (functionValue.domain.length === 0) return writeText(writer, getEmptyFunctionText(value));
   const isRangeNormalized = isNormalized && getFunctionClass(value) !== "lambda";
   if (isSequenceDomain(functionValue.domain)) {
     if (functionValue.range.every((item) => typeof item === "number")) {
@@ -11733,12 +11740,12 @@ export const formatState = (
   previous?: Record<string, Value>,
   level?: number,
 ) => {
-  const getViewText = previous ? undefined : viewTexts.get(state);
-  if (getViewText) return getViewText(level);
+  const viewText = previous ? undefined : getViewText(state, level);
+  if (viewText !== undefined) return viewText;
   const entries = Object.entries(state);
   const alias = aliasNames.get(state);
   const isFormatted = alias !== undefined && "_format" in state;
-  const format = isFormatted ? state._format : entries.length === 1 ? "%s = %s\n" : "/\\ %s = %s\n";
+  const format = isFormatted ? state._format : "";
   if (typeof format !== "string") {
     throw new TlaAliasFormatError(
       `The _format field of the ALIAS ${alias} is ${formatValue(format)}, but it must be a string.`,
@@ -11752,7 +11759,9 @@ export const formatState = (
         !previous || entry[0] === ALIAS_EVAL_ERROR || !isUnchanged(previous[entry[0]], entry[1]),
     )
     .map((entry) => {
-      const text = formatJava(format, [entry[0], prettyPrint(formatValue(entry[1]))]);
+      const valueText = prettyPrint(formatValue(entry[1]));
+      if (!isFormatted) return `${entries.length === 1 ? "" : "/\\ "}${entry[0]} = ${valueText}\n`;
+      const text = formatJava(format, [entry[0], valueText]);
       if (text === undefined) {
         throw new TlaAliasFormatError(
           `The _format field of the ALIAS ${alias} is ${formatValue(format)}, but it must format two strings, the name and the value of a field.`,

@@ -309,7 +309,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const fingerprint = runtime.getFingerprint(state);
     if (setStatus(fingerprint, 0) !== 0) return false;
     initialEntries.push({ state, fingerprint, level: 1 });
-    stateWriter?.writeInitialState(search.getGraphState(state, 1, fingerprint));
+    stateWriter?.writeInitialState(search.getGraphState(state, 1, () => fingerprint));
     return true;
   };
   const reportInitialViolation = (
@@ -526,7 +526,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const state = entry.state;
     evaluatedState = state;
     evaluatedLevel = entry.level;
-    const source = stateWriter && search.getGraphState(state, depth + 1, entry.fingerprint);
+    const source = stateWriter && search.getGraphState(state, depth + 1, () => entry.fingerprint);
     let isDeadlocked = true;
     let isAllDone = true;
     let isNoLeaf = true;
@@ -560,7 +560,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
             if (source) {
               stateWriter?.writeUnlabeledSuccessor(
                 source,
-                search.getGraphState(successor, depth + 2, fingerprint),
+                search.getGraphState(successor, depth + 2, () => fingerprint),
                 status !== 0,
               );
             }
@@ -698,7 +698,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const level = entry.level;
     evaluatedState = entry.state;
     evaluatedLevel = level;
-    const source = stateWriter && search.getGraphState(entry.state, level, entry.fingerprint);
+    const source = stateWriter && search.getGraphState(entry.state, level, () => entry.fingerprint);
     let isViolated = false;
     let unfinished = 0;
     try {
@@ -722,7 +722,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
               if (source) {
                 stateWriter?.writeUnlabeledSuccessor(
                   source,
-                  search.getGraphState(successor, level + 1, fingerprint),
+                  search.getGraphState(successor, level + 1, () => fingerprint),
                   !isNew,
                 );
               }

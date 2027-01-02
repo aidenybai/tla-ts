@@ -652,8 +652,8 @@ const LOWERED_HEAP: Expression = {
 };
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
-const MINIMUM_INTERPRETED_STATES = 1000;
-const MINIMUM_REMAINING_STATES = 2000;
+const TIER_MINIMUM = { interpretedStates: 1000, remainingStates: 2000 };
+const DUMPED_TIER_MINIMUM = { interpretedStates: 10_000, remainingStates: 3000 };
 const LIVENESS_RATIO = 0.2;
 
 interface PeriodicWork {
@@ -1862,15 +1862,15 @@ const searchStates = (
     fingerprintState?: Value[],
   ) => {
     if (!isStoredFingerprintReused || stateIndex < 0) return search.getGraphState(state, level);
-    let fingerprint = storedTlcFingerprints[stateIndex];
-    if (fingerprint === undefined) {
-      fingerprint =
-        fingerprintState !== undefined
+    return search.getGraphState(state, level, () => {
+      const fingerprint =
+        storedTlcFingerprints[stateIndex] ??
+        (fingerprintState !== undefined
           ? search.toTlcFingerprint(fingerprintState)
-          : runtime.getFingerprint(state);
+          : runtime.getFingerprint(state));
       storedTlcFingerprints[stateIndex] = fingerprint;
-    }
-    return search.getGraphState(state, level, fingerprint);
+      return fingerprint;
+    });
   };
 
   const visitInitialState = (state: Value[]) => {
@@ -2243,12 +2243,14 @@ const searchStates = (
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
-  const isTierDeferred = search.isViewed && liveness !== undefined;
+  const hasViewedLiveness = search.isViewed && liveness !== undefined;
+  const isTierDeferred = hasViewedLiveness || options.dump !== undefined;
+  let writtenStates = 0;
   let isTypedLassoPeriodic = false;
   const isTierSearchable =
     !(config.checkDeadlock && isStepless) &&
     typedTier !== undefined &&
-    options.dump === undefined &&
+    (options.dump === undefined || (!options.dump.dot && !search.isViewed)) &&
     options.stateGraph === undefined &&
     isTypedSearchable &&
     !getDescription().isNextOverlapping;
@@ -2262,6 +2264,7 @@ const searchStates = (
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
       isHandedOver: isTierDeferred,
+      isDumped: options.dump !== undefined,
       workers: options.workers ?? 1,
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
@@ -2313,7 +2316,14 @@ const searchStates = (
     return parallel;
   }
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
+  const writeTypedStates = (searched: TypedResult) => {
+    if (stateWriter === undefined) return;
+    searched.forEachDumpedState(writtenStates, (state) => {
+      stateWriter.writeInitialState(search.getGraphState(state, 0));
+    });
+  };
   const finishTypedSearch = (searched: TypedResult): CheckResult => {
+    writeTypedStates(searched);
     const statistics = {
       ...createResult("success"),
       generatedStates: searched.generatedStates,
@@ -2861,10 +2871,12 @@ const searchStates = (
       undefined,
       isExpanded,
     );
-    if (!liveness || !accepted) return undefined;
+    return liveness && accepted ? reportAcceptedPath(liveness, accepted) : undefined;
+  };
+  const reportAcceptedPath = (checker: LivenessChecker, accepted: number[]) => {
     // Deviation from TLC: LiveCheck#printErrorTrace sets printedLivenessErrorStack before it rebuilds the behavior, so Worker#doNextCheckLiveness drops a failure to rebuild it and TLC reports no error.
     const steps = traces.getPathSteps(accepted);
-    const traced = traceLasso(liveness, steps, accepted, steps.length - 1);
+    const traced = traceLasso(checker, steps, accepted, steps.length - 1);
     // Deviation from TLC: under -continue, TLC's LiveCheck throws an InvariantViolatedException after it reports the property, which its Worker reports as unexpected.
     return reportViolation("property-violation", {
       name: traced.properties[0],
@@ -2936,7 +2948,7 @@ const searchStates = (
   ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
-    const sourceState = stateWriter && search.getGraphState(state, depths[index]);
+    const sourceState = stateWriter && getStoredGraphState(index, state, depths[index]);
     const writeUnsatisfied =
       sourceState && options.dump?.constrained
         ? (successor: Value[], conjunct: Expression, action?: SpecAction) =>
@@ -3150,6 +3162,7 @@ const searchStates = (
     return createResult("periodic-violation", { name, trace: [] });
   };
   const adoptTypedSearch = (searched: TypedResult) => {
+    writeTypedStates(searched);
     runtime.generatedStates = searched.generatedStates;
     runtime.distinctStates = searched.distinctStates;
     runtime.queueSize = searched.queuedStates;
@@ -3200,6 +3213,9 @@ const searchStates = (
     adoptTypedSearch(searched);
     Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
     if (violating && violated) {
+      if (liveness && !is174) {
+        stateWriter?.writeStuttering(search.getGraphState(states[parentIndex], 0));
+      }
       const found = lookUpSuccessor(states[parentIndex], violating.successor);
       unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
       current.candidate = violating.successor.state;
@@ -3507,11 +3523,13 @@ const searchStates = (
   };
   const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
+  const tierMinimum = options.dump === undefined ? TIER_MINIMUM : DUMPED_TIER_MINIMUM;
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
-    runtime.generatedStates >= MINIMUM_INTERPRETED_STATES &&
-    ((states.length - index) * runtime.generatedStates) / index >= MINIMUM_REMAINING_STATES;
-  const searchRestOnTier = (): CheckResult | undefined => {
+    runtime.generatedStates >= tierMinimum.interpretedStates &&
+    ((states.length - index) * runtime.generatedStates) / index >= tierMinimum.remainingStates;
+  const searchRestOnTier = (index: number): CheckResult | undefined => {
+    writtenStates = states.length + (liveness ? index : 0);
     Object.assign(current, { index: -1, candidate: undefined, isExpanding: false });
     isTypedInitialReported = true;
     typedPeriodic = periodic;
@@ -3524,9 +3542,9 @@ const searchStates = (
     const reported = reportTypedPath(searched);
     if (reported) return reported;
     typedLasso = adoptTypedLasso(searched);
-    return typedLasso && liveness && isTypedLassoPeriodic
-      ? reportLasso(liveness, typedLasso)
-      : undefined;
+    if (!typedLasso || !liveness) return undefined;
+    if (typedLasso.cycle.length === 0) return reportAcceptedPath(liveness, typedLasso.prefix);
+    return isTypedLassoPeriodic ? reportLasso(liveness, typedLasso) : undefined;
   };
   const searchQueue = () => {
     for (
@@ -3536,7 +3554,7 @@ const searchStates = (
     ) {
       if (isTierDue && isTierWorthwhile(index)) {
         isTierDue = false;
-        const finished = searchRestOnTier();
+        const finished = searchRestOnTier(index);
         if (finished || typedLasso) return finished;
       }
       if (

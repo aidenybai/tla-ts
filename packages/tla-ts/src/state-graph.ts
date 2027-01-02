@@ -1,7 +1,8 @@
 import { TlaDumpLimitError, TlaDumpSizeError } from "./errors";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "./java-hash";
+import { PrettyWriter } from "./pretty-value";
 import type { TlcVersion } from "./tlc/version";
-import { formatState, type Value } from "./values";
+import { formatState, getViewText, isViewPrinted, type Value } from "./values";
 
 const IS_LABELED = true;
 const IS_NOT_LABELED = false;
@@ -75,12 +76,25 @@ const PIECE_LENGTH = 2 ** 20;
 // Deviation from TLC: it writes a dump of any length, but Node's writeSync refuses a longer buffer.
 const MAX_DUMP_BYTES = 2 ** 31 - 1;
 const ENCODER = new TextEncoder();
+const DECODER = new TextDecoder();
+
+const createDumpPieces = () => {
+  const pieces: Uint8Array[] = [];
+  let byteCount = 0;
+  return {
+    add: (piece: Uint8Array) => {
+      pieces.push(piece);
+      byteCount += piece.length;
+      if (byteCount > MAX_DUMP_BYTES) throw new TlaDumpSizeError(MAX_DUMP_BYTES);
+    },
+    getAll: () => pieces,
+  };
+};
 
 const createDumpText = (): DumpText => {
-  const pieces: Uint8Array[] = [];
+  const pieces = createDumpPieces();
   let texts: string[] = [];
   let textLength = 0;
-  let byteCount = 0;
   return {
     append: (text) => {
       texts.push(text);
@@ -89,11 +103,9 @@ const createDumpText = (): DumpText => {
       const piece = ENCODER.encode(texts.join(""));
       texts = [];
       textLength = 0;
-      pieces.push(piece);
-      byteCount += piece.length;
-      if (byteCount > MAX_DUMP_BYTES) throw new TlaDumpSizeError(MAX_DUMP_BYTES);
+      pieces.add(piece);
     },
-    getPieces: () => [...pieces, texts.join("")],
+    getPieces: () => [...pieces.getAll(), texts.join("")],
   };
 };
 
@@ -121,14 +133,45 @@ const escapeDotString = (text: string) =>
 
 const getLabelRecord = (state: GraphState) => state.getAlias() ?? state.getRecord();
 
-const toDotLabel = (text: string) => escapeDotString(text).replaceAll("\n", "\\n");
+const writeRecord = (writer: PrettyWriter, record: Record<string, Value>) => {
+  const viewText = getViewText(record);
+  if (viewText !== undefined) {
+    writer.writeText(viewText);
+    return;
+  }
+  const names = Object.keys(record);
+  for (let index = 0; index < names.length; index++) {
+    if (names.length > 1) writer.writeText("/\\ ");
+    writer.writeText(names[index]);
+    writer.writeText(" = ");
+    writer.writeValue(record[names[index]]);
+    writer.writeText("\n");
+  }
+};
+
+const createLabeler = () => {
+  const writer = new PrettyWriter();
+  return (record: Record<string, Value>, previous?: Record<string, Value>) => {
+    writer.length = 0;
+    if (previous === undefined && !("_format" in record)) writeRecord(writer, record);
+    else writer.writeText(formatState(record, previous));
+    return writer.takeDotLabel();
+  };
+};
 
 const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter => {
-  const text = createDumpText();
+  const pieces = createDumpPieces();
+  const writer = new PrettyWriter();
   let stateCount = 0;
   const writeState = (state: GraphState) => {
     stateCount++;
-    text.append(`State ${stateCount}:\n${formatState(state.getRecord())}\n`);
+    const record = state.getRecord();
+    writer.writeText("State ");
+    writer.writeNumber(stateCount);
+    writer.writeText(":\n");
+    writeRecord(writer, record);
+    writer.writeText("\n");
+    if (writer.length >= PIECE_LENGTH) pieces.add(writer.takeBytes());
   };
   const writeSuccessor = (_state: GraphState, successor: GraphState, isSeen: boolean) => {
     if (!isSeen) writeState(successor);
@@ -139,7 +182,11 @@ const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter =
     writeUnlabeledSuccessor: writeSuccessor,
     writeConstrained: () => {},
     writeStuttering: writeState,
-    close: () => writeFile?.(dump.path, joinPieces(text.getPieces())),
+    close: () => {
+      const rest = writer.takeBytes();
+      const all = pieces.getAll();
+      writeFile?.(dump.path, joinPieces([...all, all.length === 0 ? DECODER.decode(rest) : rest]));
+    },
   };
 };
 
@@ -193,6 +240,7 @@ const createDotWriter = (
     const rank = ranks.get(state.level) ?? new Set();
     ranks.set(state.level, rank.add(state.getFingerprint()));
   };
+  const getStateLabel = createLabeler();
   const getColor = (action: GraphAction | undefined) => {
     if (!action) return 1;
     const color = colors.get(action.name) ?? colors.size + 2;
@@ -247,7 +295,8 @@ const createDotWriter = (
     addLine(`${source} -> ${target}${attributes};\n`);
     if (!isSeen) {
       stateCount++;
-      const tooltip = is174 ? "" : `,tooltip="${toDotLabel(formatState(successor.getRecord()))}"`;
+      const stateLabel = is174 ? undefined : getStateLabel(successor.getRecord());
+      const tooltip = stateLabel === undefined ? "" : `,tooltip="${stateLabel}"`;
       const alias = successor.getAlias();
       const isDiffed = dump.isDiffTrace && !is174;
       // TLC diffs a successor that its ALIAS leaves as it is against the predecessor as it is.
@@ -256,9 +305,12 @@ const createDotWriter = (
         : alias === undefined
           ? state.getRecord()
           : getLabelRecord(state);
-      const innerLabel = formatState(alias ?? successor.getRecord(), previous);
+      const innerLabel =
+        previous === undefined && alias === undefined && !isViewPrinted() && stateLabel
+          ? stateLabel
+          : getStateLabel(alias ?? successor.getRecord(), previous);
       const fill = constraint === undefined ? "" : ",style = filled, fillcolor=lightyellow";
-      addLine(`${target} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`);
+      addLine(`${target} [label="${innerLabel}"${tooltip}${fill}];\n`);
     }
     addRank(state);
     writeSnapshot();
@@ -267,7 +319,7 @@ const createDotWriter = (
     writeInitialState: (state) => {
       stateCount++;
       addLine(
-        `${state.getFingerprint()} [label="${toDotLabel(formatState(getLabelRecord(state)))}",style = filled]\n`,
+        `${state.getFingerprint()} [label="${getStateLabel(getLabelRecord(state))}",style = filled]\n`,
       );
       addRank(state);
       writeSnapshot();
@@ -375,10 +427,11 @@ export const createLivenessDump = (
     const text = createDumpText();
     text.append(header);
     closers.push(() => setGraph(path, joinPieces([...text.getPieces(), "}\n}"])));
+    const getStateLabel = createLabeler();
     const getNode = (state: GraphState, tableauNode: number) =>
       `"${state.getFingerprint()}.${tableauNode}"`;
     const getLabel = (state: GraphState, tableauNode: number) =>
-      `${toDotLabel(formatState(state.getRecord()))}\n#${state.getFingerprint()}.${tableauNode}#`;
+      `${getStateLabel(state.getRecord())}\n#${state.getFingerprint()}.${tableauNode}#`;
     return {
       writeInitialState: (state, tableauNode) =>
         text.append(
