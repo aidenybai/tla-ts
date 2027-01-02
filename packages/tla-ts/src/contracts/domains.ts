@@ -1,7 +1,12 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { isTypeReference } from "../typescript/context";
-import { formatProofString, getDomain, isPrimitiveType } from "../typescript/proof-domains";
+import {
+  formatProofString,
+  getDomain,
+  isPrimitiveType,
+  requireFiniteNesting,
+} from "../typescript/proof-domains";
 
 export const isObjectType = (type: ts.Type) =>
   !isPrimitiveType(type) &&
@@ -34,11 +39,14 @@ export const getValueDomain = (
   checker: ts.TypeChecker,
   type: ts.Type,
   node: ts.Node,
+  outer: readonly ts.Type[] = [],
 ): string | undefined => {
+  requireFiniteNesting(checker, outer, node);
+  const around = [...outer, type];
   if (isOpaqueType(type)) return undefined;
   if (isVoidType(type)) return '{"undefined"}';
   if (checker.isArrayType(type) && isTypeReference(type)) {
-    const elements = getValueDomain(checker, checker.getTypeArguments(type)[0], node);
+    const elements = getValueDomain(checker, checker.getTypeArguments(type)[0], node, around);
     if (elements !== undefined) return `Seq(${elements})`;
   }
   if (
@@ -52,7 +60,7 @@ export const getValueDomain = (
   const keys = getKeySet(checker, type, node);
   const fields = type.getProperties().map((property) => ({
     name: property.name,
-    domain: getValueDomain(checker, checker.getTypeOfSymbol(property), node),
+    domain: getValueDomain(checker, checker.getTypeOfSymbol(property), node, around),
   }));
   if (fields.every((field) => field.domain === fields[0].domain)) {
     return `[${keys} -> ${fields[0].domain}]`;

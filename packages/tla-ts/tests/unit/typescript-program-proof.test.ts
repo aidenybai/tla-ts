@@ -75,6 +75,17 @@ describe("getProgramProof picks the proof of a program", () => {
     expect(proof.assumptions).toContain("Numbers are integers, and no result passes 2^53");
   });
 
+  it("proves a contract on an argument whose type holds itself", async () => {
+    const source = `import { TLA } from "tla";
+interface Tree { value: number; children: Tree[] }
+export const reset = (tree: Tree) => { tree.value = 0; return tree.value + tree.children.length; };
+TLA.contract(reset, ({ exit }) => exit.ok && exit.value >= 0);
+`;
+    const proof = await getProgramProof({ source, fileName: "tree.ts" });
+    expect(proof).toMatchObject({ isCompiled: false });
+    expect(proof.source).toContain("THEOREM");
+  });
+
   it("assumes nothing about numbers for a program without any", async () => {
     const source = `let isOpen = false;
 export const toggle = () => {

@@ -76,15 +76,36 @@ const getLiteral = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node) => {
 
 export const INTEGER_ASSUMPTION = "Numbers are integers, and no result passes 2^53";
 
+const MOST_NESTED = 100;
+
+export const requireFiniteNesting = (
+  checker: ts.TypeChecker,
+  outer: readonly ts.Type[],
+  node: ts.Node,
+) => {
+  if (outer.length <= MOST_NESTED) return;
+  throw new TlaTypeScriptError(
+    `tla-ts can't prove a value of type ${checker.typeToString(outer[0])}, whose parts nest without an end`,
+    node,
+  );
+};
+
 /** The TLA+ set of the values a TypeScript type takes, with number as Int. */
-export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node): string => {
+export const getDomain = (
+  checker: ts.TypeChecker,
+  type: ts.Type,
+  node: ts.Node,
+  outer: readonly ts.Type[] = [],
+): string => {
+  requireFiniteNesting(checker, outer, node);
+  const around = [...outer, type];
   if (type.flags & ts.TypeFlags.Boolean) return "BOOLEAN";
   const literal = getLiteral(checker, type, node);
   if (literal !== undefined) return `{${literal}}`;
   if (type.isUnion()) {
     const literals = type.types.map((member) => getLiteral(checker, member, node));
     if (literals.every((member) => member !== undefined)) return `{${literals.join(", ")}}`;
-    return type.types.map((member) => getDomain(checker, member, node)).join(" \\cup ");
+    return type.types.map((member) => getDomain(checker, member, node, around)).join(" \\cup ");
   }
   if (type.flags & (ts.TypeFlags.Number | ts.TypeFlags.BigInt)) return "Int";
   if (type.flags & ts.TypeFlags.String) return "STRING";
@@ -92,9 +113,10 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
   if (checker.isTupleType(type)) {
     return typeArguments.length === 0
       ? "{<<>>}"
-      : typeArguments.map((element) => getDomain(checker, element, node)).join(" \\X ");
+      : typeArguments.map((element) => getDomain(checker, element, node, around)).join(" \\X ");
   }
-  if (checker.isArrayType(type)) return `Seq(${getDomain(checker, typeArguments[0], node)})`;
+  if (checker.isArrayType(type))
+    return `Seq(${getDomain(checker, typeArguments[0], node, around)})`;
   if (isSetType(checker, type)) {
     if (!isPrimitiveType(typeArguments[0])) {
       throw new TlaTypeScriptError(
@@ -102,14 +124,15 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
         node,
       );
     }
-    return `SUBSET ${getDomain(checker, typeArguments[0], node)}`;
+    return `SUBSET ${getDomain(checker, typeArguments[0], node, around)}`;
   }
   const kind = getUnprovableKind(checker, type) ?? checker.typeToString(type);
   if (getUnprovableKind(checker, type) !== undefined || (type.flags & ts.TypeFlags.Object) === 0) {
     throw new TlaTypeScriptError(`tla-ts can't prove a value of type ${kind}`, node);
   }
   const indexValue = getIndexValueType(checker, type);
-  if (indexValue !== undefined) return `[STRING -> ${getDomain(checker, indexValue, node)}]`;
+  if (indexValue !== undefined)
+    return `[STRING -> ${getDomain(checker, indexValue, node, around)}]`;
   const properties = type.getProperties();
   if (properties.length === 0) {
     throw new TlaTypeScriptError(
@@ -124,7 +147,7 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
         node,
       );
     }
-    return `${property.name}: ${getDomain(checker, checker.getTypeOfSymbol(property), node)}`;
+    return `${property.name}: ${getDomain(checker, checker.getTypeOfSymbol(property), node, around)}`;
   });
   return `[${fields.join(", ")}]`;
 };
