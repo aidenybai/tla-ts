@@ -2430,8 +2430,13 @@ export const createEnvironment = (
       instanceArguments: subexpressionRecords.instanceArguments,
       instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
-      getOuterDefinition: (key) =>
-        module.definitions.find((definition) => unit.getKey(definition) === key),
+      getOuterDefinition: (name) => {
+        const key = resolved.get(name)?.key ?? name;
+        return (
+          module.definitions.find((definition) => unit.getKey(definition) === key) ??
+          getLinkedDefinition(key)
+        );
+      },
       isSubstitutedConstant: (key) => {
         const name = getKeyName(key);
         const symbol = resolved.get(name);
@@ -2692,10 +2697,65 @@ export const createEnvironment = (
     return { params, body };
   };
 
+  const findLetInstanceOperator = (
+    name: string,
+    instances: Instance[],
+    instancer: string,
+    getLetModule: (instance: Instance) => LinkedModule | undefined,
+  ): Definition | undefined => {
+    for (const instance of instances.toReversed()) {
+      const prefix = `${instance.name}!`;
+      const nested = getLetModule(instance);
+      if (!name.startsWith(prefix) || (!nested && getStandardSymbols(instance.module))) continue;
+      const linked = nested ?? getLinkedModule(instance.module, instancer);
+      const symbol = linked.exported.get(name.slice(prefix.length));
+      const definition = symbol && getLinkedDefinition(symbol.key);
+      if (definition?.kind !== "Operator") continue;
+      const followed = new Set<Definition>([definition]);
+      const pending = [definition.body];
+      const elements: Expression[] = [];
+      for (let expression = pending.pop(); expression !== undefined; expression = pending.pop()) {
+        if (expression.kind === "Tuple") {
+          pending.push(...expression.elements);
+          continue;
+        }
+        if (expression.kind !== "Identifier") {
+          elements.push(expression);
+          continue;
+        }
+        const key = expression.name;
+        const declaration = linked.declarations.find((item) => item.key === key);
+        if (declaration) {
+          elements.push(
+            instance.substitutions.find((item) => item.name === declaration.name)?.expression ?? {
+              ...expression,
+              name: declaration.name,
+            },
+          );
+          continue;
+        }
+        const target = getLinkedDefinition(key);
+        if (target?.kind !== "Operator" || target.params.length > 0) {
+          elements.push(expression);
+          continue;
+        }
+        if (followed.has(target)) continue;
+        followed.add(target);
+        pending.push(target.body);
+      }
+      return {
+        ...definition,
+        body: { kind: "Tuple", elements, location: definition.body.location },
+      };
+    }
+    return undefined;
+  };
+
   const instantiateLocally = (
     instance: Instance,
     lets: Definition[],
     lookup: Lookup,
+    findLetOperator: Lookup,
     instancer: string,
     nested: LinkedModule | undefined,
     getResolvedKey: (name: string) => string | undefined,
@@ -2851,7 +2911,10 @@ export const createEnvironment = (
       instanceOperators: subexpressionRecords.instanceOperators,
       getDefinition: getInstanceDefinition,
       getOuterDefinition: (key) =>
-        substitutionDefinitions.find((definition) => definition.name === key),
+        substitutionDefinitions.find((definition) => definition.name === key) ??
+        lets.find((definition) => definition.name === key) ??
+        findLetOperator(key) ??
+        lookup(key),
       isSubstitutedConstant: () => false,
       isParameterized: isKeyParameterized,
       addDefinition: (source, name, isExported, getCopy, create) => {
@@ -3327,11 +3390,12 @@ export const createEnvironment = (
         parsed,
         isPreparedWithoutLetInstances
           ? undefined
-          : getLetInstanceExpansion(parsed, (instance, lets, lookup) =>
+          : getLetInstanceExpansion(parsed, (instance, lets, instances, lookup) =>
               instantiateLocally(
                 instance,
                 lets,
                 lookup,
+                (name) => findLetInstanceOperator(name, instances, parsed.name, getLetModule),
                 parsed.name,
                 getLetModule(instance),
                 (name) =>
