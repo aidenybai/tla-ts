@@ -2694,6 +2694,84 @@ export const measure = (box: Box) => {
       );
       expect(getReport(native)).toBe(getReport(off));
     });
+
+    const getWritingSource = (most: number) => `interface Item {
+  id: number;
+  next: Item | undefined;
+}
+const KEY = Symbol("key");
+const LATE = Symbol("late");
+const kinds = { even: { label: "even" }, odd: { label: "odd" } };
+interface Registry {
+  count: number;
+  last?: Item;
+  first?: string;
+  items: Item[];
+  [KEY]: number;
+  [LATE]?: number;
+}
+const registry: Registry = { count: 0, first: "none", items: [], [KEY]: 7 };
+const emptied: { only?: number } = { only: 1 };
+const sealed = { size: 0 };
+export class Box {
+  readonly item: Item;
+  constructor(v: 0 | 1 | 2) {
+    this.item = { id: v, next: registry.last };
+    registry.count = registry.count + 1;
+    registry.last = this.item;
+    registry.items.push(this.item);
+    registry[KEY] = v;
+    if (v > 0) delete registry.first;
+    if (v > 1) registry[LATE] = v;
+    if (v > 0) Object.setPrototypeOf(registry, v === 1 ? kinds.odd : kinds.even);
+    delete emptied.only;
+    sealed.size = v;
+    if (v === 2) Object.freeze(sealed);
+  }
+}
+export const measure = (box: Box) => {
+  const size =
+    registry.count * 1000 +
+    registry.items.length * 100 +
+    registry[KEY] * 10 +
+    (registry[LATE] ?? 0) +
+    ("label" in registry ? String(registry.label).length : 0) +
+    (registry.first === undefined ? 0 : 20) +
+    (emptied.only ?? 5) +
+    (Object.isFrozen(sealed) ? sealed.size : 0) +
+    (registry.last === box.item ? 30 : 0);
+  if (size > ${most}) throw new RangeError("size " + size);
+  return size;
+};
+`;
+
+    it("keeps what a constructor writes to the objects that the module made", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), getWritingSource(5000));
+      const url = JSON.stringify(pathToFileURL(join(directory, "model.ts")).href);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `for (const v of [0, 1, 2]) { const model = await import(${url} + "?v=" + v); console.log(model.measure(new model.Box(v))); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const sizes = node.stdout.trim().split("\n").map(Number);
+      expect(new Set(sizes).size).toBe(3);
+      const largest = Math.max(...sizes);
+      for (const most of [largest, largest - 1]) {
+        writeFileSync(join(directory, "model.ts"), getWritingSource(most));
+        const native = runMode(directory, "differential");
+        expect(native.stderr).toBe("");
+        expect(native.status).toBe(most === largest ? 0 : 10);
+        expect(native.stdout).toContain(
+          most === largest ? "No error has been found" : `measure throws: size ${largest}`,
+        );
+        expect(getReport(native)).toBe(getReport(runMode(directory, "off")));
+      }
+    });
   });
 
   describe("checks no export of a module whose exported functions it calls none of", () => {
