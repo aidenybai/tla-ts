@@ -115,14 +115,29 @@ const ANSWER_FILE = 3;
 
 const getChildAnswer = (args: readonly string[], input: string) => {
   const host = globalThis.process;
-  const run = host
-    ?.getBuiltinModule?.("node:child_process")
-    ?.spawnSync(
-      host.versions.bun === undefined ? host.execPath : "node",
-      ["--experimental-vm-modules", "--no-warnings", "-e", ...args],
-      { input, encoding: "utf8", stdio: ["pipe", "ignore", "ignore", "pipe"] },
-    );
-  return run?.output?.[ANSWER_FILE] ?? undefined;
+  if (host?.getBuiltinModule === undefined) return undefined;
+  const files = host.getBuiltinModule("node:fs");
+  const paths = host.getBuiltinModule("node:path");
+  const directory = files.mkdtempSync(
+    paths.join(host.getBuiltinModule("node:os").tmpdir(), "tla-ts-read-"),
+  );
+  const path = paths.join(directory, "input");
+  files.writeFileSync(path, input);
+  // Node's spawnSync can stall on macOS as it sends a large input through a pipe.
+  const descriptor = files.openSync(path, "r");
+  try {
+    const run = host
+      .getBuiltinModule("node:child_process")
+      .spawnSync(
+        host.versions.bun === undefined ? host.execPath : "node",
+        ["--experimental-vm-modules", "--no-warnings", "-e", ...args],
+        { encoding: "utf8", stdio: [descriptor, "ignore", "ignore", "pipe"] },
+      );
+    return run.output?.[ANSWER_FILE] ?? undefined;
+  } finally {
+    files.closeSync(descriptor);
+    files.rmSync(directory, { recursive: true });
+  }
 };
 
 const IS_ACCEPTED = `const { SourceTextModule } = require("node:vm");

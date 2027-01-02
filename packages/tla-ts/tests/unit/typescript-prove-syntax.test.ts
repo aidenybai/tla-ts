@@ -466,6 +466,12 @@ describe("prove refuses a program that doesn't parse", () => {
     expect(runWithSetup(options, setup, TWICE, MISREAD_TYPE)).toMatch(REFUSED);
   });
 
+  it.each(THREADS)("prints no warning where %s checks the modules", (_thread, options) => {
+    const output = runWithSetup(options, "", "");
+    expect(output).toMatch(PROVED);
+    expect(output).not.toContain("Warning");
+  });
+
   it.each(
     THREADS.flatMap((thread) => [
       ["proves", thread[0], "", PROVED, thread[1]] as const,

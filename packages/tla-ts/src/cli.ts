@@ -51,7 +51,10 @@ const reportCrash = (error: unknown) => {
 };
 
 // Node gives a thread its module parser only with this option, and a worker with its own options doesn't get the process's.
-const MODULE_PARSER_OPTIONS = ["--experimental-vm-modules", "--no-warnings"];
+const MODULE_PARSER_OPTIONS = [
+  "--experimental-vm-modules",
+  "--disable-warning=ExperimentalWarning",
+];
 
 const startWorker = (argv: string[], workerData: object) => {
   const threads = process.getBuiltinModule("node:worker_threads");
