@@ -589,3 +589,66 @@ describe("laws next to a package that hides what it writes", () => {
     expect(isKept(LIST_LAW, code)).toBe(true);
   });
 });
+
+describe("an export that stops inside a package", () => {
+  const change = "export const change = () => { Math.max = () => 5; };";
+  const inBlock = `export const pad = (text) => { const size = text.charCodeAt(0); return size; };\n${change}`;
+  const call =
+    'import { pad } from "pad"; export const load = (text: string): number => pad(text) as number;';
+
+  const compile = (code: string) =>
+    compileSymbolicProofSpec({
+      source: desugar(`import { TLA } from "tla"; ${code}`, "/main.ts", "prove"),
+      fileName: "/main.ts",
+      files: new Map([
+        ["/node_modules/pad/package.json", '{"name":"pad","type":"module","exports":"./index.js"}'],
+        ["/node_modules/pad/index.js", inBlock],
+      ]),
+    });
+
+  it("is left out at once when the laws read no state", () => {
+    const made = compile(`${call} export const isSmall = TLA.forall((step: 0 | 1) => step < 2);`);
+    expect(made.source).toContain("\nisSmall ==\n  TRUE\n");
+    expect(made.assumptions).toContain("load changes nothing that the laws and the contracts read");
+  });
+
+  it.each([
+    ["its own code stops", "const size = text.charCodeAt(0); return size;", "() => 1"],
+    ["a contract reads the state", "return pad(text) as number;", "() => count"],
+  ])("is followed in parts when %s", (_name, body, read) => {
+    const code = `import { pad } from "pad"; let count = 1;
+export const load = (text: string): number => { ${body} };
+export const set = () => { count = 1; };
+export const read = ${read};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);`;
+    const made = compile(code);
+    expect(made.source).toContain("\nreadContract ==\n  TRUE\n");
+    expect(made.assumptions).not.toContain(
+      "load changes nothing that the laws and the contracts read",
+    );
+  });
+
+  it("is followed when a contract reads the state that it changes afterwards", () => {
+    const code = `import { pad } from "pad"; let count = 0;
+export const load = (text: string): number => { const size = pad(text) as number; count = 5; return size; };
+export const read = (): number => count;
+TLA.contract(read, ({ exit }) => !exit.ok || exit.value === 0 || exit.value === 5);`;
+    expect(compile(code).source).toContain("count = 0 \\/ count = 5");
+  });
+
+  it.each([
+    ["a block", inBlock],
+    ["an expression", `export const pad = (text) => text.charCodeAt(0);\n${change}`],
+  ])("keeps Math.max in %s when only an unused function replaces it", (_name, code) => {
+    expect(isProved(`${call} ${MAX_LAW}`, { "index.js": code }, { hasTypes: false })).toBe(true);
+  });
+
+  it.each([
+    ["a block", "{ Math.max = () => 5; const size = text.charCodeAt(0); return size; }"],
+    ["an expression", "(Math.max = () => 5, text.charCodeAt(0))"],
+    ["a function that it calls", "{ change(); const size = text.charCodeAt(0); return size; }"],
+  ])("loses Math.max when it replaces it in %s", (_name, body) => {
+    const code = `export const pad = (text) => ${body};\n${change}`;
+    expect(isProved(`${call} ${MAX_LAW}`, { "index.js": code }, { hasTypes: false })).toBe(false);
+  });
+});

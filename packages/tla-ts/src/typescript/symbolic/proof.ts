@@ -593,15 +593,23 @@ const isEveryMember = (type: ts.Type, isMember: (member: ts.Type) => boolean): b
 const getBoolean = (value: JsValue) =>
   value instanceof Symbolic ? value.value : value === true ? TRUE : FALSE;
 
-const SKIPPED_PARTS = ["statement", "block", "export"] as const;
+const PASSES = [
+  { part: "statement", isLeavingPackages: true },
+  { part: "statement", isLeavingPackages: false },
+  { part: "block", isLeavingPackages: false },
+  { part: "export", isLeavingPackages: false },
+] as const;
 
 interface Skipping {
   /** How much the prover skips around code that it can't follow: a statement, a whole `try` or the exported function. */
-  part: (typeof SKIPPED_PARTS)[number];
+  part: (typeof PASSES)[number]["part"];
   /** Why it skips code of an exported function, by the function's label. */
   causes: Map<string, unknown>;
   /** Whether a claim reads a private field that skipped code may write. */
   isPrivateLost: boolean;
+  /** Whether an export that stops inside a package is left out at once, where no claim reads state: a run in parts takes long there and seldom helps. */
+  isLeavingPackages: boolean;
+  hasLeftPackage: boolean;
 }
 
 const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
@@ -1863,7 +1871,12 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         }
         if (heap.partMode === "offered") {
           skipping.causes.set(label, error);
-          throw new RunAgain();
+          const isInPackage =
+            heap.offeredPart?.getSourceFile().fileName.includes("/node_modules/") === true;
+          const isLeaving =
+            skipping.isLeavingPackages && isInPackage && listReads(claims).length === 0;
+          if (!isLeaving) throw new RunAgain();
+          skipping.hasLeftPackage = true;
         }
         const cause = skipping.causes.get(label) ?? error;
         const isOwnExport =
@@ -2258,14 +2271,23 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 /** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
 export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
   let refusal: TlaTypeScriptError | undefined;
-  for (const part of SKIPPED_PARTS) {
-    const skipping: Skipping = { part, causes: new Map(), isPrivateLost: false };
+  let hasLeftPackage = false;
+  for (const pass of PASSES) {
+    const part = pass.part;
+    if (refusal !== undefined && part === "statement" && !hasLeftPackage) continue;
+    const skipping: Skipping = {
+      ...pass,
+      causes: new Map(),
+      isPrivateLost: false,
+      hasLeftPackage: false,
+    };
     try {
       return translate(options, skipping);
     } catch (error) {
       if (!(error instanceof TlaTypeScriptError)) throw error;
       const isRepeating = part === "statement" ? skipping.causes.size > 0 : skipping.isPrivateLost;
       if (part !== "export") refusal = error;
+      hasLeftPackage = skipping.hasLeftPackage;
       if (!isRepeating) break;
     }
   }

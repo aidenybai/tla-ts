@@ -2703,6 +2703,7 @@ export const createInterpreter = (
       }
       if (heap.partMode === "offer") {
         heap.partMode = "offered";
+        heap.offeredPart = part;
         throw cause;
       }
       heap.lose(reach);

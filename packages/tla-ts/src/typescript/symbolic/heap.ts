@@ -281,6 +281,8 @@ interface Hooks {
   getClassNode: (object: JsObject) => ts.Node | undefined;
   /** How the run of an exported function treats a part of a `try` that it can't follow. */
   partMode: "refuse" | "offer" | "offered" | "statement" | "block";
+  /** The code that the prover would skip for the running export, once it runs again in parts. */
+  offeredPart: ts.Node | undefined;
   /** Whether the next function that runs is the subject of a contract. */
   isStartingSubject: boolean;
   /** The names of the running claim's arguments. */
@@ -1310,7 +1312,9 @@ export const createHeap = (
   const skip = (skipped: Skipped, reach: Reach | undefined, isCallerReached: boolean) => {
     noteEffect();
     const changes = createChanges(reach?.builtinKeys);
-    addChanges(changes, listChangedKeys(skipped.part, { isAssumed: false }));
+    if (heap.partMode === "refuse") {
+      addChanges(changes, listChangedKeys(skipped.part, { isAssumed: false }));
+    }
     addChanges(lostKeys, changes);
     if (isCallerReached) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
@@ -3245,6 +3249,7 @@ export const createHeap = (
     isCallRunning: undefined,
     getClassNode: () => undefined,
     partMode: "refuse",
+    offeredPart: undefined,
     isStartingSubject: false,
     argumentNames: new Set<string>(),
     skippedCause: undefined,
