@@ -2060,6 +2060,94 @@ const areImportsResolvedWithoutTypes = (program: ts.Program, rootFile: ts.Source
   return true;
 };
 
+const GLOBAL_SCOPE_TEXT = /\bglobalThis\b|\bimport\.meta\b|\bdeclare\s+global\b|<reference\s/;
+
+const getLanguageLibrary = (options: ts.CompilerOptions) =>
+  options.noLib === true || options.lib !== undefined
+    ? undefined
+    : ts
+        .getDefaultLibFileName(options)
+        .replace(/^lib\.d\.ts$/, "lib.es5.d.ts")
+        .replace(/^lib\.es6\.d\.ts$/, "lib.es2015.d.ts")
+        .replace(/\.full\.d\.ts$/, ".d.ts");
+
+const isPropertyOrOwnName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    ("name" in parent && parent.name === node && !isShorthandPropertyAssignment(parent)) ||
+    (ts.isQualifiedName(parent) && parent.right === node) ||
+    ((isImportSpecifier(parent) || isExportSpecifier(parent)) && parent.propertyName === node) ||
+    isMemberName(node)
+  );
+};
+
+const RETURNING_NAMES = new Set([
+  "clearInterval",
+  "clearTimeout",
+  "console",
+  "queueMicrotask",
+  "setInterval",
+  "setTimeout",
+]);
+
+const hasUntypedParameter = (node: ts.Node) =>
+  isFunctionLike(node) && node.parameters.some((parameter) => parameter.type === undefined);
+
+const isCallForEffect = (name: ts.Identifier) => {
+  if (!RETURNING_NAMES.has(name.text)) return false;
+  const callee =
+    isPropertyAccessExpression(name.parent) && name.parent.expression === name ? name.parent : name;
+  const call = callee.parent;
+  if (!isCallExpression(call) || call.expression !== callee) return false;
+  if (call.arguments.some(hasUntypedParameter)) return false;
+  const user = call.parent;
+  return (
+    ts.isExpressionStatement(user) ||
+    (isArrowFunction(user) &&
+      isNewExpression(user.parent) &&
+      isIdentifier(user.parent.expression) &&
+      user.parent.expression.text === "Promise")
+  );
+};
+
+const isModuleName = (node: ts.Node): node is ts.StringLiteralLike => {
+  if (!ts.isStringLiteralLike(node)) return false;
+  const parent = node.parent;
+  return (
+    isImportDeclaration(parent) ||
+    isExportDeclaration(parent) ||
+    isExternalModuleReference(parent) ||
+    (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) ||
+    (isCallExpression(parent) && parent.expression.kind === SK.ImportKeyword)
+  );
+};
+
+const isResolvedWithoutBrowser = (program: ts.Program, hasTypePackages: boolean) => {
+  const checker = program.getTypeChecker();
+  const isUnresolved = (node: ts.Node): boolean => {
+    if (isModuleName(node)) {
+      return hasTypePackages && checker.getSymbolAtLocation(node) === undefined;
+    }
+    if (isIdentifier(node)) {
+      if (isPropertyOrOwnName(node) || isCallForEffect(node)) return false;
+      const symbol = isShorthandPropertyAssignment(node.parent)
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node);
+      return !isResolvedSymbol(symbol);
+    }
+    if (ts.isConstTypeReference(node)) return false;
+    return forEachChild(node, isUnresolved) === true || getOwnJsDoc(node).some(isUnresolved);
+  };
+  return program
+    .getSourceFiles()
+    .every(
+      (file) =>
+        program.isSourceFileDefaultLibrary(file) ||
+        file.fileName === JSON_DECLARATIONS.path ||
+        (ts.isExternalModule(file) && !GLOBAL_SCOPE_TEXT.test(file.text) && !isUnresolved(file)),
+    );
+};
+
 // Node reads the names of ES2015 and later, whatever the project's target.
 const getNodeOptions = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => {
   const options = typeof given === "object" ? given : { languageVersion: given };
@@ -2373,6 +2461,21 @@ const createRootsProgram = (
   };
   const programOptions = getProgramOptions(project);
   let oldProgram: ts.Program | undefined = reusedOldProgram;
+  const languageLibrary =
+    roots[0] === system.generatedEntry?.path && loading.isLoadingTypes !== true
+      ? getLanguageLibrary(programOptions)
+      : undefined;
+  if (languageLibrary !== undefined) {
+    const withoutBrowser = ts.createProgram({
+      rootNames: [...roots, JSON_DECLARATIONS.path],
+      options: { ...programOptions, lib: [languageLibrary], types: [] },
+      projectReferences: project?.projectReferences,
+      host: programHost,
+    });
+    const hasTypePackages =
+      ts.getAutomaticTypeDirectiveNames(programOptions, programHost).length > 0;
+    if (isResolvedWithoutBrowser(withoutBrowser, hasTypePackages)) return withoutBrowser;
+  }
   if (
     libraries === undefined &&
     roots.length === 1 &&

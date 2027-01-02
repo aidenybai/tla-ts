@@ -3955,6 +3955,46 @@ console.log(JSON.stringify(holds));`,
       expect(getTraceOutput(result.stdout)).toContain(trace);
     });
 
+    it.each([
+      ['typeof globalThis extends { document: unknown } ? "complete" : "loading"', 12],
+      ['DocumentReadyState extends string ? "loading" : "complete"', 0],
+    ])("reads the browser's types that a service's project includes: %s", (state, status) => {
+      const directory = copyFixtures("service");
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "strict": true } }',
+      );
+      writeFileSync(
+        join(directory, "src/runs.ts"),
+        `let isOpen = false;\nconst keep = (state: string) => { isOpen = state === "complete"; };\nexport const open = async (state: ${state}) => keep(state);\nexport const isClosed = () => !isOpen;\n`,
+      );
+      const result = runCli(directory, ["src"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).not.toContain("calls no runs.open");
+    });
+
+    it.each([{ lib: ["ES5"] }, { noLib: true }])(
+      "shows a Map that a service's project declares no type for: %j",
+      (options) => {
+        const directory = copyFixtures("service");
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              module: "nodenext",
+              strict: true,
+              allowImportingTsExtensions: true,
+              noEmit: true,
+              ...options,
+            },
+          }),
+        );
+        const result = runCli(directory, ["src"]);
+        expect(result.status).toBe(12);
+        expect(getTraceOutput(result.stdout)).toContain(trace);
+      },
+    );
+
     it.each([["-simulate"], ["-dfid", "3"]])(
       "stops where %j would check part of the state graph",
       (...flags) => {
