@@ -460,7 +460,7 @@ HTMLInputElement_get_value(s, this) ==
                  [] OTHER -> N("on")))
 HTMLInputElement_set_value(s, this, v) ==
   LET mode == WebValueMode(WebInputType(s, this)) IN
-  CASE mode = "value" -> Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE]), this, v.value), Undefined)
+  CASE mode = "value" -> Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE, typed |-> Absent]), this, v.value), Undefined)
     [] mode = "filename" -> IF v = EmptyStr THEN Ok(SetSlots(s, this, [files |-> Null]), Undefined) ELSE WebThrow(s, "InvalidStateError")
     [] OTHER -> WebSetText(s, this, N("value"), v.value)
 HTMLInputElement_get_checked(s, this) == Ok(s, Bool(WebFlag(s, this, "isChecked")))

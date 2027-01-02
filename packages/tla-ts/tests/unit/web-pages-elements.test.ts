@@ -44,6 +44,27 @@ document.body.append(frame);
   ).toEqual([undefined, undefined]);
 });
 
+// https://html.spec.whatwg.org/multipage/input.html#email-state-(type=email)
+it("selects the text of an e-mail field as it was typed, until a script sets its value", async () => {
+  expect(
+    await checkPage(`<input id="field" type="email">
+<script>
+const expectText = (expected) => {
+  field.select();
+  const text = getSelection().toString();
+  if (text !== expected) throw new Error("the field shows [" + text + "]");
+};
+field.focus();
+document.execCommand("insertText", false, " a@b ");
+if (field.value !== "a@b") throw new Error("the value is [" + field.value + "]");
+expectText(" a@b ");
+field.value = "a@b";
+expectText("a@b");
+field.remove();
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 // https://html.spec.whatwg.org/multipage/input.html#radio-button-group
 it("unchecks a radio group for a button that gets connected or another form", async () => {
   expect(
