@@ -22,7 +22,7 @@ export const getUnreadExport = (id: string, key: string) => {
   return `let ${local} = ${getUnreadCall(id, key)};\nexport { ${local} as ${key} };\n`;
 };
 
-const UNREAD_MEMBER = "tla-ts:unread:";
+export const UNREAD_MEMBER = "tla-ts:unread:";
 
 export const getUnreadDescriptor = (id: string, keys: readonly string[]) =>
   `if (${JSON.stringify(keys)}.includes(key)) {
@@ -69,8 +69,8 @@ export const UNREAD_MEMBER_DEFINITIONS = [
   IF d = Absent THEN Ok(s, Undefined) ELSE
   LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       isUnread == IsUnreadMember(s, d)
-      shown == IF isUnread THEN [d EXCEPT !.writable = True, !.get = Absent, !.set = Absent] ELSE d
-      start == IF isUnread THEN PutProp(O(o.s, Val(o)), SV("value"), AccessorDesc(d.get, d.set, TRUE, TRUE)) ELSE O(o.s, Val(o))
+      shown == IF isUnread THEN [d EXCEPT !.writable = Bool(d.set # Undefined), !.get = Absent, !.set = Absent] ELSE d
+      start == IF isUnread THEN PutProp(O(o.s, Val(o)), SV("value"), AccessorDesc(d.get, d.get, TRUE, TRUE)) ELSE O(o.s, Val(o))
       fields == SelectSeq(<<"value", "writable", "get", "set", "enumerable", "configurable">>, LAMBDA f : shown[f] # Absent)
   IN Ok(SetO(o.s, Val(o), WithDataProps(start, [i \in DOMAIN fields |-> <<DescriptorKey(fields[i]), shown[fields[i]]>>])), Val(o))`,
   },
