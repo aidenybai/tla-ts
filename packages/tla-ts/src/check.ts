@@ -68,6 +68,7 @@ import {
   proveCounter,
 } from "./endless-counter";
 import { isEndlessAnytime } from "./endless-clock";
+import { isProvedForLaterTimes } from "./endless-time";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -343,6 +344,11 @@ export interface EndlessCounter {
   isCountingUp: boolean;
 }
 
+/** A stored time that each step moves later, whose later values a proof covered. */
+export interface EndlessTime {
+  kind: "endless-time";
+}
+
 interface FailureProgress {
   kind: "failure";
   failure: EvaluationFailure;
@@ -381,6 +387,7 @@ export type CheckProgress =
   | { kind: "one-worker" }
   | { kind: "states-kept"; name: string }
   | EndlessCounter
+  | EndlessTime
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress
@@ -3340,17 +3347,17 @@ const searchStates = (
     environment.runtimeModules.has("ESNative")
       ? evaluate(LOWERED_HEAP, getContext(environment, state, undefined))
       : state[0];
-  const runProof = (
-    counter: Counter,
+  const runProof = <Proof>(
+    prove: (search: CounterSearch) => Proof,
     first: number,
     proving: Environment,
     expand: CounterSearch["expand"],
-  ): CounterProof => {
+  ): Proof | undefined => {
     const invariants = config.invariants.map((name) =>
       createIdentifier(getRootKey(name, environment)),
     );
     const proved = runAside(() =>
-      proveCounter(counter, {
+      prove({
         roots: states.slice(first).map((state, offset) => ({
           state,
           level: depths[first + offset],
@@ -3368,7 +3375,7 @@ const searchStates = (
         createCover: clockCover && createClockCover,
       }),
     );
-    return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
+    return proved.lines.length > 0 ? undefined : proved.result;
   };
   const runTrial = (counter: Counter, first: number, proving: Environment, triedStates: number) => {
     const tried = new Map<Expression, Map<string, Set<Value>>>();
@@ -3385,7 +3392,7 @@ const searchStates = (
     });
     return runtime.runWithoutNotes(() =>
       runProof(
-        counter,
+        (counterSearch) => proveCounter(counter, counterSearch),
         first,
         proving,
         (unknownStates, _levels, position, _isSeen, onSuccessor) => {
@@ -3409,14 +3416,14 @@ const searchStates = (
     );
   };
   const proveIn = (proving: Environment, counter: Counter, first: number): CounterProof => {
-    if (runTrial(counter, first, proving, 1).kind === "unproved") return { kind: "unproved" };
+    if (runTrial(counter, first, proving, 1)?.kind !== "proved") return { kind: "unproved" };
     const isParallel = isWorkerStartDue || successorWorkers !== undefined;
     successorWorkers?.stop();
     successorWorkers = undefined;
     let proofWorkers: SuccessorWorkers | undefined;
     try {
       const proof = runProof(
-        counter,
+        (counterSearch) => proveCounter(counter, counterSearch),
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
@@ -3433,9 +3440,9 @@ const searchStates = (
             : forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope);
         },
       );
-      return proof.kind === "proved" &&
-        proof.fault !== undefined &&
-        runTrial(counter, first, proving, Infinity).kind === "unproved"
+      return proof?.kind !== "proved" ||
+        (proof.fault !== undefined &&
+          runTrial(counter, first, proving, Infinity)?.kind !== "proved")
         ? { kind: "unproved" }
         : proof;
     } finally {
@@ -3455,6 +3462,30 @@ const searchStates = (
       ? proveEndlessCounter(counter, first)
       : { kind: "unproved" };
   };
+  const isProvedWithoutNewEvents = (first: number) => {
+    const reportedEvents = runtime.reportedEvents;
+    return runtime.runWithoutNotes(
+      () =>
+        runProof(
+          (timeSearch) => isProvedForLaterTimes(timeSearch, runtime.generatedStates),
+          first,
+          environment,
+          (unknownStates, _levels, position, _isSeen, onSuccessor) =>
+            forEachSuccessor(
+              next,
+              unknownStates[position],
+              environment,
+              (successor) => {
+                onSuccessor(successor);
+                return false;
+              },
+              spec.scope,
+            ),
+        ) === true && [...runtime.reportedEvents].every((event) => reportedEvents.has(event)),
+    );
+  };
+  let laterTimesDueAt =
+    provableTries === 0 || clockCover === undefined ? Infinity : COUNTED_CLOCK_STATES;
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
     current.index = index;
@@ -3600,6 +3631,17 @@ const searchStates = (
             tries.left = 0;
             break;
           }
+        }
+      }
+      if (
+        newStateCount > 0 &&
+        runtime.generatedStates >= laterTimesDueAt &&
+        clockCover?.hasStates() === true
+      ) {
+        laterTimesDueAt = 2 * runtime.generatedStates;
+        if (isProvedWithoutNewEvents(index + 1)) {
+          options.onProgress?.({ kind: "endless-time" });
+          return createResult("success");
         }
       }
       newStateCount = 0;

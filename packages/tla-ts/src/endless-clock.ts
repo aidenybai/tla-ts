@@ -3,9 +3,17 @@ import { type Counter, findCounter, getField, isFunction, isSameNumber } from ".
 import { isVirtualMachineError, TlaError } from "./errors";
 import { joinLimbs, splitLimbs } from "./step-engine/limbs";
 import type { Successor } from "./successors";
-import { createRecord, createTuple, updateFunction, type Value } from "./values";
+import {
+  createRecord,
+  createTuple,
+  type FunctionValue,
+  updateFunction,
+  type Value,
+} from "./values";
 
-const UNITS_PER_MS = 512n;
+export type Limits = (bigint | undefined)[][];
+
+export const UNITS_PER_MS = 512n;
 const DELAY_SHIFT = 23n;
 const LATE_TIMES = new Map<Value | undefined, bigint>([
   ["date", 2n ** 51n * UNITS_PER_MS],
@@ -20,7 +28,8 @@ const readLimit = (bound: Value) => {
   return (getField(integer, "neg") === true ? -magnitude : magnitude) + (isInclusive ? 1n : 0n);
 };
 
-const createLimit = (limit: bigint) => {
+const createLimit = (limit: bigint | undefined) => {
+  if (limit === undefined) return createRecord([["inf", true]]);
   const units = limit >> 1n;
   const isNegative = units < 0n;
   const integer = createRecord([
@@ -33,10 +42,29 @@ const createLimit = (limit: bigint) => {
   ]);
 };
 
+export const readLimits = (bounds: FunctionValue): Limits =>
+  bounds.range.map((row) => (isFunction(row) ? row.range.map(readLimit) : []));
+
+export const setLimits = (state: Value[], limits: Limits) =>
+  state.with(
+    0,
+    limits.reduce(
+      (moved, row, rowIndex) =>
+        row.reduce(
+          (movedRow, limit, column) =>
+            updateFunction(movedRow, [...BOUNDS_PATH, rowIndex, column], 0, () =>
+              createLimit(limit),
+            ),
+          moved,
+        ),
+      state[0],
+    ),
+  );
+
 const addLimits = (left: bigint, right: bigint) =>
   (((left >> 1n) + (right >> 1n)) << 1n) | (left & right & 1n);
 
-const closeLimits = (limits: (bigint | undefined)[][]) => {
+export const closeLimits = (limits: Limits) => {
   for (let middle = 0; middle < limits.length; middle++) {
     for (const row of limits) {
       for (let column = 0; column < row.length; column++) {
@@ -56,7 +84,7 @@ const getLateState = (state: Value[], delay: number): Value[] | undefined => {
   const nodes = getField(getField(state[0], "time"), "nodes");
   const bounds = getBounds(state);
   if (!isFunction(nodes) || bounds === undefined) return undefined;
-  const limits = bounds.range.map((row) => (isFunction(row) ? row.range.map(readLimit) : []));
+  const limits = readLimits(bounds);
   for (let node = 0; node < nodes.range.length; node++) {
     const time = LATE_TIMES.get(getField(nodes.range[node], "clock"));
     if (time === undefined || getField(nodes.range[node], "kind") !== "read") return undefined;
@@ -65,22 +93,7 @@ const getLateState = (state: Value[], delay: number): Value[] | undefined => {
     const current = limits[0][node + 1];
     if (current === undefined || limit < current) limits[0][node + 1] = limit;
   }
-  if (!closeLimits(limits)) return undefined;
-  const late = limits.reduce<Value>(
-    (rows, row, rowIndex) =>
-      row.reduce<Value>(
-        (moved, limit, column) =>
-          limit === undefined
-            ? moved
-            : updateFunction(moved, [rowIndex, column], 0, () => createLimit(limit)),
-        rows,
-      ),
-    bounds,
-  );
-  return state.with(
-    0,
-    updateFunction(state[0], BOUNDS_PATH, 0, () => late),
-  );
+  return closeLimits(limits) ? setLimits(state, limits) : undefined;
 };
 
 export const isEndlessAnytime = (

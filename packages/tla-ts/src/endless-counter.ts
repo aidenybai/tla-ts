@@ -31,7 +31,7 @@ export const COUNTED_ORDER_STATES = 100;
 const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
 export const MOST_TRIED_COUNTERS = MOST_UNKNOWN_STATES;
-const MOST_DISTINCT_STATES = 10_000;
+export const MOST_DISTINCT_STATES = 10_000;
 const HEAP_PAGE_SIZE = 256;
 
 export interface Counter {
@@ -50,7 +50,7 @@ interface PathNode {
   parent: PathNode | undefined;
 }
 
-const UNPROVED = new Error("The counter isn't proved");
+export const UNPROVED = new Error("The counter isn't proved");
 
 export const isFunction = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
@@ -298,7 +298,7 @@ export interface CounterSearch {
   createCover: ((states: Value[][]) => ClockCover) | undefined;
 }
 
-const addSeenState = (seen: SeenFingerprints, state: Value[]) => {
+export const addSeenState = (seen: SeenFingerprints, state: Value[]) => {
   if (state.some((value) => getFingerprintError(value) !== undefined)) throw UNPROVED;
   const fingerprint = new Int32Array(2);
   writeStateFingerprint(state, fingerprint);

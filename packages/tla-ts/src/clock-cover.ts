@@ -76,7 +76,7 @@ export const areWithin = (bounds: FunctionValue, limits: FunctionValue) => {
   return true;
 };
 
-const isCoveredBy = (state: Value[], stored: Value[]) => {
+export const isCoveredBy = (state: Value[], stored: Value[]) => {
   const bounds = getBounds(state);
   const limits = getBounds(stored);
   return (

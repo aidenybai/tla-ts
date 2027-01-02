@@ -14,6 +14,7 @@ import type {
   CheckResult,
   CheckStatus,
   EndlessCounter,
+  EndlessTime,
   EvaluationFailure,
   InitialStates,
   SearchStatistics,
@@ -678,17 +679,18 @@ const printFailure = (
   printCallStack();
 };
 
-const printEndlessCounter = (printer: MessagePrinter, counter: EndlessCounter) => {
+const describeEndless = (endless: EndlessCounter | EndlessTime) =>
+  endless.kind === "endless-time"
+    ? "tla-ts stopped because a stored time moves later for ever. It checked every later value that the time can have, so the result holds for all of them."
+    : `tla-ts stopped because ${endless.name} counts ${endless.isCountingUp ? "up" : "down"} for ever and nothing reads it. It checked every state that differs in more than that number, so the result holds for every value of ${endless.name}.`;
+
+const printEndless = (printer: MessagePrinter, endless: EndlessCounter | EndlessTime) => {
   printer.print(
     MESSAGE_CODE.success,
     MESSAGE_LEVEL.none,
     "Model checking completed. No error has been found.",
   );
-  printer.print(
-    MESSAGE_CODE.stats,
-    MESSAGE_LEVEL.none,
-    `tla-ts stopped because ${counter.name} counts ${counter.isCountingUp ? "up" : "down"} for ever and nothing reads it. It checked every state that differs in more than that number, so the result holds for every value of ${counter.name}.`,
-  );
+  printer.print(MESSAGE_CODE.stats, MESSAGE_LEVEL.none, describeEndless(endless));
 };
 
 const printMismatch = (printer: MessagePrinter, mismatch: TraceMismatch) => {
@@ -709,12 +711,11 @@ export const printResult = (
   result: CheckResult,
   printer: MessagePrinter,
   timing: Timing,
-  endlessCounter?: EndlessCounter,
+  endless?: EndlessCounter | EndlessTime,
   traceLength?: number,
 ) => {
   const print = printer.print;
-  if (endlessCounter !== undefined && result.status === "success")
-    return printEndlessCounter(printer, endlessCounter);
+  if (endless !== undefined && result.status === "success") return printEndless(printer, endless);
   if (result.failure) {
     // TLC's DoInitFunctor prints each initial state that runs out of memory as it finds it, which the check reports as progress.
     if (

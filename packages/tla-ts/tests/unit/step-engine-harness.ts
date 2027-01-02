@@ -11,6 +11,8 @@ export interface EngineResult {
   generated: number;
   queued: number;
   counter: EndlessCounter | undefined;
+  /** Whether a proof covered every later value of a stored time. */
+  isTimeProved: boolean;
   message: string | undefined;
   trace: string[];
   /** Each step of the trace with its location, then the locations of the error's call stack. */
@@ -162,6 +164,7 @@ const createWorker = (
       const code = compiled.loadModule("ProgramCode");
       if (spec.change !== undefined && !code.includes(spec.change[0])) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
+      let isTimeProved = false;
       prints = [];
       const metLaws = [];
       const notes = new Set();
@@ -195,6 +198,7 @@ const createWorker = (
         writeFile: () => {},
         onProgress: (progress) => {
           if (progress.kind === "endless-counter") counter = progress;
+          if (progress.kind === "endless-time") isTimeProved = true;
         },
       });
       const limited = compiled.limitedClasses;
@@ -211,6 +215,7 @@ const createWorker = (
         generated: result.generatedStates,
         queued: result.queuedStates,
         counter,
+        isTimeProved,
         message: result.failure?.message ?? result.violation?.message,
         trace: ((result.failure ?? result.violation)?.trace ?? []).map((step) =>
           Object.entries(step.state).map(([name, value]) => name + " = " + loaded.formatValue(value)).join("\\n")),
@@ -236,7 +241,7 @@ const createWorker = (
     try {
       await run();
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints, notes: [], overflowPoints, metLaws: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", isTimeProved: false, message: error.message, trace: [], locations: [], prints, notes: [], overflowPoints, metLaws: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {
