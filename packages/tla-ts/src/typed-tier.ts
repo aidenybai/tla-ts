@@ -2529,6 +2529,7 @@ interface Program {
   isRunOnce: boolean;
   intRanges: Map<string, readonly [number, number]>;
   isScalarEmit: boolean;
+  isComposing: boolean;
 }
 
 interface Recursion {
@@ -8675,28 +8676,37 @@ const compileStep = (
         if (mode !== "Next" || !isActionCompositionEnabled(program.environment.runtime)) {
           throw UNSUPPORTED;
         }
-        const steps = compileStep(
-          program,
-          [{ ...first, expression: args[0] }],
-          primed.map((code, index) => (code === undefined ? undefined : frame.variables[index])),
-          mode,
-        );
         const intermediates = getName(program, "s");
         const position = getName(program, "i");
         const intermediate = getName(program, "t");
         const variables = program.variableTypes.map(() => getName(program, "n"));
-        const composed = compileStep(
-          program,
-          [{ ...first, expression: args[1], variables }, ...rest],
-          primed,
-          mode,
-        );
+        const isNested = program.isComposing;
+        program.isComposing = true;
+        let steps: () => string;
+        let composed: () => string;
+        try {
+          steps = compileStep(
+            program,
+            [{ ...first, expression: args[0] }],
+            primed.map((code, index) => (code === undefined ? undefined : frame.variables[index])),
+            mode,
+          );
+          composed = compileStep(
+            program,
+            [{ ...first, expression: args[1], variables }, ...rest],
+            primed,
+            mode,
+          );
+        } finally {
+          program.isComposing = isNested;
+        }
         const reads = variables.map((name, index) => `${name} = ${intermediate}[${index}]`);
+        const count = isNested ? "" : `G[0] += ${intermediates}.length; `;
         return () => {
           const emitCollector = program.isScalarEmit
             ? `(${program.variableTypes.map((_type, index) => `_v${index}`).join(", ")}) => { ${intermediates}.push([${program.variableTypes.map((_type, index) => `_v${index}`).join(", ")}]); }`
             : `(successor) => { ${intermediates}.push(successor.slice()); }`;
-          return `{ const ${intermediates} = []; { const emit = ${emitCollector}; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+          return `{ const ${intermediates} = []; { const emit = ${emitCollector}; ${steps()} } ${count}for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
         };
       }
       // TLC runs the right side of A => B as an action where A holds.
@@ -11392,6 +11402,7 @@ const createProgram = (
     isRunOnce,
     intRanges: new Map(),
     isScalarEmit: false,
+    isComposing: false,
   };
 };
 

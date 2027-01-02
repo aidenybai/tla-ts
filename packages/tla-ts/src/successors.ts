@@ -88,6 +88,7 @@ import {
   getRelationMessage,
   holdsValue,
   isAssignedShortcut,
+  replayComposedStates,
   replayEnabled,
   warnChangedUnchanged,
 } from "./tlc/replay";
@@ -1886,7 +1887,10 @@ const compileComposition = (
       environment,
     );
     // Deviation from TLC: Worker finds no deadlock where only A takes a step, since it counts the intermediate states as generated.
-    if (!run.isEnabled) run.onGenerated?.(intermediates.length);
+    const onGenerated = run.onGenerated;
+    if (!run.isEnabled) onGenerated?.(intermediates.length);
+    // TLC's Worker counts only the intermediate states of the outermost \cdot.
+    run.onGenerated = undefined;
     for (let index = 0; index < intermediates.length && !run.isStopped; index++) {
       const intermediate = intermediates[index];
       run.current = intermediate;
@@ -1898,18 +1902,28 @@ const compileComposition = (
       });
     }
     run.current = state;
+    run.onGenerated = onGenerated;
   };
 };
 
 export const holdsComposition = (first: Expression, second: Expression, context: Context) => {
   const environment = context.environment;
-  const intermediates = getComposedStates(
-    getRunner(first, environment, false),
-    context.scope,
-    context.state,
-    getEmptyState(environment),
-    environment,
-  );
+  const intermediates =
+    environment.callStack || environment.coverage
+      ? replayComposedStates(
+          first,
+          context.scope,
+          context.state,
+          getEmptyState(environment),
+          environment,
+        )
+      : getComposedStates(
+          getRunner(first, environment, false),
+          context.scope,
+          context.state,
+          getEmptyState(environment),
+          environment,
+        );
   // Deviation from TLC: Tool#eval casts the value of B to a BoolValue, and the ClassCastException crashes TLC.
   return intermediates.some((intermediate) =>
     expectBooleanBody(evaluate(second, { ...context, state: intermediate }), second),
