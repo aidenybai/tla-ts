@@ -27,7 +27,7 @@ export const createHandedObjects = (heap: Lookup) => {
   const objects = new Set<JsObject>();
   const keys = new Set<Key>();
   const copiedKeys = new Set<Key>();
-  const apart = new Set<JsObject>();
+  const apart = new Map<JsObject, Set<JsObject>>();
 
   const listObjects = (values: readonly Stored[]) => {
     const pending = [...values];
@@ -69,18 +69,20 @@ export const createHandedObjects = (heap: Lookup) => {
       }
       for (const object of passed) if (held.has(object)) addKeys(object);
     },
-    has: (object: JsObject) => objects.has(object) && !apart.has(object),
+    has: (object: JsObject) => objects.has(object),
     noteCopy: (key: Key | undefined) => copiedKeys.add(key ?? ANY_KEY),
-    setApart: (object: JsObject) => apart.add(object),
+    setApart: (argument: JsObject, object: JsObject) => {
+      apart.set(argument, new Set([...(apart.get(argument) ?? []), object]));
+    },
     reset: () => {
       copiedKeys.clear();
       apart.clear();
     },
-    isMaybeChanged: (key: Key, value: Stored, written: Written) => {
+    isMaybeChanged: (argument: JsObject, key: Key, value: Stored, written: Written) => {
       const isCopyWritten = copiedKeys.has(key) || copiedKeys.has(ANY_KEY) || written.isKeySkipped;
       if (keys.has(key) && isCopyWritten) return true;
       for (const object of objects) {
-        if (apart.has(object)) continue;
+        if (apart.get(argument)?.has(object) === true) continue;
         if (written.isSkipped(object, key)) return true;
         const before = written.objects.get(object);
         if (before === undefined || !isChanged(object, before, key)) continue;

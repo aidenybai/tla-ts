@@ -947,3 +947,22 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value);
     for (const store of STORES) expect(isProved(createTest(store, code, claim))).toBe(true);
   });
 });
+
+describe("contracts on two arguments and an object that a caller holds", () => {
+  const compare = (result: string) => `const NONE = Object.freeze({ id: 1 });
+export const getNone = () => NONE;
+export const run = (left: { id: number }, right: { id: number }) => (${result});
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === 1);
+`;
+
+  it("don't take the second for another object because the first is one", () => {
+    expect(isProved(compare("left !== NONE && right === NONE ? 0 : 1"))).toBe(false);
+  });
+
+  it.each([
+    "left === NONE ? 1 : left === NONE ? 0 : 1",
+    "right === NONE || right !== NONE ? 1 : 0",
+  ])("remember the answer for one argument in %s", (result) => {
+    expect(isProved(compare(result))).toBe(true);
+  });
+});

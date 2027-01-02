@@ -2622,7 +2622,7 @@ export const createHeap = (
     if (argument.opened === undefined || !heap.handed.has(object)) return false;
     if (heap.isOfOtherClass(object, argument)) return false;
     if (test(getUnknown(`${argument.opened} === ${getLabel(object)}`, "isSame"))) return true;
-    heap.handed.setApart(object);
+    heap.handed.setApart(argument, object);
     return false;
   };
 
@@ -2781,7 +2781,7 @@ export const createHeap = (
   };
 
   const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
-    const isMaybeChanged = heap.handed.isMaybeChanged(key, value, {
+    const isMaybeChanged = heap.handed.isMaybeChanged(argument, key, value, {
       objects,
       isKeySkipped: isCopySkipped(key),
       isSkipped: (object, name) =>
