@@ -2376,6 +2376,8 @@ RECURSIVE WebMirrorPlaced(_, _)
 RECURSIVE WebParsedEach(_, _)
 RECURSIVE WebControlChanged(_, _, _, _, _)
 RECURSIVE WebControlsInserted(_, _)
+RECURSIVE WebSettlePlaced(_, _, _, _)
+RECURSIVE WebTopAmong(_, _, _)
 RECURSIVE WebControlsPlaced(_, _, _)
 RECURSIVE WebControlsRemoved(_, _, _)
 RECURSIVE WebControlsMoved(_, _)
@@ -2781,6 +2783,9 @@ RECURSIVE HTMLElement_togglePopover(_, _, _)
 RECURSIVE WebOverlaysRemoved(_, _)
 RECURSIVE WebPopoverChanged(_, _, _)
 RECURSIVE WebDropPopover(_, _)
+RECURSIVE WebSourceSeen(_, _)
+RECURSIVE ToggleEvent_get_source(_, _)
+RECURSIVE CommandEvent_get_source(_, _)
 RECURSIVE WebTabIndex(_, _)
 RECURSIVE WebDialogFocus(_, _)
 RECURSIVE WebDialogFocused(_, _)
@@ -3823,6 +3828,7 @@ RECURSIVE FocusIsSummed(_, _)
 RECURSIVE FocusIsArea(_, _)
 RECURSIVE FocusFlat(_, _)
 RECURSIVE FocusOrder(_, _, _)
+RECURSIVE FocusIsStop(_, _, _, _)
 RECURSIVE FocusSearch(_, _, _, _)
 RECURSIVE FocusFrom(_, _, _, _)
 RECURSIVE FocusMarked(_, _)
@@ -3861,6 +3867,7 @@ RECURSIVE WebFocusOn(_, _, _)
 RECURSIVE WebFocusSelects(_, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_blur(_, _, _)
 RECURSIVE WebBlurOn(_, _)
+RECURSIVE FocusMayRaise(_, _)
 RECURSIVE Window_focus(_, _, _)
 RECURSIVE Window_blur(_, _, _)
 RECURSIVE Document_hasFocus(_, _, _)
@@ -7763,6 +7770,55 @@ RECURSIVE VisualViewport_get_pageLeft(_, _)
 RECURSIVE VisualViewport_get_pageTop(_, _)
 RECURSIVE VisualViewport_get_width(_, _)
 RECURSIVE VisualViewport_get_height(_, _)
+RECURSIVE BlockIsList(_, _)
+RECURSIVE BlockOpens(_, _)
+RECURSIVE BlockShuts(_, _)
+RECURSIVE BlockIsFirst(_, _)
+RECURSIVE BlockIsLast(_, _)
+RECURSIVE BlockStarts(_, _)
+RECURSIVE BlockEnds(_, _)
+RECURSIVE BlockIdle(_, _, _, _)
+RECURSIVE BlockTidyBefore(_, _, _)
+RECURSIVE BlockTidyEnd(_, _, _)
+RECURSIVE BlockBreak(_, _, _, _)
+RECURSIVE BlockSplit(_, _, _)
+RECURSIVE BlockUnwrapped(_, _, _)
+RECURSIVE BlockItem(_, _)
+RECURSIVE BlockFrom(_, _, _)
+RECURSIVE BlockTo(_, _, _)
+RECURSIVE BlockOuterStart(_, _, _)
+RECURSIVE BlockOuterEnd(_, _, _)
+RECURSIVE BlockRange(_, _)
+RECURSIVE BlockFixedEach(_, _, _)
+RECURSIVE BlockIndents(_, _)
+RECURSIVE BlockIsIndent(_, _)
+RECURSIVE BlockIndented(_, _, _)
+RECURSIVE BlockUps(_, _, _)
+RECURSIVE BlockOutdented(_, _, _)
+RECURSIVE BlockLifted(_, _, _)
+RECURSIVE BlockEven(_, _)
+RECURSIVE BlockListed(_, _)
+RECURSIVE BlockListState(_, _)
+RECURSIVE BlockEnlisted(_, _, _, _)
+RECURSIVE BlockEnlist(_, _, _, _)
+RECURSIVE BlockDelist(_, _, _, _)
+RECURSIVE BlockToggled(_, _, _)
+RECURSIVE BlockSiblings(_, _)
+RECURSIVE BlockIndentAll(_, _)
+RECURSIVE BlockOutdentAll(_, _)
+RECURSIVE BlockOutdentEach(_, _, _)
+RECURSIVE BlockHolds(_, _)
+RECURSIVE BlockFreed(_, _, _)
+RECURSIVE BlockFormatted(_, _, _)
+RECURSIVE BlockFormatEach(_, _, _, _)
+RECURSIVE BlockFormats(_, _)
+RECURSIVE BlockAlignment(_, _)
+RECURSIVE BlockJustified(_, _, _)
+RECURSIVE BlockAlignments(_, _)
+RECURSIVE BlockRuns(_, _, _)
+RECURSIVE BlockIsOn(_, _)
+RECURSIVE BlockIsMixed(_, _)
+RECURSIVE BlockValue(_, _)
 RECURSIVE CaretItem(_, _, _, _)
 RECURSIVE CaretPut(_, _)
 RECURSIVE CaretBreak(_, _, _, _)
@@ -7799,6 +7855,7 @@ RECURSIVE CommandTarget(_)
 RECURSIVE CommandInControl(_, _, _, _)
 RECURSIVE CommandEdits(_, _, _)
 RECURSIVE CommandSelectsAll(_, _)
+RECURSIVE CommandDress(_, _, _)
 RECURSIVE Document_execCommand(_, _, _)
 RECURSIVE Document_queryCommandEnabled(_, _, _)
 RECURSIVE Document_queryCommandIndeterm(_, _, _)
@@ -7817,6 +7874,68 @@ RECURSIVE DragStep(_, _, _, _)
 RECURSIVE DragEnd(_, _, _)
 RECURSIVE DragInserts(_, _, _)
 RECURSIVE DragAct(_, _, _)
+RECURSIVE DressElement(_, _)
+RECURSIVE DressUps(_, _)
+RECURSIVE DressIsEditable(_, _, _)
+RECURSIVE DressFits(_, _)
+RECURSIVE DressFresh(_, _)
+RECURSIVE DressUsed(_, _, _)
+RECURSIVE DressIsBlock(_, _)
+RECURSIVE DressIsBlank(_, _)
+RECURSIVE DressBlockOf(_, _)
+RECURSIVE DressBeside(_, _, _, _)
+RECURSIVE DressSides(_, _)
+RECURSIVE DressIsIdleBreak(_, _)
+RECURSIVE DressIsSeen(_, _)
+RECURSIVE DressIsVisible(_, _)
+RECURSIVE DressColorOf(_)
+RECURSIVE DressLevel(_, _)
+RECURSIVE DressIsSame(_, _, _)
+RECURSIVE DressInPixels(_)
+RECURSIVE DressIsNear(_, _, _)
+RECURSIVE DressBlock(_, _)
+RECURSIVE DressGround(_, _)
+RECURSIVE DressEffective(_, _, _)
+RECURSIVE DressSpecified(_, _, _)
+RECURSIVE DressIsModifiable(_, _)
+RECURSIVE DressIsSimple(_, _)
+RECURSIVE DressMove(_, _, _, _)
+RECURSIVE DressMoveEach(_, _, _, _)
+RECURSIVE DressMade(_, _, _)
+RECURSIVE DressUnwrapped(_, _)
+RECURSIVE DressRenamed(_, _, _, _)
+RECURSIVE DressStyled(_, _, _, _)
+RECURSIVE DressCleared(_, _, _)
+RECURSIVE DressAbove(_, _, _, _)
+RECURSIVE DressOwnOther(_, _, _, _)
+RECURSIVE DressPushed(_, _, _, _)
+RECURSIVE DressPushEach(_, _, _, _, _)
+RECURSIVE DressInner(_, _, _, _)
+RECURSIVE DressHolds(_, _, _, _)
+RECURSIVE DressReordered(_, _, _, _)
+RECURSIVE DressUnseen(_, _, _)
+RECURSIVE DressJoined(_, _, _, _)
+RECURSIVE DressHolder(_, _)
+RECURSIVE DressForced(_, _, _, _)
+RECURSIVE DressIsIn(_, _, _, _)
+RECURSIVE DressPoints(_)
+RECURSIVE DressIn(_, _)
+RECURSIVE DressTexts(_, _)
+RECURSIVE DressSplit(_)
+RECURSIVE DressWaiting(_, _)
+RECURSIVE DressWait(_, _, _)
+RECURSIVE DressSet(_, _, _)
+RECURSIVE DressIsOn(_, _)
+RECURSIVE DressIsMixed(_, _)
+RECURSIVE DressFontSize(_, _)
+RECURSIVE DressValue(_, _)
+RECURSIVE DressSizeOf(_)
+RECURSIVE DressFreed(_, _, _)
+RECURSIVE DressPlainly(_, _)
+RECURSIVE DressActed(_, _, _)
+RECURSIVE DressInk(_)
+RECURSIVE DressRun(_, _, _)
+RECURSIVE DressTyped(_, _, _, _)
 RECURSIVE WebInitFields(_, _, _, _)
 RECURSIVE UIEvent_initUIEvent(_, _, _)
 RECURSIVE CompositionEvent_initCompositionEvent(_, _, _)
@@ -7881,6 +8000,12 @@ RECURSIVE CSS_get_highlights(_, _)
 RECURSIVE Highlight_new(_, _, _)
 RECURSIVE MarkIsValid(_, _, _)
 RECURSIVE HighlightRegistry_highlightsFromPoint(_, _, _)
+RECURSIVE InsertAllows(_, _, _)
+RECURSIVE InsertFits(_, _, _)
+RECURSIVE InsertFitsIn(_, _, _)
+RECURSIVE InsertFixed(_, _, _)
+RECURSIVE InsertPut(_, _, _, _, _)
+RECURSIVE InsertRun(_, _, _)
 RECURSIVE JoinOf(_, _)
 RECURSIVE JoinBlock(_, _, _)
 RECURSIVE JoinSpacing(_, _)
@@ -8180,6 +8305,7 @@ RECURSIVE UserCancel(_, _)
 RECURSIVE UserPanWords(_, _)
 RECURSIVE UserMayPan(_, _, _)
 RECURSIVE UserPans(_, _)
+RECURSIVE UserPanHolder(_, _)
 RECURSIVE UserPansBy(_, _)
 RECURSIVE UserHeld(_, _)
 RECURSIVE UserTapped(_, _, _)
@@ -8229,6 +8355,11 @@ RECURSIVE EditEnters(_, _)
 RECURSIVE EditHosted(_, _, _, _, _)
 RECURSIVE EditSpaces(_, _, _)
 RECURSIVE EditSpaced(_, _, _, _)
+RECURSIVE EditSpacedBeside(_, _, _)
+RECURSIVE EditAt(_, _)
+RECURSIVE EditIsBare(_, _)
+RECURSIVE EditHasRange(_, _)
+RECURSIVE EditCleared(_, _)
 RECURSIVE EditApply(_, _, _, _)
 RECURSIVE MotionClock(_)
 RECURSIVE MotionPageTime(_, _)
@@ -41886,23 +42017,116 @@ VisitNames == CssColorProperties \cup {N("fill"), N("stroke")}
 ViewRect(s, box) == LET Side(n) == Num(SvgFloat(n)) IN WebAlloc(s, "DOMRect", [x |-> Side(box[1]), y |-> Side(box[2]), width |-> Side(NumSub(box[3], box[1])), height |-> Side(NumSub(box[4], box[2]))])
 ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, LayoutUp(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
 ViewVisual(s, this, Pick(_)) == LET doc == Slots(s, this).doc IN IF ~WebIsActive(s, doc) THEN Ok(s, IntV(0)) ELSE LET got == ViewOf(s, doc) IN Ok(got.s, Num(LayoutNum(Pick(got))))
+BlockInputs ==
+  (N("formatblock") :> <<>>) @@ (N("indent") :> N("formatIndent")) @@ (N("outdent") :> N("formatOutdent")) @@ (N("insertorderedlist") :> N("insertOrderedList")) @@ (N("insertunorderedlist") :> N("insertUnorderedList"))
+  @@ (N("justifycenter") :> N("formatJustifyCenter")) @@ (N("justifyfull") :> N("formatJustifyFull")) @@ (N("justifyleft") :> N("formatJustifyLeft")) @@ (N("justifyright") :> N("formatJustifyRight"))
+BlockAligned == (N("justifycenter") :> N("center")) @@ (N("justifyfull") :> N("justify")) @@ (N("justifyleft") :> N("left")) @@ (N("justifyright") :> N("right"))
+BlockLists == (N("insertorderedlist") :> N("ol")) @@ (N("insertunorderedlist") :> N("ul"))
+BlockNames == {N("address"), N("dd"), N("div"), N("dt"), N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6"), N("p"), N("pre")}
+BlockPlain == (BlockNames \ {N("dd"), N("dt")}) \cup {N("listing"), N("xmp")}
+BlockLines == BlockPlain \cup {N("li"), N("dd"), N("dt")}
+BlockWrapped(s, c, list, Takes(_, _), Made(_)) ==
+  LET end == WebLink(s, list[Len(list)], "next")
+      isBroken == IF end = Null \/ DressIsBlock(s, list[Len(list)]) \/ WebIsHtml(s, list[Len(list)], {N("br")}) THEN FALSE ELSE WebIsHtml(s, end, {N("br")})
+      begun == IF isBroken THEN Append(list, end) ELSE list
+      nodes == Reverse(DressUnseen(s, list[1], "prev")) \o begun \o DressUnseen(s, begun[Len(begun)], "next")
+      parent == O(s, list[1]).slots.parent
+      before == WebLink(s, nodes[1], "prev")
+      after == WebLink(s, nodes[Len(nodes)], "next")
+      IsNear(one) == IF one = Null THEN FALSE ELSE DressIsEditable(s, c, one) /\ Takes(s, one)
+      made == IF IsNear(before) THEN [s |-> s, v |-> before] ELSE IF IsNear(after) THEN [s |-> s, v |-> after] ELSE Made(s)
+      placed == IF O(made.s, made.v).slots.parent = Null THEN WebInsert(made.s, made.v, parent, nodes[1]) ELSE made.s
+      into == made.v
+      isAfter == ~(into = after)
+      Seen(ones) == SelectSeq(ones, LAMBDA one : DressIsVisible(placed, one))
+      old == Seen(WebChildren(placed, into))
+      new == Seen(nodes)
+      Meets(one, other) == ~DressIsBlock(placed, one) /\ ~DressIsBlock(placed, other) /\ DressIsBlock(placed, into)
+      needsBreak ==
+        IF old = <<>> \/ new = <<>> THEN FALSE ELSE IF isAfter THEN Meets(old[Len(old)], new[1]) /\ ~WebIsHtml(placed, WebLink(placed, into, "last"), {N("br")})
+        ELSE Meets(old[1], new[Len(new)]) /\ ~WebIsHtml(placed, nodes[Len(nodes)], {N("br")})
+      first == WebLink(placed, into, "first")
+      broken == IF ~needsBreak THEN placed ELSE BlockBreak(placed, c, into, IF isAfter THEN Null ELSE first)
+      moved == DressMoveEach(broken, nodes, into, IF isAfter THEN Null ELSE WebLink(broken, into, "first"))
+      left == IF WebLink(moved, parent, "first") = Null /\ DressIsEditable(s, c, parent) THEN WebRemove(moved, parent) ELSE moved
+      \* A list after the one that took the nodes joins it.
+      next == IF into = before THEN WebLink(left, into, "next") ELSE Null
+      isJoined == IF next = Null THEN FALSE ELSE DressIsEditable(left, c, next) /\ Takes(left, next)
+      last == WebLink(left, into, "last")
+      start == IF isJoined THEN WebLink(left, next, "first") ELSE Null
+      isCramped == last # Null /\ start # Null /\ DressIsBlock(left, into) /\ (IF start = Null \/ last = Null THEN FALSE ELSE ~DressIsBlock(left, last) /\ ~DressIsBlock(left, start) /\ ~WebIsHtml(left, last, {N("br")}))
+      spaced == IF isCramped THEN BlockBreak(left, c, into, Null) ELSE left
+      joined == DressFresh(IF isJoined THEN WebRemove(DressMoveEach(spaced, WebChildren(spaced, next), into, Null), next) ELSE left, c.host)
+      tidy == BlockTidyEnd(DressFresh(BlockTidyBefore(joined, c, into), c.host), c, into)
+  IN IF \A node \in Range(list) : ~DressIsVisible(s, node) /\ ~WebIsHtml(s, node, {N("br")}) THEN [s |-> s, v |-> Null] ELSE IF made.v = Null THEN [s |-> made.s, v |-> Null] ELSE [s |-> tidy, v |-> into]
+BlockNodes(s, c, Takes(_)) ==
+  LET lines == BlockRange(s, c)
+      Step(list, node) == IF (IF list = <<>> THEN FALSE ELSE WebIsInclusiveAncestor(s, list[Len(list)], node)) \/ ~WebIsContained(s, node, lines[1], lines[2]) THEN list ELSE IF Takes(node) THEN Append(list, node) ELSE list
+  IN WebFold(Step, <<>>, WebDescendants(s, c.host))
+BlockRun(s, list, Goes(_, _)) ==
+  LET stops == {i \in 1..(Len(list) - 1) : ~(WebLink(s, list[i], "next") = list[i + 1] /\ Goes(list[i], list[i + 1]))} IN IF stops = {} THEN Len(list) ELSE CHOOSE i \in stops : \A other \in stops : i <= other
+BlockAbove(s, c, node, Ends(_, _)) ==
+  LET ups == BlockUps(s, c, node)
+      ends == {i \in DOMAIN ups : Ends(s, ups[i]) \/ BlockIsList(s, ups[i])}
+  IN IF ends = {} THEN ups ELSE SubSeq(ups, 1, CHOOSE i \in ends : \A other \in ends : i <= other)
+BlockEachRun(s, c, list, Act(_, _)) == WebFold(LAMBDA state, run : DressFresh(Act(state, run), c.host), s, BlockSiblings(s, list))
 CommandKinds ==
   (N("delete") :> N("deleteContentBackward")) @@ (N("forwarddelete") :> N("deleteContentForward")) @@ (N("insertlinebreak") :> N("insertLineBreak"))
   @@ (N("insertparagraph") :> N("insertParagraph")) @@ (N("inserttext") :> N("insertText"))
-CommandsLeft ==
-  {N("backcolor"), N("bold"), N("copy"), N("createlink"), N("cut"), N("fontname"), N("fontsize"), N("forecolor"), N("formatblock"), N("hilitecolor"), N("indent"), N("inserthorizontalrule"),
-   N("inserthtml"), N("insertimage"), N("insertorderedlist"), N("insertunorderedlist"), N("italic"), N("justifycenter"), N("justifyfull"), N("justifyleft"), N("justifyright"), N("outdent"),
-   N("paste"), N("redo"), N("removeformat"), N("strikethrough"), N("stylewithcss"), N("subscript"), N("superscript"), N("underline"), N("undo"), N("unlink"), N("usecss")}
-CommandsAlways == {N("defaultparagraphseparator"), N("selectall")}
+CommandsLeft == {N("copy"), N("cut"), N("paste"), N("redo"), N("undo")}
+DressActive ==
+  (N("bold") :> {N("bold"), N("600"), N("700"), N("800"), N("900")}) @@ (N("italic") :> {N("italic"), N("oblique")}) @@ (N("strikethrough") :> {N("line-through")})
+  @@ (N("subscript") :> {N("subscript")}) @@ (N("superscript") :> {N("superscript")}) @@ (N("underline") :> {N("underline")})
+DressValued == {N("backcolor"), N("fontname"), N("fontsize"), N("forecolor"), N("hilitecolor")}
+DressLinked == {N("createlink"), N("unlink")}
+DressNames == DOMAIN DressActive \cup DressValued \cup DressLinked \cup {N("removeformat")}
+InsertKinds == (N("inserthtml") :> <<>>) @@ (N("insertimage") :> <<>>) @@ (N("inserthorizontalrule") :> N("insertHorizontalRule"))
+CommandsRich == DressNames \cup DOMAIN BlockInputs \cup DOMAIN InsertKinds
+CommandsAlways == {N("defaultparagraphseparator"), N("selectall"), N("stylewithcss"), N("usecss")}
 CommandRun(s, doc, id, unknown, Run(_)) ==
   LET name == WebLower(id.value) IN
   IF ~WebIsHtmlDocument(s, doc) THEN WebThrow(s, "InvalidStateError") ELSE IF name \in CommandsLeft THEN WebStopWhere("an editing command of this kind")
-  ELSE IF name \in DOMAIN CommandKinds \cup CommandsAlways THEN Run(name) ELSE Ok(s, unknown)
+  ELSE IF name \in DOMAIN CommandKinds \cup CommandsAlways \cup CommandsRich THEN Run(name) ELSE Ok(s, unknown)
+CommandAsks(s, doc, name, other, Ask(_, _)) ==
+  LET Run(t) == LET c == CommandDress(t, doc, name) IN [s |-> t, v |-> IF c = Null THEN other ELSE Ask(DressFresh(t, c.host), c)] IN
+  IF name \notin CommandsRich \/ ~WebIsActive(s, doc) THEN other ELSE WebInPage(s, WebPageOf(s, doc), Run).v
 DragSlop == 4
+DressProperties ==
+  (N("backcolor") :> N("background-color")) @@ (N("hilitecolor") :> N("background-color")) @@ (N("bold") :> N("font-weight")) @@ (N("fontname") :> N("font-family"))
+  @@ (N("fontsize") :> N("font-size")) @@ (N("forecolor") :> N("color")) @@ (N("italic") :> N("font-style"))
+DressColored == {N("backcolor"), N("forecolor"), N("hilitecolor")}
+DressRaised == {N("subscript"), N("superscript")}
+DressLines == (N("strikethrough") :> N("line-through")) @@ (N("underline") :> N("underline"))
+DressSizes == <<N("x-small"), N("small"), N("medium"), N("large"), N("x-large"), N("xx-large"), N("xxx-large")>>
+DressPixels == <<10, 13, 16, 18, 24, 32, 48>>
+DressInputs ==
+  (N("backcolor") :> N("formatBackColor")) @@ (N("hilitecolor") :> N("formatBackColor")) @@ (N("bold") :> N("formatBold")) @@ (N("fontname") :> N("formatFontName"))
+  @@ (N("forecolor") :> N("formatFontColor")) @@ (N("italic") :> N("formatItalic")) @@ (N("strikethrough") :> N("formatStrikeThrough")) @@ (N("subscript") :> N("formatSubscript"))
+  @@ (N("superscript") :> N("formatSuperscript")) @@ (N("underline") :> N("formatUnderline")) @@ (N("removeformat") :> N("formatRemove")) @@ (N("createlink") :> N("insertLink"))
+DressProhibited ==
+  {N("address"), N("article"), N("aside"), N("blockquote"), N("caption"), N("center"), N("col"), N("colgroup"), N("dd"), N("details"), N("dir"), N("div"), N("dl"), N("dt"), N("fieldset"), N("figcaption"),
+   N("figure"), N("footer"), N("form"), N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6"), N("header"), N("hgroup"), N("hr"), N("li"), N("listing"), N("menu"), N("nav"), N("ol"), N("p"), N("plaintext"),
+   N("pre"), N("section"), N("summary"), N("table"), N("tbody"), N("td"), N("tfoot"), N("th"), N("thead"), N("tr"), N("ul"), N("xmp")}
+DressModifiable == {N("a"), N("b"), N("em"), N("font"), N("i"), N("s"), N("span"), N("strike"), N("strong"), N("sub"), N("sup"), N("u")}
+DressRemovable ==
+  {N("abbr"), N("acronym"), N("b"), N("bdi"), N("bdo"), N("big"), N("blink"), N("cite"), N("code"), N("dfn"), N("em"), N("font"), N("i"), N("ins"), N("kbd"), N("mark"), N("nobr"), N("q"), N("s"), N("samp"),
+   N("small"), N("span"), N("strike"), N("strong"), N("sub"), N("sup"), N("tt"), N("u"), N("var")}
 WebModifierNames ==
   [ctrlKey |-> N("Control"), shiftKey |-> N("Shift"), altKey |-> N("Alt"), metaKey |-> N("Meta"), modifierAltGraph |-> N("AltGraph"), modifierCapsLock |-> N("CapsLock"), modifierFn |-> N("Fn"), modifierFnLock |-> N("FnLock"),
    modifierHyper |-> N("Hyper"), modifierNumLock |-> N("NumLock"), modifierScrollLock |-> N("ScrollLock"), modifierSuper |-> N("Super"), modifierSymbol |-> N("Symbol"), modifierSymbolLock |-> N("SymbolLock")]
 TouchLists == {"touches", "targetTouches", "changedTouches"}
+InsertHeadings == {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")}
+InsertInline ==
+  {N("a"), N("abbr"), N("b"), N("bdi"), N("bdo"), N("cite"), N("code"), N("dfn"), N("em"), N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6"), N("i"), N("kbd"), N("mark"), N("p"), N("pre"), N("q"), N("rp"),
+   N("rt"), N("ruby"), N("s"), N("samp"), N("small"), N("span"), N("strong"), N("sub"), N("sup"), N("u"), N("var"), N("acronym"), N("listing"), N("strike"), N("xmp"), N("big"), N("blink"), N("font"),
+   N("marquee"), N("nobr"), N("tt")}
+InsertLists == {N("dir"), N("ol"), N("ul")}
+InsertCells == {N("td"), N("th")}
+InsertTables == {N("caption"), N("col"), N("colgroup"), N("tbody"), N("tfoot"), N("thead"), N("tr")} \cup InsertCells
+InsertOnly ==
+  (N("colgroup") :> {N("col")}) @@ (N("table") :> InsertTables) @@ (N("tbody") :> InsertCells \cup {N("tr")}) @@ (N("tfoot") :> InsertCells \cup {N("tr")}) @@ (N("thead") :> InsertCells \cup {N("tr")})
+  @@ (N("tr") :> InsertCells) @@ (N("dl") :> {N("dt"), N("dd")}) @@ (N("dir") :> InsertLists \cup {N("li")}) @@ (N("ol") :> InsertLists \cup {N("li")}) @@ (N("ul") :> InsertLists \cup {N("li")})
+  @@ (N("hgroup") :> InsertHeadings)
 KeySpecials ==
   (57344 :> [name |-> N("Unidentified"), code |-> <<>>, place |-> 0, number |-> 0]) @@ (57345 :> [name |-> N("Cancel"), code |-> <<>>, place |-> 0, number |-> 3]) @@ (57346 :> [name |-> N("Help"), code |-> N("Help"), place |-> 0, number |-> 6]) @@
   (57347 :> [name |-> N("Backspace"), code |-> N("Backspace"), place |-> 0, number |-> 8]) @@ (57348 :> [name |-> N("Tab"), code |-> N("Tab"), place |-> 0, number |-> 9]) @@ (57349 :> [name |-> N("Clear"), code |-> <<>>, place |-> 0, number |-> 12]) @@
@@ -45675,7 +45899,7 @@ WebCloseWatcherBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CloseWatcher", m>>)
 WebCommandEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CommandEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CommandEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get source" -> IF ~WebIs(s, this, "CommandEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "source", Null)
+    [] m = "get source" -> IF ~WebIs(s, this, "CommandEvent") THEN ThrowTypeError(s) ELSE CommandEvent_get_source(s, this)
     [] m = "get command" -> IF ~WebIs(s, this, "CommandEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "command", Null)
     [] OTHER -> WebStop(<<"CommandEvent", m>>)
 WebCommentBuiltin(s, f, m, this, args, nt) ==
@@ -54365,7 +54589,7 @@ WebToggleEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ToggleEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ToggleEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get oldState" -> IF ~WebIs(s, this, "ToggleEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "oldState", Null)
     [] m = "get newState" -> IF ~WebIs(s, this, "ToggleEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newState", Null)
-    [] m = "get source" -> IF ~WebIs(s, this, "ToggleEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "source", Null)
+    [] m = "get source" -> IF ~WebIs(s, this, "ToggleEvent") THEN ThrowTypeError(s) ELSE ToggleEvent_get_source(s, this)
     [] OTHER -> WebStop(<<"ToggleEvent", m>>)
 WebToolBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -61492,6 +61716,10 @@ WebControlsInserted(s, nodes) ==
       isNamed == \E i \in DOMAIN nodes : WebIs(s, nodes[i], "Element") /\ WebAttrAt(s, nodes[i], Null, N("id")) # 0
       all == WebInclusiveDescendants(placed, WebRoot(placed, nodes[1]))
   IN IF WebState(s).hasAssociated /\ isNamed THEN WebNoteEach(placed, SelectSeq(all, LAMBDA node : WebIs(placed, node, "Element") /\ WebAttrAt(placed, node, Null, N("form")) # 0)) ELSE placed
+WebSettlePlaced(s, node, later, placed) ==
+  LET IsHere(other) == other \notin Range(later) \/ WebTopAmong(s, other, placed) = WebTopAmong(s, node, placed)
+  IN IF WebIsRadio(s, node) /\ WebFlag(s, node, "isChecked") THEN WebClearFlag(s, SelectSeq(WebRadioGroup(s, node), IsHere), "isChecked") ELSE s
+WebTopAmong(s, node, placed) == LET parent == WebLink(s, node, "parent") IN IF parent \in placed THEN WebTopAmong(s, parent, placed) ELSE node
 WebControlsPlaced(s, nodes, placed) ==
   IF nodes = <<>> THEN s ELSE
   LET node == Head(nodes)
@@ -61499,13 +61727,15 @@ WebControlsPlaced(s, nodes, placed) ==
                    LET noted == IF WebState(s).hasAssociated THEN WebNoteEach(s, IF WebIsHtml(s, node, {N("legend")}) THEN WebInclusiveDescendants(s, WebLink(s, node, "parent")) ELSE <<node>>) ELSE s IN
                    IF WebIsHtml(s, node, {N("details")}) THEN WebDetailsYield(noted, node) ELSE IF WebState(s).hasMirrors /\ WebIsHtml(s, node, {N("selectedcontent")}) THEN WebMirrorPlaced(noted, node) ELSE noted
               [] WebIsHtml(s, node, {N("option")}) -> WebOptionPlaced(s, node, placed, ~WebIsConnected(s, node))
-              [] OTHER -> WebSettleRadio(s, node)
+              [] OTHER -> IF WebIsConnected(s, node) \/ WebFormOwner(s, node) # Null THEN WebSettlePlaced(s, node, Tail(nodes), placed) ELSE s
   IN WebControlsPlaced(s1, Tail(nodes), placed)
 WebControlsRemoved(s, node, parent) ==
   LET nodes == WebInclusiveDescendants(s, node)
       s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes, {}) ELSE s
       s2 == IF WebState(s1).hasAssociated THEN WebNoteEach(WebNoteEach(s1, nodes), WebInclusiveDescendants(s1, WebRoot(s1, parent))) ELSE s1
-  IN WebOptionsPlaced(s2, nodes, {}, FALSE)
+      \* A radio button whose form attribute counts no longer joins the group of the form around it.
+      Rejoined(acc, x) == IF WebIsRadio(acc, x) /\ WebAttrAt(acc, x, Null, N("form")) # 0 /\ WebFormOwner(acc, x) # Null THEN WebSettleRadio(acc, x) ELSE acc
+  IN WebOptionsPlaced(WebFold(Rejoined, s2, SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element"))), nodes, {}, FALSE)
 WebControlsMoved(s, node) ==
   LET nodes == WebInclusiveDescendants(s, node)
       Settle(acc, x) ==
@@ -61618,7 +61848,7 @@ HTMLInputElement_get_value(s, this) ==
                  [] OTHER -> N("on")))
 HTMLInputElement_set_value(s, this, v) ==
   LET mode == WebValueMode(WebInputType(s, this)) IN
-  CASE mode = "value" -> Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE]), this, v.value), Undefined)
+  CASE mode = "value" -> Ok(WebSetControlValue(SetSlots(s, this, [isDirty |-> TRUE, typed |-> Absent]), this, v.value), Undefined)
     [] mode = "filename" -> IF v = EmptyStr THEN Ok(SetSlots(s, this, [files |-> Null]), Undefined) ELSE WebThrow(s, "InvalidStateError")
     [] OTHER -> WebSetText(s, this, N("value"), v.value)
 HTMLInputElement_get_checked(s, this) == Ok(s, Bool(WebFlag(s, this, "isChecked")))
@@ -62674,6 +62904,9 @@ WebDropPopover(s, element) ==
       s1 == WebBeforeToggle(s, element, FALSE, Null).s
       s2 == SetSlots(WebLeaveTop(CloseDrop(s1, WebPageOf(s1, doc), <<"popover", element>>), element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
   IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, "popoverToggle", N("open"), N("closed"), Null)
+WebSourceSeen(s, event) == LET slots == O(s, event).slots IN IF "source" \in DOMAIN slots.init THEN WebRetarget(s, slots.init["source"], slots.current) ELSE Null
+ToggleEvent_get_source(s, this) == Ok(s, WebSourceSeen(s, this))
+CommandEvent_get_source(s, this) == Ok(s, WebSourceSeen(s, this))
 WebTabIndex(s, element) == LET n == WebAttrOrAbsent(s, element, N("tabindex")) IN IF n = Absent THEN PosZero ELSE LET v == WebParseInteger(n) IN IF v = Absent THEN PosZero ELSE v
 WebDialogFocus(s, dialog) == IF FocusMay(s, WebPageOfNode(s, dialog)) THEN WebDialogFocused(s, dialog) ELSE s
 WebDialogFocused(s, dialog) ==
@@ -62684,7 +62917,7 @@ WebDialogFocused(s, dialog) ==
       control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN Area(areas[1]) ELSE dialog
       id == WebPageOfNode(s, dialog)
       isOff == id = 0 \/ WebIsInert(s, dialog) \/ ~WebIsRendered(s, dialog)
-      moved == IF control # dialog THEN WebFocusBack(s, control) ELSE IF isOff THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s
+      moved == IF control # dialog THEN WebFocusBack(s, control) ELSE IF isOff THEN FocusFixed(s) ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s
       top == WebTopPage(s, id)
   IN IF id = 0 THEN s ELSE IF ~NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, top)) THEN moved ELSE SetWebPageAt(moved, top, [autofocus |-> <<>>, isAutofocused |-> TRUE])
 WebIsOpen(s, element) == WebHasAttr(s, element, N("open"))
@@ -63854,10 +64087,10 @@ WebTextOf(s, node) == Val(IF WebIsHtml(s, node, {N("input")}) THEN HTMLInputElem
 WebFewer(x, y) == IF x < y THEN x ELSE y
 WebSelectionOf(s, node) ==
   LET kept == WebSlotOr(s, node, "selection", [start |-> 0, end |-> 0, direction |-> "none"])
-      size == Len(WebTextOf(s, node))
+      size == Len(EditTextOf(s, node))
   IN [kept EXCEPT !.start = WebFewer(kept.start, size), !.end = WebFewer(kept.end, size)]
 WebSelectText(s, node, from, to, direction) ==
-  LET size == Len(WebTextOf(s, node))
+  LET size == Len(EditTextOf(s, node))
       last == WebFewer(to, size)
       next == [start |-> WebFewer(from, last), end |-> last, direction |-> direction]
       s1 == SetSlots(s, node, [selection |-> next])
@@ -63896,7 +64129,7 @@ WebReplaceRange(s, node, a) ==
        [] mode = SV("end") -> Ok(WebSelectText(s1, node, last, last, "none"), Undefined)
        [] OTHER -> Ok(WebSelectText(s1, node, Moved(now.start, start), Moved(now.end, last), "none"), Undefined)
 HTMLInputElement_select(s, this, a) ==
-  IF WebCanSelect(s, this) \/ WebInputType(s, this) \in {N("email"), N("number")} THEN Ok(WebSelectText(s, this, 0, Len(WebTextOf(s, this)), "none"), Undefined) ELSE Ok(s, Undefined)
+  IF WebCanSelect(s, this) \/ WebInputType(s, this) \in {N("email"), N("number")} THEN Ok(WebSelectText(s, this, 0, Len(EditTextOf(s, this)), "none"), Undefined) ELSE Ok(s, Undefined)
 HTMLInputElement_get_selectionStart(s, this) == WebGetSelection(s, this, IntV(WebSelectionOf(s, this).start))
 HTMLInputElement_get_selectionEnd(s, this) == WebGetSelection(s, this, IntV(WebSelectionOf(s, this).end))
 HTMLInputElement_get_selectionDirection(s, this) == WebGetSelection(s, this, WebDirectionText(WebSelectionOf(s, this)))
@@ -66359,7 +66592,7 @@ Selection_toString(s, this, a) ==
       focused == WebPage(s).focused
       isTyped == IF focused = Null THEN FALSE ELSE EditIsText(s, focused)
       own == WebSelectionOf(s, focused)
-      typed == IF isTyped THEN Str(SubSeq(WebTextOf(s, focused), own.start + 1, own.end)) ELSE EmptyStr
+      typed == IF isTyped THEN Str(SubSeq(EditTextOf(s, focused), own.start + 1, own.end)) ELSE EmptyStr
   IN IF ~WebIsSelected(s) THEN Ok(s, typed) ELSE IF slots.start = slots.end THEN Ok(s, typed) ELSE TextBetween(s, [start |-> slots.start, end |-> slots.end])
 CssIsSizeCall(part) == part.t = "function" /\ (IF part.t = "function" THEN WebLower(part.v) = N("calc-size") ELSE FALSE)
 CssSizeMath(tree) == [t |-> "math", tree |-> tree, base |-> "length", isWhole |-> FALSE, least |-> Absent, most |-> Absent]
@@ -67748,6 +67981,11 @@ FocusOrder(s, doc, start) ==
   LET map == FocusMap(s, doc)
       f == [map EXCEPT !.start = IF start \in DOMAIN map.flows THEN start ELSE Null]
   IN FocusFlat(f, FocusWalk(f, WebChildren(s, doc)))
+FocusIsStop(s, order, start, element) ==
+  LET group == IF WebIsRadio(s, element) THEN <<element>> \o WebRadioGroup(s, element) ELSE <<element>>
+      areas == SelectSeq(order, LAMBDA one : one \in Range(group))
+      checked == SelectSeq(areas, LAMBDA one : WebFlag(s, one, "isChecked"))
+  IN Len(group) = 1 \/ (IF checked = <<>> THEN start \notin Range(group) /\ element = areas[1] ELSE element = checked[1])
 FocusSearch(s, id, start, isForward) ==
   LET doc == WebPageAt(s, id).document
       order == FocusOrder(s, doc, start)
@@ -67755,7 +67993,7 @@ FocusSearch(s, id, start, isForward) ==
       all == WebIncludingDescendants(s, doc)
       from == WebIndexIn(all, start)
       Beyond(element) == LET here == WebIndexIn(all, element) IN IF isForward THEN here > from ELSE here < from
-      later == IF start = Null THEN order ELSE IF at # 0 THEN IF isForward THEN SubSeq(order, at + 1, Len(order)) ELSE SubSeq(order, 1, at - 1) ELSE SelectSeq(order, Beyond)
+      later == SelectSeq(IF start = Null THEN order ELSE IF at # 0 THEN IF isForward THEN SubSeq(order, at + 1, Len(order)) ELSE SubSeq(order, 1, at - 1) ELSE SelectSeq(order, Beyond), LAMBDA one : FocusIsStop(s, order, start, one))
       Nearer(acc, element) == IF acc = Null THEN element ELSE IF (WebIndexIn(all, element) < WebIndexIn(all, acc)) = isForward THEN element ELSE acc
       found == IF later = <<>> THEN Null ELSE IF start # Null /\ at = 0 THEN WebFold(Nearer, Null, later) ELSE later[IF isForward THEN 1 ELSE Len(later)]
       frame == IF found = Null THEN 0 ELSE WebFrameOf(s, found)
@@ -67948,13 +68186,17 @@ WebBlurOn(s, this) ==
   LET from == WebPage(s).focused
       isMine == from # Null /\ (from = this \/ (WebDelegates(s, this) /\ WebIsIncludingAncestor(s, WebShadowOf(s, this), from)))
   IN Ok(IF isMine THEN WebInPage(s, WebTopPage(s, s.realmId), LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE s, Undefined)
+FocusMayRaise(s, id) ==
+  LET from == WebCallingPage(s)
+      opener == WebPageAt(s, id).opener
+  IN UserIsActive(s, from) \/ (IF opener = Null THEN FALSE ELSE WebPageOf(s, opener) = from)
 Window_focus(s, this, a) ==
   LET id == WebPageOf(s, this)
       top == WebTopPage(s, id)
       moved == IF \E entry \in Range(FocusNow(s, top)) : entry.id = id THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s
       dock == DockOf(s, id)
       isCalled == IF dock = 0 THEN FALSE ELSE UserIsActive(s, dock)
-  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF isCalled THEN FocusSoon(UserConsume(moved, dock), id) ELSE IF ~FocusMay(s, id) THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(moved, id) ELSE moved, Undefined)
+  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF isCalled THEN FocusSoon(UserConsume(moved, dock), id) ELSE IF ~FocusMay(s, id) THEN s ELSE IF top # id \/ WebState(s).front = id THEN moved ELSE IF FocusMayRaise(s, id) THEN FocusSoon(moved, id) ELSE moved, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
 Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
@@ -68072,9 +68314,11 @@ WebOpenPage(s, container, opener, name) ==
   LET s1 == WebNewRealm(s)
       id == Len(s1.realms)
       cell == WebPageCell(s1, id)
-      flags == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
+      \* A popup that escapes the sandbox has its opener's policies still, which may ask for one.
+      given == IF container # Null THEN NavContainerFlags(s, container) ELSE IF "escape" \in WebPage(s).flags THEN WebPage(s).flags ELSE {}
+      flags == IF container # Null THEN given ELSE given \cup CspFlags(WebPage(s).csp)
       origin == IF "origin" \in flags THEN NavOpaque(id) ELSE WebOriginUrl(s)
-      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [referring |-> WebPage(s).referring, embedder |-> WebPage(s).embedder, severing |-> SealInitial(s, opener), shadow |-> IF opener = Null THEN 0 ELSE WebPageAt(s, WebTopPage(s, s.realmId)).shadow, maker |-> IF opener = Null THEN Absent ELSE WebOriginUrl(s), nonce |-> SealFresh(s, container), demand |-> WebPage(s).demand, isProfiled |-> WebPage(s).isProfiled, ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, given |-> flags, permitted |-> IF container = Null THEN WebProxy(s, s.realmId) ELSE Null, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
+      s2 == SetO(s1, cell, [O(s1, cell) EXCEPT !.slots = [referring |-> WebPage(s).referring, embedder |-> WebPage(s).embedder, severing |-> SealInitial(s, opener), shadow |-> IF opener = Null THEN 0 ELSE WebPageAt(s, WebTopPage(s, s.realmId)).shadow, maker |-> IF opener = Null THEN Absent ELSE WebOriginUrl(s), nonce |-> SealFresh(s, container), demand |-> WebPage(s).demand, isProfiled |-> WebPage(s).isProfiled, ancestors |-> WebAncestorsOf(s, container, WebFramePolicy(s, container), origin), container |-> container, opener |-> opener, name |-> name, born |-> WebState(s).time, was |-> container, flags |-> flags, given |-> given, permitted |-> IF container = Null THEN WebProxy(s, s.realmId) ELSE Null, policy |-> PolicyFrom(s, container, WebParseUrl(N("about:blank"), Empty).url), csp |-> WebPage(s).csp, isOpened |-> container = Null,
                                                     group |-> IF container = Null /\ opener = Null THEN id ELSE WebPage(s).group, isKeyed |-> IF "origin" \in flags THEN TRUE ELSE WebPage(s).isKeyed,
                                                     isSecure |-> WebIsSecure(s), first |-> IF container = Null THEN 0 ELSE SelectSeq(WebHistoryOf(s), LAMBDA x : x.doc = WebPage(s).document)[1].step,
                                                     origin |-> IF "origin" \in flags THEN NavOpaque(id) ELSE WebPage(s).origin, tuple |-> IF "origin" \in flags THEN 0 - id ELSE WebPage(s).tuple,
@@ -80072,7 +80316,8 @@ RubyKids(kids, v) ==
             Merges(level) == level.v[N("ruby-merge")] = N("merge")
             Spans(level) == Merges(level) \/ (Len(level.cells) = 1 /\ (IF Len(level.cells) = 1 THEN level.cells[1].isBare ELSE FALSE))
             Hides(level, note, base) == note.v[N("visibility")] = N("collapse") \/ (~Merges(level) /\ RubyText(note.kids) = base /\ ~\E i \in DOMAIN note.kids : LayoutIsLoose(note.kids[i]))
-            whole == ConcatMap(bases, LAMBDA cell : RubyText(cell.box.kids))
+            \* An annotation without a base repeats nothing, and so shows.
+            whole == IF bases = <<>> THEN Absent ELSE ConcatMap(bases, LAMBDA cell : RubyText(cell.box.kids))
             Side(prior, level) ==
               LET words == Range(WebSplit(level.v[N("ruby-position")], 1, 1, <<>>)) IN
               IF N("inter-character") \in words /\ ~ModeIsTall(v[N("writing-mode")]) THEN WebStopWhere("a page that lays out ruby between characters")
@@ -80083,7 +80328,7 @@ RubyKids(kids, v) ==
                          IN [v |-> level.v, node |-> level.node, isUnder |-> sides[i], isMerged |-> Merges(level), boxes |-> <<>>, span |-> IF span = Absent THEN Absent ELSE IF Hides(level, span, whole) THEN Absent ELSE span]] \o <<>>
             notes == [i \in DOMAIN segment.levels |-> IF Spans(segment.levels[i]) THEN <<>> ELSE Solid(segment.levels[i].cells)] \o <<>>
             count == WebFold(LAMBDA acc, list : LayoutMax(acc, Len(list)), Len(bases), notes)
-            Note(k, i) == IF i > Len(notes[k]) THEN Absent ELSE LET box == notes[k][i].box IN IF Hides(segment.levels[k], box, IF i > Len(bases) THEN <<>> ELSE RubyText(bases[i].box.kids)) THEN Absent ELSE box
+            Note(k, i) == IF i > Len(notes[k]) THEN Absent ELSE LET box == notes[k][i].box IN IF Hides(segment.levels[k], box, IF i > Len(bases) THEN Absent ELSE RubyText(bases[i].box.kids)) THEN Absent ELSE box
             column == [i \in 1..count |-> [base |-> IF i > Len(bases) THEN Absent ELSE bases[i].box, notes |-> [k \in DOMAIN notes |-> Note(k, i)] \o <<>>, gap |-> Absent]]
             \* Annotations without a base have an empty one (§2.3.2).
             bare == [base |-> Absent, notes |-> [k \in DOMAIN notes |-> Absent] \o <<>>, gap |-> Absent]
@@ -82912,8 +83157,9 @@ LayoutSized(s, doc, sizes, found) ==
       \* Containment keeps what the body has to itself (CSS Containment 2 §2).
       isKept == top[N("contain")] # N("none") \/ (IF isBodied THEN cx.known[LayoutTarget(body)].used[N("contain")] # N("none") ELSE FALSE)
       spread == {root} \cup (IF ~isBodied \/ isKept THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
-      \* What a replaced element holds has no box.
-      IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up)
+      \* What a replaced element or a column of a table holds has no box.
+      IsColumn(node) == IF LayoutTarget(node) \in DOMAIN cx.known THEN cx.known[LayoutTarget(node)].used[N("display")] \in {N("table-column"), N("table-column-group")} ELSE FALSE
+      IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : IsColumn(up) \/ (WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up))
       IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known /\ ~IsInside(node)
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
       bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
@@ -87323,7 +87569,8 @@ SketchPiece(got, at, frag) ==
       isIdle == IF isVideo THEN poster = Absent /\ MediaOf(s, element).ready < 2 ELSE IF node.type = "pseudo" THEN FALSE ELSE IF WebIsHtml(s, element, {N("canvas")}) THEN CanvasOf(s, element).mode = "none" ELSE FALSE
       asked == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
       request == FilmFaced(got, LayoutTarget(node), asked)
-      hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
+      isButton == IF node.type = "pseudo" \/ ~WebIsHtml(s, element, {N("input")}) THEN FALSE ELSE WebInputType(s, element) = N("image") /\ ImageOf(s, element).current.data # Absent
+      hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null \/ isButton)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       aspect == SketchAspect(SvgAspectSeen(s, element))
       fit == IF name = N("image") THEN aspect[1] ELSE Value(N("object-fit"))
@@ -87332,7 +87579,7 @@ SketchPiece(got, at, frag) ==
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
       isHoused == IF ~hasRequest \/ frag.k # "box" \/ isShape \/ isBare THEN FALSE ELSE IF request.data = Absent THEN FALSE ELSE request.data.isVector /\ ~VectorIsPlain(request.data.bytes)
       frame == IF node.type = "pseudo" \/ stands # Absent \/ shown # Null THEN 0 ELSE WebFrameOf(s, element)
-      isPicture == ~isBare /\ ~isShot /\ ~isIdle /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
+      isPicture == ~isBare /\ ~isShot /\ ~isIdle /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null \/ isButton) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] FieldShows(s, element) -> IF local = N("textarea") /\ Value(N("resize")) # N("none") THEN N("a handle to resize;") ELSE <<>>
                  [] GaugeKind(s, element) # "none" \/ (GaugeIsTick(s, element) /\ Value(N("appearance")) = N("none")) -> <<>>
@@ -88244,6 +88491,277 @@ VisualViewport_get_pageLeft(s, this) == ViewVisual(s, this, LAMBDA got : got.scr
 VisualViewport_get_pageTop(s, this) == ViewVisual(s, this, LAMBDA got : got.scroll[2])
 VisualViewport_get_width(s, this) == ViewVisual(s, this, LAMBDA got : got.view[1])
 VisualViewport_get_height(s, this) == ViewVisual(s, this, LAMBDA got : got.view[2])
+BlockIsList(s, node) == WebIsHtml(s, node, {N("ol"), N("ul")})
+BlockOpens(s, point) ==
+  LET kids == WebChildren(s, point.node) IN
+  IF point.offset = 0 THEN O(s, point.node).slots.parent = Null ELSE IF kids = <<>> THEN FALSE
+  ELSE (DressIsBlock(s, kids[point.offset]) \/ WebIsHtml(s, kids[point.offset], {N("br")})) /\ DressIsVisible(s, kids[point.offset])
+BlockShuts(s, point) ==
+  LET kids == WebChildren(s, point.node) IN
+  IF point.offset = WebNodeLength(s, point.node) THEN O(s, point.node).slots.parent = Null ELSE IF kids = <<>> THEN FALSE
+  ELSE DressIsBlock(s, kids[point.offset + 1]) /\ DressIsVisible(s, kids[point.offset + 1])
+BlockIsFirst(s, point) ==
+  LET kids == WebChildren(s, point.node)
+      kid == kids[point.offset]
+  IN IF BlockOpens(s, point) \/ BlockShuts(s, point) THEN TRUE ELSE IF point.offset = 0 \/ kids = <<>> THEN BlockIsFirst(s, WebPoint(O(s, point.node).slots.parent, WebIndex(s, point.node)))
+     ELSE IF DressIsVisible(s, kid) THEN FALSE ELSE BlockIsFirst(s, WebPoint(kid, WebNodeLength(s, kid)))
+BlockIsLast(s, point) ==
+  LET kids == WebChildren(s, point.node)
+      kid == kids[point.offset + 1]
+  IN IF BlockOpens(s, point) \/ BlockShuts(s, point) THEN TRUE ELSE IF point.offset = WebNodeLength(s, point.node) \/ kids = <<>> THEN BlockIsLast(s, WebPoint(O(s, point.node).slots.parent, WebIndex(s, point.node) + 1))
+     ELSE IF DressIsVisible(s, kid) THEN FALSE ELSE BlockIsLast(s, WebPoint(kid, 0))
+BlockStarts(s, node) == BlockIsFirst(s, WebPoint(node, 0))
+BlockEnds(s, node) == BlockIsLast(s, WebPoint(node, WebNodeLength(s, node)))
+BlockIdle(s, c, node, top) ==
+  LET last == WebLink(s, node, "last")
+      before == WebLink(s, node, "prev")
+      next == IF before = Null THEN O(s, node).slots.parent ELSE before
+  IN IF node = top THEN Null ELSE IF DressIsIdleBreak(s, node) THEN IF DressIsEditable(s, c, node) THEN node ELSE Null ELSE IF last # Null THEN BlockIdle(s, c, last, top) ELSE IF DressIsVisible(s, node) THEN Null ELSE BlockIdle(s, c, next, top)
+BlockTidyBefore(s, c, node) ==
+  LET before == WebLink(s, node, "prev")
+      found == BlockIdle(s, c, before, O(s, node).slots.parent)
+  IN IF before = Null THEN s ELSE IF found = Null THEN s ELSE WebRemove(s, found)
+BlockTidyEnd(s, c, node) == LET last == WebLink(s, node, "last") IN IF last = Null THEN s ELSE LET found == BlockIdle(s, c, last, node) IN IF found = Null THEN s ELSE WebRemove(s, found)
+BlockBreak(s, c, parent, next) == LET made == DressMade(s, c, N("br")) IN WebInsert(made.s, made.v, parent, next)
+BlockSplit(s, c, nodes) ==
+  LET parent == O(s, nodes[1]).slots.parent
+      outer == O(s, parent).slots.parent
+      kids == WebChildren(s, parent)
+      first == WebIndexIn(kids, nodes[1])
+      end == nodes[Len(nodes)]
+      last == WebIndexIn(kids, end)
+      tidied == IF first = 1 THEN BlockTidyBefore(s, c, parent) ELSE s
+      isAfter == first = 1 /\ BlockStarts(tidied, parent)
+      isBefore == last = Len(kids) /\ BlockEnds(tidied, parent)
+      Ended(state) == IF isBefore /\ ~BlockEnds(state, end) THEN BlockBreak(state, c, O(state, end).slots.parent, WebLink(state, end, "next")) ELSE state
+      moved == Ended(DressMoveEach(tidied, nodes, outer, WebLink(tidied, parent, "next")))
+      copy == WebClone(tidied, parent, O(s, parent).slots.doc, FALSE, Null, Absent)
+      named == IF WebHasAttr(copy.s, copy.v, N("id")) THEN WebDropAttr(copy.s, copy.v, N("id")).s ELSE copy.s
+      begun == IF first = 1 THEN tidied ELSE DressMoveEach(WebInsert(named, copy.v, outer, parent), SubSeq(kids, 1, first - 1), copy.v, Null)
+      out == DressMoveEach(begun, nodes, outer, parent)
+      led == IF isAfter /\ ~BlockStarts(out, nodes[1]) THEN BlockBreak(out, c, outer, nodes[1]) ELSE out
+      rest == WebLink(led, parent, "first")
+      isIdle == IF rest = Null THEN FALSE ELSE WebIsHtml(led, rest, {N("br")}) /\ ~DressIsBlock(s, end) /\ ~WebIsHtml(s, end, {N("br")}) /\ DressIsBlock(s, parent)
+      plain == IF isIdle THEN WebRemove(led, rest) ELSE led
+      done == IF WebLink(plain, parent, "first") = Null THEN Ended(WebRemove(plain, parent)) ELSE BlockTidyBefore(plain, c, parent)
+  IN IF outer = Null \/ ~DressIsEditable(s, c, parent) THEN s ELSE IF first > 1 /\ last = Len(kids) THEN BlockTidyEnd(moved, c, parent)
+     ELSE IF WebLink(done, end, "next") = Null THEN BlockTidyEnd(done, c, outer) ELSE done
+BlockUnwrapped(s, c, node) == IF WebLink(s, node, "first") = Null THEN WebRemove(s, node) ELSE BlockSplit(s, c, WebChildren(s, node))
+BlockItem(s, node) == IF node = Null THEN Null ELSE IF WebIsHtml(s, node, {N("li")}) THEN node ELSE BlockItem(s, WebParentElement(s, node))
+BlockFrom(s, c, point) ==
+  LET next == IF point.offset = 0 THEN WebPoint(O(s, point.node).slots.parent, WebIndex(s, point.node)) ELSE WebPoint(point.node, point.offset - 1) IN
+  IF point.node = c.host /\ point.offset = 0 THEN point ELSE IF BlockOpens(s, next) \/ BlockShuts(s, next) THEN next ELSE BlockFrom(s, c, next)
+BlockTo(s, c, point) ==
+  LET size == WebNodeLength(s, point.node)
+      next == IF point.offset = size THEN WebPoint(O(s, point.node).slots.parent, WebIndex(s, point.node) + 1) ELSE WebPoint(point.node, point.offset + 1)
+  IN IF point.node = c.host /\ point.offset = size THEN point ELSE IF BlockOpens(s, next) \/ BlockShuts(s, next) THEN next ELSE BlockTo(s, c, next)
+BlockOuterStart(s, c, point) == IF point.offset # 0 \/ point.node = c.host THEN point ELSE BlockOuterStart(s, c, WebPoint(O(s, point.node).slots.parent, WebIndex(s, point.node)))
+BlockOuterEnd(s, c, point) == IF point.offset # WebNodeLength(s, point.node) \/ point.node = c.host THEN point ELSE BlockOuterEnd(s, c, WebPoint(O(s, point.node).slots.parent, WebIndex(s, point.node) + 1))
+BlockRange(s, c) ==
+  LET points == DressPoints(s)
+      Item(point) == LET item == BlockItem(s, DressElement(s, point.node)) IN IF item = Null THEN Null ELSE IF DressIsEditable(s, c, item) THEN item ELSE Null
+      first == Item(points[1])
+      last == Item(points[2])
+      start == IF first = Null THEN points[1] ELSE WebPoint(O(s, first).slots.parent, WebIndex(s, first))
+      end == IF last = Null THEN points[2] ELSE WebPoint(O(s, last).slots.parent, WebIndex(s, last) + 1)
+  IN <<BlockOuterStart(s, c, IF BlockOpens(s, start) THEN start ELSE BlockFrom(s, c, start)), BlockOuterEnd(s, c, IF BlockShuts(s, end) THEN end ELSE BlockTo(s, c, end))>>
+BlockFixedEach(s, c, nodes) == WebFold(LAMBDA state, node : InsertFixed(DressFresh(state, c.host), c, node), s, nodes)
+BlockIndents(s, node) ==
+  LET block == DressBlock(s, node) IN
+  WebIsHtml(s, node, {N("blockquote")}) \/ (WebIsHtml(s, node, {N("div")}) /\ \E i \in DOMAIN block : FetchStarts(block[i].name, N("margin")))
+BlockIsIndent(s, node) ==
+  LET block == DressBlock(s, node) IN
+  /\ BlockIndents(s, node) /\ \A attr \in Range(O(s, node).slots.attrs) : attr.local \in {N("style"), N("dir")}
+  /\ \A i \in DOMAIN block : \E part \in {N("margin"), N("border"), N("padding")} : FetchStarts(block[i].name, part)
+BlockIndented(s, c, nodes) ==
+  LET parent == O(s, nodes[1]).slots.parent
+      tag == O(s, parent).slots.local
+      InList(state, one) == WebIsHtml(state, one, {tag})
+      wrapped == IF BlockIsList(s, parent) THEN BlockWrapped(s, c, nodes, InList, LAMBDA state : DressMade(state, c, tag)) ELSE BlockWrapped(s, c, nodes, BlockIsIndent, LAMBDA state : DressMade(state, c, N("blockquote")))
+  IN IF nodes = <<>> THEN s ELSE IF BlockIsList(s, parent) \/ wrapped.v = Null THEN wrapped.s ELSE InsertFixed(DressFresh(wrapped.s, c.host), c, wrapped.v)
+BlockUps(s, c, node) == IF node = Null THEN <<>> ELSE IF ~DressIsEditable(s, c, node) THEN <<>> ELSE <<node>> \o BlockUps(s, c, WebParentElement(s, node))
+BlockOutdented(given, c, node) ==
+  LET s == DressFresh(given, c.host)
+      parent == WebParentElement(s, node)
+      simple == BlockAbove(s, c, parent, BlockIsIndent)
+      isSimple == IF simple = <<>> THEN FALSE ELSE BlockIsIndent(s, simple[Len(simple)])
+      list == IF isSimple THEN simple ELSE BlockAbove(s, c, parent, BlockIndents)
+      top == list[Len(list)]
+      hasTop == IF list = <<>> THEN FALSE ELSE BlockIndents(s, top)
+      bare == WebFold(LAMBDA state, name : IF WebHasAttr(state, node, name) THEN WebDropAttr(state, node, name).s ELSE state, s, <<N("reversed"), N("start"), N("type")>>)
+      plain == WebFold(LAMBDA state, name : DressStyled(state, node, name, <<>>), IF WebHasAttr(s, node, N("dir")) THEN WebDropAttr(s, node, N("dir")).s ELSE s, <<N("margin"), N("padding"), N("border")>>)
+      isDiv == O(bare, node).slots.attrs # <<>> /\ ~BlockIsList(s, parent)
+      \* What is beside the node, or beside an ancestor of it, keeps its indentation.
+      Step(state, i) ==
+        LET kids == WebChildren(state, list[i])
+            at == WebIndexIn(kids, IF i = 1 THEN node ELSE list[i - 1])
+        IN BlockIndented(DressFresh(BlockIndented(state, c, SubSeq(kids, 1, at - 1)), c.host), c, SubSeq(kids, at + 1, Len(kids)))
+      spread == WebFold(LAMBDA state, i : DressFresh(Step(state, i), c.host), s, Reverse([i \in DOMAIN list |-> i] \o <<>>))
+  IN IF ~DressIsEditable(s, c, node) THEN s ELSE IF BlockIsIndent(s, node) THEN BlockUnwrapped(s, c, node) ELSE IF BlockIndents(s, node) THEN DressRenamed(plain, c, node, N("div")).s
+     ELSE IF BlockIsList(s, node) /\ ~hasTop THEN BlockFixedEach(IF isDiv THEN DressRenamed(bare, c, node, N("div")).s ELSE BlockUnwrapped(bare, c, node), c, WebChildren(s, node))
+     ELSE IF ~hasTop THEN s ELSE IF BlockIsIndent(spread, top) THEN BlockUnwrapped(spread, c, top) ELSE BlockOutdented(spread, c, top)
+BlockLifted(s, c, item) ==
+  LET kids == WebChildren(s, item)
+      last == WebLink(s, item, "last")
+      next == WebLink(s, item, "next")
+      parent == O(s, item).slots.parent
+      made == DressMade(s, c, N("li"))
+      lists == {i \in DOMAIN kids : BlockIsList(s, kids[i])}
+      at == CHOOSE i \in lists : \A k \in lists : k <= i
+      tail == SelectSeq(SubSeq(kids, at + 1, Len(kids)), LAMBDA node : ~DressIsBlank(s, node))
+      ended == IF tail = <<>> THEN s ELSE DressMoveEach(WebInsert(made.s, made.v, parent, next), tail, made.v, Null)
+  IN IF ~WebIsHtml(s, item, {N("li")}) \/ ~DressIsEditable(s, c, item) \/ ~DressIsEditable(s, c, parent) \/ lists = {} THEN s ELSE BlockLifted(DressMove(ended, kids[at], parent, WebLink(ended, item, "next")), c, item)
+BlockEven(s, c) ==
+  LET points == DressPoints(s)
+      items == SelectSeq(WebDescendants(s, c.host), LAMBDA node : WebIsHtml(s, node, {N("li")}) /\ (WebIsIncludingAncestor(s, node, points[1].node) \/ WebIsIncludingAncestor(s, node, points[2].node)))
+  IN DressFresh(WebFold(LAMBDA state, item : BlockLifted(state, c, item), s, items), c.host)
+BlockListed(s, c) ==
+  BlockNodes(s, c, LAMBDA node : DressIsEditable(s, c, node) /\ ~BlockIndents(s, node) /\ (BlockIsList(s, node) \/ BlockIsList(s, O(s, node).slots.parent) \/ InsertFitsIn(s, node, N("li"))))
+BlockListState(s, c) ==
+  LET nodes == BlockListed(s, c)
+      In(node, tag) == LET parent == WebParentElement(s, node) IN WebIsHtml(s, node, {tag}) \/ WebIsHtml(s, parent, {tag}) \/ (WebIsHtml(s, parent, {N("li")}) /\ WebIsHtml(s, WebParentElement(s, parent), {tag}))
+      Over(node, tag) == \E one \in Range(WebInclusiveDescendants(s, node)) : WebIsHtml(s, one, {tag})
+      All(tag, other) == \A node \in Range(nodes) : In(node, tag) /\ ~Over(node, other)
+      Some(tag) == \E node \in Range(nodes) : In(node, tag) \/ Over(node, tag)
+  IN IF nodes = <<>> THEN N("none") ELSE IF All(N("ol"), N("ul")) THEN N("ol") ELSE IF All(N("ul"), N("ol")) THEN N("ul")
+     ELSE IF Some(N("ol")) THEN IF Some(N("ul")) THEN N("mixed") ELSE N("mixed ol") ELSE IF Some(N("ul")) THEN N("mixed ul") ELSE N("none")
+BlockEnlisted(s, c, tag, list) ==
+  LET first == list[1]
+      isPlain == WebIsHtml(s, first, {N("p"), N("div")})
+      isItem == WebIsHtml(s, first, {N("li"), N("ol"), N("ul")})
+      count == IF isPlain \/ isItem THEN 1 ELSE BlockRun(s, list, LAMBDA one, other : ~DressIsBlock(s, one) /\ ~DressIsBlock(s, other) /\ ~WebIsHtml(s, one, {N("br")}))
+      IsNone(state, one) == FALSE
+      got == IF isPlain THEN DressRenamed(s, c, first, N("li")) ELSE IF isItem THEN [s |-> s, v |-> first] ELSE BlockWrapped(s, c, SubSeq(list, 1, count), IsNone, LAMBDA state : DressMade(state, c, N("li")))
+      rest == SubSeq(list, count + 1, Len(list))
+      isNext == IF rest = <<>> \/ got.v = Null THEN FALSE ELSE WebLink(got.s, got.v, "next") = rest[1]
+      next == BlockEnlisted(DressFresh(got.s, c.host), c, tag, rest)
+      own == IF got.v = Null THEN <<>> ELSE <<got.v>>
+  IN IF isNext THEN [s |-> next.s, nodes |-> own \o next.nodes, rest |-> next.rest] ELSE [s |-> got.s, nodes |-> own, rest |-> rest]
+BlockEnlist(s, c, tag, list) ==
+  LET run == BlockEnlisted(s, c, tag, list)
+      begun == DressFresh(run.s, c.host)
+      parent == O(begun, run.nodes[1]).slots.parent
+      outer == WebLink(begun, parent, "prev")
+      Is(state, one) == WebIsHtml(state, one, {tag})
+      isKept == WebIsHtml(begun, parent, {tag}) \/ \A node \in Range(run.nodes) : BlockIsList(begun, node)
+      split == IF BlockIsList(begun, parent) THEN DressFresh(BlockSplit(begun, c, run.nodes), c.host) ELSE begun
+      \* The lines of an indentation after a list go into a list in that one.
+      isBeside == BlockIsIndent(begun, parent) /\ (IF outer = Null THEN FALSE ELSE WebIsHtml(begun, outer, {tag}))
+      Made(state) ==
+        LET lifted == IF isBeside THEN BlockLifted(state, c, WebLink(state, outer, "last")) ELSE state
+            last == WebLink(lifted, outer, "last")
+            made == DressMade(lifted, c, tag)
+        IN IF ~isBeside THEN made ELSE IF WebIsHtml(lifted, last, {tag}) THEN [s |-> lifted, v |-> last] ELSE [s |-> WebInsert(made.s, made.v, outer, Null), v |-> made.v]
+      wrapped == BlockWrapped(split, c, run.nodes, Is, Made)
+      fixed == IF wrapped.v = Null THEN wrapped.s ELSE InsertFixed(DressFresh(wrapped.s, c.host), c, wrapped.v)
+  IN IF list = <<>> THEN s ELSE BlockEnlist(DressFresh(IF run.nodes = <<>> THEN run.s ELSE IF isKept THEN begun ELSE fixed, c.host), c, tag, run.rest)
+BlockDelist(s, c, tag, list) ==
+  LET count == BlockRun(s, list, LAMBDA one, other : ~WebIsHtml(s, other, {tag}))
+      run == SubSeq(list, 1, count)
+      isList == WebIsHtml(s, list[1], {tag})
+      next == IF isList THEN BlockOutdented(s, c, list[1]) ELSE BlockFixedEach(BlockSplit(s, c, run), c, run)
+  IN IF list = <<>> THEN s ELSE BlockDelist(DressFresh(next, c.host), c, tag, SubSeq(list, IF isList THEN 2 ELSE count + 1, Len(list)))
+BlockToggled(s, c, tag) ==
+  LET isOff == BlockListState(s, c) = tag
+      other == IF tag = N("ol") THEN N("ul") ELSE N("ol")
+      even == BlockEven(s, c)
+      lines == BlockRange(even, c)
+      lists == SelectSeq(WebDescendants(even, c.host), LAMBDA node : WebIsHtml(even, node, {other}) /\ DressIsEditable(even, c, node) /\ WebIsContained(even, node, lines[1], lines[2]))
+      Is(state, one) == WebIsHtml(state, one, {tag})
+      Turn(state, list) ==
+        LET kids == WebChildren(state, list)
+            IsNear(one) == IF one = Null THEN FALSE ELSE Is(state, one) /\ DressIsEditable(state, c, one)
+        IN DressFresh(IF kids # <<>> /\ (IsNear(WebLink(state, list, "prev")) \/ IsNear(WebLink(state, list, "next"))) THEN BlockWrapped(DressFresh(BlockSplit(state, c, kids), c.host), c, kids, Is, LAMBDA into : [s |-> into, v |-> Null]).s ELSE DressRenamed(state, c, list, tag).s, c.host)
+      turned == IF isOff THEN even ELSE WebFold(Turn, even, lists)
+      nodes == BlockListed(turned, c)
+      kept == SelectSeq(nodes, LAMBDA node : ~BlockIsList(turned, node) \/ BlockIsList(turned, O(turned, node).slots.parent))
+  IN IF isOff THEN BlockDelist(turned, c, tag, nodes) ELSE BlockEnlist(turned, c, tag, kept)
+BlockSiblings(s, list) ==
+  LET count == BlockRun(s, list, LAMBDA one, other : TRUE) IN IF list = <<>> THEN <<>> ELSE <<SubSeq(list, 1, count)>> \o BlockSiblings(s, SubSeq(list, count + 1, Len(list)))
+BlockIndentAll(given, c) ==
+  LET s == BlockEven(given, c)
+      nodes == BlockNodes(s, c, LAMBDA node : DressIsEditable(s, c, node) /\ (InsertFitsIn(s, node, N("div")) \/ InsertFitsIn(s, node, N("ol"))))
+      seen == SelectSeq(nodes, LAMBDA node : DressIsVisible(s, node))
+      isItem == IF seen = <<>> THEN FALSE ELSE WebIsHtml(s, seen[1], {N("li")}) /\ BlockIsList(s, O(s, seen[1]).slots.parent)
+      unseen == DressUnseen(s, seen[1], "prev")
+      sibling == WebLink(s, IF unseen = <<>> THEN seen[1] ELSE unseen[Len(unseen)], "prev")
+      lifted == IF ~isItem THEN s ELSE IF sibling = Null THEN s ELSE DressFresh(BlockLifted(s, c, sibling), c.host)
+  IN BlockEachRun(lifted, c, nodes, LAMBDA state, run : BlockIndented(state, c, run))
+BlockOutdentAll(given, c) ==
+  LET s == BlockEven(given, c)
+      nodes == BlockNodes(s, c, LAMBDA node : DressIsEditable(s, c, node) /\ (WebLink(s, node, "first") = Null \/ BlockIsList(s, node) \/ (WebIsHtml(s, node, {N("li")}) /\ BlockIsList(s, O(s, node).slots.parent))))
+  IN BlockOutdentEach(s, c, nodes)
+BlockOutdentEach(s, c, list) ==
+  LET isAlone == BlockIsList(s, list[1]) \/ ~BlockIsList(s, O(s, list[1]).slots.parent)
+      count == IF isAlone THEN 1 ELSE BlockRun(s, list, LAMBDA one, other : ~BlockIsList(s, other))
+      run == SubSeq(list, 1, count)
+      next == IF isAlone THEN BlockOutdented(s, c, list[1]) ELSE BlockFixedEach(BlockSplit(s, c, run), c, run)
+  IN IF list = <<>> THEN s ELSE BlockOutdentEach(DressFresh(next, c.host), c, SubSeq(list, count + 1, Len(list)))
+BlockHolds(s, node) == \E one \in Range(WebDescendants(s, node)) : ~DressFits(s, one)
+BlockFreed(s, c, node) ==
+  LET ups == SelectSeq(DressUps(s, WebParentElement(s, node)), LAMBDA up : DressIsEditable(s, c, up))
+      split == BlockSplit(s, c, <<node>>)
+  IN IF split # s /\ \E i \in DOMAIN ups : WebIsHtml(s, ups[i], BlockNames) /\ ~BlockHolds(s, ups[i]) THEN BlockFreed(DressFresh(split, c.host), c, node) ELSE s
+BlockFormatted(s, c, local) ==
+  LET nodes == BlockNodes(s, c, LAMBDA node : DressIsEditable(s, c, node) /\ (WebIsHtml(s, node, BlockPlain \cup {N("dd"), N("dt")}) \/ InsertFitsIn(s, node, N("p"))) /\ ~BlockHolds(s, node))
+  IN BlockFormatEach(WebFold(LAMBDA state, node : BlockFreed(state, c, node), s, nodes), c, local, nodes)
+BlockFormatEach(s, c, local, list) ==
+  LET isLine == WebIsHtml(s, list[1], BlockLines)
+      count == IF isLine THEN 1 ELSE BlockRun(s, list, LAMBDA one, other : ~WebIsHtml(s, other, BlockLines) /\ ~WebIsHtml(s, one, {N("br")}))
+      kids == WebChildren(s, list[1])
+      bare == IF isLine THEN DressFresh(BlockUnwrapped(s, c, list[1]), c.host) ELSE s
+      run == IF isLine THEN kids ELSE SubSeq(list, 1, count)
+      Takes(state, one) == local \notin {N("div"), N("p")} /\ WebIsHtml(state, one, {local}) /\ O(state, one).slots.attrs = <<>>
+      wrapped == BlockWrapped(bare, c, run, Takes, LAMBDA state : DressMade(state, c, local))
+      fixed == IF wrapped.v = Null THEN wrapped.s ELSE InsertFixed(DressFresh(wrapped.s, c.host), c, wrapped.v)
+  IN IF list = <<>> THEN s ELSE BlockFormatEach(DressFresh(IF run = <<>> THEN bare ELSE fixed, c.host), c, local, SubSeq(list, count + 1, Len(list)))
+BlockFormats(s, c) ==
+  LET nodes == BlockNodes(s, c, LAMBDA node : DressIsEditable(s, c, node) /\ WebLink(s, node, "first") = Null /\ DressIsVisible(s, node))
+      Named(node) ==
+        LET ups == SelectSeq(DressUps(s, DressElement(s, node)), LAMBDA up : DressIsEditable(s, c, up) /\ WebIsHtml(s, up, BlockNames))
+        IN IF ups = <<>> THEN <<>> ELSE IF BlockHolds(s, ups[1]) THEN <<>> ELSE O(s, ups[1]).slots.local
+  IN [i \in DOMAIN nodes |-> Named(nodes[i])] \o <<>>
+BlockAlignment(s, node) ==
+  LET element == DressElement(s, node)
+      align == DressUsed(s, element, N("text-align"))
+      isRight == DressUsed(s, element, N("direction")) = N("rtl")
+      word == WebLower(align)
+  IN CASE word \in {N("start"), N("-webkit-auto")} -> IF isRight THEN N("right") ELSE N("left") [] word = N("end") -> IF isRight THEN N("left") ELSE N("right") [] word = N("-webkit-center") -> N("center")
+       [] word = N("-webkit-left") -> N("left") [] word = N("-webkit-right") -> N("right") [] OTHER -> word
+BlockJustified(s, c, align) ==
+  LET lines == BlockRange(s, c)
+      IsAligned(node) == WebHasAttr(s, node, N("align")) \/ WebStyleFind(DressBlock(s, node), N("text-align")) # Absent \/ WebIsHtml(s, node, {N("center")})
+      elements == SelectSeq(WebDescendants(s, c.host), LAMBDA node : WebIs(s, node, "Element") /\ DressIsEditable(s, c, node) /\ WebIsContained(s, node, lines[1], lines[2]) /\ IsAligned(node))
+      Clear(state, node) ==
+        LET bare == IF WebHasAttr(state, node, N("align")) THEN WebDropAttr(state, node, N("align")).s ELSE state
+            plain == IF WebHasAttr(bare, node, N("style")) THEN DressStyled(bare, node, N("text-align"), <<>>) ELSE bare
+            isBare == O(plain, node).slots.attrs = <<>>
+        IN DressFresh(IF isBare /\ WebIsHtml(s, node, {N("div"), N("span"), N("center")}) THEN BlockUnwrapped(DressFresh(plain, c.host), c, node) ELSE IF WebIsHtml(s, node, {N("center")}) THEN DressRenamed(plain, c, node, N("div")).s ELSE plain, c.host)
+      cleared == WebFold(Clear, s, elements)
+      nodes == BlockNodes(cleared, c, LAMBDA node : DressIsEditable(cleared, c, node) /\ InsertFitsIn(cleared, node, N("div")) /\ BlockAlignment(cleared, node) # align)
+      Takes(state, one) ==
+        LET attrs == O(state, one).slots.attrs
+            block == DressBlock(state, one)
+        IN WebIsHtml(state, one, {N("div")}) /\ Len(attrs) = 1 /\ (IF Len(attrs) # 1 THEN FALSE ELSE IF attrs[1].local = N("align") THEN WebLower(attrs[1].value) = align ELSE attrs[1].local = N("style") /\ Len(block) = 1 /\ block[1].name = N("text-align") /\ block[1].value = align)
+      Made(state) == LET made == DressMade(state, c, N("div")) IN [s |-> DressStyled(made.s, made.v, N("text-align"), align), v |-> made.v]
+  IN BlockEachRun(cleared, c, nodes, LAMBDA state, run : BlockWrapped(state, c, run, Takes, Made).s)
+BlockAlignments(s, c) ==
+  LET nodes == BlockNodes(s, c, LAMBDA node : DressIsEditable(s, c, node) /\ WebLink(s, node, "first") = Null /\ DressIsVisible(s, node))
+  IN [i \in DOMAIN nodes |-> BlockAlignment(s, nodes[i])] \o <<>>
+BlockRuns(given, c, text) ==
+  LET s == DressFresh(given, c.host)
+      bare == IF Len(text) > 1 /\ text[1] = 60 /\ text[Len(text)] = 62 THEN SubSeq(text, 2, Len(text) - 1) ELSE text
+      local == WebLower(bare)
+      done == CASE c.name \in DOMAIN BlockLists -> BlockToggled(s, c, BlockLists[c.name]) [] c.name = N("indent") -> BlockIndentAll(s, c) [] c.name = N("outdent") -> BlockOutdentAll(s, c)
+                [] c.name = N("formatblock") -> BlockFormatted(s, c, local) [] OTHER -> BlockJustified(s, c, BlockAligned[c.name])
+  IN IF c.name = N("formatblock") /\ local \notin BlockNames THEN [s |-> given, v |-> False] ELSE [s |-> EditFire(done, c.host, N("input"), BlockInputs[c.name], Absent).s, v |-> True]
+BlockIsOn(s, c) == IF c.name \in DOMAIN BlockLists THEN BlockListState(s, c) = BlockLists[c.name] ELSE c.name \in DOMAIN BlockAligned /\ LET aligns == BlockAlignments(s, c) IN aligns # <<>> /\ Range(aligns) = {BlockAligned[c.name]}
+BlockIsMixed(s, c) ==
+  LET aligns == Range(BlockAlignments(s, c)) IN
+  CASE c.name \in DOMAIN BlockLists -> BlockListState(s, c) \in {N("mixed"), N("mixed ") \o BlockLists[c.name]} [] c.name = N("formatblock") -> Cardinality(Range(BlockFormats(s, c))) > 1
+    [] c.name \in DOMAIN BlockAligned -> Cardinality(aligns) > 1 /\ BlockAligned[c.name] \in aligns [] OTHER -> FALSE
+BlockValue(s, c) ==
+  LET found == IF c.name = N("formatblock") THEN BlockFormats(s, c) ELSE IF c.name \in DOMAIN BlockAligned THEN BlockAlignments(s, c) ELSE <<>> IN IF found = <<>> THEN <<>> ELSE found[1]
 CaretItem(kind, unit, from, to) == [kind |-> kind, unit |-> unit, from |-> from, to |-> to]
 CaretPut(acc, item) == [acc EXCEPT !.items = Append(IF acc.held = Absent THEN @ ELSE Append(@, acc.held), item), !.held = Absent, !.isStart = FALSE]
 CaretBreak(acc, kind, from, to) == [acc EXCEPT !.items = Append(@, CaretItem(kind, 10, from, to)), !.held = Absent, !.isStart = TRUE]
@@ -88473,25 +88991,37 @@ CommandSelectsAll(s, doc) ==
       got == WebSelection(s)
   IN IF host # Null /\ EditIsText(s, host) THEN [s |-> EditSelect(s, host, 0, Len(EditTextOf(s, host))), v |-> True]
      ELSE [s |-> Selection_selectAllChildren(got.s, Val(got), <<IF host # Null THEN host ELSE IF body # Null THEN body ELSE WebDocumentElement(s, doc)>>).s, v |-> True]
+CommandDress(s, doc, name) ==
+  LET host == CommandTarget(s)
+      isPlain == IF host = Null THEN TRUE ELSE EditIsText(s, host) \/ WebLower(WebAttrOr(s, host, N("contenteditable"), <<>>)) = N("plaintext-only")
+  IN IF isPlain \/ WebPage(s).selected = Null THEN Null ELSE [name |-> name, isCss |-> WebSlotOr(s, doc, "isCssStyled", FALSE), host |-> host]
 Document_execCommand(s, this, a) ==
   LET text == IF a[3].type = "string" THEN a[3].value ELSE <<>>
       word == WebLower(text)
       InPage(Run(_)) == LET got == WebInPage(s, WebPageOf(s, this), Run) IN Ok(got.s, got.v)
       Take(name) ==
         CASE name = N("defaultparagraphseparator") -> IF word \in {N("div"), N("p")} THEN Ok(SetSlots(s, this, [paragraphs |-> word]), True) ELSE Ok(s, False)
+          [] name = N("stylewithcss") -> Ok(SetSlots(s, this, [isCssStyled |-> word # N("false")]), True)
+          [] name = N("usecss") -> Ok(SetSlots(s, this, [isCssStyled |-> word = N("false")]), True)
           [] ~WebIsActive(s, this) -> Ok(s, False)
+          [] name \in CommandsRich ->
+               InPage(LAMBDA t : LET c == CommandDress(t, this, name) IN
+                                 IF c = Null THEN [s |-> t, v |-> False] ELSE IF name \in DressNames THEN DressRun(t, c, text) ELSE IF name \in DOMAIN InsertKinds THEN InsertRun(t, c, text) ELSE BlockRuns(t, c, text))
           [] name = N("selectall") -> InPage(LAMBDA t : CommandSelectsAll(t, this))
           [] OTHER -> InPage(LAMBDA t : CommandEdits(t, CommandKinds[name], text))
   IN CommandRun(s, this, a[1], False, Take)
 Document_queryCommandEnabled(s, this, a) ==
-  CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, Bool(name \in CommandsAlways \/ (WebIsActive(s, this) /\ WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> CommandTarget(t) # Null]).v))))
-Document_queryCommandIndeterm(s, this, a) == CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, False))
-Document_queryCommandState(s, this, a) == CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, False))
+  CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, Bool(name \in CommandsAlways \/ (WebIsActive(s, this) /\ WebInPage(s, WebPageOf(s, this), LAMBDA t : [s |-> t, v |-> IF name \in CommandsRich THEN CommandDress(t, this, name) # Null ELSE CommandTarget(t) # Null]).v))))
+Document_queryCommandIndeterm(s, this, a) ==
+  CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, Bool(
+    CASE name \in DressNames -> name \notin DressLinked \cup {N("removeformat")} /\ CommandAsks(s, this, name, FALSE, DressIsMixed) [] name \in DOMAIN BlockInputs -> CommandAsks(s, this, name, FALSE, BlockIsMixed) [] OTHER -> FALSE)))
+Document_queryCommandState(s, this, a) ==
+  CommandRun(s, this, a[1], False, LAMBDA name : Ok(s, Bool(IF name = N("stylewithcss") THEN WebSlotOr(s, this, "isCssStyled", FALSE) ELSE IF name \in DOMAIN BlockInputs THEN CommandAsks(s, this, name, FALSE, BlockIsOn) ELSE name \in DOMAIN DressActive /\ CommandAsks(s, this, name, FALSE, DressIsOn))))
 Document_queryCommandSupported(s, this, a) ==
   LET name == WebLower(a[1].value) IN
-  IF ~WebIsHtmlDocument(s, this) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Bool(name \in DOMAIN CommandKinds \cup CommandsAlways \cup CommandsLeft))
+  IF ~WebIsHtmlDocument(s, this) THEN WebThrow(s, "InvalidStateError") ELSE Ok(s, Bool(name \in DOMAIN CommandKinds \cup CommandsAlways \cup CommandsLeft \cup CommandsRich))
 Document_queryCommandValue(s, this, a) ==
-  CommandRun(s, this, a[1], EmptyStr, LAMBDA name : Ok(s, IF name = N("defaultparagraphseparator") THEN Str(WebSlotOr(s, this, "paragraphs", N("div"))) ELSE EmptyStr))
+  CommandRun(s, this, a[1], EmptyStr, LAMBDA name : Ok(s, IF name = N("defaultparagraphseparator") THEN Str(WebSlotOr(s, this, "paragraphs", N("div"))) ELSE IF name \in DressValued THEN Str(CommandAsks(s, this, name, <<>>, DressValue)) ELSE IF name \in DOMAIN BlockInputs THEN Str(CommandAsks(s, this, name, <<>>, BlockValue)) ELSE EmptyStr))
 DragSource(s, target) ==
   LET line == SelectSeq(UserLine(s, target), LAMBDA one : IF WebIs(s, one, "HTMLElement") THEN Val(HTMLElement_get_draggable(s, one)) = True ELSE FALSE) IN IF line = <<>> THEN Null ELSE line[1]
 DragItems(s, source) ==
@@ -88574,6 +89104,330 @@ DragAct(s, i, act) ==
     [] act.kind = N("keydown") -> SetUser(s, [keys |-> UserOf(s).keys \cup {act.key[1]}])
     [] act.kind = N("keyup") -> SetUser(s, [keys |-> UserOf(s).keys \ {act.key[1]}])
     [] OTHER -> s
+DressElement(s, node) == IF node = Null THEN Null ELSE IF WebIs(s, node, "Element") THEN node ELSE LET parent == O(s, node).slots.parent IN IF parent = Null THEN Null ELSE IF WebIs(s, parent, "Element") THEN parent ELSE Null
+DressUps(s, element) == IF element = Null THEN <<>> ELSE <<element>> \o DressUps(s, WebParentElement(s, element))
+DressIsEditable(s, c, node) == node # c.host /\ CaretHost(s, node) = c.host
+DressFits(s, node) == ~WebIsHtml(s, node, DressProhibited)
+DressFresh(s, node) == LET element == DressElement(s, node) IN IF element = Null THEN s ELSE CssReady(s, element).s
+DressUsed(s, element, property) ==
+  LET ready == CssReady(s, element)
+      target == LayoutTarget(element)
+      text == CssComputed(ready.s, ready.cx, target, property)
+  IN IF CssNeedsInk(property, text) THEN CssInkSettled(property, text, PseudoInk(ready.s, ready.cx, IF property = N("color") THEN CssParentOf(ready.s, target) ELSE target)) ELSE text
+DressIsBlock(s, node) == IF WebIs(s, node, "Element") THEN DressUsed(s, node, N("display")) \notin {N("inline"), N("inline-block"), N("inline-table"), N("none")} ELSE ~WebIs(s, node, "CharacterData")
+DressIsBlank(s, node) ==
+  LET units == O(s, node).slots.data
+      kept == IF O(s, node).slots.parent = Null THEN N("collapse") ELSE DressUsed(s, O(s, node).slots.parent, N("white-space-collapse"))
+  IN WebIs(s, node, "Text") /\ (units = <<>> \/ (kept \in {N("collapse"), N("preserve-breaks")} /\ Range(units) \subseteq (IF kept = N("collapse") THEN {9, 10, 13, 32} ELSE {9, 13, 32})))
+DressBlockOf(s, node) == LET parent == O(s, node).slots.parent IN IF parent = Null THEN node ELSE IF DressIsBlock(s, parent) THEN parent ELSE DressBlockOf(s, parent)
+DressBeside(s, nodes, i, step) ==
+  LET node == nodes[i] IN
+  IF i \notin DOMAIN nodes THEN "edge" ELSE IF WebIsHtml(s, node, {N("br")}) THEN "break"
+  ELSE IF WebIsHtml(s, node, {N("img")}) \/ (WebIs(s, node, "Text") /\ ~DressIsBlank(s, node)) THEN "text"
+  ELSE IF WebIs(s, node, "Element") /\ DressIsBlock(s, node) THEN "edge" ELSE DressBeside(s, nodes, i + step, step)
+DressSides(s, node) ==
+  LET nodes == WebDescendants(s, DressBlockOf(s, node))
+      i == WebIndexIn(nodes, node)
+  IN <<DressBeside(s, nodes, i - 1, -1), DressBeside(s, nodes, i + 1, 1)>>
+DressIsIdleBreak(s, node) == WebIsHtml(s, node, {N("br")}) /\ (LET sides == DressSides(s, node) IN sides[1] = "text" /\ sides[2] = "edge")
+DressIsSeen(s, node) ==
+  CASE WebIs(s, node, "Text") -> ~DressIsBlank(s, node) \/ (O(s, node).slots.data # <<>> /\ DressSides(s, node) = <<"text", "text">>)
+    [] WebIs(s, node, "Element") -> IF WebIsHtml(s, node, {N("img")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("br")}) THEN ~DressIsIdleBreak(s, node) ELSE DressIsBlock(s, node)
+    [] OTHER -> FALSE
+DressIsVisible(s, node) ==
+  /\ \A up \in Range(DressUps(s, DressElement(s, node))) : DressUsed(s, up, N("display")) # N("none")
+  /\ \E one \in Range(WebInclusiveDescendants(s, node)) : DressIsSeen(s, one)
+DressColorOf(text) == LET color == CssColorOfText(text, CssAbsolute) IN IF color = Absent THEN Absent ELSE CssColorText(color)
+DressLevel(name, value) ==
+  CASE name = N("bold") /\ value = N("bold") -> N("700") [] name = N("bold") /\ value = N("normal") -> N("400") [] name \in DressColored -> DressColorOf(value) [] OTHER -> value
+DressIsSame(name, value, other) == IF value = Absent \/ other = Absent THEN value = other ELSE DressLevel(name, value) = DressLevel(name, other)
+DressInPixels(value) == LET i == WebIndexIn(DressSizes, value) IN IF value = Absent THEN Absent ELSE IF i = 0 THEN value ELSE IntUnits(DressPixels[i]) \o N("px")
+DressIsNear(name, value, other) == DressIsSame(name, value, other) \/ (name = N("fontsize") /\ DressInPixels(value) = DressInPixels(other))
+DressBlock(s, element) == LET text == WebAttrOrAbsent(s, element, N("style")) IN IF text = Absent THEN <<>> ELSE CssInlineBlock(s, element, text)
+DressGround(s, element) ==
+  LET text == DressUsed(s, element, N("background-color"))
+      parent == WebParentElement(s, element)
+      color == CssColorOfText(text, CssAbsolute)
+      isClear == IF color = Absent THEN FALSE ELSE color.alpha = PosZero
+  IN IF isClear /\ parent # Null THEN DressGround(s, parent) ELSE text
+DressEffective(s, name, node) ==
+  LET element == DressElement(s, node)
+      ups == DressUps(s, element)
+      links == SelectSeq(ups, LAMBDA up : WebIsHtml(s, up, {N("a")}) /\ WebHasAttr(s, up, N("href")))
+      blocks == SelectSeq([i \in DOMAIN ups |-> i] \o <<>>, LAMBDA i : DressIsBlock(s, ups[i]))
+      inline == IF blocks = <<>> THEN ups ELSE SubSeq(ups, 1, blocks[1] - 1)
+      IsInside(local) == \E i \in DOMAIN inline : WebIsHtml(s, inline[i], {local})
+  IN CASE element = Null -> Absent
+       [] name \in DressLinked -> IF links = <<>> THEN Absent ELSE WebAttrOr(s, links[1], N("href"), <<>>)
+       [] name \in {N("backcolor"), N("hilitecolor")} -> DressGround(s, element)
+       [] name \in DressRaised -> IF IsInside(N("sub")) /\ IsInside(N("sup")) THEN N("mixed") ELSE IF IsInside(N("sub")) THEN N("subscript") ELSE IF IsInside(N("sup")) THEN N("superscript") ELSE Absent
+       [] name \in DOMAIN DressLines -> IF \E up \in Range(ups) : FetchFind(DressUsed(s, up, N("text-decoration-line")), DressLines[name], 1) # 0 THEN DressLines[name] ELSE Absent
+       [] OTHER -> DressUsed(s, element, DressProperties[name])
+DressSpecified(s, name, element) ==
+  LET block == DressBlock(s, element)
+      Given(list, property) == LET one == WebStyleFind(list, property) IN IF one = Absent THEN Absent ELSE one.value
+      Is(locals) == WebIsHtml(s, element, locals)
+      line == Given(block, N("text-decoration-line"))
+      own == Given(block, DressProperties[name])
+      hint == IF Is({N("font")}) THEN Given(CssHtmlHints(s, element), DressProperties[name]) ELSE Absent
+  IN CASE name \in {N("backcolor"), N("hilitecolor")} /\ DressUsed(s, element, N("display")) # N("inline") -> Absent
+       [] name \in DressLinked -> IF Is({N("a")}) /\ WebHasAttr(s, element, N("href")) THEN WebAttrOr(s, element, N("href"), <<>>) ELSE Absent
+       [] name \in DressRaised -> IF Is({N("sup")}) THEN N("superscript") ELSE IF Is({N("sub")}) THEN N("subscript") ELSE Absent
+       [] name \in DOMAIN DressLines ->
+            IF line # Absent THEN IF FetchFind(line, DressLines[name], 1) # 0 THEN DressLines[name] ELSE Absent
+            ELSE IF Is(IF name = N("underline") THEN {N("u")} ELSE {N("s"), N("strike")}) THEN DressLines[name] ELSE Absent
+       [] own # Absent -> own
+       [] hint # Absent -> hint
+       [] name = N("bold") /\ Is({N("b"), N("strong")}) -> N("bold")
+       [] name = N("italic") /\ Is({N("i"), N("em")}) -> N("italic")
+       [] OTHER -> Absent
+DressIsModifiable(s, node) ==
+  LET allowed == IF WebIsHtml(s, node, {N("font")}) THEN {N("style"), N("color"), N("face"), N("size")} ELSE IF WebIsHtml(s, node, {N("a")}) THEN {N("style"), N("href")} ELSE {N("style")}
+  IN WebIsHtml(s, node, DressModifiable) /\ \A attr \in Range(O(s, node).slots.attrs) : attr.local \in allowed
+DressIsSimple(s, node) ==
+  LET attrs == O(s, node).slots.attrs
+      block == DressBlock(s, node)
+      names == {block[i].name : i \in DOMAIN block}
+      isLine == names # {} /\ names \subseteq Range(WebStyles[N("text-decoration")].longhands)
+      line == WebStyleFind(block, N("text-decoration-line"))
+      isOneLine == isLine /\ (IF line = Absent THEN FALSE ELSE line.value \in {N("line-through"), N("underline"), N("overline"), N("none")})
+      Is(locals) == WebIsHtml(s, node, locals)
+      isStyled == \/ names = {} \/ (Is({N("b"), N("strong")}) /\ names = {N("font-weight")}) \/ (Is({N("i"), N("em")}) /\ names = {N("font-style")})
+                  \/ (Is({N("a"), N("font"), N("span")}) /\ Cardinality(names) = 1 /\ ~isLine) \/ (Is({N("a"), N("font"), N("s"), N("span"), N("strike"), N("u")}) /\ isOneLine)
+  IN Is(DressModifiable) /\ (attrs = <<>> \/ (Len(attrs) = 1 /\ (CASE attrs[1].local = N("style") -> isStyled [] attrs[1].local = N("href") -> Is({N("a")}) [] OTHER -> Is({N("font")}) /\ attrs[1].local \in {N("color"), N("face"), N("size")})))
+DressMove(s, node, parent, next) ==
+  LET old == O(s, node).slots.parent
+      from == WebIndex(s, node)
+      moved == WebInsert(s, node, parent, next)
+      to == WebIndex(moved, node)
+      Kept(point) ==
+        IF WebIsInclusiveAncestor(s, node, point.node) THEN point
+        ELSE IF point.node = old /\ point.offset \in {from, from + 1} THEN WebPoint(parent, point.offset + to - from)
+        ELSE IF point.node = old THEN WebPoint(old, IF point.offset > from + 1 THEN point.offset - 1 ELSE point.offset)
+        ELSE IF point.node = parent /\ point.offset > to THEN WebPoint(parent, point.offset + 1) ELSE point
+      Put(state, range) == WebPutRange(state, range, Kept(O(s, range).slots.start), Kept(O(s, range).slots.end)).s
+  IN WebFold(Put, moved, WebState(s).ranges)
+DressMoveEach(s, nodes, parent, next) == WebFold(LAMBDA state, node : DressMove(state, node, parent, next), s, nodes)
+DressMade(s, c, local) == WebCreateElement(s, O(s, c.host).slots.doc, WebHtmlNamespace, Null, local, Absent, FALSE, Absent)
+DressUnwrapped(s, element) == WebRemove(DressMoveEach(s, WebChildren(s, element), O(s, element).slots.parent, element), element)
+DressRenamed(s, c, element, local) ==
+  LET made == DressMade(s, c, local)
+      put == WebInsert(made.s, made.v, O(s, element).slots.parent, element)
+      named == WebFold(LAMBDA state, attr : WebPutAttr(state, made.v, attr.ns, attr.prefix, attr.local, attr.value), put, O(s, element).slots.attrs)
+  IN IF WebIsHtml(s, element, {local}) THEN [s |-> s, v |-> element] ELSE [s |-> WebRemove(DressMoveEach(named, WebChildren(s, element), made.v, Null), element), v |-> made.v]
+DressStyled(s, element, property, text) ==
+  LET style == ElementCSSInlineStyle_get_style(s, element)
+      set == WebStyleSet(style.s, Val(style), property, Str(text)).s
+  IN IF WebAttrOr(set, element, N("style"), N("-")) = <<>> THEN WebDropAttr(set, element, N("style")).s ELSE set
+DressCleared(s, c, element) ==
+  LET name == c.name
+      line == WebStyleFind(DressBlock(s, element), N("text-decoration-line"))
+      left == SelectSeq(WebSplit(line.value, 1, 1, <<>>), LAMBDA word : word # DressLines[name])
+      drawn == IF name \notin DOMAIN DressLines THEN s ELSE IF line = Absent THEN s ELSE DressStyled(s, element, N("text-decoration"), WebJoined(left))
+      plain == IF name \in DOMAIN DressProperties /\ WebHasAttr(s, element, N("style")) THEN DressStyled(drawn, element, DressProperties[name], <<>>) ELSE drawn
+      hint == CASE name = N("forecolor") -> N("color") [] name = N("fontname") -> N("face") [] name = N("fontsize") -> N("size") [] name \in DressLinked -> N("href") [] OTHER -> <<>>
+      holder == IF name \in DressLinked THEN {N("a")} ELSE {N("font")}
+      bare == IF hint # <<>> /\ WebIsHtml(s, element, holder) /\ WebHasAttr(s, element, hint) THEN WebDropAttr(plain, element, hint).s ELSE plain
+      renamed == DressRenamed(bare, c, element, N("span"))
+  IN IF ~DressIsEditable(s, c, element) THEN [s |-> s, nodes |-> <<>>] ELSE IF DressSpecified(s, name, element) = Absent THEN [s |-> s, nodes |-> <<>>]
+     ELSE IF DressIsSimple(s, element) THEN [s |-> DressUnwrapped(s, element), nodes |-> WebChildren(s, element)]
+     ELSE IF DressSpecified(bare, name, element) = Absent THEN [s |-> bare, nodes |-> <<>>] ELSE [s |-> renamed.s, nodes |-> <<renamed.v>>]
+DressAbove(s, c, element, value) ==
+  IF element = Null THEN <<>> ELSE IF ~DressIsEditable(s, c, element) \/ DressIsNear(c.name, DressEffective(s, c.name, element), value) THEN <<>> ELSE <<element>> \o DressAbove(s, c, WebParentElement(s, element), value)
+DressOwnOther(s, c, node, value) == WebIs(s, node, "Element") /\ (LET own == DressSpecified(s, c.name, node) IN own # Absent /\ ~DressIsSame(c.name, own, value))
+DressPushed(given, c, node, value) ==
+  LET s == DressFresh(given, node)
+      parent == WebParentElement(s, node)
+      list == DressAbove(s, c, parent, value)
+      top == list[Len(list)]
+  IN IF parent = Null THEN s ELSE IF DressIsNear(c.name, DressEffective(s, c.name, node), value) \/ list = <<>> THEN s
+     ELSE IF DressSpecified(s, c.name, top) = Absent /\ value # Absent THEN s
+     ELSE IF value # Absent /\ ~DressIsNear(c.name, DressEffective(s, c.name, WebParentElement(s, top)), value) THEN s ELSE DressPushEach(s, c, node, list, DressSpecified(s, c.name, top))
+DressPushEach(s, c, node, list, value) ==
+  IF list = <<>> THEN s ELSE
+  LET current == list[Len(list)]
+      rest == SubSeq(list, 1, Len(list) - 1)
+      own == DressSpecified(s, c.name, current)
+      spread == IF own # Absent THEN own ELSE value
+      kids == WebChildren(s, current)
+      cleared == IF own # Absent THEN DressCleared(s, c, current).s ELSE s
+      Step(state, kid) == IF kid = node \/ DressOwnOther(state, c, kid, spread) \/ (rest # <<>> /\ kid = rest[Len(rest)]) THEN state ELSE DressForced(state, c, kid, spread)
+  IN DressPushEach(DressFresh(WebFold(Step, cleared, kids), node), c, node, rest, spread)
+DressInner(s, c, node, value) ==
+  LET kid == WebLink(s, node, "first") IN
+  IF ~DressIsModifiable(s, node) \/ kid = Null THEN node ELSE IF WebLink(s, kid, "next") # Null \/ ~WebIs(s, kid, "Element") THEN node
+  ELSE IF ~DressIsModifiable(s, kid) \/ (DressIsSimple(s, node) /\ DressIsSame(c.name, DressSpecified(s, c.name, node), value)) THEN node ELSE DressInner(s, c, kid, value)
+DressHolds(s, c, node, value) ==
+  node # Null /\ WebIs(s, node, "Element") /\ DressIsSimple(s, node) /\ DressIsSame(c.name, DressSpecified(s, c.name, node), value) /\ DressIsNear(c.name, DressEffective(s, c.name, node), value)
+DressReordered(s, c, node, value) ==
+  LET inner == DressInner(s, c, node, value)
+      emptied == DressMoveEach(s, WebChildren(s, inner), O(s, inner).slots.parent, inner)
+      placed == WebInsert(emptied, inner, O(s, node).slots.parent, WebLink(s, node, "next"))
+  IN IF node = Null THEN s ELSE IF ~WebIs(s, node, "Element") THEN s ELSE IF inner = node \/ ~DressHolds(s, c, inner, value) THEN s ELSE DressMove(placed, node, inner, Null)
+DressUnseen(s, node, side) == LET next == WebLink(s, node, side) IN IF next = Null THEN <<>> ELSE IF DressIsVisible(s, next) THEN <<>> ELSE <<next>> \o DressUnseen(s, next, side)
+DressJoined(s, c, node, value) ==
+  LET after == WebLink(s, node, "next")
+      isBroken == IF after = Null \/ WebIsHtml(s, node, {N("br")}) THEN FALSE ELSE WebIsHtml(s, after, {N("br")}) /\ ~DressIsBlock(s, node)
+      begun == IF isBroken THEN <<node, after>> ELSE <<node>>
+      nodes == Reverse(DressUnseen(s, node, "prev")) \o begun \o DressUnseen(s, begun[Len(begun)], "next")
+      before == WebLink(s, nodes[1], "prev")
+      next == WebLink(s, nodes[Len(nodes)], "next")
+      Takes(one) == one # Null /\ DressHolds(s, c, one, value) /\ DressIsEditable(s, c, one)
+      into == DressMoveEach(s, nodes, before, Null)
+  IN IF ~DressIsVisible(s, node) /\ ~WebIsHtml(s, node, {N("br")}) THEN s
+     ELSE IF Takes(before) THEN IF Takes(next) THEN WebRemove(DressMoveEach(into, WebChildren(s, next), before, Null), next) ELSE into
+     ELSE IF Takes(next) THEN DressMoveEach(s, nodes, next, WebLink(s, next, "first")) ELSE s
+DressHolder(c, value) ==
+  LET name == c.name
+      color == CssColorOfText(value, CssAbsolute)
+      isSolid == IF color = Absent THEN FALSE ELSE color.alpha = OneNum /\ color.space = N("rgb")
+      Made(local, attr, text) == [local |-> local, attr |-> attr, text |-> text]
+      Bare(local) == Made(local, <<>>, <<>>)
+  IN CASE name \in DressLinked -> Made(N("a"), N("href"), value)
+       [] name \in DressRaised -> Bare(IF value = N("subscript") THEN N("sub") ELSE N("sup"))
+       [] name = N("fontsize") /\ WebIndexIn(DressSizes, value) # 0 /\ (~c.isCss \/ value = N("xxx-large")) -> Made(N("font"), N("size"), IntUnits(WebIndexIn(DressSizes, value)))
+       [] c.isCss -> Bare(N("span"))
+       [] name = N("bold") /\ value = N("bold") -> Bare(N("b"))
+       [] name = N("italic") /\ value = N("italic") -> Bare(N("i"))
+       [] name = N("strikethrough") -> Bare(N("s"))
+       [] name = N("underline") -> Bare(N("u"))
+       [] name = N("forecolor") /\ isSolid -> Made(N("font"), N("color"), CanvasColorText(color))
+       [] name = N("fontname") -> Made(N("font"), N("face"), value)
+       [] OTHER -> Bare(N("span"))
+DressForced(given, c, node, value) ==
+  LET s == DressFresh(given, node)
+      name == c.name
+      isLoose == DressIsNear(name, DressEffective(s, name, node), value)
+      reordered == DressReordered(DressReordered(s, c, WebLink(s, node, "prev"), value), c, WebLink(s, node, "next"), value)
+      joined == DressFresh(DressJoined(DressFresh(reordered, node), c, node, value), node)
+      isDone == ~DressIsVisible(joined, node) \/ DressIsNear(name, DressEffective(joined, name, node), value)
+      Below(state) == WebFold(LAMBDA into, kid : IF DressOwnOther(into, c, kid, value) THEN into ELSE DressForced(into, c, kid, value), state, WebChildren(state, node))
+      holder == DressHolder(c, value)
+      outer == IF name \in DressLinked THEN WebFold(LAMBDA state, up : IF WebIsHtml(s, up, {N("a")}) /\ DressIsEditable(s, c, up) THEN DressRenamed(state, c, up, N("span")).s ELSE state, joined, Tail(DressUps(s, DressElement(s, node))) \o <<WebParentElement(s, node)>>) ELSE joined
+      made == DressMade(outer, c, holder.local)
+      named == IF holder.attr = <<>> THEN made.s ELSE WebPutAttr(made.s, made.v, Null, Null, holder.attr, holder.text)
+      put == DressFresh(WebInsert(named, made.v, O(named, node).slots.parent, node), made.v)
+      isShort == ~DressIsNear(name, DressEffective(put, name, made.v), value)
+      styled == IF ~isShort THEN put ELSE IF name \in DOMAIN DressProperties THEN DressStyled(put, made.v, DressProperties[name], value) ELSE IF name \in DOMAIN DressLines THEN DressStyled(put, made.v, N("text-decoration"), value) ELSE put
+      wrapped == DressFresh(DressMove(styled, node, made.v, Null), node)
+      isStill == WebIs(s, node, "Element") /\ ~DressIsNear(name, DressEffective(wrapped, name, node), value)
+  IN IF O(s, node).slots.parent = Null \/ value = Absent THEN s ELSE IF ~DressFits(s, node) THEN IF isLoose THEN s ELSE Below(s)
+     ELSE IF isDone THEN joined ELSE IF isStill THEN Below(WebRemove(DressMove(wrapped, node, O(wrapped, made.v).slots.parent, made.v), made.v)) ELSE wrapped
+DressIsIn(s, node, start, end) ==
+  LET kids == WebChildren(s, node)
+      IsText(one) == WebIs(s, one, "Text")
+      IsWithin(one) == IsText(one) /\ WebIsInclusiveAncestor(s, node, one)
+  IN \/ WebIsContained(s, node, start, end) \/ (node = start.node /\ IsText(node) /\ start.offset # Len(O(s, node).slots.data)) \/ (node = end.node /\ IsText(node) /\ end.offset # 0)
+     \/ /\ kids # <<>> /\ \A kid \in Range(kids) : DressIsIn(s, kid, start, end)
+        /\ (IsWithin(start.node) => start.offset = 0) /\ (IsWithin(end.node) => end.offset = Len(O(s, end.node).slots.data))
+DressPoints(s) == LET slots == O(s, WebPage(s).selected).slots IN <<slots.start, slots.end>>
+DressIn(s, c) ==
+  LET points == DressPoints(s) IN
+  IF WebPage(s).selected = Null THEN <<>> ELSE IF points[1] = points[2] THEN <<>> ELSE SelectSeq(WebDescendants(s, c.host), LAMBDA node : DressIsEditable(s, c, node) /\ DressIsIn(s, node, points[1], points[2]))
+DressTexts(s, c) == SelectSeq(DressIn(s, c), LAMBDA node : (WebIs(s, node, "Text") \/ WebIsHtml(s, node, {N("img"), N("br")})) /\ DressIsVisible(s, node))
+DressSplit(s) ==
+  LET range == WebPage(s).selected
+      Inside(state, point) == WebIs(state, point.node, "Text") /\ point.offset \notin {0, Len(O(state, point.node).slots.data)}
+      first == DressPoints(s)[1]
+      halved == WebSplitText(s, first.node, first.offset)
+      s1 == IF Inside(s, first) THEN WebPutRange(halved.s, range, WebPoint(halved.v, 0), DressPoints(halved.s)[2]).s ELSE s
+      last == DressPoints(s1)[2]
+  IN IF Inside(s1, last) THEN WebSplitText(s1, last.node, last.offset).s ELSE s1
+DressWaiting(s, doc) ==
+  LET kept == WebSlotOr(s, doc, "waiting", Absent)
+      none == [points |-> <<>>, states |-> <<>>, values |-> <<>>]
+  IN IF kept = Absent \/ WebPage(s).selected = Null THEN none ELSE IF kept.points = DressPoints(s) THEN kept ELSE none
+DressWait(s, c, value) ==
+  LET doc == O(s, c.host).slots.doc
+      old == DressWaiting(s, doc)
+      other == IF c.name = N("subscript") THEN {N("superscript")} ELSE IF c.name = N("superscript") THEN {N("subscript")} ELSE {}
+      states == IF c.name \notin DOMAIN DressActive THEN old.states ELSE (c.name :> (value \in DressActive[c.name])) @@ [name \in DOMAIN old.states \ other |-> old.states[name]]
+      name == IF c.name = N("backcolor") THEN N("hilitecolor") ELSE c.name
+      values == [one \in DOMAIN old.values \ {name} |-> old.values[one]]
+      takes == value # Absent /\ c.name \in DressValued \cup {N("createlink")}
+  IN SetSlots(s, doc, [waiting |-> [points |-> DressPoints(s), states |-> states, values |-> IF takes THEN (name :> value) @@ values ELSE values]])
+DressSet(given, c, value) ==
+  LET s == DressFresh(given, c.host)
+      split == DressFresh(DressSplit(s), c.host)
+      cleared == WebFold(LAMBDA state, node : IF WebIs(state, node, "Element") THEN DressFresh(DressCleared(state, c, node).s, c.host) ELSE state, split, DressIn(split, c))
+      Step(state, node) == LET pushed == DressPushed(state, c, node, value) IN IF DressFits(pushed, node) THEN DressForced(pushed, c, node, value) ELSE pushed
+  IN IF DressTexts(s, c) = <<>> THEN DressWait(s, c, value) ELSE WebFold(Step, cleared, DressIn(cleared, c))
+DressIsOn(s, c) ==
+  LET waiting == DressWaiting(s, O(s, c.host).slots.doc)
+      nodes == DressTexts(s, c)
+      IsActive(node) == DressEffective(s, c.name, node) \in DressActive[c.name]
+  IN IF c.name \in DOMAIN waiting.states THEN waiting.states[c.name] ELSE IF nodes = <<>> THEN IsActive(DressPoints(s)[1].node) ELSE \A node \in Range(nodes) : IsActive(node)
+DressIsMixed(s, c) ==
+  LET nodes == DressTexts(s, c)
+      values == {DressEffective(s, c.name, nodes[i]) : i \in DOMAIN nodes}
+  IN IF c.name \in DressValued THEN Cardinality(values) > 1 ELSE N("mixed") \in values \/ (values \cap DressActive[c.name] # {} /\ values \ DressActive[c.name] # {})
+DressFontSize(pixels, i) ==
+  IF i = 7 THEN <<55>> ELSE IF NumLess(NumMul(pixels, NumFromInt(2)), NumFromInt(DressPixels[i] + DressPixels[i + 1])) THEN <<48 + i>> ELSE DressFontSize(pixels, i + 1)
+DressValue(s, c) ==
+  LET waiting == DressWaiting(s, O(s, c.host).slots.doc)
+      name == IF c.name = N("backcolor") THEN N("hilitecolor") ELSE c.name
+      nodes == DressTexts(s, c)
+      value == IF name \in DOMAIN waiting.values THEN waiting.values[name] ELSE DressEffective(s, name, IF nodes = <<>> THEN DressPoints(s)[1].node ELSE nodes[1])
+      pixels == DressInPixels(value)
+  IN IF value = Absent THEN <<>> ELSE IF name = N("fontsize") THEN DressFontSize(StrToNum(SubSeq(pixels, 1, Len(pixels) - 2)), 1) ELSE value
+DressSizeOf(text) ==
+  LET units == WebStrip(text)
+      isSigned == units # <<>> /\ units[1] \in {43, 45}
+      bare == IF isSigned THEN Tail(units) ELSE units
+      parsed == WebParseInteger(bare)
+      n == IF parsed = Absent THEN 0 ELSE IF parsed.k # "int" THEN 7 ELSE parsed.i
+      size == IF ~isSigned THEN n ELSE IF units[1] = 43 THEN 3 + n ELSE 3 - n
+  IN IF ~WebIsFloat(bare) THEN Absent ELSE DressSizes[IF size < 1 THEN 1 ELSE IF size > 7 THEN 7 ELSE size]
+DressFreed(s, c, node) ==
+  LET parent == O(s, node).slots.parent
+      outer == O(s, parent).slots.parent
+      kids == WebChildren(s, parent)
+      i == WebIndexIn(kids, node)
+      copy == WebClone(s, parent, O(s, parent).slots.doc, FALSE, Null, Absent)
+      halved == DressMoveEach(WebInsert(copy.s, copy.v, outer, parent), SubSeq(kids, 1, i - 1), copy.v, Null)
+      out == DressMove(IF i = 1 THEN s ELSE halved, node, outer, IF i = Len(kids) /\ i # 1 THEN WebLink(s, parent, "next") ELSE parent)
+      last == DressMove(s, node, outer, WebLink(s, parent, "next"))
+      freed == IF Len(kids) = 1 THEN WebRemove(out, parent) ELSE IF i = Len(kids) THEN last ELSE out
+  IN IF ~WebIsHtml(s, parent, DressRemovable) \/ ~DressIsEditable(s, c, parent) THEN s ELSE DressFreed(freed, c, node)
+DressPlainly(given, c) ==
+  LET s == DressFresh(given, c.host)
+      elements == SelectSeq(DressIn(s, c), LAMBDA node : WebIsHtml(s, node, DressRemovable))
+      split == DressSplit(WebFold(LAMBDA state, element : DressUnwrapped(state, element), s, elements))
+      freed == WebFold(LAMBDA state, node : DressFreed(state, c, node), split, DressIn(split, c))
+      order == <<N("subscript"), N("bold"), N("fontname"), N("fontsize"), N("forecolor"), N("hilitecolor"), N("italic"), N("strikethrough"), N("underline")>>
+  IN WebFold(LAMBDA state, name : DressSet(state, [c EXCEPT !.name = name], Absent), freed, order)
+DressActed(s, c, text) ==
+  LET name == c.name
+      links == SelectSeq(WebDescendants(s, c.host), LAMBDA node : WebIsHtml(s, node, {N("a")}) /\ WebHasAttr(s, node, N("href")) /\ DressIsEditable(s, c, node) /\ \E one \in Range(DressIn(s, c)) : one # node /\ WebIsInclusiveAncestor(s, node, one))
+      linked == WebFold(LAMBDA state, link : WebSetText(state, link, N("href"), text).s, s, links)
+      isOn == DressIsOn(s, c)
+  IN CASE name \in DressColored -> DressSet(s, c, DressInk(text)) [] name = N("fontname") -> DressSet(s, c, text) [] name = N("fontsize") -> DressSet(s, c, DressSizeOf(text))
+          [] name = N("bold") -> DressSet(s, c, IF isOn THEN N("normal") ELSE N("bold")) [] name = N("italic") -> DressSet(s, c, IF isOn THEN N("normal") ELSE N("italic"))
+          [] name \in DOMAIN DressLines -> DressSet(s, c, IF isOn THEN Absent ELSE DressLines[name])
+          [] name \in DressRaised -> LET plain == DressSet(s, c, Absent) IN IF isOn THEN plain ELSE DressSet(plain, c, name)
+          [] name = N("createlink") -> DressSet(linked, c, text)
+          [] name = N("unlink") -> LET ups == SelectSeq(WebDescendants(s, c.host), LAMBDA node : node \in Range(links) \/ (WebIsHtml(s, node, {N("a")}) /\ WebHasAttr(s, node, N("href")) /\ DressIsEditable(s, c, node) /\ node \in Range(DressIn(s, c) \o DressUps(s, DressElement(s, DressPoints(s)[1].node)))))
+                                   IN WebFold(LAMBDA state, link : DressCleared(DressFresh(state, link), c, link).s, s, ups)
+          [] OTHER -> DressPlainly(s, c)
+DressInk(text) == IF DressColorOf(text) # Absent THEN text ELSE <<35>> \o text
+DressRun(s, c, text) ==
+  LET name == c.name
+      color == DressColorOf(DressInk(text))
+      isWrong == (name \in DressColored /\ color = Absent) \/ (name = N("fontsize") /\ DressSizeOf(text) = Absent) \/ (name = N("createlink") /\ text = <<>>)
+      done == DressActed(s, c, text)
+      data == IF name \in DressColored THEN color ELSE IF name \in {N("fontname"), N("createlink")} THEN text ELSE Absent
+      isQuiet == DressTexts(DressFresh(s, c.host), c) = <<>>
+  IN IF isWrong THEN [s |-> s, v |-> False] ELSE [s |-> IF isQuiet THEN done ELSE EditFire(done, c.host, N("input"), IF name \in DOMAIN DressInputs THEN DressInputs[name] ELSE <<>>, data).s, v |-> True]
+DressTyped(s, c, waiting, size) ==
+  LET range == WebPage(s).selected
+      end == DressPoints(s)[2]
+      chosen == WebPutRange(s, range, WebPoint(end.node, end.offset - size), end).s
+      Act(state, name) == LET as == [c EXCEPT !.name = name] IN IF DressIsOn(DressFresh(state, c.host), as) = waiting.states[name] THEN state ELSE DressActed(DressFresh(state, c.host), as, <<>>)
+      acted == WebFold(Act, chosen, SelectSeq(<<N("bold"), N("italic"), N("strikethrough"), N("subscript"), N("superscript"), N("underline")>>, LAMBDA name : name \in DOMAIN waiting.states))
+      valued == WebFold(LAMBDA state, name : DressSet(state, [c EXCEPT !.name = name], waiting.values[name]), acted,
+                        SelectSeq(<<N("createlink"), N("fontname"), N("fontsize"), N("forecolor"), N("hilitecolor")>>, LAMBDA name : name \in DOMAIN waiting.values))
+      last == DressPoints(valued)[2]
+  IN WebPutRange(valued, range, last, last).s
 WebInitFields(s, this, a, fields) == Ok(IF O(s, this).slots.isDispatched THEN s ELSE WebInitEvent(s, this, a[1].value, a[2], a[3], fields), Undefined)
 UIEvent_initUIEvent(s, this, a) == WebInitFields(s, this, a, [view |-> a[4], detail |-> a[5]])
 CompositionEvent_initCompositionEvent(s, this, a) == WebInitFields(s, this, a, [view |-> a[4], data |-> a[5]])
@@ -88756,6 +89610,66 @@ HighlightRegistry_highlightsFromPoint(s, this, a) ==
         IN IF ranges = <<>> THEN got ELSE [s |-> made.s, list |-> Append(got.list, made.v)]
       found == WebFold(Step, [s |-> hits.s, list |-> <<>>], WebFold(Put, <<>>, marks))
   IN IF hits.nodes = <<>> THEN CreateArrayFromList(hits.s, <<>>) ELSE IF isHidden THEN CreateArrayFromList(hits.s, <<>>) ELSE CreateArrayFromList(found.s, found.list)
+InsertAllows(s, child, parent) ==
+  LET local == IF WebIs(s, parent, "Element") THEN O(s, parent).slots.local ELSE <<>>
+      ups == DressUps(s, parent)
+      IsUnder(locals) == \E i \in DOMAIN ups : WebIsHtml(s, ups[i], locals)
+  IN CASE ~WebIsHtml(s, parent, {local}) -> TRUE
+       [] child = Absent -> local \notin {N("colgroup"), N("table"), N("tbody"), N("tfoot"), N("thead"), N("tr")}
+       [] local \in {N("script"), N("style"), N("plaintext"), N("xmp")} -> FALSE
+       [] (child = N("a") /\ IsUnder({N("a")})) \/ (child \in DressProhibited /\ IsUnder(InsertInline)) \/ (child \in InsertHeadings /\ IsUnder(InsertHeadings)) -> FALSE
+       [] local \in DOMAIN InsertOnly -> child \in InsertOnly[local]
+       [] child \in {N("body"), N("frame"), N("frameset"), N("head"), N("html")} \cup InsertTables -> FALSE
+       [] child \in {N("dd"), N("dt"), N("li")} -> FALSE
+       [] OTHER -> ~(child = N("nobr") /\ local = N("nobr"))
+InsertFits(s, node, parent) ==
+  CASE WebIs(s, node, "Text") -> DressIsBlank(s, node) \/ InsertAllows(s, Absent, parent) [] WebIs(s, node, "Element") -> ~WebIsHtml(s, node, {O(s, node).slots.local}) \/ InsertAllows(s, O(s, node).slots.local, parent) [] OTHER -> TRUE
+InsertFitsIn(s, node, name) ==
+  LET local == IF WebIs(s, node, "Element") THEN O(s, node).slots.local ELSE <<>> IN
+  CASE ~WebIsHtml(s, node, {local}) -> ~WebIs(s, node, "Text") \/ name \notin DOMAIN InsertOnly \/ name \notin InsertTables \cup {N("table")} \/ DressIsBlank(s, node)
+    [] name \in DOMAIN InsertOnly -> local \in InsertOnly[name]
+    [] local \in {N("body"), N("frame"), N("frameset"), N("head"), N("html"), N("dd"), N("dt"), N("li")} \cup InsertTables -> FALSE
+    [] OTHER -> ~(local \in DressProhibited /\ name \in InsertInline)
+InsertFixed(s, c, node) ==
+  LET parent == O(s, node).slots.parent
+      ups == SelectSeq(DressUps(s, parent), LAMBDA up : CaretHost(s, up) = c.host)
+      plain == WebSlotOr(s, O(s, c.host).slots.doc, "paragraphs", N("div"))
+      renamed == DressRenamed(s, c, node, plain)
+      split == BlockSplit(s, c, <<node>>)
+      Spread(state, kid) == IF DressFits(state, kid) THEN state ELSE BlockSplit(state, c, <<kid>>)
+  IN IF parent = Null THEN s ELSE IF ~DressIsEditable(s, c, node) \/ InsertFits(s, node, parent) THEN s
+     ELSE IF \E i \in DOMAIN ups : InsertFits(s, node, ups[i]) THEN IF split = s THEN s ELSE InsertFixed(split, c, node)
+     ELSE IF DressFits(s, node) \/ WebIsHtml(s, node, {plain}) \/ ~InsertAllows(s, N("p"), c.host) THEN s
+     ELSE WebFold(Spread, InsertFixed(renamed.s, c, renamed.v), WebChildren(s, node))
+InsertPut(s, host, point, node, isLoose) ==
+  LET c == [host |-> host]
+      isText == WebIs(s, point.node, "Text")
+      size == IF isText THEN Len(O(s, point.node).slots.data) ELSE 0
+      parent == O(s, point.node).slots.parent
+      halved == WebSplitText(s, point.node, point.offset)
+      cut == IF isText /\ point.offset \notin {0, size} THEN halved.s ELSE s
+      into == IF isText THEN parent ELSE point.node
+      offset == IF ~isText THEN point.offset ELSE WebIndex(s, point.node) + (IF point.offset = 0 THEN 0 ELSE 1)
+      kids == WebChildren(cut, into)
+      rest == SubSeq(kids, offset + 1, Len(kids))
+      isBreak == Len(rest) = 1 /\ (IF Len(rest) = 1 THEN WebIsHtml(cut, rest[1], {N("br")}) ELSE FALSE) /\ isLoose
+      isBroken == offset = 0 \/ (IF offset = 0 THEN FALSE ELSE WebIsHtml(cut, kids[offset], {N("br")}))
+      bare == DressFresh(IF isBreak /\ isBroken THEN WebRemove(cut, rest[1]) ELSE cut, host)
+      nodes == IF WebIs(s, node, "DocumentFragment") THEN WebChildren(s, node) ELSE <<node>>
+      below == IF WebIs(s, node, "DocumentFragment") THEN WebDescendants(s, node) ELSE WebInclusiveDescendants(s, node)
+      put == WebInsert(bare, node, into, IF rest = <<>> \/ (isBreak /\ isBroken) THEN Null ELSE rest[1])
+      last == nodes[Len(nodes)]
+      fixed == WebFold(LAMBDA state, one : InsertFixed(DressFresh(state, host), c, one), put, below)
+      left == IF WebIsConnected(fixed, last) THEN last ELSE Null
+  IN IF nodes = <<>> THEN [s |-> s, at |-> point] ELSE [s |-> fixed, at |-> IF left = Null THEN WebPoint(host, WebNodeLength(fixed, host)) ELSE WebPoint(O(fixed, left).slots.parent, WebIndex(fixed, left) + 1)]
+InsertRun(s, c, text) ==
+  LET cleared == EditCleared(s, c.host)
+      point == O(cleared, WebPage(cleared).selected).slots.start
+      parsed == HtmlContextual(cleared, point.node, [text |-> text, options |-> [runScripts |-> True]])
+      made == DressMade(cleared, c, IF c.name = N("insertimage") THEN N("img") ELSE N("hr"))
+      sourced == IF c.name = N("insertimage") THEN WebSetText(made.s, made.v, N("src"), text).s ELSE made.s
+      put == IF c.name = N("inserthtml") THEN InsertPut(parsed.s, c.host, point, Val(parsed), TRUE) ELSE InsertPut(sourced, c.host, point, made.v, c.name = N("insertimage"))
+  IN IF c.name = N("insertimage") /\ text = <<>> THEN [s |-> s, v |-> False] ELSE [s |-> EditFire(EditAt(put.s, put.at), c.host, N("input"), InsertKinds[c.name], Absent).s, v |-> True]
 JoinOf(got, node) == got.cx.known[LayoutTarget(node)].used
 JoinBlock(got, host, node) ==
   IF node = host THEN host ELSE IF ~WebIs(got.s, node, "Element") THEN JoinBlock(got, host, O(got.s, node).slots.parent)
@@ -88948,7 +89862,7 @@ KeyActs(s, at, units, modifiers) ==
        [] isHosted /\ ((isPlain /\ (KeyIsPrinted(units) \/ name = N("Enter"))) \/ name \in {N("Backspace"), N("Delete")}) -> EditHosted(s, host, name, isShifted, modifiers.ctrlKey = True \/ modifiers.altKey = True)
        [] (KeyIsEnter(units) \/ isSpace) /\ (IF element = Null THEN FALSE ELSE LayoutIsUnsummed(s, element)) -> LET clicked == WebClickAsked(s, element, TRUE) IN IF Val(clicked) = True THEN WebToggleDetails(clicked.s, element) ELSE clicked.s
        [] KeyIsEnter(units) -> IF isPressed \/ (IF element = Null THEN FALSE ELSE WebIsLink(s, element)) THEN WebClick(s, element, TRUE) ELSE IF type # <<>> THEN KeySubmits(s, element) ELSE s
-       [] isSpace /\ (isPressed \/ isTicked) -> IF element = at.pressed THEN SetUser(s, [active |-> element]) ELSE s
+       [] isSpace /\ (isPressed \/ isTicked) -> IF element = at.pressed /\ ~WebIsDisabled(s, element) THEN SetUser(s, [active |-> element]) ELSE s
        [] type = N("radio") /\ name \in KeyArrows -> KeyPicksRadio(s, element, name \in {N("ArrowDown"), N("ArrowRight")})
        [] type \in {N("range"), N("number")} /\ name \in KeyArrows -> EditSteps(s, element, name \in {N("ArrowUp"), N("ArrowRight")})
        [] (IF element = Null THEN FALSE ELSE WebIsHtml(s, element, {N("select")})) -> KeyPicksOption(s, element, name)
@@ -89802,20 +90716,19 @@ UserMayPan(s, i, isKept) ==
       isPan == Len(down) = 1 /\ side \in pointer.pans
       isZoom == Len(down) > 1 /\ \A k \in Range(down) : N("pinch-zoom") \in pointers[k].pans
       Take(acc, k) == SetPointer(UserCancel(acc, k), k, [pan |-> "pan"])
-      \* The pan starts where the finger leaves the slop on its way. It stays on the axis that the finger mostly went along, if there's one.
+      \* The pan starts where the finger leaves the slop on its way.
       far == IF isWide THEN NumAbs(dx) ELSE NumAbs(dy)
-      along == IF isWide THEN {N("pan-left"), N("pan-right")} ELSE {N("pan-up"), N("pan-down")}
-      isStraight == ~NumLess(far, NumMul(NumFromInt(2), IF isWide THEN NumAbs(dy) ELSE NumAbs(dx)))
       Past(delta) == NumSub(delta, NumDiv(NumMul(delta, slop), far))
       past == <<Past(dx), Past(dy)>>
   IN IF ~pointer.isThere \/ pointer.pan # Absent \/ (NumLess(NumAbs(dx), slop) /\ NumLess(NumAbs(dy), slop)) THEN s
      ELSE IF isKept \/ pointer.isTapless \/ ~(isPan \/ isZoom) THEN SetPointer(s, i, [pan |-> "kept"])
-     ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPansBy(SetPointer(Take(s, i), i, [movement |-> past, pans |-> IF isStraight THEN pointer.pans \cap along ELSE pointer.pans]), i)
+     ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPansBy(SetPointer(Take(s, i), i, [movement |-> past]), i)
 UserPans(s, i) == UserPansBy(IF UserOf(s).pointers[i].finger = Null THEN s ELSE UserTouches(s, i, N("touchmove")).s, i)
+UserPanHolder(s, finger) == LET panned == UserOf(s).panned IN IF panned = <<>> THEN finger ELSE panned[1][2]
 UserPansBy(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       Along(delta, one, other) == IF one \in pointer.pans \/ other \in pointer.pans THEN LayoutUnits(NumNeg(delta)) ELSE 0
-  IN IF pointer.finger = Null THEN s ELSE UserScrollBy(s, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")), N("pan"))
+  IN IF pointer.finger = Null THEN s ELSE UserScrollBy(s, UserPanHolder(s, pointer.finger), Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")), N("pan"))
 UserHeld(s, task) ==
   LET pointer == UserOf(s).pointers[task.pointer]
       menu == UserMenu(s, pointer, pointer.target)
@@ -89969,7 +90882,7 @@ UserScrollBy(s, node, dx, dy, how) ==
       held == SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)])
       isGliding == IF target = Absent \/ how \notin {N("keys"), N("pages")} THEN FALSE ELSE IF ~isView /\ target = got.doc THEN FALSE ELSE WebSlotOr(got.s, target, "glide", Absent) # Absent
   IN IF node = Null THEN s ELSE IF isStuck /\ isGliding THEN ViewTell(ViewHalt(got.s, target), got.doc, target, [isEnd |-> TRUE, isMoved |-> FALSE, isChanging |-> FALSE, isChanged |-> FALSE]) ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
-     ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)
+     ELSE IF isKept \/ (how = N("pan") /\ UserOf(s).panned # <<>>) THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)
 SliderIs(s, node) == IF node = Null THEN FALSE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) = N("range") /\ ~WebIsDisabled(s, node) ELSE FALSE
 SliderBegin(s, pointer, node) == IF ~SliderIs(s, node) THEN s ELSE SliderMove(SetUser(s, [slider |-> [node |-> node, was |-> WebTextOf(s, node)]]), pointer)
 SliderMove(s, pointer) ==
@@ -90156,18 +91069,29 @@ EditSpaced(s, node, offset, isSpace) ==
       spaces == EditSpaces(to - from, IF isBare THEN TRUE ELSE start.at = 0, IF isBare THEN TRUE ELSE end.at = Len(lines[end.line].items))
   IN IF from = to \/ (hasDouble /\ ~isSpace) THEN s ELSE IF got.cx = Absent THEN s ELSE IF JoinSpacing(got, node)[1] \notin {N("collapse"), N("preserve-breaks")} \/ spaces = SubSeq(units, from + 1, to) THEN s
      ELSE WebReplaceData(got.s, node, from, to - from, spaces).s
-EditApply(s, host, kind, text) ==
+EditSpacedBeside(s, place, kind) ==
+  LET kids == WebChildren(s, place.node)
+      hasAfter == place.offset < Len(kids) /\ kind # N("insertParagraph")
+      hasBefore == place.offset > 0 /\ kind \notin {N("insertParagraph"), N("insertLineBreak")}
+      after == IF ~hasAfter THEN s ELSE IF WebIs(s, kids[place.offset + 1], "Text") THEN EditSpaced(s, kids[place.offset + 1], 0, FALSE) ELSE s
+  IN IF ~hasBefore THEN after ELSE IF WebIs(s, kids[place.offset], "Text") THEN EditSpaced(after, kids[place.offset], Len(O(s, kids[place.offset]).slots.data), FALSE) ELSE after
+EditAt(s, point) == LET selection == WebSelection(s) IN Selection_collapse(selection.s, Val(selection), <<point.node, IntV(point.offset)>>).s
+EditIsBare(s, host) ==
+  LET slots == O(s, WebPage(s).selected).slots IN
+  IF WebPage(s).selected = Null THEN TRUE ELSE ~WebIsIncludingAncestor(s, host, slots.start.node) \/ ~WebIsIncludingAncestor(s, host, slots.end.node)
+EditHasRange(s, host) == IF EditIsBare(s, host) THEN FALSE ELSE LET slots == O(s, WebPage(s).selected).slots IN slots.start # slots.end
+EditCleared(s, host) ==
   LET range == WebPage(s).selected
       slots == O(s, range).slots
-      isBack == kind \in {N("deleteContentBackward"), N("deleteWordBackward")}
+      cut == Range_deleteContents(s, range, <<>>).s
+      joined == JoinCut(cut, host, slots.start, slots.end)
+  IN IF EditIsBare(s, host) THEN EditAt(s, WebPoint(host, 0)) ELSE IF slots.start = slots.end THEN s ELSE IF joined = Absent THEN cut ELSE EditAt(joined.s, joined.at)
+EditApply(s, host, kind, text) ==
+  LET isBack == kind \in {N("deleteContentBackward"), N("deleteWordBackward")}
       isWord == kind \in {N("deleteWordBackward"), N("deleteWordForward")}
-      isBare == IF range = Null THEN TRUE ELSE ~WebIsIncludingAncestor(s, host, slots.start.node) \/ ~WebIsIncludingAncestor(s, host, slots.end.node)
-      placed == IF isBare THEN Selection_collapse(WebSelection(s).s, Val(WebSelection(s)), <<host, IntV(0)>>).s ELSE s
-      At(state, node, offset) == LET selection == WebSelection(state) IN Selection_collapse(selection.s, Val(selection), <<node, IntV(offset)>>).s
-      isRange == IF isBare THEN FALSE ELSE slots.start # slots.end
-      cut == IF isRange THEN Range_deleteContents(placed, range, <<>>).s ELSE placed
-      joined == IF isRange THEN JoinCut(cut, host, slots.start, slots.end) ELSE Absent
-      cleared == IF joined = Absent THEN cut ELSE At(joined.s, joined.at.node, joined.at.offset)
+      At(state, node, offset) == EditAt(state, WebPoint(node, offset))
+      isRange == EditHasRange(s, host)
+      cleared == EditCleared(s, host)
       point == O(cleared, WebPage(cleared).selected).slots.start
       isText == WebIs(cleared, point.node, "Text")
       units == IF isText THEN O(cleared, point.node).slots.data ELSE <<>>
@@ -90189,10 +91113,14 @@ EditApply(s, host, kind, text) ==
           [] OTHER -> At(beside.s, beside.at.node, beside.at.offset)
       place == O(changed, WebPage(changed).selected).slots.start
       spaced ==
-        IF ~WebIs(changed, place.node, "Text") THEN changed ELSE IF kind = N("insertParagraph") /\ 32 \notin Range(O(changed, place.node).slots.data) THEN changed ELSE IF kind # N("insertText") THEN EditSpaced(changed, place.node, place.offset, FALSE)
+        IF ~WebIs(changed, place.node, "Text") THEN EditSpacedBeside(changed, place, kind) ELSE IF kind = N("insertParagraph") /\ 32 \notin Range(O(changed, place.node).slots.data) THEN changed ELSE IF kind # N("insertText") THEN EditSpaced(changed, place.node, place.offset, FALSE)
         ELSE EditSpaced(EditSpaced(changed, place.node, place.offset, 32 \in Range(text)), place.node, place.offset - Len(text), FALSE)
-      edited == IF WebIs(changed, place.node, "Text") THEN At(spaced, place.node, place.offset) ELSE changed
-  IN EditFire(edited, host, N("input"), kind, IF kind = N("insertText") THEN text ELSE Absent).s
+      edited == IF WebIs(changed, place.node, "Text") THEN At(spaced, place.node, place.offset) ELSE spaced
+      doc == O(s, host).slots.doc
+      waiting == DressWaiting(s, doc)
+      isDressed == kind = N("insertText") /\ DOMAIN waiting.states \cup DOMAIN waiting.values # {}
+      dressed == IF isDressed THEN DressTyped(edited, [name |-> <<>>, isCss |-> WebSlotOr(s, doc, "isCssStyled", FALSE), host |-> host], waiting, Len(text)) ELSE edited
+  IN EditFire(dressed, host, N("input"), kind, IF kind = N("insertText") THEN text ELSE Absent).s
 MotionClock(s) ==
   LET state == WebState(s)
       at == state.time - (state.time % 16)
@@ -101610,7 +102538,7 @@ NavGot(s, task) ==
       flags == task.aim.flags \cup CspFlags(csp)
       isTorn == isGiven /\ flags # {} /\ SealIsTop(s, s.realmId) /\ (IF isGiven THEN SealOpener(r.list, NetIsSafeOrigin(there)).value # SealNone.value ELSE FALSE)
       shown == IF framed.isBlocked \/ isTorn THEN NavError ELSE source
-      told == WebFold(LAMBDA t, policy : CspRefuse(t, policy, url, task.r.list), IF isDownload THEN s ELSE NavTimed(framed.s, task), refusals)
+      told == WebFold(LAMBDA t, policy : CspRefuse(t, policy, url, task.r.list), IF isDownload THEN (IF "downloads" \in flags THEN NetGone(s, WebFieldOr(r, "rest", Absent)) ELSE s) ELSE NavTimed(framed.s, task), refusals)
   IN IF WebPage(s).navigation # task.navigation THEN s ELSE IF WebPage(s).portalled # "none" /\ (source \in {Absent, NavError} \/ ~NetIsHttp(url)) THEN PortalStay(told) ELSE IF source = Absent THEN NavStay(told) ELSE PortalShown(NavShow(HeldSave(told, TRUE), [task EXCEPT !.how.directive = directive], url, shown))
 WebFieldOr(record, name, default) == IF name \in DOMAIN record THEN record[name] ELSE default
 NavSource(s, how, url, r) ==
@@ -111181,13 +112109,14 @@ WEBGL_lose_context_loseContext(s, this, a) ==
       slots == Slots(s, context)
       extensions == slots.extensions
       kept == IF "WEBGL_lose_context" \in DOMAIN extensions THEN "WEBGL_lose_context" :> extensions["WEBGL_lose_context"] ELSE <<>>
-      lost == SetSlots(s, context, [loss |-> [isRestorable |-> FALSE], errors |-> <<GLenum.CONTEXT_LOST_WEBGL>>, extensions |-> kept])
+      lost == SetSlots(s, context, [loss |-> [isRestorable |-> FALSE, isComing |-> FALSE], errors |-> <<GLenum.CONTEXT_LOST_WEBGL>>, extensions |-> kept])
   IN IF slots.loss # Absent THEN GlFail(s, context, GLenum.INVALID_OPERATION) ELSE Ok(GlTask(lost, context, "lost"), Undefined)
 WEBGL_lose_context_restoreContext(s, this, a) ==
   LET context == Slots(s, this).context
       loss == Slots(s, context).loss
       isRefused == IF loss = Absent THEN TRUE ELSE ~loss.isRestorable
-  IN IF isRefused THEN GlFail(s, context, GLenum.INVALID_OPERATION) ELSE Ok(GlTask(SetSlots(s, context, [loss |-> [isRestorable |-> FALSE]]), context, "restored"), Undefined)
+  IN IF isRefused THEN GlFail(s, context, GLenum.INVALID_OPERATION) ELSE IF loss.isComing THEN Ok(s, Undefined)
+     ELSE Ok(GlTask(SetSlots(s, context, [loss |-> [loss EXCEPT !.isComing = TRUE]]), context, "restored"), Undefined)
 GlFire(s, context, type) == WebFireWith(s, Slots(s, context).canvas, "WebGLContextEvent", type, [cancelable |-> True])
 GlRunTask(s, task) ==
   LET slots == Slots(s, task.context)
@@ -111197,7 +112126,7 @@ GlRunTask(s, task) ==
       attributes == slots.attributes
       era == GlMark(s)
       fresh == SetSlots(era.s, task.context, [loss |-> Absent, era |-> era.v] @@ [GlStart(slots.version, attributes, IF attributes["alpha"] = True THEN GLenum.RGBA8 ELSE GLenum.RGB8, size) EXCEPT !.extensions = slots.extensions])
-  IN IF task.step = "ready" THEN GlMakeReady(s, task.context, task.fence) ELSE IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE]]) ELSE told.s
+  IN IF task.step = "ready" THEN GlMakeReady(s, task.context, task.fence) ELSE IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE, isComing |-> FALSE]]) ELSE told.s
      ELSE GlFire(GlShow(fresh, task.context), task.context, N("webglcontextrestored")).s
 GlPlane(x, y, c) == [x |-> x, y |-> y, c |-> c]
 GlPlaneAt(plane, x, y) == NumAdd(NumAdd(NumMul(plane.x, x), NumMul(plane.y, y)), plane.c)
@@ -112675,7 +113604,11 @@ WebGLRenderingContextBase_getFramebufferAttachmentParameter(s, this, a) ==
       image == GlImageAt(s, GlPlaceOf(s, held))
       Blank(answer) == IF isTwo THEN answer ELSE GlFailNull(s, this, GLenum.INVALID_ENUM)
       Of(n) == Ok(s, IntV(n))
-  IN CASE target \notin DOMAIN GlFrameTargetsOf(s, this) \/ name \notin (IF isTwo THEN GlMoreAttachmentQueries ELSE GlAttachmentQueries) -> GlFailNull(s, this, GLenum.INVALID_ENUM)
+      isSplit == IF isBoth THEN sides[GLenum.DEPTH_ATTACHMENT] # sides[GLenum.STENCIL_ATTACHMENT] ELSE FALSE
+      \* In WebGL 2.0 browsers look for the image before they look at the name.
+      isMissing == IF ~isTwo \/ frame = Null \/ point \notin GlPoints(s, this) THEN FALSE ELSE isSplit \/ held = Absent
+  IN CASE target \notin DOMAIN GlFrameTargetsOf(s, this) -> GlFailNull(s, this, GLenum.INVALID_ENUM)
+       [] name \notin (IF isTwo THEN GlMoreAttachmentQueries ELSE GlAttachmentQueries) -> GlFailNull(s, this, IF isMissing THEN GLenum.INVALID_OPERATION ELSE GLenum.INVALID_ENUM)
        [] frame = Null /\ ~isTwo -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
        [] frame = Null ->
             CASE point \notin DOMAIN GlDefaultPoints -> GlFailNull(s, this, GLenum.INVALID_ENUM)
@@ -112685,7 +113618,7 @@ WebGLRenderingContextBase_getFramebufferAttachmentParameter(s, this, a) ==
               [] name \in {GLenum.FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL, GLenum.FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE, GLenum.FRAMEBUFFER_ATTACHMENT_TEXTURE_LAYER} -> GlFailNull(s, this, GLenum.INVALID_ENUM)
               [] OTHER -> Of(GlImageFact(s, this, own, name))
        [] point \notin GlPoints(s, this) -> GlFailNull(s, this, GLenum.INVALID_ENUM)
-       [] IF isBoth THEN IF Absent \in Range(sides) THEN Range(sides) # {Absent} ELSE sides[GLenum.DEPTH_ATTACHMENT].object # sides[GLenum.STENCIL_ATTACHMENT].object ELSE FALSE -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
+       [] isSplit -> GlFailNull(s, this, GLenum.INVALID_OPERATION)
        [] name = GLenum.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE -> Of(IF held = Absent THEN GLenum.NONE ELSE IF isLevel THEN GLenum.TEXTURE ELSE GLenum.RENDERBUFFER)
        [] name = GLenum.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME -> IF held = Absent THEN Blank(Ok(s, Null)) ELSE Ok(s, held.object)
        [] held = Absent -> Blank(GlFailNull(s, this, GLenum.INVALID_OPERATION))
