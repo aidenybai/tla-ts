@@ -7486,7 +7486,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     let nextSourcePos = 0;
     for (let index = 0; index < results.length; index++) {
       const matchObj = results[index];
-      const matchLen = getOrdinaryLength(matchObj) ?? 0;
+      const matchLen = Number(getChainData(matchObj, "length"));
       const matched = String(getChainData(matchObj, "0") ?? "");
       const rawPos = getChainData(matchObj, "index");
       const position = Math.max(
