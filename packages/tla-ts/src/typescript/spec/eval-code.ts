@@ -21,7 +21,6 @@ const SK_CALL_EXPRESSION = SK.CallExpression;
 const SK_NEW_EXPRESSION = SK.NewExpression;
 const SK_PARENTHESIZED_EXPRESSION = SK.ParenthesizedExpression;
 const SK_BINARY_EXPRESSION = SK.BinaryExpression;
-const SK_PROPERTY_ACCESS_EXPRESSION = SK.PropertyAccessExpression;
 const SK_VARIABLE_DECLARATION = SK.VariableDeclaration;
 const SK_EXPRESSION_STATEMENT = SK.ExpressionStatement;
 const SK_STRING_LITERAL = SK.StringLiteral;
@@ -233,15 +232,13 @@ const getEvalAliases = (sourceFile: ts.SourceFile, evalPositions: readonly numbe
 const getFunctionCall = (node: ts.CallExpression | ts.NewExpression) => {
   const callee = node.expression;
   const isCall =
-    node.kind === SK_CALL_EXPRESSION &&
-    callee.kind === SK_PROPERTY_ACCESS_EXPRESSION &&
-    (callee as ts.PropertyAccessExpression).name.text === "call";
-  const made = isCall ? (callee as ts.PropertyAccessExpression).expression : callee;
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(callee) &&
+    callee.name.text === "call";
+  const made = isCall ? callee.expression : callee;
   const name = getCalleeName(made);
   const isConstructorCall =
-    node.kind === SK_CALL_EXPRESSION &&
-    made.kind === SK_PROPERTY_ACCESS_EXPRESSION &&
-    name === "constructor";
+    ts.isCallExpression(node) && ts.isPropertyAccessExpression(made) && name === "constructor";
   const kind = isConstructorCall
     ? "normal"
     : name === undefined

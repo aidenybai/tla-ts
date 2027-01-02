@@ -4589,19 +4589,19 @@ const getModelConstants = (config: string) => [
 
 const learnBuiltCode = (
   model: JsTlaModel,
-  getNames: () => ReadonlySet<string>,
+  getModuleNames: () => ReadonlySet<string>,
   known: LearnedKeys,
   compileModule: (builtCode: LearnedKeys) => JsTlaModel | JsTlaScript,
 ): JsTlaModel => ({
   ...model,
   learnKeys: (keys) => {
     const learned = addLearnedKeys(known, keys);
-    const names = getNames();
+    const names = getModuleNames();
     const compiled = keys.some((key) => canNameBinding(key, names))
       ? compileModule(learned)
       : undefined;
     return compiled === undefined || compiled.isScript
-      ? learnBuiltCode(model.learnKeys(keys), getNames, learned, compileModule)
+      ? learnBuiltCode(model.learnKeys(keys), getModuleNames, learned, compileModule)
       : compiled;
   },
 });
