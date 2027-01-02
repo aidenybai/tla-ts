@@ -106,10 +106,10 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.stop).toBe(CLOCK);
   });
 
-  it("stops at the clock that react-dom reads to retry a lazy component", () => {
+  it("stops where React's scheduler orders the tasks of a lazy component", () => {
     const outcome = checkComponents("lazy.tsx", PAGE);
     expect(outcome.node).toEqual(["<p>loading</p>", "<p>loaded</p>"]);
-    expect(outcome.stop).toBe(CLOCK);
+    expect(outcome.stop).toBe(SCHEDULER_CLOCK);
   });
 
   it("renders the page that needs no Suspense", () => {
