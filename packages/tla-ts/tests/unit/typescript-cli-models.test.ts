@@ -3897,6 +3897,47 @@ console.log(JSON.stringify(holds));`,
       });
     });
 
+    it("reads the types that a service imports through its project's paths", () => {
+      const directory = copyFixtures("service");
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "preserve", "moduleResolution": "bundler", "strict": true, "paths": { "@/*": ["./*"] } } }',
+      );
+      writeFileSync(join(directory, "ids.ts"), 'export type Id = "a";\n');
+      const runs = join(directory, "src/runs.ts");
+      writeFileSync(
+        runs,
+        `import type { Id } from "@/ids";\n${readFileSync(runs, "utf8").replace("../store.ts", "@/store").replaceAll('id: "a"', "id: Id")}`,
+      );
+      const result = runCli(directory, ["src"]);
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout)).toContain(trace);
+    });
+
+    it("loads the stand-in that a condition of Node and the service's project names", () => {
+      const directory = copyFixtures("service");
+      writeFileSync(
+        join(directory, "package.json"),
+        '{ "type": "module", "imports": { "#store": { "model": "./store.ts", "default": "./database.ts" } } }',
+      );
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "strict": true, "customConditions": ["model"] } }',
+      );
+      writeFileSync(
+        join(directory, "database.ts"),
+        "export const select = async (id: string) => id;\nexport const update = async (_id: string, _status: string) => {};\n",
+      );
+      const runs = join(directory, "src/runs.ts");
+      writeFileSync(runs, readFileSync(runs, "utf8").replace("../store.ts", "#store"));
+      const result = spawnSync(process.execPath, ["--conditions=model", DIST_CLI, "src"], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout)).toContain(trace);
+    });
+
     it.each([["-simulate"], ["-dfid", "3"]])(
       "stops where %j would check part of the state graph",
       (...flags) => {

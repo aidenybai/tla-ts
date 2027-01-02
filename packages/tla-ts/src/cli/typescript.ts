@@ -1489,12 +1489,13 @@ export const compileServiceDirectory = async (
   }
   const { createLanguageSystem } = await import("../contracts/language-system");
   const { getHostSystem } = await import("../typescript/system");
-  const system = createLanguageSystem(getHostSystem(), "check");
+  const system = createLanguageSystem({ ...getHostSystem(), generatedEntry: path }, "check");
+  const source = getServiceEntry(files);
   const model = (await import("../typescript/spec/model")).compileModelToJsTla(
-    getServiceEntry(files),
+    source,
     path,
     await getJsTlaRuntime(),
-    { ...options, system, isService: true },
+    { ...options, system, compiledText: source, isService: true },
   );
   if (model.isScript) {
     const { SKIPPED_EXPORT } = await import("../typescript/spec/export-lines");

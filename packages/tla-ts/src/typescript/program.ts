@@ -1403,7 +1403,7 @@ const findProject = (
 };
 
 export const getProject = (path: string, system: ProgramSystem) => {
-  if (!system.fileExists(path)) return undefined;
+  if (path !== system.generatedEntry && !system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
   const project =
