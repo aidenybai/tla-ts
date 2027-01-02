@@ -13,8 +13,9 @@
   descent-override: 22.08%;
 }
 /* Arial with the width of Inter's letters and the height of its lines, and Times New Roman with
-   those of TeX Gyre Schola, so that text keeps its rows and its baseline when the fonts load. Each
-   weight and the italic have their own width. Liberation and Arimo or Tinos share the metrics. */
+   those of Whole Earth Modern, so that text keeps its rows and its baseline when the fonts load.
+   Each weight and the italic have their own width. Liberation and Arimo or Tinos share the
+   metrics. */
 @font-face {
   font-family: "Inter Fallback";
   src:
@@ -60,37 +61,25 @@
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Schola Fallback";
+  font-family: "Whole Earth Fallback";
   src:
     local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"),
     local("LiberationSerif"), local("Tinos"), local("Tinos-Regular");
-  font-weight: 100 599;
-  size-adjust: 113.39%;
-  ascent-override: 100.54%;
-  descent-override: 29.1%;
+  size-adjust: 116.64%;
+  ascent-override: 85.73%;
+  descent-override: 17.15%;
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Schola Fallback";
-  src:
-    local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"), local("Liberation Serif Bold"),
-    local("LiberationSerif-Bold"), local("Tinos Bold"), local("Tinos-Bold");
-  font-weight: 600 900;
-  size-adjust: 120.4%;
-  ascent-override: 97.17%;
-  descent-override: 30.73%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Schola Fallback";
+  font-family: "Whole Earth Fallback";
   src:
     local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"),
     local("Liberation Serif Italic"), local("LiberationSerif-Italic"), local("Tinos Italic"),
     local("Tinos-Italic");
   font-style: italic;
-  size-adjust: 111.58%;
-  ascent-override: 101.27%;
-  descent-override: 28.68%;
+  size-adjust: 117.71%;
+  ascent-override: 84.95%;
+  descent-override: 16.99%;
   line-gap-override: 0%;
 }
 @font-face {
@@ -180,7 +169,7 @@
 @theme inline {
   --font-sans:
     "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: "TeX Gyre Schola", "Schola Fallback", Georgia, serif;
+  --font-serif: "Whole Earth Modern", "Whole Earth Fallback", Georgia, serif;
   --font-hand: "Caveat", cursive;
   --font-mono:
     "OpenMono", "OpenMono Fallback", "OpenMono Fallback Consolas", ui-monospace, SFMono-Regular,

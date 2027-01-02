@@ -18,6 +18,9 @@ const licenseBanner = `/**
  * LICENSE file in the root directory of this source tree.
  */`;
 
+const SHARED_MODULES =
+  /\/src\/(?:(?:ast|compile|config|dependencies|instances|java-hash|lazy-body|levels|lexer|pair-map|parser|paths|pretty-print|printer|resolve|source-location|standard-definitions|values)|contracts\/lowered-tags|sany\/(?:generator-def-entries|lexer|nodes|parse-error|source)|step-engine\/(?:engine|heap|limbs|native-values)|tlc\/(?:jar-data|order))\.ts$/;
+
 const TYPESCRIPT_MODULE = "\0typescript";
 
 const getTypeScriptFiles = async () => {
@@ -62,6 +65,7 @@ const stampBuildId = (code: string) =>
 const TEST_ENVIRONMENT = { TMPDIR: realpathSync(tmpdir()), TZ: "UTC" };
 
 const SLOW_TESTS = [
+  "canonical-pages",
   "compile",
   "contracts",
   "contracts-failures",
@@ -206,6 +210,14 @@ export default defineConfig({
     },
     minify: process.env.NODE_ENV === "production" && { codegen: { asciiOnly: true } },
     outDir: "./dist",
+    outputOptions: (options, format) => {
+      if (format !== "es") return;
+      options.codeSplitting = {
+        // HACK: the bundler cuts these into nine files, which slows each check by about 1.5%.
+        groups: [{ name: "expressions", test: SHARED_MODULES }],
+        includeDependenciesRecursively: false,
+      };
+    },
     platform: "neutral",
     plugins: [
       { name: "stamp-build-id", renderChunk: stampBuildId },

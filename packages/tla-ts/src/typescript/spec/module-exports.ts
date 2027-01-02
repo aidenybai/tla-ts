@@ -52,7 +52,7 @@ export const createModuleExports = (checker: ts.TypeChecker) => {
       ? { kind: "named", file: getModule(declaration.parent.moduleSpecifier), name: "default" }
       : undefined;
   };
-  const getEntries = (file: ts.SourceFile): ExportEntries => {
+  const readEntries = (file: ts.SourceFile): ExportEntries => {
     const entries: ExportEntries = { locals: new Map(), indirects: new Map(), stars: [] };
     for (const statement of file.statements) {
       if (ts.isExportDeclaration(statement)) {
@@ -112,6 +112,14 @@ export const createModuleExports = (checker: ts.TypeChecker) => {
         entries.locals.set(statement.name.text, statement.name.text);
       }
     }
+    return entries;
+  };
+  const entriesByFile = new Map<ts.SourceFile, ExportEntries>();
+  const getEntries = (file: ts.SourceFile) => {
+    const known = entriesByFile.get(file);
+    if (known !== undefined) return known;
+    const entries = readEntries(file);
+    entriesByFile.set(file, entries);
     return entries;
   };
   const getExportedNames = (file: ts.SourceFile, visited = new Set<ts.SourceFile>()): string[] => {

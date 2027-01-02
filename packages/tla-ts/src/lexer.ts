@@ -537,14 +537,93 @@ export const scanTokens = (input: string, options: ScanTokensOptions): Token[] =
   const tokens = lexer.tokens;
   let moduleDepth = 0;
 
-  scan: while (lexer.index < source.length) {
+  // V8 discards the code it makes for a loop inside another loop at every turn of the outer one.
+  const skipSpaces = () => {
+    let end = lexer.index + 1;
+    while (source.charCodeAt(end) === CODE_SPACE || source.charCodeAt(end) === CODE_TAB) end++;
+    lexer.index = end;
+  };
+  const skipComment = () => {
+    let depth = 0;
+    do {
+      commentMark.lastIndex = lexer.index;
+      const mark = commentMark.exec(source)?.[0];
+      if (mark === undefined) {
+        lexer.index = source.length;
+        if (lexer.index === tab) return false;
+        throw lexer.createError("Unterminated comment");
+      }
+      lexer.index = commentMark.lastIndex;
+      if (mark === "(*") depth++;
+      else if (mark === "*)") depth--;
+      else {
+        lexer.line++;
+        lexer.columnBase = lexer.index;
+      }
+    } while (depth > 0);
+    return true;
+  };
+  const readString = (characters: string[] | undefined) => {
+    while (source.charCodeAt(lexer.index) !== CODE_QUOTE) {
+      const next = source.charCodeAt(lexer.index);
+      if (lexer.index >= source.length || next === CODE_NEWLINE || next === CODE_RETURN) {
+        if (lexer.index === tab) return false;
+        throw lexer.createError("Unterminated string");
+      }
+      if (next === CODE_BACKSLASH) {
+        const escaped = source[lexer.index + 1];
+        if (!characters) {
+          lexer.index += escaped === '"' || escaped === "\\" ? 2 : 1;
+          continue;
+        }
+        if (escaped === undefined || !'ntrf\\"'.includes(escaped)) {
+          throw lexer.createError("Invalid escape in string");
+        }
+        characters.push(STRING_ESCAPES[escaped] ?? escaped);
+        lexer.advanceOver(2);
+        continue;
+      }
+      let end = lexer.index + 1;
+      for (; end < source.length; end++) {
+        const inner = source.charCodeAt(end);
+        if (
+          inner === CODE_QUOTE ||
+          inner === CODE_BACKSLASH ||
+          inner === CODE_NEWLINE ||
+          inner === CODE_RETURN
+        ) {
+          break;
+        }
+      }
+      characters?.push(source.slice(lexer.index, end));
+      lexer.index = end;
+    }
+    return true;
+  };
+  const pushNumbers = (firstLetter: number) => {
+    while (lexer.index < firstLetter) {
+      const start = lexer.index;
+      if (source.charCodeAt(start) === CODE_UNDERSCORE) {
+        lexer.pushToken("Operator", "_", 1);
+        continue;
+      }
+      const end = skipClass(source, start, DIGIT);
+      const fractionEnd =
+        options.isTlapm && source.charCodeAt(end) === CODE_DOT
+          ? skipClass(source, end + 1, DIGIT)
+          : end;
+      const isDecimal = fractionEnd > end + 1;
+      const number = source.slice(start, isDecimal ? fractionEnd : end);
+      lexer.pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
+    }
+  };
+
+  while (lexer.index < source.length) {
     const index = lexer.index;
     const code = source.charCodeAt(index);
 
     if (code === CODE_SPACE || code === CODE_TAB) {
-      let end = index + 1;
-      while (source.charCodeAt(end) === CODE_SPACE || source.charCodeAt(end) === CODE_TAB) end++;
-      lexer.index = end;
+      skipSpaces();
       continue;
     }
     if (code === CODE_NEWLINE || code === CODE_RETURN) {
@@ -575,23 +654,7 @@ export const scanTokens = (input: string, options: ScanTokensOptions): Token[] =
         lexer.pushToken("Operator", "(*{", 3);
         continue;
       }
-      let depth = 0;
-      do {
-        commentMark.lastIndex = lexer.index;
-        const mark = commentMark.exec(source)?.[0];
-        if (mark === undefined) {
-          lexer.index = source.length;
-          if (lexer.index === tab) break scan;
-          throw lexer.createError("Unterminated comment");
-        }
-        lexer.index = commentMark.lastIndex;
-        if (mark === "(*") depth++;
-        else if (mark === "*)") depth--;
-        else {
-          lexer.line++;
-          lexer.columnBase = lexer.index;
-        }
-      } while (depth > 0);
+      if (!skipComment()) break;
       continue;
     }
     if (code === CODE_DASH && source.startsWith("----", index)) {
@@ -624,40 +687,7 @@ export const scanTokens = (input: string, options: ScanTokensOptions): Token[] =
       const column = lexer.getColumn();
       const characters: string[] | undefined = options.isTlapm ? undefined : [];
       lexer.advanceOver(1);
-      while (source.charCodeAt(lexer.index) !== CODE_QUOTE) {
-        const next = source.charCodeAt(lexer.index);
-        if (lexer.index >= source.length || next === CODE_NEWLINE || next === CODE_RETURN) {
-          if (lexer.index === tab) break scan;
-          throw lexer.createError("Unterminated string");
-        }
-        if (next === CODE_BACKSLASH) {
-          const escaped = source[lexer.index + 1];
-          if (!characters) {
-            lexer.index += escaped === '"' || escaped === "\\" ? 2 : 1;
-            continue;
-          }
-          if (escaped === undefined || !'ntrf\\"'.includes(escaped)) {
-            throw lexer.createError("Invalid escape in string");
-          }
-          characters.push(STRING_ESCAPES[escaped] ?? escaped);
-          lexer.advanceOver(2);
-          continue;
-        }
-        let end = lexer.index + 1;
-        for (; end < source.length; end++) {
-          const inner = source.charCodeAt(end);
-          if (
-            inner === CODE_QUOTE ||
-            inner === CODE_BACKSLASH ||
-            inner === CODE_NEWLINE ||
-            inner === CODE_RETURN
-          ) {
-            break;
-          }
-        }
-        characters?.push(source.slice(lexer.index, end));
-        lexer.index = end;
-      }
+      if (!readString(characters)) break;
       lexer.advanceOver(1);
       tokens.push({
         kind: "String",
@@ -672,21 +702,7 @@ export const scanTokens = (input: string, options: ScanTokensOptions): Token[] =
     if (isInClass(code, IDENTIFIER)) {
       const firstLetter = skipClass(source, index, DIGIT | UNDERSCORE);
       if (!isInClass(source.charCodeAt(firstLetter), LETTER)) {
-        while (lexer.index < firstLetter) {
-          const start = lexer.index;
-          if (source.charCodeAt(start) === CODE_UNDERSCORE) {
-            lexer.pushToken("Operator", "_", 1);
-            continue;
-          }
-          const end = skipClass(source, start, DIGIT);
-          const fractionEnd =
-            options.isTlapm && source.charCodeAt(end) === CODE_DOT
-              ? skipClass(source, end + 1, DIGIT)
-              : end;
-          const isDecimal = fractionEnd > end + 1;
-          const number = source.slice(start, isDecimal ? fractionEnd : end);
-          lexer.pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
-        }
+        pushNumbers(firstLetter);
         continue;
       }
       if (source.startsWith("WF_", index) || source.startsWith("SF_", index)) {

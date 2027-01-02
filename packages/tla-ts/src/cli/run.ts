@@ -6,10 +6,6 @@ import { SAME_NAME, TRANSLATE_NAME } from "./options";
 import { checkSpecs } from "./tlc";
 
 const run = async (args: string[], held: HeldOutput | undefined) => {
-  if (args[0] === "tlapm") {
-    streamWorkerOutput();
-    return reportErrors(async () => (await import("./tlapm")).runTlapm(args.slice(1)));
-  }
   if (args[0] === SAME_NAME) {
     streamWorkerOutput();
     return reportErrors(async () => (await import("./same")).runSame(args.slice(1)));

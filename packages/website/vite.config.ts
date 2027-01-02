@@ -38,14 +38,7 @@ import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
-import {
-  drawBugMap,
-  drawMark,
-  drawMaze,
-  drawStateGraph,
-  drawWeakLink,
-  getPlaces,
-} from "./scripts/card-art";
+import { drawBugMap, drawMark, drawMaze, drawStateGraph, getPlaces } from "./scripts/card-art";
 import { renderArt, renderCard, type SocialCard } from "./scripts/social-card";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
@@ -890,7 +883,7 @@ const logoFiles = (): Plugin => ({
 });
 
 const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
-const ROUTES = ["/playground", "/blog", "/blog/cyber", ...SHELL_ROUTES];
+const ROUTES = ["/playground", "/blog", ...SHELL_ROUTES];
 const CHAPTER_ROUTES = [
   ...DOCS_SLUGS.slice(1).map(getDocsRoute),
   ...BUG_SLUGS.map((slug) => `${BUGS_ROUTE}/${slug}`),
@@ -935,10 +928,9 @@ const writeCards = async (directory: string) => {
   };
   const points = getMapPoints();
   const places = getPlaces(points, 450);
-  const [stateGraph, weakLink, maze, mark, bugMap, dimBugMap] = await Promise.all(
+  const [stateGraph, maze, mark, bugMap, dimBugMap] = await Promise.all(
     [
       drawStateGraph(),
-      drawWeakLink(),
       drawMaze(),
       drawMark(),
       drawBugMap(points, getPlaces(points, 330), "#8a8a8a"),
@@ -954,15 +946,6 @@ const writeCards = async (directory: string) => {
         summary: "Aiden Bai · December 6, 2026",
       },
       stateGraph,
-    ),
-    writeCard(
-      "/blog/cyber",
-      {
-        label: "Blog",
-        title: "I’m really worried about the upcoming cyber apocalypse",
-        summary: "Aiden Bai · December 19, 2026",
-      },
-      weakLink,
     ),
     writeCard(
       "/playground",
@@ -1015,11 +998,8 @@ const loadPrerender = async () => {
   }
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([
-  ["/blog", ["schola-italic.woff2"]],
-  ["/blog/cyber", ["schola-italic.woff2"]],
-]);
+const PRELOADED_FONTS = ["whole-earth-modern.woff2", "inter.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["whole-earth-modern-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 

@@ -2694,6 +2694,84 @@ export const measure = (box: Box) => {
       );
       expect(getReport(native)).toBe(getReport(off));
     });
+
+    const getWritingSource = (most: number) => `interface Item {
+  id: number;
+  next: Item | undefined;
+}
+const KEY = Symbol("key");
+const LATE = Symbol("late");
+const kinds = { even: { label: "even" }, odd: { label: "odd" } };
+interface Registry {
+  count: number;
+  last?: Item;
+  first?: string;
+  items: Item[];
+  [KEY]: number;
+  [LATE]?: number;
+}
+const registry: Registry = { count: 0, first: "none", items: [], [KEY]: 7 };
+const emptied: { only?: number } = { only: 1 };
+const sealed = { size: 0 };
+export class Box {
+  readonly item: Item;
+  constructor(v: 0 | 1 | 2) {
+    this.item = { id: v, next: registry.last };
+    registry.count = registry.count + 1;
+    registry.last = this.item;
+    registry.items.push(this.item);
+    registry[KEY] = v;
+    if (v > 0) delete registry.first;
+    if (v > 1) registry[LATE] = v;
+    if (v > 0) Object.setPrototypeOf(registry, v === 1 ? kinds.odd : kinds.even);
+    delete emptied.only;
+    sealed.size = v;
+    if (v === 2) Object.freeze(sealed);
+  }
+}
+export const measure = (box: Box) => {
+  const size =
+    registry.count * 1000 +
+    registry.items.length * 100 +
+    registry[KEY] * 10 +
+    (registry[LATE] ?? 0) +
+    ("label" in registry ? String(registry.label).length : 0) +
+    (registry.first === undefined ? 0 : 20) +
+    (emptied.only ?? 5) +
+    (Object.isFrozen(sealed) ? sealed.size : 0) +
+    (registry.last === box.item ? 30 : 0);
+  if (size > ${most}) throw new RangeError("size " + size);
+  return size;
+};
+`;
+
+    it("keeps what a constructor writes to the objects that the module made", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), getWritingSource(5000));
+      const url = JSON.stringify(pathToFileURL(join(directory, "model.ts")).href);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `for (const v of [0, 1, 2]) { const model = await import(${url} + "?v=" + v); console.log(model.measure(new model.Box(v))); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      const sizes = node.stdout.trim().split("\n").map(Number);
+      expect(new Set(sizes).size).toBe(3);
+      const largest = Math.max(...sizes);
+      for (const most of [largest, largest - 1]) {
+        writeFileSync(join(directory, "model.ts"), getWritingSource(most));
+        const native = runMode(directory, "differential");
+        expect(native.stderr).toBe("");
+        expect(native.status).toBe(most === largest ? 0 : 14);
+        expect(native.stdout).toContain(
+          most === largest ? "No error has been found" : `"size ${largest}"`,
+        );
+        expect(getReport(native)).toBe(getReport(runMode(directory, "off")));
+      }
+    });
   });
 
   describe("checks no export of a module whose exported functions it calls none of", () => {
@@ -3896,6 +3974,105 @@ console.log(JSON.stringify(holds));`,
         expect(result.status).toBe(1);
       });
     });
+
+    it.each([
+      ["has no include", "src", {}],
+      ["lists its files", "src", { files: ["src/runs.ts"] }],
+      ["includes only a folder of it", "app", { include: ["app/src/**/*.ts"] }],
+    ])(
+      "reads the types that a service imports through its project's paths, where the project %s",
+      (_value, service, roots) => {
+        const directory = copyFixtures("service");
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              module: "preserve",
+              moduleResolution: "bundler",
+              strict: true,
+              paths: { "@/*": ["./*"] },
+            },
+            ...roots,
+          }),
+        );
+        writeFileSync(join(directory, "ids.ts"), 'export type Id = "a";\n');
+        const runs = `import type { Id } from "@/ids";\n${readFileSync(join(directory, "src/runs.ts"), "utf8").replace("../store.ts", "@/store").replaceAll('id: "a"', "id: Id")}`;
+        writeFileSync(join(directory, "src/runs.ts"), runs);
+        mkdirSync(join(directory, "app/src"), { recursive: true });
+        writeFileSync(join(directory, "app/env.ts"), "export const limit = 3;\n");
+        writeFileSync(join(directory, "app/src/runs.ts"), runs);
+        const result = runCli(directory, [service]);
+        expect(result.status).toBe(12);
+        expect(getTraceOutput(result.stdout)).toContain(
+          service === "app" ? trace.replaceAll("runs", "src_runs") : trace,
+        );
+      },
+    );
+
+    it("loads the stand-in that a condition of Node and the service's project names", () => {
+      const directory = copyFixtures("service");
+      writeFileSync(
+        join(directory, "package.json"),
+        '{ "type": "module", "imports": { "#store": { "model": "./store.ts", "default": "./database.ts" } } }',
+      );
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "strict": true, "customConditions": ["model"] } }',
+      );
+      writeFileSync(
+        join(directory, "database.ts"),
+        "export const select = async (id: string) => id;\nexport const update = async (_id: string, _status: string) => {};\n",
+      );
+      const runs = join(directory, "src/runs.ts");
+      writeFileSync(runs, readFileSync(runs, "utf8").replace("../store.ts", "#store"));
+      const result = spawnSync(process.execPath, ["--conditions=model", DIST_CLI, "src"], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(12);
+      expect(getTraceOutput(result.stdout)).toContain(trace);
+    });
+
+    it.each([
+      ['typeof globalThis extends { document: unknown } ? "complete" : "loading"', 12],
+      ['DocumentReadyState extends string ? "loading" : "complete"', 0],
+      ['ReturnType<typeof read> extends string ? "loading" : "complete"', 0],
+    ])("reads the browser's types that a service's project includes: %s", (state, status) => {
+      const directory = copyFixtures("service");
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{ "compilerOptions": { "module": "nodenext", "strict": true } }',
+      );
+      writeFileSync(
+        join(directory, "src/runs.ts"),
+        `let isOpen = false;\nconst keep = (state: string) => { isOpen = state === "complete"; };\nconst read = () => document.readyState;\nexport const open = async (state: ${state}) => keep(state);\nexport const isClosed = () => !isOpen;\n`,
+      );
+      const result = runCli(directory, ["src"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).not.toContain("calls no runs.open");
+    });
+
+    it.each([{ lib: ["ES5"] }, { noLib: true }])(
+      "shows a Map that a service's project declares no type for: %j",
+      (options) => {
+        const directory = copyFixtures("service");
+        writeFileSync(
+          join(directory, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              module: "nodenext",
+              strict: true,
+              allowImportingTsExtensions: true,
+              noEmit: true,
+              ...options,
+            },
+          }),
+        );
+        const result = runCli(directory, ["src"]);
+        expect(result.status).toBe(12);
+        expect(getTraceOutput(result.stdout)).toContain(trace);
+      },
+    );
 
     it.each([["-simulate"], ["-dfid", "3"]])(
       "stops where %j would check part of the state graph",

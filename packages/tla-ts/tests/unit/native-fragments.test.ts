@@ -5,6 +5,7 @@ import { TlaStepEngineFallback } from "../../src/errors";
 import type { Environment } from "../../src/evaluate";
 import { createCheckEnvironment } from "../../src/search";
 import { getFragment, runFragment, type NativePorts } from "../../src/step-engine/native-code";
+import { Raw } from "../../src/step-engine/native-values";
 
 const nest = (condition: Expression): Expression => {
   let nested = condition;
@@ -21,6 +22,7 @@ const createEnvironment = (body: string) =>
       source: `---- MODULE ProgramCode ----
 EXTENDS Naturals
 VARIABLE x
+Table == [key \\in {<<1, "a">>, <<2, "b">>} |-> key[2]]
 RECURSIVE Outer(_, _)
 RECURSIVE Inner(_, _)
 Inner(s, n) == Outer(s, n)
@@ -89,6 +91,30 @@ describe("a fragment without finished native code", () => {
       const inner = natives.fragments.get("Inner@ProgramCode");
       if (!inner) throw new Error("Inner has no native code");
       expect(() => runFragment(inner, [1]), run).toThrow(TlaStepEngineFallback);
+    }
+  });
+});
+
+describe("a fragment that reads a table where the table holds its argument", () => {
+  it.each([
+    ['<<1, "a">>', "a", "none"],
+    ['<<2, "b">>', "b", "b"],
+    ['<<2, "a">>', "none", "none"],
+  ])("reads the entry of %s", (key, entry, entryOfTwo) => {
+    for (const [condition, expected] of [
+      ["TRUE", entry],
+      ["key[1] = 2", entryOfTwo],
+    ]) {
+      const fragment = getFragment(
+        createNatives(
+          createEnvironment(
+            `LET key == ${key} IN IF ${condition} /\\ key \\in DOMAIN Table THEN Table[key] ELSE "none"`,
+          ),
+        ),
+        "Outer@ProgramCode",
+      );
+      if (!fragment) throw new Error("Outer has no native code");
+      expect(runFragment(fragment, [1]), condition).toEqual(new Raw(expected));
     }
   });
 });
