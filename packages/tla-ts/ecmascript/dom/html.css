@@ -270,6 +270,18 @@ input[type="tel" i]:dir(ltr) {
 bdi:dir(rtl) {
   direction: rtl;
 }
+[lang]:lang(zh, ja, ko, ii) {
+  initial-letter-align: ideographic;
+}
+[lang]:lang(hi, mr, ne, pi, kok, brx, mai, sd, sa) {
+  initial-letter-align: hanging;
+}
+[lang]:lang("*-Latn", "*-Cyrl") {
+  initial-letter-align: alphabetic;
+}
+[lang]:lang("*-Hani", "*-Hant", "*-Hans") {
+  initial-letter-align: ideographic;
+}
 address,
 blockquote,
 center,

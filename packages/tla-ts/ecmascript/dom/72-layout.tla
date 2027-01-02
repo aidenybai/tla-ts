@@ -729,7 +729,7 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
       above == LayoutCollapsed(acc.trail)
       plain == Low(lead)
       clear == IF isAnonymous THEN N("none") ELSE kid.v[N("clear")]
-      cleared == LayoutCleared(acc.floats, clear, plain)
+      cleared == IF g.hasInitials THEN InitialCleared(g, acc.floats, kid, LayoutCleared(acc.floats, clear, plain)) ELSE LayoutCleared(acc.floats, clear, plain)
       isCleared == cleared > plain
       isRoot == ~LayoutIsOpenBox(g, kid)
       whole == LayoutBlockWidth(g, box, kid, edges, w, h)
@@ -1115,7 +1115,7 @@ LayoutControlBase(g, box, edges, w, bottom, tall) ==
 LayoutFloat(g, acc, kid, x, y, w, h) == IF g.strip = Absent THEN LayoutFloated(g, acc, kid, x, y, w, h, LayoutAlone(g, kid, w, h)) ELSE StripFloat(g, acc, kid, x, y, w, h)
 LayoutFloated(g, acc, kid, x, y, w, h, alone) ==
   LET side == LayoutSideOf(kid)
-      top == LayoutCleared(acc.floats, kid.v[N("clear")], WebFold(LAMBDA low, one : LayoutMax(low, one.y), y, acc.floats))
+      top == IF g.hasInitials THEN InitialAside(acc.floats, kid, y) ELSE LayoutCleared(acc.floats, kid.v[N("clear")], WebFold(LAMBDA low, one : LayoutMax(low, one.y), y, acc.floats))
       fit == LayoutFit(acc.floats, top, alone.w, alone.h, x, x + w)
       left == IF side = "left" THEN fit.left ELSE fit.right - alone.w
   IN [frags |-> acc.frags \o (IF g.clamp = Absent THEN LayoutShift(alone.frags, left, fit.y) ELSE ClampFloating(g, LayoutShift(alone.frags, left, fit.y))), pending |-> acc.pending \o LayoutShiftWaiting(alone.pending, left, fit.y), floats |-> Append(acc.floats, [side |-> side, x |-> left, y |-> fit.y, w |-> alone.w, h |-> alone.h, contour |-> ContourOf(g, kid, alone.w, alone.h, w)]),
@@ -1404,6 +1404,7 @@ LayoutTight(items, isShut) ==
         LET rest == IF item.k \in {"space", "text"} THEN item.rest ELSE "stay" IN
         CASE rest = "drop" -> [acc EXCEPT !.dropped = @ + item.w]
           [] rest = "hang" \/ (rest = "lean" /\ ~isShut) -> [acc EXCEPT !.hung = @ + item.w]
+          [] rest = "mark" \/ (rest = "allow" /\ ~isShut) -> [w |-> acc.w + acc.dropped + acc.hung, dropped |-> 0, hung |-> item.w]
           \* A character without a width still ends the spaces before it.
           [] item.w = 0 /\ (item.k # "text" \/ LayoutIsGap(item)) -> acc
           \* An edge holds back what hangs, but not a space that the end of the line drops.
@@ -1426,12 +1427,13 @@ LayoutIndent(box, w, place) ==
 LayoutLineSpan(g, box) ==
   LET Items(kids) == QuirkUnwrapped(g, LayoutSpaced(g, box, LayoutTidied(g, box, kids, 0, Absent)))
       items == Items(box.kids)
+      lead == IF g.hasHangs THEN HangLead(g, box, items) ELSE 0
       hasLead == "leads" \in DOMAIN box
       lined == IF hasLead THEN Items(LetterLined(g, box)) ELSE <<>>
       count == IF hasLead THEN Len(box.leads.owners) ELSE 0
       Settled(kid) == LayoutSettled(kid, Absent, g.inward)
-      sized == BreakNarrow(g, [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>)
-      whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
+      sized == BreakNarrow(g, [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" /\ "initial" \notin DOMAIN item THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>)
+      whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" /\ "initial" \notin DOMAIN item THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
       IsFloating(item) == IF item.k = "loose" THEN item.box.flow = "float" ELSE FALSE
       floating == SelectSeq(items, IsFloating)
       narrow == WebFold(LAMBDA acc, item : LayoutMax(acc, LayoutOuterSpan(g, Settled(item.box))[1]), 0, floating)
@@ -1446,11 +1448,11 @@ LayoutLineSpan(g, box) ==
             left == Left(N("left")) + (IF side = "left" THEN wide ELSE 0)
             right == Left(N("right")) + (IF side = "left" THEN 0 ELSE wide)
         IN [acc EXCEPT !.left = left, !.right = right, !.first = IF isNew \/ acc.isPast THEN @ ELSE left + right, !.most = LayoutMax(@, left + right), !.isPast = @ \/ isNew]
-      Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) + LayoutIndent(box, 0, IF i = 1 THEN "first" ELSE IF sized[i - 1].k = "break" THEN "forced" ELSE "soft") + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
+      Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) - (IF i = 1 THEN lead ELSE 0) + LayoutIndent(box, 0, IF i = 1 THEN "first" ELSE IF sized[i - 1].k = "break" THEN "forced" ELSE "soft") + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
       Most(acc) == LayoutMax(acc.most, acc.first + (IF acc.run = <<>> THEN 0 ELSE LayoutTight(BreakTabbed(box, acc.run, acc.indent), TRUE) + acc.indent))
       Begun(most, place) == [most |-> most, run |-> <<>>, indent |-> LayoutIndent(box, 0, place), left |-> 0, right |-> 0, first |-> 0, isPast |-> FALSE]
       Runs(acc, item) == IF item.k = "break" THEN Begun(Most(acc), "forced") ELSE [(IF IsFloating(item) THEN Rowed(acc, item) ELSE acc) EXCEPT !.run = Append(@, item)]
-      runs == WebFold(Runs, Begun(0, "first"), whole)
+      runs == WebFold(Runs, [Begun(0, "first") EXCEPT !.indent = @ - lead], whole)
   IN <<LayoutMax(Chunks[1], narrow), Most(runs)>>
 \* The area for a box in a positioned inline one, from the start of its first fragment to the end of its last one.
 LayoutInlinePort(v, frags) ==
@@ -1476,7 +1478,10 @@ LayoutInlined(g, box, placed) ==
       settled == IF \A i \in DOMAIN placed.pending : placed.pending[i].within = Null THEN placed ELSE [placed EXCEPT !.frags = @ \o held.frags, !.pending = held.pending]
       Left(one) == IF one.within # Null THEN one ELSE [one EXCEPT !.within = box.within[IF one.box.v[N("position")] = N("fixed") THEN 2 ELSE 1]]
   IN IF box.node = Null \/ placed.pending = <<>> THEN placed ELSE IF "within" \notin DOMAIN box THEN settled ELSE [settled EXCEPT !.pending = [i \in DOMAIN settled.pending |-> Left(settled.pending[i])] \o <<>>]
-LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutBesides(LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere, <<>>)), box.v), w, h)
+LayoutTidied(g, box, kids, w, h) ==
+  LET items == LayoutTidy(g, BreakRuns(g, LayoutBesides(LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere, <<>>)), box.v), w, h)
+      seated == IF g.hasInitials THEN InitialSeated(g, box, items, w, h) ELSE items
+  IN IF g.hasHangs THEN HangMarked(g, seated) ELSE seated
 LayoutBreakIn(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].k = "break" THEN i ELSE LayoutBreakIn(items, i + 1)
 LayoutLines(g, box, x, y, w, h, floats) ==
   LET tidied == LayoutTidied(g, box, box.kids, w, h)
@@ -1485,7 +1490,7 @@ LayoutLines(g, box, x, y, w, h, floats) ==
       plain == Leveled(tidied)
       hasLead == "leads" \in DOMAIN box
       items == IF hasLead THEN Leveled(LayoutTidied(g, box, LetterLined(g, box), w, h)) ELSE plain
-      begun == [line |-> <<>>, indent |-> LayoutIndent(box, w, "first"), open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, tall |-> h, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ (IF BalanceIsOn(box) THEN BalanceNone ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
+      begun == [line |-> <<>>, indent |-> LayoutIndent(box, w, "first") - (IF g.hasHangs THEN HangLead(g, box, items) ELSE 0), open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, tall |-> h, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ (IF BalanceIsOn(box) THEN BalanceNone ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
       Lined(at, lack) == LayoutLinesFrom(g, box, items, 1, x, w, h, BalanceBegun(g, box, items, 1, x, w, h, [begun EXCEPT !.told = <<at, lack>>]))
       done == IF g.strip = Absent THEN Lined(0, Absent) ELSE StripLined(g, box, Lined)
   IN IF g.clamp # Absent THEN ClampLined(g, box, done, x, w, h) ELSE LayoutDone(done.frags, done.pending, done.floats, done.bottom, LayoutNoMargin, done.first, done.last) @@ (IF "early" \in DOMAIN done THEN [early |-> done.early] ELSE <<>>)
@@ -1503,10 +1508,11 @@ LayoutTall(g, box, acc, x, w) ==
   LET least == LayoutFont(box.v).line
       isBeside == \E i \in DOMAIN acc.floats : acc.floats[i].y + acc.floats[i].h > acc.bottom
       isPlain == acc.open = <<>> /\ Len(LayoutFont(box.v).faces) < 2 /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
-  IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
+      high == IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
+  IN IF isBeside /\ g.hasInitials THEN LayoutMax(high, InitialDeep(acc.line)) ELSE high
 \* Ends a line, below which the floats go that had no room beside it, and the positioned boxes that would start a line.
 LayoutEnded(g, box, acc, x, w, h, isLast) ==
-  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast), FALSE, FALSE)) ELSE StripFinish(g, box, acc, x, w, isLast)
+  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, InitialFinish(g, box, acc, x, w, isLast), FALSE, FALSE)) ELSE StripFinish(g, box, acc, x, w, isLast)
       Step(got, item) ==
         IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
         ELSE LET by == LayoutNudged(item.box, w, h) IN [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + by[1], y |-> got.bottom + by[2], right |-> x + w + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
@@ -1624,13 +1630,13 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
   LET v == box.v
       root == LayoutFont(LetterRoot(box, acc))
       Above(font) == font.ascent + LayoutHeadroom(font)
-      hung == LayoutHung(acc.line)
+      hung == LayoutHung(IF g.hasHangs THEN HangSettled(acc.line) ELSE acc.line)
       isEmpty == ~LayoutIsFilled(hung)
       band == LayoutWrap(acc.floats, acc.bottom, LayoutTall(g, box, acc, x, w), x, x + w)
       hanging == LayoutSum([i \in DOMAIN hung |-> IF LayoutIsHung(hung[i]) THEN hung[i].w ELSE 0])
       size == LayoutSum([i \in DOMAIN hung |-> hung[i].w]) - hanging
       \* Preserved spaces before a forced break only hang where they have no room.
-      isLean == isLast /\ \E i \in DOMAIN hung : LayoutIsHung(hung[i]) /\ hung[i].isKept
+      isLean == (isLast /\ \E i \in DOMAIN hung : LayoutIsHung(hung[i]) /\ hung[i].isKept) \/ (g.hasHangs /\ \E i \in DOMAIN hung : HangIsAllowed(hung[i]))
       kept == IF isLean THEN LayoutMax(LayoutMin(hanging, band[2] - band[1] - size - acc.indent), 0) ELSE 0
       free == band[2] - band[1] - size - kept - acc.indent
       spare == LayoutMax(free, 0)
@@ -1679,7 +1685,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
             place == BaselineShift(up, item.box.v, Above(font), font.line - Above(font), LAMBDA word : BaselineAt(item.box.v, font, word))
             laid == item.laid
             above == IF laid.base = Absent THEN IF root.up = "none" THEN laid.h ELSE laid.h \div 2 ELSE IF isFlipped THEN laid.h - laid.base ELSE laid.base
-            low == BaselineShift(up, item.box.v, above, laid.h - above, LAMBDA word : IF laid.base = Absent THEN BaselineMade(above, laid.h - above, word) ELSE BaselineAt(item.box.v, font, word))
+            low == IF "initial" \in DOMAIN item THEN 0 ELSE BaselineShift(up, item.box.v, above, laid.h - above, LAMBDA word : IF laid.base = Absent THEN BaselineMade(above, laid.h - above, word) ELSE BaselineAt(item.box.v, font, word))
             edge == Edge(item.box.v)
             isEdged == edge # <<>>
             group == IF isEdged THEN Len(state.groups) + 1 ELSE up.own
@@ -1821,7 +1827,7 @@ LayoutSized(s, doc, sizes, found) ==
       IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : IsColumn(up) \/ (WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up))
       IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known /\ ~IsInside(node)
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
-      bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
+      bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), hasInitials |-> N("initial-letter") \in WebState(ready.s).rares, hasHangs |-> N("hanging-punctuation") \in WebState(ready.s).rares, body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
       g == [tallies |-> TallyAll(bare)] @@ bare
       mode == top[N("writing-mode")]
       way == ModeOut(mode)

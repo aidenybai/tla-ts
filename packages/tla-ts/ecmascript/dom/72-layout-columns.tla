@@ -268,13 +268,13 @@ StripPaged(g, rows, start) ==
 \* Ends a line, which goes to the next column where it doesn't fit or where a break was asked for.
 StripFinish(g, box, acc, x, w, isLast) ==
   LET Ended(was) ==
-        LET line == LayoutFinish(g, box, was, x, w, isLast)
+        LET line == InitialFinish(g, box, was, x, w, isLast)
             column == StripAt(g.strip, was.bottom)
             isBegun == column.i > 0 /\ was.bottom = column.from
             plain == TrimLine(box, was, line, isBegun, FALSE)
         IN BalanceNoted(was, IF plain.bottom <= column.to THEN plain ELSE TrimLine(box, was, line, isBegun, TRUE))
       made == Ended(acc)
-      tall == made.bottom - acc.bottom
+      tall == InitialTall(g, acc, made)
       at == StripAt(g.strip, acc.bottom)
       isTold == Len(acc.rows) + 1 = acc.told[1] /\ acc.bottom > at.from
       end == IF isTold THEN at.next ELSE StripEnd(g.strip, acc.bottom, tall)
