@@ -26,7 +26,7 @@ A separate `*.tla.ts` model of code with I/O, crashes or message passing can dri
 
 - [README](https://tla-ts.com/index.md): How it works, the prompt to give a coding agent, the CLI and benchmarks
 - [Formally Verified TypeScript](https://tla-ts.com/blog): Why I built TLA-ts to formally verify TypeScript with TLA+.
-- [I’m really worried about the upcoming cyber apocalypse](https://tla-ts.com/blog/cyber): Models are getting good at breaking software, and we have 50 years of it to deal with.
+- [I’m really worried about the upcoming cyber apocalypse](https://aidenybai.com/blog/cyber): Models are getting good at breaking software, and we have 50 years of it to deal with.
 - [Playground](https://tla-ts.com/playground): Model check TypeScript in the browser and read the TLA+ it compiles to
 - [Bugs found](https://tla-ts.com/bugs.md): An open index of bugs, with instructions to find, audit and submit one. [bugs.json](https://tla-ts.com/bugs.json) lists every bug
 
