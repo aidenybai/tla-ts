@@ -117,7 +117,6 @@ const {
   isNamespaceImport,
   isNewExpression,
   isNoSubstitutionTemplateLiteral,
-  isNonNullExpression,
   isNumericLiteral,
   isObjectBindingPattern,
   isObjectLiteralExpression,
