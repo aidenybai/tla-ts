@@ -337,8 +337,6 @@ const PLAN_LEAF = 8;
 
 const PLAN_HOLDERS: FunctionValue[] = [];
 
-const PLAN_HASH_TABLE_SIZE = 16384;
-
 const finalizePlanHash = (hash: number) => {
   const first = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
   const second = Math.imul(first ^ (first >>> 13), 0xc2b2ae35);
@@ -351,20 +349,8 @@ const finalizePlanFp = (hash: number) => {
   return second ^ (second >>> 15);
 };
 
-const PLAN_NUM_HASH = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
-  finalizePlanHash(n ^ 0x5bd1e995),
-);
-const PLAN_NUM_FP = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
-  finalizePlanFp(n ^ 0x68e31da4),
-);
 const PLAN_ID_HASH_MUL = Math.imul(ID_HASH, 0x27d4eb2d);
 const PLAN_ID_FP_MUL = Math.imul(ID_FINGERPRINT, 0x165667b1);
-const PLAN_OBJ_ID_HASH = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
-  finalizePlanHash((PLAN_ID_HASH_MUL + PLAN_NUM_HASH[n]) | 0),
-);
-const PLAN_OBJ_ID_FP = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unused, n) =>
-  finalizePlanFp((PLAN_ID_FP_MUL + PLAN_NUM_FP[n]) | 0),
-);
 
 const slotPlanCache = new WeakMap<
   object,
@@ -564,17 +550,10 @@ const computeMadeKeys = (
     const fLeaf = offset + 4;
     offset += PLAN_LEAF;
     if (target > 0) {
-      let hId: number;
-      let fId: number;
-      if (target < PLAN_HASH_TABLE_SIZE) {
-        hId = PLAN_OBJ_ID_HASH[target];
-        fId = PLAN_OBJ_ID_FP[target];
-      } else {
-        const hNum = finalizePlanHash(target ^ 0x5bd1e995);
-        hId = finalizePlanHash((PLAN_ID_HASH_MUL + hNum) | 0);
-        const fNum = finalizePlanFp(target ^ 0x68e31da4);
-        fId = finalizePlanFp((PLAN_ID_FP_MUL + fNum) | 0);
-      }
+      const hNum = finalizePlanHash(target ^ 0x5bd1e995);
+      const hId = finalizePlanHash((PLAN_ID_HASH_MUL + hNum) | 0);
+      const fNum = finalizePlanFp(target ^ 0x68e31da4);
+      const fId = finalizePlanFp((PLAN_ID_FP_MUL + fNum) | 0);
       const hNext = (plan[hLeaf + 3] + hId) | 0;
       if (hNext !== plan[hLeaf + 1]) {
         const mh = (plan[hLeaf] + hNext) | 0;
@@ -591,16 +570,14 @@ const computeMadeKeys = (
       }
     } else {
       const num = -target;
-      const hNext =
-        num < PLAN_HASH_TABLE_SIZE ? PLAN_NUM_HASH[num] : finalizePlanHash(num ^ 0x5bd1e995);
+      const hNext = finalizePlanHash(num ^ 0x5bd1e995);
       if (hNext !== plan[hLeaf + 1]) {
         const mh = (plan[hLeaf] + hNext) | 0;
         const a = Math.imul(mh ^ (mh >>> 16), 0x85ebca6b);
         const b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
         hValues[open] = (hValues[open] - plan[hLeaf + 2] + (b ^ (b >>> 16))) | 0;
       }
-      const fNext =
-        num < PLAN_HASH_TABLE_SIZE ? PLAN_NUM_FP[num] : finalizePlanFp(num ^ 0x68e31da4);
+      const fNext = finalizePlanFp(num ^ 0x68e31da4);
       if (fNext !== plan[fLeaf + 1]) {
         const mf = (plan[fLeaf] + fNext) | 0;
         const a = Math.imul(mf ^ (mf >>> 15), 0x2c1b3c6d);
