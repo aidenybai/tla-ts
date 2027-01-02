@@ -924,10 +924,9 @@ export const listMembers = (host: object): readonly Key[] =>
 
 /** Adds what a write changes in an object that the code names. */
 const addHostWrite = (host: object, write: ResolvedWrite, changes: ChangedKeys) => {
-  const isAny = write.keys.includes(ANY_KEY);
-  if (write.isAdding || isAny) addExtended(changes, host, write.keys);
-  if (write.isAdding) return;
-  for (const key of isAny ? listMembers(host) : write.keys) changes.builtins.add(key);
+  const added = write.keys.filter((key) => !write.isAdding || !Object.hasOwn(host, key));
+  addExtended(changes, host, added);
+  if (!write.isAdding && added.includes(ANY_KEY)) addExtended(changes, host, listMembers(host));
 };
 
 const isOfOwnGlobal = (node: ts.Node) => {

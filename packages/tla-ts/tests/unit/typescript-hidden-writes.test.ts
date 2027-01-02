@@ -1665,8 +1665,17 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value.length === ${count});
     expect(isProved(createDate(2))).toBe(false);
   });
 
+  it("forget JavaScript's own functions beside a module that runs code", () => {
+    expect(
+      isProved(`
+export { runInThisContext } from "node:vm";
+export const read = (): any => [1].map((one) => one)[0];
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
+`),
+    ).toBe(false);
+  });
+
   it.each([
-    ["a module that runs code", 'export { runInThisContext } from "node:vm";'],
     [
       "a write into a prototype",
       "export const change = (value: any) => { Object.assign(Object.prototype, value); };",
@@ -1675,14 +1684,16 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value.length === ${count});
       "a write through a name",
       "export const change = (key: any, value: any) => { const held: any = Object.prototype; held[key] = value; };",
     ],
-  ])("forget JavaScript's own functions beside %s", (_name, neighbor) => {
-    expect(
-      isProved(`
+  ])("forget only what an object inherits beside %s", (_name, neighbor) => {
+    const createRead = (result: string) => `
 ${neighbor}
-export const read = (): any => [1].map((one) => one)[0];
+export const read = (): any => ${result};
 TLA.contract(read, ({ exit }) => exit.ok && exit.value === 1);
-`),
-    ).toBe(false);
+`;
+    expect(isProved(createRead("[1].map((one) => one)[0]"))).toBe(true);
+    expect(isProved(createRead("({} as any).extra === undefined ? 1 : 2"))).toBe(false);
+    expect(isProved(createRead('typeof ({}).toString === "function" ? 1 : 2'))).toBe(false);
+    expect(isProved(createRead("([] as any).extra === undefined ? 1 : 2"))).toBe(false);
   });
 });
 

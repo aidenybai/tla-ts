@@ -74,6 +74,22 @@ const isSame = (left: ts.Expression | string, right: ts.Expression | string): bo
 const getAccessKey = (access: ts.PropertyAccessExpression | ts.ElementAccessExpression) =>
   ts.isPropertyAccessExpression(access) ? access.name.text : access.argumentExpression;
 
+const isPassingOn = (kind: ts.SyntaxKind) =>
+  kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+  kind === ts.SyntaxKind.BarBarToken ||
+  kind === ts.SyntaxKind.QuestionQuestionToken ||
+  kind === ts.SyntaxKind.CommaToken;
+
+const isForEachCallback = (value: ts.Node) => {
+  const call = value.parent;
+  return (
+    ts.isCallExpression(call) &&
+    call.arguments[0] === value &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    call.expression.name.text === "forEach"
+  );
+};
+
 const isLeaving = (statement: ts.Statement): boolean =>
   ts.isBlock(statement)
     ? statement.statements.length > 0 && isLeaving(statement.statements[0])
@@ -131,6 +147,45 @@ export const findResolvedWrites = (
       uses = found;
     }
     return uses.get(declaration) ?? [];
+  };
+
+  const getFunctionName = (owner: ts.Node) => {
+    const holder = getOutermostCast(owner).parent;
+    if (ts.isVariableDeclaration(holder) && isConst(holder)) return holder;
+    return ts.isFunctionDeclaration(owner) ? owner : undefined;
+  };
+
+  const isResultDropped = (node: ts.Node, seen: Set<ts.Node>): boolean => {
+    const value = getOutermostCast(node);
+    const outer = value.parent;
+    if (ts.isExpressionStatement(outer) || ts.isVoidExpression(outer)) return true;
+    if (ts.isAwaitExpression(outer)) return isResultDropped(outer, seen);
+    if (ts.isConditionalExpression(outer)) {
+      return outer.condition !== value && isResultDropped(outer, seen);
+    }
+    if (ts.isBinaryExpression(outer)) {
+      const operator = outer.operatorToken.kind;
+      if (outer.left === value) return operator === ts.SyntaxKind.CommaToken;
+      return isPassingOn(operator) && isResultDropped(outer, seen);
+    }
+    const isReturned = ts.isReturnStatement(outer) || ts.isArrowFunction(outer);
+    const owner = isReturned ? ts.findAncestor(outer, ts.isFunctionLike) : undefined;
+    if (owner === undefined) return false;
+    if (seen.has(owner) || isForEachCallback(getOutermostCast(owner))) return true;
+    seen.add(owner);
+    const declaration = getFunctionName(owner);
+    return (
+      declaration !== undefined &&
+      listUses(declaration).every(
+        (use) =>
+          use === declaration.name ||
+          ts.isImportSpecifier(use.parent) ||
+          ts.isExportSpecifier(use.parent) ||
+          (ts.isCallExpression(use.parent) &&
+            use.parent.expression === use &&
+            isResultDropped(use.parent, seen)),
+      )
+    );
   };
 
   const findHost = (
@@ -198,12 +253,7 @@ export const findResolvedWrites = (
         ? listElements(callee.expression, seen)
         : undefined;
     }
-    const declaration =
-      ts.isVariableDeclaration(holder) && isConst(holder)
-        ? holder
-        : ts.isFunctionDeclaration(owner)
-          ? owner
-          : undefined;
+    const declaration = getFunctionName(owner);
     if (declaration === undefined) return undefined;
     const isExported = (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0;
     if (isExported) return undefined;
@@ -413,9 +463,15 @@ export const findResolvedWrites = (
     const isOfKnown =
       (host !== undefined && host !== globalThis) ||
       (!target.isLinking && (isAdding || !keys.includes(ANY_KEY)));
-    if (!isOfKnown || (isLiteral && !isAdding)) return;
+    if (!isOfKnown || (host === undefined && isLiteral && !isAdding)) return;
     if (keys.some((key) => typeof key === "string" && LINKS.has(key))) return;
     writes.set(node, { host, keys, isAdding });
+    const isGivingBack =
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.expression.getText() === "Object" &&
+      !isResultDropped(node, new Set());
+    if (isGivingBack) return;
     const holder = skipCasts(target.holder);
     holders.add(holder);
     for (const checked of target.checked) holders.add(checked);

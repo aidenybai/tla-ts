@@ -1542,16 +1542,23 @@ export const createHeap = (
     return false;
   };
 
-  const isExtendedBy = (object: JsObject, key: Key, changes: ChangedKeys | undefined) =>
-    changes !== undefined &&
-    changes.extended.size > 0 &&
-    object.host !== undefined &&
-    !object.properties.has(key) &&
-    !Object.hasOwn(object.host, key) &&
-    [changes.extended.get(object.host), changes.extended.get(ANY_KEY)].some(
+  const isExtendedBy = (object: JsObject, key: Key, changes: ChangedKeys | undefined) => {
+    if (changes === undefined || changes.extended.size === 0 || object.host === undefined) {
+      return false;
+    }
+    const written = changes.extended.get(object.host);
+    if (Object.hasOwn(object.host, key)) return written?.has(key) === true;
+    if (object.properties.has(key)) return false;
+    return [written, changes.extended.get(ANY_KEY)].some(
       (keys) =>
         keys?.has(key) === true || keys?.has(typeof key === "symbol" ? ANY_SYMBOL : ANY_KEY),
     );
+  };
+
+  const isGrownBy = (object: JsObject, changes: ChangedKeys | undefined) =>
+    changes !== undefined &&
+    object.host !== undefined &&
+    (hasNames(changes.extended.get(object.host)) || hasNames(changes.extended.get(ANY_KEY)));
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
     if (boundary > 0 && !isInHelper(heap.node)) heap.readPackages(key);
@@ -1606,6 +1613,8 @@ export const createHeap = (
           isOfChanges(object, interruption?.changes.assumed, hasNames)
         : hasNames(heap.unread?.changes.builtins) ||
           hasNames(interruption?.changes.builtins) ||
+          isGrownBy(object, heap.unread?.changes) ||
+          isGrownBy(object, interruption?.changes) ||
           hasNames(keysOfCallers)) ||
       (object.call !== undefined &&
         (hasNames(heap.unread?.changes.named) || hasNames(interruption?.changes.named)))

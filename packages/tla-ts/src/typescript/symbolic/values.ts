@@ -32,7 +32,7 @@ export interface ChangedKeys extends FunctionKeys {
   builtins: Set<Key>;
   /** The members among them of an object that the code names, such as Math, which isn't a prototype. */
   named: Set<Key>;
-  /** The keys that code may give one of JavaScript's own objects that lacks them, or under ANY_KEY any of these objects. */
+  /** The keys that code may write in one of JavaScript's own objects, or under ANY_KEY add to any of them. */
   extended: Map<object | typeof ANY_KEY, Set<Key>>;
   /** What only an export changes of which the proof prints that it changes nothing. */
   assumed: FunctionKeys;

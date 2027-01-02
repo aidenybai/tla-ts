@@ -118,6 +118,69 @@ describe("laws beside an export that adds keys to JavaScript's own objects", () 
     expect(prove(run(body, setup), law).claim).not.toBe("TRUE");
   });
 
+  it.each([
+    ["Object.assign(Math, {});", ""],
+    ["void Object.assign(Math, {});", ""],
+    ["(Object.assign(Math, {}), 1);", ""],
+    ["step > 0 ? Object.assign(Math, {}) : 1;", "const step = 1;"],
+    ["await get();", "const get = async (): Promise<any> => Object.assign(Math, {});"],
+    ["step > 0 && Object.assign(Math, {});", "const step = 1;"],
+    ["get();", "const get = (): any => Object.assign(Math, {});"],
+    ["get();", "function get(): any { return Object.assign(Math, {}); }"],
+    ["[1].forEach(() => Object.assign(Math, {}));", ""],
+  ])("prove them beside %s, which drops the object", (body, setup) => {
+    const code = run(`${body} value.max = () => 7;`, setup, "value: { max: unknown }");
+    expect(prove(code, MAX).claim).toBe("TRUE");
+  });
+
+  it.each([
+    ["const box: any = Object.assign(Math, {}); box.max = () => 7;", ""],
+    ["const box: any = Object.defineProperties(Math, {}); box.max = () => 7;", ""],
+    ["const box: any = 1 && Object.assign(Math, {}); box.max = () => 7;", ""],
+    ["get().max = () => 7;", "const get = (): any => Object.assign(Math, {});"],
+    ["get().max = () => 7;", "function get(): any { return Object.assign(Math, {}); }"],
+    [
+      "(await get()).max = () => 7;",
+      "const get = async (): Promise<any> => Object.assign(Math, {});",
+    ],
+    [
+      "get(2).max = () => 7;",
+      "const get = (left: number): any => left > 0 ? get(left - 1) : Object.assign(Math, {});",
+    ],
+    ["give(Math).max = () => 7;", "const give = (target: any) => Object.assign(target, {});"],
+  ])("refuse them beside %s, which keeps the object", (body, setup) => {
+    expect(prove(run(body, setup), MAX).claim).toBe("refused");
+  });
+
+  it.each([
+    "(Math as any).extra = 1;",
+    "Object.assign(Math, { extra: 1 });",
+    'for (const key of ["extra", "other"]) (Math as any)[key] = 1;',
+    'if (!("extra" in Math)) (Math as any).extra = 1;',
+  ])("refuse a law that lists the keys of Math beside %s", (body) => {
+    const listKeys = (host: string, count: number) =>
+      `(() => { let count = 0; for (const key in ${host}) count += 1; return count === ${count}; })()`;
+    expect(prove(run(body), listKeys("Math", 0)).claim).toBe("refused");
+    expect(prove(run(body), listKeys("JSON", 0)).claim).toBe("TRUE");
+    expect(prove(run(body), listKeys("[step]", 1)).claim).toBe("TRUE");
+    const extend = run(body.replaceAll("Math", "Array.prototype"));
+    expect(prove(extend, listKeys("[step]", 1)).claim).toBe("refused");
+  });
+
+  it("refuse a law that reads an object whose table the export changes", () => {
+    const code = run("table.Math[key] = 5;", "const table: any = { Math };", "key: string");
+    expect(prove(code, MAX).claim).toBe("refused");
+  });
+
+  it("tell a function's own length from the length of a list", () => {
+    const code = run("(Map as any)[key] = 5;", "", "key: string");
+    expect(prove(code, MAP).claim).toBe("TRUE");
+    expect(prove(code, CONCAT).claim).toBe("TRUE");
+    const define = run('Object.defineProperty(Map, "length", { value: 5 });');
+    expect(prove(define, MAP).claim).toBe("TRUE");
+    expect(prove(define, "Map.length === 0 && step < 2").claim).toBe("refused");
+  });
+
   it("refuse them where the key is a parameter that the code doesn't check", () => {
     const code = run("(Math as any)[key] = 7;", "", "key: string");
     expect(prove(code, MAX).claim).toBe("refused");

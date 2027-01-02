@@ -337,7 +337,7 @@ export const createChangeSearch = (
           const host: unknown = Reflect.get(globalThis, name);
           if (!(host instanceof Object)) continue;
           addExtended(changes, host, [ANY_KEY, ANY_SYMBOL]);
-          for (const key of isChangingAny ? listMembers(host) : []) changes.builtins.add(key);
+          if (isChangingAny) addExtended(changes, host, listMembers(host));
         }
       }
       addChanges(changes, written);

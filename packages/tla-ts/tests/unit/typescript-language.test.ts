@@ -269,7 +269,7 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
     [
       "{ size: number }",
       "Reflect.apply(Number.prototype.valueOf, Object.setPrototypeOf(held, Number.prototype), []) === 0",
-      "the primitive that an object may hold",
+      "a write into an object that the state or a parameter holds",
     ],
     ...["{ size: number }", "number[]", "[number]"].flatMap((type) => [
       [
