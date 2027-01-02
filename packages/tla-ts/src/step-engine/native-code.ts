@@ -36,6 +36,7 @@ import {
   createRecord,
   createTuple,
   EMPTY_SET,
+  getEntry,
   getFunctionClass,
   getSequenceElements,
   hashUniqueString,
@@ -2542,6 +2543,44 @@ export const joinBranches = (unit: Unit, left: Code, right: Code): [Rep, string,
   throw new TlaStepEngineFallback(`branches of reps ${left.rep} and ${right.rep}`);
 };
 
+const compileTableRead = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  expression: Expression & { kind: "If" },
+) => {
+  const condition = expression.condition;
+  const read = expression.consequent;
+  if (condition.kind !== "And" || read.kind !== "FunctionApplication") return undefined;
+  const member = condition.operands[condition.operands.length - 1];
+  if (member.kind !== "Apply" || member.operator !== "\\in") return undefined;
+  const key = member.args[0];
+  const domain = member.args[1];
+  if (
+    domain.kind !== "Apply" ||
+    domain.operator !== "DOMAIN" ||
+    domain.args[0].kind !== "Identifier" ||
+    read.function.kind !== "Identifier" ||
+    domain.args[0].name !== read.function.name ||
+    read.args.length !== 1 ||
+    !isLocal(key) ||
+    !isLocal(read.args[0]) ||
+    getLocalName(key) !== getLocalName(read.args[0])
+  ) {
+    return undefined;
+  }
+  const table = compileExpression(unit, scope, read.function).constant;
+  if (typeof table !== "object" || table.kind !== "Function") return undefined;
+  const tests = condition.operands
+    .slice(0, -1)
+    .map((operand) => `${compileTruth(unit, scope, operand)} && `);
+  const argument = convert(unit, compileExpression(unit, scope, key), "raw");
+  const entry = getLocalSlotJs(unit.slotCount++);
+  return {
+    test: `(${tests.join("")}(${entry}=H.getEntry(${addReference(unit, table)},H.tv(${argument})))!==undefined)`,
+    entry: { rep: "raw", js: entry } satisfies Code,
+  };
+};
+
 const compileIf = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -2596,7 +2635,8 @@ const compileIf = (
       js: `((${getLocalSlotJs(local.slot)}!==H.A||H.ic(${getLocalSlotJs(local.slot + 1)},${labels}))?${rest.js}:H.finishIterEnd(${getLocalSlotJs(local.slot + 1)},${value}))`,
     };
   }
-  const test = compileTruth(unit, scope, condition);
+  const read = compileTableRead(unit, scope, expression);
+  const test = read === undefined ? compileTruth(unit, scope, condition) : read.test;
   if (isStop(expression.consequent) || isStop(expression.alternative)) {
     const kept = compileExpression(
       unit,
@@ -2613,7 +2653,7 @@ const compileIf = (
   }
   const version = unit.version;
   unit.branchDepth++;
-  const consequent = compileExpression(unit, scope, expression.consequent);
+  const consequent = read?.entry ?? compileExpression(unit, scope, expression.consequent);
   const after = unit.version;
   unit.version = version;
   const alternative = compileExpression(unit, scope, expression.alternative);
@@ -4787,6 +4827,7 @@ export const HELPERS = {
   createField,
   FIELDS,
   applyFunction,
+  getEntry,
   createRecord,
   updateFunction,
   abrupt,
