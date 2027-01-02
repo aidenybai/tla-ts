@@ -107,12 +107,12 @@ GPUCommandEncoder_copyBufferToBuffer(s, this, a) ==
       isFit == /\ GpuIsUsable(s, source, device) /\ GpuIsUsable(s, target, device) /\ source # target
                /\ GpuBufferHas(s, source, GpuUses.COPY_SRC) /\ GpuBufferHas(s, target, GpuUses.COPY_DST)
                /\ size >= 0 /\ size % 4 = 0 /\ from % 4 = 0 /\ at % 4 = 0 /\ from + size <= GpuSizeOf(s, source) /\ at + size <= GpuSizeOf(s, target)
-  IN GpuEncode(s, this, isFit, [kind |-> "copy", buffers |-> <<target, source>>, at |-> at, from |-> from, size |-> size])
+  IN GpuEncode(s, this, isFit, [kind |-> "copy", buffers |-> <<target, source>>, textures |-> <<>>, at |-> at, from |-> from, size |-> size])
 GPUCommandEncoder_clearBuffer(s, this, a) ==
   LET at == GpuWhole(a[2].value)
       size == IF a[3] = Absent THEN IntegerMax(0, GpuSizeOf(s, a[1]) - at) ELSE GpuWhole(a[3].value)
       isFit == GpuIsUsable(s, a[1], Slots(s, this).device) /\ GpuBufferHas(s, a[1], GpuUses.COPY_DST) /\ size % 4 = 0 /\ at % 4 = 0 /\ at + size <= GpuSizeOf(s, a[1])
-  IN GpuEncode(s, this, isFit, [kind |-> "clear", buffers |-> <<a[1]>>, at |-> at, size |-> size])
+  IN GpuEncode(s, this, isFit, [kind |-> "clear", buffers |-> <<a[1]>>, textures |-> <<>>, at |-> at, size |-> size])
 GPUCommandEncoder_finish(s, this, a) ==
   LET slots == Slots(s, this)
       isFit == slots.isValid /\ slots.phase = "open" /\ slots.groups = 0
@@ -125,8 +125,13 @@ GpuPutBytes(s, buffer, at, source, from, size) == SetSlots(s, buffer, [block |->
 GpuRun(s, command) ==
   CASE command.kind = "copy" -> GpuPutBytes(s, command.buffers[1], command.at, Slots(s, command.buffers[2]).block, command.from, command.size)
     [] command.kind = "clear" -> GpuPutBytes(s, command.buffers[1], command.at, ZeroBlock(command.size), 0, command.size)
-\* §19.2 only asks for the state of what bind groups use, but every browser refuses a command whose buffers are mapped or destroyed.
-GpuIsReady(s, command) == \A i \in DOMAIN command.buffers : Slots(s, command.buffers[i]).phase = "available"
+    [] command.kind = "upload" -> GpuUpload(s, command.place, command.size, command.layout, Slots(s, command.buffers[1]).block)
+    [] command.kind = "download" -> GpuDownload(s, command.place, command.size, command.layout, command.buffers[1])
+    [] command.kind = "transfer" -> GpuTransfer(s, command.target, command.source, command.size)
+\* §19.2 only asks for the state of what bind groups use, but every browser refuses a command whose buffers are mapped or whose buffers or textures are destroyed.
+GpuIsReady(s, command) ==
+  /\ \A i \in DOMAIN command.buffers : Slots(s, command.buffers[i]).phase = "available"
+  /\ \A i \in DOMAIN command.textures : ~Slots(s, command.textures[i]).isDestroyed
 GPUQueue_submit(s, this, a) ==
   LET device == Slots(s, this).device
       list == a[1]
