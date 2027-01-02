@@ -35,6 +35,7 @@ import {
   isLinkedSyncEntry,
   isTypelessModule,
   resolveTypedModule,
+  type ModuleResolver,
   type ResolutionFailure,
 } from "./resolve";
 import {
@@ -6022,6 +6023,7 @@ const loadFiles = (
   system: ProgramSystem,
   realm: HostRealm,
   isPruned: boolean,
+  getResolver: () => ModuleResolver,
 ): { files: ProgramFile[]; isPruning: boolean } => {
   let isPruning = false;
   const unitsEnabled = areModuleUnitsEnabled();
@@ -6151,7 +6153,7 @@ const loadFiles = (
       isPruning: false,
     };
   }
-  const resolveModule = createModuleResolver(fileName, system);
+  const resolveModule = getResolver();
   const resolve = (literal: ts.StringLiteralLike) => {
     const isReq =
       isCallExpression(literal.parent) &&
@@ -7301,6 +7303,8 @@ interface SourceOptions {
   learnedHost?: readonly Value[];
   /** Whether the run can compile again with the variables that a program reads by names it computes. */
   isEnvironmentLearned?: boolean;
+  /** Gives each compile of one run the same answers for the program's imports. */
+  getResolver?: () => ModuleResolver;
 }
 
 const MOST_LEARNED_HOST_KEYS = 20_000;
@@ -7485,6 +7489,9 @@ export const compileToJsTla = (
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
   const learned = options.learned ?? [];
   const baseSystem = options.system ?? getHostSystem();
+  let resolver: ModuleResolver | undefined;
+  const getResolver =
+    options.getResolver ?? (() => (resolver ??= createModuleResolver(fileName, baseSystem)));
   const system = {
     ...baseSystem,
     readLibraries: new Map<LearnedLibrary, string>(
@@ -7557,6 +7564,7 @@ export const compileToJsTla = (
           system,
           runtime.realm,
           isPruned,
+          getResolver,
         );
       const pruned = getOutcome(() => load(true));
       return "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
@@ -7783,6 +7791,7 @@ export const compileToJsTla = (
           model,
           system,
           isEnvironmentLearned: options.isEnvironmentLearned,
+          getResolver,
           learned: [
             ...learned,
             ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
@@ -9228,6 +9237,7 @@ export const compileToJsTla = (
         model,
         system,
         isEnvironmentLearned: options.isEnvironmentLearned,
+        getResolver,
         learned: [
           ...learned,
           ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),

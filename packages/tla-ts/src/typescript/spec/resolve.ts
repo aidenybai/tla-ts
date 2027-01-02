@@ -723,6 +723,8 @@ export const isLinkedSyncEntry = (entry: string, system: ProgramSystem) => {
   );
 };
 
+export type ModuleResolver = ReturnType<typeof createModuleResolver>;
+
 const DECLARATION_FILE = /\.d\.(?:[^/]*\.)?[cm]?ts$/;
 
 export const createModuleResolver = (entry: string, system: ProgramSystem) => {
@@ -877,7 +879,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
 };
 
 export const resolveTypedModule = (
-  resolveModule: ReturnType<typeof createModuleResolver>,
+  resolveModule: ModuleResolver,
   literal: ts.StringLiteralLike,
   isRequire: boolean,
   fileName: string,
