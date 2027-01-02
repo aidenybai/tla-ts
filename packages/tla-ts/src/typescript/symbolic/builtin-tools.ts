@@ -1,3 +1,4 @@
+import { createTextCalls } from "./text-calls";
 import { TlaTypeScriptError } from "../../errors";
 import { isError } from "../../realm-checks";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
@@ -62,6 +63,9 @@ const TEXT_METHODS = new Map<string, SymbolicType>([
 export type Tools = ReturnType<typeof createTools>;
 
 export const createTools = (heap: Heap, globals: JsObject) => {
+  const texts = createTextCalls(heap);
+  heap.readUnit = texts.getUnit;
+
   const requireObject = (given: JsValue): JsObject => {
     const value = heap.toUnderlying(given);
     if (value === given && heap.isObject(value)) return value;
@@ -274,6 +278,24 @@ export const createTools = (heap: Heap, globals: JsObject) => {
             !isStatic && receiver instanceof Symbolic && receiver.type === "string"
               ? TEXT_METHODS.get(name)
               : undefined;
+          const call =
+            host === String.prototype && heap.isText(receiver) ? texts.calls.get(name) : undefined;
+          if (
+            call !== undefined &&
+            [receiver, ...args].some((value) => value instanceof Symbolic) &&
+            [receiver, ...args].every(
+              (value) => isPrimitive(value) || (value instanceof Symbolic && !isUnknown(value)),
+            )
+          ) {
+            for (const value of [receiver, ...args]) {
+              if (value instanceof Symbolic) heap.followText(value);
+            }
+            const samples = args.map((value) =>
+              isPrimitive(value) ? value : value instanceof Symbolic && heap.isText(value) ? "" : 0,
+            );
+            runHost(name, () => Reflect.apply(method, "", samples));
+            return call(receiver, args);
+          }
           if (
             textType !== undefined &&
             args.every((value) => isPrimitive(value) || heap.isText(value))
@@ -284,6 +306,27 @@ export const createTools = (heap: Heap, globals: JsObject) => {
             const samples = args.map((value) => (isPrimitive(value) ? value : ""));
             runHost(name, () => Reflect.apply(method, "", samples));
             return heap.createUnknown(textType);
+          }
+          const given = args[0];
+          if (
+            (method === parseInt || method === parseFloat) &&
+            given instanceof Symbolic &&
+            heap.isText(given) &&
+            !isUnknown(given) &&
+            isPrimitive(args[1])
+          ) {
+            return texts.parseNumber(name, given, args[1]);
+          }
+          const isFormatting =
+            host === Number.prototype && name === "toFixed" && args.every(isPrimitive);
+          if (
+            isFormatting &&
+            receiver instanceof Symbolic &&
+            receiver.type === "number" &&
+            !isUnknown(receiver)
+          ) {
+            runHost(name, () => Reflect.apply(method, 0, args));
+            return texts.formatNumber(receiver, args);
           }
           const what = `${name} of a value that depends on the state`;
           const source = isStatic
@@ -388,6 +431,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     toHost,
     isPattern,
     getHeld,
+    texts,
     addHostMethods,
     addValueOf,
     addToPrimitive,

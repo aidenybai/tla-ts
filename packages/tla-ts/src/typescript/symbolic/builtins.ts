@@ -660,6 +660,9 @@ export const createGlobals = (
   const toNumber = (value: JsValue): JsValue => {
     const primitive = heap.settleNumber(heap.toPrimitive(value, "number"));
     heap.requireDescribed(primitive);
+    if (primitive instanceof Symbolic && heap.isText(primitive) && !isUnknown(primitive)) {
+      return tools.texts.toNumber(primitive);
+    }
     if (isPrimitive(primitive) || heap.isText(primitive)) {
       return heap.toKnownNumber(primitive, "a string's conversion to a number");
     }
@@ -1434,9 +1437,13 @@ export const createGlobals = (
         return createErrorText();
       }
       return [name === undefined ? "Error" : name, message === undefined ? "" : message]
-        .map(heap.toText)
-        .filter((text) => text !== "")
-        .join(": ");
+        .map(heap.getText)
+        .filter((text) => !heap.test(heap.equals(text, "")))
+        .reduce<JsValue>(
+          (known, text, index) =>
+            heap.joinTexts(index === 0 ? "" : heap.joinTexts(known, ": "), text),
+          "",
+        );
     },
   });
   tools.addMethods(errors.constructor, {
@@ -1561,7 +1568,12 @@ export const createGlobals = (
     0,
     (_receiver, args, newTarget) => {
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
-      const symbol = Symbol(args[0] === undefined ? undefined : heap.toText(args[0]));
+      const text = args[0] === undefined ? undefined : heap.getText(args[0]);
+      const symbol = Symbol(typeof text === "string" ? text : undefined);
+      if (text instanceof Symbolic) {
+        heap.followText(text);
+        heap.descriptions.set(symbol, text);
+      }
       heap.addSymbol(symbol);
       return symbol;
     },
@@ -1580,15 +1592,14 @@ export const createGlobals = (
     );
   };
   tools.addMethods(symbols.prototype, {
-    toString: (receiver: JsValue) => String(getSymbol(receiver)),
+    toString: (receiver: JsValue) => heap.describeSymbol(getSymbol(receiver)),
     valueOf: getSymbol,
   });
   tools.addToPrimitive(symbols.prototype, getSymbol);
-  tools.addAccessor(
-    symbols.prototype,
-    "description",
-    (receiver) => getSymbol(receiver).description,
-  );
+  tools.addAccessor(symbols.prototype, "description", (receiver) => {
+    const symbol = getSymbol(receiver);
+    return heap.descriptions.get(symbol) ?? symbol.description;
+  });
 
   const isInteger: Method = (_receiver, args) =>
     args[0] instanceof Quotient || isOpaque(args[0])
@@ -1686,7 +1697,7 @@ export const createGlobals = (
       }
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
       if (args.length === 0) return "";
-      return typeof args[0] === "symbol" ? String(args[0]) : heap.getText(args[0]);
+      return typeof args[0] === "symbol" ? heap.describeSymbol(args[0]) : heap.getText(args[0]);
     },
     String,
   );
@@ -1698,14 +1709,13 @@ export const createGlobals = (
       if (raw === undefined || raw === null) {
         throw heap.createError("TypeError", "Cannot convert undefined or null to object");
       }
-      const parts = tools.list(raw).map(heap.toText);
-      return parts
-        .map((part, index) =>
-          index + 1 < parts.length && index + 1 < args.length
-            ? part + heap.toText(args[index + 1])
-            : part,
-        )
-        .join("");
+      const parts = tools.list(raw).map(heap.getText);
+      return parts.reduce<JsValue>((known, part, index) => {
+        const joined = heap.joinTexts(known, part);
+        return index + 1 < parts.length && index + 1 < args.length
+          ? heap.joinTexts(joined, heap.getText(args[index + 1]))
+          : joined;
+      }, "");
     },
   });
   tools.addHostMethods(strings.constructor, String, true);

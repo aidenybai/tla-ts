@@ -7,7 +7,7 @@ export const FILLED_TEXT = 'STRING \\ {""}';
 
 export type TextPart = string | Symbolic;
 
-type Side = "start" | "end";
+export type Side = "start" | "end";
 
 const dropPart = (parts: readonly TextPart[], size: number, side: Side) => {
   const part = parts.at(side === "end" ? -1 : 0);
@@ -16,7 +16,7 @@ const dropPart = (parts: readonly TextPart[], size: number, side: Side) => {
   return side === "end" ? [...others, part.slice(0, -size)] : [part.slice(size), ...others];
 };
 
-const dropShared = (left: readonly TextPart[], right: readonly TextPart[], side: Side) => {
+export const dropShared = (left: readonly TextPart[], right: readonly TextPart[], side: Side) => {
   let first = left;
   let second = right;
   while (first.length > 0 && second.length > 0) {
@@ -43,6 +43,48 @@ const dropShared = (left: readonly TextPart[], right: readonly TextPart[], side:
 export const dropSharedEnds = (left: readonly TextPart[], right: readonly TextPart[]) => {
   const ends = dropShared(left, right, "start");
   return ends && dropShared(ends.first, ends.second, "end");
+};
+
+/** Whether a text comes before another by what both start with, or undefined where that doesn't tell. */
+export const isStartBelow = (left: readonly TextPart[], right: readonly TextPart[]) => {
+  let first = left;
+  let second = right;
+  while (first.length > 0 && second.length > 0) {
+    const one = first[0];
+    const other = second[0];
+    const isLiteral = typeof one === "string" && typeof other === "string";
+    if (!isLiteral && !isSame(one, other)) return undefined;
+    const size = isLiteral ? Math.min(one.length, other.length) : 0;
+    if (isLiteral && one.slice(0, size) !== other.slice(0, size)) return one < other;
+    first = dropPart(first, size, "start");
+    second = dropPart(second, size, "start");
+  }
+  if (second.length === 0) return false;
+  return second.some((part) => typeof part === "string") ? true : undefined;
+};
+
+/** Whether a text with one part more than a text is longer than it. */
+export const isPartOf = (one: readonly TextPart[], all: readonly TextPart[]) =>
+  one.length === 1 &&
+  all.some((part) => typeof part === "string") &&
+  all.some((part) => isSame(part, one[0]));
+
+const findQuote = (text: string) => {
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === '"') return index;
+    if (text[index] === "\\") index++;
+  }
+  return -1;
+};
+
+/** Whether two texts differ because the first starts with text of a JSON string, which has no quote without a backslash. */
+export const isQuotedApart = (quoted: readonly TextPart[], other: readonly TextPart[]) => {
+  const literal = other[0];
+  const end = typeof literal === "string" ? findQuote(literal) : -1;
+  if (typeof literal !== "string" || end < 0) return false;
+  const after = quoted.slice(1);
+  const middles = dropSharedEnds(after, [literal.slice(end), ...other.slice(1)]);
+  return middles === undefined || (after.length === 0 && middles.second.length > 0);
 };
 
 export const mergeParts = (all: readonly TextPart[]) => {

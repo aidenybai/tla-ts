@@ -53,7 +53,10 @@ const isSourceProved = async (createSource: () => string) => {
     }
   })();
   if (found === null) return false;
-  const theorem = found[1].replaceAll("\\in Int", "\\in -5..5").replaceAll("\\in Nat", "\\in 0..5");
+  const theorem = found[1]
+    .replaceAll("\\in Int", "\\in -5..5")
+    .replaceAll("\\in Nat", "\\in 0..5")
+    .replaceAll("STRING", '{"", "a", "b"}');
   const definition = found[0].slice(0, found[0].indexOf("\n\nTHEOREM"));
   const printed: string[] = [];
   await check({
@@ -2218,4 +2221,130 @@ TLA.contract(put, ({ exit }) => !exit.ok || ${claim});
     expect(isProvable("exit.value < 2")).toBe(true);
     expect(isProvable("exit.value === 0")).toBe(false);
   });
+
+  const isTextProved = (body: string, claim: string) =>
+    isSourceProved(() =>
+      compileSource(`import { TLA } from "tla";
+export const put = (step: () => void, next: () => void): any => { ${body} };
+TLA.contract(put, ({ exit }) => exit.ok && ${claim});
+`),
+    );
+
+  it.each([
+    ["startsWith", "return `run ${step.name}`.startsWith('run ');", "exit.value"],
+    [
+      "startsWith of another text",
+      "return `run ${step.name}`.startsWith('<');",
+      "exit.value === false",
+    ],
+    ["endsWith", "return `<${step.name}>`.endsWith(step.name + '>');", "exit.value"],
+    ["includes", "return `run ${step.name}`.includes(step.name);", "exit.value"],
+    ["indexOf", "return `run ${step.name}`.indexOf('un');", "exit.value === 1"],
+    [
+      "lastIndexOf",
+      "return `${step.name}.ts`.lastIndexOf('.') === step.name.length;",
+      "exit.value",
+    ],
+    ["slice", "return `run ${step.name}`.slice(4) === step.name;", "exit.value"],
+    ["slice from the end", "return `${step.name}.ts`.slice(0, -3) === step.name;", "exit.value"],
+    ["substring", "return `run ${step.name}`.substring(3, 0);", "exit.value === 'run'"],
+    ["a unit", "return `run ${step.name}`[1];", "exit.value === 'u'"],
+    ["at", "return `${step.name}.ts`.at(-1);", "exit.value === 's'"],
+    ["codePointAt", "return `run ${step.name}`.codePointAt(0);", "exit.value === 114"],
+    ["concat", "return 'run '.concat(step.name) === `run ${step.name}`;", "exit.value"],
+    ["toString", "return step.name.toString() === step.name;", "exit.value"],
+    ["trim", "return `  run ${step.name}!  `.trim() === `run ${step.name}!`;", "exit.value"],
+    [
+      "trimEnd after known text",
+      "return `run ${step.name}`.trimEnd().startsWith('run');",
+      "exit.value",
+    ],
+    ["toUpperCase", "return `run ${step.name}`.toUpperCase().startsWith('RUN ');", "exit.value"],
+    ["repeat", "return step.name.repeat(2) === step.name + step.name;", "exit.value"],
+    ["replace", "return `run ${step.name}`.replace('run ', '') === step.name;", "exit.value"],
+    [
+      "replaceAll",
+      "return `a-${next.name.length}-`.replaceAll('-', '+').startsWith('a+');",
+      "exit.value",
+    ],
+    ["split", "return `run ${step.name}`.split(' ')[0];", "exit.value === 'run'"],
+    ["a RegExp", "return /^run /.test(`run ${step.name}`);", "exit.value"],
+    [
+      "a property that no text has",
+      "return (step.name as any).missing;",
+      "exit.value === undefined",
+    ],
+    ["String.raw", "return String.raw`a${step.name}` === `a${step.name}`;", "exit.value"],
+    [
+      "the description of a symbol",
+      "return Symbol(step.name).description === step.name;",
+      "exit.value",
+    ],
+    [
+      "the text of an error",
+      "return String(new Error(`run ${step.name}`)) === `Error: run ${step.name}`;",
+      "exit.value",
+    ],
+    ["Number", "return Number.isNaN(Number(`run ${step.name}`));", "exit.value"],
+    ["the quotes of its JSON", "return JSON.stringify(step.name)[0];", "exit.value === '\"'"],
+    [
+      "its JSON in another text",
+      'return JSON.stringify({ [step.name]: 1 }) === `{"b":7,"${step.name}":1}`;',
+      "exit.value === false",
+    ],
+  ])("follows the text of a caller's name: %s", async (_title, body, claim) => {
+    expect(await isTextProved(body, claim)).toBe(true);
+  });
+
+  it.each([
+    [
+      "lowercase text in two parts",
+      "return `${step.name}a`.toLowerCase() === `${step.name.toLowerCase()}a`;",
+      "exit.value",
+    ],
+    ["a unit of a text that may be empty", "return step.name[0] !== undefined;", "exit.value"],
+    ["trimmed text", "return step.name.trim() === step.name;", "exit.value"],
+    [
+      "a replacement with a pattern of its own",
+      "return step.name.replace('a', '$&$&') === step.name.replace('a', 'aa');",
+      "exit.value",
+    ],
+    [
+      "a replaced text that stays the same",
+      "return step.name.replace('a', 'b') === step.name;",
+      "exit.value",
+    ],
+    [
+      "the first index of a later part",
+      "return `run ${step.name}`.indexOf(step.name);",
+      "exit.value === 4",
+    ],
+    ["a split text", "return step.name.split(',').length;", "exit.value === 1"],
+    [
+      "a slice that ends before it starts",
+      "return step.name.slice(2, 1).length;",
+      "exit.value > 0",
+    ],
+    [
+      "a surrogate pair across parts",
+      "return `\\ud83d${step.name}`.codePointAt(0);",
+      "exit.value === 0xd83d",
+    ],
+    [
+      "a number that isn't one",
+      "const size = Number(step.name); return size === size;",
+      "exit.value",
+    ],
+    ["a longer text than the padding", "return step.name.padStart(3).length;", "exit.value === 3"],
+    [
+      "a key with an unknown description",
+      "const key = Symbol(step.name); try { Object.defineProperty(Object.freeze({}), key, {}); } catch (error: any) { return error.message.includes('Symbol()'); }",
+      "exit.value",
+    ],
+  ])(
+    "proves no false contract about the text of a caller's name: %s",
+    async (_title, body, claim) => {
+      expect(await isTextProved(body, claim)).toBe(false);
+    },
+  );
 });

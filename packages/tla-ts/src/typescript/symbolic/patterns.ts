@@ -1,7 +1,19 @@
+import { getPresent } from "../../get-present";
+import { getRelation } from "./arithmetic";
 import type { Tools } from "./builtin-tools";
 import { listNothing, type Heap } from "./heap";
 import { addIterator } from "./iteration";
-import { createDataProperty, isMaybeBuiltin, JsObject, type JsValue, type Key } from "./values";
+import { UNKNOWN_TEXT } from "./text-parts";
+import {
+  createDataProperty,
+  Impossible,
+  isMaybeBuiltin,
+  isUnknown,
+  JsObject,
+  Symbolic,
+  type JsValue,
+  type Key,
+} from "./values";
 
 const FLAGS = [
   { name: "hasIndices", letter: "d" },
@@ -75,6 +87,26 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     return result;
   };
 
+  const getFollowed = (value: JsValue) => {
+    const text = heap.getText(value);
+    if (!(text instanceof Symbolic) || isUnknown(text)) return undefined;
+    heap.followText(text);
+    return text;
+  };
+
+  const askMatch = (value: JsValue, text: Symbolic) => {
+    const pattern = getPattern(value);
+    if (pattern.sticky) throw heap.refuseValue(UNKNOWN_TEXT);
+    runPattern(value, () => undefined);
+    const start = pattern.flags === "" ? /^\^([\w ]+)$/.exec(pattern.source)?.[1] : undefined;
+    if (start !== undefined) return getPresent(tools.texts.calls.get("startsWith"))(text, [start]);
+    if (/^\w+$/.test(pattern.source) && pattern.flags.replace("g", "") === "") {
+      return getPresent(tools.texts.calls.get("includes"))(text, [pattern.source]);
+    }
+    const label = JSON.stringify([pattern.source, pattern.flags.replace("g", ""), text.value.text]);
+    return heap.getUnknown(`a match of ${label}`, "isMatch");
+  };
+
   const createMatch = (match: RegExpMatchArray | null): JsValue => {
     if (match === null) return null;
     const array = heap.createArray(Array.from(match, tools.fromHost));
@@ -142,6 +174,8 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     },
     test: (receiver, args) => {
       const object = tools.requireObject(receiver);
+      const followed = object.pattern?.global === false ? getFollowed(args[0]) : undefined;
+      if (followed !== undefined) return askMatch(object, followed);
       const text = heap.toText(args[0]);
       const run = heap.get(object, "exec");
       if (object.pattern === undefined && run !== undefined && run !== execute) {
@@ -227,6 +261,25 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     }
   };
 
+  const replaceFollowed = (
+    text: Symbolic,
+    pattern: JsObject | undefined,
+    args: readonly JsValue[],
+    options: { isEvery: boolean },
+  ) => {
+    if (pattern === undefined) {
+      const call = tools.texts.calls.get(options.isEvery ? "replaceAll" : "replace");
+      return getPresent(call)(text, args);
+    }
+    const written = heap.getText(args[1]);
+    const isMatch = heap.test(askMatch(pattern, text));
+    runPattern(pattern, (search) => "".replace(search, ""));
+    if (!isMatch) return text;
+    const known = getPattern(pattern);
+    const label = [text, String(known), written].map(heap.getLabel);
+    return heap.createText(`of replace ${JSON.stringify(label)}`, "STRING");
+  };
+
   const replace = (
     receiver: JsValue,
     args: readonly JsValue[],
@@ -235,6 +288,9 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     requireText(receiver);
     if (options.isEvery) requireGlobal(args[0], "replaceAll");
     return callPatternMethod("replace", [receiver, args[0], args[1]], (pattern) => {
+      const isCalling = args[1] instanceof JsObject && args[1].call !== undefined;
+      const followed = isCalling ? undefined : getFollowed(receiver);
+      if (followed !== undefined) return replaceFollowed(followed, pattern, args, options);
       const text = heap.toText(receiver);
       const searched = pattern === undefined ? heap.toText(args[0]) : "";
       const target = args[1];
@@ -295,6 +351,19 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       requireText(receiver);
       return callPatternMethod("search", [receiver, args[0]], (known) => {
         const pattern = known ?? createSearch(args[0], "");
+        const followed = getFollowed(receiver);
+        if (followed !== undefined) {
+          const source = getPattern(pattern).source;
+          if (!heap.test(askMatch(pattern, followed))) return -1;
+          if (/^\w+$/.test(source) && getPattern(pattern).flags === "") {
+            return getPresent(tools.texts.calls.get("indexOf"))(followed, [source]);
+          }
+          const label = JSON.stringify([String(getPattern(pattern)), followed.value.text]);
+          const index = getPresent(heap.createUnknownCount)(`a search of ${label}`, Infinity);
+          const length = heap.get(followed, "length");
+          if (heap.test(getRelation(">", index, length, heap.node))) throw new Impossible();
+          return index;
+        }
         const text = heap.toText(receiver);
         return runPattern(pattern, (search) => text.search(search));
       });
@@ -302,6 +371,10 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
     split: (receiver, args) => {
       requireText(receiver);
       return callPatternMethod("split", [receiver, args[0], args[1]], (pattern) => {
+        const followed = pattern === undefined ? getFollowed(receiver) : undefined;
+        if (followed !== undefined) {
+          return getPresent(tools.texts.calls.get("split"))(followed, args);
+        }
         const text = heap.toText(receiver);
         const splitter = pattern && copyPattern(pattern, "y");
         const limit =

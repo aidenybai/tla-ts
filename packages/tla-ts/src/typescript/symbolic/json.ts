@@ -3,7 +3,6 @@ import { getRelation } from "./arithmetic";
 import { isNumber, type Tools } from "./builtin-tools";
 import { getKeyValue, type Heap } from "./heap";
 import { isMaybeBuiltin, JsObject, type JsValue, Quotient, Symbolic, TextKey } from "./values";
-import { FILLED_TEXT } from "./text-parts";
 
 const MOST_NESTED = 400;
 
@@ -148,9 +147,7 @@ export const addJson = (
     const filled = text.split(/(\0[^\0]*\0)/).reduce<JsValue>((known, piece) => {
       const part = parts.get(piece);
       if (part === undefined) return heap.joinTexts(known, piece);
-      const isInteger = part.type === "number";
-      const label = `of JSON ${JSON.stringify(part.value.text)}`;
-      return heap.joinTexts(known, isInteger ? part : heap.createText(label, FILLED_TEXT));
+      return heap.joinTexts(known, part.type === "number" ? part : heap.createQuoted(part));
     }, "");
     if (filled instanceof Symbolic) filledTexts.set(filled.value.text, { text, parts });
     return filled;

@@ -75,7 +75,16 @@ import {
   type SymbolicType,
   type TypedArray,
 } from "./values";
-import { dropSharedEnds, FILLED_TEXT, mergeParts, UNKNOWN_TEXT, type TextPart } from "./text-parts";
+import {
+  isPartOf,
+  isQuotedApart,
+  isStartBelow,
+  dropSharedEnds,
+  FILLED_TEXT,
+  mergeParts,
+  UNKNOWN_TEXT,
+  type TextPart,
+} from "./text-parts";
 import {
   ask,
   askInstance,
@@ -342,6 +351,7 @@ interface Hooks {
   createUnknownText: ((place: string) => JsValue) | undefined;
   createUnknownCount: ((place: string, width: number) => JsValue) | undefined;
   unknownTextLengths: Map<string, JsValue>;
+  readUnit: ((text: Symbolic, index: number) => JsValue) | undefined;
 }
 
 interface Ends {
@@ -510,6 +520,9 @@ export const createHeap = (
   const indexKeys = new Map<TextKey, boolean>();
   const followable = new Set<string>();
   const joinedTexts = new Map<string, readonly TextPart[]>();
+  const quotedTexts = new Set<string>();
+  const numericTexts = new Set<string>();
+  const descriptions = new Map<symbol, Symbolic>();
   const literalsOfTexts = new Map<string, Set<string>>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
@@ -893,6 +906,8 @@ export const createHeap = (
       requireKnown(text);
       if (text instanceof Symbolic) followText(text);
     }
+    const isKnownBelow = isStartBelow(listTextParts(left), listTextParts(right));
+    if (isKnownBelow !== undefined) return isKnownBelow;
     const names = `${getLabel(left)} is below ${getLabel(right)}`;
     return !isSame(left, right) && test(getUnknown(names, "isBelow"));
   };
@@ -2115,6 +2130,8 @@ export const createHeap = (
         .map((part) => (typeof part === "string" ? part.length : getTextLength(part)))
         .reduce((sum, length) => getArithmetic("+", sum, length, heap.node));
     }
+    const known = heap.unknownTextLengths.get(text.value.text);
+    if (known !== undefined) return known;
     const literal = [...(literalsOfTexts.get(text.value.text) ?? [])].find((inner) =>
       test(equals(text, inner)),
     );
@@ -2141,7 +2158,11 @@ export const createHeap = (
       const known = prototype.properties.get(key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
       if (key === "length") return getTextLength(value);
-      return get(toConcrete(value, `${key} of a string that depends on the state`), key);
+      if (isArrayIndex(key) && heap.readUnit !== undefined) {
+        followText(value);
+        return heap.readUnit(value, Number(key));
+      }
+      if (isMaybeReplaced(objectPrototype, key)) throw createUnread();
     }
     if (isHiddenValue(value)) return useHidden([], `a read of ${String(key)}`);
     let object: JsObject | null = getObject(value);
@@ -3313,7 +3334,9 @@ export const createHeap = (
     if (!(primitive instanceof Symbolic && primitive.type === "number")) return toText(primitive);
     requireKnown(primitive);
     followText(primitive);
-    return createText(`of ${primitive.value.text}`, FILLED_TEXT);
+    const text = createText(`of ${primitive.value.text}`, FILLED_TEXT);
+    numericTexts.add(text.value.text);
+    return text;
   };
 
   const listTextParts = (text: JsValue): readonly TextPart[] => {
@@ -3327,12 +3350,53 @@ export const createHeap = (
     literalsOfTexts.set(name, (literalsOfTexts.get(name) ?? new Set()).add(literal));
   };
 
+  const lacksText = (parts: readonly TextPart[], searched: string) => {
+    for (let index = 0; index < searched.length; index++) {
+      const unit = searched.charAt(index);
+      const isMissing = parts.every((part) =>
+        typeof part === "string"
+          ? !part.includes(unit)
+          : numericTexts.has(part.value.text) && !/[-+.\deINafinty]/.test(unit),
+      );
+      if (isMissing) return true;
+    }
+    return false;
+  };
+
+  const startsApart = (left: readonly TextPart[], right: readonly TextPart[]) => {
+    const part = left[0];
+    if (!(part instanceof Symbolic)) return false;
+    if (quotedTexts.has(part.value.text)) return isQuotedApart(left, right);
+    const key = keysOfTexts.get(part.value.text);
+    const isIndex = key !== undefined && indexKeys.get(key) === true;
+    return isIndex && typeof right[0] === "string" && !/^\d/.test(right[0]);
+  };
+
+  const describeSymbol = (symbol: symbol) => {
+    const text = descriptions.get(symbol);
+    return text === undefined ? String(symbol) : joinTexts(joinTexts("Symbol(", text), ")");
+  };
+
+  const createQuoted = (text: Symbolic): JsValue => {
+    const quoted = createText(`inside JSON of ${JSON.stringify(text.value.text)}`, "STRING");
+    quotedTexts.add(quoted.value.text);
+    return joinTexts(joinTexts('"', quoted), '"');
+  };
+
   const equalsTexts = (left: JsValue, right: JsValue): JsValue => {
     const middles = dropSharedEnds(listTextParts(left), listTextParts(right));
     if (middles === undefined) return false;
     const first = middles.first;
     const second = middles.second;
     if (first.length === 0 && second.length === 0) return true;
+    if (startsApart(first, second) || startsApart(second, first)) return false;
+    if (isPartOf(first, second) || isPartOf(second, first)) return false;
+    if (first.length === 1 && typeof first[0] === "string" && lacksText(second, first[0])) {
+      return false;
+    }
+    if (second.length === 1 && typeof second[0] === "string" && lacksText(first, second[0])) {
+      return false;
+    }
     const isFilled = [...first, ...second].some((part) => typeof part === "string");
     if (isFilled && (first.length === 0 || second.length === 0)) return false;
     const isSingle = first.length < 2 && second.length < 2;
@@ -3415,11 +3479,17 @@ export const createHeap = (
     isUnknown(value) ||
     (heap.partMode === "refuse" && (hasSkipped() || interruption?.hasOpened === true));
 
+  const requireDescription = (symbol: symbol) => {
+    if (descriptions.has(symbol)) throw refuseValue(UNKNOWN_TEXT);
+    return symbol;
+  };
+
   const toKey = (value: JsValue): Key => {
-    if (typeof value === "string" || typeof value === "symbol") return value;
+    if (typeof value === "string") return value;
+    if (typeof value === "symbol") return requireDescription(value);
     requireDescribed(value);
     const primitive = toPrimitive(value, "string");
-    if (typeof primitive === "symbol") return primitive;
+    if (typeof primitive === "symbol") return requireDescription(primitive);
     const text = isUnknown(primitive) ? toText(primitive) : getText(primitive);
     if (!(text instanceof Symbolic)) return String(text);
     followText(text);
@@ -3540,6 +3610,7 @@ export const createHeap = (
     createUnknownText: undefined,
     createUnknownCount: undefined,
     unknownTextLengths: new Map(),
+    readUnit: undefined,
   };
 
   const heap = {
@@ -3579,6 +3650,11 @@ export const createHeap = (
     listAddedKeys,
     isSameMember,
     isTextBelow,
+    listTextParts,
+    createQuoted,
+    lacksText,
+    descriptions,
+    describeSymbol,
     setMember,
     requireDescribed,
     isUnread,
@@ -3899,6 +3975,8 @@ export const createHeap = (
       primitivesOfSkipped.clear();
       endsOfTexts.clear();
       joinedTexts.clear();
+      quotedTexts.clear();
+      numericTexts.clear();
       literalsOfTexts.clear();
       settledKeys.clear();
       indexKeys.clear();
