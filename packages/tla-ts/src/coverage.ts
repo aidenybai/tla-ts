@@ -330,7 +330,7 @@ export const getCounts = (coverage: Coverage): CoverageCounts => ({
   secondary: coverage.costs.secondary.slice(),
 });
 
-export const setCounts = (coverage: Coverage, counts: CoverageCounts) => {
+const setCounts = (coverage: Coverage, counts: CoverageCounts) => {
   Object.assign(coverage.primary, counts.primary);
   Object.assign(coverage.costs.secondary, counts.secondary);
 };

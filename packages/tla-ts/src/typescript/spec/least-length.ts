@@ -24,7 +24,7 @@ for (const kind of [
   NAMED_KINDS[kind] = 1;
 }
 
-export const getFoldedLiteral = (store: CodeStore, node: CodeNode) => {
+const getFoldedLiteral = (store: CodeStore, node: CodeNode) => {
   if (store.kinds[node] !== CODE_KINDS.Apply || store.counts[node] !== 1) return undefined;
   const name = store.getName(node);
   const literal = store.getOperand(node, 0);

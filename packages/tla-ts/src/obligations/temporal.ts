@@ -300,7 +300,7 @@ const isConstantAt = (scope: Scope | undefined, expression: Expr, boundDepth: nu
 
 const DUMMY_CONST_FRESH: Hyp = getFresh("", "Constant");
 
-export const isConstant = (scope: Scope | undefined, expression: Expr): boolean =>
+const isConstant = (scope: Scope | undefined, expression: Expr): boolean =>
   isConstantAt(scope, expression, 0);
 
 const isClosed = (scope: Scope | undefined, expression: Expr, isBox: boolean): boolean => {
