@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
+import { holdsInNode } from "./contract-harness";
 
 const translate = (code: string, files: Record<string, string> = {}) =>
   compileSymbolicProofSpec({
@@ -965,4 +966,39 @@ TLA.contract(run, ({ exit }) => !exit.ok || exit.value === 1);
   ])("remember the answer for one argument in %s", (result) => {
     expect(isProved(compare(result))).toBe(true);
   });
+});
+
+describe("contracts on an argument and an object that an earlier call made", () => {
+  interface Held {
+    start: string;
+    type: string;
+    store: string;
+    test: string;
+  }
+
+  const HELD: [string, Held][] = [
+    ["a variable", { start: "{ id: 0 }", type: "Key", store: "held = key;", test: "held === key" }],
+    ["a list", { start: "[]", type: "Key[]", store: "held = [key];", test: "held[0] === key" }],
+    [
+      "a field",
+      { start: "{}", type: "{ key?: Key }", store: "held.key = key;", test: "held.key === key" },
+    ],
+    [
+      "a set",
+      { start: "new Set()", type: "Set<Key>", store: "held.add(key);", test: "held.has(key)" },
+    ],
+  ];
+
+  it.each(HELD)(
+    "doesn't take the argument for another object than the one in %s",
+    (_title, held) => {
+      const program = `interface Key { id: number }
+let held: ${held.type} = ${held.start};
+export const make = (): Key => { const key: Key = { id: 1 }; ${held.store} return key; };
+export const find = (key: Key): any => ${held.test};
+TLA.contract(find, ({ exit }) => exit.value === false);`;
+      expect(holdsInNode(program, "[make()]")).toBe(false);
+      expect(isProved(program)).toBe(false);
+    },
+  );
 });

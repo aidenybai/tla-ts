@@ -43,6 +43,10 @@ describe("contracts on a private member of a class", () => {
     ],
     ["is made behind a cast", `${BOX} export const make = (): any => new Box() as unknown;`],
     [
+      "has a name of its own",
+      `const Box = class Inner ${BOX.slice("class Box ".length)}; export const make = (): object => new Box();`,
+    ],
+    [
       "is what an export passes on",
       `${BOX} export const make = (give: (value: { count: number }) => void) => give(new Box());`,
     ],
@@ -60,6 +64,16 @@ describe("contracts on a private member of a class", () => {
       "{ count: number }",
     ],
     ["declares another type of field", `export ${BOX}`, "{ count: string }"],
+    [
+      "nothing makes",
+      `${BOX} export const isBox = (value: object) => Box.is(value); export const make = (): object => ({ count: 1 });`,
+      "{ count: number }",
+    ],
+    [
+      "has the fields of an exported class",
+      `${BOX} const mine = new Box(); export const give = (): number => mine.count; export class Other { count = 0; }`,
+      "{ count: number }",
+    ],
   ])("takes no argument for an instance of a class that %s", (_title, setup, type) => {
     expect(isProved(create(setup, IS_APART, IS_TRUE, type))).toBe(true);
   });

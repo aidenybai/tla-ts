@@ -276,8 +276,6 @@ interface Hooks {
   runStateMethod: StateMethod | undefined;
   unread: Unread | undefined;
   isCallRunning: (() => boolean) | undefined;
-  /** Lists the variables that a function names, or nothing if it has no code or uses an outer this. */
-  listNamed: (callable: JsObject) => readonly (Binding | undefined)[] | undefined;
   getClassNode: (object: JsObject) => ts.Node | undefined;
   /** How the run of an exported function treats a part of a `try` that it can't follow. */
   partMode: "refuse" | "offer" | "offered" | "statement" | "block";
@@ -1034,10 +1032,7 @@ export const createHeap = (
     }
     if (callee.id < builtinCount) requireReadable(callee, receiver, args);
     const replaced = heap.replaceCall?.(callee, receiver, args);
-    if (replaced !== undefined) {
-      noteEffect();
-      return replaced.value;
-    }
+    if (replaced !== undefined) return replaced.value;
     enter();
     const run = callee.call;
     try {
@@ -1049,42 +1044,7 @@ export const createHeap = (
 
   const isHiddenValue = (value: JsValue) => isOpaque(value) && hiddenValues.has(value.key);
 
-  const isMadeSince = (given: readonly Stored[], first: number) => {
-    const seen = new Set<JsObject>();
-    const pending = [...given];
-    while (pending.length > 0) {
-      const value = pending.pop();
-      if (!isMaybeObject(value) || (!(value instanceof Choice) && isHiddenValue(value))) continue;
-      if (!(value instanceof JsObject)) return false;
-      if (value.id < builtinCount || seen.has(value)) continue;
-      if (interruption?.reach?.items.has(value) === true) continue;
-      if (value.id < first) return false;
-      seen.add(value);
-      pending.push(...listParts(value), ...(value.base?.added ?? []));
-      pending.push(...(value.base?.elements.values() ?? []), ...(value.listCaptured?.() ?? []));
-      if (value.call === undefined) continue;
-      const reachable = heap.listNamed(value);
-      if (reachable === undefined) return false;
-      for (const binding of reachable) {
-        if (binding === undefined) continue;
-        const isFixed = binding.kind === "constant" && !isMaybeObject(binding.value);
-        if (binding.id < first && !isFixed) return false;
-        pending.push(binding.value);
-      }
-    }
-    return true;
-  };
-
-  const noteHanding = (given: readonly JsValue[]) => {
-    if (handling === undefined || given.length === 0) return;
-    const split = handling.split;
-    const first = handling.isEscaped ? (split ?? count) : handling.start;
-    if (!isMadeSince(given, first)) noteEffect();
-    else handling = { ...handling, isEscaped: true, split: split && count };
-  };
-
   const useHidden = (args: readonly JsValue[], use: string) => {
-    noteHanding(args.filter((value) => isMaybeObject(value) && !isHiddenValue(value)));
     changeArguments(args);
     throwSometimes(`what ${use} throws`);
     const result = createSkipped(`what ${use} gives`);
@@ -2616,6 +2576,8 @@ export const createHeap = (
     object.id >= builtinCount &&
     getOpenedPath(object) === undefined &&
     object.givenType === undefined &&
+    object.term === undefined &&
+    !object.isCopy &&
     !heap.handed.has(object.origin ?? object);
 
   const isArgument = (object: JsObject, argument: JsObject) => {
@@ -3241,7 +3203,6 @@ export const createHeap = (
     runStateMethod: undefined,
     unread: undefined,
     isCallRunning: undefined,
-    listNamed: () => undefined,
     getClassNode: () => undefined,
     partMode: "refuse",
     isStartingSubject: false,

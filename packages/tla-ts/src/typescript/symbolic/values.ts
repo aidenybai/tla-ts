@@ -10,7 +10,7 @@ export class PrivateName {
   readonly owner: ts.ClassLikeDeclaration | undefined;
   /** The method or accessor that all instances share. */
   shared: Property | undefined = undefined;
-  constructor(id: number, text: string, owner: ts.ClassLikeDeclaration | undefined) {
+  constructor(id: number, text: string, owner?: ts.ClassLikeDeclaration) {
     this.id = id;
     this.text = text;
     this.owner = owner;
@@ -338,7 +338,7 @@ export const isOfOpenKind = (value: JsValue): boolean =>
 /** Whether an object may be a Proxy of the caller or have any prototype. */
 export const isMaybeProxy = (value: JsValue): boolean =>
   value instanceof JsObject &&
-  (isFromCaller(value) || value.givenType !== undefined) &&
+  (value.givenType !== undefined || isFromCaller(value)) &&
   !value.isInstance;
 
 /** Whether an object may be one of JavaScript's own, such as a RegExp or a Number object. */

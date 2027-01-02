@@ -2641,15 +2641,6 @@ export const createInterpreter = (
     );
   };
 
-  heap.listNamed = (callable) => {
-    const code = callable.code;
-    const findNamed = callable.findBinding;
-    if (code === undefined || findNamed === undefined) return undefined;
-    const usage = readUsage(code);
-    const isOuterUsed = ts.isArrowFunction(code) && (usage.hasThis || usage.isCallRead);
-    return isOuterUsed || usage.hasSuper ? undefined : [...usage.names].map(findNamed);
-  };
-
   heap.getClassNode = (object) => classes.get(object)?.node;
 
   heap.listHandedReach = (held) =>
@@ -3041,7 +3032,7 @@ export const createInterpreter = (
 
   const disposeThrown = (disposer: JsValue, value: JsValue) => {
     try {
-      heap.handle(() => heap.call(disposer, value, []));
+      heap.call(disposer, value, []);
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw heap.refuseValue("an error that hides another one from a using declaration");
