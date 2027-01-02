@@ -64,6 +64,7 @@ export class ConversionTable {
   private states: Value[] = [];
   private inputs: Value[] = [];
   private results: Value[] = [];
+  private readonly held: Uint8Array;
   private previousEntry = -1;
   private previousState: Value | undefined = undefined;
   private pendingHash = 0;
@@ -72,11 +73,17 @@ export class ConversionTable {
   private pendingState: Value = false;
   private pendingInput: Value = false;
 
+  constructor(hookCount: number) {
+    this.held = new Uint8Array(hookCount);
+  }
+
+  holds(source: State, converter: number) {
+    this.setSource(source);
+    return this.held[converter] === 1;
+  }
+
   find(source: State, converter: number, state: Value, input: Value) {
-    if (source !== this.source) {
-      this.source = source;
-      this.clear();
-    }
+    this.setSource(source);
     const stateKey = state === this.previousState ? this.previousEntry + 1 : 0;
     const hash = getConversionHash(converter, stateKey, input);
     this.pendingHash = hash;
@@ -115,11 +122,18 @@ export class ConversionTable {
     this.states.push(this.pendingState);
     this.inputs.push(this.pendingInput);
     this.results.push(result);
+    this.held[this.pendingConverter] = 1;
     if (this.hashes.length * 2 > this.slots.length) {
       this.slots = new Int32Array(this.slots.length * 2);
       for (let index = 0; index < this.hashes.length; index++) this.insert(index);
     } else this.insert(entry);
     this.setPrevious(entry);
+  }
+
+  private setSource(source: State) {
+    if (source === this.source) return;
+    this.source = source;
+    this.clear();
   }
 
   private setPrevious(entry: number) {
@@ -142,6 +156,7 @@ export class ConversionTable {
     this.states.length = 0;
     this.inputs.length = 0;
     this.results.length = 0;
+    this.held.fill(0);
     this.setPrevious(-1);
   }
 }
