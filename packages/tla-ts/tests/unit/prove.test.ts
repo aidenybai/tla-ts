@@ -280,6 +280,38 @@ THEOREM ASSUME ASSUME ${fact.join(", ")} PROVE H(0), ${known.join(", ")}
   );
 
   it.each([
+    { count: 10, given: String.raw`\A x : H(x)`, backend: "zenon" as const, status: "proved" },
+    { count: 20, given: String.raw`\A x : H(x)`, backend: "zenon" as const, status: "proved" },
+    { count: 10, given: "TRUE", backend: "smt" as const, status: "failed" },
+  ])(
+    "decides a LevelComparison step whose fact relates $count constants in both directions with $backend",
+    async (step) => {
+      const createContext = (prefix: string, size: number) => {
+        const names = Array.from({ length: size }, (_value, index) => `${prefix}${index}`);
+        return [
+          ...names.map((name) => `NEW ${name}`),
+          ...names.flatMap((left) =>
+            names.filter((right) => right !== left).map((right) => `E(${left}, ${right})`),
+          ),
+        ].join(", ");
+      };
+      const result = await prove({
+        cache: false,
+        backends: [{ name: step.backend, timeLimitMs: 500 }],
+        source: `---- MODULE Clique ----
+EXTENDS TLAPS
+CONSTANTS E(_, _), H(_)
+THEOREM ASSUME ASSUME ${createContext("c", step.count)} PROVE H(0),
+               ${createContext("d", step.count - 1)}, ${step.given}
+        PROVE H(0)
+  BY LevelComparison
+====`,
+      });
+      expect(result.obligations[0].status).toBe(step.status);
+    },
+  );
+
+  it.each([
     ["E(y2, y0)", "proved"],
     ["TRUE", "failed"],
   ])(

@@ -588,28 +588,41 @@ const groupByOpenNames = (choicesByPremise: Renaming[][]) => {
       choicesByPremise: [choices, ...joined.flatMap((group) => group.choicesByPremise)],
     });
   }
-  return groups;
+  return groups.map((group) => group.choicesByPremise);
+};
+
+const isInterchangeable = (choicesByPremise: Renaming[][], left: Scope, right: Scope) => {
+  const swapTarget = (target: Scope) =>
+    target === left ? right : target === right ? left : target;
+  return choicesByPremise.every((choices) => {
+    const affected = choices
+      .map((choice) => [...choice.values()])
+      .filter((targets) => targets.includes(left) || targets.includes(right));
+    const known = new Set(affected.map((targets) => targets.map((target) => target.size).join()));
+    return affected.every((targets) =>
+      known.has(targets.map((target) => swapTarget(target).size).join()),
+    );
+  });
 };
 
 const hasCommonChoice = (choicesByPremise: Renaming[][]): boolean => {
   const kept = dropConflicts(choicesByPremise);
   if (kept.some((choices) => choices.length === 0)) return false;
   return groupByOpenNames(kept).every((group) => {
-    const open = [...listCommonTargets(group.choicesByPremise)].filter(
-      (entry) => entry[1].size > 1,
-    );
+    const open = [...listCommonTargets(group)].filter((entry) => entry[1].size > 1);
     const [name, targets] = open.reduce((least, entry) =>
       entry[1].size < least[1].size ? entry : least,
     );
-    return targets
-      .values()
-      .some((target) =>
-        hasCommonChoice(
-          group.choicesByPremise.map((choices) =>
-            choices.filter((choice) => (choice.get(name) ?? target) === target),
-          ),
-        ),
+    const failed: Scope[] = [];
+    for (const target of targets) {
+      if (failed.some((other) => isInterchangeable(group, other, target))) continue;
+      const settled = group.map((choices) =>
+        choices.filter((choice) => (choice.get(name) ?? target) === target),
       );
+      if (hasCommonChoice(settled)) return true;
+      failed.push(target);
+    }
+    return false;
   });
 };
 
