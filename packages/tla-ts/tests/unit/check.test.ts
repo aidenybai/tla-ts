@@ -24333,6 +24333,18 @@ Next == /\\ x = 0
     },
   );
 
+  it("charges the violating state's set again as a postcondition prints CounterExample, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, TLC, TLCExt\nVARIABLE x\nInit == x = {}\nNext == x' = SUBSET {1, 2}\nInv == x = {}\nPost == PrintT(CounterExample.state)\n====",
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nPOSTCONDITION Post",
+    );
+    expect(lines?.at(1)).toEqual([
+      "line 5, col 9 to line 5, col 26 of module M: 2",
+      "|line 5, col 14 to line 5, col 26 of module M: 3:16",
+      "||line 5, col 21 to line 5, col 26 of module M: 3",
+    ]);
+  });
+
   it("charges a set of functions that membership compares with a model value, as TLC does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers\nCONSTANT m\nVARIABLE x\nInit == x = 0\nNext == (LET S == [{1} -> {1, 2}] IN m \\notin {S}) /\\ x' = x\n====",

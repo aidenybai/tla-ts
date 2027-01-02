@@ -843,7 +843,10 @@ export const createTraceBuilder = (context: TraceContext) => {
           context.tracedSteps.set(traceStep, {
             state: toRecord(step.state),
             action,
-            alias: postconditionAliases[position]?.result,
+            alias:
+              alias === undefined
+                ? toRecord(postconditionStates[position])
+                : postconditionAliases[position]?.result,
           });
         }
         return traceStep;
