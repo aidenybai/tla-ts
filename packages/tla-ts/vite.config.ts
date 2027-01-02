@@ -98,6 +98,7 @@ const SLOW_TESTS = [
   "typescript-cli-throws",
   "typescript-clock",
   "typescript-clock-cover",
+  "typescript-clock-held",
   "typescript-code-store",
   "typescript-compared-times",
   "typescript-comparisons",

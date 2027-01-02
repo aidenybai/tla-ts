@@ -6,7 +6,7 @@ import {
   TlaInvariantError,
 } from "./errors";
 import { parse } from "./parser";
-import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import { canonicalCounts, isCheckKept, createCanonicalOperators } from "./js-tla-canonical";
 import { JS_TLA_REFINED_OPERATORS } from "./js-tla-refined";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
@@ -3363,7 +3363,7 @@ export const natives: Natives = {
   getOverrides: (name, callReplaced, definitionNames, maxHeapObjects, learner) => {
     if (name === "ESCanonical") {
       return [
-        ...JS_TLA_CANONICAL_OPERATORS,
+        ...createCanonicalOperators(callReplaced),
         ...JS_TLA_REFINED_OPERATORS,
         createDefine(callReplaced)("RandomStepEnd", 2, (args) => {
           const state = getValue(args[0]);

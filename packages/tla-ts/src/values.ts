@@ -330,11 +330,11 @@ export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
-export const CLOCK_BITS = REJECTION_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = CLOCK_BITS + PAGE_SIZE / 32;
+export const HOST_NUMBER_BITS = REJECTION_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = HOST_NUMBER_BITS + PAGE_SIZE / 32;
 
 const hasClassBits = (edges: Int32Array) => {
-  for (let word = PROMISE_BITS; word < CLOCK_BITS; word++) {
+  for (let word = PROMISE_BITS; word < HOST_NUMBER_BITS; word++) {
     if (edges[word] !== 0) return true;
   }
   return false;
@@ -348,14 +348,14 @@ const hasAnyMaterializedRecord = (records: (Value | undefined)[]) => {
 };
 
 const hasRejectionBits = (edges: Int32Array) => {
-  for (let word = REJECTION_BITS; word < CLOCK_BITS; word++) {
+  for (let word = REJECTION_BITS; word < HOST_NUMBER_BITS; word++) {
     if (edges[word] !== 0) return true;
   }
   return false;
 };
 
-const hasClockBits = (edges: Int32Array) => {
-  for (let word = CLOCK_BITS; word < EDGE_STARTS; word++) {
+const hasHostNumberBits = (edges: Int32Array) => {
+  for (let word = HOST_NUMBER_BITS; word < EDGE_STARTS; word++) {
     if (edges[word] !== 0) return true;
   }
   return false;
@@ -384,7 +384,7 @@ export class CanonicalPage implements FunctionValue {
   origin: CanonicalPage | undefined = undefined;
   findStored: ((record: Value) => Value) | undefined = undefined;
   hasRejection: boolean;
-  hasClock: boolean;
+  hasHostNumbers: boolean;
   hasClassBits: boolean;
   hasMaterializedRecords: boolean;
 
@@ -412,7 +412,7 @@ export class CanonicalPage implements FunctionValue {
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
-    this.hasClock = hasClockBits(edges);
+    this.hasHostNumbers = hasHostNumberBits(edges);
     this.hasClassBits = hasClassBits(edges);
     this.hasMaterializedRecords = hasAnyMaterializedRecord(records);
   }
