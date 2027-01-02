@@ -196,7 +196,7 @@ export class PrettyWriter {
     for (let power = 10; power <= rest; power *= 10) last++;
     const end = last + 1;
     do {
-      const quotient = Math.floor(rest / 10);
+      const quotient = (rest / 10) | 0;
       bytes[last--] = ZERO + rest - quotient * 10;
       rest = quotient;
     } while (rest > 0);
@@ -239,7 +239,7 @@ export class PrettyWriter {
 
   private writeAtom(start: number, value: Value) {
     if (typeof value === "number") {
-      return Number.isInteger(value) ? this.writeInteger(start, value) : UNPARSED;
+      return (value | 0) === value ? this.writeInteger(start, value) : UNPARSED;
     }
     if (typeof value === "string") return this.writeString(start, value);
     if (typeof value === "boolean") return this.writeAscii(start, value ? "TRUE" : "FALSE");
