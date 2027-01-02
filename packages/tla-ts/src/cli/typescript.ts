@@ -1489,7 +1489,18 @@ export const compileServiceDirectory = async (
   }
   const { createLanguageSystem } = await import("../contracts/language-system");
   const { getHostSystem } = await import("../typescript/system");
-  const system = createLanguageSystem({ ...getHostSystem(), generatedEntry: path }, "check");
+  const { getProject } = await import("../typescript/program");
+  const host = getHostSystem();
+  const projectFile = files
+    .map((file) => getSlashPath(join(dirname(path), file)))
+    .find((file) => getProject(file, host) !== undefined);
+  const system = createLanguageSystem(
+    {
+      ...host,
+      generatedEntry: projectFile === undefined ? undefined : { path, projectFile },
+    },
+    "check",
+  );
   const source = getServiceEntry(files);
   const model = (await import("../typescript/spec/model")).compileModelToJsTla(
     source,

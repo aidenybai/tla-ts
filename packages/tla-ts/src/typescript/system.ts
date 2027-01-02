@@ -84,10 +84,15 @@ export type LearnedLibrary =
   | "brotliDecoder"
   | "brotliEncoder";
 
+interface GeneratedEntry {
+  path: string;
+  projectFile: string;
+}
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
-  generatedEntry?: string;
+  generatedEntry?: GeneratedEntry;
   readLibraries?: ReadonlyMap<LearnedLibrary, string>;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
