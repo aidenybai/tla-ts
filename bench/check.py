@@ -6,7 +6,7 @@ for j in D['jobs']:
     if only:
         w=[1 for t in only.split(',') if t in j['id']]
         if not w: continue
-    k=load.index(min(load)); load[k]+=j['cost']+2
+    k=load.index(min(load)); load[k]+=j['cost']/20+2
     if k==part: jobs.append(j)
 dirs={}
 for j in jobs: dirs.setdefault(j['path'],set()).add(j['cwd'].split('/',1)[1] if '/' in j['cwd'] else '')
@@ -44,6 +44,6 @@ with ThreadPoolExecutor(1 if NOTES else 4) as ex:
         isbad=any('DIFF' in l for l in diff) or (c and (c[2] not in('undefined','0') or c[4] not in('undefined','0')))
         bad+=bool(isbad)
         if isp or isbad: print('CHK',j['id'],code,c,r[-1:] ,flush=True)
-        else: print('NOP',j['id'],code,r[-1:],why[:2],flush=True)
+        else: print('NOP',j['id'],code,r[-1:],why[:2],*([] if r else [t[-300:].replace('\n',' / ')]),flush=True)
         if isbad: print('BAD',j['id']); print('\n'.join(diff[:14]),flush=True)
 print('CHKSUM',mode,part,'jobs',n,'packed',packed,'bad',bad)
