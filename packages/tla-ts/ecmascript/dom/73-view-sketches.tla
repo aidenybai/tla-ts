@@ -154,7 +154,8 @@ SketchPiece(got, at, frag) ==
       isIdle == IF isVideo THEN poster = Absent /\ MediaOf(s, element).ready < 2 ELSE IF node.type = "pseudo" THEN FALSE ELSE IF WebIsHtml(s, element, {N("canvas")}) THEN CanvasOf(s, element).mode = "none" ELSE FALSE
       asked == IF poster # Absent THEN [url |-> poster.url, density |-> OneNum, state |-> "available", data |-> poster] ELSE IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, IF shown = Null THEN element ELSE shown).current
       request == FilmFaced(got, LayoutTarget(node), asked)
-      hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null)
+      isButton == IF node.type = "pseudo" \/ ~WebIsHtml(s, element, {N("input")}) THEN FALSE ELSE WebInputType(s, element) = N("image") /\ ImageOf(s, element).current.data # Absent
+      hasRequest == ~isPainted /\ ~isShot /\ (stands # Absent \/ poster # Absent \/ local \in {N("img"), N("image")} \/ shown # Null \/ isButton)
       source == IF isPainted THEN <<>> ELSE IF hasRequest THEN SketchUrl(request) ELSE IF local = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       aspect == SketchAspect(SvgAspectSeen(s, element))
       fit == IF name = N("image") THEN aspect[1] ELSE Value(N("object-fit"))
@@ -163,7 +164,7 @@ SketchPiece(got, at, frag) ==
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
       isHoused == IF ~hasRequest \/ frag.k # "box" \/ isShape \/ isBare THEN FALSE ELSE IF request.data = Absent THEN FALSE ELSE request.data.isVector /\ ~VectorIsPlain(request.data.bytes)
       frame == IF node.type = "pseudo" \/ stands # Absent \/ shown # Null THEN 0 ELSE WebFrameOf(s, element)
-      isPicture == ~isBare /\ ~isShot /\ ~isIdle /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null) /\ node.type # "pseudo"))
+      isPicture == ~isBare /\ ~isShot /\ ~isIdle /\ (stands # Absent \/ poster # Absent \/ ((local \in {N("img"), N("canvas"), N("image")} \/ shown # Null \/ isButton) /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchPlain \/ isPicture THEN <<>> ELSE name
                  [] FieldShows(s, element) -> IF local = N("textarea") /\ Value(N("resize")) # N("none") THEN N("a handle to resize;") ELSE <<>>
                  [] GaugeKind(s, element) # "none" \/ (GaugeIsTick(s, element) /\ Value(N("appearance")) = N("none")) -> <<>>
