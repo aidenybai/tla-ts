@@ -57,6 +57,14 @@ const EXPORTED_FILE = /\bexport\s*\*/;
 
 const WORD = /[\w$]+/g;
 
+const EXPORTED_NAMES = /\bexport\s*\{[^{}]*\}/g;
+
+const leaveRenamed = (list: string) =>
+  list
+    .split(",")
+    .filter((name) => /\sas\s/.test(name))
+    .join();
+
 const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
 
 const isComparing = (kind: ts.SyntaxKind) =>
@@ -650,7 +658,8 @@ export const createPackageSearch = (
       if (NAMELESS_USE.test(text) || (program.has(path) && EXPORTED_FILE.test(text))) {
         return undefined;
       }
-      for (const word of text.match(WORD) ?? []) counts.set(word, (counts.get(word) ?? 0) + 1);
+      const code = program.has(path) ? text : text.replace(EXPORTED_NAMES, leaveRenamed);
+      for (const word of code.match(WORD) ?? []) counts.set(word, (counts.get(word) ?? 0) + 1);
     }
     return counts;
   };

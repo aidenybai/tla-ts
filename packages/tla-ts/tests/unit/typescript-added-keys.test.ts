@@ -284,7 +284,7 @@ describe("laws beside an export that replaces a built-in under a computed name",
     ],
     [
       "a callback that gets the list",
-      'const names: string[] = ["min"]; export const add = () => { names.forEach((_name, _index, whole) => { whole.push("max"); }); };',
+      'const names: string[] = ["min"]; export const add = () => { names.forEach((_name, _index, whole) => { if (whole.length < 2) whole.push("max"); }); };',
       LOOP,
     ],
     [
@@ -360,6 +360,12 @@ export const load = (text: string): number => {
 
   it.each([
     "(Object.assign as any).call(...[null, Math], box, { max: () => 5 });",
+    "Reflect.apply(Object.assign, ...[null, [Math, { max: () => 5 }]], [box]);",
+    "const list: any = [null, [Math, { max: () => 5 }]]; Reflect.apply(Object.assign, ...list, [box]);",
+    "const list: any = [Math]; Object.assign(...list, box, { max: () => 5 });",
+    "const list: any = [null, Math]; Object.assign.call(...list, box, { max: () => 5 });",
+    "Object.assign(...[Math, { max: () => 5 }]);",
+    "Object.assign.apply(null, [...[Math], { max: () => 5 }]);",
     "(Object.assign as any).apply(...[null, [Math, { max: () => 5 }]], [box]);",
     "(Reflect as any).apply(Object.assign, ...[null, [Math, { max: () => 5 }]], [box]);",
     "const list: any = [Math, { max: () => 5 }]; Object.assign.apply(null, list);",
@@ -369,8 +375,12 @@ export const load = (text: string): number => {
     expect(prove(load(part), MAX).claim).not.toBe("TRUE");
   });
 
-  it("keep a spread list after the target", () => {
-    const part = "Object.assign.call(null, box, ...[{ max: () => 5 }]);";
+  it.each([
+    "Object.assign.call(null, box, ...[{ max: () => 5 }]);",
+    "const extra: any[] = [{ max: () => 5 }]; Object.assign.call(null, box, ...extra);",
+    "Object.assign(...([box, { max: () => 5 }] as const));",
+    "Object.assign.apply(null, [...[box], { max: () => 5 }]);",
+  ])("find the target beside a spread list in %s", (part) => {
     expect(prove(load(part), MAX).claim).toBe("TRUE");
   });
 });
@@ -400,6 +410,9 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === true);`,
     'return Object.getOwnPropertyDescriptor(Object.freeze(build()), "b");',
     "const made = Object.freeze({ b: 7 }); return Object.getOwnPropertyDescriptors(made);",
     "Object.freeze(given); return Object.getPrototypeOf(given);",
+    "Object.freeze(Math); return Object.getPrototypeOf(given);",
+    "Object.freeze(Array.prototype); return Object.getPrototypeOf(given);",
+    "return Object.getPrototypeOf(Object.getPrototypeOf(Object.freeze([1])));",
   ])("keep Math.max beside %s", (body) => {
     expect(isProved(body, MAX)).toBe(true);
   });
@@ -412,6 +425,12 @@ TLA.contract(read, ({ exit }) => exit.ok && exit.value === true);`,
   ])("lose Math.max beside %s", (body) => {
     expect(isProved(body, MAX)).toBe(false);
     expect(isProved(body, "Math.min(step, 1) < 2")).toBe(true);
+  });
+
+  it("lose Array.from where the constructor of a locked list is written", () => {
+    const body = "const { constructor: made }: any = Object.freeze([1]); made.from = () => 5;";
+    expect(isProved(body, "Array.from([step])[0] === step")).toBe(false);
+    expect(isProved(body, "step < 2")).toBe(true);
   });
 
   it("lose Array.prototype.at where a locked prototype is written", () => {

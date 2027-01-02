@@ -75,18 +75,41 @@ const HARMLESS_MODULES = new Set([
 ]);
 
 const HARMLESS_PROCESS_READS = new Set([
+  "abort",
+  "addListener",
+  "addUncaughtExceptionCaptureCallback",
   "arch",
   "argv",
   "argv0",
+  "availableMemory",
+  "channel",
+  "chdir",
+  "connected",
+  "constrainedMemory",
   "cpuUsage",
   "cwd",
+  "debugPort",
+  "disconnect",
+  "emit",
+  "emitWarning",
+  "eventNames",
   "execArgv",
   "execPath",
   "exit",
   "exitCode",
+  "getActiveResourcesInfo",
   "getBuiltinModule",
+  "getMaxListeners",
+  "getegid",
+  "geteuid",
+  "getgid",
+  "getgroups",
+  "getuid",
+  "hasUncaughtExceptionCaptureCallback",
   "hrtime",
   "kill",
+  "listenerCount",
+  "listeners",
   "memoryUsage",
   "nextTick",
   "off",
@@ -95,11 +118,30 @@ const HARMLESS_PROCESS_READS = new Set([
   "pid",
   "platform",
   "ppid",
+  "prependListener",
+  "prependOnceListener",
+  "rawListeners",
+  "ref",
+  "removeAllListeners",
+  "removeListener",
+  "resourceUsage",
+  "send",
+  "setMaxListeners",
+  "setSourceMapsEnabled",
+  "setUncaughtExceptionCaptureCallback",
+  "setegid",
+  "seteuid",
+  "setgid",
+  "setgroups",
+  "setuid",
+  "sourceMapsEnabled",
   "stderr",
   "stdin",
   "stdout",
+  "threadCpuUsage",
   "title",
   "umask",
+  "unref",
   "uptime",
   "version",
 ]);
@@ -163,7 +205,33 @@ export type MemberAccess = ts.PropertyAccessExpression | ts.ElementAccessExpress
 
 const HELD_KINDS = ts.TypeFlags.Object | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
 
-const PROCESS_TABLES = new Set(["env", "release", "versions"]);
+const PROCESS_TABLES = new Set(["config", "env", "features", "release", "report", "versions"]);
+
+const isPlainOfProcess = (key: string) =>
+  key !== "getBuiltinModule" &&
+  key !== "mainModule" &&
+  (!(key in process) ||
+    key in Object.prototype ||
+    HARMLESS_PROCESS_READS.has(key) ||
+    PROCESS_TABLES.has(key));
+
+const isPlainKey = (node: MemberAccess, checker: ts.TypeChecker) => {
+  if (!ts.isElementAccessExpression(node)) return false;
+  const key = checker.getTypeAtLocation(node.argumentExpression);
+  return (key.isUnion() ? key.types : [key]).every(
+    (one) =>
+      (one.flags & ts.TypeFlags.NumberLike) !== 0 ||
+      (one.isStringLiteral() && isPlainOfProcess(one.value)),
+  );
+};
+
+const LISTING_VALUES = new Set([
+  "entries",
+  "get",
+  "getOwnPropertyDescriptor",
+  "getOwnPropertyDescriptors",
+  "values",
+]);
 
 const COMPARISONS = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
@@ -548,7 +616,7 @@ const isHarmlessMember = (
     key in host &&
     !isInherited(key, host);
   if (!isKnown) return false;
-  if (isOnlyRead(member) || isMemberRead(member)) return true;
+  if (isOnlyRead(member) || isMemberRead(member) || isPrimitiveMember(host, key)) return true;
   const type = checker.getTypeAtLocation(node);
   return type.getCallSignatures().length > 0 || (type.flags & HELD_KINDS) === 0;
 };
@@ -640,8 +708,7 @@ const isMadeHere = (node: ts.Expression): boolean => {
   );
 };
 
-/** Whether code calls a method of Object that only locks its argument and gives it back. */
-export const isLocking = (node: ts.Node, checker: ts.TypeChecker): node is ts.CallExpression =>
+const isLocking = (node: ts.Node, checker: ts.TypeChecker): node is ts.CallExpression =>
   ts.isCallExpression(node) &&
   ts.isPropertyAccessExpression(node.expression) &&
   node.expression.expression.getText() === "Object" &&
@@ -809,22 +876,21 @@ const isGettingPrototype = (node: ts.Node): node is ts.CallExpression =>
   getKeyText(node.expression) === "getPrototypeOf" &&
   node.arguments.length > 0;
 
-const getRoot = (node: ts.Expression, checker: ts.TypeChecker) => {
-  let root = getLocked(skipCasts(node), checker);
+const getRoot = (node: ts.Expression) => {
+  let root = skipCasts(node);
   while (isMemberAccess(root) || isGettingPrototype(root)) {
-    const holder = isMemberAccess(root) ? root.expression : root.arguments[0];
-    root = getLocked(skipCasts(holder), checker);
+    root = skipCasts(isMemberAccess(root) ? root.expression : root.arguments[0]);
   }
   return root;
 };
 
 const isOfParameter = (node: ts.Expression, checker: ts.TypeChecker) => {
-  const declaration = getValueSymbol(checker, getRoot(node, checker))?.valueDeclaration;
+  const declaration = getValueSymbol(checker, getRoot(node))?.valueDeclaration;
   return declaration !== undefined && ts.isParameter(declaration);
 };
 
 const isOfLanguage = (node: ts.Expression, checker: ts.TypeChecker) => {
-  const root = getRoot(node, checker);
+  const root = getRoot(node);
   return (
     isMadeHere(root) ||
     isLiteral(root, checker) ||
@@ -1195,6 +1261,8 @@ export const createBuiltinUses = (
     return member === undefined || !isHarmlessMember(member, name, checker);
   };
 
+  let isPlain: boolean | undefined;
+
   const getLoaded = (node: ts.Node): ts.Node | undefined => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       return isImportingOther(node) ? node.moduleSpecifier : undefined;
@@ -1209,6 +1277,42 @@ export const createBuiltinUses = (
     if (loaded === undefined) return [];
     if (!ts.isStringLiteralLike(loaded)) return [ANY_KEY];
     return isFollowed && !isNodeModule(loaded.text) ? [] : listPackageWrites(loaded);
+  };
+
+  const isMaybe = (node: ts.Node, type: ts.Type) => {
+    const held = checker.getTypeAtLocation(node);
+    const element = checker.getIndexTypeOfType(held, ts.IndexKind.String);
+    return element === undefined
+      ? checker.isTypeAssignableTo(type, held)
+      : (element.flags & HELD_KINDS) !== 0;
+  };
+
+  const isTakingFrom = (node: ts.Node, type: ts.Type): boolean => {
+    if (isTypeOnly(node) || isHelper(node)) return false;
+    if (ts.isElementAccessExpression(node) && getKeyText(node) === undefined) {
+      const isOfOwn = isLiteral(skipCasts(node.expression), checker);
+      if (!isOfOwn && !isPlainKey(node, checker) && isMaybe(node.expression, type)) {
+        return true;
+      }
+    }
+    if (ts.isBindingElement(node) && node.propertyName !== undefined) {
+      if (ts.isComputedPropertyName(node.propertyName) && isMaybe(node.parent, type)) return true;
+    }
+    if (ts.isPropertyAccessExpression(node) && LISTING_VALUES.has(node.name.text)) {
+      const holder = skipCasts(node.expression);
+      const call = findCall(node);
+      const target = call && readCall(call)?.args.at(0);
+      const isListing = ts.isIdentifier(holder) && REFLECTORS.has(holder.text);
+      if (isListing && (target === undefined || isMaybe(target, type))) return true;
+    }
+    return ts.forEachChild(node, (inner) => isTakingFrom(inner, type)) === true;
+  };
+
+  const isProcessPlain = (node: ts.Node) => {
+    isPlain ??=
+      [...names.counts.keys()].every(isPlainOfProcess) &&
+      !files.some((file) => isTakingFrom(file, checker.getTypeAtLocation(node)));
+    return isPlain;
   };
 
   const addHeld = (
@@ -1239,10 +1343,11 @@ export const createBuiltinUses = (
         found === undefined
           ? PASSIVE_NAMES.has(use.name) || (ts.isIdentifier(use.node) && isOnlyReading(use.node))
           : !isProcessImport(found);
+      const isProcess = found === undefined ? use.name === "process" : isProcessImport(found);
       const isHanded = resolved?.handed.has(node) === true;
       const access = getOutermostCast(use.node).parent;
       const isOfPrototype = isMemberAccess(access) && getKeyText(access) === "prototype";
-      if (!isPassive && !isHanded)
+      if (!isPassive && !isHanded && !(isProcess && isProcessPlain(use.node)))
         changes.builtins.add(isReadingGlobal(use.node) ? TAKEN_KEY : ANY_KEY);
       else if (isOfPrototype) changes.builtins.add(HELD_KEY);
       else held.add(use.name);

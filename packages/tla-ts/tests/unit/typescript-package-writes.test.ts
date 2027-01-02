@@ -639,6 +639,10 @@ TLA.contract(read, ({ exit }) => !exit.ok || exit.value === 0 || exit.value === 
   it.each([
     ["a block", inBlock],
     ["an expression", `export const pad = (text) => text.charCodeAt(0);\n${change}`],
+    [
+      "an object that holds the function",
+      `const change = () => { Math.max = () => 5; }; export const all = { change }; export const pad = (text) => text.charCodeAt(0);`,
+    ],
   ])("keeps Math.max in %s when only an unused function replaces it", (_name, code) => {
     expect(isProved(`${call} ${MAX_LAW}`, { "index.js": code }, { hasTypes: false })).toBe(true);
   });
@@ -661,6 +665,10 @@ describe("a law beside an async export and a package function that replaces Math
     ["an exported function", `export ${CHANGE} ${PLAIN}`],
     ["a function of the module", `${CHANGE} ${PLAIN}`],
     ["a function declaration", `${PLAIN} export function change() { Math.max = () => 5; }`],
+    [
+      "a function in the list of exports",
+      `${CHANGE} const pad = (text) => text; export { change, pad };`,
+    ],
     ["a function inside it", `${PLAIN} export const change = () => () => { Math.max = () => 5; };`],
   ])("proves when nothing names %s", (_name, code) => {
     expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": code }, { hasTypes: true })).toBe(true);
@@ -713,6 +721,16 @@ describe("a law beside an async export and a package function that replaces Math
       "the program exports the whole package",
       `export ${CHANGE} ${PLAIN}`,
       `${CALL} export * from "pad";`,
+    ],
+    [
+      "the package exports it under another name",
+      `${CHANGE} ${PLAIN} export { change as run };`,
+      'import { run } from "pad"; export const load = async () => (run as any)();',
+    ],
+    [
+      "the program hands it to a caller",
+      `${CHANGE} const pad = (text) => text; export { change, pad };`,
+      `${CALL} export { change } from "pad";`,
     ],
     [
       "it's the default export",

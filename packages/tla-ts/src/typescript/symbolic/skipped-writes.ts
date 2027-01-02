@@ -115,40 +115,41 @@ interface MethodCall {
   args: readonly ts.Expression[];
 }
 
-const listElements = (list: ts.Expression | undefined) => {
+const listElements = (list: ts.Expression | undefined): readonly ts.Expression[] => {
   const literal = list && skipCasts(list);
   return literal !== undefined && ts.isArrayLiteralExpression(literal) ? literal.elements : [];
 };
+
+const listArguments = (given: readonly ts.Expression[]) =>
+  given.flatMap((argument) => {
+    const elements = ts.isSpreadElement(argument) ? listElements(argument.expression) : [];
+    return elements.length > 0 ? elements : [argument];
+  });
 
 /** Reads a call, also one through `call`, `apply` or `Reflect.apply`, as a call of the method. */
 export const readCall = (node: ts.Node): MethodCall | undefined => {
   if (!ts.isCallExpression(node)) return undefined;
   const method = skipCasts(node.expression);
-  const direct = { method, args: node.arguments };
-  const spread = node.arguments.findIndex(ts.isSpreadElement);
-  if (!ts.isPropertyAccessExpression(method) || spread === 0) return direct;
+  const args = listArguments(node.arguments);
+  const spread = args.findIndex(ts.isSpreadElement);
+  if (!ts.isPropertyAccessExpression(method) || spread === 0) return { method, args };
   const holder = skipCasts(method.expression);
   const isOfMethod = ts.isPropertyAccessExpression(holder);
   if (isOfMethod && method.name.text === "call") {
-    return { method: holder, receiver: node.arguments.at(0), args: node.arguments.slice(1) };
+    return { method: holder, receiver: args.at(0), args: args.slice(1) };
   }
-  if (spread !== -1) return direct;
   if (isOfMethod && method.name.text === "apply") {
-    return {
-      method: holder,
-      receiver: node.arguments.at(0),
-      args: listElements(node.arguments.at(1)),
-    };
+    return { method: holder, receiver: args.at(0), args: listArguments(listElements(args.at(1))) };
   }
   const isReflecting =
     ts.isIdentifier(holder) && holder.text === "Reflect" && method.name.text === "apply";
-  return isReflecting && node.arguments.length > 0
+  return isReflecting && args.length > 0 && spread !== 1
     ? {
-        method: skipCasts(node.arguments[0]),
-        receiver: node.arguments.at(1),
-        args: listElements(node.arguments.at(2)),
+        method: skipCasts(args[0]),
+        receiver: args.at(1),
+        args: listArguments(listElements(args.at(2))),
       }
-    : direct;
+    : { method, args };
 };
 
 /** Finds the call that runs a method, also through `call`, `apply` or `Reflect.apply`. */

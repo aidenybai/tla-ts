@@ -140,9 +140,26 @@ describe("a contract on the name and the length of a caller's class", () => {
   );
 
   it.each([
-    ["held: new () => object", "return held.bind(null).name;", 'exit.value === "bound held"'],
-    ["held: new () => object", "return held.bind(null).length;", "exit.value === 0"],
-    ["held: () => void", "return held.bind(null).name;", 'exit.value === "bound "'],
+    [
+      "held: new () => object",
+      "return Function.prototype.bind.call(held, null).name;",
+      'exit.value === "bound held"',
+    ],
+    [
+      "held: new () => object",
+      "return Function.prototype.bind.call(held, null).length;",
+      "exit.value === 0",
+    ],
+    [
+      "held: () => void",
+      "return Function.prototype.bind.call(held, null).name;",
+      'exit.value === "bound "',
+    ],
+    [
+      "held: new () => object",
+      "return Function.prototype.bind.call(held, null).name;",
+      'exit.value === "bound "',
+    ],
   ])("with %s doesn't prove what %s gives", (parameters, body, claim) => {
     expect(getClaim(parameters, body, claim)).not.toBe("TRUE");
   });

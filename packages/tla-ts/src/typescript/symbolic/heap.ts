@@ -1690,9 +1690,9 @@ export const createHeap = (
     (hasNames(changes.extended.get(object.host)) || hasNames(changes.extended.get(ANY_KEY)));
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
-    const isAsked = boundary > 0 && !isInHelper(heap.node);
     if (object.id >= builtinCount) {
-      if (!isAsked || !isOld(object) || !isOwnFunction(object)) return false;
+      if (boundary === 0 || !isOld(object) || !isOwnFunction(object)) return false;
+      if (isInHelper(heap.node)) return false;
       heap.readPackages(key, object);
       return (
         isOfChanges(object, heap.unread?.changes, (keys) => isIn(keys, key)) ||
@@ -1701,7 +1701,7 @@ export const createHeap = (
           isHoldingMethod(object, key))
       );
     }
-    if (isAsked) heap.readPackages(key, object);
+    if (boundary > 0) heap.readPackages(key, object);
     const isChanged =
       isExtendedBy(object, key, heap.unread?.changes) ||
       isExtendedBy(object, key, interruption?.changes) ||
@@ -1739,7 +1739,7 @@ export const createHeap = (
 
   const isMaybeExtended = (object: JsObject) => {
     const isOwn = object.id >= builtinCount;
-    if (isInHelper(heap.node) || (isOwn && !(isOld(object) && isOwnFunction(object)))) return false;
+    if ((isOwn && !(isOld(object) && isOwnFunction(object))) || isInHelper(heap.node)) return false;
     if (boundary > 0) heap.readPackages(ANY_KEY);
     return (
       (isOwn

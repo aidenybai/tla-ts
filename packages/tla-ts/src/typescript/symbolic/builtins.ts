@@ -1808,6 +1808,7 @@ export const createGlobals = (
   const hostProcess = heap.createPlain([
     ["env", environment],
     ["platform", process.platform],
+    ["mainModule", heap.createOpaque("process.mainModule")],
   ]);
   tools.addMethods(hostProcess, {
     getBuiltinModule: (_receiver, args) => {
@@ -1822,9 +1823,14 @@ export const createGlobals = (
     },
   });
   heap.bindHost(hostProcess, process);
+  hostProcess.prototype = heap.getHosted(Object.getPrototypeOf(process), "process's prototype");
   heap.defineHidden(globals, "process", hostProcess);
   const hostNavigator = heap.createPlain(Object.entries(getLiveHostNavigator()));
   heap.bindHost(hostNavigator, navigator);
+  hostNavigator.prototype = heap.getHosted(
+    Object.getPrototypeOf(navigator),
+    "navigator's prototype",
+  );
   heap.defineHidden(globals, "navigator", hostNavigator);
   heap.matchHost();
 

@@ -8,7 +8,6 @@ import {
   getDeclaredName,
   getReflected,
   isCallingPackage,
-  isLocking,
   isPackageFile,
   HELD_KEY,
   listMembers,
@@ -228,7 +227,6 @@ export const createChangeSearch = (
     (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
     !isChangingPrivately(node) &&
     !isReflecting(node) &&
-    !isLocking(node, checker) &&
     !isKnownCallee(skipCasts(node.expression))
       ? (node.arguments ?? []).filter((argument) => !isPrimitive(argument))
       : [];
