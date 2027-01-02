@@ -9,6 +9,9 @@ import {
   type Plain,
 } from "../../src/typed-tier-runtime";
 
+const IS_IN_PLACE = true;
+const IS_COPIED = false;
+
 const createPlan = (kind: number, items: StatePlan[] = [], extra: Partial<StatePlan> = {}) => ({
   kind,
   byteCount: 0,
@@ -99,7 +102,7 @@ describe("state codec", () => {
   });
 
   it("hashes and writes a state that it just read like a new one", () => {
-    const codec = createStateCodec(VARIABLES, true);
+    const codec = createStateCodec(VARIABLES, IS_IN_PLACE);
     const arena = createArena();
     for (const state of STATES) codec.encode(state, arena);
     const bytes = arena.data.slice(0, arena.size);
@@ -193,7 +196,7 @@ describe("state codec", () => {
   );
 
   it("writes a state after it hashed another one", () => {
-    const codec = createStateCodec(VARIABLES, true);
+    const codec = createStateCodec(VARIABLES, IS_IN_PLACE);
     const arena = createArena();
     const fresh = createArena();
     const hash = new Int32Array(2);
@@ -202,7 +205,7 @@ describe("state codec", () => {
         codec.hash(state, arena, hash);
         codec.hash(other, arena, hash);
         codec.encode(state, arena);
-        createStateCodec(VARIABLES, true).encode(state, fresh);
+        createStateCodec(VARIABLES, IS_IN_PLACE).encode(state, fresh);
         expect(getLastBytes(arena)).toEqual(getLastBytes(fresh));
       }
     }
@@ -216,7 +219,7 @@ describe("state codec", () => {
     variables[0].plan.shapes[1].push(variables[0].plan, variables[0].plan);
     const state: Plain[] = [[1, [1, [0, 5], [0, 300]], [0, 7]]];
     const [first, second] = [variables, structuredClone(variables)].map((plans) => {
-      const codec = createStateCodec(plans, false);
+      const codec = createStateCodec(plans, IS_COPIED);
       const arena = createArena();
       const hash = new Int32Array(2);
       codec.hash(state, arena, hash);
@@ -238,7 +241,7 @@ describe("state codec", () => {
         { plan: network, hashKind: HashKind.Bytes },
         { plan: processes, hashKind: HashKind.Bytes },
       ],
-      true,
+      IS_IN_PLACE,
     );
     const arena = createArena();
     const start: Plain[] = [
@@ -353,7 +356,7 @@ describe("state codec", () => {
           hashKind: HashKind.Bytes,
         },
       ],
-      true,
+      IS_IN_PLACE,
     );
     const arena = createArena();
     const words = [0, 1, ATOM_BASE, ATOM_BASE + 1];
@@ -387,7 +390,7 @@ describe("state codec", () => {
   it("tells a string from the integer with the same number in the fields of a record", () => {
     const codec = createStateCodec(
       [{ plan: createPlan(PlanKind.Fixed, [MIXED, MIXED]), hashKind: HashKind.Fields }],
-      true,
+      IS_IN_PLACE,
     );
     const words = [0, 1, ATOM_BASE, ATOM_BASE + 1];
     const hash = new Int32Array(2);

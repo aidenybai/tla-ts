@@ -4054,14 +4054,14 @@ describe("the CLI dumps a counterexample with -dumpTrace json", () => {
 });
 
 describe("the CLI requires the CommunityModules module of a -dumpTrace format before it starts, as TLC 40a7882 does", () => {
-  const runDumpTrace = (args: string[], isIoUtilsPresent: boolean) => {
+  const runDumpTrace = (args: string[], options: { isIoUtilsPresent: boolean }) => {
     const directory = mkdtempSync(join(tmpdir(), "dump-trace-"));
     writeFileSync(
       join(directory, "M.tla"),
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nInv == x < 1\n====",
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv");
-    if (isIoUtilsPresent) {
+    if (options.isIoUtilsPresent) {
       writeFileSync(join(directory, "IOUtils.tla"), "---- MODULE IOUtils ----\n====");
     }
     const result = cli.runCliWith(directory, [...args, "-metadir", join(directory, "meta"), "M"]);
@@ -4089,7 +4089,7 @@ describe("the CLI requires the CommunityModules module of a -dumpTrace format be
       getMessage("dot", "GraphViz"),
     ],
   ])("fails for %j, with IOUtils next to the spec: %s", (args, isIoUtilsPresent, message) => {
-    const result = runDumpTrace(args, isIoUtilsPresent);
+    const result = runDumpTrace(args, { isIoUtilsPresent });
     expect([result.status, result.stdout.split("\n").slice(1, -2)]).toEqual([
       150,
       ["Error: Parsing or semantic analysis failed.", message],
@@ -4097,7 +4097,9 @@ describe("the CLI requires the CommunityModules module of a -dumpTrace format be
   });
 
   it("frames the failure as message 2171 under -tool", () => {
-    const result = runDumpTrace(["-tool", "-dumpTrace", "dot", "t.out"], false);
+    const result = runDumpTrace(["-tool", "-dumpTrace", "dot", "t.out"], {
+      isIoUtilsPresent: false,
+    });
     expect([result.status, result.stdout]).toEqual([
       150,
       expect.stringContaining(

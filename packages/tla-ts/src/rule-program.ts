@@ -1496,6 +1496,7 @@ class RuleCompiler {
 
   computeKnown(operation: number, first: number, second: number, third = 0): Value {
     const other = operation === Operation.Field ? String(second) : this.getVersion("word", second);
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- the parts are numbers, and the table holds one function
     const key = `${operation} ${this.getVersion("word", first)} ${other} ${third}`;
     const known = this.findFact(key);
     if (known !== undefined) {
@@ -4842,6 +4843,7 @@ class RuleCompiler {
       const value = helper(...inputs);
       return isScalar(value) ? { kind: "constant", value } : undefined;
     } catch {
+      // HACK: the search raises the error again when it gets to this call
       return undefined;
     }
   }

@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { PairSet } from "../../pair-map";
 import { TlaTypeScriptError } from "../../errors";
 import { KEYWORDS } from "../../lexer";
 import { parseModule } from "../../parser";
@@ -152,6 +153,8 @@ const {
 
 import { collectTypeChecks } from "./type-checks";
 import { getExportLines, SKIPPED_EXPORT, type ExportCounts } from "./export-lines";
+
+const IS_CONTRACTED = true;
 export { getExportLines, SKIPPED_EXPORT, type ExportCounts };
 
 export interface StateVariable {
@@ -793,13 +796,17 @@ const MOST_DOMAIN_CHARACTERS = 1_000_000;
 const GUARDED = "GuardedSet";
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
 
-const getRoot = (node: ts.Expression): ts.Expression =>
-  isPropertyAccessExpression(node) ||
-  isElementAccessExpression(node) ||
-  isParenthesizedExpression(node) ||
-  isNonNullExpression(node)
-    ? getRoot(node.expression)
-    : node;
+const getRoot = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    isPropertyAccessExpression(current) ||
+    isElementAccessExpression(current) ||
+    isParenthesizedExpression(current) ||
+    isNonNullExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
 
 export const getWritten = (node: ts.Node) => {
   if (
@@ -880,16 +887,18 @@ export const hasWriterOfModuleVariable = (file: ts.SourceFile, checker: ts.TypeC
       )
     );
   };
-  const isWriting = (node: ts.Node, isCalled: boolean): boolean => {
-    const written = isCalled ? getWritten(node) : undefined;
+  const isWriting = (node: ts.Node, options: { isCalled: boolean }): boolean => {
+    const written = options.isCalled ? getWritten(node) : undefined;
     return (
       (written !== undefined && getWrittenRoots(written).some(isHeld)) ||
-      (isCalled && findWrites(node).some((owner) => held.has(owner))) ||
-      (ts.forEachChild(node, (child) => isWriting(child, isCalled || isFunctionLike(node))) ??
+      (options.isCalled && findWrites(node).some((owner) => held.has(owner))) ||
+      (ts.forEachChild(node, (child) =>
+        isWriting(child, { isCalled: options.isCalled || isFunctionLike(node) }),
+      ) ??
         false)
     );
   };
-  return moduleBody.statements.some((statement) => isWriting(statement, false));
+  return moduleBody.statements.some((statement) => isWriting(statement, { isCalled: false }));
 };
 
 const isAlwaysThrowing = (node: FunctionNode) => {
@@ -934,7 +943,7 @@ const isTlcInteger = (value: number) => Number.isInteger(value) && Math.abs(valu
 
 const isNumericKey = (key: string) => /^(?:0|-?[1-9]\d*)$/.test(key) && isTlcInteger(Number(key));
 
-const isFieldName = (key: string) => /^\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
+const isFieldName = (key: string) => /^[\d_]*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
 
 // HACK: TypeScript gives an expression that it can't resolve its own any, which only its name tells from the keyword's.
 const isUnresolvedType = (type: ts.Type) =>
@@ -1234,8 +1243,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     : [];
   const changed = new Set<ts.Symbol>();
   const findWrites = createStateWrites(getSymbol, getWritten, ts.isSourceFile);
-  const findChanged = (node: ts.Node, isInFunction: boolean): void => {
-    if (isInFunction) {
+  const findChanged = (node: ts.Node, settings: { isInFunction: boolean }): void => {
+    if (settings.isInFunction) {
       const written = getWritten(node);
       const roots = written === undefined ? [] : getWrittenRoots(written);
       const owners = findWrites(node).map((owner) => owner.name);
@@ -1251,10 +1260,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         if (symbol !== undefined && isLiteralObject(symbol)) changed.add(symbol);
       }
     }
-    ts.forEachChild(node, (child) => findChanged(child, isInFunction || isFunctionLike(node)));
+    ts.forEachChild(node, (child) =>
+      findChanged(child, { isInFunction: settings.isInFunction || isFunctionLike(node) }),
+    );
   };
-  findChanged(sourceFile, false);
-  for (const shownFile of shownFiles) findChanged(shownFile, false);
+  findChanged(sourceFile, { isInFunction: false });
+  for (const shownFile of shownFiles) findChanged(shownFile, { isInFunction: false });
   const isValueVariable = (node: ts.Node | undefined): node is ts.VariableDeclaration => {
     if (node === undefined || !isVariableDeclaration(node)) return false;
     const initializer = node.initializer === undefined ? undefined : skipCasts(node.initializer);
@@ -1286,12 +1297,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (
       kind === "state variable" &&
       /^[\w$]+$/.test(declared.name) &&
-      !/^\w*[A-Za-z]\w*$/.test(declared.name)
+      !/^[\d_]*[A-Za-z]\w*$/.test(declared.name)
     ) {
       const taken = new Set(declarations.map((other) => other.name));
       const getRenamed = (): string => {
-        const candidate = names.getFresh(declared.name);
-        return taken.has(candidate) ? getRenamed() : candidate;
+        for (;;) {
+          const candidate = names.getFresh(declared.name);
+          if (!taken.has(candidate)) return candidate;
+        }
       };
       const renamed = getRenamed();
       bindings.set(renamed, declared.name);
@@ -1336,28 +1349,37 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     .map((declared) => declared.name);
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
   const stateSymbolNames = new Set(variables.map((variable) => variable.declared.name));
-  const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
-    node !== undefined &&
-    (isBindingElement(node) || isObjectBindingPattern(node) || isArrayBindingPattern(node))
-      ? getBound(node.parent)
-      : node;
+  const getBound = (node: ts.Node | undefined): ts.Node | undefined => {
+    let current = node;
+    while (
+      current !== undefined &&
+      (isBindingElement(current) ||
+        isObjectBindingPattern(current) ||
+        isArrayBindingPattern(current))
+    )
+      current = current.parent;
+    return current;
+  };
   const isStateReference = (node: ts.Expression, visited: Set<ts.Node>): boolean => {
-    if (!isIdentifier(node)) return false;
-    const symbol = getSymbol(node);
-    if (symbol === undefined) return false;
-    if (stateSymbols.has(symbol)) return true;
-    const declaration = getBound(symbol.valueDeclaration);
-    if (
-      declaration === undefined ||
-      !isVariableDeclaration(declaration) ||
-      (declaration.parent.flags & ts.NodeFlags.Const) === 0 ||
-      declaration.initializer === undefined ||
-      visited.has(declaration)
-    ) {
-      return false;
+    let current = node;
+    for (;;) {
+      if (!isIdentifier(current)) return false;
+      const symbol = getSymbol(current);
+      if (symbol === undefined) return false;
+      if (stateSymbols.has(symbol)) return true;
+      const declaration = getBound(symbol.valueDeclaration);
+      if (
+        declaration === undefined ||
+        !isVariableDeclaration(declaration) ||
+        (declaration.parent.flags & ts.NodeFlags.Const) === 0 ||
+        declaration.initializer === undefined ||
+        visited.has(declaration)
+      ) {
+        return false;
+      }
+      visited.add(declaration);
+      current = getRoot(skipCasts(declaration.initializer));
     }
-    visited.add(declaration);
-    return isStateReference(getRoot(skipCasts(declaration.initializer)), visited);
   };
   const getWrittenState = (node: ts.Node): ts.Identifier | undefined => {
     const written = getWritten(node);
@@ -1856,8 +1878,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     exported.map((definition) => [definition, new Set(getCalleeNames(definition))]),
   );
   const getExportName = (base: string): string => {
-    const name = names.getFresh(base);
-    return options.localNames?.has(name) === true ? getExportName(base) : name;
+    for (;;) {
+      const name = names.getFresh(base);
+      if (options.localNames?.has(name) !== true) return name;
+    }
   };
   const imported = new Map<
     string,
@@ -2278,13 +2302,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : symbol;
   };
   const getWrittenNode = (node: ts.TypeNode): ts.TypeNode => {
-    if (isParenthesizedTypeNode(node)) return getWrittenNode(node.type);
-    const declaration = isTypeReferenceNode(node)
-      ? getReferenced(node.typeName)?.declarations?.find(isTypeAliasDeclaration)
-      : undefined;
-    return declaration === undefined || declaration.typeParameters !== undefined
-      ? node
-      : getWrittenNode(declaration.type);
+    let current = node;
+    for (;;) {
+      if (isParenthesizedTypeNode(current)) {
+        current = current.type;
+        continue;
+      }
+      const declaration = isTypeReferenceNode(current)
+        ? getReferenced(current.typeName)?.declarations?.find(isTypeAliasDeclaration)
+        : undefined;
+      if (declaration === undefined || declaration.typeParameters !== undefined) return current;
+      current = declaration.type;
+    }
   };
   const findWrittenNode = (type: ts.Type, node: ts.TypeNode | undefined) => {
     const declaration =
@@ -2446,7 +2475,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
     const type = checker.getTypeOfSymbol(value);
-    const fromSignature = (signature: ts.Signature, isNew: boolean): Factory[] =>
+    const fromSignature = (signature: ts.Signature, flags: { isNew: boolean }): Factory[] =>
       getArgumentLists(
         signature.getParameters().map((parameter) => {
           const declaration = parameter.valueDeclaration;
@@ -2463,7 +2492,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ).map((parameters) => ({
         symbol: value,
         path,
-        isNew,
+        isNew: flags.isNew,
         parameters,
         returned: signature.getReturnType(),
         typeParameters: signature.getTypeParameters() ?? [],
@@ -2471,8 +2500,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }));
     const constructSignatures = type.getConstructSignatures();
     return [
-      ...type.getCallSignatures().flatMap((signature) => fromSignature(signature, false)),
-      ...constructSignatures.flatMap((signature) => fromSignature(signature, true)),
+      ...type
+        .getCallSignatures()
+        .flatMap((signature) => fromSignature(signature, { isNew: false })),
+      ...constructSignatures.flatMap((signature) => fromSignature(signature, { isNew: true })),
       ...(constructSignatures.length === 0
         ? []
         : type
@@ -2581,12 +2612,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ...members,
       ];
     });
-    const getImported = (file: ts.SourceFile, isTypeIncluded: boolean) =>
+    const getImported = (file: ts.SourceFile, flags: { isTypeIncluded: boolean }) =>
       file.statements.flatMap((statement) => {
         const specifier =
           (isImportDeclaration(statement) &&
-            (isTypeIncluded || statement.importClause?.isTypeOnly !== true)) ||
-          (isExportDeclaration(statement) && (isTypeIncluded || !statement.isTypeOnly))
+            (flags.isTypeIncluded || statement.importClause?.isTypeOnly !== true)) ||
+          (isExportDeclaration(statement) && (flags.isTypeIncluded || !statement.isTypeOnly))
             ? statement.moduleSpecifier
             : undefined;
         const declaration =
@@ -2600,17 +2631,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           : [];
       });
     const reached: ts.SourceFile[] = [];
-    const visit = (file: ts.SourceFile, isTypeIncluded: boolean) => {
-      for (const target of getImported(file, isTypeIncluded)) {
+    const visit = (file: ts.SourceFile, flags: { isTypeIncluded: boolean }) => {
+      for (const target of getImported(file, { isTypeIncluded: flags.isTypeIncluded })) {
         if (target !== sourceFile && !reached.includes(target)) reached.push(target);
       }
     };
-    visit(sourceFile, false);
-    for (const file of reached) visit(file, false);
+    visit(sourceFile, { isTypeIncluded: false });
+    for (const file of reached) visit(file, { isTypeIncluded: false });
     const loaded = reached.length;
-    visit(sourceFile, true);
-    for (const file of reached) visit(file, true);
-    const valueImports = new Map(reached.map((file) => [file, getImported(file, false)]));
+    visit(sourceFile, { isTypeIncluded: true });
+    for (const file of reached) visit(file, { isTypeIncluded: true });
+    const valueImports = new Map(
+      reached.map((file) => [file, getImported(file, { isTypeIncluded: false })]),
+    );
     const loaders = new Set([sourceFile]);
     let isGrowing = true;
     while (isGrowing) {
@@ -2905,14 +2938,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const domainKey = hideBoundNames(domains.map((domain) => domain.text).join("\n"));
     const keyed = keyedFields.get(domainKey);
     const getFree = (count: number): string => {
-      const field = count === 0 ? base : `${base}_${count}`;
-      const known = constructors.get(field);
-      return known === undefined ||
-        (keyed !== undefined &&
-          [...keyed.values()].some((fields) => fields.includes(field)) &&
-          isSameConstructor(known, constructor))
-        ? field
-        : getFree(count + 1);
+      let current = count;
+      for (;;) {
+        const field = current === 0 ? base : `${base}_${current}`;
+        const known = constructors.get(field);
+        if (
+          known === undefined ||
+          (keyed !== undefined &&
+            [...keyed.values()].some((fields) => fields.includes(field)) &&
+            isSameConstructor(known, constructor))
+        )
+          return field;
+        current = current + 1;
+      }
     };
     const fields = keyed?.get(base);
     let match: string | undefined;
@@ -4348,7 +4386,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     type: ts.Type,
     outer: readonly ts.Type[],
     walk: TypeWalk,
-    isInGrowingType: boolean,
+    settings: { isInGrowingType: boolean },
   ): TypeTerm => {
     if (isOverfull(walk)) return UNBUILT_TERM;
     const rules = walk.rules;
@@ -4356,13 +4394,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const typeOrigin = getTypeOrigin(type);
     const isGrowing =
       !hasNoTypeArguments(type) &&
-      (isInGrowingType ||
+      (settings.isInGrowingType ||
         (typeOrigin !== undefined && countLevels(outer, typeOrigin) >= FEWEST_NESTED_LEVELS));
     if (isGrowing) walk.growingTypes++;
     const types = new Set([type]);
     const origins = new Set<TypeOrigin>();
     const getInner = (inner: ts.Type) => {
-      const innerTerm = buildTypeTerm(inner, [...outer, type], walk, isGrowing);
+      const innerTerm = buildTypeTerm(inner, [...outer, type], walk, {
+        isInGrowingType: isGrowing,
+      });
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.origins) origins.add(query);
       return innerTerm.text;
@@ -4564,7 +4604,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         brands: new Set(),
       };
       const firstBody = typeTermBodies.length;
-      const typeTerm = buildTypeTerm(type, [], walk, false);
+      const typeTerm = buildTypeTerm(type, [], walk, { isInGrowingType: false });
       if (!isOverfull(walk)) {
         for (const brand of walk.brands) brands.add(brand);
         for (const name of walk.cutTypes) {
@@ -4602,12 +4642,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return [[definition.name, { term, written: shown }] as const];
   };
   const getWrittenText = (node: ts.TypeNode) => node.getText().replace(/\s+/g, " ");
-  const getWrittenType = (type: ts.Type, node: ts.TypeNode, isOptional: boolean) => {
+  const getWrittenType = (type: ts.Type, node: ts.TypeNode, flags: { isOptional: boolean }) => {
     const term = getTypeTerm(type).text;
     return term === ANY_TERM
       ? undefined
       : {
-          term: isOptional
+          term: flags.isOptional
             ? getTypeTermReference(
                 `[kind |-> "union", types |-> <<${term}, ${getKindTerm(["undefined"])}>>]`,
               )
@@ -4636,11 +4676,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           sourceFiles: program.sourceFiles,
           getPath: (path) => system.realpath(system.resolvePath(path)),
           getWrittenType: (node, isOptional) =>
-            getWrittenType(checker.getTypeFromTypeNode(node), node, isOptional),
+            getWrittenType(checker.getTypeFromTypeNode(node), node, { isOptional }),
           getElementType: (node) => {
             const type = checker.getTypeFromTypeNode(node);
             return checker.isArrayType(type) && isTypeReference(type)
-              ? getWrittenType(checker.getTypeArguments(type)[0], node, false)
+              ? getWrittenType(checker.getTypeArguments(type)[0], node, { isOptional: false })
               : undefined;
           },
           getReturn: (node) => {
@@ -4653,7 +4693,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             const members = getUnionMembers(type);
             const term = getUnionTerm(members.filter(isThenable).map(getSettledType));
             return {
-              returned: isAwaited(node) ? undefined : getWrittenType(type, written, false),
+              returned: isAwaited(node)
+                ? undefined
+                : getWrittenType(type, written, { isOptional: false }),
               settled:
                 term === ANY_TERM || !members.some(isThenable)
                   ? undefined
@@ -4943,8 +4985,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (found.length === 0) return [];
     const parameters = getParameters(definition);
     const chosen = readStateGuards(definition, parameters);
-    const seen = new Set<string>();
-    const tried = new Set<string>();
+    const seen = new PairSet<string, string>();
+    const tried = new PairSet<string, string>();
     return found.flatMap((lookup) => {
       const test = lookup.test;
       const parameter = parameters.find(
@@ -4959,9 +5001,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       const held = readCollection(test, () => !readsFunction(test.collection, lookup.scope));
       if (held === undefined) return [];
-      const key = `${parameter.name} ${test.collection.getText()}`;
-      if ((lookup.helper === undefined ? seen : tried).has(key)) return [];
-      seen.add(key);
+      const collectionText = test.collection.getText();
+      if ((lookup.helper === undefined ? seen : tried).has(parameter.name, collectionText))
+        return [];
+      seen.add(parameter.name, collectionText);
       const element =
         held.kind === "object"
           ? held.type
@@ -4996,7 +5039,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           : undefined;
       };
       const untried = getUntried();
-      if (untried === undefined) tried.add(key);
+      if (untried === undefined) tried.add(parameter.name, collectionText);
       return untried !== undefined && lookup.helper !== undefined
         ? []
         : [{ parameter: parameter.name, collection, untried }];
@@ -5259,7 +5302,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   for (const brand of brands) {
     notes.push(`tla-ts checks only the primitive part of the type ${brand}, which no value holds`);
   }
-  const getFacts = (definition: Exported, isStep: boolean, mask: number) => {
+  const getFacts = (definition: Exported, flags: { isStep: boolean }, mask: number) => {
     const parameters = PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "")
       ? []
       : getParameters(definition);
@@ -5282,7 +5325,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       nameStarts.push(boundNames.length);
       return found;
     });
-    const guarded: ReadonlyMap<Parameter, Guard> = isStep
+    const guarded: ReadonlyMap<Parameter, Guard> = flags.isStep
       ? readGuards(definition, parameters)
       : new Map();
     return (index: number): ExportFacts => ({
@@ -5491,7 +5534,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const isHook = hooks.has(definition);
     rung = RUNGS[0];
     const propsPlan = isComponent ? planProps(definition) : LISTED_PROPS;
-    const getRungFacts = getFacts(definition, isStep, ALL_RUNGS);
+    const getRungFacts = getFacts(definition, { isStep }, ALL_RUNGS);
     const unsure = unsureRungs;
     let facts = getRungFacts(0);
     let isRewalked = false;
@@ -5500,7 +5543,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         rung = candidate;
         isRewalked ||= (unsure & (1 << index)) !== 0;
         if (isRewalked) {
-          facts = getFacts(definition, isStep, 1 << index)(index);
+          facts = getFacts(definition, { isStep }, 1 << index)(index);
         } else {
           replayFields(index);
           facts = getRungFacts(index);
@@ -6019,7 +6062,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     addSharedCalls(
       definition,
       action,
-      () => getFacts(action, false, 1 << index)(index),
+      () => getFacts(action, { isStep: false }, 1 << index)(index),
       (name, dropped, facts) => listCheck(name, action, facts, undefined, dropped),
     );
   };
@@ -6037,7 +6080,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const tests =
         node?.body === undefined
           ? []
-          : readTests({ ...definition, node, body: node.body, signature: undefined }, true);
+          : readTests(
+              { ...definition, node, body: node.body, signature: undefined },
+              IS_CONTRACTED,
+            );
       for (const test of tests) {
         notes.push(
           `tla-ts doesn't check the contract of ${contracted?.name} with ${getHeldText(test.collection)} as ${test.parameter}: it tries them only for a function that the file itself exports`,
@@ -6047,7 +6093,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return;
     }
     rung = facts.rung;
-    addTestedSteps(definition, action, readTests(action, true), (name, picked) =>
+    addTestedSteps(definition, action, readTests(action, IS_CONTRACTED), (name, picked) =>
       listCheck(name, action, facts, picked),
     );
     if (
@@ -6864,7 +6910,7 @@ const findAsymmetry = (
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
   types: readonly SymmetricType[],
-  shouldCheckTypes: boolean,
+  options: { shouldCheckTypes: boolean },
 ) => {
   const named = new Set(types.flatMap((type) => type.values));
   const isExiting = !isProcessDeclared(sourceFile);
@@ -6969,7 +7015,7 @@ const findAsymmetry = (
       ),
     );
   };
-  if (shouldCheckTypes) {
+  if (options.shouldCheckTypes) {
     const localFuncNames = new Set<string>();
     const collectLocalFuncs = (node: ts.Node): void => {
       if (isFunctionDeclaration(node) && node.name !== undefined) {
@@ -6986,12 +7032,12 @@ const findAsymmetry = (
       ts.forEachChild(node, collectLocalFuncs);
     };
     collectLocalFuncs(sourceFile);
-    const visitSyntactic = (node: ts.Node, isTopLevel: boolean): ts.Node | undefined => {
+    const visitSyntactic = (node: ts.Node, flags: { isTopLevel: boolean }): ts.Node | undefined => {
       if (
         isTypeNode(node) ||
         isTypeAliasDeclaration(node) ||
         isInterfaceDeclaration(node) ||
-        (isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node)) ||
+        (isObjectLiteralExpression(node) && flags.isTopLevel && isSymmetricLiteral(node)) ||
         (isExiting && isProcessExit(node))
       ) {
         return undefined;
@@ -7021,18 +7067,22 @@ const findAsymmetry = (
         return node;
       }
       return ts.forEachChild(node, (child) =>
-        visitSyntactic(child, isTopLevel && !isFunctionLike(child) && !isClassLike(child)),
+        visitSyntactic(child, {
+          isTopLevel: flags.isTopLevel && !isFunctionLike(child) && !isClassLike(child),
+        }),
       );
     };
-    const quick = ts.forEachChild(sourceFile, (statement) => visitSyntactic(statement, true));
+    const quick = ts.forEachChild(sourceFile, (statement) =>
+      visitSyntactic(statement, { isTopLevel: true }),
+    );
     if (quick !== undefined) return quick;
   }
-  const visit = (node: ts.Node, isTopLevel: boolean): ts.Node | undefined => {
+  const visit = (node: ts.Node, flags: { isTopLevel: boolean }): ts.Node | undefined => {
     if (
       isTypeNode(node) ||
       isTypeAliasDeclaration(node) ||
       isInterfaceDeclaration(node) ||
-      (isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node)) ||
+      (isObjectLiteralExpression(node) && flags.isTopLevel && isSymmetricLiteral(node)) ||
       (isExiting && isProcessExit(node))
     ) {
       return undefined;
@@ -7040,7 +7090,7 @@ const findAsymmetry = (
     const isAsymmetric =
       ((isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) && named.has(node.text)) ||
       (isIdentifier(node) && named.has(node.text) && isNameOf(node)) ||
-      (shouldCheckTypes &&
+      (options.shouldCheckTypes &&
         ((isExpression(node) && isWide(checker.getTypeAtLocation(node))) ||
           isForInStatement(node) ||
           isForOfStatement(node) ||
@@ -7074,10 +7124,12 @@ const findAsymmetry = (
     return isAsymmetric
       ? node
       : ts.forEachChild(node, (child) =>
-          visit(child, isTopLevel && !isFunctionLike(child) && !isClassLike(child)),
+          visit(child, {
+            isTopLevel: flags.isTopLevel && !isFunctionLike(child) && !isClassLike(child),
+          }),
         );
   };
-  return ts.forEachChild(sourceFile, (statement) => visit(statement, true));
+  return ts.forEachChild(sourceFile, (statement) => visit(statement, { isTopLevel: true }));
 };
 
 const getUnnamedTypes = (
@@ -7085,17 +7137,18 @@ const getUnnamedTypes = (
   checker: ts.TypeChecker,
   types: readonly SymmetricType[],
 ): readonly SymmetricType[] => {
-  if (types.length === 0) return types;
-  const found = findAsymmetry(sourceFile, checker, types, false);
-  if (found === undefined) {
-    return findAsymmetry(sourceFile, checker, types, true) === undefined ? types : [];
+  let current = types;
+  for (;;) {
+    if (current.length === 0) return current;
+    const found = findAsymmetry(sourceFile, checker, current, { shouldCheckTypes: false });
+    if (found === undefined) {
+      return findAsymmetry(sourceFile, checker, current, { shouldCheckTypes: true }) === undefined
+        ? current
+        : [];
+    }
+    const named = isIdentifier(found) || isStringLiteralLike(found) ? found.text : undefined;
+    current = current.filter((type) => !type.values.some((value) => value === named));
   }
-  const named = isIdentifier(found) || isStringLiteralLike(found) ? found.text : undefined;
-  return getUnnamedTypes(
-    sourceFile,
-    checker,
-    types.filter((type) => !type.values.some((value) => value === named)),
-  );
 };
 
 const getSymmetricTypes = (
@@ -7144,7 +7197,7 @@ const getSymmetricTypes = (
   const explicit = disjoint
     .filter((type) => type.explicit === true)
     .map((type) => {
-      const found = findAsymmetry(sourceFile, checker, [type], false);
+      const found = findAsymmetry(sourceFile, checker, [type], { shouldCheckTypes: false });
       return found === undefined ||
         !(isIdentifier(found) || isStringLiteralLike(found)) ||
         !type.values.includes(found.text)

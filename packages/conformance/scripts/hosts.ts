@@ -65,10 +65,7 @@ const TLC = ["java", ...TLC_RUN_OPTIONS, "tlc2.TLC"];
 const TLA_TS_BINARY = join(PACKAGE_DIRECTORY, "../tla-ts/dist-aot/tla");
 
 // tla-ts looks for its provers next to the tlapm on the PATH.
-const ENVIRONMENT = {
-  ...process.env,
-  PATH: [dirname(TLAPM_BINARY), process.env.PATH].join(delimiter),
-};
+const SEARCH_PATH = [dirname(TLAPM_BINARY), process.env.PATH].join(delimiter);
 
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "bun run --cwd packages/conformance fetch-tlc"],
@@ -178,7 +175,7 @@ const spawnRun = (run: Run) =>
         cwd: run.directory,
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
-        env: ENVIRONMENT,
+        env: { ...process.env, PATH: SEARCH_PATH },
       });
       const groupId = child.pid;
       let exceeded: "time" | "memory" | undefined;

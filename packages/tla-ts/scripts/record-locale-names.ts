@@ -13,6 +13,7 @@ const getCanonical = (tag: string) => {
   try {
     return Intl.getCanonicalLocales(tag)[0];
   } catch {
+    // HACK: a tag that Intl refuses has no canonical form
     return undefined;
   }
 };

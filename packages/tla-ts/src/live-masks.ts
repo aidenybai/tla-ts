@@ -1,5 +1,7 @@
 import type { LiveExpression } from "./tableau";
 
+const IS_HELD = true;
+
 /** The word that says whether an atom holds, or'd with the position of its bit in that word. */
 export const LIVE_SOURCE_WORD = 0;
 export const LIVE_STEP_WORD = 32;
@@ -82,7 +84,7 @@ export const compileMasks = (
   const masks: number[] = [];
   const positions: number[] = [];
   for (let check = 0; check < checks.length; check++) {
-    const terms = getTerms(checks[check], true);
+    const terms = getTerms(checks[check], IS_HELD);
     if (terms === undefined) return undefined;
     for (const term of terms) {
       masks.push(...term);

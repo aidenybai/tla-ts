@@ -1,6 +1,9 @@
 import { evaluateLive, type LiveAtoms } from "./liveness";
 import type { LiveExpression, Solution } from "./tableau";
 
+const IS_NOT_COMPLETE = false;
+const IS_COMPLETE = true;
+
 interface GraphNode {
   fingerprint: bigint;
   tableau: number;
@@ -572,14 +575,14 @@ export const findTraceLasso = <State>(
   });
   const partial: number[] = [];
   for (let index = 0; index < solutions.length; index++) {
-    const graph = createGraph(solutions[index], solutionChecks[index], false);
+    const graph = createGraph(solutions[index], solutionChecks[index], IS_NOT_COMPLETE);
     const lasso = findLasso(solutions[index], graph.initial);
     if (lasso) return lasso;
     if (graph.isPartial) partial.push(index);
   }
   // Deviation from TLC: LiveCheck1#constructBEGraph gives the initial state no stuttering step to a tableau node that isn't initial and goes on from no node a revisited state reaches, so it misses a violation past them.
   for (const index of partial) {
-    const graph = createGraph(solutions[index], solutionChecks[index], true);
+    const graph = createGraph(solutions[index], solutionChecks[index], IS_COMPLETE);
     const lasso = findLasso(solutions[index], graph.initial);
     if (lasso) return lasso;
   }

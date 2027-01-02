@@ -1,4 +1,5 @@
 import { PlainFunction } from "./plain-order";
+import { isError } from "./realm-checks";
 import type { RuleExpression, RuleStatement } from "./rule-syntax";
 
 type FunctionNode = RuleExpression & { kind: "function" };
@@ -317,7 +318,7 @@ export const evaluateConstant = (
     const value = new ConstantEvaluator(scope).evaluate(expression, outside);
     return isConstant(value) ? value : undefined;
   } catch (error) {
-    if (error instanceof Error) throw error;
+    if (isError(error)) throw error;
     return undefined;
   }
 };

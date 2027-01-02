@@ -1587,13 +1587,18 @@ registerHooks({
   });
 
   describe("compiles a file that its tsconfig.json reaches only through an import", () => {
-    const write = (config: string, isImported: boolean, expected: string, source?: string) => {
+    const write = (
+      config: string,
+      options: { isImported: boolean },
+      expected: string,
+      source?: string,
+    ) => {
       const directory = join(copyFixtures("passing"), "app");
       mkdirSync(join(directory, "src/shapes"), { recursive: true });
       const files = {
         "package.json": '{ "type": "module" }\n',
         "tsconfig.json": `{ "compilerOptions": { "module": "nodenext", "target": "es2022", "strict": true, "outDir": "out", "rootDir": "src" }, ${config} }\n`,
-        "src/index.ts": isImported ? 'import "./shapes/size.js";\n' : "export {};\n",
+        "src/index.ts": options.isImported ? 'import "./shapes/size.js";\n' : "export {};\n",
         "src/shapes/size.ts":
           source ??
           `enum Size {\n    Small = 1,\n    Large\n}\nif (Size.Large !== ${expected}) {\n    throw new Error("another size");\n}\n`,
@@ -1623,20 +1628,20 @@ registerHooks({
     ];
 
     it.each(configs)("agrees with tsc and Node on %s", (_name, config) => {
-      const directory = write(config, true, "2");
+      const directory = write(config, { isImported: true }, "2");
       expect(getListedFiles(directory)).toContain("src/shapes/size.ts");
       const run = runCli(directory, ["src/shapes/size.ts"]);
       expect(getWarnedExit(run)).toEqual([0, ""]);
     });
 
     it.each(configs)("rejects another result with %s", (_name, config) => {
-      const run = runCli(write(config, true, "3"), ["src/shapes/size.ts"]);
+      const run = runCli(write(config, { isImported: true }, "3"), ["src/shapes/size.ts"]);
       expect(run.status).toBe(1);
       expect(run.stderr).toContain("Error: another size");
     });
 
     it.each(configs)("stops as Node does where no file imports it, with %s", (_name, config) => {
-      const directory = write(config, false, "2");
+      const directory = write(config, { isImported: false }, "2");
       expect(getListedFiles(directory)).not.toContain("src/shapes/size.ts");
       const message = "TypeScript enum is not supported in strip-only mode";
       expect(runNode(directory, "src/shapes/size.ts").stderr).toContain(message);
@@ -1648,7 +1653,7 @@ registerHooks({
     it("runs a decorated class", () => {
       const source =
         'const keep = (value: unknown, _context: unknown) => value as never;\nclass Box {\n    @keep getSize() {\n        return 2;\n    }\n}\nif (new Box().getSize() !== 2) {\n    throw new Error("another size");\n}\n';
-      const directory = write('"include": ["src/*"]', true, "2", source);
+      const directory = write('"include": ["src/*"]', { isImported: true }, "2", source);
       expect(getWarnedExit(runCli(directory, ["src/shapes/size.ts"]))).toEqual([0, ""]);
     });
   });

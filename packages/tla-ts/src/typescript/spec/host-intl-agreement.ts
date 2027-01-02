@@ -1,3 +1,4 @@
+import { isError } from "../../realm-checks";
 import { isLocaleSupported } from "./locale-names";
 type Bag = Record<string, unknown>;
 type Plan = [option: string, values: readonly unknown[]][];
@@ -296,7 +297,7 @@ const call = (object: object, method: string, ...inputs: unknown[]): unknown => 
   try {
     return Reflect.apply(Reflect.get(object, method), object, inputs);
   } catch (error) {
-    return error instanceof Error ? `!${error.name}` : "!";
+    return isError(error) ? `!${error.name}` : "!";
   }
 };
 
@@ -325,7 +326,7 @@ const getGroupHash = (service: string, locale: string, bag: Bag, group: AnswerGr
     const zoned = service === "DateTimeFormat" ? { timeZone: "UTC", ...bag } : bag;
     format = Reflect.construct(Constructor, [locale, zoned]);
   } catch (error) {
-    return getHash(error instanceof Error ? error.name : "");
+    return getHash(isError(error) ? error.name : "");
   }
   const answers =
     group === "options"
@@ -377,7 +378,7 @@ const getZoneHash = (zone: string) => {
       ).join("\n"),
     );
   } catch (error) {
-    return error instanceof Error ? error.name : "";
+    return isError(error) ? error.name : "";
   }
 };
 
@@ -576,6 +577,7 @@ export const createIntlAgreement = (recorded: RecordedIntl, locale: string): Int
       const isOnlyLocale = locales.length === 0 || (locales.length === 1 && locales[0] === used);
       if (!isOnlyLocale && getResolvedLocale(service, locales) !== getResolvedLocale(service, used))
         return false;
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- the recorded table's keys are this text
       const key = `${service} ${tag}`;
       const basic = recorded.basicHashes[key];
       const own = recorded.hashes[key] ?? basic;

@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { TlaTypeScriptError } from "../../errors";
+import { isImportSuggested, isMissingRequire, TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import { isNodeModule, loadAsDirectory, loadRequired } from "../common-js";
 import {
@@ -11,7 +11,7 @@ import {
   joinPath,
   pathToFileURL,
 } from "../../paths";
-import { isError, isErrorPrototype } from "../../realm-checks";
+import { isError, isErrorNamed, isErrorPrototype } from "../../realm-checks";
 import {
   getProject,
   getProjectOptions,
@@ -22,6 +22,9 @@ import {
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getThrowSites, type RethrowLocations, type ThrowSites } from "./node-library";
 import { stripTypes } from "./strip-types";
+
+const IS_REQUIRE = true;
+const IS_HINT = true;
 
 // The options that a program's modules resolve by where no project holds its entry: Node's.
 const NODE_OPTIONS: ts.CompilerOptions = {
@@ -121,16 +124,22 @@ const resolveImport = (
 const getFolded = (name: string) => name.normalize("NFC").toUpperCase().toLowerCase();
 
 const isCaseDependent = (path: string): boolean => {
-  const fs = process.getBuiltinModule("node:fs");
-  const nodePath = process.getBuiltinModule("node:path");
-  const parent = nodePath.dirname(path);
-  if (parent === path || fs.existsSync(path)) return false;
-  if (!fs.existsSync(parent)) return isCaseDependent(parent);
-  const name = getFolded(nodePath.basename(path));
-  return (
-    fs.statSync(parent).isDirectory() &&
-    fs.readdirSync(parent).some((entry) => getFolded(entry) === name)
-  );
+  let current = path;
+  for (;;) {
+    const fs = process.getBuiltinModule("node:fs");
+    const nodePath = process.getBuiltinModule("node:path");
+    const parent = nodePath.dirname(current);
+    if (parent === current || fs.existsSync(current)) return false;
+    if (!fs.existsSync(parent)) {
+      current = parent;
+      continue;
+    }
+    const name = getFolded(nodePath.basename(current));
+    return (
+      fs.statSync(parent).isDirectory() &&
+      fs.readdirSync(parent).some((entry) => getFolded(entry) === name)
+    );
+  }
 };
 
 const isRequireCaseDependent = (path: string) => {
@@ -158,7 +167,7 @@ const isRequireCaseDependent = (path: string) => {
 const isRequireNotFound = (error: Error, specifier: string, containingFile: string) =>
   isErrorPrototype(Object.getPrototypeOf(error), "Error") &&
   Reflect.ownKeys(error).map(String).join() === "stack,message,code,requireStack" &&
-  error.message === `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}` &&
+  isMissingRequire(error, specifier, containingFile) &&
   !(/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)
     ? isRequireCaseDependent(
         process.getBuiltinModule("node:path").resolve(containingFile, "..", specifier),
@@ -244,7 +253,7 @@ export const getRethrowLocations = (system: ProgramSystem): RethrowLocations =>
   getThrowSites(system)?.rethrows ?? readRethrowLocations();
 
 const getThrowSource = (error: Error) => {
-  if (/\nDid you mean to import [^\n]*\?$/.test(error.message)) return getEntryRethrow();
+  if (isImportSuggested(error)) return getEntryRethrow();
   const frame = /(?:^|\()node:(internal\/[^:()]+):(\d+):(\d+)\)?$/.exec(
     /\n {4}at ([^\n]*)/.exec(error.stack ?? "")?.[1] ?? "",
   );
@@ -360,7 +369,7 @@ export const recordThrowSites = (): ThrowSites => {
       resolveImport(module, specifier, nodePath.join(directory, "entry.mjs"));
       return undefined;
     } catch (error) {
-      return error instanceof Error ? getThrowSource(error) : undefined;
+      return isError(error) ? getThrowSource(error) : undefined;
     }
   };
   try {
@@ -497,7 +506,7 @@ const parseJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+    if (!isErrorNamed(error, "SyntaxError")) throw error;
     return undefined;
   }
 };
@@ -586,21 +595,30 @@ const resolveTarget = (
     return replaced;
   }
   if (Array.isArray(target)) {
-    const resolveFirst = (index: number, last: Failure | null | undefined): Target => {
-      if (index === target.length) return last;
-      const found = resolveTarget(
-        packageUrl,
-        target[index],
-        subpath,
-        conditions,
-        isImports,
-        getStop,
-      );
-      return found === undefined
-        ? resolveFirst(index + 1, last)
-        : found === null || found === "invalid-target"
-          ? resolveFirst(index + 1, found)
-          : found;
+    const resolveFirst = (givenIndex: number, givenLast: Failure | null | undefined): Target => {
+      let index = givenIndex;
+      let last = givenLast;
+      for (;;) {
+        if (index === target.length) return last;
+        const found = resolveTarget(
+          packageUrl,
+          target[index],
+          subpath,
+          conditions,
+          isImports,
+          getStop,
+        );
+        if (found === undefined) {
+          index = index + 1;
+          continue;
+        }
+        if (found === null || found === "invalid-target") {
+          index = index + 1;
+          last = found;
+          continue;
+        }
+        return found;
+      }
     };
     return target.length === 0 ? null : resolveFirst(0, undefined);
   }
@@ -686,13 +704,13 @@ const resolvePackageMap = (
   request: string,
   config: PackageConfig,
   conditions: ReadonlySet<string>,
-  isImports: boolean,
+  options: { isImports: boolean },
   literal: ts.StringLiteralLike,
   containingFile: string,
 ) => {
   const getStop = (reason: string) => getPackageStop(literal, directory, reason);
   const packageUrl = new URL(
-    `file://${encodeURI(`${directory.startsWith("/") ? "" : "/"}${directory}/package.json`).replace(/[?#]/g, encodeURIComponent)}`,
+    `file://${encodeURI(`${directory.startsWith("/") ? "" : "/"}${directory}/package.json`).replace(/[?#]/g, (mark) => encodeURIComponent(mark))}`,
   );
   const exports = config.exports;
   const keys =
@@ -701,15 +719,15 @@ const resolvePackageMap = (
       : undefined;
   const isCondition = (key: string) => key === "" || !key.startsWith(".");
   const isSugar = keys === undefined || (keys.length > 0 && isCondition(keys[0]));
-  const map = isImports ? config.imports : isSugar ? { ".": exports } : exports;
-  const isFailed = isImports
+  const map = options.isImports ? config.imports : isSugar ? { ".": exports } : exports;
+  const isFailed = options.isImports
     ? request === "#" || request.endsWith("/")
     : keys?.some((key) => isCondition(key) !== isSugar) === true;
   const found =
     isFailed || typeof map !== "object" || map === null || Array.isArray(map)
       ? undefined
-      : resolveMap(packageUrl, map, request, conditions, isImports, getStop);
-  if (!isImports && !isFailed && (found === undefined || found === null))
+      : resolveMap(packageUrl, map, request, conditions, options.isImports, getStop);
+  if (!options.isImports && !isFailed && (found === undefined || found === null))
     return { error: getExportsError(directory, request, containingFile) };
   if (typeof found !== "object" || found === null) return undefined;
   if (!(found instanceof URL)) return found;
@@ -803,7 +821,7 @@ const resolvePackage = (
             specifier,
             own,
             conditions,
-            true,
+            { isImports: true },
             literal,
             containingFile,
           );
@@ -820,6 +838,7 @@ const resolvePackage = (
         `imports ${JSON.stringify(file.target)}, another package`,
       );
     }
+    // oxlint-disable-next-line tla-ts/no-chain-recursion -- an import that a package maps leads to one other package
     return resolvePackage(system, literal, `${scope}/package.json`, isRequire, file.specifier);
   }
   const parts = getPackageParts(specifier, system);
@@ -852,7 +871,7 @@ const resolvePackage = (
       subpath,
       config,
       conditions,
-      false,
+      { isImports: false },
       literal,
       containingFile,
     );
@@ -959,8 +978,9 @@ const getImportHint = (
   const isPath = PATH_SPECIFIER.test(specifier);
   const found = isPath
     ? // Node requires it from a module without a file name, so in the working directory.
-      resolvePath(system, specifier, joinPath(system.getCurrentDirectory(), "entry"), true).file
-    : resolvePackage(system, literal, containingFile, true, undefined, true).file;
+      resolvePath(system, specifier, joinPath(system.getCurrentDirectory(), "entry"), IS_REQUIRE)
+        .file
+    : resolvePackage(system, literal, containingFile, IS_REQUIRE, undefined, IS_HINT).file;
   if (found === undefined) return "";
   const url = pathToFileURL(found);
   const name = specifier.split("/")[0];
@@ -1266,14 +1286,18 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   };
 };
 
+interface ResolveTypedModuleOptions {
+  isRequire: boolean;
+}
+
 export const resolveTypedModule = (
   resolveModule: ReturnType<typeof createModuleResolver>,
   literal: ts.StringLiteralLike,
-  isRequire: boolean,
+  options: ResolveTypedModuleOptions,
   fileName: string,
   system: ProgramSystem,
 ) => {
-  const resolved = resolveModule(literal, isRequire);
+  const resolved = resolveModule(literal, options.isRequire);
   if (resolved.file === undefined) return undefined;
   if (!resolved.isCheckedFile) {
     const typed = getTypedFile(literal, fileName, system);
@@ -1289,12 +1313,16 @@ export const resolveTypedModule = (
 };
 
 const getPackageManifest = (path: string, system: ProgramSystem): string | undefined => {
-  const directory = getParentDirectory(path);
-  if (directory.endsWith("/node_modules")) return undefined;
-  const isRoot = isRootDirectory(directory);
-  const manifest = `${directory}${isRoot ? "" : "/"}package.json`;
-  if (system.fileExists(manifest)) return manifest;
-  return isRoot ? undefined : getPackageManifest(directory, system);
+  let current = path;
+  for (;;) {
+    const directory = getParentDirectory(current);
+    if (directory.endsWith("/node_modules")) return undefined;
+    const isRoot = isRootDirectory(directory);
+    const manifest = `${directory}${isRoot ? "" : "/"}package.json`;
+    if (system.fileExists(manifest)) return manifest;
+    if (isRoot) return undefined;
+    current = directory;
+  }
 };
 
 export const isTypelessModule = (path: string, system = getHostSystem()) => {

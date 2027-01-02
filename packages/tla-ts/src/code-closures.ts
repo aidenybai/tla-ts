@@ -1662,10 +1662,11 @@ const shareCopies = (steps: Step[]) => {
   }
 };
 
-const isIdle = (code: Code): boolean =>
-  code.kind === "constant" ||
-  code.kind === "variable" ||
-  (code.kind === "member" && isIdle(code.object));
+const isIdle = (code: Code): boolean => {
+  let current = code;
+  while (current.kind === "member") current = current.object;
+  return current.kind === "constant" || current.kind === "variable";
+};
 
 interface ResolvedUnit {
   functions: Extract<Code, { kind: "function" }>[];

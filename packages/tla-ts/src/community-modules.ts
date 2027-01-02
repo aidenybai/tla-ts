@@ -466,8 +466,16 @@ const getInteger = (record: Value, name: string) => {
   return value;
 };
 
-const getGreatestCommonDivisor = (left: number, right: number): number =>
-  right === 0 ? Math.abs(left) : getGreatestCommonDivisor(right, left % right);
+const getGreatestCommonDivisor = (givenLeft: number, givenRight: number): number => {
+  let left = givenLeft;
+  let right = givenRight;
+  for (;;) {
+    if (right === 0) return Math.abs(left);
+    const nextLeft = right;
+    right = left % right;
+    left = nextLeft;
+  }
+};
 
 const DYADIC_RATIONALS_OPERATORS: Builtin[] = [
   overrideWithJava(

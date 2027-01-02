@@ -31,6 +31,8 @@ import { toRule } from "./rule-markers";
 import { createWordFingerprinter } from "./word-fingerprint";
 import { createWordNext, createWordWorkerNext, type WordSearch } from "./word-search";
 
+const IS_CHANGED = false;
+
 export { createRowFingerprinter, createWordFingerprinter };
 
 const hasOtherScalar = (reads: number[], state: Plain[], next: Plain[]) => {
@@ -512,7 +514,9 @@ const createRuleSteps = (
     init === undefined || initialRule === undefined
       ? undefined
       : once(() =>
-          createEmitter(initialRule, [], (_state, emit) => init((state) => emit(state, false))),
+          createEmitter(initialRule, [], (_state, emit) =>
+            init((state) => emit(state, IS_CHANGED)),
+          ),
         );
   const property = compiled.actionProperties;
   const propertyRule =
