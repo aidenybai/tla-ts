@@ -212,6 +212,15 @@ const RANGES: Record<string, Record<string, [number, number, number, number]>> =
   },
 };
 
+const RANGES_174: typeof RANGES = {
+  Randomization: { RandomSetOfSubsets: [48, 1, 49, 111] },
+};
+
+const getShift174 = (module: string, line: number) => {
+  if (module === "Bags") return 1;
+  return module === "TLC" && line >= RANGES.TLC.TLCGet[0] ? 1 - TLC_GET_ALL_LINE_COUNT : 0;
+};
+
 export const getStandardModule = (name: string) =>
   Object.keys(RANGES).find((module) => RANGES[module][name] !== undefined);
 
@@ -220,12 +229,10 @@ export const getStandardRange = (
   name: string,
   version: TlcVersion,
 ): SourceRange | undefined => {
-  const range = RANGES[module]?.[name];
+  const isOld = version === "1.7.4";
+  const range = (isOld ? RANGES_174[module]?.[name] : undefined) ?? RANGES[module]?.[name];
   if (range === undefined) return undefined;
-  const shift =
-    version === "1.7.4" && module === "TLC" && range[0] >= RANGES.TLC.TLCGet[0]
-      ? 1 - TLC_GET_ALL_LINE_COUNT
-      : 0;
+  const shift = isOld ? getShift174(module, range[0]) : 0;
   return {
     module,
     start: { line: range[0] + shift, column: range[1] },
