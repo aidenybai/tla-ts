@@ -138,10 +138,22 @@ export type TypedArray =
   | Float32Array
   | Float64Array;
 
-/** The numbers of a typed array, and the object that its buffer was made for. */
-export interface TypedParts {
-  elements: TypedArray;
-  owner: JsObject;
+/** The numbers of a typed array, the object that its buffer was made for, and the buffer, which is unknown where the host made it. */
+export class TypedParts {
+  readonly view: TypedArray;
+  readonly owner: JsObject;
+  readonly buffer: JsObject | undefined;
+  constructor(view: TypedArray, owner: JsObject, buffer: JsObject | undefined) {
+    this.view = view;
+    this.owner = owner;
+    this.buffer = buffer;
+  }
+  get elements(): TypedArray {
+    if (!this.owner.isDetached) return this.view;
+    const detached = this.view.slice(0, 0);
+    Reflect.apply(ArrayBuffer.prototype.transfer, detached.buffer, []);
+    return detached;
+  }
 }
 
 /** A variable of a scope, which its functions share. */
@@ -186,6 +198,7 @@ export class JsObject {
   pattern: RegExp | undefined = undefined;
   typed: TypedParts | undefined = undefined;
   bytes: JsObject | undefined = undefined;
+  isDetached = false;
   time = NaN;
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
@@ -215,6 +228,7 @@ export const listParts = (
   object.proxy?.target,
   object.proxy?.handler,
   object.typed?.owner,
+  object.typed?.buffer,
   object.bytes,
 ];
 
@@ -294,7 +308,7 @@ export const getOrderedKeys = (object: Pick<JsObject, "properties" | "typed">): 
     (key): key is Key => !(key instanceof PrivateName),
   );
   return [
-    ...Array.from(object.typed?.elements.keys() ?? [], String),
+    ...Array.from({ length: object.typed?.elements.length ?? 0 }, (_value, index) => String(index)),
     ...keys.filter(isIndex).sort((left, right) => Number(left) - Number(right)),
     ...keys.filter((key) => typeof key === "string" && !isIndex(key)),
     ...keys.filter((key) => typeof key === "symbol"),

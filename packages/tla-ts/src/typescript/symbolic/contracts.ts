@@ -15,6 +15,7 @@ import {
   PrivateName,
   Quotient,
   Symbolic,
+  TypedParts,
   type ArrayBase,
   type Binding,
   type JsValue,
@@ -248,7 +249,10 @@ export const createContracts = (options: ContractsOptions) => {
         ...(object.base?.elements.values() ?? []),
       ];
       for (const part of parts) add(part);
-      if (object.typed !== undefined) add(object.typed.owner);
+      if (object.typed !== undefined) {
+        add(object.typed.owner);
+        add(object.typed.buffer);
+      }
       if (object.bytes !== undefined) add(object.bytes);
     }
     return found;
@@ -477,6 +481,7 @@ export const createContracts = (options: ContractsOptions) => {
       before.prototype === after.prototype &&
       before.isExtensible === after.isExtensible &&
       Object.is(before.time, after.time) &&
+      before.isDetached === after.isDetached &&
       isSameBase(before.base, after.base, isEqual) &&
       first.length === second.length &&
       first.every(
@@ -563,7 +568,9 @@ export const createContracts = (options: ContractsOptions) => {
         pin(value);
         return value;
       }
-      if (value.bytes !== undefined) {
+      heap.requireBuffer(value, "pre or post");
+      const buffer = value.typed?.buffer;
+      if (value.bytes !== undefined || (buffer !== undefined && changed.has(buffer))) {
         throw heap.refuse("pre or post of an ArrayBuffer or a DataView that the call changed");
       }
       const copied = heap.createObject(value.className, value.prototype);
@@ -582,7 +589,7 @@ export const createContracts = (options: ContractsOptions) => {
       copied.findBinding = value.findBinding;
       copied.boundTarget = value.boundTarget;
       if (value.typed !== undefined) {
-        copied.typed = { elements: value.typed.elements.slice(), owner: copied };
+        copied.typed = new TypedParts(value.typed.elements.slice(), copied, undefined);
       }
       const base = value.base;
       if (base !== undefined) {
@@ -662,6 +669,8 @@ export const createContracts = (options: ContractsOptions) => {
       throw heap.refuse("TLA.eq of a Map or a Set in a value that only its type describes");
     }
     if (first.bytes !== undefined) throw heap.refuse("TLA.eq of an ArrayBuffer or a DataView");
+    heap.requireBuffer(first, "TLA.eq");
+    heap.requireBuffer(second, "TLA.eq");
     if (
       !Object.is(first.time, second.time) ||
       String(first.typed?.elements) !== String(second.typed?.elements) ||

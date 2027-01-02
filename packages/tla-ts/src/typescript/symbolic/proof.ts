@@ -211,6 +211,7 @@ const hasSameShape = (object: JsObject, before: ObjectState) => {
     object.isExtensible === before.isExtensible &&
     object.properties.size === before.properties.size &&
     Object.is(object.time, before.time) &&
+    object.isDetached === before.isDetached &&
     [...(before.elements ?? [])].every((element, index) =>
       Object.is(element, object.typed?.elements[index]),
     ) &&

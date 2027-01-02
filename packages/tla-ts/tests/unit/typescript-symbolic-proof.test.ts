@@ -1109,6 +1109,42 @@ return words[1] === 9 && new DataView(buffer).getInt32(4, true) === 9 && new Int
     !(buffer instanceof ArrayBuffer) && !ArrayBuffer.isView(buffer) && Object.prototype.toString.call(buffer) === "[object SharedArrayBuffer]" && names.join() === "TypeError,RangeError,TypeError,TypeError";`,
   ],
   [
+    "reads the buffer of a typed array",
+    `const words = new Int32Array([1, -2]);
+const buffer = words.buffer;
+const part = new Uint8Array(buffer, 4, 2);
+const shared = new Int32Array(new SharedArrayBuffer(4));
+buffer.tag = "own";
+part[0] = 7;
+const names = [];
+for (const run of [() => new Float64Array(buffer, 4), () => new Int32Array(buffer, 2), () => { words.buffer = buffer; }, () => Reflect.get(Object.getPrototypeOf(Uint8Array.prototype), "buffer")]) {
+    try { run(); names.push("none"); } catch (error) { names.push(error.name); }
+}
+return buffer.byteLength === 8 && words.buffer === buffer && part.buffer === buffer && words.subarray(1).buffer.tag === "own" && new DataView(buffer, 4).buffer === buffer &&
+    words.slice().buffer !== buffer && words.slice(1).buffer.byteLength === 4 && new Uint8Array(2).buffer !== new Uint8Array(2).buffer && words[1] === -249 &&
+    buffer instanceof ArrayBuffer && shared.buffer instanceof SharedArrayBuffer && shared.slice().buffer instanceof ArrayBuffer && !Object.hasOwn(words, "buffer") &&
+    names.join() === "RangeError,RangeError,TypeError,TypeError";`,
+  ],
+  [
+    "moves the bytes of a typed array to another buffer",
+    `const bytes = new Uint8Array([1, 2, 3, 4]);
+const words = new Uint16Array(bytes.buffer, 2);
+const buffer = bytes.buffer;
+const names = [];
+const note = (run) => { try { run(); names.push("none"); } catch (error) { names.push(error.name); } };
+note(() => buffer.transfer(-1));
+note(() => buffer.transfer(1n));
+const isKept = bytes.length === 4 && !buffer.detached;
+const moved = new Uint8Array(buffer.transfer(5));
+bytes[0] = 9;
+for (const run of [() => buffer.transfer(), () => buffer.transfer(-1), () => buffer.slice(0), () => new Uint8Array(buffer), () => new DataView(buffer), () => ArrayBuffer.prototype.transfer.call(new SharedArrayBuffer(1))]) note(run);
+const late = new Uint8Array(1);
+late[0] = { valueOf: () => { late.buffer.transfer(); return 5; } };
+return isKept && moved.join() === "1,2,3,4,0" && moved.buffer !== buffer && buffer.detached && buffer.byteLength === 0 && bytes.buffer === buffer &&
+    bytes.length === 0 && bytes[0] === undefined && !(0 in bytes) && Object.keys(bytes).length === 0 && words.length === 0 && words.byteOffset === 0 && words.byteLength === 0 &&
+    late[0] === undefined && names.join() === "RangeError,TypeError,TypeError,RangeError,TypeError,TypeError,TypeError,TypeError";`,
+  ],
+  [
     "encodes text",
     `let isRefused = false;
 try {
@@ -2128,6 +2164,25 @@ export const isScaled = () => scale(3) === 3 || scale(3) === 6;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it.each([
+    ["holds", "bytes[1] % 2 === 0", "success"],
+    ["fails", "words[0] < 256", "invariant-violation"],
+  ])(
+    "sees what a step writes through the buffer of a typed array: %s",
+    async (_name, claim, status) => {
+      const result = await checkModule(
+        compileProgram(`const words = new Uint16Array(1);
+const bytes = new Uint8Array(words.buffer);
+export const step = () => {
+  new Uint8Array(words.buffer, 1)[0] = (bytes[1] + 2) % 4;
+};
+export const isRight = () => ${claim};
+`),
+      );
+      expect(result.status).toBe(status);
+    },
+  );
+
   it("groups values with Map.groupBy by a key that depends on the state", () => {
     const source = `${COUNTER}export const holds = () => {
   const groups = Map.groupBy([1, 2, 3], (value) => value === count);
@@ -2811,6 +2866,62 @@ export const step = () => {
 export const isCounted = () => count >= 0;
 `,
       "a TextDecoder that keeps part of its input for the next call",
+    ],
+    ...[
+      [
+        "the buffer of an array that Node made",
+        'Buffer.from("abc").buffer.byteLength === 3',
+        "the buffer of a typed array that Node made or a step copied",
+      ],
+      [
+        "a loop over an array that loses its buffer",
+        "(() => { const bytes = new Uint8Array(2); for (const value of bytes) bytes.buffer.transfer(); return true; })()",
+        "an iterator of a typed array that lost its buffer",
+      ],
+      [
+        "a method whose callback takes the buffer of its array",
+        "(() => { const bytes = new Uint8Array(2); let calls = 0; bytes.forEach(() => { calls += 1; if (calls === 1) bytes.buffer.transfer(); }); return calls === 1; })()",
+        "a method of a typed array that lost its buffer",
+      ],
+      [
+        "a method of an array without a buffer",
+        "(() => { const bytes = new Uint8Array(2); bytes.buffer.transfer(); return bytes.join() === ''; })()",
+        "a method of a typed array that lost its buffer",
+      ],
+      [
+        "a DataView without a buffer",
+        "(() => { const view = new DataView(new ArrayBuffer(2)); view.buffer.transfer(); return view.byteLength === 0; })()",
+        "a DataView that lost its buffer",
+      ],
+      [
+        "a frozen array without a buffer",
+        "(() => { const bytes = new Uint8Array(2); bytes.buffer.transfer(); return Object.isFrozen(Object.freeze(bytes)); })()",
+        "Object.freeze of a typed array that lost its buffer",
+      ],
+    ].map((refusal): [string, string, string] => [
+      refusal[0],
+      `${COUNTER}export const holds = () => count >= 0 && ${refusal[1]};\n`,
+      refusal[2],
+    ]),
+    [
+      "a state that loses its buffer",
+      `const bytes = new Uint8Array(0);
+export const step = () => {
+  if (!bytes.buffer.detached) bytes.buffer.transfer();
+};
+export const isWhole = () => !bytes.buffer.detached;
+`,
+      "a copy of a typed array that lost its buffer",
+    ],
+    [
+      "the buffer of an array that a step put into the state",
+      `let bytes = new Uint8Array(1);
+export const step = () => {
+  bytes = new Uint8Array([1 - bytes[0]]);
+};
+export const isSmall = () => new Uint8Array(bytes.buffer)[0] === 0;
+`,
+      "the buffer of a typed array that Node made or a step copied",
     ],
     [
       "a parameter property",

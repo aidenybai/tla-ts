@@ -39,6 +39,7 @@ export interface ObjectState {
   base: ArrayBase | undefined;
   entries: Map<JsValue, JsValue> | undefined;
   elements: TypedArray | undefined;
+  isDetached: boolean;
   time: number;
 }
 
@@ -108,7 +109,8 @@ const copyState = (object: JsObject): ObjectState => ({
   properties: new Map(object.properties),
   base: object.base,
   entries: object.entries === undefined ? undefined : new Map(object.entries),
-  elements: object.typed?.elements.slice(),
+  elements: object.typed?.view.slice(),
+  isDetached: object.isDetached,
   time: object.time,
 });
 
@@ -119,7 +121,8 @@ const writeState = (object: JsObject, state: ObjectState) => {
   object.base = state.base;
   object.entries = state.entries;
   object.time = state.time;
-  if (state.elements !== undefined) object.typed?.elements.set(state.elements);
+  object.isDetached = state.isDetached;
+  if (state.elements !== undefined) object.typed?.view.set(state.elements);
 };
 
 interface Epoch {
@@ -526,6 +529,12 @@ export const createHeap = (
   const createOpaque = (name: string) => new Symbolic("opaque", simple(`?${name}`));
 
   const refuse = (what: string) => new TlaTypeScriptError(`tla-ts can't prove ${what}`, heap.node);
+
+  const requireBuffer = (value: JsValue, what: string) => {
+    if (value instanceof JsObject && value.typed?.owner.isDetached === true) {
+      throw refuse(`${what} of a typed array that lost its buffer`);
+    }
+  };
 
   const enter: (run: Call, ...parts: Parameters<Call>) => JsValue = (run, ...parts) => {
     if (depth === MOST_CALLS) throw refuse(`calls that nest more than ${MOST_CALLS} deep`);
@@ -1164,6 +1173,7 @@ export const createHeap = (
     );
 
   const isFrozen = (object: JsObject): boolean => {
+    requireBuffer(object, "Object.isFrozen");
     if (object.proxy !== undefined) {
       if (getTrap(object, "isExtensible") === undefined && object.proxy.target.isExtensible) {
         return false;
@@ -1178,6 +1188,7 @@ export const createHeap = (
   };
 
   const freeze = (value: JsValue) => {
+    requireBuffer(value, "Object.freeze");
     if (!(value instanceof JsObject) || isLocked(value)) return value;
     if (value.proxy !== undefined) throw refuse("Object.freeze of a proxy");
     if (isSharable(value)) {
@@ -1440,6 +1451,7 @@ export const createHeap = (
       return pinned;
     },
     requireKnown,
+    requireBuffer,
     resolve,
     toConcrete,
     createPlain,
