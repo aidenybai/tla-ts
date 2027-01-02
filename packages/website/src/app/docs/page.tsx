@@ -18,7 +18,7 @@ const releases =
 
 const Page = (props: PageProps) => {
   const slug = getDocsSlug(props.route);
-  if (!(slug in chapters)) return <NotFound />;
+  if (!Object.hasOwn(chapters, slug)) return <NotFound />;
   const chapter = chapters[slug];
   const isBenchmarks = slug === "benchmarks";
   const isChangelog = slug === CHANGELOG_SLUG;
