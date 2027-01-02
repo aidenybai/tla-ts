@@ -63,6 +63,7 @@ const stampBuildId = (code: string) =>
 const TEST_ENVIRONMENT = { TMPDIR: realpathSync(tmpdir()), TZ: "UTC" };
 
 const SLOW_TESTS = [
+  "canonical-pages",
   "compile",
   "contracts",
   "contracts-failures",
