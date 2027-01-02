@@ -66,6 +66,7 @@ import {
   type SharedArgument,
 } from "./shared-arguments";
 import { EITHER_FORMAT, getSkippedMemberNotes, nameSome } from "./skipped-members";
+import { getUnbuiltNote, type UnbuiltObject } from "./unbuilt-objects";
 import { getUnfiredEvents } from "./unfired-handlers";
 import {
   type CalledMember,
@@ -381,6 +382,7 @@ interface ExportFacts {
   nameStarts: readonly number[];
   assumed: string[];
   isPartial: boolean;
+  unbuilt: readonly UnbuiltObject[];
   guarded: ReadonlyMap<Parameter, Guard>;
 }
 
@@ -430,15 +432,19 @@ interface Factory extends Constructor {
   symbol: ts.Symbol | undefined;
 }
 
+const getFunctionKey = (symbol: ts.Symbol | undefined, called: CalledFunction) =>
+  symbol ?? getFunctionText(called);
+
 interface ConstructedPart {
   symbol: ts.Symbol | undefined;
   constructor: Constructor;
   domains: Domain[];
 }
 
-interface IncomparableConstructor {
-  constructor: Constructor;
+interface OmittedConstructor {
+  constructor: Factory;
   mask: number;
+  isIncomparable: boolean;
 }
 
 interface Construction {
@@ -742,6 +748,8 @@ const mapRungs = <Result>(
 const FIELD_MARK = "\u0001";
 
 const NAME_MARK = "\u0002";
+
+const UNBUILT_MARK = "\u0003";
 
 const BOUND_PREFIXES = [
   "argument",
@@ -2271,7 +2279,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
   const assumed = RUNGS.map(() => new Set<string>());
-  const getAssumed = (index: number) => [...assumed[index]].filter((note) => note !== PARTIAL_NOTE);
+  const getAssumed = (index: number) =>
+    [...assumed[index]].filter((note) => note !== PARTIAL_NOTE && !note.startsWith(UNBUILT_MARK));
+  const unbuiltObjects: UnbuiltObject[] = [];
+  const unbuiltPositions = new Map<ts.Symbol | string, number>();
+  const getUnbuiltObjects = (index: number) => {
+    const positions = [...assumed[index]].flatMap((note) =>
+      note.startsWith(UNBUILT_MARK) ? note.slice(UNBUILT_MARK.length).split(",").map(Number) : [],
+    );
+    return [...new Set(positions)].map((position) => unbuiltObjects[position]);
+  };
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
       if (group & (1 << index)) assumed[index].add(note);
@@ -2415,6 +2432,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     getTarget(type),
     ...(isTypeReference(type) ? [type.target.getSymbol()] : []),
   ];
+  const hasOwnTarget = (type: ts.Type, symbol: ts.Symbol) =>
+    getTarget(type) === symbol || (isTypeReference(type) && type.target.getSymbol() === symbol);
   const getTypeArguments = (type: ts.Type) =>
     type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
   const isSameExpansion = (left: ts.Type, right: ts.Type): boolean => {
@@ -3014,7 +3033,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ) {
       return NOT_CONSTRUCTED;
     }
-    const incomparable: IncomparableConstructor[] = [];
+    const omissions: OmittedConstructor[] = [];
+    const isOwnType = (taken: ts.Type) =>
+      hasOwnTarget(taken, symbol) ||
+      (taken.isUnion() && taken.types.some((member) => hasOwnTarget(member, symbol)));
+    const takesOwnType = (constructor: Constructor) =>
+      constructor.parameters.some(
+        (parameter) =>
+          isOwnType(parameter.type) ||
+          (isTypeReference(parameter.type) &&
+            checker.getTypeArguments(parameter.type).some(isOwnType)),
+      );
     let found = RUNGS.map(() => NO_PARTS);
     let uncoveredMask = mask;
     const addParts = (group: readonly Factory[]) => {
@@ -3028,7 +3057,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
           continue;
         }
-        for (const omitted of incomparable) {
+        for (const omitted of omissions) {
           if (omitted.constructor === constructor) omitted.mask &= ~missing;
         }
         const previous = new Map(
@@ -3073,7 +3102,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             const called = domains[index];
             return !Array.isArray(called) && called.isIncomparable === true;
           });
-          if (incomparableMask !== 0) incomparable.push({ constructor, mask: incomparableMask });
+          if (incomparableMask !== 0) {
+            omissions.push({ constructor, mask: incomparableMask, isIncomparable: true });
+          }
+          const unlistedMask = failedMask & ~incomparableMask;
+          if (unlistedMask !== 0 && !takesOwnType(constructor)) {
+            omissions.push({ constructor, mask: unlistedMask, isIncomparable: false });
+          }
           if (failedMask !== 0) dropAssumed(failedMask, takenCounts, effectStart);
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
@@ -3117,9 +3152,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
           if (
             typeConstructors !== undefined &&
-            typeConstructors.some((constructor) =>
-              getOwnTargets(constructor.returned).includes(symbol),
-            ) === isExact
+            typeConstructors.some((constructor) => hasOwnTarget(constructor.returned, symbol)) ===
+              isExact
           ) {
             addParts(typeConstructors);
           }
@@ -3144,8 +3178,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (parts.length === 0) return undefined;
       const omitted = [
         ...new Set(
-          incomparable.flatMap((left) =>
-            left.mask & (1 << index) ? [getLabel(left.constructor)] : [],
+          omissions.flatMap((left) =>
+            left.isIncomparable && left.mask & (1 << index) ? [getLabel(left.constructor)] : [],
           ),
         ),
       ];
@@ -3153,6 +3187,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         group,
         `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
       );
+      const unbuilt = omissions.flatMap((left) => {
+        if (left.isIncomparable || (left.mask & (1 << index)) === 0) return [];
+        const made = getFunctionKey(left.constructor.symbol, left.constructor);
+        if (
+          parts.some((part) => getFunctionKey(part.symbol, part.constructor) === made) ||
+          (omitted.length > 0 && omitted.includes(getLabel(left.constructor)))
+        ) {
+          return [];
+        }
+        const position = unbuiltPositions.get(made) ?? unbuiltObjects.length;
+        if (position === unbuiltObjects.length) {
+          unbuiltPositions.set(made, position);
+          unbuiltObjects.push({ call: getLabel(left.constructor), type: symbol });
+        }
+        return [position];
+      });
+      if (unbuilt.length > 0) addAssumed(group, `${UNBUILT_MARK}${unbuilt.join(",")}`);
       if ((uncoveredMask & (1 << index)) === 0 && !isFilled(type, parts)) {
         addAssumed(group, PARTIAL_NOTE);
       }
@@ -5363,6 +5414,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ...new Set(getAssumed(index).map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
       isPartial: assumed[index].has(PARTIAL_NOTE),
+      unbuilt: getUnbuiltObjects(index),
       guarded,
     });
   };
@@ -5601,6 +5653,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         nameStarts: facts.nameStarts,
         assumed: facts.assumed,
         isPartial: facts.isPartial,
+        unbuilt: facts.unbuilt,
         guarded: facts.guarded,
       };
     }
@@ -6634,6 +6687,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : [{ name: getShownName(entry.definition), collections: [...new Set(collections)] }];
   });
   if (missed.length > 0) notes.push(getMissedNote(missed));
+  const unbuiltByFunction = called.flatMap((definition) => {
+    const found =
+      partlyCalled.has(definition) || untypedCalls.has(definition)
+        ? undefined
+        : factsByExport.get(definition)?.unbuilt;
+    return found === undefined || found.length === 0 ? [] : [found];
+  });
+  if (unbuiltByFunction.length > 0) {
+    notes.push(getUnbuiltNote(unbuiltByFunction.length, [...new Set(unbuiltByFunction.flat())]));
+  }
   for (const [name, levels] of cutLevels) {
     notes.push(
       `tla-ts checks values of the type ${name} only ${levels} levels deep: it accepts any value nested deeper`,
