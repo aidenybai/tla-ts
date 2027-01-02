@@ -1249,6 +1249,45 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "<<3, 4>>",
+      "DOMAIN <<5, 6>>",
+      [36, 20, 25, 41, 33],
+      "Line 4, column 29 to line 4, column 36 in M",
+    ],
+    ["<<3, 4>>", "DOMAIN g", [36, 20, 25, 34, 26], "Line 4, column 29 to line 4, column 36 in M"],
+    [
+      "[i \\in 1..2 |-> i]",
+      "DOMAIN <<5, 6>>",
+      [46, 30, 35, 41, 33],
+      "Line 4, column 39 to line 4, column 46 in M",
+    ],
+    [
+      "[i \\in 1..2 |-> i]",
+      "DOMAIN g /\\ 1 \\in DOMAIN <<5, 6>>",
+      [46, 30, 35, 59, 51],
+      "Line 6, column 14 to line 6, column 21 in M",
+    ],
+  ] as const)(
+    "blames TLC's DOMAIN expression for the domain of %s after %s",
+    async (value, domain, columns, source) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES g, y\nInit == g = ${value} /\\ y = DOMAIN g\nNext == UNCHANGED <<g, y>>\nInv == 1 \\in ${domain} /\\ y = <<1>>\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        `Line 4, column 9 to line 4, column ${columns[0]} in M`,
+        `Line 4, column 9 to line 4, column ${columns[1]} in M`,
+        `Line 4, column ${columns[2]} to line 4, column ${columns[0]} in M`,
+        `Line 6, column 8 to line 6, column ${columns[3]} in M`,
+        `Line 6, column ${columns[4]} to line 6, column ${columns[3]} in M`,
+        source,
+      ]);
+      expect(result.failure?.exitCode).toBe(75);
+    },
+  );
+
+  it.each([
+    [
       "<<>>",
       "57",
       ["Line 4, column 26 to line 4, column 29 in M"],

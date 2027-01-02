@@ -188,6 +188,7 @@ import {
   valuesEqual,
   type FilteredSetValue,
   type CountedLazyFunctionValue,
+  type FunctionValue,
   type IntervalValue,
   type LazyFunctionValue,
   type ObjectValue,
@@ -530,6 +531,7 @@ export interface CallStack {
   isFrozen: boolean;
   isSourcing: boolean;
   sources: WeakMap<ObjectValue, Expression>;
+  domains: WeakMap<FunctionValue, IntervalValue>;
   childExpressions: Expression[];
   childValues: Value[];
   childStart: number;
@@ -3536,6 +3538,29 @@ const compileUnchanged = (
     isUnchangedState(indexes, context.state, context.next) ?? evaluateUnchanged(context);
 };
 
+const getUnsharedResult = (
+  callStack: CallStack,
+  expression: Expression & { kind: "Apply" },
+  computed: ObjectValue,
+): ObjectValue => {
+  // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
+  if (expression.operator === "\\cap" || expression.operator === "\\") {
+    return expression.args.some((argument) => getChildValue(callStack, argument) === computed)
+      ? { ...computed }
+      : computed;
+  }
+  if (expression.operator !== "DOMAIN" || computed.kind !== "Interval") return computed;
+  const operand = getChildValue(callStack, expression.args[0]);
+  if (typeof operand !== "object" || operand.kind !== "Function") return computed;
+  // TLC's TupleValue#getDomain builds an interval each time, and FcnRcdValue#getDomain returns the function's own.
+  if (operand.functionClass === "tuple") return { ...computed };
+  const known = callStack.domains.get(operand);
+  if (known) return known;
+  const domain = { ...computed };
+  callStack.domains.set(operand, domain);
+  return domain;
+};
+
 const traceEvaluator =
   (
     expression: Expression,
@@ -3557,14 +3582,9 @@ const traceEvaluator =
     try {
       const computed = evaluator(context);
       const traced = callStack.isSourcing ? getTracedValue(computed, environment) : computed;
-      // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
       const value =
-        traced === computed &&
-        typeof computed === "object" &&
-        expression.kind === "Apply" &&
-        (expression.operator === "\\cap" || expression.operator === "\\") &&
-        expression.args.some((argument) => getChildValue(callStack, argument) === computed)
-          ? { ...computed }
+        traced === computed && typeof computed === "object" && expression.kind === "Apply"
+          ? getUnsharedResult(callStack, expression, computed)
           : traced;
       const coverage = environment.coverage;
       if (
@@ -3687,6 +3707,7 @@ export const createTracingEnvironment = (environment: Environment): TracingEnvir
     isFrozen: false,
     isSourcing: true,
     sources: new WeakMap(),
+    domains: new WeakMap(),
     childExpressions: [],
     childValues: [],
     childStart: 0,
@@ -3701,6 +3722,7 @@ export const createViewTracingEnvironment = (tracing: TracingEnvironment): Traci
     isFrozen: false,
     isSourcing: false,
     sources: tracing.callStack.sources,
+    domains: tracing.callStack.domains,
     childExpressions: [],
     childValues: [],
     childStart: 0,
