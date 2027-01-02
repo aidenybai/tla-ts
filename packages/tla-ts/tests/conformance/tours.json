@@ -67,6 +67,11 @@
   },
   {
     "kind": "held",
+    "file": "mapped-buffer.html",
+    "states": 8
+  },
+  {
+    "kind": "held",
     "file": "search-fixed.html",
     "states": 12
   },

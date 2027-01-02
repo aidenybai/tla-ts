@@ -1,0 +1,31 @@
+<!doctype html>
+<title>Buffer that opens and closes</title>
+<p id="caption">closed</p>
+<button id="switch">Switch</button>
+<script type="module">
+  const caption = document.getElementById("caption");
+  let device;
+  let buffer;
+  const open = async () => {
+    device.queue.writeBuffer(buffer, 0, new Uint8Array([7, 0, 0, 0]));
+    await buffer.mapAsync(GPUMapMode.READ);
+    caption.textContent = `open ${new Uint8Array(buffer.getMappedRange())[0]}`;
+  };
+  document.getElementById("switch").onclick = () => {
+    if (buffer?.mapState === "unmapped") open();
+    if (buffer?.mapState !== "mapped") return;
+    buffer.unmap();
+    caption.textContent = "closed";
+  };
+  const start = async () => {
+    const adapter = await navigator.gpu.requestAdapter();
+    device = await adapter.requestDevice();
+    buffer = device.createBuffer({
+      size: 4,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+  };
+  start();
+  export const isTold = () =>
+    (caption.textContent === "open 7") === (buffer?.mapState === "mapped");
+</script>

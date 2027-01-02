@@ -533,7 +533,9 @@ describe("ESNumber matches JavaScript's Number semantics", () => {
         (entry) =>
           `ToString(NumExponentiate(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])}))`,
       ),
-      ...[...VALUES, ...EDGE_VALUES].map((value) => `ToString(MathFloor(${encodeNumber(value)}))`),
+      ...["MathFloor", "MathSqrt"].flatMap((operator) =>
+        [...VALUES, ...EDGE_VALUES].map((value) => `ToString(${operator}(${encodeNumber(value)}))`),
+      ),
     ];
     const expected = await getPrintedResults("ESNumberPlain", results);
     expect(expected[0]).toBe("success");
