@@ -2404,7 +2404,8 @@ export const parse = (
       token.kind === "Operator" &&
       !isJunction(token.text) &&
       !getExpressionPrefix(token) &&
-      isOperatorName(token.text)
+      isOperatorName(token.text) &&
+      !isAt("(", 1)
     ) {
       cursor++;
       return withRange(

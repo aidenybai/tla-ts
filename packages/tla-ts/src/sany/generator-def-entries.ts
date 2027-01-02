@@ -81,7 +81,7 @@ const getApplicationKind = (
   if (getOperandSpan(file, expression.args[0]).start === span.start) {
     return expression.args.length === 2 ? "N_InfixExpr" : "N_PostfixExpr";
   }
-  return file.tokens[span.start].kind === "Identifier" ? "N_OpApplication" : "N_PrefixExpr";
+  return expression.argumentsRange ? "N_OpApplication" : "N_PrefixExpr";
 };
 
 const getSyntaxKind = (file: SourceFile, expression: Expression, span: TokenSpan) => {

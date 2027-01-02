@@ -6370,6 +6370,36 @@ describe("name resolution matches SANY", () => {
     );
   });
 
+  it("accepts facts that apply an operator symbol as SANY does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\na \\prec b == a < b\nTHEOREM TRUE\n<1>1. USE +(1, 2) = 3, \\prec(1, 2)\n<1>2. QED BY =(1, 1) DEF +\n====",
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("reports an operator symbol applied in a DEF clause like SANY", async () => {
+    await expect(
+      check({
+        source: "---- MODULE M ----\nEXTENDS Naturals\nTHEOREM TRUE\n  BY DEF +(1, 2)\n====",
+        config: "",
+      }),
+    ).rejects.toThrow(
+      createSanyError(
+        [
+          ["line 4, col 10 to line 4, col 16", "Was expecting a GeneralId."],
+          ["line 4, col 11 to line 4, col 16", "Selector `!(...)' should not have argument(s)."],
+          [
+            "line 4, col 10 to line 4, col 16",
+            "DEF clause entry should describe a defined operator.",
+          ],
+          ["line 4, col 3 to line 4, col 16", "Empty BY"],
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
+      ),
+    );
+  });
+
   it("reports DEF clause entries that name no definition like SANY", async () => {
     await expect(
       check({
