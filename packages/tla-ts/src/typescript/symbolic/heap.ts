@@ -12,6 +12,7 @@ import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-
 import {
   askUnknown,
   createUnknownTest,
+  getArithmetic,
   getBooleanEquality,
   getEquality,
   getRelation,
@@ -66,6 +67,8 @@ import {
   type SymbolicType,
   type TypedArray,
 } from "./values";
+import { copyMembers } from "./text-keys";
+import { dropSharedEnds, FILLED_TEXT, mergeParts, UNKNOWN_TEXT, type TextPart } from "./text-parts";
 import {
   ask,
   askInstance,
@@ -167,7 +170,7 @@ export type Heap = ReturnType<typeof createHeap>;
 const copyState = (object: JsObject): ObjectState => ({
   prototype: object.prototype,
   isExtensible: object.isExtensible,
-  properties: new Map(object.properties),
+  properties: copyMembers(object.properties),
   base: object.base,
   entries: object.entries === undefined ? undefined : new Map(object.entries),
   elements: object.typed?.elements.slice(),
@@ -445,6 +448,7 @@ export const createHeap = (
   start: ts.Node,
   decideKnown: (test: Symbolic) => boolean,
   getUnknown: (fact: string, name: string, questions?: readonly Question[]) => Symbolic,
+  createParameter: (path: string, domain: string) => string,
   listPlaces: (text: string) => void,
   listRecord: (term: string) => void,
   answers: Answers,
@@ -490,6 +494,9 @@ export const createHeap = (
   const primitivesOfSkipped = new Map<string, JsValue>();
   const numbersOfCaller = new WeakSet<Symbolic | Quotient>();
   const endsOfTexts = new Map<string, Ends>();
+  const followable = new Set<string>();
+  const joinedTexts = new Map<string, readonly TextPart[]>();
+  const literalsOfTexts = new Map<string, Set<string>>();
   const frozenSince = new Set<JsObject>();
   const keysOfCallers = new Set<Key>();
   const argumentsOfKeys = new Map<Key, Set<JsObject>>();
@@ -670,7 +677,7 @@ export const createHeap = (
       hidden.objects.set(object, copyState(object));
       writeState(object, {
         ...state,
-        properties: new Map(state.properties),
+        properties: copyMembers(state.properties),
         entries: state.entries === undefined ? undefined : new Map(state.entries),
       });
     }
@@ -1382,12 +1389,27 @@ export const createHeap = (
     return findSameObject(stored.member.value);
   };
 
+  const listValue = (value: Symbolic | Quotient) =>
+    listPlaces(value instanceof Symbolic ? value.value.text : getQuotientText(value));
+
+  const noteFollowable = (value: JsValue) => {
+    if (value instanceof Symbolic) followable.add(value.value.text);
+  };
+
+  const followText = (value: Symbolic) => {
+    listValue(value);
+    const names = value.value.text.match(/[a-z_]\w*/gi) ?? [];
+    if (names.every((name) => followable.has(name))) return;
+    heap.hasFollowedText = true;
+    if (heap.hasOpenEnd()) throw refuseValue(UNKNOWN_TEXT);
+  };
+
   const toConcrete = (value: JsValue, what = "a value that depends on the state") => {
     if (value instanceof JsObject || isPrimitive(value)) return value;
     requireDescribed(value);
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
     requireKnown(value);
-    listPlaces(value instanceof Symbolic ? value.value.text : getQuotientText(value));
+    listValue(value);
     throw refuseValue(what);
   };
 
@@ -1967,6 +1989,28 @@ export const createHeap = (
     getOwn(prototype, key) !== undefined &&
     !test(getUnknown(`${getLabel(callback)} inherits${getKeyLabel(key)}`, "isInherited"));
 
+  const getTextLength = (text: Symbolic): JsValue => {
+    requireKnown(text);
+    followText(text);
+    const parts = joinedTexts.get(text.value.text);
+    if (parts !== undefined) {
+      return parts
+        .map((part) => (typeof part === "string" ? part.length : getTextLength(part)))
+        .reduce((sum, length) => getArithmetic("+", sum, length, heap.node));
+    }
+    const literal = [...(literalsOfTexts.get(text.value.text) ?? [])].find((inner) =>
+      test(equals(text, inner)),
+    );
+    if (literal !== undefined) return literal.length;
+    if (!isTrue(getTruth(text))) return 0;
+    const excess = new Symbolic(
+      "number",
+      simple(createParameter(`the length of ${text.value.text} after its first unit`, "Nat")),
+    );
+    noteFollowable(excess);
+    return getArithmetic("+", excess, 1, heap.node);
+  };
+
   const getWithReceiver = (value: JsValue, key: Key, receiver: JsValue): JsValue => {
     if (typeof value === "string" && typeof key === "string") {
       if (key === "length") return value.length;
@@ -1979,6 +2023,7 @@ export const createHeap = (
       if (key !== "length" && isMaybeReplaced(prototype, key)) throw createUnread();
       const known = prototype.properties.get(key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
+      if (key === "length") return getTextLength(value);
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
     if (isHiddenValue(value)) return useHidden([], `a read of ${String(key)}`);
@@ -2852,7 +2897,12 @@ export const createHeap = (
       }
       if (!(left instanceof JsObject || right instanceof JsObject)) {
         const texts = [left, right].filter((value) => typeof value === "string");
-        if (texts.every(isTlaString)) return getEquality(left, right, heap.node);
+        if (joinedTexts.size > 0 && isText(left) && isText(right)) return equalsTexts(left, right);
+        if (texts.every(isTlaString)) {
+          noteLiteral(left, right);
+          noteLiteral(right, left);
+          return getEquality(left, right, heap.node);
+        }
         left = toConcrete(left);
         right = toConcrete(right);
         continue;
@@ -3106,11 +3156,75 @@ export const createHeap = (
     isNumberOfCaller(value) ? createUnknown(unknownCount++, "number") : value;
 
   const toText = (value: JsValue): string => {
-    const primitive = toConcrete(toPrimitive(value, "string"), "text that depends on the state");
+    const primitive = toConcrete(toPrimitive(value, "string"), UNKNOWN_TEXT);
     if (typeof primitive === "symbol") {
       throw createError("TypeError", "Cannot convert a Symbol value to a string");
     }
     return String(primitive);
+  };
+
+  const createText = (label: string, domain: string) => {
+    const text = new Symbolic("string", simple(createParameter(`the text ${label}`, domain)));
+    noteFollowable(text);
+    return text;
+  };
+
+  const getText = (value: JsValue): JsValue => {
+    const primitive = toPrimitive(value, "string");
+    if (isText(primitive)) return primitive;
+    if (!(primitive instanceof Symbolic && primitive.type === "number")) return toText(primitive);
+    requireKnown(primitive);
+    followText(primitive);
+    return createText(`of ${primitive.value.text}`, FILLED_TEXT);
+  };
+
+  const listTextParts = (text: JsValue): readonly TextPart[] => {
+    if (typeof text === "string") return text === "" ? [] : [text];
+    return text instanceof Symbolic ? (joinedTexts.get(text.value.text) ?? [text]) : [];
+  };
+
+  const noteLiteral = (text: JsValue, literal: JsValue) => {
+    if (!(text instanceof Symbolic) || typeof literal !== "string") return;
+    const name = text.value.text;
+    literalsOfTexts.set(name, (literalsOfTexts.get(name) ?? new Set()).add(literal));
+  };
+
+  const equalsTexts = (left: JsValue, right: JsValue): JsValue => {
+    const middles = dropSharedEnds(listTextParts(left), listTextParts(right));
+    if (middles === undefined) return false;
+    const first = middles.first;
+    const second = middles.second;
+    if (first.length === 0 && second.length === 0) return true;
+    const isFilled = [...first, ...second].some((part) => typeof part === "string");
+    if (isFilled && (first.length === 0 || second.length === 0)) return false;
+    const isSingle = first.length < 2 && second.length < 2;
+    const one = isSingle ? (first[0] ?? "") : left;
+    const other = isSingle ? (second[0] ?? "") : right;
+    if ([one, other].some((text) => typeof text === "string" && !isTlaString(text))) {
+      return equals(toConcrete(one), toConcrete(other));
+    }
+    noteLiteral(one, other);
+    noteLiteral(other, one);
+    return getEquality(one, other, heap.node);
+  };
+
+  const joinKnownTexts = (first: JsValue, second: JsValue): JsValue => {
+    if (typeof first === "string" && typeof second === "string") return first + second;
+    for (const text of [first, second]) {
+      if (text instanceof Symbolic && !isUnknown(text)) followText(text);
+    }
+    if (first === "" || second === "") return first === "" ? second : first;
+    if (isUnknown(first) || isUnknown(second)) return createUnknown(unknownCount++, "string");
+    const parts = mergeParts([...listTextParts(first), ...listTextParts(second)]);
+    const names = parts.map((part) =>
+      typeof part === "string" ? JSON.stringify(part) : part.value.text,
+    );
+    const joined = createText(
+      names.join(" + "),
+      parts.some((part) => typeof part === "string") ? FILLED_TEXT : "STRING",
+    );
+    joinedTexts.set(joined.value.text, parts);
+    return joined;
   };
 
   const isText = (value: JsValue) =>
@@ -3141,7 +3255,7 @@ export const createHeap = (
   const joinTexts = (left: JsValue, right: JsValue): JsValue => {
     const isKnown = [left, right].every((value) => isPrimitive(value) || !isUnknownText(value));
     if (isKnown || typeof left === "symbol" || typeof right === "symbol") {
-      return toText(left) + toText(right);
+      return joinKnownTexts(getText(left), getText(right));
     }
     for (const value of [left, right]) {
       if (!isOpaque(value)) continue;
@@ -3383,6 +3497,9 @@ export const createHeap = (
     channelLists: new Set<JsObject>(),
     channelFunctions: new Map<string, JsObject>(),
     useChannels: (): void => undefined,
+    hasFollowedText: false,
+    hasOpenEnd: (): boolean => false,
+    noteOpenEnd: (): void => undefined,
     useHost: (_host: JsObject): void => undefined,
     listHosts: (): readonly JsObject[] => [],
     useHanded: (_object: JsObject): void => undefined,
@@ -3562,6 +3679,10 @@ export const createHeap = (
     createBigInt,
     settleNumber,
     toText,
+    getText,
+    createText,
+    followText,
+    noteFollowable,
     isText,
     toKey,
     setBinding,
@@ -3629,6 +3750,8 @@ export const createHeap = (
       naturals.clear();
       primitivesOfSkipped.clear();
       endsOfTexts.clear();
+      joinedTexts.clear();
+      literalsOfTexts.clear();
       frozenSince.clear();
       heap.handed.reset();
       heap.results.reset();

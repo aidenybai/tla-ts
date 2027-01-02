@@ -163,6 +163,7 @@ const createRealm = () => {
     ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest, false),
     () => false,
     (_fact, name) => new Symbolic("boolean", simple(name)),
+    (path) => path,
     () => undefined,
     () => undefined,
     { count: () => 0, getPath: () => "", listSince: () => [] },

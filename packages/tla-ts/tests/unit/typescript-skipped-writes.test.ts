@@ -3,7 +3,7 @@ import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
-const REFUSED = "[1].values().take(1).toArray(); String(size);";
+const REFUSED = "[1].values().take(1).toArray(); size.toString(3);";
 
 const listDefinitions = (body: string) => {
   const source = compileSymbolicProofSpec({
@@ -261,7 +261,7 @@ TLA.contract(go, ({ args, exit, pre }: any) => ${claim});
     ],
     [
       "a list that keeps the unknown text",
-      `const list: any[] = [1]; try { const text = String(size); list.push(text); } catch {} return list[0];`,
+      `const list: any[] = [1]; try { const text = size.toString(3); list.push(text); } catch {} return list[0];`,
     ],
     [
       "a variable that has either value",
@@ -396,7 +396,7 @@ TLA.contract(put, ({ exit }: any) => exit.value === 1);
   });
 
   const createSkipped = (part: string) =>
-    `try { [1].values().map(() => { String(size); ${part} }).toArray(); } catch {}`;
+    `try { [1].values().map(() => { size.toString(3); ${part} }).toArray(); } catch {}`;
 
   it.each([
     ["subscribe", `${createSkipped("own.subscribe(add);")} own.publish(1);`],

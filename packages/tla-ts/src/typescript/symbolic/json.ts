@@ -3,6 +3,7 @@ import { getRelation } from "./arithmetic";
 import { isNumber, type Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { isMaybeBuiltin, JsObject, type JsValue, Quotient, Symbolic } from "./values";
+import { FILLED_TEXT } from "./text-parts";
 
 const MOST_NESTED = 400;
 
@@ -80,6 +81,11 @@ export const addJson = (
         if (typeof inner === "bigint") {
           throw heap.createError("TypeError", "Do not know how to serialize a BigInt");
         }
+        if (inner instanceof Symbolic && (inner.type === "number" || inner.type === "string")) {
+          heap.requireKnown(inner);
+          heap.followText(inner);
+          return `\0${inner.type} ${inner.value.text}\0`;
+        }
         return JSON.stringify(heap.toConcrete(inner, "text that depends on the state"));
       }
       if (inner.call !== undefined) return undefined;
@@ -122,7 +128,10 @@ export const addJson = (
         "}",
       );
 
-    return write(heap.createPlain([["", value]]), "");
+    const text = write(heap.createPlain([["", value]]), "");
+    return text?.includes("\0")
+      ? heap.createText(`of JSON ${JSON.stringify(text)}`, FILLED_TEXT)
+      : text;
   };
 
   const revive = (holder: JsObject, key: string, reviver: JsValue): JsValue => {
@@ -160,7 +169,9 @@ export const addJson = (
       const given = unwrap(args[2]);
       if (given instanceof Symbolic && heap.isText(given)) {
         const text = stringify(args[0], args[1], " ");
-        return text?.includes("\n") === true ? heap.createUnknown("string") : text;
+        return typeof text === "string" && !text.includes("\n")
+          ? text
+          : text && heap.createUnknown("string");
       }
       const space =
         given instanceof Quotient || (given instanceof Symbolic && given.type === "number")

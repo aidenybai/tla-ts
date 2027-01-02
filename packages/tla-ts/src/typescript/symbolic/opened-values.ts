@@ -107,6 +107,12 @@ export const createChoice = (pick: (choice: Choice) => JsValue) => {
 
 const LENGTHS = getBinary(RANGE, getNumber(0n), getNumber(2n ** 32n - 1n));
 
+/** Gives a data property a value that the first read of it works out. */
+export const setLazily = (object: JsObject, key: MemberKey, pick: () => JsValue) => {
+  const own = object.properties.get(key);
+  if (own?.kind === "data") object.properties.set(key, { ...own, value: createChoice(pick) });
+};
+
 const hasFields = (type: ts.Type) => type.getProperties().length > 0;
 
 const describeEarlierRead = (path: string) =>
@@ -283,10 +289,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     }
   };
 
+  const listLengths = (type: ts.Type) => {
+    const length = checker.isTupleType(type) ? type.getProperty("length") : undefined;
+    return length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
+  };
+
   const settleTuple = (list: JsObject, type: ts.Type) => {
     const base = list.base;
-    const length = type.getProperty("length");
-    const lengths = length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
+    const lengths = listLengths(type);
     const hasOnlyIndexes = [...(base?.elements.keys() ?? [])].every((index) => /^\d+$/.test(index));
     if (base === undefined || lengths === undefined || !hasOnlyIndexes) return false;
     const start = new Symbolic("number", base.length);
@@ -601,11 +611,35 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     );
     opened.isConstructor = type.getConstructSignatures().length > 0;
     opened.opened = path;
+    let source: JsValue;
+    opened.source = () => (source ??= openSource(path));
     functionTypes.set(opened, type);
     sharedTypes.set(opened, [type]);
+    for (const key of ["name", "length"]) {
+      const place = `${path}.${key}`;
+      setLazily(opened, key, () => {
+        if (opened.isConstructor) return heap.createOpaque(place);
+        assumePlain();
+        const value = heap.resolve(
+          open(key === "name" ? checker.getStringType() : checker.getNumberType(), place),
+        );
+        heap.noteFollowable(value);
+        return value;
+      });
+    }
     declaredKeys.set(opened, new Set());
     if (hasFields(type)) assumePlain();
     return opened;
+  };
+
+  const openSource = (path: string) => {
+    const source = getPresent(heap.createUnknownText)(`${path}.toString()`);
+    const isBlank =
+      heap.test(heap.equals(source, "")) || heap.test(heap.equals(heap.get(source, "length"), 0));
+    if (isBlank) throw new Impossible();
+    heap.noteFollowable(source);
+    heap.noteFollowable(heap.get(source, "length"));
+    return source;
   };
 
   const assumePlain = () =>
@@ -1019,6 +1053,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       return choice === undefined ? createChoice(pick) : pick(choice);
     }
     if (checker.isTupleType(type)) {
+      if (listLengths(type)?.length !== 1) heap.noteOpenEnd();
       if (choice === undefined && listCandidates(type, path, "Array").length > 0) {
         return createChoice((chosen) => heap.resolve(openMember(type, path, chosen)));
       }

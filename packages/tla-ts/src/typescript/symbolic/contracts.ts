@@ -942,10 +942,9 @@ export const createContracts = (options: ContractsOptions) => {
   const isRest = (parameter: ts.ParameterDeclaration) => parameter.dotDotDotToken !== undefined;
 
   const claimArguments = (activation: Activation) => {
-    heap.claimedArguments = {
-      list: activation.argumentList,
-      hasRest: listParameters(activation).some(isRest),
-    };
+    const hasRest = listParameters(activation).some(isRest);
+    if (hasRest) heap.noteOpenEnd();
+    heap.claimedArguments = { list: activation.argumentList, hasRest };
   };
 
   const isCallRunning = () =>

@@ -37,6 +37,7 @@ import {
   type Program,
 } from "./assigned-values";
 import { getKey, isMemberAccess } from "./skipped-writes";
+import { createTextKeys } from "./text-keys";
 import type { Part, PartType, Range } from "./value-parts";
 import { hasUseStrict } from "../spec/eval-code";
 import {
@@ -541,6 +542,12 @@ const isRunningText = (node: ts.Node, name: string) => {
   );
 };
 
+const isUnnamed = (
+  node: ts.Expression,
+): node is ts.ArrowFunction | ts.FunctionExpression | ts.ClassExpression =>
+  ts.isArrowFunction(node) ||
+  ((ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name === undefined);
+
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (
   heap: Heap,
@@ -549,6 +556,7 @@ export const createInterpreter = (
 ) => {
   const globals = realm.globals;
   const classes = new Map<JsObject, ClassParts>();
+  const textKeys = createTextKeys(heap);
   const loopRules: { find: GetLoopRule | undefined } = { find: undefined };
 
   const hoisted = new Set<ts.Node>();
@@ -853,16 +861,22 @@ export const createInterpreter = (
       heap.writePrivate(object, key, value);
       return;
     }
+    if (textKeys.isKeyed(object, key)) {
+      textKeys.write(object, key, value);
+      return;
+    }
     const name = toMemberKey(object, key, "set");
     if (scope.frame.isStrict) heap.set(object, name, value);
     else if (object instanceof JsObject) heap.trySet(object, name, value, object);
     else heap.getObject(object);
   };
 
-  const read = (object: JsValue, key: JsValue | PrivateName) =>
-    key instanceof PrivateName
-      ? heap.readPrivate(object, key)
+  const read = (object: JsValue, key: JsValue | PrivateName) => {
+    if (key instanceof PrivateName) return heap.readPrivate(object, key);
+    return textKeys.isKeyed(object, key)
+      ? textKeys.find(object, key)?.value
       : heap.get(object, toMemberKey(object, key, "read"));
+  };
 
   const isNullish = heap.isNullish;
 
@@ -1593,12 +1607,10 @@ export const createInterpreter = (
 
   const evaluateNamed = (outer: ts.Expression, name: string, scope: Scope): JsValue => {
     const node = skipCasts(outer);
-    if (ts.isArrowFunction(node) || (ts.isFunctionExpression(node) && node.name === undefined)) {
-      return createFunction(node, scope, { name, home: undefined });
-    }
-    return ts.isClassExpression(node) && node.name === undefined
+    if (!isUnnamed(node)) return evaluate(node, scope);
+    return ts.isClassExpression(node)
       ? createClass(node, name, scope)
-      : evaluate(node, scope);
+      : createFunction(node, scope, { name, home: undefined });
   };
 
   const takeGiven = <Result>(
@@ -1702,6 +1714,7 @@ export const createInterpreter = (
     if (kind === Kind.EqualsEqualsToken) return equalsLoosely(left, right);
     if (kind === Kind.ExclamationEqualsToken) return negate(equalsLoosely(left, right));
     if (kind === Kind.InKeyword) {
+      if (textKeys.isKeyed(right, left)) return textKeys.find(right, left) !== undefined;
       const holder = heap.toUnderlying(right);
       if (holder instanceof JsObject) return heap.has(holder, heap.toKey(left));
       if (isOpaque(right)) {
@@ -1787,6 +1800,9 @@ export const createInterpreter = (
     if (relation === undefined && (isUnknown(first) || isUnknown(second))) {
       for (const value of [first, second]) heap.requireDescribed(value);
       return heap.createUnknown("number");
+    }
+    if (kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second))) {
+      return heap.joinTexts(first, second);
     }
     if (
       ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) ||
@@ -2222,6 +2238,11 @@ export const createInterpreter = (
 
   const evaluateObject = (node: ts.ObjectLiteralExpression, scope: Scope) => {
     const object = heap.createPlain();
+    const put = (key: Key, value: JsValue) => {
+      const own = object.properties;
+      if (textKeys.isKeyed(object, key)) textKeys.define(object, String(key), value);
+      else own.set(key, createDataProperty(value));
+    };
     for (const property of node.properties) {
       if (ts.isSpreadAssignment(property)) {
         const source = evaluate(property.expression, scope);
@@ -2238,20 +2259,31 @@ export const createInterpreter = (
           object.properties.set(key, createDataProperty(heap.get(source, key)));
         }
       } else if (ts.isShorthandPropertyAssignment(property)) {
-        const value = readName(property.name, scope);
-        object.properties.set(property.name.text, createDataProperty(value));
+        put(property.name.text, readName(property.name, scope));
       } else if (ts.isPropertyAssignment(property)) {
-        const key = readPropertyName(property.name, scope);
-        if (key === "__proto__" && !ts.isComputedPropertyName(property.name)) {
+        const isComputed = ts.isComputedPropertyName(property.name);
+        const text = isComputed
+          ? evaluate(property.name.expression, scope)
+          : readPropertyName(property.name, scope);
+        if (
+          text instanceof Symbolic &&
+          textKeys.isKeyed(object, text) &&
+          !isUnnamed(skipCasts(property.initializer))
+        ) {
+          textKeys.define(object, text, evaluate(property.initializer, scope));
+          continue;
+        }
+        const key = heap.toKey(text);
+        if (key === "__proto__" && !isComputed) {
           const value = evaluate(property.initializer, scope);
           if (value === null || heap.isObject(value)) object.prototype = value;
           continue;
         }
         const value = evaluateNamed(property.initializer, getMemberName(key), scope);
-        object.properties.set(key, createDataProperty(value));
+        put(key, value);
       } else defineMember(object, property, scope, { isEnumerable: true });
     }
-    object.isExit = object.properties.has("ok") && isInHelper(node);
+    object.isExit = isInHelper(node) && object.properties.has("ok");
     heap.keep(object);
     return object;
   };

@@ -5,6 +5,7 @@ import { iterate } from "./iteration";
 import {
   createDataProperty,
   isIncomplete,
+  isPrimitive,
   isUnknown,
   JsObject,
   PrivateName,
@@ -37,6 +38,23 @@ const STACK_OVERFLOW = "Maximum call stack size exceeded";
 const MOST_NESTED = 100;
 
 const VARYING = /^random$|locale/i;
+
+const TEXT_METHODS = new Map<string, SymbolicType>([
+  ["charAt", "string"],
+  ["concat", "string"],
+  ["endsWith", "boolean"],
+  ["includes", "boolean"],
+  ["indexOf", "number"],
+  ["lastIndexOf", "number"],
+  ["slice", "string"],
+  ["startsWith", "boolean"],
+  ["substring", "string"],
+  ["toLowerCase", "string"],
+  ["toUpperCase", "string"],
+  ["trim", "string"],
+  ["trimEnd", "string"],
+  ["trimStart", "string"],
+]);
 
 /** What the models of JavaScript's own objects share. */
 export type Tools = ReturnType<typeof createTools>;
@@ -248,6 +266,21 @@ export const createTools = (heap: Heap, globals: JsObject) => {
         object,
         name,
         heap.createFunction(name, method.length, (receiver, args) => {
+          const textType =
+            !isStatic && receiver instanceof Symbolic && receiver.type === "string"
+              ? TEXT_METHODS.get(name)
+              : undefined;
+          if (
+            textType !== undefined &&
+            args.every((value) => isPrimitive(value) || heap.isText(value))
+          ) {
+            for (const value of [receiver, ...args]) {
+              if (value instanceof Symbolic) heap.followText(value);
+            }
+            const samples = args.map((value) => (isPrimitive(value) ? value : ""));
+            runHost(name, () => Reflect.apply(method, "", samples));
+            return heap.createUnknown(textType);
+          }
           const what = `${name} of a value that depends on the state`;
           const source = isStatic
             ? host

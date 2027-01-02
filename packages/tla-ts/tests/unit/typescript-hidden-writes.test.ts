@@ -36,14 +36,14 @@ const LOUD = "{ constructor(...all: any[]) { super(...all); held.count = 6; } }"
 
 const createPut = (setup: string, part: string, read: string) => `${STATE}${setup}
 export const put = (size: number): any => {
-  try { [String(size)].forEach(() => { ${part} }); } catch {}
+  try { [size.toString(3)].forEach(() => { ${part} }); } catch {}
   return ${read};
 };
 TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
 `;
 
 const createOther = (setup: string, part: string, read: string) => `${STATE}${setup}
-export const run = (size: number): any => { try { [String(size)].forEach(() => { ${part} }); } catch {} };
+export const run = (size: number): any => { try { [size.toString(3)].forEach(() => { ${part} }); } catch {} };
 export const put = (): any => ${read};
 TLA.contract(put, ({ exit }: any) => exit.ok && exit.value === 5);
 `;
@@ -189,7 +189,7 @@ describe("contracts beside an object that JavaScript itself writes into", () => 
 export const put = (size: number): any => {
   const own: any = { count: 5 }; const other: any = { count: 5 };
   try {
-    [String(size)].forEach(() => {
+    [size.toString(3)].forEach(() => {
       JSON.parse('{"first":1,"last":{"count":1}}', function (this: any, key, value) {
         if (key === "first") this.last = ${last};
         return key === "count" ? ${made} : value;
@@ -263,7 +263,7 @@ TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 5);
     ],
     [
       "a parameter property that skipped code names",
-      "class High extends Low { constructor(public count: number) { super(); } } [String(size)].map(() => new High(6));",
+      "class High extends Low { constructor(public count: number) { super(); } } [size.toString(3)].map(() => new High(6));",
     ],
     [
       "a decorator",
@@ -446,11 +446,11 @@ export const put = (size: number): any => { ${part} return held.count; };
 TLA.contract(put, ({ exit }: any) => !exit.ok || exit.value === 5);
 `;
     expect(isProved(createBody(`{ ${code} }`))).toBe(false);
-    expect(isProved(createBody(`{ String(size); ${code} }`))).toBe(false);
+    expect(isProved(createBody(`{ size.toString(3); ${code} }`))).toBe(false);
     expect(
-      isProved(createBody(`const make = () => { ${code} }; [String(size)].forEach(make);`)),
+      isProved(createBody(`const make = () => { ${code} }; [size.toString(3)].forEach(make);`)),
     ).toBe(false);
-    expect(isProved(createBody("{ String(size); class Own { go() {} } }"))).toBe(true);
+    expect(isProved(createBody("{ size.toString(3); class Own { go() {} } }"))).toBe(true);
   });
 });
 
@@ -1380,7 +1380,7 @@ describe("contracts beside a function of a CommonJS module", () => {
     const body = `import { TLA } from "tla";
 import old from "./old.cjs";
 export const put = (size: number): any => {
-  try { [String(size)].forEach(() => { old.run({}); }); } catch {}
+  try { [size.toString(3)].forEach(() => { old.run({}); }); } catch {}
   return size;
 };
 TLA.contract(put, ({ args, exit }: any) => exit.ok && exit.value === args[0]);
@@ -2621,7 +2621,7 @@ export const put = (size: number): any => {
 TLA.contract(put, ({ exit }) => !exit.ok || exit.value === ${claim});
 `;
   const createUsing = (write: string) =>
-    `using gone = { [Symbol.dispose]() { String(size); ${write}; } } as any;`;
+    `using gone = { [Symbol.dispose]() { size.toString(3); ${write}; } } as any;`;
   const READS = [
     "one.getInt8(0)",
     "two.getInt8(0)",
