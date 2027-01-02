@@ -8,12 +8,14 @@ import {
   createDataProperty,
   getElements,
   createUnknown,
+  createUnreadText,
   getOrderedKeys,
   isPrimitive,
   isSame,
   getTypeName,
   isOpaque,
   isUnknown,
+  isUnreadText,
   JsObject,
   PrivateName,
   Quotient,
@@ -62,6 +64,8 @@ export class Thrown {
 }
 
 const MOST_CALLS = 400;
+
+const STATE_TEXT = "text that depends on the state";
 
 const UNROUNDED = "a comparison with a quotient: round it with Math.trunc or Math.floor";
 
@@ -342,6 +346,7 @@ export const createHeap = (
   };
 
   const requireKnown = (value: Stored) => {
+    if (isUnreadText(value)) throw refuse(STATE_TEXT);
     if (isUnknown(value)) throw refuse("a use of a time or a random value that the host picks");
   };
 
@@ -595,15 +600,19 @@ export const createHeap = (
 
   const toConcrete = (value: JsValue, what = "a value that depends on the state") => {
     if (value instanceof JsObject || isPrimitive(value)) return value;
-    requireDescribed(value);
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
+    listValues(value);
+    throw refuse(what);
+  };
+
+  const listValues = (value: Symbolic | Quotient) => {
+    requireDescribed(value);
     requireKnown(value);
     listPlaces(
       value instanceof Symbolic
         ? value.value.text
         : `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`,
     );
-    throw refuse(what);
   };
 
   const isTrue = (value: JsValue) => {
@@ -1359,11 +1368,32 @@ export const createHeap = (
   };
 
   const toText = (value: JsValue): string => {
-    const primitive = toConcrete(toPrimitive(value, "string"), "text that depends on the state");
+    const primitive = toConcrete(toPrimitive(value, "string"), STATE_TEXT);
     if (typeof primitive === "symbol") {
       throw createError("TypeError", "Cannot convert a Symbol value to a string");
     }
     return String(primitive);
+  };
+
+  const joinText = (values: readonly JsValue[]): JsValue => {
+    const primitives = values.map((value) => toPrimitive(value, "string"));
+    const isHeld = primitives.some(isUnknown);
+    const parts = primitives.map((value) => {
+      const primitive = isHeld ? describePrimitive(value) : value;
+      const isCarried =
+        primitive instanceof Quotient ||
+        (primitive instanceof Symbolic &&
+          (primitive.type === "number" || primitive.type === "string"));
+      if (!isCarried) return toText(primitive);
+      if (!isUnknown(primitive)) listValues(primitive);
+      return primitive;
+    });
+    if (parts.every((part) => typeof part === "string")) return parts.join("");
+    const filled = parts.filter((part) => part !== "");
+    if (filled.length === 1 && isText(filled[0])) return filled[0];
+    return parts.some((part) => isUnknown(part) && !isUnreadText(part))
+      ? createUnknown(unknownCount++, "string")
+      : createUnreadText(unknownCount++);
   };
 
   const isText = (value: JsValue) =>
@@ -1524,6 +1554,7 @@ export const createHeap = (
     toPrimitive,
     toText,
     isText,
+    joinText,
     toKey,
     setBinding,
     settle: () => {

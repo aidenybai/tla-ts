@@ -242,6 +242,14 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
     ? new Quotient(simple(`${UNKNOWN}${id}`), 1n)
     : new Symbolic(type, simple(`${UNKNOWN}${id}`));
 
+const UNREAD = "text ";
+
+/** A text that a program builds from what depends on the state, which it can carry but not read. */
+export const createUnreadText = (id: number) => createUnknown(`${UNREAD}${id}`, "string");
+
+export const isUnreadText = (value: Stored) =>
+  value instanceof Symbolic && value.value.text.startsWith(`${UNKNOWN}${UNREAD}`);
+
 export const isOpaque = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.type === "opaque";
 

@@ -1147,6 +1147,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (relation !== undefined) return compare(relation, first, second);
       return getPresent(NUMERIC.get(kind))(Number(first), Number(second));
     }
+    if (kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second))) {
+      return heap.joinText([first, second]);
+    }
     const mask = typeof first === "number" ? first : second;
     if (
       kind === Kind.AmpersandToken &&
@@ -1163,8 +1166,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     const operator = OPERATORS.get(kind);
     if (relation === undefined && (isUnknown(first) || isUnknown(second))) {
-      const isText = kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second));
-      return heap.createUnknown(isText ? "string" : "number");
+      return heap.createUnknown("number");
     }
     if (
       ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) ||
@@ -1644,13 +1646,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return node.templateSpans.reduce<JsValue>((text, span) => {
         const value = heap.toPrimitive(evaluate(span.expression, scope), "string");
         heap.node = span.expression;
-        if (!isUnknown(text) && !isUnknown(value)) {
-          return `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
-        }
-        if (typeof heap.describePrimitive(value) === "symbol") {
-          throw heap.createError("TypeError", "Cannot convert a Symbol value to a string");
-        }
-        return heap.createUnknown("string");
+        return heap.joinText([text, value, span.literal.text]);
       }, node.head.text);
     }
     if (ts.isNewExpression(node)) {
