@@ -35,7 +35,7 @@ import {
   TRUE,
   type Value,
 } from "../proof-values";
-import { createProofProgram } from "../program";
+import { createProofProgram, type FileChecks } from "../program";
 import {
   getValueSymbol,
   listExports,
@@ -548,10 +548,13 @@ const getBoolean = (value: JsValue) =>
   value instanceof Symbolic ? value.value : value === true ? TRUE : FALSE;
 
 /** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
-export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
+export const compileSymbolicProofSpec = (
+  options: CompileOptions,
+  fileChecks?: FileChecks,
+): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
   const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
-  const program = createProofProgram(options, fileName, system);
+  const program = createProofProgram(options, fileName, system, fileChecks);
   const entry = program.sourceFile;
   const checker = program.checker;
   const isLanguageFile =
@@ -664,7 +667,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   heap.runStateMethod = contracts.runStateMethod;
   const loaded = (() => {
     try {
-      return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);
+      return runModules(entry, program, system, heap, realm, interpreter);
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw new TlaTypeScriptError(

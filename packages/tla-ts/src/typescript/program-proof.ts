@@ -11,6 +11,7 @@ import {
 } from "../errors";
 import { INTEGER_ASSUMPTION } from "./proof-domains";
 import { compileProofSpec, getUnmetMessage, type AssumingLaw, type ProofSpec } from "./proof";
+import { createFileChecks, type FileChecks } from "./program";
 
 export interface ProgramProof extends ProofSpec {
   /** The modules that only this proof extends, by name. */
@@ -24,11 +25,12 @@ const THEOREM_TAG = new RegExp(
 );
 
 const translate = (
-  compileSpec: (program: CompileOptions) => ProofSpec,
+  compileSpec: (program: CompileOptions, fileChecks: FileChecks) => ProofSpec,
   program: CompileOptions,
+  fileChecks: FileChecks,
 ) => {
   try {
-    return compileSpec(program);
+    return compileSpec(program, fileChecks);
   } catch (error) {
     if (error instanceof TlaTypeScriptError && !(error instanceof TlaUnreadProgramError)) {
       return error;
@@ -76,7 +78,10 @@ export const requireMetAssumptions = async (proof: ProgramProof, workers: number
   }
 };
 
-const findProof = async (written: CompileOptions): Promise<ProgramProof> => {
+const findProof = async (
+  written: CompileOptions,
+  fileChecks: FileChecks,
+): Promise<ProgramProof> => {
   const program = {
     ...written,
     source: desugar(written.source, written.fileName ?? "spec.ts", "prove"),
@@ -84,13 +89,17 @@ const findProof = async (written: CompileOptions): Promise<ProgramProof> => {
   const isLowered = program.source !== written.source;
   if (isLowered && THEOREM_TAG.test(program.source)) {
     const { compileSymbolicProofSpec } = await import("./symbolic/proof");
-    return { ...compileSymbolicProofSpec(program), modules: new Map(), isCompiled: false };
+    return {
+      ...compileSymbolicProofSpec(program, fileChecks),
+      modules: new Map(),
+      isCompiled: false,
+    };
   }
-  const translation = translate(compileProofSpec, program);
+  const translation = translate(compileProofSpec, program, fileChecks);
   if (!(translation instanceof TlaTypeScriptError))
     return { ...translation, modules: new Map(), isCompiled: false };
   const { compileSymbolicProofSpec } = await import("./symbolic/proof");
-  const symbolic = translate(compileSymbolicProofSpec, program);
+  const symbolic = translate(compileSymbolicProofSpec, program, fileChecks);
   if (!(symbolic instanceof TlaTypeScriptError))
     return { ...symbolic, modules: new Map(), isCompiled: false };
   if (symbolic instanceof TlaUnsettledCheckError) throw symbolic;
@@ -100,9 +109,18 @@ const findProof = async (written: CompileOptions): Promise<ProgramProof> => {
   return { ...proof, isCompiled: true };
 };
 
+const findCheckedProof = async (written: CompileOptions) => {
+  const fileChecks = createFileChecks();
+  try {
+    return await findProof(written, fileChecks);
+  } finally {
+    fileChecks.run();
+  }
+};
+
 /** Writes a proof of a program's invariants over a translation of its TypeScript, or through JS.tla where the translation doesn't cover the program. Throws the translation's error where neither covers it. */
 export const getProgramProof = async (written: CompileOptions): Promise<ProgramProof> => {
-  const proof = await findProof(written);
+  const proof = await findCheckedProof(written);
   return /\bInt\b/u.test(proof.source)
     ? { ...proof, assumptions: [INTEGER_ASSUMPTION, ...(proof.assumptions ?? [])] }
     : proof;

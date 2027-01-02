@@ -11,7 +11,15 @@ import {
 } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
-import { canNodeRead } from "./early-errors";
+import {
+  canNodeRead,
+  findEarlyError,
+  findSuspiciousModules,
+  isScriptFile,
+  type NodeKind,
+  USUALLY_READ_CODES,
+} from "./early-errors";
+import { getParseErrors, isMisread, readJavaScript } from "./spec/javascript-syntax";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
@@ -1918,6 +1926,8 @@ interface TypeLoading {
   isLoadingTypes?: boolean;
   /** Whether to load the files that the entry imports, though its own text checks without them. */
   isLoadingImports?: boolean;
+  /** Whether to read the names that Node reads and TypeScript doesn't. */
+  isReadingNodeNames?: boolean;
 }
 
 interface RunProject extends TypeLoading {
@@ -2114,6 +2124,78 @@ export interface ProgramText {
   text: string;
 }
 
+const getReportedErrors = (file: ts.SourceFile) =>
+  (getParseErrors(file) ?? []).filter((error) => !USUALLY_READ_CODES.has(error.code));
+
+interface NodeNameOptions {
+  isScript: boolean;
+}
+
+/** Reads the names and comments that Node reads and TypeScript misreads in a file. */
+export const readNodeNames = (
+  file: ts.SourceFile,
+  options: NodeNameOptions,
+  parse = (text: string) => ts.createSourceFile(file.fileName, text, ts.ScriptTarget.ESNext, true),
+) => {
+  const errors = getReportedErrors(file);
+  if (errors.length === 0 && !(options.isScript && isMisread(file))) return file;
+  const read = readJavaScript({ sourceFile: file, errors }, options, (text) => {
+    const sourceFile = parse(text);
+    return { sourceFile, errors: getReportedErrors(sourceFile) };
+  });
+  return read ?? file;
+};
+
+const createUnreadError = (error: ts.Diagnostic) =>
+  new TlaUnreadProgramError(
+    ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+    error.file,
+    error.start,
+  );
+
+const hasNoDuplicateName = () => false;
+
+interface NodeReadOptions {
+  kind: NodeKind;
+  original?: ts.SourceFile;
+  hasDuplicateName?: () => boolean;
+}
+
+/** Throws if Node reads a file neither as it's written nor as tsc compiles it. */
+const checkNodeReads = (file: ts.SourceFile, options: NodeReadOptions) => {
+  const hasDuplicateName = options.hasDuplicateName ?? hasNoDuplicateName;
+  const error = findEarlyError(file, options.kind, hasDuplicateName);
+  const parseErrors = isJavaScriptFile(file.fileName) ? [] : (getParseErrors(file) ?? []);
+  if (error === undefined && parseErrors.length === 0) return;
+  const isRead = canNodeRead(file, options.kind, parseErrors, hasDuplicateName);
+  if (isRead === true) return;
+  const reported = getReportedErrors(options.original ?? file)[0] ?? parseErrors[0];
+  throw reported === undefined && error !== undefined
+    ? new TlaUnreadProgramError(
+        isRead === undefined ? `${error.message} (Node couldn't check this file)` : error.message,
+      )
+    : createUnreadError(reported);
+};
+
+/** Reads a CommonJS file as Node does, and throws where Node can't read it. */
+export const readCommonJsFile = (file: ts.SourceFile) => {
+  const read = readNodeNames(file, { isScript: true });
+  checkNodeReads(read, { kind: "commonjs", original: file });
+  return read;
+};
+
+/** Throws if Node can't read one of the ES modules. */
+export const checkModulesRead = (modules: readonly ts.SourceFile[]) => {
+  const isJavaScript = (module: ts.SourceFile) => isJavaScriptFile(module.fileName);
+  const suspicious = [
+    ...modules.filter((module) => !isJavaScript(module)),
+    ...findSuspiciousModules(modules.filter(isJavaScript)),
+  ];
+  for (const module of suspicious) checkNodeReads(module, { kind: "module" });
+};
+
+const DUPLICATE_NAME_CODES = new Set([2300, 2323, 2440, 2451, 2484]);
+
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -2129,7 +2211,8 @@ const createRootsProgram = (
     ts.sys !== undefined &&
     roots.length === 1 &&
     project?.projectReferences === undefined &&
-    loading.isLoadingImports !== true
+    loading.isLoadingImports !== true &&
+    loading.isReadingNodeNames !== true
   ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
@@ -2310,6 +2393,14 @@ const createRootsProgram = (
     getSourceFile: (fileName, given) => {
       const nodeOptions = getNodeOptions(given);
       const languageVersion = fileName === roots[0] ? parseAllJsDoc(nodeOptions) : nodeOptions;
+      if (loading.isReadingNodeNames === true) {
+        const file = getSourceFile(fileName, languageVersion);
+        return file === undefined || file.isDeclarationFile
+          ? file
+          : readNodeNames(file, { isScript: isScriptFile(file) }, (text) =>
+              createFile(fileName, text, languageVersion, system),
+            );
+      }
       if (runFiles !== undefined) {
         // oxlint-disable-next-line tla-ts/no-joined-keys -- JSON text holds no line break, so it ends at the separator
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
@@ -2393,6 +2484,10 @@ const createRootsProgram = (
         : undefined,
   };
   const programOptions = getProgramOptions(project);
+  const isReusable =
+    !system.isHost &&
+    project?.projectReferences === undefined &&
+    loading.isReadingNodeNames !== true;
   let oldProgram: ts.Program | undefined = reusedOldProgram;
   if (
     libraries === undefined &&
@@ -2415,7 +2510,7 @@ const createRootsProgram = (
           withoutTypes.getSemanticDiagnostics(rootFile).length === 0)) &&
       areImportsResolvedWithoutTypes(withoutTypes, rootFile)
     ) {
-      if (!system.isHost && project?.projectReferences === undefined) {
+      if (isReusable) {
         const mergedPkgJsons = new Map<string, string | undefined>(
           canReuseNodeModulesResolutions && reusedEntry !== undefined
             ? reusedEntry.pkgJsons
@@ -2445,7 +2540,7 @@ const createRootsProgram = (
     host: programHost,
     oldProgram,
   });
-  if (!system.isHost && project?.projectReferences === undefined) {
+  if (isReusable) {
     const mergedPkgJsons = new Map<string, string | undefined>(
       canReuseNodeModulesResolutions && reusedEntry !== undefined
         ? reusedEntry.pkgJsons
@@ -2533,7 +2628,9 @@ export const createProgram = (
   loading: TypeLoading = {},
 ) => {
   const run =
-    library === defaultLibrary && system.isHost ? getRunProgram(path, loading, system) : undefined;
+    library === defaultLibrary && system.isHost && loading.isReadingNodeNames !== true
+      ? getRunProgram(path, loading, system)
+      : undefined;
   const runFile = run?.getSourceFile(path);
   const project = getCallerProject(path, library, system);
   const program =
@@ -2549,30 +2646,56 @@ export const createProgram = (
     checker,
     options: program.getCompilerOptions(),
     hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
-    findSyntaxError: () => {
-      for (const file of program.getSourceFiles()) {
-        if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
-        const errors = program.getSyntacticDiagnostics(file);
-        if (errors.length > 0 && !canNodeRead(file, errors)) return errors[0];
-      }
-      return undefined;
+    hasDuplicateName: (file: ts.SourceFile) =>
+      program.getSemanticDiagnostics(file).some((error) => DUPLICATE_NAME_CODES.has(error.code)),
+    ownFiles: program
+      .getSourceFiles()
+      .filter(
+        (file) =>
+          !file.isDeclarationFile &&
+          !file.fileName.endsWith(".json") &&
+          !program.isSourceFileFromExternalLibrary(file),
+      ),
+  };
+};
+
+/** Collects the checks of a program's files. They touch every node, which slows V8 down for a translation that follows them. */
+export const createFileChecks = () => {
+  const checks = new Map<string, () => void>();
+  return {
+    add: (path: string, check: () => void) => void checks.set(path, check),
+    run: () => {
+      for (const check of checks.values()) check();
     },
   };
 };
 
+export type FileChecks = ReturnType<typeof createFileChecks>;
+
+/** Creates a program whose files Node can read. The checks tell, where they're given, for each file that parses. */
 export const createProofProgram = (
   options: CompileOptions,
   path: string,
   system: ProgramSystem,
+  fileChecks?: FileChecks,
 ) => {
-  const program = createProgram(options.source, path, getProgramLibrary(options), system);
-  const error = program.findSyntaxError();
-  if (error === undefined) return program;
-  throw new TlaUnreadProgramError(
-    ts.flattenDiagnosticMessageText(error.messageText, "\n"),
-    error.file,
-    error.start,
-  );
+  const library = getProgramLibrary(options);
+  const program = createProgram(options.source, path, library, system);
+  const originals = new Map(program.ownFiles.map((file) => [file.fileName, file]));
+  const renamed = program.ownFiles.some((file) => getReportedErrors(file).length > 0)
+    ? createProgram(options.source, path, library, system, { isReadingNodeNames: true })
+    : program;
+  for (const file of renamed.ownFiles) {
+    const check = () =>
+      checkNodeReads(file, {
+        kind: getDeclaredFormat(system, system.resolvePath(file.fileName)) ?? "open",
+        original: originals.get(file.fileName),
+        hasDuplicateName: () => renamed.hasDuplicateName(file),
+      });
+    if (fileChecks === undefined || (getParseErrors(file) ?? []).length > 0) check();
+    else fileChecks.add(file.fileName, check);
+  }
+  return renamed;
 };
 
 const getCallerProject = (path: string, library: Library, system: ProgramSystem) =>

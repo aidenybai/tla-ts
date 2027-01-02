@@ -44,6 +44,7 @@ const {
   isObjectLiteralExpression,
   isParameter,
   isPrivateIdentifier,
+  isPropertyAccessExpression,
   isPropertyDeclaration,
   isReturnStatement,
   isSatisfiesExpression,
@@ -410,7 +411,24 @@ export const hasNonErasableSyntax = (node: ts.Node): boolean =>
       (ts.getModifiers(node)?.length ?? 0) > 0) ||
     (ts.forEachChild(node, hasNonErasableSyntax) ?? false));
 
-export const stripTypes = (sourceFile: ts.SourceFile): string => {
+const isPlainDecorator = (node: ts.Expression): boolean =>
+  isIdentifier(node) ||
+  (isPropertyAccessExpression(node) &&
+    isIdentifier(node.name) &&
+    node.questionDotToken === undefined &&
+    isPlainDecorator(node.expression)) ||
+  (isCallExpression(node) &&
+    node.typeArguments === undefined &&
+    node.questionDotToken === undefined &&
+    isPlainDecorator(node.expression) &&
+    node.arguments.every((item) => isStringLiteral(item) || isPlainDecorator(item)));
+
+export interface StripOptions {
+  /** Writes casts, parameter properties, enums, accessor fields and plain decorators as JavaScript with tsc's early errors. */
+  isCompiling?: boolean;
+}
+
+export const stripTypes = (sourceFile: ts.SourceFile, options: StripOptions = {}): string => {
   const text = sourceFile.text;
   const replacements: [number, number][] = [];
   const overwrites = new Map<number, string>();
@@ -683,7 +701,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         );
       }
       for (const parameter of node.parameters) {
-        if (ts.getModifiers(parameter)?.length) {
+        if (options.isCompiling === true) {
+          for (const modifier of ts.getModifiers(parameter) ?? []) replaceNode(modifier);
+        } else if (ts.getModifiers(parameter)?.length) {
           throw createStrippingError(
             UNSUPPORTED,
             "TypeScript parameter property is not supported in strip-only mode",
@@ -725,6 +745,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           replaceNode(node);
           return;
         }
+        if (options.isCompiling === true) {
+          replaceToken(getModifier(node, SyntaxKind.AccessorKeyword));
+        }
         stripModifiers(start, keyStart);
         replaceToken(node.exclamationToken);
         visitDecorators(node);
@@ -765,8 +788,34 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     visitChildren(node);
   };
 
+  const compileEnum = (node: ts.EnumDeclaration) => {
+    const keyword =
+      getModifier(node, SyntaxKind.ConstKeyword) ?? getChildToken(node, SyntaxKind.EnumKeyword);
+    const start = keyword.getStart(sourceFile);
+    const name = node.name.getText(sourceFile);
+    replace(start, node.members.pos);
+    overwrites.set(
+      start,
+      ` ${isSourceFile(node.parent) ? "var" : "let"} ${name}; (function (${name}) { [`,
+    );
+    for (const member of node.members) {
+      const value = member.initializer;
+      replace(member.getStart(sourceFile), value?.getStart(sourceFile) ?? member.end);
+      if (value !== undefined) visit(value);
+    }
+    overwrites.set(node.end - 1, "]; })();");
+  };
+
   const visitDecorators = (node: ts.Node) => {
-    if (ts.canHaveDecorators(node)) for (const item of ts.getDecorators(node) ?? []) visit(item);
+    const decorators = ts.canHaveDecorators(node) ? (ts.getDecorators(node) ?? []) : [];
+    for (const item of decorators) visit(item);
+    if (options.isCompiling !== true || decorators.length === 0) return;
+    if (isParameter(node)) return;
+    if (!decorators.every((item) => isPlainDecorator(item.expression))) return;
+    for (const item of decorators) {
+      overwrites.set(item.getStart(sourceFile), "[");
+      overwrites.set(item.end - 1, `${text[item.end - 1]}];`);
+    }
   };
 
   const visitClass = (node: ts.ClassLikeDeclaration) => {
@@ -923,6 +972,13 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         fixAsi(node);
         return;
       }
+      const isNamed = node.members.every(
+        (member) => isIdentifier(member.name) || isStringLiteral(member.name),
+      );
+      if (options.isCompiling === true && isNamed) {
+        compileEnum(node);
+        return;
+      }
       throw createStrippingError(
         UNSUPPORTED,
         "TypeScript enum is not supported in strip-only mode",
@@ -1017,6 +1073,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (isTypeAssertionExpression(node)) {
+      if (options.isCompiling === true) {
+        replace(node.getStart(sourceFile), node.expression.getStart(sourceFile));
+        visit(node.expression);
+        return;
+      }
       throw createStrippingError(
         UNSUPPORTED,
         "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
