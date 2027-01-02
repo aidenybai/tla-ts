@@ -7,9 +7,12 @@ import {
   getAtPrefix,
   getHyp,
   getLocalDefn,
+  getParamFresh,
+  getScopeAt,
   mapScoped,
   type Builtin,
   type Expr,
+  type Hyp,
   type Locus,
   type Scope,
   type Sequent,
@@ -49,11 +52,73 @@ const getEnabledOperands = (expression: Expr, builtin: Builtin) => {
   return left && right ? [left, right] : undefined;
 };
 
-// Deviation from tlapm: ENABLEDaxioms can prove a false goal if it skips the variables that a hidden definition primes.
-const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
-  const names = new Set<string>();
-  let isKnown = true;
-  const visit = (state: { scope: Scope | undefined; isPrimed: boolean }, inner: Expr): Expr => {
+interface PrimeState {
+  scope: Scope | undefined;
+  isPrimed: boolean;
+}
+
+interface PrimeUsage {
+  names: Set<string>;
+  isKnown: boolean;
+  ownParams: Hyp[];
+  params: { plain: Set<Hyp>; primed: Set<Hyp> };
+}
+
+interface UsagesByDefinition {
+  params: Set<Hyp>;
+  plain: Map<Hyp, PrimeUsage>;
+  primed: Map<Hyp, PrimeUsage>;
+}
+
+const getPrimeUsage = (
+  start: PrimeState,
+  expression: Expr,
+  ownParams: Hyp[],
+  known: UsagesByDefinition,
+) => {
+  const usage: PrimeUsage = {
+    names: new Set(),
+    isKnown: true,
+    ownParams,
+    params: { plain: new Set(), primed: new Set() },
+  };
+  const visitDefinition = (state: PrimeState, index: number, body: Expr, args: Expr[]) => {
+    const isFirstOrder =
+      args.length === 0 ||
+      (body.kind === "Lambda" &&
+        body.params.length === args.length &&
+        body.params.every((param) => param.shape === 0));
+    if (!isFirstOrder) {
+      visit(state, normalizeApply(shiftExpr(index, body), args));
+      return;
+    }
+    const definitions = state.isPrimed ? known.primed : known.plain;
+    const hyp = getHyp(state.scope, index);
+    let inner = definitions.get(hyp);
+    if (!inner) {
+      const scope = getScopeAt(state.scope, index);
+      const isApplied = args.length > 0 && body.kind === "Lambda";
+      const innerParams = isApplied ? body.params.map(getParamFresh) : [];
+      for (const param of innerParams) known.params.add(param);
+      inner = getPrimeUsage(
+        { scope: adjoinAll(scope, innerParams), isPrimed: state.isPrimed },
+        isApplied ? body.body : body,
+        innerParams,
+        known,
+      );
+      definitions.set(hyp, inner);
+    }
+    for (const name of inner.names) usage.names.add(name);
+    usage.isKnown &&= inner.isKnown;
+    for (const mode of ["plain", "primed"] as const) {
+      for (const param of inner.params[mode]) {
+        const position = inner.ownParams.indexOf(param);
+        if (position === -1) usage.params[mode].add(param);
+        else visit({ ...state, isPrimed: mode === "primed" }, args[position]);
+      }
+    }
+  };
+  const visit = (state: PrimeState, inner: Expr): Expr => {
     const primed = { ...state, isPrimed: true };
     const operator = inner.kind === "Apply" ? inner.operator : inner;
     const builtin = operator.kind === "Internal" && operator.builtin;
@@ -64,7 +129,7 @@ const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
       (builtin === "Cdot" && args.length === 2) ||
       (builtin === "UNCHANGED" && args.length === 1) ||
       inner.kind === "Sub";
-    if (isScoped && state.isPrimed) isKnown = false;
+    if (isScoped && state.isPrimed) usage.isKnown = false;
     else if (builtin === "Prime" && args.length === 1) visit(primed, args[0]);
     else if (builtin === "Cdot" && args.length === 2) visit(state, args[1]);
     else if (builtin === "UNCHANGED" && args.length === 1) visit(primed, args[0]);
@@ -78,17 +143,20 @@ const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
       );
     } else if (operator.kind === "Ix") {
       const hyp = getHyp(state.scope, operator.index);
+      if (known.params.has(hyp)) {
+        usage.params[state.isPrimed ? "primed" : "plain"].add(hyp);
+        return inner;
+      }
       if (hyp.kind === "Defn") {
         const definition = hyp.definition;
         if (definition.kind === "Operator" || definition.kind === "Bpragma") {
-          const body = shiftExpr(operator.index, definition.body);
-          visit(state, args.length === 0 ? body : normalizeApply(body, args));
-        } else isKnown = false;
+          visitDefinition(state, operator.index, definition.body, args);
+        } else usage.isKnown = false;
         return inner;
       }
-      if (hyp.kind === "Flex" && state.isPrimed) names.add(hyp.name);
+      if (hyp.kind === "Flex" && state.isPrimed) usage.names.add(hyp.name);
       if (hyp.kind === "Fresh" && hyp.level !== "Constant") {
-        isKnown &&= !state.isPrimed && (hyp.level === "State" || hyp.level === "Unknown");
+        usage.isKnown &&= !state.isPrimed && (hyp.level === "State" || hyp.level === "Unknown");
       }
       for (const argument of args) visit(state, argument);
     } else if (builtin !== "ENABLED") {
@@ -99,8 +167,18 @@ const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
     }
     return inner;
   };
-  visit({ scope, isPrimed: false }, expression);
-  return isKnown ? names : undefined;
+  visit(start, expression);
+  return usage;
+};
+
+// Deviation from tlapm: ENABLEDaxioms can prove a false goal if it skips the variables that a hidden definition primes.
+const getPrimedVariables = (scope: Scope | undefined, expression: Expr) => {
+  const usage = getPrimeUsage({ scope, isPrimed: false }, expression, [], {
+    params: new Set(),
+    plain: new Map(),
+    primed: new Map(),
+  });
+  return usage.isKnown ? usage.names : undefined;
 };
 
 const isDisjoint = (scope: Scope | undefined, left: Expr, right: Expr) => {

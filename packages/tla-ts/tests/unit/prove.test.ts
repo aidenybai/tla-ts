@@ -18,16 +18,17 @@ const loadModule = getModuleLoader("prove");
 const proveFixture = (name: string, options: Partial<ProveOptions> = {}) =>
   prove({ cache: false, source: loadModule(name) ?? "", loadModule, ...options });
 
-const proveEnabled = (left: string, right: string, theorem: string) =>
+const proveEnabled = (left: string, right: string, theorem: string, definitions = "") =>
   prove({
     cache: false,
-    backends: ["smt"],
+    backends: [{ name: "smt", timeLimitMs: 1000 }],
     source: `---- MODULE EnabledActions ----
 EXTENDS TLAPS
 VARIABLES x, y
 C == x' = 1
 f == <<x, y>>
 Sets(v) == v' = 1
+${definitions}
 A == ${left}
 B == ${right}
 THEOREM ASSUME ${theorem}
@@ -151,6 +152,28 @@ THEOREM ASSUME (CASE FALSE -> FALSE [] TRUE -> TRUE [] FALSE -> FALSE)
         "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)",
       );
       expect(result.obligations.map((obligation) => obligation.status)).toContain("failed");
+    },
+  );
+
+  it.each([
+    { right: "y' = 2", depth: 30, failures: [] },
+    { right: "x' = 2", depth: 3, failures: ["failed"] },
+  ])(
+    "decides an ENABLEDaxioms step on $right and an action that nests $depth definitions",
+    async (step) => {
+      const definitions = Array.from(
+        { length: step.depth },
+        (_value, index) =>
+          `Nest${index + 1}(v) == Nest${index}(v) /\\ \\E z \\in {1} : Nest${index}(v)`,
+      );
+      const result = await proveEnabled(
+        `Nest${step.depth}(x)`,
+        step.right,
+        "ENABLED A /\\ ENABLED B PROVE ENABLED (A /\\ B)",
+        ["Nest0(v) == v' = 1", ...definitions].join("\n"),
+      );
+      const statuses = result.obligations.map((obligation) => obligation.status);
+      expect(statuses.filter((status) => status === "failed")).toEqual(step.failures);
     },
   );
 
