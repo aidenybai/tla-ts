@@ -630,7 +630,10 @@ export class RecPool {
   }
 
   grow(data: RecPoolData) {
-    for (let id = this.count; id < data.count; id++) this.records.push(data.records[id]);
+    for (let id = this.count; id < data.count; id++) {
+      this.records.push(data.records[id]);
+      for (const column of this.columns) this.#readField(column, id);
+    }
     this.count = data.count;
     this.keys.set(data.keys);
     this.lens.set(data.lens);
@@ -642,9 +645,6 @@ export class RecPool {
     this.runTables = data.runTables;
     for (let index = 0; index < this.filters.length; index++) {
       this.filters[index].words.set(data.filters[index].words);
-    }
-    for (let index = 0; index < this.columns.length; index++) {
-      this.columns[index].values.set(data.columns[index].values);
     }
     for (let index = 0; index < this.groupWords.length; index++) {
       this.groupWords[index] = data.groupWords[index];
@@ -1204,6 +1204,19 @@ export class RecPool {
       if (!Array.isArray(record)) throw REC_WIDE;
       const id = this.getId(record);
       words[id >>> 5] |= 1 << (id & 31);
+    }
+    return words;
+  }
+
+  /** The words of a set of records, without those that have no number. */
+  packKnown(records: Plain[]): Plain[] {
+    const words: number[] = [];
+    for (let index = 0; index < this.words; index++) words.push(0);
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.lookup(record);
+      if (id !== -1) words[id >>> 5] |= 1 << (id & 31);
     }
     return words;
   }

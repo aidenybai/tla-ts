@@ -717,27 +717,6 @@ const compileWordSearch = (
   };
 };
 
-/** Finds how a search could keep its states as rows of packed values, or returns undefined if it can't. */
-export const findPackedRows = (
-  rules: SpecRules,
-  inputs: CodeInputs,
-  recPools: RecPool[],
-  compiled: CompiledSpec,
-  states: Plain[][],
-): RowPlan | undefined => {
-  if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
-  if (rules.next.includes("G[0]")) return undefined;
-  const plans = rules.codec.variables.map((variable) => variable.plan);
-  const rows = findRowPlan(plans, states);
-  if (rows === undefined) return undefined;
-  const level = new RuleLevel({ value: 1 });
-  const packed = new PackedStates(rows);
-  const isCompiled =
-    compileWordSearch({ ...rules, fasterRules: [] }, inputs, recPools, compiled, level, packed) !==
-    undefined;
-  return isCompiled ? rows : undefined;
-};
-
 /** Gives a search whose states are rows of packed values, or undefined if the plan isn't for its types. */
 export const createPackedSearch = (
   rules: SpecRules,
@@ -747,23 +726,52 @@ export const createPackedSearch = (
   level: RuleLevel,
   rows: RowPlan,
 ) => {
-  const plans = rules.codec?.variables.map((variable) => variable.plan);
+  const plans = rules.codec?.variables;
   if (plans === undefined || !isRowPlanFor(rows, plans)) return undefined;
   const states = new PackedStates(rows);
   const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states);
+  let first: WordSearch | undefined;
+  const takeSearch = () => {
+    const search = first ?? compile();
+    first = undefined;
+    return search;
+  };
   return {
     ...states.createCodec(),
     stateBytes: rows.width * 4,
     packedStates: states,
+    /** Whether the rules can run on such rows. */
+    prepare: () => {
+      first = compile();
+      return first !== undefined;
+    },
     createWordNext: (context: FastEmitContext): WordExpander | undefined => {
-      const search = compile();
+      const search = takeSearch();
       return search && createWordNext(search, context);
     },
     createWordWorkerNext: (context: WorkerEmitContext): ExpandWords | undefined => {
-      const search = compile();
+      const search = takeSearch();
       return search && createWordWorkerNext(search, context);
     },
   };
+};
+
+export type PackedSearchCodec = NonNullable<ReturnType<typeof createPackedSearch>>;
+
+/** Finds rows that can hold the states of a search, and compiles the search for them. */
+export const findPackedSearch = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  level: RuleLevel,
+  states: Plain[][],
+) => {
+  if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
+  if (rules.next.includes("G[0]")) return undefined;
+  const rows = findRowPlan(rules.codec.variables, states);
+  const search = rows && createPackedSearch(rules, inputs, recPools, compiled, level, rows);
+  return rows && search?.prepare() ? { rows, search } : undefined;
 };
 
 export const createRuleNext = (
