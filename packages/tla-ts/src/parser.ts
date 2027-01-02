@@ -1717,8 +1717,9 @@ export const parse = (
         left = withRange({ kind: "FunctionApplication", function: left, args, location }, start);
         continue;
       }
-      if (token.text === "." && isFieldName(peek(1))) {
+      if (token.text === ".") {
         const location = getLocation(token);
+        if (!isFieldName(peek(1))) throw createUnexpected("Expected a record field name");
         advance();
         rejectAt("a record field selector");
         const field = advance().text;
