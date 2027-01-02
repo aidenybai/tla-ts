@@ -78,6 +78,26 @@ export const compare = (left: Key, right?: Key, ...rest: 0[]) => {
 TLA.invariant(() => last !== 2);`,
     ],
     [
+      "is generic",
+      "compareWithSame([id |-> 0])",
+      `interface Key { id: 0 | 1 }
+let last = 0;
+export const compare = <Value extends Key>(left: Value, right: Value) => {
+  last = left === right ? 2 : 1;
+};
+TLA.invariant(() => last !== 2);`,
+    ],
+    [
+      "is a method of a generic class",
+      "Box_compareWithSame",
+      `interface Key { id: 0 | 1 }
+let last = 0;
+export class Box<Value extends Key> {
+  compare(left: Value, right: Value) { last = left === right ? 2 : 1; }
+}
+TLA.invariant(() => last !== 2);`,
+    ],
+    [
       "adds two functions to one Set",
       "listenWithSame",
       `const listeners = new Set<() => void>();
@@ -421,14 +441,16 @@ TLA.contract(isSame, ({ exit }) => exit.ok);`);
       `import { TLA } from "tla";
 import { setTimeout } from "node:timers/promises";
 interface Key { id: 0 | 1 }
-export const isOther = async (left: Key, right: Key) => {
+let wasSame = false;
+export const compare = async (left: Key, right: Key) => {
+  wasSame = left === right;
   await setTimeout(1);
-  return left !== right;
 };
-TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
+TLA.contract(compare, () => !wasSame);`,
     );
     const result = runCli(directory, ["keys"]);
-    expect(result.stdout).toContain("Error: Invariant api.isOtherContract is violated");
+    expect(result.stdout).toContain('oneObject |-> "left and right"');
+    expect(result.stdout).toContain("Error: Invariant api.compareContract is violated");
     expect(result.status).toBe(12);
   });
 
@@ -499,6 +521,12 @@ export const compareIds = (left: Key, right: Key) => { last = left.id === right.
       "the values are listed as new objects",
       `export const isRight = TLA.forall(
   TLA.values({ id: 0 }, { id: 1 }), (left, right) => left !== right);`,
+      "tla-ts doesn't check isRight with one object as both left and right: each parameter gets its own objects from the values that TLA.forall lists\n",
+    ],
+    [
+      "the values are listed as new objects of the type object",
+      `export const isRight = TLA.forall(
+  TLA.values({ id: 0 } as object, { id: 1 } as object), (left, right) => left !== right);`,
       "tla-ts doesn't check isRight with one object as both left and right: each parameter gets its own objects from the values that TLA.forall lists\n",
     ],
     [
@@ -578,6 +606,33 @@ export const isRight = TLA.forall(${values}, (left, right) => left !== right);`)
   );
 });
 
+it("gets no line for a private contract that looks its argument up first", () => {
+  const result = checkProgram(`interface Key { id: 0 | 1 }
+const keys = new Set<Key>([{ id: 1 }]);
+const isOther = (left: Key, right: Key) => {
+  if (!keys.has(left)) return;
+  return left !== right;
+};
+export const start = () => isOther({ id: 0 }, { id: 0 });
+TLA.contract(isOther, ({ exit }) => exit.ok);`);
+  expect(result.output).not.toContain("one object");
+  expect(result.status).toBe(0);
+});
+
+it("breaks the contract of a generic function that looks up a value it can't list", () => {
+  const result = checkProgram(`interface Key { id: 0 | 1 }
+const ids = new Set<unknown>([0]);
+export const clear = () => { ids.clear(); };
+export const compare = <Item extends Key>(left: Key, right: Key, id: Item["id"]) => {
+  if (!ids.has(id)) return;
+  return left === right ? 1 : 0;
+};
+TLA.contract(compare, ({ exit }) => exit.ok && exit.value !== 1);`);
+  expect(result.output).toContain("Error: Invariant compareContract is violated");
+  expect(result.output).toContain('oneObject |-> "left and right"');
+  expect(result.status).toBe(12);
+});
+
 describe("a contract of a method that can take its own object", () => {
   it("gets a line when the method compares the two", () => {
     const result = checkProgram(`export class Key {
@@ -613,6 +668,369 @@ TLA.contract(Key.prototype.isOther, ({ exit }) => exit.ok && exit.value === 1);`
     const result = checkProgram(source);
     expect(result.output).toContain("tla-ts checks these contracts of methods");
     expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+});
+
+const NESTED_TYPES = `interface Key { id: 0 | 1 }
+interface Box { inner: Key }
+interface Pair { left: Key; right: Key }
+interface Group { list: Key[]; extra: Key }
+`;
+const NESTED_LINE = "tla-ts doesn't try one object in two places inside the arguments of ";
+
+describe("a law or a contract whose arguments can hold one object in two places", () => {
+  it.each([
+    [
+      "a field of each of two arguments",
+      `export const isRight = TLA.forall(
+  (left: Box, right: Box) => left === right || left.inner !== right.inner);`,
+    ],
+    [
+      "two fields of one argument",
+      `export const isRight = TLA.forall((pair: Pair) => pair.left !== pair.right);`,
+    ],
+    [
+      "two elements of a tuple",
+      `export const isRight = TLA.forall((list: [Key, Key]) => list[0] !== list[1]);`,
+    ],
+    [
+      "two elements of an array",
+      `export const isRight = TLA.forall(
+  (list: Key[]) => list.length < 2 || list[0] !== list[1]);`,
+    ],
+    [
+      "a field and a whole argument",
+      `export const isRight = TLA.forall((box: Box, key: Key) => box.inner !== key);`,
+    ],
+    [
+      "a whole argument and a field",
+      `export const isRight = TLA.forall((key: Key, box: Box) => box.inner !== key);`,
+    ],
+    [
+      "a field that the law writes to",
+      `export const isRight = TLA.forall((pair: Pair) => {
+  pair.left.id = 0;
+  pair.right.id = 1;
+  return pair.left.id === 0;
+});`,
+    ],
+    [
+      "fields that a function three calls deep compares",
+      `const isOther = (one: Key, other: Key) => one !== other;
+function pass(one: Key, other: Key) { return isOther(one, other); }
+const start = (pair: Pair) => pass(pair.left, pair.right);
+export const isRight = TLA.forall((pair: Pair) => start(pair));`,
+    ],
+    [
+      "a list that goes to a method called map of the program's own class",
+      `class Mapper {
+  map(pair: Pair) { return pair.left !== pair.right; }
+}
+const mapper = new Mapper();
+export const isRight = TLA.forall((pair: Pair) => mapper.map(pair));`,
+    ],
+    [
+      "fields that a function reads through arguments",
+      `function isOther(pair: Pair) {
+  const given = arguments[0] as Pair;
+  return pair.left.id < 2 && given.left !== given.right;
+}
+export const isRight = TLA.forall((pair: Pair) => isOther(pair));`,
+    ],
+    [
+      "fields that a function takes as a rest parameter",
+      `const isOther = (...keys: Key[]) => keys[0] !== keys[1];
+export const isRight = TLA.forall((pair: Pair) => isOther(pair.left, pair.right));`,
+    ],
+    [
+      "a field that goes to a function with only a rest parameter",
+      `const countAll = (...keys: Key[]) => keys.length;
+export const isRight = TLA.forall((pair: Pair) => countAll(pair.left) === 1);`,
+    ],
+    [
+      "fields that a closure compares",
+      `export const isRight = TLA.forall((pair: Pair) => {
+  const isOther = () => pair.left !== pair.right;
+  return isOther();
+});`,
+    ],
+    [
+      "elements that a callback compares with a field",
+      `export const isRight = TLA.forall(
+  (group: Group) => !group.list.some((item) => item === group.extra));`,
+    ],
+    [
+      "elements that a callback looks up",
+      `export const isRight = TLA.forall((group: Group) =>
+  group.list.every((item, index) => group.list.indexOf(item) === index));`,
+    ],
+    [
+      "an element that a callback stores in a variable",
+      `export const isRight = TLA.forall((group: Group) => {
+  let found: Key | undefined;
+  group.list.forEach((item) => { found = item; });
+  return found !== group.extra;
+});`,
+    ],
+    [
+      "elements that a callback writes to",
+      `export const isRight = TLA.forall((group: Group) => {
+  const before = group.extra.id;
+  group.list.forEach((item) => { item.id = 1; });
+  return group.extra.id === before;
+});`,
+    ],
+    [
+      "a field that a closure writes to",
+      `export const isRight = TLA.forall((pair: Pair) => {
+  const before = pair.right.id;
+  const write = () => { pair.left.id = 1; };
+  write();
+  return pair.right.id === before;
+});`,
+    ],
+    [
+      "fields that a returned closure compares",
+      `const createCheck = (pair: Pair) => () => pair.left !== pair.right;
+export const isRight = TLA.forall((pair: Pair) => createCheck(pair)());`,
+    ],
+    [
+      "fields that a function stores",
+      `const isOther = (pair: Pair) => {
+  const held = pair;
+  return held.left !== held.right;
+};
+export const isRight = TLA.forall((pair: Pair) => isOther(pair));`,
+    ],
+    [
+      "fields that the law takes apart",
+      `export const isRight = TLA.forall(({ left, right }: Pair) => left !== right);`,
+    ],
+    [
+      "fields that go to a function after a spread argument",
+      `const counts = [0, 1] as const;
+const isLow = (first: number, second: number, pair: Pair) => pair.left.id + first + second < 9;
+export const isRight = TLA.forall((pair: Pair) => isLow(...counts, pair));`,
+    ],
+    [
+      "fields that go to a function declaration which the file replaces",
+      `function isOther(pair: Pair) { return pair.left.id < 2; }
+isOther = (pair: Pair) => pair.left !== pair.right;
+export const isRight = TLA.forall((pair: Pair) => isOther(pair));`,
+    ],
+    [
+      "fields that go to a function which the file replaces",
+      `let isOther = (pair: Pair) => pair.left.id < 2;
+isOther = (pair: Pair) => pair.left !== pair.right;
+export const isRight = TLA.forall((pair: Pair) => isOther(pair));`,
+    ],
+  ])("gets a line for %s", (_title, source) => {
+    const result = checkProgram(NESTED_TYPES + source);
+    expect(result.output).toContain(`${NESTED_LINE}isRight\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "a private contract",
+      `const isOther = (pair: Pair) => pair.left !== pair.right;
+export const start = () => isOther({ left: { id: 0 }, right: { id: 0 } });
+TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
+    ],
+    [
+      "a contract of a method that takes a table",
+      `export class Table {
+  isOther(keys: Record<string, Key>) { return keys.a !== keys.b; }
+}
+TLA.contract(Table.prototype.isOther, ({ exit }) => exit.ok);`,
+      "Table_",
+    ],
+    [
+      "a contract of an exported function",
+      `export const isOther = (pair: Pair) => pair.left !== pair.right;
+TLA.contract(isOther, ({ exit }) => exit.ok && exit.value);`,
+    ],
+  ])("gets a line for %s that compares two fields", (_title, source, owner = "") => {
+    const result = checkProgram(NESTED_TYPES + source);
+    expect(result.output).toContain(`${NESTED_LINE}${owner}isOther`);
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["reads two of its elements", "{ return keys[0] === keys[1]; }"],
+    [
+      "takes it apart",
+      `{
+  const [first, second] = keys;
+  return first === second;
+}`,
+    ],
+    [
+      "loops over it",
+      `{
+  let last: Key | undefined;
+  for (const key of keys) {
+    if (key === last) return true;
+    last = key;
+  }
+  return false;
+}`,
+    ],
+    ["spreads it", "{ return new Set([...keys]).size < keys.length; }"],
+    [
+      "passes it to a function that tla-ts can't read",
+      "{ return Array.from(keys).length < keys.length; }",
+    ],
+  ])("gets a line for a contract of a function with a rest parameter that %s", (_title, body) => {
+    const result = checkProgram(`${NESTED_TYPES}export function check(...keys: Key[]) ${body}
+TLA.contract(check, ({ exit }) => exit.ok);`);
+    expect(result.output).toContain(`${NESTED_LINE}checkContract\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it("gets no line for a contract of a function that reads no element of its rest parameter", () => {
+    const result = checkProgram(`${NESTED_TYPES}
+export const check = (left: Key, right: Key, ...rest: Key[]) =>
+  left === right && rest.length < 9;
+TLA.contract(check, ({ exit }) => exit.ok);`);
+    expect(result.output).not.toContain("in two places");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "isSorted reads number items",
+      `const isSorted = (items: readonly (0 | 1)[]) =>
+  items.every((item, index) => index === 0 || items[index - 1] <= item);
+export const isRight = TLA.forall(
+  (items: (0 | 1)[]) => isSorted(items) || items.length > 1);`,
+    ],
+    [
+      "it only reads numbers of the fields",
+      `export const isRight = TLA.forall((pair: Pair) => pair.left.id + pair.right.id < 3);`,
+    ],
+    [
+      "a callback only reads a number of a field",
+      `export const isRight = TLA.forall(
+  (pair: Pair) => ([0, 1] as const).some((id) => pair.left.id === id));`,
+    ],
+    [
+      "it only compares the whole arguments",
+      `export const isRight = TLA.forall((left: Box, right: Box) => left === left && right === right);`,
+    ],
+    [
+      "it compares a field with undefined",
+      `export const isRight = TLA.forall(
+  (pair: { left?: Key; right?: Key }) => pair.left === undefined || pair.left.id < 2);`,
+    ],
+    [
+      "two functions call each other and only read numbers",
+      `function isLow(pair: Pair, depth: number): boolean {
+  return depth === 0 ? pair.left.id < 2 : isLower(pair, depth - 1);
+}
+function isLower(pair: Pair, depth: number): boolean {
+  return depth === 0 ? pair.right.id < 2 : isLow(pair, depth - 1);
+}
+export const isRight = TLA.forall((pair: Pair) => isLow(pair, 3));`,
+    ],
+    [
+      "no object fits both fields",
+      `export const isRight = TLA.forall(
+  (pair: { left: { kind: "a" }; right: { kind: "b" } }) => (pair.left as object) !== pair.right);`,
+    ],
+    [
+      "the fields are strings with a brand",
+      `type Id = "a" & { readonly brand: "id" };
+export class Names { left = "a" as Id; right = "a" as Id; }
+export const isRight = TLA.forall((names: Names) => Object.keys(names).length === 2);`,
+    ],
+    [
+      "the fields are functions",
+      `export const isRight = TLA.forall(
+  (pair: { left: () => 0; right: () => 0 }) => Object.keys(pair).length === 2);`,
+    ],
+    [
+      "a function names its parameter in its return type",
+      `const isLow = (pair: Pair): pair is Pair => pair.left.id < 2;
+export const isRight = TLA.forall((pair: Pair) => isLow(pair));`,
+    ],
+    [
+      "a Map holds each key once",
+      `export const isRight = TLA.forall((keys: Map<Key, 0>) => [...keys].length === keys.size);`,
+    ],
+    [
+      "a Set holds each object once",
+      `export const isRight = TLA.forall((keys: Set<Key>) => [...keys].length === keys.size);`,
+    ],
+    [
+      "no law or contract takes them",
+      `export const isSame = (pair: Pair) => pair.left === pair.right;`,
+    ],
+  ])("gets no line when %s", (_title, source) => {
+    const result = checkProgram(NESTED_TYPES + source);
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "a law",
+      255,
+      "export const isRight = TLA.forall((nest: Nest<Key>) => (nest.next as object) !== nest);",
+    ],
+    [
+      "a contract of a private function",
+      255,
+      `const isOther = (nest: Nest<Key>) => (nest.next as object) !== nest;
+export const start = () => isOther({ value: { id: 0 } });
+TLA.contract(isOther, ({ exit }) => exit.ok);`,
+    ],
+    [
+      "a contract of a method",
+      75,
+      `export class Nests { isOther(nest: Nest<Key>) { return (nest.next as object) !== nest; } }
+TLA.contract(Nests.prototype.isOther, ({ exit }) => exit.ok);`,
+    ],
+  ])("ends for %s whose type grows without end", (_title, status, source) => {
+    const result = checkProgram(
+      `${NESTED_TYPES}interface Nest<Value> { value: Value; next?: Nest<Value[]> }\n${source}`,
+    );
+    expect(result.output).toContain("its type nests more than 24 types");
+    expect(result.status).toBe(status);
+  });
+
+  it("gets a line for a law whose type nests one generic type six times", () => {
+    const result = checkProgram(`${NESTED_TYPES}interface Wrap<Value> { value: Value }
+export const isRight = TLA.forall(
+  (deep: Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Key>>>>>>) => (deep.value as object) !== deep);`);
+    expect(result.output).toContain(`${NESTED_LINE}isRight\n`);
+    expect(result.status).toBe(0);
+  });
+
+  it("gets no line for a large type that nests one generic type four times", () => {
+    const parts = Array.from(
+      { length: 40 },
+      (_value, index) => `part${index}: { kind: "${index}"; inner: { kind: "inner${index}" } };`,
+    );
+    const result = checkProgram(`${NESTED_TYPES}interface Wrap<Value> { value: Value }
+interface Large {
+  ${parts.join("\n  ")}
+  wrapped: Wrap<Wrap<Wrap<Wrap<Key>>>>;
+  chain: { a: { b: { c: { d: { e: { f: { g: 0 } } } } } } };
+}
+export const isRight = TLA.forall((large: Large) => (large.part0 as object) !== large.part1);`);
+    expect(result.output).not.toContain("one object");
+    expect(result.status).toBe(0);
+  });
+
+  it("gets one line for several places, and for several laws", () => {
+    const law = "TLA.forall((left: Pair, right: Pair) => left.left !== right.right)";
+    const result = checkProgram(
+      `${NESTED_TYPES}export const first = ${law};\nexport const second = ${law};`,
+    );
+    expect(result.output.split(NESTED_LINE).length).toBe(2);
+    expect(result.output).toContain(`${NESTED_LINE}first and second\n`);
     expect(result.status).toBe(0);
   });
 });

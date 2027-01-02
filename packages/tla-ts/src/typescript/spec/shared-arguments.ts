@@ -1,5 +1,12 @@
 import ts from "@typescript/typescript6";
-import { getPassedParameters, getReturned, isGlobalType, skipCasts } from "../context";
+import {
+  getAnyFunction,
+  getPassedParameters,
+  getReturned,
+  isGlobalType,
+  isTypeReference,
+  skipCasts,
+} from "../context";
 import { isWritten } from "./lowered-instance";
 
 interface TakenParameter {
@@ -181,6 +188,256 @@ export const findSharedArguments = (called: SharingFunction): FoundSharedArgumen
     }
   }
   return { shared, overlapping, receivers };
+};
+
+interface InnerPlace {
+  type: ts.Type;
+  holdsMany: boolean;
+  canRepeat: boolean;
+}
+
+const listObjects = (type: ts.Type, checker: ts.TypeChecker) =>
+  getMembers(checker.getBaseConstraintOfType(type) ?? type).filter(
+    (member) =>
+      isObject(member) &&
+      checker.getSignaturesOfType(member, ts.SignatureKind.Call).length === 0 &&
+      !isGlobalType(checker, member, ["Function"]),
+  );
+
+const listInnerPlaces = (type: ts.Type, checker: ts.TypeChecker): InnerPlace[] => {
+  const isMap = isGlobalType(checker, type, ["Map", "ReadonlyMap"]);
+  const isSet = isGlobalType(checker, type, ["Set", "ReadonlySet"]);
+  if (isMap || isSet || checker.isTupleType(type) || checker.isArrayType(type)) {
+    const elements = isTypeReference(type) ? checker.getTypeArguments(type) : [];
+    return elements.map((element, index) => ({
+      type: element,
+      holdsMany: !checker.isTupleType(type),
+      canRepeat: !isSet && !(isMap && index === 0),
+    }));
+  }
+  return [
+    ...checker.getPropertiesOfType(type).map((property) => ({
+      type: checker.getTypeOfSymbol(property),
+      holdsMany: false,
+      canRepeat: false,
+    })),
+    ...checker
+      .getIndexInfosOfType(type)
+      .map((index) => ({ type: index.type, holdsMany: true, canRepeat: true })),
+  ];
+};
+
+interface HeldType {
+  type: ts.Type;
+  holder: HeldType | undefined;
+}
+
+const MAX_SAME_HOLDERS = 5;
+
+const growsWithoutEnd = (type: ts.Type, checker: ts.TypeChecker): boolean => {
+  const getDeclared = (held: ts.Type) => (isTypeReference(held) ? held.target : held.symbol);
+  const found: HeldType[] = listObjects(type, checker).map((member) => ({
+    type: member,
+    holder: undefined,
+  }));
+  const reached = new Set(found.map((held) => held.type));
+  for (const holder of found) {
+    for (const place of listInnerPlaces(holder.type, checker)) {
+      for (const member of listObjects(place.type, checker)) {
+        if (reached.has(member)) continue;
+        let sameCount = 0;
+        let outer: HeldType | undefined = holder;
+        while (outer !== undefined) {
+          if (getDeclared(outer.type) === getDeclared(member)) sameCount++;
+          outer = outer.holder;
+        }
+        if (sameCount === MAX_SAME_HOLDERS) return true;
+        reached.add(member);
+        found.push({ type: member, holder });
+      }
+    }
+  }
+  return false;
+};
+
+const listReached = (types: readonly ts.Type[], checker: ts.TypeChecker) => {
+  const reached = new Set(types.flatMap((type) => listObjects(type, checker)));
+  for (const holder of reached) {
+    for (const place of listInnerPlaces(holder, checker)) {
+      for (const member of listObjects(place.type, checker)) reached.add(member);
+    }
+  }
+  return [...reached];
+};
+
+const listNested = (type: ts.Type, checker: ts.TypeChecker) =>
+  listReached(
+    listObjects(type, checker).flatMap((holder) =>
+      listInnerPlaces(holder, checker).map((place) => place.type),
+    ),
+    checker,
+  );
+
+const canMeet = (
+  left: readonly ts.Type[],
+  right: readonly ts.Type[],
+  checker: ts.TypeChecker,
+): boolean =>
+  left.some((leftType) =>
+    right.some(
+      (rightType) =>
+        checker.isTypeAssignableTo(leftType, rightType) ||
+        checker.isTypeAssignableTo(rightType, leftType),
+    ),
+  );
+
+const canHoldOneObjectTwice = (type: ts.Type, checker: ts.TypeChecker) =>
+  listReached([type], checker).some((holder) => {
+    const places = listInnerPlaces(holder, checker);
+    return places.some(
+      (place, position) =>
+        (place.holdsMany &&
+          (place.canRepeat ? listReached([place.type], checker) : listNested(place.type, checker))
+            .length > 0) ||
+        places
+          .slice(position + 1)
+          .some((other) =>
+            canMeet(
+              listReached([place.type], checker),
+              listReached([other.type], checker),
+              checker,
+            ),
+          ),
+    );
+  });
+
+const EQUALITY_OPERATORS = new Set([
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
+
+const isReassigned = (declaration: ts.Node, symbol: ts.Symbol, getSymbol: GetSymbol) => {
+  const visit = (node: ts.Node): boolean =>
+    ts.isIdentifier(node)
+      ? isWritten(node) && getSymbol(node) === symbol
+      : (ts.forEachChild(node, visit) ?? false);
+  return visit(declaration.getSourceFile());
+};
+
+const readCalledFunction = (node: ts.Expression, getSymbol: GetSymbol) => {
+  const callee = skipCasts(node);
+  const symbol = ts.isIdentifier(callee) ? getSymbol(callee) : undefined;
+  const bodies = (symbol?.declarations ?? []).filter(
+    (declaration) => !ts.isFunctionDeclaration(declaration) || declaration.body !== undefined,
+  );
+  const declaration = bodies.length === 1 ? bodies[0] : undefined;
+  if (symbol === undefined || declaration === undefined) return undefined;
+  const isFixed = ts.isVariableDeclaration(declaration)
+    ? (declaration.parent.flags & ts.NodeFlags.Const) !== 0
+    : ts.isFunctionDeclaration(declaration) && !isReassigned(declaration, symbol, getSymbol);
+  return isFixed ? getAnyFunction(declaration) : undefined;
+};
+
+const readsArguments = (node: ts.Node): boolean =>
+  (ts.isIdentifier(node) && node.text === "arguments") ||
+  (ts.forEachChild(node, readsArguments) ?? false);
+
+interface FollowedParameter {
+  node: ts.ParameterDeclaration;
+  isNested: boolean;
+}
+
+const canSeeSharing = (called: SharingFunction, index: number): boolean => {
+  const checker = called.checker;
+  const getSymbol = called.getSymbol;
+  const followed: FollowedParameter[] = [];
+  const follow = (caller: ts.Node, position: number, isNested: boolean): boolean => {
+    const node = ts.isFunctionLike(caller) ? getPassedParameters(caller).at(position) : undefined;
+    if (readsArguments(caller)) return false;
+    if (node === undefined) {
+      return (
+        ts.isFunctionLike(caller) &&
+        getPassedParameters(caller).at(-1)?.dotDotDotToken === undefined
+      );
+    }
+    const isHelper = followed.length > 0;
+    if (!ts.isIdentifier(node.name) || (isHelper && node.dotDotDotToken !== undefined)) {
+      return false;
+    }
+    if (!followed.some((entry) => entry.node === node && entry.isNested === isNested)) {
+      followed.push({ node, isNested });
+    }
+    return true;
+  };
+  const isSeen = (parameter: FollowedParameter) => {
+    const symbol = getSymbol(parameter.node.name);
+    const visit = (node: ts.Node): boolean => {
+      if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return false;
+      if (!ts.isIdentifier(node) || node === parameter.node.name || getSymbol(node) !== symbol) {
+        return ts.forEachChild(node, visit) ?? false;
+      }
+      let path = getCastValue(node);
+      let isNested = parameter.isNested;
+      while (
+        mayBeObject(checker.getTypeAtLocation(path)) &&
+        (ts.isPropertyAccessExpression(path.parent) || ts.isElementAccessExpression(path.parent)) &&
+        path.parent.expression === path
+      ) {
+        path = getCastValue(path.parent);
+        isNested = true;
+      }
+      if (isWritten(path)) return true;
+      if (!mayBeObject(checker.getTypeAtLocation(path))) return false;
+      const user = path.parent;
+      if (ts.isBinaryExpression(user) && EQUALITY_OPERATORS.has(user.operatorToken.kind)) {
+        const other = user.left === path ? user.right : user.left;
+        return isNested && mayBeObject(checker.getTypeAtLocation(other));
+      }
+      const position = ts.isCallExpression(user)
+        ? user.arguments.findIndex((argument) => argument === path)
+        : -1;
+      if (
+        !ts.isCallExpression(user) ||
+        position === -1 ||
+        user.arguments.slice(0, position).some(ts.isSpreadElement)
+      ) {
+        return true;
+      }
+      const callee = readCalledFunction(user.expression, getSymbol);
+      return callee === undefined || !follow(callee, position, isNested);
+    };
+    return visit(parameter.node.parent);
+  };
+  if (!follow(called.body.parent, index, false)) return true;
+  for (const parameter of followed) if (isSeen(parameter)) return true;
+  return false;
+};
+
+export const canNestOneObjectTwice = (called: SharingFunction): boolean => {
+  const checker = called.checker;
+  if (called.parameters.some((parameter) => growsWithoutEnd(parameter.type, checker))) {
+    return called.parameters.some((_parameter, index) => canSeeSharing(called, index));
+  }
+  const taken = called.parameters.map((parameter, index) => ({
+    index,
+    all: listReached([parameter.type], checker),
+    nested: listNested(parameter.type, checker),
+  }));
+  return taken.some(
+    (left, position) =>
+      (canHoldOneObjectTwice(called.parameters[left.index].type, checker) &&
+        canSeeSharing(called, left.index)) ||
+      taken
+        .slice(position + 1)
+        .some(
+          (right) =>
+            (canMeet(left.nested, right.all, checker) ||
+              canMeet(left.all, right.nested, checker)) &&
+            (canSeeSharing(called, left.index) || canSeeSharing(called, right.index)),
+        ),
+  );
 };
 
 export const findAppliedFunction = (node: ts.Node): ts.ArrowFunction | undefined => {

@@ -60,6 +60,7 @@ import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS }
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import {
+  canNestOneObjectTwice,
   findAppliedFunction,
   findSharedArguments,
   findUnsharedValues,
@@ -5930,6 +5931,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const sharedCalls = new Map<string, SharedCall>();
   const sharedCallTranslations: (() => void)[] = [];
   const unsharedArguments: string[] = [];
+  const nestingClaims: string[] = [];
   const addSharedCalls = (
     checked: Exported,
     action: Exported,
@@ -5938,14 +5940,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   ) => {
     const parameters = getParameters(action);
     const owner = action.method?.instance === undefined ? undefined : action.declaration.parent;
-    const found = findSharedArguments({
+    const sharing = {
       parameters,
       receiver:
         owner !== undefined && isClassLike(owner) ? checker.getTypeAtLocation(owner) : undefined,
       body: action.body,
       checker,
       getSymbol,
-    });
+    };
+    const found = findSharedArguments(sharing);
     const unsharedNames = [
       ...found.receivers.map((index) => `this and ${parameters[index].name}`),
       ...found.overlapping.map(
@@ -5964,6 +5967,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         `tla-ts checks ${claim} with one object as two arguments, but not as three, and not with two such pairs`,
       );
     }
+    if (claim !== undefined && canNestOneObjectTwice(sharing)) nestingClaims.push(claim);
     if (found.shared.length === 0) return;
     const facts = readFacts();
     const unlisted = findUnlisted(facts)?.parameter;
@@ -6037,14 +6041,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const readContractedTypes = (definition: Exported) => {
     const values = getParameters(definition)[0].type;
     if (!isTypeReference(values) || !isTupleTarget(values.target)) return [];
-    const flags = values.target.elementFlags;
-    return checker
-      .getTypeArguments(values)
-      .map((type, index) =>
-        flags[index] === ts.ElementFlags.Optional
-          ? checker.getNullableType(type, ts.TypeFlags.Undefined)
-          : type,
-      );
+    return checker.getTypeArguments(values);
   };
   const addSharedContract = (definition: Exported, subject: ts.Expression, contractRung: Rung) => {
     const signature = checker.getTypeAtLocation(subject).getCallSignatures().at(-1);
@@ -6473,6 +6470,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   if (unsharedArguments.length > 0) {
     notes.push(
       `tla-ts doesn't try one object as both of the values named here: ${nameSome(unsharedArguments)}`,
+    );
+  }
+  if (nestingClaims.length > 0) {
+    notes.push(
+      `tla-ts doesn't try one object in two places inside the arguments of ${nameSome(nestingClaims)}`,
     );
   }
   for (const translate of sharedCallTranslations) translate();
