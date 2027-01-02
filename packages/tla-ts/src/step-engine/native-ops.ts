@@ -1131,6 +1131,15 @@ const detachLoadedModMeta = (
   });
 };
 
+const storeRunModuleSubgraph = (key: string, snapshot: RunModuleSubgraphSnapshot) => {
+  if (runModuleSubgraphCache.has(key)) runModuleSubgraphCache.delete(key);
+  else if (runModuleSubgraphCache.size >= MAX_RUN_MODULE_SUBGRAPH_CACHE) {
+    const oldest = runModuleSubgraphCache.keys().next().value;
+    if (oldest !== undefined) runModuleSubgraphCache.delete(oldest);
+  }
+  runModuleSubgraphCache.set(key, snapshot);
+};
+
 const saveRunModuleSubgraphSnapshot = (
   key: string,
   snap: RunModuleSubgraphSnapshot,
@@ -1182,16 +1191,8 @@ const saveRunModuleSubgraphSnapshot = (
     loadedModMeta: detachLoadedModMeta(snap.loadedModMeta, memo, true),
   };
   void skipRows;
-  const put = (k: string) => {
-    if (runModuleSubgraphCache.has(k)) runModuleSubgraphCache.delete(k);
-    else if (runModuleSubgraphCache.size >= MAX_RUN_MODULE_SUBGRAPH_CACHE) {
-      const oldest = runModuleSubgraphCache.keys().next().value;
-      if (oldest !== undefined) runModuleSubgraphCache.delete(oldest);
-    }
-    runModuleSubgraphCache.set(k, detached);
-  };
-  put(key);
-  if (extraKey !== undefined && extraKey !== key) put(extraKey);
+  storeRunModuleSubgraph(key, detached);
+  if (extraKey !== undefined && extraKey !== key) storeRunModuleSubgraph(extraKey, detached);
   return detached;
 };
 
@@ -13495,9 +13496,7 @@ export const createNativePorts = (program: Program): NativePorts => {
               firstReqKey !== undefined &&
               rootMod0.requests.length === 1
             ) {
-              if (runModuleSubgraphCache.has(firstReqKey))
-                runModuleSubgraphCache.delete(firstReqKey);
-              runModuleSubgraphCache.set(firstReqKey, savedDetached);
+              storeRunModuleSubgraph(firstReqKey, savedDetached);
             }
             if (savedDetached.postLibEvalState !== undefined) {
               const patchedSelf = replaceRootModInState(
