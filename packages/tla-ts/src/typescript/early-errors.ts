@@ -113,31 +113,34 @@ try {
 // Node runs the modules that NODE_OPTIONS preloads, and they can print to stdout before and after the check.
 const ANSWER_FILE = 3;
 
+const openInput = (host: NodeJS.Process, input: string) => {
+  const files = host.getBuiltinModule("node:fs");
+  const name = `tla-ts-read-${host.getBuiltinModule("node:crypto").randomUUID()}`;
+  const path = host
+    .getBuiltinModule("node:path")
+    .join(host.getBuiltinModule("node:os").tmpdir(), name);
+  try {
+    files.writeFileSync(path, input, { flag: "wx", mode: 0o600 });
+    return files.openSync(path, "r");
+  } finally {
+    files.rmSync(path, { force: true });
+  }
+};
+
 const getChildAnswer = (args: readonly string[], input: string) => {
   const host = globalThis.process;
   if (host?.getBuiltinModule === undefined) return undefined;
-  const files = host.getBuiltinModule("node:fs");
-  const paths = host.getBuiltinModule("node:path");
-  const directory = files.mkdtempSync(
-    paths.join(host.getBuiltinModule("node:os").tmpdir(), "tla-ts-read-"),
-  );
-  try {
-    const path = paths.join(directory, "input");
-    files.writeFileSync(path, input);
-    // Node's spawnSync can stall on macOS as it sends a large input through a pipe.
-    const descriptor = files.openSync(path, "r");
-    const run = host
-      .getBuiltinModule("node:child_process")
-      .spawnSync(
-        host.versions.bun === undefined ? host.execPath : "node",
-        ["--experimental-vm-modules", "--no-warnings", "-e", ...args],
-        { encoding: "utf8", stdio: [descriptor, "ignore", "ignore", "pipe"] },
-      );
-    files.closeSync(descriptor);
-    return run.output?.[ANSWER_FILE] ?? undefined;
-  } finally {
-    files.rmSync(directory, { recursive: true });
-  }
+  // Node's spawnSync can stall on macOS as it sends a large input through a pipe.
+  const descriptor = openInput(host, input);
+  const run = host
+    .getBuiltinModule("node:child_process")
+    .spawnSync(
+      host.versions.bun === undefined ? host.execPath : "node",
+      ["--experimental-vm-modules", "--no-warnings", "-e", ...args],
+      { encoding: "utf8", stdio: [descriptor, "ignore", "ignore", "pipe"] },
+    );
+  host.getBuiltinModule("node:fs").closeSync(descriptor);
+  return run.output?.[ANSWER_FILE] ?? undefined;
 };
 
 const IS_ACCEPTED = `const { SourceTextModule } = require("node:vm");
