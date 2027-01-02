@@ -12,6 +12,7 @@ import {
 const MAX_DEPTH = 64;
 const INITIAL_SLOTS = 1024;
 const MAX_ENTRIES = 16_384;
+const MAX_COMPARISONS = 8;
 
 const isPlainFunction = (value: Value): value is FunctionValue =>
   typeof value === "object" &&
@@ -58,6 +59,7 @@ const getConversionHash = (converter: number, stateKey: number, input: Value) =>
 export class ConversionTable {
   private source: State | undefined = undefined;
   private slots = new Int32Array(INITIAL_SLOTS);
+  private older: number[] = [];
   private hashes: number[] = [];
   private converters: number[] = [];
   private stateKeys: number[] = [];
@@ -85,13 +87,22 @@ export class ConversionTable {
     this.pendingState = state;
     this.pendingInput = input;
     this.setPrevious(-1);
-    const mask = this.slots.length - 1;
-    for (let slot = getFirstSlot(hash, mask); this.slots[slot] !== 0; slot = (slot + 1) & mask) {
-      const entry = this.slots[slot] - 1;
+    let comparisons = 0;
+    for (
+      let entry = this.slots[getSlot(hash, this.slots.length - 1)] - 1;
+      entry !== -1;
+      entry = this.older[entry]
+    ) {
       if (
-        this.hashes[entry] === hash &&
-        this.converters[entry] === converter &&
-        this.stateKeys[entry] === stateKey &&
+        this.hashes[entry] !== hash ||
+        this.converters[entry] !== converter ||
+        this.stateKeys[entry] !== stateKey
+      ) {
+        continue;
+      }
+      if (comparisons === MAX_COMPARISONS) return undefined;
+      comparisons++;
+      if (
         isSameKey(this.inputs[entry], input, MAX_DEPTH) &&
         (stateKey !== 0 || isSameKey(this.states[entry], state, MAX_DEPTH))
       ) {
@@ -128,14 +139,14 @@ export class ConversionTable {
   }
 
   private insert(entry: number) {
-    const mask = this.slots.length - 1;
-    let slot = getFirstSlot(this.hashes[entry], mask);
-    while (this.slots[slot] !== 0) slot = (slot + 1) & mask;
+    const slot = getSlot(this.hashes[entry], this.slots.length - 1);
+    this.older[entry] = this.slots[slot] - 1;
     this.slots[slot] = entry + 1;
   }
 
   private clear() {
     this.slots.fill(0);
+    this.older.length = 0;
     this.hashes.length = 0;
     this.converters.length = 0;
     this.stateKeys.length = 0;
@@ -146,5 +157,4 @@ export class ConversionTable {
   }
 }
 
-const getFirstSlot = (hash: number, mask: number) =>
-  Math.imul(hash, 0x9e3779b1) >>> Math.clz32(mask);
+const getSlot = (hash: number, mask: number) => Math.imul(hash, 0x9e3779b1) >>> Math.clz32(mask);
