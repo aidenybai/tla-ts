@@ -18,3 +18,12 @@ it("continues a wheel event transaction at the same point for some time", async 
   );
   expect(printed).toEqual(WHEELS.map((wheel) => wheel[1]));
 });
+
+const getPanned = (panned: string) =>
+  `UserPanHolder([realmId |-> 1, realms |-> <<[cell |-> 1, intrinsics |-> [WebAgent |-> 1]]>>, objs |-> PackHeap(<<[slots |-> [user |-> [panned |-> ${panned}]]]>>)], 7)`;
+
+// https://github.com/web-platform-tests/wpt/blob/master/pointerevents/touch-action-with-swipe-dir-change.html
+it("keeps a pan at what it scrolled first", async () => {
+  const printed = await print([getPanned("<<>>"), getPanned("<<<<2, 5>>>>")], { isNative: false });
+  expect(printed).toEqual(["7", "5"]);
+});

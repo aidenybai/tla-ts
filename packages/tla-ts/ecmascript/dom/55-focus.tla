@@ -161,13 +161,18 @@ WebBlurOn(s, this) ==
   LET from == WebPage(s).focused
       isMine == from # Null /\ (from = this \/ (WebDelegates(s, this) /\ WebIsIncludingAncestor(s, WebShadowOf(s, this), from)))
   IN Ok(IF isMine THEN WebInPage(s, WebTopPage(s, s.realmId), LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE s, Undefined)
+\* Whether a script may bring a window to the front, as in Chromium: that of its opener, or one that the user acted on.
+FocusMayRaise(s, id) ==
+  LET from == WebCallingPage(s)
+      opener == WebPageAt(s, id).opener
+  IN UserIsActive(s, from) \/ (IF opener = Null THEN FALSE ELSE WebPageOf(s, opener) = from)
 Window_focus(s, this, a) ==
   LET id == WebPageOf(s, this)
       top == WebTopPage(s, id)
       moved == IF \E entry \in Range(FocusNow(s, top)) : entry.id = id THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s
       dock == DockOf(s, id)
       isCalled == IF dock = 0 THEN FALSE ELSE UserIsActive(s, dock)
-  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF isCalled THEN FocusSoon(UserConsume(moved, dock), id) ELSE IF ~FocusMay(s, id) THEN s ELSE IF top = id /\ WebState(s).front # id THEN FocusSoon(moved, id) ELSE moved, Undefined)
+  IN Ok(IF WebPageAt(s, id).isClosed THEN s ELSE IF isCalled THEN FocusSoon(UserConsume(moved, dock), id) ELSE IF ~FocusMay(s, id) THEN s ELSE IF top # id \/ WebState(s).front = id THEN moved ELSE IF FocusMayRaise(s, id) THEN FocusSoon(moved, id) ELSE moved, Undefined)
 Window_blur(s, this, a) == Ok(s, Undefined)
 Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
