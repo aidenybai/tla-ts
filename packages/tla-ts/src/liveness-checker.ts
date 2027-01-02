@@ -517,7 +517,7 @@ const isValueScope = (scope: Scope | undefined) => {
 const isFormulaImpure = (
   formula: LiveExpression,
   environment: Environment,
-  effect: "repeated" | "leveled",
+  effect: "repeated" | "leveled" | "varying",
 ) => {
   const checked = getCheckedAtoms(formula);
   return checked.every((item) => isValueScope(item.scope))
@@ -570,6 +570,10 @@ export const createLivenessChecks = (
   const solutions = getSolutions(formula);
   const atoms = getInterpretedAtoms(environment);
   const isShared = !environment.coverage && !isFormulaImpure(formula, environment, "repeated");
+  // TLC's OrderOfSolution evaluates its checks again for each solution, which draws another RandomSubset.
+  const sharedAtoms =
+    isShared && !isFormulaImpure(formula, environment, "varying") ? getLiveAtoms(solutions) : [];
+  const atomIds = new Map(sharedAtoms.map((atom, id) => [atom, id]));
   return {
     solutions,
     findTraceViolation: (trace, getFingerprint, fingerprintView) => {
@@ -578,6 +582,7 @@ export const createLivenessChecks = (
         getFingerprint,
         solutions,
         atoms,
+        atomIds,
         isShared,
         fingerprintView,
       );
