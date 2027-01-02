@@ -162,8 +162,10 @@ const SLOW_TESTS = [
   "web-pages-elements",
   "web-pages-insertion",
   "web-pages-layout",
+  "web-pages-lines",
   "web-pages-margins",
   "web-pages-scrolls",
+  "web-pages-styles",
   "web-roles",
   "website-recorded-runs",
 ].map((innerName) => `tests/unit/${innerName}.test.ts`);
