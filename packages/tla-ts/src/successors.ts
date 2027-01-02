@@ -7,7 +7,7 @@ import {
   type Expression,
   type QuantifierExpression,
 } from "./ast";
-import { getReadVariables, isActionLevel } from "./dependencies";
+import { getReadVariables, isActionLevel, isExpressionImpure } from "./dependencies";
 import {
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
@@ -70,6 +70,7 @@ import {
   TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { forEachChild } from "./instances";
+import { getEnabledState } from "./runtime";
 import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
@@ -542,7 +543,9 @@ export const isEnabledUnlikeSteps = (expression: Expression, environment: Enviro
     const innerLocals = getLocals(inner, locals);
     return getParts(inner).some((part) => isUnlike(part, innerLocals));
   };
-  return isUnlike(expression, new Map());
+  return (
+    isExpressionImpure([expression], environment, "leveled") || isUnlike(expression, new Map())
+  );
 };
 
 const isStateOnlyExpression = (
@@ -1926,7 +1929,9 @@ export const isEnabled = (expression: Expression, context: Context): boolean => 
   const environment = context.environment;
   const runtime = environment.runtime;
   const outerControl = runtime.evalControl;
+  const outerState = runtime.enabledState;
   runtime.evalControl = "Enabled";
+  runtime.enabledState = getEnabledState(outerState, state);
   try {
     if (environment.callStack || environment.coverage) {
       return replayEnabled(expression, context.scope, state, environment);
@@ -1954,6 +1959,7 @@ export const isEnabled = (expression: Expression, context: Context): boolean => 
     return run.isStopped;
   } finally {
     runtime.evalControl = outerControl;
+    runtime.enabledState = outerState;
   }
 };
 

@@ -98,6 +98,7 @@ export interface CheckerRuntime {
   checkDeadlock: boolean;
   startedAt: number;
   evalControl: EvalControl;
+  enabledState: (Value | undefined)[] | undefined;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
   thrownBinding: Value | undefined;
@@ -118,6 +119,19 @@ export const reportLeftTask = (
   if (isInSearch) runtime.reportedEvents.add(`task ${binding}`);
   runtime.onTaskLeft?.(binding, runtime.leftTask, isInSearch);
 };
+
+const TRIED_STATE: Value[] = [];
+
+export const getEnabledState = (
+  outer: (Value | undefined)[] | undefined,
+  state: (Value | undefined)[] | undefined,
+) => (outer === undefined || outer === state ? state : TRIED_STATE);
+
+// TLC's ENABLED tries its successors as TLCStateFun, which has no predecessor and stays at INIT_LEVEL. TLC 1.7.4 reads the level of the worker's current state instead.
+export const isTriedState = (runtime: CheckerRuntime, state: (Value | undefined)[]) =>
+  runtime.version !== "1.7.4" &&
+  runtime.enabledState !== undefined &&
+  runtime.enabledState !== state;
 
 export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
   const startupRandom = createJavaRandom(seed);
@@ -295,6 +309,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     checkDeadlock: shouldCheckDeadlock,
     startedAt: Date.now(),
     evalControl: "Clear",
+    enabledState: undefined,
     leftTask: undefined,
     onTaskLeft: undefined,
     thrownBinding: undefined,

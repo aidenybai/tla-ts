@@ -32,6 +32,7 @@ import { getChildren, isLocallyResolved, type Definition, type Expression } from
 import { ACTION_LEVEL, CONSTANT_LEVEL, VARIABLE_LEVEL } from "../levels";
 import {
   isBeforeChecker,
+  isTriedState,
   getNamedRegisters,
   getPossibleCounts,
   getPossibleTotals,
@@ -278,7 +279,8 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         );
       }
       if (!context.state) return createTuple([createRecord([])]);
-      return toTrace(runtime.getBehavior(state));
+      // Deviation from TLC: TLCExt#getTrace throws on a state that ENABLED tries in simulation, which has no action, and on the states that LiveWorker#printTrace rebuilds, which have no worker.
+      return toTrace(isTriedState(runtime, state) ? [state] : runtime.getBehavior(state));
     }),
     defineStateOperator(
       "CounterExample",
