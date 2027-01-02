@@ -139,7 +139,8 @@ const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 const isConstructor = (value: unknown) => {
   if (typeof value !== "function") return false;
   try {
-    Reflect.construct(String, [], value);
+    // HACK: constructing a String here can turn String.prototype into a V8 dictionary, which slows every string method.
+    Reflect.construct(new Proxy(value, { construct: () => ({}) }), []);
     return true;
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
@@ -256,7 +257,7 @@ const GLOBALS_READER = `
 const isConstructor = (value) => {
   if (typeof value !== "function") return false;
   try {
-    Reflect.construct(String, [], value);
+    Reflect.construct(new Proxy(value, { construct: () => ({}) }), []);
     return true;
   } catch {
     return false;
