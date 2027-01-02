@@ -14,7 +14,7 @@ import { NPM_STUDIES } from "../npm-studies";
 import {
   fetchNpmRepository,
   getNpmDirectory,
-  getNpmRepositories,
+  getAllNpmRepositories,
   NPM_CHECKER_ARGUMENTS,
   type NpmRepository,
 } from "./npm-corpus";
@@ -170,10 +170,7 @@ const getFailingState = (study: ModelStudy, output: string) => {
     .join(", ");
 };
 
-const repositories = [
-  ...getNpmRepositories(),
-  ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
-];
+const repositories = getAllNpmRepositories();
 
 const studies = [...NPM_STUDIES, ...NPM_FUZZ_STUDIES];
 

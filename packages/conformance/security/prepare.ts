@@ -1,13 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { getNpmRepositories } from "../scripts/npm-corpus";
+import { getAllNpmRepositories } from "../scripts/npm-corpus";
 
 const directories = new Map(
-  [
-    ...getNpmRepositories(),
-    ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
-  ].map((repository) => [repository.packages[0], repository.directory]),
+  getAllNpmRepositories().map((repository) => [repository.packages[0], repository.directory]),
 );
 const modules = join(import.meta.dirname, "modules");
 mkdirSync(modules, { recursive: true });

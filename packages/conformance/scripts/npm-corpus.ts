@@ -48,6 +48,7 @@ interface CoverageNote {
 const executeFile = promisify(execFile);
 
 const NPM_MANIFEST = join(import.meta.dirname, "../npm-repositories.json");
+const EXTRA_NPM_MANIFEST = join(import.meta.dirname, "../npm-extra-repositories.json");
 const NPM_NOTES = join(import.meta.dirname, "../npm-notes.json");
 const NPM_DIRECTORY = join(import.meta.dirname, "../.oracles/npm");
 
@@ -129,6 +130,11 @@ export const getNpmRepositories = (filter?: string, manifest = NPM_MANIFEST): Np
   if (selected.length === 0) throw new TlaConfigError(`Unknown npm corpus package: ${filter}`);
   return selected;
 };
+
+export const getAllNpmRepositories = () => [
+  ...getNpmRepositories(),
+  ...getNpmRepositories(undefined, EXTRA_NPM_MANIFEST),
+];
 
 export const fetchNpmRepository = async (repository: NpmRepository) => {
   fileSystem.mkdirSync(repository.directory, { recursive: true });

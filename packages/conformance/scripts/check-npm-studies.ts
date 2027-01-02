@@ -4,16 +4,13 @@ import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
 import { NPM_FUZZ_STUDIES } from "../fuzz-studies";
 import { NPM_STUDIES } from "../npm-studies";
-import { checkNpmFile, fetchNpmRepository, getNpmRepositories } from "./npm-corpus";
+import { checkNpmFile, fetchNpmRepository, getAllNpmRepositories } from "./npm-corpus";
 import { getStudyRepository, getStudyRevision } from "./study-revision";
 import { buildStudy, checkOutStudy, createStudyDirectory } from "./npm-study";
 
 process.env.TZ = "UTC";
 
-const repositories = [
-  ...getNpmRepositories(),
-  ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
-];
+const repositories = getAllNpmRepositories();
 
 const args = process.argv.slice(2);
 const revision = args[0] === "--study" ? undefined : getStudyRevision(args);

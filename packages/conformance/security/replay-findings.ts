@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getNpmRepositories } from "../scripts/npm-corpus";
+import { getAllNpmRepositories } from "../scripts/npm-corpus";
 import { formatCanonical, parseCanonical } from "./canonical";
 
 interface Finding {
@@ -16,10 +16,7 @@ interface Finding {
 }
 
 const directories = new Map(
-  [
-    ...getNpmRepositories(),
-    ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
-  ].map((repository) => [repository.packages[0], repository.directory]),
+  getAllNpmRepositories().map((repository) => [repository.packages[0], repository.directory]),
 );
 const load = async (name: string, file: string) => {
   const directory = directories.get(name);
