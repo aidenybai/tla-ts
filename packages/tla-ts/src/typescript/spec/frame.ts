@@ -5227,19 +5227,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : undefined;
   };
   const getReadProps = (definition: Exported, parameter: ts.ParameterDeclaration) => {
-    const read = new Set<string>();
+    const names = new Set<string>();
+    let isPassedOn = false;
     const addPattern = (pattern: ts.ObjectBindingPattern) =>
       pattern.elements.every((element) => {
         const key = element.propertyName ?? element.name;
-        if (element.dotDotDotToken !== undefined) return true;
+        if (element.dotDotDotToken !== undefined) {
+          isPassedOn = true;
+          return true;
+        }
         if (!isIdentifier(key) && !isStringLiteral(key) && !isNumericLiteral(key)) {
           return false;
         }
-        read.add(key.text);
+        names.add(key.text);
         return true;
       });
     if (isObjectBindingPattern(parameter.name)) {
-      return addPattern(parameter.name) ? read : undefined;
+      return addPattern(parameter.name) ? { names, isPassedOn } : undefined;
     }
     if (!isIdentifier(parameter.name)) return undefined;
     const symbol = getSymbol(parameter.name);
@@ -5248,10 +5252,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (isIdentifier(node) && getSymbol(node) === symbol) {
         const parent = node.parent;
         if (isPropertyAccessExpression(parent) && parent.expression === node) {
-          read.add(parent.name.text);
+          names.add(parent.name.text);
         } else if (isElementAccessExpression(parent) && parent.expression === node) {
           if (isStringLiteralLike(parent.argumentExpression)) {
-            read.add(parent.argumentExpression.text);
+            names.add(parent.argumentExpression.text);
           } else isNamed = false;
         } else if (
           isVariableDeclaration(parent) &&
@@ -5259,12 +5263,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           isObjectBindingPattern(parent.name)
         ) {
           isNamed &&= addPattern(parent.name);
-        }
+        } else isPassedOn = true;
       }
       ts.forEachChild(node, visit);
     };
     visit(definition.body);
-    return isNamed ? read : undefined;
+    return isNamed ? { names, isPassedOn } : undefined;
   };
   const isOptionalProp = (property: ts.Symbol) => (property.flags & ts.SymbolFlags.Optional) !== 0;
   const isUnlistedProp = (property: ts.Symbol) =>
@@ -5281,7 +5285,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (unlisted.length === 0) return LISTED_PROPS;
     const read = getReadProps(definition, props.node);
     const named = properties.filter(
-      (property) => !isOptionalProp(property) || (read?.has(property.name) ?? true),
+      (property) => !isOptionalProp(property) || (read?.names.has(property.name) ?? true),
     );
     const stopped = named.find((property) => !isOptionalProp(property) && isUnlistedProp(property));
     if (stopped !== undefined) return { kind: "stopped", reason: getUnlistedPropReason(stopped) };
@@ -6214,11 +6218,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     held: ReadonlySet<string>,
   ) => {
     const type = getType(previous.parameter);
-    const read =
-      type.flags & ts.TypeFlags.Any
-        ? [...(getReadProps(previous.definition, previous.parameter) ?? held)]
-        : type.getProperties().map((property) => property.name);
-    return read.filter((name) => held.has(name));
+    const properties = type.getProperties();
+    if (properties.length > 0 && type.getStringIndexType() === undefined) {
+      return properties.map((property) => property.name).filter((name) => held.has(name));
+    }
+    const read = getReadProps(previous.definition, previous.parameter);
+    return read === undefined || read.isPassedOn
+      ? [...held]
+      : [...read.names].filter((name) => held.has(name));
   };
   const isOwnStep = (definition: Exported) => definition.node.getSourceFile() === sourceFile;
   const prevConstBindings = new Set(

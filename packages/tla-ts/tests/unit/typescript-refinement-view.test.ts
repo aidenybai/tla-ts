@@ -795,6 +795,31 @@ ${property}
       `${limits}\nconst getMax = (state: { limits: typeof limits }) => state.limits.max;`,
       `(${parameter}) => getMax(before) === limits.max`,
     ],
+    [
+      "an object of an untyped state that a helper reads",
+      `${limits}\nconst getMax = (state: any) => state.limits?.max;`,
+      "(before: any) => getMax(before) === limits.max",
+    ],
+    [
+      "an object of an untyped state under another name",
+      limits,
+      "(before: any) => { const old = before; return old.limits?.max === limits.max; }",
+    ],
+    [
+      "an object of an untyped state that a rest pattern keeps",
+      limits,
+      "(before: any) => { const { count: old, ...rest } = before; return rest.limits?.max === limits.max; }",
+    ],
+    [
+      "an object of a Record",
+      limits,
+      "(before: Record<string, any>) => before.limits?.max === limits.max",
+    ],
+    [
+      "an object of an unknown state",
+      limits,
+      "(before: unknown) => (before as any).limits?.max === limits.max",
+    ],
   ])("reads %s", async (_kind, declaration, property) => {
     const checked = await runModel(
       getModel(
