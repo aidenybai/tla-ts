@@ -339,6 +339,8 @@ const listLoopNames = (loop: ts.IterationStatement, owner: ts.Node) => {
 const quoteInTag = (text: string) =>
   JSON.stringify(text).replaceAll("*/", "*\\/").replaceAll("@", "\\u0040");
 
+const SELF_NAME = "$tlaSelf";
+
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
@@ -916,13 +918,14 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       return;
     }
     const type = isEntity ? target.getText(file) : subjectName;
-    const receiver = method === undefined ? "" : `self: ${method.owner}, `;
+    const self = method !== undefined ? "self" : mode === "prove" ? SELF_NAME : undefined;
+    const receiver = self === undefined ? "" : `${self}: ${method?.owner ?? "unknown"}, `;
     const fairness = isNamed ? fairActions.get(statement.name) : undefined;
     const declared = `${fairness === undefined ? "" : `\n${getTag(fairness)} `}${isExportedStatement(statement.node) && isNamed ? "export " : ""}const ${subjectName} = ${isEntity && method !== undefined ? target.getText(file) : lower(subject)};`;
     replace(
       statement.node.getStart(file),
       statement.node.end,
-      `${getBreak(statement.node.getStart(file))}${getTag("contract", method === undefined ? "" : "receiver")} export const ${contractName} = (${receiver}...args: Parameters<typeof ${type}>): boolean => $tlaContract(${subjectText}, ${method === undefined ? "undefined" : "self"}, args, ${lowered}); ${isNamed ? declared : isEntity ? "" : `const ${subjectName} = ${lower(subject)};`}${purpose === "prove" ? ` $tlaDefine(${subjectText}, ${lowered}, ${findCalls(spec, "assumes", { isNested: true }).length > 0 ? "undefined" : lowerFrame(spec, contextType)}, ${JSON.stringify(base.replace(/\W+/g, "_"))}, () => ${subjectText});` : ""}`,
+      `${getBreak(statement.node.getStart(file))}${getTag("contract", method === undefined ? "" : "receiver")} export const ${contractName} = (${receiver}...args: Parameters<typeof ${type}>): boolean => $tlaContract(${subjectText}, ${self ?? "undefined"}, args, ${lowered}); ${isNamed ? declared : isEntity ? "" : `const ${subjectName} = ${lower(subject)};`}${purpose === "prove" ? ` $tlaDefine(${subjectText}, ${lowered}, ${findCalls(spec, "assumes", { isNested: true }).length > 0 ? "undefined" : lowerFrame(spec, contextType)}, ${JSON.stringify(base.replace(/\W+/g, "_"))}, () => ${subjectText});` : ""}`,
     );
   };
 
@@ -1155,7 +1158,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     if (owner === undefined || hasContract || bareLoops.has(name)) return "";
     if (!isExportedStatement(owner) && !isExportedName(owner, name)) return "";
     bareLoops.add(name);
-    return `${getBreak(loop.node.getStart(file))}${getTag("contract")} export const ${getFreshName(`${name}Loops`)} = (...args: Parameters<typeof ${name}>): boolean => $tlaContract(${name}, undefined, args, () => true); `;
+    return `${getBreak(loop.node.getStart(file))}${getTag("contract")} export const ${getFreshName(`${name}Loops`)} = (${SELF_NAME}: unknown, ...args: Parameters<typeof ${name}>): boolean => $tlaContract(${name}, ${SELF_NAME}, args, () => true); `;
   };
 
   const lowerSymmetric = (statement: Statement) => {

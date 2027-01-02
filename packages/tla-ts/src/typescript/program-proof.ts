@@ -40,7 +40,8 @@ const proveCompiled = async (program: CompileOptions) => {
   const runtime = await getJsTlaRuntime();
   try {
     const spec = compileJsTla(program, runtime, { isLoopNative: false });
-    return await getSpecProof(spec, program);
+    const proof = await getSpecProof(spec, program);
+    return proof === undefined ? undefined : { ...proof, assumptions: spec.notes };
   } catch (error) {
     if (error instanceof TlaTypeScriptError || error instanceof TlaLinkError) return undefined;
     throw error;

@@ -2,6 +2,8 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isAssignment, isUpdate } from "../../contracts/subject";
 import { isTypeReference } from "../context";
+import { CORE_PRELUDE } from "../core-prelude";
+import { readDeclaredThis, type DeclaredThis } from "./declared-this";
 import type { Heap } from "./heap";
 import type { JsObject, JsValue } from "./values";
 
@@ -16,6 +18,7 @@ export interface ClassMember {
   node: ts.Node;
   isOnInstance: boolean;
   opened: OpenedParameter[];
+  receiver?: DeclaredThis;
   run: (args: readonly JsValue[]) => JsValue;
 }
 
@@ -27,8 +30,10 @@ interface ClassMembersOptions {
   listOpened: (signature: ts.Signature, node: ts.Node) => OpenedParameter[];
 }
 
-export const isLibraryNode = (node: ts.Node) =>
-  /(?:^|\/)lib\.[\w.]*d\.ts$/.test(node.getSourceFile().fileName);
+export const isLibraryNode = (node: ts.Node) => {
+  const fileName = node.getSourceFile().fileName;
+  return fileName === CORE_PRELUDE.path || /(?:^|\/)lib\.[\w.]*d\.ts$/.test(fileName);
+};
 
 const isHidden = (declaration: ts.Declaration) => {
   const name = ts.getNameOfDeclaration(declaration);
@@ -183,12 +188,34 @@ export const listClassMembers = (options: ClassMembersOptions): ClassMember[] =>
       const signatures = memberType.getCallSignatures();
       const isMethod = (property.flags & ts.SymbolFlags.Method) !== 0;
       if (isMethod || (self === undefined && signatures.length > 0)) {
+        const listed = readSignature(signatures, name, node);
+        const declaredThis = readDeclaredThis(checker, signatures[0], node);
+        const receiver =
+          declaredThis === undefined || checker.isTypeAssignableTo(declaredThis.type, type)
+            ? undefined
+            : declaredThis;
+        if (receiver?.isCovered === true) {
+          return [
+            {
+              name,
+              node,
+              isOnInstance: self !== undefined,
+              opened: [{ name: "self", type: receiver.type }, ...listed],
+              receiver,
+              run: (args) => {
+                const holder = self === undefined ? value : heap.get(value, "prototype");
+                return heap.call(heap.get(holder, property.name), args[0], args.slice(1));
+              },
+            },
+          ];
+        }
         return [
           {
             name,
             node,
             isOnInstance: self !== undefined,
-            opened: [...opened, ...readSignature(signatures, name, node)],
+            opened: [...opened, ...listed],
+            receiver,
             run: (args) =>
               heap.call(
                 heap.get(getOwner(args), property.name),
