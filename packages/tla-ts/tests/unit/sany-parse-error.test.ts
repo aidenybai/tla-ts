@@ -292,6 +292,20 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
       ],
     },
     {
+      check: "a membership in a set that is not indented, which SANY reports whole",
+      body: "F == /\\ x = {\n a \\in S}\n     /\\ y",
+      report: [
+        "Item at line 3, col 2 to line 3, col 8 of module Test is not properly indented inside conjunction or  disjunction list item at line 2, col 6 to line 3, col 9 of module Test",
+        "",
+        "Residual stack trace follows:",
+        "AND-OR Junction starting at line 2, column 6.",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    },
+    {
       check: "a junction item whose ! is not indented, which SANY reports alone",
       body: "F == /\\ x = A\n ! b",
       report: [

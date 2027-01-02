@@ -1391,6 +1391,11 @@ const PRODUCTIONS: Record<string, Production> = {
           "<IN>",
           "Expression",
           expect("':', ',' or '}'"),
+          action((state) => {
+            if (getToken(state, 1).kind === getKind("COLON")) return;
+            const heirs = state.frames[state.frames.length - 1].heirs;
+            heirs.push(createNode("InfixExpr", heirs.splice(-3)));
+          }),
           optional(choice(sequence("<COLON>", "Expression"), oneOrMore("<COMMA>", "Expression"))),
         ),
         sequence(
