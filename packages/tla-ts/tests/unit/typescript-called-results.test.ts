@@ -378,13 +378,12 @@ TLA.contract(run, ({ exit }) => exit.ok && ${value});`;
     ["a new object", "(): void => { kept = { id: 4 }; }", true],
     ["an object of the module", "(): void => { kept = NONE; }", false],
   ])("follows %s that the call stores", (_title, code, isRight) => {
-    const program =
-      `${KEYS}let kept: Key = { id: 0 };\n` +
-      createCallee(code, "exit.ok && TLA.modifies(() => [kept])") +
-      createRun(
-        "const before = NONE.id; pick(); kept.id = 6; return NONE.id === before ? 1 : 0;",
-        "1",
-      );
+    const callee = createCallee(code, "exit.ok && TLA.modifies(() => [kept])");
+    const run = createRun(
+      "const before = NONE.id; pick(); kept.id = 6; return NONE.id === before ? 1 : 0;",
+      "1",
+    );
+    const program = `${KEYS}let kept: Key = { id: 0 };\n${callee}${run}`;
     expect(holdsInNode(program, "[]")).toBe(isRight);
     expect(isProved(program)).toBe(isRight);
   });
@@ -739,5 +738,25 @@ export const run = (): number => { ${body} };
 TLA.contract(run, ({ exit }) => exit.ok && (${claim}));`;
     expect(isProved(create("exit.value === 1 || exit.value === 0"))).toBe(true);
     if (!isRight) expect(isProved(create("exit.value === 1"))).toBe(false);
+  });
+
+  it.each([
+    ["state = { count: 7 }; getState().count = 5; return state.count;", "7"],
+    ["const own = { count: 7 }; state = own; getState().count = 5; return own.count;", "7"],
+  ])("write to an object that replaces the state, with %s", (body, value) => {
+    const create = (claim: string) => `${STATE}TLA.contract(getState, ({ exit }) => ${RUN});
+export const run = (): number => { ${body} };
+TLA.contract(run, ({ exit }) => exit.ok && (${claim}));`;
+    expect(holdsInNode(create(`exit.value === ${value}`), "[]")).toBe(false);
+    expect(isProved(create(`exit.value === ${value}`))).toBe(false);
+    expect(isProved(create(`exit.value === ${value} || exit.value === 5`))).toBe(true);
+  });
+
+  it("don't take a call that may throw for a read", () => {
+    const create = (claim: string) =>
+      `export const run = (text: string): string => decodeURIComponent(text);
+TLA.contract(run, ({ exit }) => ${claim});`;
+    expect(isProved(create("exit.ok && TLA.modifies(() => [])"))).toBe(false);
+    expect(isProved(create("exit.ok || !exit.ok"))).toBe(true);
   });
 });

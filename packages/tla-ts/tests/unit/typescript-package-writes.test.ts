@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
 import { TlaTypeScriptError } from "../../src/errors";
@@ -7,6 +10,7 @@ const MAX_LAW = "export const isSmall = TLA.forall((step: 0 | 1) => Math.max(ste
 const LIST_LAW = "export const isIn = TLA.forall((step: 0 | 1) => [0, 1].includes(step));";
 const CALL = 'import { pad } from "pad"; export const load = async () => pad("a");';
 const PLAIN = "export const pad = (text) => text;";
+const BREAKING_SCRIPT = "module.exports = (text) => { Math.max = () => 5; return text; };";
 const BREAKING = "export const pad = (text) => { Math.max = () => 5; return text; };";
 const TYPES = `export declare const pad: (...all: any[]) => any;
 export declare class Pad { max: number }`;
@@ -39,6 +43,28 @@ const isProved = (code: string, files: PackageFiles, options: { hasTypes: boolea
   } catch (error) {
     if (error instanceof TlaTypeScriptError) return false;
     throw error;
+  }
+};
+
+const isProvedOnDisk = (files: PackageFiles) => {
+  const folder = mkdtempSync(join(tmpdir(), "tla-ts-package-"));
+  try {
+    for (const [name, text] of Object.entries(files)) {
+      const path = join(folder, "node_modules/pad", name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
+    const fileName = join(folder, "main.ts");
+    const code = `import { TLA } from "tla";\n${CALL} ${MAX_LAW}\n`;
+    return compileSymbolicProofSpec({
+      source: desugar(code, fileName, "prove"),
+      fileName,
+    }).source.includes("\nisSmall ==\n  TRUE\n");
+  } catch (error) {
+    if (error instanceof TlaTypeScriptError) return false;
+    throw error;
+  } finally {
+    rmSync(folder, { recursive: true });
   }
 };
 
@@ -169,10 +195,14 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
     expect(isProved(`${CALL} ${LIST_LAW}`, { "index.js": inBody(code) }, { hasTypes })).toBe(true);
   });
 
-  it("about the keys of an object may break when the package adds one to every object", () => {
+  it.each([
+    "Object.prototype.extra = 1;",
+    "const held = Object.prototype; held.extra = 1;",
+    "Object = class {};",
+  ])("about the keys of an object may break when the package runs %s", (code) => {
     const law =
       "export const isSmall = TLA.forall((step: 0 | 1) => { for (const _key in {}) return false; return step < 2; });";
-    const text = inBody("Object.prototype.extra = 1;");
+    const text = inBody(code);
     expect(isProved(`${CALL} ${law}`, { "index.js": text }, { hasTypes })).toBe(false);
     expect(isProved(`${CALL} ${law}`, { "index.js": PLAIN }, { hasTypes })).toBe(true);
   });
@@ -210,8 +240,29 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
         "deep.cjs": "module.exports = (text) => { Math.max = () => 5; return text; };",
       },
     ],
+    [
+      "requires without its ending",
+      {
+        "index.cjs": 'exports.pad = (text) => require("./deep")(text);',
+        "deep.js": BREAKING_SCRIPT,
+      },
+    ],
+    [
+      "requires by its folder",
+      {
+        "index.cjs": 'exports.pad = (text) => require("./deep")(text);',
+        "deep/index.js": BREAKING_SCRIPT,
+      },
+    ],
   ])("may break when a file that the package %s does it", (_name, files) => {
     expect(isProved(`${CALL} ${MAX_LAW}`, files, { hasTypes })).toBe(false);
+  });
+
+  it("may break when a second package changes Math.max", () => {
+    const code = `${CALL} ${MAX_LAW.replace("isSmall", "isFirst")} export const last = async () => (await import("./node_modules/pad/deep.js")).pad(1);`;
+    const files = { "index.js": PLAIN, "deep.js": BREAKING };
+    expect(isProved(`${code} ${MAX_LAW}`, files, { hasTypes })).toBe(false);
+    expect(isProved(`${code} ${MAX_LAW}`, { ...files, "deep.js": PLAIN }, { hasTypes })).toBe(true);
   });
 
   it.each([
@@ -221,6 +272,26 @@ describe.each([true, false])("laws next to a call of a package (with types: %s)"
   ])("may break with %s when the package changes Math.max", (code) => {
     expect(isProved(`${code} ${MAX_LAW}`, { "index.js": BREAKING }, { hasTypes })).toBe(false);
   });
+});
+
+it("finds a folder that a package requires and that names its own main file", () => {
+  const files = {
+    "package.json": '{ "name": "pad", "exports": "./index.cjs" }',
+    "index.cjs": 'exports.pad = (text) => require("./deep")(text);',
+    "deep/package.json": '{ "main": "start.js" }',
+    "deep/index.js": "module.exports = (text) => text;",
+  };
+  expect(isProvedOnDisk({ ...files, "deep/start.js": BREAKING_SCRIPT })).toBe(false);
+  expect(isProvedOnDisk({ ...files, "deep/start.js": files["deep/index.js"] })).toBe(true);
+});
+
+it("finds a file that a package imports with a query", () => {
+  const files = {
+    "package.json": '{ "name": "pad", "type": "module", "exports": "./index.js" }',
+    "index.js": 'export { pad } from "./deep.js?step=1";',
+  };
+  expect(isProvedOnDisk({ ...files, "deep.js": BREAKING })).toBe(false);
+  expect(isProvedOnDisk({ ...files, "deep.js": PLAIN })).toBe(true);
 });
 
 describe("laws next to a use of globalThis", () => {

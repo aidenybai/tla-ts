@@ -2,7 +2,7 @@ import type ts from "@typescript/typescript6";
 import {
   Choice,
   isIncomplete,
-  isOpaque,
+  isMaybeObject,
   JsObject,
   listParts,
   type Binding,
@@ -186,7 +186,7 @@ export const createCalledResults = (
 
   const noteValue = (known: Given, value: JsValue): readonly Stored[] => {
     if (!(value instanceof JsObject)) {
-      if (isOpaque(value)) known.isAny = true;
+      if (isMaybeObject(value)) known.isAny = true;
       return [];
     }
     if (heap.isBuiltin(value)) return [];

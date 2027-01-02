@@ -11,6 +11,7 @@ import { ask, isListLength, isOtherObject, isOtherValue } from "./unknown-sample
 import {
   Choice,
   createDataProperty,
+  getFieldPath,
   Impossible,
   isFromCaller,
   isOfOpenKind,
@@ -201,12 +202,21 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     checker.getIndexInfosOfType(type).length === 0 &&
     !isOfClass(type);
 
+  const isIndexed = (type: ts.Type) => checker.getIndexInfosOfType(type).length > 0;
+
   const isDeclaringKeyOf = (left: ts.Type, right: ts.Type) =>
-    left.getProperties().some((property) => findProperty(right, property) !== undefined);
+    left
+      .getProperties()
+      .some(
+        (property) =>
+          findProperty(right, property) !== undefined ||
+          types.findIndexType(right, property.name) !== undefined,
+      );
 
   const isSharingKey = (left: ts.Type, right: ts.Type) =>
     isEmpty(left) ||
     isEmpty(right) ||
+    (isIndexed(left) && isIndexed(right)) ||
     isDeclaringKeyOf(left, right) ||
     isDeclaringKeyOf(right, left);
 
@@ -382,7 +392,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       heap.test(heap.getUnknown(`${place} is there`, "isPresent"))
         ? createDataProperty(open(type, place))
         : undefined;
-    const field = create(`${hasReopened ? heap.nameUnknown(path) : path}.${key}`);
+    const field = create(getFieldPath(hasReopened ? heap.nameUnknown(path) : path, key));
     if (field !== undefined) {
       heap.addField(object, key, field, { isInitial: !hasReopened });
       noteStarting(object, key, field);
@@ -391,9 +401,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       object,
       path,
       fill: (place) => {
-        const next = create(`${place}.${key}`);
+        const fieldPath = getFieldPath(place, key);
+        const next = create(fieldPath);
         if (next === undefined) object.properties.delete(key);
-        else refill(object, key, next, `${place}.${key}`);
+        else refill(object, key, next, fieldPath);
       },
     });
   };
@@ -409,7 +420,6 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const indexed =
       property === undefined && typeof key === "string" ? findIndexed(object, key) : undefined;
     if (property === undefined && indexed === undefined) return;
-    const name = String(key);
     const create = (place: string) =>
       property === undefined
         ? createOptionalField(indexed ?? checker.getUndefinedType(), place)
@@ -417,14 +427,16 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     declaredKeys.set(object, keys.add(key));
     if (indexed !== undefined) {
       if (!hasReopened) indexedKeys.set(object, (indexedKeys.get(object) ?? new Set()).add(key));
-      if (name in Object.prototype) return declareInherited(object, name, indexed);
+      if (typeof key === "string" && key in Object.prototype) {
+        return declareInherited(object, key, indexed);
+      }
     }
     const path = object.opened ?? "";
     const isWritable =
       object.isExtensible ||
-      heap.test(heap.getUnknown(`${path}.${name} is writable`, `${path}_isWritable`));
+      heap.test(heap.getUnknown(`${getFieldPath(path, key)} is writable`, `${path}_isWritable`));
     const field = {
-      ...create(`${hasReopened ? heap.nameUnknown(path) : path}.${name}`),
+      ...create(getFieldPath(hasReopened ? heap.nameUnknown(path) : path, key)),
       isWritable,
       isConfigurable: object.isExtensible,
     };
@@ -433,7 +445,8 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     openings.push({
       object,
       path,
-      fill: (place) => refill(object, key, create(`${place}.${name}`), `${place}.${name}`),
+      fill: (place) =>
+        refill(object, key, create(getFieldPath(place, key)), getFieldPath(place, key)),
     });
   };
 
@@ -860,7 +873,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         createDataProperty(
           open(
             checker.getNullableType(symbolIndex.type, ts.TypeFlags.Undefined),
-            `${path}.${String(Symbol.isConcatSpreadable)}`,
+            getFieldPath(path, Symbol.isConcatSpreadable),
           ),
         ),
       );
@@ -891,7 +904,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           continue;
         }
         const fieldPath =
-          field === undefined ? `${place}.${String(key)}` : getPrivatePath(place, field, fields);
+          field === undefined ? getFieldPath(place, key) : getPrivatePath(place, field, fields);
         filled.add(key);
         refill(object, key, createField(property, fieldPath), fieldPath);
       }

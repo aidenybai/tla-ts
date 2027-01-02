@@ -724,8 +724,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const lostParts: LostPart[] = [];
   let hasReadPackages = false;
   const waitingPackages: ts.StringLiteralLike[] = [];
-  const possibleWrites = new Set<Key>();
-  const openWrites = new Map<Key, PossibleWrites[]>();
+  const packageFiles: (PossibleWrites | undefined)[] = [];
+  const unwritten = new Set<Key>();
   const packages = createPackageSearch(entry.fileName, system, parse);
   heap.listChanges = (part, search) => {
     const changes = search.isWhole ? changesOfFiles : changesOfParts;
@@ -744,29 +744,19 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     lostParts.push(part);
     heap.loseBuiltins(part);
   };
-  const settleOpen = (key: Key) => {
-    const found = openWrites.get(key);
-    if (found === undefined || typeof key !== "string" || possibleWrites.has(ANY_KEY)) return;
-    if (found.some((file) => file.isWriting(key))) possibleWrites.add(key);
-    openWrites.delete(key);
+  const isWriting = (file: PossibleWrites | undefined, key: Key) => {
+    if (file === undefined) return true;
+    return key === ANY_KEY ? file.isWritingAny() : typeof key === "string" && file.isWriting(key);
   };
   heap.readPackages = (key) => {
-    for (const found of waitingPackages.splice(0).flatMap(packages.listPossible)) {
-      for (const possible of found?.keys ?? [ANY_KEY]) possibleWrites.add(possible);
-      if (found === undefined) continue;
-      for (const open of found.open) {
-        const known = openWrites.get(open);
-        if (known === undefined) openWrites.set(open, [found]);
-        else known.push(found);
-      }
-    }
-    if (key === ANY_KEY) for (const open of openWrites.keys()) settleOpen(open);
-    else settleOpen(key);
-    if (possibleWrites.size === 0) return;
-    if (key !== ANY_KEY && !possibleWrites.has(key) && !possibleWrites.has(ANY_KEY)) return;
+    const found = waitingPackages.splice(0).flatMap(packages.listPossible);
+    if (found.length > 0) unwritten.clear();
+    packageFiles.push(...found);
+    if (packageFiles.length === 0 || unwritten.has(key)) return;
+    unwritten.add(key);
+    if (!packageFiles.some((file) => isWriting(file, key))) return;
     hasReadPackages = true;
-    possibleWrites.clear();
-    openWrites.clear();
+    packageFiles.length = 0;
     changesOfParts.clear();
     changesOfFiles.clear();
     for (const part of lostParts) heap.loseBuiltins(part);
@@ -1362,6 +1352,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
     const openArguments = (parameters: ProgramFunction["opened"]) => {
       given = [];
+      heap.argumentNames = new Set(parameters.map((parameter) => parameter.name));
       for (const parameter of parameters) {
         const isGiven =
           parameter.isOptional !== true ||

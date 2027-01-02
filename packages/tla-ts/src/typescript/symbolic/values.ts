@@ -346,6 +346,12 @@ export const isMaybeBuiltin = (value: JsValue): value is JsObject =>
 export const isIncomplete = (value: JsObject) =>
   value.isCopy || value.term !== undefined || isFromCaller(value);
 
+/** A name for what a field holds, which no other field of the object has. */
+export const getFieldPath = (place: string, key: MemberKey) =>
+  typeof key === "string" && /[.[#]/.test(key)
+    ? `${place}.${JSON.stringify(key)}`
+    : `${place}.${key instanceof PrivateName ? key.text : String(key)}`;
+
 /** The values that an object refers to, apart from those that its function captures. */
 export const listParts = (
   object: Pick<JsObject, "properties" | "entries" | "prototype"> &

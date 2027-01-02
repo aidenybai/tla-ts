@@ -53,6 +53,9 @@ These false claims no longer prove:
 - any claim after a call whose contract says that it gives or stores an object that the prover took for another one, such as `exit.value === NONE`
 - a claim that `TLA.modifies(() => [])` holds for a function that writes an element of a tuple inside an argument
 - a claim that the result of a function with a contract isn't frozen, where the function freezes it
+- any claim after a call or a loop that changes two things with the same name to different values, such as `args[0].count` and `args[1].count`, or a variable named `result` and the result of the call
+- a claim that two arguments are different objects where the type of one has an index signature that fits a key of the other, such as `{ (): void; a: number }` and `{ [key: string]: any }`
+- a claim that two values are equal because their paths read the same, such as `given.inner.count` and `given["inner.count"]`, or an argument named `fill_1` and what the first call of `fill` changes
 
 A list that is also the pair of another argument, such as `number[]` and `[number, number?]`, has the length and the elements that both types allow. The prover used to stop at a write into it.
 
@@ -68,7 +71,7 @@ Where the caller's code may run a callback that counts, as in `count++`, the pro
 
 The prover now follows a method that the program runs through `call`, `apply` or `bind`, such as `this.#raise.call(this)`. It also knows the value of a private field that holds a literal and that no code of its class writes.
 
-The prover now looks for code in imported packages that writes what the proof reads. It parses a file only when its text may hold such a write. The search adds about 20 to 60 milliseconds for a large package such as `motion`.
+The prover now looks for code in imported packages that writes what the proof reads. It parses a file only when its text may hold such a write. The search takes about 35 milliseconds for `motion`, which loads 309 files.
 
 The prover now follows a generator that a `for` loop, a spread or `yield*` runs to its end or leaves early. It stops where the program changes the methods of the generator, or where `yield*` takes results that run code as it reads them.
 

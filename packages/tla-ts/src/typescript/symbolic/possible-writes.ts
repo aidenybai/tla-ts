@@ -2,8 +2,14 @@ const OUTSIDE_NAMES = new Set(["console", "localStorage", "process", "sessionSto
 
 const PRIMITIVE_NAMES = new Set(["Infinity", "NaN", "undefined"]);
 
+const SHARED_NAMES = new Set(
+  [globalThis, Object.prototype]
+    .flatMap((holder) => Object.getOwnPropertyNames(holder))
+    .filter((name) => !OUTSIDE_NAMES.has(name)),
+);
+
 /** Whether a name without a declaration means one of JavaScript's own objects. */
-export const isSharedName = (name: string) => name in globalThis && !OUTSIDE_NAMES.has(name);
+export const isSharedName = (name: string) => SHARED_NAMES.has(name);
 
 const GLOBAL_NAMES = Object.getOwnPropertyNames(globalThis)
   .filter((name) => !PRIMITIVE_NAMES.has(name) && !OUTSIDE_NAMES.has(name))
@@ -18,17 +24,30 @@ export const isNamingBuiltin = (text: string) => MENTION.test(text);
 
 const SPACE = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\n]*\n)*`;
 
-const ASSIGNMENT = /(?<![=!<>])=(?![=>])|<<=|>>>?=|\+\+|--/g;
+const CLEAR_SPACE = String.raw`(?:[ \t\r\xa0]|(?<!//[^\n]*)\n)*`;
+
+const COMPOUND = String.raw`(?:\*\*|&&|\|\||\?\?|<<|>>>?|[-+*/%&|^])`;
+
+const WRITE = String.raw`(?:${COMPOUND}?=(?![=>])|\+\+|--)`;
+
+const CLEAR_TARGET = String.raw`(?:\.|(?:^|[^\s./\\#\x80-\uffff])${CLEAR_SPACE})(?<![\w$])[\w$]+(?<!(?<![\w$])__proto__) ?`;
+
+const CLEAR_WRITE = new RegExp(String.raw`(?<=${CLEAR_TARGET})${WRITE}`, "g");
+
+const OTHER_WRITE = new RegExp(
+  String.raw`(?:=(?![=>])(?<![=!<>]=)|<<=|>>>?=|\+\+|--)(?<!${CLEAR_TARGET}(?:${COMPOUND}?=|\+\+|--))`,
+  "g",
+);
+
+const DECLARED_VALUE = new RegExp(
+  String.raw`=(?![=>])(?<=(?:,|(?<![\w$.])(?:const|let|using|var))${CLEAR_SPACE}(?<![\w$])([\w$]+) ?=)`,
+  "g",
+);
 
 const OPERATOR_BEFORE = /(?:\*\*|&&|\|\||\?\?|>|[-+*%&|^]|(?<!\*)\/)$/;
 
 const PREFIX_TARGET = new RegExp(
-  String.raw`(?:\+\+|--|(?<![\w$.])delete\b)${SPACE}(?:[\w$]+|[[{]|\((?=\s*[^\s?*+|)]))`,
-  "g",
-);
-
-const PREFIXED_LITERAL = new RegExp(
-  String.raw`(?:\+\+|--|(?<![\w$.])delete\b)${SPACE}(?=["'\`/])`,
+  String.raw`(?:\+\+|--|delete\b(?<![\w$.]delete))${SPACE}(?:(["'\`/])|[\w$]+|[[{]|\((?=\s*[^\s?*+|)]))`,
   "g",
 );
 
@@ -187,16 +206,17 @@ interface Holder {
 }
 
 export interface PossibleWrites {
-  keys: ReadonlySet<string>;
-  /** The keys that the file writes on objects which may be JavaScript's own, as `isWriting` decides. */
-  open: Iterable<string>;
+  /** Whether the file may write a key on one of JavaScript's own objects. */
   isWriting: (key: string) => boolean;
+  /** Whether the file may write any key on one of them. */
+  isWritingAny: () => boolean;
 }
 
-/** Finds the keys that a JavaScript file may write on JavaScript's own objects without parsing it, or undefined if the text doesn't show them. */
+/** Searches a JavaScript file for writes on JavaScript's own objects without parsing it. Gives undefined if the text doesn't show what the file writes. */
 export const findPossibleWrites = (text: string): PossibleWrites | undefined => {
   const keys = new Set<string>();
-  const sites = new Map<string, number[]>();
+  const otherSites = new Map<string, number[]>();
+  let sites: Map<string, number[]> | undefined;
   const computed: number[] = [];
   const named = new Map<string, number[]>();
   let calls: number[] | undefined;
@@ -318,9 +338,23 @@ export const findPossibleWrites = (text: string): PossibleWrites | undefined => 
     }
   };
 
+  const addSite = (held: Map<string, number[]>, name: string, position: number) => {
+    const known = held.get(name);
+    if (known === undefined) held.set(name, [position]);
+    else known.push(position);
+  };
+
+  const listSites = (name: string) => {
+    if (sites === undefined) {
+      sites = new Map(otherSites);
+      for (const match of text.matchAll(DECLARED_VALUE)) addSite(sites, match[1], match.index + 1);
+    }
+    return sites.get(name) ?? [];
+  };
+
   const findInheritedKey = (content: string, isLast: boolean) => {
     const plain = content.replaceAll(/[()]/g, "").trim();
-    for (const site of sites.get(plain) ?? []) {
+    for (const site of listSites(plain)) {
       if (/["'`]/.test(text[skip(SKIPPED, site)])) return "constructor";
     }
     const constant = CONSTANT_KEY.exec(plain);
@@ -573,7 +607,7 @@ export const findPossibleWrites = (text: string): PossibleWrites | undefined => 
       const isNew = !members.has(holder.member);
       members.add(holder.member);
       if (isNew && !areArgumentsClear(holder.member)) return false;
-      for (const site of sites.get(holder.name) ?? []) {
+      for (const site of listSites(holder.name)) {
         if (skipValue(site, holder.member) === UNCLEAR) return false;
       }
     }
@@ -583,12 +617,6 @@ export const findPossibleWrites = (text: string): PossibleWrites | undefined => 
   const skipTarget = (last: number) => {
     const end = /[[{(]/.test(text[last]) ? skipGroup(last) : last + 1;
     return end === UNCLEAR ? UNCLEAR : skipMembers(end);
-  };
-
-  const addNamed = (name: string, position: number) => {
-    const known = named.get(name);
-    if (known === undefined) named.set(name, [position]);
-    else known.push(position);
   };
 
   const isAfterDeclaring = (end: number) =>
@@ -618,7 +646,7 @@ export const findPossibleWrites = (text: string): PossibleWrites | undefined => 
       if (!isMember) return addPattern(opening, end);
       const key = constant === null ? "__proto__" : (constant[2] ?? constant[3]);
       if (key === "__proto__") computed.push(opening);
-      else addNamed(key, opening);
+      else addSite(named, key, opening);
       return true;
     }
     const start = getWordStart(end);
@@ -633,13 +661,13 @@ export const findPossibleWrites = (text: string): PossibleWrites | undefined => 
     }
     if (isMember === false && before !== UNCLEAR && isAfterDeclaring(before)) return true;
     if (isMember === true && before !== UNCLEAR) {
-      addNamed(name, before - 1);
+      addSite(named, name, before - 1);
     } else if (isMember !== false || isSharedName(name)) keys.add(name);
     return true;
   };
 
   const scan = () => {
-    for (const match of text.matchAll(ASSIGNMENT)) {
+    for (const match of text.matchAll(OTHER_WRITE)) {
       const isPlain = match[0] === "=";
       const operator = isPlain
         ? OPERATOR_BEFORE.exec(text.slice(Math.max(0, match.index - 2), match.index))
@@ -655,18 +683,16 @@ export const findPossibleWrites = (text: string): PossibleWrites | undefined => 
       const before = skipBack(start);
       const isDeclaring =
         before === UNCLEAR || DECLARING.test(text.slice(Math.max(0, before - 6), before));
-      if (!isDeclaring) continue;
-      const known = sites.get(name);
-      if (known === undefined) sites.set(name, [match.index + 1]);
-      else known.push(match.index + 1);
+      if (isDeclaring) addSite(otherSites, name, match.index + 1);
     }
     for (const match of text.matchAll(PREFIX_TARGET)) {
-      const end = skipTarget(match.index + match[0].length - 1);
-      if (end === UNCLEAR || !addTarget(end)) return false;
-    }
-    for (const match of text.matchAll(PREFIXED_LITERAL)) {
-      const start = match.index + match[0].length;
-      const end = skip(text[start] === "/" ? PATTERN : LITERAL, start);
+      const last = match.index + match[0].length - 1;
+      if (match[1] === undefined) {
+        const end = skipTarget(last);
+        if (end === UNCLEAR || !addTarget(end)) return false;
+        continue;
+      }
+      const end = skip(match[1] === "/" ? PATTERN : LITERAL, last);
       if (end !== UNCLEAR && skipMembers(end) !== end) return false;
     }
     for (const match of text.matchAll(LOOP_TARGET)) {
@@ -690,9 +716,20 @@ export const findPossibleWrites = (text: string): PossibleWrites | undefined => 
   };
 
   if (!scan()) return undefined;
+  const isWritingNamed = (key: string) =>
+    keys.has(key) || !isClear(() => (named.get(key) ?? []).every(addComputed));
   return {
-    keys,
-    open: named.keys(),
-    isWriting: (key) => !isClear(() => (named.get(key) ?? []).every(addComputed)),
+    isWriting: (key) => {
+      const word = key.replaceAll("$", () => String.raw`\$`);
+      const writes = /^[\w$]+$/.test(key)
+        ? text.matchAll(new RegExp(String.raw`${word}(?<![\w$]${word}) ?${WRITE}`, "g"))
+        : [];
+      for (const match of writes) addTarget(match.index + key.length);
+      return isWritingNamed(key);
+    },
+    isWritingAny: () => {
+      for (const match of text.matchAll(CLEAR_WRITE)) addTarget(match.index);
+      return keys.size > 0 || [...named.keys()].some(isWritingNamed);
+    },
   };
 };

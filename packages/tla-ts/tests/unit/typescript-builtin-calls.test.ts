@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
@@ -157,10 +158,6 @@ const showInNode = runInNode(SHOW);
 
 const callInNode = (code: string) => String(Function("show", createCall("show", code))(showInNode));
 
-const refuseRestart = () => {
-  throw new Error("a built-in asked for another run");
-};
-
 const createRealm = () => {
   const heap = createHeap(
     ts.createSourceFile("spec.ts", "", ts.ScriptTarget.Latest, false),
@@ -169,8 +166,8 @@ const createRealm = () => {
     () => undefined,
     () => undefined,
     { count: () => 0, getPath: () => "", listSince: () => [] },
-    refuseRestart,
-    refuseRestart,
+    () => assert.fail("a built-in asked for another run"),
+    () => assert.fail("a built-in waits for another function"),
   );
   const realm = createGlobals(heap, undefined, (texts) => interpreter.compileFunction(texts));
   const interpreter = createInterpreter(heap, realm, ts.createProgram([], {}).getTypeChecker());

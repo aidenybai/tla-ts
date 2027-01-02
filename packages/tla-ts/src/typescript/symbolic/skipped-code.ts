@@ -129,6 +129,8 @@ interface ReachOptions {
   code: RunningCode | undefined;
   held: readonly Stored[];
   earlier: Reach | undefined;
+  /** Whether a reach counts only where the code neither replaces built-ins nor reaches the caller. */
+  isStrict: boolean;
   getClass: (value: JsObject) => RunningCode | undefined;
 }
 
@@ -215,31 +217,9 @@ const isTypeCode = (node: ts.Node) =>
   ts.isInterfaceDeclaration(node) ||
   ts.isTypeAliasDeclaration(node);
 
-const isDeclaring = (node: ts.Node, name: string): boolean =>
-  (ts.isIdentifier(node) && node.text === name && isDeclared(node)) ||
-  ts.forEachChild(node, (child) => isDeclaring(child, name) || undefined) === true;
-
-const listDeclared = (code: ts.Node, name: string) => {
-  const declared: ts.Identifier[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isIdentifier(node) && node.text === name && isDeclared(node)) declared.push(node);
-    ts.forEachChild(node, visit);
-  };
-  visit(code);
-  return declared;
-};
-
 const isAssigned = (code: ts.Node, name: string): boolean =>
   (ts.isIdentifier(code) && code.text === name && isInTarget(code)) ||
   ts.forEachChild(code, (child) => isAssigned(child, name) || undefined) === true;
-
-const isArrayMaker = (node: ts.Node, code: RunningCode) =>
-  isMemberAccess(node) &&
-  isCalled(node) &&
-  ts.isIdentifier(node.expression) &&
-  node.expression.text === "Array" &&
-  code.find("Array") === undefined &&
-  !isDeclaring(code.node, "Array");
 
 const isMemberName = (node: ts.Identifier) =>
   !ts.isShorthandPropertyAssignment(node.parent) &&
@@ -480,7 +460,14 @@ export const listReached = (options: ReachOptions): Reached => {
   };
 
   const getHostOrigin = (node: ts.Expression, code: RunningCode) =>
-    getOrigin(node, code.node, findOrigin(code), isPrimitiveRead(code), isAlreadyLending);
+    getOrigin(
+      node,
+      code.node,
+      heap.listDeclared,
+      findOrigin(code),
+      isPrimitiveRead(code),
+      isAlreadyLending,
+    );
 
   const isPureGlobal = (node: ts.Expression, code: RunningCode) =>
     ts.isIdentifier(node) && PURE_GLOBALS.has(node.text) && isGlobal(code)(node);
@@ -514,11 +501,12 @@ export const listReached = (options: ReachOptions): Reached => {
       root = holder;
     }
     if (!ts.isIdentifier(root)) return false;
-    const binding = isDeclaring(code.node, root.text) ? undefined : code.find(root.text);
+    const binding =
+      heap.listDeclared(code.node, root.text).length > 0 ? undefined : code.find(root.text);
     const value = binding && heap.resolve(binding.value);
     if (value instanceof JsObject) return isHostMade(value);
     const isSkipped = value !== undefined && heap.isFromSkipped(value);
-    const declared = listDeclared(isSkipped ? root.getSourceFile() : code.node, root.text);
+    const declared = heap.listDeclared(isSkipped ? root.getSourceFile() : code.node, root.text);
     const declaration = declared[0]?.parent;
     const made =
       declared.length === 1 && ts.isVariableDeclaration(declaration) && isConst(declaration)
@@ -554,7 +542,7 @@ export const listReached = (options: ReachOptions): Reached => {
     const holder = skipCasts(stored.target.expression);
     const isOuter =
       ts.isIdentifier(holder) &&
-      !isDeclaring(code.node, holder.text) &&
+      heap.listDeclared(code.node, holder.text).length === 0 &&
       isSettled(holder.text, code);
     return !isOuter && getHostOrigin(stored.value, code) !== "plain";
   };
@@ -605,7 +593,8 @@ export const listReached = (options: ReachOptions): Reached => {
   };
 
   const isPrimitiveName = (code: RunningCode) => (name: ts.Identifier) => {
-    const binding = isDeclaring(code.node, name.text) ? undefined : code.find(name.text);
+    const binding =
+      heap.listDeclared(code.node, name.text).length > 0 ? undefined : code.find(name.text);
     const value = binding && heap.resolve(binding.value);
     return binding !== undefined && !(value instanceof JsObject) && !isOpaque(value);
   };
@@ -638,7 +627,7 @@ export const listReached = (options: ReachOptions): Reached => {
       const base = getBase(maker);
       if (base === undefined) return false;
       if (!ts.isIdentifier(base)) return true;
-      const declared = listDeclared(code.node, base.text);
+      const declared = heap.listDeclared(code.node, base.text);
       if (declared.length === 0) {
         const binding = code.find(base.text);
         if (binding !== undefined) bases.add(binding);
@@ -765,9 +754,11 @@ export const listReached = (options: ReachOptions): Reached => {
     ts.isPropertyDeclaration(node) &&
     (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static) !== 0;
 
+  const isRefused = () => options.isStrict && (!isListed || isReplacingBuiltins || isCallerReached);
+
   const readCode = (code: RunningCode) => {
     const visit = (node: ts.Node) => {
-      if (isTypeCode(node)) return;
+      if (isRefused() || isTypeCode(node)) return;
       if (!isKnownSyntax(node)) isListed = false;
       isScheduled ||= ts.isFunctionLike(node) && isSuspending(node);
       readGiven(node, code);
@@ -807,7 +798,11 @@ export const listReached = (options: ReachOptions): Reached => {
       if (ts.isIdentifier(node) && !isPropertyName(node) && !isNameOf(node, code.node)) {
         if (SHARED_NAMES.has(node.text)) isListed = false;
         const binding = code.find(node.text);
-        if (binding === undefined && !isMemberName(node) && !isDeclaring(code.node, node.text)) {
+        if (
+          binding === undefined &&
+          !isMemberName(node) &&
+          heap.listDeclared(code.node, node.text).length === 0
+        ) {
           const isRunningLater = isScheduling(node) || isEndlessPromise(node);
           const isHostName = !PURE_GLOBALS.has(node.text) && !isRunningLater;
           isHostReached ||= isHostName;
@@ -852,7 +847,7 @@ export const listReached = (options: ReachOptions): Reached => {
           !(
             ts.isIdentifier(node.expression) &&
             code.find(node.expression.text) === undefined &&
-            !isDeclaring(code.node, node.expression.text)
+            heap.listDeclared(code.node, node.expression.text).length === 0
           ));
       if (isMaking) mentioned.add(NEW_NAME);
       isHoldingChanges ||= isHoldingChange(node);
@@ -952,8 +947,16 @@ export const listReached = (options: ReachOptions): Reached => {
     readCode(code);
   };
 
+  const isArrayMaker = (node: ts.Node, code: RunningCode) =>
+    isMemberAccess(node) &&
+    isCalled(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "Array" &&
+    code.find("Array") === undefined &&
+    heap.listDeclared(code.node, "Array").length === 0;
+
   const isGlobal = (code: RunningCode) => (name: ts.Identifier) =>
-    code.find(name.text) === undefined && !isDeclaring(code.node, name.text);
+    code.find(name.text) === undefined && heap.listDeclared(code.node, name.text).length === 0;
 
   const findPath = (code: RunningCode, node: ts.Expression): ObjectPath | undefined => {
     if (ts.isIdentifier(node)) {
@@ -961,7 +964,7 @@ export const listReached = (options: ReachOptions): Reached => {
       const value = binding && heap.resolve(binding.value);
       return binding !== undefined &&
         !items.has(binding) &&
-        !isDeclaring(code.node, binding.name) &&
+        heap.listDeclared(code.node, binding.name).length === 0 &&
         value instanceof JsObject
         ? { object: value, holders: [] }
         : undefined;
@@ -1086,7 +1089,7 @@ export const listReached = (options: ReachOptions): Reached => {
   };
 
   const readPending = () => {
-    while (pending.length + links.length > 0) {
+    while (pending.length + links.length > 0 && !isRefused()) {
       const isDirect = pending.length > 0;
       const value = heap.resolve(isDirect ? pending.pop() : links.pop());
       isMakingOthers ||= isMakerKey(value);
@@ -1154,6 +1157,7 @@ export const listReached = (options: ReachOptions): Reached => {
   };
   if (options.code !== undefined) readCode(options.code);
   readMethods();
+  if (isRefused()) return { reach: undefined, isCallerReached };
   if (isHostReached && heap.hasSubscribed()) {
     for (const listener of heap.channelFunctions.values()) {
       const isInline = listener.code !== undefined && ts.isCallExpression(listener.code.parent);

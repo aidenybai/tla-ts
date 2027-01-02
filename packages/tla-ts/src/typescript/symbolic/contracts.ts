@@ -11,6 +11,7 @@ import {
   Choice,
   createDataProperty,
   getElements,
+  getFieldPath,
   isFromCaller,
   isOpaque,
   JsObject,
@@ -111,6 +112,15 @@ const getFunctionNode = (value: JsValue) => (value instanceof JsObject ? value.c
 
 const getKeyText = (key: MemberKey) => (key instanceof PrivateName ? key.text : String(key));
 
+const createNames = (taken: readonly string[]) => {
+  const names = new Set(taken);
+  return (name: string) => {
+    const unused = names.has(name) ? `${name}#${names.size}` : name;
+    names.add(unused);
+    return unused;
+  };
+};
+
 /** Runs the contracts of a lowered program on values that stand for every input. */
 export const createContracts = (options: ContractsOptions) => {
   const heap = options.heap;
@@ -201,16 +211,20 @@ export const createContracts = (options: ContractsOptions) => {
   const replaceContainer = (current: JsObject, type: ts.Type, name: string) => {
     if (heap.test(heap.getUnknown(`${name} is kept`, `${name}_isKept`))) return current;
     const next = heap.resolve(values.open(type, name));
-    if (isContainer(next)) havocArray(next, values.getElementType(type), `${name}.replaced`);
+    if (isContainer(next)) havocArray(next, values.getElementType(type), `${name} replaced`);
     return next;
   };
 
-  const havoc = (cell: Cell, path: string, call: ReplacedCall) => {
-    const name = `${path}.${cell.kind === "binding" ? cell.binding.name : getKeyText(cell.key)}`;
+  const createPath = (name: string): string => {
+    const path = `${name.replace(/\W+/g, "_")}_${++callCount}`;
+    return heap.argumentNames.has(path) ? createPath(name) : path;
+  };
+
+  const havoc = (cell: Cell, name: string, call: ReplacedCall) => {
     const current = readCell(cell);
     call.former.add(current);
     if (isContainer(current)) {
-      havocArray(current, values.getElementType(cell.type), `${name}.contents`);
+      havocArray(current, values.getElementType(cell.type), `${name} contents`);
       call.kept.add(current);
     }
     const next = heap.results.isUntyped(call)
@@ -274,7 +288,7 @@ export const createContracts = (options: ContractsOptions) => {
     heap.createFunction("read", 1, (_receiver, args) => heap.call(args[0], undefined, []));
 
   const listReached = (roots: readonly Stored[]) => {
-    const changes = heap.getChanges();
+    const changes = heap.getEveryChange();
     return listReachable(
       [
         ...roots,
@@ -298,7 +312,7 @@ export const createContracts = (options: ContractsOptions) => {
         `a call of ${name}, whose contract doesn't say what it changes: add TLA.modifies(() => [])`,
       );
     }
-    const path = `${name}_${++callCount}`;
+    const path = createPath(name);
     const before = mark();
     const argumentList = heap.createArray(args);
     const context = heap.createPlain([
@@ -313,7 +327,11 @@ export const createContracts = (options: ContractsOptions) => {
       defined.has(subject) ? subject : undefined,
       listReached([receiver, ...args]),
     );
-    for (const cell of cells) havoc(cell, path, replaced);
+    const nameCell = createNames([`${path}.result`, `${path}.error`]);
+    for (const cell of cells) {
+      const key = cell.kind === "binding" ? cell.binding.name : cell.key;
+      havoc(cell, nameCell(getFieldPath(path, key)), replaced);
+    }
     replaced.written.clear();
     if (!defined.has(subject)) replaced.kept.clear();
     const signature = specification.subjectType?.getCallSignatures().at(-1);
@@ -394,7 +412,7 @@ export const createContracts = (options: ContractsOptions) => {
     if (!isCallRunning()) {
       throw heap.refuse(`a call of ${name} with new, of which only the type is known`);
     }
-    const path = `${name.replace(/\W+/g, "_")}_${++callCount}`;
+    const path = createPath(name);
     heap.changeArguments(args);
     if (!heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`))) {
       throw new Thrown(heap.createOpaque(`${path}.error`), heap.node);
@@ -414,7 +432,7 @@ export const createContracts = (options: ContractsOptions) => {
         activation.isEntered = true;
         heap.isStartingSubject = true;
       } else if (specification.getCells !== undefined) {
-        if (heap.isStateLost()) {
+        if (heap.hasSkippedState()) {
           throw heap.refuse(
             "a call whose contract stands for it, after code that the prover skips",
           );
@@ -817,7 +835,13 @@ export const createContracts = (options: ContractsOptions) => {
     const round = ++callCount;
     return node.parameters.map((parameter, index) => {
       const name = ts.isIdentifier(parameter.name) ? parameter.name.text : `argument${index + 1}`;
-      return heap.resolve(values.open(checker.getTypeAtLocation(parameter), `${name}_${round}`));
+      const path = `${name}_${round}`;
+      return heap.resolve(
+        values.open(
+          checker.getTypeAtLocation(parameter),
+          heap.argumentNames.has(path) ? createPath(name) : path,
+        ),
+      );
     });
   };
 
@@ -1096,7 +1120,7 @@ export const createContracts = (options: ContractsOptions) => {
             : heap.createOpaque(path);
 
     const forget = (bindings: readonly Binding[]) => {
-      const round = ++callCount;
+      const place = createPath("loop");
       const objects = new Map<string, JsObject>();
       const loaded = heap.getDifference(firstMark, mark());
       for (const object of listReachable([
@@ -1108,10 +1132,11 @@ export const createContracts = (options: ContractsOptions) => {
       ])) {
         objects.set(getName(object), object);
       }
+      const nameCell = createNames([]);
       const namedBindings = new Map(bindings.map((binding) => [getName(binding), binding]));
       for (const [cell, kind] of known) {
         const [owner, key] = cell.split(/ (.*)/s);
-        const path = `loop_${round}.${key}`;
+        const path = nameCell(getFieldPath(place, key));
         const binding = namedBindings.get(owner) ?? loadedBindings.get(owner);
         const object = objects.get(owner) ?? loadedObjects.get(owner);
         if (binding !== undefined) heap.setBinding(binding, openKind(kind, path));

@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { skipCasts } from "../context";
-import { isConst, isDeclared } from "./read-state";
+import type { ListDeclared } from "./declared-names";
+import { isConst } from "./read-state";
 import type { MemberAccess } from "./builtin-uses";
 import { getKey, isMemberAccess } from "./skipped-writes";
 
@@ -35,16 +36,6 @@ const listGivenBack = (code: ts.FunctionLikeDeclaration) => {
     visit(code.body);
   }
   return given;
-};
-
-const listDeclarations = (code: ts.Node, name: string) => {
-  const declared: ts.Node[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isIdentifier(node) && node.text === name && isDeclared(node)) declared.push(node.parent);
-    ts.forEachChild(node, visit);
-  };
-  visit(code);
-  return declared;
 };
 
 const isLiteral = (node: ts.Node) =>
@@ -84,6 +75,7 @@ export const isMakingPrimitive = (expression: ts.Expression): boolean => {
 export const getOrigin = (
   expression: ts.Expression,
   code: ts.Node,
+  listDeclared: ListDeclared,
   findOrigin: (name: ts.Identifier) => Origin | "skipped",
   isPrimitive: (node: ts.Expression) => boolean,
   isHostLending: boolean,
@@ -96,8 +88,8 @@ export const getOrigin = (
   };
   const joinAll = (nodes: readonly ts.Expression[]) => join(nodes.map(getValueOrigin));
 
-  const getLocalOrigin = (declarations: readonly ts.Node[], name: ts.Identifier) => {
-    const declaration = declarations[0];
+  const getLocalOrigin = (declarations: readonly ts.Identifier[], name: ts.Identifier) => {
+    const declaration = declarations[0]?.parent;
     if (
       declarations.length === 1 &&
       ts.isVariableDeclaration(declaration) &&
@@ -145,7 +137,7 @@ export const getOrigin = (
     return (
       ts.isIdentifier(node) &&
       TIMER_MAKERS.has(node.text) &&
-      listDeclarations(node.getSourceFile(), node.text).length === 0
+      listDeclared(node.getSourceFile(), node.text).length === 0
     );
   };
 
@@ -183,11 +175,11 @@ export const getOrigin = (
     if (isLiteral(node)) return "plain";
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return "function";
     if (ts.isIdentifier(node)) {
-      const declarations = listDeclarations(code, node.text);
+      const declarations = listDeclared(code, node.text);
       if (declarations.length > 0) return getLocalOrigin(declarations, node);
       const origin = findOrigin(node);
       return origin === "skipped"
-        ? getLocalOrigin(listDeclarations(node.getSourceFile(), node.text), node)
+        ? getLocalOrigin(listDeclared(node.getSourceFile(), node.text), node)
         : origin;
     }
     if (isPrimitive(node)) return "plain";

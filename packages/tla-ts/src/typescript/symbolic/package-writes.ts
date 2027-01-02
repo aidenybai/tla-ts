@@ -40,6 +40,10 @@ const SCRIPT = /\.[cm]?[jt]sx?$/;
 
 const SCRIPT_WITHOUT_TYPES = /\.[cm]?js$/;
 
+const REQUIRED_EXTENSIONS = [".js", ".json", ".node", ".ts", ".cts", ".mts"];
+
+const UNUSUAL_PATH = /[?#%\\]|(?:^|\/)\.{0,2}$/;
+
 const NO_KEYS: ReadonlySet<Key> = new Set();
 
 const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
@@ -485,7 +489,7 @@ const findWriting = (file: ts.SourceFile) => {
 const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?(["'])(?!\s|\$\{)([^"'\n]+)\1/g;
 
 export interface PackageSearch {
-  /** Lists what the text of each file of a package, and of the packages that it loads, leaves open, with undefined for every key. Every key that `listWrites` lists is among them. */
+  /** Searches the text of each new file of a package, and of the packages that it loads, with undefined for a file that may write every key. A file may write each key that `listWrites` lists for it. */
   listPossible: (specifier: ts.StringLiteralLike) => readonly (PossibleWrites | undefined)[];
   listWrites: (specifier: ts.StringLiteralLike) => Iterable<Key>;
 }
@@ -499,7 +503,7 @@ export const createPackageSearch = (
   const resolveModule = createModuleResolver(entry, system);
   const files = new Map<string, PackageFile>();
   const folders = new Map<string, ResolvedNames>();
-  const listed = new Set<string>();
+  const searched = new Set<string>();
 
   const findPath = (specifier: ts.StringLiteralLike, options: { isRequire: boolean }) => {
     const path = isNodeModule(specifier.text)
@@ -530,13 +534,25 @@ export const createPackageSearch = (
     return names.get(text);
   };
 
+  const findRequired = (path: string) => {
+    const files = [path, ...REQUIRED_EXTENSIONS.map((extension) => path + extension)];
+    const isPackage = system.fileExists(`${path}/package.json`);
+    const inFolder = REQUIRED_EXTENSIONS.map((extension) => `${path}/index${extension}`);
+    return [...files, ...(isPackage ? [] : inFolder)].find((file) => system.fileExists(file));
+  };
+
   const findLoaded = (from: string, text: string, isRequire: boolean) => {
     if (isNodeModule(text)) return undefined;
     if (!text.startsWith(".") && !text.startsWith("/")) return findNamed(from, text, isRequire);
-    const named = SCRIPT.test(text) ? joinPath(getParentDirectory(from), text) : undefined;
-    return named !== undefined && (files.has(named) || system.fileExists(named))
-      ? named
-      : findPath(createRequireLiteral(from, text), { isRequire });
+    const named = joinPath(getParentDirectory(from), text);
+    if (SCRIPT.test(text) && (files.has(named) || system.fileExists(named))) return named;
+    const isInPackage = SCRIPT_WITHOUT_TYPES.test(from) && from.includes("/node_modules/");
+    if (isInPackage && !UNUSUAL_PATH.test(text)) {
+      const found = findRequired(named);
+      if (found !== undefined) return SCRIPT.test(found) ? found : undefined;
+      if (!system.directoryExists(named)) return undefined;
+    }
+    return findPath(createRequireLiteral(from, text), { isRequire });
   };
 
   const readFile = (path: string): PackageFile => {
@@ -560,9 +576,8 @@ export const createPackageSearch = (
     return new Set(listFileWrites(code.writes, code.declarations));
   };
 
-  const listPaths = (specifier: ts.StringLiteralLike) => {
-    const first = findPath(specifier, { isRequire: false });
-    const paths = new Set(first === undefined ? [] : [first]);
+  const listPaths = (first: string) => {
+    const paths = new Set([first]);
     for (const path of paths) {
       for (const loaded of readFile(path).loaded) paths.add(loaded);
     }
@@ -572,17 +587,21 @@ export const createPackageSearch = (
   return {
     listPossible: (specifier) => {
       if (isNodeModule(specifier.text)) return [undefined];
-      return [...listPaths(specifier)].flatMap((path) => {
+      const first = findPath(specifier, { isRequire: false });
+      if (first === undefined || searched.has(first)) return [];
+      return [...listPaths(first)].flatMap((path) => {
+        if (searched.has(path)) return [];
+        searched.add(path);
         const text = readFile(path).text;
-        if (text === undefined || listed.has(path)) return [];
-        listed.add(path);
+        if (text === undefined) return [];
         return [SCRIPT_WITHOUT_TYPES.test(path) ? findPossibleWrites(text) : undefined];
       });
     },
     listWrites: (specifier) => {
       if (isNodeModule(specifier.text)) return [ANY_KEY];
+      const first = findPath(specifier, { isRequire: false });
       const keys = new Set<Key>();
-      for (const path of listPaths(specifier)) {
+      for (const path of first === undefined ? [] : listPaths(first)) {
         const file = readFile(path);
         file.written ??= findWritten(path, file);
         for (const key of file.written) keys.add(key);

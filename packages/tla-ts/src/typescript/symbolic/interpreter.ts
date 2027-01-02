@@ -15,6 +15,7 @@ import {
   scaleUp,
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
+import { createDeclaredNames } from "./declared-names";
 import { isNumericKey, Pending, Thrown, type Heap } from "./heap";
 import {
   closeAfter,
@@ -553,6 +554,7 @@ export const createInterpreter = (
   const hoisted = new Set<ts.Node>();
 
   const open: ("try" | "subject")[] = [];
+  let subjectScope: Scope | undefined;
   const generators = new WeakMap<JsObject, RunGenerator>();
   const iterateItself = heap.get(
     heap.getHosted(ITERATOR_PROTOTYPE, "Iterator's prototype"),
@@ -1082,6 +1084,7 @@ export const createInterpreter = (
     const scope = createScope(closure, frame);
     const isSubject = heap.isStartingSubject;
     heap.isStartingSubject = false;
+    if (isSubject) subjectScope = scope;
     if (heap.isInterrupted() || heap.unread !== undefined) heap.node = node;
     const parameters = getPassedParameters(node);
     for (const parameter of parameters) {
@@ -2641,6 +2644,7 @@ export const createInterpreter = (
     );
   };
 
+  heap.listDeclared = createDeclaredNames();
   heap.getClassNode = (object) => classes.get(object)?.node;
 
   heap.listHandedReach = (held) =>
@@ -2649,6 +2653,7 @@ export const createInterpreter = (
       code: undefined,
       held,
       earlier: heap.getReach(),
+      isStrict: false,
       getClass: getRunningClass,
     }).reach;
 
@@ -2673,16 +2678,19 @@ export const createInterpreter = (
     cause: TlaTypeScriptError,
     held: readonly JsValue[] = [],
   ) => {
-    if (heap.isInheritedUsed()) throw cause;
+    const isStrict = heap.partMode !== "refuse";
+    const isUnknown = cause instanceof TlaUnknownValueError;
+    if (heap.isInheritedUsed() || (isStrict && !isUnknown)) throw cause;
     const reached = listReached({
       heap,
       code: { node: part, receiver: scope.frame.receiver, find: (name) => find(scope, name) },
       held,
       earlier: heap.getReach(),
+      isStrict,
       getClass: getRunningClass,
     });
-    const reach = cause instanceof TlaUnknownValueError ? reached.reach : undefined;
-    if (heap.partMode !== "refuse") {
+    const reach = isUnknown ? reached.reach : undefined;
+    if (isStrict) {
       if (reach === undefined || reach.isCallerReached || reach.isReplacingBuiltins) {
         throw cause;
       }
@@ -2841,10 +2849,29 @@ export const createInterpreter = (
     }
   };
 
+  const evaluateResult = (result: ts.Expression, scope: Scope) => {
+    try {
+      return evaluate(result, scope);
+    } catch (error) {
+      const name = skipCasts(result);
+      const isReading = ts.isIdentifier(name) && find(scope, name.text)?.isInitialized === true;
+      if (
+        !isReading ||
+        scope !== subjectScope ||
+        !(error instanceof TlaUnknownValueError) ||
+        !isSkippable(result, scope)
+      ) {
+        throw error;
+      }
+      heap.skippedCause ??= error;
+      return heap.createSkipped("what skipped code gives");
+    }
+  };
+
   const evaluateSubject = (body: ts.Expression, scope: Scope) => {
     open.push("subject");
     try {
-      return evaluate(body, scope);
+      return evaluateResult(body, scope);
     } catch (error) {
       requireSkipped(body, scope, error);
       if (heap.test(heap.createUnknown("boolean"))) return createResult(body, scope);
@@ -2926,7 +2953,7 @@ export const createInterpreter = (
     if (ts.isReturnStatement(node)) {
       return {
         kind: "return",
-        value: node.expression === undefined ? undefined : evaluate(node.expression, scope),
+        value: node.expression === undefined ? undefined : evaluateResult(node.expression, scope),
       };
     }
     if (ts.isIfStatement(node)) {

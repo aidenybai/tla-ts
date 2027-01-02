@@ -5,6 +5,7 @@ import { getPresent } from "../../get-present";
 import { createCalledResults, type Answers } from "./called-results";
 import { createHandedObjects } from "./handed-objects";
 import { isInHelper } from "./read-state";
+import type { ListDeclared } from "./declared-names";
 import type { LostField, Reach } from "./skipped-code";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
@@ -282,6 +283,8 @@ interface Hooks {
   partMode: "refuse" | "offer" | "offered" | "statement" | "block";
   /** Whether the next function that runs is the subject of a contract. */
   isStartingSubject: boolean;
+  /** The names of the running claim's arguments. */
+  argumentNames: ReadonlySet<string>;
   /** Why the prover skipped the code of a contract's function, outside of a `try`. */
   skippedCause: TlaTypeScriptError | undefined;
   /** Whether a claim reads how many arguments a call passes to a rest parameter. */
@@ -290,6 +293,7 @@ interface Hooks {
   /** Reads what the packages that skipped code loads write, before something depends on a key that they may write. */
   readPackages: (key: Key) => void;
   isRewritten: (name: string) => boolean;
+  listDeclared: ListDeclared;
   /** Lists what an exported function may change between two steps of a call. */
   listState: () => StateItems;
   lostState: TlaTypeScriptError | undefined;
@@ -3238,6 +3242,7 @@ export const createHeap = (
     getClassNode: () => undefined,
     partMode: "refuse",
     isStartingSubject: false,
+    argumentNames: new Set<string>(),
     skippedCause: undefined,
     isRestCounted: false,
     listChanges: () => createChanges(),
@@ -3259,6 +3264,7 @@ export const createHeap = (
     hasStartingLength: () => false,
     requireListLength: () => {},
     isRewritten: () => true,
+    listDeclared: () => [],
     lostState: undefined,
     isLostByContract: false,
     listState: (): StateItems => ({ items: [], fields: [] }),
@@ -3462,6 +3468,7 @@ export const createHeap = (
         (heap.lostState ?? interruption.cause ?? lostCellCause) === undefined),
     keep,
     isStateLost: () => heap.lostState !== undefined || lost !== undefined || hasSkipped(),
+    hasSkippedState: () => heap.lostState !== undefined || hasSkipped(),
     lose,
     loseBuiltins,
     getChangedKeys: listChangedKeys,
@@ -3559,6 +3566,7 @@ export const createHeap = (
       bindings = new Map();
       objects = new Map();
     },
+    getEveryChange: (): Changes => ({ bindings, objects }),
     getChanges: (): Changes =>
       lost === undefined && lentHosts.size === 0
         ? { bindings, objects }

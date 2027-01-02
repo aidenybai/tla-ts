@@ -165,3 +165,73 @@ const choose = (value: object) => (isBox(value) ? value : new Box());`,
     expect(isProved(program)).toBe(false);
   });
 });
+
+describe("contracts on an argument with an index signature", () => {
+  const BOX = "class Box { a = 1; }";
+  const ANY_KEYS = "{ [key: string]: any }";
+  const WRITE = "right.a = 2; left.a = 1; return right.a;";
+  const SAME_BOX = "(() => { const both = new Box(); return [both, both]; })()";
+
+  it.each([
+    [BOX, "Box", ANY_KEYS, WRITE, SAME_BOX],
+    [BOX, ANY_KEYS, "Box", WRITE, SAME_BOX],
+    [BOX, "Box", "{ [Key in string]: any }", WRITE, SAME_BOX],
+    [
+      BOX,
+      "Box",
+      ANY_KEYS,
+      '(right as any)["a"] = 2; (left as any)["a"] = 1; return (right as any)["a"];',
+      SAME_BOX,
+    ],
+    ["class Box { a = 1; #pin = 1; }", "Box", ANY_KEYS, WRITE, SAME_BOX],
+    [
+      "class Box { [key: string]: any; }",
+      "Box",
+      ANY_KEYS,
+      "right.b = 2; left.b = 1; return right.b;",
+      SAME_BOX,
+    ],
+    [
+      "class Box { [key: string]: any; }",
+      "Box",
+      "{ a: number }",
+      WRITE,
+      "(() => { class Sub extends Box { a = 1; } const both = new Sub(); return [both, both]; })()",
+    ],
+    [
+      BOX,
+      "Box",
+      ANY_KEYS,
+      "const isSame = (left as any) === right; right.a = 2; left.a = 1; return isSame ? right.a : 2;",
+      SAME_BOX,
+    ],
+    [
+      "class Box { 0 = 1; }",
+      "Box",
+      "{ [key: number]: number }",
+      "right[0] = 2; left[0] = 1; return right[0];",
+      SAME_BOX,
+    ],
+    [
+      "class Box { a1 = 1; }",
+      "Box",
+      "{ [key: `a${number}`]: number }",
+      "right.a1 = 2; left.a1 = 1; return right.a1;",
+      SAME_BOX,
+    ],
+    [
+      "interface Run { (): void; a: number }",
+      "Run",
+      ANY_KEYS,
+      WRITE,
+      "(() => { const both = Object.assign(() => {}, { a: 1 }); return [both, both]; })()",
+    ],
+  ])("with %s know that %s may be a %s: %s", (setup, left, right, body, given) => {
+    const write = (claim: string) => `export ${setup}
+export const run = (left: ${left}, right: ${right}): any => { ${body} };
+TLA.contract(run, ({ exit }) => !exit.ok || ${claim});`;
+    expect(holdsInNode(write("exit.value === 2"), given)).toBe(false);
+    expect(isProved(write("exit.value === 2"))).toBe(false);
+    expect(isProved(write("exit.value === 2 || exit.value === 1"))).toBe(true);
+  });
+});

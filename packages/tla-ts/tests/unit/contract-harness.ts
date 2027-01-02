@@ -23,7 +23,10 @@ export const isProved = (program: string) => {
 export const holdsInNode = (program: string, given: string): unknown => {
   const code = `"use strict";
 const claims: any[] = [];
-const TLA = { contract: (called: any, claim: any) => claims.push({ called, claim }) };
+const TLA = {
+  contract: (called: any, claim: any) => claims.push({ called, claim }),
+  loopInvariant: () => undefined,
+};
 ${program}
 const args: any[] = ${given};
 let exit: any;
