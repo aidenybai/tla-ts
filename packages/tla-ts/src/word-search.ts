@@ -2,7 +2,6 @@ import { getNextSlot } from "./state-slots";
 import { LANES, type LaneRunner } from "./rule-lanes";
 import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
 import type { PackedStates } from "./packed-states";
-import type { RowKeys } from "./row-key";
 import type { RuleProgram } from "./rule-program";
 import { claimState, isClaimed, MERGED } from "./state-claims";
 import { HASHED_WORDS, hashStateWords } from "./state-codec";
@@ -19,7 +18,7 @@ import {
   type WorkerEmitContext,
 } from "./typed-tier-runtime";
 
-export const BATCH_STATES = LANES;
+const BATCH_STATES = LANES;
 const MINIMUM_LANES = 8;
 const MINIMUM_BATCH = 2;
 const MAXIMUM_FAILURES = 4;
@@ -46,8 +45,6 @@ export interface WordSearch {
   fasterRules: FasterRule[];
   /** Absent when each variable is a word. */
   packed: PackedSearch | undefined;
-  /** Absent without `SYMMETRY`. */
-  keys: RowKeys | undefined;
 }
 
 const hasEscaped = (states: Int32Array, start: number, count: number, width: number): boolean => {
@@ -351,7 +348,6 @@ class WordBatch {
   readonly invariantCount: number;
   readonly outside: OutsideStates | undefined;
   readonly packed: PackedSearch | undefined;
-  readonly keys: RowKeys | undefined;
   readonly isEscapable: boolean;
   isPlainUsed: boolean;
   candidates: Int32Array;
@@ -368,7 +364,6 @@ class WordBatch {
     const width = search.packed?.states.plan.width ?? search.areWordsBooleans.length;
     this.width = width;
     this.packed = search.packed;
-    this.keys = search.keys;
     this.isEscapable = search.packed?.states.plan.isEscapable === true;
     this.isPlainUsed = false;
     this.written = new Int32Array(BATCH_STATES * EXPECTED_SUCCESSORS * width);
@@ -420,22 +415,8 @@ class WordBatch {
   fill(states: Int32Array, start: number, index: number, following: number): number {
     const expanded = this.expand(states, start, index, following);
     const end = this.outside === undefined ? expanded : this.outside.remove(expanded);
-    this.hash(end);
+    hashStateWords(this.states, this.width, this.candidates, end);
     return end;
-  }
-
-  private hash(end: number) {
-    const keys = this.keys;
-    if (keys === undefined) {
-      hashStateWords(this.states, this.width, this.candidates, end);
-      return;
-    }
-    for (let parent = 0; parent < this.count; parent++) {
-      const from = this.candidateStarts[parent];
-      const last = this.candidateEnds[parent];
-      const start = this.start + parent * this.width;
-      keys.hash(this.parents, start, this.states, this.candidates, from, last);
-    }
   }
 
   private expand(states: Int32Array, start: number, index: number, following: number): number {
@@ -508,8 +489,7 @@ class WordBatch {
       end = (end + HASHED_WORDS) | 0;
     }
     this.successors[0] = successors;
-    if (this.keys === undefined) hashStateWords(written, width, candidates, end);
-    else this.keys.hash(states, start, written, candidates, 0, end);
+    hashStateWords(written, width, candidates, end);
     return end;
   }
 

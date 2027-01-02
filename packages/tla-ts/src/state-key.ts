@@ -2,7 +2,6 @@ import { KeyKind, PlanKind, SignatureKind } from "./rule-plans";
 import { getPlanNode, type PlanNode, type StatePlan, StateWriter } from "./state-codec";
 import {
   ATOM_BASE,
-  createArena,
   DEOPT,
   getFullOrbits,
   hashWords,
@@ -274,24 +273,22 @@ class KeyHasher {
     this.high = (this.high + Math.imul(mixHash(this.second), sign)) | 0;
   }
 
-  addVariable(variable: KeyVariable, value: Plain) {
-    const split = variable.split;
-    if (split === Split.None) {
-      this.addPart(variable, WHOLE_PLACE, value, 1);
-      return;
-    }
-    const items = getItems(value);
-    if (split !== Split.Fixed) this.addPart(variable, LENGTH_PLACE, items.length, 1);
-    for (let place = 0; place < items.length; place++) {
-      this.addPart(variable, split === Split.Set ? ELEMENT_PLACE : place, items[place], 1);
-    }
-  }
-
   addState(variables: KeyVariable[], state: Plain[]) {
     this.low = 0;
     this.high = 0;
     for (let index = 0; index < variables.length; index++) {
-      this.addVariable(variables[index], state[variables[index].variable]);
+      const variable = variables[index];
+      const value = state[variable.variable];
+      const split = variable.split;
+      if (split === Split.None) {
+        this.addPart(variable, WHOLE_PLACE, value, 1);
+        continue;
+      }
+      const items = getItems(value);
+      if (split !== Split.Fixed) this.addPart(variable, LENGTH_PLACE, items.length, 1);
+      for (let place = 0; place < items.length; place++) {
+        this.addPart(variable, split === Split.Set ? ELEMENT_PLACE : place, items[place], 1);
+      }
     }
   }
 
@@ -414,65 +411,6 @@ class KeyHasher {
     }
     this.first = first;
     this.second = second;
-  }
-}
-
-const isUnmoved = (node: KeyNode) => node.kind === KeyKind.Plain || node.kind === WORD;
-
-/** Hashes the parts of states under each permutation that `SYMMETRY` has. */
-export class ImageHasher {
-  readonly imageCount: number;
-  private readonly variables: KeyVariable[];
-  private readonly hasher: KeyHasher;
-
-  constructor(plan: StateKeyPlan, inputs: Pick<CodeInputs, "atoms" | "texts" | "preimages">) {
-    const keyNodes = new Map<KeyPlan, KeyNode>();
-    const plainNodes = new Map<StatePlan, PlanNode>();
-    this.imageCount = inputs.preimages.length;
-    this.variables = [];
-    for (const [index, variable] of plan.variables.entries()) {
-      const root = createKeyNode(plan.plans[index], keyNodes, plainNodes);
-      this.variables[variable] = new KeyVariable(variable, index, root);
-    }
-    this.hasher = new KeyHasher(createArena(), inputs.atoms, inputs.texts.length);
-  }
-
-  isSplit(variable: number) {
-    return this.variables[variable].split === Split.Fixed;
-  }
-
-  /** Whether every permutation leaves a part as it is. */
-  isUnmoved(variable: number, place: number | undefined) {
-    const root = this.variables[variable].root;
-    if (place === undefined) return isUnmoved(root);
-    return this.variables[variable].targets === undefined && isUnmoved(root.items[place]);
-  }
-
-  /** Adds the hashes of an item of a split variable, or of a whole one, for as many images as asked. */
-  add(
-    variable: number,
-    place: number | undefined,
-    value: Plain,
-    sums: Int32Array,
-    start: number,
-    count: number,
-  ) {
-    const hasher = this.hasher;
-    for (let image = 0; image < count; image++) {
-      hasher.select(image);
-      hasher.low = 0;
-      hasher.high = 0;
-      if (place === undefined) hasher.addVariable(this.variables[variable], value);
-      else hasher.addPart(this.variables[variable], place, value, 1);
-      sums[start + 2 * image] += hasher.low;
-      sums[start + 2 * image + 1] += hasher.high;
-    }
-  }
-
-  addState(state: Plain[], sums: Int32Array) {
-    for (let variable = 0; variable < state.length; variable++) {
-      this.add(variable, undefined, state[variable], sums, 0, this.imageCount);
-    }
   }
 }
 

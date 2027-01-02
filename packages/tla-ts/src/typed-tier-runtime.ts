@@ -2588,7 +2588,7 @@ const createExpand = (
   const createWordWorkerNext = compiled.createWordWorkerNext;
   const packedStates = compiled.packedStates;
   const canExpandWords =
-    !hasActionProperties && (packedStates !== undefined || (isEncoded && !hasModelConstraints));
+    isEncoded && !hasActionProperties && (packedStates !== undefined || !hasModelConstraints);
   const expandWords = canExpandWords ? createWordWorkerNext?.(workerCtx) : undefined;
   const wordFingerprinter = search?.wordFingerprinter;
   const stateWords = packedStates?.plan.width ?? worker.rules?.areWordsBooleans.length ?? 0;
@@ -3011,8 +3011,7 @@ const createExpand = (
               words[1] = wordFingerprinter.highs[lane];
             } else {
               cursor.position = start << 2;
-              const state = compiled.decode(cursor);
-              fingerprint?.(isRepresented ? compiled.represent(state) : state);
+              fingerprint?.(compiled.decode(cursor));
             }
           }
           if (records.size + headWords > records.data.length) growSharedWords(records);

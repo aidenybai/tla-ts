@@ -1,10 +1,10 @@
 import { type Operation, OP_STRIDE } from "./rule-operations";
-import { LANE_SHIFT, LaneArrays, type LaneCall } from "./lane-arrays";
-import { countBits, MASK_BITS, type Plain } from "./typed-tier-runtime";
+import { countBits, MASK_BITS } from "./typed-tier-runtime";
 
+const LANE_SHIFT = 6;
 export const LANES = 1 << LANE_SHIFT;
-const MAXIMUM_REGISTERS = 4096;
-const MINIMUM_ACTIVE_LANES = Number(process.env.PROBE_LANES ?? 6);
+const MAXIMUM_REGISTERS = 1024;
+const MINIMUM_ACTIVE_LANES = 6;
 const JUDGED_OPERATIONS = 1 << 15;
 const JUDGED_LANES = 1 << 13;
 const MAXIMUM_DROPPED_SHARE = 1 / 4;
@@ -15,29 +15,13 @@ export interface LaneProgram {
   code: Int32Array;
   registers: Int32Array;
   tables: Int32Array[];
-  references: Plain[];
-  /** The calls that the rule makes, except those that no lane can make. */
-  calls: (LaneCall | undefined)[];
-  /** Where the calls read their words and arrays. */
-  inputs: { registers: Int32Array; references: Plain[] };
   emits: Int32Array;
   stateWidth: number;
   level: { value: number } | undefined;
   levelRegister: number;
 }
 
-const LaneKind = {
-  Compute: 1,
-  Jump: 2,
-  Load: 3,
-  Store: 4,
-  Emit: 5,
-  Return: 6,
-  Array: 7,
-  ArrayJump: 8,
-  Call: 9,
-  Select: 10,
-} as const;
+const LaneKind = { Compute: 1, Jump: 2, Load: 3, Store: 4, Emit: 5, Return: 6 } as const;
 
 const KINDS = new Uint8Array(132);
 for (let operation = 0; operation <= 12; operation++) KINDS[operation] = LaneKind.Jump;
@@ -48,17 +32,8 @@ KINDS[36 satisfies typeof Operation.Load] = LaneKind.Load;
 KINDS[37 satisfies typeof Operation.LoadOrCall] = LaneKind.Load;
 KINDS[45 satisfies typeof Operation.LoadChecked] = LaneKind.Load;
 KINDS[57 satisfies typeof Operation.Store] = LaneKind.Store;
-KINDS[58 satisfies typeof Operation.Call] = LaneKind.Call;
-KINDS[62 satisfies typeof Operation.CallArray] = LaneKind.Call;
-KINDS[131 satisfies typeof Operation.SelectIds] = LaneKind.Select;
 KINDS[59 satisfies typeof Operation.Emit] = LaneKind.Emit;
 KINDS[61 satisfies typeof Operation.Return] = LaneKind.Return;
-for (const operation of [17, 18, 19, 20, 72, 75, 76]) KINDS[operation] = LaneKind.ArrayJump;
-for (let operation = 46; operation <= 56; operation++) KINDS[operation] = LaneKind.Array;
-for (const operation of [63, 64, 65, 66, 67, 70, 74, 77, 79, 89, 90, 91, 92, 93, 96]) {
-  KINDS[operation] = LaneKind.Array;
-}
-for (const operation of [97, 98, 99, 100, 103, 129]) KINDS[operation] = LaneKind.Array;
 
 const FIRST_OPERATIONS = new Uint8Array(132);
 for (let operation = 0; operation < FIRST_OPERATIONS.length; operation++) {
@@ -72,40 +47,6 @@ FIRST_OPERATIONS[112 satisfies typeof Operation.JumpOutside] =
   3 satisfies typeof Operation.JumpLess;
 FIRST_OPERATIONS[113 satisfies typeof Operation.JumpFieldOutside] =
   32 satisfies typeof Operation.Field;
-
-const setFirstOperations = (first: number, operations: number[]) => {
-  for (const operation of operations) FIRST_OPERATIONS[operation] = first;
-};
-setFirstOperations(21 satisfies typeof Operation.Move, [
-  104 satisfies typeof Operation.StartList,
-  105 satisfies typeof Operation.StartListCopy,
-]);
-setFirstOperations(46 satisfies typeof Operation.LoadItem, [
-  114 satisfies typeof Operation.JumpItemOutside,
-]);
-setFirstOperations(47 satisfies typeof Operation.LoadArray, [
-  82 satisfies typeof Operation.FindTagged,
-  83 satisfies typeof Operation.FindRecord,
-  102 satisfies typeof Operation.FindTaggedPair,
-  117 satisfies typeof Operation.CopyItem,
-]);
-setFirstOperations(48 satisfies typeof Operation.Length, [
-  118 satisfies typeof Operation.JumpShorter,
-]);
-setFirstOperations(56 satisfies typeof Operation.NewArray, [
-  116 satisfies typeof Operation.MakeArray,
-]);
-setFirstOperations(63 satisfies typeof Operation.LoadMixed, [
-  106 satisfies typeof Operation.LoadMixedPair,
-  107 satisfies typeof Operation.JumpDifferentItem,
-]);
-setFirstOperations(71 satisfies typeof Operation.NextBit, [
-  80 satisfies typeof Operation.FindEqualItem,
-  81 satisfies typeof Operation.FindOtherItem,
-]);
-setFirstOperations(77 satisfies typeof Operation.LoadTableItem, [
-  115 satisfies typeof Operation.LoadField,
-]);
 
 /** Copies code with each operation on its own. */
 export const separateOperations = (code: Int32Array): Int32Array => {
@@ -433,76 +374,67 @@ const splitLanes = (
   active: Int32Array,
   count: number,
   tests: Int32Array,
-  heads: Int32Array,
-  followers: Int32Array,
+  waits: Int32Array,
   place: number,
 ): number => {
   let kept = 0;
-  let head = heads[place] | 0;
   for (let index = 0; index < count; index++) {
     const lane = active[index] | 0;
-    if (tests[index] === 0) {
-      active[kept++] = lane;
-    } else {
-      followers[lane] = head;
-      head = (lane + 1) | 0;
-    }
+    if (tests[index] === 0) active[kept++] = lane;
+    else waits[lane] = place;
   }
-  heads[place] = head;
   return kept;
 };
 
-const parkLanes = (
-  active: Int32Array,
-  count: number,
-  heads: Int32Array,
-  followers: Int32Array,
-  place: number,
-) => {
-  let head = heads[place] | 0;
-  for (let index = 0; index < count; index++) {
-    const lane = active[index] | 0;
-    followers[lane] = head;
-    head = (lane + 1) | 0;
-  }
-  heads[place] = head;
+const parkLanes = (active: Int32Array, count: number, waits: Int32Array, place: number) => {
+  for (let index = 0; index < count; index++) waits[active[index]] = place;
 };
 
 const wakeLanes = (
   active: Int32Array,
   count: number,
-  heads: Int32Array,
-  followers: Int32Array,
+  waits: Int32Array,
+  lanes: number,
   place: number,
 ): number => {
   let next = count;
-  let waiting = heads[place] | 0;
-  heads[place] = 0;
-  while (waiting !== 0) {
-    const lane = (waiting - 1) | 0;
+  for (let lane = 0; lane < lanes; lane++) {
+    if ((waits[lane] | 0) !== place) continue;
+    waits[lane] = NOWHERE;
     active[next++] = lane;
-    waiting = followers[lane] | 0;
   }
   return next;
 };
 
-const addPlace = (places: Int32Array, place: number) => {
-  const step = (place / OP_STRIDE) | 0;
-  places[step >>> 5] |= 1 << (step & 31);
-};
-
-const removePlace = (places: Int32Array, place: number) => {
-  const step = (place / OP_STRIDE) | 0;
-  places[step >>> 5] &= ~(1 << (step & 31));
-};
-
-const getNextPlace = (places: Int32Array, place: number): number => {
-  for (let word = ((place / OP_STRIDE) | 0) >>> 5; word < places.length; word++) {
-    const bits = places[word] | 0;
-    if (bits === 0) continue;
-    return Math.imul((word << 5) + 31 - Math.clz32(bits & -bits), OP_STRIDE);
+const getNextPlace = (waits: Int32Array, lanes: number): number => {
+  let place = NOWHERE;
+  for (let lane = 0; lane < lanes; lane++) {
+    if ((waits[lane] | 0) < place) place = waits[lane] | 0;
   }
-  return NOWHERE;
+  return place;
+};
+
+const loadLanes = (
+  table: Int32Array,
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  target: number,
+  second: number,
+  isChecked: boolean,
+  missing: number,
+): boolean => {
+  const length = table.length;
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    const place = columns[second + lane] | 0;
+    const isInside = place >= 0 && place < length;
+    if (isChecked && !isInside) return false;
+    const value = isInside ? table[place] | 0 : 0;
+    if (value === missing) return false;
+    columns[target + lane] = value;
+  }
+  return true;
 };
 
 const emitLanes = (
@@ -541,113 +473,37 @@ const returnLanes = (
   }
 };
 
-const loadLanes = (
-  table: Int32Array,
-  columns: Int32Array,
-  active: Int32Array,
-  count: number,
-  target: number,
-  second: number,
-  isChecked: boolean,
-  missing: number,
-): boolean => {
-  const length = table.length;
-  for (let index = 0; index < count; index++) {
-    const lane = active[index] | 0;
-    const place = columns[second + lane] | 0;
-    const isInside = place >= 0 && place < length;
-    if (isChecked && !isInside) return false;
-    const value = isInside ? table[place] | 0 : 0;
-    if (value === missing) return false;
-    columns[target + lane] = value;
-  }
-  return true;
-};
-
 const markLanes = (active: Int32Array, count: number, marks: Int32Array) => {
   for (let index = 0; index < count; index++) marks[active[index]] = 1;
 };
 
-const loadCopies = (
-  copies: Int32Array,
-  columns: Int32Array,
-  active: Int32Array,
-  count: number,
-  target: number,
-  second: number,
-) => {
-  for (let index = 0; index < count; index++) {
-    const lane = active[index] | 0;
-    columns[target + lane] = copies[(columns[second + lane] << LANE_SHIFT) | lane] | 0;
-  }
-};
-
-const storeCopies = (
-  copies: Int32Array,
-  columns: Int32Array,
-  active: Int32Array,
-  count: number,
-  first: number,
-  second: number,
-) => {
-  for (let index = 0; index < count; index++) {
-    const lane = active[index] | 0;
-    copies[(columns[first + lane] << LANE_SHIFT) | lane] = columns[second + lane] | 0;
-  }
-};
-
 /** Whether a rule can run for several states at once. A state that needs another operation drops out. */
-export const isLaneProgram = (program: LaneProgram): boolean =>
-  program.registers.length <= MAXIMUM_REGISTERS && (process.env.PROBE_NOARRAYS !== "1" || !hasArrays(program.code));
-
-const hasArrays = (code: Int32Array) => {
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    const kind = KINDS[code[offset]];
-    if (kind === LaneKind.Array || kind === LaneKind.ArrayJump || kind === LaneKind.Call || kind === LaneKind.Select) return true;
-  }
-  return false;
-};
-
-const getSelectedTables = (code: Int32Array) => {
-  const tables = new Set<number>();
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] !== (131 satisfies typeof Operation.SelectIds)) continue;
-    tables.add(code[offset + 3]);
-  }
-  return tables;
-};
-
-/** Drops the lanes that write a word of their own to a table that they share. */
-const failSharedStores = (
-  code: Int32Array,
-  registers: number,
-  copies: (Int32Array | undefined)[],
-) => {
-  const isWritten = new Uint8Array(registers);
+export const isLaneProgram = (program: LaneProgram): boolean => {
+  const code = program.code;
+  const registers = program.registers;
+  if (registers.length > MAXIMUM_REGISTERS) return false;
+  const isWritten = new Uint8Array(registers.length);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     const operation = code[offset];
     const kind = KINDS[operation];
-    const isResult = kind !== LaneKind.Jump && kind !== LaneKind.Store && kind !== LaneKind.Emit;
-    const isCounter =
-      operation === (71 satisfies typeof Operation.NextBit) ||
-      operation === (72 satisfies typeof Operation.NextItem) ||
-      operation === (73 satisfies typeof Operation.NextWord);
-    if (isResult || isCounter) isWritten[code[offset + 1]] = 1;
-    if (isCounter) isWritten[code[offset + 2]] = 1;
-  }
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (KINDS[code[offset]] !== LaneKind.Store || copies[code[offset + 1]] !== undefined) continue;
-    if (isWritten[code[offset + 2]] === 1 || isWritten[code[offset + 3]] === 1) {
-      code[offset] = 101 satisfies typeof Operation.Fail;
+    if (kind === LaneKind.Compute || kind === LaneKind.Load) isWritten[code[offset + 1]] = 1;
+    if (operation === 71 || operation === 73) {
+      isWritten[code[offset + 1]] = 1;
+      if (operation === 71) isWritten[code[offset + 2]] = 1;
     }
   }
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    const kind = KINDS[code[offset]];
+    if (kind !== LaneKind.Store) continue;
+    if (isWritten[code[offset + 2]] === 1 || isWritten[code[offset + 3]] === 1) return false;
+  }
+  return true;
 };
 
 /** Runs a rule for several states together, one operation at a time, which spares the engine from choosing the operation for each state. */
 export class LaneRunner {
   readonly program: LaneProgram;
   readonly columns: Int32Array;
-  readonly arrays: LaneArrays;
   readonly results: Int32Array;
   emitted: Int32Array;
   owners: Int32Array;
@@ -655,12 +511,7 @@ export class LaneRunner {
   droppedCount: number;
   readonly dropped: Int32Array;
   private readonly active: Int32Array;
-  /** For each place in the code, one more than the first lane that waits there. */
-  private readonly heads: Int32Array;
-  /** For each lane that waits, one more than the next lane at the same place. */
-  private readonly followers: Int32Array;
-  /** A bit for each operation where lanes wait. */
-  private readonly places: Int32Array;
+  private readonly waits: Int32Array;
   private readonly tests: Int32Array;
   private operations: number;
   private laneOperations: number;
@@ -675,15 +526,6 @@ export class LaneRunner {
       const start = register << LANE_SHIFT;
       this.columns.fill(registers[register], start, start + LANES);
     }
-    this.arrays = new LaneArrays(
-      program.references,
-      program.tables,
-      program.calls,
-      program.inputs.registers,
-      program.inputs.references,
-      getSelectedTables(program.code),
-    );
-    failSharedStores(program.code, registers.length, this.arrays.copies);
     this.results = new Int32Array(LANES);
     this.emitted = new Int32Array(LANES * 8 * program.stateWidth);
     this.owners = new Int32Array(LANES * 8);
@@ -691,9 +533,7 @@ export class LaneRunner {
     this.droppedCount = 0;
     this.dropped = new Int32Array(LANES);
     this.active = new Int32Array(LANES);
-    this.heads = new Int32Array(program.code.length + OP_STRIDE);
-    this.followers = new Int32Array(LANES);
-    this.places = new Int32Array((program.code.length >>> 5) + 1);
+    this.waits = new Int32Array(LANES);
     this.tests = new Int32Array(LANES);
     this.operations = 0;
     this.laneOperations = 0;
@@ -766,19 +606,18 @@ export class LaneRunner {
     const emits = this.program.emits;
     const stateWidth = this.program.stateWidth;
     const columns = this.columns;
-    const arrays = this.arrays;
-    const copies = arrays.copies;
     const active = this.active;
-    const heads = this.heads;
-    const followers = this.followers;
-    const places = this.places;
+    const waits = this.waits;
     const tests = this.tests;
     const level = this.program.level;
     const dropped = this.dropped;
     let hasDropped = false;
     if (level !== undefined) this.setLevel(level.value);
     dropped.fill(0);
-    for (let lane = 0; lane < lanes; lane++) active[lane] = lane;
+    for (let lane = 0; lane < lanes; lane++) {
+      active[lane] = lane;
+      waits[lane] = NOWHERE;
+    }
     this.emittedSize = 0;
     let count = lanes;
     let offset = 0;
@@ -786,11 +625,7 @@ export class LaneRunner {
     let operations = 0;
     let laneOperations = 0;
     for (;;) {
-      if (offset < 0 || offset + 5 >= code.length) {
-        heads.fill(0);
-        places.fill(0);
-        return false;
-      }
+      if (offset < 0 || offset + 5 >= code.length) return false;
       const operation = code[offset] | 0;
       const target = code[offset + 1] << LANE_SHIFT;
       const first = code[offset + 2] << LANE_SHIFT;
@@ -827,69 +662,12 @@ export class LaneRunner {
             tests,
           );
           if (!isRun) break;
-          const kept = splitLanes(active, count, tests, heads, followers, place);
-          if (kept !== count) {
-            addPlace(places, place);
-            if (place < waiting) waiting = place;
-          }
+          const kept = splitLanes(active, count, tests, waits, place);
+          if (kept !== count && place < waiting) waiting = place;
           count = kept;
           break;
         }
-        case LaneKind.ArrayJump: {
-          const tested = arrays.test(
-            operation,
-            columns,
-            active,
-            count,
-            target,
-            first,
-            second,
-            operand,
-            tests,
-            dropped,
-          );
-          if (tested !== count) hasDropped = true;
-          count = splitLanes(active, tested, tests, heads, followers, place);
-          if (count !== tested) {
-            addPlace(places, place);
-            if (place < waiting) waiting = place;
-          }
-          break;
-        }
-        case LaneKind.Array: {
-          const kept = arrays.run(
-            operation,
-            columns,
-            active,
-            count,
-            target,
-            first,
-            second,
-            operand,
-            place,
-            dropped,
-          );
-          if (kept !== count) hasDropped = true;
-          count = kept;
-          break;
-        }
-        case LaneKind.Select:
-          arrays.select(columns, active, count, target, first, code[offset + 3], operand);
-          break;
-        case LaneKind.Call: {
-          const call = code[offset + 2] | 0;
-          const isArray = operation === (62 satisfies typeof Operation.CallArray);
-          const kept = arrays.callAll(call, columns, active, count, target, isArray, dropped);
-          if (kept !== count) hasDropped = true;
-          count = kept;
-          break;
-        }
-        case LaneKind.Load: {
-          const copied = copies[code[offset + 2]];
-          if (copied !== undefined) {
-            loadCopies(copied, columns, active, count, target, second);
-            break;
-          }
+        case LaneKind.Load:
           isRun = loadLanes(
             tables[code[offset + 2]],
             columns,
@@ -901,16 +679,9 @@ export class LaneRunner {
             operation === (37 satisfies typeof Operation.LoadOrCall) ? place : NaN,
           );
           break;
-        }
-        case LaneKind.Store: {
-          const copied = copies[code[offset + 1]];
-          if (copied !== undefined) {
-            storeCopies(copied, columns, active, count, first, second);
-            break;
-          }
+        case LaneKind.Store:
           tables[code[offset + 1]][columns[first]] = columns[second];
           break;
-        }
         case LaneKind.Emit: {
           const size = this.emittedSize;
           const end = size + count * stateWidth;
@@ -939,15 +710,13 @@ export class LaneRunner {
         if (waiting === NOWHERE) break;
         offset = waiting;
       } else if (waiting < offset) {
-        parkLanes(active, count, heads, followers, offset);
-        addPlace(places, offset);
+        parkLanes(active, count, waits, offset);
         count = 0;
         offset = waiting;
       }
       if (offset !== waiting) continue;
-      count = wakeLanes(active, count, heads, followers, offset);
-      removePlace(places, offset);
-      waiting = getNextPlace(places, offset);
+      count = wakeLanes(active, count, waits, lanes, offset);
+      waiting = getNextPlace(waits, lanes);
     }
     this.operations += operations;
     this.laneOperations += laneOperations;

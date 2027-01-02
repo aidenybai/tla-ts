@@ -32,9 +32,10 @@ if sets:
     for j in jobs:
         for w in j.get('workers',[workers]):
             workers=w; A={n:[] for n,_ in [('node','')]+sets}
-            for k in range(rounds):
+            for k in range(rounds if j['cost']<60 else min(rounds,3)):
                 for n,v in [('node','')]+sets:
-                    x=run(CMD['node' if n=='node' else n.split('_')[0] if n.startswith('ref') else 'native'],j,300,dict(t.split('=',1) for t in v.split('+') if t))
+                    if k and not A[n]: continue
+                    x=run(CMD['node' if n=='node' else n.split('_')[0] if n.startswith('ref') else 'native'],j,200 if j["cost"]==300 else 300,dict(t.split('=',1) for t in v.split('+') if t))
                     if x: A[n].append(x)
             bad=[n for n,r in A.items() if r and A['node'] and r[0][3:]!=A['node'][0][3:]]
             if bad: print('SETS DIFFERENT',j['id'],w,bad,flush=True)

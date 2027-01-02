@@ -84,7 +84,6 @@ import {
   type TypedWorkerProgram,
   UNDECIDED,
 } from "./typed-tier-runtime";
-import { BATCH_STATES } from "./word-search";
 import { createInitialChecks } from "./initial-checks";
 import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
@@ -15766,13 +15765,12 @@ const searchStates = (
     if (live && index !== -1) liveSuccessors.push({ index, state: successor.slice() });
     if (isViolated) stopOnViolation(successor, distinct);
   };
-  const canPack =
-    check.view === undefined &&
+  const canExpandWords =
+    isEncoded &&
     !isTakingSteps &&
     live === undefined &&
     compiled.actionConstraints.length === 0 &&
     compiled.actionProperties === undefined;
-  const canExpandWords = canPack && (!isImaged || compiled.packedStates !== undefined);
   const useFastSuccessor =
     canExpandWords && (compiled.constraints.length === 0 || compiled.packedStates !== undefined);
   const invariantCount = compiled.invariants.length;
@@ -16840,7 +16838,7 @@ const searchStates = (
   };
   const isPackingPossible = plains.rows !== undefined || plains.packings === 0;
   const packingCheck =
-    canPack && isPackingPossible && process.env.PROBE_NOPACK !== "1" && (process.env.PROBE_NOSYMPACK !== "1" || !isImaged) && compiled.packedStates === undefined
+    canExpandWords && isPackingPossible && compiled.packedStates === undefined
       ? PACKED_SEARCH_STATES
       : Infinity;
   isExpandedKept = packingCheck !== Infinity;
@@ -16905,7 +16903,7 @@ const searchStates = (
         const pageEnd = keys.ends[reader.page] ?? keys.size;
         const inPage = ((pageEnd - position) >>> 2) / stateWords;
         const last = mergeAt > index ? Math.min(level.end, mergeAt) : level.end;
-        following = Math.min(last - index, inPage, BATCH_STATES - (index % BATCH_STATES));
+        following = Math.min(last - index, inPage, 64 - (index & 63));
         const states = readWords();
         const start = position >>> 2;
         const expanded = wordExpander.expandAll(states, start, index, following, isDeadlockChecked);

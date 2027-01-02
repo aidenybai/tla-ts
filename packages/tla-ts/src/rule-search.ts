@@ -5,7 +5,6 @@ import { createPlanFingerprinter } from "./state-fingerprint";
 
 export { createPlanFingerprinter } from "./state-fingerprint";
 import { createRowFingerprinter } from "./row-fingerprint";
-import { MAXIMUM_ROW_IMAGES, RowKeys } from "./row-key";
 import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "./packed-states";
 import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
@@ -669,7 +668,6 @@ const compileWordSearch = (
   compiled: CompiledSpec,
   ruleLevel: RuleLevel,
   packed?: PackedStates,
-  keys?: RowKeys,
 ): WordSearch | undefined => {
   const shapes =
     packed === undefined
@@ -710,7 +708,6 @@ const compileWordSearch = (
   );
   return {
     packed: packed && { states: packed, next: compiled.next },
-    keys,
     next,
     invariants,
     constraintCount: rules.constraints.length,
@@ -719,9 +716,6 @@ const compileWordSearch = (
     fasterRules: rules.fasterRules,
   };
 };
-
-const areRowsKeyed = (key: StateKeyPlan, inputs: CodeInputs) =>
-  key.isSymmetric && inputs.preimages.length <= MAXIMUM_ROW_IMAGES;
 
 /** Gives a search whose states are rows of packed values, or undefined if the plan isn't for its types. */
 export const createPackedSearch = (
@@ -735,18 +729,15 @@ export const createPackedSearch = (
   const plans = rules.codec?.variables;
   if (plans === undefined || !isRowPlanFor(rows, plans)) return undefined;
   const states = new PackedStates(rows);
-  const keys = rules.key && new RowKeys(rules.key, inputs, states);
-  const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states, keys);
+  const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states);
   let first: WordSearch | undefined;
   const takeSearch = () => {
     const search = first ?? compile();
     first = undefined;
     return search;
   };
-  const hashKey = (state: Plain[], _arena: Arena, hash: Int32Array) => keys?.hashState(state, hash);
   return {
     ...states.createCodec(),
-    ...(keys && { hash: hashKey, hashKey }),
     stateBytes: rows.width * 4,
     packedStates: states,
     /** Whether the rules can run on such rows. */
@@ -778,7 +769,6 @@ export const findPackedSearch = (
 ) => {
   if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
   if (rules.next.includes("G[0]")) return undefined;
-  if (rules.key !== undefined && !areRowsKeyed(rules.key, inputs)) return undefined;
   const rows = findRowPlan(rules.codec.variables, states);
   const search = rows && createPackedSearch(rules, inputs, recPools, compiled, level, rows);
   return rows && search?.prepare() ? { rows, search } : undefined;
@@ -853,7 +843,7 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
       compiled: { ...ruled, ...packed },
       fingerprint,
       wordFingerprinter:
-        code?.steps === undefined || worker.isRepresented
+        code?.steps === undefined
           ? undefined
           : createRowFingerprinter(code.steps, code, recPools, packed.packedStates, fingerprintRow),
     };

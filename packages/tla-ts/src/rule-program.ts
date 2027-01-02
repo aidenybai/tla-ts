@@ -105,8 +105,6 @@ export interface RuleProgram extends RuleCode {
   size: number;
   /** Compiles the rule again, for a rule that runs often. */
   getFasterCode: () => RuleCode;
-  /** The code for many states at once: states that part at a test meet again after it. */
-  getBatchCode: () => number[];
   registers: number[];
   references: (Plain | undefined)[];
   tables: (Int32Array | Uint8Array)[];
@@ -1143,17 +1141,12 @@ class RuleCompiler {
           const faster = this.saveFrames(copied, registers);
           return { code: faster, fused: fuseOperations(faster, copied, registers, this.calls) };
         };
-        const getBatchCode = () => {
-          const counted = countFromZero(fused, registers, this.constants);
-          return mergeCopies(testLoopsLast(counted, registers), registers);
-        };
         const plain = this.saveFrames(code, registers);
         return {
           code: plain,
           fused: plain,
           size: code.length / OP_STRIDE,
           getFasterCode,
-          getBatchCode,
           registers: this.registers,
           references: this.references,
           tables: this.tables,
