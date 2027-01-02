@@ -29,6 +29,7 @@ export type ResultTable = Map<string, Map<string, ProofAttempt>>;
 interface ObligationResultsOptions {
   fingerprint: ProofFingerprint;
   isFingerprinted: boolean;
+  couldBeFalseProof: (prover: Method["prover"]) => boolean;
   table: ResultTable;
   cache: ReturnType<typeof openProofCache> | undefined;
 }
@@ -91,7 +92,8 @@ export const openObligationResults = (options: ObligationResultsOptions) => {
         prior?.kind === "stored" &&
         prior.isLegacy &&
         (fingerprint.legacyResults === "none" ||
-          (fingerprint.legacyResults === "failures" && prior.isProved))
+          (prior.isProved &&
+            (fingerprint.legacyResults === "failures" || options.couldBeFalseProof(method.prover))))
       )
         return undefined;
       return prior && prior.method.tactic === method.tactic ? prior : findCached(method);

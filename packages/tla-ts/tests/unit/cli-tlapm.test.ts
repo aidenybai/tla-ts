@@ -286,6 +286,22 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
     expect(result.stderr).toContain("[ERROR]: 1/2 obligations failed.");
   });
 
+  it("proves only the two sets that swap their outer variables again after 0.0.37 saved both results", () => {
+    const directory = copyFixtures("tlapm-cli");
+    const saved = join(directory, ".tlacache/FlatKeys.tlaps");
+    mkdirSync(saved, { recursive: true });
+    cpSync(join(directory, "FlatKeys.fingerprints"), join(saved, "fingerprints"));
+    const args = ["--threads", "1", "--stretch", "0.05", "--toolbox", "0", "0", "FlatKeys.tla"];
+    const result = runTlapmIn(directory, args);
+    expect(
+      result.stderr.match(/^@!!(?:status:(?:proved|failed)|prover:\w+|already:\w+)$/gm)?.join(" "),
+    ).toBe(
+      `${["smt", "zenon", "isabelle"]
+        .map((prover) => `@!!status:failed @!!prover:${prover} @!!already:false `)
+        .join("")}@!!status:proved @!!prover:smt @!!already:true`,
+    );
+  });
+
   it("reports a --debug without its flags", () => {
     const result = runTlapm("obligations", ["Proofs.tla", "--debug"]);
     expect(result.status).toBe(2);

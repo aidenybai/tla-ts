@@ -1,5 +1,6 @@
 import { getCompiledProgram } from "../compile";
 import {
+  TlaError,
   TlaMethodError,
   TlaMissingBackendError,
   TlaProverError,
@@ -53,7 +54,8 @@ import {
 } from "./results";
 import { encodeSmt } from "./smt/encode";
 import { convertToTptp } from "./smt/tptp";
-import type { EncodingSession, SmtEncoding } from "./smt/rewrite";
+import type { EncodingSession } from "./smt/flatten";
+import type { SmtEncoding } from "./smt/rewrite";
 import { encodeZenon } from "./zenon/encode";
 import { TLAPM_LIBRARY } from "./tlapm-library";
 
@@ -379,6 +381,19 @@ export const encodeForBackend = (
   return chunks.join("");
 };
 
+// HACK: tla-ts 0.0.37 and older, like tlapm, could give two bodies one SMT symbol, and store the false proof.
+const couldBeFalseProof = (obligation: PrintedObligation, prover: Method["prover"]) => {
+  if (!isBackend(prover)) return false;
+  const session: EncodingSession = { caseErrors: 0 };
+  try {
+    encodeForBackend(obligation, prover, session);
+  } catch (error) {
+    if (error instanceof TlaError) return true;
+    throw error;
+  }
+  return session.isSymbolAmbiguous === true;
+};
+
 const attemptMethod = async (
   input: Omit<BackendInput, "name" | "isHeaderOmitted" | "write">,
   solving: Solving,
@@ -507,6 +522,7 @@ const proveWithBackends = async (
   const results = openObligationResults({
     fingerprint,
     isFingerprinted: run.isFingerprinted(obligation),
+    couldBeFalseProof: (prover) => couldBeFalseProof(obligation, prover),
     table: run.results,
     cache: run.isStopped ? undefined : run.cache,
   });
