@@ -473,6 +473,8 @@ interface Instantiation {
   getDefinition: (key: string) => Definition | undefined;
   getOuterDefinition: (key: string) => Definition | undefined;
   isSubstitutedConstant: (key: string) => boolean;
+  isCovered: boolean;
+  getVaryingSource: (name: string) => Definition | "Varying" | undefined;
   isParameterized: (key: string) => boolean;
   addDefinition: (
     source: string,
@@ -499,6 +501,8 @@ interface Rewrite {
   mode: RewriteMode;
   modes: Map<RewriteMode, Rewrite>;
   getReachedSubstitutions: (key: string) => [string, Expression][];
+  isBoundInEnabled: (name: string) => boolean;
+  hasEnabledBindings: () => boolean;
   isUnchanged: (key: string) => boolean;
   binding?: CopyBinding;
   selections: Map<Expression, Expression>;
@@ -649,12 +653,18 @@ const renameNames = (
   rename: (name: string) => string,
 ): Expression => {
   const getBoundName = (name: string) => bound.get(name) ?? name;
+  const keepCall = (renamed: Expression) => {
+    const calls = rewrite.instantiation.boundSubstitutions.calls;
+    const owners = rewrite.binding && calls.get(source);
+    if (owners) calls.set(renamed, owners);
+    return renamed;
+  };
   switch (expression.kind) {
     case "Identifier":
-      return { ...expression, name: getBoundName(expression.name) };
+      return keepCall({ ...expression, name: getBoundName(expression.name) });
     case "Apply":
     case "OperatorReference":
-      return { ...expression, operator: getBoundName(expression.operator) };
+      return keepCall({ ...expression, operator: getBoundName(expression.operator) });
     case "Label":
       return { ...expression, params: expression.params.map(getBoundName) };
     case "Lambda":
@@ -699,6 +709,13 @@ const renameNames = (
 export const getEnabledVariableName = (name: string) => `${name}@ENABLED`;
 
 const getMode = (rewrite: Rewrite, mode: RewriteMode) => rewrite.modes.get(mode) ?? rewrite;
+
+const getEnabledMode = (rewrite: Rewrite): Rewrite => {
+  const enabled = getMode(rewrite, "Enabled");
+  return rewrite.binding && rewrite.hasEnabledBindings()
+    ? { ...enabled, binding: rewrite.binding, selections: new Map<Expression, Expression>() }
+    : enabled;
+};
 
 const isForeignVariable = (expression: IdentifierExpression, instantiation: Instantiation) => {
   const declaration = variableDeclarations.get(expression);
@@ -882,7 +899,7 @@ const substituteExpression = (
   if (expression.kind === "Enabled" && rewrite.mode === "Normal") {
     return {
       ...expression,
-      expression: substitute(expression.expression, getMode(rewrite, "Enabled"), bound),
+      expression: substitute(expression.expression, getEnabledMode(rewrite), bound),
     };
   }
   if (
@@ -912,7 +929,11 @@ const substituteExpression = (
       ? undefined
       : instantiation.substitutions.get(expression.name);
     const binding = rewrite.binding;
-    if (replacement && (!binding || !isBoundOnce(replacement, instantiation))) {
+    const isBound =
+      rewrite.mode === "Enabled"
+        ? rewrite.isBoundInEnabled(expression.name)
+        : replacement !== undefined && isBoundOnce(replacement, instantiation);
+    if (replacement && (!binding || !isBound)) {
       const copy = withReplacedFrames(replacement, expression);
       const substitution = substitutedExpressions.get(replacement);
       if (substitution) substitutedExpressions.set(copy, substitution);
@@ -1122,7 +1143,8 @@ const copyDefinition = (rewrite: Rewrite, key: string): string => {
     const rename = createRenamer(rewrite);
     const unboundRewrite = getMode(rewrite, rewrite.mode);
     const binding =
-      definition.kind === "Operator" && rewrite.mode === "Normal"
+      definition.kind === "Operator" &&
+      (rewrite.mode === "Normal" || (rewrite.mode === "Enabled" && rewrite.hasEnabledBindings()))
         ? { isReaching: false }
         : undefined;
     const bodyRewrite = binding
@@ -1193,6 +1215,19 @@ export const sortByDependencies = (definitions: Definition[]) => {
   return sorted;
 };
 
+const mayVary = (expression: Expression, instantiation: Instantiation) => {
+  const visited = new Set<string>();
+  const pending = getFreeNames(expression);
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    if (visited.has(name)) continue;
+    visited.add(name);
+    const source = instantiation.getVaryingSource(name);
+    if (source === "Varying") return true;
+    if (source) pending.push(...getDefinitionFreeNames(source));
+  }
+  return false;
+};
+
 export const createInstantiation = (instantiation: Instantiation) => {
   const modes = new Map<RewriteMode, Rewrite>();
   const substitutedNames = new Set(
@@ -1226,6 +1261,17 @@ export const createInstantiation = (instantiation: Instantiation) => {
     const reached = getReachedNames(key);
     return bound.filter((entry) => reached.has(entry[0]));
   };
+  let enabledBindings: Set<string> | undefined;
+  const getEnabledBindings = () =>
+    (enabledBindings ??= new Set(
+      [...instantiation.substitutions].flatMap((entry) =>
+        !instantiation.substitutedVariables.has(entry[0]) &&
+        isBoundOnce(entry[1], instantiation) &&
+        (instantiation.isCovered || mayVary(entry[1], instantiation))
+          ? [entry[0]]
+          : [],
+      ),
+    ));
   const isUnchanged = (key: string) =>
     [...getReachedNames(key)].every((name) => instantiation.identitySubstitutions.has(name));
   const createRewrite = (mode: RewriteMode): Rewrite => {
@@ -1236,6 +1282,8 @@ export const createInstantiation = (instantiation: Instantiation) => {
       mode,
       modes,
       getReachedSubstitutions,
+      isBoundInEnabled: (name: string) => getEnabledBindings().has(name),
+      hasEnabledBindings: () => getEnabledBindings().size > 0,
       isUnchanged,
       selections: new Map<Expression, Expression>(),
     };
