@@ -219,8 +219,7 @@ describe("normalizes a page whose records it builds on demand", () => {
       [],
       [],
       [buildRecord(), undefined, undefined],
-      new Int32Array(3),
-      new Int32Array(3),
+      new Int32Array(6),
       0,
       () => {
         builds++;
@@ -259,8 +258,7 @@ describe("shares a record that a stored page builds later", () => {
       [],
       [],
       [undefined],
-      Int32Array.from([value]),
-      new Int32Array(1),
+      Int32Array.from([value, 0]),
       0,
       () => createRecord([["count", value]]),
       undefined,
@@ -338,8 +336,7 @@ describe("compares two heaps by the hashes of their pages first", () => {
           [],
           [createTuple([count])],
           [undefined],
-          new Int32Array(1),
-          new Int32Array(1),
+          new Int32Array(2),
           pageHashes[index],
           () => {
             builds++;

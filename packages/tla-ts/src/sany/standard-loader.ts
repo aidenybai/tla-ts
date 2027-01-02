@@ -8,12 +8,7 @@ import {
   TLC_GET_ALL_LINE_COUNT,
 } from "./core-modules";
 
-export {
-  CORE_STANDARD_MODULES,
-  SANY_174_STANDARD_MODULE_NAMES,
-  SANY_STANDARD_MODULE_NAMES,
-  TLC_GET_ALL_LINE_COUNT,
-};
+export { SANY_174_STANDARD_MODULE_NAMES, SANY_STANDARD_MODULE_NAMES, TLC_GET_ALL_LINE_COUNT };
 
 export type SanyStandardDataModule = typeof import("./standard-data");
 

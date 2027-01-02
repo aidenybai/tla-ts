@@ -87,9 +87,9 @@ const defineBitwisePair = (name: string, compute: (left: number, right: number) 
   );
 };
 
-export const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
+const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
 
-export const shiftRight = (value: number, shift: number) => (value >>> shift) | 0;
+const shiftRight = (value: number, shift: number) => (value >>> shift) | 0;
 
 const NOT_SIGNATURE = getBitwiseSignature("NotR", 1);
 

@@ -1,5 +1,5 @@
 import { fileSystem } from "../file-system";
-import { dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { availableParallelism } from "node:os";
 import { TlaProofError, TlaProverError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
@@ -257,37 +257,68 @@ interface ModuleSource {
   source: string;
 }
 
+interface CompiledProgram {
+  module: ModuleSource;
+  /** The modules that the program's own module extends, by name. */
+  modules: ReadonlyMap<string, ModuleSource>;
+  isCompiled: boolean;
+  notes: readonly string[];
+}
+
+const printNotes = (program: CompiledProgram) => {
+  for (const note of program.notes) console.log(note);
+};
+
 const compilePrograms = async (files: readonly string[], isProving: boolean, workers: number) => {
-  const programs = new Map<string, ModuleSource>();
-  let isCompiled = false;
+  const programs = new Map<string, CompiledProgram>();
   const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
-  if (paths.length === 0) return { programs, isCompiled };
+  if (paths.length === 0) return programs;
   const { getProgramProof, requireMetAssumptions } = await import("../typescript/program-proof");
-  for (const path of paths) {
+  const compileProgram = async (path: string): Promise<CompiledProgram> => {
     const proof = await getProgramProof({
       source: fileSystem.readFileSync(path, "utf8"),
       fileName: path,
     });
     if (isProving) await requireMetAssumptions(proof, workers);
-    isCompiled ||= proof.isCompiled;
-    for (const text of proof.assumptions ?? []) console.log(`assumed: ${text}`);
-    for (const text of proof.checks ?? []) console.log(`checked: ${text}`);
-    for (const text of proof.undescribed ?? []) console.log(`must not happen: ${text}`);
-    for (const name of proof.unproved ?? []) {
-      console.log(`not proved: ${name}, a property of behaviors, which tla checks`);
-    }
-    programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
+    const modules = new Map<string, ModuleSource>();
     for (const [name, source] of proof.modules)
-      programs.set(name, { file: `${name}.tla`, path: undefined, source });
+      modules.set(name, { file: `${name}.tla`, path: undefined, source });
+    return {
+      module: { file: `${proof.name}.tla`, path, source: proof.source },
+      modules,
+      isCompiled: proof.isCompiled,
+      notes: [
+        ...(proof.assumptions ?? []).map((text) => `assumed: ${text}`),
+        ...(proof.checks ?? []).map((text) => `checked: ${text}`),
+        ...(proof.undescribed ?? []).map((text) => `must not happen: ${text}`),
+        ...(proof.unproved ?? []).map(
+          (name) => `not proved: ${name}, a property of behaviors, which tla checks`,
+        ),
+      ],
+    };
+  };
+  for (const path of paths) {
+    const program = await compileProgram(path).catch((error: unknown) => {
+      for (const compiled of programs.values()) printNotes(compiled);
+      throw error;
+    });
+    programs.set(path, program);
   }
-  return { programs, isCompiled };
+  return programs;
 };
 
 const createModuleReader = (
-  files: string[],
+  files: readonly string[],
   parsed: ParsedArgs,
-  programs: ReadonlyMap<string, ModuleSource>,
+  compiled: ReadonlyMap<string, CompiledProgram>,
 ) => {
+  const programs = new Map<string, ModuleSource>();
+  for (const file of files) {
+    const program = compiled.get(file);
+    if (program === undefined) continue;
+    programs.set(file, program.module);
+    for (const [name, module] of program.modules) programs.set(name, module);
+  }
   const prefixes = [
     ".",
     ...parsed.options.flatMap((option) => (option.name === "-I" ? option.values : [])),
@@ -318,6 +349,79 @@ const createModuleReader = (
     }
     return undefined;
   };
+};
+
+type ReadModule = (input: string) => ModuleSource | undefined;
+
+interface ProofRun {
+  files: readonly string[];
+  readModule: ReadModule;
+  isCompiled: boolean;
+  /** Whether other runs can prove modules with the same names. */
+  isSeparate: boolean;
+}
+
+const listModules = (directory: string) =>
+  fileSystem.readdirSync(directory).filter((name) => name.endsWith(".tla"));
+
+const getLocation = (path: string) =>
+  join(fileSystem.realpathSync.native(dirname(path)), basename(path));
+
+// Deviation from tlapm: An input can't replace another input, or a module that another input imports, which would leave a file unproved.
+const isReplacing = (inputs: readonly ModuleSource[], readModule: ReadModule) => {
+  const paths = new Map<string, string>();
+  const isTaken = (name: string, path: string) => {
+    const key = name.toLowerCase();
+    const isOther = (paths.get(key) ?? path) !== path;
+    paths.set(key, path);
+    return isOther;
+  };
+  const found = inputs.flatMap((input) => (input.path === undefined ? [] : [input.path]));
+  const directories = new Set(found.map((path) => fileSystem.realpathSync.native(dirname(path))));
+  return (
+    inputs.some((input) => {
+      if (input.path === undefined) return false;
+      const name = basename(input.file, ".tla");
+      const path = getLocation(input.path);
+      const imported = readModule(name);
+      return (
+        isTaken(name, path) ||
+        (imported !== undefined &&
+          (imported.path === undefined || isTaken(name, getLocation(imported.path))))
+      );
+    }) ||
+    (directories.size > 1 &&
+      [...directories].some((directory) =>
+        listModules(directory).some((file) =>
+          isTaken(basename(file, ".tla"), join(directory, file)),
+        ),
+      ))
+  );
+};
+
+const planRuns = (
+  files: readonly string[],
+  parsed: ParsedArgs,
+  compiled: ReadonlyMap<string, CompiledProgram>,
+): ProofRun[] => {
+  const readModule = createModuleReader(files, parsed, compiled);
+  const isCompiled = files.some((file) => compiled.get(file)?.isCompiled);
+  const together = { files, readModule, isCompiled, isSeparate: false };
+  if (files.length === 1) return [together];
+  const inputs = files.flatMap((file) => readModule(file) ?? []);
+  if (inputs.length < files.length || !isReplacing(inputs, readModule)) return [together];
+  const distinct = new Map(
+    files.map((file, index) => [getLocation(inputs[index].path ?? file), file]),
+  );
+  return [...distinct.values()].toReversed().map((file) => {
+    const others = files.filter((other) => other !== file && !compiled.has(other));
+    return {
+      files: [file],
+      readModule: createModuleReader([...others, file], parsed, compiled),
+      isCompiled: compiled.get(file)?.isCompiled === true,
+      isSeparate: true,
+    };
+  });
 };
 
 const printToolboxMessage = (fields: string[]) =>
@@ -406,7 +510,16 @@ const getAbortedOutcome = (error: unknown): Outcome<never> => {
   return { kind: "aborted", error };
 };
 
-const generateObligations = (generate: () => ModuleObligations[]): Outcome<ModuleObligations[]> => {
+interface GeneratedModule {
+  module: ModuleObligations;
+  path: string | undefined;
+  /** What tells the module from another one with the same name, where there can be one. */
+  shownPath: string | undefined;
+  /** The files to keep with the results, which the modules of a run share. */
+  sourceFiles: Set<string>;
+}
+
+const generateObligations = (generate: () => GeneratedModule[]): Outcome<GeneratedModule[]> => {
   try {
     return { kind: "done", value: generate() };
   } catch (error) {
@@ -650,43 +763,60 @@ export const runTlapm = async (args: string[]) => {
     isProcessing && !parsed.has("--noproving"),
     workers,
   );
-  const readModule = createModuleReader(files, parsed, compiled.programs);
-  const inputPaths = new Map<string, string>();
-  const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
-  const readInputs = function* () {
-    for (const file of files) {
-      const input = readModule(file);
-      if (!input) {
-        console.error(`File "<unknown>":\nError: File ${JSON.stringify(file)} not found`);
-        const message = `File ${file} not found`;
-        errorSettings.push(getErrorSetting(undefined, `File "<unknown>"\n\n${message}`));
-        throw new TlaProofError(message, { failure: "Module.Parser.parse_file" });
+  const generateRun = (run: ProofRun) => {
+    const inputPaths = new Map<string, string>();
+    const sourceFiles = new Set<string>();
+    const readInputs = function* () {
+      for (const file of run.files) {
+        const input = run.readModule(file);
+        if (!input) {
+          console.error(`File "<unknown>":\nError: File ${JSON.stringify(file)} not found`);
+          const message = `File ${file} not found`;
+          errorSettings.push(getErrorSetting(undefined, `File "<unknown>"\n\n${message}`));
+          throw new TlaProofError(message, { failure: "Module.Parser.parse_file" });
+        }
+        const shown =
+          run.isSeparate && compiled.has(file)
+            ? { ...input, file: join(dirname(file), input.file) }
+            : input;
+        if (shown.path !== undefined) inputPaths.set(shown.file, shown.path);
+        yield shown;
       }
-      if (input.path !== undefined) inputPaths.set(input.file, input.path);
-      yield input;
-    }
-  };
-  const generation = generateObligations(() =>
-    getObligations(
+    };
+    return getObligations(
       readInputs(),
       (name) => {
-        const dependency = readModule(name);
+        const dependency = run.readModule(name);
         if (dependency?.path !== undefined) sourceFiles.add(dependency.path);
         return dependency;
       },
       {
         lines,
         printing,
-        isRecursionOpaque: compiled.isCompiled,
-        isContextPruned: compiled.isCompiled,
+        isRecursionOpaque: run.isCompiled,
+        isContextPruned: run.isCompiled,
         onWarning: (warning) => {
           if (warning.channel === "error") errorSettings.push(warning);
           else printWarning(warning, isToolbox);
         },
       },
-    ),
-  );
+    ).map((module) => {
+      const path = module.location && inputPaths.get(module.location.file);
+      const shownPath = run.isSeparate && path !== undefined ? relative("", path) : undefined;
+      return { module, path, shownPath, sourceFiles };
+    });
+  };
+  const runs = planRuns(files, parsed, compiled);
+  for (const run of runs) {
+    for (const file of run.files) {
+      const program = compiled.get(file);
+      if (program === undefined) continue;
+      if (run.isSeparate && program.notes.length > 0) console.log(`(* ${JSON.stringify(file)} *)`);
+      printNotes(program);
+    }
+  }
+  const generation = generateObligations(() => runs.flatMap(generateRun));
   if (generation.kind === "aborted") {
     const lastLocus = errorSettings.at(-1)?.locus;
     reportAbnormalEnding(
@@ -738,8 +868,12 @@ export const runTlapm = async (args: string[]) => {
     smtCommand,
   };
   const statuses: number[] = [];
-  for (const module of modules) {
-    const directory = `${cacheDirectory}/${module.name}.tlaps`;
+  for (const generated of modules) {
+    const module = generated.module;
+    const shownPath = generated.shownPath;
+    const folder = shownPath === undefined ? module.name : encodeURIComponent(shownPath);
+    const directory = `${cacheDirectory}/${folder}.tlaps`;
+    if (shownPath !== undefined) console.log(`(* proving ${JSON.stringify(shownPath)} *)`);
     const fingerprintsPath = `${directory}/fingerprints`;
     const loadedPath = parsed.get("--usefp")?.[0] ?? fingerprintsPath;
     fileSystem.mkdirSync(directory, { recursive: true });
@@ -778,9 +912,8 @@ export const runTlapm = async (args: string[]) => {
       );
     if (!isProcessing) continue;
     // Deviation from tlapm: Its history can copy an unrelated file with the same name from the working directory.
-    const inputPath = module.location && inputPaths.get(module.location.file);
-    if (inputPath !== undefined) sourceFiles.add(inputPath);
-    saveHistory(fingerprintsPath, sourceFiles);
+    if (generated.path !== undefined) generated.sourceFiles.add(generated.path);
+    saveHistory(fingerprintsPath, generated.sourceFiles);
     const proving = await proveModule(module, directory, fingerprintsPath, settings).then(
       (isFailed): Outcome<boolean> => ({ kind: "done", value: isFailed }),
       getAbortedOutcome,

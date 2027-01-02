@@ -40,7 +40,6 @@ import {
   type KeptEvaluation,
 } from "./evaluate";
 import {
-  applyFunction,
   combineFunctions,
   createFunction,
   createKeyedFunction,
@@ -52,6 +51,7 @@ import {
   findDomainPosition,
   getDomain,
   getDomainOfInterval,
+  getEntry,
   getPageRecord,
   getSequenceElements,
   isCanonicalPage,
@@ -1914,22 +1914,6 @@ const getHeapEntry = (pages: Value | undefined, index: Value) =>
 const hasKey = (functionValue: FunctionValue, key: Value) => {
   const position = findDomainPosition(functionValue, key);
   return position === undefined ? isElementOf(key, getDomain(functionValue)) : position !== -1;
-};
-
-const getEntry = (functionValue: FunctionValue, key: Value) => {
-  const domain = functionValue.domain;
-  if (domain.length > 0 && domain.length <= 16 && domain.length === functionValue.range.length) {
-    for (let i = 0; i < domain.length; i++) {
-      if (domain[i] === key) return functionValue.range[i];
-    }
-  }
-  const position = findDomainPosition(functionValue, key);
-  if (position === undefined) {
-    return isElementOf(key, getDomain(functionValue))
-      ? applyFunction(functionValue, key)
-      : undefined;
-  }
-  return position === -1 ? undefined : functionValue.range[position];
 };
 
 const getOwnDescriptor = (

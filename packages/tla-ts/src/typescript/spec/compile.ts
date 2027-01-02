@@ -531,7 +531,6 @@ interface NamedDefinition {
   definition: CodeDefinition;
   names: string[];
   reads: string[];
-  readTextIds?: number[];
   readIdsBuf?: Int32Array;
   readStart?: number;
   readEnd?: number;
@@ -929,7 +928,6 @@ interface CompactPrefixSnapshot {
   readonly readBufDeltaIndices: Int32Array;
   readonly hasNonTlcNumber: boolean;
   readonly shapesItems: Int32Array;
-  readonly shapesLength: number;
   readonly shapeTable: Int32Array;
   readonly shapeTableSize: number;
   readonly shapeHashes: Int32Array;
@@ -937,7 +935,6 @@ interface CompactPrefixSnapshot {
   readonly shapeEnds: Int32Array;
   readonly shapeNameIds: Int32Array;
   readonly shapeNames: readonly string[];
-  readonly shapeCount: number;
   readonly mergedIds: Int32Array;
   readonly hasMerged: boolean;
   readonly textMerged: ReadonlyMap<string, string> | undefined;
@@ -1473,7 +1470,6 @@ export const compactCode = (
       readCount: 0,
       growReadBuf,
       collectedList,
-      seenGlobalStrings,
       onTextWord: onFastWord,
       renameIds: undefined as Int32Array | undefined,
       lengthUpperBound: -1,
@@ -1781,7 +1777,6 @@ export const compactCode = (
         readBufDeltaIndices: Int32Array.from(rDeltaList),
         hasNonTlcNumber: store.hasNonTlcNumber,
         shapesItems: shapes.items.slice(0, shapes.length),
-        shapesLength: shapes.length,
         shapeTable: shapeTable.slice(),
         shapeTableSize,
         shapeHashes: shapeHashes.slice(0, shapeCount),
@@ -1789,7 +1784,6 @@ export const compactCode = (
         shapeEnds: shapeEnds.slice(0, shapeCount),
         shapeNameIds: shapeNameIds.slice(0, shapeCount),
         shapeNames: shapeNames.slice(0, shapeCount),
-        shapeCount,
         mergedIds: mergedIds.slice(),
         hasMerged,
         textMerged: textMerged === undefined ? undefined : new Map(textMerged),
@@ -2270,7 +2264,7 @@ export const compactCode = (
       }
       currentNames = words.names;
       currentReads = words.reads;
-      walker.walkCollect(definition.code, undefined, onExactTextId, onExactWord, false, renameIds);
+      walker.walkCollect(definition.code, undefined, onExactTextId, onExactWord, renameIds);
       kept.push(words);
     }
     const exactUnits = unitsNames.getDefinitions((name, code) => {
@@ -2383,7 +2377,6 @@ export const compactCode = (
     readCount: 0,
     growReadBuf,
     collectedList,
-    seenGlobalStrings,
     onTextWord: onFastWord,
     renameIds,
     lengthUpperBound: -1,
@@ -2654,17 +2647,6 @@ const getDefinitionBlocks = (
         if (readLength + (rEnd - rStart) > readsCap) growReads(readLength + (rEnd - rStart));
         for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
           const textId = readIdsBuf[readIndex];
-          if (textId < textLen) {
-            const read = defIndexByTextId[textId];
-            if (read >= 0) reads[readLength++] = read;
-          }
-        }
-      } else if (item.readTextIds !== undefined) {
-        const readTextIds = item.readTextIds;
-        const rtLen = readTextIds.length;
-        if (readLength + rtLen > readsCap) growReads(readLength + rtLen);
-        for (let readIndex = 0; readIndex < rtLen; readIndex++) {
-          const textId = readTextIds[readIndex];
           if (textId < textLen) {
             const read = defIndexByTextId[textId];
             if (read >= 0) reads[readLength++] = read;
@@ -8586,11 +8568,6 @@ export const compileToJsTla = (
           const rEnd = item.readEnd ?? rStart;
           for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
             const read = store.texts[item.readIdsBuf[readIndex]];
-            if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
-          }
-        } else if (item.readTextIds !== undefined) {
-          for (let readIndex = 0; readIndex < item.readTextIds.length; readIndex++) {
-            const read = store.texts[item.readTextIds[readIndex]];
             if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
           }
         } else {
