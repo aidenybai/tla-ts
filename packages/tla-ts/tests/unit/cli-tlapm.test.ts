@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { readMarshaled } from "../../src/prover/tlapm/ocaml-marshal";
 import { FIXTURES } from "./check-harness";
@@ -182,7 +182,7 @@ describe("tlapm -N prints obligations as tlapm does", () => {
     expect(result.stderr).toContain(`File "${file}", line 2, character 5\nUnexpected operator =`);
   });
 
-  it("keeps the first input when two directories contain the same module", () => {
+  it("reads both inputs when two directories contain the same module", () => {
     const directory = copyFixtures("obligations");
     mkdirSync(join(directory, "sub"));
     writeFileSync(
@@ -193,11 +193,16 @@ describe("tlapm -N prints obligations as tlapm does", () => {
       join(directory, "Main.tla"),
       "---- MODULE Main ----\nTHEOREM TRUE OBVIOUS\n====\n",
     );
-    const result = runTlapmIn(directory, ["-N", "./sub/Main", "Main"]);
-    expect(result.status).toBe(3);
-    expect(result.stderr).toContain(
-      'File "./sub/Main.tla", line 2, characters 9-15:\nError: Operator "Unbound" not found',
-    );
+    for (const inputs of [
+      ["./sub/Main", "Main"],
+      ["Main", "./sub/Main"],
+    ]) {
+      const result = runTlapmIn(directory, ["-N", ...inputs]);
+      expect(result.status).toBe(3);
+      expect(result.stderr).toContain(
+        'File "./sub/Main.tla", line 2, characters 9-15:\nError: Operator "Unbound" not found',
+      );
+    }
   });
 
   it("searches -I for an implicit input and reports a missing explicit path", () => {
@@ -314,6 +319,122 @@ describe("tlapm proves with tla-ts's provers and prints what tlapm prints", () =
   it.each(["constructor", "toString", "__proto__"])("reports the unknown --method %s", (method) => {
     const result = runTlapm("obligations", ["--method", method, "Proofs.tla"]);
     expect(result.stderr).toContain(`--method: unknown method "${method}".\n`);
+  });
+});
+
+describe("tlapm proves every file that it is given", () => {
+  const CONTRACT = `import { TLA } from "tla";
+export const add = (left: number, right: number): number => left + right;
+TLA.contract(add, ({ args, exit }) => exit.ok && exit.value === RESULT);
+`;
+  const RIGHT = CONTRACT.replace("RESULT", "args[0] + args[1]");
+  const WRONG = CONTRACT.replace("exit.value === RESULT", "!exit.ok");
+  const getModule = (path: string, body: string) =>
+    `---- MODULE ${basename(path, ".tla")} ----\n${body}\n====\n`;
+
+  const createFiles = (files: Readonly<Record<string, string>>) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-tlapm-"));
+    copies.push(directory);
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(directory, dirname(path)), { recursive: true });
+      writeFileSync(join(directory, path), path.endsWith(".tla") ? getModule(path, text) : text);
+    }
+    return directory;
+  };
+
+  it.each([
+    [
+      "two modules with the same name",
+      { "a/Same.tla": "THEOREM TRUE OBVIOUS", "b/Same.tla": "THEOREM FALSE OBVIOUS" },
+    ],
+    ["two programs with the same name", { "a/index.ts": RIGHT, "b/index.ts": WRONG }],
+    ["two programs that differ in their extension", { "a/add.ts": RIGHT, "a/add.tsx": WRONG }],
+    [
+      "two programs whose names give the same module",
+      { "a/add-all.ts": RIGHT, "a/add_all.ts": WRONG },
+    ],
+    [
+      "two programs that differ in the case of their names",
+      { "a/Add.ts": RIGHT, "b/add.ts": WRONG },
+    ],
+  ])("fails for %s in either order where one is wrong", (_title, files) => {
+    const directory = createFiles(files);
+    const paths = Object.keys(files);
+    for (const inputs of [paths, paths.toReversed()]) {
+      const result = runTlapmIn(directory, inputs);
+      expect(result.stderr).toContain("[ERROR]: 1/1 obligation failed.");
+      expect(result.stdout).toContain(`(* proving "${inputs[0]}" *)`);
+      expect(result.status).toBe(3);
+    }
+  });
+
+  it.each([
+    [
+      "an input with the name of the import",
+      {
+        "a/Foo.tla": "P == FALSE",
+        "a/Main.tla": "EXTENDS Foo\nTHEOREM P BY DEF P",
+        "b/Foo.tla": "P == TRUE",
+      },
+      ["a/Main.tla", "b/Foo.tla"],
+    ],
+    [
+      "a module beside another input",
+      {
+        "a/Bar.tla": "P == TRUE",
+        "a/Plain.tla": "THEOREM TRUE OBVIOUS",
+        "b/Bar.tla": "P == FALSE",
+        "b/Main.tla": "EXTENDS Bar\nTHEOREM P BY DEF P",
+      },
+      ["a/Plain.tla", "b/Main.tla"],
+    ],
+  ])("doesn't replace an import by %s", (_title, files, inputs) => {
+    const result = runTlapmIn(createFiles(files), inputs);
+    expect(result.stderr).toContain("[ERROR]: 1/1 obligation failed.");
+    expect(result.status).toBe(3);
+  });
+
+  it("finds an import beside another input where no name repeats", () => {
+    const directory = createFiles({
+      "a/Main.tla": "EXTENDS Foo\nTHEOREM P BY DEF P",
+      "b/Foo.tla": "P == TRUE",
+    });
+    expect(runTlapmIn(directory, ["a/Main.tla", "b/Foo.tla"]).status).toBe(0);
+  });
+
+  it("names the files that it proves and keeps their results apart", () => {
+    const directory = createFiles({ "a/index.ts": RIGHT, "b/index.ts": RIGHT });
+    for (const _run of ["proves", "reuses"]) {
+      const result = runTlapmIn(directory, ["a/index.ts", "b/index.ts"]);
+      expect(result.stderr.match(/File "[^"]*"|\[INFO\].*/g)).toEqual([
+        'File "a/index.tla"',
+        "[INFO]: All 1 obligation proved.",
+        'File "b/index.tla"',
+        "[INFO]: All 1 obligation proved.",
+      ]);
+      expect(result.stdout.match(/^(?:assumed: .*|\(\* "[^"]*" \*\))$/gmu)).toEqual([
+        '(* "a/index.ts" *)',
+        "assumed: addContract: every number is an integer",
+        '(* "b/index.ts" *)',
+        "assumed: addContract: every number is an integer",
+      ]);
+      expect(result.status).toBe(0);
+    }
+    expect(readdirSync(join(directory, ".tlacache"))).toEqual([
+      "a%2Findex.ts.tlaps",
+      "b%2Findex.ts.tlaps",
+    ]);
+  });
+
+  it("proves a file once that it is given three times", () => {
+    const directory = createFiles({ "a/index.ts": RIGHT });
+    const result = runTlapmIn(directory, [
+      "a/index.ts",
+      "./a/index.ts",
+      join(directory, "a/index.ts"),
+    ]);
+    expect(result.stderr.match(/\[INFO\].*/g)).toEqual(["[INFO]: All 1 obligation proved."]);
+    expect(result.status).toBe(0);
   });
 });
 
