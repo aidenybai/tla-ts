@@ -24,7 +24,7 @@ import {
   type DataProperty,
   type JsValue,
   type Key,
-  type MemberKey,
+  type KnownMember,
   type PrivateMethod,
   type Stored,
 } from "./values";
@@ -107,6 +107,12 @@ export const createChoice = (pick: (choice: Choice) => JsValue) => {
 
 const LENGTHS = getBinary(RANGE, getNumber(0n), getNumber(2n ** 32n - 1n));
 
+/** Gives a data property a value that the first read of it works out. */
+export const setLazily = (object: JsObject, key: KnownMember, pick: () => JsValue) => {
+  const own = object.properties.get(key);
+  if (own?.kind === "data") object.properties.set(key, { ...own, value: createChoice(pick) });
+};
+
 const hasFields = (type: ts.Type) => type.getProperties().length > 0;
 
 const describeEarlierRead = (path: string) =>
@@ -125,7 +131,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   let declaredKeys = new Map<JsObject, Set<Key>>();
   let indexedKeys = new Map<JsObject, Set<Key>>();
   let removedKeys = new Map<JsObject, Set<Key>>();
-  let startingFields = new Map<JsObject, Map<MemberKey, DataProperty>>();
+  let startingFields = new Map<JsObject, Map<KnownMember, DataProperty>>();
   let startingLengths = new Map<JsObject, Symbolic>();
   let hasReopened = false;
 
@@ -134,12 +140,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     openings.push({ object, path, fill: fillAt });
   };
 
-  const noteStarting = (object: JsObject, key: MemberKey, field: DataProperty) => {
-    const fields = startingFields.get(object) ?? new Map<MemberKey, DataProperty>();
+  const noteStarting = (object: JsObject, key: KnownMember, field: DataProperty) => {
+    const fields = startingFields.get(object) ?? new Map<KnownMember, DataProperty>();
     startingFields.set(object, fields.set(key, field));
   };
 
-  const refill = (object: JsObject, key: MemberKey, created: DataProperty, path: string) => {
+  const refill = (object: JsObject, key: KnownMember, created: DataProperty, path: string) => {
     const old = object.properties.get(key);
     const isOwn = old?.kind === "data" && isOwnObject(old.value);
     const field = isOwn ? { ...created, value: heap.createOpaque(path) } : created;
@@ -253,7 +259,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return isAsked;
   };
 
-  const requireField = (object: JsObject, key: MemberKey, field: DataProperty, type: ts.Type) => {
+  const requireField = (object: JsObject, key: KnownMember, field: DataProperty, type: ts.Type) => {
     const property = typeof key === "string" ? type.getProperty(key) : undefined;
     if (field.optionalPath === undefined || property === undefined || isOptional(property)) return;
     const next = { ...field, optionalPath: undefined };
@@ -283,10 +289,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     }
   };
 
+  const listLengths = (type: ts.Type) => {
+    const length = checker.isTupleType(type) ? type.getProperty("length") : undefined;
+    return length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
+  };
+
   const settleTuple = (list: JsObject, type: ts.Type) => {
     const base = list.base;
-    const length = type.getProperty("length");
-    const lengths = length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
+    const lengths = listLengths(type);
     const hasOnlyIndexes = [...(base?.elements.keys() ?? [])].every((index) => /^\d+$/.test(index));
     if (base === undefined || lengths === undefined || !hasOnlyIndexes) return false;
     const start = new Symbolic("number", base.length);
@@ -364,7 +374,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     }
   };
 
-  const findShared = (object: JsObject, key: MemberKey) => {
+  const findShared = (object: JsObject, key: KnownMember) => {
     const found = (sharedTypes.get(object) ?? []).flatMap((type) => {
       const property =
         typeof key === "string" ? type.getProperty(key) : type.getProperties().find(isSpreadable);
@@ -601,11 +611,35 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     );
     opened.isConstructor = type.getConstructSignatures().length > 0;
     opened.opened = path;
+    let source: JsValue;
+    opened.source = () => (source ??= openSource(path));
     functionTypes.set(opened, type);
     sharedTypes.set(opened, [type]);
+    for (const key of ["name", "length"]) {
+      const place = `${path}.${key}`;
+      setLazily(opened, key, () => {
+        if (opened.isConstructor) return heap.createOpaque(place);
+        assumePlain();
+        const value = heap.resolve(
+          open(key === "name" ? checker.getStringType() : checker.getNumberType(), place),
+        );
+        heap.noteFollowable(value);
+        return value;
+      });
+    }
     declaredKeys.set(opened, new Set());
     if (hasFields(type)) assumePlain();
     return opened;
+  };
+
+  const openSource = (path: string) => {
+    const source = getPresent(heap.createUnknownText)(`${path}.toString()`);
+    const isBlank =
+      heap.test(heap.equals(source, "")) || heap.test(heap.equals(heap.get(source, "length"), 0));
+    if (isBlank) throw new Impossible();
+    heap.noteFollowable(source);
+    heap.noteFollowable(heap.get(source, "length"));
+    return source;
   };
 
   const assumePlain = () =>
@@ -761,7 +795,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   };
 
   const listPrivateFields = (found: FoundClass | undefined) =>
-    (found?.listFields() ?? []).filter((field) => field.key instanceof PrivateName);
+    (found?.listFields() ?? []).flatMap((field) =>
+      field.key instanceof PrivateName ? [{ key: field.key, node: field.node }] : [],
+    );
 
   const getPrivatePath = (place: string, field: ClassField, fields: readonly ClassField[]) => {
     const hasTwin = fields.some(
@@ -879,7 +915,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       );
     }
     fill(object, path, (place) => {
-      const filled = new Set<MemberKey>();
+      const filled = new Set<KnownMember>();
       for (const property of type.getProperties()) {
         const isSpreadableKey = isSpreadable(property);
         const isAccessor = (property.flags & ts.SymbolFlags.Accessor) !== 0;
@@ -1019,6 +1055,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       return choice === undefined ? createChoice(pick) : pick(choice);
     }
     if (checker.isTupleType(type)) {
+      if (listLengths(type)?.length !== 1) heap.noteOpenEnd();
       if (choice === undefined && listCandidates(type, path, "Array").length > 0) {
         return createChoice((chosen) => heap.resolve(openMember(type, path, chosen)));
       }

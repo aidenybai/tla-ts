@@ -15,7 +15,22 @@ export class PrivateName {
   }
 }
 
-export type Key = string | symbol;
+/** A key that is a text which a proof doesn't know, such as `step.name`. */
+export class TextKey {
+  readonly text: Symbolic;
+  constructor(text: Symbolic) {
+    this.text = text;
+  }
+  toString() {
+    return this.text.value.text;
+  }
+}
+
+export type KnownKey = string | symbol;
+
+export type KnownMember = KnownKey | PrivateName;
+
+export type Key = string | symbol | TextKey;
 
 /** Stands for the keys of all members. */
 export const ANY_KEY = Symbol("any key");
@@ -89,6 +104,58 @@ export const addChanges = (known: ChangedKeys, added: ChangedKeys) => {
 };
 
 export type MemberKey = Key | PrivateName;
+
+interface KeyTests {
+  isSame: (left: string | TextKey, right: string | TextKey) => boolean;
+  isIndex: (key: TextKey) => boolean;
+  isBefore: (left: TextKey, right: string | TextKey) => boolean;
+}
+
+/** The members of an object with keys that a proof doesn't know. Each access asks which of its keys are the same. */
+export class TextKeyed extends Map<MemberKey, Property> {
+  readonly tests: KeyTests;
+  constructor(members: Iterable<[MemberKey, Property]>, tests: KeyTests) {
+    super();
+    this.tests = tests;
+    for (const [key, property] of members) super.set(key, property);
+  }
+  override get(key: MemberKey) {
+    return super.get(this.find(key));
+  }
+  override has(key: MemberKey) {
+    return super.has(this.find(key));
+  }
+  override set(key: MemberKey, property: Property) {
+    return super.set(this.find(key), property);
+  }
+  override delete(key: MemberKey) {
+    return super.delete(this.find(key));
+  }
+  find(key: MemberKey): MemberKey {
+    if (super.has(key) || typeof key === "symbol" || key instanceof PrivateName) return key;
+    for (const own of this.keys()) {
+      const isMaybeSame =
+        own instanceof TextKey || (key instanceof TextKey && typeof own === "string");
+      if (isMaybeSame && this.tests.isSame(own, key)) return own;
+    }
+    return key;
+  }
+}
+
+export interface Members extends Iterable<[MemberKey, Property]> {
+  readonly size: number;
+  get: (key: MemberKey) => Property | undefined;
+  has: (key: MemberKey) => boolean;
+  delete: (key: MemberKey) => boolean;
+  set: (key: KnownMember, property: Property) => unknown;
+  keys: () => MapIterator<MemberKey>;
+  values: () => MapIterator<Property>;
+}
+
+export const copyMembers = (members: Members): Members =>
+  members instanceof TextKeyed
+    ? new TextKeyed(members, members.tests)
+    : new Map<MemberKey, Property>(members);
 
 export interface ClassField {
   key: MemberKey;
@@ -281,11 +348,11 @@ export class JsObject {
   className: ObjectClass;
   prototype: JsObject | null;
   isExtensible = true;
-  properties = new Map<MemberKey, Property>();
+  properties: Members = new Map<MemberKey, Property>();
   entries: Map<JsValue, JsValue> | undefined = undefined;
   call: Call | undefined = undefined;
   isConstructor = false;
-  source: (() => string) | undefined = undefined;
+  source: (() => JsValue) | undefined = undefined;
   getClosure: (() => Closure) | undefined = undefined;
   code: ts.Node | undefined = undefined;
   origin: JsObject | undefined = undefined;
@@ -459,23 +526,47 @@ export const createDataProperty = (value: Stored): DataProperty => ({
   isConfigurable: true,
 });
 
-const isIndex = (key: Key) =>
-  typeof key === "string" && String(Number(key) >>> 0) === key && key !== "4294967295";
+export const isArrayIndex = (key: string) =>
+  String(Number(key) >>> 0) === key && key !== "4294967295";
+
+const addUnknownIndexes = (
+  indexes: readonly string[],
+  texts: readonly TextKey[],
+  tests: KeyTests,
+) => {
+  const sorted: (string | TextKey)[] = [...indexes];
+  for (const text of texts) {
+    const position = sorted.findIndex((other) => tests.isBefore(text, other));
+    sorted.splice(position === -1 ? sorted.length : position, 0, text);
+  }
+  return sorted;
+};
 
 /** The keys of an object's own properties, in the order JavaScript lists them. */
 export const getOrderedKeys = (object: Pick<JsObject, "properties" | "typed">): Key[] => {
+  const members = object.properties;
   const indexes: string[] = [];
-  const names: string[] = [];
+  const names: (string | TextKey)[] = [];
   const symbols: symbol[] = [];
-  for (const key of object.properties.keys()) {
+  for (const key of members.keys()) {
     if (key instanceof PrivateName) continue;
     if (typeof key === "symbol") symbols.push(key);
-    else if (isIndex(key)) indexes.push(key);
+    else if (typeof key === "string" && isArrayIndex(key)) indexes.push(key);
     else names.push(key);
   }
   indexes.sort((left, right) => Number(left) - Number(right));
   const elements: Key[] = Array.from(object.typed?.elements.keys() ?? [], String);
-  return elements.concat(indexes, names, symbols);
+  if (!(members instanceof TextKeyed) || indexes.length + names.length < 2) {
+    return elements.concat(indexes, names, symbols);
+  }
+  const texts = names.filter(
+    (key): key is TextKey => key instanceof TextKey && members.tests.isIndex(key),
+  );
+  return elements.concat(
+    addUnknownIndexes(indexes, texts, members.tests),
+    names.filter((key) => !(key instanceof TextKey && texts.includes(key))),
+    symbols,
+  );
 };
 
 export const getElements = (array: JsObject): Stored[] => {

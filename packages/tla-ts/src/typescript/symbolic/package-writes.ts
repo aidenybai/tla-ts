@@ -199,7 +199,7 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
       : undefined;
   };
 
-  const getConstant = (node: ts.Expression): Key | undefined => {
+  const getConstant = (node: ts.Expression): string | undefined => {
     const key = skipCasts(node);
     if (ts.isStringLiteralLike(key) || ts.isNumericLiteral(key)) return key.text;
     const declaration = ts.isIdentifier(key) ? findDeclared(key) : undefined;

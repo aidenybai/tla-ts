@@ -94,6 +94,7 @@ import {
 } from "./shapes";
 import { createSnapshots } from "./snapshots";
 import {
+  TextKey,
   ANY_KEY,
   Choice,
   createDataProperty,
@@ -656,6 +657,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const ruled = new Set<string>();
   const stepping = new Set<string>();
   const usingChannels = new Set<string>();
+  const withOpenEnds = new Set<string>();
   const hostsOfCalls = new Map<string, JsObject[]>();
   const handedToCalls = new Map<string, (JsObject | Cell)[]>();
   const skippingCalls = new Set<string>();
@@ -687,6 +689,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       answers.add(known.name);
       return new Symbolic("boolean", simple(known.name), undefined, false, questions);
     },
+    createParameter,
     (text) => {
       const found = [...terms].filter((term) => mentions(text, term[0]));
       if (found.length === 0 || infinite.some((term) => mentions(text, term))) return;
@@ -757,7 +760,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     return key === ANY_KEY ? file.isWritingAny() : typeof key === "string" && file.isWriting(key);
   };
   const isPermanent = (object: JsObject | undefined, key: Key) => {
-    if (object?.host === undefined) return false;
+    if (object?.host === undefined || key instanceof TextKey) return false;
     const descriptor = Object.getOwnPropertyDescriptor(object.host, key);
     return descriptor?.writable === false && descriptor.configurable === false;
   };
@@ -1083,7 +1086,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         return;
       }
       const property = getPresent(cell.object.properties.get(cell.key));
-      cell.object.properties.set(cell.key, {
+      heap.setMember(cell.object, cell.key, {
         ...createDataProperty(value),
         isWritable: property.kind === "data" && property.isWritable,
         isEnumerable: property.isEnumerable,
@@ -1514,6 +1517,13 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         if (usingChannels.has(label)) return;
         usingChannels.add(label);
         if (isWithoutChannels) throw new RunAgain();
+      };
+      heap.hasFollowedText = false;
+      heap.hasOpenEnd = () => withOpenEnds.has(label);
+      heap.noteOpenEnd = () => {
+        if (heap.hasOpenEnd()) return;
+        withOpenEnds.add(label);
+        if (heap.hasFollowedText) throw new RunAgain();
       };
       heap.listHosts = () => hostsOfCalls.get(label) ?? [];
       heap.useHost = (host) => {

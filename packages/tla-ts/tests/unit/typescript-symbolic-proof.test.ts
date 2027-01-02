@@ -2029,6 +2029,451 @@ export const holds = (): boolean =>
     expect(compileProgram(`${COUNTER}${source}\n`)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it.each([
+    ["new () => object", "typeof given", '"function"', '"object"'],
+    ["abstract new () => object", "typeof given", '"function"', '"object"'],
+    ["typeof Point", "typeof given", '"function"', '"object"'],
+    ["{ (): void; size: number }", "given.size", "args[0].size", "undefined"],
+  ])(
+    "opens a value of type %s as a function where it reads %s",
+    async (type, code, right, wrong) => {
+      const prove = (value: string) =>
+        getProgramProof({
+          source: `import { TLA } from "tla";
+class Point {
+  static size = 3;
+}
+export const read = (given: ${type}) => ${code};
+export const create = () => new Point();
+TLA.contract(read, ({ args, exit }) => exit.ok && exit.value === ${value});
+`,
+          fileName: "spec.ts",
+        });
+      expect((await prove(right)).source).toContain("\nreadContract ==\n  TRUE\n");
+      expect((await prove(wrong)).source).not.toContain("\nreadContract ==\n  TRUE\n");
+    },
+  );
+
+  it.each(["name", "length", "prototype"])(
+    "knows nothing about the %s of a function that a caller passes",
+    async (key) => {
+      const proof = await getProgramProof({
+        source: `import { TLA } from "tla";
+const read = (given: any) => given.${key};
+export const isOwn = (given: () => void) => [undefined, 0, "given"].includes(read(given)) ? 1 : 2;
+TLA.contract(isOwn, ({ exit }) => exit.ok && exit.value === 1);
+`,
+        fileName: "spec.ts",
+      });
+      expect(proof.source).not.toContain("\nisOwnContract ==\n  TRUE\n");
+    },
+  );
+
+  const proveStep = (body: string, claim: string) =>
+    getProgramProof({
+      source: `import { TLA } from "tla";
+const run = (step: () => void, size: number) => ${body};
+TLA.contract(run, ({ args: [step, size], exit }) => ${claim});
+`,
+      fileName: "spec.ts",
+    });
+
+  it.each([
+    ["a text", "typeof `run ${step.name}`", 'exit.ok && exit.value === "string"'],
+    [
+      "its own text",
+      "`${step.name}` === step.name && String(step.name) === step.name",
+      "exit.ok && exit.value",
+    ],
+    ["the message of an error", "{ throw new Error(`${step.name} failed`); }", "!exit.ok"],
+    ["a default", 'step.name || "anonymous"', 'exit.ok && exit.value !== ""'],
+    [
+      "a choice by its length",
+      'step.name.length > 0 ? step.name : "anonymous"',
+      'exit.ok && exit.value !== ""',
+    ],
+    ["a test of its start", 'step.name.startsWith("use") ? 1 : 2', "exit.ok && exit.value < 3"],
+    ["upper case", "typeof step.name.toUpperCase()", 'exit.ok && exit.value === "string"'],
+    ["a joined list", 'typeof [step.name, "end"].join(", ")', 'exit.ok && exit.value === "string"'],
+    ["JSON", "typeof JSON.stringify({ name: step.name })", 'exit.ok && exit.value === "string"'],
+    [
+      "a key of a Map",
+      "new Map([[step.name, size]]).get(step.name)",
+      "exit.ok && exit.value === size",
+    ],
+    [
+      "a text with its length",
+      "typeof `${step.length} arguments`",
+      'exit.ok && exit.value === "string"',
+    ],
+    [
+      "a key of an object",
+      "{ const sizes: Record<string, number> = {}; sizes[step.name] = size; return size; }",
+      "exit.ok && exit.value === size",
+    ],
+    [
+      "a key that it reads back",
+      "{ const sizes = Object.create(null); sizes[step.name] = size; return sizes[step.name]; }",
+      "exit.ok && exit.value === size",
+    ],
+    [
+      "the only key of an object",
+      "Object.keys({ [step.name]: size }).length",
+      "exit.ok && exit.value === 1",
+    ],
+    [
+      "a key before another",
+      "({ [step.name]: size, last: 2 } as any).last",
+      "exit.ok && exit.value === 2",
+    ],
+    [
+      "two texts that start differently",
+      "new Map([[`a:${step.name}`, 1], [`b:${step.name}`, 2]]).size",
+      "exit.ok && exit.value === 2",
+    ],
+    [
+      "a text with a start and an end",
+      '(`<${step.name}>` === "<b>") === (step.name === "b")',
+      "exit.ok && exit.value",
+    ],
+    [
+      "a step that binds it",
+      "{ step.bind(null); return size; }",
+      "!exit.ok || exit.value === size",
+    ],
+    [
+      "a step that reads its code",
+      "{ step.toString(); return size; }",
+      "!exit.ok || exit.value === size",
+    ],
+  ])("uses the name of a caller's function in %s", async (_title, body, claim) => {
+    expect((await proveStep(body, claim)).checks).toHaveLength(1);
+  });
+
+  it.each([
+    ["the name", "step.name", 'exit.value === "step"'],
+    ["the length of the name", "step.name.length", "exit.value > 0"],
+    ["the start of the name", 'step.name.startsWith("u")', "exit.value === false"],
+    ["a text with the name", "`run ${step.name}`", 'exit.value === "run step"'],
+    ["the number of parameters", "step.length", "exit.value === 0"],
+    ["the sign of the length", "step.length", "exit.value >= 0"],
+    ["the text of a number, not the name,", "String(size).length", "exit.value < 9"],
+    [
+      "a key by the name",
+      "{ const sizes: any = {}; sizes[step.name] = size; return sizes[step.name]; }",
+      "exit.value === size",
+    ],
+    ["a text around the name", '`a${step.name}a` !== "aa"', "exit.value"],
+    [
+      "a part that the name may replace",
+      "{ const sizes: any = { a: 5 }; sizes[step.name] = size; return sizes.a; }",
+      "exit.value === 5",
+    ],
+    ["the name of a bound copy", "step.bind(null).name", 'exit.value === "bound step"'],
+    ["the number of parameters of a bound copy", "step.bind(null).length", "exit.value === 0"],
+    ["the code", 'step.toString() === "() => 1"', "exit.value === false"],
+    [
+      "the type of the name of a bound copy",
+      "typeof step.bind(null).name",
+      'exit.value === "string"',
+    ],
+    ["the type of the code", "typeof step.toString()", 'exit.value === "string"'],
+    ["the end of a call to bind", "{ step.bind(null); return true; }", "exit.value"],
+  ])("proves no false contract about %s of a caller's function", async (_title, body, claim) => {
+    const proof = await proveStep(body, `exit.ok && ${claim}`);
+    expect(proof.source).not.toContain("\nrunContract ==\n  TRUE\n");
+  });
+
+  const proveKeys = (body: string, claim: string) =>
+    getProgramProof({
+      source: `import { TLA } from "tla";
+const run = (step: () => void, next: () => void): any => { ${body} };
+TLA.contract(run, ({ args: [step], exit }) => exit.ok && ${claim});
+`,
+      fileName: "spec.ts",
+    });
+
+  it.each([
+    ["Object.hasOwn", 'return Object.hasOwn(step, "name");'],
+    ["in", 'return "length" in step;'],
+    ["a read", "return typeof step.name === 'string';"],
+  ])("assumes that a caller's function has a plain name and length: %s", async (_name, body) => {
+    const proof = await proveKeys(body, "exit.value");
+    expect(JSON.stringify(proof.assumptions)).toContain("as plain properties");
+  });
+
+  it.each([
+    ["a spread before a key", "return { ...{ [step.name]: 1 }, a: 5 }.a;", "exit.value === 5"],
+    [
+      "a spread after a key",
+      "return typeof { a: 5, ...{ [step.name]: 1 } }.a;",
+      'exit.value === "number"',
+    ],
+    [
+      "a spread with two names",
+      "const seen: any = { [step.name]: 1, [next.name]: 2 }; return { ...seen }[next.name];",
+      "exit.value === 2",
+    ],
+    [
+      "a spread that loses a key afterwards",
+      "const all: any = { ...{ [step.name]: 1 }, a: 5 }; delete all.a; return all.a;",
+      "exit.value === undefined",
+    ],
+    [
+      "a spread of a caller's object",
+      "const all: any = { [step.name]: 1, ...({} as any), a: 5 }; return all.a;",
+      "exit.value === 5",
+    ],
+    [
+      "Object.assign",
+      "return Object.assign({}, { [step.name]: 1 }, { a: 5 }).a;",
+      "exit.value === 5",
+    ],
+    [
+      "delete",
+      "const seen: any = { [step.name]: 1 }; delete seen[step.name]; return Object.hasOwn(seen, step.name);",
+      "exit.value === false",
+    ],
+    [
+      "in",
+      "const seen: any = {}; seen.a = 1; return step.name in { ...seen, [step.name]: 1 };",
+      "exit.value",
+    ],
+    [
+      "for...in",
+      "const names: string[] = []; for (const key in { [step.name]: 1 }) names.push(key); return names[0];",
+      "exit.value === step.name",
+    ],
+    [
+      "Object.keys with another key",
+      "return Object.keys({ b: 7, [step.name]: 1 }).includes(step.name);",
+      "exit.value",
+    ],
+    [
+      "Object.entries",
+      "return Object.entries({ [step.name]: 1, [next.name]: 2 }).length <= 2;",
+      "exit.value",
+    ],
+    [
+      "Object.fromEntries",
+      "return (Object.fromEntries([[step.name, 1], ['a', 5]]) as any).a;",
+      "exit.value === 5",
+    ],
+    [
+      "the rest of a pattern",
+      "const { a, ...others }: any = { a: 5, [step.name]: 1 }; return others.a;",
+      "exit.value === undefined",
+    ],
+    [
+      "Object.freeze",
+      "return Object.isFrozen(Object.freeze({ b: 7, [step.name]: 1 }));",
+      "exit.value",
+    ],
+    [
+      "JSON",
+      "return JSON.parse(JSON.stringify({ [step.name]: 1 }))[step.name];",
+      "exit.value === 1",
+    ],
+    [
+      "a sorted list of its keys",
+      "return Object.keys({ b: 7, [step.name]: 1 }).sort().includes(step.name);",
+      "exit.value",
+    ],
+    [
+      "the index 0 before a name",
+      "return Object.keys({ [step.name]: 1, 0: 5 })[0];",
+      'exit.value === "0"',
+    ],
+    [
+      "a name that turns an object into JSON of its own",
+      "return JSON.parse(JSON.stringify({ b: 7, [step.name]: () => 1 }))[step.name] === 1;",
+      "exit.value === false",
+    ],
+    ["the order of two texts", "return step.name < next.name ? 1 : 2;", "exit.value < 3"],
+    [
+      "JSON with two unknown parts",
+      "return JSON.parse(JSON.stringify({ [step.name]: step.length, b: [step.name] }))[step.name];",
+      'exit.value === step.length || step.name === "b"',
+    ],
+    [
+      "a property that it defines",
+      "const seen: any = {}; Object.defineProperty(seen, step.name, { value: 1 }); return seen[step.name];",
+      "exit.value === 1",
+    ],
+    [
+      "the name of a method",
+      "return ({ [step.name]() {} })[step.name].name;",
+      "exit.value === step.name",
+    ],
+    ["a getter", "return ({ get [step.name]() { return 1; } })[step.name];", "exit.value === 1"],
+    [
+      "the number of its keys",
+      "const seen: any = { a: 1 }; seen[step.name] = 2; return Object.keys(seen).length;",
+      "exit.value < 3",
+    ],
+  ])("keeps an object with a caller's name as a key: %s", async (_title, body, claim) => {
+    expect((await proveKeys(body, claim)).checks).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "an index that comes before an earlier key",
+      "return Object.keys({ b: 7, [step.name]: 1 })[0];",
+      'exit.value === "b"',
+    ],
+    [
+      "a key that comes before an index",
+      "for (const key in { 5: 5, [step.name]: 1 }) return key; return '5';",
+      'exit.value === "5"',
+    ],
+    [
+      "the order of JSON",
+      "return JSON.stringify({ b: 7, [step.name]: 1 });",
+      'exit.value.startsWith("{\\"b\\"")',
+    ],
+    [
+      "an index after a name",
+      "return Object.keys({ [step.name]: 1, 0: 5 })[0] === step.name;",
+      "exit.value",
+    ],
+    [
+      "a write that replaces the prototype",
+      "const seen: any = {}; seen[step.name] = { c: 1 }; return seen.c;",
+      "exit.value === undefined",
+    ],
+    [
+      "Object.assign that replaces the prototype",
+      "return (Object.assign({}, { [step.name]: { c: 1 } }) as any).c;",
+      "exit.value === undefined",
+    ],
+    [
+      "a write that adds no key",
+      "const seen: any = {}; seen[step.name] = 1; return Object.hasOwn(seen, step.name);",
+      "exit.value",
+    ],
+    [
+      "a name that Object.prototype has",
+      "return ({} as any)[step.name];",
+      "exit.value === undefined",
+    ],
+    [
+      "a name that Object.prototype has, in an object with keys",
+      "return step.name in { [next.name]: 1 };",
+      "exit.value === (step.name === next.name)",
+    ],
+    [
+      "the order of two texts",
+      "return [step.name, next.name].sort()[0] === step.name;",
+      "exit.value",
+    ],
+    [
+      "a static member, which can't have the name prototype",
+      "class Seen { static [step.name] = 1; } return 1;",
+      "exit.value === 1",
+    ],
+    [
+      "a key that the object may have already",
+      "const seen: any = { a: 1 }; seen[step.name] = 2; return Object.keys(seen).length;",
+      "exit.value === 2",
+    ],
+    [
+      "a key that another name replaces",
+      "return Object.keys({ [step.name]: 1, [next.name]: 2 }).length;",
+      "exit.value === 2",
+    ],
+    [
+      "a key that it deletes by another name",
+      "const seen: any = { b: 7 }; delete seen[step.name]; return seen.b;",
+      "exit.value === 7",
+    ],
+    [
+      "the rest of a pattern",
+      "const { b, ...others }: any = { b: 7, [step.name]: 1 }; return Object.keys(others).length;",
+      "exit.value === 1",
+    ],
+    [
+      "a key that a caller's object may hold",
+      "const all: any = { ...(next as any), a: 1 }; return all[step.name];",
+      "exit.value === undefined",
+    ],
+  ])("proves no false contract about %s", async (_title, body, claim) => {
+    const proof = await proveKeys(body, claim).catch(() => undefined);
+    expect(proof?.source ?? "").not.toContain("\nrunContract ==\n  TRUE\n");
+  });
+
+  it.each([
+    [
+      "a joined tuple",
+      "(list: [string, ...number[]]): any => list.join()",
+      "exit.value === args[0][0]",
+    ],
+    [
+      "a loop that builds a text",
+      '(list: [string, ...string[]]): any => { let text = ""; for (const item of list) text += item; return text; }',
+      "exit.value === args[0][0]",
+    ],
+    [
+      "a tuple that it reads after a text",
+      "(label: string, list: [number, ...number[]]): any => `${label}:${list.length}`",
+      "exit.value === `${args[0]}:1`",
+    ],
+    [
+      "an optional element",
+      "(label: string, list: [number, number?]): any => `${label}:${list.length}`",
+      "exit.value === `${args[0]}:2`",
+    ],
+    [
+      "a rest parameter",
+      '(first: string, ...others: string[]): any => [first, ...others].join("")',
+      "exit.value === args[0]",
+    ],
+    [
+      "a tuple in a field",
+      '(held: { list: [string, ...number[]] }): any => held.list.join("-")',
+      "exit.value === args[0].list[0]",
+    ],
+    [
+      "a length that it compares after a text",
+      "(label: string, list: [number, ...number[]]): any => { const text = `a${label}`; return text.length > 0 && list.length === 1; }",
+      "exit.value",
+    ],
+    [
+      "a length under a text",
+      "(label: string, list: [number, ...number[]]): any => ({ [label]: list.length })[label]",
+      "exit.value === 1",
+    ],
+    [
+      "a joined tuple with an optional element",
+      '(list: [string, string?]): any => list.join("-") !== list[0]',
+      "exit.value",
+    ],
+    [
+      "a loop over an optional element",
+      '(label: string, list: [number, number?]): any => { let text = ""; for (const item of list) text += label; return text; }',
+      "exit.value === args[0] + args[0]",
+    ],
+  ])("refuses a text beside a list with an open end: %s", async (_title, run, claim) => {
+    await expect(
+      getProgramProof({
+        fileName: "spec.ts",
+        source: `import { TLA } from "tla";
+const run = ${run};
+TLA.contract(run, ({ args, exit }) => exit.ok && ${claim});`,
+      }),
+    ).rejects.toThrow("tla-ts can't prove text that depends on the state");
+  });
+
+  it("uses the name of a caller's function beside a list with an open end", async () => {
+    const proof = await getProgramProof({
+      fileName: "spec.ts",
+      source: `import { TLA } from "tla";
+const run = (step: () => void, list: [number, ...number[]]): any =>
+  typeof \`\${step.name}: \${step.length + 1}\`;
+TLA.contract(run, ({ exit }) => exit.ok && exit.value === "string");`,
+    });
+    expect(proof.checks).toHaveLength(1);
+  });
+
   it("refuses a value of import.meta that depends on the module's place", () => {
     const source = `${COUNTER}export const holds = (): boolean => import.meta.url !== "";\n`;
     expect(() => compileProgram(source)).toThrow("tla-ts can't prove import.meta");
@@ -2733,11 +3178,6 @@ export const step = function () {
 export const isRead = () => read() >= 0;
 `,
       "arguments or new.target in a function that a step makes in the state",
-    ],
-    [
-      "text that depends on a free parameter",
-      `${COUNTER}export const isShort = (value: number) => String(value).length < 9 || count > 0;\n`,
-      "text that depends on the state",
     ],
     [
       "a step that suspends",

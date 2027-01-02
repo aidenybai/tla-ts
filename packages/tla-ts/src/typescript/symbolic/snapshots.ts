@@ -1,6 +1,9 @@
 import type ts from "@typescript/typescript6";
 import type { Heap } from "./heap";
+import { UNKNOWN_TEXT } from "./text-parts";
 import {
+  type KnownMember,
+  TextKey,
   getOrderedKeys,
   isPrimitive,
   JsObject,
@@ -31,7 +34,7 @@ export const createSnapshots = (heap: Heap) => {
     return known;
   };
 
-  const getKeyText = (key: MemberKey) =>
+  const getKeyText = (key: KnownMember) =>
     key instanceof PrivateName
       ? `${key.text}@${key.id}`
       : typeof key === "symbol"
@@ -144,6 +147,7 @@ export const createSnapshots = (heap: Heap) => {
     target.properties = new Map();
     const parts: string[] = [];
     for (const key of keys) {
+      if (key instanceof TextKey) throw heap.refuseValue(UNKNOWN_TEXT);
       const property = object.properties.get(key);
       if (property === undefined) continue;
       const copied = copyProperty(property, depth + 1, copies);
