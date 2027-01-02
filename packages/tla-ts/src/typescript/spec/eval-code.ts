@@ -357,7 +357,48 @@ const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async",
 
 const MOST_LEARNED_UNITS = 65_536;
 
-export const isCodeKey = (key: Value | undefined): boolean =>
+export const RESERVED_WORDS = new Set([
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "debugger",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "import",
+  "in",
+  "instanceof",
+  "new",
+  "null",
+  "return",
+  "switch",
+  "this",
+  "throw",
+  "true",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+]);
+
+const WORD_RE = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
+const GLOBAL_READERS = new Set(["this", "eval", "Function", "globalThis", "global"]);
+
+const isCodeKey = (key: Value | undefined): boolean =>
   key === undefined ||
   (getSequenceElements(key) === undefined &&
     ["eval", ...FUNCTION_GOALS].includes(String(applyFunction(key, "goal"))));
@@ -408,6 +449,22 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   return params.length + body.length > MOST_LEARNED_UNITS
     ? { kind: "group" }
     : { kind: "function", key: { kind, params, body } };
+};
+
+/** Whether code that a program builds may name a binding of its module, or read the global object, which holds some of them in a script. */
+export const canNameBinding = (key: Value | undefined, moduleText: string): boolean => {
+  if (!isCodeKey(key)) return false;
+  const source = getLearnedSource(key);
+  if (source.kind !== "function") return true;
+  const text = `${source.key.params} ${source.key.body}`;
+  const moduleWords = new Set(moduleText.match(WORD_RE));
+  return (
+    text.includes("\\u") ||
+    moduleText.includes("\\u") ||
+    (text.match(WORD_RE) ?? []).some(
+      (word) => GLOBAL_READERS.has(word) || (moduleWords.has(word) && !RESERVED_WORDS.has(word)),
+    )
+  );
 };
 
 const GLOBAL_SCOPE: EvalScope = {

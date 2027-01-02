@@ -103,6 +103,7 @@ import {
   getMayReadArguments,
   hasUseStrict,
   isDirectEval,
+  RESERVED_WORDS,
 } from "./eval-code";
 
 const {
@@ -1011,44 +1012,6 @@ const getFunctionKey = (
     ? named.text
     : undefined;
 };
-
-const RESERVED_WORDS = new Set([
-  "break",
-  "case",
-  "catch",
-  "class",
-  "const",
-  "continue",
-  "debugger",
-  "default",
-  "delete",
-  "do",
-  "else",
-  "enum",
-  "export",
-  "extends",
-  "false",
-  "finally",
-  "for",
-  "function",
-  "if",
-  "import",
-  "in",
-  "instanceof",
-  "new",
-  "null",
-  "return",
-  "switch",
-  "this",
-  "throw",
-  "true",
-  "try",
-  "typeof",
-  "var",
-  "void",
-  "while",
-  "with",
-]);
 
 const CONTEXTUAL_WORDS = new Set([
   "get",

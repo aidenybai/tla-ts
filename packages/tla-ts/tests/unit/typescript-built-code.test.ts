@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { canNameBinding } from "../../src/typescript/spec/eval-code";
+import { createRecord, createTuple } from "../../src/values";
 import { DIST_CLI } from "./cli-harness";
 import { copyFixtures } from "./typescript-cli-harness";
 
@@ -77,5 +79,61 @@ export const check = () =>
       { BUILT_CODE: "on" },
     );
     expect(run).toMatchObject({ node: 0, status: 0 });
+  });
+
+  it("finds the variables where a later piece of built code names them", () => {
+    const run =
+      runModel(`${GROW}const build = (code: string) => ([] as any).filter.constructor(code)();
+export const check = () => build("return 1") + count + build("return count");
+`);
+    expect(run).toMatchObject({ node: 1, status: 14 });
+    expect(run.output).toContain("count is not defined");
+  });
+
+  it("finds a global that other built code sets", () => {
+    const run =
+      runModel(`${GROW}const build = (code: string) => ([] as any).filter.constructor(code)();
+export const check = () => {
+  build("zed = 1");
+  return build("return zed") === 1 ? count : (undefined as any).x;
+};
+`);
+    expect(run).toMatchObject({ node: 0, status: 0 });
+  });
+
+  it("finds a function of the module missing from the global object", () => {
+    const run = runModel(`${GROW}export const check = () => {
+  const root = ([] as any).filter.constructor("return this")();
+  return root[["hel", "per"].join("")] === undefined ? count : (undefined as any).x;
+};
+export function helper() {
+  return 1;
+}
+`);
+    expect(run).toMatchObject({ node: 0, status: 0 });
+  });
+});
+
+describe("the built code that may name a binding of its module", () => {
+  const MODULE = "let count = 0; const check = () => count;";
+  const getUnits = (text: string) =>
+    createTuple(Array.from({ length: text.length }, (_unit, index) => text.charCodeAt(index)));
+  const getKey = (params: string, body: string) =>
+    createRecord([
+      ["goal", "normal"],
+      ["params", getUnits(params)],
+      ["body", getUnits(body)],
+    ]);
+
+  it.each([
+    ["a binding", "", "return count", true],
+    ["a parameter with the name of a binding", "count", "return count", true],
+    ["an escaped name", "", "return c\\u006funt", true],
+    ["the global object", "", "return this", true],
+    ["more built code", "", "return Function('return count')()", true],
+    ["only its parameters", "left, right", "return left + right", false],
+    ["only the words that JavaScript reserves", "", "const made = 1; return made", false],
+  ])("counts %s", (_name, params, body, isNaming) => {
+    expect(canNameBinding(getKey(params, body), MODULE)).toBe(isNaming);
   });
 });
