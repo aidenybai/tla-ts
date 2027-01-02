@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
 import tailwindcss from "@tailwindcss/vite";
-import typescript from "@typescript/typescript6";
 import react from "@vitejs/plugin-react";
 import { createServer, defineConfig, type Plugin } from "vite-plus";
+import { readLibraries, readPatchedTypeScript } from "../tla-ts/scripts/patch-typescript";
 import { TlaConfigError } from "../tla-ts/src/errors";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
@@ -38,14 +38,7 @@ import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
-import {
-  drawBugMap,
-  drawMark,
-  drawMaze,
-  drawStateGraph,
-  drawWeakLink,
-  getPlaces,
-} from "./scripts/card-art";
+import { drawBugMap, drawMark, drawMaze, drawStateGraph, getPlaces } from "./scripts/card-art";
 import { renderArt, renderCard, type SocialCard } from "./scripts/social-card";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
@@ -773,7 +766,7 @@ const recordedRuns = (): Plugin => {
           compile: compileJsTla,
           getExportLines,
           runtime: getJsTlaRuntime(),
-          library: createLibrary(getLibraries()),
+          library: createLibrary(readLibraries()),
           files: getPackageFiles(),
         }),
       );
@@ -855,22 +848,25 @@ const packageFiles = (): Plugin => ({
 
 const TYPESCRIPT_LIBRARIES = "virtual:typescript-libraries";
 
-const getLibraries = () => {
-  const directory = dirname(typescript.getDefaultLibFilePath({}));
-  return new Map(
-    readdirSync(directory)
-      .filter((fileName) => /^lib\..*\.d\.ts$/.test(fileName))
-      .sort()
-      .map((fileName) => [fileName, readFileSync(join(directory, fileName), "utf8")]),
-  );
-};
-
 const typescriptLibraries = (): Plugin => ({
   name: "typescript-libraries",
   resolveId: (id) => (id === TYPESCRIPT_LIBRARIES ? `\0${TYPESCRIPT_LIBRARIES}` : undefined),
   load: (id) =>
     id === `\0${TYPESCRIPT_LIBRARIES}`
-      ? `export default new Map(${JSON.stringify([...getLibraries()])});`
+      ? `export default new Map(${JSON.stringify([...readLibraries()])});`
+      : undefined,
+});
+
+const TYPESCRIPT = "@typescript/typescript6";
+
+const patchedTypeScript = (): Plugin => ({
+  name: "patched-typescript",
+  enforce: "pre",
+  apply: "build",
+  resolveId: (id) => (id === TYPESCRIPT ? `\0${TYPESCRIPT}` : undefined),
+  load: async (id) =>
+    id === `\0${TYPESCRIPT}`
+      ? { code: await readPatchedTypeScript(), moduleType: "js" }
       : undefined,
 });
 
@@ -890,7 +886,7 @@ const logoFiles = (): Plugin => ({
 });
 
 const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
-const ROUTES = ["/playground", "/blog", "/blog/cyber", ...SHELL_ROUTES];
+const ROUTES = ["/playground", "/blog", ...SHELL_ROUTES];
 const CHAPTER_ROUTES = [
   ...DOCS_SLUGS.slice(1).map(getDocsRoute),
   ...BUG_SLUGS.map((slug) => `${BUGS_ROUTE}/${slug}`),
@@ -935,10 +931,9 @@ const writeCards = async (directory: string) => {
   };
   const points = getMapPoints();
   const places = getPlaces(points, 450);
-  const [stateGraph, weakLink, maze, mark, bugMap, dimBugMap] = await Promise.all(
+  const [stateGraph, maze, mark, bugMap, dimBugMap] = await Promise.all(
     [
       drawStateGraph(),
-      drawWeakLink(),
       drawMaze(),
       drawMark(),
       drawBugMap(points, getPlaces(points, 330), "#8a8a8a"),
@@ -954,15 +949,6 @@ const writeCards = async (directory: string) => {
         summary: "Aiden Bai · December 6, 2026",
       },
       stateGraph,
-    ),
-    writeCard(
-      "/blog/cyber",
-      {
-        label: "Blog",
-        title: "I’m really worried about the upcoming cyber apocalypse",
-        summary: "Aiden Bai · December 19, 2026",
-      },
-      weakLink,
     ),
     writeCard(
       "/playground",
@@ -1015,11 +1001,8 @@ const loadPrerender = async () => {
   }
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([
-  ["/blog", ["schola-italic.woff2"]],
-  ["/blog/cyber", ["schola-italic.woff2"]],
-]);
+const PRELOADED_FONTS = ["whole-earth-modern.woff2", "inter.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["whole-earth-modern-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 
@@ -1176,5 +1159,8 @@ export default defineConfig({
   },
   // @pierre/icons imports its own files without extensions, which Node's ESM loader rejects.
   ssr: { noExternal: ["@pierre/icons"] },
-  worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },
+  worker: {
+    format: "es",
+    plugins: () => [patchedTypeScript(), typescriptLibraries(), packageFiles()],
+  },
 });

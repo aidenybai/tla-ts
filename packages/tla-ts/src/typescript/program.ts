@@ -1146,7 +1146,7 @@ const tryCreateFastProgram = (
   }
   const preludeFile =
     oldFast?.getSourceFile(CORE_PRELUDE.path) ??
-    ts.createSourceFile(CORE_PRELUDE.path, CORE_PRELUDE.text, LIBRARY_PARSE_OPTIONS, true);
+    ts.createSourceFile(CORE_PRELUDE.path, CORE_PRELUDE.text, LIBRARY_PARSE_OPTIONS, false);
   const fastHost: ts.CompilerHost = {
     getSourceFile: (fileName) => {
       if (fileName === root) return rootFile;
@@ -1242,6 +1242,8 @@ export interface Library {
   files: Map<string, ts.SourceFile>;
   texts: ReadonlyMap<string, string> | undefined;
 }
+
+const isDeclarationPath = (path: string) => /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path);
 
 const LIBRARY_PARSE_OPTIONS: ts.CreateSourceFileOptions = {
   languageVersion: ts.ScriptTarget.ESNext,
@@ -1361,10 +1363,36 @@ const parseProjectImports = (configPath: string, _file: string, system: ProgramS
   if (found !== undefined) return found;
   const project = parseConfig(configPath, system.readDirectory, system);
   if (project === undefined) return undefined;
+  const options = { ...project.options, noLib: true, lib: undefined, types: [] };
+  const host = ts.createCompilerHost(options);
+  const resolutions = ts.createModuleResolutionCache(
+    host.getCurrentDirectory(),
+    host.getCanonicalFileName,
+    options,
+  );
   const program = ts.createProgram({
     rootNames: project.fileNames,
-    options: { ...project.options, noLib: true, lib: undefined, types: [] },
+    options,
     projectReferences: project.projectReferences,
+    host: {
+      ...host,
+      getModuleResolutionCache: () => resolutions,
+      resolveModuleNameLiterals: (literals, containingFile, reference, fileOptions, sourceFile) =>
+        literals.map((literal) => {
+          const resolved = ts.resolveModuleName(
+            literal.text,
+            containingFile,
+            fileOptions,
+            host,
+            resolutions,
+            reference,
+            ts.getModeForUsageLocation(sourceFile, literal, fileOptions),
+          );
+          return resolved.resolvedModule?.isExternalLibraryImport === true
+            ? { resolvedModule: undefined }
+            : resolved;
+        }),
+    },
   });
   const parsed = {
     project,
@@ -1403,8 +1431,9 @@ const findProject = (
 };
 
 export const getProject = (path: string, system: ProgramSystem) => {
-  if (!system.fileExists(path)) return undefined;
-  const file = system.resolvePath(path).replaceAll("\\", "/");
+  const source = path === system.generatedEntry?.path ? system.generatedEntry.projectFile : path;
+  if (!system.fileExists(source)) return undefined;
+  const file = system.resolvePath(source).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
   const project =
     configPath === undefined ? undefined : findProject(configPath, file, system, parseProject);
@@ -1646,29 +1675,71 @@ const isStarOrTypeExport = (statement: ts.Statement) =>
     statement.exportClause === undefined ||
     isNamespaceExport(statement.exportClause));
 
+const findParsedFile = (fileName: string, system: ProgramSystem) => {
+  const parsed = system.parsedFiles.get(fileName);
+  if (parsed !== undefined || runProjects === undefined) return parsed;
+  for (const run of runProjects.values()) {
+    const file = run.program.getSourceFile(fileName);
+    if (file !== undefined) return file;
+  }
+  return undefined;
+};
+
+const isParsedAlike = (
+  parsed: ts.SourceFile,
+  given: ts.ScriptTarget | ts.CreateSourceFileOptions,
+) =>
+  !isJavaScriptFile(parsed.fileName) &&
+  Reflect.get(parsed, "externalModuleIndicator") !== true &&
+  Reflect.get(parsed, "redirectInfo") === undefined &&
+  (typeof given === "object"
+    ? parsed.languageVersion === given.languageVersion &&
+      parsed.impliedNodeFormat === given.impliedNodeFormat
+    : parsed.languageVersion === given);
+
 const emitInProject = (path: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   if (!system.isHost) {
     throw new TlaTypeScriptError(
       `tla-ts can't tell which exports of ${path} tsc keeps without the host's files, as its project sets neither isolatedModules nor verbatimModuleSyntax`,
     );
   }
+  const emitOptions: ts.CompilerOptions = {
+    ...options,
+    noEmit: false,
+    noEmitOnError: false,
+    outDir: undefined,
+    outFile: undefined,
+    rootDir: undefined,
+    declaration: false,
+    declarationMap: false,
+    emitDeclarationOnly: false,
+    sourceMap: false,
+    inlineSourceMap: false,
+    composite: false,
+    incremental: false,
+    preserveConstEnums: true,
+    noCheck: true,
+  };
+  const host = ts.createCompilerHost(emitOptions);
   const program = ts.createProgram({
     rootNames: [path],
-    options: {
-      ...options,
-      noEmit: false,
-      noEmitOnError: false,
-      outDir: undefined,
-      outFile: undefined,
-      rootDir: undefined,
-      declaration: false,
-      declarationMap: false,
-      emitDeclarationOnly: false,
-      sourceMap: false,
-      inlineSourceMap: false,
-      composite: false,
-      incremental: false,
-      preserveConstEnums: true,
+    options: emitOptions,
+    host: {
+      ...host,
+      getSourceFile: (fileName, given, onError) => {
+        const parsed = findParsedFile(fileName, system);
+        return parsed !== undefined &&
+          isParsedAlike(parsed, given) &&
+          parsed.text === host.readFile(fileName)
+          ? parsed
+          : host.getSourceFile(
+              fileName,
+              isDeclarationPath(fileName) && typeof given === "object"
+                ? { ...given, jsDocParsingMode: ts.JSDocParsingMode.ParseNone }
+                : given,
+              onError,
+            );
+      },
     },
   });
   const written: string[] = [];
@@ -1866,7 +1937,7 @@ export const getCompiledText = (path: string, text: string, system = getHostSyst
     }
     return emit(path, text, { ...options, module: ts.ModuleKind.CommonJS }, system);
   }
-  return /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path)
+  return /\.[cm]?ts$/.test(path) && !isDeclarationPath(path)
     ? compileTypeScript(path, text, system)
     : text;
 };
@@ -2057,6 +2128,79 @@ const areImportsResolvedWithoutTypes = (program: ts.Program, rootFile: ts.Source
   };
   for (const node of pending) if (isUnresolved(node)) return false;
   return true;
+};
+
+const GLOBAL_SCOPE_TEXT = /\bglobalThis\b|\bimport\.meta\b|\bdeclare\s+global\b|<reference\s/;
+
+const getLanguageLibrary = (options: ts.CompilerOptions) =>
+  options.noLib === true || options.lib !== undefined
+    ? undefined
+    : ts
+        .getDefaultLibFileName(options)
+        .replace(/^lib\.d\.ts$/, "lib.es5.d.ts")
+        .replace(/^lib\.es6\.d\.ts$/, "lib.es2015.d.ts")
+        .replace(/\.full\.d\.ts$/, ".d.ts");
+
+const isPropertyOrOwnName = (node: ts.Identifier) => {
+  const parent = node.parent;
+  return (
+    ("name" in parent && parent.name === node && !isShorthandPropertyAssignment(parent)) ||
+    (ts.isQualifiedName(parent) && parent.right === node) ||
+    ((isImportSpecifier(parent) || isExportSpecifier(parent)) && parent.propertyName === node) ||
+    isMemberName(node)
+  );
+};
+
+const isModuleName = (node: ts.Node): node is ts.StringLiteralLike => {
+  if (!ts.isStringLiteralLike(node)) return false;
+  const parent = node.parent;
+  return (
+    isImportDeclaration(parent) ||
+    isExportDeclaration(parent) ||
+    isExternalModuleReference(parent) ||
+    (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) ||
+    (isCallExpression(parent) && parent.expression.kind === SK.ImportKeyword)
+  );
+};
+
+const areTypesResolvedWithoutBrowser = (program: ts.Program, hasTypePackages: () => boolean) => {
+  const checker = program.getTypeChecker();
+  let hasUnresolvedValue = false;
+  let isReadingValueType = false;
+  const isUnresolvedName = (node: ts.Identifier) =>
+    !isPropertyOrOwnName(node) &&
+    !isResolvedSymbol(
+      isShorthandPropertyAssignment(node.parent)
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node),
+    );
+  const hasUnresolvedType = (node: ts.Node, place: { isInType: boolean }): boolean => {
+    if (isModuleName(node)) {
+      return checker.getSymbolAtLocation(node) === undefined && hasTypePackages();
+    }
+    if (isIdentifier(node)) {
+      if (!isUnresolvedName(node)) return false;
+      hasUnresolvedValue = true;
+      return place.isInType;
+    }
+    if (ts.isConstTypeReference(node)) return false;
+    isReadingValueType ||= ts.isTypeQueryNode(node) || ts.isConditionalTypeNode(node);
+    const inner =
+      !place.isInType && (ts.isTypeNode(node) || ts.isJSDoc(node)) ? { isInType: true } : place;
+    const visit = (child: ts.Node) => hasUnresolvedType(child, inner);
+    return forEachChild(node, visit) === true || getOwnJsDoc(node).some(visit);
+  };
+  const isEveryTypeResolved = program
+    .getSourceFiles()
+    .every(
+      (file) =>
+        program.isSourceFileDefaultLibrary(file) ||
+        file.fileName === JSON_DECLARATIONS.path ||
+        (ts.isExternalModule(file) &&
+          !GLOBAL_SCOPE_TEXT.test(file.text) &&
+          !hasUnresolvedType(file, { isInType: false })),
+    );
+  return isEveryTypeResolved && !(hasUnresolvedValue && isReadingValueType);
 };
 
 // Node reads the names of ES2015 and later, whatever the project's target.
@@ -2256,7 +2400,7 @@ const createRootsProgram = (
       if (file !== undefined) library.files.set(fileName, file);
       return file;
     }
-    if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
+    if (isDeclarationPath(fileName)) {
       const text = host.readFile(fileName);
       if (text !== undefined) {
         const reused = tryReuseOldFile(fileName, text, LIBRARY_PARSE_OPTIONS);
@@ -2372,6 +2516,21 @@ const createRootsProgram = (
   };
   const programOptions = getProgramOptions(project);
   let oldProgram: ts.Program | undefined = reusedOldProgram;
+  const languageLibrary =
+    roots[0] === system.generatedEntry?.path && loading.isLoadingTypes !== true
+      ? getLanguageLibrary(programOptions)
+      : undefined;
+  if (languageLibrary !== undefined) {
+    const withoutBrowser = ts.createProgram({
+      rootNames: [...roots, JSON_DECLARATIONS.path],
+      options: { ...programOptions, lib: [languageLibrary], types: [] },
+      projectReferences: project?.projectReferences,
+      host: programHost,
+    });
+    const hasTypePackages = () =>
+      ts.getAutomaticTypeDirectiveNames(programOptions, programHost).length > 0;
+    if (areTypesResolvedWithoutBrowser(withoutBrowser, hasTypePackages)) return withoutBrowser;
+  }
   if (
     libraries === undefined &&
     roots.length === 1 &&

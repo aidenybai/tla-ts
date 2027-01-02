@@ -173,16 +173,25 @@ const isObjectCallback = (node: ts.Expression | undefined) => {
 const parse = (source: string, fileName: string) =>
   ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true);
 
+const LANGUAGE_SPECIFIER = new RegExp(
+  `["'](?:${LANGUAGE_MODULES.map((name) =>
+    Array.from(name, (letter) => `(?:\\\\\\s+)*(?:${letter}|\\\\[^][\\da-fA-F{}]*)`).join(""),
+  ).join("|")})["']`,
+);
+
+const mayImportLanguage = (source: string) =>
+  /\bTLA\b/.test(source) && LANGUAGE_SPECIFIER.test(source);
+
 /** Whether a file imports TLA from tla. */
 export const hasLanguageImport = (source: string, fileName: string) =>
-  /\bTLA\b/.test(source) &&
+  mayImportLanguage(source) &&
   parse(source, fileName).statements.some(
     (statement) => getLanguageImport(statement) !== undefined,
   );
 
 /** Whether a file states its laws and contracts in TypeScript that runs, rather than in formulas over a state. */
 export const isRunnableLanguageFile = (source: string, fileName: string) => {
-  if (!/\bTLA\b/.test(source)) return false;
+  if (!mayImportLanguage(source)) return false;
   const file = parse(source, fileName);
   const languageName = file.statements
     .map(getLanguageImport)
@@ -342,7 +351,7 @@ const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadEl
 
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
 export const desugar = (source: string, fileName: string, purpose: DesugarPurpose): string => {
-  if (!/\bTLA\b/.test(source)) return source;
+  if (!mayImportLanguage(source)) return source;
   const mode = purpose === "check" ? "check" : "prove";
   const file = parse(source, fileName);
   const languageImport = file.statements.find((statement) => getLanguageImport(statement));

@@ -1,7 +1,7 @@
 import type { Place } from "./bug-map";
 
 const TEXT = "1,000+";
-const FONT = 'bold 160px "TeX Gyre Schola", "Schola Fallback", Georgia, serif';
+const FONT = '160px "Whole Earth Modern", "Whole Earth Fallback", Georgia, serif';
 const WIDTH = 720;
 const HEIGHT = 240;
 const LAYERS = 2;

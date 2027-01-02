@@ -78,7 +78,14 @@ export const renderCard = async (card: SocialCard, art: Buffer) => {
           <svg width="27" height="27" viewBox="0 0 9 9" fill={FOREGROUND}>
             <path d={LOGO_PATH} />
           </svg>
-          <div style={{ marginLeft: 12, fontFamily: "Schola", fontSize: 30, color: FOREGROUND }}>
+          <div
+            style={{
+              marginLeft: 12,
+              fontFamily: "Whole Earth Modern",
+              fontSize: 30,
+              color: FOREGROUND,
+            }}
+          >
             TLA-ts
           </div>
           {card.label && <div style={{ margin: "0 12px" }}>/</div>}
@@ -99,7 +106,7 @@ export const renderCard = async (card: SocialCard, art: Buffer) => {
           style={{
             display: "block",
             marginTop: 36,
-            fontFamily: "Schola",
+            fontFamily: "Whole Earth Modern",
             fontSize: card.title.length > LONG_TITLE ? 38 : 48,
             lineHeight: 1.2,
             lineClamp: 4,
