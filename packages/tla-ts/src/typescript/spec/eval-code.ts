@@ -44,9 +44,9 @@ const SK_CONSTRUCTOR = SK.Constructor;
 
 const EVAL_CANDIDATE_RE = /\beval\b|\\u(?:00(?:65|76|61|6[cC])|\{0*(?:65|76|61|6[cC])\})/g;
 const FUNCTION_CANDIDATE_RE =
-  /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
+  /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\.\s*constructor\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
 const EVAL_OR_FUNCTION_CANDIDATE_RE =
-  /\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
+  /\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\.\s*constructor\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
 
 const findMatchPositions = (regex: RegExp, text: string): number[] => {
   regex.lastIndex = 0;
@@ -236,8 +236,17 @@ const getFunctionCall = (node: ts.CallExpression | ts.NewExpression) => {
     node.kind === SK_CALL_EXPRESSION &&
     callee.kind === SK_PROPERTY_ACCESS_EXPRESSION &&
     (callee as ts.PropertyAccessExpression).name.text === "call";
-  const name = getCalleeName(isCall ? (callee as ts.PropertyAccessExpression).expression : callee);
-  const kind = name === undefined ? undefined : FUNCTION_KINDS.get(name);
+  const made = isCall ? (callee as ts.PropertyAccessExpression).expression : callee;
+  const name = getCalleeName(made);
+  const isConstructorCall =
+    node.kind === SK_CALL_EXPRESSION &&
+    made.kind === SK_PROPERTY_ACCESS_EXPRESSION &&
+    name === "constructor";
+  const kind = isConstructorCall
+    ? "normal"
+    : name === undefined
+      ? undefined
+      : FUNCTION_KINDS.get(name);
   const args = node.arguments ?? [];
   return kind === undefined ? undefined : { kind, args: isCall ? args.slice(1) : args };
 };
@@ -357,44 +366,6 @@ const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async",
 
 const MOST_LEARNED_UNITS = 65_536;
 
-export const RESERVED_WORDS = new Set([
-  "break",
-  "case",
-  "catch",
-  "class",
-  "const",
-  "continue",
-  "debugger",
-  "default",
-  "delete",
-  "do",
-  "else",
-  "enum",
-  "export",
-  "extends",
-  "false",
-  "finally",
-  "for",
-  "function",
-  "if",
-  "import",
-  "in",
-  "instanceof",
-  "new",
-  "null",
-  "return",
-  "switch",
-  "this",
-  "throw",
-  "true",
-  "try",
-  "typeof",
-  "var",
-  "void",
-  "while",
-  "with",
-]);
-
 const WORD_RE = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
 const GLOBAL_READERS = new Set(["this", "eval", "Function", "globalThis", "global"]);
 
@@ -451,19 +422,38 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
     : { kind: "function", key: { kind, params, body } };
 };
 
+export const getBindingNames = (sourceFile: ts.SourceFile): ReadonlySet<string> => {
+  const names = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isVariableDeclaration(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isEnumDeclaration(node) ||
+        ts.isModuleDeclaration(node)) &&
+      node.name !== undefined &&
+      ts.isIdentifier(node.name)
+    )
+      names.add(node.name.text);
+    forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return names;
+};
+
 /** Whether code that a program builds may name a binding of its module, or read the global object, which holds some of them in a script. */
-export const canNameBinding = (key: Value | undefined, moduleText: string): boolean => {
+export const canNameBinding = (
+  key: Value | undefined,
+  bindingNames: ReadonlySet<string>,
+): boolean => {
   if (!isCodeKey(key)) return false;
   const source = getLearnedSource(key);
   if (source.kind !== "function") return true;
   const text = `${source.key.params} ${source.key.body}`;
-  const moduleWords = new Set(moduleText.match(WORD_RE));
   return (
     text.includes("\\u") ||
-    moduleText.includes("\\u") ||
-    (text.match(WORD_RE) ?? []).some(
-      (word) => GLOBAL_READERS.has(word) || (moduleWords.has(word) && !RESERVED_WORDS.has(word)),
-    )
+    (text.match(WORD_RE) ?? []).some((word) => GLOBAL_READERS.has(word) || bindingNames.has(word))
   );
 };
 

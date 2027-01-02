@@ -49,7 +49,7 @@ import {
   type JsTlaSpec,
   type LearnedKeys,
 } from "./compile";
-import { canNameBinding, hasEvalOrFunctionCalls } from "./eval-code";
+import { canNameBinding, getBindingNames, hasEvalOrFunctionCalls } from "./eval-code";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -4589,18 +4589,19 @@ const getModelConstants = (config: string) => [
 
 const learnBuiltCode = (
   model: JsTlaModel,
-  moduleText: string,
+  getNames: () => ReadonlySet<string>,
   known: LearnedKeys,
   compileModule: (builtCode: LearnedKeys) => JsTlaModel | JsTlaScript,
 ): JsTlaModel => ({
   ...model,
   learnKeys: (keys) => {
     const learned = addLearnedKeys(known, keys);
-    const compiled = keys.some((key) => canNameBinding(key, moduleText))
+    const names = getNames();
+    const compiled = keys.some((key) => canNameBinding(key, names))
       ? compileModule(learned)
       : undefined;
     return compiled === undefined || compiled.isScript
-      ? learnBuiltCode(model.learnKeys(keys), moduleText, learned, compileModule)
+      ? learnBuiltCode(model.learnKeys(keys), getNames, learned, compileModule)
       : compiled;
   },
 });
@@ -4643,8 +4644,12 @@ export const compileModelToJsTla = (
     if ("value" in compiled) {
       const model = plan.finish(compiled.value);
       return plan.isModuleAsScript
-        ? learnBuiltCode(model, plan.code, {}, (builtCode) =>
-            compileModelToJsTla(source, fileName, runtime, { ...options, builtCode }),
+        ? learnBuiltCode(
+            model,
+            () => getBindingNames(parseFile(fileName, plan.code)),
+            {},
+            (builtCode) =>
+              compileModelToJsTla(source, fileName, runtime, { ...options, builtCode }),
           )
         : model;
     }

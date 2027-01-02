@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { canNameBinding } from "../../src/typescript/spec/eval-code";
+import { canNameBinding, getBindingNames } from "../../src/typescript/spec/eval-code";
+import { parseFile } from "../../src/typescript/program";
 import { createRecord, createTuple } from "../../src/values";
 import { DIST_CLI } from "./cli-harness";
 import { copyFixtures } from "./typescript-cli-harness";
@@ -111,6 +112,32 @@ export const check = () =>
     expect(run).toMatchObject({ node: 0, status: 0 });
   });
 
+  it.each([
+    [
+      "an async function",
+      "(async () => 1) as any",
+      '("return 1")()',
+      "typeof built.then",
+      "function",
+    ],
+    ["a generator", "(function* () {}) as any", '("yield 1")()', "typeof built.next", "function"],
+    [
+      "an object that names a method so",
+      "{ constructor: (text: string) => text.length }",
+      '("return (")',
+      "built",
+      8,
+    ],
+  ])("calls the constructor of %s", (_name, owner, call, read, expected) => {
+    const run = runModel(`${GROW}const owner = ${owner};
+export const check = () => {
+  const built = owner.constructor${call};
+  return ${read} === ${JSON.stringify(expected)} ? count : (undefined as any).x;
+};
+`);
+    expect(run).toMatchObject({ node: 0, status: 0 });
+  });
+
   it("finds a function of the module missing from the global object", () => {
     const run = runModel(`${GROW}export const check = () => {
   const root = ([] as any).filter.constructor("return this")();
@@ -125,7 +152,17 @@ export function helper() {
 });
 
 describe("the built code that may name a binding of its module", () => {
-  const MODULE = "let count = 0; const check = () => count;";
+  const NAMES = getBindingNames(
+    parseFile(
+      "model.ts",
+      `let count = 0;
+const { first, second: [third] } = { first: 1, second: [2] };
+class Box {}
+function helper() {}
+for (var index = 0; index < 2; index++) helper();
+const check = (size: number) => count + ([] as any).filter.constructor("left", "return left")(size);`,
+    ),
+  );
   const getUnits = (text: string) =>
     createTuple(Array.from({ length: text.length }, (_unit, index) => text.charCodeAt(index)));
   const getKey = (params: string, body: string) =>
@@ -141,9 +178,13 @@ describe("the built code that may name a binding of its module", () => {
     ["an escaped name", "", "return c\\u006funt", true],
     ["the global object", "", "return this", true],
     ["more built code", "", "return Function('return count')()", true],
-    ["only its parameters", "left, right", "return left + right", false],
+    ["a name in a pattern", "", "return third", true],
+    ["a class", "", "return new Box()", true],
+    ["a function", "", "return helper()", true],
+    ["a var in a loop", "", "return index", true],
+    ["a name that the module has only in the built code", "left", "return left", false],
     ["only the words that JavaScript reserves", "", "const made = 1; return made", false],
   ])("counts %s", (_name, params, body, isNaming) => {
-    expect(canNameBinding(getKey(params, body), MODULE)).toBe(isNaming);
+    expect(canNameBinding(getKey(params, body), NAMES)).toBe(isNaming);
   });
 });
