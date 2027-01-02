@@ -36,6 +36,7 @@ import { getMayReadArguments } from "./eval-code";
 import { hasIdentifier, type Lookup, readStepGuards, type StepGuard } from "./guards";
 import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
+import { getOriginalSymbol } from "./original-symbol";
 import { createParameterLookups } from "./parameter-lookups";
 import { createPassedLookups, getMissedNote } from "./passed-values";
 import { createStateWrites } from "./state-writes";
@@ -376,12 +377,25 @@ export interface SharedCall extends SharedArgument {
 
 interface ExportFacts {
   rung: Rung;
+  searchIndex: number;
   parameters: Parameter[];
   domains: (Domain | Infinite)[];
   nameStarts: readonly number[];
   assumed: string[];
   isPartial: boolean;
   guarded: ReadonlyMap<Parameter, Guard>;
+}
+
+interface SizedFacts {
+  facts: ExportFacts;
+  rungIndex: number;
+  unlistedCount: number;
+}
+
+interface ConstructionStep {
+  isRun: boolean;
+  groups: Factory[][];
+  extras: Factory[];
 }
 
 interface ReachedModule {
@@ -450,6 +464,7 @@ interface DeferredField {
   token: string;
   constructor: Constructor;
   domains: readonly Domain[];
+  nameOffset: number;
 }
 
 interface UntypedCall {
@@ -682,14 +697,18 @@ const RUNGS: readonly Rung[] = [
   { values: [0], length: 1, numbers: { text: "0..1", size: 2 } },
 ];
 
-const ALL_RUNGS = (1 << RUNGS.length) - 1;
+const SEARCH_RUNGS = [...RUNGS, ...RUNGS];
+
+const ALL_RUNGS = (1 << SEARCH_RUNGS.length) - 1;
+
+const EXTRA_RUNGS = ALL_RUNGS & -(1 << RUNGS.length);
 
 const NO_DOMAINS: Domain[] = [];
 
 const NOT_LISTED: (Domain | Infinite)[] = [];
 
 const NOT_CONSTRUCTED: Construction = {
-  domains: RUNGS.map(() => undefined),
+  domains: SEARCH_RUNGS.map(() => undefined),
   partialMask: 0,
 };
 
@@ -706,17 +725,34 @@ const NO_EFFECTS: readonly DomainEffect[] = [];
 const getStoredDepth = (depth: number, base: number) =>
   Number.isFinite(depth) ? depth - base : undefined;
 
-const getUniform = (found: Domain | Infinite) => RUNGS.map(() => found);
+const getUniform = (found: Domain | Infinite) => SEARCH_RUNGS.map(() => found);
 
 const getRungMask = (mask: number, isIncluded: (index: number) => boolean) => {
   let included = 0;
-  for (let index = 0; index < RUNGS.length; index++) {
+  for (let index = 0; index < SEARCH_RUNGS.length; index++) {
     if (mask & (1 << index) && isIncluded(index)) included |= 1 << index;
   }
   return included;
 };
 
 const getLowestRung = (mask: number) => 31 - Math.clz32(mask & -mask);
+
+const getSameRungs = (
+  mask: number,
+  inputs: readonly (readonly unknown[] | undefined)[],
+  index: number,
+) => {
+  let group = 0;
+  for (let other = index; other < SEARCH_RUNGS.length; other++) {
+    let isSame = (mask & (1 << other)) !== 0;
+    for (let position = 0; isSame && position < inputs.length; position++) {
+      const input = inputs[position];
+      isSame = input === undefined || input[other] === input[index];
+    }
+    if (isSame) group |= 1 << other;
+  }
+  return group;
+};
 
 const mapRungs = <Result>(
   mask: number,
@@ -725,18 +761,34 @@ const mapRungs = <Result>(
 ) => {
   const results: Result[] = [];
   let assigned = 0;
-  for (let index = 0; index < RUNGS.length; index++) {
+  for (let index = 0; index < SEARCH_RUNGS.length; index++) {
     if ((mask & (1 << index)) === 0 || assigned & (1 << index)) continue;
-    const group = getRungMask(mask & ~assigned, (other) =>
-      inputs.every((input) => input === undefined || input[other] === input[index]),
-    );
+    const group = getSameRungs(mask & ~assigned, inputs, index);
     assigned |= group;
     const result = get(index, group);
-    for (let other = index; other < RUNGS.length; other++) {
+    for (let other = index; other < SEARCH_RUNGS.length; other++) {
       if (group & (1 << other)) results[other] = result;
     }
   }
   return results;
+};
+
+const getMissingRungs = (
+  mask: number,
+  found: readonly ConstructedPart[][],
+  isOther: (part: ConstructedPart) => boolean,
+) => {
+  let missing = 0;
+  for (let index = 0; index < SEARCH_RUNGS.length; index++) {
+    if ((mask & (1 << index)) === 0) continue;
+    const lower = 1 << (index - 1);
+    const isMissing =
+      index > 0 && (mask & lower) !== 0 && found[index] === found[index - 1]
+        ? (missing & lower) !== 0
+        : found[index].every(isOther);
+    if (isMissing) missing |= 1 << index;
+  }
+  return missing;
 };
 
 const FIELD_MARK = "\u0001";
@@ -1933,7 +1985,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     mask: number,
     fieldSearch: FieldSearch = {},
   ) => {
-    let found = RUNGS.map((): Domain[] | Infinite => NO_DOMAINS);
+    let found = SEARCH_RUNGS.map((): Domain[] | Infinite => NO_DOMAINS);
     for (let position = 0; position < types.length; position++) {
       const listing = getRungMask(mask, (index) => Array.isArray(found[index]));
       if (listing === 0) break;
@@ -2163,9 +2215,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   ): Domain => {
     const length = getBoundName("length", group);
     return {
-      text: `UNION {[1..${length} -> (${element.text})] : ${length} \\in ${shortest}..${RUNGS[index].length}}`,
+      text: `UNION {[1..${length} -> (${element.text})] : ${length} \\in ${shortest}..${SEARCH_RUNGS[index].length}}`,
       size: Array.from(
-        { length: RUNGS[index].length + 1 - shortest },
+        { length: SEARCH_RUNGS[index].length + 1 - shortest },
         (_value, count) => element.size ** (shortest + count),
       ).reduce((sum, count) => sum + count, 0),
     };
@@ -2231,7 +2283,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const boundNames: number[] = [];
   const boundIndexes: number[] = [];
-  const getBoundPrefix = (name: number) => BOUND_PREFIXES[name >> RUNGS.length];
+  const getBoundPrefix = (name: number) => BOUND_PREFIXES[name >> SEARCH_RUNGS.length];
   const reserveBoundName = (name: number) => {
     boundNames.push(name);
     boundIndexes.push(names.getFreshIndex(getBoundPrefix(name)));
@@ -2239,7 +2291,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const markBoundName = (id: number) => `${NAME_MARK}${id}${NAME_MARK}`;
   const getBoundName = (prefix: BoundPrefix, group: number) => {
     const id = boundNames.length;
-    reserveBoundName((BOUND_PREFIXES.indexOf(prefix) << RUNGS.length) | group);
+    reserveBoundName((BOUND_PREFIXES.indexOf(prefix) << SEARCH_RUNGS.length) | group);
     return markBoundName(id);
   };
   const copyBoundNames = (text: string, offset: number) =>
@@ -2270,16 +2322,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
     return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
-  const assumed = RUNGS.map(() => new Set<string>());
+  const assumed = SEARCH_RUNGS.map(() => new Set<string>());
   const getAssumed = (index: number) => [...assumed[index]].filter((note) => note !== PARTIAL_NOTE);
   const addAssumed = (group: number, note: string) => {
-    for (let index = 0; index < RUNGS.length; index++) {
+    for (let index = 0; index < SEARCH_RUNGS.length; index++) {
       if (group & (1 << index)) assumed[index].add(note);
     }
     addEffect({ kind: "note", group, note });
   };
   const dropAssumed = (mask: number, takenCounts: readonly number[], effectStart: number) => {
-    for (let index = 0; index < RUNGS.length; index++) {
+    for (let index = 0; index < SEARCH_RUNGS.length; index++) {
       const notes = assumed[index];
       if ((mask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
       for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
@@ -2543,7 +2595,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               isOptional: checker.isOptionalParameter(parameter.node),
             })),
           ).map((parameters) => ({
-            symbol: getSymbol(definition.identifier),
+            symbol:
+              getSymbol(definition.identifier) ??
+              checker
+                .getSymbolAtLocation(definition.identifier.getSourceFile())
+                ?.exports?.get(ts.InternalSymbolName.Default),
             ...(definition.imported === undefined
               ? { path: [getBindingName(definition.identifier)] }
               : {
@@ -2567,7 +2623,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
     }),
   ];
-  const getConstructorGroups = (own: Factory[]) => {
+  const getConstructorTiers = (own: Factory[]) => {
     const bound = new Set(
       compiled.statements.flatMap((statement) => {
         const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
@@ -2677,7 +2733,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),
         );
     });
-    const groups = [own, ...statementImports, ...modules];
     const runners = [own, ...statementImports].flat().filter((constructor) => {
       const parameter = constructor.parameters.at(0);
       return (
@@ -2706,7 +2761,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? []
         : [{ ...constructor, returned: given[0], runner }];
     };
-    return groups.map((group) => [...group, ...group.flatMap(getRun)]);
+    return [[own], statementImports, modules].map((tier) =>
+      tier.map((group) => [...group, ...group.flatMap(getRun)]),
+    );
   };
   const getPosition = (symbol: ts.Symbol) => {
     const declaration = (
@@ -2973,7 +3030,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     constructors.set(field, constructor);
     return field;
   };
-  const deferredFields = RUNGS.map((): DeferredField[] => []);
+  const deferredFields = SEARCH_RUNGS.map((): DeferredField[] => []);
   const fieldBases = new Map<string, string>();
   const resolvedFields = new Map<string, string>();
   const getRungField = (constructor: Constructor, domains: readonly Domain[], group: number) => {
@@ -2981,7 +3038,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (index === eagerRung) return getField(constructor, domains);
     const token = `${FIELD_MARK}${fieldBases.size}${FIELD_MARK}`;
     fieldBases.set(token, getFieldBase(constructor));
-    addDeferred(index, { token, constructor, domains });
+    addDeferred(index, { token, constructor, domains, nameOffset: 0 });
     return token;
   };
   const addDeferred = (index: number, deferred: DeferredField) => {
@@ -2996,11 +3053,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         deferred.token,
         getField(
           deferred.constructor,
-          deferred.domains.map((domain) => ({ ...domain, text: resolveFields(domain.text) })),
+          deferred.domains.map((domain) => ({
+            ...domain,
+            text: resolveFields(copyBoundNames(domain.text, deferred.nameOffset)),
+          })),
         ),
       );
     }
   };
+  const getOriginal = (symbol: ts.Symbol | undefined) =>
+    symbol === undefined ? undefined : getOriginalSymbol(checker, symbol);
   const getConstruction = (type: ts.Type, mask: number): Construction => {
     const symbol = getTarget(type);
     readConstructedCut(symbol);
@@ -3015,13 +3077,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return NOT_CONSTRUCTED;
     }
     const incomparable: IncomparableConstructor[] = [];
-    let found = RUNGS.map(() => NO_PARTS);
+    let found = SEARCH_RUNGS.map(() => NO_PARTS);
     let uncoveredMask = mask;
-    const addParts = (group: readonly Factory[]) => {
+    const addParts = (group: readonly Factory[], openMask: number) => {
       const held = found;
       for (const constructor of group) {
-        const missing = getRungMask(uncoveredMask, (index) =>
-          held[index].every((part) => part.symbol !== constructor.symbol),
+        const missing = getMissingRungs(
+          openMask,
+          held,
+          (part) => part.symbol !== constructor.symbol,
         );
         if (missing === 0) continue;
         const instantiation = getInstantiation(constructor, type);
@@ -3043,7 +3107,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           const getShorter = (shorterMask: number) =>
             last?.isOptional === true
               ? getCalled(count - 1, shorterMask)
-              : RUNGS.map(() => NO_PARTS);
+              : SEARCH_RUNGS.map(() => NO_PARTS);
           if (parameters.some((parameter) => parameter.type.flags & ts.TypeFlags.Never)) {
             return getShorter(calledMask);
           }
@@ -3102,37 +3166,43 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         );
         found = before.map((parts, index) => (missing & (1 << index) ? joined[index] : parts));
       }
+      if (found === held) return;
       const grownMask = getRungMask(uncoveredMask, (index) => found[index] !== held[index]);
       const covered = mapRungs(grownMask, [found], (index) => isCovered(type, found[index]));
       uncoveredMask &= ~getRungMask(grownMask, (index) => covered[index]);
     };
-    const addGroups = (isRun: boolean) => {
-      for (const isExact of [true, false]) {
+    const addExtras = (factories: readonly Factory[], openMask: number) => {
+      for (const constructor of factories) {
+        const original = getOriginal(constructor.symbol);
+        const missing = getMissingRungs(
+          openMask & EXTRA_RUNGS,
+          found,
+          (part) => getOriginal(part.symbol) !== original,
+        );
+        if (missing !== 0) addParts([constructor], missing);
+      }
+    };
+    const addSteps = (isRun: boolean) => {
+      if (uncoveredMask === 0) return;
+      constructionSteps ??= createConstructionSteps();
+      for (const step of constructionSteps.get(symbol) ?? []) {
         if (uncoveredMask === 0) return;
-        constructorGroups ??= createConstructorGroups();
-        for (const group of constructorGroups) {
-          if (uncoveredMask === 0) return;
-          const typeConstructors = group
-            .get(symbol)
-            ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
-          if (
-            typeConstructors !== undefined &&
-            typeConstructors.some((constructor) =>
-              getOwnTargets(constructor.returned).includes(symbol),
-            ) === isExact
-          ) {
-            addParts(typeConstructors);
-          }
+        if (step.isRun !== isRun) continue;
+        const openMask = uncoveredMask;
+        for (const group of step.groups) {
+          if (uncoveredMask === 0) break;
+          addParts(group, uncoveredMask);
         }
+        addExtras(step.extras, openMask);
       }
     };
     const isRunning = isRunAllowed;
     isRunAllowed = false;
-    addGroups(false);
+    addSteps(false);
     isRunAllowed = isRunning;
     if (isRunning) {
-      addGroups(false);
-      addGroups(true);
+      addSteps(false);
+      addSteps(true);
     }
     const getLabel = (constructor: Constructor) =>
       getCallText(
@@ -3385,7 +3455,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       } else {
         addDeferred(effect.index, {
           ...effect.deferred,
-          domains: effect.deferred.domains.map((domain) => copyDomainNames(domain, offset)),
+          nameOffset: effect.deferred.nameOffset + offset,
         });
       }
     }
@@ -3647,13 +3717,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
       if (constraint === undefined) numberTypes.add(type);
+      const samples = RUNGS.map((sampled) => ({
+        text: `{${sampled.values.join(", ")}}`,
+        size: sampled.values.length,
+      }));
       const domains =
-        constraint === undefined
-          ? RUNGS.map((sampled) => ({
-              text: `{${sampled.values.join(", ")}}`,
-              size: sampled.values.length,
-            }))
-          : findSizedDomain(constraint, mask);
+        constraint === undefined ? [...samples, ...samples] : findSizedDomain(constraint, mask);
       return mapRungs(mask, [domains], (index, group) => {
         const domain = domains[index];
         if (!isUnlisted(domain))
@@ -3830,7 +3899,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         elementTypes.every((elementType) => elementType === elementTypes[0]);
       return mapRungs(
         mask,
-        [listedElements, isRestShaped ? RUNGS : undefined],
+        [listedElements, isRestShaped ? SEARCH_RUNGS : undefined],
         (index, group): Domain | Infinite => {
           const elements = listedElements[index];
           if (!Array.isArray(elements)) return elements;
@@ -3844,10 +3913,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               size: (1 + elements[1].size) ** elements[0].size,
             };
           }
-          if (isRestShaped && flags.length <= RUNGS[index].length + 1) {
+          if (isRestShaped && flags.length <= SEARCH_RUNGS[index].length + 1) {
             addAssumed(
               group,
-              `tuples with a rest element as arrays up to length ${RUNGS[index].length}`,
+              `tuples with a rest element as arrays up to length ${SEARCH_RUNGS[index].length}`,
             );
             return getArrayDomain(elements[0], flags.length - 1, index, group);
           }
@@ -3869,14 +3938,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const elements = findSizedDomain(checker.getTypeArguments(type)[0], mask, {
         node: getArgumentNodes(type, search.node)[0],
       });
-      return mapRungs(mask, [elements, RUNGS], (index, group) => {
+      return mapRungs(mask, [elements, SEARCH_RUNGS], (index, group) => {
         const element = elements[index];
         if (isUnlisted(element)) return element;
         addAssumed(
           group,
           isIterable
-            ? `iterables as arrays up to length ${RUNGS[index].length}`
-            : `arrays up to length ${RUNGS[index].length}`,
+            ? `iterables as arrays up to length ${SEARCH_RUNGS[index].length}`
+            : `arrays up to length ${SEARCH_RUNGS[index].length}`,
         );
         return getArrayDomain(element, 0, index, group);
       });
@@ -3995,10 +4064,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const keyedValue = getKeyedValue(type);
     if (keyedValue !== undefined) {
       const values = findSizedDomain(keyedValue, mask);
-      return mapRungs(mask, [values, RUNGS], (index, group): Domain | Infinite => {
+      return mapRungs(mask, [values, SEARCH_RUNGS], (index, group): Domain | Infinite => {
         const value = values[index];
         if (isUnlisted(value)) return value;
-        const strings = STRING_VALUES.slice(0, RUNGS[index].length);
+        const strings = STRING_VALUES.slice(0, SEARCH_RUNGS[index].length);
         const keys = `{${strings.map(formatString).join(", ")}}`;
         addAssumed(group, `string keys as ${keys}`);
         const record = getBoundName("record", group);
@@ -4050,7 +4119,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isMethod: true,
     });
     const outerNumbers = numberRung;
-    const narrowedNumbers = RUNGS.map(() => outerNumbers);
+    const narrowedNumbers = SEARCH_RUNGS.map(() => outerNumbers);
     for (let narrower = outerNumbers + 1; narrower < RUNGS.length; narrower++) {
       const largeMask = getRungMask(mask, (index) => {
         const fields = listedFields[index];
@@ -4064,7 +4133,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       numberRung = outerNumbers;
       let isNarrowed = false;
-      for (let index = 0; index < RUNGS.length; index++) {
+      for (let index = 0; index < SEARCH_RUNGS.length; index++) {
         const fields = narrowed[index];
         const before = listedFields[index];
         if (
@@ -4185,7 +4254,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const domain = getListedText(parameter.type, facts.domains[index]);
     if (!isInfinite(domain)) {
       const firstName = facts.nameStarts[index];
-      const group = 1 << RUNGS.indexOf(facts.rung);
+      const group = 1 << facts.searchIndex;
       const freshIndexes = new Int32Array(facts.nameStarts[index + 1] - firstName);
       for (let position = 0; position < freshIndexes.length; position++) {
         const name = boundNames[firstName + position];
@@ -4747,22 +4816,52 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : [];
   };
   const ownConstructors = getOwnConstructors();
-  let constructorGroups: Map<ts.Symbol | undefined, Factory[]>[] | undefined;
-  const createConstructorGroups = () =>
-    getConstructorGroups(ownConstructors).map((group) => {
-      const made = new Map<ts.Symbol | undefined, Factory[]>();
-      for (const constructor of group) {
-        for (const target of new Set([
-          ...getOwnTargets(constructor.returned),
-          ...getBases(constructor.returned).map(getTarget),
-        ])) {
-          const known = made.get(target);
-          if (known === undefined) made.set(target, [constructor]);
-          else known.push(constructor);
+  let constructionSteps: Map<ts.Symbol | undefined, ConstructionStep[]> | undefined;
+  const createConstructionSteps = () => {
+    const constructorTiers = getConstructorTiers(ownConstructors).map((tier) =>
+      tier.map((group) => {
+        const made = new Map<ts.Symbol | undefined, Factory[]>();
+        for (const constructor of group) {
+          for (const target of new Set([
+            ...getOwnTargets(constructor.returned),
+            ...getBases(constructor.returned).map(getTarget),
+          ])) {
+            const known = made.get(target);
+            if (known === undefined) made.set(target, [constructor]);
+            else known.push(constructor);
+          }
+        }
+        return made;
+      }),
+    );
+    const steps = new Map<ts.Symbol | undefined, ConstructionStep[]>();
+    for (const isRun of [false, true]) {
+      for (const isExact of [true, false]) {
+        for (const tier of constructorTiers) {
+          const tierGroups = new Map<ts.Symbol | undefined, Factory[][]>();
+          for (const [target, factories] of tier.flatMap((made) => [...made])) {
+            const group = factories.filter(
+              (constructor) => (constructor.runner !== undefined) === isRun,
+            );
+            if (
+              group.length === 0 ||
+              group.some((constructor) => getOwnTargets(constructor.returned).includes(target)) !==
+                isExact
+            )
+              continue;
+            tierGroups.set(target, [...(tierGroups.get(target) ?? []), group]);
+          }
+          for (const [target, groups] of tierGroups) {
+            const extras = isRun
+              ? []
+              : groups.flat().filter((constructor) => constructor.parameters.length === 0);
+            steps.set(target, [...(steps.get(target) ?? []), { isRun, groups, extras }]);
+          }
         }
       }
-      return made;
-    });
+    }
+    return steps;
+  };
   const isTotal = (node: ts.Expression): boolean => {
     if (isParenthesizedExpression(node)) return isTotal(node.expression);
     if (isPrefixUnaryExpression(node)) {
@@ -5150,11 +5249,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const domain = facts.domains[index];
       return facts.guarded.has(parameter) || isUnlisted(domain) ? product : product * domain.size;
     }, 1);
+  const isUnlistedAt = (facts: ExportFacts, index: number) => {
+    const parameter = facts.parameters[index];
+    return (
+      !facts.guarded.has(parameter) &&
+      isInfinite(getListedText(parameter.type, facts.domains[index]))
+    );
+  };
   const findUnlisted = (facts: ExportFacts) => {
-    const index = facts.parameters.findIndex(
-      (parameter, position) =>
-        !facts.guarded.has(parameter) &&
-        isInfinite(getListedText(parameter.type, facts.domains[position])),
+    const index = facts.parameters.findIndex((_parameter, position) =>
+      isUnlistedAt(facts, position),
     );
     return index === -1 ? undefined : { parameter: facts.parameters[index], index };
   };
@@ -5334,7 +5438,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : getParameters(definition);
     eagerRung = getLowestRung(mask);
     unsureRungs = 0;
-    for (let index = 0; index < RUNGS.length; index++) {
+    for (let index = 0; index < SEARCH_RUNGS.length; index++) {
       if ((mask & (1 << index)) === 0) continue;
       assumed[index].clear();
       deferredFields[index] = [];
@@ -5354,8 +5458,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const guarded: ReadonlyMap<Parameter, Guard> = flags.isStep
       ? readGuards(definition, parameters)
       : new Map();
-    return (index: number): ExportFacts => ({
-      rung: RUNGS[index],
+    const hasExtras = domains.some((domain) =>
+      RUNGS.some((_rung, index) => domain[index] !== domain[RUNGS.length + index]),
+    );
+    const getRungFacts = (index: number): ExportFacts => ({
+      rung: SEARCH_RUNGS[index],
+      searchIndex: index,
       parameters,
       domains: domains.map((domain) => domain[index]),
       nameStarts,
@@ -5365,6 +5473,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isPartial: assumed[index].has(PARTIAL_NOTE),
       guarded,
     });
+    return { getRungFacts, hasExtras };
   };
   const hasSampleNote = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
@@ -5551,6 +5660,56 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     }
   }
+  const chooseSizes = (
+    definition: Exported,
+    flags: { isStep: boolean },
+    getKeptCount: (facts: ExportFacts) => number,
+  ) => {
+    const listed = getFacts(definition, flags, ALL_RUNGS);
+    const unsure = unsureRungs;
+    let isRewalked = false;
+    const getIndexFacts = (index: number) => {
+      if (index === 0) return listed.getRungFacts(index);
+      isRewalked ||= (unsure & (1 << index)) !== 0;
+      if (isRewalked) {
+        rung = SEARCH_RUNGS[index];
+        return getFacts(definition, flags, 1 << index).getRungFacts(index);
+      }
+      if (index < RUNGS.length) replayFields(index);
+      return listed.getRungFacts(index);
+    };
+    const getSized = (start: number, limit: number): SizedFacts => {
+      let rungIndex = 0;
+      let facts = getIndexFacts(start);
+      while (isInstantiated(facts.assumed) && getListCount(facts) > INSTANTIATED_LISTS) {
+        rungIndex++;
+        if (rungIndex === limit) break;
+        facts = getIndexFacts(start + rungIndex);
+      }
+      return {
+        facts,
+        rungIndex,
+        unlistedCount: facts.parameters.filter((_parameter, index) => isUnlistedAt(facts, index))
+          .length,
+      };
+    };
+    const plain = getSized(0, RUNGS.length);
+    const isPlainCalled =
+      plain.rungIndex < RUNGS.length &&
+      plain.unlistedCount === plain.facts.parameters.length - getKeptCount(plain.facts);
+    if (!listed.hasExtras || !isPlainCalled) return plain;
+    const extended = getSized(RUNGS.length, plain.rungIndex + 1);
+    if (extended.rungIndex > plain.rungIndex || extended.unlistedCount > plain.unlistedCount)
+      return plain;
+    for (let index = 0; index <= extended.rungIndex; index++) replayFields(RUNGS.length + index);
+    return {
+      ...extended,
+      facts: {
+        ...extended.facts,
+        assumed: [...new Set(extended.facts.assumed.map(resolveFields))],
+      },
+    };
+  };
   const untypedCalls = new Map<Exported, UntypedCall>();
   const attempted = exported.filter((definition, exportIndex) => {
     boundIndexes.length = 0;
@@ -5560,32 +5719,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const isHook = hooks.has(definition);
     rung = RUNGS[0];
     const propsPlan = isComponent ? planProps(definition) : LISTED_PROPS;
-    const getRungFacts = getFacts(definition, { isStep }, ALL_RUNGS);
-    const unsure = unsureRungs;
-    let facts = getRungFacts(0);
-    let isRewalked = false;
-    const fitting = RUNGS.find((candidate, index) => {
-      if (index > 0) {
-        rung = candidate;
-        isRewalked ||= (unsure & (1 << index)) !== 0;
-        if (isRewalked) {
-          facts = getFacts(definition, { isStep }, 1 << index)(index);
-        } else {
-          replayFields(index);
-          facts = getRungFacts(index);
-        }
-      }
-      return !isInstantiated(facts.assumed) || getListCount(facts) <= INSTANTIATED_LISTS;
-    });
-    rung = fitting ?? RUNGS[RUNGS.length - 1];
-    factsByExport.set(definition, facts);
     const isShortenable =
       !isComponent &&
       !isHook &&
       getTag(definition) === undefined &&
       definition.signature?.isArityDispatched !== true;
-    let kept = facts.parameters.length;
-    while (isShortenable && kept > 0 && isLeftOut(facts, kept - 1)) kept--;
+    const getKeptCount = (listed: ExportFacts) => {
+      let kept = listed.parameters.length;
+      while (isShortenable && kept > 0 && isLeftOut(listed, kept - 1)) kept--;
+      return kept;
+    };
+    const chosen = chooseSizes(definition, { isStep }, getKeptCount);
+    let facts = chosen.facts;
+    rung = facts.rung;
+    factsByExport.set(definition, facts);
+    const kept = getKeptCount(facts);
     const shownName = getShownName(definition);
     const leftOut = facts.parameters
       .slice(kept)
@@ -5596,6 +5744,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (kept < facts.parameters.length) {
       facts = {
         rung: facts.rung,
+        searchIndex: facts.searchIndex,
         parameters: facts.parameters.slice(0, kept),
         domains: facts.domains.slice(0, kept),
         nameStarts: facts.nameStarts,
@@ -5613,7 +5762,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : unbuilt.get(definition.method.instance)) ??
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
-      (fitting === undefined
+      (chosen.rungIndex === RUNGS.length
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined) ??
       ((isComponent || isHook) && react?.isMountable !== true
@@ -6088,7 +6237,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     addSharedCalls(
       definition,
       action,
-      () => getFacts(action, { isStep: false }, 1 << index)(index),
+      () => getFacts(action, { isStep: false }, 1 << index).getRungFacts(index),
       (name, dropped, facts) => listCheck(name, action, facts, undefined, dropped),
     );
   };

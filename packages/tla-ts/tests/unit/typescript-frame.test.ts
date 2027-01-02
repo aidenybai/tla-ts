@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
@@ -146,6 +149,72 @@ export const count = (flags: readonly boolean[]) => flags.length;
         .filter((line) => /^(open|count) == /.test(line))
         .map((line) => [...line.matchAll(/(\w+_\d+) \\in/g)].map((match) => match[1])),
     ).toEqual([["argument_6", "length_25", "argument_7", "length_27", "length_28"], ["length_29"]]);
+  });
+
+  it("keeps the number of a field if a property has the name of a variable", () => {
+    const frame = frameModel(
+      `export interface Crate {
+  readonly count: number;
+  close(): string;
+}
+export interface Shelf {
+  readonly crate: Crate;
+}
+export const pack = (options: { readonly length_4: boolean; readonly items: readonly number[] }): Crate => ({ count: options.items.length, close: () => "crate" });
+export const count = (first: Shelf, second: Shelf) => first.crate.count + second.crate.count;
+`,
+      "/project/crate.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    const line =
+      frame.text.split("\n").find((candidate) => candidate.startsWith("count == ")) ?? "";
+    expect([...line.matchAll(/constructed \|-> \[(\w+)/g)].map((match) => match[1])).toEqual([
+      "pack_3",
+      "pack_3",
+    ]);
+  });
+
+  const frameBoxes = (declaration: string) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-frame-"));
+    writeFileSync(
+      join(directory, "box.ts"),
+      'export interface Box {\n  readonly size: number;\n  open(): string;\n}\nexport const makeSmall = (): Box => ({ size: 1, open: () => "small" });\n',
+    );
+    writeFileSync(
+      join(directory, "large.ts"),
+      'import type { Box } from "./box.ts";\nexport const makeLarge = (): Box => ({ size: 9, open: () => "large" });\n',
+    );
+    const frame = frameModel(
+      `import { makeSmall, type Box } from "./box.ts";
+import { makeLarge } from "./large.ts";
+export const getTotal = () => makeSmall().size + makeLarge().size;
+${declaration}
+`,
+      join(directory, "price.ts"),
+    );
+    rmSync(directory, { recursive: true });
+    return frame;
+  };
+
+  it("names every variable once in the values that factories of two modules make", () => {
+    const frame = frameBoxes(
+      "export const count = (rows: readonly (readonly Box[])[]) => rows.length;",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    const line =
+      frame.text.split("\n").find((candidate) => candidate.startsWith("count == ")) ?? "";
+    expect(line).toContain("makeLarge");
+    const names = [...line.matchAll(/(\w+) \\in \d/g)].map((match) => match[1]);
+    expect(names).toHaveLength(2);
+    expect(new Set(names).size).toBe(2);
+  });
+
+  it("names the factories of two modules in the note on a type parameter", () => {
+    const note = frameBoxes(
+      "export const count = <Rows extends readonly Box[]>(rows: Rows) => rows.length;",
+    ).notes?.find((candidate) => candidate.startsWith("tla-ts calls count "));
+    expect(note).toContain("[makeSmall |->");
+    expect(note).toContain("[makeLarge |->");
   });
 });
 
