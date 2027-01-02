@@ -1,5 +1,6 @@
-\* Data channels (WebRTC §6). A channel's slots are peer, label, protocol, isOrdered, lifetime, retransmits, isNegotiated, id (-1 before it has one), state, buffered, threshold, binaryType and far, the one
-\* at the other end. What one channel sends comes to the other in a task, in order.
+\* Data channels (WebRTC §6). A channel's slots are peer, label, protocol, isOrdered, lifetime, retransmits, isNegotiated, id (-1 before it has one), state, buffered, threshold, binaryType, far, the one
+\* at the other end, isMovable, whether the task that made it goes on, and next. What one channel sends comes to the other in a task, in order. Where a channel is transferred, another one that no script sees takes its place,
+\* and keeps the tasks that come, until the receiver makes its own: next is the channel that took the place of one, or Null, and waiting holds these tasks, or Absent for a channel that isn't on its way.
 ChannelMost == 65535
 RTCPeerConnection_createDataChannel(s, this, a) ==
   LET slots == Slots(s, this)
@@ -20,9 +21,9 @@ RTCPeerConnection_createDataChannel(s, this, a) ==
      ELSE IF id >= 0 /\ ((slots.sctp # Null /\ id >= 1024) \/ \E i \in DOMAIN slots.channels : Slots(s, slots.channels[i]).id = id) THEN WebThrow(s, "OperationError")
      ELSE IF ~given.isGood THEN WebThrow(s, "OperationError") ELSE Ok(IF slots.hasChannels THEN opened ELSE PeerUpdate(opened, this), made.v)
 ChannelMake(s, this, fields) ==
-  LET made == WebAlloc(s, "RTCDataChannel", fields @@ [peer |-> this, state |-> N("connecting"), buffered |-> 0, threshold |-> IntV(0), binaryType |-> SV("arraybuffer"), far |-> Null, number |-> Len(Slots(s, this).said) + 1, outCount |-> 0, outBytes |-> 0, inCount |-> 0, inBytes |-> 0])
+  LET made == WebAlloc(s, "RTCDataChannel", fields @@ [peer |-> this, state |-> N("connecting"), buffered |-> 0, threshold |-> IntV(0), binaryType |-> SV("arraybuffer"), far |-> Null, number |-> Len(Slots(s, this).said) + 1, outCount |-> 0, outBytes |-> 0, inCount |-> 0, inBytes |-> 0, isMovable |-> TRUE, next |-> Null, waiting |-> Absent])
       kept == Slots(made.s, this)
-  IN [s |-> SetSlots(made.s, this, [channels |-> Append(kept.channels, made.v), said |-> Append(kept.said, made.v)]), v |-> made.v]
+  IN [s |-> ChannelTask(SetSlots(made.s, this, [channels |-> Append(kept.channels, made.v), said |-> Append(kept.said, made.v)]), made.v, 0, [step |-> "settled"]), v |-> made.v]
 \* The DTLS role of a transport, which the descriptions agree on.
 PeerRole(s, wire) ==
   LET own == Slots(s, wire) IN
@@ -36,7 +37,27 @@ ChannelNumber(s, this, channel) ==
       free == {n \in 0..1023 : n % 2 = (IF role = N("client") THEN 0 ELSE 1) /\ n \notin taken}
   IN IF Slots(s, channel).id >= 0 \/ role \in {Absent, N("unknown")} THEN [s |-> s, isGood |-> TRUE] ELSE IF free = {} THEN [s |-> s, isGood |-> FALSE]
      ELSE [s |-> SetSlots(s, channel, [id |-> CHOOSE n \in free : \A k \in free : n <= k]), isGood |-> TRUE]
-ChannelTask(s, channel, delay, task) == PeerLater(s, Slots(s, channel).peer, delay, [channel |-> channel] @@ task)
+ChannelTask(s, channel, delay, task) ==
+  LET id == WebHomeOf(s, channel) IN
+  IF WebPageAt(s, id).isClosed THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebAddTimer(t, NumFromInt(delay), [kind |-> "peer", peer |-> Slots(s, channel).peer, channel |-> channel] @@ task).s]).s
+\* The transfer of a channel (§6.2.6).
+ChannelTwin(s, channel, fields) ==
+  LET slots == Slots(s, channel)
+      made == WebAlloc(s, "RTCDataChannel", fields @@ [name \in {"peer", "label", "protocol", "isOrdered", "lifetime", "retransmits", "isNegotiated", "id", "state", "far", "number", "outCount", "outBytes", "inCount", "inBytes"} |-> slots[name]]
+                                            @@ [buffered |-> 0, threshold |-> IntV(0), binaryType |-> SV("arraybuffer"), isMovable |-> FALSE, next |-> Null, waiting |-> Absent])
+      Put(list) == [i \in DOMAIN list |-> IF list[i] = channel THEN made.v ELSE list[i]]
+      owner == Slots(s, slots.peer)
+      s1 == SetSlots(SetSlots(made.s, channel, [next |-> made.v, isMovable |-> FALSE]), slots.peer, [channels |-> Put(owner.channels), said |-> Put(owner.said)])
+  IN [s |-> IF slots.far = Null THEN s1 ELSE SetSlots(s1, slots.far, [far |-> made.v]), v |-> made.v]
+ChannelSend(s, channel) ==
+  LET held == ChannelTwin(s, channel, [waiting |-> <<>>])
+  IN IF ~Slots(s, channel).isMovable THEN WebThrow(s, "DataCloneError") ELSE Ok(SetSlots(held.s, channel, [state |-> N("closed")]), [kind |-> "channel", held |-> held.v])
+ChannelReceive(s, holder) ==
+  LET made == ChannelTwin(s, holder.held, <<>>)
+  IN [s |-> WebFold(LAMBDA t, task : ChannelTask(t, made.v, 0, [name \in DOMAIN task \ {"kind", "peer", "channel"} |-> task[name]]), made.s, Slots(s, holder.held).waiting), v |-> made.v]
+\* The channel that has the place of one now.
+ChannelNow(s, channel) ==
+  LET next == Slots(s, channel).next IN IF next = Null THEN channel ELSE IF Slots(s, next).next = Null THEN next ELSE Slots(s, next).next
 \* Opens a channel on an association that there is. The other side hears of one that wasn't negotiated.
 ChannelOpen(s, this, channel) ==
   LET slots == Slots(s, channel)
@@ -78,7 +99,7 @@ ChannelsReady(s, this, wire) ==
   IN IF isOwn THEN WebFold(LAMBDA t, channel : ChannelOpen(t, this, channel), s1, SelectSeq(Slots(s1, this).channels, LAMBDA channel : Slots(s1, channel).state = N("connecting"))) ELSE s
 ChannelsLost(s, this) ==
   LET slots == Slots(s, this)
-      s1 == WebFold(LAMBDA t, channel : SetSlots(t, channel, [state |-> N("closed")]), s, slots.channels)
+      s1 == WebFold(LAMBDA t, channel : SetSlots(t, channel, [state |-> N("closed"), isMovable |-> FALSE]), s, slots.channels)
   IN IF slots.sctp = Null THEN s1 ELSE SetSlots(s1, slots.sctp, [state |-> N("closed")])
 ChannelsBroken(s, this, wire) ==
   LET sctp == Slots(s, this).sctp
@@ -94,7 +115,7 @@ ChannelEnd(s, channel, detail) ==
   IN WebFire(failed, channel, N("close")).s
 \* Runs a task of a channel. One that the other side announces comes with that side's channel.
 ChannelRun(s, task) ==
-  LET channel == task.channel
+  LET channel == ChannelNow(s, task.channel)
       slots == Slots(s, channel)
       this == task.peer
       made == ChannelMake(s, this, [label |-> slots.label, protocol |-> slots.protocol, isOrdered |-> slots.isOrdered, lifetime |-> slots.lifetime, retransmits |-> slots.retransmits, isNegotiated |-> FALSE, id |-> slots.id])
@@ -108,7 +129,10 @@ ChannelRun(s, task) ==
       data == IF task.isText THEN [s |-> s, v |-> Str(WebUtf8Decode(task.bytes))] ELSE IF slots.binaryType = SV("blob") THEN blob ELSE buffer
       shut == ChannelDrop(SetSlots(s, channel, [state |-> N("closed")]), channel)
       warned == WebFire(SetSlots(s, channel, [state |-> N("closing")]), channel, N("closing")).s
-  IN CASE task.step = "announced" -> IF slots.state \in {N("closing"), N("closed")} /\ Slots(s, slots.peer).isClosed THEN s ELSE ChannelTask(told, made.v, 0, [step |-> "open"])
+  IN CASE task.step = "settled" -> SetSlots(s, task.channel, [isMovable |-> FALSE])
+       [] task.step # "announced" /\ slots.waiting # Absent -> SetSlots(s, channel, [waiting |-> Append(slots.waiting, task)])
+       [] task.step # "announced" /\ channel # task.channel -> ChannelTask(s, channel, 0, [name \in DOMAIN task \ {"kind", "peer", "channel"} |-> task[name]])
+       [] task.step = "announced" -> IF slots.state \in {N("closing"), N("closed")} /\ Slots(s, slots.peer).isClosed THEN s ELSE ChannelTask(told, made.v, 0, [step |-> "open"])
        [] task.step = "open" -> IF slots.state \in {N("closing"), N("closed")} THEN s ELSE WebFire(SetSlots(SetSlots(s, channel, [state |-> N("open")]), this, [opened |-> Slots(s, this).opened + 1]), channel, N("open")).s
        [] task.step = "sent" -> IF isLow THEN WebFire(sent, channel, N("bufferedamountlow")).s ELSE sent
        [] task.step = "message" -> IF slots.state = N("closed") THEN s ELSE WebFireWith(SetSlots(data.s, channel, [inCount |-> slots.inCount + 1, inBytes |-> slots.inBytes + Len(task.bytes)]), channel, "MessageEvent", N("message"), [data |-> data.v, origin |-> EmptyStr]).s
