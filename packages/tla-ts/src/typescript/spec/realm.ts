@@ -24,13 +24,26 @@ export interface HostGlobal {
   record: string | undefined;
 }
 
+export interface MissingProperty {
+  owner: string;
+  key: string | number;
+}
+
+// Node 22 registers Symbol.dispose and Symbol.asyncDispose itself, because its V8 lacks them.
+export interface RegisteredSymbol {
+  name: string;
+  key: string;
+  id: number;
+}
+
 export interface HostRealm {
   scriptGlobals: HostGlobal[];
   moduleGlobals: HostGlobal[];
   moduleGlobalNames: string[];
   builtInProperties: { owner: string; key: string; record: string | undefined }[];
   // The realm's properties that the host lacks, such as proposals engine262 has and Node doesn't.
-  missingProperties: OwnedProperty[];
+  missingProperties: MissingProperty[];
+  registeredSymbols: RegisteredSymbol[];
   keyOrders: { owner: string; keys: (string | number)[] }[];
   locale: string;
   timeZone: string;
@@ -45,6 +58,7 @@ export interface HostRealm {
 export interface RuntimeRealm {
   moduleGlobals: HostRealm["moduleGlobals"];
   missingProperties: HostRealm["missingProperties"];
+  registeredSymbols: HostRealm["registeredSymbols"];
   keyOrders: HostRealm["keyOrders"];
 }
 
@@ -52,19 +66,26 @@ export const getRuntimeRealmKey = (realm: RuntimeRealm) =>
   JSON.stringify([
     realm.moduleGlobals.map((global) => global.name),
     realm.missingProperties,
+    realm.registeredSymbols,
     realm.keyOrders,
   ]);
+
+const getKeyText = (key: string | number) =>
+  typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`;
 
 export const getHostRealmText = (realm: RuntimeRealm) => {
   const globals = realm.moduleGlobals.map((global) => getUnitsOf(global.name));
   const keyOrders = realm.keyOrders.map(
-    (order) =>
-      `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
+    (order) => `[name |-> "${order.owner}", keys |-> <<${order.keys.map(getKeyText).join(", ")}>>]`,
   );
   const missing = realm.missingProperties.map(
-    (property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`,
+    (property) => `<<"${property.owner}", ${getKeyText(property.key)}>>`,
   );
-  return `HostRealm == [missingProperties |-> <<${missing.join(", ")}>>, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, globals |-> {${globals.join(", ")}}]`;
+  const registered = realm.registeredSymbols.map(
+    (symbol) =>
+      `<<${getKeyText(symbol.name)}, ${getKeyText(symbol.key)}, ${getKeyText(symbol.id)}>>`,
+  );
+  return `HostRealm == [missingProperties |-> <<${missing.join(", ")}>>, registeredSymbols |-> <<${registered.join(", ")}>>, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, globals |-> {${globals.join(", ")}}]`;
 };
 
 const RECORDED_LOCALE_TAGS = [
@@ -408,6 +429,14 @@ export const recordHostRealm = (
   const globalsByName = new Map(globals.map((global) => [global.name, global]));
   const known = new Set(query.keys);
   const symbols = query.symbols;
+  const hostSymbol = Object(Reflect.get(scriptGlobal, "Symbol"));
+  const registeredSymbols = ["dispose", "asyncDispose"]
+    .filter((name) => !(name in hostSymbol))
+    .map((name) => ({
+      name,
+      key: `nodejs.${name}`,
+      id: symbols.indexOf(`Symbol.${name}`) + 1,
+    }));
   const localeCache = new Map<string, HostLocale | undefined>();
   const MAX_LOCALE_CACHE = 4096;
   const getLocale = (tag: string): HostLocale | undefined => {
@@ -499,16 +528,23 @@ export const recordHostRealm = (
       });
       return cachedBuiltInProperties;
     },
-    missingProperties: query.properties
-      .filter((property) => {
-        const object = getHostObject(property.owner);
-        return (
-          object !== undefined &&
-          !(property.key in object) &&
-          (property.owner !== "ErrorPrototype" || property.key !== "stack")
-        );
-      })
-      .map((property) => ({ owner: property.owner, key: property.key })),
+    missingProperties: [
+      ...query.properties
+        .filter((property) => {
+          const object = getHostObject(property.owner);
+          return (
+            object !== undefined &&
+            !(property.key in object) &&
+            (property.owner !== "ErrorPrototype" || property.key !== "stack")
+          );
+        })
+        .map((property) => ({ owner: property.owner, key: property.key })),
+      ...registeredSymbols.map((symbol) => ({
+        owner: symbol.name === "dispose" ? "IteratorPrototype" : "AsyncIteratorPrototype",
+        key: symbol.id,
+      })),
+    ],
+    registeredSymbols,
     keyOrders: query.owners.flatMap((owner) => {
       const object = getHostObject(owner);
       return object === undefined
@@ -516,11 +552,14 @@ export const recordHostRealm = (
         : [
             {
               owner,
-              keys: Reflect.ownKeys(object).flatMap<string | number>((key) => {
-                if (typeof key === "string") return [key];
-                const index = symbols.indexOf(key.description ?? "");
-                return index === -1 ? [] : [index + 1];
-              }),
+              keys: [
+                ...Reflect.ownKeys(object).flatMap<string | number>((key) => {
+                  if (typeof key === "string") return [key];
+                  const index = symbols.indexOf(key.description ?? "");
+                  return index === -1 ? [] : [index + 1];
+                }),
+                ...(owner === "Symbol" ? registeredSymbols.map((symbol) => symbol.name) : []),
+              ],
             },
           ];
     }),
