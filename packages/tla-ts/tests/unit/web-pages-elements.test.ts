@@ -44,6 +44,27 @@ document.body.append(frame);
   ).toEqual([undefined, undefined]);
 });
 
+// https://html.spec.whatwg.org/multipage/input.html#email-state-(type=email)
+it("selects the text of an e-mail field as it was typed, until a script sets its value", async () => {
+  expect(
+    await checkPage(`<input id="field" type="email">
+<script>
+const expectText = (expected) => {
+  field.select();
+  const text = getSelection().toString();
+  if (text !== expected) throw new Error("the field shows [" + text + "]");
+};
+field.focus();
+document.execCommand("insertText", false, " a@b ");
+if (field.value !== "a@b") throw new Error("the value is [" + field.value + "]");
+expectText(" a@b ");
+field.value = "a@b";
+expectText("a@b");
+field.remove();
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 // https://www.w3.org/TR/pointerevents4/#mouse-events-and-interfaces
 it("measures the layer offset of a mouse event from the box as it's drawn", async () => {
   expect(
@@ -55,6 +76,34 @@ let seen = "";
 target.addEventListener("click", (event) => { seen = event.layerX + ", " + event.layerY; }, { once: true });
 target.dispatchEvent(new MouseEvent("click", { clientX: box.x + 30, clientY: box.y + 40 }));
 if (seen !== "30, 40") throw new Error("the offset is " + seen);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://html.spec.whatwg.org/multipage/input.html#radio-button-group
+it("unchecks a radio group for a button that gets connected or another form", async () => {
+  expect(
+    await checkPage(`<body>
+<script>
+const markup = '<input type="radio" name="group" checked><input type="radio" name="group" checked>';
+const expectChecked = (name, buttons, expected) => {
+  const checked = Array.from(buttons, (button) => button.checked);
+  if (String(checked) !== expected) throw new Error(name + " has " + checked);
+};
+const box = document.createElement("div");
+box.innerHTML = markup;
+expectChecked("a box outside of the document", box.children, "true,true");
+const form = document.createElement("form");
+form.innerHTML = markup;
+expectChecked("a form outside of the document", form.children, "false,true");
+const outer = document.createElement("div");
+outer.innerHTML = '<form id="other"></form><form><input type="radio" name="group"><input type="radio" name="group" form="other"></form>';
+document.body.append(outer);
+const buttons = outer.querySelectorAll("input");
+for (const button of buttons) button.checked = true;
+expectChecked("two forms", buttons, "true,true");
+outer.remove();
+expectChecked("the form around both buttons", buttons, "false,true");
 </script>`),
   ).toEqual([undefined, undefined]);
 });

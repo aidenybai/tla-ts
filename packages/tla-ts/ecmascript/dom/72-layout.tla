@@ -1814,8 +1814,9 @@ LayoutSized(s, doc, sizes, found) ==
       \* Containment keeps what the body has to itself (CSS Containment 2 §2).
       isKept == top[N("contain")] # N("none") \/ (IF isBodied THEN cx.known[LayoutTarget(body)].used[N("contain")] # N("none") ELSE FALSE)
       spread == {root} \cup (IF ~isBodied \/ isKept THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
-      \* What a replaced element holds has no box.
-      IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up)
+      \* What a replaced element or a column of a table holds has no box.
+      IsColumn(node) == IF LayoutTarget(node) \in DOMAIN cx.known THEN cx.known[LayoutTarget(node)].used[N("display")] \in {N("table-column"), N("table-column-group")} ELSE FALSE
+      IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : IsColumn(up) \/ (WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up))
       IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known /\ ~IsInside(node)
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
       bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]

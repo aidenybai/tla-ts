@@ -123,5 +123,5 @@ Selection_toString(s, this, a) ==
       focused == WebPage(s).focused
       isTyped == IF focused = Null THEN FALSE ELSE EditIsText(s, focused)
       own == WebSelectionOf(s, focused)
-      typed == IF isTyped THEN Str(SubSeq(WebTextOf(s, focused), own.start + 1, own.end)) ELSE EmptyStr
+      typed == IF isTyped THEN Str(SubSeq(EditTextOf(s, focused), own.start + 1, own.end)) ELSE EmptyStr
   IN IF ~WebIsSelected(s) THEN Ok(s, typed) ELSE IF slots.start = slots.end THEN Ok(s, typed) ELSE TextBetween(s, [start |-> slots.start, end |-> slots.end])

@@ -46,6 +46,16 @@ if (wrong.length > 0) throw new Error(wrong.join("; "));
   ).toEqual([undefined, undefined]);
 });
 
+// https://drafts.csswg.org/css-ruby-1/#autohide
+it("gives a ruby annotation without a base a box", async () => {
+  expect(
+    await checkPage(`<rt id="alone"></rt>
+<script>
+if (alone.getClientRects().length !== 1) throw new Error("the annotation has no box");
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 // https://drafts.csswg.org/css2/#float-position
 it("floats the root", async () => {
   expect(

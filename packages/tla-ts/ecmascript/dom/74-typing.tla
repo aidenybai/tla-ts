@@ -176,19 +176,32 @@ EditSpaced(s, node, offset, isSpace) ==
       spaces == EditSpaces(to - from, IF isBare THEN TRUE ELSE start.at = 0, IF isBare THEN TRUE ELSE end.at = Len(lines[end.line].items))
   IN IF from = to \/ (hasDouble /\ ~isSpace) THEN s ELSE IF got.cx = Absent THEN s ELSE IF JoinSpacing(got, node)[1] \notin {N("collapse"), N("preserve-breaks")} \/ spaces = SubSeq(units, from + 1, to) THEN s
      ELSE WebReplaceData(got.s, node, from, to - from, spaces).s
-\* Changes an editing host at the selection, and tells of it. The text is only what insertText inserts.
-EditApply(s, host, kind, text) ==
+\* Does so for the texts beside a place between nodes. A new line leaves the one before it as it is.
+EditSpacedBeside(s, place, kind) ==
+  LET kids == WebChildren(s, place.node)
+      hasAfter == place.offset < Len(kids) /\ kind # N("insertParagraph")
+      hasBefore == place.offset > 0 /\ kind \notin {N("insertParagraph"), N("insertLineBreak")}
+      after == IF ~hasAfter THEN s ELSE IF WebIs(s, kids[place.offset + 1], "Text") THEN EditSpaced(s, kids[place.offset + 1], 0, FALSE) ELSE s
+  IN IF ~hasBefore THEN after ELSE IF WebIs(s, kids[place.offset], "Text") THEN EditSpaced(after, kids[place.offset], Len(O(s, kids[place.offset]).slots.data), FALSE) ELSE after
+EditAt(s, point) == LET selection == WebSelection(s) IN Selection_collapse(selection.s, Val(selection), <<point.node, IntV(point.offset)>>).s
+EditIsBare(s, host) ==
+  LET slots == O(s, WebPage(s).selected).slots IN
+  IF WebPage(s).selected = Null THEN TRUE ELSE ~WebIsIncludingAncestor(s, host, slots.start.node) \/ ~WebIsIncludingAncestor(s, host, slots.end.node)
+EditHasRange(s, host) == IF EditIsBare(s, host) THEN FALSE ELSE LET slots == O(s, WebPage(s).selected).slots IN slots.start # slots.end
+\* Deletes what is selected in an editing host and joins the lines around it. The selection is then a caret in the host.
+EditCleared(s, host) ==
   LET range == WebPage(s).selected
       slots == O(s, range).slots
-      isBack == kind \in {N("deleteContentBackward"), N("deleteWordBackward")}
+      cut == Range_deleteContents(s, range, <<>>).s
+      joined == JoinCut(cut, host, slots.start, slots.end)
+  IN IF EditIsBare(s, host) THEN EditAt(s, WebPoint(host, 0)) ELSE IF slots.start = slots.end THEN s ELSE IF joined = Absent THEN cut ELSE EditAt(joined.s, joined.at)
+\* Changes an editing host at the selection, and tells of it. The text is only what insertText inserts.
+EditApply(s, host, kind, text) ==
+  LET isBack == kind \in {N("deleteContentBackward"), N("deleteWordBackward")}
       isWord == kind \in {N("deleteWordBackward"), N("deleteWordForward")}
-      isBare == IF range = Null THEN TRUE ELSE ~WebIsIncludingAncestor(s, host, slots.start.node) \/ ~WebIsIncludingAncestor(s, host, slots.end.node)
-      placed == IF isBare THEN Selection_collapse(WebSelection(s).s, Val(WebSelection(s)), <<host, IntV(0)>>).s ELSE s
-      At(state, node, offset) == LET selection == WebSelection(state) IN Selection_collapse(selection.s, Val(selection), <<node, IntV(offset)>>).s
-      isRange == IF isBare THEN FALSE ELSE slots.start # slots.end
-      cut == IF isRange THEN Range_deleteContents(placed, range, <<>>).s ELSE placed
-      joined == IF isRange THEN JoinCut(cut, host, slots.start, slots.end) ELSE Absent
-      cleared == IF joined = Absent THEN cut ELSE At(joined.s, joined.at.node, joined.at.offset)
+      At(state, node, offset) == EditAt(state, WebPoint(node, offset))
+      isRange == EditHasRange(s, host)
+      cleared == EditCleared(s, host)
       point == O(cleared, WebPage(cleared).selected).slots.start
       isText == WebIs(cleared, point.node, "Text")
       units == IF isText THEN O(cleared, point.node).slots.data ELSE <<>>
@@ -210,7 +223,11 @@ EditApply(s, host, kind, text) ==
           [] OTHER -> At(beside.s, beside.at.node, beside.at.offset)
       place == O(changed, WebPage(changed).selected).slots.start
       spaced ==
-        IF ~WebIs(changed, place.node, "Text") THEN changed ELSE IF kind = N("insertParagraph") /\ 32 \notin Range(O(changed, place.node).slots.data) THEN changed ELSE IF kind # N("insertText") THEN EditSpaced(changed, place.node, place.offset, FALSE)
+        IF ~WebIs(changed, place.node, "Text") THEN EditSpacedBeside(changed, place, kind) ELSE IF kind = N("insertParagraph") /\ 32 \notin Range(O(changed, place.node).slots.data) THEN changed ELSE IF kind # N("insertText") THEN EditSpaced(changed, place.node, place.offset, FALSE)
         ELSE EditSpaced(EditSpaced(changed, place.node, place.offset, 32 \in Range(text)), place.node, place.offset - Len(text), FALSE)
-      edited == IF WebIs(changed, place.node, "Text") THEN At(spaced, place.node, place.offset) ELSE changed
-  IN EditFire(edited, host, N("input"), kind, IF kind = N("insertText") THEN text ELSE Absent).s
+      edited == IF WebIs(changed, place.node, "Text") THEN At(spaced, place.node, place.offset) ELSE spaced
+      doc == O(s, host).slots.doc
+      waiting == DressWaiting(s, doc)
+      isDressed == kind = N("insertText") /\ DOMAIN waiting.states \cup DOMAIN waiting.values # {}
+      dressed == IF isDressed THEN DressTyped(edited, [name |-> <<>>, isCss |-> WebSlotOr(s, doc, "isCssStyled", FALSE), host |-> host], waiting, Len(text)) ELSE edited
+  IN EditFire(dressed, host, N("input"), kind, IF kind = N("insertText") THEN text ELSE Absent).s

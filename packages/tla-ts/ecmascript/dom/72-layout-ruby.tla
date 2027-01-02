@@ -61,7 +61,8 @@ RubyKids(kids, v) ==
             Merges(level) == level.v[N("ruby-merge")] = N("merge")
             Spans(level) == Merges(level) \/ (Len(level.cells) = 1 /\ (IF Len(level.cells) = 1 THEN level.cells[1].isBare ELSE FALSE))
             Hides(level, note, base) == note.v[N("visibility")] = N("collapse") \/ (~Merges(level) /\ RubyText(note.kids) = base /\ ~\E i \in DOMAIN note.kids : LayoutIsLoose(note.kids[i]))
-            whole == ConcatMap(bases, LAMBDA cell : RubyText(cell.box.kids))
+            \* An annotation without a base repeats nothing, and so shows.
+            whole == IF bases = <<>> THEN Absent ELSE ConcatMap(bases, LAMBDA cell : RubyText(cell.box.kids))
             Side(prior, level) ==
               LET words == Range(WebSplit(level.v[N("ruby-position")], 1, 1, <<>>)) IN
               IF N("inter-character") \in words /\ ~ModeIsTall(v[N("writing-mode")]) THEN WebStopWhere("a page that lays out ruby between characters")
@@ -72,7 +73,7 @@ RubyKids(kids, v) ==
                          IN [v |-> level.v, node |-> level.node, isUnder |-> sides[i], isMerged |-> Merges(level), boxes |-> <<>>, span |-> IF span = Absent THEN Absent ELSE IF Hides(level, span, whole) THEN Absent ELSE span]] \o <<>>
             notes == [i \in DOMAIN segment.levels |-> IF Spans(segment.levels[i]) THEN <<>> ELSE Solid(segment.levels[i].cells)] \o <<>>
             count == WebFold(LAMBDA acc, list : LayoutMax(acc, Len(list)), Len(bases), notes)
-            Note(k, i) == IF i > Len(notes[k]) THEN Absent ELSE LET box == notes[k][i].box IN IF Hides(segment.levels[k], box, IF i > Len(bases) THEN <<>> ELSE RubyText(bases[i].box.kids)) THEN Absent ELSE box
+            Note(k, i) == IF i > Len(notes[k]) THEN Absent ELSE LET box == notes[k][i].box IN IF Hides(segment.levels[k], box, IF i > Len(bases) THEN Absent ELSE RubyText(bases[i].box.kids)) THEN Absent ELSE box
             column == [i \in 1..count |-> [base |-> IF i > Len(bases) THEN Absent ELSE bases[i].box, notes |-> [k \in DOMAIN notes |-> Note(k, i)] \o <<>>, gap |-> Absent]]
             \* Annotations without a base have an empty one (§2.3.2).
             bare == [base |-> Absent, notes |-> [k \in DOMAIN notes |-> Absent] \o <<>>, gap |-> Absent]
