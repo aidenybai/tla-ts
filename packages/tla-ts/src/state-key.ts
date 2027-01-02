@@ -11,6 +11,7 @@ import {
   type CodeInputs,
   type Orbits,
   type Plain,
+  type RecPool,
 } from "./typed-tier-runtime";
 
 /** How a value under a permutation of the model values is hashed. */
@@ -45,6 +46,8 @@ export interface StateKeyPlan {
   variables: number[];
   plans: KeyPlan[];
   signatures: (SignaturePlan | undefined)[];
+  /** The pool of each variable that holds the numbers of its records. */
+  pools: (number | undefined)[];
   isSymmetric: boolean;
 }
 
@@ -158,10 +161,23 @@ class KeyVariable {
   readonly targets: Int32Array | undefined;
   readonly firstSeed: number;
   readonly secondSeed: number;
+  readonly pool: RecPool | undefined;
+  readonly recordHashes: Int32Array;
+  readonly isRecordHashed: Uint8Array;
 
-  constructor(variable: number, index: number, root: KeyNode) {
+  constructor(
+    variable: number,
+    index: number,
+    root: KeyNode,
+    pool: RecPool | undefined,
+    images: number,
+  ) {
     this.variable = variable | 0;
     this.root = root;
+    this.pool = pool;
+    const capacity = pool === undefined ? 0 : pool.lens.length * images;
+    this.recordHashes = new Int32Array(2 * capacity);
+    this.isRecordHashed = new Uint8Array(capacity);
     this.split = getSplit(root) | 0;
     this.targets = getTargets(root);
     this.firstSeed = mixFirst(FIRST_SEED, index) | 0;
@@ -273,6 +289,46 @@ class KeyHasher {
     this.high = (this.high + Math.imul(mixHash(this.second), sign)) | 0;
   }
 
+  addElement(variable: KeyVariable, pool: RecPool, id: number) {
+    if (variable.split === Split.Set) {
+      this.addPart(variable, ELEMENT_PLACE, pool.records[id], 1);
+      return;
+    }
+    this.first = variable.firstSeed;
+    this.second = variable.secondSeed;
+    this.addWord(id);
+    this.low = mixHash(this.first);
+    this.high = mixHash(this.second);
+  }
+
+  addRecord(variable: KeyVariable, pool: RecPool, id: number, sign: number) {
+    const place = (Math.imul(this.image, pool.lens.length) + id) | 0;
+    const hashes = variable.recordHashes;
+    if (variable.isRecordHashed[place] === 0) {
+      const low = this.low;
+      const high = this.high;
+      this.low = 0;
+      this.high = 0;
+      this.addElement(variable, pool, id);
+      hashes[place << 1] = this.low;
+      hashes[(place << 1) + 1] = this.high;
+      variable.isRecordHashed[place] = 1;
+      this.low = low;
+      this.high = high;
+    }
+    this.low = (this.low + Math.imul(hashes[place << 1], sign)) | 0;
+    this.high = (this.high + Math.imul(hashes[(place << 1) + 1], sign)) | 0;
+  }
+
+  addRecords(variable: KeyVariable, pool: RecPool, words: Plain[]) {
+    this.addPart(variable, LENGTH_PLACE, pool.countRecords(words), 1);
+    for (let index = 0; index < words.length; index++) {
+      for (let rest = toWord(words[index]) | 0; rest !== 0; rest &= rest - 1) {
+        this.addRecord(variable, pool, ((index << 5) + 31 - Math.clz32(rest & -rest)) | 0, 1);
+      }
+    }
+  }
+
   addState(variables: KeyVariable[], state: Plain[]) {
     this.low = 0;
     this.high = 0;
@@ -280,6 +336,10 @@ class KeyHasher {
       const variable = variables[index];
       const value = state[variable.variable];
       const split = variable.split;
+      if (variable.pool !== undefined) {
+        this.addRecords(variable, variable.pool, getItems(value));
+        continue;
+      }
       if (split === Split.None) {
         this.addPart(variable, WHOLE_PLACE, value, 1);
         continue;
@@ -641,6 +701,23 @@ class ChangedParts {
     }
   }
 
+  private addRecords(variable: number, pool: RecPool, words: Plain[], others: Plain[]) {
+    const count = pool.countRecords(words);
+    const otherCount = pool.countRecords(others);
+    if (count !== otherCount) {
+      this.push(variable, LENGTH_PLACE, LENGTH_PLACE, otherCount, -1);
+      this.push(variable, LENGTH_PLACE, LENGTH_PLACE, count, 1);
+    }
+    for (let index = 0; index < words.length; index++) {
+      const word = toWord(words[index]) | 0;
+      for (let rest = word ^ (toWord(others[index]) | 0); rest !== 0; rest &= rest - 1) {
+        const bit = rest & -rest;
+        const id = ((index << 5) + 31 - Math.clz32(bit)) | 0;
+        this.push(variable, ELEMENT_PLACE, 0, id, (word & bit) === 0 ? -1 : 1);
+      }
+    }
+  }
+
   find(variables: KeyVariable[], state: Plain[], parent: Plain[]) {
     this.count = 0;
     for (let index = 0; index < variables.length; index++) {
@@ -649,7 +726,10 @@ class ChangedParts {
       const other = parent[variable.variable];
       if (value === other) continue;
       const split = variable.split | 0;
-      if (split !== Split.None) this.addItems(index, split, getItems(value), getItems(other));
+      if (variable.pool !== undefined) {
+        this.addRecords(index, variable.pool, getItems(value), getItems(other));
+      } else if (split !== Split.None)
+        this.addItems(index, split, getItems(value), getItems(other));
       else {
         this.push(index, WHOLE_PLACE, WHOLE_PLACE, other, -1);
         this.push(index, WHOLE_PLACE, WHOLE_PLACE, value, 1);
@@ -665,6 +745,10 @@ const countParts = (variables: KeyVariable[], state: Plain[]) => {
   for (let index = 0; index < variables.length; index++) {
     const variable = variables[index];
     const isSplit = variable.split !== Split.None;
+    if (variable.pool !== undefined) {
+      count += variable.pool.countRecords(getItems(state[variable.variable])) + 1;
+      continue;
+    }
     count += isSplit ? getItems(state[variable.variable]).length + 1 : 1;
   }
   return count;
@@ -739,7 +823,10 @@ class ParentKeys {
     sums.fill(0);
     for (let index = 0; index < signatures.length; index++) {
       const node = signatures[index];
-      if (node !== undefined) addSignature(node, state[variables[index].variable], 1, sums);
+      if (node === undefined) continue;
+      const pool = variables[index].pool;
+      const value = state[variables[index].variable];
+      addSignature(node, pool === undefined ? value : pool.getRecords(getItems(value)), 1, sums);
     }
   }
 
@@ -782,7 +869,9 @@ class ParentKeys {
         const item = parts.items[part] | 0;
         if (item < 0) continue;
         const target = parts.signs[part] < 0 ? removed : added;
-        addItemSignature(node, item, parts.values[part], target);
+        const pool = this.variables[variable].pool;
+        const value = parts.values[part];
+        addItemSignature(node, item, pool ? pool.records[toWord(value)] : value, target);
         continue;
       }
       whole = variable;
@@ -824,20 +913,31 @@ class ParentKeys {
     const count = parts.count | 0;
     for (let part = 0; part < count; part++) {
       const variable = variables[parts.variables[part]];
+      const pool = variable.pool;
+      if (pool !== undefined && parts.places[part] === ELEMENT_PLACE) {
+        hasher.addRecord(variable, pool, toWord(parts.values[part]), parts.signs[part]);
+        continue;
+      }
       hasher.addPart(variable, parts.places[part], parts.values[part], parts.signs[part]);
     }
   }
 }
 
 /** Hashes the image that `SYMMETRY` gives a state, which is the one whose hashes are the smallest. */
-export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
+export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs, recPools: RecPool[]) => {
   const keyNodes = new Map<KeyPlan, KeyNode>();
   const plainNodes = new Map<StatePlan, PlanNode>();
   const preimages = inputs.preimages;
-  const variables = plan.variables.map(
-    (variable, index) =>
-      new KeyVariable(variable, index, createKeyNode(plan.plans[index], keyNodes, plainNodes)),
-  );
+  const variables = plan.variables.map((variable, index) => {
+    const pool = plan.pools[index];
+    return new KeyVariable(
+      variable,
+      index,
+      createKeyNode(plan.plans[index], keyNodes, plainNodes),
+      pool === undefined ? undefined : recPools[pool],
+      preimages.length,
+    );
+  });
   const atomCount = inputs.texts.length;
   const sums = new Int32Array(atomCount);
   const tied = new Int32Array(preimages.length);

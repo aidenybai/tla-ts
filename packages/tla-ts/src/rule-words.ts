@@ -9,8 +9,10 @@ import {
 } from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
 import {
+  ATOM_BASE,
   countBits,
   DEOPT,
+  getTestRow,
   isSame,
   MASK_BITS,
   toKeyInt,
@@ -320,6 +322,24 @@ const makeArray = (
   return items;
 };
 
+const isRecordPushed = (
+  pool: RecPool,
+  id: number,
+  current: RuleStep,
+  references: Plain[],
+): boolean => {
+  const record = pool.records[id];
+  let push = current;
+  for (let index = 0; index < record.length; index++) {
+    push = push.next;
+    const isAtom = push.second === ItemKind.Array;
+    const item = record[index];
+    const isHeld = isAtom ? item === references[push.first] : !(Number(item) >= ATOM_BASE);
+    if (!isHeld) return false;
+  }
+  return true;
+};
+
 const findPushed = (
   pool: RecPool,
   current: RuleStep,
@@ -353,7 +373,9 @@ const findPushed = (
     const base = Math.imul(id, pool.maxLen);
     let index = 0;
     while (index < count && keys[base + index] === pushed[index]) index++;
-    if (index === count) return id;
+    if (index === count && (!pool.isMixed || isRecordPushed(pool, id, current, references))) {
+      return id;
+    }
   }
 };
 
@@ -1190,6 +1212,10 @@ export const runWords = (
         current = current.next;
         continue;
       }
+      case 132 satisfies typeof Operation.GetTestRow:
+        registers[target] = getTestRow(references[first]) | 0;
+        current = current.next;
+        continue;
       case 131 satisfies typeof Operation.SelectIds:
         registers[target] = selectIds(
           registers,

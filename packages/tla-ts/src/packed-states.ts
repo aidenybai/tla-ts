@@ -350,7 +350,8 @@ const isLayoutFor = (layout: PackedLayout, plan: StatePlan, depth = 0): boolean 
 export const isRowPlanFor = (rows: RowPlan, plans: VariablePlan[]) =>
   rows.variables.length === plans.length &&
   rows.variables.every((variable, index) => {
-    const { plan, recordWords = 0 } = plans[index];
+    const plan = plans[index].plan;
+    const recordWords = plans[index].recordWords ?? 0;
     const isRecords = variable.kind === RowKind.Records;
     if (isRecords || recordWords > 0) return isRecords && variable.width === recordWords;
     if (variable.layout !== undefined) return isLayoutFor(variable.layout, plan);
@@ -365,7 +366,9 @@ const isWordPlan = (plan: StatePlan) =>
 
 /** Finds how to pack the states of a search from some of them, or returns undefined if they are better as they are. */
 export const findRowPlan = (plans: VariablePlan[], states: Plain[][]): RowPlan | undefined => {
-  const variables = plans.map(({ plan, recordWords = 0 }, variable): RowVariable => {
+  const variables = plans.map((given, variable): RowVariable => {
+    const plan = given.plan;
+    const recordWords = given.recordWords ?? 0;
     const place = { start: 0, layout: undefined };
     if (recordWords > 0) return { ...place, kind: RowKind.Records, width: recordWords };
     if (isWordPlan(plan)) {

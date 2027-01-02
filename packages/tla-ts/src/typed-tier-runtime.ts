@@ -50,6 +50,19 @@ export interface RecordColumn {
   values: Int32Array;
 }
 
+/** For each value that a field can have, the records that have it. */
+export interface RecordTest {
+  /** Where records of each shape keep the field, or -1. */
+  positions: number[];
+  isMixed: boolean;
+}
+
+/** A field that a rule reads in the records that have some other values. */
+export interface RecordGuard {
+  positions: number[];
+  tests: { positions: number[]; value: Plain }[];
+}
+
 /** Groups of records that a rule looks for together, each as the words of a set. */
 export interface RecordGroups {
   key: string;
@@ -58,6 +71,10 @@ export interface RecordGroups {
 }
 
 export interface RecPoolData {
+  tests: RecordTest[];
+  testTables: Int32Array[];
+  guards: RecordGuard[];
+  isMixed: boolean;
   records: Plain[][];
   keys: Int32Array;
   lens: Uint8Array;
@@ -355,6 +372,7 @@ export const DEOPT = { reason: "deopt" };
 export const WIDE = { reason: "wide" };
 export const STR_WIDE = { reason: "str-wide" };
 export const REC_WIDE = { reason: "rec-wide" };
+export const TEST_WIDE = { reason: "test-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };
 /** Thrown for a state that the layout of packed states has no room for. */
@@ -471,8 +489,27 @@ export const fillRankByteTable = (
   }
 };
 
+export const TEST_ROW_START = 8;
+const TEST_ROWS = 256;
+const ATOM_ROW = TEST_ROWS / 2;
+
+/** Where a test keeps the records whose field has a value, or 0 if it can't. */
+export const getTestRow = (value: Plain): number => {
+  if (typeof value !== "number") return value === true ? TEST_ROW_START + 1 : TEST_ROW_START;
+  const isAtom = value >= ATOM_BASE;
+  const row = isAtom ? value - ATOM_BASE + ATOM_ROW : value + TEST_ROW_START;
+  return row > 0 && row < (isAtom ? TEST_ROWS : ATOM_ROW) ? row : 0;
+};
+
 export const toKeyInt = (value: Plain): number =>
   value === true ? 1 : value === false ? 0 : (value as number) | 0;
+
+const areItemsSame = (left: Plain[], right: Plain[]) => {
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+};
 
 export class RecPool {
   records: Plain[][];
@@ -508,6 +545,9 @@ export class RecPool {
   shape: RuleShape | undefined;
   filters: RecordFilter[];
   columns: RecordColumn[];
+  tests: RecordTest[];
+  testTables: Int32Array[];
+  guards: RecordGuard[];
   groups: RecordGroups[];
   groupWords: number[];
   groupMissing: number[];
@@ -516,6 +556,7 @@ export class RecPool {
   readonly pushed: Int32Array;
   readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
   readValue: ((plain: Plain) => unknown) | undefined;
+  isMixed: boolean;
 
   constructor(
     maxLen: number,
@@ -524,6 +565,7 @@ export class RecPool {
     words = data?.words ?? 1,
   ) {
     this.#compare = compare;
+    this.isMixed = data?.isMixed ?? false;
     const capacity = words === 1 ? MASK_BITS : words * 32;
     this.rankTable0 = new Int32Array(256);
     this.rankTable1 = new Int32Array(256);
@@ -569,6 +611,9 @@ export class RecPool {
         least: column.least,
         values: column.values,
       }));
+      this.tests = data.tests;
+      this.testTables = data.testTables;
+      this.guards = data.guards;
       this.groups = data.groups.map((group) => ({
         key: group.key,
         first: group.first,
@@ -585,6 +630,9 @@ export class RecPool {
       this.shape = undefined;
       this.filters = [];
       this.columns = [];
+      this.tests = [];
+      this.testTables = [];
+      this.guards = [];
       this.groups = [];
       this.groupWords = [];
       this.groupMissing = [];
@@ -635,6 +683,7 @@ export class RecPool {
       for (const column of this.columns) this.#readField(column, id);
     }
     this.count = data.count;
+    this.isMixed = data.isMixed;
     this.keys.set(data.keys);
     this.lens.set(data.lens);
     this.order.set(data.order);
@@ -645,6 +694,9 @@ export class RecPool {
     this.runTables = data.runTables;
     for (let index = 0; index < this.filters.length; index++) {
       this.filters[index].words.set(data.filters[index].words);
+    }
+    for (let index = 0; index < this.testTables.length; index++) {
+      this.testTables[index].set(data.testTables[index]);
     }
     for (let index = 0; index < this.groupWords.length; index++) {
       this.groupWords[index] = data.groupWords[index];
@@ -659,6 +711,7 @@ export class RecPool {
   getWorkerData(): RecPoolData {
     if (this.readValue !== undefined && this.fpDirty) this.ensureChunkTables();
     return {
+      isMixed: this.isMixed,
       records: this.records,
       keys: this.keys,
       lens: this.lens,
@@ -679,6 +732,9 @@ export class RecPool {
       shape: this.shape,
       filters: this.filters,
       columns: this.columns,
+      tests: this.tests,
+      testTables: this.testTables,
+      guards: this.guards,
       groups: this.groups,
       groupWords: this.groupWords,
       groupMissing: this.groupMissing,
@@ -951,6 +1007,46 @@ export class RecPool {
     return this.columns.push(column) - 1;
   }
 
+  #addToTest(test: number, id: number) {
+    const record = this.records[id];
+    const positions = this.tests[test].positions;
+    const position = positions[positions.length === 1 ? 0 : Number(record[0])];
+    if (position === -1) return;
+    const value = record[position];
+    const row = this.tests[test].isMixed ? getTestRow(value) : Number(value) + TEST_ROW_START;
+    const isHeld = Number.isInteger(row) && row > 0 && row < TEST_ROWS;
+    if (!isHeld) throw TEST_WIDE;
+    this.testTables[test * this.words + (id >>> 5)][row] |= 1 << (id & 31);
+  }
+
+  #checkGuard(guard: RecordGuard, id: number) {
+    const record = this.records[id];
+    const getItem = (positions: number[]) => {
+      const position = positions[positions.length === 1 ? 0 : Number(record[0])];
+      return position === -1 ? undefined : record[position];
+    };
+    const isRead = guard.tests.every((test) => getItem(test.positions) === test.value);
+    if (isRead && getItem(guard.positions) === undefined) throw TEST_WIDE;
+  }
+
+  getTest(positions: number[], isMixed: boolean): number {
+    const known = this.tests.findIndex((test) =>
+      test.positions.every((position, tag) => position === positions[tag]),
+    );
+    if (known !== -1) return known * this.words;
+    const test = this.tests.push({ positions, isMixed }) - 1;
+    for (let index = 0; index < this.words; index++) {
+      this.testTables.push(new Int32Array(TEST_ROWS));
+    }
+    for (let id = 0; id < this.count; id++) this.#addToTest(test, id);
+    return test * this.words;
+  }
+
+  addGuard(guard: RecordGuard) {
+    for (let id = 0; id < this.count; id++) this.#checkGuard(guard, id);
+    this.guards.push(guard);
+  }
+
   getField(column: number, id: number): number {
     const value = this.columns[column].values[id];
     if (value === MISSING_FIELD) throw DEOPT;
@@ -1017,10 +1113,13 @@ export class RecPool {
     if (this.frozen || isFull || this.#compare === undefined) throw REC_WIDE;
     const id = this.count++;
     const length = record.length;
+    for (const item of record) this.isMixed ||= typeof item === "number" && item >= ATOM_BASE;
     this.records.push(record);
     this.lens[id] = length;
     for (const filter of this.filters) this.#mark(filter, id);
     for (const column of this.columns) this.#readField(column, id);
+    for (let test = 0; test < this.tests.length; test++) this.#addToTest(test, id);
+    for (const guard of this.guards) this.#checkGuard(guard, id);
     for (const groups of this.groups) this.#join(groups, id);
     const base = id * this.maxLen;
     for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
@@ -1073,7 +1172,7 @@ export class RecPool {
           break;
         }
       }
-      if (match) return id;
+      if (match && (!this.isMixed || areItemsSame(this.records[id], record))) return id;
     }
   }
 
@@ -1208,7 +1307,6 @@ export class RecPool {
     return words;
   }
 
-  /** The words of a set of records, without those that have no number. */
   packKnown(records: Plain[]): Plain[] {
     const words: number[] = [];
     for (let index = 0; index < this.words; index++) words.push(0);
@@ -1271,6 +1369,22 @@ export class RecPool {
 
   copyIds(ids: Int32Array, count: number): number[] {
     return Array.from(ids.subarray(0, count));
+  }
+
+  countRecords(set: Plain[]): number {
+    let count = 0;
+    for (let index = 0; index < this.words; index++) count += countBits(Number(set[index]) | 0);
+    return count;
+  }
+
+  getRecords(set: Plain[]): Plain[] {
+    const items: Plain[] = [];
+    for (let index = 0; index < this.words; index++) {
+      for (let rest = Number(set[index]) | 0; rest !== 0; rest &= rest - 1) {
+        items.push(this.records[(index << 5) + 31 - Math.clz32(rest & -rest)]);
+      }
+    }
+    return items;
   }
 
   subtract(set: Plain[], other: Plain[]): Plain[] {
@@ -2137,6 +2251,7 @@ export const HELPERS = {
   has: (mask: number, element: number) =>
     element >= 0 && element < MASK_BITS && ((mask >>> element) & 1) !== 0,
   count: countBits,
+  getTestRow,
   int: (value: number) => (value < ATOM_BASE ? value : HELPERS.deopt()),
   bool: (value: Plain) => (typeof value === "boolean" ? value : HELPERS.deopt()),
   compareMixed: (ranks: Int32Array, left: number, right: number) => {

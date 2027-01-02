@@ -12,6 +12,7 @@ import { SuccessorKeys } from "./successor-keys";
 import { createRepresentative, getReadImagePlan, type StateImagePlan } from "./state-image";
 import {
   type Arena,
+  DEOPT,
   HELPERS,
   type CodeInputs,
   type CompiledSpec,
@@ -121,14 +122,54 @@ const reuseKeys = (
   };
 };
 
+interface ExpandedRecords {
+  variable: number;
+  pool: RecPool;
+  words: Plain;
+  records: Plain;
+}
+
+const withNumberedRecords = (
+  key: StateKeyPlan | undefined,
+  recPools: RecPool[],
+  represent: (state: Plain[]) => Plain[],
+) => {
+  const expanded = (key?.pools ?? []).flatMap((pool, index): ExpandedRecords[] =>
+    pool === undefined || key === undefined
+      ? []
+      : [{ variable: key.variables[index], pool: recPools[pool], words: false, records: false }],
+  );
+  if (expanded.length === 0) return represent;
+  return (state: Plain[]) => {
+    const plain = state.slice();
+    for (const item of expanded) {
+      const words = state[item.variable];
+      if (!Array.isArray(words)) throw DEOPT;
+      if (words !== item.words) {
+        item.records = item.pool.expand(words);
+        item.words = words;
+      }
+      plain[item.variable] = item.records;
+    }
+    const image = represent(plain);
+    for (const item of expanded) {
+      const records = image[item.variable];
+      if (!Array.isArray(records)) throw DEOPT;
+      image[item.variable] = records === item.records ? item.words : item.pool.pack(records);
+    }
+    return image;
+  };
+};
+
 const createRuleKeys = (
   rules: SpecRules,
   inputs: CodeInputs,
+  recPools: RecPool[],
   compiled: CompiledSpec,
   view: CompiledSpec["view"],
 ) => {
   const images = rules.image === undefined ? undefined : createRepresentative(rules.image, inputs);
-  const getImage = images?.represent;
+  const getImage = images && withNumberedRecords(rules.key, recPools, images.represent);
   let viewed = NO_VALUES;
   const keepView = (state: Plain[]) => {
     viewed = state;
@@ -143,7 +184,7 @@ const createRuleKeys = (
   if (rules.key === undefined) return { represent, startParent: undefined };
   const everyVariable = rules.shapes.map((_shape, variable) => variable);
   if (rules.key.isSymmetric) {
-    const hasher = createKeyHasher(rules.key, inputs);
+    const hasher = createKeyHasher(rules.key, inputs, recPools);
     return { represent, ...reuseKeys(everyVariable, hasher.hashKey, hasher.startParent) };
   }
   const hashView = createViewHasher(rules.key);
@@ -636,7 +677,7 @@ export const createRuledSpec = (
   level: RuleLevel,
 ): CompiledSpec => {
   const steps = createRuleSteps(rules, inputs, recPools, compiled, level);
-  const { startParent, ...keys } = createRuleKeys(rules, inputs, compiled, steps.view);
+  const { startParent, ...keys } = createRuleKeys(rules, inputs, recPools, compiled, steps.view);
   const next = steps.next ?? compiled.next;
   return {
     ...compiled,
@@ -740,7 +781,6 @@ export const createPackedSearch = (
     ...states.createCodec(),
     stateBytes: rows.width * 4,
     packedStates: states,
-    /** Whether the rules can run on such rows. */
     prepare: () => {
       first = compile();
       return first !== undefined;

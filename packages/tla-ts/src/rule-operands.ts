@@ -16,7 +16,7 @@ for (const operation of [
   TARGET_ONLY[operation] = 1;
 }
 
-export const WRITES_NOTHING = new Uint8Array(132);
+export const WRITES_NOTHING = new Uint8Array(133);
 for (const operation of [
   Operation.JumpItemEqual,
   Operation.JumpItemNotEqual,
@@ -41,7 +41,7 @@ for (const operation of [
   WRITES_NOTHING[operation] = 1;
 }
 
-export const ARRAY_RESULTS = new Uint8Array(132);
+export const ARRAY_RESULTS = new Uint8Array(133);
 for (const operation of [
   Operation.LoadArray,
   Operation.LoadMixed,
@@ -66,7 +66,7 @@ export const isArrayResult = (operation: number) =>
   operation === Operation.SetItem ||
   operation === Operation.AppendItem;
 
-const ITEM_FIELDS = new Uint8Array(132);
+const ITEM_FIELDS = new Uint8Array(133);
 ITEM_FIELDS[Operation.PushItem] = 2;
 ITEM_FIELDS[Operation.Box] = 2;
 ITEM_FIELDS[Operation.AppendItem] = 3;
@@ -76,7 +76,7 @@ ITEM_FIELDS[Operation.HasItem] = 3;
 ITEM_FIELDS[Operation.WithoutItem] = 3;
 ITEM_FIELDS[Operation.WithItem] = 3;
 
-const REFERENCE_FIELDS = new Uint8Array(132);
+const REFERENCE_FIELDS = new Uint8Array(133);
 for (const [operation, fields] of [
   [Operation.NewArray, 0b10],
   [Operation.PushItem, 0b10],
@@ -87,6 +87,7 @@ for (const [operation, fields] of [
   [Operation.Length, 0b100],
   [Operation.Unbox, 0b100],
   [Operation.UnboxOperand, 0b100],
+  [Operation.GetTestRow, 0b100],
   [Operation.Truth, 0b100],
   [Operation.JumpSameArray, 0b110],
   [Operation.JumpDifferentArray, 0b110],
@@ -124,7 +125,7 @@ for (const [operation, fields] of [
   REFERENCE_FIELDS[operation] = fields;
 }
 
-const NUMBER_FIELDS = new Uint8Array(132);
+const NUMBER_FIELDS = new Uint8Array(133);
 for (const [operation, fields] of [
   [Operation.HashTagged, 0b1000],
   [Operation.CountShared, 0b10000],
@@ -165,7 +166,7 @@ for (const [operation, fields] of [
   NUMBER_FIELDS[operation] = fields;
 }
 
-const CHANGED_FIELDS = new Uint8Array(132);
+const CHANGED_FIELDS = new Uint8Array(133);
 for (const [operation, fields] of [
   [Operation.HashByte, 0b110],
   [Operation.HashWord, 0b110],

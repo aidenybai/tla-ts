@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { PlanKind } from "../../src/rule-plans";
-import { findRowPlan, PackedStates, type RowPlan } from "../../src/packed-states";
+import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "../../src/packed-states";
 import type { StatePlan } from "../../src/state-codec";
 import type { Plain } from "../../src/typed-tier-runtime";
 
@@ -33,7 +33,10 @@ const createState = (seed: number): Plain[] => {
 };
 
 const getPlan = (plans: StatePlan[], states: Plain[][]): RowPlan => {
-  const plan = findRowPlan(plans, states);
+  const plan = findRowPlan(
+    plans.map((variable) => ({ plan: variable, hashKind: 0 })),
+    states,
+  );
   if (plan === undefined) throw new Error("expected a plan");
   return plan;
 };
@@ -108,11 +111,49 @@ describe("packed states", () => {
     expect(first.values.list).toHaveLength(12);
   });
 
+  it("keeps the shapes of values of several shapes and sets of numbered records", () => {
+    const shapes = [[SCALAR, BOOLEAN], [], [SCALAR, BOOLEAN, SEQUENCE]];
+    const tagged = { ...createPlan(PlanKind.Tagged), shapes };
+    const list = createPlan(PlanKind.Fixed, [tagged, tagged]);
+    const getTagged = (seed: number): Plain[] =>
+      [
+        [0, seed % 7, seed % 2 === 0],
+        [1],
+        [2, seed % 5, true, Array.from({ length: seed % 3 }, () => seed % 4)],
+      ][seed % 3];
+    const states = Array.from({ length: 240 }, (_value, index): Plain[] => [
+      [getTagged(index), getTagged(index >> 2)],
+      [index % 4, index % 3 === 0 ? -2147483648 : 5],
+    ]);
+    const plans = [
+      { plan: list, hashKind: 0 },
+      { plan: createPlan(PlanKind.List, [SCALAR]), hashKind: 0, recordWords: 2 },
+    ];
+    const plan = findRowPlan(plans, states);
+    if (plan === undefined) throw new Error("expected a plan");
+    expect(isRowPlanFor(plan, plans)).toBe(true);
+    expect(isRowPlanFor(plan, [plans[0], { ...plans[1], recordWords: 4 }])).toBe(false);
+    expect(isRowPlanFor(plan, [{ ...plans[0], plan: PAIR }, plans[1]])).toBe(false);
+    const packed = new PackedStates(plan);
+    const late: Plain[] = [
+      [
+        [0, 2 ** 29, true],
+        [0, 1, false],
+      ],
+      [7, 7],
+    ];
+    for (const state of [...states, late]) {
+      const words = writeRow(packed, state);
+      expect(packed.isEscaped(words, 1)).toBe(state === late);
+      expect(packed.read(words, 1)).toEqual(state);
+    }
+  });
+
   it("leaves states alone when most values are large and different", () => {
     const states = Array.from({ length: 200 }, (_value, index): Plain[] => [
       Array.from({ length: 20 }, (_item, place) => index * 1000 + place),
     ]);
-    expect(findRowPlan([SEQUENCE], states)).toBeUndefined();
+    expect(findRowPlan([{ plan: SEQUENCE, hashKind: 0 }], states)).toBeUndefined();
   });
 
   it("holds a variable that never has items", () => {

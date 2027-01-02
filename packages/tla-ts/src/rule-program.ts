@@ -61,6 +61,7 @@ import {
   MISSING_FIELD,
   RecPool,
   type Plain,
+  TEST_ROW_START,
 } from "./typed-tier-runtime";
 
 export interface RuleCall {
@@ -176,7 +177,6 @@ type Value =
   | { kind: "tuple"; items: Value[] }
   | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
 
-/** A set of numbered records, with a bit for each in some registers. */
 interface RecordWords {
   kind: "records";
   registers: number[];
@@ -332,6 +332,7 @@ const PURE_HELPERS = new Set([
   "range",
   "has",
   "count",
+  "getTestRow",
   "int",
   "intervalSize",
   "isInInterval",
@@ -400,7 +401,7 @@ const RECORD_HELPERS = new Set([
   "countGroups",
   "countMaskGroups",
 ]);
-const FIXED_TABLES = new Set(["sequenceKeys", "fast2", "fast3", "EMPTY"]);
+const FIXED_TABLES = new Set(["sequenceKeys", "fast2", "fast3", "testTables", "EMPTY"]);
 const MAXIMUM_SHAPE_DEPTH = 8;
 const THROWING_HELPERS = new Set(["deopt", "fnWide"]);
 const ESCAPE = {
@@ -839,14 +840,12 @@ const createBitTables = (count: number) =>
 
 const BIT_TABLES = [2, 4].map(createBitTables);
 
-/** For each word of a set of records, the bits that it has for the record with a number. */
 const getBitTables = (count: number) =>
   BIT_TABLES.find((tables) => tables.length === count) ?? createBitTables(count);
 
-/** The words of a constant set, or undefined if one of its records has no number. */
-const getRecordWords = (pool: RecPool, value: unknown, count: number): number[] | undefined => {
+const getRecordWords = (pool: RecPool, value: unknown, count: number): Int32Array | undefined => {
   if (!Array.isArray(value)) return undefined;
-  const words = Array.from({ length: count }, () => 0);
+  const words = new Int32Array(count);
   for (const record of value) {
     const id = Array.isArray(record) ? pool.lookup(record) : -1;
     if (id === -1) return undefined;
@@ -4141,7 +4140,6 @@ class RuleCompiler {
     return true;
   }
 
-  /** Compares the words of a set of records with those of a constant, if each of its records has a number. */
   compareRecords(values: Value[]): Value | undefined {
     const [left, right] = values[0].kind === "expanded" ? values : [values[1], values[0]];
     if (left.kind !== "expanded") return undefined;
@@ -4150,7 +4148,9 @@ class RuleCompiler {
         ? getRecordWords(left.pool, right.value, left.words.registers.length)
         : undefined;
     const registers =
-      right.kind === "expanded" ? right.words.registers : others?.map((word) => this.getWord(word));
+      right.kind === "expanded"
+        ? right.words.registers
+        : others && Array.from(others, (word) => this.getWord(word));
     if (registers === undefined) return undefined;
     const differences = registers.map((register, word) =>
       this.getInteger(this.compute(Operation.BitXor, left.words.registers[word], register)),
@@ -4950,6 +4950,12 @@ class RuleCompiler {
       return this.compute(Operation.CountShared, left, right, method === "countKept" ? 1 : 0);
     }
     if (isHelpers && method === "int") return this.getWordValue(values[0]);
+    if (isHelpers && method === "getTestRow") {
+      if (!this.isMixed(values[0])) {
+        return this.compute(Operation.Add, this.getNumber(values[0]), this.getWord(TEST_ROW_START));
+      }
+      return this.compute(Operation.GetTestRow, this.getArray(values[0]).register);
+    }
     if (isHelpers && method === "count") {
       return this.compute(Operation.CountBits, this.getNumber(values[0]));
     }
@@ -5008,7 +5014,6 @@ class RuleCompiler {
     };
   }
 
-  /** Makes a call on a set of records from its words, or returns undefined if the call needs an array. */
   callRecords(pool: RecPool, method: string, set: RecordWords, inputs: Value[]): Value | undefined {
     const change = (operation: number, others: number[]): Value => ({
       kind: "records",
@@ -5080,7 +5085,6 @@ class RuleCompiler {
     return undefined;
   }
 
-  /** Gives registers that follow each other what some registers hold. */
   getRegisterRun(registers: number[]): number {
     if (registers.every((register, index) => register === registers[0] + index))
       return registers[0];

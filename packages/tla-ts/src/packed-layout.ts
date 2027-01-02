@@ -58,7 +58,6 @@ const getEmptySample = (plan: StatePlan, items: Sample[]): Sample => ({
   earlyHigh: -Infinity,
 });
 
-/** The plan that every shape of a tagged value has at a position, or undefined if they differ. */
 const getSharedPlan = (shapes: StatePlan[][], position: number): StatePlan | undefined => {
   const plans = shapes.flatMap((shape) => shape.slice(position, position + 1));
   const first = plans[0];
