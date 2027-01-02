@@ -145,11 +145,14 @@ export const weigh = () => {
       undefined,
     ],
   ])("where %s", async (_title, source, distinct) => {
-    const native = await harness.checkModel(source, "differential");
+    const [native, plain] = await Promise.all([
+      harness.checkModel(source, "differential"),
+      harness.checkModel(source, "off"),
+    ]);
     expect(native.message).toBeUndefined();
     expect(native.status).toBe("success");
     if (distinct !== undefined) expect(native.distinct).toBe(distinct);
-    expect(getCounts(native)).toEqual(getCounts(await harness.checkModel(source, "off")));
+    expect(getCounts(native)).toEqual(getCounts(plain));
   });
 });
 
