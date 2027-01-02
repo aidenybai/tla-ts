@@ -6179,6 +6179,24 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  // Deviation from TLC: Spec#getPrimedVar and getVar call themselves for each definition, which overflows the stack.
+  it("assigns a variable that Init and Next name through 20,000 definitions", async () => {
+    const chain = Array.from(
+      { length: 20_000 },
+      (_value, index) => `D${index} == D${index + 1}`,
+    ).reverse();
+    const getResult = (invariant: string) =>
+      check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nD20000 == x\n${chain.join("\n")}\nInit == D0 = 0\nNext == D0' = (x + 1) % 3\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+    const passed = await getResult("x < 3");
+    expect([passed.status, passed.distinctStates]).toEqual(["success", 3]);
+    const violated = await getResult("x < 2");
+    expect(violated.status).toBe("invariant-violation");
+    expect(violated.violation?.trace.map((step) => step.state.x)).toEqual([0, 1, 2]);
+  });
+
   it("evaluates a deep recursion whose calls, or LET operators that make them, end its body", async () => {
     const getResult = (definitions: string, value: string) =>
       check({
@@ -6227,6 +6245,49 @@ describe("evaluation errors match TLC", () => {
     const overflowed = await getResult(1 << 21, 1);
     expect(overflowed.failure?.message).toContain("StackOverflowError");
   });
+
+  describe.each([
+    ["A", "RECURSIVE A\nA == A"],
+    ["A", "RECURSIVE A\nRECURSIVE B\nA == B\nB == A"],
+    ["A", "RECURSIVE A\nA == LET one == 1 IN A"],
+    ["(LET RECURSIVE A\n             A == A IN A)", ""],
+    [
+      "I!A",
+      "---- MODULE Inner ----\nVARIABLE y\nRECURSIVE A\nA == A\n====\nI == INSTANCE Inner WITH y <- x",
+    ],
+  ])(
+    "overflows the stack where %j only refers to itself by %j, as TLC does, in",
+    (name, definitions) => {
+      it.each([
+        ["the initial predicate", `${name} = 0`, "x' = x", "TRUE", 75],
+        ["an assignment", "x = 0", `${name}' = 1`, "TRUE", 255],
+        ["a membership", "x = 0", `${name}' \\in {1, 2}`, "TRUE", 255],
+        ["UNCHANGED", "x = 0", `UNCHANGED ${name}`, "TRUE", 255],
+        ["ENABLED", "x = 0", "x' = x", `ENABLED (${name}' = 1)`, 75],
+      ])("%s", async (_title, init, next, invariant, exitCode) => {
+        const result = await check({
+          source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n${definitions}\nInit == ${init}\nNext == ${next}\nInv == ${invariant}\n====`,
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        });
+        expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+          STACK_OVERFLOW_MESSAGE,
+          exitCode,
+        ]);
+      });
+    },
+  );
+
+  it.each(["A' = 1", "A = 1"])(
+    "overflows the stack where A only refers to itself in the step %s under -coverage, as TLC does",
+    async (next) => {
+      const checking = check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE A\nA == A\nInit == x = 0\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      await expect(checking).rejects.toThrow(STACK_OVERFLOW_MESSAGE);
+    },
+  );
 
   it("reports an invariant that runs out of memory on a successor as TLC's ModelChecker#doNextFailed does", async () => {
     const result = await check({

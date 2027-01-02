@@ -113,10 +113,13 @@ import {
   getValueFingerprint,
   getValueHash,
   PAGE_SIZE,
+  truncatePage,
   type LazyFunctionValue,
   type Value,
   updateFunction,
 } from "../../src/values";
+
+const IS_NOT_REPEAT_SKIPPED = false;
 
 const describeValue = (value: Value): unknown => {
   if (typeof value !== "object") return value;
@@ -127,8 +130,7 @@ const describeValue = (value: Value): unknown => {
       flags: value.flags,
       hash: value.hash,
       fingerprint: value.fingerprint,
-      hashes: [...value.hashes],
-      fingerprints: [...value.fingerprints],
+      keys: [...value.keys],
       locations: value.locations,
       sources: value.sources.map(describeValue),
       records: value.records.map((record) =>
@@ -218,8 +220,7 @@ const createPage = () => {
     [undefined, undefined],
     records,
     [undefined, records[1]],
-    Int32Array.from([7, 8]),
-    Int32Array.from([9, 10]),
+    Int32Array.from([7, 9, 8, 10]),
     11,
     makeRecord,
     undefined,
@@ -287,8 +288,8 @@ const createLocatedPage = () => {
     [undefined, undefined],
     [source, plain],
     [undefined, plain],
-    Int32Array.from([0, 0]),
     Int32Array.from([
+      0,
       getMadeKey(
         createPlanLevels(),
         edges,
@@ -296,6 +297,7 @@ const createLocatedPage = () => {
         createSlotPlan(source, getValueHash(source), located),
         1,
       ),
+      0,
       getValueFingerprint(plain),
     ]),
     0,
@@ -348,6 +350,19 @@ describe("a worker's states", () => {
       read.states[0][0] instanceof CanonicalPage,
       typeof tuple === "object" && tuple.kind === "Function" && tuple.range[0] === tuple.range[1],
     ]).toEqual([true, parent.map(describeValue), true, true]);
+  });
+
+  it("read back a page that was made shorter with the records it still has", () => {
+    const page = createPage();
+    const shorter = truncatePage(page, 1);
+    const read = getRoundTrip([[shorter]]).states[0][0];
+    if (!(read instanceof CanonicalPage)) throw new TypeError("expected a page");
+    expect(read.keys).toHaveLength(page.keys.length);
+    expect(read.records).toHaveLength(1);
+    expect(describeValue(read)).toEqual(describeValue(shorter));
+    expect(getValueHash(read)).toBe(getValueHash(shorter));
+    expect(getValueFingerprint(read)).toBe(getValueFingerprint(shorter));
+    expect(valuesEqual(read, shorter)).toBe(true);
   });
 
   it("share the values that a successor keeps of its state with the reader's copy of the state", () => {
@@ -1266,7 +1281,7 @@ const getNamedDefinition = (environment: Environment, name: string) => {
 };
 
 const expandGridState = async (
-  isPlainPosted: boolean,
+  options: { isPlainPosted: boolean },
   getReached: (
     environment: Environment,
     next: Expression,
@@ -1335,7 +1350,7 @@ const expandGridState = async (
     },
     transferList: [channel.port2],
   });
-  postPlainRecord([channel.port1], isPlainPosted ? records[0] : undefined);
+  postPlainRecord([channel.port1], options.isPlainPosted ? records[0] : undefined);
   channel.port1.postMessage({
     isRepeatSkipped: false,
     values: values.values,
@@ -1629,7 +1644,7 @@ export const isIntact = () => !isBroken;
   });
 
   it("expand a state with the plain record the search posts after their launch", async () => {
-    expect(await expandGridState(true)).toEqual({
+    expect(await expandGridState({ isPlainPosted: true })).toEqual({
       status: WORKER_READY,
       index: 0,
       events: undefined,
@@ -1639,7 +1654,7 @@ export const isIntact = () => !isBroken;
   });
 
   it("send the notes of a state's calls with its successors", async () => {
-    const expanded = await expandGridState(true, getWorkerReach, "notes.ts");
+    const expanded = await expandGridState({ isPlainPosted: true }, getWorkerReach, "notes.ts");
     expect(expanded.events).toEqual(["task wake", "throw read"]);
     expect(expanded.successors).toEqual([true]);
   });
@@ -1730,7 +1745,7 @@ export const isIntact = () => !isBroken;
     }) satisfies WorkerMessage;
 
   const expandToOne = (state: Value[]): StateExpansion => {
-    const successors = createSuccessorList(new Int32Array(2), false);
+    const successors = createSuccessorList(new Int32Array(2), IS_NOT_REPEAT_SKIPPED);
     successors.add([Number(state[0]) + 10]);
     return {
       successors,
@@ -1895,7 +1910,9 @@ export const isIntact = () => !isBroken;
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
-    expect((await expandGridState(true, getReachWithout(DROPPED))).withheld).toBe(DROPPED);
+    expect(
+      (await expandGridState({ isPlainPosted: true }, getReachWithout(DROPPED))).withheld,
+    ).toBe(DROPPED);
   });
 
   it("start with the check's heap budget", async () => {
@@ -1949,7 +1966,7 @@ export const isIntact = () => !isBroken;
   });
 
   it("stop rather than check the program's code again where the search posts no plain record", async () => {
-    expect(await expandGridState(false)).toEqual({
+    expect(await expandGridState({ isPlainPosted: false })).toEqual({
       status: WORKER_GONE,
       index: undefined,
       successors: undefined,

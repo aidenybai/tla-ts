@@ -8,12 +8,7 @@ import {
   TLC_GET_ALL_LINE_COUNT,
 } from "./core-modules";
 
-export {
-  CORE_STANDARD_MODULES,
-  SANY_174_STANDARD_MODULE_NAMES,
-  SANY_STANDARD_MODULE_NAMES,
-  TLC_GET_ALL_LINE_COUNT,
-};
+export { SANY_174_STANDARD_MODULE_NAMES, SANY_STANDARD_MODULE_NAMES, TLC_GET_ALL_LINE_COUNT };
 
 export type SanyStandardDataModule = typeof import("./standard-data");
 
@@ -41,7 +36,7 @@ export const getSanyStandardDataSync = (): SanyStandardDataModule => {
         loaded = req(candidate) as SanyStandardDataModule;
         if (loaded !== undefined) return loaded;
       } catch {
-        // Try next candidate path (ESM dist, CJS dist, or unbundled source).
+        // HACK: the file's place depends on the build, so any error moves on to the next one
       }
     }
   }

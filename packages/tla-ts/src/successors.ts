@@ -66,6 +66,8 @@ import {
   type State,
   type UnchangedVariable,
   isComplete,
+  createTailCallOverflow,
+  TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { forEachChild } from "./instances";
 import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
@@ -248,51 +250,69 @@ export const isMembershipStep = (expression: Expression, environment: Environmen
   !isActionLevel(expression.args[1], environment);
 
 const getRuntimeVariableIndex = (
-  expression: Expression,
-  scope: Scope | undefined,
+  givenExpression: Expression,
+  givenScope: Scope | undefined,
   partial: State,
   run: Run,
-  isPrimed: boolean,
+  isGivenPrimed: boolean,
 ): number | undefined => {
-  if (expression.kind === "Prime" && isPrimed) {
-    return getRuntimeVariableIndex(expression.expression, scope, partial, run, false);
+  let expression = givenExpression;
+  let scope = givenScope;
+  let isPrimed = isGivenPrimed;
+  for (let link = 0; link < TAIL_CALL_LIMIT; link++) {
+    if (expression.kind === "Prime" && isPrimed) {
+      expression = expression.expression;
+      isPrimed = false;
+      continue;
+    }
+    if (expression.kind === "Label") {
+      expression = expression.body;
+      continue;
+    }
+    if (expression.kind === "Let") {
+      const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
+      expression = expression.body;
+      scope = letScope;
+      continue;
+    }
+    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
+      const closure = getSubstituteClosure(expression, scope);
+      if (!closure) return undefined;
+      const callScope = bindOperatorArguments(
+        closure,
+        expression.args,
+        getContext(run, scope, partial),
+      );
+      expression = closure.body;
+      scope = callScope;
+      continue;
+    }
+    if (expression.kind !== "Identifier") {
+      return expression.kind === "EnabledVariable" && !isPrimed
+        ? run.environment.variableIndex.get(expression.name)
+        : undefined;
+    }
+    const binding = lookupScope(scope, expression.name);
+    if (binding?.kind === "Thunk" && !binding.isReleased) {
+      expression = binding.expression;
+      scope = binding.scope;
+      continue;
+    }
+    const local = binding?.kind === "Operator" ? binding.operator : undefined;
+    if (local?.kind === "Closure" && local.params.length === 0) {
+      expression = local.body;
+      scope = local.scope;
+      continue;
+    }
+    if (binding) return undefined;
+    const index = run.environment.variableIndex.get(expression.name);
+    if (index !== undefined) return isPrimed ? undefined : index;
+    const definition = getZeroArityBody(expression.name, run.environment);
+    if (!definition) return undefined;
+    expression = definition.body;
+    scope = undefined;
   }
-  if (expression.kind === "Label") {
-    return getRuntimeVariableIndex(expression.body, scope, partial, run, isPrimed);
-  }
-  if (expression.kind === "Let") {
-    const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
-    return getRuntimeVariableIndex(expression.body, letScope, partial, run, isPrimed);
-  }
-  if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
-    const closure = getSubstituteClosure(expression, scope);
-    if (!closure) return undefined;
-    const callScope = bindOperatorArguments(
-      closure,
-      expression.args,
-      getContext(run, scope, partial),
-    );
-    return getRuntimeVariableIndex(closure.body, callScope, partial, run, isPrimed);
-  }
-  if (expression.kind !== "Identifier") {
-    return expression.kind === "EnabledVariable" && !isPrimed
-      ? run.environment.variableIndex.get(expression.name)
-      : undefined;
-  }
-  const binding = lookupScope(scope, expression.name);
-  if (binding?.kind === "Thunk" && !binding.isReleased) {
-    return getRuntimeVariableIndex(binding.expression, binding.scope, partial, run, isPrimed);
-  }
-  const local = binding?.kind === "Operator" ? binding.operator : undefined;
-  if (local?.kind === "Closure" && local.params.length === 0) {
-    return getRuntimeVariableIndex(local.body, local.scope, partial, run, isPrimed);
-  }
-  if (binding) return undefined;
-  const index = run.environment.variableIndex.get(expression.name);
-  if (index !== undefined) return isPrimed ? undefined : index;
-  const definition = getZeroArityBody(expression.name, run.environment);
-  if (!definition) return undefined;
-  return getRuntimeVariableIndex(definition.body, undefined, partial, run, isPrimed);
+  throw createTailCallOverflow();
 };
 
 const isPossiblyAssignable = (target: Expression, isInit: boolean) =>
@@ -549,36 +569,40 @@ const toConjunct = (
   environment: Environment,
   isInit: boolean,
 ): Conjunct => {
-  if (expression.kind === "EnabledVariable") {
-    return toConjunct(expression.substitution, environment, isInit);
-  }
-  if (expression.kind === "Apply" && expression.operator === "=") {
-    const index = getAssignableIndex(expression.args[0], environment, isInit);
-    if (index !== undefined) {
+  let current = expression;
+  for (;;) {
+    if (current.kind === "EnabledVariable") {
+      current = current.substitution;
+      continue;
+    }
+    if (current.kind === "Apply" && current.operator === "=") {
+      const index = getAssignableIndex(current.args[0], environment, isInit);
+      if (index !== undefined) {
+        return {
+          kind: "Assign",
+          expression: current,
+          index,
+          value: current.args[1],
+          isAction: !isStateOnlyExpression(current.args[1], environment, isInit),
+        };
+      }
+    }
+    if (!isInit && current.kind === "Unchanged") {
+      const variables = getUnchangedVariables(current.expression, environment);
+      const enabledVariables = getUnchangedVariables(current.expression, environment, true);
+      if (variables && enabledVariables) {
+        return { kind: "Unchanged", expression: current, variables, enabledVariables };
+      }
+    }
+    if (isGuard(current, environment, isInit)) {
       return {
-        kind: "Assign",
-        expression,
-        index,
-        value: expression.args[1],
-        isAction: !isStateOnlyExpression(expression.args[1], environment, isInit),
+        kind: "Guard",
+        expression: current,
+        isAction: !isStateOnlyExpression(current, environment, isInit),
       };
     }
+    return { kind: "Branch", expression: current, runner: getRunner(current, environment, isInit) };
   }
-  if (!isInit && expression.kind === "Unchanged") {
-    const variables = getUnchangedVariables(expression.expression, environment);
-    const enabledVariables = getUnchangedVariables(expression.expression, environment, true);
-    if (variables && enabledVariables) {
-      return { kind: "Unchanged", expression, variables, enabledVariables };
-    }
-  }
-  if (isGuard(expression, environment, isInit)) {
-    return {
-      kind: "Guard",
-      expression,
-      isAction: !isStateOnlyExpression(expression, environment, isInit),
-    };
-  }
-  return { kind: "Branch", expression, runner: getRunner(expression, environment, isInit) };
 };
 
 const getHoistedGuards = (expression: QuantifierExpression, environment: Environment) => {

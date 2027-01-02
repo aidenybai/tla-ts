@@ -84,7 +84,6 @@ export interface DefinitionFacts {
   hasTlcEval: boolean;
   hasEffectful: boolean;
   getShownExcept: (definition: Definition) => boolean | undefined;
-  isFastDeferrableStartup: (id: number) => boolean;
   /** 0 = non-constant (skip at startup), 1 = deferrable constant, 2 = needs full check */
   getFastStartupStatus: (id: number) => 0 | 1 | 2;
   getLetEffects: (definition: Definition) => number | undefined;
@@ -1824,7 +1823,6 @@ interface PackClusterSnapshot {
   readonly nzClosedShown: Int32Array;
   readonly nzEffects: Int32Array;
   readonly nzPurity: Int32Array;
-  intShownExcept: Uint8Array | null;
   intNzShownExcept: Int32Array | null;
   finalShownExcept: Uint8Array | null;
   finalExtShownExcept: Uint8Array | null;
@@ -2023,7 +2021,6 @@ export const createDefinitionFacts = (
       hasTlcEval: cachedFacts.hasTlcEval,
       hasEffectful: cachedFacts.hasEffectful,
       getShownExcept,
-      isFastDeferrableStartup: (id) => getFastStartupStatus(id) !== 2,
       getFastStartupStatus,
       getLetEffects,
       getReplayedDefinitions: () => {
@@ -6017,7 +6014,6 @@ export const createDefinitionFacts = (
           nzClosedShown: Int32Array.from(nzClosedShownL),
           nzEffects: Int32Array.from(nzEffectsL),
           nzPurity: Int32Array.from(nzPurityL),
-          intShownExcept: intShownEx,
           intNzShownExcept: Int32Array.from(intNzShownExList),
           finalShownExcept: null,
           finalExtShownExcept: null,
@@ -6873,7 +6869,6 @@ export const createDefinitionFacts = (
     if ((flags & EFFECT_MASK) !== 0) return 2;
     return getShownExceptById(id) === false ? 1 : 2;
   };
-  const isFastDeferrableStartup = (id: number): boolean => getFastStartupStatus(id) !== 2;
   if (onCachedFacts !== undefined && shared === undefined) {
     if (shownExcept === undefined) shownExcept = initShownExcept();
     onCachedFacts({
@@ -6911,7 +6906,6 @@ export const createDefinitionFacts = (
     hasTlcEval,
     hasEffectful,
     getShownExcept,
-    isFastDeferrableStartup,
     getFastStartupStatus,
     getLetEffects,
     getReplayedDefinitions: () => {

@@ -13,8 +13,6 @@ import {
 } from "./library";
 import { getHostRealmText, type RuntimeRealm } from "./realm";
 import { STACK_HEADER } from "./stack-header";
-export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
-export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
 const DEFINITIONS = [
   `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = IF v.id <= s.writeMark.objects THEN TRUE ELSE @]`,
@@ -3125,7 +3123,8 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       const sameType = SAME_TYPE_READERS.has(reader[0]) ? "x.type = y.type /\\ " : "";
       return definition.text.replace(
         " ==",
-        ` ==\n  IF ${sameType}HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`,
+        () =>
+          ` ==\n  IF ${sameType}HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`,
       );
     }),
   ]
@@ -3139,7 +3138,7 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
               `JS.tla's ${entry[0]} no longer reads as the compiled spec patches it`,
             );
           }
-          return current.replace(patch.from, patch.to);
+          return current.replace(patch.from, () => patch.to);
         }, definition?.text ?? "");
         return {
           name: entry[0] === "ParseDate" ? "ParseSpecDate" : entry[0],
@@ -3578,7 +3577,7 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
     return {
       name: patch.name,
       arity: definition.arity,
-      text: definition.text.replace(patch.from, patch.to),
+      text: definition.text.replace(patch.from, () => patch.to),
     };
   }),
   {

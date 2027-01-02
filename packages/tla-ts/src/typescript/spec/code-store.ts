@@ -6,7 +6,8 @@ import { shareNumbers } from "../../dependencies";
 import { splitLimbs } from "../../step-engine/limbs";
 import { decodeCodeUnits, isTlcInteger } from "../../values";
 
-export { CODE_KINDS };
+const IS_NOT_IN_STRING = false;
+const IS_IN_STRING = true;
 
 export type CodeNode = number;
 
@@ -68,8 +69,6 @@ export const shareCodeRows = (rows: CodeRows): CodeRows => ({
 });
 export const TEXT_S = 0;
 export const TEXT_CTX = 1;
-export const TEXT_C = 2;
-export const TEXT_R = 3;
 export const TEXT_K = 4;
 export const TEXT_NEG = 5;
 export const TEXT_I = 6;
@@ -87,13 +86,8 @@ export const TEXT_OK = 17;
 export const TEXT_VAL = 18;
 export const TEXT_IS_ABRUPT = 19;
 export const TEXT_STR = 20;
-export const TEXT_INTV = 21;
-export const TEXT_BOOL = 22;
-export const TEXT_NUM = 23;
 export const TEXT_UNDEFINED = 24;
-export const TEXT_NULL = 25;
 export const TEXT_EMPTY = 26;
-export const TEXT_ABSENT = 27;
 export const TEXT_TO_BOOLEAN = 28;
 export const TEXT_IS_NULLISH = 29;
 export const TEXT_NOT = 30;
@@ -1065,7 +1059,7 @@ export const getLimbs = (value: bigint) => {
 
 const getNumberRecord = (
   kindId: number,
-  isNegative: boolean,
+  options: { isNegative: boolean },
   integer: number,
   mantissa: bigint,
   exponent: number,
@@ -1076,7 +1070,12 @@ const getNumberRecord = (
     TEXT_K,
     store.add0(CODE_KINDS.String, INLINE_PLACEMENT, kindId),
   );
-  const negNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_NEG, getBool(isNegative));
+  const negNode = store.add1(
+    CODE_KINDS.Field,
+    INLINE_PLACEMENT,
+    TEXT_NEG,
+    getBool(options.isNegative),
+  );
   const iNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_I, numeral(integer));
   const mNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_M, getLimbs(mantissa));
   const eNode = store.add1(CODE_KINDS.Field, INLINE_PLACEMENT, TEXT_E, numeral(exponent));
@@ -1108,8 +1107,9 @@ const FLOAT64_VIEW = new DataView(new ArrayBuffer(8));
 
 export const getNumber = (value: number) => {
   if (Number.isInteger(value) && value > -1073741824 && value < 1073741824) {
-    if (value === 0 && Object.is(value, -0)) return getNumberRecord(TEXT_NZERO, true, 0, 0n, 0);
-    return getNumberRecord(TEXT_INT, value < 0, value, 0n, 0);
+    if (value === 0 && Object.is(value, -0))
+      return getNumberRecord(TEXT_NZERO, { isNegative: true }, 0, 0n, 0);
+    return getNumberRecord(TEXT_INT, { isNegative: value < 0 }, value, 0n, 0);
   }
   FLOAT64_VIEW.setFloat64(0, value);
   const bits = FLOAT64_VIEW.getBigUint64(0);
@@ -1118,15 +1118,15 @@ export const getNumber = (value: number) => {
   const fraction = bits & ((1n << 52n) - 1n);
   if (biasedExponent === 0x7ff) {
     return fraction === 0n
-      ? getNumberRecord(TEXT_INF, isNegative, 0, 0n, 0)
-      : getNumberRecord(TEXT_NAN, false, 0, 0n, 0);
+      ? getNumberRecord(TEXT_INF, { isNegative }, 0, 0n, 0)
+      : getNumberRecord(TEXT_NAN, { isNegative: false }, 0, 0n, 0);
   }
   const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
   const binary = significand.toString(2);
   const zeros = binary.length - binary.replace(/0+$/, "").length;
   return getNumberRecord(
     TEXT_FIN,
-    isNegative,
+    { isNegative },
     0,
     significand >> BigInt(zeros),
     Math.max(biasedExponent, 1) - 1075 + zeros,
@@ -1244,14 +1244,18 @@ export const getDefinitionArity = (definition: CodeNode) => store.counts[definit
 const MOST_INDENT = 6;
 const INDENTS = MOST_INDENT + 2;
 
+interface PlacementIdOptions {
+  isParenthesized: boolean;
+}
+
 export const getPlacementId = (
   indent: number,
-  isParenthesized: boolean,
+  options: PlacementIdOptions,
   innerIndent: number,
   blankIndent: number,
 ) =>
   (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
-  Number(isParenthesized);
+  Number(options.isParenthesized);
 
 export const PLACEMENT_COUNT = INDENTS ** 3 * 2;
 
@@ -1279,7 +1283,7 @@ const place = (
     );
   }
   const isParenthesized = placement.isParenthesized ?? isParenthesizedId(current);
-  return store.place(node, getPlacementId(indent, isParenthesized, innerIndent, blankIndent));
+  return store.place(node, getPlacementId(indent, { isParenthesized }, innerIndent, blankIndent));
 };
 
 export const afterBlankLine = (operand: Operand, blankIndent: number) =>
@@ -1310,30 +1314,11 @@ const isWordName = (text: string): boolean => {
   return true;
 };
 
-const hasUpperAscii = (text: string): boolean => {
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    if (code >= 65 && code <= 90) return true;
-  }
-  return false;
-};
-
 export const walkStoredCode = (
   codeStore: CodeStore,
   root: CodeNode,
   replace: (node: CodeNode) => CodeNode,
-  visit?: (name: string, isInString: boolean, node?: CodeNode) => void,
 ) => {
-  const texts = codeStore.texts;
-  const hasVisit = visit !== undefined;
-  const visitWords = (text: string, node?: CodeNode) => {
-    if (visit === undefined) return;
-    const first = text.charCodeAt(0);
-    if (first >= 65 && first <= 90 && isWordName(text)) visit(text, false, node);
-    else if (first === 34 || first === 92 || (first >= 65 && first <= 90)) {
-      for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
-    }
-  };
   const slots: number[] = [];
   const nodes: CodeNode[] = [];
   let depth = 0;
@@ -1355,69 +1340,22 @@ export const walkStoredCode = (
   const walkRun = (start: number, end: number) => {
     for (let slot = start; slot < end; slot++) walkAt(slot);
   };
-  const walkBound = (bound: number) => {
-    if (hasVisit) visitWords(texts[codeStore.names[bound]]);
-    walkAt(codeStore.firsts[bound]);
-  };
   const walkOperands = (node: CodeNode): number => {
     const first = codeStore.firsts[node];
     const count = codeStore.counts[node];
     switch (codeStore.kinds[node]) {
-      case CODE_KINDS.String:
-        if (hasVisit) {
-          const text = texts[codeStore.names[node]];
-          if (hasUpperAscii(text)) visitWords(formatString(text));
-        }
-        break;
-      case CODE_KINDS.Identifier:
-        if (hasVisit) visitWords(texts[codeStore.names[node]], node);
-        break;
-      case CODE_KINDS.Apply: {
-        const name = texts[codeStore.names[node]];
-        if (count === 2 && INFIX_OPERATORS.has(name)) {
-          walkAt(first);
-          if (hasVisit) visitWords(name, node);
-          walkAt(first + 1);
-        } else if (count === 1 && (name === "-." || name === "~")) walkAt(first);
-        else {
-          if (hasVisit) visitWords(name, node);
-          walkRun(first, first + count);
-        }
-        break;
-      }
       case CODE_KINDS.If:
-        if (visit !== undefined) visit("IF", false);
         walkAt(first);
-        if (visit !== undefined) visit("THEN", false);
         walkAt(first + 1);
-        if (visit !== undefined) visit("ELSE", false);
         return first + 2;
-      case CODE_KINDS.Case: {
-        const hasOther = codeStore.names[node] === 1;
-        if (visit !== undefined) visit("CASE", false);
-        walkRun(first, first + count - (hasOther ? 1 : 0));
-        if (hasOther) {
-          if (visit !== undefined) visit("OTHER", false);
-          walkAt(first + count - 1);
-        }
-        break;
-      }
       case CODE_KINDS.Let:
-        if (visit !== undefined) visit("LET", false);
         for (let slot = first; slot < first + count - 1; slot++) {
           const definition = codeStore.operands[slot];
-          const definitionFirst = codeStore.firsts[definition];
-          const params = codeStore.counts[definition] - 1;
-          if (hasVisit) {
-            visitWords(texts[codeStore.names[definition]]);
-            for (let param = 0; param < params; param++) {
-              visitWords(texts[codeStore.names[codeStore.operands[definitionFirst + param]]]);
-            }
-          }
-          walkAt(definitionFirst + params);
+          walkAt(codeStore.firsts[definition] + codeStore.counts[definition] - 1);
         }
-        if (visit !== undefined) visit("IN", false);
         return first + count - 1;
+      case CODE_KINDS.Apply:
+      case CODE_KINDS.Case:
       case CODE_KINDS.Tuple:
       case CODE_KINDS.SetEnumeration:
       case CODE_KINDS.FunctionApplication:
@@ -1425,40 +1363,32 @@ export const walkStoredCode = (
         break;
       case CODE_KINDS.Record:
         for (let slot = first; slot < first + count; slot++) {
-          const field = codeStore.operands[slot];
-          if (hasVisit) visitWords(texts[codeStore.names[field]]);
-          walkAt(codeStore.firsts[field]);
+          walkAt(codeStore.firsts[codeStore.operands[slot]]);
         }
         break;
       case CODE_KINDS.Except:
         walkAt(first);
-        if (visit !== undefined) visit("EXCEPT", false);
         for (let slot = first + 1; slot < first + count; slot++) {
           const update = codeStore.operands[slot];
           const updateFirst = codeStore.firsts[update];
           const steps = codeStore.counts[update] - 1;
           for (let index = updateFirst; index < updateFirst + steps; index++) {
             const step = codeStore.operands[index];
-            if (codeStore.kinds[step] === CODE_KINDS.FieldStep) {
-              if (hasVisit) visitWords(texts[codeStore.names[step]]);
-            } else walkRun(codeStore.firsts[step], codeStore.firsts[step] + codeStore.counts[step]);
+            if (codeStore.kinds[step] !== CODE_KINDS.FieldStep) {
+              walkRun(codeStore.firsts[step], codeStore.firsts[step] + codeStore.counts[step]);
+            }
           }
           walkAt(updateFirst + steps);
         }
         break;
       case CODE_KINDS.FieldAccess:
         walkAt(first);
-        if (hasVisit) visitWords(texts[codeStore.names[node]]);
         break;
       case CODE_KINDS.FunctionConstruction:
-        for (let slot = first; slot < first + count - 1; slot++)
-          walkBound(codeStore.operands[slot]);
-        walkAt(first + count - 1);
-        break;
       case CODE_KINDS.Exists:
-        if (visit !== undefined) visit("E", false);
-        for (let slot = first; slot < first + count - 1; slot++)
-          walkBound(codeStore.operands[slot]);
+        for (let slot = first; slot < first + count - 1; slot++) {
+          walkAt(codeStore.firsts[codeStore.operands[slot]]);
+        }
         walkAt(first + count - 1);
         break;
     }
@@ -1492,7 +1422,6 @@ export interface FastCollectContext {
   readCount: number;
   growReadBuf: () => Int32Array;
   collectedList: string[] | undefined;
-  seenGlobalStrings: Set<string>;
   onTextWord: (name: string, isInString: boolean) => void;
   renameIds: Int32Array | undefined;
   lengthUpperBound: number;
@@ -1560,7 +1489,6 @@ export interface StoredWalker {
     replace: ((node: CodeNode) => CodeNode) | undefined,
     onTextId: (textId: number) => void,
     onTextWord: (name: string, isInString: boolean) => void,
-    dedupeKeywords?: boolean,
     renameIds?: Int32Array,
   ) => void;
   walkCollectFast: (definition: CodeNode, context: FastCollectContext) => void;
@@ -1586,7 +1514,6 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
   let currentRenameIds: Int32Array | undefined;
   let currentOnTextId: (textId: number) => void = () => undefined;
   let currentOnTextWord: (name: string, isInString: boolean) => void = () => undefined;
-  let isDeduplicatingKeywords = false;
   let seenKeywords = 0;
   let cOperands = codeStore.operands;
   let cFirsts = codeStore.firsts;
@@ -1636,13 +1563,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     return 1;
   };
 
-  const emitKeyword = (bit: number, word: string) => {
-    if (isDeduplicatingKeywords) {
-      if ((seenKeywords & bit) !== 0) return;
-      seenKeywords |= bit;
-    }
-    currentOnTextWord(word, false);
-  };
+  const emitKeyword = (word: string) => currentOnTextWord(word, IS_NOT_IN_STRING);
 
   const visitId = (textId: number) => {
     let kind = textId < textWordKind.length ? textWordKind[textId] : 0;
@@ -1774,7 +1695,8 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
             words = extractCapitalizedWords(cTexts[nameId]);
             textStringWords[nameId] = words;
           }
-          for (let index = 0; index < words.length; index++) currentOnTextWord(words[index], true);
+          for (let index = 0; index < words.length; index++)
+            currentOnTextWord(words[index], IS_IN_STRING);
           tail = -1;
           break;
         }
@@ -1814,26 +1736,26 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         }
         case CODE_KINDS.If:
-          emitKeyword(1, "IF");
+          emitKeyword("IF");
           walkCollectAt(first);
-          emitKeyword(2, "THEN");
+          emitKeyword("THEN");
           walkCollectAt(first + 1);
-          emitKeyword(4, "ELSE");
+          emitKeyword("ELSE");
           tail = first + 2;
           break;
         case CODE_KINDS.Case: {
           const hasOther = cNames[node] === 1;
-          emitKeyword(8, "CASE");
+          emitKeyword("CASE");
           const end = first + count - (hasOther ? 1 : 0);
           for (let index = first; index < end; index++) walkCollectAt(index);
           if (hasOther) {
-            emitKeyword(16, "OTHER");
+            emitKeyword("OTHER");
             tail = first + count - 1;
           } else tail = -1;
           break;
         }
         case CODE_KINDS.Let:
-          emitKeyword(32, "LET");
+          emitKeyword("LET");
           for (let index = first; index < first + count - 1; index++) {
             const inner = cOperands[index];
             const innerFirst = cFirsts[inner];
@@ -1844,7 +1766,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
             }
             walkCollectAt(innerFirst + params);
           }
-          emitKeyword(64, "IN");
+          emitKeyword("IN");
           tail = first + count - 1;
           break;
         case CODE_KINDS.Tuple:
@@ -1863,7 +1785,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           break;
         case CODE_KINDS.Except:
           walkCollectAt(first);
-          emitKeyword(128, "EXCEPT");
+          emitKeyword("EXCEPT");
           for (let index = first + 1; index < first + count; index++) {
             const update = cOperands[index];
             const updateFirst = cFirsts[update];
@@ -1898,7 +1820,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
           tail = first + count - 1;
           break;
         case CODE_KINDS.Exists:
-          emitKeyword(256, "E");
+          emitKeyword("E");
           for (let index = first; index < first + count - 1; index++) {
             const bound = cOperands[index];
             visitId(cNames[bound]);
@@ -2357,7 +2279,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     const words = textExtraWords[textId];
     if (words === undefined) return;
     const onWord = fastCtx.onTextWord;
-    for (let index = 0; index < words.length; index++) onWord(words[index], true);
+    for (let index = 0; index < words.length; index++) onWord(words[index], IS_IN_STRING);
   };
 
   const emitFastKeyword = (bit: number, word: string) => {
@@ -2443,7 +2365,7 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
         }
         if (words.length > 0) {
           const onWord = context.onTextWord;
-          for (let index = 0; index < words.length; index++) onWord(words[index], true);
+          for (let index = 0; index < words.length; index++) onWord(words[index], IS_IN_STRING);
         }
         break;
       }
@@ -2888,7 +2810,6 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     replace: ((node: CodeNode) => CodeNode) | undefined,
     onTextId: (textId: number) => void,
     onTextWord: (name: string, isInString: boolean) => void,
-    shouldDedupeKeywords = false,
     renameIds?: Int32Array,
   ) => {
     cOperands = codeStore.operands;
@@ -2901,7 +2822,6 @@ export const createStoredWalker = (codeStore: CodeStore): StoredWalker => {
     currentRenameIds = renameIds;
     currentOnTextId = onTextId;
     currentOnTextWord = onTextWord;
-    isDeduplicatingKeywords = shouldDedupeKeywords;
     walkCollectAt(cFirsts[definition] + cCounts[definition] - 1);
   };
 

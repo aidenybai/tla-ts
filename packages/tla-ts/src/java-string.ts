@@ -38,7 +38,7 @@ export const trimJava = (text: string) => {
   return text.slice(start, end);
 };
 
-const JAVA_DECIMAL = /^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
+const JAVA_DECIMAL = /^[+-]?(?:NaN|Infinity|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const JAVA_HEXADECIMAL = /^([+-]?)0[xX]([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?[pP]([+-]?\d+)[fFdD]?$/;
 
 const parseHexadecimalDouble = (digits: string, exponent: number) => {
@@ -132,7 +132,8 @@ export const decodeJavaUtf8 = (
       }
     } else if (b1 >> 4 === 0xe) {
       if (remaining < 3) {
-        replace(remaining > 1 && isMalformed3_2(b1, bytes[sp + 1]) ? 1 : remaining);
+        if (remaining > 1 && isMalformed3_2(b1, bytes[sp + 1])) replace(1, 2);
+        else replace(remaining);
       } else {
         const b2 = bytes[sp + 1];
         const b3 = bytes[sp + 2];

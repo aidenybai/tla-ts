@@ -246,7 +246,7 @@ export const mentions = (text: string, name: string) => new RegExp(`\\b${name}\\
 
 /** text with argument in place of parameter. */
 export const substituteText = (text: string, parameter: string, argument: string) =>
-  text.replace(new RegExp(`\\b${parameter}\\b`, "g"), `(${argument})`);
+  text.replace(new RegExp(`\\b${parameter}\\b`, "g"), () => `(${argument})`);
 
 /** linear with replacement in place of variable, and what integers gives in place of each other variable. */
 export const substituteLinear = (
@@ -657,7 +657,7 @@ const getChoiceEquality = (symbols: Symbols, choice: SymbolicChoice, other: Valu
 };
 
 /** Whether left equals right: a boolean where the values settle it, else a symbolic boolean. */
-export const getEquality = (symbols: Symbols, left: Value, right: Value): Value => {
+const getEquality = (symbols: Symbols, left: Value, right: Value): Value => {
   if (left === right) return true;
   const leftSymbolic = getSymbolic(symbols, left);
   const rightSymbolic = getSymbolic(symbols, right);

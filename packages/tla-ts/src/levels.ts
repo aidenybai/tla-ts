@@ -1,11 +1,11 @@
 import {
+  CODE_KINDS,
   getBuiltBody,
   getDefinitionNameTable,
   getLazyDefinitionList,
   type LazyDefinitionList,
   type StoredCodeView,
 } from "./lazy-body";
-import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   hasSameSetAsPrevious,
   isRecursiveConstruction,
@@ -482,10 +482,10 @@ const UNCHANGED_LEVELS = createSignature("UNCHANGED", 2, [1], [0]);
 const ENABLED_LEVELS = createSignature("ENABLED", 1, [2], [0]);
 const ALWAYS_LEVELS = createSignature("[]", 3, [3], [0]);
 const EVENTUALLY_LEVELS = createSignature("<>", 3, [3], [0]);
-export const AND_LEVELS = createSignature("$ConjList", 0, [3], [1]);
-export const OR_LEVELS = createSignature("$DisjList", 0, [3], [1]);
-export const IF_LEVELS = createSignature("$IfThenElse", 0, [3], [1]);
-export const CASE_LEVELS = createSignature("$Case", 0, [3], [1]);
+const AND_LEVELS = createSignature("$ConjList", 0, [3], [1]);
+const OR_LEVELS = createSignature("$DisjList", 0, [3], [1]);
+const IF_LEVELS = createSignature("$IfThenElse", 0, [3], [1]);
+const CASE_LEVELS = createSignature("$Case", 0, [3], [1]);
 export const FORALL_LEVELS = createSignature("$BoundedForall", 0, [3], [1]);
 export const EXISTS_LEVELS = createSignature("$BoundedExists", 0, [3], [1]);
 const UNBOUNDED_FORALL_LEVELS = createSignature("$UnboundedForall", 0, [3], [1]);
@@ -494,20 +494,20 @@ const TEMPORAL_FORALL_LEVELS = createSignature("$TemporalForall", 3, [3], [0]);
 const TEMPORAL_EXISTS_LEVELS = createSignature("$TemporalExists", 3, [3], [0]);
 export const BOUNDED_CHOOSE_LEVELS = createSignature("$BoundedChoose", 0, [2], [1]);
 export const UNBOUNDED_CHOOSE_LEVELS = createSignature("$UnboundedChoose", 0, [2], [1]);
-export const SET_ENUMERATE_LEVELS = createSignature("$SetEnumerate", 0, [2], [1]);
+const SET_ENUMERATE_LEVELS = createSignature("$SetEnumerate", 0, [2], [1]);
 export const TUPLE_LEVELS = createSignature("$Tuple", 0, [2], [1]);
 const SET_OF_FCNS_LEVELS = createSignature("$SetOfFcns", 0, [2], [1]);
 const CARTESIAN_PROD_LEVELS = createSignature("$CartesianProd", 0, [2], [1]);
 export const SUBSET_OF_LEVELS = createSignature("$SubsetOf", 0, [2], [1]);
 export const SET_OF_ALL_LEVELS = createSignature("$SetOfAll", 0, [2], [1]);
 export const FCN_CONSTRUCTOR_LEVELS = createSignature("$FcnConstructor", 0, [3], [1]);
-export const RCD_CONSTRUCTOR_LEVELS = createSignature("$RcdConstructor", 0, [3], [1]);
+const RCD_CONSTRUCTOR_LEVELS = createSignature("$RcdConstructor", 0, [3], [1]);
 const SET_OF_RCDS_LEVELS = createSignature("$SetOfRcds", 0, [2], [1]);
 export const EXCEPT_LEVELS = createSignature("$Except", 0, [2], [1]);
 export const PAIR_LEVELS = createSignature("$Pair", 0, [3], [1]);
 export const SEQ_LEVELS = createSignature("$Seq", 0, [2], [1]);
-export const APPLY_LEVELS = createSignature("$FcnApply", 0, [2, 2], [1, 1]);
-export const SELECT_LEVELS = createSignature("$RcdSelect", 0, [2, 0], [1, 1]);
+const APPLY_LEVELS = createSignature("$FcnApply", 0, [2, 2], [1, 1]);
+const SELECT_LEVELS = createSignature("$RcdSelect", 0, [2, 0], [1, 1]);
 const SQUARE_ACT_LEVELS = createSignature("$SquareAct", 2, [2, 1], [0, 0]);
 const ANGLE_ACT_LEVELS = createSignature("$AngleAct", 2, [2, 1], [0, 0]);
 const WF_LEVELS = createSignature("$WF", 3, [1, 2], [0, 0]);
@@ -539,12 +539,14 @@ const toFormals = (names: string[]) => names.map((name) => ({ name, arity: 0 }))
 const getFormals = (definition: Definition) =>
   definition.kind === "Operator" ? definition.params : [];
 
-const getSubstituted = (expression: Expression): Expression | undefined =>
-  substitutionFrames.has(expression)
-    ? expression
-    : expression.kind === "Let"
-      ? getSubstituted(expression.body)
-      : undefined;
+const getSubstituted = (expression: Expression): Expression | undefined => {
+  let current = expression;
+  for (;;) {
+    if (substitutionFrames.has(current)) return current;
+    if (current.kind !== "Let") return undefined;
+    current = current.body;
+  }
+};
 
 const getMissingOriginalError = (expression: Expression) =>
   new TlaSyntaxError(
@@ -2365,18 +2367,22 @@ export const createLevelAnalyzer = (context: LevelContext) => {
   };
 
   const analyzeOriginal = (definition: Definition, target: Expression): LevelData => {
-    const found = findInDefinition(definition, target, new Map(), undefined);
-    if (!found) {
-      const original =
-        target.kind === "Let" && !target.location.range
-          ? target.body
-          : substitutionFrames.get(target)?.findLast((frame) => !frameSubstitutions.has(frame));
-      if (!original) throw getMissingOriginalError(target);
-      return analyzeOriginal(definition, original);
+    let current = target;
+    for (;;) {
+      const found = findInDefinition(definition, current, new Map(), undefined);
+      if (!found) {
+        const original =
+          current.kind === "Let" && !current.location.range
+            ? current.body
+            : substitutionFrames.get(current)?.findLast((frame) => !frameSubstitutions.has(frame));
+        if (!original) throw getMissingOriginalError(current);
+        current = original;
+        continue;
+      }
+      return found.instanced
+        ? analyzeSubstituted(found.expression, found.instanced, found.scope)
+        : analyze(found.expression, found.scope);
     }
-    return found.instanced
-      ? analyzeSubstituted(found.expression, found.instanced, found.scope)
-      : analyze(found.expression, found.scope);
   };
 
   const staleDefinitions = new Set<Definition>();

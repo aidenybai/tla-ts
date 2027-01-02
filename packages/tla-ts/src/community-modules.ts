@@ -87,9 +87,9 @@ const defineBitwisePair = (name: string, compute: (left: number, right: number) 
   );
 };
 
-export const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
+const invertBits = (value: number) => ~value & (0x7fffffff >> (Math.clz32(value) - 1));
 
-export const shiftRight = (value: number, shift: number) => (value >>> shift) | 0;
+const shiftRight = (value: number, shift: number) => (value >>> shift) | 0;
 
 const NOT_SIGNATURE = getBitwiseSignature("NotR", 1);
 
@@ -466,8 +466,16 @@ const getInteger = (record: Value, name: string) => {
   return value;
 };
 
-const getGreatestCommonDivisor = (left: number, right: number): number =>
-  right === 0 ? Math.abs(left) : getGreatestCommonDivisor(right, left % right);
+const getGreatestCommonDivisor = (givenLeft: number, givenRight: number): number => {
+  let left = givenLeft;
+  let right = givenRight;
+  for (;;) {
+    if (right === 0) return Math.abs(left);
+    const nextLeft = right;
+    right = left % right;
+    left = nextLeft;
+  }
+};
 
 const DYADIC_RATIONALS_OPERATORS: Builtin[] = [
   overrideWithJava(

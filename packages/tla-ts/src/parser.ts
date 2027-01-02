@@ -58,8 +58,8 @@ const createInfix = (
   text: string,
   low: number,
   high: number,
-  isAssociative: boolean,
-): [string, InfixOperator] => [text, { text, low, high, isAssociative }];
+  options: { isAssociative: boolean },
+): [string, InfixOperator] => [text, { text, low, high, isAssociative: options.isAssociative }];
 
 const RELATIONS = [
   "=",
@@ -100,66 +100,67 @@ const RELATIONS = [
 ];
 
 export const INFIX_OPERATORS = new Map<string, InfixOperator>([
-  createInfix("=>", 1, 1, false),
-  createInfix("<=>", 2, 2, false),
-  createInfix("~>", 2, 2, false),
-  createInfix("-+->", 2, 2, false),
-  createInfix("/\\", 3, 3, true),
-  createInfix("\\/", 3, 3, true),
-  ...RELATIONS.map((relation) => createInfix(relation, 5, 5, false)),
-  createInfix("\\cdot", 5, 14, true),
-  createInfix("@@", 6, 6, true),
-  createInfix(":>", 7, 7, false),
-  createInfix("<:", 7, 7, false),
-  createInfix("\\cup", 8, 8, true),
-  createInfix("\\cap", 8, 8, true),
-  createInfix("\\", 8, 8, false),
-  createInfix("..", 9, 9, false),
-  createInfix("...", 9, 9, false),
-  createInfix("##", 9, 13, true),
-  createInfix("$", 9, 13, true),
-  createInfix("$$", 9, 13, true),
-  createInfix("??", 9, 13, true),
-  createInfix("!!", 9, 13, false),
-  createInfix("\\sqcap", 9, 13, true),
-  createInfix("\\sqcup", 9, 13, true),
-  createInfix("\\uplus", 9, 13, true),
-  createInfix("\\wr", 9, 14, false),
-  createInfix("+", 10, 10, true),
-  createInfix("++", 10, 10, true),
-  createInfix("(+)", 10, 10, true),
-  createInfix("\\oplus", 10, 10, true),
-  createInfix("%", 10, 11, false),
-  createInfix("%%", 10, 11, true),
-  createInfix("|", 10, 11, true),
-  createInfix("||", 10, 11, true),
-  createInfix("\\X", 10, 13, false),
-  createInfix("-", 11, 11, true),
-  createInfix("--", 11, 11, true),
-  createInfix("(-)", 11, 11, true),
-  createInfix("\\ominus", 11, 11, true),
-  createInfix("*", 13, 13, true),
-  createInfix("**", 13, 13, true),
-  createInfix("/", 13, 13, false),
-  createInfix("//", 13, 13, false),
-  createInfix("\\div", 13, 13, false),
-  createInfix("\\o", 13, 13, true),
-  createInfix("(.)", 13, 13, true),
-  createInfix("\\odot", 13, 13, true),
-  createInfix("(/)", 13, 13, false),
-  createInfix("\\oslash", 13, 13, false),
-  createInfix("(\\X)", 13, 13, true),
-  createInfix("\\otimes", 13, 13, true),
-  createInfix("&", 13, 13, true),
-  createInfix("&&", 13, 13, true),
-  createInfix("\\star", 13, 13, true),
-  createInfix("\\bullet", 13, 13, true),
-  createInfix("\\bigcirc", 13, 13, true),
-  createInfix("^", 14, 14, false),
-  createInfix("^^", 14, 14, false),
+  createInfix("=>", 1, 1, { isAssociative: false }),
+  createInfix("<=>", 2, 2, { isAssociative: false }),
+  createInfix("~>", 2, 2, { isAssociative: false }),
+  createInfix("-+->", 2, 2, { isAssociative: false }),
+  createInfix("/\\", 3, 3, { isAssociative: true }),
+  createInfix("\\/", 3, 3, { isAssociative: true }),
+  ...RELATIONS.map((relation) => createInfix(relation, 5, 5, { isAssociative: false })),
+  createInfix("\\cdot", 5, 14, { isAssociative: true }),
+  createInfix("@@", 6, 6, { isAssociative: true }),
+  createInfix(":>", 7, 7, { isAssociative: false }),
+  createInfix("<:", 7, 7, { isAssociative: false }),
+  createInfix("\\cup", 8, 8, { isAssociative: true }),
+  createInfix("\\cap", 8, 8, { isAssociative: true }),
+  createInfix("\\", 8, 8, { isAssociative: false }),
+  createInfix("..", 9, 9, { isAssociative: false }),
+  createInfix("...", 9, 9, { isAssociative: false }),
+  createInfix("##", 9, 13, { isAssociative: true }),
+  createInfix("$", 9, 13, { isAssociative: true }),
+  createInfix("$$", 9, 13, { isAssociative: true }),
+  createInfix("??", 9, 13, { isAssociative: true }),
+  createInfix("!!", 9, 13, { isAssociative: false }),
+  createInfix("\\sqcap", 9, 13, { isAssociative: true }),
+  createInfix("\\sqcup", 9, 13, { isAssociative: true }),
+  createInfix("\\uplus", 9, 13, { isAssociative: true }),
+  createInfix("\\wr", 9, 14, { isAssociative: false }),
+  createInfix("+", 10, 10, { isAssociative: true }),
+  createInfix("++", 10, 10, { isAssociative: true }),
+  createInfix("(+)", 10, 10, { isAssociative: true }),
+  createInfix("\\oplus", 10, 10, { isAssociative: true }),
+  createInfix("%", 10, 11, { isAssociative: false }),
+  createInfix("%%", 10, 11, { isAssociative: true }),
+  createInfix("|", 10, 11, { isAssociative: true }),
+  createInfix("||", 10, 11, { isAssociative: true }),
+  createInfix("\\X", 10, 13, { isAssociative: false }),
+  createInfix("-", 11, 11, { isAssociative: true }),
+  createInfix("--", 11, 11, { isAssociative: true }),
+  createInfix("(-)", 11, 11, { isAssociative: true }),
+  createInfix("\\ominus", 11, 11, { isAssociative: true }),
+  createInfix("*", 13, 13, { isAssociative: true }),
+  createInfix("**", 13, 13, { isAssociative: true }),
+  createInfix("/", 13, 13, { isAssociative: false }),
+  createInfix("//", 13, 13, { isAssociative: false }),
+  createInfix("\\div", 13, 13, { isAssociative: false }),
+  createInfix("\\o", 13, 13, { isAssociative: true }),
+  createInfix("(.)", 13, 13, { isAssociative: true }),
+  createInfix("\\odot", 13, 13, { isAssociative: true }),
+  createInfix("(/)", 13, 13, { isAssociative: false }),
+  createInfix("\\oslash", 13, 13, { isAssociative: false }),
+  createInfix("(\\X)", 13, 13, { isAssociative: true }),
+  createInfix("\\otimes", 13, 13, { isAssociative: true }),
+  createInfix("&", 13, 13, { isAssociative: true }),
+  createInfix("&&", 13, 13, { isAssociative: true }),
+  createInfix("\\star", 13, 13, { isAssociative: true }),
+  createInfix("\\bullet", 13, 13, { isAssociative: true }),
+  createInfix("\\bigcirc", 13, 13, { isAssociative: true }),
+  createInfix("^", 14, 14, { isAssociative: false }),
+  createInfix("^^", 14, 14, { isAssociative: false }),
 ]);
 
 const NEGATION_PRECEDENCE = 12;
+const RELATION_PRECEDENCE = 5;
 
 const PREFIX_PRECEDENCE = new Map<string, Precedence>([
   ["~", { low: 4, high: 4 }],
@@ -1227,13 +1228,59 @@ export const parse = (
       };
     });
 
-  const parseSetMembership = (): Expression => {
-    const start = cursor;
+  const getLooseInfix = (expression: Expression) => {
+    if (parenthesizedRanges.has(expression)) return undefined;
+    if (expression.kind === "And" || expression.kind === "Or") {
+      const infix = INFIX_OPERATORS.get(expression.kind === "And" ? "/\\" : "\\/");
+      return infix && !expression.isBulleted ? { infix, operands: expression.operands } : undefined;
+    }
+    if (expression.kind !== "Apply" || expression.argumentsRange) return undefined;
+    const infix = INFIX_OPERATORS.get(expression.operator);
+    return infix && infix.low <= RELATION_PRECEDENCE
+      ? { infix, operands: expression.args }
+      : undefined;
+  };
+
+  const getEndToken = (expression: Expression) => {
+    const parenthesized = parenthesizedRanges.get(expression);
+    return parenthesized instanceof TokenRange
+      ? parenthesized.endToken
+      : getTokenLocation(expression.location).endToken;
+  };
+
+  const readMembership = (
+    element: Expression,
+    location: SourceLocation,
+    set: Expression,
+    start: number,
+  ): Expression | undefined => {
+    const loose = getLooseInfix(set);
+    const end = getEndToken(set);
+    if (!loose) {
+      return withRange(
+        { kind: "Apply", operator: "\\in", args: [element, set], location },
+        start,
+        end,
+      );
+    }
+    if (loose.infix.high >= RELATION_PRECEDENCE) return undefined;
+    const first = readMembership(element, location, loose.operands[0], start);
+    if (!first) return undefined;
+    loose.operands[0] = first;
+    return withRange(set, start, end);
+  };
+
+  // Deviation from SANY: TLAplusParser#BraceCases reads {a \in S /\ b} as {a \in (S /\ b)}; tla-ts reads {(a \in S) /\ b}, as the grammar does, and keeps SANY's reading only where the grammar has none, as in {a \in S = b}.
+  const parseSetMembership = (start: number, readSet?: Expression): Expression => {
+    const end = cursor;
+    cursor = start;
     const element = withRange(parsePrefix(), start);
     const location = getLocation(advance());
-    return withRange(
-      { kind: "Apply", operator: "\\in", args: [element, commit(parseExpression)], location },
-      start,
+    if (readSet) cursor = end;
+    const set = readSet ?? commit(parseExpression);
+    return (
+      readMembership(element, location, set, start) ??
+      withRange({ kind: "Apply", operator: "\\in", args: [element, set], location }, start)
     );
   };
 
@@ -1241,6 +1288,8 @@ export const parse = (
     withBracketLayout(() => {
       const location = getLocation(start);
       if (accept("}")) return { kind: "SetEnumeration", elements: [], location };
+      const isSanyMembership = !isTlapm && peek().kind === "Identifier" && isAt("\\in", 1);
+      let first: Expression | undefined;
       if (isBoundAhead() && (peek(1).text === "\\in" || isAt("<<"))) {
         const checkpoint = cursor;
         const pattern = parsePattern();
@@ -1251,11 +1300,11 @@ export const parse = (
           expect("}");
           return { kind: "SetFilter", bound: { pattern, set }, predicate, location };
         }
-        cursor = checkpoint;
+        if (isSanyMembership) first = parseSetMembership(checkpoint, set);
+        else cursor = checkpoint;
       }
       // Deviation from SANY: TLAplusParser#matchFcnConst reads the a, e in {a, e \in S} or the <<1, 2>> in {<<1, 2>> \in S} as a bound, a bug its comment names; tla-ts reads a set enumeration, as the grammar does.
-      const first =
-        peek().kind === "Identifier" && isAt("\\in", 1) ? parseSetMembership() : parseExpression();
+      first ??= isSanyMembership ? parseSetMembership(cursor) : parseExpression();
       // Deviation from SANY: TLAplusParser#BraceCases rejects {e \in S : x \in T} for an e that binds no name, as in {1 \in S : x \in T} or {@ \in S : x \in T}, an incorrect error its comment names; tla-ts reads a set of all.
       if (accept(":")) {
         const bounds = parseBounds();
@@ -1569,7 +1618,7 @@ export const parse = (
             openModules[openModules.length - 1].hasRecursiveLet = true;
             continue;
           }
-          const unit = parseDefinition(!isTlapm && accept("LOCAL"));
+          const unit = parseDefinition({ isLocal: !isTlapm && accept("LOCAL") });
           if (unit.kind === "Instance") instances.push(unit);
           else definitions.push(unit);
         } while (!accept("IN"));
@@ -1717,8 +1766,9 @@ export const parse = (
         left = withRange({ kind: "FunctionApplication", function: left, args, location }, start);
         continue;
       }
-      if (token.text === "." && isFieldName(peek(1))) {
+      if (token.text === ".") {
         const location = getLocation(token);
+        if (!isFieldName(peek(1))) throw createUnexpected("Expected a record field name");
         advance();
         rejectAt("a record field selector");
         const field = advance().text;
@@ -2094,8 +2144,11 @@ export const parse = (
     return groups;
   };
 
-  const parseDefinition = (isLocal: boolean, start = cursor): Definition | Instance => {
-    const definition = withRange(parseDefinitionUnit(isLocal), start);
+  const parseDefinition = (
+    options: { isLocal: boolean },
+    start = cursor,
+  ): Definition | Instance => {
+    const definition = withRange(parseDefinitionUnit(options.isLocal), start);
     if (isTlapm && definition.kind !== "Instance" && isAt("(*{")) {
       const open = peek();
       const groups = attempt(() => withRestorePoint(() => parseNewMethod(mode.file)));
@@ -2182,7 +2235,7 @@ export const parse = (
     expect("==");
     if (isAt("INSTANCE")) {
       const head = getRange(start, cursor - 2);
-      const instance = parseInstance(name, params, isLocal, location);
+      const instance = parseInstance(name, params, { isLocal }, location);
       return { ...instance, definitionRange: getRange(definitionStart), head };
     }
     return parseOperator(name, params);
@@ -2191,7 +2244,7 @@ export const parse = (
   const parseInstance = (
     name: string | undefined,
     params: OperatorParam[],
-    isLocal: boolean,
+    options: { isLocal: boolean },
     location: SourceLocation,
   ): Instance => {
     const start = cursor;
@@ -2212,7 +2265,7 @@ export const parse = (
       params,
       module,
       substitutions,
-      isLocal,
+      isLocal: options.isLocal,
       location,
       instanceRange: getRange(start),
     };
@@ -2561,8 +2614,8 @@ export const parse = (
     const start = cursor;
     accept("DEFINE");
     recursiveScopes.push(new Set());
-    const definitions = [parseDefinition(false)];
-    while (isDefinitionStart(0)) definitions.push(parseDefinition(false));
+    const definitions = [parseDefinition({ isLocal: false })];
+    while (isDefinitionStart(0)) definitions.push(parseDefinition({ isLocal: false }));
     recursiveScopes.pop();
     const define: DefineStep = { kind: "Define", definitions, location: getLocation(token) };
     return withRange(define, start);
@@ -2597,7 +2650,7 @@ export const parse = (
     }
     if (!isTlapm && isAt("INSTANCE")) {
       const start = cursor;
-      return withRange(parseInstance(undefined, [], false, getLocation(token)), start);
+      return withRange(parseInstance(undefined, [], { isLocal: false }, getLocation(token)), start);
     }
     if (isAt("DEFINE") || isDefinitionStart(0)) {
       if (!isTlapm) return parseDefineStep();
@@ -2754,7 +2807,7 @@ export const parse = (
     index: number,
     level: number,
     levelSpan: Span,
-    isFirst: boolean,
+    options: { isFirst: boolean },
   ): NestedStep | undefined => {
     const item = items[index];
     if (!item) {
@@ -2773,7 +2826,7 @@ export const parse = (
         NEWLINES,
       );
     }
-    if (!isFirst && item.isProof) {
+    if (!options.isFirst && item.isProof) {
       throw createProofError(
         peekRaw(),
         "PROOF keyword found in step that does not begin subproof",
@@ -2782,7 +2835,7 @@ export const parse = (
       );
     }
     const implicit = item.token.text[1];
-    if (implicit === "+" && !isFirst) {
+    if (implicit === "+" && !options.isFirst) {
       throw createProofError(
         peekRaw(),
         "<+> used but no subproof expected",
@@ -2792,11 +2845,11 @@ export const parse = (
     }
     const stepLevel =
       implicit === "*"
-        ? level - (isFirst && !item.isProof ? 1 : 0)
+        ? level - (options.isFirst && !item.isProof ? 1 : 0)
         : implicit === "+"
           ? level
           : getStepLevel(item.token);
-    if (stepLevel < level || (!isFirst && stepLevel > level)) return undefined;
+    if (stepLevel < level || (!options.isFirst && stepLevel > level)) return undefined;
     const proof = PROVABLE_STEPS.has(item.body.kind)
       ? nestProof(items, index + 1, stepLevel + 1, item.span)
       : { proof: undefined, span: item.span, next: index + 1, end: undefined };
@@ -2828,7 +2881,7 @@ export const parse = (
     level: number,
     levelSpan: Span,
   ): NestedSteps | undefined => {
-    const first = nestStep(items, index, level, levelSpan, true);
+    const first = nestStep(items, index, level, levelSpan, { isFirst: true });
     if (!first) return undefined;
     const steps = [first.step];
     let last = first;
@@ -2839,7 +2892,7 @@ export const parse = (
         last.next,
         last.level,
         { start: last.span.stop, stop: last.span.stop },
-        false,
+        { isFirst: false },
       );
       if (!following) return undefined;
       steps.push(following.step);
@@ -3010,7 +3063,10 @@ export const parse = (
         case "INSTANCE":
           addDefinitionUnit(
             module,
-            withRange(parseInstance(undefined, [], false, getLocation(first)), tokenIndex),
+            withRange(
+              parseInstance(undefined, [], { isLocal: false }, getLocation(first)),
+              tokenIndex,
+            ),
           );
           continue;
         case "LOCAL": {
@@ -3018,11 +3074,14 @@ export const parse = (
           if (isAt("INSTANCE")) {
             addDefinitionUnit(
               module,
-              withRange(parseInstance(undefined, [], true, getLocation(first)), tokenIndex),
+              withRange(
+                parseInstance(undefined, [], { isLocal: true }, getLocation(first)),
+                tokenIndex,
+              ),
             );
             continue;
           }
-          addDefinitionUnit(module, parseDefinition(true, tokenIndex));
+          addDefinitionUnit(module, parseDefinition({ isLocal: true }, tokenIndex));
           continue;
         }
       }
@@ -3075,7 +3134,7 @@ export const parse = (
         continue;
       }
       if (tokenIndex !== cursor) throw createUnexpected("Expected a module unit");
-      addDefinitionUnit(module, parseDefinition(false));
+      addDefinitionUnit(module, parseDefinition({ isLocal: false }));
     }
   };
 

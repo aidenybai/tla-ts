@@ -30,8 +30,6 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 export const ENVIRONMENT_STOP =
   "tla-ts can't read this part of process.env without the learnKeys of the compiled spec";
 
-export const isEnvironmentStop = (message: string) => getAssertText(message) === ENVIRONMENT_STOP;
-
 interface LibraryStop {
   library: LearnedLibrary | undefined;
   firstMinor: number;
@@ -169,7 +167,7 @@ export const nameNeededRelease = (
   const release = text === undefined ? undefined : getNeededRelease(text);
   if (text === undefined || release === undefined) return undefined;
   const addRelease = (message: string) =>
-    message.replace(text, `${text} (use Node ${release} or later)`);
+    message.replace(text, () => `${text} (use Node ${release} or later)`);
   const failure = result.failure;
   const violation = result.violation;
   return {

@@ -23,6 +23,10 @@ import {
   type Value,
 } from "../values";
 
+const IS_NOT_MODEL_DEPENDENT = false;
+const IS_MODEL_DEPENDENT = true;
+const IS_NORMALIZED = true;
+
 // TLC's FP64.Polys, the irreducible polynomials that -fp picks from.
 const POLYNOMIALS = [
   0x911498ae0e66bad6n,
@@ -1753,7 +1757,7 @@ const extendTextUnits = (functionValue: TextUnits): number => {
     const byteLen = 5 + count * 10;
     const subHigh = h;
     const subLow = l;
-    storeCachedExtension(functionValue, byteLen, subHigh, subLow, false);
+    storeCachedExtension(functionValue, byteLen, subHigh, subLow, IS_NOT_MODEL_DEPENDENT);
     high = outerHigh;
     low = outerLow;
     shiftHighLowByBytes(byteLen);
@@ -1862,7 +1866,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
   low = 0;
   hasModelValue = false;
   const recordCount = functionValue.records.length;
-  const hashes = functionValue.hashes;
+  const keys = functionValue.keys;
   const locations = functionValue.locations;
   const sources = functionValue.sources;
   const edges = functionValue.edges;
@@ -1914,7 +1918,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
               continue;
             }
           }
-          const slotHash = hashes[slot];
+          const slotHash = keys[2 * slot];
           if (slotHash !== 0 && slotHash !== -1) {
             const sIdx = slotHash & SLOT_HASH_MASK;
             if (slotHashKeys[sIdx] === slotHash) {
@@ -2233,7 +2237,7 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
           continue;
         }
       }
-      const slotHash = written ? record.hash : hashes[slot];
+      const slotHash = written ? record.hash : keys[2 * slot];
       if (slotHash !== 0 && slotHash !== -1) {
         const sIdx = slotHash & SLOT_HASH_MASK;
         if (slotHashKeys[sIdx] === slotHash) {
@@ -2494,7 +2498,7 @@ const extendValue = (value: Value): number => {
               const subHigh = high ^ DESC_TAIL_HI[flags];
               const subLow = low ^ DESC_TAIL_LO[flags];
               const byteLen = 15 + valLen + descTailLen;
-              storeCachedExtension(functionValue, byteLen, subHigh, subLow, true);
+              storeCachedExtension(functionValue, byteLen, subHigh, subLow, IS_MODEL_DEPENDENT);
               high = outerHigh;
               low = outerLow;
               shiftHighLowByBytes(byteLen);
@@ -2856,7 +2860,7 @@ const extendValue = (value: Value): number => {
     return length;
   }
   const set = value.kind === "Set" ? value : toFingerprintedSet(value);
-  if (!isNormalizedSet(set)) setNormalized(set, true);
+  if (!isNormalizedSet(set)) setNormalized(set, IS_NORMALIZED);
   const elements = set.elements;
   const count = elements.length;
   if (count === 0) {

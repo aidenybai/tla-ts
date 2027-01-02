@@ -176,18 +176,25 @@ const getUnchanged = (terms: readonly Term[]): Term => ({
 
 const isPrimeOf = (left: Term, right: Term) => left.text === `${right.text}'`;
 
-const getPlainEqual = (left: Term, right: Term): Term => {
-  if (left.text === right.text) return TRUE;
-  if (left.constant !== undefined && right.constant !== undefined) {
-    return left.constant === right.constant ? TRUE : FALSE;
+const getPlainEqual = (givenLeft: Term, givenRight: Term): Term => {
+  let left = givenLeft;
+  let right = givenRight;
+  for (;;) {
+    if (left.text === right.text) return TRUE;
+    if (left.constant !== undefined && right.constant !== undefined) {
+      return left.constant === right.constant ? TRUE : FALSE;
+    }
+    if (isPrimeOf(left, right)) return getUnchanged([right]);
+    if (isPrimeOf(right, left)) return getUnchanged([left]);
+    // TLC reads an assignment to the next state only from the left side.
+    if (PRIMED_NAME.test(right.text) && !PRIMED_NAME.test(left.text)) {
+      const nextLeft = right;
+      right = left;
+      left = nextLeft;
+      continue;
+    }
+    return getBinary(EQUAL, left, right);
   }
-  if (isPrimeOf(left, right)) return getUnchanged([right]);
-  if (isPrimeOf(right, left)) return getUnchanged([left]);
-  // TLC reads an assignment to the next state only from the left side.
-  if (PRIMED_NAME.test(right.text) && !PRIMED_NAME.test(left.text)) {
-    return getPlainEqual(right, left);
-  }
-  return getBinary(EQUAL, left, right);
 };
 
 const getParts = (term: Term) =>
@@ -1503,7 +1510,6 @@ export const createLowering = (program: SpecProgram) => {
     enterBody,
     expand,
     getFormulaLambda,
-    lowerDefinition: applyDefinition,
     lowerIndex,
     lowerInstanceConstants,
     getCallable,

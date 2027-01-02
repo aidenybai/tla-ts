@@ -30,6 +30,7 @@ import {
   getFunctionKeyFingerprintMuls,
   getFunctionKeyHashMuls,
   getKeyPosition,
+  getChangedPageHash,
   getPageHash,
   getPageRecord,
   getSequenceElements,
@@ -380,6 +381,9 @@ const areSameLocated = (left: Int32Array, right: Int32Array): boolean => {
   return true;
 };
 
+const isSameLocated = (left: Int32Array | undefined, right: Int32Array | undefined) =>
+  left === right || (left !== undefined && right !== undefined && areSameLocated(left, right));
+
 export const createSlotPlan = (source: Value, hash: number, located: Int32Array) => {
   let size = 2;
   for (
@@ -724,22 +728,36 @@ interface Slots {
   records: (Value | undefined)[];
   sources: Value[];
   plans: (Int32Array | undefined)[];
-  hashes: Int32Array;
-  fingerprints: Int32Array;
+  keys: Int32Array;
   isInPlace: Uint8Array;
   count: number;
 }
 
-const createSlots = (size: number): Slots => ({
+const createSlots = (size: number, isInPlace: Uint8Array): Slots => ({
   // eslint-disable-next-line unicorn/no-new-array
   records: new Array<Value | undefined>(size),
   // eslint-disable-next-line unicorn/no-new-array
   sources: new Array<Value>(size),
   // eslint-disable-next-line unicorn/no-new-array
   plans: new Array<Int32Array | undefined>(size),
-  hashes: new Int32Array(size),
-  fingerprints: new Int32Array(size),
-  isInPlace: new Uint8Array(size),
+  keys: new Int32Array(2 * size),
+  isInPlace: isInPlace.fill(0, 0, size),
+  count: 0,
+});
+
+const copyKeys = (keys: Int32Array, size: number) => {
+  if (keys.length >= size) return keys.slice(0, size);
+  const copy = new Int32Array(size);
+  copy.set(keys);
+  return copy;
+};
+
+const copySlots = (page: CanonicalPage, size: number, isInPlace: Uint8Array): Slots => ({
+  records: page.records.slice(0, size),
+  sources: page.sources.slice(0, size),
+  plans: page.plans.slice(0, size),
+  keys: copyKeys(page.keys, 2 * size),
+  isInPlace: isInPlace.fill(1, 0, size),
   count: 0,
 });
 
@@ -753,24 +771,12 @@ const pushSlot = (
   isInPlace: boolean,
 ) => {
   const offset = slots.count++;
-  slots.hashes[offset] = hash;
-  slots.fingerprints[offset] = fingerprint;
+  slots.keys[2 * offset] = hash;
+  slots.keys[2 * offset + 1] = fingerprint;
   slots.isInPlace[offset] = isInPlace ? 1 : 0;
   slots.records[offset] = record;
   slots.sources[offset] = source;
   slots.plans[offset] = plan;
-};
-
-const keepSlots = (slots: Slots, page: CanonicalPage, first: number, end: number) => {
-  for (let slot = first; slot < end; slot++) {
-    slots.hashes[slot] = page.hashes[slot];
-    slots.fingerprints[slot] = page.fingerprints[slot];
-    slots.isInPlace[slot] = 1;
-    slots.records[slot] = page.records[slot];
-    slots.sources[slot] = page.sources[slot];
-    slots.plans[slot] = page.plans[slot];
-  }
-  slots.count = end;
 };
 
 const shareSources = (slots: Slots, earlier: Value[]) => {
@@ -804,31 +810,28 @@ const setClassBits = (edges: Int32Array, source: Value, slot: number) => {
   if (ENTRY_CLASSES.has(objectClass)) setSlotBit(edges, ENTRY_CLASS_BITS, slot);
 };
 
-const copySingleBitRange = (
-  edges: Int32Array,
-  from: Int32Array,
-  bits: number,
-  first: number,
-  end: number,
-) => {
-  const firstWord = first >> 5;
-  const lastWord = (end - 1) >> 5;
-  for (let word = firstWord; word <= lastWord; word++) {
-    const low = word === firstWord ? first & 31 : 0;
-    const high = word === lastWord ? (end - 1) & 31 : 31;
-    edges[bits + word] |= from[bits + word] & ((-1 >>> (31 - high + low)) << low);
+const isPrefix = (edges: Int32Array, words: Int32Array, length: number) => {
+  if (edges.length !== length) return false;
+  for (let index = 0; index < length; index++) if (edges[index] !== words[index]) return false;
+  return true;
+};
+
+const clearSlotBits = (edges: Int32Array, slot: number) => {
+  const mask = ~(1 << (slot & 31));
+  for (let word = PROMISE_BITS + (slot >> 5); word < EDGE_STARTS; word += PAGE_SIZE / 32) {
+    edges[word] &= mask;
   }
 };
 
-const copySlotBits = (edges: Int32Array, from: Int32Array, first: number, end: number) => {
-  const firstWord = first >> 5;
-  const lastWord = (end - 1) >> 5;
-  for (let bits = PROMISE_BITS; bits < EDGE_STARTS; bits += PAGE_SIZE / 32) {
-    for (let word = firstWord; word <= lastWord; word++) {
-      const low = word === firstWord ? first & 31 : 0;
-      const high = word === lastWord ? (end - 1) & 31 : 31;
-      edges[bits + word] |= from[bits + word] & ((-1 >>> (31 - high + low)) << low);
-    }
+const moveEdgeStarts = (
+  edges: Int32Array,
+  from: Int32Array,
+  first: number,
+  end: number,
+  moved: number,
+) => {
+  for (let index = EDGE_STARTS + first; index < EDGE_STARTS + end; index++) {
+    edges[index] = from[index] + moved;
   }
 };
 
@@ -1275,8 +1278,10 @@ BUILTIN_KINDS.set("Class default", BUILTIN_KIND_DEFAULT_CONSTRUCTOR);
 const getBuiltinKind = (slots: Value): number => {
   const id = getList(get(slots, FIELDS.id));
   if (id.length === 2) {
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- the table's keys are this text
     return BUILTIN_KINDS.get(`${String(id[0])} ${String(id[1])}`) ?? BUILTIN_KIND_NONE;
   }
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the table's keys are this text
   return BUILTIN_KINDS.get(id.map(String).join(" ")) ?? BUILTIN_KIND_NONE;
 };
 
@@ -1716,11 +1721,13 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
         } else {
           objectRef(val, realm, refs, path);
         }
-      } else if (!(
-        typeof val === "object" &&
-        val.kind === "ModelValue" &&
-        (val.name === "Absent" || val.name === "Empty")
-      )) {
+      } else if (
+        !(
+          typeof val === "object" &&
+          val.kind === "ModelValue" &&
+          (val.name === "Absent" || val.name === "Empty")
+        )
+      ) {
         if (trackPath) {
           path.steps.push(valIdx * 2);
           objectRef(val, realm, refs, path);
@@ -1755,11 +1762,13 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
         } else {
           objectRef(getter, realm, refs, path);
         }
-      } else if (!(
-        typeof getter === "object" &&
-        getter.kind === "ModelValue" &&
-        (getter.name === "Absent" || getter.name === "Empty")
-      )) {
+      } else if (
+        !(
+          typeof getter === "object" &&
+          getter.kind === "ModelValue" &&
+          (getter.name === "Absent" || getter.name === "Empty")
+        )
+      ) {
         if (trackPath) {
           path.steps.push(getIdx * 2);
           objectRef(getter, realm, refs, path);
@@ -1794,11 +1803,13 @@ const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: P
         } else {
           objectRef(setter, realm, refs, path);
         }
-      } else if (!(
-        typeof setter === "object" &&
-        setter.kind === "ModelValue" &&
-        (setter.name === "Absent" || setter.name === "Empty")
-      )) {
+      } else if (
+        !(
+          typeof setter === "object" &&
+          setter.kind === "ModelValue" &&
+          (setter.name === "Absent" || setter.name === "Empty")
+        )
+      ) {
         if (trackPath) {
           path.steps.push(setIdx * 2);
           objectRef(setter, realm, refs, path);
@@ -1930,12 +1941,14 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
             }
           }
         }
-      } else if (!(
-        typeof protoVal === "object" &&
-        protoVal.kind === "Function" &&
-        protoVal.shape > 0 &&
-        (protoVal.shape === cachedTypeOnlyShape || protoVal.shape === cachedTypedShape)
-      )) {
+      } else if (
+        !(
+          typeof protoVal === "object" &&
+          protoVal.kind === "Function" &&
+          protoVal.shape > 0 &&
+          (protoVal.shape === cachedTypeOnlyShape || protoVal.shape === cachedTypedShape)
+        )
+      ) {
         if (trackPath) {
           path.steps.push(protoIdx * 2);
           maybeRef(protoVal, realm, refs, path);
@@ -2091,11 +2104,13 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
   }
   if (trackPath) path.steps.pop();
   if (privsVal !== undefined) {
-    if (!(
-      typeof privsVal === "object" &&
-      privsVal.kind === "Function" &&
-      privsVal.domain.length === 0
-    )) {
+    if (
+      !(
+        typeof privsVal === "object" &&
+        privsVal.kind === "Function" &&
+        privsVal.domain.length === 0
+      )
+    ) {
       if (trackPath) {
         path.steps.push(privsIdx * 2);
         elementListRefs(privsVal, realm, refs, path);
@@ -2234,11 +2249,13 @@ const visitBindingSlot = (
           }
           return;
         }
-        if (!(
-          typeof val === "object" &&
-          val.kind === "ModelValue" &&
-          (val.name === "Absent" || val.name === "Empty")
-        )) {
+        if (
+          !(
+            typeof val === "object" &&
+            val.kind === "ModelValue" &&
+            (val.name === "Absent" || val.name === "Empty")
+          )
+        ) {
           if (trackPath) {
             path.steps.push(pos * 2, idx * 2);
             objectRef(val, realm, refs, path);
@@ -2471,6 +2488,8 @@ interface HeapWalk {
   ends: Int32Array;
   renamed: Int32Array;
   renamedCount: number;
+  locations: (Int32Array | undefined)[];
+  isInPlace: Uint8Array;
 }
 
 const createHeapWalk = (size: number): HeapWalk => ({
@@ -2481,6 +2500,9 @@ const createHeapWalk = (size: number): HeapWalk => ({
   ends: new Int32Array(size),
   renamed: new Int32Array(4 * size),
   renamedCount: 0,
+  // eslint-disable-next-line unicorn/no-new-array
+  locations: new Array<Int32Array | undefined>(size),
+  isInPlace: new Uint8Array(PAGE_SIZE),
 });
 
 const OBJECT_WALK = createHeapWalk(0);
@@ -2492,8 +2514,6 @@ const resetHeapWalk = (walk: HeapWalk, size: number) => {
     walk.numbers.fill(0, 0, size + 1);
     walk.nodes.fill(0, 0, size + 1);
     walk.flags.fill(0, 0, size + 1);
-    walk.starts.fill(0, 0, size + 1);
-    walk.ends.fill(0, 0, size + 1);
   }
   walk.renamedCount = 0;
   return walk;
@@ -2568,7 +2588,7 @@ const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: numb
     record.hash !== 0 &&
     record.hash !== -1
   ) {
-    const slotHash = page.hashes[slot];
+    const slotHash = page.keys[2 * slot];
     if (slotHash !== 0 && slotHash !== -1 && record.hash !== slotHash) return false;
   }
   return isSameFingerprintValue(record, existing ?? getPageRecord(page, slot));
@@ -2580,8 +2600,7 @@ const refreshWrittenSlots = (page: CanonicalPage, getRefs: RefsReader) => {
   const locations = page.locations.slice();
   const plans = page.plans.slice();
   const sources = page.sources.slice();
-  const hashes = page.hashes.slice();
-  const fingerprints = page.fingerprints.slice();
+  const keys = page.keys.slice();
   for (let slot = 0; slot < page.records.length; slot++) {
     if (!isWrittenSlot(page, slot)) continue;
     const record = getPageRecord(page, slot);
@@ -2592,8 +2611,8 @@ const refreshWrittenSlots = (page: CanonicalPage, getRefs: RefsReader) => {
     locations[slot] = undefined;
     plans[slot] = undefined;
     sources[slot] = record;
-    hashes[slot] = hash;
-    fingerprints[slot] = getFingerprintOf(record, hash);
+    keys[2 * slot] = hash;
+    keys[2 * slot + 1] = getFingerprintOf(record, hash);
   }
   const refreshed = new CanonicalPage(
     page.edges,
@@ -2601,13 +2620,13 @@ const refreshWrittenSlots = (page: CanonicalPage, getRefs: RefsReader) => {
     plans,
     sources,
     page.records,
-    hashes,
-    fingerprints,
+    keys,
     0,
     page.makeRecord,
     undefined,
   );
   refreshed.hash = getPageHash(refreshed);
+  refreshed.owner = page.owner;
   return refreshed;
 };
 
@@ -3192,7 +3211,7 @@ const canonicalStateOf = (
           noteFallback("the start's page isn't canonical");
           return false;
         }
-        const isDerived = isCanonicalPage(page) && page.edges === fromPage.edges;
+        const isDerived = isCanonicalPage(page) && page.owner === fromPage.owner;
         const records = isDerived ? undefined : getList(page);
         if (records !== undefined && records.length < fromPage.records.length) {
           noteFallback("the step freed what the start held");
@@ -3306,7 +3325,7 @@ const canonicalStateOf = (
       if (
         isCanonicalPage(current) &&
         isCanonicalPage(page) &&
-        current.edges === page.edges &&
+        current.owner === page.owner &&
         page.writtenSlots === undefined
       ) {
         const writtenSlots = current.writtenSlots;
@@ -3324,7 +3343,11 @@ const canonicalStateOf = (
         }
         continue;
       }
+      const records = isCanonicalPage(current) ? current.records : getList(current);
+      const initialRecords = isCanonicalPage(page) ? page.records : getList(page);
       for (let id = pageStart + 1; id <= high; id++) {
+        const record = records[id - pageStart - 1];
+        if (record !== undefined && record === initialRecords[id - pageStart - 1]) continue;
         const obj = getObject(id);
         const initObj = getInitialObject(id);
         if (obj !== initObj && !isSameFingerprintValue(obj, initObj)) into.push(id);
@@ -3413,10 +3436,8 @@ const canonicalStateOf = (
     walk.renamedCount = offset;
     return isEveryUnmoved ? EDGES_UNMOVED : 0;
   };
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedObjLocations = new Array<Int32Array | undefined>(objectNumbers.length);
-  // eslint-disable-next-line unicorn/no-new-array
-  const walkedEnvLocations = new Array<Int32Array | undefined>(environmentNumbers.length);
+  const walkedObjLocations = objectWalk.locations;
+  const walkedEnvLocations = environmentWalk.locations;
   const refs: number[] = [];
   const nodeLocations: number[] = [];
   const path: Path = { steps: [], located: nodeLocations };
@@ -3556,8 +3577,8 @@ const canonicalStateOf = (
           },
           objectCount,
           environmentCount,
-          weakMaps: Int32Array.from(weakMaps, (node) =>
-            node <= realm.objects ? node : objectNumbers[node],
+          weakMaps: Int32Array.from(
+            weakMaps.map((node) => (node <= realm.objects ? node : objectNumbers[node])),
           ),
           weakNodes: Int32Array.from(weakNodes),
         }
@@ -4299,8 +4320,8 @@ const canonicalStateOf = (
       page.records[slot],
       page.sources[slot],
       page.plans[slot],
-      page.hashes[slot],
-      page.fingerprints[slot],
+      page.keys[2 * slot],
+      page.keys[2 * slot + 1],
       isInPlace,
     );
   };
@@ -4486,6 +4507,22 @@ const canonicalStateOf = (
     }
     return true;
   };
+  const isSlotHeld = (
+    walk: HeapWalk,
+    first: number,
+    slot: number,
+    page: CanonicalPage,
+    isStart: boolean,
+  ) => {
+    const number = first + slot + 1;
+    const isWalked = walk.nodes[number] !== 0;
+    if (isStart) return !isWalked && !hasSlotBit(page.edges, WEAK_CLASS_BITS, slot);
+    return (
+      !isWrittenSlot(page, slot) &&
+      (!isWalked ||
+        ((walk.flags[number] & IN_PLACE) !== 0 && !hasSlotBit(page.edges, WEAK_CLASS_BITS, slot)))
+    );
+  };
   const renameHeap = (
     walk: HeapWalk,
     size: number,
@@ -4535,17 +4572,36 @@ const canonicalStateOf = (
         result[page] = previous;
         continue;
       }
-      const slots = createSlots(count);
-      pageAt = EDGE_NODES;
-      pageScratch.fill(0, 0, EDGE_STARTS);
-      pageScratch[0] = realm.objects;
-      pageScratch[1] = realm.environments;
-      // eslint-disable-next-line unicorn/no-new-array
-      const locations = new Array<Int32Array | undefined>(count);
       const fromPage = fromPages === undefined ? undefined : fromPages[page];
       const keptPage = fromPage !== undefined && isCanonicalPage(fromPage) ? fromPage : undefined;
       const selfCanon = canonicalPages[page];
       const selfCanonWritten = selfCanon === undefined ? undefined : selfCanon.writtenSlots;
+      const basePage = keptPage ?? selfCanon;
+      const baseOrigin = basePage?.origin ?? basePage;
+      const slots =
+        basePage === undefined
+          ? createSlots(count, walk.isInPlace)
+          : copySlots(basePage, count, walk.isInPlace);
+      pageAt = EDGE_NODES;
+      if (basePage === undefined) pageScratch.fill(0, 0, EDGE_STARTS);
+      else {
+        reserveScratch(basePage.edges.length);
+        pageScratch.set(basePage.edges);
+        pageScratch.fill(0, WEAK_MAP_BITS, PROMISE_BITS);
+        for (let slot = count; slot < basePage.records.length; slot++) {
+          clearSlotBits(pageScratch, slot);
+        }
+      }
+      pageScratch[0] = realm.objects;
+      pageScratch[1] = realm.environments;
+      let locations =
+        basePage === undefined
+          ? // eslint-disable-next-line unicorn/no-new-array
+            new Array<Int32Array | undefined>(count)
+          : basePage.locations.length > count
+            ? basePage.locations.slice(0, count)
+            : basePage.locations;
+      const unstoredSlots = baseOrigin?.unstoredSlots?.slice();
       for (let slot = 0; slot < count; slot++) {
         const number = first + slot + 1;
         const walkedNode = walkNodes[number];
@@ -4573,58 +4629,43 @@ const canonicalStateOf = (
           nodePage = selfCanon;
         }
         const isKeptPage = !isWalked && keptPage !== undefined;
-        if (isKeptPage && !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, slot)) {
-          const wantSelfCanon = nodePage !== undefined;
+        if (
+          basePage !== undefined &&
+          isSlotHeld(walk, first, slot, basePage, keptPage !== undefined)
+        ) {
           let end = slot + 1;
-          while (
-            end < count &&
-            walkNodes[first + end + 1] === 0 &&
-            !hasSlotBit(keptPage.edges, WEAK_CLASS_BITS, end) &&
-            (selfCanon !== undefined &&
-              (selfCanonWritten === undefined ||
-                ((selfCanonWritten[end >>> 5] >>> (end & 31)) & 1) === 0)) === wantSelfCanon
-          ) {
+          while (end < count && isSlotHeld(walk, first, end, basePage, keptPage !== undefined)) {
             end++;
           }
-          const keptFirst = keptPage.edges[EDGE_STARTS + slot];
-          const keptEnd = keptPage.edges[EDGE_STARTS + end];
-          reserveScratch(keptEnd - keptFirst);
-          for (let kept = slot; kept < end; kept++) {
-            pageScratch[EDGE_STARTS + kept] =
-              pageAt + keptPage.edges[EDGE_STARTS + kept] - keptFirst;
-            locations[kept] = keptPage.locations[kept];
+          const baseFirst = basePage.edges[EDGE_STARTS + slot];
+          const baseEnd = basePage.edges[EDGE_STARTS + end];
+          if (pageAt !== baseFirst) {
+            reserveScratch(baseEnd - baseFirst);
+            moveEdgeStarts(pageScratch, basePage.edges, slot, end, pageAt - baseFirst);
+            pageScratch.set(basePage.edges.subarray(baseFirst, baseEnd), pageAt);
           }
-          for (let index = keptFirst; index < keptEnd; index++) {
-            pageScratch[pageAt++] = keptPage.edges[index];
-          }
-          keepSlots(slots, keptPage, slot, end);
-          if (isObjectWalk) {
-            if (nodePage === undefined) {
-              for (let kept = slot; kept < end; kept++) {
-                setClassBits(pageScratch, slots.sources[kept], kept);
-              }
-              copySingleBitRange(pageScratch, keptPage.edges, CLOCK_BITS, slot, end);
-            } else copySlotBits(pageScratch, nodePage.edges, slot, end);
-          } else {
-            copySingleBitRange(pageScratch, (nodePage ?? keptPage).edges, CLOCK_BITS, slot, end);
-          }
+          pageAt += baseEnd - baseFirst;
+          slots.count = end;
           slot = end - 1;
           continue;
         }
+        if (unstoredSlots !== undefined) unstoredSlots[slot >> 5] |= 1 << (slot & 31);
         const flags = walkFlags[number];
-        const edgeStart = walkStarts[number];
-        const edgeEnd = walkEnds[number];
+        const edgeStart = isWalked ? walkStarts[number] : 0;
+        const edgeEnd = isWalked ? walkEnds[number] : 0;
         reserveScratch(edgeEnd - edgeStart);
         pageScratch[EDGE_STARTS + slot] = pageAt;
         if (isKeptPage) {
-          const keptFirst = keptPage.edges[EDGE_STARTS + nodeSlot];
-          const keptEnd = keptPage.edges[EDGE_STARTS + nodeSlot + 1];
+          const keptFirst = keptPage.edges[EDGE_STARTS + slot];
+          const keptEnd = keptPage.edges[EDGE_STARTS + slot + 1];
           reserveScratch(keptEnd - keptFirst);
           for (let index = keptFirst; index < keptEnd; index++) {
             pageScratch[pageAt++] = keptPage.edges[index];
           }
           rename(node, number, EDGES_UNMOVED, keptPage, renameRecord, slots);
+          continue;
         } else {
+          if (basePage !== undefined) clearSlotBits(pageScratch, slot);
           for (let index = edgeStart; index < edgeEnd; index++) {
             pageScratch[pageAt++] = walkRenamed[index];
           }
@@ -4641,25 +4682,26 @@ const canonicalStateOf = (
             slots.records[sc] = nodePage.records[nodeSlot];
             slots.sources[sc] = nodePage.sources[nodeSlot];
             slots.plans[sc] = nodePage.plans[nodeSlot];
-            slots.hashes[sc] = nodePage.hashes[nodeSlot];
-            slots.fingerprints[sc] = nodePage.fingerprints[nodeSlot];
+            slots.keys[2 * sc] = nodePage.keys[2 * nodeSlot];
+            slots.keys[2 * sc + 1] = nodePage.keys[2 * nodeSlot + 1];
             slots.isInPlace[sc] = absNode === number ? 1 : 0;
           } else {
             rename(node, number, flags, nodePage, renameRecord, slots);
           }
         }
-        locations[slot] =
+        const located =
           (flags & BY_RECORD) !== 0
             ? node > 0
               ? walkedObjLocations[node]
               : walkedEnvLocations[absNode]
-            : (isKeptPage ? keptPage : nodePage)?.locations[nodeSlot];
+            : nodePage?.locations[nodeSlot];
+        if (locations !== basePage?.locations) locations[slot] = located;
+        else if (slot >= locations.length || !isSameLocated(located, locations[slot])) {
+          locations = locations.slice();
+          locations[slot] = located;
+        }
         if (isWalked) {
           if ((flags & HAS_CLOCK) !== 0) setSlotBit(pageScratch, CLOCK_BITS, slot);
-        } else if (isKeptPage) {
-          if (keptPage.hasClock && hasSlotBit(keptPage.edges, CLOCK_BITS, nodeSlot)) {
-            setSlotBit(pageScratch, CLOCK_BITS, slot);
-          }
         } else if (nodePage !== undefined) {
           if (nodePage.hasClock && hasSlotBit(nodePage.edges, CLOCK_BITS, nodeSlot)) {
             setSlotBit(pageScratch, CLOCK_BITS, slot);
@@ -4715,7 +4757,10 @@ const canonicalStateOf = (
           if (slot >= 0 && slot < count) setSlotBit(pageScratch, WEAK_MAP_BITS, slot);
         }
       }
-      const edges = pageScratch.slice(0, offset);
+      const edges =
+        basePage !== undefined && isPrefix(basePage.edges, pageScratch, offset)
+          ? basePage.edges
+          : pageScratch.slice(0, offset);
       const earlierPage = earlierPages?.[page];
       if (
         earlierPage !== undefined &&
@@ -4732,13 +4777,17 @@ const canonicalStateOf = (
         slots.plans,
         slots.sources,
         slots.records,
-        slots.hashes,
-        slots.fingerprints,
+        slots.keys,
         0,
         makeRecord,
         undefined,
       );
-      made.hash = getPageHash(made);
+      made.hash =
+        baseOrigin === undefined ? getPageHash(made) : getChangedPageHash(made, baseOrigin);
+      if (unstoredSlots !== undefined) {
+        made.findStoredFrom = baseOrigin?.findStored;
+        made.unstoredSlots = unstoredSlots;
+      }
       result[page] = made;
     }
     return result;
@@ -5066,13 +5115,28 @@ const hasClockInEnvironment = (environment: Value): boolean => {
   return found;
 };
 
+const areSameHeapPages = (left: Value, right: Value) =>
+  [FIELDS.objs, FIELDS.envs].every((heap) => {
+    const others = getList(get(get(right, heap), FIELDS.pages));
+    return getList(get(get(left, heap), FIELDS.pages)).every((page, position) => {
+      const other = others[position];
+      return (
+        !isCanonicalPage(page) ||
+        !isCanonicalPage(other) ||
+        (areSameLocated(page.edges, other.edges) &&
+          areSameLocated(page.keys, other.keys) &&
+          (page.hash === 0 || page.hash === getPageHash(page)))
+      );
+    });
+  });
+
 const isSameCanonicalSlot = (left: CanonicalPage, right: CanonicalPage, slot: number) => {
   if (left.records[slot] !== undefined && left.records[slot] === right.records[slot]) return true;
   if (
     left.sources[slot] !== right.sources[slot] ||
     left.locations[slot] !== right.locations[slot] ||
-    left.hashes[slot] !== right.hashes[slot] ||
-    left.fingerprints[slot] !== right.fingerprints[slot]
+    left.keys[2 * slot] !== right.keys[2 * slot] ||
+    left.keys[2 * slot + 1] !== right.keys[2 * slot + 1]
   ) {
     return false;
   }
@@ -6144,9 +6208,8 @@ export const JS_TLA_CANONICAL_OPERATORS = [
         `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
-    if (
-      !areSameForms(canonical, canonicalStateOf(state, initial, files, false, context, undefined))
-    ) {
+    const full = canonicalStateOf(state, initial, files, false, context, undefined);
+    if (!areSameForms(canonical, full) || !areSameHeapPages(canonical, full)) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",
       );

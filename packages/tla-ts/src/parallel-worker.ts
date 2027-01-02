@@ -316,6 +316,7 @@ void getParentPort<CoordinatorMessage | StartMessage>().then((parent) => {
       try {
         runWorker(message, parent, natives);
       } catch {
+        // HACK: the main thread runs the search again after an abort and reports the error itself
         parent.postMessage({ type: "abort" } satisfies WorkerMessage);
       }
     };

@@ -51,7 +51,16 @@ const getLibraries = () => {
     .map((fileName) => [fileName, readFileSync(join(directory, fileName), "utf8")] as const);
 };
 
-const createApi = (stackSizeMb: number, isBrowser = false) => {
+interface OutcomeRequest {
+  isRecorded?: boolean;
+  isLibraryPassed?: boolean;
+  files?: Record<string, string>;
+  isCheckedTwice?: boolean;
+  budget?: Budget;
+  specEdit?: SpecEdit;
+}
+
+const createApi = (stackSizeMb: number, flags: { isBrowser?: boolean } = {}) => {
   const worker = new Worker(
     `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
@@ -159,8 +168,8 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
       workerData: {
         source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
         directory: join(import.meta.dirname, "../../ecmascript"),
-        isBrowser,
-        libraries: isBrowser ? getLibraries() : [],
+        isBrowser: flags.isBrowser === true,
+        libraries: flags.isBrowser === true ? getLibraries() : [],
       },
       resourceLimits: { stackSizeMb },
     },
@@ -171,27 +180,18 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
   worker.on("message", (response: { id: number; outcome: Outcome }) =>
     pending[response.id](response.outcome),
   );
-  return (
-    source: string,
-    fileName: string,
-    isRecorded = false,
-    isLibraryPassed = true,
-    files?: Record<string, string>,
-    isCheckedTwice = false,
-    budget?: Budget,
-    specEdit?: SpecEdit,
-  ) =>
+  return (source: string, fileName: string, request: OutcomeRequest = {}) =>
     new Promise<Outcome>((resolve) => {
       worker.postMessage({
         id: pending.length,
         source,
         fileName,
-        isRecorded,
-        isLibraryPassed,
-        files: files && Object.entries(files),
-        isCheckedTwice,
-        budget,
-        specEdit,
+        isRecorded: request.isRecorded === true,
+        isLibraryPassed: request.isLibraryPassed !== false,
+        files: request.files && Object.entries(request.files),
+        isCheckedTwice: request.isCheckedTwice === true,
+        budget: request.budget,
+        specEdit: request.specEdit,
       });
       pending.push(resolve);
     });
@@ -201,14 +201,14 @@ const getOutcome = createApi(256);
 
 const getCliStackOutcome = createApi(8);
 
-const getBrowserOutcome = createApi(256, true);
+const getBrowserOutcome = createApi(256, { isBrowser: true });
 
 beforeAll(() =>
   Promise.all([
     getOutcome("", "empty.ts"),
-    getOutcome("", "empty.ts", true),
+    getOutcome("", "empty.ts", { isRecorded: true }),
     getCliStackOutcome("", "empty.ts"),
-    getBrowserOutcome("", "empty.ts", true),
+    getBrowserOutcome("", "empty.ts", { isRecorded: true }),
   ]),
 );
 
@@ -250,15 +250,17 @@ describe("compile and check a script as Node runs it", () => {
     });
 
     it("agrees with Node on a browser's worker", async () => {
-      expect(await getBrowserOutcome(getSource("2,4,6"), "sorted.ts", true)).toMatchObject({
+      expect(
+        await getBrowserOutcome(getSource("2,4,6"), "sorted.ts", { isRecorded: true }),
+      ).toMatchObject({
         status: "success",
       });
     });
 
     it("rejects another result on a browser's worker", async () => {
-      expect(getFailure(await getBrowserOutcome(getSource("2,4,7"), "sorted.ts", true))).toContain(
-        '"2,4,6"',
-      );
+      expect(
+        getFailure(await getBrowserOutcome(getSource("2,4,7"), "sorted.ts", { isRecorded: true })),
+      ).toContain('"2,4,6"');
     });
   });
 
@@ -269,7 +271,7 @@ describe("compile and check a script as Node runs it", () => {
     it("agrees with Node", async () => {
       expect(runNode({ "hooks.ts": getSource("node:async_hooks") }, "hooks.ts").status).toBe(0);
       expect(
-        await getBrowserOutcome(getSource("node:async_hooks"), "hooks.ts", true),
+        await getBrowserOutcome(getSource("node:async_hooks"), "hooks.ts", { isRecorded: true }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -278,7 +280,9 @@ describe("compile and check a script as Node runs it", () => {
         "Error: no AsyncResource in node:async_hook",
       );
       expect(
-        getFailure(await getBrowserOutcome(getSource("node:async_hook"), "hooks.ts", true)),
+        getFailure(
+          await getBrowserOutcome(getSource("node:async_hook"), "hooks.ts", { isRecorded: true }),
+        ),
       ).toContain('"no AsyncResource in node:async_hook"');
     });
   });
@@ -289,14 +293,14 @@ describe("compile and check a script as Node runs it", () => {
 
     it("names Buffer as Node does", async () => {
       expect(runNode({ "named.ts": named }, "named.ts").status).toBe(0);
-      expect(await getBrowserOutcome(named, "named.ts", true)).toMatchObject({
+      expect(await getBrowserOutcome(named, "named.ts", { isRecorded: true })).toMatchObject({
         status: "success",
       });
     });
 
     it("stops at a call that Node runs", async () => {
       expect(runNode({ "used.ts": used }, "used.ts").status).toBe(0);
-      expect(getFailure(await getBrowserOutcome(used, "used.ts", true))).toContain(
+      expect(getFailure(await getBrowserOutcome(used, "used.ts", { isRecorded: true }))).toContain(
         "tla-ts can't run Node's buffer, which it doesn't model yet",
       );
     });
@@ -384,7 +388,7 @@ describe("compile and check a script as Node runs it", () => {
         status: "success",
       });
       expect(
-        await getBrowserOutcome(getSource("2,SyntaxError"), "evaluated.ts", true),
+        await getBrowserOutcome(getSource("2,SyntaxError"), "evaluated.ts", { isRecorded: true }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -395,9 +399,9 @@ describe("compile and check a script as Node runs it", () => {
       expect(getFailure(await getOutcome(getSource("2,"), "evaluated.ts"))).toContain(
         '"2,SyntaxError"',
       );
-      expect(getFailure(await getBrowserOutcome(getSource("2,"), "evaluated.ts", true))).toContain(
-        '"2,SyntaxError"',
-      );
+      expect(
+        getFailure(await getBrowserOutcome(getSource("2,"), "evaluated.ts", { isRecorded: true })),
+      ).toContain('"2,SyntaxError"');
     });
   });
 });
@@ -440,15 +444,17 @@ describe("compile and check a model whose actions Node runs", () => {
   });
 
   it("agrees with Node on a browser's worker", async () => {
-    const outcome = await getBrowserOutcome(getSource(3), "counter.ts", true);
+    const outcome = await getBrowserOutcome(getSource(3), "counter.ts", { isRecorded: true });
     expect(outcome).toEqual(await getOutcome(getSource(3), "counter.ts"));
     expect(replay(getSource(3), outcome.actions ?? [])).toEqual([true, true, true, false]);
   });
 
   it("rejects another result on a browser's worker", async () => {
-    expect(await getBrowserOutcome(getSource(2), "counter.ts", true)).toMatchObject({
-      status: "success",
-    });
+    expect(await getBrowserOutcome(getSource(2), "counter.ts", { isRecorded: true })).toMatchObject(
+      {
+        status: "success",
+      },
+    );
   });
 });
 
@@ -478,7 +484,7 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
     ["Node", getOutcome, false],
     ["a browser's worker", getBrowserOutcome, true],
   ])("agrees with Node on %s", async (_title, getResult, isRecorded) => {
-    const outcome = await getResult(getSource(2), "seats.ts", isRecorded);
+    const outcome = await getResult(getSource(2), "seats.ts", { isRecorded });
     expect(outcome).toMatchObject({
       status: "invariant-violation",
       name: "isFree",
@@ -502,7 +508,12 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
       ),
     };
     const getEditedOutcome = (source: string, config?: TextEdit) =>
-      getOutcome(source, "seats.ts", false, true, undefined, false, undefined, { config });
+      getOutcome(source, "seats.ts", {
+        isRecorded: false,
+        isLibraryPassed: true,
+        isCheckedTwice: false,
+        specEdit: { config },
+      });
 
     it.each<[string, TextEdit, object]>([
       [
@@ -559,15 +570,16 @@ export const isShort = () => box.entries.length < 3;
       getOutcome(
         `import { TLA } from "tla";\n${getSource(5)}export const refines = TLA.refines("./Abstract.tla", () => ({ total: box.seats[0].taken + box.seats[1].taken }));\n`,
         "seats.tla.ts",
-        false,
-        true,
         {
-          "Abstract.tla":
-            "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 4 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+          isRecorded: false,
+          isLibraryPassed: true,
+          files: {
+            "Abstract.tla":
+              "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 4 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+          },
+          isCheckedTwice: false,
+          specEdit: { module },
         },
-        false,
-        undefined,
-        { module },
       );
 
     it("holds as compiled", async () => {
@@ -591,15 +603,16 @@ describe("check a compiled model whose config differs from the generated one", (
     getOutcome(
       `import { pick, take } from "./part.ts";\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick();\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 41;\n`,
       "model.ts",
-      false,
-      true,
       {
-        "part.ts":
-          "let base = 0;\nexport const pick = () => base + 41;\nexport const take = () => base + 42;\n",
+        isRecorded: false,
+        isLibraryPassed: true,
+        files: {
+          "part.ts":
+            "let base = 0;\nexport const pick = () => base + 41;\nexport const take = () => base + 42;\n",
+        },
+        isCheckedTwice: false,
+        specEdit: { config },
       },
-      false,
-      undefined,
-      { config },
     );
 
   it("violates the invariant that TLC violates where one function's code replaces another's", async () => {
@@ -658,12 +671,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
         getOutcome(
           `${declaration}let total = 0;\nexport const add = () => {\n  if (total === 0) {\n    total = 1;\n    total = ${text}.length;\n  }\n};\nexport const isRight = () => total === 0 || total === 7;\nexport const isLow = () => total < 1;\n`,
           "model.ts",
-          false,
-          true,
-          undefined,
-          false,
-          undefined,
-          specEdit,
+          { isRecorded: false, isLibraryPassed: true, isCheckedTwice: false, specEdit },
         );
 
       it("violates an invariant of the generated config", async () => {
@@ -699,16 +707,17 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
     const outcome = await getOutcome(
       `import { pick, take } from "./part.ts";\nconst text = eval(['"', "1.234,5", '"'].join(""));\nlet total = 0;\nexport const add = () => {\n  if (total === 0) total = pick() + text.length;\n};\nexport const other = () => {\n  if (total === 99) total = take();\n};\nexport const isRight = () => total === 0 || total === 48;\n`,
       "model.ts",
-      false,
-      true,
-      { "part.ts": "export const pick = () => 41;\nexport const take = () => 42;\n" },
-      false,
-      undefined,
       {
-        config: [
-          "INVARIANT isRight",
-          "INVARIANT isRight\nINVARIANT Init\nCONSTANT FirstCode <- SecondCode",
-        ],
+        isRecorded: false,
+        isLibraryPassed: true,
+        files: { "part.ts": "export const pick = () => 41;\nexport const take = () => 42;\n" },
+        isCheckedTwice: false,
+        specEdit: {
+          config: [
+            "INVARIANT isRight",
+            "INVARIANT isRight\nINVARIANT Init\nCONSTANT FirstCode <- SecondCode",
+          ],
+        },
       },
     );
     expect(outcome).toMatchObject({
@@ -724,15 +733,16 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
       getOutcome(
         `import { TLA } from "tla";\nlet total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\nexport const refines = TLA.refines("./Abstract.tla", () => ({ total }));\n`,
         "model.tla.ts",
-        false,
-        true,
         {
-          "Abstract.tla":
-            "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 2 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+          isRecorded: false,
+          isLibraryPassed: true,
+          files: {
+            "Abstract.tla":
+              "---- MODULE Abstract ----\nEXTENDS Integers\nVARIABLES total\nInit == total = 0\nNext == total < 2 /\\ total' = total + 1\nSpec == Init /\\ [][Next]_total\n====\n",
+          },
+          isCheckedTwice: false,
+          specEdit,
         },
-        false,
-        undefined,
-        specEdit,
       );
     const module = { name: "Abstract", edit: ["total < 2", "total < 1"] satisfies TextEdit };
 
@@ -841,7 +851,7 @@ describe("leave a module's deadlocks unchecked on a browser's worker, as the CLI
     `let done = false;\n\nexport const finish = () => {\n  if (done) throw new Error("twice");\n  done = true;\n};\n${invariant}`;
 
   it("agrees with the CLI", async () => {
-    expect(await getBrowserOutcome(getSource(""), "once.ts", true)).toMatchObject({
+    expect(await getBrowserOutcome(getSource(""), "once.ts", { isRecorded: true })).toMatchObject({
       status: "success",
       distinctStates: 2,
     });
@@ -849,7 +859,9 @@ describe("leave a module's deadlocks unchecked on a browser's worker, as the CLI
 
   it("rejects another result", async () => {
     expect(
-      await getBrowserOutcome(getSource("\nexport const open = () => !done;\n"), "once.ts", true),
+      await getBrowserOutcome(getSource("\nexport const open = () => !done;\n"), "once.ts", {
+        isRecorded: true,
+      }),
     ).toMatchObject({ status: "invariant-violation", name: "open" });
   });
 });
@@ -860,7 +872,7 @@ describe("compile a program on a browser's worker, which has no files", () => {
 
   it("checks a JavaScript model as Node runs it", async () => {
     const source = getSource("const limit = 3;");
-    const outcome = await getBrowserOutcome(source, "counter.js", true);
+    const outcome = await getBrowserOutcome(source, "counter.js", { isRecorded: true });
     expect(outcome).toMatchObject({
       status: "invariant-violation",
       name: "bounded",
@@ -874,7 +886,7 @@ describe("compile a program on a browser's worker, which has no files", () => {
 
   it("rejects another result of a JavaScript model", async () => {
     expect(
-      await getBrowserOutcome(getSource("const limit = 2;"), "counter.js", true),
+      await getBrowserOutcome(getSource("const limit = 2;"), "counter.js", { isRecorded: true }),
     ).toMatchObject({ status: "success" });
   });
 
@@ -888,7 +900,7 @@ describe("compile a program on a browser's worker, which has no files", () => {
       runNode({ "counter.ts": source, "limit.ts": "export const limit = 3;\n" }, "counter.ts")
         .status,
     ).toBe(0);
-    expect((await getBrowserOutcome(source, "counter.ts", true)).error).toEqual({
+    expect((await getBrowserOutcome(source, "counter.ts", { isRecorded: true })).error).toEqual({
       name: "TlaTypeScriptError",
       isTlaError: true,
       message: "counter.ts:1:1 tla-ts can't load the module ./limit.ts",
@@ -902,7 +914,7 @@ describe("compile a program on a browser's worker, which has no files", () => {
     expect(
       runNode({ "main.cjs": source, "limit.cjs": "exports.limit = 3;\n" }, "main.cjs").status,
     ).toBe(0);
-    expect((await getBrowserOutcome(source, "main.cjs", true)).error).toEqual({
+    expect((await getBrowserOutcome(source, "main.cjs", { isRecorded: true })).error).toEqual({
       name: "TlaTypeScriptError",
       isTlaError: true,
       message: "main.cjs:1:27 tla-ts can't load the module ./limit.cjs",
@@ -914,7 +926,7 @@ describe("compile a program on a browser's worker, which has no files", () => {
     async (fileName) => {
       const source =
         "const limit: number = 3;\nlet total = 0;\nexport const isSmall = () => total < limit;\n";
-      expect((await getBrowserOutcome(source, fileName, true)).error).toEqual({
+      expect((await getBrowserOutcome(source, fileName, { isRecorded: true })).error).toEqual({
         name: "TlaTypeScriptError",
         isTlaError: true,
         message: `${fileName}:1:14 Type annotations can only be used in TypeScript files.`,
@@ -924,20 +936,27 @@ describe("compile a program on a browser's worker, which has no files", () => {
 
   it("stops at a model's types without TypeScript's declaration files", async () => {
     const source = getSource("const limit = 3;");
-    expect((await getBrowserOutcome(source, "counter.ts", true, false)).error).toEqual({
+    expect(
+      (await getBrowserOutcome(source, "counter.ts", { isRecorded: true, isLibraryPassed: false }))
+        .error,
+    ).toEqual({
       name: "TlaTypeScriptError",
       isTlaError: true,
       message:
         "tla-ts can't read TypeScript's declaration files without a file system, so a host without one passes their texts",
     });
-    expect(await getBrowserOutcome(source, "counter.ts", true)).toMatchObject({
+    expect(await getBrowserOutcome(source, "counter.ts", { isRecorded: true })).toMatchObject({
       status: "invariant-violation",
     });
   });
 
   it("stops at the import that JSX's calls make", async () => {
     expect(
-      (await getBrowserOutcome("export const view = () => <p>hi</p>;\n", "view.tsx", true)).error,
+      (
+        await getBrowserOutcome("export const view = () => <p>hi</p>;\n", "view.tsx", {
+          isRecorded: true,
+        })
+      ).error,
     ).toEqual({
       name: "TlaTypeScriptError",
       isTlaError: true,
@@ -987,13 +1006,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       );
 
     it("agrees with Node", async () => {
-      const outcome = await getBrowserOutcome(
-        SOURCE,
-        "search-box.tsx",
-        true,
-        true,
-        getHostFiles(REACT),
-      );
+      const outcome = await getBrowserOutcome(SOURCE, "search-box.tsx", {
+        isRecorded: true,
+        isLibraryPassed: true,
+        files: getHostFiles(REACT),
+      });
       expect(outcome).toMatchObject({
         status: "invariant-violation",
         name: "showsLatest",
@@ -1007,7 +1024,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = SOURCE.replace("  results = text;", "  if (text === query) results = text;");
       expect(source).not.toBe(SOURCE);
       expect(
-        await getBrowserOutcome(source, "search-box.tsx", true, true, getHostFiles(REACT)),
+        await getBrowserOutcome(source, "search-box.tsx", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(REACT),
+        }),
       ).toMatchObject({ status: "success" });
       expect(replay(source, RACE)).toEqual([true, true, true, true, true]);
     });
@@ -1042,7 +1063,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = SOURCES[entry](expected);
       expect(runNode({ ...PACKAGE, [entry]: source }, entry, {}).status).toBe(0);
       expect(
-        await getBrowserOutcome(source, entry, true, true, getHostFiles(PACKAGE)),
+        await getBrowserOutcome(source, entry, {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(PACKAGE),
+        }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -1055,7 +1080,13 @@ describe("run a program on the files that a host passes, as Node runs it on them
         `Error: ${seen}`,
       );
       expect(
-        getFailure(await getBrowserOutcome(source, entry, true, true, getHostFiles(PACKAGE))),
+        getFailure(
+          await getBrowserOutcome(source, entry, {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles(PACKAGE),
+          }),
+        ),
       ).toContain(seen);
     });
   });
@@ -1076,7 +1107,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = getSource("patterned", "index");
       expect(runNode({ ...PACKAGE, "main.mjs": source }, "main.mjs", {}).status).toBe(0);
       expect(
-        await getBrowserOutcome(source, "main.mjs", true, true, getHostFiles(PACKAGE)),
+        await getBrowserOutcome(source, "main.mjs", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(PACKAGE),
+        }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -1086,7 +1121,13 @@ describe("run a program on the files that a host passes, as Node runs it on them
         "Error: index",
       );
       expect(
-        getFailure(await getBrowserOutcome(source, "main.mjs", true, true, getHostFiles(PACKAGE))),
+        getFailure(
+          await getBrowserOutcome(source, "main.mjs", {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles(PACKAGE),
+          }),
+        ),
       ).toContain("index");
     });
   });
@@ -1113,7 +1154,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = getSource("part own hidden rejected");
       expect(runNode({ ...PACKAGE, "main.mjs": source }, "main.mjs", {}).status).toBe(0);
       expect(
-        await getBrowserOutcome(source, "main.mjs", true, true, getHostFiles(PACKAGE)),
+        await getBrowserOutcome(source, "main.mjs", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(PACKAGE),
+        }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -1123,7 +1168,13 @@ describe("run a program on the files that a host passes, as Node runs it on them
         "Error: part own hidden rejected",
       );
       expect(
-        getFailure(await getBrowserOutcome(source, "main.mjs", true, true, getHostFiles(PACKAGE))),
+        getFailure(
+          await getBrowserOutcome(source, "main.mjs", {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles(PACKAGE),
+          }),
+        ),
       ).toContain("part own hidden rejected");
     });
   });
@@ -1143,11 +1194,19 @@ describe("run a program on the files that a host passes, as Node runs it on them
     it("agrees with Node", async () => {
       const source = getSource("production,,production");
       expect(runNode({ ...PACKAGE, "env.mjs": source }, "env.mjs", ENVIRONMENT).status).toBe(0);
-      expect(await getOutcome(source, "env.mjs", false, true, getHostFiles(PACKAGE))).toMatchObject(
-        { status: "success" },
-      );
       expect(
-        await getBrowserOutcome(source, "env.mjs", true, true, getHostFiles(PACKAGE)),
+        await getOutcome(source, "env.mjs", {
+          isRecorded: false,
+          isLibraryPassed: true,
+          files: getHostFiles(PACKAGE),
+        }),
+      ).toMatchObject({ status: "success" });
+      expect(
+        await getBrowserOutcome(source, "env.mjs", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(PACKAGE),
+        }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -1157,10 +1216,22 @@ describe("run a program on the files that a host passes, as Node runs it on them
         "Error: production,,production",
       );
       expect(
-        getFailure(await getOutcome(source, "env.mjs", false, true, getHostFiles(PACKAGE))),
+        getFailure(
+          await getOutcome(source, "env.mjs", {
+            isRecorded: false,
+            isLibraryPassed: true,
+            files: getHostFiles(PACKAGE),
+          }),
+        ),
       ).toContain("production,,production");
       expect(
-        getFailure(await getBrowserOutcome(source, "env.mjs", true, true, getHostFiles(PACKAGE))),
+        getFailure(
+          await getBrowserOutcome(source, "env.mjs", {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles(PACKAGE),
+          }),
+        ),
       ).toContain("production,,production");
     });
   });
@@ -1171,9 +1242,14 @@ describe("run a program on the files that a host passes, as Node runs it on them
     const reason =
       "its check ran out of the website's budget of 20000 heap objects and environments";
     const getHeld = (source: string, heldExports: [number, string][]) =>
-      getBrowserOutcome(source, "held.ts", true, true, undefined, false, {
-        maxHeapObjects: 20_000,
-        heldExports,
+      getBrowserOutcome(source, "held.ts", {
+        isRecorded: true,
+        isLibraryPassed: true,
+        isCheckedTwice: false,
+        budget: {
+          maxHeapObjects: 20_000,
+          heldExports,
+        },
       });
 
     const nodeFiles = {
@@ -1250,9 +1326,14 @@ describe("run a program on the files that a host passes, as Node runs it on them
     ];
     const getSized = (text: string, size: number) => text.replaceAll("SIZE", String(size));
     const getBudgeted = (source: string, fileName: string) =>
-      getBrowserOutcome(source, fileName, true, true, undefined, false, {
-        maxHeapObjects: 2000,
-        heldExports: [],
+      getBrowserOutcome(source, fileName, {
+        isRecorded: true,
+        isLibraryPassed: true,
+        isCheckedTwice: false,
+        budget: {
+          maxHeapObjects: 2000,
+          heldExports: [],
+        },
       });
 
     it.each(PROGRAMS)("stops a loop past the budget in %s", async (_name, fileName, text) => {
@@ -1285,9 +1366,14 @@ describe("run a program on the files that a host passes, as Node runs it on them
 
   describe("stop at a loop that only adds to an array", () => {
     const getBudgetOutcome = (source: string) =>
-      getBrowserOutcome(source, "endless.ts", true, true, undefined, false, {
-        maxHeapObjects: 20_000,
-        heldExports: [],
+      getBrowserOutcome(source, "endless.ts", {
+        isRecorded: true,
+        isLibraryPassed: true,
+        isCheckedTwice: false,
+        budget: {
+          maxHeapObjects: 20_000,
+          heldExports: [],
+        },
       });
 
     it.each([
@@ -1450,9 +1536,14 @@ describe("run a program on the files that a host passes, as Node runs it on them
     const getSource = (call: string, condition: string, expected: string) =>
       `const length = ${call}("var out = []; while (${condition}) out.push({}); out.length");\nif (length !== ${expected}) throw new Error(\`made \${length}\`);\nexport {};\n`;
     const getBudgeted = (source: string) =>
-      getBrowserOutcome(source, "loop.ts", true, true, undefined, false, {
-        maxHeapObjects: 20_000,
-        heldExports: [],
+      getBrowserOutcome(source, "loop.ts", {
+        isRecorded: true,
+        isLibraryPassed: true,
+        isCheckedTwice: false,
+        budget: {
+          maxHeapObjects: 20_000,
+          heldExports: [],
+        },
       });
 
     it.each(LOOPS)("stops an endless loop in %s", async (_name, call) => {
@@ -1485,11 +1576,12 @@ describe("run a program on the files that a host passes, as Node runs it on them
       return getBrowserOutcome(
         `type Fields<Value> = Record<${names}, Value>;\nexport const read = (rows: Fields<Fields<Fields<0>>>): number => rows.field0.field0.field0;\n`,
         "rows.ts",
-        true,
-        true,
-        undefined,
-        false,
-        { maxHeapObjects: 1_300, heldExports: [] },
+        {
+          isRecorded: true,
+          isLibraryPassed: true,
+          isCheckedTwice: false,
+          budget: { maxHeapObjects: 1_300, heldExports: [] },
+        },
       );
     };
 
@@ -1510,7 +1602,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = getSource("RangeError");
       expect(runNode({ "zone.mjs": source }, "zone.mjs").status).toBe(0);
       expect(await getOutcome(source, "zone.mjs")).toMatchObject({ status: "success" });
-      expect(await getBrowserOutcome(source, "zone.mjs", true)).toMatchObject({
+      expect(await getBrowserOutcome(source, "zone.mjs", { isRecorded: true })).toMatchObject({
         status: "success",
       });
     });
@@ -1518,7 +1610,9 @@ describe("run a program on the files that a host passes, as Node runs it on them
     it("rejects another result", async () => {
       const source = getSource("accepted");
       expect(runNode({ "zone.mjs": source }, "zone.mjs").stderr).toContain("Error: RangeError");
-      expect(getFailure(await getBrowserOutcome(source, "zone.mjs", true))).toContain("RangeError");
+      expect(
+        getFailure(await getBrowserOutcome(source, "zone.mjs", { isRecorded: true })),
+      ).toContain("RangeError");
     });
   });
 
@@ -1539,7 +1633,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = getSource("production");
       expect(runNode({ ...PACKAGE, "main.cjs": source }, "main.cjs", ENVIRONMENT).status).toBe(0);
       expect(
-        await getBrowserOutcome(source, "main.cjs", true, true, getHostFiles(PACKAGE)),
+        await getBrowserOutcome(source, "main.cjs", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(PACKAGE),
+        }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -1549,7 +1647,13 @@ describe("run a program on the files that a host passes, as Node runs it on them
         "Error: production",
       );
       expect(
-        getFailure(await getBrowserOutcome(source, "main.cjs", true, true, getHostFiles(PACKAGE))),
+        getFailure(
+          await getBrowserOutcome(source, "main.cjs", {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles(PACKAGE),
+          }),
+        ),
       ).toContain("production");
     });
 
@@ -1557,7 +1661,13 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = `const process = {};\n${getSource("production")}`;
       expect(runNode({ ...PACKAGE, "main.cjs": source }, "main.cjs", ENVIRONMENT).status).toBe(0);
       expect(
-        getFailure(await getBrowserOutcome(source, "main.cjs", true, true, getHostFiles(PACKAGE))),
+        getFailure(
+          await getBrowserOutcome(source, "main.cjs", {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles(PACKAGE),
+          }),
+        ),
       ).toContain("tla-ts can't load the module ./checks.js");
     });
   });
@@ -1571,7 +1681,13 @@ describe("run a program on the files that a host passes, as Node runs it on them
     const source = 'import one from "legacy";\nif (one !== 1) throw new Error(String(one));\n';
     expect(runNode({ ...files, "main.mjs": source }, "main.mjs", {}).status).toBe(0);
     expect(
-      (await getBrowserOutcome(source, "main.mjs", true, true, getHostFiles(files))).error,
+      (
+        await getBrowserOutcome(source, "main.mjs", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(files),
+        })
+      ).error,
     ).toEqual({
       name: "TlaTypeScriptError",
       isTlaError: true,
@@ -1587,7 +1703,13 @@ describe("run a program on the files that a host passes, as Node runs it on them
       "Error: Cannot find module '#y'",
     );
     expect(
-      (await getBrowserOutcome(source, "main.cjs", true, true, getHostFiles(files))).error,
+      (
+        await getBrowserOutcome(source, "main.cjs", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(files),
+        })
+      ).error,
     ).toEqual({
       name: "TlaTypeScriptError",
       isTlaError: true,
@@ -1616,13 +1738,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       );
 
     it("agrees with Node", async () => {
-      const outcome = await getBrowserOutcome(
-        SOURCE,
-        "counter.ts",
-        true,
-        true,
-        getHostFiles(getFiles(3)),
-      );
+      const outcome = await getBrowserOutcome(SOURCE, "counter.ts", {
+        isRecorded: true,
+        isLibraryPassed: true,
+        files: getHostFiles(getFiles(3)),
+      });
       expect(outcome).toMatchObject({
         status: "invariant-violation",
         name: "bounded",
@@ -1633,21 +1753,23 @@ describe("run a program on the files that a host passes, as Node runs it on them
 
     it("rejects another result", async () => {
       expect(
-        await getBrowserOutcome(SOURCE, "counter.ts", true, true, getHostFiles(getFiles(2))),
+        await getBrowserOutcome(SOURCE, "counter.ts", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(getFiles(2)),
+        }),
       ).toMatchObject({ status: "success" });
       expect(replay(2, 3)).toEqual([true, true, true, true]);
     });
 
     describe("check a model's spec a second time as the first", () => {
       it("agrees with Node", async () => {
-        const outcome = await getBrowserOutcome(
-          SOURCE,
-          "counter.ts",
-          true,
-          true,
-          getHostFiles(getFiles(3)),
-          true,
-        );
+        const outcome = await getBrowserOutcome(SOURCE, "counter.ts", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles(getFiles(3)),
+          isCheckedTwice: true,
+        });
         expect(outcome).toMatchObject({
           status: "invariant-violation",
           name: "bounded",
@@ -1658,14 +1780,12 @@ describe("run a program on the files that a host passes, as Node runs it on them
 
       it("rejects another result", async () => {
         expect(
-          await getBrowserOutcome(
-            SOURCE,
-            "counter.ts",
-            true,
-            true,
-            getHostFiles(getFiles(2)),
-            true,
-          ),
+          await getBrowserOutcome(SOURCE, "counter.ts", {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles(getFiles(2)),
+            isCheckedTwice: true,
+          }),
         ).toMatchObject({ status: "success" });
         expect(replay(2, 3)).toEqual([true, true, true, true]);
       });
@@ -1696,13 +1816,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
     it("agrees with Node", async () => {
       expect(runTranspiled(getSource("p")).status).toBe(0);
       expect(
-        await getBrowserOutcome(
-          getSource("p"),
-          "element.tsx",
-          true,
-          true,
-          getHostFiles({ "tsconfig.json": TSCONFIG }),
-        ),
+        await getBrowserOutcome(getSource("p"), "element.tsx", {
+          isRecorded: true,
+          isLibraryPassed: true,
+          files: getHostFiles({ "tsconfig.json": TSCONFIG }),
+        }),
       ).toMatchObject({ status: "success" });
     });
 
@@ -1710,13 +1828,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
       expect(runTranspiled(getSource("q")).stderr).toContain("Error: p");
       expect(
         getFailure(
-          await getBrowserOutcome(
-            getSource("q"),
-            "element.tsx",
-            true,
-            true,
-            getHostFiles({ "tsconfig.json": TSCONFIG }),
-          ),
+          await getBrowserOutcome(getSource("q"), "element.tsx", {
+            isRecorded: true,
+            isLibraryPassed: true,
+            files: getHostFiles({ "tsconfig.json": TSCONFIG }),
+          }),
         ),
       ).toContain('"p"');
     });
@@ -1732,13 +1848,11 @@ describe("run a program on the files that a host passes, as Node runs it on them
     ])("agrees with Node on %s", async (_value, options) => {
       const node = await getOutcome(SOURCE, "seen.ts");
       expect(node).toMatchObject({ status: "invariant-violation", name: "small" });
-      const outcome = await getBrowserOutcome(
-        SOURCE,
-        "seen.ts",
-        true,
-        true,
-        getHostFiles({ "tsconfig.json": getTsconfig(options) }),
-      );
+      const outcome = await getBrowserOutcome(SOURCE, "seen.ts", {
+        isRecorded: true,
+        isLibraryPassed: true,
+        files: getHostFiles({ "tsconfig.json": getTsconfig(options) }),
+      });
       expect(outcome).toMatchObject({ status: "invariant-violation", name: "small" });
       expect(outcome.trace).toEqual(node.trace);
     });
@@ -1758,7 +1872,9 @@ describe("load a file on a browser's worker as Node does without a package.json"
     ["format.js", `${MODULE}export {};\n`],
   ])("loads %s as Node does", async (fileName, source) => {
     expect(runNode({ [fileName]: source }, fileName).status).toBe(0);
-    expect(await getBrowserOutcome(source, fileName, true)).toMatchObject({ status: "success" });
+    expect(await getBrowserOutcome(source, fileName, { isRecorded: true })).toMatchObject({
+      status: "success",
+    });
   });
 
   it.each([
@@ -1766,13 +1882,15 @@ describe("load a file on a browser's worker as Node does without a package.json"
     ["format.js", MODULE, "not a module"],
   ])("rejects another format of %s", async (fileName, source, message) => {
     expect(runNode({ [fileName]: source }, fileName).stderr).toContain(`Error: ${message}`);
-    expect(getFailure(await getBrowserOutcome(source, fileName, true))).toContain(message);
+    expect(getFailure(await getBrowserOutcome(source, fileName, { isRecorded: true }))).toContain(
+      message,
+    );
   });
 });
 
 describe("say on a browser's worker that a check of a module's exports checks none, as the CLI does", () => {
   const getUncalledLine = async (source: string) => {
-    const outcome = await getBrowserOutcome(source, "kinds.ts", true);
+    const outcome = await getBrowserOutcome(source, "kinds.ts", { isRecorded: true });
     expect(outcome.status).toBe("success");
     return outcome.exportCounts && getExportLines(outcome.exportCounts, "kinds.ts").uncalled;
   };
@@ -1800,7 +1918,7 @@ describe("map a file's declarations to the program's code", () => {
   it("gives each top-level declaration its text and the definitions it compiles to", async () => {
     const source =
       "let likes = 0;\n\nexport const like = () => {\n  if (likes < 2) likes += 1;\n};\n\nexport function reset() {\n  likes = 0;\n}\n\nexport const neverNegative = () => likes >= 0;\n";
-    const regions = (await getOutcome(source, "likes.ts", true)).regions ?? [];
+    const regions = (await getOutcome(source, "likes.ts", { isRecorded: true })).regions ?? [];
     expect(
       Object.fromEntries(
         regions.map((region) => [region.name, source.slice(region.start, region.end)]),
@@ -1825,7 +1943,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
     it("agrees with Node", async () => {
       const source = getSource('["b2","a1"]');
       expect(runNode({ "entries.ts": source }, "entries.ts").status).toBe(0);
-      const recorded = await getOutcome(source, "entries.ts", true);
+      const recorded = await getOutcome(source, "entries.ts", { isRecorded: true });
       expect(recorded).toEqual(await getOutcome(source, "entries.ts"));
       expect(recorded).toMatchObject({ status: "success" });
     });
@@ -1835,7 +1953,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       expect(runNode({ "entries.ts": source }, "entries.ts").stderr).toContain(
         'Error: ["b2","a1"]',
       );
-      const recorded = await getOutcome(source, "entries.ts", true);
+      const recorded = await getOutcome(source, "entries.ts", { isRecorded: true });
       expect(recorded).toEqual(await getOutcome(source, "entries.ts"));
       expect(getFailure(recorded)).toContain('[\\"b2\\",\\"a1\\"]');
     });
@@ -1846,7 +1964,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       `const kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
 
     it("agrees with the CLI's compile", async () => {
-      const outcome = await getOutcome(getSource(0), "ends.js", true);
+      const outcome = await getOutcome(getSource(0), "ends.js", { isRecorded: true });
       expect(outcome).toMatchObject({ status: "success", distinctStates: 1 });
       expect(outcome.distinctStates).toBe(
         (await getOutcome(getSource(0), "ends.js")).distinctStates,
@@ -1857,7 +1975,9 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       expect(runNode({ "ends.js": getSource(1) }, "ends.js").stderr).toContain(
         "RangeError: kind 0",
       );
-      expect(await getOutcome(getSource(1), "ends.js", true)).toMatchObject({ distinctStates: 0 });
+      expect(await getOutcome(getSource(1), "ends.js", { isRecorded: true })).toMatchObject({
+        distinctStates: 0,
+      });
     });
   });
 
@@ -1867,7 +1987,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
 
     it("agrees with Node", async () => {
       expect(runNode({ "kinds.js": getSource(0) }, "kinds.js").status).toBe(0);
-      expect(await getOutcome(getSource(0), "kinds.js", true)).toMatchObject({
+      expect(await getOutcome(getSource(0), "kinds.js", { isRecorded: true })).toMatchObject({
         status: "success",
       });
     });
@@ -1876,7 +1996,9 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       expect(runNode({ "kinds.js": getSource(1) }, "kinds.js").stderr).toContain(
         "RangeError: kind 0",
       );
-      expect(getFailure(await getOutcome(getSource(1), "kinds.js", true))).toContain('"kind 0"');
+      expect(
+        getFailure(await getOutcome(getSource(1), "kinds.js", { isRecorded: true })),
+      ).toContain('"kind 0"');
     });
 
     it("rejects an early error with V8's message", async () => {
@@ -1884,7 +2006,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       expect(runNode({ "kinds.js": source }, "kinds.js").stderr).toContain(
         "SyntaxError: Identifier 'kind' has already been declared",
       );
-      expect(getFailure(await getOutcome(source, "kinds.js", true))).toContain(
+      expect(getFailure(await getOutcome(source, "kinds.js", { isRecorded: true }))).toContain(
         "kinds.js:2:1 SyntaxError: Identifier 'kind' has already been declared",
       );
     });
@@ -1892,7 +2014,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
     it("agrees with Node on a chain of ten thousand JSDoc types", async () => {
       const source = `${Array.from({ length: 10000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {10000} Kind10000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\n`;
       expect(runNode({ "kinds.js": source }, "kinds.js").status).toBe(0);
-      expect(await getCliStackOutcome(source, "kinds.js", true)).toMatchObject({
+      expect(await getCliStackOutcome(source, "kinds.js", { isRecorded: true })).toMatchObject({
         status: "success",
       });
     });
@@ -1989,28 +2111,30 @@ console.log(JSON.stringify(outcomes));
 
     it("agrees with Node", async () => {
       expect(runNode({ "locale.ts": getSource("en-US", 1) }, "locale.ts").status).toBe(0);
-      expect(await getOutcome(getSource("en-US", 1), "locale.ts", true)).toMatchObject({
+      expect(
+        await getOutcome(getSource("en-US", 1), "locale.ts", { isRecorded: true }),
+      ).toMatchObject({
         status: "success",
       });
       expect(runNode({ "locale.ts": getSource("fy-NL", 1) }, "locale.ts").status).toBe(0);
       expect(await getOutcome(getSource("fy-NL", 1), "locale.ts")).toMatchObject({
         status: "success",
       });
-      expect(getFailure(await getOutcome(getSource("fy-NL", 1), "locale.ts", true))).toContain(
-        "tla-ts can't",
-      );
+      expect(
+        getFailure(await getOutcome(getSource("fy-NL", 1), "locale.ts", { isRecorded: true })),
+      ).toContain("tla-ts can't");
     });
 
     it("rejects another result", async () => {
       expect(runNode({ "locale.ts": getSource("en-US", 0) }, "locale.ts").stderr).toContain(
         "Error: en-US",
       );
-      expect(getFailure(await getOutcome(getSource("en-US", 0), "locale.ts", true))).toContain(
-        '"en-US"',
-      );
-      expect(getFailure(await getOutcome(getSource("fy-NL", 0), "locale.ts", true))).toContain(
-        "tla-ts can't",
-      );
+      expect(
+        getFailure(await getOutcome(getSource("en-US", 0), "locale.ts", { isRecorded: true })),
+      ).toContain('"en-US"');
+      expect(
+        getFailure(await getOutcome(getSource("fy-NL", 0), "locale.ts", { isRecorded: true })),
+      ).toContain("tla-ts can't");
     });
   });
 });

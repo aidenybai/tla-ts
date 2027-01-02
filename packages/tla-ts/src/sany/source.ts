@@ -92,26 +92,34 @@ export const getExpressionSpan = (file: SourceFile, expression: Expression): Tok
 };
 
 export const getParenthesizedSpan = (file: SourceFile, span: TokenSpan): TokenSpan => {
-  const start = span.start - 1;
-  const end = span.end + 1;
-  if (
-    isToken(file, start, "(") &&
-    isToken(file, end, ")") &&
-    getMatchingIndex(file, start) === end
-  ) {
-    return getParenthesizedSpan(file, { start, end });
+  let current = span;
+  for (;;) {
+    const start = current.start - 1;
+    const end = current.end + 1;
+    if (
+      isToken(file, start, "(") &&
+      isToken(file, end, ")") &&
+      getMatchingIndex(file, start) === end
+    ) {
+      current = { start, end };
+      continue;
+    }
+    return current;
   }
-  return span;
 };
 
 export const getArgumentSpan = (file: SourceFile, span: TokenSpan): TokenSpan => {
-  const start = span.start - 1;
-  const end = span.end + 1;
-  const isParenthesized =
-    isToken(file, start, "(") &&
-    getMatchingIndex(file, start) === end &&
-    (isToken(file, start - 1, "(") || isToken(file, start - 1, ","));
-  return isParenthesized ? getArgumentSpan(file, { start, end }) : span;
+  let current = span;
+  for (;;) {
+    const start = current.start - 1;
+    const end = current.end + 1;
+    const isParenthesized =
+      isToken(file, start, "(") &&
+      getMatchingIndex(file, start) === end &&
+      (isToken(file, start - 1, "(") || isToken(file, start - 1, ","));
+    if (!isParenthesized) return current;
+    current = { start, end };
+  }
 };
 
 export const getSpanLocation = (file: SourceFile, span: TokenSpan): SanyLocation => ({

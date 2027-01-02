@@ -1,3 +1,4 @@
+import { CODE_KINDS } from "../../lazy-body";
 import ts from "@typescript/typescript6";
 import { getModuleUnitLocation } from "../../ast";
 import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
@@ -9,6 +10,7 @@ import {
   TlaTypeScriptError,
   type TypelessModule,
 } from "../../errors";
+import { isErrorNamed } from "../../realm-checks";
 import {
   createModulesParser,
   getModuleSyntaxError,
@@ -82,7 +84,6 @@ import {
   apply,
   applyStatic1,
   caseOf,
-  CODE_KINDS,
   type CodeNode,
   type CodeStore,
   codeUnits,
@@ -187,6 +188,10 @@ import {
   saveParsedFileMeta,
   UNIT_FORMAT_VERSION,
 } from "./module-unit";
+
+const IS_NOT_MODULE = false;
+const IS_REQUIRE = true;
+const IS_NOT_REQUIRE = false;
 
 const {
   isArrayBindingPattern,
@@ -526,7 +531,6 @@ interface NamedDefinition {
   definition: CodeDefinition;
   names: string[];
   reads: string[];
-  readTextIds?: number[];
   readIdsBuf?: Int32Array;
   readStart?: number;
   readEnd?: number;
@@ -591,6 +595,7 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
         (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
       );
       if (!HOOKS.has(name.replace(/^Program/, ""))) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the arity is a number, so it ends at the space
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = firsts.get(key);
         if (first === undefined) firsts.set(key, name);
@@ -680,12 +685,14 @@ const isSimpleCapitalWord = (text: string): boolean => {
   if (first < 65 || first > 90) return false;
   for (let index = 1; index < text.length; index++) {
     const code = text.charCodeAt(index);
-    if (!(
-      (code >= 65 && code <= 90) ||
-      (code >= 97 && code <= 122) ||
-      (code >= 48 && code <= 57) ||
-      code === 95
-    )) {
+    if (
+      !(
+        (code >= 65 && code <= 90) ||
+        (code >= 97 && code <= 122) ||
+        (code >= 48 && code <= 57) ||
+        code === 95
+      )
+    ) {
       return false;
     }
   }
@@ -703,12 +710,14 @@ const addWordNames = (text: string, out: string[]) => {
     let isSimple = true;
     for (let index = 1; index < text.length; index++) {
       const code = text.charCodeAt(index);
-      if (!(
-        (code >= 65 && code <= 90) ||
-        (code >= 97 && code <= 122) ||
-        (code >= 48 && code <= 57) ||
-        code === 95
-      )) {
+      if (
+        !(
+          (code >= 65 && code <= 90) ||
+          (code >= 97 && code <= 122) ||
+          (code >= 48 && code <= 57) ||
+          code === 95
+        )
+      ) {
         isSimple = false;
         break;
       }
@@ -770,12 +779,12 @@ const getIntlBodyTemplate = (body: string): IntlTextTemplate => {
   const bodyNames: string[] = [];
   const seenReads = new Set<string>();
   const baseReads: string[] = [];
-  const addName = (name: string, isInString: boolean) => {
+  const addName = (name: string, options: { isInString: boolean }) => {
     if (!seenNames.has(name)) {
       seenNames.add(name);
       bodyNames.push(name);
     }
-    if (!isInString && !seenReads.has(name)) {
+    if (!options.isInString && !seenReads.has(name)) {
       seenReads.add(name);
       baseReads.push(name);
     }
@@ -802,7 +811,7 @@ const getIntlBodyTemplate = (body: string): IntlTextTemplate => {
           const start = i;
           i++;
           while (i < len && isWordCharCode(body.charCodeAt(i))) i++;
-          addName(body.slice(start, i), true);
+          addName(body.slice(start, i), { isInString: true });
           continue;
         }
         i++;
@@ -855,7 +864,7 @@ const getIntlBodyTemplate = (body: string): IntlTextTemplate => {
       const start = i;
       i++;
       while (i < len && isWordCharCode(body.charCodeAt(i))) i++;
-      addName(body.slice(start, i), false);
+      addName(body.slice(start, i), { isInString: false });
       continue;
     }
     i++;
@@ -919,7 +928,6 @@ interface CompactPrefixSnapshot {
   readonly readBufDeltaIndices: Int32Array;
   readonly hasNonTlcNumber: boolean;
   readonly shapesItems: Int32Array;
-  readonly shapesLength: number;
   readonly shapeTable: Int32Array;
   readonly shapeTableSize: number;
   readonly shapeHashes: Int32Array;
@@ -927,7 +935,6 @@ interface CompactPrefixSnapshot {
   readonly shapeEnds: Int32Array;
   readonly shapeNameIds: Int32Array;
   readonly shapeNames: readonly string[];
-  readonly shapeCount: number;
   readonly mergedIds: Int32Array;
   readonly hasMerged: boolean;
   readonly textMerged: ReadonlyMap<string, string> | undefined;
@@ -1039,14 +1046,18 @@ const saveCompactPrefixSnapshot = (key: string, snapshot: CompactPrefixSnapshot)
   compactPrefixCache.set(key, snapshot);
 };
 
+interface CompactCodeOptions {
+  isRowsMoved: boolean;
+}
+
 export const compactCode = (
   definitions: readonly CodeDefinition[],
-  isRowsMoved: boolean,
+  options: CompactCodeOptions,
   collectedNames?: CollectedNames,
   prefixHint?: CompactPrefixHint,
 ): NamedDefinition[] => {
   const store = getCodeStore();
-  if (isRowsMoved) {
+  if (options.isRowsMoved) {
     store.materializeDeferredPrefix();
     store.moveRows();
   }
@@ -1055,7 +1066,7 @@ export const compactCode = (
   const origOpSize = store.operandSize;
   const initialTextCount = store.texts.length;
   const canUsePrefix =
-    !isRowsMoved &&
+    !options.isRowsMoved &&
     collectedNames !== undefined &&
     prefixHint !== undefined &&
     prefixHint.defCount > 100 &&
@@ -1248,6 +1259,7 @@ export const compactCode = (
         (definition.text ?? "").replace(HOOK_NAMES, (hook) => `Program${hook}`),
       );
       if (!isHookName) {
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the arity is a number, so it ends at the space
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
         const first = baseSnap?.firsts.get(key) ?? firsts.get(key);
         if (first === undefined) firsts.set(key, name);
@@ -1458,7 +1470,6 @@ export const compactCode = (
       readCount: 0,
       growReadBuf,
       collectedList,
-      seenGlobalStrings,
       onTextWord: onFastWord,
       renameIds: undefined as Int32Array | undefined,
       lengthUpperBound: -1,
@@ -1766,7 +1777,6 @@ export const compactCode = (
         readBufDeltaIndices: Int32Array.from(rDeltaList),
         hasNonTlcNumber: store.hasNonTlcNumber,
         shapesItems: shapes.items.slice(0, shapes.length),
-        shapesLength: shapes.length,
         shapeTable: shapeTable.slice(),
         shapeTableSize,
         shapeHashes: shapeHashes.slice(0, shapeCount),
@@ -1774,7 +1784,6 @@ export const compactCode = (
         shapeEnds: shapeEnds.slice(0, shapeCount),
         shapeNameIds: shapeNameIds.slice(0, shapeCount),
         shapeNames: shapeNames.slice(0, shapeCount),
-        shapeCount,
         mergedIds: mergedIds.slice(),
         hasMerged,
         textMerged: textMerged === undefined ? undefined : new Map(textMerged),
@@ -1859,6 +1868,7 @@ export const compactCode = (
       if (intlIndices.length > 0) {
         const firstText = folded[intlIndices[0]].text ?? "";
         const lastText = folded[intlIndices[intlIndices.length - 1]].text ?? "";
+        // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
         const blockKey = `${intlIndices.length}:${firstText.length}:${lastText.length}:${folded[intlIndices[0]].name}:${folded[intlIndices[intlIndices.length - 1]].name}`;
         let snapBlocks = compactIntlBlockCache.get(activeSnap);
         const cachedBlock = snapBlocks?.get(blockKey);
@@ -2212,12 +2222,12 @@ export const compactCode = (
     }
   }
   const renameIds = hasMerged ? mergedIds : undefined;
-  if (isRowsMoved) {
+  if (options.isRowsMoved) {
     store.materializeDeferredPrefix();
     store.moveRows();
   }
   const kept: NamedDefinition[] = [];
-  if (isRowsMoved) {
+  if (options.isRowsMoved) {
     let currentNames: string[] = [];
     let currentReads: string[] = [];
     const onExactTextId = (textId: number) => {
@@ -2254,7 +2264,7 @@ export const compactCode = (
       }
       currentNames = words.names;
       currentReads = words.reads;
-      walker.walkCollect(definition.code, undefined, onExactTextId, onExactWord, false, renameIds);
+      walker.walkCollect(definition.code, undefined, onExactTextId, onExactWord, renameIds);
       kept.push(words);
     }
     const exactUnits = unitsNames.getDefinitions((name, code) => {
@@ -2367,7 +2377,6 @@ export const compactCode = (
     readCount: 0,
     growReadBuf,
     collectedList,
-    seenGlobalStrings,
     onTextWord: onFastWord,
     renameIds,
     lengthUpperBound: -1,
@@ -2643,17 +2652,6 @@ const getDefinitionBlocks = (
             if (read >= 0) reads[readLength++] = read;
           }
         }
-      } else if (item.readTextIds !== undefined) {
-        const readTextIds = item.readTextIds;
-        const rtLen = readTextIds.length;
-        if (readLength + rtLen > readsCap) growReads(readLength + rtLen);
-        for (let readIndex = 0; readIndex < rtLen; readIndex++) {
-          const textId = readTextIds[readIndex];
-          if (textId < textLen) {
-            const read = defIndexByTextId[textId];
-            if (read >= 0) reads[readLength++] = read;
-          }
-        }
       }
       const defReads = item.reads;
       if (defReads.length > 0) {
@@ -2865,9 +2863,13 @@ const getDefinitionBlocks = (
   return result;
 };
 
+interface CreateParseProgramOptions {
+  isModule: boolean;
+}
+
 export const createParseProgram = (
   fileName: string,
-  isModule: boolean,
+  flags: CreateParseProgramOptions,
   getSourceFile: (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) => ts.SourceFile,
 ) =>
   ts.createProgram({
@@ -2878,8 +2880,10 @@ export const createParseProgram = (
       noResolve: true,
       types: [],
       target: ts.ScriptTarget.ESNext,
-      module: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
-      moduleDetection: isModule ? ts.ModuleDetectionKind.Force : ts.ModuleDetectionKind.Legacy,
+      module: flags.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.Preserve,
+      moduleDetection: flags.isModule
+        ? ts.ModuleDetectionKind.Force
+        : ts.ModuleDetectionKind.Legacy,
       alwaysStrict: false,
       ignoreDeprecations: "6.0",
       allowNonTsExtensions: true,
@@ -2910,6 +2914,7 @@ const canFastParseJsScript = (code: string, fileName: string): boolean => {
     new vm.Script(code, { filename: fileName });
     return true;
   } catch {
+    // HACK: any error from V8 means that it can't run the file as a script
     return false;
   }
 };
@@ -2917,27 +2922,29 @@ const canFastParseJsScript = (code: string, fileName: string): boolean => {
 const getParsed = (
   code: string,
   fileName: string,
-  isModule: boolean,
+  options: { isModule: boolean },
   parsedFiles?: ReadonlyMap<string, ts.SourceFile>,
 ) => {
-  const run = isModule ? getRunSourceFile(fileName, code) : undefined;
+  const run = options.isModule ? getRunSourceFile(fileName, code) : undefined;
   if (run !== undefined) {
     return {
       sourceFile: run.file,
       errors: getErrors(run.errors),
     };
   }
-  const parsed = isModule ? parsedFiles?.get(fileName) : undefined;
+  const parsed = options.isModule ? parsedFiles?.get(fileName) : undefined;
   if (parsed?.text === code) {
     return {
       sourceFile: parsed,
       errors: getErrors(
-        createParseProgram(fileName, true, () => parsed).getSyntacticDiagnostics(parsed),
+        createParseProgram(fileName, { isModule: true }, () => parsed).getSyntacticDiagnostics(
+          parsed,
+        ),
       ),
     };
   }
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
-  if (isJavaScript && !isModule) {
+  if (isJavaScript && !options.isModule) {
     const sourceFile = ts.createSourceFile(
       fileName,
       code,
@@ -2959,33 +2966,37 @@ const getParsed = (
       markVmAcceptedScript(sourceFile);
       return { sourceFile, errors: [] };
     }
-    const program = createParseProgram(fileName, false, () => sourceFile);
+    const program = createParseProgram(fileName, { isModule: false }, () => sourceFile);
     return {
       sourceFile,
       errors: getErrors(program.getSyntacticDiagnostics(sourceFile)),
     };
   }
-  const program = createParseProgram(fileName, isModule, (languageVersion) => {
-    const parseOptions: ts.CreateSourceFileOptions =
-      typeof languageVersion === "object"
-        ? {
-            ...languageVersion,
-            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-          }
-        : {
-            languageVersion,
-            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-          };
-    return ts.createSourceFile(
-      fileName,
-      code,
-      parseOptions,
-      true,
-      isJavaScript ? ts.ScriptKind.JS : undefined,
-    );
-  });
+  const program = createParseProgram(
+    fileName,
+    { isModule: options.isModule },
+    (languageVersion) => {
+      const parseOptions: ts.CreateSourceFileOptions =
+        typeof languageVersion === "object"
+          ? {
+              ...languageVersion,
+              impliedNodeFormat: options.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+              jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+            }
+          : {
+              languageVersion,
+              impliedNodeFormat: options.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+              jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+            };
+      return ts.createSourceFile(
+        fileName,
+        code,
+        parseOptions,
+        true,
+        isJavaScript ? ts.ScriptKind.JS : undefined,
+      );
+    },
+  );
   const sourceFile = program.getSourceFile(fileName);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
   return {
@@ -2995,10 +3006,12 @@ const getParsed = (
 };
 
 const readScript = (text: string, fileName: string) => {
-  const parsed = getParsed(text, fileName, false);
+  const parsed = getParsed(text, fileName, { isModule: false });
   return parsed.errors.length === 0 && !isMisread(parsed.sourceFile)
     ? parsed.sourceFile
-    : readJavaScript(parsed, true, (inner) => getParsed(inner, fileName, false));
+    : readJavaScript(parsed, { isScript: true }, (inner) =>
+        getParsed(inner, fileName, { isModule: false }),
+      );
 };
 
 interface EvalContext {
@@ -3118,7 +3131,7 @@ const parseCode = (
   isImported: boolean,
   parsedFiles: ReadonlyMap<string, ts.SourceFile> | undefined,
 ) => {
-  const parsed = getParsed(code, fileName, isModule, parsedFiles);
+  const parsed = getParsed(code, fileName, { isModule }, parsedFiles);
   const error = parsed.errors.at(0);
   const isJavaScript = !/\.[cm]?tsx?$/.test(fileName);
   const isRead =
@@ -3131,7 +3144,9 @@ const parseCode = (
       error.start,
     );
   }
-  const read = readJavaScript(parsed, !isModule, (text) => getParsed(text, fileName, isModule));
+  const read = readJavaScript(parsed, { isScript: !isModule }, (text) =>
+    getParsed(text, fileName, { isModule }),
+  );
   const isRejected =
     (read !== undefined || isImported || error === undefined) &&
     hasEarlyError(
@@ -3235,47 +3250,53 @@ const findLineBrokenLets = (root: ts.Node): number[] => {
 const parse = (
   code: string,
   fileName: string,
-  isModule: boolean,
+  flags: { isModule: boolean },
   isRespelled = false,
 ): ts.SourceFile => {
-  const name = fileName.replace(/\.[cm]?tsx?$/, ".js");
-  const options: ts.CreateSourceFileOptions = {
-    languageVersion: ts.ScriptTarget.ESNext,
-    impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-    // The code runs as Node runs it, which reads no JSDoc.
-    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-  };
-  const create = (text: string) => ts.createSourceFile(name, text, options, true, ts.ScriptKind.JS);
-  const read = (text: string) => {
-    if (!isRespelled) return create(text);
-    const getRead = (respelled: string) => {
-      const created = create(respelled);
-      return {
-        sourceFile: created,
-        errors: getErrors(
-          createParseProgram(name, isModule, () => created).getSyntacticDiagnostics(created),
-        ),
-      };
+  let current = code;
+  for (;;) {
+    const name = fileName.replace(/\.[cm]?tsx?$/, ".js");
+    const options: ts.CreateSourceFileOptions = {
+      languageVersion: ts.ScriptTarget.ESNext,
+      impliedNodeFormat: flags.isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+      // The code runs as Node runs it, which reads no JSDoc.
+      jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
     };
-    const sourceFile = readJavaScript(getRead(text), !isModule, getRead);
-    if (sourceFile === undefined) throw new TlaTypeScriptError(`tla-ts can't read ${fileName}`);
-    return sourceFile;
-  };
-  const sourceFile = read(code);
-  const lets = findLineBrokenLets(sourceFile);
-  if (lets.length > 0) {
-    return parse(
-      lets.reduceRight(
+    const create = (text: string) =>
+      ts.createSourceFile(name, text, options, true, ts.ScriptKind.JS);
+    const read = (text: string) => {
+      if (!isRespelled) return create(text);
+      const getRead = (respelled: string) => {
+        const created = create(respelled);
+        return {
+          sourceFile: created,
+          errors: getErrors(
+            createParseProgram(
+              name,
+              { isModule: flags.isModule },
+              () => created,
+            ).getSyntacticDiagnostics(created),
+          ),
+        };
+      };
+      const sourceFile = readJavaScript(getRead(text), { isScript: !flags.isModule }, getRead);
+      if (sourceFile === undefined) throw new TlaTypeScriptError(`tla-ts can't read ${fileName}`);
+      return sourceFile;
+    };
+    const sourceFile = read(current);
+    const lets = findLineBrokenLets(sourceFile);
+    if (lets.length > 0) {
+      current = lets.reduceRight(
         (text, end) =>
           `${text.slice(0, end)};${text.slice(/[ \t]/.test(text[end]) ? end + 1 : end)}`,
-        code,
-      ),
-      fileName,
-      isModule,
-      isRespelled,
-    );
+        current,
+      );
+      continue;
+    }
+    return !flags.isModule || isExternalModule(sourceFile)
+      ? sourceFile
+      : read(`${current}\nexport {};\n`);
   }
-  return !isModule || isExternalModule(sourceFile) ? sourceFile : read(`${code}\nexport {};\n`);
 };
 
 export const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
@@ -3651,7 +3672,7 @@ const isJson = (text: string) => {
     JSON.parse(text);
     return true;
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+    if (!isErrorNamed(error, "SyntaxError")) throw error;
     return false;
   }
 };
@@ -4704,7 +4725,7 @@ const getUnreadBounds = (source: string) =>
   source
     .replace(
       NODE_BOUNDS,
-      `isTyped(buf) ? isOutside(buf, offset, offset + byteLength) : ${NODE_BOUNDS}`,
+      () => `isTyped(buf) ? isOutside(buf, offset, offset + byteLength) : ${NODE_BOUNDS}`,
     )
     .replace(
       NODE_BOUND,
@@ -5882,7 +5903,7 @@ const prepareFile = (
   const sourceFile = record(
     isReusableTranspiled
       ? transpiled.sourceFile
-      : parse(transpiled.code, path, isInnerModule, transpiled.isRespelled),
+      : parse(transpiled.code, path, { isModule: isInnerModule }, transpiled.isRespelled),
     path,
     names,
     kind === "commonjs" ? WRAPPER : undefined,
@@ -5975,6 +5996,7 @@ const getCachedStubLiteral = (
   spec: string,
   isRequire: boolean,
 ): ts.StringLiteral | undefined => {
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
   const key = `${path}\0${isRequire ? 1 : 0}\0${spec}`;
   const cached = stubLiteralCache.get(key);
   if (cached !== undefined) return cached;
@@ -6126,12 +6148,12 @@ const loadFiles = (
     const transpiled = transpile(
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
-      false,
+      IS_NOT_MODULE,
       names,
       { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
-      parse(transpiled.code, fileName, false, transpiled.isRespelled),
+      parse(transpiled.code, fileName, { isModule: false }, transpiled.isRespelled),
       fileName,
       names,
       wrapper,
@@ -6175,7 +6197,7 @@ const loadFiles = (
         return hit.file;
       }
     }
-    const file = resolveTypedModule(resolveModule, literal, isReq, fileName, system);
+    const file = resolveTypedModule(resolveModule, literal, { isRequire: isReq }, fileName, system);
     if (file === undefined) return undefined;
     if (fastKey !== undefined) {
       if (nodeModulesRelResolveCache.size >= MAX_NODE_MODULES_REL_RESOLVE_CACHE) {
@@ -6422,12 +6444,13 @@ const loadFiles = (
         try {
           found = resolve(literal);
         } catch {
+          // HACK: the general path below resolves the import again and reports the error
           canUseFastPath = false;
           break;
         }
         if (found === undefined) {
           if (isRequire && kind === "commonjs") {
-            if (resolveModule(literal, true).failure !== undefined) {
+            if (resolveModule(literal, IS_REQUIRE).failure !== undefined) {
               fastMissingRequires.add(spec);
               continue;
             }
@@ -6504,6 +6527,7 @@ const loadFiles = (
         let parsedSourceFile: ts.SourceFile | undefined;
         const ensureSourceFile = () => {
           if (parsedSourceFile !== undefined) return parsedSourceFile;
+          // oxlint-disable-next-line tla-ts/no-joined-keys -- the cache drops its oldest entry, which nested tables would change
           const sfKey = `${file.metaKey}\0${path}`;
           const cachedSf = preparedSourceFileCache.get(sfKey);
           if (cachedSf !== undefined) {
@@ -6520,7 +6544,12 @@ const loadFiles = (
           const isInnerModule = isInnerModuleKind(kind);
           let sf: ts.SourceFile;
           if (meta.strippedCode !== undefined) {
-            sf = parse(meta.strippedCode, path, isInnerModule, meta.isRespelled === true);
+            sf = parse(
+              meta.strippedCode,
+              path,
+              { isModule: isInnerModule },
+              meta.isRespelled === true,
+            );
           } else {
             const transpiled = transpileFile(path, text, kind, names, {
               isImported: true,
@@ -6536,7 +6565,7 @@ const loadFiles = (
               findLineBrokenLets(transpiled.sourceFile).length === 0;
             sf = isReusableTranspiled
               ? transpiled.sourceFile
-              : parse(transpiled.code, path, isInnerModule, transpiled.isRespelled);
+              : parse(transpiled.code, path, { isModule: isInnerModule }, transpiled.isRespelled);
           }
           if (preparedSourceFileCache.size >= MAX_PREPARED_SOURCE_FILES) {
             const oldest = preparedSourceFileCache.keys().next().value;
@@ -6635,7 +6664,8 @@ const loadFiles = (
     let fileHadDeadPruned = false;
     const fileEnvReads = new Map<string, string | undefined>();
     const isDead = (call: ts.CallExpression) => {
-      const isSkipped = isPruned && isDeadCode(call, false, system, fileEnvReads);
+      const isSkipped =
+        isPruned && isDeadCode(call, { isInnerProcessDeclared: false }, system, fileEnvReads);
       if (isSkipped) {
         isPruning = true;
         fileHadDeadPruned = true;
@@ -6710,7 +6740,7 @@ const loadFiles = (
           kind === "commonjs" &&
           isCallExpression(literal.parent) &&
           !isImportCall(literal.parent);
-        if (isRequired && resolveModule(literal, true).failure !== undefined) {
+        if (isRequired && resolveModule(literal, IS_REQUIRE).failure !== undefined) {
           missingRequires.add(specifierEntry[0]);
         } else if (
           isRequired &&
@@ -6727,7 +6757,7 @@ const loadFiles = (
           found === undefined &&
           literal !== undefined &&
           (!isCallExpression(literal.parent) || isImportCall(literal.parent))
-            ? resolveModule(literal, false)
+            ? resolveModule(literal, IS_NOT_REQUIRE)
             : undefined;
         if (missing?.failure !== undefined) failures.set(specifierEntry[0], missing.failure);
         if (
@@ -6946,9 +6976,9 @@ const loadFiles = (
           ...withFacades,
           {
             sourceFile: parse(
-              transpile(NODE_IMPORT, "node-import.js", false, names).code,
+              transpile(NODE_IMPORT, "node-import.js", IS_NOT_MODULE, names).code,
               "node-import.js",
-              false,
+              { isModule: false },
             ),
             path: "node:internal/modules/esm/import",
             kind: "host" as const,
@@ -7841,7 +7871,7 @@ export const compileToJsTla = (
       file.sourceFile = file.ensureSourceFile();
       file.ensureSourceFile = undefined;
     }
-    return getConstantString(file.sourceFile, key.name, true) !== undefined;
+    return getConstantString(file.sourceFile, key.name, { isExported: true }) !== undefined;
   });
   const words: ReadonlySet<string> =
     hasMissingEntry || isReadingAny
@@ -8033,14 +8063,14 @@ export const compileToJsTla = (
   const hosted = isHosted
     ? run.replace(
         "RunProgram(s) ==",
-        `RunProgram(start) == LET host == ${wrapHost("DefineHost(start, HostProperties)")} IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
+        () =>
+          `RunProgram(start) == LET host == ${wrapHost("DefineHost(start, HostProperties)")} IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
       )
     : run;
   const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
   const runProgram =
     model.isTest262Host === true
-      ? run.replace(
-          "RunProgram(s) ==",
+      ? run.replace("RunProgram(s) ==", () =>
           isHosted
             ? `RunProgram(start) == LET context == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(context) THEN context ELSE LET host == DefineHost(context.s, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`
             : `RunProgram(start) == LET host == DefineContextHost262(start, ${hasAgents}) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN`,
@@ -8504,7 +8534,7 @@ export const compileToJsTla = (
   const compactUnitsBaseTextId = store.texts.length;
   const named = compactCode(
     suspended,
-    referenceTrees !== undefined,
+    { isRowsMoved: referenceTrees !== undefined },
     collectedNames,
     compactPrefixHint,
   );
@@ -8538,11 +8568,6 @@ export const compileToJsTla = (
           const rEnd = item.readEnd ?? rStart;
           for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
             const read = store.texts[item.readIdsBuf[readIndex]];
-            if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
-          }
-        } else if (item.readTextIds !== undefined) {
-          for (let readIndex = 0; readIndex < item.readTextIds.length; readIndex++) {
-            const read = store.texts[item.readTextIds[readIndex]];
             if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
           }
         } else {

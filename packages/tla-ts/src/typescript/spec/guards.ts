@@ -9,12 +9,14 @@ export interface StepGuard {
   skippedExits: ts.Expression[];
 }
 
-const isBareReturn = (statement: ts.Statement): boolean =>
-  ts.isReturnStatement(statement)
-    ? statement.expression === undefined
-    : ts.isBlock(statement) &&
-      statement.statements.length === 1 &&
-      isBareReturn(statement.statements[0]);
+const isBareReturn = (statement: ts.Statement): boolean => {
+  let current = statement;
+  for (;;) {
+    if (ts.isReturnStatement(current)) return current.expression === undefined;
+    if (!(ts.isBlock(current) && current.statements.length === 1)) return false;
+    current = current.statements[0];
+  }
+};
 
 const getMembershipCall = (condition: ts.Expression) => {
   if (

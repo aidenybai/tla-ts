@@ -16,7 +16,9 @@ const listLoadedParts = (holder: Holder, changes: Changes) => {
   }
   const before = changes.objects.get(holder);
   return listParts(
-    before === undefined ? holder : { ...before, proxy: holder.proxy, typed: holder.typed },
+    before === undefined
+      ? holder
+      : { ...before, proxy: holder.proxy, typed: holder.typed, bytes: holder.bytes },
   );
 };
 

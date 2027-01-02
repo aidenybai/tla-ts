@@ -323,7 +323,7 @@ const getVariantSynopsis = (variant: UsageArgument[]) => {
 const getBuildVersion = () =>
   new Date()
     .toISOString()
-    .replace(/^(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+).*$/, "Version $1.$2.$3.$4$5$6");
+    .replace(/^(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)\..*$/, "Version $1.$2.$3.$4$5$6");
 
 export const getTlcUsage = () => {
   const options = [
@@ -336,7 +336,7 @@ export const getTlcUsage = () => {
       (argument) =>
         argument.sampleValue !== undefined || argument.isOptional || isDashArgument(argument),
     );
-  const indent = (text: string, prefix: string) => text.replace(/\r\n|\r|\n/g, `\n${prefix}`);
+  const indent = (text: string, prefix: string) => text.replace(/\r\n|\r|\n/g, () => `\n${prefix}`);
   return [
     "",
     `${getBold("NAME")}\n`,
@@ -345,7 +345,10 @@ export const getTlcUsage = () => {
     ...COMMAND_VARIANTS.map((variant) => `\t${getVariantSynopsis(variant)}`),
     "",
     `${getBold("DESCRIPTION")}\n`,
-    `\t${indent(DESCRIPTION.replace(/TLC(\)|\s|$)/g, `${getBold("TLC")}$1`), "\t")}`,
+    `\t${indent(
+      DESCRIPTION.replace(/TLC(\)|\s|$)/g, (_match, end: string) => `${getBold("TLC")}${end}`),
+      "\t",
+    )}`,
     "",
     `${getBold("OPTIONS")}\n`,
     ...options.map(

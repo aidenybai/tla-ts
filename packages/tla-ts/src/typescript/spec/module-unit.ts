@@ -114,6 +114,7 @@ const getNodeBuiltins = (): NodeBuiltins | undefined => {
     cachedBuiltins = { crypto, fs, os, path };
     return cachedBuiltins;
   } catch {
+    // HACK: a host without Node's modules runs without the cache
     cachedBuiltins = null;
     return undefined;
   }
@@ -152,6 +153,7 @@ const findUnitDir = (builtins: NodeBuiltins): string | undefined => {
   try {
     return isOwnersOnly(builtins, root) ? getUnitDir(builtins, root) : undefined;
   } catch {
+    // HACK: a cache folder that can't be read counts as missing
     return undefined;
   }
 };
@@ -190,6 +192,7 @@ const ensureUnitDir = (builtins: NodeBuiltins): string | undefined => {
     if (isCreated) removeOldestBuilds(builtins, root);
     return directory;
   } catch {
+    // HACK: a cache folder that can't be created turns the cache off
     return ensuredDir === directory ? directory : undefined;
   }
 };
@@ -892,10 +895,11 @@ const writeAtomic = (builtins: NodeBuiltins, filePath: string, data: Uint8Array)
     builtins.fs.writeFileSync(tmpPath, data, { mode: 0o600 });
     builtins.fs.renameSync(tmpPath, filePath);
   } catch {
+    // HACK: a failed write leaves no file, since the cache is optional
     try {
       builtins.fs.unlinkSync(tmpPath);
     } catch {
-      // Ignore cleanup errors.
+      // HACK: a temporary file that can't be deleted does no harm
     }
   }
 };
@@ -924,6 +928,7 @@ export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined 
     memoryUnits.set(key, unit);
     return unit;
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -946,7 +951,7 @@ export const saveCompiledFileUnit = (key: string, unit: CompiledFileUnit): void 
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeCompiledFileUnit(unit));
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -970,6 +975,7 @@ export const loadParsedFileMeta = (key: string): ParsedFileMeta | undefined => {
     memoryMeta.set(key, meta);
     return meta;
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -990,7 +996,7 @@ export const saveParsedFileMeta = (key: string, meta: ParsedFileMeta): void => {
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeParsedFileMeta(meta));
   } catch {
-    // Best-effort immutable store.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -1117,7 +1123,7 @@ const readSliceFromFd = (
   return out;
 };
 
-export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Array => {
+const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Array => {
   const partCount = image.parts.length;
   const partCodes = new Int32Array(partCount);
   const stringParts: string[] = [];
@@ -1509,7 +1515,7 @@ const decodeCompiledProgramHeader = (
   headerBuf: Uint8Array,
   hdr: DecodedProgramHeaderMeta,
   readBodyBuf: () => Uint8Array,
-  useLazyBody: boolean,
+  options: { useLazyBody: boolean },
 ): CompiledProgramImage | undefined => {
   if (headerBuf.byteLength < hdr.bodyOffset) return undefined;
   let pos = PROG_HEADER_BYTES;
@@ -1689,7 +1695,7 @@ const decodeCompiledProgramHeader = (
   const config = configGroup[0] ?? "";
 
   if (
-    useLazyBody &&
+    options.useLazyBody &&
     treeNameTextIds !== undefined &&
     treeArities !== undefined &&
     extraDefTreeBreaks !== undefined &&
@@ -1775,17 +1781,6 @@ const decodeCompiledProgramHeader = (
   };
 };
 
-export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImage | undefined => {
-  const hdr = parseProgramFixedHeader(buf);
-  if (hdr === undefined || buf.byteLength < hdr.totalFileBytes) return undefined;
-  return decodeCompiledProgramHeader(
-    buf,
-    hdr,
-    () => buf.subarray(hdr.bodyOffset, hdr.totalFileBytes),
-    false,
-  );
-};
-
 const MAX_MEMORY_PROGRAMS = 8;
 const memoryPrograms = new Map<string, WeakRef<CompiledProgramImage>>();
 let lastMemoryProgramKey: string | undefined;
@@ -1826,7 +1821,12 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
         raw,
         hdr,
         () => raw.subarray(hdr.bodyOffset, hdr.totalFileBytes),
-        hdr.treeNameTextIdsLen > 256 && hdr.stringModuleByteLength > 0 && hdr.treeAritiesLen > 0,
+        {
+          useLazyBody:
+            hdr.treeNameTextIdsLen > 256 &&
+            hdr.stringModuleByteLength > 0 &&
+            hdr.treeAritiesLen > 0,
+        },
       );
     } finally {
       builtins.fs.closeSync(fd);
@@ -1841,6 +1841,7 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
     lastMemoryProgram = image;
     return image;
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -1863,11 +1864,11 @@ export const saveCompiledProgramImage = (key: string, image: CompiledProgramImag
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeCompiledProgramImage(image));
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
-export const encodeCachedFactsImage = (image: CachedFactsImage): Uint8Array => {
+const encodeCachedFactsImage = (image: CachedFactsImage): Uint8Array => {
   const hasShown = image.shownExcept !== null;
   const shownLen = hasShown ? image.shownExcept.length : 0;
   let totalBytes = 40;
@@ -1981,6 +1982,7 @@ export const loadCachedFactsImage = (key: string): CachedFactsImage | undefined 
     memoryFacts.set(key, new WeakRef(image));
     return image;
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -2001,7 +2003,7 @@ export const saveCachedFactsImage = (key: string, image: CachedFactsImage): void
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeCachedFactsImage(image));
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -2026,6 +2028,7 @@ export const loadCachedDomTablesJson = (key: string): string | undefined => {
     memoryDom.set(key, json);
     return json;
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -2046,7 +2049,7 @@ export const saveCachedDomTablesJson = (key: string, json: string): void => {
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeUtf8(json));
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -2114,6 +2117,7 @@ export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefi
     }
     return parsed as CompiledEntryImage;
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -2128,7 +2132,7 @@ export const saveCompiledEntryImage = (key: string, image: CompiledEntryImage): 
   try {
     writeAtomic(builtins, filePath, encodeUtf8(JSON.stringify(image)));
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -2543,15 +2547,12 @@ export const loadCompiledFragmentsImage = (key: string): BinaryFragmentsImage | 
       rawExtraMetaBytes,
     };
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
 
-export const saveCompiledFragmentsImage = (
-  key: string,
-  image: CompiledFragmentsImage,
-  overwrite = false,
-): void => {
+export const saveCompiledFragmentsImage = (key: string, image: CompiledFragmentsImage): void => {
   if (!areModuleUnitsEnabled()) return;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
@@ -2559,7 +2560,7 @@ export const saveCompiledFragmentsImage = (
   if (directory === undefined) return;
   const filePath = builtins.path.join(directory, `${key}.tlj`);
   try {
-    if (!overwrite && builtins.fs.existsSync(filePath)) return;
+    if (builtins.fs.existsSync(filePath)) return;
     const metaBytes = encodeBinaryFragmentsMeta(image.refPool, image.fragments);
     const extraMetaBytes =
       image.extraMetaJson !== undefined && image.extraMetaJson.length > 0
@@ -2576,7 +2577,7 @@ export const saveCompiledFragmentsImage = (
       image.v8CachedData,
     );
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -2604,7 +2605,7 @@ export const saveCompiledFragmentsCachedData = (
       v8CachedData,
     );
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -2622,7 +2623,7 @@ export const flushPendingFragmentCaches = (): void => {
     try {
       flushers[i]();
     } catch {
-      // Best-effort cache write; ignore errors.
+      // HACK: the cache is optional, so a failed write only costs the next run time
     }
   }
 };
@@ -2694,6 +2695,7 @@ export const loadStartupValuesImage = (key: string): StartupValuesImage | undefi
       initialStateWidth: typeof record.iw === "number" ? record.iw : 0,
     };
   } catch {
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
     return undefined;
   }
 };
@@ -2760,7 +2762,7 @@ export const saveStartupValuesImage = (key: string, image: StartupValuesImage): 
     out.set(encodedStrings.blob, pos);
     writeAtomic(builtins, filePath, out);
   } catch {
-    // Content-addressed store is best-effort; ignore disk errors.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 
@@ -2842,7 +2844,7 @@ const loadShakeDiskOnce = (): void => {
       }
     }
   } catch {
-    // Best-effort cache load.
+    // HACK: a cache file that can't be read or decoded counts as missing, whatever the error
   }
 };
 
@@ -2916,7 +2918,7 @@ export const flushShakeDiskCache = (): void => {
     const bytes = new TextEncoder().encode(JSON.stringify({ files: filesObj, sccs: sccsObj }));
     writeAtomic(builtins, builtins.path.join(directory, "shake-cache-v2.json"), bytes);
   } catch {
-    // Best-effort cache write.
+    // HACK: the cache is optional, so a failed write only costs the next run time
   }
 };
 

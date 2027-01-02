@@ -203,12 +203,12 @@ const createPart = (
   const visit = (
     inner: Expression,
     bound: ReadonlySet<string>,
-    isInUpdate: boolean,
+    options: { isInUpdate: boolean },
   ): Expression => {
     const isAtRead = isReadingAt(inner);
-    if (isUsing(inner, bound) || (isAtRead && isInUpdate)) {
+    if (isUsing(inner, bound) || (isAtRead && options.isInUpdate)) {
       return mapScoped(inner, (child, names, isUpdate) =>
-        visit(child, addNames(bound, names), isInUpdate || isUpdate),
+        visit(child, addNames(bound, names), { isInUpdate: options.isInUpdate || isUpdate }),
       );
     }
     if (inner.kind === "Lambda" || (!isAtRead && !isUsing(inner, locals))) return inner;
@@ -221,8 +221,8 @@ const createPart = (
   };
   const body = mapScoped(expression, (inner, names) =>
     inner.kind === "Lambda"
-      ? { ...inner, body: visit(inner.body, new Set(inner.params), false) }
-      : visit(inner, new Set(names), false),
+      ? { ...inner, body: visit(inner.body, new Set(inner.params), { isInUpdate: false }) }
+      : visit(inner, new Set(names), { isInUpdate: false }),
   );
   const params = [...args.values()].map((argument) => argument.name);
   const text = printOperator(createDefinition("JsPart", params, body)) ?? "";
