@@ -4696,6 +4696,22 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["LET", "LET z == v IN z"],
+    ["LET with a tuple", "LET z == v IN <<z, z>>"],
+    ["LET with an operator", "LET Same(a) == a IN Same(v)"],
+    ["label", "lab :: v"],
+  ])(
+    "keeps the body of an application under UNCHANGED in ENABLED unchanged through a %s, unlike TLC",
+    async (_title, body) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = x\nOp(v) == ${body}\nInv == ENABLED (UNCHANGED Op(x))\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([result.failure, result.distinctStates]).toEqual([undefined, 1]);
+    },
+  );
+
+  it.each([
     [
       "a guard",
       "VARIABLES x, y\nInit == x = 0 /\\ y = 0\nA == y = 0 /\\ x' = 1 /\\ y' = 1\nNext == x' = 1 /\\ (ENABLED A)'",
@@ -6250,6 +6266,7 @@ describe("evaluation errors match TLC", () => {
     ["A", "RECURSIVE A\nA == A"],
     ["A", "RECURSIVE A\nRECURSIVE B\nA == B\nB == A"],
     ["A", "RECURSIVE A\nA == LET one == 1 IN A"],
+    ["Op(1)", "RECURSIVE Op(_)\nOp(number) == Op(number)"],
     ["(LET RECURSIVE A\n             A == A IN A)", ""],
     [
       "I!A",

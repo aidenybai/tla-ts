@@ -54,7 +54,7 @@ import {
   getElementAt,
   getElementCount,
   createBoundOrder,
-  getSubstituteClosure,
+  getArgumentFreeClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
   getZeroArityBody,
@@ -308,8 +308,8 @@ const getVariable = (
       expression = expression.body;
       continue;
     }
-    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
-      const closure = getSubstituteClosure(expression, scope);
+    if (expression.kind === "Apply") {
+      const closure = getArgumentFreeClosure(expression, scope, environment);
       if (closure) {
         scope = bindOperatorArguments(closure, expression.args, {
           environment,
@@ -735,40 +735,7 @@ const visitFramed = (
     }
     switch (expression.kind) {
       case "Let": {
-        const context = getContext(replay, scope, partial);
-        const definitions = expression.definitions;
-        const bound = replay.coverage
-          ? runAtCoverageNode(replay.coverage, node, () =>
-              bindDefinitions(definitions, context, {
-                impure: new Set(
-                  replay.isEnabled && !replay.environment.boundSubstitutions.lets.has(expression)
-                    ? definitions.filter(
-                        (definition) =>
-                          isSubstitutionDefinition(definition) || isCalledCopy(definition),
-                      )
-                    : definitions,
-                ),
-                streamed: new Set(),
-              }),
-            )
-          : bindDefinitions(
-              definitions,
-              context,
-              replay.isEnabled
-                ? replay.environment.boundSubstitutions.lets.has(expression)
-                  ? undefined
-                  : {
-                      impure: getUncachedDefinitions(definitions, replay.environment),
-                      streamed: new Set(),
-                    }
-                : {
-                    impure: new Set(
-                      definitions.filter((definition) => definition.kind === "Operator"),
-                    ),
-                    streamed: new Set(),
-                    isFunctionRebuilt: true,
-                  },
-            );
+        const bound = bindActionDefinitions(replay, expression, scope, partial, node);
         return visit(replay, expression.body, items, bound, partial, node);
       }
       case "Label":
@@ -1378,22 +1345,114 @@ export const warnChangedUnchanged = (
   );
 };
 
+const unfoldUnchanged = (
+  givenExpression: Expression,
+  givenScope: Scope | undefined,
+  context: Context,
+): { body: Expression; scope: Scope | undefined } | undefined => {
+  let expression = givenExpression;
+  let scope = givenScope;
+  for (;;) {
+    switch (expression.kind) {
+      case "Tuple":
+      case "EnabledVariable":
+        return { body: expression, scope };
+      case "Label":
+        expression = expression.body;
+        continue;
+      case "Let":
+        scope = bindDefinitions(expression.definitions, { ...context, scope });
+        expression = expression.body;
+        continue;
+      case "Identifier": {
+        const binding = lookupScope(scope, expression.name);
+        if (binding?.kind === "Thunk" && !binding.isReleased) {
+          expression = binding.expression;
+          scope = binding.scope;
+          continue;
+        }
+        const operator = binding?.kind === "Operator" ? binding.operator : undefined;
+        if (operator?.kind === "Closure" && operator.params.length === 0) {
+          expression = operator.body;
+          scope = operator.scope;
+          continue;
+        }
+        const definition = binding
+          ? undefined
+          : getZeroArityBody(expression.name, context.environment);
+        if (!definition) return { body: expression, scope };
+        expression = definition.body;
+        scope = undefined;
+        continue;
+      }
+      case "Apply": {
+        const inner = scope === context.scope ? context : { ...context, scope };
+        const operator = resolveApplyOperator(expression, inner);
+        if (operator?.kind !== "Closure" || operator.params.length !== expression.args.length) {
+          return undefined;
+        }
+        scope = bindOperatorArguments(operator, expression.args, inner);
+        expression = operator.body;
+        continue;
+      }
+      default:
+        return undefined;
+    }
+  }
+};
+
 // Deviation from TLC: Tool#enabledUnchanged fails on a variable the step leaves unassigned in an application, whose body tla-ts keeps unchanged instead.
 export const bindUnchangedApplication = (
   expression: Expression,
   context: Context,
   error: TlaUnassignedError,
 ) => {
-  const operator =
-    expression.kind === "Apply" ? resolveApplyOperator(expression, context) : undefined;
-  if (
-    expression.kind !== "Apply" ||
-    operator?.kind !== "Closure" ||
-    operator.params.length !== expression.args.length
-  ) {
+  const application =
+    expression.kind === "Apply" ? unfoldUnchanged(expression, context.scope, context) : undefined;
+  if (!application) {
     throw toUnspecifiedSubscriptError(error, context.environment.runtime.version);
   }
-  return { body: operator.body, scope: bindOperatorArguments(operator, expression.args, context) };
+  return application;
+};
+
+const bindActionDefinitions = (
+  replay: Replay,
+  expression: Expression & { kind: "Let" },
+  scope: Scope | undefined,
+  partial: State,
+  node: number,
+) => {
+  const context = getContext(replay, scope, partial);
+  const definitions = expression.definitions;
+  return replay.coverage
+    ? runAtCoverageNode(replay.coverage, node, () =>
+        bindDefinitions(definitions, context, {
+          impure: new Set(
+            replay.isEnabled && !replay.environment.boundSubstitutions.lets.has(expression)
+              ? definitions.filter(
+                  (definition) => isSubstitutionDefinition(definition) || isCalledCopy(definition),
+                )
+              : definitions,
+          ),
+          streamed: new Set(),
+        }),
+      )
+    : bindDefinitions(
+        definitions,
+        context,
+        replay.isEnabled
+          ? replay.environment.boundSubstitutions.lets.has(expression)
+            ? undefined
+            : {
+                impure: getUncachedDefinitions(definitions, replay.environment),
+                streamed: new Set(),
+              }
+          : {
+              impure: new Set(definitions.filter((definition) => definition.kind === "Operator")),
+              streamed: new Set(),
+              isFunctionRebuilt: true,
+            },
+      );
 };
 
 const visitUnchanged = (
@@ -1435,6 +1494,10 @@ const visitUnchanged = (
       }
       return proceedWithValue(replay, items, partial, index, value, node);
     }
+    if (expression.kind === "Let" && replay.environment.boundSubstitutions.lets.has(expression)) {
+      const bound = bindActionDefinitions(replay, expression, scope, partial, node);
+      return visitUnchanged(replay, expression.body, items, bound, partial, node);
+    }
     if (expression.kind === "Tuple") {
       const elements = expression.elements;
       if (elements.length === 0) return proceed(replay, items, partial, node);
@@ -1468,8 +1531,8 @@ const visitUnchanged = (
         return visitUnchanged(replay, operator.body, items, operator.scope, partial, node);
       }
     }
-    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
-      const closure = getSubstituteClosure(expression, scope);
+    if (expression.kind === "Apply") {
+      const closure = getArgumentFreeClosure(expression, scope, replay.environment);
       if (closure) {
         const callScope = bindOperatorArguments(
           closure,
@@ -1477,7 +1540,8 @@ const visitUnchanged = (
           getContext(replay, scope, partial),
         );
         // Tool#processUnchangedImpl0Arity counts a substitute at its declaration's CostModel, as SANY has no application there.
-        return visitUnchanged(replay, closure.body, items, callScope, partial, parent);
+        const owner = expression.resolution?.isSubstitute ? parent : node;
+        return visitUnchanged(replay, closure.body, items, callScope, partial, owner);
       }
     }
     const before = evaluateAt(replay, node, expression, {
