@@ -107,3 +107,21 @@ const type = 'video/mp4; codecs="avc1.4d001e"';
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+it("comes back to the same states where a page feeds a SourceBuffer again and again", async () => {
+  expect(
+    await checkPage(`<video id="film"></video>
+<script>
+const source = new MediaSource();
+film.src = URL.createObjectURL(source);
+source.onsourceopen = () => {
+  const buffer = source.addSourceBuffer('video/mp4; codecs="avc1.4d001e"');
+  const free = new Uint8Array([${getBox("free")}]);
+  let isAborting = false;
+  buffer.onupdatestart = () => { if (isAborting) buffer.abort(); };
+  buffer.onupdateend = () => { isAborting = !isAborting; buffer.appendBuffer(free); };
+  buffer.appendBuffer(free);
+};
+</script>`),
+  ).toEqual([undefined, undefined]);
+});

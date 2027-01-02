@@ -1,18 +1,21 @@
 \* Media Source Extensions. A MediaSource has the slots state, duration, element (the media element that it's attached to), buffers, active and range (its live seekable range,
-\* or Absent). A SourceBuffer has source (Null once it's removed), type, format, isUpdating, isRemoving, turn (which grows with each operation), mode, isMade (whether its
+\* or Absent). A SourceBuffer has source (Null once it's removed), type, format, isUpdating, isRemoving, mode, isMade (whether its
 \* timestamps are generated), offset, low and high (its append window), input, done and phase (see MseRead), init, isPending (whether an initialization segment must come next),
-\* groupStart, groupEnd, group (the number of the coded frame group), lanes, and audio and video (its tracks).
-\* A lane is a track buffer: [number, isSound, sides, frames (in decode order), spans (the times that they cover), last, span, top (the highest end of the group, or Absent),
+\* groupStart, groupEnd, lanes, and audio and video (its tracks).
+\* A lane is a track buffer: [number, isSound, sides, frames (in decode order, each with whether its coded frame group goes on), spans (the times that they cover), last, span, top (the highest end of the group, or Absent),
 \* most (the highest end of all), isWanting (whether it needs a random access point)].
 MseSourceStart == [state |-> "closed", duration |-> NaN, element |-> Null, buffers |-> <<>>, active |-> <<>>, range |-> Absent]
 MseBufferStart ==
-  [isUpdating |-> FALSE, isRemoving |-> FALSE, turn |-> 0, offset |-> PosZero, low |-> PosZero, high |-> PosInf, input |-> <<>>, done |-> 0, phase |-> "waiting", init |-> Absent, isPending |-> TRUE,
-   groupStart |-> Absent, groupEnd |-> PosZero, group |-> 0, lanes |-> <<>>, audio |-> <<>>, video |-> <<>>]
+  [isUpdating |-> FALSE, isRemoving |-> FALSE, offset |-> PosZero, low |-> PosZero, high |-> PosInf, input |-> <<>>, done |-> 0, phase |-> "waiting", init |-> Absent, isPending |-> TRUE,
+   groupStart |-> Absent, groupEnd |-> PosZero, lanes |-> <<>>, audio |-> <<>>, video |-> <<>>]
 MseTyped(type) == [type |-> type, format |-> MseFormat(type), isMade |-> MseFormat(type) = "mpeg", mode |-> IF MseFormat(type) = "mpeg" THEN "sequence" ELSE "segments"]
 \* How many octets of frames a SourceBuffer holds before it's full.
 MseRoom == 1048576
 MseTell(s, target, type) == WebAddTimer(s, NumFromInt(0), [kind |-> "mse", step |-> "fire", target |-> target, type |-> type]).s
 MseList(s, source, which) == WebSame(s, source, which \o "List", "SourceBufferList", [source |-> source, which |-> which])
+\* Takes back the task that would end a buffer's operation.
+MseDrop(s, buffer) ==
+  SetWebState(s, [tasks |-> SelectSeq(WebState(s).tasks, LAMBDA one : IF one.task.kind # "mse" THEN TRUE ELSE IF one.task.step = "fire" THEN TRUE ELSE one.task.buffer # buffer)])
 MseTellList(s, source, which, type) == LET list == MseList(s, source, which) IN MseTell(list.s, Val(list), type)
 \* The MediaSource that a media resource names, or Null.
 MseNamed(s, input) ==
@@ -47,11 +50,11 @@ MseSpans(frames) ==
         LET end == NumAdd(frame.pts, frame.span)
         IN IF acc = <<>> THEN <<<<frame.pts, end>>>> ELSE IF NumLess(NumSubtract(frame.pts, MseEnd(acc)), gap) THEN [acc EXCEPT ![Len(acc)] = <<@[1], MathMax2(@[2], end)>>] ELSE Append(acc, <<frame.pts, end>>)
   IN WebFold(Join, <<>>, sorted)
-\* Leaves out the frames of other groups that start in a range, and those that need them to decode.
-MseCut(frames, from, to, group) ==
+\* Leaves out the frames that start in a range, and those that need them to decode, but maybe keeps the group that goes on.
+MseCut(frames, from, to, isKeeping) ==
   LET Step(acc, frame) ==
         LET isIn == ~NumLess(frame.pts, from) /\ NumLess(frame.pts, to)
-        IN IF frame.group = group THEN [acc EXCEPT !.list = Append(@, frame)] ELSE IF isIn \/ (acc.isCut /\ ~frame.isKey) THEN [acc EXCEPT !.isCut = TRUE] ELSE [list |-> Append(acc.list, frame), isCut |-> FALSE]
+        IN IF isKeeping /\ frame.isGoing THEN [acc EXCEPT !.list = Append(@, frame)] ELSE IF isIn \/ (acc.isCut /\ ~frame.isKey) THEN [acc EXCEPT !.isCut = TRUE] ELSE [list |-> Append(acc.list, frame), isCut |-> FALSE]
   IN WebFold(Step, [list |-> <<>>, isCut |-> FALSE], frames).list
 
 \* Attaches a source to an element (§3.15.1), and detaches it (§3.15.2).
@@ -62,7 +65,7 @@ MseAttach(s, element, source) ==
 MseDetach(s, element) ==
   LET source == MediaOf(s, element).feed
       own == O(s, source).slots
-      Leave(t, buffer) == SetSlots(MseUntracked(t, buffer, element), buffer, [source |-> Null, isUpdating |-> FALSE, turn |-> O(t, buffer).slots.turn + 1])
+      Leave(t, buffer) == SetSlots(MseDrop(MseUntracked(t, buffer, element), buffer), buffer, [source |-> Null, isUpdating |-> FALSE])
       left == WebFold(Leave, s, own.buffers)
       s1 == SetSlots(MediaPut(left, element, [feed |-> Null, limit |-> PosInf]), source, [state |-> "closed", duration |-> NaN, element |-> Null, buffers |-> <<>>, active |-> <<>>])
       s2 == IF own.active = <<>> THEN s1 ELSE MseTellList(s1, source, "active", N("removesourcebuffer"))
@@ -157,8 +160,8 @@ MseUntracked(s, buffer, element) == MseUntrack(MseUntrack(s, buffer, element, "a
 
 \* Appending (§5.5).
 MseReset(own) ==
-  [own EXCEPT !.input = <<>>, !.done = 0, !.phase = "waiting", !.group = @ + 1, !.groupStart = IF own.mode = "sequence" THEN own.groupEnd ELSE @,
-              !.lanes = [i \in DOMAIN @ |-> [@[i] EXCEPT !.last = Absent, !.span = Absent, !.top = Absent, !.isWanting = TRUE]] \o <<>>]
+  [own EXCEPT !.input = <<>>, !.done = 0, !.phase = "waiting", !.groupStart = IF own.mode = "sequence" THEN own.groupEnd ELSE @,
+              !.lanes = [i \in DOMAIN @ |-> [@[i] EXCEPT !.last = Absent, !.span = Absent, !.top = Absent, !.isWanting = TRUE, !.frames = [j \in DOMAIN @ |-> [@[j] EXCEPT !.isGoing = FALSE]] \o <<>>]] \o <<>>]
 \* An initialization segment, which gives Absent where it doesn't fit the earlier ones (§5.5.7).
 MseInit(s, buffer, init) ==
   LET own == O(s, buffer).slots
@@ -202,8 +205,8 @@ MseTake(given, frame) ==
       \* A frame that starts within a microsecond before this one is replaced too.
       from == IF lane.top = Absent THEN NumSubtract(pts, NumDivide(OneNum, NumFromInt(1000000))) ELSE IF NumLess(pts, lane.top) THEN Absent ELSE lane.top
       isClear == IF from = Absent THEN TRUE ELSE ~NumLess(from, lane.most)
-      kept == IF isClear THEN lane.frames ELSE MseCut(lane.frames, from, end, own.group)
-      made == [pts |-> pts, dts |-> dts, span |-> frame.span, isKey |-> frame.isKey, size |-> frame.size, sides |-> lane.sides, group |-> own.group]
+      kept == IF isClear THEN lane.frames ELSE MseCut(lane.frames, from, end, TRUE)
+      made == [pts |-> pts, dts |-> dts, span |-> frame.span, isKey |-> frame.isKey, size |-> frame.size, sides |-> lane.sides, isGoing |-> TRUE]
       isLast == IF kept = <<>> THEN TRUE ELSE ~NumLess(dts, kept[Len(kept)].dts)
       frames == IF isLast THEN Append(kept, made) ELSE SelectSeq(kept, LAMBDA one : ~NumLess(dts, one.dts)) \o <<made>> \o SelectSeq(kept, LAMBDA one : NumLess(dts, one.dts))
       next == [lane EXCEPT !.frames = frames, !.last = dts, !.span = frame.span, !.top = IF @ = Absent THEN end ELSE MathMax2(@, end), !.most = MathMax2(@, end), !.isWanting = FALSE]
@@ -230,21 +233,19 @@ MseRemoved(s, buffer, from, to) ==
       Left(lane) ==
         LET keys == SelectSeq(lane.frames, LAMBDA frame : frame.isKey /\ ~NumLess(frame.pts, to))
             end == IF keys = <<>> THEN PosInf ELSE WebFold(LAMBDA least, frame : MathMin2(least, frame.pts), PosInf, keys)
-            frames == MseCut(lane.frames, from, end, Absent)
+            frames == MseCut(lane.frames, from, end, FALSE)
         IN [lane EXCEPT !.frames = frames, !.spans = MseSpans(frames)]
       s1 == SetSlots(s, buffer, [lanes |-> [i \in DOMAIN own.lanes |-> Left(own.lanes[i])] \o <<>>, isUpdating |-> FALSE, isRemoving |-> FALSE])
   IN MseTell(MseTell(MseLook(s1, O(s, own.source).slots.element), buffer, N("update")), buffer, N("updateend"))
 MseRunTask(s, task) ==
   CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
-    [] O(s, task.buffer).slots.turn # task.turn -> s
     [] task.step = "fed" -> MseFed(s, task.buffer)
     [] OTHER -> MseRemoved(s, task.buffer, task.from, task.to)
 \* Starts an operation of a SourceBuffer, which a task ends.
 MseStart(s, buffer, fields, task) ==
-  LET turn == O(s, buffer).slots.turn + 1
-  IN WebAddTimer(MseTell(SetSlots(s, buffer, fields @@ [isUpdating |-> TRUE, turn |-> turn]), buffer, N("updatestart")), NumFromInt(0), [kind |-> "mse", buffer |-> buffer, turn |-> turn] @@ task).s
+  WebAddTimer(MseTell(SetSlots(s, buffer, fields @@ [isUpdating |-> TRUE]), buffer, N("updatestart")), NumFromInt(0), [kind |-> "mse", buffer |-> buffer] @@ task).s
 MseStop(s, buffer) ==
-  LET own == O(s, buffer).slots IN IF ~own.isUpdating THEN s ELSE MseTell(MseTell(SetSlots(s, buffer, [isUpdating |-> FALSE, isRemoving |-> FALSE, turn |-> own.turn + 1]), buffer, N("abort")), buffer, N("updateend"))
+  LET own == O(s, buffer).slots IN IF ~own.isUpdating THEN s ELSE MseTell(MseTell(SetSlots(MseDrop(s, buffer), buffer, [isUpdating |-> FALSE, isRemoving |-> FALSE]), buffer, N("abort")), buffer, N("updateend"))
 \* An operation on a source that had ended opens it again.
 MseReopen(s, source) == IF MseIsEnded(s, source) THEN MseTell(SetSlots(s, source, [state |-> "open"]), source, N("sourceopen")) ELSE s
 MseIsBusy(s, buffer) == LET own == O(s, buffer).slots IN own.source = Null \/ own.isUpdating
