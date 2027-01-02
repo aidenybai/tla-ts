@@ -17,6 +17,7 @@ import {
 import {
   EMPTY_STATE,
   isBeforeChecker,
+  isTriedState,
   UNROLL_STATE,
   getNamedRegisters,
   NAMED_REGISTER_PREFIX,
@@ -107,9 +108,10 @@ const getRuntimeValue = (
   const duration = Math.floor((Date.now() - runtime.startedAt) / 1000);
   switch (key) {
     case "level":
+      // Deviation from TLC: TLCGetSet.java defines the level in the initial predicate as 0, but an ENABLED there reads 1.
       return state === undefined || state === UNROLL_STATE
         ? 0
-        : state === EMPTY_STATE || state === PERIODIC_STATE
+        : state === EMPTY_STATE || state === PERIODIC_STATE || isTriedState(runtime, state)
           ? 1
           : runtime.getLevel(state);
     case "diameter":
