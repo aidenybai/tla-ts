@@ -48,6 +48,7 @@ DeviceRunTask(s, task) ==
     [] task.step = "turned" -> TurnTold(s, task)
     [] task.step = "orient" -> OrientRun(s, task)
     [] task.step = "share" -> ShareGot(s, task)
+    [] task.step = "mapped" -> GpuMapped(s, task)
     [] task.step = "idle" -> IdleGot(s, task)
     [] task.step = "dropper" -> DropperGot(s, task)
     [] task.step = "entries" -> SetSlots(s, task.reader, [isReading |-> FALSE])

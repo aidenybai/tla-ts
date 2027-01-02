@@ -1,7 +1,8 @@
 \* WebGPU (https://gpuweb.github.io/gpuweb/): adapters, devices and their errors. A call's steps on the device timeline and on the queue timeline run at once,
 \* and what they tell the page comes in a later task. An invalid object is one whose slot isValid is FALSE. A device's slots are
 \*   label and lost, its promise, and features, the units of their names, and queue
-\*   isLost, and scopes, the stack of error scopes, each [filter, error] with the first error that it caught, or Null.
+\*   isLost, and scopes, the stack of error scopes, each [filter, error] with the first error that it caught, or Null
+\*   mapped, the buffers that are mapped or about to be, which it unmaps when the page destroys it.
 \* The host's adapter draws without a graphics processor, so it is a fallback adapter. It has the limits that every adapter has (§3.6.2) and, as §4.2.1 asks for, one
 \* family of compressed formats. It doesn't support compatibility mode, and it never expires, since the host stays as it is.
 GpuLimits ==
@@ -89,7 +90,7 @@ GPUAdapter_requestDevice(s, this, a) ==
       features == SelectSeq(GpuFeatures, LAMBDA one : one = GpuCore \/ \E i \in DOMAIN asked : asked[i].value = one)
       isServed == \A i \in DOMAIN wanted : IF GpuIsLimit(wanted[i][1].value) THEN GpuIsGranted(wanted[i][1].value, wanted[i][2].value) ELSE FALSE
       lost == StreamNewPromise(SetSlots(s, this, [isConsumed |-> TRUE]))
-      made == WebAlloc(lost.s, "GPUDevice", DeviceTarget @@ [realm |-> WebHomeOf(s, this), label |-> descriptor["label"].value, lost |-> lost.v, features |-> features, isLost |-> FALSE, scopes |-> <<>>])
+      made == WebAlloc(lost.s, "GPUDevice", DeviceTarget @@ [realm |-> WebHomeOf(s, this), label |-> descriptor["label"].value, lost |-> lost.v, features |-> features, isLost |-> FALSE, scopes |-> <<>>, mapped |-> <<>>])
       queue == WebAlloc(made.s, "GPUQueue", [device |-> made.v, isValid |-> TRUE, label |-> descriptor["defaultQueue"]["label"].value])
   IN CASE \E i \in DOMAIN asked : asked[i].value \notin Range(GpuFeatures) -> DeviceBad(s)
        [] Slots(s, this).isConsumed \/ ~isServed -> DeviceRefused(s, "OperationError")
@@ -103,7 +104,7 @@ GPUDevice_get_adapterInfo(s, this) == WebSame(s, this, "info", "GPUAdapterInfo",
 GPUDevice_get_queue(s, this) == Ok(s, Slots(s, this).queue)
 GPUDevice_get_lost(s, this) == Ok(s, Slots(s, this).lost)
 GPUDevice_destroy(s, this, a) ==
-  LET info == WebAlloc(SetSlots(s, this, [isLost |-> TRUE, scopes |-> <<>>]), "GPUDeviceLostInfo", [reason |-> N("destroyed"), message |-> N("The page destroyed the device")])
+  LET info == WebAlloc(SetSlots(WebFold(GpuUnmapped, s, Slots(s, this).mapped), this, [isLost |-> TRUE, scopes |-> <<>>]), "GPUDeviceLostInfo", [reason |-> N("destroyed"), message |-> N("The page destroyed the device")])
   IN Ok(IF Slots(s, this).isLost THEN s ELSE DeviceAfter(info.s, Slots(s, this).lost, info.v), Undefined)
 GPUDeviceLostInfo_get_reason(s, this) == Ok(s, Str(Slots(s, this).reason))
 GPUDeviceLostInfo_get_message(s, this) == Ok(s, Str(Slots(s, this).message))

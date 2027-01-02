@@ -178,6 +178,7 @@ const SLOW_TESTS = [
   "web-pages-webgl2-buffers",
   "web-pages-webgl2-framebuffers",
   "web-pages-webgpu",
+  "web-pages-webgpu-buffers",
   "web-roles",
   "web-pages-policies",
   "web-pages-scrolls",
