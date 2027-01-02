@@ -14,7 +14,13 @@ const HELD = [
   "====",
 ].join("\n");
 
-const getCount = async (init: string, next: string, isInitial: boolean) => {
+interface CountOptions {
+  init: string;
+  next: string;
+  isInitial: boolean;
+}
+
+const getCount = async (options: CountOptions) => {
   const result = await check({
     source: [
       "---- MODULE M ----",
@@ -28,9 +34,9 @@ const getCount = async (init: string, next: string, isInitial: boolean) => {
       "K == INSTANCE Held WITH v <- H!One",
       "A == INSTANCE Held WITH v <- Alias",
       "P(p) == INSTANCE Held WITH v <- p",
-      `Init == ${init}`,
-      `Next == ${next}`,
-      `Inv == ${isInitial ? "x < 0" : "x = 0"}`,
+      `Init == ${options.init}`,
+      `Next == ${options.next}`,
+      `Inv == ${options.isInitial ? "x < 0" : "x = 0"}`,
       "====",
     ].join("\n"),
     config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
@@ -46,8 +52,16 @@ const LET = "LET d == Count(0) IN ";
 
 const checkCounts = async (form: string, sum: string, expected: number) => {
   expect([
-    await getCount("x = 0", form.replace("STEP", `x = 0 /\\ x' = ${sum}`), false),
-    await getCount(form.replace("STEP", `x = ${sum}`), "UNCHANGED x", true),
+    await getCount({
+      init: "x = 0",
+      next: form.replace("STEP", `x = 0 /\\ x' = ${sum}`),
+      isInitial: false,
+    }),
+    await getCount({
+      init: form.replace("STEP", `x = ${sum}`),
+      next: "UNCHANGED x",
+      isInitial: true,
+    }),
   ]).toEqual([String(expected), String(expected)]);
 };
 
@@ -114,7 +128,7 @@ describe("an instance whose substitute counts its evaluations", () => {
 
   it("evaluates a definition beside a variable in a tuple once for each operator it enters", async () => {
     const step = `LET L == ${INSTANCE} <<Counted, x>> IN x = 0 /\\ x' = L!First + L!First`;
-    expect([await getCount("x = 0", step, false)]).toEqual(["6"]);
+    expect([await getCount({ init: "x = 0", next: step, isInitial: false })]).toEqual(["6"]);
   });
 
   it.each([
