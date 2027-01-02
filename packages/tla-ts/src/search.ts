@@ -1523,6 +1523,7 @@ export const createCheckEnvironment = (
     seed: options.seed,
     workers: options.workers,
     isTool: options.isTool,
+    coverage: options.coverage,
     hasUserFile: options.hasUserFile,
     traceFile: options.traceSpec?.traceFile,
     isSanyReported: options.isSanyReported,

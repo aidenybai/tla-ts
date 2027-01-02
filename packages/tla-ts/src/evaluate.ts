@@ -2761,6 +2761,17 @@ export const getCalledBody = (
   return isOwned ? (getCalledBody(expression, body.body, environment) ?? body.body) : undefined;
 };
 
+export const getLocalCalledBody = (
+  expression: Expression,
+  binding: Binding | undefined,
+  environment: Environment,
+) =>
+  binding?.kind === "Thunk"
+    ? getCalledBody(expression, binding.expression, environment)
+    : binding?.kind === "Operator" && binding.operator.kind === "Closure"
+      ? getCalledBody(expression, binding.operator.body, environment)
+      : undefined;
+
 const getStoredSubstitute = (
   reference: Expression & { kind: "Identifier" },
   environment: Environment,
@@ -3974,13 +3985,7 @@ const compileIdentifier = (
     : (context) => evaluateLocalIdentifier(name, expression, context);
   if (!environment.boundSubstitutions.calls.has(expression)) return local;
   return (context) => {
-    const binding = lookupScope(context.scope, name);
-    const called =
-      binding?.kind === "Thunk"
-        ? getCalledBody(expression, binding.expression, environment)
-        : binding?.kind === "Operator" && binding.operator.kind === "Closure"
-          ? getCalledBody(expression, binding.operator.body, environment)
-          : undefined;
+    const called = getLocalCalledBody(expression, lookupScope(context.scope, name), environment);
     return called === undefined ? local(context) : evaluate(called, context);
   };
 };
