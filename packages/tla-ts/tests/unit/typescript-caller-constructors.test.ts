@@ -110,3 +110,48 @@ describe("a contract on a function that runs a caller's constructor", () => {
     );
   });
 });
+
+describe("a contract on the name and the length of a caller's class", () => {
+  it.each(["new () => object", "{ new (): object }", "abstract new () => object", "typeof Box"])(
+    "of type %s knows neither",
+    (type) => {
+      for (const read of ["held.name", '(held as any)["name"]', "(({ name }) => name)(held)"]) {
+        expect(getClaim(`held: ${type}`, `return ${read};`, 'exit.value === "held"')).not.toBe(
+          "TRUE",
+        );
+      }
+      expect(getClaim(`held: ${type}`, "return held.length;", "exit.value === 0")).not.toBe("TRUE");
+      expect(getClaim(`held: ${type}`, "return held.name;", 'exit.value !== "zz"')).not.toBe(
+        "TRUE",
+      );
+    },
+  );
+
+  it.each(["new () => object", "{ new (): object }", "typeof Box"])(
+    "of type %s knows that it's a function",
+    (type) => {
+      expect(getClaim(`held: ${type}`, "return typeof held;", 'exit.value === "function"')).toBe(
+        "TRUE",
+      );
+      expect(
+        getClaim(`held: ${type}`, 'return Object.hasOwn(held, "name");', "exit.value === true"),
+      ).toBe("TRUE");
+    },
+  );
+
+  it.each([
+    ["held: new () => object", "return held.bind(null).name;", 'exit.value === "bound held"'],
+    ["held: new () => object", "return held.bind(null).length;", "exit.value === 0"],
+    ["held: () => void", "return held.bind(null).name;", 'exit.value === "bound "'],
+  ])("with %s doesn't prove what %s gives", (parameters, body, claim) => {
+    expect(getClaim(parameters, body, claim)).not.toBe("TRUE");
+  });
+
+  it("names a bound function after a function whose name isn't a text", () => {
+    const body =
+      'const own = (_left: number, _right: number) => 1; Object.defineProperty(own, "name", { value: 5 }); return own.bind(null, 1);';
+    expect(getClaim("", body, 'exit.value.name === "bound "')).toBe("TRUE");
+    expect(getClaim("", body, "exit.value.length === 1")).toBe("TRUE");
+    expect(getClaim("", body, 'exit.value.name === "bound 5"')).not.toBe("TRUE");
+  });
+});

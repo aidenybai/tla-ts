@@ -109,13 +109,64 @@ export const isStill = (object: JsObject) =>
 
 const isChangingName = (name: string) => CHANGING_METHODS.has(name) || DATE_SETTER.test(name);
 
-const getObjectMethod = (node: ts.Node) =>
-  ts.isCallExpression(node) &&
-  ts.isPropertyAccessExpression(node.expression) &&
-  ts.isIdentifier(node.expression.expression) &&
-  node.expression.expression.text === "Object"
-    ? node.expression.name.text
+interface MethodCall {
+  method: ts.Expression;
+  receiver?: ts.Expression;
+  args: readonly ts.Expression[];
+}
+
+const listElements = (list: ts.Expression | undefined) => {
+  const literal = list && skipCasts(list);
+  return literal !== undefined && ts.isArrayLiteralExpression(literal) ? literal.elements : [];
+};
+
+/** Reads a call, also one through `call`, `apply` or `Reflect.apply`, as a call of the method. */
+export const readCall = (node: ts.Node): MethodCall | undefined => {
+  if (!ts.isCallExpression(node)) return undefined;
+  const method = skipCasts(node.expression);
+  const direct = { method, args: node.arguments };
+  const spread = node.arguments.findIndex(ts.isSpreadElement);
+  if (!ts.isPropertyAccessExpression(method) || spread === 0) return direct;
+  const holder = skipCasts(method.expression);
+  const isOfMethod = ts.isPropertyAccessExpression(holder);
+  if (isOfMethod && method.name.text === "call") {
+    return { method: holder, receiver: node.arguments.at(0), args: node.arguments.slice(1) };
+  }
+  if (spread !== -1) return direct;
+  if (isOfMethod && method.name.text === "apply") {
+    return {
+      method: holder,
+      receiver: node.arguments.at(0),
+      args: listElements(node.arguments.at(1)),
+    };
+  }
+  const isReflecting =
+    ts.isIdentifier(holder) && holder.text === "Reflect" && method.name.text === "apply";
+  return isReflecting && node.arguments.length > 0
+    ? {
+        method: skipCasts(node.arguments[0]),
+        receiver: node.arguments.at(1),
+        args: listElements(node.arguments.at(2)),
+      }
+    : direct;
+};
+
+/** Finds the call that runs a method, also through `call`, `apply` or `Reflect.apply`. */
+export const findCall = (method: ts.Node): ts.CallExpression | undefined => {
+  const user = getOutermostCast(method).parent;
+  const call = ts.isPropertyAccessExpression(user) ? getOutermostCast(user).parent : user;
+  return ts.isCallExpression(call) && readCall(call)?.method === method ? call : undefined;
+};
+
+const getObjectMethod = (node: ts.Node) => {
+  const method = readCall(node)?.method;
+  return method !== undefined &&
+    ts.isPropertyAccessExpression(method) &&
+    ts.isIdentifier(method.expression) &&
+    method.expression.text === "Object"
+    ? method.name.text
     : undefined;
+};
 
 interface FieldChange {
   kind: "field";
@@ -143,12 +194,11 @@ export const getChange = (node: ts.Node): ObjectChange | undefined => {
     if (ts.isDeleteExpression(getOutermostCast(node).parent)) return { kind: "object", root };
     return isChangingName(key) && isCalled(node) ? { kind: "method", root } : undefined;
   }
-  const method = getObjectMethod(node);
-  return method !== undefined &&
-    CHANGING_OBJECT_METHODS.has(method) &&
-    ts.isCallExpression(node) &&
-    node.arguments.length > 0
-    ? { kind: "object", root: skipCasts(node.arguments[0]) }
+  const target = readCall(node)?.args.at(0);
+  return target !== undefined &&
+    !ts.isSpreadElement(target) &&
+    CHANGING_OBJECT_METHODS.has(getObjectMethod(node) ?? "")
+    ? { kind: "object", root: skipCasts(target) }
     : undefined;
 };
 
@@ -270,19 +320,27 @@ export const isCallingMethod = (node: ts.Node) =>
   node.parent.name === node &&
   isCalled(node.parent);
 
+const isUnusedReceiver = (node: ts.Identifier) => {
+  const call = readCall(node.parent);
+  return (
+    call?.receiver === node &&
+    ts.isPropertyAccessExpression(call.method) &&
+    ["Object", "Reflect"].includes(call.method.expression.getText())
+  );
+};
+
 /** Whether a name in code only calls a function of `Object` whose changes are known. */
 export const isPureObjectCall = (node: ts.Identifier) => {
-  const method = isMemberAccess(node.parent) ? getObjectMethod(node.parent.parent) : undefined;
-  return method !== undefined && isCalled(node.parent) && PURE_OBJECT_METHODS.has(method);
+  const call = findCall(node.parent);
+  return (
+    isUnusedReceiver(node) ||
+    (call !== undefined && PURE_OBJECT_METHODS.has(getObjectMethod(call) ?? ""))
+  );
 };
 
 export const isKnownObjectCall = (node: ts.Identifier) => {
-  const method = isMemberAccess(node.parent) ? getObjectMethod(node.parent.parent) : undefined;
-  return (
-    method !== undefined &&
-    isCalled(node.parent) &&
-    (PURE_OBJECT_METHODS.has(method) || getChange(node.parent.parent) !== undefined)
-  );
+  const call = findCall(node.parent);
+  return isPureObjectCall(node) || (call !== undefined && getChange(call) !== undefined);
 };
 
 const isConstantRead = (node: ts.Identifier) => {

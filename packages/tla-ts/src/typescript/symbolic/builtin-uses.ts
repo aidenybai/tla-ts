@@ -22,6 +22,8 @@ import {
   isKnownObjectCall,
   isMemberAccess,
   isPureObjectCall,
+  findCall,
+  readCall,
   isTakingAnyField,
   PURE_OBJECT_METHODS,
 } from "./skipped-writes";
@@ -638,15 +640,17 @@ const isMadeHere = (node: ts.Expression): boolean => {
   );
 };
 
+/** Whether code calls a method of Object that only locks its argument and gives it back. */
+export const isLocking = (node: ts.Node, checker: ts.TypeChecker): node is ts.CallExpression =>
+  ts.isCallExpression(node) &&
+  ts.isPropertyAccessExpression(node.expression) &&
+  node.expression.expression.getText() === "Object" &&
+  !isOfProgram(node.expression.expression, checker) &&
+  LOCKING_METHODS.has(node.expression.name.text) &&
+  node.arguments.length === 1;
+
 const getLocked = (value: ts.Expression, checker: ts.TypeChecker) =>
-  ts.isCallExpression(value) &&
-  ts.isPropertyAccessExpression(value.expression) &&
-  value.expression.expression.getText() === "Object" &&
-  !isOfProgram(value.expression.expression, checker) &&
-  LOCKING_METHODS.has(value.expression.name.text) &&
-  value.arguments.length === 1
-    ? skipCasts(value.arguments[0])
-    : value;
+  isLocking(value, checker) ? skipCasts(value.arguments[0]) : value;
 
 const isMakingOwn = (maker: ts.Expression, checker: ts.TypeChecker) => {
   if (!ts.isIdentifier(maker)) return false;
@@ -782,7 +786,7 @@ const isUnknownKey = (node: ts.Expression, checker: ts.TypeChecker) => {
 };
 
 const isPlainOwn = (node: ts.Expression, checker: ts.TypeChecker) => {
-  const value = skipCasts(node);
+  const value = getLocked(skipCasts(node), checker);
   return isLiteral(value, checker) || (isMadeHere(value) && !ts.isFunctionLike(value));
 };
 
@@ -805,21 +809,22 @@ const isGettingPrototype = (node: ts.Node): node is ts.CallExpression =>
   getKeyText(node.expression) === "getPrototypeOf" &&
   node.arguments.length > 0;
 
-const getRoot = (node: ts.Expression) => {
-  let root = skipCasts(node);
+const getRoot = (node: ts.Expression, checker: ts.TypeChecker) => {
+  let root = getLocked(skipCasts(node), checker);
   while (isMemberAccess(root) || isGettingPrototype(root)) {
-    root = skipCasts(isMemberAccess(root) ? root.expression : root.arguments[0]);
+    const holder = isMemberAccess(root) ? root.expression : root.arguments[0];
+    root = getLocked(skipCasts(holder), checker);
   }
   return root;
 };
 
 const isOfParameter = (node: ts.Expression, checker: ts.TypeChecker) => {
-  const declaration = getValueSymbol(checker, getRoot(node))?.valueDeclaration;
+  const declaration = getValueSymbol(checker, getRoot(node, checker))?.valueDeclaration;
   return declaration !== undefined && ts.isParameter(declaration);
 };
 
 const isOfLanguage = (node: ts.Expression, checker: ts.TypeChecker) => {
-  const root = getRoot(node);
+  const root = getRoot(node, checker);
   return (
     isMadeHere(root) ||
     isLiteral(root, checker) ||
@@ -1043,15 +1048,19 @@ export const createBuiltinUses = (
     (ts.isNewExpression(node) && isMakingOwn(node.expression, checker)) ||
     isFromCaller(node);
 
-  const isChangingOwn = (node: ts.Node) =>
-    ts.isCallExpression(node) &&
-    ts.isPropertyAccessExpression(node.expression) &&
-    ts.isIdentifier(node.expression.expression) &&
-    REFLECTORS.has(node.expression.expression.text) &&
-    OWN_METHODS.has(node.expression.name.text) &&
-    node.arguments.length > 0 &&
-    !(node.expression.name.text === "set" && node.arguments.length !== 3) &&
-    isOwnTarget(skipCasts(node.arguments[0]));
+  const isChangingOwn = (node: ts.Node | undefined) => {
+    const call = node && readCall(node);
+    return (
+      call !== undefined &&
+      ts.isPropertyAccessExpression(call.method) &&
+      ts.isIdentifier(call.method.expression) &&
+      REFLECTORS.has(call.method.expression.text) &&
+      OWN_METHODS.has(call.method.name.text) &&
+      call.args.length > 0 &&
+      !(call.method.name.text === "set" && call.args.length !== 3) &&
+      isOwnTarget(skipCasts(call.args[0]))
+    );
+  };
 
   const listLinkChanges = (name: ts.Node): readonly Key[] => {
     const access = name.parent;
@@ -1168,7 +1177,8 @@ export const createBuiltinUses = (
     if (
       (use.name === "Object" && isReadingAlias(value)) ||
       isOnlyRead(value) ||
-      isChangingOwn(value.parent.parent) ||
+      (ts.isIdentifier(node) && isPureObjectCall(node)) ||
+      isChangingOwn(findCall(value.parent)) ||
       isConverting(value, use.name) ||
       isHandedToPackage(value, checker) ||
       (listWrittenKeys(node, checker) !== undefined && !isGivingBack(value))
@@ -1194,10 +1204,11 @@ export const createBuiltinUses = (
       : undefined;
   };
 
-  const listLoadedWrites = (node: ts.Node): Iterable<Key> => {
+  const listLoadedWrites = (node: ts.Node, isFollowed: boolean): Iterable<Key> => {
     const loaded = getLoaded(node);
     if (loaded === undefined) return [];
-    return ts.isStringLiteralLike(loaded) ? listPackageWrites(loaded) : [ANY_KEY];
+    if (!ts.isStringLiteralLike(loaded)) return [ANY_KEY];
+    return isFollowed && !isNodeModule(loaded.text) ? [] : listPackageWrites(loaded);
   };
 
   const addHeld = (
@@ -1209,7 +1220,6 @@ export const createBuiltinUses = (
     if (isName(node) && writers.has(node.text) && isTakingWriter(node)) {
       changes.builtins.add(ANY_KEY);
     }
-    for (const key of listLoadedWrites(node)) changes.builtins.add(key);
     if (ts.isClassLike(node) && isAboveOther(node, checker)) {
       for (const member of node.members) {
         if (isWritingThis(member)) changes.builtins.add(getFieldKey(member));
@@ -1268,7 +1278,11 @@ export const createBuiltinUses = (
       resolved?.handed.has(node) !== true;
     if (isReflecting) {
       const call = node.parent.parent;
-      const isOwn = isChangingOwn(call) || isOnlyCompared(node) || isOnlyReading(node);
+      const isOwn =
+        isChangingOwn(findCall(node.parent)) ||
+        isLocking(call, checker) ||
+        isOnlyCompared(node) ||
+        isOnlyReading(node);
       const target = ts.isCallExpression(call) ? call.arguments[0] : undefined;
       if (!isOwn) {
         const reflected = getReflectedKey(call);
@@ -1321,7 +1335,7 @@ export const createBuiltinUses = (
       isKnownObjectCall(node) ||
       getReflectedKey(node.parent.parent) !== undefined ||
       isRelinking(node.parent.parent) ||
-      isChangingOwn(node.parent.parent) ||
+      isChangingOwn(findCall(node.parent)) ||
       isOnlyCompared(node) ||
       isOnlyReading(node);
     return isKnown ? [] : [ANY_KEY];
@@ -1349,5 +1363,5 @@ export const createBuiltinUses = (
     ts.forEachChild(node, (inner) => addChanges(inner, changes, resolved));
   };
 
-  return { addHeld, addWritten, addChanges, isChangingOwn, isFromCaller };
+  return { listLoadedWrites, addHeld, addWritten, addChanges, isChangingOwn, isFromCaller };
 };

@@ -193,3 +193,230 @@ describe("laws beside an export that adds keys to JavaScript's own objects", () 
     expect(prove(code, "(Math as any).third === undefined && step < 2").claim).toBe("TRUE");
   });
 });
+
+describe("laws beside an export that replaces a built-in under a computed name", () => {
+  const LOOP = "for (const name of names) (Math as any)[name] = () => 7;";
+  const KEYS = "for (const name of Object.keys(all)) (Math as any)[name] = () => 7;";
+
+  const forms: [string, string, string][] = [
+    ["a list", 'const names: string[] = ["NAME"];', LOOP],
+    ["a list that grows", 'const names: string[] = []; names.push("NAME");', LOOP],
+    [
+      "a list that another export fills",
+      'const names: string[] = ["min"]; export const add = () => { names.push("NAME"); };',
+      LOOP,
+    ],
+    [
+      "a list whose element changes",
+      'const names: string[] = ["min"]; export const add = () => { names[0] = "NAME"; };',
+      LOOP,
+    ],
+    ["a frozen list", 'const names = Object.freeze(["NAME"]);', LOOP],
+    ["an object", "const all: Record<string, number> = { NAME: 1 };", KEYS],
+    [
+      "an object that gets a field",
+      "const all: Record<string, number> = { min: 1 }; export const add = () => { all.NAME = 1; };",
+      KEYS,
+    ],
+    [
+      "an object that Object.assign fills",
+      "const all: Record<string, number> = { min: 1 }; export const add = () => { Object.assign(all, { NAME: 1 }); };",
+      KEYS,
+    ],
+    ["an element of a list", 'const names = ["NAME"];', "(Math as any)[names[0]] = () => 7;"],
+    [
+      "a field of an object",
+      'const held = { first: "NAME" };',
+      "(Math as any)[held.first] = () => 7;",
+    ],
+    [
+      "a variable that changes",
+      'let name = "min"; export const add = () => { name = "NAME"; };',
+      "(Math as any)[name] = () => 7;",
+    ],
+    [
+      "a parameter",
+      "const put = (name: string): void => { (Math as any)[name] = () => 7; };",
+      'put("min"); put("NAME");',
+    ],
+    ["a joined constant", 'const name = "NA" + "ME";', "(Math as any)[name] = () => 7;"],
+  ];
+
+  it.each(forms)("read the name from %s", (_name, setup, body) => {
+    const fill = (text: string, name: string) =>
+      text
+        .replaceAll("NAME", name)
+        .replace('"NA" + "ME"', `"${name.slice(0, 2)}" + "${name.slice(2)}"`);
+    expect(prove(run(fill(body, "min"), fill(setup, "min")), MAX).claim).toBe("TRUE");
+    expect(prove(run(fill(body, "max"), fill(setup, "max")), MAX).claim).not.toBe("TRUE");
+  });
+
+  it.each([
+    [
+      "an alias",
+      'const names: string[] = ["min"]; const more = names; export const add = () => { more.push("max"); };',
+      LOOP,
+    ],
+    [
+      "splice",
+      'const names: string[] = ["min"]; export const add = () => { names.splice(0, 1, "max"); };',
+      LOOP,
+    ],
+    [
+      "fill",
+      'const names: string[] = ["min"]; export const add = () => { names.fill("max"); };',
+      LOOP,
+    ],
+    [
+      "Object.defineProperty",
+      'const names: string[] = ["min"]; export const add = () => { Object.defineProperty(names, 0, { value: "max" }); };',
+      LOOP,
+    ],
+    [
+      "Reflect.set",
+      'const names: string[] = ["min"]; export const add = () => { Reflect.set(names, 0, "max"); };',
+      LOOP,
+    ],
+    [
+      "a destructuring assignment",
+      'const names: string[] = ["min"]; export const add = () => { [names[0]] = ["max"]; };',
+      LOOP,
+    ],
+    [
+      "a callback that gets the list",
+      'const names: string[] = ["min"]; export const add = () => { names.forEach((_name, _index, whole) => { whole.push("max"); }); };',
+      LOOP,
+    ],
+    [
+      "a function that gets the list",
+      'const names: string[] = ["min"]; const put = (held: string[]) => { held.push("max"); }; export const add = () => { put(names); };',
+      LOOP,
+    ],
+    ["a spread list", 'const more = ["max"]; const names = ["min", ...more];', LOOP],
+    ["a caller that gets the list", 'export const names: string[] = ["min"];', LOOP],
+    [
+      "a method of the object",
+      "const all: any = { min: 1, add() { this.max = 1; } }; export const add = () => { all.add(); };",
+      KEYS,
+    ],
+    [
+      "an alias of the object",
+      "const all: any = { min: 1 }; const more = all; export const add = () => { more.max = 1; };",
+      KEYS,
+    ],
+    [
+      "a prototype in for…in",
+      "const all: any = { min: 1, __proto__: { max: 1 } };",
+      "for (const name in all) (Math as any)[name] = () => 7;",
+    ],
+    [
+      "a cast type",
+      'const name = JSON.parse("\\"max\\"") as "min";',
+      "(Math as any)[name] = () => 7;",
+    ],
+    ["a compound assignment", 'let name = "ma";', 'name += "x"; (Math as any)[name] = () => 7;'],
+    [
+      "a loop variable",
+      'let name = "min";',
+      'for (name of ["max"]) (Math as any)[name] = () => 7;',
+    ],
+    [
+      "a call through apply",
+      "const put = (name: string): void => { (Math as any)[name] = () => 7; };",
+      'put("min"); put.apply(null, ["max"]);',
+    ],
+    [
+      "a check whose name changes",
+      "",
+      'let name = "a"; if (!(name in Math)) { name = "max"; (Math as any)[name] = () => 7; }',
+    ],
+  ])("don't trust the text where the name comes through %s", (_name, setup, body) => {
+    expect(prove(run(body, setup), MAX).claim).not.toBe("TRUE");
+  });
+});
+
+describe("laws beside a statement that runs Object.assign through another function", () => {
+  const load = (part: string) => `const box: any = { count: 0 };
+export const load = (text: string): number => {
+  let sum = 0;
+  for (const unit of text) { ${part} sum += unit.length; }
+  return sum;
+};`;
+
+  it.each([
+    "Object.assign.apply(null, [TARGET, { max: () => 5 }]);",
+    "Object.assign.apply(Object, [TARGET, { max: () => 5 }]);",
+    "Object.assign.call(null, TARGET, { max: () => 5 });",
+    "Reflect.apply(Object.assign, null, [TARGET, { max: () => 5 }]);",
+    'Object.defineProperty.call(Object, TARGET, "max", { value: () => 5 });',
+    'Reflect.apply(Object.defineProperty, Object, [TARGET, "max", { value: () => 5 }]);',
+    'Reflect.set.apply(Reflect, [TARGET, "max", () => 5]);',
+  ])("read the target of %s", (part) => {
+    const given = part.replace("TARGET", "box");
+    const shared = part.replace("TARGET", "Math as any");
+    expect(prove(load(given), MAX).claim).toBe("TRUE");
+    expect(prove(load(shared), MAX).claim).not.toBe("TRUE");
+  });
+
+  it.each([
+    "(Object.assign as any).call(...[null, Math], box, { max: () => 5 });",
+    "(Object.assign as any).apply(...[null, [Math, { max: () => 5 }]], [box]);",
+    "(Reflect as any).apply(Object.assign, ...[null, [Math, { max: () => 5 }]], [box]);",
+    "const list: any = [Math, { max: () => 5 }]; Object.assign.apply(null, list);",
+    "Object.assign.call.call(Object.assign, null, Math, { max: () => 5 });",
+    "(Object.assign.call(null, Math) as any).max = () => 5;",
+  ])("don't take another argument for the target of %s", (part) => {
+    expect(prove(load(part), MAX).claim).not.toBe("TRUE");
+  });
+
+  it("keep a spread list after the target", () => {
+    const part = "Object.assign.call(null, box, ...[{ max: () => 5 }]);";
+    expect(prove(load(part), MAX).claim).toBe("TRUE");
+  });
+});
+
+describe("contracts beside an export that locks an object and gets a function", () => {
+  const isProved = (body: string, claim: string) => {
+    const source = desugar(
+      `import { TLA } from "tla"; const build = () => ({ b: 7 });
+export const lock = (given: { a: number }, step: () => void): any => { ${body} };
+export const read = (step: 0 | 1): boolean => ${claim};
+TLA.contract(read, ({ exit }) => exit.ok && exit.value === true);`,
+      "/spec.ts",
+      "prove",
+    );
+    try {
+      const spec = compileSymbolicProofSpec({ source, fileName: "/spec.ts", files: new Map() });
+      return /\nreadContract\w*(?:\([^)]*\))? ==\n {2}TRUE\n/.test(spec.source);
+    } catch (error) {
+      if (error instanceof TlaTypeScriptError) return false;
+      throw error;
+    }
+  };
+
+  it.each([
+    "return Object.getPrototypeOf(Object.freeze({ b: 7 }));",
+    "return Reflect.getPrototypeOf(Object.seal([1, 2]));",
+    'return Object.getOwnPropertyDescriptor(Object.freeze(build()), "b");',
+    "const made = Object.freeze({ b: 7 }); return Object.getOwnPropertyDescriptors(made);",
+    "Object.freeze(given); return Object.getPrototypeOf(given);",
+  ])("keep Math.max beside %s", (body) => {
+    expect(isProved(body, MAX)).toBe(true);
+  });
+
+  it.each([
+    "(Object.seal(Math) as any).max = () => 5;",
+    "const held: any = Object.seal(Math); held.max = () => 5; return Object.getPrototypeOf(given);",
+    "Object.assign(Object.seal(Math), { max: () => 5 });",
+    "const held: any = Object.seal({ inner: Math }); held.inner.max = () => 5;",
+  ])("lose Math.max beside %s", (body) => {
+    expect(isProved(body, MAX)).toBe(false);
+    expect(isProved(body, "Math.min(step, 1) < 2")).toBe(true);
+  });
+
+  it("lose Array.prototype.at where a locked prototype is written", () => {
+    const body = "const held: any = Object.seal(Object.getPrototypeOf([1])); held.at = () => 5;";
+    expect(isProved(body, READING_AT)).toBe(false);
+    expect(isProved(body, MAX)).toBe(true);
+  });
+});

@@ -3,7 +3,7 @@ import { getValueSymbol } from "../../contracts/subject";
 import { skipCasts } from "../context";
 import { isInTarget } from "../same/top-level";
 import { isOfProgram } from "./class-members";
-import { getOutermostCast, isConst } from "./read-state";
+import { getOutermostCast, isCalled, isConst } from "./read-state";
 import { getKey, isMemberAccess } from "./skipped-writes";
 import { ANY_KEY, ANY_SYMBOL, type Key } from "./values";
 
@@ -25,6 +25,14 @@ export interface ResolvedWrites {
   handed: ReadonlySet<ts.Node>;
 }
 
+interface Contents {
+  literal: ts.ArrayLiteralExpression | ts.ObjectLiteralExpression;
+  /** The values that other code puts into it. */
+  values: (ts.Expression | undefined)[];
+  /** The keys that other code gives it. */
+  keys: string[];
+}
+
 interface Target {
   holder: ts.Expression;
   /** The key, or nothing where the code writes many keys or the prototype. */
@@ -40,6 +48,26 @@ interface Asked {
   isTrue: boolean;
   target: Target;
 }
+
+const READING_METHODS = new Set([
+  "at",
+  "every",
+  "filter",
+  "find",
+  "forEach",
+  "includes",
+  "indexOf",
+  "join",
+  "map",
+  "slice",
+  "some",
+]);
+
+const ADDING_METHODS = new Set(["push", "unshift"]);
+
+const COPYING_METHODS = new Set(["assign", "defineProperties"]);
+
+const LISTING_METHODS = new Set(["entries", "keys", "values"]);
 
 const LINKS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -107,21 +135,39 @@ const isLeaving = (statement: ts.Statement) => {
   );
 };
 
-const listObjectKeys = (node: ts.Expression) => {
-  const literal = skipCasts(node);
-  if (!ts.isObjectLiteralExpression(literal)) return undefined;
-  const keys: string[] = [];
-  for (const property of literal.properties) {
+const isUsingItself = (node: ts.Node): boolean =>
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  node.kind === ts.SyntaxKind.SuperKeyword ||
+  ts.forEachChild(node, isUsingItself) === true;
+
+const getObjectMethod = (call: ts.Node) =>
+  ts.isCallExpression(call) &&
+  ts.isPropertyAccessExpression(call.expression) &&
+  call.expression.expression.getText() === "Object"
+    ? call.expression.name.text
+    : undefined;
+
+const listObjectKeys = (contents: Contents | undefined) => {
+  if (contents === undefined || !ts.isObjectLiteralExpression(contents.literal)) return undefined;
+  const keys = [...contents.keys];
+  for (const property of contents.literal.properties) {
     if (property.name === undefined || ts.isComputedPropertyName(property.name)) return undefined;
     keys.push(property.name.text);
   }
   return keys;
 };
 
+const isPlainAssignment = (node: ts.Node, target: ts.Node): node is ts.BinaryExpression =>
+  ts.isBinaryExpression(node) &&
+  node.left === target &&
+  (node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
+    DEFAULTING.has(node.operatorToken.kind));
+
 /** Finds the writes into JavaScript's own objects whose keys the program's text shows. */
 export const findResolvedWrites = (
   files: readonly ts.SourceFile[],
   checker: ts.TypeChecker,
+  getConstantText: (declaration: ts.Declaration) => string | undefined,
 ): ResolvedWrites => {
   const writes = new Map<ts.Node, ResolvedWrite>();
   const names = new Set<ts.Node>();
@@ -157,6 +203,174 @@ export const findResolvedWrites = (
       uses = found;
     }
     return uses.get(declaration) ?? [];
+  };
+
+  const isKeepingList = (argument: ts.Expression) =>
+    ts.isArrowFunction(argument)
+      ? argument.parameters.length < 3 &&
+        argument.parameters.every((parameter) => parameter.dotDotDotToken === undefined)
+      : (checker.getTypeAtLocation(argument).flags &
+          (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike)) !==
+        0;
+
+  const isReadonlyList = (type: ts.Type | undefined) => type?.symbol?.name === "ReadonlyArray";
+
+  const isExported = (declaration: ts.Declaration) =>
+    (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0;
+
+  const isGivenOut = (holder: ts.Node) => {
+    if (ts.isExportSpecifier(holder)) return true;
+    const owner =
+      ts.isReturnStatement(holder) || ts.isArrowFunction(holder)
+        ? (ts.findAncestor(holder, ts.isFunctionLike) ?? holder)
+        : undefined;
+    const declaration = owner && getFunctionName(owner);
+    return (
+      declaration !== undefined &&
+      isExported(declaration) &&
+      listUses(declaration).every((use) => use === declaration.name)
+    );
+  };
+
+  const isNumber = (node: ts.Node) =>
+    (checker.getTypeAtLocation(node).flags & ts.TypeFlags.NumberLike) !== 0;
+
+  const addWritten = (
+    access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+    contents: Contents,
+  ) => {
+    const target = getOutermostCast(access);
+    const isList = ts.isArrayLiteralExpression(contents.literal);
+    const key = getKey(access);
+    if (isList && key === "length") return true;
+    const isOfList = ts.isElementAccessExpression(access) && isNumber(access.argumentExpression);
+    if (!isPlainAssignment(target.parent, target) || (isList ? !isOfList : key === undefined)) {
+      return false;
+    }
+    contents.values.push(target.parent.right);
+    if (key !== undefined) contents.keys.push(key);
+    return true;
+  };
+
+  const addUse = (use: ts.Identifier, contents: Contents): boolean => {
+    const value = getOutermostCast(use);
+    const outer = value.parent;
+    if (ts.isTypeQueryNode(outer) || ts.isTypeOfExpression(outer)) return true;
+    if (ts.isSpreadElement(outer) || ts.isSpreadAssignment(outer)) return true;
+    if (ts.isForInStatement(outer) || ts.isForOfStatement(outer)) {
+      return outer.expression === value;
+    }
+    if (ts.isBinaryExpression(outer) && outer.operatorToken.kind === ts.SyntaxKind.InKeyword) {
+      return true;
+    }
+    if (isMemberAccess(outer) && outer.expression === value) {
+      const member = getOutermostCast(outer);
+      const call = member.parent;
+      if (isInTarget(member)) return addWritten(outer, contents);
+      if (ts.isTaggedTemplateExpression(call)) return false;
+      if (!isCalled(member)) return true;
+      if (!ts.isCallExpression(call)) return false;
+      const name = getKey(outer) ?? "";
+      if (READING_METHODS.has(name)) return call.arguments.every(isKeepingList);
+      const isAdding =
+        ADDING_METHODS.has(name) &&
+        ts.isArrayLiteralExpression(contents.literal) &&
+        !call.arguments.some(ts.isSpreadElement);
+      if (isAdding) contents.values.push(...call.arguments);
+      return isAdding;
+    }
+    const method = getObjectMethod(outer) ?? "";
+    if (LISTING_METHODS.has(method)) return true;
+    if (COPYING_METHODS.has(method) && ts.isCallExpression(outer)) {
+      if (outer.arguments[0] !== value) return true;
+      const isStored = !ts.isExpressionStatement(outer.parent);
+      const isOne = method === "assign" && outer.arguments.length === 2;
+      const source = isOne ? createContents(skipCasts(outer.arguments[1])) : undefined;
+      const keys = listObjectKeys(source);
+      if (isStored || source === undefined || keys === undefined) return false;
+      contents.keys.push(...keys);
+      contents.values.push(...listValues(source));
+      return true;
+    }
+    return value === use && isReadonlyList(checker.getTypeAtLocation(use)) && isGivenOut(outer);
+  };
+
+  const listValues = (contents: Contents) => [
+    ...contents.values,
+    ...(ts.isArrayLiteralExpression(contents.literal)
+      ? contents.literal.elements.map((element) =>
+          ts.isSpreadElement(element) ? undefined : element,
+        )
+      : contents.literal.properties.map((property) =>
+          ts.isPropertyAssignment(property) ? property.initializer : undefined,
+        )),
+  ];
+
+  const createContents = (node: ts.Expression): Contents | undefined => {
+    const literal = skipCasts(
+      getObjectMethod(node) === "freeze" && ts.isCallExpression(node) ? node.arguments[0] : node,
+    );
+    return ts.isArrayLiteralExpression(literal) || ts.isObjectLiteralExpression(literal)
+      ? { literal, values: [], keys: [] }
+      : undefined;
+  };
+
+  const getContents = (node: ts.Expression): Contents | undefined => {
+    const given = skipCasts(node);
+    const declaration = ts.isIdentifier(given) ? getDeclaration(given) : undefined;
+    if (declaration === undefined) return createContents(given);
+    const constant = getConstant(given);
+    const contents = constant && createContents(skipCasts(constant));
+    if (contents === undefined || isUsingItself(contents.literal)) return undefined;
+    if (isExported(declaration) && !isReadonlyList(checker.getTypeAtLocation(given))) {
+      return undefined;
+    }
+    const isShown = listUses(declaration).every(
+      (use) => use.parent === declaration || addUse(use, contents),
+    );
+    return isShown ? contents : undefined;
+  };
+
+  const listAssigned = (declaration: ts.Declaration) => {
+    const assigned: ts.Expression[] = [];
+    for (const use of listUses(declaration)) {
+      const target = getOutermostCast(use);
+      const isDeclaring = "name" in declaration && declaration.name === use;
+      if (isDeclaring || !isInTarget(target)) continue;
+      if (!isPlainAssignment(target.parent, target)) return undefined;
+      assigned.push(target.parent.right);
+    }
+    return assigned;
+  };
+
+  let writtenFields: Set<Key> | undefined;
+
+  const isFixed = (node: ts.Expression | string): boolean => {
+    if (typeof node === "string") return true;
+    const value = skipCasts(node);
+    if (isMemberAccess(value)) {
+      const key = getKey(value);
+      if (writtenFields === undefined) {
+        const found = new Set<Key>();
+        const visit = (inner: ts.Node) => {
+          const written = findTarget(inner);
+          if (written !== undefined && findHost(written.holder, [], new Set()) === undefined) {
+            for (const name of listTargetKeys(written)) found.add(name);
+          }
+          ts.forEachChild(inner, visit);
+        };
+        for (const file of files) visit(file);
+        writtenFields = found;
+      }
+      return (
+        isFixed(value.expression) &&
+        key !== undefined &&
+        !writtenFields.has(key) &&
+        !writtenFields.has(ANY_KEY)
+      );
+    }
+    const declaration = ts.isIdentifier(value) ? getDeclaration(value) : undefined;
+    return declaration === undefined || listAssigned(declaration)?.length === 0;
   };
 
   const getFunctionName = (owner: ts.Node) => {
@@ -238,18 +452,58 @@ export const findResolvedWrites = (
     return keys;
   };
 
-  const listElements = (node: ts.Expression, seen: Set<ts.Node>): string[] | undefined => {
-    const list = skipCasts(getConstant(skipCasts(node)) ?? node);
-    if (ts.isArrayLiteralExpression(list)) return joinKeys(list.elements, seen);
-    const isListingKeys =
-      ts.isCallExpression(list) &&
-      ts.isPropertyAccessExpression(list.expression) &&
-      list.expression.expression.getText() === "Object" &&
-      ["entries", "keys"].includes(list.expression.name.text) &&
-      list.arguments.length === 1;
-    if (!isListingKeys) return undefined;
-    const given = skipCasts(list.arguments[0]);
-    return listObjectKeys(getConstant(given) ?? given);
+  const listElements = (
+    node: ts.Expression,
+    options: { seen: Set<ts.Node>; isPair: boolean },
+  ): string[] | undefined => {
+    const listed = skipCasts(getConstant(skipCasts(node)) ?? node);
+    if (getObjectMethod(listed) === (options.isPair ? "entries" : "keys")) {
+      return ts.isCallExpression(listed)
+        ? listObjectKeys(getContents(listed.arguments[0]))
+        : undefined;
+    }
+    const contents = options.isPair ? undefined : getContents(node);
+    return contents !== undefined && ts.isArrayLiteralExpression(contents.literal)
+      ? joinKeys(listValues(contents), options.seen)
+      : undefined;
+  };
+
+  const listMemberTexts = (
+    access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+    seen: Set<ts.Node>,
+  ) => {
+    const contents = getContents(access.expression);
+    const key = getKey(access);
+    if (contents === undefined) return undefined;
+    if (ts.isArrayLiteralExpression(contents.literal)) {
+      const isElement = ts.isElementAccessExpression(access) && isNumber(access.argumentExpression);
+      if (!isElement) return undefined;
+      const elements = contents.literal.elements;
+      const isOne = contents.values.length === 0 && !elements.some(ts.isSpreadElement);
+      const element = isOne && key !== undefined ? elements.at(Number(key)) : undefined;
+      return element === undefined ? joinKeys(listValues(contents), seen) : listKeys(element, seen);
+    }
+    const isOwn = key === undefined || listObjectKeys(contents)?.includes(key) === true;
+    return isOwn ? joinKeys(listValues(contents), seen) : undefined;
+  };
+
+  const listInheritedKeys = (contents: Contents | undefined): string[] | undefined => {
+    const keys = listObjectKeys(contents);
+    if (contents === undefined || contents.keys.includes("__proto__")) return undefined;
+    if (!keys?.includes("__proto__") || !ts.isObjectLiteralExpression(contents.literal)) {
+      return keys;
+    }
+    const link = contents.literal.properties.find(
+      (property) =>
+        property.name !== undefined &&
+        !ts.isComputedPropertyName(property.name) &&
+        property.name.text === "__proto__",
+    );
+    const inherited =
+      link !== undefined && ts.isPropertyAssignment(link)
+        ? listInheritedKeys(createContents(skipCasts(link.initializer)))
+        : undefined;
+    return inherited && [...keys.filter((key) => key !== "__proto__"), ...inherited];
   };
 
   const listParameterKeys = (parameter: ts.ParameterDeclaration, seen: Set<ts.Node>) => {
@@ -260,13 +514,15 @@ export const findResolvedWrites = (
     if (ts.isCallExpression(holder)) {
       const callee = skipCasts(holder.expression);
       return index === 0 && ts.isPropertyAccessExpression(callee) && callee.name.text === "forEach"
-        ? listElements(callee.expression, seen)
+        ? listElements(callee.expression, {
+            seen,
+            isPair: ts.isArrayBindingPattern(parameter.name),
+          })
         : undefined;
     }
     const declaration = getFunctionName(owner);
     if (declaration === undefined) return undefined;
-    const isExported = (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0;
-    if (isExported) return undefined;
+    if (isExported(declaration)) return undefined;
     const given: (ts.Expression | undefined)[] = [];
     for (const use of listUses(declaration)) {
       if (use === declaration.name) continue;
@@ -281,7 +537,33 @@ export const findResolvedWrites = (
     return joinKeys(given, seen);
   };
 
-  const listKeys = (node: ts.Expression, seen: Set<ts.Node>): string[] | undefined => {
+  let hasForgedType: boolean | undefined;
+
+  const listTypeTexts = (node: ts.Node) => {
+    const type = checker.getTypeAtLocation(node);
+    const parts = type.isUnion() ? type.types : [type];
+    if (!parts.every((part) => part.isStringLiteral())) return undefined;
+    if (hasForgedType === undefined) {
+      const isForging = (inner: ts.Node): boolean => {
+        const isCast = ts.isAsExpression(inner) || ts.isTypeAssertionExpression(inner);
+        if (isCast && !ts.isConstTypeReference(inner.type) && !ts.isToken(inner.type)) {
+          const given = checker.getTypeAtLocation(inner.expression);
+          const isUnknown = (given.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
+          const isFitting =
+            !isUnknown && checker.isTypeAssignableTo(given, checker.getTypeAtLocation(inner.type));
+          if (!isFitting) return true;
+        }
+        return ts.forEachChild(inner, isForging) === true;
+      };
+      hasForgedType = files.some(isForging);
+    }
+    return hasForgedType ? undefined : parts.map((part) => part.value);
+  };
+
+  const listKeys = (node: ts.Expression, seen: Set<ts.Node>) =>
+    listFoundTexts(node, seen) ?? listTypeTexts(node);
+
+  const listFoundTexts = (node: ts.Expression, seen: Set<ts.Node>): string[] | undefined => {
     let key = skipCasts(node);
     for (;;) {
       const text = getText(key);
@@ -293,28 +575,38 @@ export const findResolvedWrites = (
         key.expression.text === "Symbol" &&
         !isOfProgram(key.expression, checker);
       if (isNewSymbol) return [];
-      const type = checker.getTypeAtLocation(key);
-      const parts = type.isUnion() ? type.types : [type];
-      if (parts.every((part) => part.isStringLiteral())) return parts.map((part) => part.value);
+      if (isMemberAccess(key)) return listMemberTexts(key, seen);
       const declaration = ts.isIdentifier(key) ? getDeclaration(key) : undefined;
-      if (declaration === undefined || seen.has(declaration)) return undefined;
+      if (declaration === undefined) return undefined;
+      if (seen.has(declaration)) return [];
       seen.add(declaration);
-      if (ts.isParameter(declaration)) return listParameterKeys(declaration, seen);
+      const constantText = getConstantText(declaration);
+      if (constantText !== undefined) return [constantText];
       const constant = getConstant(key);
       if (constant !== undefined) {
         key = skipCasts(constant);
         continue;
       }
-      const isFirst =
-        ts.isBindingElement(declaration) &&
-        ts.isArrayBindingPattern(declaration.parent) &&
-        declaration.parent.elements[0] === declaration;
-      const variable = isFirst ? declaration.parent.parent : declaration;
-      const loop = ts.isVariableDeclaration(variable) ? variable.parent.parent : undefined;
-      return loop !== undefined && ts.isForOfStatement(loop)
-        ? listElements(loop.expression, seen)
-        : undefined;
+      const assigned = listAssigned(declaration);
+      const later = assigned && joinKeys(assigned, seen);
+      const first = later && listFirstTexts(declaration, seen);
+      return first && [...first, ...later];
     }
+  };
+
+  const listFirstTexts = (declaration: ts.Declaration, seen: Set<ts.Node>) => {
+    if (ts.isParameter(declaration)) return listParameterKeys(declaration, seen);
+    const isFirst =
+      ts.isBindingElement(declaration) &&
+      ts.isArrayBindingPattern(declaration.parent) &&
+      declaration.parent.elements[0] === declaration;
+    const variable = isFirst ? declaration.parent.parent : declaration;
+    if (!ts.isVariableDeclaration(variable)) return undefined;
+    const loop = variable.parent.parent;
+    if (ts.isForOfStatement(loop)) return listElements(loop.expression, { seen, isPair: isFirst });
+    if (isFirst) return undefined;
+    if (ts.isForInStatement(loop)) return listInheritedKeys(getContents(loop.expression));
+    return variable.initializer === undefined ? [] : listKeys(variable.initializer, seen);
   };
 
   const isAskingFor = (node: ts.Expression, target: Target) => {
@@ -475,7 +767,9 @@ export const findResolvedWrites = (
     if (target === undefined) return;
     const used: ts.Node[] = [];
     const host = findHost(target.holder, used, new Set());
-    const isAdding = target.isLinking || isAddingOnly(node, target);
+    const isAdding =
+      target.isLinking ||
+      (isFixed(target.holder) && isFixed(target.key ?? "") && isAddingOnly(node, target));
     const isLiteral = target.key !== undefined && getText(target.key) !== undefined;
     const isPlain = host !== undefined && Object.getPrototypeOf(host) === Object.prototype;
     const keys = target.isLinking && !isPlain ? [ANY_KEY, ANY_SYMBOL] : listTargetKeys(target);
@@ -499,8 +793,7 @@ export const findResolvedWrites = (
 
   const listTargetKeys = (target: Target): readonly Key[] => {
     if (target.source !== undefined) {
-      const source = skipCasts(target.source);
-      return listObjectKeys(getConstant(source) ?? source) ?? [ANY_KEY, ANY_SYMBOL];
+      return listObjectKeys(getContents(target.source)) ?? [ANY_KEY, ANY_SYMBOL];
     }
     if (target.key === undefined) return [ANY_KEY, ANY_SYMBOL];
     if (typeof target.key === "string") return [target.key];

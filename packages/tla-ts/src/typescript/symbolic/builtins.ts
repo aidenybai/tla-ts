@@ -584,15 +584,24 @@ export const createGlobals = (
       ),
     bind: (receiver, args) => {
       const target = tools.requireFunction(receiver);
+      const name = heap.get(target, "name");
+      const length = heap.get(target, "length");
       const bound = heap.createFunction(
-        `bound ${String(heap.get(target, "name"))}`,
-        Math.max(0, tools.getLength(target) - Math.max(0, args.length - 1)),
+        `bound ${typeof name === "string" ? name : ""}`,
+        typeof length === "number"
+          ? Math.max(0, (Math.trunc(length) || 0) - Math.max(0, args.length - 1))
+          : 0,
         (_receiver, inner, newTarget) =>
           newTarget === undefined
             ? heap.call(target, args[0], [...args.slice(1), ...inner])
             : heap.construct(target, [...args.slice(1), ...inner]),
         () => [target, ...args],
       );
+      for (const [key, value] of Object.entries({ length, name })) {
+        if (!isPrimitive(value) && !(value instanceof JsObject)) {
+          heap.defineHidden(bound, key, heap.createOpaque(heap.nameUnknown(`a bound ${key}`)));
+        }
+      }
       bound.isConstructor = target.isConstructor;
       bound.boundTarget = target;
       bound.source = () => "function () { [native code] }";
@@ -601,7 +610,7 @@ export const createGlobals = (
     toString: (receiver: JsValue) => {
       const callee = tools.requireFunction(receiver);
       if (callee.source !== undefined) return callee.source();
-      const label = callee.proxy === undefined ? String(heap.get(receiver, "name")) : "";
+      const label = callee.proxy === undefined ? heap.toText(heap.get(receiver, "name")) : "";
       return `function ${label}() { [native code] }`;
     },
   });

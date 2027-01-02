@@ -845,6 +845,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       : heap.createObject("Object", parent ?? heap.getPrototype("Object"));
     if (isConstructor) {
       declaredKeys.set(object, new Set(type.getProperties().map((property) => property.name)));
+      for (const key of ["length", "name"]) {
+        heap.defineHidden(object, key, heap.createOpaque(`${path}.${key}`));
+      }
     } else register(object, type, path);
     object.isPlain =
       found !== undefined &&

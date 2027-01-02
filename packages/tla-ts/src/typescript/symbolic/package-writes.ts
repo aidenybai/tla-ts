@@ -29,7 +29,13 @@ interface PackageFile {
   text: string | undefined;
   /** The other files that the file loads. */
   loaded: readonly string[];
-  written: ReadonlySet<Key> | undefined;
+  written: readonly FileWrite[] | undefined;
+}
+
+interface FileWrite {
+  keys: readonly Key[];
+  /** The name of the function of the file that writes, unless the file writes as it loads. */
+  writer: string | undefined;
 }
 
 interface ResolvedNames {
@@ -45,7 +51,11 @@ const REQUIRED_EXTENSIONS = [".js", ".json", ".node", ".ts", ".cts", ".mts"];
 
 const UNUSUAL_PATH = /[?#%\\]|(?:^|\/)\.{0,2}$/;
 
-const NO_KEYS: ReadonlySet<Key> = new Set();
+const NAMELESS_USE = /\*\s*as\b|\bimport\s*\(|\b(?:eval|require)\b|\\u/;
+
+const EXPORTED_FILE = /\bexport\s*\*/;
+
+const WORD = /[\w$]+/g;
 
 const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
 
@@ -118,7 +128,30 @@ const getScope = (declaration: ts.Node): ts.Node => {
 
 type Declarations = ReadonlyMap<string, readonly ts.Node[]>;
 
-const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) => {
+const findWriter = (write: ts.Node) => {
+  const statement = ts.findAncestor(write, (outer) => ts.isSourceFile(outer.parent));
+  if (statement === undefined) return undefined;
+  if (ts.isFunctionDeclaration(statement)) {
+    const isDefault = (ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Default) !== 0;
+    return isDefault ? undefined : statement.name?.text;
+  }
+  const declared = ts.isVariableStatement(statement)
+    ? statement.declarationList.declarations.find(
+        (declaration) => declaration.pos <= write.pos && write.end <= declaration.end,
+      )
+    : undefined;
+  const value = declared?.initializer && skipCasts(declared.initializer);
+  const isOfFunction =
+    value !== undefined && (ts.isArrowFunction(value) || ts.isFunctionExpression(value));
+  return isOfFunction && declared !== undefined && ts.isIdentifier(declared.name)
+    ? declared.name.text
+    : undefined;
+};
+
+const listFileWrites = (
+  writes: readonly ts.Node[],
+  declarations: Declarations,
+): readonly FileWrite[] => {
   const scopesOfNames = new Map<string, ReadonlyMap<ts.Node, ts.Node>>();
 
   const listScopes = (name: string) => {
@@ -364,7 +397,10 @@ const listFileWrites = (writes: readonly ts.Node[], declarations: Declarations) 
     return findDeclared(node) === undefined && isSharedName(node.text) ? [node.text] : [];
   };
 
-  return writes.flatMap((node) => (isNeverRun(node) ? [] : listNodeWrites(node)));
+  return writes.flatMap((node) => {
+    const keys = isNeverRun(node) ? [] : listNodeWrites(node);
+    return keys.length === 0 ? [] : [{ keys, writer: findWriter(node) }];
+  });
 };
 
 const WRITING_METHODS = new Set([
@@ -505,6 +541,7 @@ export const createPackageSearch = (
   entry: string,
   system: ProgramSystem,
   parse: FileParser,
+  listProgramPaths: () => readonly string[],
 ): PackageSearch => {
   const resolveModule = createModuleResolver(entry, system);
   const files = new Map<string, PackageFile>();
@@ -590,17 +627,38 @@ export const createPackageSearch = (
   };
 
   const findWritten = (path: string, file: PackageFile) => {
-    if (file.text === undefined) return NO_KEYS;
+    if (file.text === undefined) return [];
     const code = findWriting(parse(path, file.text));
-    return new Set(listFileWrites(code.writes, code.declarations));
+    return listFileWrites(code.writes, code.declarations);
   };
 
-  const listPaths = (first: string) => {
-    const paths = new Set([first]);
+  const listPaths = (first: readonly string[]) => {
+    const paths = new Set(first);
     for (const path of paths) {
       for (const loaded of readFile(path).loaded) paths.add(loaded);
     }
     return paths;
+  };
+
+  let namedCounts: ReadonlyMap<string, number> | undefined;
+
+  const countNames = (): ReadonlyMap<string, number> | undefined => {
+    const program = new Set(listProgramPaths());
+    const counts = new Map<string, number>();
+    for (const path of listPaths([...program])) {
+      const text = system.readFile(path) ?? "";
+      if (NAMELESS_USE.test(text) || (program.has(path) && EXPORTED_FILE.test(text))) {
+        return undefined;
+      }
+      for (const word of text.match(WORD) ?? []) counts.set(word, (counts.get(word) ?? 0) + 1);
+    }
+    return counts;
+  };
+
+  const isNamed = (writer: string | undefined) => {
+    if (writer === undefined) return true;
+    namedCounts ??= countNames() ?? new Map();
+    return namedCounts.get(writer) !== 1;
   };
 
   return {
@@ -608,7 +666,7 @@ export const createPackageSearch = (
       if (isNodeModule(specifier.text)) return [undefined];
       const first = findPath(specifier, { isRequire: false });
       if (first === undefined || searched.has(first)) return [];
-      return [...listPaths(first)].flatMap((path) => {
+      return [...listPaths([first])].flatMap((path) => {
         if (searched.has(path)) return [];
         searched.add(path);
         const text = readFile(path).text;
@@ -620,10 +678,12 @@ export const createPackageSearch = (
       if (isNodeModule(specifier.text)) return [ANY_KEY];
       const first = findPath(specifier, { isRequire: false });
       const keys = new Set<Key>();
-      for (const path of first === undefined ? [] : listPaths(first)) {
+      for (const path of first === undefined ? [] : listPaths([first])) {
         const file = readFile(path);
         file.written ??= findWritten(path, file);
-        for (const key of file.written) keys.add(key);
+        for (const write of file.written) {
+          if (isNamed(write.writer)) for (const key of write.keys) keys.add(key);
+        }
       }
       return keys;
     },

@@ -8,6 +8,7 @@ import {
   getDeclaredName,
   getReflected,
   isCallingPackage,
+  isLocking,
   isPackageFile,
   HELD_KEY,
   listMembers,
@@ -28,7 +29,7 @@ import {
   isHelperCall,
   SCHEDULERS,
 } from "./read-state";
-import { BUILTIN_METHODS, CALLING_METHODS, isMemberAccess } from "./skipped-writes";
+import { BUILTIN_METHODS, CALLING_METHODS, isMemberAccess, readCall } from "./skipped-writes";
 import type { PackageSearch } from "./package-writes";
 import { findResolvedWrites, type ResolvedWrites } from "./resolved-writes";
 import {
@@ -140,6 +141,7 @@ export const createChangeSearch = (
   sourceFiles: readonly ts.SourceFile[],
   checker: ts.TypeChecker,
   listPackageWrites: PackageSearch["listWrites"],
+  getConstantText: (declaration: ts.Declaration) => string | undefined,
 ) => {
   const files = sourceFiles.filter((file) => !isPackageFile(file));
   const uses = createBuiltinUses(files, checker, listPackageWrites);
@@ -214,8 +216,9 @@ export const createChangeSearch = (
   };
 
   const isChangingPrivately = (node: ts.CallExpression | ts.NewExpression) => {
-    if (!uses.isChangingOwn(node) || node.arguments === undefined) return false;
-    const target = skipCasts(node.arguments[0]);
+    const given = readCall(node)?.args.at(0);
+    if (given === undefined || !uses.isChangingOwn(node)) return false;
+    const target = skipCasts(given);
     const type = checker.getTypeAtLocation(target);
     const isUntyped = (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0;
     return !isUntyped || !uses.isFromCaller(target);
@@ -225,6 +228,7 @@ export const createChangeSearch = (
     (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
     !isChangingPrivately(node) &&
     !isReflecting(node) &&
+    !isLocking(node, checker) &&
     !isKnownCallee(skipCasts(node.expression))
       ? (node.arguments ?? []).filter((argument) => !isPrimitive(argument))
       : [];
@@ -252,7 +256,7 @@ export const createChangeSearch = (
   let resolvedWrites: ResolvedWrites | undefined;
 
   return (part: ts.Node, options: ChangeSearchOptions) => {
-    if (options.isAssumed) resolvedWrites ??= findResolvedWrites(files, checker);
+    if (options.isAssumed) resolvedWrites ??= findResolvedWrites(files, checker, getConstantText);
     const resolved = options.isAssumed ? resolvedWrites : undefined;
     const reached = new Set<ts.Node>([part, ...given, ...(options.isWhole ? files : [])]);
     const names = new Set<string>();
@@ -323,7 +327,12 @@ export const createChangeSearch = (
     for (const node of reached) {
       uses.addHeld(node, changes, held, resolved);
       visitLater(node, (code) => uses.addChanges(code, changes, resolved));
-      for (const inner of listNodes(node, () => true)) reach(inner);
+      for (const inner of listNodes(node, () => true)) {
+        for (const key of uses.listLoadedWrites(inner, options.isFollowed)) {
+          changes.builtins.add(key);
+        }
+        reach(inner);
+      }
     }
     for (const code of run) uses.addChanges(code, changes, resolved);
     const isTaken = changes.builtins.delete(TAKEN_KEY);

@@ -46,6 +46,8 @@ export interface ChangeSearchOptions {
   isWhole: boolean;
   /** Whether the proof prints that the code changes nothing, so that only the changes it shows count. */
   isAssumed: boolean;
+  /** Whether the prover follows each call of a package, so that the package's other functions don't count. */
+  isFollowed: boolean;
 }
 
 export const createChanges = (keys: Iterable<Key> = []): ChangedKeys => ({

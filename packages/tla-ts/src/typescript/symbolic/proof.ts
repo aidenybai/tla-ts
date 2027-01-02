@@ -72,7 +72,13 @@ import { createContracts, Refuted, Vacuous } from "./contracts";
 import { findNumberDomain } from "./number-domains";
 import { createOpenedValues } from "./opened-values";
 import { readModuleValues } from "./module-values";
-import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
+import {
+  isConst,
+  isMaybeShared,
+  isMaybeWriting,
+  isWritingObjects,
+  readStateUse,
+} from "./read-state";
 import { ANY_NAME, listRewritten } from "./rewritten-names";
 import { createReferences } from "./references";
 import { createPackageSearch } from "./package-writes";
@@ -727,23 +733,32 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const files = program.sourceFiles.filter((file) => !file.isDeclarationFile);
   const parse = createFileParser();
   let findChanges: ReturnType<typeof createChangeSearch> | undefined;
-  const changesOfParts = new Map<ts.Node, ChangedKeys>();
-  const changesOfFiles = new Map<ts.Node, ChangedKeys>();
+  const changesOfParts = [0, 1, 2, 3].map(() => new Map<ts.Node, ChangedKeys>());
   const lostParts: LostPart[] = [];
   let hasReadPackages = false;
   const waitingPackages: ts.StringLiteralLike[] = [];
   const packageFiles: (PossibleWrites | undefined)[] = [];
   const unwritten = new Set<Key>();
-  const packages = createPackageSearch(entry.fileName, system, parse);
+  const packages = createPackageSearch(entry.fileName, system, parse, () =>
+    files.map((file) => file.fileName),
+  );
   heap.listChanges = (part, search) => {
-    const changes = search.isWhole ? changesOfFiles : changesOfParts;
+    const changes = changesOfParts[(search.isWhole ? 1 : 0) + (search.isFollowed ? 2 : 0)];
     const known = search.isAssumed ? undefined : changes.get(part);
     if (known !== undefined) return known;
-    findChanges ??= createChangeSearch(files, checker, (specifier) => {
-      if (hasReadPackages) return packages.listWrites(specifier);
-      waitingPackages.push(specifier);
-      return [];
-    });
+    findChanges ??= createChangeSearch(
+      files,
+      checker,
+      (specifier) => {
+        if (hasReadPackages) return packages.listWrites(specifier);
+        waitingPackages.push(specifier);
+        return [];
+      },
+      (declaration) => {
+        const value = isConst(declaration) && moduleValues.get(declaration)?.binding.value;
+        return typeof value === "string" ? value : undefined;
+      },
+    );
     const found = findChanges(part, search);
     if (!search.isAssumed) changes.set(part, found);
     return found;
@@ -773,8 +788,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     if (!packageFiles.some((file) => isWriting(file, key))) return;
     hasReadPackages = true;
     packageFiles.length = 0;
-    changesOfParts.clear();
-    changesOfFiles.clear();
+    for (const changes of changesOfParts) changes.clear();
     for (const part of lostParts) heap.loseBuiltins(part);
     throw new Restart();
   };

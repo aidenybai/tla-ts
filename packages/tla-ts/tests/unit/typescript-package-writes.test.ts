@@ -652,3 +652,75 @@ TLA.contract(read, ({ exit }) => !exit.ok || exit.value === 0 || exit.value === 
     expect(isProved(`${call} ${MAX_LAW}`, { "index.js": code }, { hasTypes: false })).toBe(false);
   });
 });
+
+describe("a law beside an async export and a package function that replaces Math.max", () => {
+  const CHANGE = "const change = () => { Math.max = () => 5; };";
+  const OTHER_LAW = "export const isIn = TLA.forall((step: 0 | 1) => Math.min(step, 0) < 2);";
+
+  it.each([
+    ["an exported function", `export ${CHANGE} ${PLAIN}`],
+    ["a function of the module", `${CHANGE} ${PLAIN}`],
+    ["a function declaration", `${PLAIN} export function change() { Math.max = () => 5; }`],
+    ["a function inside it", `${PLAIN} export const change = () => () => { Math.max = () => 5; };`],
+  ])("proves when nothing names %s", (_name, code) => {
+    expect(isProved(`${CALL} ${MAX_LAW}`, { "index.js": code }, { hasTypes: true })).toBe(true);
+  });
+
+  it.each([
+    [
+      "the package calls it",
+      `${CHANGE} export const pad = (text) => { change(); return text; };`,
+      CALL,
+    ],
+    [
+      "the package holds it in a list",
+      `${CHANGE} const all = [change]; export const pad = () => all[0]();`,
+      CALL,
+    ],
+    [
+      "it runs as the package loads",
+      `${PLAIN} const change = (() => { Math.max = () => 5; })();`,
+      CALL,
+    ],
+    [
+      "the program imports it",
+      `export ${CHANGE} ${PLAIN}`,
+      'import { change } from "pad"; export const load = async () => (change as any)();',
+    ],
+    [
+      "the program imports it under another name",
+      `export ${CHANGE} ${PLAIN}`,
+      'import { change as run } from "pad"; export const load = async () => (run as any)();',
+    ],
+    [
+      "the program imports the whole package",
+      `export ${CHANGE} ${PLAIN}`,
+      'import * as all from "pad"; export const load = async () => { for (const key of Object.keys(all)) (all as any)[key](); };',
+    ],
+    [
+      "the package imports itself",
+      `import * as all from "./index.js"; export ${CHANGE} export const pad = () => all["cha" + "nge"]();`,
+      CALL,
+    ],
+    [
+      "the package loads itself later",
+      `export ${CHANGE} export const pad = async () => (await import("./index.js"))["cha" + "nge"]();`,
+      CALL,
+    ],
+    ["the package runs text", `${CHANGE} export const pad = () => eval("cha" + "nge()");`, CALL],
+    ["the package escapes the name", `${CHANGE} export const pad = () => ch\\u0061nge();`, CALL],
+    [
+      "the program exports the whole package",
+      `export ${CHANGE} ${PLAIN}`,
+      `${CALL} export * from "pad";`,
+    ],
+    [
+      "it's the default export",
+      `${PLAIN} export default function change() { Math.max = () => 5; }`,
+      'import run from "pad"; export const load = async () => (run as any)();',
+    ],
+  ])("doesn't prove when %s", (_name, code, main) => {
+    expect(isProved(`${main} ${MAX_LAW}`, { "index.js": code }, { hasTypes: true })).toBe(false);
+    expect(isProved(`${main} ${OTHER_LAW}`, { "index.js": code }, { hasTypes: true })).toBe(true);
+  });
+});

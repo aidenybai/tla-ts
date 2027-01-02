@@ -1287,14 +1287,21 @@ export const createHeap = (
     });
   };
 
-  const listChangedKeys = (part: ts.Node | undefined, search: { isAssumed: boolean }) =>
+  const listChangedKeys = (
+    part: ts.Node | undefined,
+    search: Omit<ChangeSearchOptions, "isWhole">,
+  ) =>
     part === undefined
       ? createChanges([ANY_KEY])
-      : heap.listChanges(part, { isWhole: hasChangedBuiltins, isAssumed: search.isAssumed });
+      : heap.listChanges(part, {
+          isWhole: hasChangedBuiltins,
+          isAssumed: search.isAssumed,
+          isFollowed: search.isFollowed,
+        });
 
   const loseBuiltins = (part: LostPart) => {
     lostCause ??= new TlaUnknownValueError(part.cause.message);
-    const found = listChangedKeys(part.node, part);
+    const found = listChangedKeys(part.node, { isAssumed: part.isAssumed, isFollowed: false });
     addChanges(
       lostKeys,
       part.isAssumed
@@ -1312,9 +1319,8 @@ export const createHeap = (
   const skip = (skipped: Skipped, reach: Reach | undefined, isCallerReached: boolean) => {
     noteEffect();
     const changes = createChanges(reach?.builtinKeys);
-    if (heap.partMode === "refuse") {
-      addChanges(changes, listChangedKeys(skipped.part, { isAssumed: false }));
-    }
+    const isFollowed = heap.partMode !== "refuse";
+    addChanges(changes, listChangedKeys(skipped.part, { isAssumed: false, isFollowed }));
     addChanges(lostKeys, changes);
     if (isCallerReached) changes.builtins.add(ANY_KEY);
     hasLostModules ||= changes.functions.has(ANY_KEY) && reach?.isReplacingBuiltins !== false;
