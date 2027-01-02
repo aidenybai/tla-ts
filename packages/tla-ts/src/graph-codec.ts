@@ -694,7 +694,6 @@ export interface GraphReviver {
 
 export interface DecodeGraphOptions {
   onDeferred?: (object: object, key: string, value: unknown) => void;
-  deferredObjects?: Set<object>;
 }
 
 interface DeferredKeyEntry {
@@ -1228,7 +1227,6 @@ export const decodeGraph = (
   const [strings, shapes, numbers, segmentStarts = [], deferredShapes = [], lazyPoolStarts = []] =
     encoded.tables;
   const onDeferred = options?.onDeferred;
-  const deferredObjects = options?.deferredObjects;
   const isDeferredShape = new Uint8Array(shapes.length);
   const isDeferredOpShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) {
@@ -1385,7 +1383,6 @@ export const decodeGraph = (
     return entry;
   };
   const defer = (object: Record<string, unknown>, key: string, segment: number) => {
-    deferredObjects?.add(object);
     const entry = getDeferredKeyEntry(key);
     entry.segments.set(object, segment);
     Object.defineProperty(object, key, entry.descriptor);
@@ -1650,7 +1647,6 @@ export const decodeGraph = (
                 decodeSegment,
                 onDeferred,
               );
-              deferredObjects?.add(def);
             } else {
               const body = readBinary();
               const bodyRange = readRangeOrValBinary();
@@ -1877,7 +1873,7 @@ export const decodeGraph = (
               const isLocal = readBinary();
               const isRecursive = readBinary();
               const location = readBinary();
-              const def = new DeferredOperatorDefinition(
+              return new DeferredOperatorDefinition(
                 kind,
                 name,
                 params,
@@ -1890,8 +1886,6 @@ export const decodeGraph = (
                 decodeSegment,
                 onDeferred,
               );
-              deferredObjects?.add(def);
-              return def;
             }
             const body = readBinary();
             const bodyRange = readBinary();
@@ -2226,7 +2220,6 @@ export const decodeGraph = (
                   isRecursive,
                   location,
                 };
-          if (bodyVal instanceof LazyCell) deferredObjects?.add(def);
           if (isShared) slots[slot] = def;
           return def;
         }

@@ -30,8 +30,6 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 export const ENVIRONMENT_STOP =
   "tla-ts can't read this part of process.env without the learnKeys of the compiled spec";
 
-export const isEnvironmentStop = (message: string) => getAssertText(message) === ENVIRONMENT_STOP;
-
 interface LibraryStop {
   library: LearnedLibrary | undefined;
   firstMinor: number;

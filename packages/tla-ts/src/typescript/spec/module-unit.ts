@@ -1781,17 +1781,6 @@ const decodeCompiledProgramHeader = (
   };
 };
 
-export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImage | undefined => {
-  const hdr = parseProgramFixedHeader(buf);
-  if (hdr === undefined || buf.byteLength < hdr.totalFileBytes) return undefined;
-  return decodeCompiledProgramHeader(
-    buf,
-    hdr,
-    () => buf.subarray(hdr.bodyOffset, hdr.totalFileBytes),
-    { useLazyBody: false },
-  );
-};
-
 const MAX_MEMORY_PROGRAMS = 8;
 const memoryPrograms = new Map<string, WeakRef<CompiledProgramImage>>();
 let lastMemoryProgramKey: string | undefined;
@@ -2563,11 +2552,7 @@ export const loadCompiledFragmentsImage = (key: string): BinaryFragmentsImage | 
   }
 };
 
-export const saveCompiledFragmentsImage = (
-  key: string,
-  image: CompiledFragmentsImage,
-  overwrite = false,
-): void => {
+export const saveCompiledFragmentsImage = (key: string, image: CompiledFragmentsImage): void => {
   if (!areModuleUnitsEnabled()) return;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
@@ -2575,7 +2560,7 @@ export const saveCompiledFragmentsImage = (
   if (directory === undefined) return;
   const filePath = builtins.path.join(directory, `${key}.tlj`);
   try {
-    if (!overwrite && builtins.fs.existsSync(filePath)) return;
+    if (builtins.fs.existsSync(filePath)) return;
     const metaBytes = encodeBinaryFragmentsMeta(image.refPool, image.fragments);
     const extraMetaBytes =
       image.extraMetaJson !== undefined && image.extraMetaJson.length > 0
