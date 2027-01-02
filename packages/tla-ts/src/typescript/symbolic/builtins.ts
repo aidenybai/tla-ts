@@ -1158,6 +1158,9 @@ export const createGlobals = (
     if (typeof primitive === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
+    if (typeof primitive === "bigint") {
+      throw heap.createError("TypeError", "Cannot convert a BigInt value to a number");
+    }
     if (isPrimitive(primitive)) return Number(primitive);
     if (heap.isText(primitive)) {
       return Number(heap.toConcrete(primitive, "a string's conversion to a number"));
@@ -1172,7 +1175,8 @@ export const createGlobals = (
     1,
     (_receiver, args, newTarget) => {
       if (newTarget !== undefined) throw heap.refuse("a primitive's object");
-      return args.length === 0 ? 0 : toNumber(args[0]);
+      const value = args.length === 0 ? 0 : heap.toPrimitive(args[0], "number");
+      return typeof value === "bigint" ? Number(value) : toNumber(value);
     },
     Number,
   );

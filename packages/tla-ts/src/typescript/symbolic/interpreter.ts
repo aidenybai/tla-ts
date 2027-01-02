@@ -1120,9 +1120,17 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       return isTruthy(heap.call(method, right, [left]));
     }
     const hint = kind === Kind.PlusToken ? "default" : "number";
-    const first = heap.toPrimitive(left, hint);
-    const second = heap.toPrimitive(right, hint);
     const relation = RELATIONS.get(kind);
+    const first = heap.toPrimitive(left, hint);
+    if (
+      relation === undefined &&
+      kind !== Kind.PlusToken &&
+      right instanceof JsObject &&
+      heap.readTypeName(first) === "symbol"
+    ) {
+      throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
+    }
+    const second = heap.toPrimitive(right, hint);
     if (typeof first === "symbol" || typeof second === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }

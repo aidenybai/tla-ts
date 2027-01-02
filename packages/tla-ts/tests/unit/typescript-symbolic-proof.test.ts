@@ -2301,6 +2301,93 @@ export const isLucky = () => Math.random() < 0.5 || count >= 0;
     expect(source).toContain("/\\ \\A isChosen_1 \\in BOOLEAN : isLucky(isChosen_1)");
   });
 
+  it.each([
+    "Math.max(big, held)",
+    "Math.min(1, big, held)",
+    "Math.trunc(big)",
+    "Math.floor(big)",
+    "Math.ceil(big)",
+    "Math.round(big)",
+    "Math.abs(big)",
+    "isNaN(big)",
+    "isFinite(big)",
+    "[2, 1].sort(() => big)",
+    "(mark as number) - held",
+    "(mark as number) * held",
+    "(mark as number) & held",
+  ])("throws before it converts another value in %s", async (code) => {
+    const compile = async (claim: string) => {
+      const proof = await getProgramProof({
+        source: `import { TLA } from "tla";
+TLA.forall((isOn: boolean) => {
+  let count = 0;
+  let isThrown = false;
+  const big = 1n as unknown as number;
+  const mark: unknown = Symbol("mark");
+  const held = { valueOf: () => (count += 1) } as unknown as number;
+  try {
+    void (${code});
+  } catch (error) {
+    isThrown = error instanceof TypeError;
+  }
+  return isOn || ${claim};
+});
+`,
+        fileName: "spec.ts",
+      });
+      return proof.source;
+    };
+    expect(await compile("(isThrown && count === 0)")).toMatch(/ ==\s+TRUE/);
+    expect(await compile("(!isThrown || count > 0)")).not.toMatch(/ ==\s+TRUE/);
+  });
+
+  it("converts both sides of + and < before a symbol throws, and of - only the left", async () => {
+    const compile = async (claim: string) => {
+      const proof = await getProgramProof({
+        source: `import { TLA } from "tla";
+TLA.forall((value: unknown) => {
+  if (typeof value !== "symbol") return true;
+  const mark: unknown = Symbol("mark");
+  let log = "";
+  const create = (name: string) => ({ valueOf: () => ((log += name), 1) }) as unknown as number;
+  const attempt = (run: () => unknown) => {
+    try {
+      run();
+    } catch {
+      log += "!";
+    }
+  };
+  attempt(() => (mark as number) + create("a"));
+  attempt(() => (mark as number) < create("b"));
+  attempt(() => (mark as number) - create("c"));
+  attempt(() => (value as unknown as number) - create("d"));
+  attempt(() => Number(1n) - create("e"));
+  return log === "${claim}";
+});
+`,
+        fileName: "spec.ts",
+      });
+      return proof.source;
+    };
+    expect(await compile("a!b!!!e")).toMatch(/ ==\s+TRUE/);
+    expect(await compile("a!b!c!d!e")).not.toMatch(/ ==\s+TRUE/);
+  });
+
+  it("converts a BigInt with Number", async () => {
+    const compile = async (claim: string) => {
+      const proof = await getProgramProof({
+        source: `import { TLA } from "tla";
+const held = { valueOf: () => 7n };
+TLA.forall((isOn: boolean) => isOn || ${claim});
+`,
+        fileName: "spec.ts",
+      });
+      return proof.source;
+    };
+    expect(await compile("(Number(5n) === 5 && Number(held) === 7)")).toMatch(/ ==\s+TRUE/);
+    expect(await compile("Number(5n) === 6")).not.toMatch(/ ==\s+TRUE/);
+  });
+
   it("keeps the state that a package's closure holds", () => {
     const proof = compileSymbolicProofSpec({
       source: `import { createStore } from "store";
