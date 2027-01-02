@@ -3170,6 +3170,261 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each(["VARIABLE", "CONSTANT"])(
+    "charges a tuple that replaces a %s of an instance to the tuple when its comparison fails, as TLC does",
+    async (declaration) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE B ----\n${declaration} s\nA == s = 5\n====\nI == INSTANCE B WITH s <- <<x, x>>\nInit == x = 0\nNext == x' = 1 - x\nInv == I!A\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        "line 11, col 8 to line 11, col 10 of module M: 2",
+        "|line 8, col 27 to line 8, col 34 of module M: 2:4",
+        "||line 8, col 29 to line 8, col 29 of module M: 2",
+        "||line 8, col 32 to line 8, col 32 of module M: 2",
+        "|line 6, col 6 to line 6, col 10 of module M: 2",
+      ]);
+    },
+  );
+
+  it.each([
+    ["two", "a variable", "x", "I!K!A", ["|line 17, col 27 to line 17, col 27 of module M: 2"]],
+    ["two", "a tuple", "<<x, x>>", "I!K!A", ["|line 17, col 27 to line 17, col 34 of module M: 2"]],
+    [
+      "three",
+      "a variable",
+      "x",
+      "J!I!K!A",
+      [
+        "|line 18, col 27 to line 18, col 27 of module M: 2",
+        "|line 15, col 27 to line 15, col 27 of module M: 2",
+      ],
+    ],
+  ])(
+    "lists each substitution of %s nested instances when an operator is replaced by %s, as TLC does",
+    async (_count, _kind, value, call, outer) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nA == \\A e \\in {1, 2, 3} : Op(e) = Op(e)\n====\n---- MODULE C ----\nVARIABLE t\nK == INSTANCE B WITH s <- t\n====\n---- MODULE D ----\nVARIABLE u\nI == INSTANCE C WITH t <- u\n====\nI == INSTANCE C WITH t <- ${value}\nJ == INSTANCE D WITH u <- x\nInit == x = 0\nNext == x' = 1 - x\nInv == ${call}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        `line 21, col 8 to line 21, col ${7 + call.length} of module M: 2`,
+        ...outer,
+        "|line 11, col 27 to line 11, col 27 of module M: 2",
+        "|line 7, col 6 to line 7, col 39 of module M: 2",
+        "||line 7, col 27 to line 7, col 39 of module M: 6",
+        "||line 7, col 15 to line 7, col 23 of module M: 2:8",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "<<F(z), Call(F, z)>>",
+      [
+        "line 20, col 8 to line 20, col 12 of module M: 2",
+        "|line 17, col 31 to line 17, col 31 of module M: 2",
+        "|line 15, col 8 to line 15, col 52 of module M: 2",
+        "||line 15, col 18 to line 15, col 32 of module M: 2",
+        "|||line 8, col 18 to line 8, col 37 of module M: 2",
+        "||||line 8, col 20 to line 8, col 23 of module M: 4",
+        "||||line 8, col 26 to line 8, col 35 of module M: 2",
+        "|||||line 7, col 18 to line 7, col 21 of module M: 4",
+        "||line 15, col 37 to line 15, col 44 of module M: 2",
+        "|||line 15, col 39 to line 15, col 39 of module M: 2",
+        "||||line 15, col 18 to line 15, col 32 of module M: 4",
+        "|||line 15, col 42 to line 15, col 42 of module M: 2",
+        "||line 15, col 49 to line 15, col 52 of module M: 2",
+      ],
+    ],
+    [
+      "Call(F, z) = F(z)",
+      [
+        "line 20, col 8 to line 20, col 12 of module M: 2",
+        "|line 17, col 31 to line 17, col 31 of module M: 2",
+        "|line 15, col 8 to line 15, col 52 of module M: 2",
+        "||line 15, col 18 to line 15, col 32 of module M: 2",
+        "|||line 8, col 18 to line 8, col 34 of module M: 2",
+        "||||line 8, col 18 to line 8, col 27 of module M: 2",
+        "|||||line 7, col 18 to line 7, col 21 of module M: 4",
+        "||||line 8, col 31 to line 8, col 34 of module M: 4",
+        "||line 15, col 37 to line 15, col 44 of module M: 2",
+        "|||line 15, col 39 to line 15, col 39 of module M: 2",
+        "||||line 15, col 18 to line 15, col 32 of module M: 4",
+        "|||line 15, col 42 to line 15, col 42 of module M: 2",
+        "||line 15, col 49 to line 15, col 52 of module M: 2",
+      ],
+    ],
+  ])(
+    "counts the substitutes of an instance again for every call of its operator that %s passes on, as TLC does",
+    async (body, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE s\nOp(z) == s\nCall(F(_), z) == F(z)\nPass(F(_), z) == ${body}\n====\n---- MODULE Outer ----\nVARIABLE t\nSame(z) == z\nWhole(z) == t\nJ == INSTANCE Inner WITH s <- t\nVal == (LET w == J!Pass(J!Op, 1) IN <<w, t>>) # <<>>\n====\nI == INSTANCE Outer WITH t <- x\nInit == x = 1\nNext == x' = 3 - x\nInv == I!Val\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it("counts both substitutes of an operator of nested instances that is an argument, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x\n---- MODULE N1 ----\nVARIABLES b1\n---- MODULE N0 ----\nVARIABLE a1\nZero == a1\nCond(z) == IF z = a1 THEN a1 ELSE 7\n====\nD == INSTANCE N0 WITH a1 <- b1\n====\nI == INSTANCE N1 WITH b1 <- x\nInit == x = 0\nNext == I!D!Cond(I!D!Zero) = 1 /\\ x' = 1 - x\n====`,
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 15, col 9 to line 15, col 30 of module M: 1",
+      "|line 15, col 9 to line 15, col 26 of module M: 1",
+      "||line 9, col 12 to line 9, col 35 of module M: 1",
+      "||line 15, col 18 to line 15, col 25 of module M: 1",
+      "|||line 13, col 29 to line 13, col 29 of module M: 2",
+      "|||line 11, col 29 to line 11, col 30 of module M: 2",
+      "|||line 8, col 9 to line 8, col 10 of module M: 1",
+      "line 15, col 35 to line 15, col 44 of module M: 0",
+    ]);
+  });
+
+  it("counts the substitutes that a guard of a nested instance's action reads for every read, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE N1 ----\nVARIABLE b1\n---- MODULE N0 ----\nVARIABLE a1\nZero == a1\nTest == a1 = Zero\n====\nD == INSTANCE N0 WITH a1 <- b1\n====\nI == INSTANCE N1 WITH b1 <- -x\nInit == x = 0\nNext == I!D!Test /\\ x' = 1 - x\n====`,
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 13, col 29 to line 13, col 30 of module M: 4",
+      "line 11, col 29 to line 11, col 30 of module M: 4",
+      "line 9, col 9 to line 9, col 17 of module M: 4",
+      "|line 9, col 9 to line 9, col 10 of module M: 2",
+      "|line 9, col 14 to line 9, col 17 of module M: 2",
+      "line 15, col 21 to line 15, col 30 of module M: 2",
+    ]);
+  });
+
+  it("covers a LAMBDA that calls an operator an instance replaces by another LAMBDA, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE t\nCONSTANT H(_, _)\nMap(G(_), S) == {G(e) : e \\in S}\nVal == Map(LAMBDA e : H(e, t), {1, 2, 3})\n====\nI == INSTANCE Inner WITH t <- x, H <- LAMBDA a, b : a + b\nInit == x = 0\nNext == x' = 1 - x\nInv == I!Val # {}\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 13, col 8 to line 13, col 17 of module M: 2",
+      "|line 13, col 8 to line 13, col 12 of module M: 2",
+      "||line 10, col 31 to line 10, col 31 of module M: 2",
+      "||line 8, col 8 to line 8, col 41 of module M: 2",
+      "|||line 7, col 17 to line 7, col 32 of module M: 2",
+      "||||line 7, col 18 to line 7, col 21 of module M: 6",
+      "|||||line 7, col 20 to line 7, col 20 of module M: 6",
+      "|||||line 8, col 23 to line 8, col 29 of module M: 24",
+      "||||||line 8, col 25 to line 8, col 25 of module M: 6",
+      "||||||line 8, col 28 to line 8, col 28 of module M: 6",
+      "||||line 7, col 31 to line 7, col 31 of module M: 2",
+      "|||line 8, col 23 to line 8, col 29 of module M: 24",
+      "||||line 8, col 25 to line 8, col 25 of module M: 6",
+      "||||line 8, col 28 to line 8, col 28 of module M: 6",
+      "|||line 8, col 32 to line 8, col 40 of module M: 2:8",
+      "|line 13, col 16 to line 13, col 17 of module M: 2",
+    ]);
+  });
+
+  it.each(["t", "Whole(1)"])(
+    "covers an operator passed to another operator of an instance that replaces s by %s in an outer instance, as TLC does",
+    async (substitute) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE s\nOp(z) == s\nCall(F(_), z) == F(z)\nPass(F(_), z) == Call(F, z)\n====\n---- MODULE Outer ----\nVARIABLE t\nSame(z) == z\nWhole(z) == t\nJ == INSTANCE Inner WITH s <- ${substitute}\nVal == (LET w == J!Pass(J!Op, 1) IN <<w, t>>) # <<>>\n====\nI == INSTANCE Outer WITH t <- [f |-> x]\nInit == x = 1\nNext == x' = 3 - x\nInv == I!Val\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        "line 20, col 8 to line 20, col 12 of module M: 2",
+        "|line 17, col 31 to line 17, col 39 of module M: 2",
+        "|line 15, col 8 to line 15, col 52 of module M: 2",
+        "||line 15, col 18 to line 15, col 32 of module M: 2",
+        "|||line 8, col 18 to line 8, col 27 of module M: 2",
+        "||||line 7, col 18 to line 7, col 21 of module M: 4",
+        "||line 15, col 37 to line 15, col 44 of module M: 2",
+        "||line 15, col 49 to line 15, col 52 of module M: 2",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "an instance binds",
+      "I == INSTANCE B WITH s <- [a |-> x]",
+      "I!A",
+      "col 27 to line 10, col 35",
+    ],
+    [
+      "an instance with a parameter has",
+      "P(n) == INSTANCE B WITH s <- x",
+      "P(3)!A",
+      "col 30 to line 10, col 30",
+    ],
+  ])(
+    "covers the body of an operator that %s when it is passed as an argument, as TLC does",
+    async (_title, instance, call, columns) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nCall(F(_), z) == F(z)\nA == \\A e \\in {1, 2, 3} : Call(Op, e) = Call(Op, e)\n====\n${instance}\nInit == x = 0\nNext == x' = 1 - x\nInv == ${call}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        `line 13, col 8 to line 13, col ${7 + call.length} of module M: 2`,
+        `|line 10, ${columns} of module M: 2`,
+        "|line 8, col 6 to line 8, col 51 of module M: 2",
+        "||line 8, col 27 to line 8, col 51 of module M: 6",
+        "|||line 8, col 27 to line 8, col 37 of module M: 6",
+        "|||line 8, col 41 to line 8, col 51 of module M: 6",
+        "||||line 7, col 18 to line 7, col 21 of module M: 12",
+        "||||line 6, col 10 to line 6, col 10 of module M: 6",
+        "||line 8, col 15 to line 8, col 23 of module M: 2:8",
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "<<t, t>>",
+      "u",
+      "I!K!A",
+      [
+        "line 17, col 27 to line 17, col 27 of module M: 12",
+        "line 11, col 27 to line 11, col 34 of module M: 6",
+      ],
+    ],
+    [
+      "<<t, t>>",
+      "u",
+      "J!I!K!A",
+      [
+        "line 18, col 27 to line 18, col 27 of module M: 12",
+        "line 15, col 27 to line 15, col 27 of module M: 12",
+        "line 11, col 27 to line 11, col 34 of module M: 6",
+      ],
+    ],
+    [
+      "t",
+      "<<u, u>>",
+      "J!I!K!A",
+      [
+        "line 18, col 27 to line 18, col 27 of module M: 12",
+        "line 15, col 27 to line 15, col 34 of module M: 6",
+        "line 11, col 27 to line 11, col 27 of module M: 6",
+      ],
+    ],
+  ])(
+    "counts each substitution once when nested instances replace s by %s and t by %s in %s, as TLC does",
+    async (inner, outer, call, substitutions) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nA == \\A e \\in {1, 2, 3} : [f |-> e] # [f |-> Op(e), g |-> 1]\n====\n---- MODULE C ----\nVARIABLE t\nK == INSTANCE B WITH s <- ${inner}\n====\n---- MODULE D ----\nVARIABLE u\nI == INSTANCE C WITH t <- ${outer}\n====\nI == INSTANCE C WITH t <- x\nJ == INSTANCE D WITH u <- x\nInit == x = 0\nNext == ${call} /\\ x' = 1 - x\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual([
+        ...substitutions,
+        "line 7, col 27 to line 7, col 60 of module M: 12",
+        "|line 7, col 27 to line 7, col 35 of module M: 6",
+        "|line 7, col 39 to line 7, col 60 of module M: 6",
+        "line 7, col 15 to line 7, col 23 of module M: 2:8",
+        `line 20, col ${13 + call.length} to line 20, col ${22 + call.length} of module M: 2`,
+      ]);
+    },
+  );
+
   it.each([
     ["CONSTRAINT", 3, 1],
     ["ACTION_CONSTRAINT", 4, 2],
@@ -26157,6 +26412,233 @@ Next == /\\ x = 0
       "|||||line 9, col 33 to line 9, col 33 of module G: 2",
       "|||||line 9, col 40 to line 9, col 58 of module G: 4",
       "||||line 9, col 10 to line 9, col 13 of module G: 2",
+    ]);
+  });
+
+  it.each([
+    [
+      "two middles",
+      "J == INSTANCE Middle WITH t <- u\nK == INSTANCE Middle WITH t <- u + 3\nC == J!B + K!B",
+      "O == INSTANCE Outer WITH u <- x",
+      "O!C",
+      [
+        "line 24, col 9 to line 24, col 26 of module M: 1",
+        "line 24, col 31 to line 24, col 37 of module M: 1",
+        "|line 24, col 31 to line 24, col 33 of module M: 1",
+        "||line 22, col 31 to line 22, col 31 of module M: 1",
+        "||line 20, col 6 to line 20, col 14 of module M: 1",
+        "|||line 20, col 6 to line 20, col 8 of module M: 1",
+        "|||line 20, col 12 to line 20, col 14 of module M: 1",
+        "||||line 19, col 32 to line 19, col 36 of module M: 1",
+        "||||line 16, col 6 to line 16, col 8 of module M: 1",
+        "|||||line 15, col 31 to line 15, col 35 of module M: 2",
+        "|||||line 13, col 6 to line 13, col 10 of module M: 1",
+      ],
+    ],
+    [
+      "two outers",
+      "J == INSTANCE Middle WITH t <- u + u\nC == J!B",
+      "O == INSTANCE Outer WITH u <- x\nP == INSTANCE Outer WITH u <- y + 1",
+      "O!C + P!C",
+      [
+        "line 24, col 9 to line 24, col 26 of module M: 1",
+        "line 24, col 31 to line 24, col 43 of module M: 1",
+        "|line 24, col 31 to line 24, col 39 of module M: 1",
+        "||line 24, col 31 to line 24, col 33 of module M: 1",
+        "||line 24, col 37 to line 24, col 39 of module M: 1",
+        "|||line 22, col 31 to line 22, col 35 of module M: 1",
+        "|||line 19, col 6 to line 19, col 8 of module M: 1",
+        "||||line 18, col 32 to line 18, col 36 of module M: 2",
+        "||||line 16, col 6 to line 16, col 8 of module M: 1",
+        "|||||line 15, col 31 to line 15, col 35 of module M: 2",
+        "|||||line 13, col 6 to line 13, col 10 of module M: 1",
+      ],
+    ],
+  ])(
+    "counts a substitute three instances deep apart from its reads with %s",
+    async (_title, middle, outer, step, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nEXTENDS Naturals\nVARIABLE u\n---- MODULE Middle ----\nEXTENDS Naturals\nVARIABLE t\n---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLE s\nA == s + 1\n====\nI == INSTANCE Inner WITH s <- t + t\nB == I!A\n====\n${middle}\n====\n${outer}\nInit == x = 1 /\\ y = 1\nNext == UNCHANGED <<x, y>> /\\ ${step} > 0\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "an expression of the outer instance's parameters",
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nEXTENDS Naturals\nCONSTANT H(_, _)\nVARIABLE t\n---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLE s\nA == s' = s\n====\nI == INSTANCE Inner WITH s <- t\nJ(k) == INSTANCE Inner WITH s <- H(t, k)\nB == J(1)!A\n====\nAdd(a, b) == a + b\nO == INSTANCE Outer WITH t <- x, H <- Add\nInit == x = 1 /\\ y = 1\nNext == y' = y /\\ x' = x /\\ O!B\n====`,
+      [
+        "line 20, col 9 to line 20, col 24 of module M: 1",
+        "line 20, col 29 to line 20, col 31 of module M: 1",
+        "|line 18, col 31 to line 18, col 31 of module M: 2",
+        "|line 15, col 6 to line 15, col 11 of module M: 1",
+        "||line 14, col 34 to line 14, col 40 of module M: 8",
+        "|||line 14, col 36 to line 14, col 36 of module M: 2",
+        "|||line 14, col 39 to line 14, col 39 of module M: 2",
+        "||line 11, col 6 to line 11, col 11 of module M: 1",
+      ],
+    ],
+    [
+      "a LAMBDA of the outer module",
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nEXTENDS Naturals\nVARIABLE t\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT F(_, _)\nVARIABLE s\nA == s' = F(s, 0)\n====\nI == INSTANCE Inner WITH s <- t, F <- LAMBDA p, q : p + q\nB == I!A\n====\nO == INSTANCE Outer WITH t <- x\nInit == x = 1 /\\ y = 1\nNext == y' = y /\\ O!B\n====`,
+      [
+        "line 18, col 9 to line 18, col 14 of module M: 1",
+        "line 16, col 31 to line 16, col 31 of module M: 1",
+        "line 13, col 31 to line 13, col 31 of module M: 1",
+        "line 11, col 6 to line 11, col 17 of module M: 1",
+        "|line 11, col 11 to line 11, col 17 of module M: 4",
+        "||line 11, col 13 to line 11, col 13 of module M: 1",
+      ],
+    ],
+    [
+      "an operator of the outer module",
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nEXTENDS Naturals\nVARIABLE t\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT F(_, _)\nVARIABLE s\nA == s' = F(s, 0)\n====\nG(a, b) == a + b\nI == INSTANCE Inner WITH s <- t, F <- G\nB == I!A\n====\nO == INSTANCE Outer WITH t <- x\nInit == x = 1 /\\ y = 1\nNext == y' = y /\\ O!B\n====`,
+      [
+        "line 19, col 9 to line 19, col 14 of module M: 1",
+        "line 17, col 31 to line 17, col 31 of module M: 1",
+        "line 14, col 31 to line 14, col 31 of module M: 1",
+        "line 11, col 6 to line 11, col 17 of module M: 1",
+        "|line 11, col 11 to line 11, col 17 of module M: 4",
+        "||line 11, col 13 to line 11, col 13 of module M: 1",
+      ],
+    ],
+    [
+      "a condition of the action",
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nEXTENDS Naturals\nVARIABLES t, u\n---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLES s, b\nA == b /\\ s' = s\n====\nI == INSTANCE Inner WITH s <- u, b <- t < 5 /\\ t > 0\nB == I!A\n====\nO == INSTANCE Outer WITH t <- y, u <- x\nInit == x = 1 /\\ y = 1\nNext == y' = y /\\ O!B\n====`,
+      [
+        "line 17, col 9 to line 17, col 14 of module M: 1",
+        "line 15, col 31 to line 15, col 31 of module M: 2",
+        "line 15, col 39 to line 15, col 39 of module M: 1",
+        "line 13, col 6 to line 13, col 8 of module M: 1",
+      ],
+    ],
+    [
+      "a LET in one instance",
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLES s, b\nA == b /\\ s' = s\n====\nI == INSTANCE Inner WITH s <- x, b <- LET r == y + 1 IN r < 9\nInit == x = 1 /\\ y = 1\nNext == y' = y /\\ I!A\n====`,
+      ["line 11, col 9 to line 11, col 21 of module M: 1"],
+    ],
+  ])("counts a substitute in its own place when it is %s", async (_title, source, expected) => {
+    const lines = await getCoverageLines(source, "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE");
+    expect(lines?.at(-1)).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "an argument that reads it through the instance",
+      `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nVal == s + C\nOp(a) == a + C\n====\nI == INSTANCE Inner WITH s <- x, C <- K\nInit == x = 1\nNext == x' = x /\\ \\A i \\in 1..2 : I!Op(I!Val) >= i\n====`,
+      "CONSTANT K = 1\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      [
+        "line 14, col 9 to line 14, col 14 of module M: 1",
+        "line 14, col 19 to line 14, col 50 of module M: 1",
+        "|line 14, col 35 to line 14, col 50 of module M: 2",
+        "||line 14, col 35 to line 14, col 45 of module M: 2",
+        "|||line 10, col 10 to line 10, col 14 of module M: 2",
+        "|||line 14, col 40 to line 14, col 44 of module M: 2",
+        "||||line 12, col 31 to line 12, col 31 of module M: 2",
+        "||||line 12, col 39 to line 12, col 39 of module M: 4",
+        "||||line 9, col 8 to line 9, col 12 of module M: 2",
+        "||line 14, col 50 to line 14, col 50 of module M: 2",
+        "|line 14, col 28 to line 14, col 31 of module M: 1",
+      ],
+    ],
+    [
+      "an operator that is only the constant",
+      `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nVal == s + C\nOp(a) == C\n====\nI == INSTANCE Inner WITH s <- x, C <- K\nInit == x = 1\nNext == x' = x /\\ \\A i \\in 1..2 : I!Op(x) + I!Val >= i\n====`,
+      "CONSTANT K = 1\nINIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      [
+        "line 14, col 9 to line 14, col 14 of module M: 1",
+        "line 14, col 19 to line 14, col 54 of module M: 1",
+        "|line 14, col 35 to line 14, col 54 of module M: 2",
+        "||line 14, col 35 to line 14, col 49 of module M: 2",
+        "|||line 14, col 35 to line 14, col 41 of module M: 2",
+        "|||line 14, col 45 to line 14, col 49 of module M: 2",
+        "||||line 12, col 31 to line 12, col 31 of module M: 2",
+        "||||line 12, col 39 to line 12, col 39 of module M: 4",
+        "||||line 9, col 8 to line 9, col 12 of module M: 2",
+        "||line 14, col 54 to line 14, col 54 of module M: 2",
+        "|line 14, col 28 to line 14, col 31 of module M: 1",
+      ],
+    ],
+    [
+      "the argument of a property",
+      `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\n---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nBox == [][s' >= C]_s\n====\nCV == 1 + 0\nJ(c) == INSTANCE Inner WITH s <- x, C <- c\nInit == x = 1\nNext == x < 4 /\\ x' = x + K\nSpec == Init /\\ [][Next]_x\nProp == J(K)!Box\n====`,
+      "CONSTANT K <- CV\nSPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+      [
+        "line 12, col 34 to line 12, col 34 of module M: 3",
+        "line 12, col 42 to line 12, col 42 of module M: 3",
+        "line 9, col 10 to line 9, col 20 of module M: 3",
+      ],
+    ],
+  ])(
+    "counts an instance's constant where TLC does when it is read by %s",
+    async (_title, source, config, expected) => {
+      const lines = await getCoverageLines(source, config);
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["two", "I!K!A", ["|line 17, col 27 to line 17, col 27 of module M: 2"]],
+    [
+      "three",
+      "J!I!K!A",
+      [
+        "|line 18, col 27 to line 18, col 27 of module M: 2",
+        "|line 15, col 27 to line 15, col 27 of module M: 2",
+      ],
+    ],
+  ])(
+    "covers an operator that %s nested instances replace by a tuple of the outer variable",
+    async (_count, call, outer) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE B ----\nVARIABLE s\nOp(z) == s\nA == \\A e \\in {1, 2, 3} : Op(e) = Op(e)\n====\n---- MODULE C ----\nVARIABLE t\nK == INSTANCE B WITH s <- <<t, t>>\n====\n---- MODULE D ----\nVARIABLE u\nI == INSTANCE C WITH t <- u\n====\nI == INSTANCE C WITH t <- x\nJ == INSTANCE D WITH u <- x\nInit == x = 0\nNext == x' = 1 - x\nInv == ${call}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      );
+      expect(lines?.at(-1)).toEqual([
+        `line 21, col 8 to line 21, col ${7 + call.length} of module M: 2`,
+        ...outer,
+        "|line 11, col 27 to line 11, col 34 of module M: 2",
+        "|line 7, col 6 to line 7, col 39 of module M: 2",
+        "||line 7, col 27 to line 7, col 39 of module M: 6",
+        "||line 7, col 15 to line 7, col 23 of module M: 2:8",
+      ]);
+    },
+  );
+
+  it("counts the substitute of the innermost of three nested instances once when it calls an operator whose body is the outer substitute, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n---- MODULE Outer ----\nVARIABLE u\n---- MODULE Middle ----\nVARIABLE t\nWhole(z) == t\n---- MODULE Inner ----\nVARIABLE s\nGet == s\n====\nK == INSTANCE Inner WITH s <- Whole(2)\n====\nJ == INSTANCE Middle WITH t <- <<u, u>>\n====\nId(z) == z\nConst(z) == y\nI == INSTANCE Outer WITH u <- Const(1)\nInit == x = 0 /\\ y \\in {0, 1}\nNext == {I!J!Whole(1) : k \\in {1, 2}} # {} /\\ x' = 1 - x /\\ y' = y\nInv == I!J!K!Get # <<4, 4>>\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.slice(-2).flat()).toEqual([
+      "line 21, col 9 to line 21, col 42 of module M: 8",
+      "|line 21, col 9 to line 21, col 37 of module M: 4",
+      "||line 21, col 10 to line 21, col 21 of module M: 8",
+      "||line 21, col 31 to line 21, col 36 of module M: 4:12",
+      "|line 21, col 41 to line 21, col 42 of module M: 4",
+      "line 21, col 47 to line 21, col 56 of module M: 4",
+      "line 21, col 61 to line 21, col 66 of module M: 4",
+      "line 22, col 8 to line 22, col 27 of module M: 4",
+    ]);
+  });
+
+  it("counts the argument of an operator call that replaces a variable of nested instances for every call when the outer instance has a parameter, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n---- MODULE N2 ----\nVARIABLE c\nSame(z) == z\n---- MODULE N1 ----\nVARIABLE b\n---- MODULE N0 ----\nVARIABLE a\nWhole(z) == a\nPair(z) == <<a, z>>\n====\nD == INSTANCE N0 WITH a <- [f |-> b]\n====\nD == INSTANCE N1 WITH b <- Same(c)\n====\nI(n) == INSTANCE N2 WITH c <- x\nInit == x = 0\nNext == x' = 1 - x\nInv == <<I(1)!D!D!Whole(1), I(1)!D!D!Pair(1)>> # <<>>\n====`,
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 21, col 8 to line 21, col 53 of module M: 2",
+      "|line 21, col 8 to line 21, col 46 of module M: 2",
+      "||line 21, col 10 to line 21, col 26 of module M: 2",
+      "||line 21, col 29 to line 21, col 44 of module M: 2",
+      "|||line 18, col 31 to line 18, col 31 of module M: 4",
+      "|||line 16, col 28 to line 16, col 34 of module M: 4",
+      "|||line 14, col 28 to line 14, col 36 of module M: 4",
+      "|||line 12, col 12 to line 12, col 19 of module M: 2",
+      "|line 21, col 50 to line 21, col 53 of module M: 2",
     ]);
   });
 
