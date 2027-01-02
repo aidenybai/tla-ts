@@ -150,14 +150,24 @@ void import("./cli/shared").then(async (shared) => {
   process.stderr.write = getWrite(2, held);
   // V8's Sparkplug compiles warm functions to baseline code that a short TLA+ check's cold front end never repays.
   if (!isProgram && process.argv[2] !== "prove") setFlagsFromString("--no-sparkplug");
+  const isProof = isProgram && args[0] === "tlapm";
+  // V8 compiles a whole script under --no-lazy, and a proof calls few of TypeScript's functions.
+  if (isProof) await import("@typescript/typescript6");
   // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.
   if (isCompileCached) setFlagsFromString("--no-lazy");
-  return Promise.all([import("./cli/run"), isProgram && import("./js-tla-native")]).then(
-    async (modules) => {
-      setFlagsFromString("--lazy");
-      await modules[0].runCli(held);
-      // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
-      if (!isProgram) process.exit();
-    },
-  );
+  return Promise.all([
+    import("./cli/run"),
+    isProof
+      ? Promise.all([
+          import("./cli/tlapm"),
+          import("./typescript/program-proof"),
+          import("./typescript/symbolic/proof"),
+        ])
+      : isProgram && import("./js-tla-native"),
+  ]).then(async (modules) => {
+    setFlagsFromString("--lazy");
+    await modules[0].runCli(held);
+    // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
+    if (!isProgram) process.exit();
+  });
 });
