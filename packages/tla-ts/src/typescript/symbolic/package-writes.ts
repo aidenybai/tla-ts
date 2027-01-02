@@ -10,6 +10,7 @@ import {
   findPossibleWrites,
   isNamingBuiltin,
   isSharedName,
+  SPACE,
   type PossibleWrites,
 } from "./possible-writes";
 import { getOutermostCast, getWrittenTarget } from "./read-state";
@@ -486,7 +487,12 @@ const findWriting = (file: ts.SourceFile) => {
   return { writes, declarations };
 };
 
-const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?(["'])(?!\s|\$\{)([^"'\n]+)\1/g;
+const SPECIFIER = new RegExp(
+  String.raw`\b(?:(?:from|import)${SPACE}(?=["'])|(?:import|require)${SPACE}(?:\?\.${SPACE})?\(${SPACE})(["'\x60])(?!\s|\$\{)([^"'\x60\n]+)\1`,
+  "g",
+);
+
+const RELATIVE_PATH = /(["'`])(\.{1,2}\/[^"'`\n]+)\1/g;
 
 export interface PackageSearch {
   /** Searches the text of each new file of a package, and of the packages that it loads, with undefined for a file that may write every key. A file may write each key that `listWrites` lists for it. */
@@ -555,15 +561,26 @@ export const createPackageSearch = (
     return findPath(createRequireLiteral(from, text), { isRequire });
   };
 
+  const listLoaded = (path: string, text: string) => {
+    const named = new Set<string>();
+    const loaded = new Set<string | undefined>();
+    for (const match of text.matchAll(SPECIFIER)) {
+      named.add(match[2]);
+      loaded.add(findLoaded(path, match[2], match[0].startsWith("require")));
+    }
+    for (const match of text.matchAll(RELATIVE_PATH)) {
+      if (!named.has(match[2])) loaded.add(findLoaded(path, match[2], true));
+    }
+    return [...loaded].filter((found) => found !== undefined);
+  };
+
   const readFile = (path: string): PackageFile => {
     const known = files.get(path);
     if (known !== undefined) return known;
     const text = system.readFile(path) ?? "";
     const found = {
       text: isNamingBuiltin(text) ? text : undefined,
-      loaded: [...text.matchAll(SPECIFIER)].flatMap(
-        (match) => findLoaded(path, match[2], match[0].startsWith("require")) ?? [],
-      ),
+      loaded: listLoaded(path, text),
       written: undefined,
     };
     files.set(path, found);

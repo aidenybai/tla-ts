@@ -22,7 +22,7 @@ const MENTION = new RegExp(
 /** Whether a text names one of JavaScript's own objects outside a call, a check or a class that extends it. */
 export const isNamingBuiltin = (text: string) => MENTION.test(text);
 
-const SPACE = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\n]*\n)*`;
+export const SPACE = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\n]*\n)*`;
 
 const CLEAR_SPACE = String.raw`(?:[ \t\r\xa0]|(?<!//[^\n]*)\n)*`;
 

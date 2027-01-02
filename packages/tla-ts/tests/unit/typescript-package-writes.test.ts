@@ -285,6 +285,51 @@ it("finds a folder that a package requires and that names its own main file", ()
   expect(isProvedOnDisk({ ...files, "deep/start.js": files["deep/index.js"] })).toBe(true);
 });
 
+describe("a package's function that loads a file with", () => {
+  const SCRIPT_MANIFEST = '{ "name": "pad", "exports": "./index.js" }';
+  const MODULE_MANIFEST = '{ "name": "pad", "type": "module", "exports": "./index.js" }';
+
+  it.each([
+    "require(`./deep.js`)",
+    "require(`./deep`)",
+    'require(/* now */ "./deep.js")',
+    'require( // now\n"./deep.js")',
+    'require?.("./deep.js")',
+    '(0, require)("./deep.js")',
+    'require.call(module, "./deep.js")',
+    'require(text ? "./deep.js" : "./other.js")',
+    'require(require.resolve("./deep.js"))',
+    'require("node:module").createRequire(__filename)("./deep.js")',
+    "require(`deep-pad`)",
+  ])("%s is searched", (call) => {
+    const files = {
+      "package.json": SCRIPT_MANIFEST,
+      "index.js": `exports.pad = (text) => ${call}(text);`,
+      "node_modules/deep-pad/package.json": '{ "name": "deep-pad", "main": "index.js" }',
+    };
+    const getFiles = (code: string) => ({
+      ...files,
+      "deep.js": code,
+      "node_modules/deep-pad/index.js": code,
+    });
+    expect(isProvedOnDisk(getFiles(BREAKING_SCRIPT))).toBe(false);
+    expect(isProvedOnDisk(getFiles("module.exports = (text) => text;"))).toBe(true);
+  });
+
+  it.each([
+    'import { pad as run } from /* now */ "./deep.js"; export const pad = (text) => run(text);',
+    'export { pad } from // now\n"./deep.js";',
+    "export const pad = async (text) => (await import(`./deep.js`)).pad(text);",
+    'export const pad = async (text) => (await import(/* now */ "./deep.js")).pad(text);',
+    'const name = "./deep.js"; export const pad = async (text) => (await import(name)).pad(text);',
+    'export const pad = async (text) => (await import(new URL("./deep.js", import.meta.url).href)).pad(text);',
+  ])("%s is searched", (code) => {
+    const files = { "package.json": MODULE_MANIFEST, "index.js": code };
+    expect(isProvedOnDisk({ ...files, "deep.js": BREAKING })).toBe(false);
+    expect(isProvedOnDisk({ ...files, "deep.js": PLAIN })).toBe(true);
+  });
+});
+
 it("finds a file that a package imports with a query", () => {
   const files = {
     "package.json": '{ "name": "pad", "type": "module", "exports": "./index.js" }',
