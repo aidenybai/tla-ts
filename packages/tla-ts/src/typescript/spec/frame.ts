@@ -57,6 +57,7 @@ import { createModuleExports, type ExportBinding } from "./module-exports";
 import { getFocusUse } from "./dom-focus";
 import { findMemberNames, isOwnFile } from "./dom-names";
 import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
+import { listUnreadClaims, UNREAD_CLAIM } from "../unread-claims";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import {
@@ -5288,7 +5289,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           `tla-ts renders ${shownName} without the ${plan.unread} optional props it doesn't read by name`,
         ]),
   ];
-  const notes: string[] = [];
+  const notes = listUnreadClaims(sourceFile, program.sourceFiles, checker).map(
+    (claim) => `${UNREAD_CLAIM}${claim}`,
+  );
   if (options.isTypeChecked === true && !program.hasNullChecks) {
     notes.push(
       "tla-ts checks no type of this program, whose TypeScript project turns strictNullChecks off",

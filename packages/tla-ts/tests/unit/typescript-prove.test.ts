@@ -48,6 +48,31 @@ describe("prove proves the invariants of the TypeScript that compile compiled", 
     expect(reported).toHaveLength(19);
   });
 
+  it.each([
+    ["names none of", 'export { put } from "./other.ts";', 2],
+    ["exports", 'export * from "./other.ts";', 0],
+  ])("counts the claims of another module when a program %s them", async (_title, code, count) => {
+    const source = `import { TLA } from "tla";
+${code}
+export const isEven = TLA.forall((value: 0 | 1) => (value * 2) % 2 === 0);
+`;
+    const other = `import { TLA } from "tla";
+export const put = (size: 0 | 1) => size + 1;
+TLA.contract(put, ({ exit }) => exit.ok);
+export const isSmall = TLA.forall((size: 0 | 1) => size < 2);
+`;
+    const spec = await compile({
+      source,
+      fileName: "/main.ts",
+      files: new Map([
+        ["/main.ts", source],
+        ["/other.ts", other],
+      ]),
+    });
+    const result = await prove({ ...spec, cache: false });
+    expect(result.missingProofCount).toBe(count);
+  });
+
   it("proves the TLA+ of a spec whose source isn't the one compile compiled", async () => {
     const spec = await compileFixture(join(PROOFS, "counter.ts"));
     const result = await prove({

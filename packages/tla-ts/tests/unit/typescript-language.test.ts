@@ -1531,6 +1531,46 @@ export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
     expect(result.status).toBe(0);
   });
 
+  const OTHER = `export const put = (size: 0 | 1) => size + 1;
+TLA.contract(put, ({ args, exit }) => exit.ok && exit.value === args[0]);
+export const isSmall = TLA.forall((size: 0 | 1) => size < 1);
+`;
+
+  const MAIN = `export const add = (size: 0 | 1) => size + 1;
+TLA.contract(add, ({ args, exit }) => exit.ok && exit.value === args[0] + 1);
+`;
+
+  it.each([
+    ["exports the function by its name", 'export { put } from "./other.ts";'],
+    ["imports the function", 'import { put } from "./other.ts";\nexport const run = () => put(0);'],
+    ["imports the module", 'import "./other.ts";'],
+  ])(
+    "says which claims of another module it leaves out when a program %s",
+    async (_title, code) => {
+      const results = await runBoth({ "main.ts": `${code}\n${MAIN}`, "other.ts": OTHER });
+      for (const name of ["putContract", "isSmall"]) {
+        expect(results.checked.output).toMatch(
+          new RegExp(
+            `tla-ts leaves out ${name} in \\S*other\\.ts, which main\\.ts doesn't export\\n`,
+          ),
+        );
+        expect(results.proved.output).toMatch(
+          new RegExp(`not proved: ${name} in \\S*other\\.ts, which main\\.ts doesn't export\\n`),
+        );
+      }
+      expect([results.checked.status, results.proved.status]).toEqual([0, 0]);
+    },
+  );
+
+  it("checks the claims of another module that a program exports with a star", async () => {
+    const results = await runBoth({
+      "main.ts": `export * from "./other.ts";\n${MAIN}`,
+      "other.ts": OTHER,
+    });
+    expect(results.checked.output + results.proved.output).not.toContain("doesn't export");
+    expect([results.checked.status, results.proved.status]).toEqual([12, 3]);
+  });
+
   it.each([
     ["holds", "beside a law", "=== 1", "TLA.forall((value: 0 | 1) => value < 2);\n", 0, 0],
     ["fails", "beside a law", "=== 2", "TLA.forall((value: 0 | 1) => value < 2);\n", 12, 3],
