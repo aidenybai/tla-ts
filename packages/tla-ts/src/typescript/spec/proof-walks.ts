@@ -3,7 +3,7 @@ import { applyFunction, createRecord, updateFunction, type Value } from "../../v
 import { getProperties } from "./proof-arrays";
 import { writeSumLemmas } from "./proof-callbacks";
 import { createJsInteger, getInteger } from "./proof-shapes";
-import { findRanges, getRangeText, isWithinRanges } from "./proof-loops";
+import { findRanges, getRangeText, isWithinRanges, type ProofVariables } from "./proof-loops";
 import {
   addLinear,
   createBooleanSymbol,
@@ -336,8 +336,8 @@ const getBounds = (summary: WalkSummary): string[] => [
   ),
 ];
 
-/** Summarizes each walk that reduces a symbolic sequence to a sum, over the variables parameters that proofs bind. */
-export const createWalkSummaries = (parameters: readonly string[]) => {
+/** Summarizes each walk that reduces a symbolic sequence to a sum, over the variables that proofs bind. */
+export const createWalkSummaries = (variables: ProofVariables) => {
   const summaries: WalkSummary[] = [];
   let visiting: Visit | undefined;
   const summarizeWalk = (
@@ -365,9 +365,12 @@ export const createWalkSummaries = (parameters: readonly string[]) => {
       return {
         ...walk,
         calls: [],
-        bound: parameters.filter((name) =>
-          [...ranges.keys()].some((variable) => mentions(variable, name)),
-        ),
+        bound: [
+          ...variables.state,
+          ...variables.bound.filter((name) =>
+            [...ranges.keys()].some((variable) => mentions(variable, name)),
+          ),
+        ],
         ranges,
         result,
         paths,

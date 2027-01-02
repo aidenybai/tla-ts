@@ -9,7 +9,7 @@ import {
 } from "../../values";
 import { createSummary } from "./proof-arrays";
 import { createHeap, readEntry } from "./proof-heap-runs";
-import { findBound } from "./proof-loops";
+import { findBound, type ProofVariables } from "./proof-loops";
 import { CONVERTED_DEFINITIONS, createArgument, getArgumentParts } from "./proof-parameters";
 import { readSequence } from "./proof-sequences";
 import { RECORDS, type ListShape } from "./proof-shapes";
@@ -139,7 +139,7 @@ const convertList = (
   state: Value,
   list: Value,
   index: number,
-  parameters: readonly string[],
+  variables: ProofVariables,
 ) => {
   const symbols = tracer.symbols;
   const sequence = getSymbolic(symbols, list);
@@ -166,7 +166,7 @@ const convertList = (
     return readEntry(getObjects(applyFunction(converted, "s")), before.offset + 1);
   };
   const source = `${IDS}(${before.offset}, ${sequence.source})`;
-  const bound = findBound(symbols, [state, list], parameters);
+  const bound = findBound(symbols, [state, list], variables);
   const facts = [
     getConversionName({ index, bound }, "JsConverts"),
     `${source} \\in Seq(${OBJECTS})`,
@@ -212,10 +212,10 @@ const convertList = (
 const getConversionName = (conversion: Pick<Conversion, "index" | "bound">, operator: string) =>
   `${operator}${conversion.index}(${conversion.bound.join(", ")})`;
 
-/** Gives the calls that convert a sequence of records their values, over the variables parameters that proofs bind, where getConverters names the operators that a converter runs. */
+/** Gives the calls that convert a sequence of records their values, over the variables that proofs bind, where getConverters names the operators that a converter runs. */
 export const createConversionSummaries = (
   getConverters: (operator: string) => readonly string[],
-  parameters: readonly string[],
+  variables: ProofVariables,
 ) => {
   const conversions: Conversion[] = [];
   const summarize: Summarize = (tracer, operator, args) => {
@@ -246,7 +246,7 @@ export const createConversionSummaries = (
         getConverters(inner),
       );
     const conversion =
-      known ?? convertList(tracer, converter, state, list, conversions.length + 1, parameters);
+      known ?? convertList(tracer, converter, state, list, conversions.length + 1, variables);
     if (known === undefined) conversions.push(conversion);
     return createSummary(conversion.result, {
       names: [`JsConverting_${operator}`],

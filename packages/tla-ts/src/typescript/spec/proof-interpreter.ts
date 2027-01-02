@@ -14,6 +14,7 @@ import {
 import { getExpressionReferences } from "./proof-expressions";
 import {
   createLoopSummaries,
+  type ProofVariables,
   defineLoop,
   getCounterFact,
   getExits,
@@ -289,7 +290,7 @@ const traceModel = (
   resized: ReadonlySet<string>,
 ): TracedActions | undefined => {
   const actions = options.actions;
-  const variables: string[] = [];
+  const variables: ProofVariables = { state: [], bound: [] };
   const loops = createLoopSummaries(variables);
   const callbacks = createCallbackSummaries();
   const conversions = createConversionSummaries(options.getConverters, variables);
@@ -326,10 +327,8 @@ const traceModel = (
     (start) => readModelState(tracer.symbols, model, start) !== undefined,
   );
   if (!isHeld || (isHeap && initial.elements.length > 1)) return undefined;
-  variables.push(
-    ...model.places.map((place) => place.variable),
-    ...new Set(actions.flatMap(getBoundNames)),
-  );
+  variables.state.push(...model.places.map((place) => place.variable));
+  variables.bound.push(...new Set(actions.flatMap(getBoundNames)));
   const intervals = new Map(getModelParts(model, range).intervals);
   startPath(tracer.symbols, [], intervals);
   const state = createModelState(tracer.symbols, model);

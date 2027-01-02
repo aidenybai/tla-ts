@@ -228,11 +228,16 @@ const findHeapFacts = (symbols: Symbols, values: readonly Value[]) => [
   ),
 ];
 
-/** The names among parameters that the symbols in values read. */
+export interface ProofVariables {
+  state: string[];
+  bound: string[];
+}
+
+/** The variables that a definition over values takes. A term for a state still names the variables that the state overwrote. */
 export const findBound = (
   symbols: Symbols,
   values: readonly Value[],
-  parameters: readonly string[],
+  variables: ProofVariables,
 ) => {
   const read = [
     ...findRanges(symbols, values).keys(),
@@ -242,7 +247,10 @@ export const findBound = (
       symbolic.kind === "Choice" ? [symbolic.subject] : [],
     ),
   ];
-  return parameters.filter((name) => read.some((text) => mentions(text, name)));
+  return [
+    ...variables.state,
+    ...variables.bound.filter((name) => read.some((text) => mentions(text, name))),
+  ];
 };
 
 const getNextState = (result: Value) => [applyFunction(result, "s"), getCompletionValue(result)];
@@ -298,11 +306,11 @@ const summarizeLoop = (
   tracer: Tracer,
   args: readonly Value[],
   index: number,
-  parameters: readonly string[],
+  variables: ProofVariables,
 ): LoopAttempt => {
-  let attempt = summarizeLoopFrom(tracer, args, index, parameters, []);
+  let attempt = summarizeLoopFrom(tracer, args, index, variables, []);
   while (attempt.kind === "later")
-    attempt = summarizeLoopFrom(tracer, args, index, parameters, attempt.next);
+    attempt = summarizeLoopFrom(tracer, args, index, variables, attempt.next);
   return attempt;
 };
 
@@ -310,7 +318,7 @@ const summarizeLoopFrom = (
   tracer: Tracer,
   args: readonly Value[],
   index: number,
-  parameters: readonly string[],
+  variables: ProofVariables,
   later: readonly Value[],
 ): LoopAttempt | LaterLoop => {
   const symbols = tracer.symbols;
@@ -326,7 +334,7 @@ const summarizeLoopFrom = (
   const ranges = findRanges(symbols, args.slice(0, 4));
   const heapFacts = findHeapFacts(symbols, args.slice(0, 4));
   const given = findGiven(symbols, args.slice(0, 4)).filter((fact) => !heapFacts.includes(fact));
-  const bound = findBound(symbols, args.slice(0, 4), parameters);
+  const bound = findBound(symbols, args.slice(0, 4), variables);
   const places = createPlaces(
     index,
     parameter,
@@ -726,18 +734,18 @@ const findLoop = (
   tracer: Tracer,
   args: readonly Value[],
   index: number,
-  parameters: readonly string[],
+  variables: ProofVariables,
 ): LoopAttempt => {
   try {
-    return summarizeLoop(tracer, args, index, parameters);
+    return summarizeLoop(tracer, args, index, variables);
   } catch (error) {
     if (!(error instanceof TlaTypeScriptError || error instanceof TlaEvaluationError)) throw error;
     return { kind: "none" };
   }
 };
 
-/** Summarizes each LoopFrom call that goes through a family of states, over the variables parameters that proofs bind. */
-export const createLoopSummaries = (parameters: readonly string[]) => {
+/** Summarizes each LoopFrom call that goes through a family of states, over the variables that proofs bind. */
+export const createLoopSummaries = (variables: ProofVariables) => {
   const summaries: LoopSummary[] = [];
   let attempts = 0;
   const findSummary = (tracer: Tracer, args: readonly Value[]): LoopSummary | undefined => {
@@ -754,7 +762,7 @@ export const createLoopSummaries = (parameters: readonly string[]) => {
       );
       if (known !== undefined) return known;
       attempts += 1;
-      const attempt = findLoop(tracer, args, attempts, parameters);
+      const attempt = findLoop(tracer, args, attempts, variables);
       if (attempt.kind === "summary") {
         summaries.push(attempt.summary);
         return attempt.summary;
