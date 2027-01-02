@@ -1,5 +1,5 @@
 import { IconChevronSm } from "@pierre/icons";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { ScrollFade } from "@/components/scroll-fade";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
@@ -35,7 +35,6 @@ interface PagesProps {
 
 const DocsPages = (props: PagesProps) => {
   const [isOpen, setIsOpen] = useState(false);
-  const navigationId = useId();
   const navigationRef = useRef<HTMLElement>(null);
   const isHydrated = useIsHydrated();
   useLayoutEffect(() => {
@@ -51,7 +50,7 @@ const DocsPages = (props: PagesProps) => {
         <button
           type="button"
           aria-expanded={isOpen}
-          aria-controls={navigationId}
+          aria-controls="docs-pages"
           onClick={() => setIsOpen(!isOpen)}
           className={cn(
             LINK_CLASS_NAME,
@@ -64,7 +63,7 @@ const DocsPages = (props: PagesProps) => {
       </div>
       <nav
         ref={navigationRef}
-        id={navigationId}
+        id="docs-pages"
         aria-label="Docs pages"
         className={cn(
           "flex flex-col gap-5 lg:max-h-[calc(100dvh-12rem)] lg:scroll-fade-y lg:overflow-y-auto lg:overscroll-contain lg:pr-2",
