@@ -973,17 +973,29 @@ const getObjectParts = (row: ObjectRow): SharedParts => {
 };
 
 const addBucketParts = (parts: SharedParts, source: Value | undefined, written: NamedBucket) => {
-  const kept = source === undefined ? 0 : getFunction(source).domain.length;
-  if (written.size === 0 && (source === undefined || kept > 0)) {
+  const bucket = source === undefined ? undefined : getFunction(source);
+  const kept = bucket === undefined ? 0 : bucket.domain.length;
+  if (written.size === 0 && (bucket === undefined || kept > 0)) {
     parts.items.push(registers.constants.emptyTuple);
   }
   const added: Value[] = [];
+  let next = 0;
   for (const [key, descriptor] of written) {
     const keyTla = getKeyTla(key);
-    if (source === undefined || findKeyPosition(getFunction(source), keyTla) === -1) {
+    const item = toTla(descriptor);
+    const position =
+      bucket === undefined
+        ? -1
+        : bucket.domain[next] === keyTla
+          ? next
+          : findKeyPosition(bucket, keyTla);
+    if (bucket === undefined || position === -1) {
       added.push(keyTla);
+      parts.items.push(item);
+      continue;
     }
-    parts.items.push(toTla(descriptor));
+    next = position + 1;
+    if (item !== bucket.range[position]) parts.items.push(item);
   }
   const isRebuilt = written.size - added.length < kept;
   if (isRebuilt) for (const key of written.keys()) parts.keys.push(getKeyTla(key));
