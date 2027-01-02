@@ -55,6 +55,9 @@ export const isFunction = (value: unknown) => typeof value === "function";
 
 export const isList = (value: unknown) => !isRevokedProxy(value) && Array.isArray(value);
 
+/** Whether a list may have a value as its length. */
+export const isListLength = (value: unknown) => typeof value === "number" && value >>> 0 === value;
+
 /** Whether a value is an object or a function, but not a list. */
 export const isOtherObject = (value: unknown) => isObject(value) && !isList(value);
 

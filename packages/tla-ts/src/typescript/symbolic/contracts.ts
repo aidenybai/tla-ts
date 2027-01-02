@@ -534,7 +534,9 @@ export const createContracts = (options: ContractsOptions) => {
     item.id < counts[position] || item.opened !== undefined;
 
   const isFramed = (before: number, after: number, getCells: JsValue) => {
-    if (heap.isInterrupted() && options.isHoldingObjects()) return heap.createUnknown("boolean");
+    if (heap.isInterruptedSince(before) && options.isHoldingObjects()) {
+      return heap.createUnknown("boolean");
+    }
     if (heap.hasAddedToHosts()) {
       throw heap.refuse("TLA.modifies of a call that changes more than the program's objects");
     }
@@ -639,13 +641,22 @@ export const createContracts = (options: ContractsOptions) => {
       }
       const base = value.base;
       if (base !== undefined) {
-        for (const element of base.elements.values()) {
-          const held = element instanceof Choice ? element.member?.value : element;
-          if (held instanceof JsObject && isTouched(held)) {
-            throw heap.refuse("an array of any length that holds an object that the call changed");
-          }
-        }
-        copied.base = { ...base, added: base.added.map(copyStored) };
+        const elements = new Map(
+          [...base.elements].map((entry) => [entry[0], copyStored(entry[1])] as const),
+        );
+        copied.base = {
+          ...base,
+          added: base.added.map(copyStored),
+          elements,
+          readElement: (index) => {
+            const text = heap.getLabel(index);
+            if (!elements.has(text)) {
+              const element = heap.runAt(from, () => copy(heap.resolve(base.readElement(index))));
+              elements.set(text, element);
+            }
+            return elements.get(text);
+          },
+        };
       }
       for (const [key, property] of value.properties) {
         copied.properties.set(
@@ -877,14 +888,9 @@ export const createContracts = (options: ContractsOptions) => {
   const isRest = (parameter: ts.ParameterDeclaration) => parameter.dotDotDotToken !== undefined;
 
   const claimArguments = (activation: Activation) => {
-    const parameters = listParameters(activation);
-    const hasRest = parameters.some(isRest);
     heap.claimedArguments = {
       list: activation.argumentList,
-      hasRest,
-      requiredCount: hasRest
-        ? Infinity
-        : parameters.filter((parameter) => !checker.isOptionalParameter(parameter)).length,
+      hasRest: listParameters(activation).some(isRest),
     };
   };
 

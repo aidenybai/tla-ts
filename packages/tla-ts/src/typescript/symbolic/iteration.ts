@@ -126,7 +126,12 @@ const callForObject = (
 };
 
 /** The values that for...of and a spread take from a value. */
-export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterator => {
+export const iterate = (
+  heap: Heap,
+  value: JsValue,
+  method?: JsValue,
+  most = Infinity,
+): JsIterator => {
   if (heap.isText(value)) {
     heap.getOwn(heap.getPrototype("String"), Symbol.iterator);
     return heap.toText(value)[Symbol.iterator]();
@@ -135,6 +140,7 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
   heap.requireDescribed(iterator);
   const next = heap.get(iterator, "next");
   let isDone = false;
+  let takenCount = 0;
   const close = (): IteratorResult<JsValue, unknown> => {
     const ending = heap.get(iterator, "return");
     if (ending !== undefined && ending !== null) callForObject(heap, ending, iterator, []);
@@ -142,6 +148,7 @@ export const iterate = (heap: Heap, value: JsValue, method?: JsValue): JsIterato
   };
   const take = <Taken>(read: (result: JsValue) => Taken) => {
     if (isDone) return undefined;
+    if (takenCount++ === most) throw heap.refuse(`an iterator that gives more than ${most} values`);
     isDone = true;
     const result = callForObject(heap, next, iterator, []);
     if (heap.test(heap.readTruth(heap.get(result, "done")))) return undefined;

@@ -15,6 +15,14 @@ const KINDS = [
 
 type Kind = (typeof KINDS)[number][0];
 
+const PRIMITIVE_KINDS = new Set<Kind | undefined>([
+  "boolean",
+  "number",
+  "bigint",
+  "string",
+  "symbol",
+]);
+
 type PrimitiveKind = Extract<Kind, "boolean" | "number" | "string">;
 
 interface Member {
@@ -31,6 +39,10 @@ const getKind = (type: ts.Type): Kind | undefined => {
 
 const listMembers = (type: ts.Type): readonly Member[] =>
   (type.isUnion() ? type.types : [type]).map((member) => ({ type: member, kind: getKind(member) }));
+
+/** Whether a type says that a value may be an object, or says nothing about it. */
+export const isMaybeObjectType = (type: ts.Type) =>
+  listMembers(type).some((member) => member.kind === undefined || member.kind === "object");
 
 export const isOptional = (property: ts.Symbol) => (property.flags & ts.SymbolFlags.Optional) !== 0;
 
@@ -74,8 +86,34 @@ export const createSharedTypes = (checker: ts.TypeChecker) => {
     const otherType =
       other === undefined ? findIndexType(type, property.name) : checker.getTypeOfSymbol(other);
     return (
-      otherType !== undefined && isApart(checker.getTypeOfSymbol(property), otherType, depth - 1)
+      otherType !== undefined &&
+      isObjectApart(checker.getTypeOfSymbol(property), otherType, depth - 1)
     );
+  };
+
+  const isAnyFieldApart = (left: ts.Type, right: ts.Type, depth: number) =>
+    left.getProperties().some((property) => isFieldApart(property, right, depth));
+
+  const isPrimitiveApart = (primitive: ts.Type, object: ts.Type, depth: number) =>
+    isList(object) ||
+    object.getCallSignatures().length > 0 ||
+    (depth > 0 && isAnyFieldApart(object, checker.getApparentType(primitive), depth));
+
+  const isMixedApart = (left: Member, right: Member, depth: number): boolean => {
+    if (left.kind === "object" && right.kind === "object") {
+      return (
+        depth > 0 &&
+        !(isList(left.type) && isList(right.type)) &&
+        (isAnyFieldApart(left.type, right.type, depth) ||
+          isAnyFieldApart(right.type, left.type, depth))
+      );
+    }
+    if (left.kind === "object" && PRIMITIVE_KINDS.has(right.kind)) {
+      return isPrimitiveApart(right.type, left.type, depth);
+    }
+    return right.kind === "object" && PRIMITIVE_KINDS.has(left.kind)
+      ? isPrimitiveApart(left.type, right.type, depth)
+      : isMemberApart(left, right, depth);
   };
 
   const isMemberApart = (left: Member, right: Member, depth: number): boolean => {
@@ -97,21 +135,28 @@ export const createSharedTypes = (checker: ts.TypeChecker) => {
     }
     if (isLeftList || depth === 0) return false;
     return (
-      left.type.getProperties().some((property) => isFieldApart(property, right.type, depth)) ||
-      right.type.getProperties().some((property) => isFieldApart(property, left.type, depth))
+      isAnyFieldApart(left.type, right.type, depth) || isAnyFieldApart(right.type, left.type, depth)
     );
   };
 
-  const isApart = (left: ts.Type, right: ts.Type, depth: number): boolean => {
+  const isObjectApart = (left: ts.Type, right: ts.Type, depth: number): boolean => {
     const others = listMembers(right);
     return listMembers(left).every((member) =>
-      others.every((other) => isMemberApart(member, other, depth)),
+      others.every((other) => isMixedApart(member, other, depth)),
+    );
+  };
+
+  const isApart = (left: ts.Type, right: ts.Type) => {
+    const others = listMembers(right);
+    return listMembers(left).every((member) =>
+      others.every((other) => isMemberApart(member, other, DEPTH)),
     );
   };
 
   return {
     findIndexType,
-    isApart: (left: ts.Type, right: ts.Type) => isApart(left, right, DEPTH),
+    isApart,
+    isObjectApart: (left: ts.Type, right: ts.Type) => isObjectApart(left, right, DEPTH),
     listLiterals: (type: ts.Type, kind: PrimitiveKind) => {
       const literals: (string | number | boolean)[] = [];
       for (const member of listMembers(type)) {

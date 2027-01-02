@@ -61,7 +61,13 @@ import {
 import { createInterpreter } from "./interpreter";
 import { createFileParser, runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
-import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
+import {
+  isHoldingFunction,
+  listClassMembers,
+  type ClassMember,
+  type OpenedParameter,
+} from "./class-members";
+import { createClassReach } from "./class-reach";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { findNumberDomain } from "./number-domains";
 import { createOpenedValues } from "./opened-values";
@@ -70,6 +76,7 @@ import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from ".
 import { ANY_NAME, listRewritten } from "./rewritten-names";
 import { createReferences } from "./references";
 import { createPackageSearch } from "./package-writes";
+import type { PossibleWrites } from "./possible-writes";
 import { createChangeSearch } from "./running-code";
 import { requireKnownChanges } from "./skipped-code";
 import { dropWeakEntries } from "./weak-entries";
@@ -158,7 +165,7 @@ interface ProgramFunction {
   value: JsObject;
   parameters: (Parameter & { type: ts.Type })[];
   /** The parameters of a law or a contract, whose values open part by part. */
-  opened: { name: string; type: ts.Type }[];
+  opened: OpenedParameter[];
   isBoolean: boolean;
   /** Whether the proof drops what the function writes. */
   isDropping: boolean;
@@ -375,7 +382,11 @@ const listOpened = (checker: ts.TypeChecker, signature: ts.Signature, node: ts.N
     const declaration = parameter.valueDeclaration;
     const type = checker.getTypeOfSymbolAtLocation(parameter, declaration ?? node);
     if (declaration === undefined || !ts.isParameter(declaration) || !declaration.dotDotDotToken) {
-      return [{ name: parameter.name, type }];
+      const isOptional =
+        declaration !== undefined &&
+        ts.isParameter(declaration) &&
+        checker.isOptionalParameter(declaration);
+      return [{ name: parameter.name, type, isOptional }];
     }
     if (!checker.isTupleType(type)) {
       throw new TlaTypeScriptError(
@@ -390,6 +401,7 @@ const listOpened = (checker: ts.TypeChecker, signature: ts.Signature, node: ts.N
       .map((property) => ({
         name: names[Number(property.name)] ?? `argument${Number(property.name) + 1}`,
         type: checker.getTypeOfSymbol(property),
+        isOptional: (property.flags & ts.SymbolFlags.Optional) !== 0,
       }));
   });
 
@@ -622,7 +634,9 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const ruled = new Set<string>();
   const stepping = new Set<string>();
   const usingChannels = new Set<string>();
+  const hostsOfCalls = new Map<string, JsObject[]>();
   const skippingCalls = new Set<string>();
+  const restrictingCalls = new Set<string>();
   let running = "";
   let given: JsValue[] = [];
 
@@ -676,6 +690,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   let hasReadPackages = false;
   const waitingPackages: ts.StringLiteralLike[] = [];
   const possibleWrites = new Set<Key>();
+  const openWrites = new Map<Key, PossibleWrites[]>();
   const packages = createPackageSearch(entry.fileName, system, parse);
   heap.listChanges = (part, search) => {
     const changes = search.isWhole ? changesOfFiles : changesOfParts;
@@ -694,14 +709,29 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     lostParts.push(part);
     heap.loseBuiltins(part);
   };
+  const settleOpen = (key: Key) => {
+    const found = openWrites.get(key);
+    if (found === undefined || typeof key !== "string" || possibleWrites.has(ANY_KEY)) return;
+    if (found.some((file) => file.isWriting(key))) possibleWrites.add(key);
+    openWrites.delete(key);
+  };
   heap.readPackages = (key) => {
-    for (const specifier of waitingPackages.splice(0)) {
-      for (const possible of packages.listPossible(specifier)) possibleWrites.add(possible);
+    for (const found of waitingPackages.splice(0).flatMap(packages.listPossible)) {
+      for (const possible of found?.keys ?? [ANY_KEY]) possibleWrites.add(possible);
+      if (found === undefined) continue;
+      for (const open of found.open) {
+        const known = openWrites.get(open);
+        if (known === undefined) openWrites.set(open, [found]);
+        else known.push(found);
+      }
     }
+    if (key === ANY_KEY) for (const open of openWrites.keys()) settleOpen(open);
+    else settleOpen(key);
     if (possibleWrites.size === 0) return;
     if (key !== ANY_KEY && !possibleWrites.has(key) && !possibleWrites.has(ANY_KEY)) return;
     hasReadPackages = true;
     possibleWrites.clear();
+    openWrites.clear();
     changesOfParts.clear();
     changesOfFiles.clear();
     for (const part of lostParts) heap.loseBuiltins(part);
@@ -718,6 +748,10 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     heap,
     checker,
     findClass: interpreter.findClass,
+    isReachable: createClassReach(checker, files, (declaration) => {
+      const tags = getTags(declaration);
+      return FREE_KINDS.some((kind) => tags.has(kind));
+    }),
     createParameter,
     callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
     constructOpened: (callee, args) => contracts.constructOpened(callee, args),
@@ -754,6 +788,11 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   };
   heap.declareShared = values.declareShared;
   heap.isMaybeSame = values.isMaybeSame;
+  heap.isMaybeOfClass = values.isMaybeOfClass;
+  heap.isOutOfReach = values.isOutOfReach;
+  heap.isMaybeHost = values.isMaybeHost;
+  heap.hasStartingLength = values.hasStartingLength;
+  heap.requireListLength = values.requireListLength;
   heap.assumePlain = values.assumePlain;
   heap.isIndexed = values.isIndexed;
   heap.isRemoved = values.isRemoved;
@@ -1029,6 +1068,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
             ]),
         );
         object.term = term;
+        object.givenType = type;
         return object;
       }
       if (listMembers(type) === undefined) infinite.push(term);
@@ -1279,9 +1319,14 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     };
 
     const openArguments = (parameters: ProgramFunction["opened"]) => {
-      given = parameters.map((parameter) =>
-        heap.resolve(values.open(parameter.type, parameter.name)),
-      );
+      given = [];
+      for (const parameter of parameters) {
+        const isGiven =
+          parameter.isOptional !== true ||
+          heap.test(heap.getUnknown(`${parameter.name} is given`, "isGiven"));
+        if (!isGiven) break;
+        given.push(heap.resolve(values.open(parameter.type, parameter.name)));
+      }
       return given;
     };
 
@@ -1421,9 +1466,29 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         usingChannels.add(label);
         if (isWithoutChannels) throw new RunAgain();
       };
+      heap.listHosts = () => hostsOfCalls.get(label) ?? [];
+      heap.useHost = (host) => {
+        const hosts = heap.listHosts();
+        if (hosts.includes(host)) return;
+        hostsOfCalls.set(label, [...hosts, host]);
+        throw new RunAgain();
+      };
+      const isClaim =
+        programFunction.isDropping || isFree(programFunction.kind) || isStepping(programFunction);
+      heap.noteGiven = (object, type) => {
+        object.givenType = type;
+        if (isClaim) values.openGiven(object, type);
+      };
       heap.listState = listChangingItems;
       heap.isRestCounted = false;
       heap.isSkipping = skippingCalls.has(label);
+      heap.isAnyPairAsked = restrictingCalls.has(label);
+      heap.isPairSkipped = false;
+      heap.noteRestricted = () => {
+        heap.isAnyPairAsked = true;
+        restrictingCalls.add(label);
+        if (heap.isPairSkipped) throw new RunAgain();
+      };
       let hasCallerRead = false;
       heap.noteCallerRead = () => {
         hasCallerRead = true;

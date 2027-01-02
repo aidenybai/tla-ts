@@ -8,6 +8,7 @@ import type { JsObject, JsValue } from "./values";
 export interface OpenedParameter {
   name: string;
   type: ts.Type;
+  isOptional?: boolean;
 }
 
 /** One way in which code outside the program can run a class. */

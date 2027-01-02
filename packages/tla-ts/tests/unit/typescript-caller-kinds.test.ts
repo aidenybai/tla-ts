@@ -43,7 +43,8 @@ return (${claim}) === true;`);
   }
 };
 
-const AT = "held: { at: number }";
+const WITH_AT = "held: { at: number }";
+const TO_FIXED = "held: { toFixed(digits?: number): string }";
 const COUNTS = "held: { [key: string]: number }";
 const ITEMS = "held: { readonly length: number; at: number }";
 const createTrap = (code: string, trap = "getPrototypeOf") =>
@@ -51,23 +52,28 @@ const createTrap = (code: string, trap = "getPrototypeOf") =>
 
 describe("contracts on an argument whose type names no kind of object", () => {
   it.each([
-    [AT, "[Object.assign(() => 1, { at: 1 })]", "return typeof held;", 'exit.value === "object"'],
-    [AT, "[Object.assign([1], { at: 1 })]", "return Array.isArray(held);", "!exit.value"],
-    [AT, "[Object.assign(() => 1, { at: 1 })]", "return (held as any)();", "!exit.ok"],
     [
-      AT,
+      WITH_AT,
+      "[Object.assign(() => 1, { at: 1 })]",
+      "return typeof held;",
+      'exit.value === "object"',
+    ],
+    [WITH_AT, "[Object.assign([1], { at: 1 })]", "return Array.isArray(held);", "!exit.value"],
+    [WITH_AT, "[Object.assign(() => 1, { at: 1 })]", "return (held as any)();", "!exit.ok"],
+    [
+      WITH_AT,
       "[Object.assign(Object.create(null), { at: 1 })]",
       "return (held as any).toString;",
       "exit.value !== undefined",
     ],
     [
-      AT,
+      WITH_AT,
       "[Object.assign([1, 2], { at: 1 })]",
       "return [0].concat(held as never).length;",
       "exit.value === 2",
     ],
     [
-      AT,
+      WITH_AT,
       "[Object.assign([1, 2], { at: 1 })]",
       "return [[0], held].flat().length;",
       "exit.value === 2",
@@ -80,11 +86,19 @@ describe("contracts on an argument whose type names no kind of object", () => {
     ],
     ["held: { length: number }", '["a"]', "return typeof held;", 'exit.value !== "string"'],
     ["held: { length: number }", '[""]', "return held ? 1 : 2;", "exit.value === 1"],
+    [TO_FIXED, "[NaN]", "return held === held;", "exit.value === true"],
+    ["held: { length: number }", '["a"]', 'return "length" in held;', "exit.ok"],
+    ["held: { length?: number }", "[[1]]", "return delete held.length;", "exit.ok"],
+    [TO_FIXED, "[3]", "return new Array(held as any).length;", "exit.value === 1"],
+    [TO_FIXED, "[-1]", "return Array(held as any);", "exit.ok"],
+    [TO_FIXED, "[3]", "return Number.isInteger(held);", "exit.value === false"],
+    [TO_FIXED, "[3]", "return Object.isFrozen(held);", "exit.value === false"],
+    [TO_FIXED, "[3]", "return Object.isExtensible(held);", "exit.value === true"],
     [
-      "held: { toFixed(digits?: number): string }",
-      "[NaN]",
-      "return held === held;",
-      "exit.value === true",
+      WITH_AT,
+      "[new Proxy({ at: 1 }, { getOwnPropertyDescriptor() { throw new Error(); } })]",
+      'return Object.hasOwn(held, "zz");',
+      "exit.ok",
     ],
     [
       "left: { length: number }, right: number[]",
@@ -99,13 +113,19 @@ describe("contracts on an argument whose type names no kind of object", () => {
 
   it.each([
     [
-      AT,
+      WITH_AT,
       "return typeof held;",
       'exit.ok && (exit.value === "object" || exit.value === "function")',
     ],
-    [AT, "return held ? 1 : 2;", "exit.ok && exit.value === 1"],
-    [AT, "return held === held;", "exit.ok && exit.value === true"],
-    [AT, "return [[0], [1], held].flat()[1];", "!exit.ok || exit.value === 1"],
+    [WITH_AT, "return held ? 1 : 2;", "exit.ok && exit.value === 1"],
+    [WITH_AT, 'return Object.hasOwn(held, "at");', "exit.ok && exit.value === true"],
+    [
+      "held: { length: number }",
+      "return Array.isArray(held) ? held.length >= 0 : true;",
+      "exit.ok && exit.value === true",
+    ],
+    [WITH_AT, "return held === held;", "exit.ok && exit.value === true"],
+    [WITH_AT, "return [[0], [1], held].flat()[1];", "!exit.ok || exit.value === 1"],
     [COUNTS, "return typeof held;", 'exit.ok && exit.value === "object"'],
     [COUNTS, "return Array.isArray(held);", "exit.ok && !exit.value"],
     ["held: Box", "return typeof held;", 'exit.ok && exit.value === "object"'],
@@ -125,10 +145,10 @@ describe("contracts on code that a Proxy of the caller runs", () => {
     ["Object.setPrototypeOf(held, null);", createTrap("Math.max = () => 7;", "setPrototypeOf")],
   ])("forget a built-in after %s", (code, caller) => {
     const body = `try { ${code} } catch {} return Math.max(1, 2);`;
-    expect(holdsInNode(AT, caller, body, "exit.value === 2")).toBe(false);
-    expect(isProved(AT, body, "!exit.ok || exit.value === 2")).toBe(false);
+    expect(holdsInNode(WITH_AT, caller, body, "exit.value === 2")).toBe(false);
+    expect(isProved(WITH_AT, body, "!exit.ok || exit.value === 2")).toBe(false);
     const own = `const mine = { at: 2 }; try { ${code} } catch {} return mine.at;`;
-    expect(isProved(AT, own, "!exit.ok || exit.value === 2")).toBe(true);
+    expect(isProved(WITH_AT, own, "!exit.ok || exit.value === 2")).toBe(true);
   });
 
   it("know that only an object runs code in an instanceof test", () => {

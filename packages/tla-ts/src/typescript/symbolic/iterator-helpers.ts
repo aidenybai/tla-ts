@@ -3,6 +3,8 @@ import { listNothing, type Heap } from "./heap";
 import { addIterator, closeOnThrow, iterate, type JsIterator } from "./iteration";
 import { JsObject, type JsValue } from "./values";
 
+const MOST_VALUES = 10_000;
+
 type Visit = (value: JsValue, index: number) => JsValue;
 
 const mapValues = function* (values: JsIterator, visit: Visit) {
@@ -96,7 +98,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
       return { done: true, value: undefined };
     };
     const checked = closeOnThrow({ return: close }, check);
-    return { values: iterate(heap, receiver, getItself), checked };
+    return { values: iterate(heap, receiver, getItself, MOST_VALUES), checked };
   };
 
   const readVisit = (receiver: JsValue, callback: JsValue) => {
@@ -142,6 +144,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
             heap,
             mapped,
             method === undefined || method === null ? getItself : method,
+            MOST_VALUES,
           );
         });
         inner = current;
@@ -257,7 +260,7 @@ export const addIteratorHelpers = (heap: Heap, tools: Tools) => {
     find: (receiver, args) => findValue(receiver, args[0], { isWanted: true })?.value,
     toArray: (receiver: JsValue) => {
       requireIterator(receiver);
-      return heap.createArray([...iterate(heap, receiver, getItself)]);
+      return heap.createArray([...iterate(heap, receiver, getItself, MOST_VALUES)]);
     },
   });
 };

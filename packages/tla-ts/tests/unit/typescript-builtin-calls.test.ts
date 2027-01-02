@@ -16,6 +16,10 @@ interface BuiltIn {
   kind: "accessor" | "method" | "constructor" | "function";
 }
 
+interface NamedItem {
+  name: number;
+}
+
 const SHOW = `(value) => {
   const show = (part, depth) => {
     if (depth > 3) return "deep";
@@ -1202,14 +1206,15 @@ TLA.contract(read, ({ args, exit }) => ${claim});
   });
 
   it("finds the callers that pass a list for an object", () => {
-    interface Item {
-      name: number;
-    }
+    const first: NamedItem = { name: 0 };
+    const second: NamedItem = Object.assign([1, 2], { name: 1 });
+    expect([first].concat(second)[1]).not.toBe(second);
     const isOwn: unique symbol = Symbol("own");
-    const second: Item = Object.assign([1, 2], { name: 1 });
-    expect([{ name: 0 } as Item].concat(second)[1]).not.toBe(second);
-    const own: { [isOwn]: true; length: 0 } = Object.assign([] as [], { [isOwn]: true as const });
-    expect([1].concat(own as never)).toEqual([1]);
+    const empty: [] = [];
+    const marked: { [isOwn]: true } = { [isOwn]: true };
+    const own: { [isOwn]: true; length: 0 } = Object.assign(empty, marked);
+    const numbers: unknown[] = [1];
+    expect(numbers.concat(own)).toEqual([1]);
   });
 
   it.each(["Own", "OwnField"])("asks whether an empty %s in a concat is a list", (type) => {

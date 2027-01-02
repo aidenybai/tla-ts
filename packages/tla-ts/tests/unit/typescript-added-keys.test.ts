@@ -5,7 +5,7 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const ASSUMPTION = "work changes nothing that the laws and the contracts read";
 
-const AT = "[step, 2].at(0) === step";
+const READING_AT = "[step, 2].at(0) === step";
 const MAP = "[step].map((one) => one).length === 1";
 const MAX = "Math.max(step, 1) < 2";
 const TRUNC = "Math.trunc(step) === step";
@@ -40,23 +40,23 @@ const EXTRAS = "const extras: any = { extra: () => 7, max: () => 7 };";
 
 describe("laws beside an export that adds keys to JavaScript's own objects", () => {
   it.each([
-    ["if (!Array.prototype.at) Array.prototype.at = (() => 7) as any;", [AT, MAP, CONCAT]],
-    ['if (!("at" in Array.prototype)) (Array.prototype as any).at = () => 7;', [AT, MAP]],
+    ["if (!Array.prototype.at) Array.prototype.at = (() => 7) as any;", [READING_AT, MAP, CONCAT]],
+    ['if (!("at" in Array.prototype)) (Array.prototype as any).at = () => 7;', [READING_AT, MAP]],
     [
       'if (typeof Array.prototype.at !== "function") { Array.prototype.at = (() => 7) as any; }',
-      [AT],
+      [READING_AT],
     ],
-    ["if (Array.prototype.at === undefined) Array.prototype.at = (() => 7) as any;", [AT]],
-    ["if (Array.prototype.at) return; Array.prototype.at = (() => 7) as any;", [AT]],
-    ["if (Array.prototype.at) { } else Array.prototype.at = (() => 7) as any;", [AT]],
-    ["Array.prototype.at ||= (() => 7) as any;", [AT]],
-    ["Array.prototype.at || (Array.prototype.at = (() => 7) as any);", [AT]],
+    ["if (Array.prototype.at === undefined) Array.prototype.at = (() => 7) as any;", [READING_AT]],
+    ["if (Array.prototype.at) return; Array.prototype.at = (() => 7) as any;", [READING_AT]],
+    ["if (Array.prototype.at) { } else Array.prototype.at = (() => 7) as any;", [READING_AT]],
+    ["Array.prototype.at ||= (() => 7) as any;", [READING_AT]],
+    ["Array.prototype.at || (Array.prototype.at = (() => 7) as any);", [READING_AT]],
     ["Math.trunc = Math.trunc || (() => 7);", [TRUNC]],
     ["Math.trunc = Math.trunc ? Math.trunc : () => 7;", [TRUNC]],
     ["if (!Object.hasOwn) (Object as any).hasOwn = () => 7;", [OWN]],
     [
       'if (!Object.prototype.hasOwnProperty.call(Array.prototype, "at")) Array.prototype.at = (() => 7) as any;',
-      [AT],
+      [READING_AT],
     ],
     ['for (const key of ["extra", "other"]) (Math as any)[key] = 1;', [MAX, MAP]],
     ['for (const key of ["extra", "max"]) if (!(key in Math)) (Math as any)[key] = 1;', [MAX]],
@@ -88,23 +88,23 @@ describe("laws beside an export that adds keys to JavaScript's own objects", () 
       EXTRAS,
     ],
   ])("prove them beside %s with a helper or a table", (body, setup) => {
-    for (const law of [AT, MAP, MAX, TRUNC, OWN]) {
+    for (const law of [READING_AT, MAP, MAX, TRUNC, OWN]) {
       expect(prove(run(body, setup), law).claim).toBe("TRUE");
     }
   });
 
   it("prove them where the key is a parameter that the code checks", () => {
     const body = "if (!(key in Array.prototype)) (Array.prototype as any)[key] = 7;";
-    for (const law of [AT, MAP, CONCAT]) {
+    for (const law of [READING_AT, MAP, CONCAT]) {
       expect(prove(run(body, "", "key: string"), law).claim).toBe("TRUE");
     }
   });
 
   it.each([
-    ["if (Array.prototype.at) Array.prototype.at = (() => 7) as any;", "", AT],
-    ['if ("at" in Array.prototype) Array.prototype.at = (() => 7) as any;', "", AT],
-    ['if (!("extra" in Array.prototype)) Array.prototype.at = (() => 7) as any;', "", AT],
-    ["if (!Array.prototype.at) { } else Array.prototype.at = (() => 7) as any;", "", AT],
+    ["if (Array.prototype.at) Array.prototype.at = (() => 7) as any;", "", READING_AT],
+    ['if ("at" in Array.prototype) Array.prototype.at = (() => 7) as any;', "", READING_AT],
+    ['if (!("extra" in Array.prototype)) Array.prototype.at = (() => 7) as any;', "", READING_AT],
+    ["if (!Array.prototype.at) { } else Array.prototype.at = (() => 7) as any;", "", READING_AT],
     ["Math.trunc = Math.trunc && (() => 7);", "", TRUNC],
     ["Math.trunc = Math.trunc ? () => 7 : Math.trunc;", "", TRUNC],
     ['for (const key of ["extra", "max"]) (Math as any)[key] = () => 7;', "", MAX],

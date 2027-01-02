@@ -6,7 +6,12 @@ import { isInTarget } from "../same/top-level";
 import { createModuleResolver } from "../spec/resolve";
 import type { ProgramSystem } from "../system";
 import { createRequireLiteral, type FileParser } from "./modules";
-import { findPossibleWrites, isNamingBuiltin, isSharedName } from "./possible-writes";
+import {
+  findPossibleWrites,
+  isNamingBuiltin,
+  isSharedName,
+  type PossibleWrites,
+} from "./possible-writes";
 import { getOutermostCast, getWrittenTarget } from "./read-state";
 import { isMemberAccess } from "./skipped-writes";
 import { ANY_KEY, type Key } from "./values";
@@ -23,7 +28,6 @@ interface PackageFile {
   text: string | undefined;
   /** The other files that the file loads. */
   loaded: readonly string[];
-  possible: ReadonlySet<Key> | undefined;
   written: ReadonlySet<Key> | undefined;
 }
 
@@ -37,8 +41,6 @@ const SCRIPT = /\.[cm]?[jt]sx?$/;
 const SCRIPT_WITHOUT_TYPES = /\.[cm]?js$/;
 
 const NO_KEYS: ReadonlySet<Key> = new Set();
-
-const ANY_KEYS: ReadonlySet<Key> = new Set([ANY_KEY]);
 
 const LOCKING_METHODS = new Set(["freeze", "preventExtensions", "seal"]);
 
@@ -483,8 +485,8 @@ const findWriting = (file: ts.SourceFile) => {
 const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?(["'])([^"'\n]+)\1/g;
 
 export interface PackageSearch {
-  /** Lists the keys that the text of a package, and of the packages that it loads, leaves open. Every key that `listWrites` lists is among them. */
-  listPossible: (specifier: ts.StringLiteralLike) => Iterable<Key>;
+  /** Lists what the text of each file of a package, and of the packages that it loads, leaves open, with undefined for every key. Every key that `listWrites` lists is among them. */
+  listPossible: (specifier: ts.StringLiteralLike) => readonly (PossibleWrites | undefined)[];
   listWrites: (specifier: ts.StringLiteralLike) => Iterable<Key>;
 }
 
@@ -497,6 +499,7 @@ export const createPackageSearch = (
   const resolveModule = createModuleResolver(entry, system);
   const files = new Map<string, PackageFile>();
   const folders = new Map<string, ResolvedNames>();
+  const listed = new Set<string>();
 
   const findPath = (specifier: ts.StringLiteralLike, options: { isRequire: boolean }) => {
     const path = isNodeModule(specifier.text)
@@ -545,16 +548,10 @@ export const createPackageSearch = (
       loaded: [...text.matchAll(SPECIFIER)].flatMap(
         (match) => findLoaded(path, match[2], match[0].startsWith("require")) ?? [],
       ),
-      possible: undefined,
       written: undefined,
     };
     files.set(path, found);
     return found;
-  };
-
-  const findPossible = (path: string, file: PackageFile) => {
-    if (file.text === undefined) return NO_KEYS;
-    return (SCRIPT_WITHOUT_TYPES.test(path) && findPossibleWrites(file.text)) || ANY_KEYS;
   };
 
   const findWritten = (path: string, file: PackageFile) => {
@@ -574,14 +571,13 @@ export const createPackageSearch = (
 
   return {
     listPossible: (specifier) => {
-      if (isNodeModule(specifier.text)) return [ANY_KEY];
-      const keys = new Set<Key>();
-      for (const path of listPaths(specifier)) {
-        const file = readFile(path);
-        file.possible ??= findPossible(path, file);
-        for (const key of file.possible) keys.add(key);
-      }
-      return keys;
+      if (isNodeModule(specifier.text)) return [undefined];
+      return [...listPaths(specifier)].flatMap((path) => {
+        const text = readFile(path).text;
+        if (text === undefined || listed.has(path)) return [];
+        listed.add(path);
+        return [SCRIPT_WITHOUT_TYPES.test(path) ? findPossibleWrites(text) : undefined];
+      });
     },
     listWrites: (specifier) => {
       if (isNodeModule(specifier.text)) return [ANY_KEY];

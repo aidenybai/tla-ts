@@ -31,7 +31,7 @@ export const step = () => {
 export const put = (note: any, size: number) => {
   ${body}
 };
-TLA.contract(put, ({ args, exit }) => exit.ok && ${claim});
+TLA.contract(put, ({ args, exit }) => !exit.ok || ${claim});
 `,
     "spec.ts",
     "prove",
@@ -60,6 +60,18 @@ const holdsInNode = (body: string, claim: string) => {
 };
 
 describe("a copy of a value whose type says nothing about it", () => {
+  it("may run a getter that throws", () => {
+    const body = "return { ...note };";
+    const given = {
+      get held() {
+        throw new Error("held");
+      },
+    };
+    expect(() => createPut(body)(given, 1)).toThrow("held");
+    expect(isProved(body, "false")).toBe(false);
+    expect(isProved(`try { ${body} } catch { return 1; }`, "exit.value !== 1")).toBe(false);
+  });
+
   it.each([
     ["return { a: 1, ...note }.a;", "exit.value === 1"],
     ["return { a: 1, ...note }.a;", "exit.value !== undefined"],
@@ -151,7 +163,6 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["return Object.keys({ ...note }).length;", "exit.value === 0"],
     ["return Object.entries({ ...note }).length;", "exit.value === 0"],
     ['return JSON.stringify({ ...note }) === "{}";', "exit.value"],
-    ["let total = 0; for (const key in { ...note }) total++; return total;", "exit.value === 0"],
   ])("refuses to list its keys: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
     expect(() => isProved(body, claim)).toThrow(
@@ -164,6 +175,7 @@ describe("a copy of a value whose type says nothing about it", () => {
     ['return Object.hasOwn({ ...note }, "a");', "!exit.value"],
     ["return new Proxy({ ...note }, {}).a;", "exit.value === undefined"],
     ['const copy = { ...note }; copy.a; return "a" in copy;', "exit.value"],
+    ["let total = 0; for (const key in { ...note }) total++; return total;", "exit.value === 0"],
   ])("doesn't guess whether it has a key: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(false);
     expect(isProvable(body, claim)).toBe(false);
@@ -181,7 +193,7 @@ describe("a copy of a value whose type says nothing about it", () => {
     ["return Object.freeze({ ...note, a: 1 }).a;", "exit.value === 1"],
     ["const made = { a: 1 }; return Object.assign(made, { ...note }) === made;", "exit.value"],
     ["return typeof Object.assign({ a: 1 }, { ...note });", 'exit.value === "object"'],
-  ])("still proves what holds for every value without a getter that throws: %s", (body, claim) => {
+  ])("still proves what holds for every copy: %s", (body, claim) => {
     expect(holdsInNode(body, claim)).toBe(true);
     expect(isProved(body, claim)).toBe(true);
   });

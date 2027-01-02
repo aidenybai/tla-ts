@@ -35,6 +35,12 @@ interface Target {
   checked: ts.Node[];
 }
 
+interface Asked {
+  /** Whether the code runs where the check is true. */
+  isTrue: boolean;
+  target: Target;
+}
+
 const LINKS = new Set(["__proto__", "constructor", "prototype"]);
 
 const DEFAULTING = new Set([
@@ -90,12 +96,16 @@ const isForEachCallback = (value: ts.Node) => {
   );
 };
 
-const isLeaving = (statement: ts.Statement): boolean =>
-  ts.isBlock(statement)
-    ? statement.statements.length > 0 && isLeaving(statement.statements[0])
-    : ts.isReturnStatement(statement) ||
-      ts.isThrowStatement(statement) ||
-      ts.isBreakOrContinueStatement(statement);
+const isLeaving = (statement: ts.Statement) => {
+  let first: ts.Statement | undefined = statement;
+  while (first !== undefined && ts.isBlock(first)) first = first.statements.at(0);
+  return (
+    first !== undefined &&
+    (ts.isReturnStatement(first) ||
+      ts.isThrowStatement(first) ||
+      ts.isBreakOrContinueStatement(first))
+  );
+};
 
 const listObjectKeys = (node: ts.Expression) => {
   const literal = skipCasts(node);
@@ -272,34 +282,39 @@ export const findResolvedWrites = (
   };
 
   const listKeys = (node: ts.Expression, seen: Set<ts.Node>): string[] | undefined => {
-    const key = skipCasts(node);
-    const text = getText(key);
-    if (text !== undefined) return [text];
-    if (ts.isConditionalExpression(key)) return joinKeys([key.whenTrue, key.whenFalse], seen);
-    const isNewSymbol =
-      ts.isCallExpression(key) &&
-      ts.isIdentifier(key.expression) &&
-      key.expression.text === "Symbol" &&
-      !isOfProgram(key.expression, checker);
-    if (isNewSymbol) return [];
-    const type = checker.getTypeAtLocation(key);
-    const parts = type.isUnion() ? type.types : [type];
-    if (parts.every((part) => part.isStringLiteral())) return parts.map((part) => part.value);
-    const declaration = ts.isIdentifier(key) ? getDeclaration(key) : undefined;
-    if (declaration === undefined || seen.has(declaration)) return undefined;
-    seen.add(declaration);
-    if (ts.isParameter(declaration)) return listParameterKeys(declaration, seen);
-    const constant = getConstant(key);
-    if (constant !== undefined) return listKeys(constant, seen);
-    const isFirst =
-      ts.isBindingElement(declaration) &&
-      ts.isArrayBindingPattern(declaration.parent) &&
-      declaration.parent.elements[0] === declaration;
-    const variable = isFirst ? declaration.parent.parent : declaration;
-    const loop = ts.isVariableDeclaration(variable) ? variable.parent.parent : undefined;
-    return loop !== undefined && ts.isForOfStatement(loop)
-      ? listElements(loop.expression, seen)
-      : undefined;
+    let key = skipCasts(node);
+    for (;;) {
+      const text = getText(key);
+      if (text !== undefined) return [text];
+      if (ts.isConditionalExpression(key)) return joinKeys([key.whenTrue, key.whenFalse], seen);
+      const isNewSymbol =
+        ts.isCallExpression(key) &&
+        ts.isIdentifier(key.expression) &&
+        key.expression.text === "Symbol" &&
+        !isOfProgram(key.expression, checker);
+      if (isNewSymbol) return [];
+      const type = checker.getTypeAtLocation(key);
+      const parts = type.isUnion() ? type.types : [type];
+      if (parts.every((part) => part.isStringLiteral())) return parts.map((part) => part.value);
+      const declaration = ts.isIdentifier(key) ? getDeclaration(key) : undefined;
+      if (declaration === undefined || seen.has(declaration)) return undefined;
+      seen.add(declaration);
+      if (ts.isParameter(declaration)) return listParameterKeys(declaration, seen);
+      const constant = getConstant(key);
+      if (constant !== undefined) {
+        key = skipCasts(constant);
+        continue;
+      }
+      const isFirst =
+        ts.isBindingElement(declaration) &&
+        ts.isArrayBindingPattern(declaration.parent) &&
+        declaration.parent.elements[0] === declaration;
+      const variable = isFirst ? declaration.parent.parent : declaration;
+      const loop = ts.isVariableDeclaration(variable) ? variable.parent.parent : undefined;
+      return loop !== undefined && ts.isForOfStatement(loop)
+        ? listElements(loop.expression, seen)
+        : undefined;
+    }
   };
 
   const isAskingFor = (node: ts.Expression, target: Target) => {
@@ -329,10 +344,12 @@ export const findResolvedWrites = (
     return isAsking;
   };
 
-  const isShowingAbsence = (node: ts.Expression, isTrue: boolean, target: Target): boolean => {
+  const isShowingAbsence = (node: ts.Expression, asked: Asked): boolean => {
+    const isTrue = asked.isTrue;
+    const target = asked.target;
     const check = skipCasts(node);
     if (ts.isPrefixUnaryExpression(check) && check.operator === ts.SyntaxKind.ExclamationToken) {
-      return isShowingAbsence(check.operand, !isTrue, target);
+      return isShowingAbsence(check.operand, { isTrue: !isTrue, target });
     }
     if (!ts.isBinaryExpression(check)) {
       return !isTrue && (isAskingFor(check, target) || isAskingOwn(check, target));
@@ -346,10 +363,7 @@ export const findResolvedWrites = (
     }
     const joining = isTrue ? ts.SyntaxKind.AmpersandAmpersandToken : ts.SyntaxKind.BarBarToken;
     if (operator === joining) {
-      return (
-        isShowingAbsence(check.left, isTrue, target) ||
-        isShowingAbsence(check.right, isTrue, target)
-      );
+      return isShowingAbsence(check.left, asked) || isShowingAbsence(check.right, asked);
     }
     const isEqual = EQUALITIES.get(operator);
     if (isEqual === undefined) return false;
@@ -369,8 +383,10 @@ export const findResolvedWrites = (
     const value = skipCasts(node);
     if (ts.isConditionalExpression(value)) {
       return (
-        (isAskingFor(value.whenTrue, target) && isShowingAbsence(value.condition, false, target)) ||
-        (isAskingFor(value.whenFalse, target) && isShowingAbsence(value.condition, true, target))
+        (isAskingFor(value.whenTrue, target) &&
+          isShowingAbsence(value.condition, { isTrue: false, target })) ||
+        (isAskingFor(value.whenFalse, target) &&
+          isShowingAbsence(value.condition, { isTrue: true, target }))
       );
     }
     const isDefaulting =
@@ -391,18 +407,21 @@ export const findResolvedWrites = (
     for (let node = write; !ts.isFunctionLike(node) && !ts.isSourceFile(node); node = node.parent) {
       const outer = node.parent;
       if (ts.isIfStatement(outer) && outer.expression !== node) {
-        if (isShowingAbsence(outer.expression, outer.thenStatement === node, target)) return true;
+        if (isShowingAbsence(outer.expression, { isTrue: outer.thenStatement === node, target }))
+          return true;
       } else if (ts.isConditionalExpression(outer) && outer.condition !== node) {
-        if (isShowingAbsence(outer.condition, outer.whenTrue === node, target)) return true;
+        if (isShowingAbsence(outer.condition, { isTrue: outer.whenTrue === node, target }))
+          return true;
       } else if (ts.isBinaryExpression(outer) && outer.right === node) {
         const isAnd = outer.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken;
         const isOr = outer.operatorToken.kind === ts.SyntaxKind.BarBarToken;
-        if ((isAnd || isOr) && isShowingAbsence(outer.left, isAnd, target)) return true;
+        if ((isAnd || isOr) && isShowingAbsence(outer.left, { isTrue: isAnd, target })) return true;
       } else if (ts.isBlock(outer) || ts.isSourceFile(outer)) {
         for (const statement of outer.statements) {
           if (statement === node) break;
           const isGuard = ts.isIfStatement(statement) && isLeaving(statement.thenStatement);
-          if (isGuard && isShowingAbsence(statement.expression, false, target)) return true;
+          if (isGuard && isShowingAbsence(statement.expression, { isTrue: false, target }))
+            return true;
         }
       }
     }

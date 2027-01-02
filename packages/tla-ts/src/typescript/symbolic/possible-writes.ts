@@ -164,14 +164,6 @@ const findInherited = (key: string, isLast: boolean) => {
   return key in ANY_FUNCTION || key in [] || key in /a/ || key in new String("") ? key : undefined;
 };
 
-const BUILTIN_KEYS: ReadonlySet<string> = new Set(
-  Object.getOwnPropertyNames(globalThis).flatMap((name) => {
-    const value = isSharedName(name) ? Object.getOwnPropertyDescriptor(globalThis, name)?.value : 0;
-    const held: unknown[] = [value, Object(value).prototype];
-    return [name, ...held.flatMap((holder) => Object.getOwnPropertyNames(Object(holder)))];
-  }),
-);
-
 const isWordCharacter = (code: number) =>
   (code >= 97 && code <= 122) ||
   (code >= 65 && code <= 90) ||
@@ -194,8 +186,15 @@ interface Holder {
   member: string | undefined;
 }
 
+export interface PossibleWrites {
+  keys: ReadonlySet<string>;
+  /** The keys that the file writes on objects which may be JavaScript's own, as `isWriting` decides. */
+  open: Iterable<string>;
+  isWriting: (key: string) => boolean;
+}
+
 /** Finds the keys that a JavaScript file may write on JavaScript's own objects without parsing it, or undefined if the text doesn't show them. */
-export const findPossibleWrites = (text: string): ReadonlySet<string> | undefined => {
+export const findPossibleWrites = (text: string): PossibleWrites | undefined => {
   const keys = new Set<string>();
   const sites = new Map<string, number[]>();
   const computed: number[] = [];
@@ -619,8 +618,7 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
       if (!isMember) return addPattern(opening, end);
       const key = constant === null ? "__proto__" : (constant[2] ?? constant[3]);
       if (key === "__proto__") computed.push(opening);
-      else if (BUILTIN_KEYS.has(key)) addNamed(key, opening);
-      else keys.add(key);
+      else addNamed(key, opening);
       return true;
     }
     const start = getWordStart(end);
@@ -634,61 +632,67 @@ export const findPossibleWrites = (text: string): ReadonlySet<string> | undefine
       return isMember === true && before !== UNCLEAR;
     }
     if (isMember === false && before !== UNCLEAR && isAfterDeclaring(before)) return true;
-    if (isMember === true && before !== UNCLEAR && BUILTIN_KEYS.has(name)) {
+    if (isMember === true && before !== UNCLEAR) {
       addNamed(name, before - 1);
     } else if (isMember !== false || isSharedName(name)) keys.add(name);
     return true;
   };
 
-  for (const match of text.matchAll(ASSIGNMENT)) {
-    const isPlain = match[0] === "=";
-    const operator = isPlain
-      ? OPERATOR_BEFORE.exec(text.slice(Math.max(0, match.index - 2), match.index))
-      : null;
-    const end = match.index - (operator?.[0].length ?? 0);
-    const isAfterBlock = match[0].length === 2 && text[skipBack(end) - 1] === "}";
-    if (!isAfterBlock && !addTarget(end)) return undefined;
-    if (operator !== null || !isPlain) continue;
-    const nameEnd = skipBack(end);
-    const start = nameEnd === UNCLEAR ? UNCLEAR : getWordStart(nameEnd);
-    if (start === UNCLEAR) return undefined;
-    const name = text.slice(start, nameEnd);
-    const before = skipBack(start);
-    const isDeclaring =
-      before === UNCLEAR || DECLARING.test(text.slice(Math.max(0, before - 6), before));
-    if (!isDeclaring) continue;
-    const known = sites.get(name);
-    if (known === undefined) sites.set(name, [match.index + 1]);
-    else known.push(match.index + 1);
-  }
-  for (const match of text.matchAll(PREFIX_TARGET)) {
-    const end = skipTarget(match.index + match[0].length - 1);
-    if (end === UNCLEAR || !addTarget(end)) return undefined;
-  }
-  for (const match of text.matchAll(PREFIXED_LITERAL)) {
-    const start = match.index + match[0].length;
-    const end = skip(text[start] === "/" ? PATTERN : LITERAL, start);
-    if (end !== UNCLEAR && skipMembers(end) !== end) return undefined;
-  }
-  for (const match of text.matchAll(LOOP_TARGET)) {
-    const end = /["'`/]$/.test(match[0]) ? UNCLEAR : skipTarget(match.index + match[0].length - 1);
-    if (end === UNCLEAR) return undefined;
-    const isLoop = skip(LOOP_WORD, skip(SKIPPED, end)) !== UNCLEAR;
-    if (isLoop && !addTarget(end)) return undefined;
-  }
-  const written: number[] = [];
-  for (const match of text.matchAll(WRITING_CALL)) {
-    const start = match.index + match[0].length;
-    KEY_ARGUMENT.lastIndex = start;
-    const key = NAMED_WRITERS.has(match[1]) ? KEY_ARGUMENT.exec(text) : null;
-    if (key !== null && key[2] !== "__proto__") keys.add(key[2]);
-    else written.push(start);
-  }
-  const areWrittenClear = () => written.every((start) => skipValue(start, undefined) !== UNCLEAR);
-  if (!isClear(areWrittenClear)) return undefined;
-  if (!isClear(() => computed.every(addComputed))) return undefined;
-  for (const [key, openings] of named) {
-    if (!keys.has(key) && !isClear(() => openings.every(addComputed))) keys.add(key);
-  }
-  return keys;
+  const scan = () => {
+    for (const match of text.matchAll(ASSIGNMENT)) {
+      const isPlain = match[0] === "=";
+      const operator = isPlain
+        ? OPERATOR_BEFORE.exec(text.slice(Math.max(0, match.index - 2), match.index))
+        : null;
+      const end = match.index - (operator?.[0].length ?? 0);
+      const isAfterBlock = match[0].length === 2 && text[skipBack(end) - 1] === "}";
+      if (!isAfterBlock && !addTarget(end)) return false;
+      if (operator !== null || !isPlain) continue;
+      const nameEnd = skipBack(end);
+      const start = nameEnd === UNCLEAR ? UNCLEAR : getWordStart(nameEnd);
+      if (start === UNCLEAR) return false;
+      const name = text.slice(start, nameEnd);
+      const before = skipBack(start);
+      const isDeclaring =
+        before === UNCLEAR || DECLARING.test(text.slice(Math.max(0, before - 6), before));
+      if (!isDeclaring) continue;
+      const known = sites.get(name);
+      if (known === undefined) sites.set(name, [match.index + 1]);
+      else known.push(match.index + 1);
+    }
+    for (const match of text.matchAll(PREFIX_TARGET)) {
+      const end = skipTarget(match.index + match[0].length - 1);
+      if (end === UNCLEAR || !addTarget(end)) return false;
+    }
+    for (const match of text.matchAll(PREFIXED_LITERAL)) {
+      const start = match.index + match[0].length;
+      const end = skip(text[start] === "/" ? PATTERN : LITERAL, start);
+      if (end !== UNCLEAR && skipMembers(end) !== end) return false;
+    }
+    for (const match of text.matchAll(LOOP_TARGET)) {
+      const end = /["'`/]$/.test(match[0])
+        ? UNCLEAR
+        : skipTarget(match.index + match[0].length - 1);
+      if (end === UNCLEAR) return false;
+      const isLoop = skip(LOOP_WORD, skip(SKIPPED, end)) !== UNCLEAR;
+      if (isLoop && !addTarget(end)) return false;
+    }
+    const written: number[] = [];
+    for (const match of text.matchAll(WRITING_CALL)) {
+      const start = match.index + match[0].length;
+      KEY_ARGUMENT.lastIndex = start;
+      const key = NAMED_WRITERS.has(match[1]) ? KEY_ARGUMENT.exec(text) : null;
+      if (key !== null && key[2] !== "__proto__") keys.add(key[2]);
+      else written.push(start);
+    }
+    const areWrittenClear = () => written.every((start) => skipValue(start, undefined) !== UNCLEAR);
+    return isClear(areWrittenClear) && isClear(() => computed.every(addComputed));
+  };
+
+  if (!scan()) return undefined;
+  return {
+    keys,
+    open: named.keys(),
+    isWriting: (key) => !isClear(() => (named.get(key) ?? []).every(addComputed)),
+  };
 };

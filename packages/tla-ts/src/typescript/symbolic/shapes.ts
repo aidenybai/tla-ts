@@ -1,3 +1,4 @@
+import type ts from "@typescript/typescript6";
 import type { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
@@ -44,6 +45,8 @@ interface RecordShape {
   kind: "record";
   /** Whether the object is frozen in every state. */
   isFrozen: boolean;
+  /** The declared type of the caller's object that the place may hold. */
+  givenType: ts.Type | undefined;
   fields: readonly { name: string; shape: Shape }[];
 }
 
@@ -194,7 +197,7 @@ export const createShapes = (
 
   const isRecord = (object: JsObject) =>
     isPlain(object) &&
-    object.unknownKeys === undefined &&
+    (object.unknownKeys === undefined || object.unknownKeys.givenType !== undefined) &&
     object.properties.size > 0 &&
     [...object.properties].every(
       (entry) =>
@@ -210,6 +213,7 @@ export const createShapes = (
     return {
       kind: "record",
       isFrozen: heap.isLocked(object),
+      givenType: object.givenType ?? object.unknownKeys?.givenType,
       fields: [...object.properties].map((entry) => ({
         name: String(entry[0]),
         shape:
@@ -255,6 +259,7 @@ export const createShapes = (
       );
     }
     copy.isExtensible = value.isExtensible;
+    copy.givenType = value.givenType ?? value.unknownKeys?.givenType;
     return copy;
   };
 
@@ -299,7 +304,8 @@ export const createShapes = (
     }
     if (
       isOpaque(stored) ||
-      (stored instanceof JsObject && (stored.opened !== undefined || stored.base !== undefined))
+      (stored instanceof JsObject &&
+        (stored.base !== undefined || (stored.opened !== undefined && stored.term === undefined)))
     ) {
       throw heap.refuse("a write into the state of a value that only its type describes");
     }
@@ -384,6 +390,7 @@ export const createShapes = (
     return {
       kind: "record",
       isFrozen: first.isFrozen && second.isFrozen,
+      givenType: first.givenType ?? second.givenType,
       fields: first.fields.map((field, index) => ({
         name: field.name,
         shape: join(field.shape, second.fields[index].shape, getField(origin, field.name)),
@@ -445,6 +452,7 @@ export const createShapes = (
     );
     if (shape.isFrozen) heap.freeze(object);
     object.term = term;
+    if (shape.givenType !== undefined) heap.noteGiven(object, shape.givenType);
     listing.addRecord(term, origin);
     return object;
   };
@@ -463,6 +471,7 @@ export const createShapes = (
               joinMembers(left.members, right.members).length === left.members.length
             : right.kind === "record" &&
               (right.isFrozen || !left.isFrozen) &&
+              (left.givenType !== undefined || right.givenType === undefined) &&
               left.fields.length === right.fields.length &&
               left.fields.every(
                 (field, index) =>

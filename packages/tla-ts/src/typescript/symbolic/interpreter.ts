@@ -15,7 +15,7 @@ import {
   scaleUp,
 } from "./arithmetic";
 import type { createGlobals } from "./builtins";
-import { Pending, Thrown, type Heap } from "./heap";
+import { isNumericKey, Pending, Thrown, type Heap } from "./heap";
 import {
   closeAfter,
   delegate,
@@ -323,7 +323,7 @@ const isPropertyName = (node: ts.Identifier) => {
   );
 };
 
-const readUsage = (root: FunctionLike): Usage => {
+const readUsage = (root: ts.Node): Usage => {
   let hasThis = false;
   let hasSuper = false;
   let isCallRead = false;
@@ -645,7 +645,7 @@ export const createInterpreter = (
 
   const applyKnown = (kind: ts.SyntaxKind, left: JsValue, right: JsValue) => {
     try {
-      return applyBinary(kind, left, right);
+      return heap.handle(() => applyBinary(kind, left, right));
     } catch (error) {
       if (error instanceof Thrown) return undefined;
       throw error;
@@ -794,6 +794,7 @@ export const createInterpreter = (
 
   const readVariable = (binding: Binding, used: ts.Identifier, scope: Scope) => {
     requireInitialized(binding);
+    if (heap.unread === undefined && isInHelper(used)) return heap.resolve(binding.value);
     if (isBindingUnread(binding)) {
       const found = findAssigned(binding, used, scope);
       if (found !== undefined) setAssigned(found.assigned, found.outer);
@@ -812,9 +813,10 @@ export const createInterpreter = (
   const readName = (node: ts.Identifier, scope: Scope): JsValue => {
     const binding = find(scope, node.text);
     if (binding !== undefined) return readVariable(binding, node, scope);
-    if (node.text !== "arguments" && heap.has(globals, node.text)) {
-      return heap.get(globals, node.text);
-    }
+    const isNamingGlobal =
+      node.text !== "arguments" &&
+      (heap.isChangedByCaller(globals, node.text) || heap.has(globals, node.text));
+    if (isNamingGlobal) return heap.get(globals, node.text);
     if (node.text === "arguments" && scope.frame.args !== undefined)
       return getArguments(scope.frame);
     throw heap.createError("ReferenceError", `${node.text} is not defined`);
@@ -891,6 +893,7 @@ export const createInterpreter = (
 
   const getRest = (value: JsValue, used: readonly Key[]) => {
     if (!(value instanceof JsObject)) throw heap.refuse("the rest of a value that isn't an object");
+    const unknownKeys = heap.readUnknownKeys(value);
     const rest = heap.createPlain(
       heap
         .getCopiedKeys(value)
@@ -900,13 +903,13 @@ export const createInterpreter = (
             : [[key, heap.get(value, key)]],
         ),
     );
-    if (value.unknownKeys !== undefined) {
+    if (unknownKeys !== undefined) {
       const missing = new Set([
-        ...value.unknownKeys.missing,
+        ...unknownKeys.missing,
         ...getOrderedKeys(value).filter((key) => !rest.properties.has(key)),
         ...used,
       ]);
-      rest.unknownKeys = { source: value.unknownKeys.source, missing, isPrototypeUnknown: false };
+      rest.unknownKeys = { source: unknownKeys.source, missing, isPrototypeUnknown: false };
     }
     return rest;
   };
@@ -999,7 +1002,7 @@ export const createInterpreter = (
       return;
     }
     const values = iterate(heap, value);
-    closeAfter(values, () => {
+    const assignElements = () => {
       for (const element of pattern.elements) {
         if (ts.isOmittedExpression(element)) {
           values.next();
@@ -1022,7 +1025,8 @@ export const createInterpreter = (
         const part = next.done === true ? undefined : next.value;
         assignPart(target, isBinding ? element.initializer : undefined, part, scope, kind, assign);
       }
-    });
+    };
+    closeAfter(values, () => heap.handle(assignElements));
   };
 
   const declareStatements = (statements: readonly ts.Statement[], scope: Scope) => {
@@ -1341,6 +1345,7 @@ export const createInterpreter = (
             },
       );
     }
+    for (const [name, property] of methods) name.shared = property;
     return [...methods].map((method) => ({ name: method[0], property: method[1] }));
   };
 
@@ -1423,7 +1428,15 @@ export const createInterpreter = (
     scope.privateNames = new Map(
       node.members.flatMap((member) =>
         member.name !== undefined && ts.isPrivateIdentifier(member.name)
-          ? [[member.name.text, heap.createPrivateName(member.name.text)]]
+          ? [
+              [
+                member.name.text,
+                heap.createPrivateName(
+                  member.name.text,
+                  hasModifier(member, Kind.StaticKeyword) ? undefined : node,
+                ),
+              ],
+            ]
           : [],
       ),
     );
@@ -1590,14 +1603,16 @@ export const createInterpreter = (
     take: (value: JsValue) => Result | undefined,
   ): Result | undefined => {
     const count = open.length;
-    return takeValues(heap, run, (value) => {
-      const inner = open.splice(count);
-      try {
-        return take(value);
-      } finally {
-        open.push(...inner);
-      }
-    });
+    return heap.handle(() =>
+      takeValues(heap, run, (value) => {
+        const inner = open.splice(count);
+        try {
+          return heap.handle(() => take(value));
+        } finally {
+          open.push(...inner);
+        }
+      }),
+    );
   };
 
   const findGenerator = (value: JsValue) =>
@@ -1684,7 +1699,8 @@ export const createInterpreter = (
     if (kind === Kind.EqualsEqualsToken) return equalsLoosely(left, right);
     if (kind === Kind.ExclamationEqualsToken) return negate(equalsLoosely(left, right));
     if (kind === Kind.InKeyword) {
-      if (right instanceof JsObject) return heap.has(right, heap.toKey(left));
+      const holder = heap.toUnderlying(right);
+      if (holder instanceof JsObject) return heap.has(holder, heap.toKey(left));
       if (isOpaque(right)) {
         if (heap.unread !== undefined) throw new Pending();
         if (heap.testObject(right)) {
@@ -2091,12 +2107,12 @@ export const createInterpreter = (
     }
     const compound = COMPOUND.get(kind);
     if (kind === Kind.InKeyword && ts.isPrivateIdentifier(node.left)) {
-      const object = evaluate(node.right, scope);
+      const object = heap.toUnderlying(evaluate(node.right, scope));
       heap.requireRead(object);
       if (isOpaque(object) && object !== heap.pending) {
         if (heap.testObject(object)) return heap.createUnknown("boolean");
       } else if (heap.isObject(object)) {
-        return object.properties.has(readPrivateName(node.left, scope));
+        return heap.hasPrivate(object, readPrivateName(node.left, scope));
       }
       throw heap.createError("TypeError", "Cannot use 'in' operator to search in a primitive");
     }
@@ -2277,18 +2293,27 @@ export const createInterpreter = (
     return heap.call(tag?.value, tag?.receiver, [getTemplate(node.template), ...values]);
   };
 
+  const isPartOfText = (value: JsValue, key: Key) => {
+    if (typeof value === "string") return Object.hasOwn(Object(value), key);
+    const isPart = key === "length" || (typeof key === "string" && isNumericKey(key));
+    if (!isPart || heap.readTypeName(value) !== "string") return false;
+    return key === "length" || heap.test(heap.createUnknown("boolean"));
+  };
+
   const evaluateDelete = (node: ts.DeleteExpression, scope: Scope): JsValue => {
     const target = skipCasts(node.expression);
     if (!ts.isPropertyAccessExpression(target) && !ts.isElementAccessExpression(target)) {
       throw heap.refuse(`delete ${target.getText()}`);
     }
-    const object = evaluate(target.expression, scope);
+    const given = evaluate(target.expression, scope);
     const key = readKey(target, scope);
     if (key instanceof PrivateName) throw heap.refuse(node.getText());
     heap.node = node;
-    const owner = heap.getObject(object);
+    const object = heap.toUnderlying(given);
+    if (object === given) heap.getObject(object);
     const name = heap.toKey(key);
-    const isRemoved = owner !== object || heap.remove(owner, name);
+    const isRemoved =
+      object instanceof JsObject ? heap.remove(object, name) : !isPartOfText(object, name);
     if (!isRemoved && scope.frame.isStrict) {
       throw heap.createError("TypeError", `Cannot delete property '${String(name)}'`);
     }
@@ -2548,10 +2573,12 @@ export const createInterpreter = (
       ? getLoopKeys(source)
       : iterate(heap, source);
     return closeAfter(values, () =>
-      runLoop(runBody, labels, () => {
-        const next = values.next();
-        return next.done === true ? undefined : createTurn(next.value);
-      }),
+      heap.handle(() =>
+        runLoop(runBody, labels, () => {
+          const next = values.next();
+          return next.done === true ? undefined : createTurn(next.value);
+        }),
+      ),
     );
   };
 
@@ -2612,6 +2639,15 @@ export const createInterpreter = (
         find: (name) => find(parts.scope, name),
       }
     );
+  };
+
+  heap.listNamed = (callable) => {
+    const code = callable.code;
+    const findNamed = callable.findBinding;
+    if (code === undefined || findNamed === undefined) return undefined;
+    const usage = readUsage(code);
+    const isOuterUsed = ts.isArrowFunction(code) && (usage.hasThis || usage.isCallRead);
+    return isOuterUsed || usage.hasSuper ? undefined : [...usage.names].map(findNamed);
   };
 
   heap.getClassNode = (object) => classes.get(object)?.node;
@@ -2863,7 +2899,7 @@ export const createInterpreter = (
     const runBlock = () => {
       if (node.catchClause === undefined) return runTried();
       try {
-        return runTried();
+        return heap.handle(runTried);
       } catch (error) {
         if (!(error instanceof Thrown)) throw error;
         return runCatch(error);
@@ -2872,7 +2908,7 @@ export const createInterpreter = (
     if (node.finallyBlock === undefined) return runBlock();
     let completion: Completion | undefined;
     try {
-      completion = runBlock();
+      completion = heap.handle(runBlock);
     } catch (error) {
       if (!(error instanceof Thrown || error instanceof Left)) throw error;
       const replaced = execute(node.finallyBlock, scope);
@@ -3005,7 +3041,7 @@ export const createInterpreter = (
 
   const disposeThrown = (disposer: JsValue, value: JsValue) => {
     try {
-      heap.call(disposer, value, []);
+      heap.handle(() => heap.call(disposer, value, []));
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw heap.refuseValue("an error that hides another one from a using declaration");
@@ -3017,7 +3053,7 @@ export const createInterpreter = (
     if (disposer === undefined) return run();
     let completion: Completion | undefined;
     try {
-      completion = run();
+      completion = heap.handle(run);
     } catch (error) {
       if (error instanceof Left) {
         throw heap.refuseValue("a using declaration in a generator that is closing");

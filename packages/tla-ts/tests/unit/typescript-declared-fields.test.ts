@@ -205,11 +205,6 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
       '{ [Symbol.toStringTag]: "b"; size: number }',
     ],
     ['const kind = Symbol("kind");', "{ [kind]: 1; size: number }", "{ [kind]: 2; size: number }"],
-    [
-      "class Bag { size: number | string = 1; }",
-      "Bag",
-      "{ size: number | boolean; [Symbol.iterator](): Iterator<number> }",
-    ],
   ])("knows that they differ: %s %s, %s", (setup, left, right) => {
     expect(isProved(createPair(setup, left, right))).toBe(true);
   });
@@ -224,6 +219,11 @@ TLA.contract(put, ({ exit }) => !exit.ok || exit.value === 1);
       'const kind = Symbol("kind"); const sort = Symbol("sort");',
       "{ [kind]: 1; size: number }",
       "{ [sort]: 2; size: number }",
+    ],
+    [
+      "class Bag { size: number | string = 1; }",
+      "Bag",
+      "{ size: number | boolean; [Symbol.iterator](): Iterator<number> }",
     ],
     [
       "class Bag { size: number | string = 1; *[Symbol.iterator](): Generator<number> {} }",

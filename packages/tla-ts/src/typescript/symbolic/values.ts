@@ -6,9 +6,14 @@ import type { Question } from "./unknown-samples";
 export class PrivateName {
   readonly id: number;
   readonly text: string;
-  constructor(id: number, text: string) {
+  /** The class whose instances have the member. */
+  readonly owner: ts.ClassLikeDeclaration | undefined;
+  /** The method or accessor that all instances share. */
+  shared: Property | undefined = undefined;
+  constructor(id: number, text: string, owner: ts.ClassLikeDeclaration | undefined) {
     this.id = id;
     this.text = text;
+    this.owner = owner;
   }
 }
 
@@ -265,10 +270,12 @@ export interface CreatedClosure {
   setReceiver: (receiver: JsValue) => void;
 }
 
-interface UnknownKeys {
+export interface UnknownKeys {
   source: string;
   missing: ReadonlySet<Key>;
   isPrototypeUnknown: boolean;
+  /** The declared type of the state's object that a copy comes from. */
+  givenType?: ts.Type;
 }
 
 export class JsObject {
@@ -295,6 +302,8 @@ export class JsObject {
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;
+  /** The declared type of a caller's object that an action got. */
+  givenType: ts.Type | undefined = undefined;
   opened: string | undefined = undefined;
   openedTuple: string | undefined = undefined;
   isExit = false;
@@ -302,7 +311,6 @@ export class JsObject {
   isInstance = false;
   isList = false;
   isRecord = false;
-  /** What typeof gives for the values other than objects that the object may stand for, as a string for { length: number }. */
   primitiveTypes: readonly string[] = [];
   unknownKeys: UnknownKeys | undefined = undefined;
   base: ArrayBase | undefined = undefined;
@@ -322,13 +330,16 @@ export const isFromCaller = (value: JsValue): value is JsObject =>
 /** Whether a caller may pass a list, a function or an object of any class for an object that it gives. */
 export const isOfOpenKind = (value: JsValue): boolean =>
   value instanceof JsObject &&
-  value.opened !== undefined &&
+  (value.opened !== undefined || value.givenType !== undefined) &&
   value.className === "Object" &&
   value.call === undefined &&
   !value.isInstance;
 
 /** Whether an object may be a Proxy of the caller or have any prototype. */
-export const isMaybeProxy = (value: JsValue): boolean => isFromCaller(value) && !value.isInstance;
+export const isMaybeProxy = (value: JsValue): boolean =>
+  value instanceof JsObject &&
+  (isFromCaller(value) || value.givenType !== undefined) &&
+  !value.isInstance;
 
 /** Whether an object may be one of JavaScript's own, such as a RegExp or a Number object. */
 export const isMaybeBuiltin = (value: JsValue): value is JsObject =>

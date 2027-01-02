@@ -922,7 +922,6 @@ export const listMembers = (host: object): readonly Key[] =>
     (key) => Reflect.getOwnPropertyDescriptor(host, key)?.configurable === true,
   );
 
-/** Adds what a write changes in an object that the code names. */
 const addHostWrite = (host: object, write: ResolvedWrite, changes: ChangedKeys) => {
   const added = write.keys.filter((key) => !write.isAdding || !Object.hasOwn(host, key));
   addExtended(changes, host, added);

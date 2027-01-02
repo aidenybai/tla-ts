@@ -42,6 +42,13 @@ These false claims no longer prove:
 - a claim about the length of `concat` or `flat` with an argument that may be a list
 - a claim about a built-in such as `Math.max` after `held instanceof Map`, `Object.getPrototypeOf(held)`, `Object.isFrozen(held)`, `Object.freeze(held)` or `Object.setPrototypeOf(held, null)`, where a Proxy of the caller runs code, or a claim that such a call never throws
 - a claim that a field which the function wrote has the type that another argument declares for it
+- a claim about `Math` or another built-in object after a write to an argument that it fits, such as `held.abs = own` with `held: { abs: unknown }`
+- a claim that fails when the caller passes an object that it passed to an earlier action
+- a claim that fails when an argument is an instance of a class with private members, such as `held.#count = 2` inside a static method
+- a claim that fails when one instance fits the declared types of two arguments, such as a class and `{ size: number }`
+- a claim that `arguments.length` counts an optional argument which the caller left out
+- a claim that `{ ...value }` or `value.name` never throws, where the type of `value` doesn't declare what it reads
+- a claim about `value instanceof Box` after the program replaces `Box.prototype`, or where `Box` is a bound class
 
 A list that is also the pair of another argument, such as `number[]` and `[number, number?]`, has the length and the elements that both types allow. The prover used to stop at a write into it.
 

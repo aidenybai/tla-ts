@@ -44,7 +44,7 @@ export type Tools = ReturnType<typeof createTools>;
 export const createTools = (heap: Heap, globals: JsObject) => {
   const requireObject = (given: JsValue): JsObject => {
     const value = heap.toUnderlying(given);
-    if (heap.isObject(value)) return value;
+    if (value === given && heap.isObject(value)) return value;
     throw heap.createError("TypeError", "a value is not an object");
   };
 
