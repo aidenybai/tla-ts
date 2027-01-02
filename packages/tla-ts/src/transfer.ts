@@ -347,8 +347,7 @@ export const createStateEncoder = (): StateEncoder => {
     pushWord(page.made === undefined ? 0 : 1);
     return (
       pushInts(page.edges) &&
-      pushInts(page.hashes) &&
-      pushInts(page.fingerprints) &&
+      pushInts(page.keys) &&
       pushInts(page.writtenSlots) &&
       pushList(page.locations, pushInts) &&
       pushList(page.plans, pushInts) &&
@@ -610,8 +609,7 @@ export const createStateDecoder =
       const fingerprint = words[cursor++];
       const isMade = words[cursor++] === 1;
       const edges = readInts() ?? new Int32Array(0);
-      const hashes = readInts() ?? new Int32Array(0);
-      const fingerprints = readInts() ?? new Int32Array(0);
+      const keys = readInts() ?? new Int32Array(0);
       const writtenSlots = readInts();
       const locations = readIntsList();
       const plans = readIntsList();
@@ -623,8 +621,7 @@ export const createStateDecoder =
         plans,
         sources,
         records,
-        hashes,
-        fingerprints,
+        keys,
         hash,
         makeRecord,
         writtenSlots,
