@@ -270,7 +270,7 @@ const ARITHMETIC_PAIRS = [...PAIR_VALUES, ...EDGE_VALUES].flatMap((left) =>
 
 const POWER_PAIRS = [...SPECIAL_VALUES.slice(0, 28), 1024, 2 ** 29, 3 ** 20, -2, 0.75].flatMap(
   (base) =>
-    [1, 2, 3, 5, 10, 31, 52, 53, 100, -1, -2, 0.5, 0, -0].map(
+    [1, 2, 3, 5, 10, 31, 52, 53, 100, -1, -2, 0.5, 2.4, -0.3, 0, -0].map(
       (exponent) => [base, exponent] as const,
     ),
 );

@@ -89,6 +89,7 @@ import {
   type Samples,
 } from "./web-audio";
 import { getHeapViewDigest } from "./step-engine/heap-view";
+import { getFractionalPower } from "./fractional-power";
 import { coverShape, type CanvasBox, type CanvasEdges } from "./web-canvas";
 import { colorFrame, decodeAlpha, decodeLossless } from "./web-lossless";
 import { getDigest, stretchDigest } from "./web-digests";
@@ -1684,7 +1685,16 @@ const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
     define("NumExponentiate", 2, (args) => {
       const base = getFinite(getValue(args[0]));
       const power = getField(getValue(args[1]), FIELDS.i);
-      if (base === undefined || getField(getValue(args[1]), FIELDS.k) !== "int") return undefined;
+      if (base === undefined) return undefined;
+      if (getField(getValue(args[1]), FIELDS.k) === "fin") {
+        const fraction = getFinite(getValue(args[1]));
+        if (fraction === undefined || Number.isInteger(getDouble(fraction)) || base.isNegative) {
+          return undefined;
+        }
+        const result = getFractionalPower(base, fraction);
+        return result === undefined ? undefined : createNumberRecord(shapes, result);
+      }
+      if (getField(getValue(args[1]), FIELDS.k) !== "int") return undefined;
       if (typeof power !== "number" || power < 1 || power > 2200) return undefined;
       const isInt = getField(getValue(args[0]), FIELDS.k) === "int";
       const bitLength = getBitLength(base.mantissa) + (isInt ? base.exponent : 0);
