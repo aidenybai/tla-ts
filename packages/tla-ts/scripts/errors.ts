@@ -18,3 +18,10 @@ export class SpecificationError extends Error {
     this.name = "SpecificationError";
   }
 }
+
+export class PatchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PatchError";
+  }
+}

@@ -45,7 +45,7 @@ const saveUnit = async () => {
 };
 
 it("gives module-unit.ts a new build id when another source file changes", async () => {
-  for (const name of ["package.json", "vite.config.ts", "scripts/build-id.ts", "src"]) {
+  for (const name of ["package.json", "vite.config.ts", "scripts", "src"]) {
     cpSync(join(PACKAGE, name), join(directory, name), { recursive: true });
   }
   mkdirSync(join(directory, "ecmascript"));
