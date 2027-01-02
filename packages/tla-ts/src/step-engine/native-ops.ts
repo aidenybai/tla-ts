@@ -9680,6 +9680,26 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return NONE;
   };
+  const isUntaggedObject = (value: NativeValue) => {
+    if (
+      !(value instanceof NObj) ||
+      lookup(heap().getSlots(value.id), "argumentsData") !== undefined
+    ) {
+      return false;
+    }
+    let holder: NativeValue = value;
+    while (holder instanceof NObj) {
+      const objectClass = heap().getClass(holder.id);
+      if (
+        (objectClass !== "ordinary" && objectClass !== "immutableProto") ||
+        heap().getOwn(holder.id, toStringTagSymbol) !== undefined
+      ) {
+        return false;
+      }
+      holder = heap().getProto(holder.id);
+    }
+    return true;
+  };
   const runBuiltin = (
     builtin: string,
     method: string,
@@ -9770,6 +9790,8 @@ export const createNativePorts = (program: Program): NativePorts => {
             const kind = method === "getOwnPropertyNames" ? "strings" : "symbols";
             return createArrayFromList(heap().getOwnKeys(first.id, kind));
           }
+          case "toString":
+            return isUntaggedObject(thisValue) ? "[object Object]" : NONE;
           case "getPrototypeOf":
             return first instanceof NObj && heap().getClass(first.id) !== "proxy"
               ? heap().getProto(first.id)
