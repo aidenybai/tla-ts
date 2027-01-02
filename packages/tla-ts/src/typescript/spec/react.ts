@@ -207,6 +207,105 @@ interface SerializedDomTables {
   initials: number[];
 }
 
+interface DomSource {
+  readonly heritage: ReadonlyMap<string, readonly string[]>;
+  readonly globals: ReadonlySet<string>;
+  forEachTagType: (tagMap: string, visit: (tagName: string, typeName: string) => void) => void;
+  forEachMember: (owner: string, visit: (memberName: string, isOptional: boolean) => void) => void;
+}
+
+const buildDomTables = (source: DomSource): DomTables => {
+  const ancestorsByInterface = new Map<string, Set<string>>();
+  const getAncestors = (name: string): Set<string> => {
+    const known = ancestorsByInterface.get(name);
+    if (known !== undefined) return known;
+    const found = new Set<string>();
+    const pending = [name];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      if (found.has(next)) continue;
+      const resolved = ancestorsByInterface.get(next);
+      if (resolved !== undefined) {
+        for (const item of resolved) found.add(item);
+        continue;
+      }
+      found.add(next);
+      const parents = source.heritage.get(next);
+      if (parents === undefined) continue;
+      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
+        pending.push(parents[parentIndex]);
+      }
+    }
+    ancestorsByInterface.set(name, found);
+    return found;
+  };
+
+  const nodeKinds = new Map<string, Set<string>>([
+    ["#text", getAncestors("Text")],
+    ["#comment", getAncestors("Comment")],
+    ["#document", getAncestors("Document")],
+    ["", getAncestors("Element")],
+  ]);
+  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
+    const namespace = NAMESPACES[nsIndex];
+    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
+    const tagTypes = new Map<string, string>();
+    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
+      source.forEachTagType(namespace.tagMaps[tmIndex], (tagName, typeName) => {
+        tagTypes.set(tagName, typeName);
+      });
+    }
+    const prefix = `${namespace.uri} `;
+    for (const [tagName, typeName] of tagTypes) {
+      nodeKinds.set(prefix + tagName, getAncestors(typeName));
+    }
+  }
+  const allNodeOwners = new Set<string>();
+  for (const names of nodeKinds.values()) {
+    for (const name of names) allNodeOwners.add(name);
+  }
+  const windowOwners = new Set<string>(getAncestors("Window"));
+  windowOwners.add("window");
+  const kinds = new Map<string, Set<string>>(nodeKinds);
+  kinds.set("#node", allNodeOwners);
+  kinds.set("window", windowOwners);
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
+  const ownerSet = new Set<string>();
+  for (const names of kinds.values()) {
+    for (const name of names) ownerSet.add(name);
+  }
+  const members = new Map<string, ReadonlySet<string>>();
+  const optional = new Set<string>();
+  const seenAscii = new Uint32Array(4);
+  const initials: number[] = [];
+  const addInitial = (code: number) => {
+    if (code < 128) {
+      const word = code >>> 5;
+      const bit = 1 << (code & 31);
+      if ((seenAscii[word] & bit) === 0) {
+        seenAscii[word] |= bit;
+        initials.push(code);
+      }
+      return;
+    }
+    if (!initials.includes(code)) initials.push(code);
+  };
+  for (const owner of ownerSet) {
+    if (owner === "window") {
+      members.set(owner, source.globals);
+      for (const name of source.globals) addInitial(name.charCodeAt(0));
+      continue;
+    }
+    const memberNames = new Set<string>();
+    source.forEachMember(owner, (memberName, isOptional) => {
+      memberNames.add(memberName);
+      addInitial(memberName.charCodeAt(0));
+      if (isOptional) optional.add(memberName);
+    });
+    members.set(owner, memberNames);
+  }
+  return { kinds, members, optional, initials };
+};
+
 export const getDomTablesFromText = (text: string): DomTables => {
   let domCacheKey: string | undefined;
   if (areModuleUnitsEnabled() && text.length >= 4096) {
@@ -467,107 +566,25 @@ export const getDomTablesFromText = (text: string): DomTables => {
     }
   };
 
-  const ancestorsByInterface = new Map<string, Set<string>>();
-  const getAncestors = (name: string): Set<string> => {
-    const known = ancestorsByInterface.get(name);
-    if (known !== undefined) return known;
-    const found = new Set<string>();
-    const pending = [name];
-    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-      if (found.has(next)) continue;
-      const resolved = ancestorsByInterface.get(next);
-      if (resolved !== undefined) {
-        for (const item of resolved) found.add(item);
-        continue;
-      }
-      found.add(next);
-      const parents = heritage.get(next);
-      if (parents === undefined) continue;
-      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
-        pending.push(parents[parentIndex]);
-      }
-    }
-    ancestorsByInterface.set(name, found);
-    return found;
-  };
-
-  const nodeKinds = new Map<string, Set<string>>([
-    ["#text", getAncestors("Text")],
-    ["#comment", getAncestors("Comment")],
-    ["#document", getAncestors("Document")],
-    ["", getAncestors("Element")],
-  ]);
-  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
-    const namespace = NAMESPACES[nsIndex];
-    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
-    const tagTypes = new Map<string, string>();
-    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
-      scanInterfaceMembers(
-        namespace.tagMaps[tmIndex],
-        (memberName, isStringName, _isOptional, afterPos, limit) => {
-          if (isStringName && afterPos < limit && text.charCodeAt(afterPos) === 58) {
-            let typePos = skipDomTrivia(text, afterPos + 1, limit);
-            if (typePos < limit && isDomIdentStart(text.charCodeAt(typePos))) {
-              const typeEnd = readDomIdentEnd(text, typePos, limit);
-              const typeName = text.slice(typePos, typeEnd);
-              typePos = skipDomTrivia(text, typeEnd, limit);
-              if (typePos >= limit || text.charCodeAt(typePos) === 59) {
-                tagTypes.set(memberName, typeName);
-              }
-            }
-          }
-        },
-      );
-    }
-    const prefix = `${namespace.uri} `;
-    for (const [tagName, typeName] of tagTypes) {
-      nodeKinds.set(prefix + tagName, getAncestors(typeName));
-    }
-  }
-  const allNodeOwners = new Set<string>();
-  for (const names of nodeKinds.values()) {
-    for (const name of names) allNodeOwners.add(name);
-  }
-  const windowOwners = new Set<string>(getAncestors("Window"));
-  windowOwners.add("window");
-  const kinds = new Map<string, Set<string>>(nodeKinds);
-  kinds.set("#node", allNodeOwners);
-  kinds.set("window", windowOwners);
-  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
-  const ownerSet = new Set<string>();
-  for (const names of kinds.values()) {
-    for (const name of names) ownerSet.add(name);
-  }
-  const members = new Map<string, Set<string>>();
-  const optional = new Set<string>();
-  const seenAscii = new Uint32Array(4);
-  const initials: number[] = [];
-  const addInitial = (code: number) => {
-    if (code < 128) {
-      const word = code >>> 5;
-      const bit = 1 << (code & 31);
-      if ((seenAscii[word] & bit) === 0) {
-        seenAscii[word] |= bit;
-        initials.push(code);
-      }
-      return;
-    }
-    if (!initials.includes(code)) initials.push(code);
-  };
-  for (const owner of ownerSet) {
-    if (owner === "window") {
-      members.set(owner, globals);
-      for (const name of globals) addInitial(name.charCodeAt(0));
-      continue;
-    }
-    const memberNames = new Set<string>();
-    scanInterfaceMembers(owner, (memberName, _isStringName, isOptional) => {
-      memberNames.add(memberName);
-      addInitial(memberName.charCodeAt(0));
-      if (isOptional) optional.add(memberName);
-    });
-    members.set(owner, memberNames);
-  }
+  const tables = buildDomTables({
+    heritage,
+    globals,
+    forEachTagType: (tagMap, visit) =>
+      scanInterfaceMembers(tagMap, (memberName, isStringName, _isOptional, afterPos, limit) => {
+        if (!isStringName || afterPos >= limit || text.charCodeAt(afterPos) !== 58) return;
+        const typePos = skipDomTrivia(text, afterPos + 1, limit);
+        if (typePos >= limit || !isDomIdentStart(text.charCodeAt(typePos))) return;
+        const typeEnd = readDomIdentEnd(text, typePos, limit);
+        const nextPos = skipDomTrivia(text, typeEnd, limit);
+        if (nextPos >= limit || text.charCodeAt(nextPos) === 59) {
+          visit(memberName, text.slice(typePos, typeEnd));
+        }
+      }),
+    forEachMember: (owner, visit) =>
+      scanInterfaceMembers(owner, (memberName, _isStringName, isOptional) =>
+        visit(memberName, isOptional),
+      ),
+  });
   const result: DomTables = hasEscapedString
     ? getDomTables(
         ts.createSourceFile(
@@ -580,7 +597,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
           true,
         ),
       )
-    : { kinds, members, optional, initials };
+    : tables;
   if (domCacheKey !== undefined) {
     const serialized: SerializedDomTables = {
       kinds: [...result.kinds.entries()].map(([k, v]) => [k, [...v]]),
@@ -629,119 +646,35 @@ const getDomTables = (declarations: ts.SourceFile): DomTables => {
     }
     if (parents.length > 0) heritage.set(name, parents);
   }
-  const ancestorsByInterface = new Map<string, Set<string>>();
-  const getAncestors = (name: string): Set<string> => {
-    const known = ancestorsByInterface.get(name);
-    if (known !== undefined) return known;
-    const found = new Set<string>();
-    const pending = [name];
-    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
-      if (found.has(next)) continue;
-      const resolved = ancestorsByInterface.get(next);
-      if (resolved !== undefined) {
-        for (const item of resolved) found.add(item);
-        continue;
-      }
-      found.add(next);
-      const parents = heritage.get(next);
-      if (parents === undefined) continue;
-      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
-        pending.push(parents[parentIndex]);
-      }
-    }
-    ancestorsByInterface.set(name, found);
-    return found;
-  };
-  const nodeKinds = new Map<string, Set<string>>([
-    ["#text", getAncestors("Text")],
-    ["#comment", getAncestors("Comment")],
-    ["#document", getAncestors("Document")],
-    ["", getAncestors("Element")],
-  ]);
-  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
-    const namespace = NAMESPACES[nsIndex];
-    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
-    const tagTypes = new Map<string, string>();
-    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
-      const decls = interfaces.get(namespace.tagMaps[tmIndex]);
-      if (decls === undefined) continue;
-      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
-        const members = decls[dIndex].members;
-        for (let mIndex = 0; mIndex < members.length; mIndex++) {
-          const member = members[mIndex];
-          if (
-            ts.isPropertySignature(member) &&
-            ts.isStringLiteral(member.name) &&
-            member.type !== undefined &&
-            ts.isTypeReferenceNode(member.type) &&
-            ts.isIdentifier(member.type.typeName)
-          ) {
-            tagTypes.set(member.name.text, member.type.typeName.text);
-          }
+  const getInterfaceMembers = (name: string) =>
+    (interfaces.get(name) ?? []).flatMap((declaration) => [...declaration.members]);
+  return buildDomTables({
+    heritage,
+    globals,
+    forEachTagType: (tagMap, visit) => {
+      for (const member of getInterfaceMembers(tagMap)) {
+        if (
+          ts.isPropertySignature(member) &&
+          ts.isStringLiteral(member.name) &&
+          member.type !== undefined &&
+          ts.isTypeReferenceNode(member.type) &&
+          ts.isIdentifier(member.type.typeName)
+        ) {
+          visit(member.name.text, member.type.typeName.text);
         }
       }
-    }
-    const prefix = `${namespace.uri} `;
-    for (const [tagName, typeName] of tagTypes) {
-      nodeKinds.set(prefix + tagName, getAncestors(typeName));
-    }
-  }
-  const allNodeOwners = new Set<string>();
-  for (const names of nodeKinds.values()) {
-    for (const name of names) allNodeOwners.add(name);
-  }
-  const windowOwners = new Set<string>(getAncestors("Window"));
-  windowOwners.add("window");
-  const kinds = new Map<string, Set<string>>(nodeKinds);
-  kinds.set("#node", allNodeOwners);
-  kinds.set("window", windowOwners);
-  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
-  const ownerSet = new Set<string>();
-  for (const names of kinds.values()) {
-    for (const name of names) ownerSet.add(name);
-  }
-  const members = new Map<string, Set<string>>();
-  const optional = new Set<string>();
-  const seenAscii = new Uint8Array(128);
-  const initials: number[] = [];
-  const addInitial = (code: number) => {
-    if (code < 128) {
-      if (seenAscii[code] === 0) {
-        seenAscii[code] = 1;
-        initials.push(code);
-      }
-      return;
-    }
-    if (!initials.includes(code)) initials.push(code);
-  };
-  for (const owner of ownerSet) {
-    if (owner === "window") {
-      members.set(owner, globals);
-      for (const name of globals) addInitial(name.charCodeAt(0));
-      continue;
-    }
-    const memberNames = new Set<string>();
-    const decls = interfaces.get(owner);
-    if (decls !== undefined) {
-      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
-        const declMembers = decls[dIndex].members;
-        for (let mIndex = 0; mIndex < declMembers.length; mIndex++) {
-          const member = declMembers[mIndex];
-          if (
-            member.name !== undefined &&
-            (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-          ) {
-            const name = member.name.text;
-            memberNames.add(name);
-            addInitial(name.charCodeAt(0));
-            if (member.questionToken !== undefined) optional.add(name);
-          }
+    },
+    forEachMember: (owner, visit) => {
+      for (const member of getInterfaceMembers(owner)) {
+        if (
+          member.name !== undefined &&
+          (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
+        ) {
+          visit(member.name.text, member.questionToken !== undefined);
         }
       }
-    }
-    members.set(owner, memberNames);
-  }
-  return { kinds, members, optional, initials };
+    },
+  });
 };
 
 const combineBalanced = (items: readonly CodeNode[], start: number, end: number): CodeNode => {
