@@ -174,8 +174,6 @@ export const isEqualHypShifted = (
   }
 };
 
-export const isEqualHyp = (left: Hyp, right: Hyp): boolean => isEqualHypShifted(left, right, 0, 0);
-
 const isEqualSequentShifted = (
   left: Sequent,
   right: Sequent,

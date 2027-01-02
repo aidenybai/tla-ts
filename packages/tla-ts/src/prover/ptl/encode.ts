@@ -229,19 +229,13 @@ export const encodePtl = (sequent: Sequent): string => {
   const deferred = deferredHiddenMap.get(sequent);
   let inputSequent = sequent;
   if (deferred !== undefined) {
-    const origLvl = getOrigLevelInfos(deferred.origContext);
+    getOrigLevelInfos(deferred.origContext);
     const context = sequent.context.slice();
     for (let i = 0; i < context.length; i++) {
-      const origIdx = deferred.outToOrig[i];
-      if (origIdx < 0) continue;
+      if (deferred.outToOrig[i] < 0) continue;
       const hyp = context[i];
-      if (hyp.kind === "Defn" && hyp.definition.kind === "Operator") {
-        if (deferred.isAllNonTemporal && origLvl.hasExcept[origIdx] === 1) {
-          context[i] = materializeDeferredHyp(deferred, i, hyp);
-        } else {
-          context[i] = materializeDeferredHyp(deferred, i, hyp);
-        }
-      }
+      if (hyp.kind === "Defn" && hyp.definition.kind === "Operator")
+        context[i] = materializeDeferredHyp(deferred, i, hyp);
     }
     inputSequent = { context, active: sequent.active };
   }

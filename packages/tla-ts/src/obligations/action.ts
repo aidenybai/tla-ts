@@ -523,13 +523,12 @@ const commuteExistsDisjunction = (expression: Expr): Expr => {
 export const expandActionOperators = (
   anonymizer: Anonymizer,
   onWarning: Warn,
-  scope: Scope | undefined,
   expression: Expr,
   options: ActionOptions,
 ) => {
-  const expanded = expandDefinitions(options, onWarning, scope, expression, undefined);
-  const lambdified = lambdifyOperators(anonymizer, onWarning, scope, expanded, options, true);
+  const expanded = expandDefinitions(options, onWarning, undefined, expression, undefined);
+  const lambdified = lambdifyOperators(anonymizer, onWarning, undefined, expanded, options, true);
   return commuteExistsDisjunction(
-    replaceWithQuantifiers(options, onWarning, scope, lambdified, false),
+    replaceWithQuantifiers(options, onWarning, undefined, lambdified, false),
   );
 };

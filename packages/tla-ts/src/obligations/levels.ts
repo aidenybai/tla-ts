@@ -158,8 +158,6 @@ const getHypLevel = (scope: Scope): LevelInfo => {
   return info;
 };
 
-export const LEVEL_STATIC_ZERO = STATIC_INFOS[0][0];
-
 export const LEVEL_FLAG_SUB = 1;
 export const LEVEL_FLAG_UNCHANGED = 2;
 export const LEVEL_FLAG_COMMUTE = 4;
@@ -225,7 +223,6 @@ const getLevelOnly = (
     case "Num":
       return 0;
     case "Lambda": {
-      levelScanFlags |= LEVEL_FLAG_BINDER;
       const fullScope =
         localLevelStack.length > localBase ? flushLocalLevels(scope, localBase) : scope;
       const info = getLevelInfo(fullScope, expression);
@@ -238,7 +235,6 @@ const getLevelOnly = (
       const operator = expression.operator;
       const args = expression.args;
       if (isBuiltinApply(operator, "Prime") && operator.args.length === 1) {
-        levelScanFlags |= LEVEL_FLAG_COMMUTE | LEVEL_FLAG_COALESCE;
         return getLevelOnly(
           scope,
           { ...expression, operator: operator.args[0] },
@@ -259,37 +255,26 @@ const getLevelOnly = (
         if (args.length === 1) {
           const argument = args[0];
           if (builtin === "Prime" || builtin === "StrongPrime") {
-            levelScanFlags |=
-              builtin === "Prime" ? LEVEL_FLAG_COMMUTE | LEVEL_FLAG_COALESCE : LEVEL_FLAG_COALESCE;
             if (getLevelOnly(scope, argument, undefined, localBase) > 1) throw new TlapmBugError();
             return 2;
           }
           if (builtin === "ENABLED") {
-            levelScanFlags |= LEVEL_FLAG_COALESCE;
             // Deviation from tlapm: SANY gives ENABLED's argument weight zero, even through user-defined operators.
             if (getLevelOnly(scope, argument, undefined, localBase) > 2) throw new TlapmBugError();
             return 1;
           }
           if (builtin === "UNCHANGED") {
-            levelScanFlags |= LEVEL_FLAG_UNCHANGED | LEVEL_FLAG_COALESCE;
             if (getLevelOnly(scope, argument, paramsOut, localBase) > 1) throw new TlapmBugError();
             return 2;
           }
-          if (builtin === "BoxTrue" || builtin === "Diamond") {
-            levelScanFlags |= LEVEL_FLAG_COMMUTE | LEVEL_FLAG_COALESCE;
-          } else if (builtin === "BoxFalse") {
-            levelScanFlags |= LEVEL_FLAG_COALESCE;
-          }
         }
         if (builtin === "Cdot") {
-          levelScanFlags |= LEVEL_FLAG_COALESCE;
           for (let index = 0; index < args.length; index++) {
             getLevelOnly(scope, args[index], undefined, localBase);
           }
           return 2;
         }
         if (builtin === "Leadsto") {
-          levelScanFlags |= LEVEL_FLAG_COALESCE;
           for (let index = 0; index < args.length; index++) {
             getLevelOnly(scope, args[index], undefined, localBase);
           }
@@ -315,15 +300,11 @@ const getLevelOnly = (
         const localCount = localLevelStack.length - localBase;
         if (operator.index <= localCount) {
           const lv = localLevelStack[localLevelStack.length - operator.index];
-          if (lv !== 0) levelScanFlags |= LEVEL_FLAG_COALESCE;
           opInfo = getInfo(lv, 0);
         } else {
           const hypScope = getScopeAt(scope, operator.index - 1 - localCount);
           if (!hypScope) throw new TlapmBugError();
           const hyp = hypScope.hyp;
-          if (hyp.kind !== "Flex" && !(hyp.kind === "Fresh" && hyp.level === "Constant")) {
-            levelScanFlags |= LEVEL_FLAG_COALESCE;
-          }
           if (paramsOut !== undefined && hyp.kind === "Fresh") {
             paramsOut.add(hyp.name);
           }
@@ -357,7 +338,6 @@ const getLevelOnly = (
       return level;
     }
     case "Sequent": {
-      levelScanFlags |= LEVEL_FLAG_BINDER | LEVEL_FLAG_LET_OR_SEQ;
       const fullScope =
         localLevelStack.length > localBase ? flushLocalLevels(scope, localBase) : scope;
       const context = getContextLevel(fullScope, expression.sequent.context);
@@ -369,14 +349,6 @@ const getLevelOnly = (
     case "Parens":
       return getLevelOnly(scope, expression.expression, paramsOut, localBase);
     case "Let": {
-      levelScanFlags |=
-        LEVEL_FLAG_SUB |
-        LEVEL_FLAG_UNCHANGED |
-        LEVEL_FLAG_COMMUTE |
-        LEVEL_FLAG_BINDER |
-        LEVEL_FLAG_COALESCE |
-        LEVEL_FLAG_LET_OR_SEQ |
-        LEVEL_FLAG_LET;
       const fullScope =
         localLevelStack.length > localBase ? flushLocalLevels(scope, localBase) : scope;
       return getLevelOnly(
@@ -402,7 +374,6 @@ const getLevelOnly = (
     }
     case "Quant":
     case "Fcn": {
-      levelScanFlags |= LEVEL_FLAG_BINDER;
       let level = 0;
       const bounds = expression.bounds;
       if (paramsOut === undefined) {
@@ -438,7 +409,6 @@ const getLevelOnly = (
       return b > level ? b : level;
     }
     case "SetOf": {
-      levelScanFlags |= LEVEL_FLAG_BINDER;
       let level = 0;
       const bounds = expression.bounds;
       if (paramsOut === undefined) {
@@ -474,7 +444,6 @@ const getLevelOnly = (
       return e > level ? e : level;
     }
     case "Tquant": {
-      levelScanFlags |= LEVEL_FLAG_BINDER;
       const savedLen = localLevelStack.length;
       try {
         for (let index = 0; index < expression.names.length; index++) {
@@ -488,7 +457,6 @@ const getLevelOnly = (
     }
     case "Choose":
     case "SetSt": {
-      levelScanFlags |= LEVEL_FLAG_BINDER;
       const d = expression.domain
         ? getLevelOnly(scope, expression.domain, paramsOut, localBase)
         : 0;
@@ -554,7 +522,6 @@ const getLevelOnly = (
       return level;
     }
     case "Except": {
-      levelScanFlags |= LEVEL_FLAG_EXCEPT;
       let level = getLevelOnly(scope, expression.function, paramsOut, localBase);
       const specs = expression.specs;
       for (let specIndex = 0; specIndex < specs.length; specIndex++) {
@@ -572,13 +539,11 @@ const getLevelOnly = (
       return level;
     }
     case "Sub": {
-      levelScanFlags |= LEVEL_FLAG_SUB | LEVEL_FLAG_COALESCE;
       getLevelOnly(scope, expression.action, paramsOut, localBase);
       getLevelOnly(scope, expression.subscript, paramsOut, localBase);
       return 2;
     }
     case "Tsub": {
-      levelScanFlags |= LEVEL_FLAG_SUB | LEVEL_FLAG_COALESCE;
       getLevelOnly(scope, expression.action, undefined, localBase);
       getLevelOnly(scope, expression.subscript, undefined, localBase);
       return 3;
@@ -1333,10 +1298,6 @@ export const getContextLevel = (scope: Scope | undefined, hyps: Hyp[]) => {
   let maxLevel = 0;
   for (let index = 0; index < hyps.length; index++) {
     const hyp = hyps[index];
-    if (hyp.kind === "Fresh" && hyp.domain !== undefined) {
-      levelScanFlags |=
-        LEVEL_FLAG_SUB | LEVEL_FLAG_UNCHANGED | LEVEL_FLAG_COMMUTE | LEVEL_FLAG_COALESCE;
-    }
     current = adjoin(current, hyp);
     const level = getHypLevel(current).level;
     if (level > maxLevel) maxLevel = level;
@@ -1346,7 +1307,6 @@ export const getContextLevel = (scope: Scope | undefined, hyps: Hyp[]) => {
 
 export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelInfo => {
   if (expression.kind === "Lambda") {
-    levelScanFlags |= LEVEL_FLAG_BINDER;
     const params = expression.params;
     const bodyParams = new Set<string>();
     const level = getLevelOnly(
