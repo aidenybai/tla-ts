@@ -365,6 +365,26 @@ describe("a contract file rejects code that tla-ts can't model", () => {
     `);
   });
 
+  it("rejects an argument whose type holds itself", () => {
+    expect(
+      runContracts("counter", [
+        {
+          file: "counter.ts",
+          from: "reset = ()",
+          to: "reset = (_tree: Tree)",
+        },
+        {
+          file: "counter.ts",
+          from: "export let count = 0;",
+          to: "interface Tree { children: Tree[] }\nexport let count = 0;",
+        },
+      ]),
+    ).toMatchInlineSnapshot(`
+      "TlaTypeScriptError: counter.ts:8:23 tla-ts can't prove a value of type Tree, whose parts nest without an end
+      exit 255"
+    `);
+  });
+
   it("rejects two names for an object that changes in place", () => {
     expect(
       runContracts("ledger", [

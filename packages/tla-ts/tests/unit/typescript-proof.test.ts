@@ -901,6 +901,16 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
       "spec.ts:1:8 tla-ts can't prove a value of type a Map",
     ],
     [
+      "a type that holds itself",
+      "interface Tree { children: Tree[] }\nlet tree: Tree = { children: [] };\nexport const isSmall = () => 1 < 10;\n",
+      "spec.ts:2:11 tla-ts can't prove a value of type Tree, whose parts nest without an end",
+    ],
+    [
+      "a type that holds itself with larger type arguments",
+      "interface Nest<Item> { value: Item; inner: Nest<Item[]>[] }\nlet nest: Nest<number> = { value: 1, inner: [] };\nexport const isSmall = () => 1 < 10;\n",
+      "spec.ts:2:11 tla-ts can't prove a value of type Nest<number>, whose parts nest without an end",
+    ],
+    [
       "recursion",
       `${STATE}const f = (n: number): number => (n === 0 ? 0 : f(n - 1));\nexport const isSmall = () => f(count) < 10;\n`,
       "spec.ts:2:11 tla-ts can't prove f: it calls itself",
