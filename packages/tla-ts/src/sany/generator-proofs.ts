@@ -102,11 +102,8 @@ const getFactModules = (generation: ModuleGeneration, fact: Fact & { kind: "Modu
   return [];
 };
 
-const getReference = (fact: Expression): Expression => {
-  if (fact.kind === "ExceptAt") return { kind: "Identifier", name: "@", location: fact.location };
-  if (fact.kind !== "OperatorReference") return fact;
-  return { kind: "Identifier", name: fact.operator, location: fact.location };
-};
+const getReference = (fact: Expression): Expression =>
+  fact.kind === "ExceptAt" ? { kind: "Identifier", name: "@", location: fact.location } : fact;
 
 const generateFacts = (generation: ModuleGeneration, facts: Fact[]) =>
   facts.flatMap((fact): FactNode[] => {
