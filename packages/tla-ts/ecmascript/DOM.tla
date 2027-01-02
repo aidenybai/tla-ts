@@ -11334,6 +11334,9 @@ RECURSIVE IntegrityBare(_)
 RECURSIVE IntegrityIsMet(_, _)
 RECURSIVE GuessMade(_, _, _, _, _)
 RECURSIVE GuessParser(_, _, _)
+RECURSIVE GuessAsked(_, _, _)
+RECURSIVE GuessKind(_, _)
+RECURSIVE GuessScript(_, _)
 RECURSIVE GuessOf(_, _)
 RECURSIVE GuessAsk(_, _, _)
 RECURSIVE GuessStep(_, _, _, _, _)
@@ -104414,21 +104417,29 @@ GuessParser(s, h, units) ==
       stack == [i \in DOMAIN h.stack |-> [h.stack[i] EXCEPT !.el = Mock(@)]]
   IN [h EXCEPT !.s = IF hasHead THEN opened.s ELSE head.s, !.doc = doc, !.stack = stack, !.active = [i \in DOMAIN @ |-> [@[i] EXCEPT !.el = Mock(@)]], !.head = Mock(@), !.form = Null,
                !.context = [isForeign |-> FALSE] @@ stack[1], !.isLive = FALSE, !.runs = Null, !.pending = Absent, !.isDone = FALSE, !.in = HtmlInput(units), !.pos = 1]
+GuessAsked(href, options, initiator) == IF href = <<>> THEN Absent ELSE [href |-> href, options |-> options, initiator |-> initiator]
+GuessKind(s, element) ==
+  CASE WebIsScript(s, element) -> "script"
+    [] ImageIs(s, element) -> IF ImageIsLazy(s, element) THEN "none" ELSE "image"
+    [] WebIsHtml(s, element, {N("link")}) -> IF WebIsSheetLink(s, element) THEN "sheet" ELSE "none"
+    [] WebIsHtml(s, element, {N("video")}) -> IF MediaIsLazy(s, element) THEN "none" ELSE "poster"
+    [] OTHER -> "none"
+GuessScript(s, element) ==
+  LET type == WebScriptType(s, element)
+      src == WebScriptSource(s, element)
+  IN IF src = Absent THEN Absent
+     ELSE CASE type = "module" -> GuessAsked(src, [mode |-> N("cors")] @@ ScriptElementOptions(s, element), N("script"))
+            [] type = "classic" /\ ~WebHasAttr(s, element, N("nomodule")) /\ WebIsForWindow(s, element) -> GuessAsked(src, ScriptOwnOptions(s, element), N("script"))
+            [] OTHER -> Absent
 GuessOf(s, element) ==
   LET Text(name) == WebAttrOr(s, element, name, <<>>)
-      Asked(href, options, initiator) == IF href = <<>> THEN Absent ELSE [href |-> href, options |-> options, initiator |-> initiator]
-      type == WebScriptType(s, element)
-      src == WebScriptSource(s, element)
+      kind == GuessKind(s, element)
       chosen == ImageSelect(s, element)
       isMet == CssMediaMet(CssMediaQueriesIn(CssTokensOf(Text(N("media"))), CssViewOf(s, O(s, element).slots.doc)))
-  IN CASE WebIsScript(s, element) ->
-            IF src = Absent THEN Absent
-            ELSE CASE type = "module" -> Asked(src, [mode |-> N("cors")] @@ ScriptElementOptions(s, element), N("script"))
-                   [] type = "classic" /\ ~WebHasAttr(s, element, N("nomodule")) /\ WebIsForWindow(s, element) -> Asked(src, ScriptOwnOptions(s, element), N("script"))
-                   [] OTHER -> Absent
-       [] ImageIs(s, element) -> IF ImageIsLazy(s, element) THEN Absent ELSE IF chosen = Absent THEN Absent ELSE Asked(chosen.url, ImageOptions(s, element), O(s, element).slots.local)
-       [] WebIsHtml(s, element, {N("link")}) -> IF WebIsSheetLink(s, element) /\ isMet THEN Asked(Text(N("href")), SheetOptions(s, element, TRUE), N("link")) ELSE Absent
-       [] WebIsHtml(s, element, {N("video")}) -> IF MediaIsLazy(s, element) THEN Absent ELSE Asked(Text(N("poster")), MediaPosterOptions(s, element), N("video"))
+  IN CASE kind = "script" -> GuessScript(s, element)
+       [] kind = "image" -> IF chosen = Absent THEN Absent ELSE GuessAsked(chosen.url, ImageOptions(s, element), O(s, element).slots.local)
+       [] kind = "sheet" -> IF isMet THEN GuessAsked(Text(N("href")), SheetOptions(s, element, TRUE), N("link")) ELSE Absent
+       [] kind = "poster" -> GuessAsked(Text(N("poster")), MediaPosterOptions(s, element), N("video"))
        [] OTHER -> Absent
 GuessAsk(s, doc, guess) ==
   LET url == WebEncodingParse(s, doc, guess.href)

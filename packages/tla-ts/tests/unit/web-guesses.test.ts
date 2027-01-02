@@ -52,6 +52,7 @@ it("guesses the files that the markup after a blocking script loads", async () =
     { ...script, attributes: { src: source, nomodule: "<<>>" } },
     { ...script, attributes: { src: source, type: `N("text/plain")` } },
     { ...script, attributes: {} },
+    { ...image, attributes: { src: source } },
     { ...image, attributes: { src: source, loading: `N("lazy")` } },
     { kind: "HTMLDivElement", local: "div", attributes: { src: source } },
   ];
@@ -61,10 +62,19 @@ it("guesses the files that the markup after a blocking script loads", async () =
         inPage(
           loader,
           "UTF-8",
-          `LET guess == GuessOf(s, ${ELEMENT}) IN IF guess = Absent THEN "none" ELSE IF guess.href = ${source} THEN "file" ELSE "other"`,
+          `LET kind == GuessKind(s, ${ELEMENT}) guess == GuessScript(s, ${ELEMENT}) IN IF kind # "script" THEN kind ELSE IF guess = Absent THEN "no file" ELSE IF guess.href = ${source} THEN "file" ELSE "other"`,
         ),
       ),
       { isNative: false },
     ),
-  ).toEqual(['"file"', '"file"', '"none"', '"none"', '"none"', '"none"', '"none"']);
+  ).toEqual([
+    '"file"',
+    '"file"',
+    '"no file"',
+    '"no file"',
+    '"no file"',
+    '"image"',
+    '"none"',
+    '"none"',
+  ]);
 });
