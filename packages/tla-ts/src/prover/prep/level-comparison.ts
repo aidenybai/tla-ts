@@ -537,27 +537,73 @@ const getScopedFacts = (scope: Scope | undefined, end: Scope | undefined) => {
   return facts;
 };
 
+type Renaming = Map<Scope, Scope>;
+
+const listTargets = (choices: Renaming[]) => {
+  const targets = new Map<Scope, Set<Scope>>();
+  for (const choice of choices) {
+    for (const [name, target] of choice) {
+      const known = targets.get(name);
+      if (known) known.add(target);
+      else targets.set(name, new Set([target]));
+    }
+  }
+  return targets;
+};
+
+const dropConflicts = (choicesByPremise: Renaming[][]) => {
+  for (let current = choicesByPremise; ;) {
+    const allowed = new Map<Scope, Set<Scope>>();
+    for (const choices of current) {
+      for (const [name, targets] of listTargets(choices))
+        allowed.set(name, allowed.get(name)?.intersection(targets) ?? targets);
+    }
+    const kept = current.map((choices) =>
+      choices.filter((choice) =>
+        choice.entries().every((entry) => allowed.get(entry[0])?.has(entry[1])),
+      ),
+    );
+    if (kept.every((choices, index) => choices.length === current[index].length)) return kept;
+    current = kept;
+  }
+};
+
 // Deviation from tlapm: LevelComparison can prove a false goal if it ignores the premises of a cited sequent.
 const isDischarged = (
-  renaming: Map<Scope, Scope>,
+  renaming: Renaming,
   sharedScope: Scope | undefined,
   premises: ScopedFact[],
   facts: ScopedFact[],
-): boolean =>
-  premises.length === 0 ||
-  facts.some((fact) => {
-    const extended = new Map(renaming);
-    return (
-      compare(
-        extended,
-        sharedScope,
-        premises[0].scope,
-        fact.scope,
-        premises[0].expression,
-        fact.expression,
-      ) && isDischarged(extended, sharedScope, premises.slice(1), facts)
-    );
-  });
+) => {
+  const isPossible = (choicesByPremise: Renaming[][]) =>
+    choicesByPremise.every((choices) => choices.length > 0);
+  let remaining = dropConflicts(
+    premises.map((premise) =>
+      facts.flatMap((fact) => {
+        const extended = new Map(renaming);
+        return compare(
+          extended,
+          sharedScope,
+          premise.scope,
+          fact.scope,
+          premise.expression,
+          fact.expression,
+        )
+          ? [extended]
+          : [];
+      }),
+    ),
+  );
+  for (let index = 0; index < premises.length && isPossible(remaining); index += 1) {
+    const settled = remaining[index]
+      .values()
+      .map((choice) => dropConflicts(remaining.with(index, [choice])))
+      .find(isPossible);
+    if (!settled) return false;
+    remaining = settled;
+  }
+  return isPossible(remaining);
+};
 
 export const checkLevelChange = (sequent: Sequent): Sequent => {
   const goalScope = adjoinAll(undefined, sequent.context);

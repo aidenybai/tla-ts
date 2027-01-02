@@ -229,6 +229,56 @@ ${steps}
     );
   });
 
+  it.each(
+    [8, 12, 20].flatMap((count) =>
+      ["like", "ordered"].flatMap((premises) => [
+        {
+          count,
+          premises,
+          given: String.raw`\A x : H(x)`,
+          backend: { name: "zenon" as const, timeLimitMs: 10_000 },
+          status: "proved",
+        },
+        {
+          count,
+          premises,
+          given: "TRUE",
+          backend: { name: "smt" as const, timeLimitMs: 500 },
+          status: "failed",
+        },
+      ]),
+    ),
+  )(
+    "decides a LevelComparison step with $count $premises premises and $given: $status",
+    async (step) => {
+      const createNames = (prefix: string, size: number) =>
+        Array.from({ length: size }, (_value, index) => `${prefix}${index}`);
+      const isLike = step.premises === "like";
+      const createContext = (names: string[]) => [
+        ...names.map((name) => `NEW ${name}`),
+        ...names.flatMap((name, index) =>
+          isLike ? [`F(${name})`] : names.slice(index + 1).map((later) => `E(${name}, ${later})`),
+        ),
+      ];
+      const fact = isLike
+        ? ["H(0)", ...createContext(createNames("c", step.count))]
+        : createContext(createNames("c", step.count + 1));
+      const known = [...createContext(createNames("d", step.count)), step.given];
+      const result = await prove({
+        cache: false,
+        backends: [step.backend],
+        source: `---- MODULE Many ----
+EXTENDS Integers, TLAPS
+CONSTANTS E(_, _), F(_), H(_)
+THEOREM ASSUME ASSUME ${fact.join(", ")} PROVE H(0), ${known.join(", ")}
+        PROVE H(0)
+  BY LevelComparison
+====`,
+      });
+      expect(result.obligations[0].status).toBe(step.status);
+    },
+  );
+
   it.each([
     ["THEOREM e = 1", "failed"],
     ["THEOREM d = 1", "proved"],
