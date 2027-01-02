@@ -11719,10 +11719,8 @@ const formatJava = (format: string, args: string[]) => {
           : lower === "b"
             ? "true"
             : (getJavaHashCode(argument) >>> 0).toString(16);
-      const shown = pad(
-        precision === undefined ? value : value.slice(0, Number(precision.slice(1))),
-      );
-      return conversion === lower ? shown : shown.toUpperCase();
+      const shown = precision === undefined ? value : value.slice(0, Number(precision.slice(1)));
+      return pad(conversion === lower ? shown : shown.toUpperCase());
     },
   );
   return isFitting ? text : undefined;
