@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
 import tailwindcss from "@tailwindcss/vite";
-import typescript from "@typescript/typescript6";
 import react from "@vitejs/plugin-react";
 import { createServer, defineConfig, type Plugin } from "vite-plus";
+import { readLibraries, readPatchedTypeScript } from "../tla-ts/scripts/patch-typescript";
 import { TlaConfigError } from "../tla-ts/src/errors";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
@@ -766,7 +766,7 @@ const recordedRuns = (): Plugin => {
           compile: compileJsTla,
           getExportLines,
           runtime: getJsTlaRuntime(),
-          library: createLibrary(getLibraries()),
+          library: createLibrary(readLibraries()),
           files: getPackageFiles(),
         }),
       );
@@ -848,22 +848,25 @@ const packageFiles = (): Plugin => ({
 
 const TYPESCRIPT_LIBRARIES = "virtual:typescript-libraries";
 
-const getLibraries = () => {
-  const directory = dirname(typescript.getDefaultLibFilePath({}));
-  return new Map(
-    readdirSync(directory)
-      .filter((fileName) => /^lib\..*\.d\.ts$/.test(fileName))
-      .sort()
-      .map((fileName) => [fileName, readFileSync(join(directory, fileName), "utf8")]),
-  );
-};
-
 const typescriptLibraries = (): Plugin => ({
   name: "typescript-libraries",
   resolveId: (id) => (id === TYPESCRIPT_LIBRARIES ? `\0${TYPESCRIPT_LIBRARIES}` : undefined),
   load: (id) =>
     id === `\0${TYPESCRIPT_LIBRARIES}`
-      ? `export default new Map(${JSON.stringify([...getLibraries()])});`
+      ? `export default new Map(${JSON.stringify([...readLibraries()])});`
+      : undefined,
+});
+
+const TYPESCRIPT = "@typescript/typescript6";
+
+const patchedTypeScript = (): Plugin => ({
+  name: "patched-typescript",
+  enforce: "pre",
+  apply: "build",
+  resolveId: (id) => (id === TYPESCRIPT ? `\0${TYPESCRIPT}` : undefined),
+  load: async (id) =>
+    id === `\0${TYPESCRIPT}`
+      ? { code: await readPatchedTypeScript(), moduleType: "js" }
       : undefined,
 });
 
@@ -1156,5 +1159,8 @@ export default defineConfig({
   },
   // @pierre/icons imports its own files without extensions, which Node's ESM loader rejects.
   ssr: { noExternal: ["@pierre/icons"] },
-  worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },
+  worker: {
+    format: "es",
+    plugins: () => [patchedTypeScript(), typescriptLibraries(), packageFiles()],
+  },
 });
