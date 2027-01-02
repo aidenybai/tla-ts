@@ -121,11 +121,11 @@ const getChildAnswer = (args: readonly string[], input: string) => {
   const directory = files.mkdtempSync(
     paths.join(host.getBuiltinModule("node:os").tmpdir(), "tla-ts-read-"),
   );
-  const path = paths.join(directory, "input");
-  files.writeFileSync(path, input);
-  // Node's spawnSync can stall on macOS as it sends a large input through a pipe.
-  const descriptor = files.openSync(path, "r");
   try {
+    const path = paths.join(directory, "input");
+    files.writeFileSync(path, input);
+    // Node's spawnSync can stall on macOS as it sends a large input through a pipe.
+    const descriptor = files.openSync(path, "r");
     const run = host
       .getBuiltinModule("node:child_process")
       .spawnSync(
@@ -133,9 +133,9 @@ const getChildAnswer = (args: readonly string[], input: string) => {
         ["--experimental-vm-modules", "--no-warnings", "-e", ...args],
         { encoding: "utf8", stdio: [descriptor, "ignore", "ignore", "pipe"] },
       );
+    files.closeSync(descriptor);
     return run.output?.[ANSWER_FILE] ?? undefined;
   } finally {
-    files.closeSync(descriptor);
     files.rmSync(directory, { recursive: true });
   }
 };
