@@ -15,6 +15,7 @@ import {
   type Fact,
   type Instance,
   type LabelExpression,
+  type LetExpression,
   type Module,
   type NewSymbol,
   type OperatorParam,
@@ -665,19 +666,32 @@ const isReference = (expression: Expression): expression is Reference =>
 const isInScopeOfDeclaration = (assumeProve: AssumeProve, clause: number) =>
   assumeProve.assumptions.slice(0, clause).some((assumption) => assumption.kind === "NewSymbol");
 
+export const getLetLabelExpressions = (expression: LetExpression) => [
+  ...expression.definitions.flatMap((definition) =>
+    definition.kind === "Function" && !isInstantiated(definition)
+      ? getBoundSets(definition.bounds)
+      : [],
+  ),
+  ...(expression.instances ?? []).flatMap((instance) =>
+    instance.substitutions.map((substitution) => substitution.expression),
+  ),
+  expression.body,
+];
+
 const findLabel = (expression: Expression, name: string): LabelExpression | undefined => {
   if (expression.kind === "Label") return expression.name === name ? expression : undefined;
   if (expression.kind === "Lambda" || expression.kind === "Selection") return undefined;
-  if (expression.kind === "Let") return findLabel(expression.body, name);
   if (hasNoOperands(expression)) return undefined;
   if (expression.kind === "FunctionApplication" && isEmptyExpression(expression))
     return findLabel(expression.function, name);
-  return getChildren(expression)
-    .slice(0, generatedArgumentCounts.get(expression))
-    .reduce<LabelExpression | undefined>(
-      (found, child) => found ?? findLabel(child, name),
-      undefined,
-    );
+  const labeled =
+    expression.kind === "Let"
+      ? getLetLabelExpressions(expression)
+      : getChildren(expression).slice(0, generatedArgumentCounts.get(expression));
+  return labeled.reduce<LabelExpression | undefined>(
+    (found, child) => found ?? findLabel(child, name),
+    undefined,
+  );
 };
 
 const findAssumeProveLabel = (assumeProve: AssumeProve, name: string) =>
@@ -1274,7 +1288,7 @@ const resolveDefinition = (
   };
   const inner =
     definition.kind === "Function"
-      ? resolveBounds(definition.bounds, scope, unit)
+      ? resolveBounds(definition.bounds, scope, outer)
       : bindParams(scope, definition.params, unit);
   const current = lookupLocal(inner, name) ?? getModuleBinding(name, unit, range);
   const isDeclared = current?.isPending === true && recursive.has(current);
@@ -2878,7 +2892,7 @@ const resolveStep = (
           (current, definition) =>
             definition.kind === "Instance"
               ? resolveLocalInstance(definition, current, stepUnit)
-              : resolveDefinitions([definition], current, unit, [], [], unit.recursive),
+              : resolveDefinitions([definition], current, stepUnit, [], [], stepUnit.recursive),
           scope,
         ),
         body.kind,
@@ -3668,7 +3682,7 @@ export const resolveModule = (
         }),
       ),
       ...module.definitions.map((definition) =>
-        createCheck(definition.location, definition, { hasLabelScope: true }, (inner) => {
+        createCheck(definition.location, definition, { hasLabelScope: false }, (inner) => {
           if (resolved.has(definition)) {
             bindings.set(definition.name, {
               kind: "Definition",
@@ -3677,7 +3691,7 @@ export const resolveModule = (
               position: definition.location,
             });
           } else if (isTheoremDefinition(module, definition)) {
-            resolveExpression(definition.body, undefined, inner);
+            resolveExpression(definition.body, undefined, { ...inner, hasLabelScope: true });
           } else if (resolveDefinition(definition, undefined, inner, recursive)) {
             bindings.set(definition.name, {
               kind: "Definition",

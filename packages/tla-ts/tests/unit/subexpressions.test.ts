@@ -232,6 +232,24 @@ describe("subexpression references match TLC", () => {
     expect(result.status).toBe("success");
   });
 
+  it("selects a label in a LET function's domain or a LET instance's substitution", async () => {
+    const definitions = String.raw`
+S == {1, 2}
+A == LET f[y \in L:: S] == L(y):: y IN f
+B == LET f[y \in {L(w):: w + 1 : w \in S}] == 1 IN f
+C == LET c == 7 f[y \in K:: (L:: {c})] == 1 IN f
+D == LET I == INSTANCE Inner WITH s <- L:: 5 IN I!V
+g[y \in S] == LET f[z \in L(y):: {y}] == 1 IN f
+THEOREM T == LET f[y \in L:: S] == 1 IN f = f`;
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers${definitions}\nVARIABLE x\nInit == x = <<A!L, B!L(3), C!K!L, D!L, g!L(1), T!L, A[2]>>\nNext == UNCHANGED x\nInv == x = <<{1, 2}, 4, {7}, 5, {1}, {1, 2}, 2>>\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "Inner" ? "---- MODULE Inner ----\nCONSTANT s\nV == s\n====" : undefined,
+    });
+    expect(result.status).toBe("success");
+  });
+
   it("selects into a recursive function that an instance copies as into its constructor", async () => {
     const inner =
       "---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT c\nr[n \\in {0, 1, 2}] == IF n = 0 THEN c ELSE r[n - 1] + 1\nlr[n \\in {0, 1}] == lab(n) :: IF n = 0 THEN c ELSE lr[n - 1] * 2\n====";
