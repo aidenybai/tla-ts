@@ -19,7 +19,7 @@ import {
   type WorkerEmitContext,
 } from "./typed-tier-runtime";
 
-const BATCH_STATES = LANES;
+export const BATCH_STATES = LANES;
 const MINIMUM_LANES = 8;
 const MINIMUM_BATCH = 2;
 const MAXIMUM_FAILURES = 4;

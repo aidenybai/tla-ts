@@ -84,6 +84,7 @@ import {
   type TypedWorkerProgram,
   UNDECIDED,
 } from "./typed-tier-runtime";
+import { BATCH_STATES } from "./word-search";
 import { createInitialChecks } from "./initial-checks";
 import { getHelperThreads, getLiveHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
@@ -5792,29 +5793,45 @@ const isOnlyRead = (code: string, name: string) => {
   );
 };
 
+/** Emits the header first, because it can test the selected field and number the records. */
+const getFilterParts = (
+  bounds: ReturnType<typeof compileBounds>,
+  predicate: Compiled,
+  isFused: boolean,
+) => {
+  const loop = bounds.loops[0];
+  if (loop.reusedHeader === undefined) {
+    const headers = bounds.getHeaders(false, isFused);
+    return { isReused: false, headers, test: predicate.emit() };
+  }
+  const test = predicate.emit();
+  const isReused = isOnlyRead(test, loop.name);
+  return { isReused, headers: bounds.getHeaders(isReused, isFused), test };
+};
+
 const getFilterCode = (
   bounds: ReturnType<typeof compileBounds>,
   result: string,
-  predicate: string,
+  predicate: Compiled,
   stop: string,
 ) => {
   const loop = bounds.loops[0];
-  const isReused = loop.reusedHeader !== undefined && isOnlyRead(predicate, loop.name);
-  const element = isReused ? `${loop.name}.slice()` : loop.name;
+  const parts = getFilterParts(bounds, predicate, stop === "");
+  const element = parts.isReused ? `${loop.name}.slice()` : loop.name;
   const push = loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element);
-  return `(() => { const ${result} = []; ${bounds.getHeaders(isReused, stop === "")} { if (${predicate}) ${push};${stop} } return ${result}; })()`;
+  return `(() => { const ${result} = []; ${parts.headers} { if (${parts.test}) ${push};${stop} } return ${result}; })()`;
 };
 
 const getFilterSizeCode = (
   bounds: ReturnType<typeof compileBounds>,
   result: string,
-  predicate: string,
+  predicate: Compiled,
   stop: string,
 ) => {
   const loop = bounds.loops[0];
-  const isReused = loop.reusedHeader !== undefined && isOnlyRead(predicate, loop.name);
+  const parts = getFilterParts(bounds, predicate, stop === "");
   const limit = loop.isBounded ? "" : `if (${result} === ${getMaximumSetSize()}) H.deopt(); `;
-  return `(() => { let ${result} = 0; ${bounds.getHeaders(isReused, stop === "")} { if (${predicate}) { ${limit}${result}++; }${stop} } return ${result}; })()`;
+  return `(() => { let ${result} = 0; ${parts.headers} { if (${parts.test}) { ${limit}${result}++; }${stop} } return ${result}; })()`;
 };
 
 const getSizeCode = (set: Compiled) => set.emitSize?.() ?? `(${set.emit()}).length`;
@@ -5852,11 +5869,11 @@ const dropUnusedRecords = (code: string) => {
   for (const match of code.matchAll(/\bq\d+\b/g)) {
     counts.set(match[0], (counts.get(match[0]) ?? 0) + 1);
   }
-  for (const match of code.matchAll(/, (q\d+); [^;]*, \(\1 = RP\[\d+\]\.records\[\1_id\]\)/g)) {
+  for (const match of code.matchAll(/, (q\d+); [^;]*, \(\1 = RP\[\d+\]\.records\[q\d+_id\]\)/g)) {
     counts.set(match[1], (counts.get(match[1]) ?? 0) - 2);
   }
   return code.replace(
-    /, (q\d+)(; [^;]*), \(\1 = RP\[\d+\]\.records\[\1_id\]\)/g,
+    /, (q\d+)(; [^;]*), \(\1 = RP\[\d+\]\.records\[q\d+_id\]\)/g,
     (header, name: string, test: string) => (counts.get(name) === 0 ? test : header),
   );
 };
@@ -9335,8 +9352,8 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
         emit: () =>
           isMask(type, program.plains)
             ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${loop.getBitCode?.(loop.name) ?? (isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`)};${stop} } return ${result}; })()`
-            : getFilterCode(bounds, result, predicate.emit(), stop),
-        emitSize: () => getFilterSizeCode(bounds, result, predicate.emit(), stop),
+            : getFilterCode(bounds, result, predicate, stop),
+        emitSize: () => getFilterSizeCode(bounds, result, predicate, stop),
         emitLoop: (name) => {
           const isFused =
             stop === "" &&
@@ -9345,6 +9362,8 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
             !isExpressionImpure([expression.predicate], program.environment, "varying");
           if (!isFused) return undefined;
           const header = `${bounds.getHeaders(false, true)} if (${predicate.emit()})`;
+          const id = program.recordIds.get(loop.name);
+          if (id !== undefined) program.recordIds.set(name, id);
           return header.replaceAll(new RegExp(`\\b${loop.name}\\b`, "gu"), name);
         },
       };
@@ -16886,7 +16905,7 @@ const searchStates = (
         const pageEnd = keys.ends[reader.page] ?? keys.size;
         const inPage = ((pageEnd - position) >>> 2) / stateWords;
         const last = mergeAt > index ? Math.min(level.end, mergeAt) : level.end;
-        following = Math.min(last - index, inPage, 64 - (index & 63));
+        following = Math.min(last - index, inPage, BATCH_STATES - (index % BATCH_STATES));
         const states = readWords();
         const start = position >>> 2;
         const expanded = wordExpander.expandAll(states, start, index, following, isDeadlockChecked);

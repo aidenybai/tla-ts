@@ -1,8 +1,7 @@
 import { type Operation, OP_STRIDE } from "./rule-operations";
-import { LaneArrays, type LaneCall } from "./lane-arrays";
+import { LANE_SHIFT, LaneArrays, type LaneCall } from "./lane-arrays";
 import { countBits, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
-const LANE_SHIFT = 6;
 export const LANES = 1 << LANE_SHIFT;
 const MAXIMUM_REGISTERS = 4096;
 const MINIMUM_ACTIVE_LANES = Number(process.env.PROBE_LANES ?? 6);
@@ -434,67 +433,76 @@ const splitLanes = (
   active: Int32Array,
   count: number,
   tests: Int32Array,
-  waits: Int32Array,
+  heads: Int32Array,
+  followers: Int32Array,
   place: number,
 ): number => {
   let kept = 0;
+  let head = heads[place] | 0;
   for (let index = 0; index < count; index++) {
     const lane = active[index] | 0;
-    if (tests[index] === 0) active[kept++] = lane;
-    else waits[lane] = place;
+    if (tests[index] === 0) {
+      active[kept++] = lane;
+    } else {
+      followers[lane] = head;
+      head = (lane + 1) | 0;
+    }
   }
+  heads[place] = head;
   return kept;
 };
 
-const parkLanes = (active: Int32Array, count: number, waits: Int32Array, place: number) => {
-  for (let index = 0; index < count; index++) waits[active[index]] = place;
+const parkLanes = (
+  active: Int32Array,
+  count: number,
+  heads: Int32Array,
+  followers: Int32Array,
+  place: number,
+) => {
+  let head = heads[place] | 0;
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    followers[lane] = head;
+    head = (lane + 1) | 0;
+  }
+  heads[place] = head;
 };
 
 const wakeLanes = (
   active: Int32Array,
   count: number,
-  waits: Int32Array,
-  lanes: number,
+  heads: Int32Array,
+  followers: Int32Array,
   place: number,
 ): number => {
   let next = count;
-  for (let lane = 0; lane < lanes; lane++) {
-    if ((waits[lane] | 0) !== place) continue;
-    waits[lane] = NOWHERE;
+  let waiting = heads[place] | 0;
+  heads[place] = 0;
+  while (waiting !== 0) {
+    const lane = (waiting - 1) | 0;
     active[next++] = lane;
+    waiting = followers[lane] | 0;
   }
   return next;
 };
 
-const getNextPlace = (waits: Int32Array, lanes: number): number => {
-  let place = NOWHERE;
-  for (let lane = 0; lane < lanes; lane++) {
-    if ((waits[lane] | 0) < place) place = waits[lane] | 0;
-  }
-  return place;
+const addPlace = (places: Int32Array, place: number) => {
+  const step = (place / OP_STRIDE) | 0;
+  places[step >>> 5] |= 1 << (step & 31);
 };
 
-const loadLanes = (
-  table: Int32Array,
-  columns: Int32Array,
-  active: Int32Array,
-  count: number,
-  target: number,
-  second: number,
-  isChecked: boolean,
-  missing: number,
-): boolean => {
-  const length = table.length;
-  for (let index = 0; index < count; index++) {
-    const lane = active[index] | 0;
-    const place = columns[second + lane] | 0;
-    const isInside = place >= 0 && place < length;
-    if (isChecked && !isInside) return false;
-    const value = isInside ? table[place] | 0 : 0;
-    if (value === missing) return false;
-    columns[target + lane] = value;
+const removePlace = (places: Int32Array, place: number) => {
+  const step = (place / OP_STRIDE) | 0;
+  places[step >>> 5] &= ~(1 << (step & 31));
+};
+
+const getNextPlace = (places: Int32Array, place: number): number => {
+  for (let word = ((place / OP_STRIDE) | 0) >>> 5; word < places.length; word++) {
+    const bits = places[word] | 0;
+    if (bits === 0) continue;
+    return Math.imul((word << 5) + 31 - Math.clz32(bits & -bits), OP_STRIDE);
   }
-  return true;
+  return NOWHERE;
 };
 
 const emitLanes = (
@@ -533,6 +541,29 @@ const returnLanes = (
   }
 };
 
+const loadLanes = (
+  table: Int32Array,
+  columns: Int32Array,
+  active: Int32Array,
+  count: number,
+  target: number,
+  second: number,
+  isChecked: boolean,
+  missing: number,
+): boolean => {
+  const length = table.length;
+  for (let index = 0; index < count; index++) {
+    const lane = active[index] | 0;
+    const place = columns[second + lane] | 0;
+    const isInside = place >= 0 && place < length;
+    if (isChecked && !isInside) return false;
+    const value = isInside ? table[place] | 0 : 0;
+    if (value === missing) return false;
+    columns[target + lane] = value;
+  }
+  return true;
+};
+
 const markLanes = (active: Int32Array, count: number, marks: Int32Array) => {
   for (let index = 0; index < count; index++) marks[active[index]] = 1;
 };
@@ -567,8 +598,7 @@ const storeCopies = (
 
 /** Whether a rule can run for several states at once. A state that needs another operation drops out. */
 export const isLaneProgram = (program: LaneProgram): boolean =>
-  program.registers.length <= (process.env.PROBE_NOARRAYS === "1" ? 1024 : MAXIMUM_REGISTERS) &&
-  (process.env.PROBE_NOARRAYS !== "1" || !hasArrays(program.code));
+  program.registers.length <= MAXIMUM_REGISTERS && (process.env.PROBE_NOARRAYS !== "1" || !hasArrays(program.code));
 
 const hasArrays = (code: Int32Array) => {
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
@@ -625,7 +655,12 @@ export class LaneRunner {
   droppedCount: number;
   readonly dropped: Int32Array;
   private readonly active: Int32Array;
-  private readonly waits: Int32Array;
+  /** For each place in the code, one more than the first lane that waits there. */
+  private readonly heads: Int32Array;
+  /** For each lane that waits, one more than the next lane at the same place. */
+  private readonly followers: Int32Array;
+  /** A bit for each operation where lanes wait. */
+  private readonly places: Int32Array;
   private readonly tests: Int32Array;
   private operations: number;
   private laneOperations: number;
@@ -656,7 +691,9 @@ export class LaneRunner {
     this.droppedCount = 0;
     this.dropped = new Int32Array(LANES);
     this.active = new Int32Array(LANES);
-    this.waits = new Int32Array(LANES);
+    this.heads = new Int32Array(program.code.length + OP_STRIDE);
+    this.followers = new Int32Array(LANES);
+    this.places = new Int32Array((program.code.length >>> 5) + 1);
     this.tests = new Int32Array(LANES);
     this.operations = 0;
     this.laneOperations = 0;
@@ -732,17 +769,16 @@ export class LaneRunner {
     const arrays = this.arrays;
     const copies = arrays.copies;
     const active = this.active;
-    const waits = this.waits;
+    const heads = this.heads;
+    const followers = this.followers;
+    const places = this.places;
     const tests = this.tests;
     const level = this.program.level;
     const dropped = this.dropped;
     let hasDropped = false;
     if (level !== undefined) this.setLevel(level.value);
     dropped.fill(0);
-    for (let lane = 0; lane < lanes; lane++) {
-      active[lane] = lane;
-      waits[lane] = NOWHERE;
-    }
+    for (let lane = 0; lane < lanes; lane++) active[lane] = lane;
     this.emittedSize = 0;
     let count = lanes;
     let offset = 0;
@@ -750,7 +786,11 @@ export class LaneRunner {
     let operations = 0;
     let laneOperations = 0;
     for (;;) {
-      if (offset < 0 || offset + 5 >= code.length) return false;
+      if (offset < 0 || offset + 5 >= code.length) {
+        heads.fill(0);
+        places.fill(0);
+        return false;
+      }
       const operation = code[offset] | 0;
       const target = code[offset + 1] << LANE_SHIFT;
       const first = code[offset + 2] << LANE_SHIFT;
@@ -787,8 +827,11 @@ export class LaneRunner {
             tests,
           );
           if (!isRun) break;
-          const kept = splitLanes(active, count, tests, waits, place);
-          if (kept !== count && place < waiting) waiting = place;
+          const kept = splitLanes(active, count, tests, heads, followers, place);
+          if (kept !== count) {
+            addPlace(places, place);
+            if (place < waiting) waiting = place;
+          }
           count = kept;
           break;
         }
@@ -806,8 +849,11 @@ export class LaneRunner {
             dropped,
           );
           if (tested !== count) hasDropped = true;
-          count = splitLanes(active, tested, tests, waits, place);
-          if (count !== tested && place < waiting) waiting = place;
+          count = splitLanes(active, tested, tests, heads, followers, place);
+          if (count !== tested) {
+            addPlace(places, place);
+            if (place < waiting) waiting = place;
+          }
           break;
         }
         case LaneKind.Array: {
@@ -893,13 +939,15 @@ export class LaneRunner {
         if (waiting === NOWHERE) break;
         offset = waiting;
       } else if (waiting < offset) {
-        parkLanes(active, count, waits, offset);
+        parkLanes(active, count, heads, followers, offset);
+        addPlace(places, offset);
         count = 0;
         offset = waiting;
       }
       if (offset !== waiting) continue;
-      count = wakeLanes(active, count, waits, lanes, offset);
-      waiting = getNextPlace(waits, lanes);
+      count = wakeLanes(active, count, heads, followers, offset);
+      removePlace(places, offset);
+      waiting = getNextPlace(places, offset);
     }
     this.operations += operations;
     this.laneOperations += laneOperations;

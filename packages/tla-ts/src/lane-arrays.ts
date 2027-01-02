@@ -18,7 +18,7 @@ import {
 } from "./rule-words";
 import { isSame, type Plain } from "./typed-tier-runtime";
 
-const LANE_SHIFT = 6;
+export const LANE_SHIFT = 8;
 
 /** A call that a rule makes, and what it reads and writes besides its result. */
 export interface LaneCall {

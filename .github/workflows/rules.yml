@@ -39,6 +39,6 @@ jobs:
           bun run --cwd ../main/packages/tla-ts build > build.txt 2>&1 || { tail -30 build.txt; exit 1; }
           cp -R ../main/packages/tla-ts/dist packages/tla-ts/dist-main
       - env:
-          ONLY: "SlushSmall@1,SlushSmall@4,MacroQuicksort@1,MacroQuicksort@4,MCDisruptor_MPMC.cfg@1,MCDisruptor_MPMC.cfg@4,MC06@1,MC06@4,MCTxnsMoveRange@1,MCTxnsMoveRange@4,Paxos_MC@1,Paxos_MC@4,MCCheckpointCoordinationFailure@1,MCCheckpointCoordinationFailure@4"
-          SETS: "old:;new:;ln16:PROBE_LANES=16;ln65:PROBE_LANES=65;noarr:PROBE_NOARRAYS=1;plain:PROBE_NOARRAYS=1+PROBE_PLAIN=1;nosym:PROBE_NOSYMPACK=1;nopack:PROBE_NOPACK=1"
-        run: python3 bench/sweep.py ${{ matrix.part }} 3 ${{ matrix.workers }} 5
+          ONLY: "SlushSmall@1,SlushSmall@4,MCCheckpointCoordinationFailure@1,MCCheckpointCoordinationFailure@4"
+          SETS: "ref1:;ref2:;ref3:;new:;noarr:PROBE_NOARRAYS=1;nosym:PROBE_NOSYMPACK=1"
+        run: python3 bench/sweep.py ${{ matrix.part }} 3 ${{ matrix.workers }} 7
