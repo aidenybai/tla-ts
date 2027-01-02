@@ -28,6 +28,7 @@ import { formatRange, TlaSyntaxError, type SanyError } from "./errors";
 import {
   getSourceName,
   hasLetInstance,
+  mapSubstitutes,
   mapChildren,
   mapDefinition,
   substitutionFrames,
@@ -1038,30 +1039,15 @@ const resolveInstance = (
   records: SubexpressionRecords,
   isGoal: (name: string) => boolean,
   isBound: (name: string) => boolean,
-): Instance => {
-  const substitutions = instance.substitutions.map((substitution) => ({
-    ...substitution,
-    expression: resolveSubexpressions(
-      substitution.expression,
-      lookup,
-      getStandardDefinition,
-      records,
-      isGoal,
-      isBound,
-      { isOperator: true },
-    ),
-  }));
-  if (
-    substitutions.every(
-      (substitution, index) => substitution.expression === instance.substitutions[index].expression,
-    )
-  ) {
-    return instance;
-  }
-  const resolved = { ...instance, substitutions };
-  records.instanceReferences.set(resolved, records.instanceReferences.get(instance) ?? instance);
-  return resolved;
-};
+): Instance =>
+  mapSubstitutes(
+    instance,
+    (expression) =>
+      resolveSubexpressions(expression, lookup, getStandardDefinition, records, isGoal, isBound, {
+        isOperator: true,
+      }),
+    records.instanceReferences,
+  );
 
 export const resolveInstanceSubexpressions = (
   instance: Instance,
@@ -1379,6 +1365,13 @@ export const createModuleSubexpressions = (
       const clause = clauses.find((definition) => definition.name === name);
       return clause && (resolvedDefinitions.get(clause) ?? clause).body;
     },
+    expandSubstitutes: (instance: Instance) =>
+      mapSubstitutes(
+        instance,
+        (expression) =>
+          getExpanded(expression, getVisibleLookup(definitionLookup, instance.location)),
+        records.instanceReferences,
+      ),
     getDefinitionsBefore: (location: SourceLocation): Lookup => {
       resolveDefinitionsBefore(location);
       return (name) => {

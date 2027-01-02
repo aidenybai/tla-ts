@@ -11,7 +11,12 @@ import {
 } from "../../src";
 import { createSanyError, UNEXPECTED_EXCEPTION } from "../../src/errors";
 import { simulate } from "../../src/simulate";
-import { checkFixture, formatCallStackLines, getModuleLoader } from "./check-harness";
+import {
+  checkFixture,
+  formatCallStackLines,
+  formatCoverage,
+  getModuleLoader,
+} from "./check-harness";
 
 const DIRECTORY = join(import.meta.dirname, "../fixtures/instances");
 
@@ -2828,4 +2833,75 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
       });
     },
   );
+});
+
+describe("a LET with an INSTANCE that replaces a constant or variable of another instance", () => {
+  const INNER = "LET W == INSTANCE B WITH s <- x, C <- 1 IN W!Val";
+
+  const checkInvariant = (definition: string, invariant: string) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definition}\nInit == x = 0\nNext == x' = x\nInv == ${invariant}\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "B"
+          ? "---- MODULE B ----\nEXTENDS Naturals\nCONSTANT C\nVARIABLE s\nVal == s + C\nKept == C + 1\n===="
+          : undefined,
+    });
+
+  it.each([
+    ["a LET instance", "", `LET Z == INSTANCE B WITH s <- (${INNER}), C <- 2 IN Z!Val`, 3],
+    [
+      "a LET instance of the same name",
+      "",
+      `LET W == INSTANCE B WITH s <- (${INNER}), C <- 2 IN W!Val`,
+      3,
+    ],
+    [
+      "nested LET instances of the same name",
+      "",
+      `LET W == INSTANCE B WITH s <- (LET W == INSTANCE B WITH s <- (${INNER}), C <- 2 IN W!Val), C <- 3 IN W!Val`,
+      6,
+    ],
+    ["an instance", `Z == INSTANCE B WITH s <- (${INNER}), C <- 2`, "Z!Val", 3],
+    [
+      "an instance with a parameter",
+      "Z(k) == INSTANCE B WITH s <- (LET W == INSTANCE B WITH s <- x, C <- k IN W!Val), C <- 2",
+      "Z(3)!Val",
+      5,
+    ],
+    ["an instance without a name", `INSTANCE B WITH s <- (${INNER}), C <- 2`, "Val", 3],
+    [
+      "the constant of an instance",
+      "Z == INSTANCE B WITH s <- x, C <- (LET W == INSTANCE B WITH s <- x, C <- 1 IN W!Kept)",
+      "Z!Val",
+      2,
+    ],
+  ])("takes TLC's value in %s", async (_title, definition, expression, value) => {
+    const result = await checkInvariant(definition, `(${expression}) = ${value}`);
+    expect(result.status).toBe("success");
+  });
+
+  it("lists UNCHANGED of the module once in the coverage of two nested LET instances, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE s\nVal == s\nStay == UNCHANGED Val\n====\nI == INSTANCE Inner WITH s <- x\nInit == x = 0\nNext == UNCHANGED x\nInv == LET Z == INSTANCE Inner WITH s <- (LET W == INSTANCE Inner WITH s <- x IN W!Val) IN x = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect(formatCoverage(result)?.at(-1)).toEqual([
+      "line 6, col 9 to line 6, col 21 of module M: 0",
+      "line 11, col 92 to line 11, col 96 of module M: 1",
+    ]);
+  });
+
+  it("rejects a state-level definition of the LET instance for a constant", async () => {
+    await expect(
+      checkInvariant(
+        "",
+        "LET Z == INSTANCE B WITH s <- x, C <- (LET W == INSTANCE B WITH s <- 0, C <- 1 IN W!Val) IN Z!Val = 1",
+      ),
+    ).rejects.toThrow(
+      "Level error in instantiating module 'B':\nThe level of the expression or operator substituted for 'C' \nmust be at most 0.",
+    );
+  });
 });
