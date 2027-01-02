@@ -3,9 +3,9 @@ import type { State } from "../../src/evaluate";
 import { ConversionTable } from "../../src/step-engine/conversion-table";
 import { createRecord } from "../../src/values";
 
-const createSource = (): State => new Map();
-
 const START = createRecord([["size", 0]]);
+
+const createSource = (): State => [START];
 
 const addConversion = (table: ConversionTable, source: State, converter: number, input: number) => {
   expect(table.find(source, converter, START, input)).toBeUndefined();
