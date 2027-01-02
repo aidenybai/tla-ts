@@ -9,18 +9,18 @@ import {
   type Value,
 } from "../values";
 
-const MAX_DEPTH = 64;
+export const MAX_DEPTH = 64;
 const INITIAL_SLOTS = 1024;
 const MAX_ENTRIES = 16_384;
 
-const isPlainFunction = (value: Value): value is FunctionValue =>
+export const isPlainFunction = (value: Value): value is FunctionValue =>
   typeof value === "object" &&
   value.kind === "Function" &&
   (value.flags & VALUE_LAZY_RANGE) === 0 &&
   !isCanonicalPage(value);
 
 // valuesEqual and getValueHash sort sets as TLC does, so a key compares a set or a page by identity.
-const getKeyHash = (value: Value, depth: number): number => {
+export const getKeyHash = (value: Value, depth: number): number => {
   if (typeof value !== "object") return getValueHash(value);
   if (isCanonicalPage(value)) return value.records.length;
   if (!isPlainFunction(value)) return 0;
@@ -33,7 +33,7 @@ const getKeyHash = (value: Value, depth: number): number => {
   return hash;
 };
 
-const isSameKey = (left: Value, right: Value, depth: number): boolean => {
+export const isSameKey = (left: Value, right: Value, depth: number): boolean => {
   if (left === right) return true;
   if (depth === 0 || !isPlainFunction(left) || !isPlainFunction(right)) return false;
   if (
@@ -161,5 +161,5 @@ export class ConversionTable {
   }
 }
 
-const getFirstSlot = (hash: number, mask: number) =>
+export const getFirstSlot = (hash: number, mask: number) =>
   Math.imul(hash, 0x9e3779b1) >>> Math.clz32(mask);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Expression } from "../../src/ast";
 import { parseConfig } from "../../src/config";
-import { TlaStepEngineFallback } from "../../src/errors";
+import { TlaEvaluationError, TlaStepEngineFallback } from "../../src/errors";
 import type { Environment } from "../../src/evaluate";
 import { createCheckEnvironment } from "../../src/search";
 import { getFragment, runFragment, type NativePorts } from "../../src/step-engine/native-code";
@@ -17,12 +17,19 @@ const nest = (condition: Expression): Expression => {
 
 const createEnvironment = (body: string) =>
   createCheckEnvironment(
-    parseConfig("INIT Init\nNEXT Next"),
+    parseConfig(
+      "INIT Init\nNEXT Next\nCONSTANTS None = None\nA_one = A_one\nOther = Other\nB_one = B_one",
+    ),
     {
       source: `---- MODULE ProgramCode ----
 EXTENDS Naturals
+CONSTANTS None, A_one, Other, B_one
 VARIABLE x
 Table == [key \\in {<<1, "a">>, <<2, "b">>} |-> key[2]]
+Indexed == [key \\in {<<number, "a">> : number \\in 1..40} |-> key[1]]
+IndexedModelValues == [key \\in {<<number, None>> : number \\in 1..40} |-> key[1]]
+IndexedTypedValues == [key \\in {<<IF number = 1 THEN None ELSE IF number = 2 THEN A_one ELSE IF number < 13 THEN Other ELSE B_one, number>> : number \\in 1..40} |-> key[2]]
+IndexedSets == [key \\in {<<number, {"a"}>> : number \\in 1..40} |-> key[1]]
 RECURSIVE Outer(_, _)
 RECURSIVE Inner(_, _)
 Inner(s, n) == Outer(s, n)
@@ -116,5 +123,42 @@ describe("a fragment that reads a table where the table holds its argument", () 
       if (!fragment) throw new Error("Outer has no native code");
       expect(runFragment(fragment, [1]), condition).toEqual(new Raw(expected));
     }
+  });
+});
+
+describe("a fragment that reads a table with many keys", () => {
+  const readEntry = (key: string, table: string) => {
+    const fragment = getFragment(
+      createNatives(
+        createEnvironment(
+          `LET key == ${key} IN IF TRUE /\\ key \\in DOMAIN ${table} THEN ${table}[key] ELSE 0`,
+        ),
+      ),
+      "Outer@ProgramCode",
+    );
+    if (!fragment) throw new Error("Outer has no native code");
+    return runFragment(fragment, [1]);
+  };
+
+  it.each([
+    ['<<1, "a">>', "Indexed", 1],
+    ['<<40, "a">>', "Indexed", 40],
+    ['<<41, "a">>', "Indexed", 0],
+    ['<<7, "c">>', "Indexed", 0],
+    ["<<7, None>>", "IndexedModelValues", 7],
+    ['<<7, "None">>', "IndexedModelValues", 0],
+    ['<<7, {"a"}>>', "IndexedSets", 7],
+    ['<<7, {"b"}>>', "IndexedSets", 0],
+  ])("reads the entry of %s in %s", (key, table, expected) => {
+    expect(readEntry(key, table)).toEqual(new Raw(expected));
+  });
+
+  it("throws for a key that TLC can't compare with the table's keys", () => {
+    expect(() => readEntry('<<"a", 1>>', "Indexed")).toThrow(TlaEvaluationError);
+  });
+
+  it("throws for a typed model value that TLC can't compare with another key", () => {
+    expect(readEntry("<<B_one, 30>>", "IndexedTypedValues")).toEqual(new Raw(30));
+    expect(() => readEntry("<<A_one, 2>>", "IndexedTypedValues")).toThrow(TlaEvaluationError);
   });
 });
