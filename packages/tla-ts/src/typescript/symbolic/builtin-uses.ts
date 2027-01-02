@@ -286,7 +286,7 @@ const getKeyText = (node: MemberAccess) =>
       ? node.argumentExpression.text
       : undefined;
 
-const getClass = (node: ts.Expression, checker: ts.TypeChecker) => {
+export const getClass = (node: ts.Expression, checker: ts.TypeChecker) => {
   const declaration = getValueSymbol(checker, node)?.valueDeclaration;
   if (declaration === undefined || ts.isClassDeclaration(declaration)) return declaration;
   const value =
@@ -864,7 +864,7 @@ export const getReflected = (node: ts.Node) =>
     ? node.expression.name.text
     : undefined;
 
-const findTakenKey = (node: ts.Node, checker: ts.TypeChecker) => {
+export const findTakenKey = (node: ts.Node, checker: ts.TypeChecker) => {
   if (ts.isElementAccessExpression(node)) {
     const isTaking =
       isUnknownKey(node.argumentExpression, checker) &&

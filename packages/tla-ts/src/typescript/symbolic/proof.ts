@@ -73,6 +73,7 @@ import { findNumberDomain } from "./number-domains";
 import { createOpenedValues } from "./opened-values";
 import { readModuleValues } from "./module-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
+import { createApartCheck, createFieldFinder } from "./static-fields";
 import { ANY_NAME, listRewritten } from "./rewritten-names";
 import { createReferences } from "./references";
 import { createPackageSearch } from "./package-writes";
@@ -2042,29 +2043,42 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   });
 
   const unread = listExports(entry, checker).filter((held) => skipped.get(held.path) === "unread");
+  const findChangedField = createFieldFinder(checker);
+  const isApart = createApartCheck(files, checker);
+  const readUse = (readers: readonly ts.Declaration[]) => {
+    const use = readStateUse(checker, readers, files, moduleValues);
+    return { ...use, fields: use.fields.filter((access) => !isApart(access)) };
+  };
+  const readExport = (held: ListedExport) =>
+    readUse(getValueSymbol(checker, held.symbol)?.declarations ?? []);
+  const findChangingField = (readers: readonly ts.Declaration[]) => {
+    const claimed = unread.length === 0 ? undefined : readUse(readers);
+    if (claimed?.fields.some((access) => access.isLive) !== true) return undefined;
+    const modelled = listExports(entry, checker)
+      .filter((held) => !unread.some((other) => other.path === held.path))
+      .map(readExport);
+    const whole = readUse(files);
+    for (const held of unread) {
+      const field = findChangedField(claimed, modelled, readExport(held), whole);
+      if (field !== undefined) return { path: held.path, name: field.name.getText() };
+    }
+    return undefined;
+  };
   const findChanging = (readers: readonly ts.Declaration[]) => {
     const reads = unread.length === 0 ? [] : listReads(readers);
     if (reads.length === 0) return undefined;
     const changing = unread.find((held) =>
-      isMaybeWriting(
-        reads,
-        readStateUse(
-          checker,
-          getValueSymbol(checker, held.symbol)?.declarations ?? [],
-          files,
-          moduleValues,
-        ),
-        isConstantFixed(),
-      ),
+      isMaybeWriting(reads, readExport(held), isConstantFixed()),
     );
     return changing && { path: changing.path, name: reads[0].name };
   };
 
-  const isReadingSkipped = (programFunction: ProgramFunction) =>
-    findChanging(getValueSymbol(checker, programFunction.held.symbol)?.declarations ?? []) !==
-    undefined;
+  const isReadingSkipped = (programFunction: ProgramFunction) => {
+    const readers = getValueSymbol(checker, programFunction.held.symbol)?.declarations ?? [];
+    return (findChanging(readers) ?? findChangingField(readers)) !== undefined;
+  };
 
-  const changing = findChanging(claims);
+  const changing = findChanging(claims) ?? findChangingField(claims);
   if (changing !== undefined && heap.lostState === undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't prove that ${changing.path} leaves ${changing.name} alone, which a law, a contract or an invariant reads`,
