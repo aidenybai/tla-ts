@@ -50,6 +50,7 @@ const SET_OPERATORS = new Map([
 ]);
 
 const isBuiltFromDeclarations = (node: SemanticNode | undefined) => {
+  // Deviation from SANY: Linter#isBuiltFromDeclarations follows the calls in a RECURSIVE operator without end and overflows the stack.
   const visited = new Set<SemanticNode>();
   const visit = (current: SemanticNode | undefined): boolean => {
     if (current === undefined || visited.has(current)) return false;
