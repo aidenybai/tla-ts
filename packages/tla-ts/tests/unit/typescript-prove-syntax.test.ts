@@ -1,9 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { getProgramProof } from "../../src/typescript/program-proof";
-import { runTlapmIn } from "./cli-harness";
+import { DIST_CLI } from "./cli-harness";
 
 const getProof = (source: string, files?: ReadonlyMap<string, string>, fileName = "/spec.ts") =>
   getProgramProof({ source, files, fileName });
@@ -407,7 +408,17 @@ describe("prove refuses a program that doesn't parse", () => {
     ).resolves.toBeDefined();
   });
 
-  const runWithSetup = (setup: string, part: string, declaration = "") => {
+  // With an option of its own, the CLI's thread has no module parser, so a child Node checks the modules.
+  const THREADS: [string, string[]][] = [
+    ["the CLI's thread", []],
+    ["a child", ["--no-warnings"]],
+  ];
+  const runWithSetup = (
+    options: readonly string[],
+    setup: string,
+    part: string,
+    declaration = "",
+  ) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-large-module-"));
     writeFileSync(join(directory, "setup.cjs"), setup);
     writeFileSync(
@@ -419,53 +430,59 @@ describe("prove refuses a program that doesn't parse", () => {
       join(directory, "main.ts"),
       `import { TLA } from "tla";\nimport { bump } from "./part.mjs";\n${declaration}export const run = (step: number): any => bump(1);\nTLA.contract(run, ({ exit }) => exit.ok && exit.value === 2);\n`,
     );
-    const result = runTlapmIn(directory, ["--threads", "1", "main.ts"], {
-      NODE_OPTIONS: `--require ${join(directory, "setup.cjs")}`,
-    });
+    const result = spawnSync(
+      process.execPath,
+      [...options, DIST_CLI, "tlapm", "--threads", "1", "main.ts"],
+      {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, NODE_OPTIONS: `--require ${join(directory, "setup.cjs")}` },
+      },
+    );
     rmSync(directory, { recursive: true });
     return result.stdout + result.stderr;
   };
   const TWICE = "const last = 1; const last = 2;\n";
   const MISREAD_TYPE = "type Kept<in in> = 1;\n";
-  const PARTS: [string, string, RegExp][] = [
-    ["proves", "", /All 1 obligation proved/],
-    [
-      "refuses",
-      TWICE,
-      /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last' has already been declared/,
-    ],
-  ];
+
+  const PROVED = /All 1 obligation proved/;
+  const REFUSED = /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last' has already been declared$/m;
 
   it.each(
-    [
-      ["before the check", 'console.log("loaded");'],
-      ["as it exits", 'process.on("exit", () => console.log("ended"));'],
-      ["as it exits with an error", 'process.on("exit", () => { process.exitCode = 1; });'],
-    ].flatMap((setup) =>
-      PARTS.map((part): [string, string, string, string, RegExp] => [
-        part[0],
+    THREADS.flatMap((thread) =>
+      [
+        ["prints before the check", 'console.log("loaded");'],
+        ["prints as it exits", 'process.on("exit", () => console.log("ended"));'],
+        ["fails as it exits", 'process.on("exit", () => { process.exitCode = 1; });'],
+      ].map((setup): [string, string, string, string[]] => [
+        thread[0],
         setup[0],
         setup[1],
-        part[1],
-        part[2],
+        thread[1],
       ]),
     ),
-  )("%s a program where a preloaded module prints %s", (_verb, _when, setup, part, expected) => {
-    expect(runWithSetup(setup, part, MISREAD_TYPE)).toMatch(expected);
+  )("reads Node's answer from %s where a preloaded module %s", (_thread, _what, setup, options) => {
+    expect(runWithSetup(options, setup, "", MISREAD_TYPE)).toMatch(PROVED);
+    expect(runWithSetup(options, setup, TWICE, MISREAD_TYPE)).toMatch(REFUSED);
   });
 
-  it.each([
-    ["proves", "", /All 1 obligation proved/],
-    [
-      "refuses",
-      "const last = 1; const last = 2;\n",
-      /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last' has already been declared \(Node couldn't check this file\)/,
-    ],
-  ])(
-    "%s a program with a large module where Node's parser can't start",
-    (_verb, code, expected) => {
-      const setup = 'if (process.execArgv.includes("--experimental-vm-modules")) process.exit(1);';
-      expect(runWithSetup(setup, code)).toMatch(expected);
+  it.each(
+    THREADS.flatMap((thread) => [
+      ["proves", thread[0], "", PROVED, thread[1]] as const,
+      [
+        "refuses",
+        thread[0],
+        TWICE,
+        /part\.mjs:\d+:\d+ SyntaxError: Identifier 'last' has already been declared \(Node couldn't check this file\)/,
+        thread[1],
+      ] as const,
+    ]),
+  )(
+    "%s a program with a large module that %s checks where Node's parser can't start",
+    (_verb, _thread, part, expected, options) => {
+      const setup =
+        'if (require("node:worker_threads").isMainThread && process.execArgv.includes("--experimental-vm-modules")) process.exit(1);';
+      expect(runWithSetup(options, setup, part)).toMatch(expected);
     },
   );
 });

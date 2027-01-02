@@ -361,8 +361,26 @@ const getStrippedText = (sourceFile: ts.SourceFile) =>
 // Node's type stripping and tsc's output make a file with an import or an export strict.
 const getStrictText = (code: string) => `"use strict";${code.replace(/^#!.*/, "")}`;
 
+const hasModuleParser = () => {
+  const host = globalThis.process;
+  const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
+  return vm !== undefined && "SourceTextModule" in vm;
+};
+
+/** Parses an ES module as Node does, with tla-ts's port of V8's parser where this thread has no module parser. */
+const getModuleParse = (text: string) => {
+  if (!hasModuleParser()) return getPortedTextParse(text, IS_MODULE);
+  try {
+    new (process.getBuiltinModule("node:vm").SourceTextModule)(text);
+    return { error: undefined };
+  } catch (error) {
+    if (!isErrorNamed(error, "SyntaxError")) throw error;
+    return { error: { message: error.message, line: getErrorLine(error) } };
+  }
+};
+
 const getCodeParse = (fileName: string, code: string, isScript: boolean) =>
-  isScript ? { error: getCommonJsError(fileName, code) } : getPortedTextParse(code, IS_MODULE);
+  isScript ? { error: getCommonJsError(fileName, code) } : getModuleParse(code);
 
 const findError = (run: () => void) => {
   try {
@@ -526,6 +544,9 @@ export const getNodeParses = (
 
 /** Finds the ES modules that Node may refuse. */
 export const findSuspiciousModules = (modules: readonly ts.SourceFile[]) => {
+  if (hasModuleParser()) {
+    return modules.filter((module) => getModuleParse(module.text).error !== undefined);
+  }
   const length = modules.reduce((total, module) => total + module.text.length, 0);
   const accepted =
     length > PORTED_PARSE_MAX_LENGTH

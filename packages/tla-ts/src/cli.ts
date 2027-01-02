@@ -50,11 +50,16 @@ const reportCrash = (error: unknown) => {
   process.exit(1);
 };
 
+// Node gives a thread its module parser only with this option, and a worker with its own options doesn't get the process's.
+const MODULE_PARSER_OPTIONS = ["--experimental-vm-modules", "--no-warnings"];
+
 const startWorker = (argv: string[], workerData: object) => {
   const threads = process.getBuiltinModule("node:worker_threads");
   return new threads.Worker(new URL(import.meta.url), {
     argv,
     env: threads.SHARE_ENV,
+    execArgv:
+      argv[0] === "tlapm" && process.execArgv.length === 0 ? MODULE_PARSER_OPTIONS : undefined,
     workerData: {
       isOwnThread: true,
       mainGlobals: Object.getOwnPropertyNames(globalThis),

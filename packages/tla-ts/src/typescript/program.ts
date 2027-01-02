@@ -2659,10 +2659,25 @@ export const createProgram = (
   };
 };
 
+/** Collects the checks of a program's files. They touch every node, which slows V8 down for a translation that follows them. */
+export const createFileChecks = () => {
+  const checks = new Map<string, () => void>();
+  return {
+    add: (path: string, check: () => void) => void checks.set(path, check),
+    run: () => {
+      for (const check of checks.values()) check();
+    },
+  };
+};
+
+export type FileChecks = ReturnType<typeof createFileChecks>;
+
+/** Creates a program whose files Node can read. The checks tell, where they're given, for each file that parses. */
 export const createProofProgram = (
   options: CompileOptions,
   path: string,
   system: ProgramSystem,
+  fileChecks?: FileChecks,
 ) => {
   const library = getProgramLibrary(options);
   const program = createProgram(options.source, path, library, system);
@@ -2671,11 +2686,14 @@ export const createProofProgram = (
     ? createProgram(options.source, path, library, system, { isReadingNodeNames: true })
     : program;
   for (const file of renamed.ownFiles) {
-    checkNodeReads(file, {
-      kind: getDeclaredFormat(system, system.resolvePath(file.fileName)) ?? "open",
-      original: originals.get(file.fileName),
-      hasDuplicateName: () => renamed.hasDuplicateName(file),
-    });
+    const check = () =>
+      checkNodeReads(file, {
+        kind: getDeclaredFormat(system, system.resolvePath(file.fileName)) ?? "open",
+        original: originals.get(file.fileName),
+        hasDuplicateName: () => renamed.hasDuplicateName(file),
+      });
+    if (fileChecks === undefined || (getParseErrors(file) ?? []).length > 0) check();
+    else fileChecks.add(file.fileName, check);
   }
   return renamed;
 };
