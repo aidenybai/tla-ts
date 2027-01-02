@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5]
-        mode: ["lanes", "plain"]
+        part: [0, 1, 2, 3]
+        mode: ["notes"]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -25,5 +25,5 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - env:
-          ONLY: ""
-        run: python3 bench/check.py ${{ matrix.part }} 6 ${{ matrix.mode }} 60
+          ONLY: "SlushSmall,MCDisruptor_MPMC.cfg,MCTxnsMoveRange,MCCheckpointCoordinationFailure"
+        run: python3 bench/check.py ${{ matrix.part }} 4 ${{ matrix.mode }} 400

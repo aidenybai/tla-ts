@@ -5890,7 +5890,8 @@ class RuleCompiler {
     if (!isAlike && (this.hasOthers(left) || this.hasOthers(right))) {
       const coded = this.hasOthers(left) ? left : right;
       const wanted = this.hasOthers(left) ? right : left;
-      if (!this.hasOthers(coded) || this.isArray(wanted)) return false;
+      const isUnknown = wanted.kind !== "constant" && this.isArray(wanted);
+      if (!this.hasOthers(coded) || isUnknown) return false;
       if (this.isBoolean(wanted)) {
         this.addJump(other, Operation.Jump);
         return true;
