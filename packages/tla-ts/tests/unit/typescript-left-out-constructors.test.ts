@@ -1,4 +1,7 @@
-import { expect, it } from "vite-plus/test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it, onTestFinished } from "vite-plus/test";
 import { frameModel } from "../../src/typescript/spec/frame";
 
 const BOXES = `interface Box { readonly kind: string; open(): string }
@@ -57,4 +60,24 @@ export const read = (box: Box): number => box.kind.length;
       "/project/box.ts",
     ).notes?.filter((line) => line.startsWith("tla-ts calls read ")),
   ).toEqual([expect.stringMatching(/Box := fromPart\(part\)$/)]);
+});
+
+it("writes a union as the spec does, whatever order an import writes it in", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-constructors-"));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(
+    join(directory, "cell.ts"),
+    `export class Cell<Value> { constructor(readonly value: Value) {} }
+export const flip = (value: "y" | "x") => value;
+`,
+  );
+  expect(
+    frameModel(
+      `import { Cell, flip } from "./cell.ts";
+let last = "a";
+export const wrap = (input: { cell: Cell<"x" | "y"> }) => { last = flip(input.cell.value); };
+`,
+      join(directory, "wrap.ts"),
+    ).notes?.filter((line) => line.startsWith("tla-ts calls wrap ")),
+  ).toEqual(['tla-ts calls wrap with Cell<"x" | "y"> := new Cell(value)']);
 });
