@@ -404,7 +404,12 @@ const LITERAL_PREFIXES = new Set(
 
 const getTokenPrefix = (source: string, offset: number) => {
   let length = 0;
-  while (LITERAL_PREFIXES.has(source.slice(offset, offset + length + 1))) length++;
+  while (
+    offset + length < source.length &&
+    LITERAL_PREFIXES.has(source.slice(offset, offset + length + 1))
+  ) {
+    length++;
+  }
   return source.slice(
     offset,
     offset + Math.max(length, getMatchLength(STRING_PREFIX, source, offset)),
