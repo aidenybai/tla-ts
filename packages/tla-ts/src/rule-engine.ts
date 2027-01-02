@@ -1,4 +1,7 @@
 import { hasTarget, Operation, OP_STRIDE } from "./rule-operations";
+import type { LaneCall } from "./lane-arrays";
+import { PackedReader, PackedWriter } from "./packed-layout";
+import { HashedValues } from "./packed-states";
 import type { RuleCall, RuleProgram } from "./rule-program";
 import { countBits, DEOPT, HELPERS, RecPool, type Plain } from "./typed-tier-runtime";
 import { createRecordHash } from "./rule-hash";
@@ -143,6 +146,61 @@ const createCall = (
     }
     return method.apply(target, values);
   };
+};
+
+const MAXIMUM_COPIED_WORDS = 64;
+
+const getCallTables = (call: RuleCall): { reads: unknown[]; writes: unknown[] } => {
+  const target = call.target;
+  if (target instanceof PackedReader) return { reads: [target.words], writes: [] };
+  const isWriter = target instanceof PackedWriter || target instanceof HashedValues;
+  if (isWriter) return { reads: [], writes: call.method === "get" ? [] : [target.words] };
+  const values = call.inputs.flatMap((input) =>
+    typeof input === "object" && "value" in input && input.value instanceof Int32Array
+      ? [input.value]
+      : [],
+  );
+  return call.method === "writeIds" ? { reads: [], writes: values } : { reads: values, writes: [] };
+};
+
+const createLaneCalls = (
+  program: RuleProgram,
+  tables: Int32Array[],
+  calls: (() => unknown)[],
+): (LaneCall | undefined)[] => {
+  const used = program.calls.map(getCallTables);
+  const written = new Set(used.flatMap((call) => call.writes));
+  for (let offset = 0; offset < program.code.length; offset += OP_STRIDE) {
+    if (program.code[offset] === Operation.Store) written.add(tables[program.code[offset + 1]]);
+    if (program.code[offset] === Operation.SelectIds) {
+      written.add(tables[program.code[offset + 3]]);
+    }
+  }
+  return program.calls.map((call, index) => {
+    const reads = used[index].reads.filter((table) => written.has(table));
+    const places = new Set([...reads, ...used[index].writes]);
+    const isShort = tables.every(
+      (table) => !places.has(table) || table.length <= MAXIMUM_COPIED_WORDS,
+    );
+    if (!isShort) return undefined;
+    const getPlaces = (values: unknown[]) =>
+      Int32Array.from(tables.flatMap((table, place) => (values.includes(table) ? [place] : [])));
+    return {
+      run: calls[index],
+      words: Int32Array.from(
+        call.inputs.flatMap((input) =>
+          typeof input === "number" ? [input] : "boolean" in input ? [input.boolean] : [],
+        ),
+      ),
+      references: Int32Array.from(
+        call.inputs.flatMap((input) =>
+          typeof input === "object" && "reference" in input ? [input.reference] : [],
+        ),
+      ),
+      reads: getPlaces(reads),
+      writes: getPlaces(used[index].writes),
+    };
+  });
 };
 
 // The words that the calls of a recursive operator can save, far more than the stack of Node allows.
@@ -462,9 +520,12 @@ export const createRuleRunner = (
     createLanes: () => {
       if (hasFrames) return undefined;
       const lanes = {
-        code: separateOperations(plainCode),
+        code: separateOperations(new Int32Array(program.code)),
         registers: new Int32Array(program.registers),
         tables,
+        references: program.references.map((reference) => reference ?? EMPTY_ARRAY),
+        calls: createLaneCalls(program, tables, calls),
+        inputs: { registers, references },
         emits,
         stateWidth,
         level,
