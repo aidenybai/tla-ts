@@ -30,7 +30,6 @@ interface Statement {
   call: ts.CallExpression;
   operator: string;
   name: string;
-  isExported: boolean;
 }
 
 const STATEMENTS = new Set([
@@ -762,7 +761,6 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       name: isNamed
         ? declaration.name.getText(file)
         : getFreshName(`${operator}At${getLine(node)}`),
-      isExported: isExportedStatement(node),
     };
   };
 

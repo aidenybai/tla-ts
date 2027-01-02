@@ -13,8 +13,6 @@ import {
 } from "./library";
 import { getHostRealmText, type RuntimeRealm } from "./realm";
 import { STACK_HEADER } from "./stack-header";
-export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
-export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
 const DEFINITIONS = [
   `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = IF v.id <= s.writeMark.objects THEN TRUE ELSE @]`,

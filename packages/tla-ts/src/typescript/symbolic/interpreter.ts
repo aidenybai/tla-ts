@@ -2080,7 +2080,6 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     declareModule,
     executeCommonJs,
     compileFunction,
-    declareBinding: declare,
     readBinding,
     executeModule: (file: ts.SourceFile, scope: Scope) => executeAll(file.statements, scope),
   };
