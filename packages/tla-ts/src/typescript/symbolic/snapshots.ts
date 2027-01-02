@@ -6,6 +6,7 @@ import {
   JsObject,
   listParts,
   PrivateName,
+  TypedParts,
   type Binding,
   type Closure,
   type JsValue,
@@ -163,10 +164,13 @@ export const createSnapshots = (heap: Heap) => {
       target.entries = entries;
     }
     if (object.typed !== undefined) {
+      heap.requireBuffer(object, "a copy");
       const elements = object.typed.elements.slice();
-      if (target.typed === undefined) target.typed = { elements, owner: target };
+      if (target.typed === undefined)
+        target.typed = new TypedParts(elements, target, undefined, object.typed.isPooled);
       else target.typed.elements.set(elements);
-      parts.push(`${elements.constructor.name} ${elements.join()}`);
+      const pool = object.typed.isPooled ? "pool " : "";
+      parts.push(`${pool}${elements.constructor.name} ${elements.join()}`);
     }
     if (object.className === "Date") {
       target.time = object.time;
