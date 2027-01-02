@@ -39,7 +39,7 @@ The rules for what tla-ts checks change between versions, so read them from the 
 The docs say what tla-ts does. These rules say how to use it honestly:
 
 - Never weaken an invariant, narrow a type or add a constraint to make a run pass. Change a property only when the requirements justify it.
-- Add a fairness tag only when the implementation or its environment gives that scheduling guarantee.
+- Add `TLA.fair` or `TLA.strongFair` only when the implementation or its environment gives that scheduling guarantee.
 - A constraint limits the search and isn't a property. Say what each one leaves out.
 - Keep reachable state finite. Bounds on inputs don't bound the values that actions compute.
 
@@ -80,7 +80,7 @@ Use a chart when requested or when it helps explain the checked behavior. `state
 3. Read `report.md` and `chart.mmd`. Revise the view until the chart has about 20 arrows or fewer and reads without the code.
 4. Give the path of `chart.html`, and `chart.mmd` in a `mermaid` code block. Give one line per broken rule with the numbered path from `report.md`.
 
-The chart helper disables deadlock checking and continues after invariant violations. Its report extracts invariant violations, so use the direct checker output for deadlocks, temporal properties, and the check's final status.
+The chart helper disables deadlock checking and continues after invariant violations. Its report lists the invariants and action properties that break, and any other error that ends the check. If tla-ts explores no state because of an error, the script prints that error, writes no chart and exits with the same code. Use the direct checker output for deadlocks, for the behavior that violates a temporal property, and for the check's final status.
 
 ### Write the view
 

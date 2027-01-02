@@ -40,8 +40,10 @@ interface ModelStep {
   action: string;
 }
 
-interface Trace {
-  rule: string;
+interface Problem {
+  kind: "rule" | "error";
+  name: string;
+  detail: string;
   texts: string[];
 }
 
@@ -57,16 +59,27 @@ const COLORS: Record<string, string> = {
 const MOST_ARROWS = 20;
 const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
-const VIOLATION = /^Error: (?:Invariant (\S+) is violated|Deadlock reached)\.$/;
+const VIOLATION = /^Error: (?:Invariant|Action property) (\S+) is violated/;
+const NEXT_ERROR = /\n(?=Error: (?!The behavior up to|The following behavior|The error occurred))/;
+const MESSAGE_END = /\n(?:\n|Error: |Finished |Progress\(|[\d,]+ states generated)/;
+const PATH_STATE =
+  /^(?:State \d+: .*|Error: Invariant \S+ is violated by the initial state:)\n((?:.+\n)+)/gm;
 const TOKEN = /\s*(<<|>>|\|->|:>|@@|[[\]{}(),]|"(?:[^"\\]|\\.)*"|[^\s[\]{}(),<>|:@"]+)/y;
 
-const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
+const ESCAPES: Record<string, string> = { n: "\n", t: "\t", f: "\f", r: "\r" };
+
+const getText = (label: string) =>
+  label.replaceAll(/\\(.)/g, (_match, letter: string) => ESCAPES[letter] ?? letter);
 
 const getAssignments = (lines: string) =>
   lines
     .trim()
     .split(/\n(?=\/\\ )/)
-    .map((part) => part.replace(/^\/\\ /, "").replaceAll(/\s+/g, " "));
+    .map((part) =>
+      part
+        .replace(/^\/\\ /, "")
+        .replaceAll(/("(?:[^"\\]|\\.)*")|\s+/g, (_match, text?: string) => text ?? " "),
+    );
 
 const readValue = (text: string): Value => {
   const tokens = [...text.matchAll(new RegExp(TOKEN.source, "g"))].map((match) => match[1]);
@@ -135,7 +148,8 @@ const run = spawnSync(
   { encoding: "utf8", maxBuffer: 1 << 30 },
 );
 if (run.error) throw run.error;
-const graph = readFileSync(join(directory, "graph.dot"), "utf8");
+const graphPath = join(directory, "graph.dot");
+const graph = existsSync(graphPath) ? readFileSync(graphPath, "utf8") : "";
 rmSync(directory, { recursive: true });
 
 const states = new Map<string, ModelState>();
@@ -162,26 +176,46 @@ for (const line of graph.split("\n")) {
   });
 }
 
-const traces: Trace[] = [];
-const blocks = run.stdout.split(/\n(?=Error: (?:Invariant \S+ is violated|Deadlock reached)\.)/);
-for (const block of blocks) {
-  const violation = VIOLATION.exec(block.split("\n")[0]);
-  if (!violation) continue;
-  traces.push({
-    rule: violation[1] ?? "Deadlock",
-    texts: [...block.matchAll(/^State \d+: .*\n((?:.+\n)+)/gm)].map((match) =>
-      getAssignments(match[1]).join(", "),
+if (run.status !== 0 && states.size === 0) {
+  console.error(`${run.stdout}${run.stderr}`);
+  process.exit(run.status ?? 1);
+}
+
+const problems: Problem[] = [];
+for (const block of run.stdout.split(NEXT_ERROR)) {
+  if (!block.startsWith("Error: ")) continue;
+  const rule = VIOLATION.exec(block)?.[1];
+  const message = block.slice("Error: ".length).split(MESSAGE_END)[0].split("\n");
+  problems.push({
+    kind: rule === undefined ? "error" : "rule",
+    name: rule ?? message[0],
+    detail: rule === undefined ? message.slice(1).join("\n").trim() : "",
+    texts: [...block.split("\nError: The following behavior")[0].matchAll(PATH_STATE)].map(
+      (match) => getAssignments(match[1]).join(", "),
     ),
   });
 }
+const isViolation = (run.status === 12 || run.status === 13) && problems.length > 0;
+if (run.status !== 0 && !isViolation && problems.every((problem) => problem.kind === "rule")) {
+  problems.push({
+    kind: "error",
+    name: `tla ended with ${run.signal ?? `exit status ${run.status}`}`,
+    detail: run.stderr.trim(),
+    texts: [],
+  });
+}
 
+const getSummary = (problem: Problem) =>
+  problem.kind === "rule" ? `${problem.name} breaks` : problem.name;
 const idsByText = new Map([...states.values()].map((state) => [state.text, state.id]));
 const brokenRules = new Map<string, Set<string>>();
-for (const trace of traces) {
-  const endId = idsByText.get(trace.texts.at(-1) ?? "") ?? "";
-  brokenRules.set(endId, (brokenRules.get(endId) ?? new Set()).add(trace.rule));
+for (const problem of problems) {
+  const endId = idsByText.get(problem.texts.at(-1) ?? "") ?? "";
+  brokenRules.set(endId, (brokenRules.get(endId) ?? new Set()).add(getSummary(problem)));
 }
-const bugPaths = [...Map.groupBy(traces, (trace) => trace.rule).values()].map((found) => found[0]);
+const bugPaths = [...Map.groupBy(problems, (problem) => problem.name).values()].map(
+  (found) => found[0],
+);
 
 const getPath = (state: ModelState) => [view.state?.(state.variables) ?? state.text].flat();
 const paths = new Map([...states.values()].map((state) => [state.id, getPath(state)]));
@@ -209,7 +243,7 @@ for (const step of steps) {
 }
 
 const bugPathIds = new Set(
-  bugPaths.flatMap((trace) => trace.texts.map((text) => getChartId(idsByText.get(text) ?? ""))),
+  bugPaths.flatMap((problem) => problem.texts.map((text) => getChartId(idsByText.get(text) ?? ""))),
 );
 const lines = ["stateDiagram-v2", "  direction TB"];
 const classes: string[] = [];
@@ -256,7 +290,7 @@ while (openParents.length > 0) {
 const title = view.title ?? basename(specPath);
 const chart = [
   "---",
-  `title: ${title}`,
+  `title: ${JSON.stringify(title)}`,
   "config:",
   "  state:",
   "    nodeSpacing: 36",
@@ -285,12 +319,20 @@ const getLabel = (text: string) =>
       isStart: false,
     },
   ).join(" / ");
+const violated = bugPaths.filter((problem) => problem.kind === "rule");
+const errors = bugPaths.filter((problem) => problem.kind === "error");
 const report = [
   `# ${title}`,
   "",
-  traces.length === 0
-    ? "No rule breaks."
-    : `${bugPaths.length} ${bugPaths.length === 1 ? "rule breaks" : "rules break"}: ${bugPaths.map((trace) => trace.rule).join(", ")}.`,
+  ...(problems.length === 0 ? ["No rule breaks."] : []),
+  ...(violated.length > 0
+    ? [
+        `${violated.length} ${violated.length === 1 ? "rule breaks" : "rules break"}: ${violated.map((problem) => problem.name).join(", ")}.`,
+      ]
+    : []),
+  ...(errors.length > 0
+    ? [`tla reports ${errors.length} ${errors.length === 1 ? "error" : "errors"}, shown below.`]
+    : []),
   "",
   `${states.size} model states, drawn as ${members.size} chart states and ${arrows.size} arrows.`,
   ...(arrows.size > MOST_ARROWS
@@ -299,11 +341,12 @@ const report = [
         `The chart is too busy to read. Coarsen state() until it has ${MOST_ARROWS} arrows or fewer.`,
       ]
     : []),
-  ...bugPaths.flatMap((trace) => [
+  ...bugPaths.flatMap((problem) => [
     "",
-    `## ${trace.rule}`,
+    `## ${problem.name}`,
     "",
-    ...trace.texts.map((text, index) => `${index + 1}. ${getLabel(text)} (${text})`),
+    ...(problem.detail === "" ? [] : ["```", problem.detail, "```", ""]),
+    ...problem.texts.map((text, index) => `${index + 1}. ${getLabel(text)} (${text})`),
   ]),
   ...(hidden.size > 0
     ? ["", "## Hidden steps", "", ...[...hidden].map((action) => `- ${action}`)]
@@ -312,12 +355,12 @@ const report = [
 ].join("\n");
 
 const bugSteps = new Set(
-  bugPaths.flatMap((trace) =>
-    trace.texts
+  bugPaths.flatMap((problem) =>
+    problem.texts
       .slice(1)
       .map(
         (text, index) =>
-          `${getChartId(idsByText.get(trace.texts[index]) ?? "")} --> ${getChartId(idsByText.get(text) ?? "")}`,
+          `${getChartId(idsByText.get(problem.texts[index]) ?? "")} --> ${getChartId(idsByText.get(text) ?? "")}`,
       ),
   ),
 );
@@ -412,16 +455,17 @@ const details: Record<string, StateDetail> = Object.fromEntries(
         bugPath:
           rules.length === 0
             ? []
-            : (bugPaths.find((trace) => rules.includes(trace.rule))?.texts ?? []).map((text) =>
-                getPath(
-                  states.get(idsByText.get(text) ?? "") ?? {
-                    id: "",
-                    text,
-                    lines: [],
-                    variables: {},
-                    isStart: false,
-                  },
-                ).join(" / "),
+            : (bugPaths.find((problem) => rules.includes(getSummary(problem)))?.texts ?? []).map(
+                (text) =>
+                  getPath(
+                    states.get(idsByText.get(text) ?? "") ?? {
+                      id: "",
+                      text,
+                      lines: [],
+                      variables: {},
+                      isStart: false,
+                    },
+                  ).join(" / "),
               ),
         variables: names.map((name) => {
           const values = [
@@ -490,15 +534,15 @@ const stepDetails: Record<string, StepDetail> = Object.fromEntries(
                 },
               ];
         }),
-        rules: bugPaths.flatMap((trace) =>
-          trace.texts
+        rules: bugPaths.flatMap((problem) =>
+          problem.texts
             .slice(1)
             .some(
               (text, index) =>
-                `${getChartId(idsByText.get(trace.texts[index]) ?? "")} --> ${getChartId(idsByText.get(text) ?? "")}` ===
+                `${getChartId(idsByText.get(problem.texts[index]) ?? "")} --> ${getChartId(idsByText.get(text) ?? "")}` ===
                 arrow[0],
             )
-            ? [trace.rule]
+            ? [problem.name]
             : [],
         ),
       },
@@ -580,7 +624,7 @@ ${
   bugPaths.length === 0
     ? '<p class="verdict">✓ No error found</p>'
     : bugPaths
-        .map((trace) => `<p class="verdict failed">✕ ${escapeHtml(trace.rule)} breaks</p>`)
+        .map((problem) => `<p class="verdict failed">✕ ${escapeHtml(getSummary(problem))}</p>`)
         .join("\n")
 }
 <p>${states.size} states checked, drawn as ${members.size}</p>
