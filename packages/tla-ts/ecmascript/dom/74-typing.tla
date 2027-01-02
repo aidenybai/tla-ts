@@ -176,6 +176,13 @@ EditSpaced(s, node, offset, isSpace) ==
       spaces == EditSpaces(to - from, IF isBare THEN TRUE ELSE start.at = 0, IF isBare THEN TRUE ELSE end.at = Len(lines[end.line].items))
   IN IF from = to \/ (hasDouble /\ ~isSpace) THEN s ELSE IF got.cx = Absent THEN s ELSE IF JoinSpacing(got, node)[1] \notin {N("collapse"), N("preserve-breaks")} \/ spaces = SubSeq(units, from + 1, to) THEN s
      ELSE WebReplaceData(got.s, node, from, to - from, spaces).s
+\* Does so for the texts beside a place between nodes. A new line leaves the one before it as it is.
+EditSpacedBeside(s, place, kind) ==
+  LET kids == WebChildren(s, place.node)
+      hasAfter == place.offset < Len(kids) /\ kind # N("insertParagraph")
+      hasBefore == place.offset > 0 /\ kind \notin {N("insertParagraph"), N("insertLineBreak")}
+      after == IF ~hasAfter THEN s ELSE IF WebIs(s, kids[place.offset + 1], "Text") THEN EditSpaced(s, kids[place.offset + 1], 0, FALSE) ELSE s
+  IN IF ~hasBefore THEN after ELSE IF WebIs(s, kids[place.offset], "Text") THEN EditSpaced(after, kids[place.offset], Len(O(s, kids[place.offset]).slots.data), FALSE) ELSE after
 EditAt(s, point) == LET selection == WebSelection(s) IN Selection_collapse(selection.s, Val(selection), <<point.node, IntV(point.offset)>>).s
 EditIsBare(s, host) ==
   LET slots == O(s, WebPage(s).selected).slots IN
@@ -216,9 +223,9 @@ EditApply(s, host, kind, text) ==
           [] OTHER -> At(beside.s, beside.at.node, beside.at.offset)
       place == O(changed, WebPage(changed).selected).slots.start
       spaced ==
-        IF ~WebIs(changed, place.node, "Text") THEN changed ELSE IF kind = N("insertParagraph") /\ 32 \notin Range(O(changed, place.node).slots.data) THEN changed ELSE IF kind # N("insertText") THEN EditSpaced(changed, place.node, place.offset, FALSE)
+        IF ~WebIs(changed, place.node, "Text") THEN EditSpacedBeside(changed, place, kind) ELSE IF kind = N("insertParagraph") /\ 32 \notin Range(O(changed, place.node).slots.data) THEN changed ELSE IF kind # N("insertText") THEN EditSpaced(changed, place.node, place.offset, FALSE)
         ELSE EditSpaced(EditSpaced(changed, place.node, place.offset, 32 \in Range(text)), place.node, place.offset - Len(text), FALSE)
-      edited == IF WebIs(changed, place.node, "Text") THEN At(spaced, place.node, place.offset) ELSE changed
+      edited == IF WebIs(changed, place.node, "Text") THEN At(spaced, place.node, place.offset) ELSE spaced
       doc == O(s, host).slots.doc
       waiting == DressWaiting(s, doc)
       isDressed == kind = N("insertText") /\ DOMAIN waiting.states \cup DOMAIN waiting.values # {}

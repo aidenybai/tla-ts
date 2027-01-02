@@ -53,3 +53,12 @@ runEach([
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://w3c.github.io/editing/docs/execCommand/#canonicalize-whitespace
+it("keeps a space that a line break brings to the start of a line", async () => {
+  expect(
+    await checkPage(`${PAGE}
+runEach([["insertLineBreak", "", "foo[] bar", "foo<br>&nbsp;bar"]]);
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
