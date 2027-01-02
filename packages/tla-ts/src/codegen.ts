@@ -275,7 +275,8 @@ const addReference = (generator: Generator, value: unknown) => {
 
 const createLocal = (generator: Generator) => `local${generator.counter++}`;
 
-const getFreeNames = (expression: Expression, names = new Set<string>()) => {
+const getFreeNames = (expression: Expression) => {
+  const names = new Set<string>();
   const visit = (node: Expression): void => {
     const name = node.kind === "ExceptAt" ? "@" : getReferencedName(node);
     if (name !== undefined) names.add(name);
