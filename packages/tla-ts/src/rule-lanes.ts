@@ -3,7 +3,7 @@ import { countBits, MASK_BITS } from "./typed-tier-runtime";
 
 const LANE_SHIFT = 6;
 export const LANES = 1 << LANE_SHIFT;
-const MAXIMUM_REGISTERS = 1024;
+const MAXIMUM_REGISTERS = 8192;
 const MINIMUM_ACTIVE_LANES = 6;
 const JUDGED_OPERATIONS = 1 << 15;
 const JUDGED_LANES = 1 << 13;

@@ -2,6 +2,7 @@ import { getNextSlot } from "./state-slots";
 import { LANES, type LaneRunner } from "./rule-lanes";
 import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
 import type { PackedStates } from "./packed-states";
+import type { RowImages } from "./row-images";
 import type { RuleProgram } from "./rule-program";
 import { claimState, isClaimed, MERGED } from "./state-claims";
 import { HASHED_WORDS, hashStateWords } from "./state-codec";
@@ -32,6 +33,8 @@ export interface PackedSearch {
   states: PackedStates;
   /** Expands a state that has a value with no room in a row, or whose successor has one. */
   next: NextStates;
+  /** Absent without `SYMMETRY`. */
+  images: RowImages | undefined;
 }
 
 /** What a search needs to expand states that are 32-bit words. */
@@ -415,8 +418,22 @@ class WordBatch {
   fill(states: Int32Array, start: number, index: number, following: number): number {
     const expanded = this.expand(states, start, index, following);
     const end = this.outside === undefined ? expanded : this.outside.remove(expanded);
-    hashStateWords(this.states, this.width, this.candidates, end);
+    this.hash(end);
     return end;
+  }
+
+  private hash(end: number) {
+    const images = this.packed?.images;
+    if (images === undefined) {
+      hashStateWords(this.states, this.width, this.candidates, end);
+      return;
+    }
+    for (let parent = 0; parent < this.count; parent++) {
+      const from = this.candidateStarts[parent];
+      const last = this.candidateEnds[parent];
+      const start = this.start + parent * this.width;
+      images.hash(this.parents, start, this.states, this.candidates, from, last);
+    }
   }
 
   private expand(states: Int32Array, start: number, index: number, following: number): number {
@@ -489,7 +506,9 @@ class WordBatch {
       end = (end + HASHED_WORDS) | 0;
     }
     this.successors[0] = successors;
-    hashStateWords(written, width, candidates, end);
+    const images = this.packed?.images;
+    if (images === undefined) hashStateWords(written, width, candidates, end);
+    else images.hash(states, start, written, candidates, 0, end);
     return end;
   }
 

@@ -1,3 +1,4 @@
+import { orderForLanes } from "./rule-order";
 import { hasTarget, Operation, OP_STRIDE } from "./rule-operations";
 import type { RuleCall, RuleProgram } from "./rule-program";
 import { countBits, DEOPT, HELPERS, RecPool, type Plain } from "./typed-tier-runtime";
@@ -462,7 +463,7 @@ export const createRuleRunner = (
     createLanes: () => {
       if (hasFrames) return undefined;
       const lanes = {
-        code: separateOperations(plainCode),
+        code: orderForLanes(separateOperations(plainCode)),
         registers: new Int32Array(program.registers),
         tables,
         emits,

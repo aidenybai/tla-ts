@@ -2,10 +2,13 @@ import { attempt, FINGERPRINT_BODY, RuleLevel } from "./rule-plans";
 import { once } from "./once";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
+import type { HashStep } from "./state-hasher";
 
 export { createPlanFingerprinter } from "./state-fingerprint";
 import { createRowFingerprinter } from "./row-fingerprint";
+import type { LayoutKey } from "./packed-layout";
 import { findRowPlan, isRowPlanFor, PackedStates, type RowPlan } from "./packed-states";
+import { createRowImages, fingerprintImages, type RowImages } from "./row-images";
 import { createCodec, type CodecPlan } from "./state-codec";
 import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
 import { SuccessorKeys } from "./successor-keys";
@@ -34,7 +37,7 @@ import { createWordNext, createWordWorkerNext, type WordSearch } from "./word-se
 
 const IS_CHANGED = false;
 
-export { createRowFingerprinter, createWordFingerprinter };
+export { createWordFingerprinter };
 
 const hasOtherScalar = (reads: number[], state: Plain[], next: Plain[]) => {
   for (let place = 0; place < reads.length; place = (place + 1) | 0) {
@@ -709,6 +712,7 @@ const compileWordSearch = (
   compiled: CompiledSpec,
   ruleLevel: RuleLevel,
   packed?: PackedStates,
+  images?: RowImages,
 ): WordSearch | undefined => {
   const shapes =
     packed === undefined
@@ -748,7 +752,7 @@ const compileWordSearch = (
     ),
   );
   return {
-    packed: packed && { states: packed, next: compiled.next },
+    packed: packed && { states: packed, next: compiled.next, images },
     next,
     invariants,
     constraintCount: rules.constraints.length,
@@ -770,17 +774,28 @@ export const createPackedSearch = (
   const plans = rules.codec?.variables;
   if (plans === undefined || !isRowPlanFor(rows, plans)) return undefined;
   const states = new PackedStates(rows);
-  const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states);
+  const images =
+    rules.key && rules.image && createRowImages(rules.key, rules.image, inputs, recPools, states);
+  if (rules.key !== undefined && images === undefined) return undefined;
+  const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states, images);
   let first: WordSearch | undefined;
   const takeSearch = () => {
     const search = first ?? compile();
     first = undefined;
     return search;
   };
+  const codec = states.createCodec();
+  const row = new Int32Array(rows.width);
+  const hashImages = (state: Plain[], _arena: Arena, hash: Int32Array) => {
+    states.write(state, row, 0);
+    images?.hashRow(row, 0, hash);
+  };
   return {
-    ...states.createCodec(),
+    ...codec,
+    ...(images && { hash: hashImages, hashKey: hashImages }),
     stateBytes: rows.width * 4,
     packedStates: states,
+    rowImages: images,
     prepare: () => {
       first = compile();
       return first !== undefined;
@@ -806,10 +821,17 @@ export const findPackedSearch = (
   compiled: CompiledSpec,
   level: RuleLevel,
   states: Plain[][],
+  earlier: number,
 ) => {
   if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
   if (rules.next.includes("G[0]")) return undefined;
-  const rows = findRowPlan(rules.codec.variables, states);
+  const key = rules.key;
+  if (key !== undefined && !key.isSymmetric) return undefined;
+  const keys: LayoutKey[] = [];
+  for (const [index, variable] of (key?.variables ?? []).entries()) {
+    if (key !== undefined) keys[variable] = { key: key.plans[index], atoms: inputs.atoms };
+  }
+  const rows = findRowPlan(rules.codec.variables, states, keys, earlier);
   const search = rows && createPackedSearch(rules, inputs, recPools, compiled, level, rows);
   return rows && search?.prepare() ? { rows, search } : undefined;
 };
@@ -862,6 +884,22 @@ export const evaluateRule = (
   return runner && runner.run() !== 0;
 };
 
+/** Fingerprints packed states, or the images of them that TLC keeps. */
+export const createImageFingerprinter = (
+  steps: HashStep[],
+  tables: FingerprinterCode,
+  recPools: RecPool[],
+  packed: PackedStates,
+  fingerprintPlain: (states: Int32Array, start: number) => Int32Array,
+  images: RowImages | undefined,
+) => {
+  if (images?.isOrdered === false) return undefined;
+  const row = createRowFingerprinter(steps, tables, recPools, packed, fingerprintPlain);
+  return images === undefined
+    ? row
+    : row && fingerprintImages(images, packed, row, fingerprintPlain);
+};
+
 /** Gives a worker the rule engine when the main thread uses it. */
 export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, level) => {
   const rules = worker.rules;
@@ -876,7 +914,8 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
   const packed = rows && createPackedSearch(rules, inputs, recPools, ruled, ruleLevel, rows);
   if (rows !== undefined && packed !== undefined) {
     const fingerprintRow = (states: Int32Array, start: number) => {
-      fingerprint?.(packed.packedStates.read(states, start));
+      const state = packed.packedStates.read(states, start);
+      fingerprint?.(worker.isRepresented ? ruled.represent(state) : state);
       return words;
     };
     return {
@@ -885,7 +924,14 @@ export const replaceSearch: ReplaceSearch = (worker, compiled, words, recPools, 
       wordFingerprinter:
         code?.steps === undefined
           ? undefined
-          : createRowFingerprinter(code.steps, code, recPools, packed.packedStates, fingerprintRow),
+          : createImageFingerprinter(
+              code.steps,
+              code,
+              recPools,
+              packed.packedStates,
+              fingerprintRow,
+              packed.rowImages,
+            ),
     };
   }
   return {
