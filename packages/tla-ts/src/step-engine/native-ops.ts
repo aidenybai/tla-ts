@@ -9916,13 +9916,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (hasFormatStack) {
           if (
-            hasSharedStack() &&
+            hasWebAgent() &&
             (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error")
           ) {
             return NONE;
           }
           if (method === "setStack") {
-            if (hasSharedStack()) return NONE;
+            if (hasWebAgent()) return NONE;
             const holder = getStackHolder(thisValue);
             if (holder === undefined) return undefined;
             const slots = heap().getSlots(holder.id);
@@ -11220,7 +11220,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return callTla(program, stackTraceLimitKey, [1]);
   };
-  const hasSharedStack = () => lookup(heap().getField(FIELDS.realm), "WebAgent") !== undefined;
+  const hasWebAgent = () => lookup(heap().getField(FIELDS.realm), "WebAgent") !== undefined;
   const getBuiltinName = (value: Value) => {
     const func = fromTla(value);
     if (!(func instanceof NObj) || heap().getClass(func.id) !== "builtin") return "";
@@ -11330,7 +11330,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (task === NONE) return NONE;
     const empty = registers.constants.empty;
     const id = heap().allocObject(prototype.value, "error", createRecord([["data", empty]]));
-    if (!hasSharedStack()) {
+    if (!hasWebAgent()) {
       const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
       heap().putOwn(
         id,
@@ -12005,6 +12005,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     const slots = heap().getSlots(promise.id);
     if (getField(slots, RM_FIELDS.typeChecks) !== undefined) return NONE;
     const isFulfilled = method === "resolveFunction";
+    if (!isFulfilled && hasWebAgent() && getFieldOf(slots, RM_FIELDS.isHandled) !== true) {
+      return NONE;
+    }
     if (isFulfilled && value instanceof NObj) {
       const then = getChainData(value, "then");
       if (then === NONE) return NONE;

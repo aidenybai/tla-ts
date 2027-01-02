@@ -68,3 +68,30 @@ for (const make of [() => NodeFilter(), () => new NodeFilter()]) {
 </script>`),
   ).toEqual([undefined, undefined]);
 });
+
+// https://html.spec.whatwg.org/multipage/webappapis.html#unhandled-promise-rejections
+it("tells a page of each promise that is rejected without a handler", async () => {
+  expect(
+    await checkPage(`<iframe></iframe>
+<script>
+const listen = (view, expected) => {
+  const heard = [];
+  view.addEventListener("unhandledrejection", (event) => {
+    event.preventDefault();
+    heard.push(event.reason);
+    if (event.reason === "last" && String(heard) !== expected) throw new Error("the page heard of " + heard);
+  });
+};
+listen(window, "executor,function,last");
+new Promise((_, reject) => reject("executor"));
+(async () => { throw "function"; })();
+new Promise((_, reject) => reject("handled")).catch(() => {});
+Promise.reject("last");
+listen(frames[0], "timer,last");
+new frames[0].Promise((_, reject) => setTimeout(() => {
+  reject("timer");
+  frames[0].Promise.reject("last");
+}, 1));
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
