@@ -661,7 +661,7 @@ export const isSmall = (): boolean => count < 3;
     });
   });
 
-  it("keeps the symbol id in a field name after importing an unused function", () => {
+  it("names a field by its symbol after importing an unused function", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
     writeFileSync(
@@ -684,7 +684,7 @@ export const isSmall = (): boolean => count < 3;
     const result = runCli(directory, ["check.ts"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@14\n",
+      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field [token]\n",
     );
   });
 
