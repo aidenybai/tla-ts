@@ -218,6 +218,15 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
+  it("rejects a field name left of its bullet as SANY does", () => {
+    expect(() => parseModule("---- MODULE M ----\nA ==\n  /\\ c .\n g\n====")).toThrow(
+      TlaSyntaxError,
+    );
+    expect(
+      parseModule("---- MODULE M ----\nA ==\n  /\\ c\n .g\n====").definitions[0].body,
+    ).toMatchObject({ kind: "FieldAccess", field: "g" });
+  });
+
   it.each([
     ["a \\in L:: b /\\ c", true],
     ["~ L:: a /\\ b", true],
