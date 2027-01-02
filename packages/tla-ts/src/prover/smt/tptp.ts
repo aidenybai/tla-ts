@@ -238,8 +238,8 @@ const joinFormulas = (formulas: readonly string[], operator: "&" | "|") =>
       ? formulas[0]
       : `(${formulas.join(` ${operator} `)})`;
 
-const quantify = (variables: readonly string[], body: string, quantifier: "!" | "?" = "!") =>
-  variables.length === 0 ? body : `(${quantifier} [${variables.join(",")}] : ${body})`;
+const quantify = (variables: readonly string[], body: string) =>
+  variables.length === 0 ? body : `(! [${variables.join(",")}] : ${body})`;
 
 const bindLet = (bindingsExpr: SExpression, scope: Map<string, Binding>) => {
   const outerSnapshot = new Map(scope);

@@ -1,5 +1,4 @@
 import { HOST_BUILTINS } from "./host-builtins";
-import { getUnitsOf } from "./units";
 import {
   apply,
   caseOf,
@@ -135,5 +134,3 @@ export const getHostLocale = (
         ),
       };
 };
-
-export { getUnitsOf };

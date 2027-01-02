@@ -4988,7 +4988,6 @@ interface StoredCompilerState {
   readonly portsByKey: Map<string, Port>;
   readonly defIndexByTextId: Int32Array;
   readonly defIndexByName: Map<string, number> | undefined;
-  readonly hasProgramCodeReplacements: boolean;
   readonly hasProgramCodeSubstitutions: boolean;
   readonly opKind: Uint8Array;
   readonly portsById: Map<number, Port>;
@@ -5171,13 +5170,6 @@ const getStoredCompiler = (
     };
     cachedTextHashesByCode.set(stored.code, textHashEntry);
   }
-  let hasProgramCodeReplacements = false;
-  for (const rKey of environment.replacedDefinitions.keys()) {
-    if (rKey.endsWith("@ProgramCode")) {
-      hasProgramCodeReplacements = true;
-      break;
-    }
-  }
   let hasProgramCodeSubstitutions = false;
   for (const sKey of environment.substitutions.keys()) {
     if (sKey.endsWith("@ProgramCode")) {
@@ -5195,7 +5187,6 @@ const getStoredCompiler = (
     portsByKey,
     defIndexByTextId,
     defIndexByName,
-    hasProgramCodeReplacements,
     hasProgramCodeSubstitutions,
     opKind: new Uint8Array(textCount),
     portsById: new Map(),
@@ -9241,7 +9232,6 @@ export interface CachedProgramMeta {
   iterations?: [number, string | null][];
   bodies?: [number, string | null][];
   declarations?: [number, string | null][];
-  localExports?: [number, [string, string][]][];
   builtinOperators?: [string, string][];
   domTables?: CachedDomTablesJson | null;
 }
