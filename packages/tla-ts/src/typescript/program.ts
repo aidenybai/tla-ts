@@ -1281,6 +1281,18 @@ export const getDomDeclarationText = (library: Library = getDefaultLibrary()) =>
   return text;
 };
 
+interface WaitingFileOptions extends ts.CreateSourceFileOptions {
+  /** Lets the patched TypeScript parse only the imports of a module until something reads its tree. */
+  canWait: boolean;
+}
+
+const getWaitingOptions = (
+  given: ts.ScriptTarget | ts.CreateSourceFileOptions,
+): WaitingFileOptions => ({
+  ...(typeof given === "object" ? given : { languageVersion: given }),
+  canWait: true,
+});
+
 const createFile = (
   fileName: string,
   text: string,
@@ -2415,7 +2427,9 @@ const createRootsProgram = (
     if (text === undefined) return undefined;
     const mode = mayReadJsDoc(text) ? parseAllJsDoc(languageVersion) : languageVersion;
     const reused = tryReuseOldFile(fileName, text, mode);
-    return reused ?? rememberJsDocMode(createFile(fileName, text, mode, system), mode);
+    return (
+      reused ?? rememberJsDocMode(createFile(fileName, text, getWaitingOptions(mode), system), mode)
+    );
   };
   const resolutionCache = ts.createModuleResolutionCache(
     system.getCurrentDirectory(),

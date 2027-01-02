@@ -113,6 +113,7 @@ function readSkippedMembers(node) {
 }
 var pendingBindings = /* @__PURE__ */ new WeakMap();
 function canBindLater(file) {
+  if (file.unread !== void 0) return true;
   return !file.locals && !!file.externalModuleIndicator && !file.isDeclarationFile && !file.redirectInfo && !isSourceFileJS(file) && file.moduleAugmentations.length === 0 && file.statements.length !== 0 && file.statements[0].parent === file;
 }
 function bindSourceFileLater(file, options) {
@@ -146,8 +147,7 @@ function createBinder() {
     to: `var SourceFileObject = class extends NodeObject {
   constructor(kind, pos, end) {
     super(kind, pos, end);
-    this.boundSymbol = void 0;
-    this.hasSkippedMembers = false;
+    this.unread = void 0;
   }
   get symbol() {
     if (this.locals === void 0) bindPendingFile(this);
@@ -156,6 +156,195 @@ function createBinder() {
   set symbol(symbol) {
     this.boundSymbol = symbol;
   }
+`,
+  },
+  {
+    name: "read-a-file-when-asked",
+    reason:
+      "a program needs only the imports of most modules, so the rest of the text waits until something reads the tree",
+    from: `function createSourceFile(fileName, sourceText, languageVersionOrOptions, setParentNodes = false, scriptKind) {
+`,
+    to: `var otherImports = /\\bimport(?=\\s*[("'.{*\\/]|\\s+(?:(?:type|defer|source)\\b|[^\\s("'.{*\\/]+\\s*(?:from\\b|,|=|\\/)))|\\bexport\\s*(?:type\\b\\s*)?(?:\\*|\\/|\\{[^}"'\\/]*(?:["'\\/]|\\}\\s*(?:from\\b|\\/)))|\\bdeclare\\s*(?:module\\b|global\\b|\\/)|\\\\u(?:\\{0*|00)[67][\\da-fA-F]|[\\x85\\u200b]/g;
+var waitingFields = {};
+for (const name of ["statements", "endOfFileToken", "identifiers", "parseDiagnostics", "commentDirectives"]) {
+  waitingFields[name] = {
+    configurable: true,
+    enumerable: true,
+    get() {
+      readFile(this.redirectInfo ? this.redirectInfo.redirectTarget : this);
+      return this[name];
+    }
+  };
+}
+function readFile(file) {
+  const { parse, imports } = file.unread;
+  file.unread = void 0;
+  const parsed = parse();
+  const statements = parsed.statements;
+  for (let index = 0; index < statements.length; index++) {
+    if (index < imports.length) statements[index] = imports[index];
+    else statements[index].parent = file;
+  }
+  if (imports.length === 0) file.externalModuleIndicator = parsed.externalModuleIndicator;
+  parsed.endOfFileToken.parent = file;
+  for (const diagnostic of parsed.parseDiagnostics) {
+    diagnostic.file = file;
+    for (const related of diagnostic.relatedInformation ?? []) related.file = file;
+  }
+  for (const name in waitingFields) Object.defineProperty(file, name, { configurable: true, enumerable: true, writable: true, value: parsed[name] });
+  file.flags |= parsed.flags;
+  file.transformFlags = parsed.transformFlags;
+  file.nodeCount = parsed.nodeCount;
+  file.identifierCount = parsed.identifierCount;
+}
+function createSourceFile(fileName, sourceText, languageVersionOrOptions, setParentNodes = false, scriptKind) {
+`,
+  },
+  {
+    name: "parse-the-imports-of-a-file",
+    reason: "only a caller that asks gets a file that waits",
+    from: `    result = Parser.parseSourceFile(
+      fileName,
+      sourceText,
+      languageVersion,
+      /*syntaxCursor*/
+      void 0,
+      setParentNodes,
+      scriptKind,
+      setIndicator,
+      jsDocParsingMode
+    );
+`,
+    to: `    const parse = () => Parser.parseSourceFile(
+      fileName,
+      sourceText,
+      languageVersion,
+      /*syntaxCursor*/
+      void 0,
+      setParentNodes,
+      scriptKind,
+      setIndicator,
+      jsDocParsingMode
+    );
+    result = setParentNodes && languageVersionOrOptions.canWait === true ? Parser.parseImports(fileName, sourceText, languageVersion, scriptKind, setIndicator, jsDocParsingMode, parse) ?? parse() : parse();
+`,
+  },
+  {
+    name: "parse-imports",
+    reason:
+      "the parser itself reads the imports at the start, and a text with another import is parsed whole, as is one where a slash could start a division or a regular expression",
+    from: `  Parser2.parseSourceFile = parseSourceFile;
+`,
+    to: `  Parser2.parseSourceFile = parseSourceFile;
+  function parseImports(fileName2, sourceText2, languageVersion2, scriptKind2, setIndicator, jsDocParsingMode, parse) {
+    scriptKind2 = ensureScriptKind(fileName2, scriptKind2);
+    if (scriptKind2 !== 3 /* TS */ && scriptKind2 !== 4 /* TSX */ || isDeclarationFileName(fileName2)) return void 0;
+    initializeState(fileName2, sourceText2, languageVersion2, void 0, scriptKind2, jsDocParsingMode);
+    sourceFlags = contextFlags;
+    nextToken();
+    const file = parseLeadingImports(languageVersion2, scriptKind2, setIndicator || setExternalModuleIndicator, jsDocParsingMode);
+    clearState();
+    if (file !== void 0) {
+      file.unread = { parse, imports: file.statements };
+      Object.defineProperties(file, waitingFields);
+    }
+    return file;
+  }
+  Parser2.parseImports = parseImports;
+  function isLeadingImport() {
+    if (token() === 102 /* ImportKeyword */) return lookAhead(() => nextToken() !== 21 /* OpenParenToken */ && token() !== 25 /* DotToken */);
+    return token() === 95 /* ExportKeyword */ && lookAhead(() => {
+      if (nextToken() === 156 /* TypeKeyword */) nextToken();
+      return token() === 42 /* AsteriskToken */ || token() === 19 /* OpenBraceToken */;
+    });
+  }
+  function hasOtherImport(scriptKind2) {
+    otherImports.lastIndex = scanner2.getTokenFullStart();
+    let match = otherImports.exec(sourceText);
+    if (match === null) return false;
+    if (scriptKind2 === 4 /* TSX */) return true;
+    return scanner2.lookAhead(() => {
+      const opened = [];
+      let before = 0, previous = 0, closed = 0, current = scanner2.getToken();
+      while (true) {
+        if (current === 44 /* SlashToken */ || current === 69 /* SlashEqualsToken */) {
+          const isPattern = isRegularExpression(before, previous, closed);
+          if (isPattern === void 0 || !isPattern && scanner2.hasPrecedingLineBreak()) return true;
+          if (isPattern) current = scanner2.reScanSlashToken();
+        } else if (current === 16 /* TemplateHead */ || current === 19 /* OpenBraceToken */) {
+          opened.push(current);
+        } else if (current === 21 /* OpenParenToken */) {
+          opened.push(previous);
+        } else if (current === 22 /* CloseParenToken */) {
+          if (opened.length === 0) return true;
+          closed = opened.pop();
+        } else if (current === 20 /* CloseBraceToken */) {
+          const open = opened.pop();
+          if (open === 16 /* TemplateHead */) {
+            current = scanner2.reScanTemplateToken(false);
+            if (current === 17 /* TemplateMiddle */) opened.push(open);
+          } else if (open !== 19 /* OpenBraceToken */) return true;
+        }
+        if (scanner2.isUnterminated() || parseDiagnostics.length !== 0) return true;
+        while (match.index < scanner2.getTokenEnd()) {
+          const isLiteral = current === 11 /* StringLiteral */ || current >= 14 /* RegularExpressionLiteral */ && current <= 18 /* TemplateTail */;
+          if (match.index >= scanner2.getTokenStart() ? !isLiteral : match[0] === "\\x85" || match[0] === "\\u200b") return true;
+          otherImports.lastIndex = match.index + 1;
+          match = otherImports.exec(sourceText);
+          if (match === null) return false;
+        }
+        if (current === 1 /* EndOfFileToken */) return true;
+        before = previous;
+        previous = current;
+        current = scanner2.scan();
+      }
+    });
+  }
+  function isOperandEnd(kind) {
+    return kind === 80 /* Identifier */ || kind === 81 /* PrivateIdentifier */ || kind >= 9 /* NumericLiteral */ && kind <= 15 /* NoSubstitutionTemplateLiteral */ || kind === 18 /* TemplateTail */ || kind === 24 /* CloseBracketToken */ || kind === 110 /* ThisKeyword */ || kind === 108 /* SuperKeyword */ || kind === 112 /* TrueKeyword */ || kind === 97 /* FalseKeyword */ || kind === 106 /* NullKeyword */;
+  }
+  function isRegularExpression(before, previous, closed) {
+    if (isOperandEnd(previous)) return false;
+    if (previous === 22 /* CloseParenToken */) return closed === 101 || closed === 117 || closed === 99 || closed === 118 || closed === 135 ? void 0 : false;
+    if (previous === 54 /* ExclamationToken */) return isOperandEnd(before) || before === 22 || before === 20 || before === 32 || before > 118 ? void 0 : true;
+    if (previous === 20 /* CloseBraceToken */ || previous === 32 /* GreaterThanToken */ || previous === 46 /* PlusPlusToken */ || previous === 47 /* MinusMinusToken */ || previous === 87 /* ConstKeyword */ || previous > 118 /* LastReservedWord */) return void 0;
+    if (previous >= 83 /* FirstReservedWord */ && (before === 25 /* DotToken */ || before === 29 /* QuestionDotToken */)) return void 0;
+    return true;
+  }
+  function parseLeadingImports(languageVersion2, scriptKind2, setIndicator, jsDocParsingMode) {
+    const start = getNodePos();
+    const saved = parsingContext;
+    parsingContext |= 1 << 0 /* SourceElements */;
+    const imports = [];
+    while (isLeadingImport()) imports.push(parseStatement());
+    if (hasOtherImport(scriptKind2)) return void 0;
+    const statements = imports.slice();
+    while (!statements.some(isAnExternalModuleIndicatorNode)) {
+      if (token() === 1 /* EndOfFileToken */ || parseDiagnostics.length !== 0) return void 0;
+      statements.push(parseStatement());
+    }
+    parsingContext = saved;
+    if (parseDiagnostics.length !== 0) return void 0;
+    const file = createSourceFile2(fileName, languageVersion2, scriptKind2, false, createNodeArray(statements, start), factory2.createToken(1 /* EndOfFileToken */), sourceFlags, setIndicator);
+    if (!file.externalModuleIndicator || file.externalModuleIndicator === true) return void 0;
+    processCommentPragmas(file, sourceText);
+    processPragmasIntoFields(file, () => parseDiagnostics.push(void 0));
+    if (parseDiagnostics.length !== 0) return void 0;
+    file.jsDocParsingMode = jsDocParsingMode;
+    file.statements = createNodeArray(imports, start);
+    fixupParentReferences(file);
+    return file;
+  }
+`,
+  },
+  {
+    name: "collect-the-imports-of-a-waiting-file",
+    reason: "the statements it has are all of its imports",
+    from: `    for (const node of file.statements) {
+      collectModuleReferences(
+`,
+    to: `    for (const node of file.unread !== void 0 ? file.unread.imports : file.statements) {
+      collectModuleReferences(
 `,
   },
   {
