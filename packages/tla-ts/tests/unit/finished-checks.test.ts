@@ -65,3 +65,43 @@ it("frees a spec that extends a prepared module once the next check starts", asy
   const next = await checkShared();
   expect([finished.states, next.states, await isKept(finished.loader)]).toEqual([3, 3, false]);
 });
+
+it("frees the modules of a spec before the task that checked it ends", async () => {
+  setFlagsFromString("--expose-gc");
+  const collectGarbage: unknown = runInNewContext("gc");
+  const definitions = Array.from({ length: 2000 }, (_value, index) => `Named${index} == ${index}`);
+  const text = `---- MODULE Large ----\n${definitions.join("\n")}\n====`;
+  const checkLarge = async () => {
+    const tokens = tokenize(text);
+    const module = parse(text, "tlc", tokens);
+    const reference = new WeakRef(module);
+    // HACK: V8 keeps a WeakRef's target until the task that made the WeakRef ends.
+    await new Promise((resolve) => setTimeout(resolve));
+    const result = await check({
+      source:
+        "---- MODULE Main ----\nEXTENDS Large\nVARIABLES x, y\nInit == x = Named0 /\\ y = Named1\nNext == x' = y /\\ y' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      preparedModules: [{ name: "Large", text, tokens, module, levels: undefined }],
+      workers: 1,
+    });
+    return { states: result.distinctStates, reference };
+  };
+  const checkSmall = () =>
+    check({
+      source: "---- MODULE Small ----\nVARIABLE x\nInit == x = TRUE\nNext == x' = ~x\n====",
+      config: "INIT Init\nNEXT Next",
+      workers: 1,
+    });
+  await checkSmall();
+  const finished = await checkLarge();
+  const next = await checkSmall();
+  if (typeof collectGarbage === "function") {
+    collectGarbage();
+    collectGarbage();
+  }
+  expect([finished.states, next.distinctStates, finished.reference.deref()?.name]).toEqual([
+    2,
+    2,
+    undefined,
+  ]);
+});
