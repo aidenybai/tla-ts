@@ -73,9 +73,10 @@ GlPacked(form, color) ==
        [] form.kind \in {"int", "uint"} -> c
        [] form.kind = "shared" -> Append(shared, OneNum)
        [] OTHER -> [i \in 1..4 |-> IF bits[i] = 0 THEN c[i] ELSE One(i)] \o <<>>
-GlColorAt(form, entries, at) ==
+GlColorBy(shares, form, entries, at) ==
   IF ~GlIsBytes(form) THEN SubSeq(entries, at + 1, at + 4)
-  ELSE LET shares == IF form.kind = "srgb" THEN GlByteLights ELSE GlByteShares IN <<shares[entries[at + 1] + 1], shares[entries[at + 2] + 1], shares[entries[at + 3] + 1], GlByteShares[entries[at + 4] + 1]>>
+  ELSE <<shares[entries[at + 1] + 1], shares[entries[at + 2] + 1], shares[entries[at + 3] + 1], GlByteShares[entries[at + 4] + 1]>>
+GlColorAt(form, entries, at) == GlColorBy(IF form.kind = "srgb" THEN GlByteLights ELSE GlByteShares, form, entries, at)
 \* The entries themselves as shares, without the curve of sRGB.
 GlPlain(form) == [form EXCEPT !.kind = IF @ = "srgb" THEN "unorm" ELSE @]
 GlDepthMost(form) == NumFromInt(2 ^ form.bits[5] - 1)
@@ -147,7 +148,7 @@ GlPicturePixels(picture, box, space) ==
       plain == GlPlain(GlFormats[image.format])
       Row(y) ==
         LET entries == GlRun(image, "plane", 0, box[1], image.height - box[2] - y, box[3])
-            One(x) == LET c == GlColorAt(plain, entries, 4 * x - 4) IN CanvasSpaced(IF picture.isMultiplied THEN c ELSE CanvasMultiplied(c, c[4]), picture.space, space)
+            One(x) == LET c == GlColorBy(GlByteShares, plain, entries, 4 * x - 4) IN CanvasSpaced(IF picture.isMultiplied THEN c ELSE CanvasMultiplied(c, c[4]), picture.space, space)
         IN [x \in 1..box[3] |-> One(x)] \o <<>>
   IN FoldLeftSeq([y \in 1..box[4] |-> Row(y)] \o <<>>)
 
