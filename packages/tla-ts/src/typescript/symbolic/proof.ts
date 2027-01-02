@@ -54,7 +54,7 @@ import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { isHoldingFunction, listClassMembers, type ClassMember } from "./class-members";
 import { createContracts, Refuted, Vacuous } from "./contracts";
-import { getContractThis, getCoveredThis } from "./declared-this";
+import { readContractThis, readDeclaredThis, type DeclaredThis } from "./declared-this";
 import { createOpenedValues } from "./opened-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { createReferences } from "./references";
@@ -135,8 +135,7 @@ interface ProgramFunction {
   parameters: (Parameter & { type: ts.Type })[];
   /** The parameters of a law or a contract, whose values open part by part. */
   opened: { name: string; type: ts.Type }[];
-  /** The type of this, where the call of an export depends on it. */
-  receiver?: ts.Type;
+  receiver?: DeclaredThis;
   isBoolean: boolean;
   /** Whether the proof drops what the function writes. */
   isDropping: boolean;
@@ -457,6 +456,7 @@ const readFunctions = (
         value,
         parameters: [],
         opened: member.opened,
+        receiver: member.receiver,
         isBoolean: false,
         isDropping: false,
         isMaybeBoolean: false,
@@ -473,8 +473,11 @@ const readFunctions = (
     const free = FREE_KINDS.find((kind) => tags.has(kind));
     if (free !== undefined) {
       const opened = listOpened(checker, signatures[0], node);
+      const receiver = free === "contract" ? readContractThis(checker, node) : undefined;
       if (free === "contract") {
-        opened[0] = { name: "self", type: getContractThis(checker, node, opened[0].type) };
+        const isMethod = (opened[0].type.flags & ts.TypeFlags.Unknown) === 0;
+        const passed = isMethod ? opened[0].type : checker.getUndefinedType();
+        opened[0] = { name: "self", type: receiver?.isCovered === true ? receiver.type : passed };
       }
       return [
         {
@@ -486,6 +489,7 @@ const readFunctions = (
           value,
           parameters: [],
           opened,
+          receiver,
           isBoolean: true,
           isDropping: free !== "contract",
           isMaybeBoolean: false,
@@ -521,7 +525,7 @@ const readFunctions = (
         text: "",
         held,
         opened: [],
-        receiver: getCoveredThis(
+        receiver: readDeclaredThis(
           checker,
           signatures[0],
           getValueSymbol(checker, symbol)?.valueDeclaration,
@@ -1109,6 +1113,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
 
     const callFunction = (programFunction: ProgramFunction) => {
+      const receiver = programFunction.receiver;
+      if (receiver?.isCovered === false) {
+        assumptions.add(
+          `${programFunction.name}: a call passes only the this that tla passes, though its type is ${checker.typeToString(receiver.type)}`,
+        );
+      }
       if (programFunction.isDropping || isFree(programFunction.kind)) {
         return runByLoopRules(programFunction, () =>
           heap.call(programFunction.value, undefined, openArguments(programFunction.opened)),
@@ -1116,7 +1126,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
       const call = () => callExport(programFunction);
       if (ruled.has(getLabel(programFunction))) return runByLoopRules(programFunction, call);
-      return programFunction.member === undefined && programFunction.receiver === undefined
+      return programFunction.member === undefined && receiver?.isCovered !== true
         ? call()
         : runNamed(programFunction, call);
     };
@@ -1133,9 +1143,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         ),
       );
       const receiver =
-        programFunction.receiver === undefined
-          ? undefined
-          : heap.resolve(values.open(programFunction.receiver, "self"));
+        programFunction.receiver?.isCovered === true
+          ? heap.resolve(values.open(programFunction.receiver.type, "self"))
+          : undefined;
       return heap.call(programFunction.value, receiver, given);
     };
 

@@ -104,6 +104,17 @@ export const isKnown = () => isOpen || !isOpen;
     );
   });
 
+  it("says which this a proof from the compiled spec passes", async () => {
+    const source = `let isFine = true;
+export function read(this: Date | undefined) { if (this !== undefined) isFine = true; }
+export const isAlwaysFine = (): boolean => isFine;`;
+    const proof = await getProgramProof({ source, fileName: "program.ts" });
+    expect(proof.isCompiled).toBe(true);
+    expect(proof.assumptions).toContain(
+      "tla-ts calls read only with this undefined, though it declares this as Date | undefined",
+    );
+  });
+
   it.each([
     ["unknown", "count"],
     ["any", "[count][0]"],

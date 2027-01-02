@@ -40,7 +40,8 @@ const proveCompiled = async (program: CompileOptions) => {
   const runtime = await getJsTlaRuntime();
   try {
     const spec = compileJsTla(program, runtime, { isLoopNative: false });
-    return await getSpecProof(spec, program);
+    const proof = await getSpecProof(spec, program);
+    return proof === undefined ? undefined : { ...proof, assumptions: spec.notes };
   } catch (error) {
     if (error instanceof TlaTypeScriptError || error instanceof TlaLinkError) return undefined;
     throw error;
@@ -87,11 +88,10 @@ const findProof = async (written: CompileOptions): Promise<ProgramProof> => {
   if (!(translation instanceof TlaTypeScriptError))
     return { ...translation, modules: new Map(), isCompiled: false };
   const { compileSymbolicProofSpec } = await import("./symbolic/proof");
-  const { hasUnpassedThis } = await import("./symbolic/declared-this");
   const symbolic = translate(compileSymbolicProofSpec, program);
   if (!(symbolic instanceof TlaTypeScriptError))
     return { ...symbolic, modules: new Map(), isCompiled: false };
-  if (symbolic instanceof TlaUnsettledCheckError || hasUnpassedThis(program)) throw symbolic;
+  if (symbolic instanceof TlaUnsettledCheckError) throw symbolic;
   const hasLaw = isLowered || translation instanceof TlaExportedLawError;
   const proof = hasLaw ? undefined : await proveCompiled(program);
   if (proof === undefined) throw hasLaw ? symbolic : translation;

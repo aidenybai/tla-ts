@@ -57,6 +57,7 @@ describe("a proof of a function that declares this", () => {
   ])("settles a true contract of %s", async (_title, source, name) => {
     const proof = await prove(source);
     expect(proof.checks).toEqual([expect.stringMatching(isSettled(name))]);
+    expect(proof.assumptions?.join("\n")).not.toContain("a call passes only the this");
   });
 
   it.each([
@@ -120,25 +121,37 @@ TLA.loopInvariant(run, ({ locals }) => locals.isAbsent);`);
 
   it.each([
     [
-      "an exported function",
-      "export function read(this: Date | undefined) { if (this !== undefined) isFine = false; }",
-      "a read of self, whose type is Date",
+      "a contract",
+      `import { TLA } from "tla";
+export function read(this: Map<string, number> | undefined) { return this === undefined || this.size >= 0; }
+TLA.contract(read, ({ exit }) => exit.ok && exit.value);`,
+      "readContract",
     ],
     [
-      "a method of an exported class",
-      "export class Tool { read(this: Date | undefined) { if (this !== undefined) isFine = false; } }",
-      "can't prove the exported value Tool",
+      "an action",
+      `let count = 0;
+export function read(this: Map<string, number> | undefined) { count = this === undefined ? 1 : 0; }
+export const isSmall = (): boolean => count < 2;`,
+      "read",
     ],
     [
-      "a static method",
-      "export class Tool { static read(this: Date | undefined) { if (this !== undefined) isFine = false; } }",
-      "can't prove the exported value Tool",
+      "a method",
+      `import { TLA } from "tla";
+let count = 0;
+export class Tool { put(this: Map<string, number> | Tool) { count = this instanceof Map ? 0 : 1; } }
+export const next = (step: 0 | 1) => step + 1;
+TLA.contract(next, ({ args, exit }) => exit.ok && exit.value === args[0] + 1);
+TLA.invariant(() => count < 2);`,
+      "Tool_put",
     ],
-  ])("writes no proof of %s from the compiled spec, which passes no this", async (...args) => {
-    await expect(
-      prove(`let isFine = true;
-${args[1]}
-export const isAlwaysFine = (): boolean => isFine;`),
-    ).rejects.toThrow(args[2]);
+  ])("says that it leaves out a this of a built-in type in %s", async (...args) => {
+    const proof = await prove(args[1]);
+    expect(proof.assumptions).toContainEqual(
+      expect.stringMatching(
+        new RegExp(
+          `^${args[2]}: a call passes only the this that tla passes, though its type is .*Map<string, number>`,
+        ),
+      ),
+    );
   });
 });
