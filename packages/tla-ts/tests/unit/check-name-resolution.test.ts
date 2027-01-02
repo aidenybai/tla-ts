@@ -8447,6 +8447,40 @@ describe("a module of constant definitions alone matches SANY", () => {
     expect([result.status, result.distinctStates]).toEqual(["success", 1]);
   });
 
+  it.each([
+    [
+      "f[y \\in L:: S] == 1",
+      [["line 3, col 9 to line 3, col 13", "Label not in definition or proof step."]],
+    ],
+    [
+      "E == LET f[y \\in L(y):: S] == 1 IN f",
+      [
+        ["line 3, col 20 to line 3, col 20", "Illegal parameter y of label `L'."],
+        ["line 3, col 18 to line 3, col 25", "Label L declares extra parameter(s)  y  "],
+      ],
+    ],
+    [
+      "E == LET f[y \\in L:: S, z \\in L:: S] == 1 IN f",
+      [["line 3, col 31 to line 3, col 35", "Duplicate label `L'."]],
+    ],
+    [
+      "THEOREM TRUE\n<1> DEFINE g[y \\in L:: S] == 1\n<1> QED",
+      [["line 4, col 20 to line 4, col 24", "Label not in definition or proof step."]],
+    ],
+    [
+      "THEOREM TRUE\n<1>1. DEFINE g[y \\in L:: S] == L:: 1\n<1> QED",
+      [["line 4, col 32 to line 4, col 36", "Label L must contain formal parameter `y'."]],
+    ],
+  ])("scopes the label in a function's domain in %j like SANY", async (definition, errors) => {
+    await expect(
+      check({ source: `---- MODULE M ----\nS == {1}\n${definition}\n====`, config: "" }),
+    ).rejects.toThrow(
+      createSanyError(
+        errors.map((error) => ({ location: `${error[0]} of module M`, message: error[1] })),
+      ),
+    );
+  });
+
   it.each(["f == [a |-> 1, b |-> 2]", "a ^+ == a", "G == LET H == 1\n     IN H"])(
     "accepts %j",
     async (source) => {

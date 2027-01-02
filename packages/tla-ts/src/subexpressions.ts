@@ -41,6 +41,7 @@ import {
   getArity,
   getBinder,
   getBoundNames,
+  getLetLabelExpressions,
   getNameSelectors,
   getOperandIndex,
   getOperands,
@@ -149,8 +150,14 @@ const findLabel = (
   if (expression.kind === "Label") {
     return expression.name === name ? { label: expression, lets, applications } : undefined;
   }
-  if (expression.kind === "Let")
-    return findLabel(expression.body, name, [...lets, expression.definitions], applications);
+  if (expression.kind === "Let") {
+    const inner = [...lets, expression.definitions];
+    for (const labeled of getLetLabelExpressions(expression)) {
+      const found = findLabel(labeled, name, inner, applications);
+      if (found) return found;
+    }
+    return undefined;
+  }
   if (expression.kind === "Lambda" || expression.kind === "Selection") return undefined;
   const generated = generatedArgumentCounts.get(expression);
   const enclosing =
