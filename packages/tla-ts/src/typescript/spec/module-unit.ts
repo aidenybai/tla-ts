@@ -1123,7 +1123,7 @@ const readSliceFromFd = (
   return out;
 };
 
-export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Array => {
+const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Array => {
   const partCount = image.parts.length;
   const partCodes = new Int32Array(partCount);
   const stringParts: string[] = [];
@@ -1868,7 +1868,7 @@ export const saveCompiledProgramImage = (key: string, image: CompiledProgramImag
   }
 };
 
-export const encodeCachedFactsImage = (image: CachedFactsImage): Uint8Array => {
+const encodeCachedFactsImage = (image: CachedFactsImage): Uint8Array => {
   const hasShown = image.shownExcept !== null;
   const shownLen = hasShown ? image.shownExcept.length : 0;
   let totalBytes = 40;

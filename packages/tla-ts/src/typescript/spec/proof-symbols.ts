@@ -657,7 +657,7 @@ const getChoiceEquality = (symbols: Symbols, choice: SymbolicChoice, other: Valu
 };
 
 /** Whether left equals right: a boolean where the values settle it, else a symbolic boolean. */
-export const getEquality = (symbols: Symbols, left: Value, right: Value): Value => {
+const getEquality = (symbols: Symbols, left: Value, right: Value): Value => {
   if (left === right) return true;
   const leftSymbolic = getSymbolic(symbols, left);
   const rightSymbolic = getSymbolic(symbols, right);
