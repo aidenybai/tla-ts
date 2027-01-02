@@ -140,6 +140,7 @@ import {
   getStreamedElements,
   isEnumerable,
   isSameValue,
+  isScalarValue,
   isOverriddenSet,
   isReducibleSet,
   isSetValue,
@@ -986,6 +987,8 @@ interface Plains {
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
+  isPrunable: boolean;
+  isPruned: boolean;
 }
 
 const createRecComparator = (
@@ -3237,7 +3240,13 @@ const isCheapFold = (program: Program, expression: Expression, frame: Frame) => 
   );
 };
 
-const foldConstant = (program: Program, expression: Expression, frame: Frame) => {
+const foldConstant = <Folded>(
+  program: Program,
+  expression: Expression,
+  frame: Frame,
+  isCheap: (program: Program, expression: Expression, frame: Frame) => boolean,
+  fold: (value: Value) => Folded | undefined,
+) => {
   if (
     isExpressionImpure([expression], program.environment, "reevaluated") ||
     isExpressionImpure([expression], program.environment, "replayed")
@@ -3245,11 +3254,61 @@ const foldConstant = (program: Program, expression: Expression, frame: Frame) =>
     return undefined;
   }
   try {
-    if (!isCheapFold(program, expression, frame)) return undefined;
-    const value = evaluateConstant(program, expression, frame.scope);
-    return isTableValue(value) ? compileConstant(program, value) : undefined;
+    if (!isCheap(program, expression, frame)) return undefined;
+    return fold(evaluateConstant(program, expression, frame.scope));
   } catch (error) {
     if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
+    throw error;
+  }
+};
+
+const CONNECTIVES = new Set(["~", "=>", "<=>"]);
+
+const isScalarConstant = (program: Program, expression: Expression, frame: Frame): boolean => {
+  const operands = getChildren(expression);
+  if (operands.length === 0) {
+    return isScalarValue(evaluateConstant(program, expression, frame.scope));
+  }
+  const operator =
+    expression.kind === "Apply"
+      ? getBuiltinName(expression.operator, program.environment)
+      : undefined;
+  return (
+    (expression.kind === "And" ||
+      expression.kind === "Or" ||
+      (operator !== undefined && (CONNECTIVES.has(operator) || STRICT_OPERATORS.has(operator)))) &&
+    operands.every((operand) => isScalarConstant(program, operand, frame))
+  );
+};
+
+const compileIf = <Branch>(
+  program: Program,
+  expression: Expression & { kind: "If" },
+  frame: Frame,
+  compileBranch: (branch: Expression) => Branch,
+  join: (condition: Compiled, consequent: Branch, alternative: Branch) => Branch,
+): Branch => {
+  const compileBoth = () =>
+    join(
+      expectBool(compileValue(program, expression.condition, frame)),
+      compileBranch(expression.consequent),
+      compileBranch(expression.alternative),
+    );
+  if (!isCheapConstant(program, expression.condition, frame)) return compileBoth();
+  const taken = program.plains.isPruned
+    ? foldConstant(program, expression.condition, frame, isScalarConstant, (value) =>
+        typeof value === "boolean"
+          ? value
+            ? expression.consequent
+            : expression.alternative
+          : undefined,
+      )
+    : undefined;
+  if (taken) return compileBranch(taken);
+  try {
+    return compileBoth();
+  } catch (error) {
+    if (error === UNSUPPORTED) program.plains.isPrunable = true;
     throw error;
   }
 };
@@ -5235,14 +5294,16 @@ const compileMembership = (
   }
   // TLC tests membership in the set an IF chooses.
   if (setExpression.kind === "If" && !hoisted) {
-    const condition = expectBool(compileValue(program, setExpression.condition, frame));
-    const [consequent, alternative] = [setExpression.consequent, setExpression.alternative].map(
+    return compileIf(
+      program,
+      setExpression,
+      frame,
       (branch) => compileMembership(program, element, branch, frame),
+      (condition, consequent, alternative) => ({
+        type: createBool(),
+        emit: () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+      }),
     );
-    return {
-      type: createBool(),
-      emit: () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
-    };
   }
   if (
     setExpression.kind === "Apply" &&
@@ -7357,7 +7418,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
   const bodyValue = program.environment.bodyValues.get(expression);
   if (bodyValue !== undefined) return compileConstant(program, bodyValue);
   const folded = isFoldedKind(program, expression, frame)
-    ? foldConstant(program, expression, frame)
+    ? foldConstant(program, expression, frame, isCheapFold, (value) =>
+        isTableValue(value) ? compileConstant(program, value) : undefined,
+      )
     : undefined;
   if (folded) return folded;
   switch (expression.kind) {
@@ -7454,18 +7517,21 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () => `(${operands.map((operand) => `(${operand.emit()})`).join(joiner)})`,
       };
     }
-    case "If": {
-      const condition = expectBool(compileValue(program, expression.condition, frame));
-      const consequent = compileValue(program, expression.consequent, frame);
-      const alternative = expectType(
-        compileValue(program, expression.alternative, frame),
-        consequent.type,
+    case "If":
+      return compileIf(
+        program,
+        expression,
+        frame,
+        (branch) => compileValue(program, branch, frame),
+        (condition, consequent, alternative) => {
+          expectType(alternative, consequent.type);
+          return {
+            type: consequent.type,
+            emit: () =>
+              `((${condition.emit()}) ? (${consequent.emit()}) : (${alternative.emit()}))`,
+          };
+        },
       );
-      return {
-        type: consequent.type,
-        emit: () => `((${condition.emit()}) ? (${consequent.emit()}) : (${alternative.emit()}))`,
-      };
-    }
     // TLC takes the first arm whose condition holds, then OTHER, and fails when there is neither.
     case "Case": {
       const type: Type = createVar();
@@ -8329,15 +8395,18 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
         () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
       );
     }
-    case "If": {
-      const condition = expectBool(compileValue(program, expression.condition, frame));
-      const consequent = getWays(expression.consequent, frame.scope);
-      const alternative = getWays(expression.alternative, frame.scope);
-      return combine(
-        [consequent, alternative],
-        () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+    case "If":
+      return compileIf(
+        program,
+        expression,
+        frame,
+        (branch) => getWays(branch, frame.scope),
+        (condition, consequent, alternative) =>
+          combine(
+            [consequent, alternative],
+            () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+          ),
       );
-    }
     case "Identifier": {
       const binding = frame.scope.get(expression.name);
       if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
@@ -8576,12 +8645,15 @@ const compileStep = (
       const body = continueWith(bounds.scope, [expression.body], first.inlining, bounds.frame.loop);
       return () => `${bounds.getHeaders()} { ${body()} }`;
     }
-    case "If": {
-      const condition = expectBool(compileValue(program, expression.condition, frame));
-      const consequent = continueWith(first.scope, [expression.consequent]);
-      const alternative = continueWith(first.scope, [expression.alternative]);
-      return () => `if (${condition.emit()}) { ${consequent()} } else { ${alternative()} }`;
-    }
+    case "If":
+      return compileIf(
+        program,
+        expression,
+        frame,
+        (branch) => continueWith(first.scope, [branch]),
+        (condition, consequent, alternative) => () =>
+          `if (${condition.emit()}) { ${consequent()} } else { ${alternative()} }`,
+      );
     case "Case": {
       const arms = expression.arms.map((arm) => ({
         condition: expectBool(compileValue(program, arm.condition, frame)),
@@ -11471,6 +11543,9 @@ const runPasses = <Result>(
       if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
+      if (error === UNSUPPORTED && plains.isPrunable && !plains.isPruned) {
+        return retry({ isPruned: true });
+      }
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
       if (error === UNSUPPORTED && !plains.isVaried) return retry({ isVaried: true });
       if (error === UNKNOWN && !plains.isGuessed) return retry({ isGuessed: true });
@@ -11495,6 +11570,8 @@ const runPasses = <Result>(
       isVaried: false,
       isGuessed: false,
       isInitCompiled: true,
+      isPrunable: false,
+      isPruned: false,
     });
   } catch (error) {
     if (
@@ -11587,6 +11664,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
+const LATE_HANDOFF_STATES = 50_000;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -12358,6 +12436,7 @@ const search = (
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
+    if (plains.isPruned && statistics.generated < LATE_HANDOFF_STATES) return index;
     if (!isPoolLoaded) {
       const fingerprinter = isFingerprinted ? getStateFingerprinter().code : undefined;
       if (isFingerprinted && fingerprinter === undefined) {

@@ -646,6 +646,60 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it.each([
+    ["the first", "TRUE", "any", [181, 40, 8]],
+    ["the second", "FALSE", "listed", [2011, 605, 9]],
+  ])(
+    "compiles only %s branch of an IF when a constant decides it",
+    async (_title, isReordered, order, counts) => {
+      expect(
+        await checkOnTier({
+          ...readFixture(FIXTURES, "ConstantConditions"),
+          config: `INIT Init
+NEXT Next
+INVARIANT Inv
+CONSTRAINT IsSmall
+CONSTANTS IsReordered = ${isReordered} Limit = 3 Order = "${order}"`,
+        }),
+      ).toEqual({ isTierDeclined: false, counts });
+    },
+  );
+
+  it.each([
+    [
+      "is an integer",
+      "IF 2 THEN level + 1 ELSE CHOOSE user \\in Users : user > level",
+      [1, 1, 1],
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: A non-boolean expression (an integer) was used as the condition of an IF.\nline 8, col 31 to line 8, col 91 of module Access",
+    ],
+    [
+      "compares a string with an integer",
+      'IF "u1" = 1 THEN CHOOSE user \\in Users : user > level ELSE level + 1',
+      [1, 1, 1],
+      'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of string "u1" with non-string:\n1',
+    ],
+    [
+      "reads the level",
+      'IF TLCGet("level") < 3 THEN level + 1 ELSE CHOOSE user \\in Users : user > level',
+      [3, 3, 3],
+      'The first argument of > should be an integer, but instead it is:\n"u1"',
+    ],
+  ])(
+    "reports TLC's error where the condition of an IF %s",
+    async (_title, choice, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: getAccessModule(
+            "level",
+            `Init == level = 0
+Next == level < 3 /\\ level' = ${choice}`,
+          ),
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: true, counts, message });
+    },
+  );
+
   it("reports a violation that only a state merged by the VIEW has, not the stored state, as TLC does", async () => {
     const result = await check(readFixture(FIXTURES, "MergedState"));
     expect([
