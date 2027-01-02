@@ -21,6 +21,7 @@ import {
   type MemberKey,
   type Property,
   type Stored,
+  isSameProperty,
 } from "./values";
 
 /** Ends a path that a contract says nothing about. */
@@ -380,7 +381,7 @@ export const createContracts = (options: ContractsOptions) => {
     }
   };
 
-  const isSameProperty = (left: Property | undefined, right: Property | undefined) =>
+  const isEqualProperty = (left: Property | undefined, right: Property | undefined) =>
     left === right ||
     (left !== undefined &&
       right !== undefined &&
@@ -488,7 +489,8 @@ export const createContracts = (options: ContractsOptions) => {
       ) &&
       [...keys].every(
         (key) =>
-          allowed.has(key) || isSameProperty(before.properties.get(key), after.properties.get(key)),
+          allowed.has(key) ||
+          isEqualProperty(before.properties.get(key), after.properties.get(key)),
       )
     );
   };
@@ -532,16 +534,74 @@ export const createContracts = (options: ContractsOptions) => {
     );
   };
 
+  const isRestored = (before: ObjectState, after: ObjectState) =>
+    before.prototype === after.prototype &&
+    before.isExtensible === after.isExtensible &&
+    Object.is(before.time, after.time) &&
+    before.base === after.base &&
+    before.entries === undefined &&
+    before.elements === undefined &&
+    before.properties.size === after.properties.size &&
+    [...before.properties].every((entry) =>
+      isSameProperty(entry[1], after.properties.get(entry[0])),
+    );
+
   const readFrom = (from: number, now: number, reader: JsValue) => {
     const difference = heap.getDifference(from, now);
-    const changed = new Set(difference.objects.map((change) => change.object));
+    const changed = new Set(
+      difference.objects.flatMap((change) =>
+        isRestored(change.before, change.after) ? [] : [change.object],
+      ),
+    );
     const copies = new Map<JsObject, JsObject>();
 
+    const listHeld = (roots: readonly JsObject[], prototype: JsObject | null = null) => {
+      const held = new Set<JsObject>();
+      const waiting = [...roots];
+      const addPrototypes = (first: JsObject | null) => {
+        for (let object = first; object !== null; object = object.prototype) {
+          if (held.has(object) || heap.isBuiltin(object)) return;
+          held.add(object);
+          if (object.proxy !== undefined) waiting.push(object.proxy.target, object.proxy.handler);
+          for (const [key, property] of object.properties) {
+            if (key === "constructor" || key === "prototype" || property.kind !== "data") continue;
+            waiting.push(...listReachable([property.value]));
+          }
+        }
+      };
+      const visited = new Set<JsObject>();
+      addPrototypes(prototype);
+      for (let root = waiting.pop(); root !== undefined; root = waiting.pop()) {
+        if (visited.has(root)) continue;
+        for (const object of listReachable([root])) {
+          if (visited.has(object)) continue;
+          visited.add(object);
+          held.add(object);
+          addPrototypes(object.prototype);
+          if (object.proxy !== undefined) waiting.push(object.proxy.target, object.proxy.handler);
+        }
+      }
+      return held;
+    };
+
     const isTouched = (value: JsObject) =>
-      [...listReachable([value])].some((object) => changed.has(object));
+      [...listHeld([value])].some((object) => changed.has(object));
+
+    const isPrototypeChanged = (prototype: JsObject) =>
+      [...listHeld([], prototype)].some((object) => changed.has(object));
+
+    const copyPrototype = (prototype: JsObject | null) => {
+      if (prototype === null || !isPrototypeChanged(prototype)) return prototype;
+      if (prototype.properties.has("constructor")) {
+        throw heap.refuse(
+          "pre, post or TLA.unchanged of an instance of a class whose prototype the call changed",
+        );
+      }
+      return copyObject(prototype);
+    };
 
     const pin = (value: JsObject) => {
-      for (const object of listReachable([value])) {
+      for (const object of listHeld([value])) {
         for (const property of object.properties.values()) {
           if (property.kind === "data" && property.value instanceof Choice) {
             property.value.isEarlier ||= property.value.member === undefined;
@@ -555,8 +615,10 @@ export const createContracts = (options: ContractsOptions) => {
         ? createChoice(() => heap.runAt(from, () => copy(heap.resolve(stored))))
         : copy(heap.resolve(stored));
 
-    const copy = (value: JsValue): JsValue => {
-      if (!(value instanceof JsObject) || changed.size === 0) return value;
+    const copy = (value: JsValue): JsValue =>
+      value instanceof JsObject && changed.size > 0 ? copyObject(value) : value;
+
+    const copyObject = (value: JsObject): JsObject => {
       const known = copies.get(value);
       if (known !== undefined) return known;
       if (!isTouched(value)) {
@@ -566,8 +628,15 @@ export const createContracts = (options: ContractsOptions) => {
       if (value.bytes !== undefined) {
         throw heap.refuse("pre or post of an ArrayBuffer or a DataView that the call changed");
       }
-      const copied = heap.createObject(value.className, value.prototype);
+      const copied = heap.createObject(value.className, null);
       copies.set(value, copied);
+      copied.prototype = copyPrototype(value.prototype);
+      if (value.proxy !== undefined) {
+        copied.proxy = {
+          target: copyObject(value.proxy.target),
+          handler: copyObject(value.proxy.handler),
+        };
+      }
       copied.origin = value.origin ?? value;
       copied.opened = value.opened;
       copied.isKnownClass = value.isKnownClass;
@@ -641,10 +710,21 @@ export const createContracts = (options: ContractsOptions) => {
     ) {
       return false;
     }
-    if (first.className !== second.className || first.prototype !== second.prototype) return false;
+    if (first.className !== second.className) return false;
     if (seen.some((pair) => pair[0] === first && pair[1] === second)) return true;
     const isSameInner = (innerLeft: Stored, innerRight: Stored) =>
       isDeepEqual(innerLeft, innerRight, [...seen, [first, second]]);
+    if (first.prototype !== second.prototype) {
+      const origins = [first.prototype, second.prototype].map((object) => object?.origin ?? object);
+      if (origins[0] !== origins[1] || !isSameInner(first.prototype, second.prototype))
+        return false;
+    }
+    if (first.proxy !== undefined || second.proxy !== undefined) {
+      return (
+        isSameInner(first.proxy?.target, second.proxy?.target) &&
+        isSameInner(first.proxy?.handler, second.proxy?.handler)
+      );
+    }
     if (first.base !== undefined && second.base !== undefined) {
       return isSameBase(first.base, second.base, isSameInner);
     }
@@ -678,7 +758,7 @@ export const createContracts = (options: ContractsOptions) => {
         two !== undefined &&
         (one.kind === "data" && two.kind === "data"
           ? isSameInner(one.value, two.value)
-          : isSameProperty(one, two))
+          : isEqualProperty(one, two))
       );
     });
   };

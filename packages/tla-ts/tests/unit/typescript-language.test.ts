@@ -1177,6 +1177,98 @@ TLA.contract(write, ({ args: [index, value], pre, exit }) => exit.ok && ${claim}
     expect(result.status).toBe(0);
   });
 
+  describe.each([
+    [
+      "the target of a Proxy",
+      "const inner = { total: 0 };\nconst held = new Proxy(inner, {});",
+      "inner.total = total;",
+    ],
+    [
+      "a prototype",
+      "const base = { total: 0 };\nconst held: { total: number } = Object.create(base);",
+      "base.total = total;",
+    ],
+    [
+      "the target of a Proxy that is a prototype",
+      "const inner = { total: 0 };\nconst held: { total: number } = Object.create(new Proxy(inner, {}));",
+      "inner.total = total;",
+    ],
+    [
+      "the prototype of an object that a prototype holds",
+      "const root = { total: 0 };\nconst held: { part: { total: number } } = Object.create({ part: Object.create(root) });",
+      "root.total = total;",
+      ".part",
+    ],
+    [
+      "an inherited static property",
+      "class Base {\n  static total = 0;\n}\nclass Counter extends Base {}\nconst held = Counter;",
+      "Base.total = total;",
+    ],
+  ])("a copy of an object after a write to %s", (_title, held, write, path = "") => {
+    it.each([
+      [
+        "has the old value",
+        `pre(() => held)${path}.total === pre(() => held${path}.total) && held${path}.total === args[0]`,
+        [0, 0],
+      ],
+      ["lacks the new value", `pre(() => held)${path}.total === held${path}.total`, [12, 3]],
+      ["shows that the object changed", "TLA.unchanged(() => held)", [12, 3]],
+    ])("%s", async (_name, claim, statuses) => {
+      const result = await runBoth({
+        "main.ts": `${held}
+export const change = (total: 1 | 2) => {
+  ${write}
+};
+TLA.contract(change, ({ args, pre, exit }) => exit.ok && ${claim});
+`,
+      });
+      expect([result.checked.status, result.proved.status]).toEqual(statuses);
+    });
+  });
+
+  it.each([
+    [
+      "an own property beside a changed prototype",
+      "const base = { total: 0 };\nconst held = Object.assign(Object.create(base), { id: 1 });",
+      "base.total = value;",
+      "pre(() => held).id === 1",
+    ],
+    [
+      "a list of an object whose prototype changes",
+      "const base = { total: 0 };\nconst held = [Object.create(base)];",
+      "base.total = value;",
+      "pre(() => held).length === 1",
+    ],
+    [
+      "a static property beside a changed one of the parent class",
+      "class Base {\n  static made = 0;\n}\nclass Item extends Base {\n  static size = 1;\n}",
+      "Base.made = value;",
+      "pre(() => Item).size === 1",
+    ],
+    [
+      "a property that a Proxy shows beside a changed one",
+      "const inner = { total: 0, name: 1 };\nconst held = new Proxy(inner, {});",
+      "inner.total = value;",
+      "pre(() => held).name === 1",
+    ],
+    [
+      "a Proxy whose target has its old value again",
+      "const inner = { total: 0 };\nconst held = new Proxy(inner, {});",
+      "inner.total = value;\n  inner.total = 0;",
+      "TLA.unchanged(() => held)",
+    ],
+  ])("checks and proves a contract about %s", async (_title, held, write, claim) => {
+    const result = await runBoth({
+      "main.ts": `${held}
+export const change = (value: 5 | 6) => {
+  ${write}
+};
+TLA.contract(change, ({ exit, pre }) => exit.ok && ${claim});
+`,
+    });
+    expect([result.checked.status, result.proved.status]).toEqual([0, 0]);
+  });
+
   it("compares private fields with TLA.eq and in what a contract reads", async () => {
     const results = await runBoth({
       "main.ts": `class Counter {
