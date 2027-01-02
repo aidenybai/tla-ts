@@ -265,6 +265,7 @@ TLA.contract(put, ({ args, exit, pre }) => !exit.ok || (${claim}));
     "delete (value as any).n; return typeof item.n === 'number' ? 1 : 2;",
     "delete (item as any).n; return typeof item.n === 'number' ? 1 : 2;",
     "return value !== item ? 1 : 2;",
+    "Object.seal(value); return Object.isSealed(item) ? 1 : 2;",
     "Object.freeze(value); try { item.n = 1; } catch { return 2; } return 1;",
   ])("don't forget that they may be one in %s", (body) => {
     expect(isProved(createShared(TWO, body, ONE))).toBe(false);

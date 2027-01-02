@@ -652,6 +652,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const handedToCalls = new Map<string, (JsObject | Cell)[]>();
   const skippingCalls = new Set<string>();
   const restrictingCalls = new Set<string>();
+  const askingTwins = new Set<string>();
   let running = "";
   let given: JsValue[] = [];
 
@@ -1542,6 +1543,12 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       heap.listState = listChangingItems;
       heap.isRestCounted = false;
       heap.isSkipping = skippingCalls.has(label);
+      heap.isAskingTwins = askingTwins.has(label);
+      heap.askTwins = () => {
+        if (askingTwins.has(label)) return;
+        askingTwins.add(label);
+        throw new RunAgain();
+      };
       heap.isAnyPairAsked = restrictingCalls.has(label);
       heap.isPairSkipped = false;
       heap.noteRestricted = () => {
@@ -1650,6 +1657,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
           heap.node = programFunction.node;
           try {
             heap.useChannels = () => undefined;
+            heap.isAskingTwins = true;
             openPlaces();
             writeCell(link.cell, readScalar(link));
             heap.runCall(() => runFunction(programFunction));

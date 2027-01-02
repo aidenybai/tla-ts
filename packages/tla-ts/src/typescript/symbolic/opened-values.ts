@@ -12,6 +12,7 @@ import {
   Choice,
   createDataProperty,
   getFieldPath,
+  getOpenedPath,
   Impossible,
   isFromCaller,
   isOfOpenKind,
@@ -27,6 +28,7 @@ import {
   type MemberKey,
   type PrivateMethod,
   type Stored,
+  type Property,
 } from "./values";
 
 interface Known {
@@ -126,7 +128,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   let indexedKeys = new Map<JsObject, Set<Key>>();
   let removedKeys = new Map<JsObject, Set<Key>>();
   let startingFields = new Map<JsObject, Map<MemberKey, DataProperty>>();
-  let startingLengths = new Map<JsObject, Symbolic>();
+  let startingLengths = new Map<JsObject, Symbolic | number>();
   let hasReopened = false;
 
   const fill = (object: JsObject, path: string, fillAt: (place: string) => void) => {
@@ -280,14 +282,27 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const isStarting = object.base?.added.length === 0 && object.base.removed === 0;
     if (checker.isTupleType(type) && isStarting && settleTuple(object, type)) {
       openings.push({ object, path: "", fill: () => settleTuple(object, type) });
-    }
+    } else requireTupleLength(object, type);
+  };
+
+  const listLengths = (type: ts.Type) => {
+    const length = checker.isTupleType(type) ? type.getProperty("length") : undefined;
+    return length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
+  };
+
+  const requireTupleLength = (list: JsObject, type: ts.Type) => {
+    const start = startingLengths.get(list);
+    const lengths = listLengths(type);
+    if (start === undefined || lengths === undefined) return;
+    if (!lengths.some((length) => heap.test(heap.equals(start, length)))) throw new Impossible();
   };
 
   const settleTuple = (list: JsObject, type: ts.Type) => {
     const base = list.base;
-    const length = type.getProperty("length");
-    const lengths = length && types.listLiterals(checker.getTypeOfSymbol(length), "number");
-    const hasOnlyIndexes = [...(base?.elements.keys() ?? [])].every((index) => /^\d+$/.test(index));
+    const lengths = listLengths(type);
+    const hasOnlyIndexes = [...(base?.elements.keys() ?? [])].every((index) =>
+      /^number \d+$/.test(index),
+    );
     if (base === undefined || lengths === undefined || !hasOnlyIndexes) return false;
     const start = new Symbolic("number", base.length);
     const count = [...lengths].find((literal) => heap.test(heap.equals(start, literal)));
@@ -335,15 +350,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     heap.keepNatural(length);
   };
 
-  const isPushed = (list: JsObject, member: JsValue) =>
-    list.base === undefined ||
-    list.base.added.some((value) =>
+  const isPushed = (base: ArrayBase, member: JsValue) =>
+    base.added.some((value) =>
       value instanceof Choice ? value.member?.value === member : value === member,
     );
 
   const isOpened = (object: JsObject, key: string, member: JsValue, isElement: boolean) =>
-    isElement
-      ? !isPushed(object, member)
+    isElement && object.base !== undefined
+      ? !isPushed(object.base, member)
       : startingFields.get(object)?.get(key) === object.properties.get(key);
 
   const shareMember = (object: JsObject, key: Key, member: JsValue) => {
@@ -352,13 +366,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const isElement = object.className === "Array" && String(Number(key)) === key;
     if (shared === undefined || !isOpened(object, key, member, isElement)) return;
     for (const type of shared) {
-      const property = isElement ? undefined : type.getProperty(key);
-      const inner = isElement
-        ? getElementType(type)
-        : property && checker.getTypeOfSymbol(property);
+      const property = isElement && object.base !== undefined ? undefined : type.getProperty(key);
+      const inner =
+        isElement && property === undefined
+          ? getElementType(type)
+          : property && checker.getTypeOfSymbol(property);
       if (inner === undefined) continue;
       if (!isFitting(member, inner)) throw new Impossible();
-      if (member instanceof JsObject && member.opened !== undefined) {
+      if (isFromCaller(member)) {
         shareType(member, checker.getNonNullableType(inner));
       }
     }
@@ -387,7 +402,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   };
 
   const declareInherited = (object: JsObject, key: string, type: ts.Type) => {
-    const path = object.opened ?? "";
+    const path = getOpenedPath(object) ?? "";
     const create = (place: string) =>
       heap.test(heap.getUnknown(`${place} is there`, "isPresent"))
         ? createDataProperty(open(type, place))
@@ -431,7 +446,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
         return declareInherited(object, key, indexed);
       }
     }
-    const path = object.opened ?? "";
+    const path = getOpenedPath(object) ?? "";
     const isWritable =
       object.isExtensible ||
       heap.test(heap.getUnknown(`${getFieldPath(path, key)} is writable`, `${path}_isWritable`));
@@ -504,25 +519,47 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
           : object.className !== "Array" || !isEmpty(type)) && isOfType(object, type),
     );
 
-  const findReached = (type: ts.Type, path: string) =>
-    listCandidates(type, path, "Array").find((object) =>
-      heap.test(heap.getUnknown(`${path} is ${heap.getLabel(object)}`, `${path}_isShared`)),
+  const isTuplePair = (type: ts.Type, object: JsObject) =>
+    checker.isTupleType(type) || object.openedTuple !== undefined;
+
+  const isAskedNow = (type: ts.Type, object: JsObject) =>
+    heap.isAskingTwins || !isTuplePair(type, object);
+
+  const isMaybeTwin = (type: ts.Type, object: JsObject) =>
+    isTuplePair(type, object) &&
+    listTypes(object).every(
+      (own) =>
+        isOverlapping(type, own) &&
+        ((isListType(type) && object.className === "Array") || isSharingKey(type, own)),
     );
+
+  const watchTwins = (object: JsObject, type: ts.Type) => {
+    if (heap.isAskingTwins) return;
+    const twins = known.flatMap((other) =>
+      other.object !== object && isMaybeTwin(type, other.object) ? [other.object] : [],
+    );
+    if (twins.length > 0) heap.watchTwins([object, ...twins]);
+  };
 
   const findAlias = (
     type: ts.Type,
     path: string,
-    choice: Choice,
+    isEarlier: boolean,
     className: "Object" | "Array",
     prototype: JsObject | null | undefined,
   ) => {
     const candidates = [
       ...known
         .flatMap((other) => (isComparable(type, other, prototype) ? [other.object] : []))
-        .filter((object) => object.className === className && object.call === undefined),
+        .filter(
+          (object) =>
+            object.className === className && object.call === undefined && isAskedNow(type, object),
+        ),
       ...listCandidates(type, path, className),
       ...(className === "Object" && prototype === undefined
-        ? listOfOtherKind(type).filter((object) => !isOfOpenKind(object))
+        ? listOfOtherKind(type).filter(
+            (object) => !isOfOpenKind(object) && isAskedNow(type, object),
+          )
         : []),
       ...(prototype === undefined
         ? heap.listHosts().filter((host) => hostTypes.isOfType(host, type))
@@ -531,11 +568,11 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const alias = [...new Set(candidates)].find((object) =>
       heap.test(heap.getUnknown(`${path} is ${heap.getLabel(object)}`, `${path}_isShared`)),
     );
-    if (alias !== undefined && choice.isEarlier && heap.isWritten(alias)) {
+    if (alias !== undefined && isEarlier && heap.isWritten(alias)) {
       throw heap.refuse(describeEarlierRead(path));
     }
     if (alias !== undefined && heap.listHosts().includes(alias)) heap.lendHost(alias);
-    if (alias?.opened === undefined) return alias;
+    if (!isFromCaller(alias)) return alias;
     const length = startingLengths.get(alias);
     const element = getElementType(type);
     const isEmptyList =
@@ -545,6 +582,9 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       throw new Impossible();
     }
     shareType(alias, type);
+    if (alias.openedTuple !== undefined && !isListType(type)) {
+      for (const property of type.getProperties()) declareShared(alias, property.name);
+    }
     return alias;
   };
 
@@ -552,6 +592,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const found = listOfOtherKind(type).find(
       (object) =>
         isOfOpenKind(object) &&
+        isAskedNow(type, object) &&
         heap.test(heap.getUnknown(`${path} is ${heap.getLabel(object)}`, `${path}_isShared`)),
     );
     if (found !== undefined && isEarlier && heap.isWritten(found)) {
@@ -675,6 +716,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       }
     }
     object.opened = path;
+    watchTwins(object, type);
     known.push({ object, type });
     heap.results.noteResult(object, type, path);
     return object;
@@ -696,8 +738,14 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     record.properties.delete("length");
   };
 
+  const requireSameLength = (list: JsObject, length: Property | undefined) => {
+    if (length?.kind !== "data") return;
+    const start = getPresent(startingLengths.get(list));
+    if (!heap.test(heap.equals(heap.resolve(length.value), start))) throw new Impossible();
+  };
+
   const openArray = (type: ts.Type, path: string, choice: Choice) => {
-    const alias = findAlias(type, path, choice, "Array", undefined);
+    const alias = findAlias(type, path, choice.isEarlier, "Array", undefined);
     if (alias !== undefined) return alias;
     const array = findRecord(type, path, choice.isEarlier) ?? heap.createArray([]);
     const length = array.properties.get("length");
@@ -713,11 +761,57 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       array.base = createBase(isHoldingOwn ? undefined : elementType, place);
       startingLengths.set(array, new Symbolic("number", array.base.length));
     });
-    if (length?.kind === "data" && array.opened !== undefined) {
-      const start = getPresent(startingLengths.get(array));
-      if (!heap.test(heap.equals(heap.resolve(length.value), start))) throw new Impossible();
-    }
     if (array.opened === undefined) return register(array, type, path);
+    requireSameLength(array, length);
+    shareType(array, type);
+    return array;
+  };
+
+  const pickLength = (lengths: readonly JsValue[], path: string) =>
+    lengths.find(
+      (length, index) =>
+        index === lengths.length - 1 ||
+        heap.test(heap.getUnknown(`${path} has ${String(length)} elements`, `${path}_has`)),
+    );
+
+  const openTuple = (type: ts.Type, path: string, choice?: Choice) => {
+    const isEarlier = choice?.isEarlier === true;
+    const alias = findAlias(type, path, isEarlier, "Array", undefined);
+    if (alias !== undefined) return alias;
+    const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
+    const record = findRecord(type, path, isEarlier);
+    const array = record ?? heap.createArray(members.map(() => undefined));
+    const givenLength = record?.properties.get("length");
+    if (record !== undefined) becomeList(record);
+    const lengths = listLengths(type) ?? [members.length];
+    assumePlain();
+    fill(array, path, (place) => {
+      const length = pickLength(lengths, place);
+      array.properties.set("length", {
+        ...createDataProperty(length),
+        isEnumerable: false,
+        isConfigurable: false,
+      });
+      if (typeof length === "number") startingLengths.set(array, length);
+      for (const member of members) {
+        if (place === path && record?.properties.has(member.name)) continue;
+        if (Number(member.name) >= Number(length)) {
+          array.properties.delete(member.name);
+          continue;
+        }
+        const memberPath = `${place}[${member.name}]`;
+        const value = open(checker.getTypeOfSymbol(member), memberPath);
+        refill(array, member.name, createDataProperty(value), memberPath);
+      }
+    });
+    if (record === undefined) {
+      array.openedTuple = path;
+      watchTwins(array, type);
+      known.push({ object: array, type });
+      heap.results.noteResult(array, type, path);
+      return array;
+    }
+    requireSameLength(array, givenLength);
     shareType(array, type);
     return array;
   };
@@ -833,7 +927,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const isConstructor = type.getConstructSignatures().length > 0;
     const alias = isConstructor
       ? findSameFunction(type, path, choice.isEarlier)
-      : findAlias(type, path, choice, "Object", parent);
+      : findAlias(type, path, choice.isEarlier, "Object", parent);
     if (alias !== undefined) {
       if (found !== undefined && parent !== undefined && isExtending(parent, alias.prototype)) {
         narrowClass(alias, type, found, parent);
@@ -1019,25 +1113,13 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       return choice === undefined ? createChoice(pick) : pick(choice);
     }
     if (checker.isTupleType(type)) {
-      if (choice === undefined && listCandidates(type, path, "Array").length > 0) {
-        return createChoice((chosen) => heap.resolve(openMember(type, path, chosen)));
-      }
-      const shared = findReached(type, path);
-      if (shared !== undefined) return shared;
-      const members = type.getProperties().filter((property) => /^\d+$/.test(property.name));
-      const array = heap.createArray(members.map(() => undefined));
-      array.openedTuple = path;
-      heap.results.noteResult(array, type, path);
-      assumePlain();
-      fill(array, path, (place) => {
-        for (const member of members) {
-          array.properties.set(
-            member.name,
-            createDataProperty(open(checker.getTypeOfSymbol(member), `${place}[${member.name}]`)),
-          );
-        }
-      });
-      return array;
+      if (choice !== undefined) return openTuple(type, path, choice);
+      const isMaybeShared =
+        listCandidates(type, path, "Array").length > 0 ||
+        (heap.isAskingTwins && known.some((other) => isMaybeTwin(type, other.object)));
+      return isMaybeShared
+        ? createChoice((chosen) => openTuple(type, path, chosen))
+        : openTuple(type, path);
     }
     const pick = (chosen: Choice) => {
       if (checker.isArrayType(type)) return openArray(type, path, chosen);

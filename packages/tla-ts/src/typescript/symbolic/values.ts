@@ -321,8 +321,10 @@ export class JsObject {
   }
 }
 
+export const getOpenedPath = (object: JsObject) => object.opened ?? object.openedTuple;
+
 export const isFromCaller = (value: JsValue): value is JsObject =>
-  value instanceof JsObject && (value.opened !== undefined || value.openedTuple !== undefined);
+  value instanceof JsObject && getOpenedPath(value) !== undefined;
 
 /** Whether a caller may pass a list, a function or an object of any class for an object that it gives. */
 export const isOfOpenKind = (value: JsValue): boolean =>
