@@ -579,7 +579,9 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, LayoutOr(fill, 0)), Absent, sides), LayoutMax(natural, 0), Absent, sides)
       packed == LayoutPacked(box)
       over == height - LayoutMax(natural, 0)
-      drop == IF packed = Absent THEN 0 ELSE IF packed.way = "low" \/ (over < 0 /\ packed.isSafe) THEN 0 ELSE IF packed.way = "middle" THEN over \div 2 ELSE over
+      \* No draft says how the fragments of a box that breaks align their content, which then stays at the start.
+      isBroken == IF g.strip = Absent THEN FALSE ELSE ~g.strip.isWhole /\ StripAt(g.strip, top).i # StripAt(g.strip, top + LayoutMax(height, 1) - 1).i
+      drop == IF packed = Absent \/ isBroken THEN 0 ELSE IF packed.way = "low" \/ (over < 0 /\ packed.isSafe) THEN 0 ELSE IF packed.way = "middle" THEN over \div 2 ELSE over
       cut == ClampCut(g, box, filled, top + height)
       sunk == drop + lift
       inner == IF sunk = 0 THEN cut ELSE [cut EXCEPT !.frags = LayoutShift(@, 0, sunk), !.pending = LayoutShiftWaiting(@, 0, sunk), !.bottom = @ + sunk,
