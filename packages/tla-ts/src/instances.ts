@@ -563,11 +563,17 @@ const isVariableAlias = (expression: Expression): boolean =>
   (expression.kind === "Tuple" && expression.elements.every(isVariableAlias));
 
 const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boolean => {
-  let current = replacement;
-  for (;;) {
+  const followed = new Set<Expression>();
+  const pending = [replacement];
+  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+    if (followed.has(current)) continue;
+    followed.add(current);
+    if (current.kind === "Tuple" && isVariableAlias(current)) {
+      pending.push(...current.elements);
+      continue;
+    }
     if (current.kind !== "Identifier") {
       return (
-        !isVariableAlias(current) &&
         current.kind !== "OperatorReference" &&
         current.kind !== "Lambda" &&
         current.kind !== "Number" &&
@@ -577,23 +583,19 @@ const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boo
     const definition = instantiation.getOuterDefinition(current.name);
     if (isLocallyResolved(current)) {
       if (
-        !(
-          definition !== undefined &&
-          "isLetSubstitute" in definition &&
-          definition.params.length === 0
-        )
+        definition !== undefined &&
+        "isLetSubstitute" in definition &&
+        definition.params.length === 0
       )
-        return false;
-      current = definition.body;
+        pending.push(definition.body);
       continue;
     }
-    return (
-      instantiation.isSubstitutedConstant(current.name) ||
-      (definition?.kind === "Operator" &&
-        definition.params.length === 0 &&
-        !isVariableAlias(definition.body))
-    );
+    if (instantiation.isSubstitutedConstant(current.name)) return true;
+    if (definition?.kind !== "Operator" || definition.params.length > 0) continue;
+    if (!isVariableAlias(definition.body)) return true;
+    pending.push(definition.body);
   }
+  return false;
 };
 
 const getFreeNames = (expression: Expression, bound = new Set<string>()): string[] => {
@@ -1303,7 +1305,7 @@ export const hasLetInstance = (expression: Expression): boolean =>
 
 const expandLetInstances = (
   expression: Expression,
-  instantiate: (instance: Instance, lets: Definition[]) => Definition[],
+  instantiate: (instance: Instance, lets: Definition[], instances: Instance[]) => Definition[],
   lets: Definition[],
   outerInstances: Instance[],
 ): Expression => {
@@ -1329,7 +1331,11 @@ const expandLetInstances = (
     const isTaken = outerInstances.some(
       (outer) => outer.name === instance.name && outer.module === instance.module,
     );
-    const copies = instantiate(instance, visibleLets).filter(
+    const visibleInstances = [
+      ...outerInstances,
+      ...ownInstances.filter((own) => isBefore(own.location, instance.location)),
+    ];
+    const copies = instantiate(instance, visibleLets, visibleInstances).filter(
       (copy) =>
         !isInstantiated(copy) ||
         (!isTaken && current.every((definition) => definition.name !== copy.name)),
@@ -1346,7 +1352,12 @@ const getUnnamedStatement = (theorem: Theorem) =>
 
 export const getLetInstanceExpansion = (
   module: Module,
-  instantiate: (instance: Instance, lets: Definition[], lookup: Lookup) => Definition[],
+  instantiate: (
+    instance: Instance,
+    lets: Definition[],
+    instances: Instance[],
+    lookup: Lookup,
+  ) => Definition[],
 ) => {
   const hasLetInstances =
     module.definitions.some((definition) => hasLetInstance(definition.body)) ||
@@ -1359,7 +1370,7 @@ export const getLetInstanceExpansion = (
     ? (expression: Expression, lookup: Lookup) =>
         expandLetInstances(
           expression,
-          (instance, lets) => instantiate(instance, lets, lookup),
+          (instance, lets, instances) => instantiate(instance, lets, instances, lookup),
           [],
           [],
         )
