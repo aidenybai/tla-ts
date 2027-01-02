@@ -445,27 +445,31 @@ export const createTraceBuilder = (context: TraceContext) => {
       name: string,
       position: number,
       stateObject: object,
-      rebuild: { isPathRebuilt?: boolean } = {},
-    ) =>
-      runAtState(steps[position].state, position + 1, () =>
+      rebuild: { isPathRebuilt?: boolean; states?: Value[][] } = {},
+    ) => {
+      const getState = (index: number) => rebuild.states?.[index] ?? steps[index]?.state;
+      const state = getState(position);
+      // TLC's TLCTrace#printTrace gives the last ALIAS the search's own successor, and Worker#doPostCondition the one it rebuilt.
+      const lastSuccessor =
+        known === 2 && rebuild.states === undefined ? foundState : getState(loopStart ?? position);
+      return runAtState(state, position + 1, () =>
         runtime.runWithStateObject(stateObject, () =>
           getAliasState(
             name,
-            steps[position].state,
-            steps[position + 1]?.state ??
-              traceOptions.incomplete ??
-              steps[loopStart ?? position].state,
+            state,
+            getState(position + 1) ?? traceOptions.incomplete ?? lastSuccessor,
             position + 1,
             position < last || traceOptions.incomplete ? position + 2 : (loopStart ?? position) + 1,
             // Deviation from TLC: printTrace gives ALIAS an empty Trace, or one without the lasso's prefix.
             () => {
-              if (rebuild.isPathRebuilt) rebuildPath(path[position - 1], steps[position].state);
-              return steps.slice(0, position + 1).map((inner) => inner.state);
+              if (rebuild.isPathRebuilt) rebuildPath(path[position - 1], state);
+              return steps.slice(0, position + 1).map((_inner, index) => getState(index));
             },
             traceOptions.aliasEnvironment,
           ),
         ),
       );
+    };
     const loopPosition = loopStart ?? 0;
     const isLasso = known === 0 && !is174;
     const rebuiltFirst = isLasso ? loopPosition + 1 : rebuilt;
@@ -651,17 +655,18 @@ export const createTraceBuilder = (context: TraceContext) => {
     // Deviation from TLC: Worker#doPostCondition rebuilds the states it doesn't read from the trace file with no worker id, so Trace in their alias fails with an ArrayIndexOutOfBoundsException.
     const writtenEnd = known === 2 && !traceOptions.isSuccessorWritten ? last - 1 : last;
     const postconditionAliasObjects = printed.map(() => ({}));
-    const getAliases = (flags: { isPostcondition?: boolean } = {}, end = printed.length) =>
+    const getAliases = (postconditionStates?: Value[][], end = printed.length) =>
       alias === undefined
         ? []
         : printed.slice(0, end).map((_step, position) =>
             getAlias(
               alias,
               position,
-              flags.isPostcondition === true ? postconditionAliasObjects[position] : {},
+              postconditionStates === undefined ? {} : postconditionAliasObjects[position],
               {
+                states: postconditionStates,
                 isPathRebuilt:
-                  flags.isPostcondition === true &&
+                  postconditionStates !== undefined &&
                   context.isTraceRebuilt &&
                   position > 0 &&
                   position < writtenEnd,
@@ -766,10 +771,13 @@ export const createTraceBuilder = (context: TraceContext) => {
           : undefined;
     const postconditionAliasEnd =
       isMissKept && missedPosition !== undefined ? missedPosition - 1 : printed.length;
+    const postconditionStates = steps.map((step) => step.state);
+    if (rebuiltCurrent?.result.state) postconditionStates[last - 1] = rebuiltCurrent.result.state;
+    if (rebuiltLast?.result.state) postconditionStates[last] = rebuiltLast.result.state;
     // TLC's Worker#doPostCondition evaluates the alias of each state again after it rebuilds the trace.
     const postconditionAliases =
       shouldRebuildAgain && !traceFailure && !isInitialMissed
-        ? getAliases({ isPostcondition: true }, postconditionAliasEnd)
+        ? getAliases(postconditionStates, postconditionAliasEnd)
         : [];
     const prefixOutput = isLasso
       ? [
@@ -835,7 +843,10 @@ export const createTraceBuilder = (context: TraceContext) => {
           context.tracedSteps.set(traceStep, {
             state: toRecord(step.state),
             action,
-            alias: postconditionAliases[position]?.result,
+            alias:
+              alias === undefined
+                ? toRecord(postconditionStates[position])
+                : postconditionAliases[position]?.result,
           });
         }
         return traceStep;
