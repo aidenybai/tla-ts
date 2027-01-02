@@ -2286,6 +2286,16 @@ TLA.contract(put, ({ exit }) => exit.ok && ${claim});
       "exit.value",
     ],
     ["Number", "return Number.isNaN(Number(`run ${step.name}`));", "exit.value"],
+    [
+      "a function bound from one whose name is a number",
+      "const held = () => 1; Object.defineProperty(held, 'name', { value: step.length }); return held.bind(null).name;",
+      "exit.value === 'bound '",
+    ],
+    [
+      "a function bound from one with its name",
+      "const held = () => 1; Object.defineProperty(held, 'name', { value: step.name }); return held.bind(null).name === `bound ${step.name}`;",
+      "exit.value",
+    ],
     ["the quotes of its JSON", "return JSON.stringify(step.name)[0];", "exit.value === '\"'"],
     [
       "its JSON in another text",
@@ -2303,6 +2313,16 @@ TLA.contract(put, ({ exit }) => exit.ok && ${claim});
       "exit.value",
     ],
     ["a unit of a text that may be empty", "return step.name[0] !== undefined;", "exit.value"],
+    [
+      "a function bound from one whose name is a number",
+      "const held = () => 1; Object.defineProperty(held, 'name', { value: step.length }); return held.bind(null).name === `bound ${step.length}`;",
+      "exit.value",
+    ],
+    [
+      "a function bound from one whose length is text",
+      "const held = () => 1; Object.defineProperty(held, 'length', { value: '5' }); return held.bind(null).length;",
+      "exit.value === 5",
+    ],
     ["trimmed text", "return step.name.trim() === step.name;", "exit.value"],
     [
       "a replacement with a pattern of its own",

@@ -598,21 +598,22 @@ export const createGlobals = (
       const name = heap.get(target, "name");
       const length = heap.get(target, "length");
       const taken = Math.max(0, args.length - 1);
-      const isNameKnown = isPrimitive(name);
-      const isLengthKnown = isPrimitive(length);
+      const isNameUnknown = name instanceof Symbolic && (isOpaque(name) || heap.isText(name));
+      const isLengthUnknown =
+        !isPrimitive(length) && (isOpaque(length) || getTypeName(length) === "number");
       const bound = heap.createFunction(
-        `bound ${isNameKnown ? String(name) : ""}`,
-        isLengthKnown ? Math.max(0, tools.getLength(target) - taken) : 0,
+        `bound ${typeof name === "string" ? name : ""}`,
+        typeof length === "number" ? Math.max(0, tools.getLength(target) - taken) : 0,
         (_receiver, inner, newTarget) =>
           newTarget === undefined
             ? heap.call(target, args[0], [...args.slice(1), ...inner])
             : heap.construct(target, [...args.slice(1), ...inner]),
         () => [target, ...args],
       );
-      if (!isNameKnown) {
+      if (isNameUnknown) {
         setLazily(bound, "name", () => heap.joinTexts("bound ", heap.getText(name)));
       }
-      if (!isLengthKnown) {
+      if (isLengthUnknown) {
         setLazily(bound, "length", () =>
           heap.test(getRelation(">", length, taken, heap.node))
             ? getArithmetic("-", length, taken, heap.node)
