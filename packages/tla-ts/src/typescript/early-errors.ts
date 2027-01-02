@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
 import { splitNodeLines } from "../paths";
 import { isErrorNamed } from "../realm-checks";
-import { isJavaScriptFile } from "./context";
+import { hasModifier, isJavaScriptFile } from "./context";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { stripTypes } from "./spec/strip-types";
 import { getV8SyntaxError } from "./v8-syntax/parser";
@@ -376,6 +376,53 @@ const getStrippedText = (sourceFile: ts.SourceFile) =>
       : sourceFile,
   );
 
+interface TextEdit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+const getErasableSource = (sourceFile: ts.SourceFile) => {
+  const edits: TextEdit[] = [];
+  const addEnum = (node: ts.EnumDeclaration) => {
+    const modifiers = node.modifiers?.filter((item) => item.kind !== ts.SyntaxKind.ConstKeyword);
+    const name = node.name.getText();
+    edits.push({
+      start: modifiers?.at(-1)?.end ?? node.getStart(),
+      end: node.members.pos,
+      text: ` var ${name}; (function (${name}) { [`,
+    });
+    for (const member of node.members) {
+      const end = member.initializer?.getStart() ?? member.end;
+      edits.push({ start: member.getStart(), end, text: " " });
+    }
+    edits.push({ start: node.members.end, end: node.end, text: "]; })();" });
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isTypeAssertionExpression(node)) {
+      edits.push({ start: node.getStart(), end: node.expression.getStart(), text: " " });
+    } else if (ts.isParameter(node) && ts.isParameterPropertyDeclaration(node, node.parent)) {
+      for (const modifier of ts.getModifiers(node) ?? []) {
+        edits.push({ start: modifier.getStart(), end: modifier.end, text: " " });
+      }
+    } else if (ts.isEnumDeclaration(node) && ts.isSourceFile(node.parent)) {
+      if (hasModifier(node, ts.SyntaxKind.DeclareKeyword)) return;
+      addEnum(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  if (edits.length === 0) return undefined;
+  const parts: string[] = [];
+  let position = 0;
+  for (const edit of edits.toSorted((left, right) => left.start - right.start)) {
+    parts.push(sourceFile.text.slice(position, edit.start), edit.text);
+    position = edit.end;
+  }
+  const text = parts.join("") + sourceFile.text.slice(position);
+  return ts.createSourceFile(sourceFile.fileName, text, ts.ScriptTarget.ESNext, true);
+};
+
 // Node's type stripping and tsc's output make a file with an import or an export strict.
 const getStrictText = (code: string) => `"use strict";${code.replace(/^#!.*/, "")}`;
 
@@ -431,12 +478,20 @@ export const findEarlyError = (
   if (written === undefined || isJavaScript || isRefusedOnceCompiled(sourceFile)) {
     return written;
   }
-  const findCompiledError = (options: { isVerbatim: boolean }) =>
+  const findCodeError = (getCode: () => string) =>
     findError(() => {
-      const code = getCompiledText(sourceFile, { kind, isVerbatim: options.isVerbatim });
-      const error = getCodeParse(fileName, code, isScript).error;
+      const error = getCodeParse(fileName, getCode(), isScript).error;
       if (error !== undefined) throw createRejection(error.message);
     });
+  const erasable = getErasableSource(sourceFile);
+  if (
+    erasable !== undefined &&
+    findCodeError(() => getStrictText(getStrippedText(erasable))) === undefined
+  ) {
+    return undefined;
+  }
+  const findCompiledError = (options: { isVerbatim: boolean }) =>
+    findCodeError(() => getCompiledText(sourceFile, { kind, isVerbatim: options.isVerbatim }));
   const verbatim = findCompiledError({ isVerbatim: true });
   const compiled =
     verbatim === undefined || hasDuplicateName()

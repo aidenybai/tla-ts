@@ -281,6 +281,15 @@ describe("prove refuses a program that doesn't parse", () => {
   });
 
   it.each([
+    ["an enum", "enum Mode { on, off = <number>4 }"],
+    ["an exported enum", "export const enum Mode { on, off }"],
+    ["a declared enum", "declare enum Mode { on, off }"],
+  ])("proves a claim beside %s", async (_title, code) => {
+    const source = `${code}\nlet size = 0;\nexport const step = () => { size = 1 - size; };\nexport const isSmall = () => size < 2;`;
+    await expect(getProof(source)).resolves.toBeDefined();
+  });
+
+  it.each([
     ["an enum", "enum Mode { on, off }"],
     ["a namespace", "namespace Box { export const last = 1; }"],
     ["an import by require", 'import path = require("node:path");'],
@@ -293,6 +302,7 @@ describe("prove refuses a program that doesn't parse", () => {
   it.each([
     ["a parameter property", "class Item { constructor(public last = 1) {} }"],
     ["an angle bracket", "const held = <number>1;"],
+    ["an enum", "enum Mode { on, off = <number>1 }"],
   ])("refuses a constant declared twice beside %s", async (_title, code) => {
     const source = `${code}\nconst last = 1;\nconst last = 2;\nlet size = 0;\nexport const step = () => { size += 1; };\n${CLAIM}`;
     await expect(getProof(source)).rejects.toThrow("has already been declared");
@@ -392,6 +402,12 @@ describe("prove refuses a program that doesn't parse", () => {
       "a strict name beside an import of a type",
       "ts",
       'import type { Held } from "./held.ts";\nvar arguments = 1;',
+      COMMON_JS,
+    ],
+    [
+      "a strict name beside an angle bracket",
+      "ts",
+      "const noted = <number>1;\nvar arguments = 1;",
       COMMON_JS,
     ],
     ["an export in a CommonJS file", "js", "export const noted = 1;", COMMON_JS],
