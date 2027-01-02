@@ -1,7 +1,7 @@
 # sweep.py <part> <parts> <workers> <rounds>: each job with main on Node and with the native build, in turns; output, CPU, elapsed time and peak memory
 import json,os,re,subprocess,sys,time,shutil,tempfile,statistics,hashlib
 P=os.getcwd(); D=json.load(open('bench/sweep-jobs.json')); part,parts,workers,rounds=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3],int(sys.argv[4])
-REFS=open('bench/refs.txt').read().split(); V=REFS[-1][:7]; CMD={**{'ref'+str(k):[P+'/packages/tla-ts/tla-'+r[:7]] for k,r in enumerate(REFS[1:-1])},'node':['node',P+'/packages/tla-ts/dist-main/cli.js'],'native':[P+'/packages/tla-ts/tla-'+V]}
+REFS=open('bench/refs.txt').read().split(); V=REFS[-1][:7]; CMD={**{'ref'+str(k):[P+'/packages/tla-ts/tla-'+r[:7]] for k,r in enumerate(REFS[1:-1],1)},'node':['node',P+'/packages/tla-ts/dist-main/cli.js'],'native':[P+'/packages/tla-ts/tla-'+V]}
 C=P+'/corpora'; os.makedirs(C,exist_ok=True); jobs=[]; load=[0]*parts; only=os.environ.get('ONLY')
 for j in D['jobs']:
     if only:
