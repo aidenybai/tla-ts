@@ -10,6 +10,7 @@ import { buildUniqueStringIndex, hashUniqueString, type LazyStringList } from ".
 import type { LiteralValue } from "../../literals";
 import type { CodeRows } from "./code-store";
 import type { ShippedLayout } from "./code-tree";
+import type { ExportCounts } from "./export-lines";
 import type { ResolutionFailure } from "./resolve";
 import type { ProgramRegion } from "./specialize";
 
@@ -2072,15 +2073,7 @@ export interface CompiledEntryImage {
   readonly navigatorKey: string;
   readonly notes: readonly string[];
   readonly warnings: readonly { readonly message: string; readonly code: string | undefined }[];
-  readonly exportCounts:
-    | {
-        readonly called: number;
-        readonly functions: number;
-        readonly partlyCalled: number;
-        readonly calledOnLiterals: number;
-        readonly partlyChecked: number;
-      }
-    | undefined;
+  readonly exportCounts: ExportCounts | undefined;
   readonly assuming: readonly string[];
   readonly frame: string | undefined;
   readonly exportTables: readonly (readonly [string, number])[] | undefined;

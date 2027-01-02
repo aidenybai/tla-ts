@@ -173,6 +173,7 @@ describe("a TypeScript file's compile", () => {
       exportCounts: {
         called: 1,
         functions: 1,
+        effects: 0,
         partlyCalled: 0,
         calledOnLiterals: 0,
         partlyChecked: 0,
@@ -197,6 +198,7 @@ describe("a TypeScript file's compile", () => {
       exportCounts: {
         called: 1,
         functions: 1,
+        effects: 0,
         partlyCalled: 0,
         calledOnLiterals: 0,
         partlyChecked: 0,

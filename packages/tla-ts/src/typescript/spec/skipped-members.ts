@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { hasModifier, isTypeReference, skipCasts } from "../context";
 import { SKIPPED_EXPORT } from "./export-lines";
 
-const MAX_LISTED = 10;
+export const MAX_LISTED = 10;
 
 export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
@@ -10,11 +10,9 @@ const BOTH_FORMAT = new Intl.ListFormat("en");
 
 const MOST_NAMED = 3;
 
-export const nameSome = (names: readonly string[]) =>
+export const nameSome = (names: readonly string[], count = MOST_NAMED) =>
   BOTH_FORMAT.format(
-    names.length <= MOST_NAMED
-      ? names
-      : [...names.slice(0, MOST_NAMED), `${names.length - MOST_NAMED} more`],
+    names.length <= count ? names : [...names.slice(0, count), `${names.length - count} more`],
   );
 
 export interface ExportedValue {

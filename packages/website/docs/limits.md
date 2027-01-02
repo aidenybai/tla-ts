@@ -136,6 +136,17 @@ An exported class or object gets a line that names each member TLA-ts skips:
 tla-ts calls no set value or [Symbol.iterator] of Form
 ```
 
+A function that other code makes, such as `debounce(save)`, needs a type on its export. TLA-ts calls `export const save: () => void = debounce(write)`, but not the same export without `: () => void`. It also doesn't call a function that a destructuring declares, and it doesn't run an Effect:
+
+```text
+tla-ts calls no save: tla-ts doesn't see its code, and its export declares no type
+tla-ts calls no GET: a destructuring declares it
+tla-ts runs no reserve: it is an Effect
+tla-ts calls cancel, but doesn't run the Effect it returns
+```
+
+A function that runs the Effect, such as `() => Effect.runSync(reserve)`, lets TLA-ts find a violation in it. When there is none, such a check may run out of memory, because Effect numbers each run. No line names an export that another one of your exports uses this way.
+
 TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never changes an object after the call that took it. It passes one object as two arguments, but builds no object that has the fields of two types, and never passes a method its own object. A line names up to three laws and contracts where that could matter, but no function. No line tells you that it never passes one object as three arguments of a function, as two arguments of a rest parameter such as `...keys: Key[]`, twice in an array, as an argument and a field of another argument, as a field of two arguments, as two fields of one argument, or as a function and an object.
 
 On a React component, TLA-ts fires clicks, submits and changes of a field. It moves the focus only in a program that names it, such as with `onFocus`, `autoFocus`, `tabIndex`, `.focus()` or `document.activeElement`. There it also presses Tab and Shift+Tab, and no other key. A line names each other handler that the component renders, such as `onKeyDown`, and each event listener it adds that no event calls, such as `window.addEventListener("keydown", …)`.
