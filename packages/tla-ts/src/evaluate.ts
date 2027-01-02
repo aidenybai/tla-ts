@@ -994,10 +994,10 @@ export const getStaticVariableIndex = (
   givenExpression: Expression,
   environment: Environment,
   isGivenPrimed: boolean,
-  visited = new Set<Definition>(),
 ): number | undefined => {
   let expression = givenExpression;
   let isPrimed = isGivenPrimed;
+  const visited = new Set<Definition>();
   for (;;) {
     if (expression.kind === "Prime" && isPrimed) {
       expression = expression.expression;

@@ -531,7 +531,6 @@ interface NamedDefinition {
   definition: CodeDefinition;
   names: string[];
   reads: string[];
-  readTextIds?: number[];
   readIdsBuf?: Int32Array;
   readStart?: number;
   readEnd?: number;
@@ -2265,7 +2264,7 @@ export const compactCode = (
       }
       currentNames = words.names;
       currentReads = words.reads;
-      walker.walkCollect(definition.code, undefined, onExactTextId, onExactWord, false, renameIds);
+      walker.walkCollect(definition.code, undefined, onExactTextId, onExactWord, renameIds);
       kept.push(words);
     }
     const exactUnits = unitsNames.getDefinitions((name, code) => {
@@ -2648,17 +2647,6 @@ const getDefinitionBlocks = (
         if (readLength + (rEnd - rStart) > readsCap) growReads(readLength + (rEnd - rStart));
         for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
           const textId = readIdsBuf[readIndex];
-          if (textId < textLen) {
-            const read = defIndexByTextId[textId];
-            if (read >= 0) reads[readLength++] = read;
-          }
-        }
-      } else if (item.readTextIds !== undefined) {
-        const readTextIds = item.readTextIds;
-        const rtLen = readTextIds.length;
-        if (readLength + rtLen > readsCap) growReads(readLength + rtLen);
-        for (let readIndex = 0; readIndex < rtLen; readIndex++) {
-          const textId = readTextIds[readIndex];
           if (textId < textLen) {
             const read = defIndexByTextId[textId];
             if (read >= 0) reads[readLength++] = read;
@@ -8580,11 +8568,6 @@ export const compileToJsTla = (
           const rEnd = item.readEnd ?? rStart;
           for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
             const read = store.texts[item.readIdsBuf[readIndex]];
-            if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
-          }
-        } else if (item.readTextIds !== undefined) {
-          for (let readIndex = 0; readIndex < item.readTextIds.length; readIndex++) {
-            const read = store.texts[item.readTextIds[readIndex]];
             if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
           }
         } else {

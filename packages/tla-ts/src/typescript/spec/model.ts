@@ -137,7 +137,7 @@ const getRelativePath = (directory: string, path: string) => {
   return [...directories.slice(shared).map(() => ".."), ...names.slice(shared)].join("/");
 };
 
-export const getModuleLabels = (paths: readonly string[], directory: string) => {
+const getModuleLabels = (paths: readonly string[], directory: string) => {
   const relatives = paths.map((path) => getRelativePath(directory, path));
   const [baseNames, extensionless] = [
     relatives.map((path) => path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "")),
