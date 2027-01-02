@@ -1349,7 +1349,12 @@ export const getLetInstanceExpansion = (
   instantiate: (instance: Instance, lets: Definition[], lookup: Lookup) => Definition[],
 ) => {
   const hasLetInstances =
-    module.definitions.some((definition) => hasLetInstance(definition.body)) ||
+    module.definitions.some(
+      (definition) =>
+        hasLetInstance(definition.body) ||
+        (definition.kind === "Function" &&
+          definition.bounds.some((bound) => hasLetInstance(bound.set))),
+    ) ||
     module.assumptions.some((assumption) => hasLetInstance(assumption.expression)) ||
     module.theorems.some((theorem) => {
       const statement = getUnnamedStatement(theorem);

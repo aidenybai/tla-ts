@@ -117,6 +117,19 @@ const getInstancedEnabledOutcome = async (
 };
 
 describe("INSTANCE matches TLC", () => {
+  it("expands the INSTANCE of a LET in the bounds of a function definition, which SANY rejects", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nf[x \\in LET L == INSTANCE Inner WITH N <- 3 IN L!Op] == x + 1\nASSUME f = <<2, 3, 4>>\n====",
+      config: "",
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANT N\nOp == 1..N\n===="
+          : undefined,
+    });
+    expect(result.status).toBe("success");
+  });
+
   it.each([
     ["G!Foo!:!y = 10", ["success", undefined, []]],
     ["G!Foo!:!y = 11", ["invariant-violation", [0], []]],
