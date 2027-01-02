@@ -153,6 +153,7 @@ const Breakdown = (props: BreakdownProps) => {
         Sorted by <span>{sortModel ?? "geometric mean"}</span>. Select a model to sort this table by
         it.
         {measure === "memory" &&
+          matrix.timeoutModels.length > 0 &&
           ` The mean leaves out ${listFormat.format(matrix.timeoutModels)}, where a checker timed out.`}
       </p>
     </figure>
