@@ -188,6 +188,10 @@ type BindingNode =
   | ts.GetAccessorDeclaration
   | ts.ExportAssignment;
 
+interface SymbolKeyLinks {
+  nameType: ts.Type;
+}
+
 interface MappedType extends ts.ObjectType {
   constraintType?: ts.Type;
   modifiersType: ts.Type;
@@ -3983,7 +3987,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : declared.toSorted(
             (left, right) =>
               getKeyPlace(left.name) - getKeyPlace(right.name) ||
-              compareNames(left.name, right.name),
+              compareNames(printField(left, declared), printField(right, declared)),
           );
     if (search.props !== undefined && properties.length === 0) {
       return getUniform({ text: `{[${getBoundName("field", mask)} \\in {} |-> TRUE]}`, size: 1 });
@@ -4091,8 +4095,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         addAssumed(group, `numbers in ${printType(type)} as ${numbers}`);
       }
       const keys = properties.map((property) => property.name);
-      const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
-      if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
+      const unnamed = properties.find(
+        (property) => !isNumericKey(property.name) && !isFieldName(property.name),
+      );
+      if (unnamed !== undefined) {
+        return getInfinite(type, `TLA+ can't name the field ${printField(unnamed, properties)}`);
+      }
       const optional = properties.flatMap((property, position) =>
         property.flags & ts.SymbolFlags.Optional ? [position] : [],
       );
@@ -4253,6 +4261,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           .getPropertiesOfType(type)
           .find((other) => other.escapedName === property.escapedName)
       : checker.getPropertyOfType(type, property.name);
+  const printField = (property: ts.Symbol, properties: readonly ts.Symbol[]) => {
+    if (!property.name.startsWith("__@")) return property.name;
+    const name = checker.symbolToString(property);
+    const isShared = properties.some(
+      (other) => other !== property && checker.symbolToString(other) === name,
+    );
+    if (!isShared) return name;
+    const links: SymbolKeyLinks = Reflect.get(property, "links");
+    const declared = links.nameType.symbol.declarations?.[0];
+    if (declared === undefined) return name;
+    const declaredIn = declared.getSourceFile();
+    return `${name} of ${declaredIn.fileName}:${declaredIn.getLineAndCharacterOfPosition(declared.getStart(declaredIn)).line + 1}`;
+  };
   const hasRequiredProperties = (type: ts.Type, properties: readonly ts.Symbol[]) =>
     properties.every(
       (property) => isOptionalProperty(property) || getSameProperty(type, property) !== undefined,
