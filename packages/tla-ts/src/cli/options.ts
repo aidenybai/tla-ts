@@ -47,8 +47,7 @@ export const defineCommand = (usage: string, specs: OptionSpec[]) => {
     };
   };
   return {
-    usage: usage.replace(
-      "{options}",
+    usage: usage.replace("{options}", () =>
       specs.map((spec) => `[${spec.flag}]${spec.isRepeatable ? "..." : ""}`).join(" "),
     ),
     parse,

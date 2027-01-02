@@ -70,6 +70,7 @@ class ValueNumbers {
     if (!isLoad(operation) || source === UNKNOWN) return UNKNOWN;
     const position = operation === Operation.Length ? 0 : this.numbers[code[offset + 3]];
     if (position === UNKNOWN) return UNKNOWN;
+    // oxlint-disable-next-line tla-ts/no-joined-keys -- the parts are numbers, and the table holds one function
     const key = `${operation} ${source} ${position}`;
     const number = this.known.get(key) ?? this.addNumber();
     this.known.set(key, number);
@@ -388,6 +389,7 @@ export const reuseResults = (
     const effect = getEffect(reused, offset, registers);
     if (isWordTest(operation)) {
       const target = reused[offset + 5];
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- the parts are numbers, and the table holds one function
       const key = reused.slice(offset, offset + 3).join();
       const earlier = tests.get(key) ?? getRangeTest(reused, offset, facts, constants, size);
       if (earlier === undefined) {

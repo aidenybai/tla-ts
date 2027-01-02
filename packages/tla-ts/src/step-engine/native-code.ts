@@ -9697,6 +9697,7 @@ const getNodeVm = (): typeof import("node:vm") | undefined => {
   try {
     return getBuiltin("node:vm") as typeof import("node:vm") | undefined;
   } catch {
+    // HACK: a host without node:vm runs without V8's code cache
     return undefined;
   }
 };
@@ -9743,6 +9744,7 @@ const initFragmentCacheState = (
           try {
             loadedMeta = JSON.parse(loaded.extraMetaJson) as CachedProgramMeta;
           } catch {
+            // HACK: a cached program without readable metadata still runs
             loadedMeta = undefined;
           }
         }
@@ -9772,7 +9774,7 @@ const initFragmentCacheState = (
         };
       }
     } catch {
-      // Corrupt cache; fall back to normal compilation.
+      // HACK: a damaged cache falls back to compiling the program
     }
   }
   const recorder: FragmentCacheRecorder = {
@@ -10113,6 +10115,7 @@ const compileStoredFragment = (
     ? `"use strict";${localsDecl}${helpersSource}for(;;){${statementsSource}var lR=${result};if(lR!==H.A)return lR;var lC=H.hc();if(lC.type!=="iterate"||--lB===0)return H.A;l1=lC.ctx;l3=lC.value;}`
     : `"use strict";${localsDecl}${helpersSource}${saving}${statementsSource}return ${result}`;
   const paramNames = selfLoop ? `${getParamNamesJs(paramCount)},lB` : getParamNamesJs(paramCount);
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the count is a number, so it ends at the separator
   const templateKey = `${paramCount}${selfLoop ? "L" : ""}\0${source}`;
   const templates = natives.templates;
   let run = templates.get(templateKey);
@@ -11131,6 +11134,7 @@ const hydrateMemFragment = (
           try {
             refs[i] = toNativeConstant(val);
           } catch {
+            // HACK: a constant that has no native form falls back to compiling the program
             return undefined;
           }
         } else {
@@ -11822,6 +11826,7 @@ export const createFragment = (unit: Unit, arity: number, body: FragmentBody): F
   const statementsSource = body.statements.length === 0 ? "" : body.statements.join("");
   const source = `"use strict";${localsDecl}${helpersSource}${saving}${statementsSource}return ${result}`;
   const paramNames = getParamNamesJs(arity);
+  // oxlint-disable-next-line tla-ts/no-joined-keys -- the count is a number, so it ends at the separator
   const templateKey = `${arity}\0${source}`;
   const templates = unit.natives.templates;
   let run = templates.get(templateKey);

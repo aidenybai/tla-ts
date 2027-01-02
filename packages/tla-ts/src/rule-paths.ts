@@ -114,6 +114,7 @@ class PathCompiler {
       const isOpposite = operation % 2 === 0;
       const held = isOpposite ? operation - 1 : operation;
       const code = [held, ...this.code.slice(offset + 1, offset + 5)];
+      // oxlint-disable-next-line tla-ts/no-joined-keys -- the parts are numbers, and the table holds one function
       const key = code.join();
       let test = known.get(key);
       if (test === undefined) {

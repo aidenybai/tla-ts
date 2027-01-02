@@ -4,6 +4,8 @@ import { createLiveGraph, getStepAtoms } from "../../src/liveness-checker";
 import type { LiveAction, LiveEnabled, Solution } from "../../src/tableau";
 import { TlaEvaluationError } from "../../src/errors";
 
+const IS_GRAPH_LAST = true;
+
 const STEP: Expression = { kind: "Number", value: 1, location: { line: 1, column: 1 } };
 
 const createFairAction = (): [LiveEnabled, LiveAction] => {
@@ -60,7 +62,7 @@ const runSteps = (count: number, holdsStep: (results: Int8Array) => void) => {
       getLevel: () => 1,
       forEachActionSuccessors: () => {},
     },
-    true,
+    IS_GRAPH_LAST,
   );
   graph.addInitialState(0, 0);
   graph.addState(0, 0, [{ index: 1, state: 1 }]);

@@ -13,7 +13,11 @@ const directory = mkdtempSync(join(tmpdir(), "tla-ts-learned-stops-"));
 
 afterAll(() => rmSync(directory, { recursive: true }));
 
-const checkModel = async (name: string, source: string, isLowerable = true) => {
+const checkModel = async (
+  name: string,
+  source: string,
+  options: { isLowerable?: boolean } = {},
+) => {
   const path = join(directory, `${name}.ts`);
   writeFileSync(path, source);
   const goals: unknown[] = [];
@@ -63,7 +67,9 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
           : builtin;
       }),
   };
-  const compiled = await compileTypeScriptFile(path, { isLowerable });
+  const compiled = await compileTypeScriptFile(path, {
+    isLowerable: options.isLowerable !== false,
+  });
   const result = await check({
     ...compiled,
     learnKeys: recordGoals(compiled.learnKeys),
@@ -96,22 +102,20 @@ let code = 200;
 export const fail = () => { code = 404; };
 export const isRight = () => ${use};
 `;
-    const used = await checkModel(
-      "table",
-      getSource('http.STATUS_CODES[code] !== "Missing"'),
-      false,
-    );
+    const used = await checkModel("table", getSource('http.STATUS_CODES[code] !== "Missing"'), {
+      isLowerable: false,
+    });
     expect(used).toMatchObject({
       goals: ["http"],
       result: { status: "success", distinctStates: 2 },
     });
-    const wrong = await checkModel(
-      "table",
-      getSource('http.STATUS_CODES[code] !== "Not Found"'),
-      false,
-    );
+    const wrong = await checkModel("table", getSource('http.STATUS_CODES[code] !== "Not Found"'), {
+      isLowerable: false,
+    });
     expect(wrong.result.violation?.name).toBe("isRight");
-    const unused = await checkModel("table", getSource("code > 0 && http !== undefined"), false);
+    const unused = await checkModel("table", getSource("code > 0 && http !== undefined"), {
+      isLowerable: false,
+    });
     expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
   });
 
@@ -125,12 +129,12 @@ export const next = () => {
 export const hasOnePage = () => query.getAll("page").length === 1;
 export const isRepeated = () => query.toString() === new URLSearchParams(query.toString()).toString();
 `;
-    const right = await checkModel("query", getSource("set"), false);
+    const right = await checkModel("query", getSource("set"), { isLowerable: false });
     expect(right).toMatchObject({
       goals: ["url"],
       result: { status: "success", distinctStates: 3 },
     });
-    const wrong = await checkModel("query", getSource("append"), false);
+    const wrong = await checkModel("query", getSource("append"), { isLowerable: false });
     expect(wrong.result.violation?.name).toBe("hasOnePage");
     const unused = await checkModel(
       "query",
@@ -138,7 +142,7 @@ export const isRepeated = () => query.toString() === new URLSearchParams(query.t
 export const next = () => { count = 1; };
 export const isPlain = () => !(Object(count) instanceof URLSearchParams);
 `,
-      false,
+      { isLowerable: false },
     );
     expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
   });
@@ -152,12 +156,12 @@ export const clear = () => { url.search = ""; };
 export const agrees = () => url.href === "https://shop.example/list" + (url.searchParams.size > 0 ? "?" + url.searchParams : "");
 export const hasOnePage = (): boolean => new URL(url).searchParams.getAll("page").length < 2;
 `;
-    const right = await checkModel("url", getSource("set"), false);
+    const right = await checkModel("url", getSource("set"), { isLowerable: false });
     expect(right).toMatchObject({
       goals: ["url"],
       result: { status: "success", distinctStates: 4 },
     });
-    const wrong = await checkModel("url", getSource("append"), false);
+    const wrong = await checkModel("url", getSource("append"), { isLowerable: false });
     expect(wrong.result.violation?.name).toBe("hasOnePage");
   });
 
@@ -173,9 +177,11 @@ export const next = () => {
 };
 export const isValid = (): boolean => !text.includes("\ufffd") && new TextDecoder().decode(bytes) === bytes.toString();
 `;
-    const right = await checkModel("encoding", getSource(", { stream: true }"), false);
+    const right = await checkModel("encoding", getSource(", { stream: true }"), {
+      isLowerable: false,
+    });
     expect(right).toMatchObject({ goals: ["encoding"], result: { status: "success" } });
-    const wrong = await checkModel("encoding", getSource(""), false);
+    const wrong = await checkModel("encoding", getSource(""), { isLowerable: false });
     expect(wrong.result.violation?.name).toBe("isValid");
   });
 
@@ -187,7 +193,7 @@ let count = 0;
 export const add = () => { count = 1; };
 export const isRight = () => count === 0 || inspect(count) === "1";
 `,
-      false,
+      { isLowerable: false },
     );
     expect(checked).toMatchObject({
       goals: ["util"],
@@ -205,7 +211,7 @@ let text = "";
 export const start = () => { text = inspect(createHash("md5").update("a").digest("hex")); };
 export const isRight = () => text !== "a";
 `,
-      false,
+      { isLowerable: false },
     );
     expect(checked).toMatchObject({
       goals: ["crypto", "util"],

@@ -81,6 +81,9 @@ import {
   type Value,
 } from "./values";
 
+const IS_TRIED = true;
+const IS_NOT_TRIED = false;
+
 interface SimulationOptions extends CheckOptions {
   traceDepth: number;
   traceCount: bigint | undefined;
@@ -578,7 +581,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       printSummary();
       return EXIT_STATUS.error;
     }
-    const text = getFailureMessage(failure, false);
+    const text = getFailureMessage(failure, { isNextState: false });
     const initial = `While working on the initial state:\n${formatErrorState(toRecord(state))}`;
     reportMessage(
       MESSAGE_CODE.initialState,
@@ -822,7 +825,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       } catch (error) {
         const headed = toProgramError(error, environment.runtimeModules);
         if (!(headed instanceof TlaHeadedError)) throw headed;
-        const text = getFailureMessage(headed, true);
+        const text = getFailureMessage(headed, { isNextState: true });
         failure = {
           ...toWorkerError(text.code, text.message, node),
           toolMessage: text.toolMessage,
@@ -916,6 +919,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           search.formatValues(node.state);
           return text;
         } catch {
+          // HACK: this pass only collects what the state prints, so a state that can't print stays as it is
           return undefined;
         }
       });
@@ -1007,6 +1011,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     try {
       return takeStep(steps, stepRandom, level);
     } catch {
+      // HACK: the interpreter takes a missed step again and raises its error
       return "missed";
     }
   };
@@ -1015,6 +1020,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       if (steps.trace !== undefined) return steps.trace.hasLasso();
       return findTemporalViolation(walkTrace(getCompletedTrace(last))) !== undefined;
     } catch {
+      // HACK: a trace that counts as violated runs again in the interpreter, which raises the error
       return true;
     }
   };
@@ -1066,7 +1072,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           (tried) => {
             for (const behavior of behaviors) {
               triedRandom.setState(behavior.random);
-              walkCompiled(tried, behavior, triedRandom, true);
+              walkCompiled(tried, behavior, triedRandom, IS_TRIED);
             }
           },
         );
@@ -1093,7 +1099,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const startedAt = behavior && performance.now();
     currentNode = initialStates[initial];
     if (behavior !== undefined && steps !== undefined) {
-      const level = walkCompiled(steps, behavior, workerRandom, false);
+      const level = walkCompiled(steps, behavior, workerRandom, IS_NOT_TRIED);
       if (level === "stopped") return "stopped";
       if (level !== "failed" && level !== "missed") {
         finishTrace(level);

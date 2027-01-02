@@ -23,6 +23,9 @@ import "../../src/typed-tier";
 import { createWordFingerprinter } from "../../src/word-fingerprint";
 import { createFunction, createRecord, createSet, createTuple, type Value } from "../../src/values";
 
+const IS_START = true;
+const IS_LATER = false;
+
 type Extension = readonly number[];
 
 const NO_WORDS = new Int32Array(0);
@@ -229,7 +232,12 @@ it.each(CASES)("fingerprints a value as TLC does: $plain", (entry) => {
   const tables = getTables([entry.plan]);
   const words = new Int32Array(2);
   const start = [0, tables.initialHigh, tables.initialLow];
-  createPlanFingerprinter([createStep(start, true, entry.plan)], tables, words, [])([entry.plain]);
+  createPlanFingerprinter(
+    [createStep(start, IS_START, entry.plan)],
+    tables,
+    words,
+    [],
+  )([entry.plain]);
   const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
   extendFingerprint(expected, entry.value);
   expect([...words]).toEqual([...expected]);
@@ -249,9 +257,9 @@ it.each(
   const tables = getTables([entry.plan]);
   const start = [0, tables.initialHigh, tables.initialLow];
   const steps = [
-    { ...createStep(start, true, INTEGER), variable: 1 },
-    { ...createStep(getExtension("next"), false, entry.plan), variable: 0 },
-    { ...createStep(getExtension("last"), false, INTEGER), variable: 1 },
+    { ...createStep(start, IS_START, INTEGER), variable: 1 },
+    { ...createStep(getExtension("next"), IS_LATER, entry.plan), variable: 0 },
+    { ...createStep(getExtension("last"), IS_LATER, INTEGER), variable: 1 },
   ];
   const fingerprinter = createWordFingerprinter(steps, tables, [], 2);
   const states = Int32Array.from([
@@ -281,7 +289,12 @@ it.each([3, 30])("fingerprints many states that have sets of %i records as TLC d
   };
   const plan = createPlan(HashPlanKind.Records);
   const start = [0, tables.initialHigh, tables.initialLow];
-  const fingerprinter = createWordFingerprinter([createStep(start, true, plan)], tables, [pool], 1);
+  const fingerprinter = createWordFingerprinter(
+    [createStep(start, IS_START, plan)],
+    tables,
+    [pool],
+    1,
+  );
   const masks = [0, 1, 0b101, 2 ** count - 1];
   fingerprinter?.fingerprint(Int32Array.from(masks), 0, masks.length);
   for (const [lane, mask] of masks.entries()) {
@@ -296,7 +309,9 @@ it("leaves states that have lists to another fingerprinter", () => {
   const plan = createPlan(HashPlanKind.Set, [], [INTEGER]);
   const tables = getTables([plan]);
   const start = [0, tables.initialHigh, tables.initialLow];
-  expect(createWordFingerprinter([createStep(start, true, plan)], tables, [], 1)).toBeUndefined();
+  expect(
+    createWordFingerprinter([createStep(start, IS_START, plan)], tables, [], 1),
+  ).toBeUndefined();
 });
 
 it("adds the bits of several variables at once", () => {
@@ -305,7 +320,7 @@ it("adds the bits of several variables at once", () => {
   const flags = [getExtension(false), getExtension(true)];
   const zeros = [flags[0][0], 0, 0];
   const step = {
-    ...createStep(join([0, tables.initialHigh, tables.initialLow], join(zeros, zeros)), true),
+    ...createStep(join([0, tables.initialHigh, tables.initialLow], join(zeros, zeros)), IS_START),
     terms: Int32Array.of(0, 0, 1, 0, 1, 0, 1, 4),
     termTable: Int32Array.from([
       ...flags.flatMap((flag) => join(flag, zeros).slice(1)),
@@ -313,7 +328,7 @@ it("adds the bits of several variables at once", () => {
     ]),
   };
   const fingerprint = createPlanFingerprinter(
-    [step, createStep(getExtension("next"), false, INTEGER)],
+    [step, createStep(getExtension("next"), IS_LATER, INTEGER)],
     tables,
     words,
     [],
@@ -354,7 +369,12 @@ it.each([
   const tables = getTables([fields]);
   const words = new Int32Array(2);
   const start = [0, tables.initialHigh, tables.initialLow];
-  const fingerprint = createPlanFingerprinter([createStep(start, true, fields)], tables, words, []);
+  const fingerprint = createPlanFingerprinter(
+    [createStep(start, IS_START, fields)],
+    tables,
+    words,
+    [],
+  );
   for (let run = 0; run < 5000; run++) fingerprint([[1, ATOM_BASE + 1, 7]]);
   for (let run = 0; run < missed; run++) fingerprint([[1, 900, 500 + run]]);
   for (const name of [0, 1, 2]) {
@@ -432,9 +452,9 @@ describe("lists of a state that it has seen often", () => {
       const words = new Int32Array(2);
       const start = [0, tables.initialHigh, tables.initialLow];
       const steps = [
-        createStep(start, true, plan),
-        { ...createStep(getExtension("next"), false, plan), variable: 1 },
-        { ...createStep(getExtension("last"), false, INTEGER), variable: 2 },
+        createStep(start, IS_START, plan),
+        { ...createStep(getExtension("next"), IS_LATER, plan), variable: 1 },
+        { ...createStep(getExtension("last"), IS_LATER, INTEGER), variable: 2 },
       ];
       const fingerprint = createPlanFingerprinter(steps, tables, words, []);
       const random = createRandom(count);
@@ -488,8 +508,8 @@ describe("lists of a state that it has seen often", () => {
     const words = new Int32Array(2);
     const start = [0, tables.initialHigh, tables.initialLow];
     const steps = [
-      createStep(start, true, sets),
-      { ...createStep(getExtension("flags"), false, flags), variable: 1 },
+      createStep(start, IS_START, sets),
+      { ...createStep(getExtension("flags"), IS_LATER, flags), variable: 1 },
     ];
     const fingerprint = createPlanFingerprinter(steps, tables, words, []);
     for (let run = 0; run < 4096; run++) {
@@ -532,8 +552,8 @@ describe("lists of a state that it has seen often", () => {
     const words = new Int32Array(2);
     const start = [0, tables.initialHigh, tables.initialLow];
     const steps = [
-      createStep(start, true, pair),
-      { ...createStep(getExtension("queues"), false, queues), variable: 1 },
+      createStep(start, IS_START, pair),
+      { ...createStep(getExtension("queues"), IS_LATER, queues), variable: 1 },
     ];
     const fingerprint = createPlanFingerprinter(steps, tables, words, []);
     const toValue = (word: number) => (word < ATOM_BASE ? word : stored[word - ATOM_BASE]);
@@ -576,8 +596,8 @@ describe("lists of a state that it has seen often", () => {
       const words = new Int32Array(2);
       const start = [0, tables.initialHigh, tables.initialLow];
       const steps = [
-        createStep(start, true, plans[0]),
-        { ...createStep(getExtension("second"), false, plans[1]), variable: 1 },
+        createStep(start, IS_START, plans[0]),
+        { ...createStep(getExtension("second"), IS_LATER, plans[1]), variable: 1 },
       ];
       const fingerprint = createPlanFingerprinter(steps, tables, words, []);
       const toValue = (items: number[], isSet: boolean) =>

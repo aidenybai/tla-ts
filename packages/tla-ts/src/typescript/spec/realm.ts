@@ -1,4 +1,5 @@
 import { TlaError } from "../../errors";
+import { isErrorNamed } from "../../realm-checks";
 import { HOST_BUILTINS } from "./host-builtins";
 import type { IntlAgreement } from "./host-intl-agreement";
 import type { Library, OwnedProperty } from "./library";
@@ -136,7 +137,7 @@ const isConstructor = (value: unknown) => {
     Reflect.construct(String, [], value);
     return true;
   } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
+    if (!isErrorNamed(error, "TypeError")) throw error;
     return false;
   }
 };
@@ -402,7 +403,7 @@ const getEnvironmentLocale = () => {
   try {
     return getCanonicalLocales(getDefaultTag(globalThis.process.env))[0] ?? "und";
   } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
+    if (!isErrorNamed(error, "RangeError")) throw error;
     return "und";
   }
 };

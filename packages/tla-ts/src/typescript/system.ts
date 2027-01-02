@@ -9,6 +9,8 @@ import {
 import { getNativePath, getSlashPath, joinPath } from "../paths";
 import type { NodeLibrary } from "./spec/node-library";
 
+const IS_CASE_SENSITIVE = true;
+
 export type { HostProcess };
 
 interface DirectoryEntries {
@@ -226,7 +228,7 @@ export const createMemorySystem = (
         extensions,
         excludes,
         includes,
-        true,
+        IS_CASE_SENSITIVE,
         "/",
         depth,
         (directory) => {

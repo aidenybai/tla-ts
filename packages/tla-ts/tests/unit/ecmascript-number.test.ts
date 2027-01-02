@@ -25,12 +25,12 @@ const encodeInteger = (value: number) =>
 
 const encodeRecord = (
   kind: string,
-  isNegative: boolean,
+  options: { isNegative: boolean },
   integer: number,
   mantissa: bigint,
   exponent: number,
 ) =>
-  `[k |-> "${kind}", neg |-> ${isNegative ? "TRUE" : "FALSE"}, i |-> ${encodeInteger(integer)}, m |-> ${encodeBigNat(mantissa)}, e |-> ${exponent}]`;
+  `[k |-> "${kind}", neg |-> ${options.isNegative ? "TRUE" : "FALSE"}, i |-> ${encodeInteger(integer)}, m |-> ${encodeBigNat(mantissa)}, e |-> ${exponent}]`;
 
 const encodeNumber = (value: number) => {
   const view = new DataView(new ArrayBuffer(8));
@@ -41,18 +41,18 @@ const encodeNumber = (value: number) => {
   const fraction = bits & ((1n << 52n) - 1n);
   if (biasedExponent === 0x7ff) {
     return fraction === 0n
-      ? encodeRecord("inf", isNegative, 0, 0n, 0)
-      : encodeRecord("nan", false, 0, 0n, 0);
+      ? encodeRecord("inf", { isNegative }, 0, 0n, 0)
+      : encodeRecord("nan", { isNegative: false }, 0, 0n, 0);
   }
-  if (Object.is(value, -0)) return encodeRecord("nzero", true, 0, 0n, 0);
+  if (Object.is(value, -0)) return encodeRecord("nzero", { isNegative: true }, 0, 0n, 0);
   if (Number.isInteger(value) && Math.abs(value) < 2 ** 30) {
-    return encodeRecord("int", value < 0, value, 0n, 0);
+    return encodeRecord("int", { isNegative: value < 0 }, value, 0n, 0);
   }
   const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
   const zeros = significand.toString(2).length - significand.toString(2).replace(/0+$/, "").length;
   return encodeRecord(
     "fin",
-    isNegative,
+    { isNegative },
     0,
     significand >> BigInt(zeros),
     Math.max(biasedExponent, 1) - 1075 + zeros,

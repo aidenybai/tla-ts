@@ -150,11 +150,17 @@ export const parseTest = (path: string, text: string): SuiteTest | undefined => 
   };
 };
 
-export const listFiles = (directory: string, isSorted = true): string[] => {
+interface ListFilesOptions {
+  isSorted?: boolean;
+}
+
+export const listFiles = (directory: string, options: ListFilesOptions = {}): string[] => {
   const entries = readdirSync(directory);
-  return (isSorted ? entries.sort() : entries).flatMap((entry) => {
+  return (options.isSorted !== false ? entries.sort() : entries).flatMap((entry) => {
     const path = join(directory, entry);
-    return statSync(path).isDirectory() ? listFiles(path, isSorted) : [path];
+    return statSync(path).isDirectory()
+      ? listFiles(path, { isSorted: options.isSorted !== false })
+      : [path];
   });
 };
 

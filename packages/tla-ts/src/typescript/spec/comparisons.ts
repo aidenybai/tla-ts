@@ -157,6 +157,6 @@ const internal = {
   "internal/util": { isError },
   "internal/util/types": types,
 };
-${getNodeModules([COMPARISONS], [COMPARISON_CHANGES.reduce((text, change) => text.replace(change[0], change[1]), source ?? "")])}module.exports = requireInternal("${COMPARISONS}");
+${getNodeModules([COMPARISONS], [COMPARISON_CHANGES.reduce((text, change) => text.replace(change[0], () => change[1]), source ?? "")])}module.exports = requireInternal("${COMPARISONS}");
 `;
 };

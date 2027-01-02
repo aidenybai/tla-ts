@@ -25,6 +25,10 @@ import {
   type Value,
 } from "../values";
 
+const IS_NOT_MODEL_DEPENDENT = false;
+const IS_MODEL_DEPENDENT = true;
+const IS_NORMALIZED = true;
+
 // TLC's FP64.Polys, the irreducible polynomials that -fp picks from.
 const POLYNOMIALS = [
   0x911498ae0e66bad6n,
@@ -1794,7 +1798,7 @@ const extendTextUnits = (functionValue: TextUnits): number => {
     const byteLen = 5 + count * 10;
     const subHigh = h;
     const subLow = l;
-    storeCachedExtension(functionValue, byteLen, subHigh, subLow, false);
+    storeCachedExtension(functionValue, byteLen, subHigh, subLow, IS_NOT_MODEL_DEPENDENT);
     high = outerHigh;
     low = outerLow;
     shiftHighLowByBytes(byteLen);
@@ -2535,7 +2539,7 @@ const extendValue = (value: Value): number => {
               const subHigh = high ^ DESC_TAIL_HI[flags];
               const subLow = low ^ DESC_TAIL_LO[flags];
               const byteLen = 15 + valLen + descTailLen;
-              storeCachedExtension(functionValue, byteLen, subHigh, subLow, true);
+              storeCachedExtension(functionValue, byteLen, subHigh, subLow, IS_MODEL_DEPENDENT);
               high = outerHigh;
               low = outerLow;
               shiftHighLowByBytes(byteLen);
@@ -2897,7 +2901,7 @@ const extendValue = (value: Value): number => {
     return length;
   }
   const set = value.kind === "Set" ? value : toFingerprintedSet(value);
-  if (!isNormalizedSet(set)) setNormalized(set, true);
+  if (!isNormalizedSet(set)) setNormalized(set, IS_NORMALIZED);
   const elements = set.elements;
   const count = elements.length;
   if (count === 0) {

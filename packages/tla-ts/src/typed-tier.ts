@@ -1,4 +1,9 @@
-import { COLLECTION_STATES, collectGarbage, isBun } from "./collect-garbage";
+import {
+  COLLECTION_STATES,
+  GROWTH_BEFORE_COLLECTION,
+  collectGarbage,
+  isBun,
+} from "./collect-garbage";
 import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
@@ -121,6 +126,7 @@ import {
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getLevel, type LiveAtoms } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
+import { isErrorNamed } from "./realm-checks";
 import { getBoundNames } from "./resolve";
 import {
   LIVE_SOURCE_WORD,
@@ -161,6 +167,8 @@ import {
   mapBoundSets,
   type Environment,
   type Scope,
+  createTailCallOverflow,
+  TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { divideFingerprints, joinRanges, visitRuns } from "./fingerprint-gap";
 import { freeArray } from "./free-array";
@@ -417,7 +425,6 @@ interface TypedCheck {
   /** Whether each call of the next-state relation takes the steps of one action only. */
   isActionChosen?: boolean;
   livenessCheck: "default" | "final" | "off";
-  isHandedOver: boolean;
   workers: number;
   /** Absent when generated code runs, as it does on Node.js. */
   engine: RuleEngine | undefined;
@@ -3472,13 +3479,21 @@ const addConstant = (program: Program, plain: Plain) => {
 
 // TLC streams a lazy set's duplicates, and binds a bound variable again to each.
 const hasStreamedDuplicates = (value: Value): boolean => {
-  if (typeof value === "object" && value.kind === "FilteredSet" && value.isCached !== true) {
-    return hasStreamedDuplicates(value.base);
+  let current = value;
+  for (;;) {
+    if (
+      typeof current === "object" &&
+      current.kind === "FilteredSet" &&
+      current.isCached !== true
+    ) {
+      current = current.base;
+      continue;
+    }
+    if (typeof current === "object" && (current.kind === "Interval" || current.kind === "Subset")) {
+      return false;
+    }
+    return getStreamedElements(current).length !== getElements(current).length;
   }
-  if (typeof value === "object" && (value.kind === "Interval" || value.kind === "Subset")) {
-    return false;
-  }
-  return getStreamedElements(value).length !== getElements(value).length;
 };
 
 const getConstantType = (program: Program, value: Value) => {
@@ -6135,6 +6150,7 @@ const hasNonEmptyConstantBounds = (program: Program, bounds: readonly Bound[], s
     try {
       return getSize(evaluateConstant(program, bound.set, scope)) > 0;
     } catch {
+      // HACK: a set that can't be evaluated here keeps the general path, which reports the error
       return false;
     }
   });
@@ -6565,19 +6581,22 @@ const compileTable = (
 
 const isUnenumerableConstant = (
   program: Program,
-  expression: Expression,
+  givenExpression: Expression,
   frame: Frame,
 ): boolean => {
-  const binding = expression.kind === "Identifier" ? frame.scope.get(expression.name) : undefined;
-  if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
-    return isUnenumerableConstant(program, binding.definition.body, {
-      ...frame,
-      scope: binding.scope,
-    });
+  let expression = givenExpression;
+  let scope = frame.scope;
+  for (;;) {
+    const binding = expression.kind === "Identifier" ? scope.get(expression.name) : undefined;
+    if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
+      expression = binding.definition.body;
+      scope = binding.scope;
+      continue;
+    }
+    if (!isConstantExpression(program, expression, scope)) return false;
+    const value = evaluateConstant(program, expression, scope);
+    return typeof value === "object" && !isEnumerable(value);
   }
-  if (!isConstantExpression(program, expression, frame.scope)) return false;
-  const value = evaluateConstant(program, expression, frame.scope);
-  return typeof value === "object" && !isEnumerable(value);
 };
 
 const rejectHiddenKind = (program: Program, expression: Expression, frame: Frame): void => {
@@ -7428,14 +7447,24 @@ const compileFilterTest = (
   };
 };
 
-const isFilter = (program: Program, expression: Expression, frame: Frame): boolean => {
-  const definition = getDefinitionBody(program, expression, frame);
-  if (definition) return isFilter(program, definition.body, { ...frame, scope: definition.scope });
-  const applied = getApplied(program, expression, frame);
-  if (applied && !applied.isRecursive) {
-    return isFilter(program, applied.body, { ...frame, scope: new Map() });
+const isFilter = (program: Program, givenExpression: Expression, frame: Frame): boolean => {
+  let expression = givenExpression;
+  const currentFrame = { ...frame };
+  for (;;) {
+    const definition = getDefinitionBody(program, expression, currentFrame);
+    if (definition) {
+      expression = definition.body;
+      currentFrame.scope = definition.scope;
+      continue;
+    }
+    const applied = getApplied(program, expression, currentFrame);
+    if (applied && !applied.isRecursive) {
+      expression = applied.body;
+      currentFrame.scope = new Map();
+      continue;
+    }
+    return expression.kind === "SetFilter" && expression.bound.pattern.kind === "Name";
   }
-  return expression.kind === "SetFilter" && expression.bound.pattern.kind === "Name";
 };
 
 const compileFilter = (
@@ -7731,16 +7760,21 @@ const guessFunction = (program: Program, type: Type) => {
   unify(type, createMap());
 };
 
+const resolveApplied = (program: Program, type: Type) => {
+  for (;;) {
+    const resolved = resolveType(type);
+    if (resolved.kind === "Tup") toSequence(resolved);
+    else if (resolved.kind === "Var") guessFunction(program, resolved);
+    else return resolved;
+  }
+};
+
 const compileApplication = (
   program: Program,
   functionCode: Compiled,
   argument: Compiled,
 ): Compiled => {
-  const type = resolveType(functionCode.type);
-  if (type.kind === "Tup") {
-    toSequence(type);
-    return compileApplication(program, functionCode, argument);
-  }
+  const type = resolveApplied(program, functionCode.type);
   if (type.kind === "Lambda") {
     unify(argument.type, type.argument);
     return { type: type.result, emit: () => `(${functionCode.emit()})(${argument.emit()})` };
@@ -7821,10 +7855,6 @@ const compileApplication = (
       emit: () => getLookupCode(program, map, functionCode.emit(), argument.emit()),
     };
   }
-  if (type.kind === "Var") {
-    guessFunction(program, type);
-    return compileApplication(program, functionCode, argument);
-  }
   throw UNSUPPORTED;
 };
 
@@ -7876,21 +7906,28 @@ const getFunctionExpansion = (
 
 const getNamedFunction = (
   program: Program,
-  name: string,
-  scope: TierScope,
+  givenName: string,
+  givenScope: TierScope,
 ): Definition | undefined => {
-  const binding = scope.get(name);
-  if (binding) {
-    if (binding.kind === "Code" && binding.next) return undefined;
-    const source = binding.kind === "Code" ? binding.source : binding;
-    if (!source || source.definition.params.length > 0) return undefined;
-    const body = source.definition.body;
-    return body.kind === "Identifier"
-      ? getNamedFunction(program, body.name, source.scope)
-      : undefined;
+  let name = givenName;
+  let scope = givenScope;
+  for (;;) {
+    const binding = scope.get(name);
+    if (binding) {
+      if (binding.kind === "Code" && binding.next) return undefined;
+      const source = binding.kind === "Code" ? binding.source : binding;
+      if (!source || source.definition.params.length > 0) return undefined;
+      const body = source.definition.body;
+      if (body.kind === "Identifier") {
+        name = body.name;
+        scope = source.scope;
+        continue;
+      }
+      return undefined;
+    }
+    const global = findGlobalName(name, program.environment);
+    return global?.kind === "Definition" ? global.definition : undefined;
   }
-  const global = findGlobalName(name, program.environment);
-  return global?.kind === "Definition" ? global.definition : undefined;
 };
 
 // TLC's Tool#getFcnContext binds a tuple's names to the elements of the function's one argument.
@@ -10364,22 +10401,25 @@ const compileStep = (
         }
       };
       const compileBranches = (branches: ((() => string) | undefined)[]): (() => string)[] => {
-        const compiled = branches.map(
-          (branch, index) => branch ?? compileBranch(expression.operands[index]),
-        );
-        const waiting = compiled.filter((branch) => branch === undefined).length;
-        if (waiting === 0) return compiled.filter((branch) => branch !== undefined);
-        if (waiting === branches.filter((branch) => branch === undefined).length) {
-          if (program.isGuessing) throw UNKNOWN;
-          const index = compiled.indexOf(undefined);
-          program.isGuessing = true;
-          try {
-            compiled[index] = continueWith(first.scope, [expression.operands[index]]);
-          } finally {
-            program.isGuessing = false;
+        let current = branches;
+        for (;;) {
+          const compiled = current.map(
+            (branch, index) => branch ?? compileBranch(expression.operands[index]),
+          );
+          const waiting = compiled.filter((branch) => branch === undefined).length;
+          if (waiting === 0) return compiled.filter((branch) => branch !== undefined);
+          if (waiting === current.filter((branch) => branch === undefined).length) {
+            if (program.isGuessing) throw UNKNOWN;
+            const index = compiled.indexOf(undefined);
+            program.isGuessing = true;
+            try {
+              compiled[index] = continueWith(first.scope, [expression.operands[index]]);
+            } finally {
+              program.isGuessing = false;
+            }
           }
+          current = compiled;
         }
-        return compileBranches(compiled);
       };
       const branches = compileBranches(expression.operands.map(() => undefined));
       return () => branches.map((branch) => `{ ${branch()} }`).join(" ");
@@ -10717,28 +10757,43 @@ const getNamedOperator = (program: Program, name: string, scope: TierScope) => {
 
 const getVariable = (
   program: Program,
-  expression: Expression,
-  scope: TierScope,
+  givenExpression: Expression,
+  givenScope: TierScope,
 ): number | undefined => {
-  if (expression.kind !== "Identifier") return undefined;
-  const operator = getNamedOperator(program, expression.name, scope);
-  if (operator) return getVariable(program, operator.definition.body, operator.scope);
-  if (scope.has(expression.name)) return undefined;
-  const global = findGlobalName(expression.name, program.environment);
-  return global?.kind === "Variable" ? global.index : undefined;
+  let expression = givenExpression;
+  let scope = givenScope;
+  for (let link = 0; link < TAIL_CALL_LIMIT; link++) {
+    if (expression.kind !== "Identifier") return undefined;
+    const operator = getNamedOperator(program, expression.name, scope);
+    if (operator) {
+      expression = operator.definition.body;
+      scope = operator.scope;
+      continue;
+    }
+    if (scope.has(expression.name)) return undefined;
+    const global = findGlobalName(expression.name, program.environment);
+    return global?.kind === "Variable" ? global.index : undefined;
+  }
+  throw createTailCallOverflow();
 };
 
 const getPrimedVariable = (
   program: Program,
-  expression: Expression,
-  scope: TierScope,
+  givenExpression: Expression,
+  givenScope: TierScope,
 ): number | undefined => {
-  if (expression.kind === "Prime") return getVariable(program, expression.expression, scope);
-  const operator =
-    expression.kind === "Identifier"
-      ? getNamedOperator(program, expression.name, scope)
-      : undefined;
-  return operator && getPrimedVariable(program, operator.definition.body, operator.scope);
+  let expression = givenExpression;
+  let scope = givenScope;
+  for (;;) {
+    if (expression.kind === "Prime") return getVariable(program, expression.expression, scope);
+    const operator =
+      expression.kind === "Identifier"
+        ? getNamedOperator(program, expression.name, scope)
+        : undefined;
+    if (!operator) return undefined;
+    expression = operator.definition.body;
+    scope = operator.scope;
+  }
 };
 
 const compileAssignment = (
@@ -12753,7 +12808,7 @@ const compileSpec = (
     }
     const pool = `RP[${widePools[index]}]`;
     const records = `(${hasParent} ? ${pool}.subtract(v${index}, parent[${index}]) : ${pool}.expand(v${index}))`;
-    return body.replace(`V${index}.`, `${records}.`);
+    return body.replace(`V${index}.`, () => `${records}.`);
   };
   const predicateReads: (number[] | undefined)[] = [];
   const getStatePredicate = (conjuncts: Compiled[]) => {
@@ -14142,8 +14197,9 @@ const runPasses = <Result>(
     try {
       return runUnsorted(plains);
     } catch (error) {
-      const retry = (flags: Partial<Plains>) =>
-        run({
+      const retry = (flags: Partial<Plains>) => {
+        if (plains.statistics.distinct >= LEAST_DISCARDED_STATES) collectGarbage();
+        return run({
           ...plains,
           ids: new Map(),
           values: [],
@@ -14153,11 +14209,11 @@ const runPasses = <Result>(
           statistics: createSearchCounts(),
           ...flags,
         });
+      };
       if (error === INIT) return retry({});
       if (error instanceof PackedRowsFound) {
         const rows = error.rows;
         const states = error.states;
-        collectGarbage();
         return retry({
           rows,
           packedStates: states,
@@ -14232,7 +14288,7 @@ const runPasses = <Result>(
       error instanceof NewString ||
       (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
-      error instanceof EvalError
+      isErrorNamed(error, "EvalError")
     ) {
       return undefined;
     }
@@ -14615,7 +14671,6 @@ export const compileStepChecks = (
         liveness: undefined,
         actions: undefined,
         livenessCheck: "off",
-        isHandedOver: false,
         workers: 1,
         engine,
         captureInitialOutput: () => {},
@@ -14657,7 +14712,6 @@ export type SteppedCheck = Omit<
   | "isDeadlockChecked"
   | "isFingerprintDistanceTaken"
   | "livenessCheck"
-  | "isHandedOver"
   | "workers"
   | "engine"
   | "captureInitialOutput"
@@ -14713,7 +14767,6 @@ export const compileSteps = (
         isDeadlockChecked: false,
         isFingerprintDistanceTaken: false,
         livenessCheck: "off",
-        isHandedOver: false,
         workers: 1,
         engine,
         captureInitialOutput: () => {},
@@ -14910,7 +14963,7 @@ const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
-const GROWTH_BEFORE_COLLECTION = 4;
+const LEAST_DISCARDED_STATES = 1 << 10;
 
 const search = (
   environment: Environment,
@@ -15515,6 +15568,7 @@ const search = (
       isLong: () => performance.now() - initialsStartedAt >= LEAST_MS_BEFORE_THREADS,
     });
   program.level.value = 1;
+  let collectInitialAt = COLLECTION_STATES;
   try {
     forEachInitial((state) => {
       const values =
@@ -15529,7 +15583,10 @@ const search = (
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
-      if ((statistics.distinct & (COLLECTION_STATES - 1)) === 0) collectGarbage();
+      if (statistics.distinct >= collectInitialAt) {
+        collectGarbage();
+        collectInitialAt += COLLECTION_STATES;
+      }
     });
     initialChecks?.finish();
     if (initialChecks?.isLoaded() === true) {
@@ -15736,6 +15793,7 @@ const search = (
     try {
       return holdPropertiesInAll(states, stepPlaces, size, expanding.state);
     } catch {
+      // HACK: the search tests these steps one at a time next, which raises the error in order
       return false;
     }
   };
@@ -16177,7 +16235,7 @@ const search = (
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
-    let collectAt = 2 * statistics.distinct;
+    let collectAt = (GROWTH_BEFORE_COLLECTION / 2) * statistics.distinct;
     let collectAfter = first + COLLECTION_STATES;
     const finishChunk = (result: TypedChunkResult, chunkEnd: number) => {
       freeChunks.push(result);
@@ -16793,14 +16851,8 @@ const search = (
         if (error !== STOP) throw error;
       }
       statistics.generated += expansion.successors;
-      const isPeriodic = check.livenessCheck === "default" && !check.isHandedOver;
       if (violations.length > 0) {
-        if (
-          live &&
-          ((isPeriodic && live.findViolation()) || live.addState(index, state, liveSuccessors))
-        ) {
-          throw DEOPT;
-        }
+        if (live?.addState(index, state, liveSuccessors)) throw DEOPT;
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
           deadlock: undefined,
@@ -16816,7 +16868,6 @@ const search = (
       }
       const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
       if (!isDeadlocked) statistics.generated += compiled.composed[0];
-      if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
       isTaken = isTakingSteps;
       const isLiveViolated = live?.addState(index, state, liveSuccessors);
       isTaken = false;

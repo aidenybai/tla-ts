@@ -4,6 +4,10 @@ import { ItemKind, OP_STRIDE, Operation } from "../../src/rule-operations";
 import { testLoopsLast } from "../../src/rule-searches";
 import type { Plain } from "../../src/typed-tier-runtime";
 
+const IS_TESTED_FIRST = false;
+const IS_TESTED_LAST = true;
+const IS_BOX_READ = true;
+
 const WORDS = {
   index: 0,
   length: 1,
@@ -172,6 +176,7 @@ const getOutcome = (code: number[], list: Plain[], seed: number) => {
   try {
     runner.run();
   } catch {
+    // HACK: a program that fails has no registers to compare
     return undefined;
   }
   return { words: [...runner.registers], items: runner.references };
@@ -195,7 +200,10 @@ const getFaster = (code: number[], isBoxRead: boolean) => {
 const compareLoops = (tests: number[][][]) => {
   const found = new Set<number>();
   let compared = 0;
-  const codes = tests.flatMap((form) => [createLoop(form, false), createLoop(form, true)]);
+  const codes = tests.flatMap((form) => [
+    createLoop(form, IS_TESTED_FIRST),
+    createLoop(form, IS_TESTED_LAST),
+  ]);
   for (const code of codes) {
     for (const isBoxRead of [false, true]) {
       const faster = getFaster(code, isBoxRead);
@@ -259,7 +267,7 @@ describe("searches in loops", () => {
         [Operation.Add, WORDS.sum, WORDS.sum, WORDS.boxed, 0, 0],
         [Operation.Move, register, WORDS.sum, 0, 0, 0],
       ];
-      const code = getFaster(createLoop(tests, true), true);
+      const code = getFaster(createLoop(tests, IS_TESTED_LAST), IS_BOX_READ);
       const searches = [];
       for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
         if (code[offset] === Operation.FindRecord) searches.push(code[offset + 4]);

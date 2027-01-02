@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+const IS_RULED = true;
+const IS_INTERPRETED = false;
+
 const CLI = join(import.meta.dirname, "../../dist/cli.js");
 const DIRECTORY = mkdtempSync(join(tmpdir(), "tla-ts-state-key-"));
 
@@ -96,11 +99,11 @@ afterAll(() => {
 describe("the key of a state", () => {
   it.each(CASES)("is the same for the images of %s", (_name, init, next, states) => {
     writeFileSync(join(DIRECTORY, "M.tla"), getSpec(init, next));
-    expect(run(true, "SYMMETRY Sym").slice(0, 2)).toEqual([0, String(states)]);
+    expect(run(IS_RULED, "SYMMETRY Sym").slice(0, 2)).toEqual([0, String(states)]);
     for (const setting of ["SYMMETRY Sym", "VIEW View", "SYMMETRY Sym\nVIEW View"]) {
-      const generated = run(false, setting);
+      const generated = run(IS_INTERPRETED, setting);
       expect(generated.slice(0, 2)).toEqual([0, expect.any(String)]);
-      expect(run(true, setting)).toEqual(generated);
+      expect(run(IS_RULED, setting)).toEqual(generated);
     }
   });
 
@@ -109,9 +112,9 @@ describe("the key of a state", () => {
     (values) => {
       writeFileSync(join(DIRECTORY, "M.tla"), getPartialSpec(values));
       for (const setting of ["SYMMETRY Sym", "SYMMETRY Sym\nVIEW View"]) {
-        const generated = run(false, setting);
+        const generated = run(IS_INTERPRETED, setting);
         expect(generated.slice(0, 2)).toEqual([0, expect.any(String)]);
-        expect(run(true, setting)).toEqual(generated);
+        expect(run(IS_RULED, setting)).toEqual(generated);
       }
     },
   );

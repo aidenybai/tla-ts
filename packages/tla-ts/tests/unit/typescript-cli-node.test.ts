@@ -14,14 +14,18 @@ import {
 } from "./typescript-cli-harness";
 
 // A program that checks the facts that Node prints of it, or other facts.
-const writeFacts = (file: string, getText: (check: string) => string, isWrong: boolean) => {
+const writeFacts = (
+  file: string,
+  getText: (check: string) => string,
+  options: { isWrong: boolean },
+) => {
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, file), getText("console.log(facts);"));
   const facts = runNode(directory, file).stdout.trim();
   writeFileSync(
     join(directory, file),
     getText(
-      `if (facts !== ${JSON.stringify(isWrong ? `${facts}|` : facts)}) throw new Error(facts);`,
+      `if (facts !== ${JSON.stringify(options.isWrong ? `${facts}|` : facts)}) throw new Error(facts);`,
     ),
   );
   return directory;
@@ -973,7 +977,7 @@ const facts = [
 ].map(String).join("|");
 ${check}
 `,
-            isWrong,
+            { isWrong },
           );
           const node = getExit(runNode(directory, "describe.cjs"));
           expect(node[0]).toBe(isWrong ? 1 : 0);
@@ -1067,13 +1071,13 @@ ${check}
 `;
 
       it("answers what doesn't read a member as Node does", () => {
-        const directory = writeFacts("names.mjs", getText, false);
+        const directory = writeFacts("names.mjs", getText, { isWrong: false });
         expect(getExit(runNode(directory, "names.mjs"))).toEqual([0, ""]);
         expect(getExit(runCli(directory, ["names.mjs"]))).toEqual([0, ""]);
       });
 
       it("fails another list", () => {
-        const directory = writeFacts("names.mjs", getText, true);
+        const directory = writeFacts("names.mjs", getText, { isWrong: true });
         const node = getExit(runNode(directory, "names.mjs"));
         expect(node[0]).toBe(1);
         expect(getExit(runCli(directory, ["names.mjs"]))).toEqual(node);
@@ -1115,7 +1119,7 @@ ${check}
           "loads.mjs",
           (check) =>
             `${LISTED.map((id, index) => `import * as all${index} from "node:${id}";\n`).join("")}const facts = [${LISTED.map((_id, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
-          isWrong,
+          { isWrong },
         );
         const node = getExit(runNode(directory, "loads.mjs"));
         expect(node[0]).toBe(isWrong ? 1 : 0);
@@ -1240,13 +1244,13 @@ if (facts !== "true,${kind},true") throw new Error(facts);
       ["a CommonJS module's require", "facts.cjs", getScript],
     ])("of %s", (_name, file, getText) => {
       it("agrees with Node", () => {
-        const directory = writeFacts(file, getText, false);
+        const directory = writeFacts(file, getText, { isWrong: false });
         expect(runNode(directory, file).status).toBe(0);
         expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts(file, getText, true);
+        const directory = writeFacts(file, getText, { isWrong: true });
         const result = runCli(directory, [file]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
         expect(result.status).toBe(1);
@@ -1258,13 +1262,13 @@ if (facts !== "true,${kind},true") throw new Error(facts);
         `const { env } = process;\nconst { PATH, ...rest } = env;\nconst names = Object.keys(env);\nconst getText = (values) => JSON.stringify(values.map((value) => value.length));\nconst facts = [getText(names), getText(Object.values({ ...env })), Object.entries(env).every(([name, value]) => env[name] === value), Reflect.ownKeys(env).join() === names.join(), Object.keys(JSON.parse(JSON.stringify(env))).length === names.length, names.length - Object.keys(rest).length, Object.keys(Object.getOwnPropertyDescriptor(env, "PATH")).join(), Object.values(Object.getOwnPropertyDescriptor(env, "PATH")).slice(1).join(), Object.getOwnPropertyDescriptor(env, "TLA_TS_ABSENT"), Object.getOwnPropertyDescriptor(env, Symbol.iterator), Object.hasOwn(env, "PATH"), Object.hasOwn(env, "toString"), delete env.TLA_TS_ABSENT, Reflect.deleteProperty(env, "toString")].map(String).join("|");\n${check}\n`;
 
       it("agrees with Node", () => {
-        const directory = writeFacts("environment.cjs", getEnvironment, false);
+        const directory = writeFacts("environment.cjs", getEnvironment, { isWrong: false });
         expect(runNode(directory, "environment.cjs").status).toBe(0);
         expect(getExit(runCli(directory, ["environment.cjs"]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts("environment.cjs", getEnvironment, true);
+        const directory = writeFacts("environment.cjs", getEnvironment, { isWrong: true });
         const result = runCli(directory, ["environment.cjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, "environment.cjs")));
         expect(result.status).toBe(1);
@@ -1305,13 +1309,13 @@ if (facts !== "true,${kind},true") throw new Error(facts);
         `import { stdin } from "node:process";\nconst facts = [stdin === process.stdin, process.stdin.isTTY, process.stdin.columns].map(String).join("|");\n${check}\n`;
 
       it("agrees with Node", () => {
-        const directory = writeFacts("stdin.mjs", getStdin, false);
+        const directory = writeFacts("stdin.mjs", getStdin, { isWrong: false });
         expect(runNode(directory, "stdin.mjs").status).toBe(0);
         expect(getExit(runCli(directory, ["stdin.mjs"]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts("stdin.mjs", getStdin, true);
+        const directory = writeFacts("stdin.mjs", getStdin, { isWrong: true });
         const result = runCli(directory, ["stdin.mjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, "stdin.mjs")));
         expect(result.status).toBe(1);
@@ -1359,13 +1363,13 @@ if (facts !== "true,${kind},true") throw new Error(facts);
         `Object.prototype.marked = 1;\nconst facts = [globalThis.process?.isBun, process.marked].map(String).join("|");\n${check}\n`;
 
       it("agrees with Node", () => {
-        const directory = writeFacts("absent.mjs", getText, false);
+        const directory = writeFacts("absent.mjs", getText, { isWrong: false });
         expect(runNode(directory, "absent.mjs").status).toBe(0);
         expect(getExit(runCli(directory, ["absent.mjs"]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts("absent.mjs", getText, true);
+        const directory = writeFacts("absent.mjs", getText, { isWrong: true });
         const result = runCli(directory, ["absent.mjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, "absent.mjs")));
         expect(result.status).toBe(1);
@@ -1399,13 +1403,13 @@ if (facts !== "true,${kind},true") throw new Error(facts);
       ["a CommonJS module's require", "path.cjs", getScript],
     ])("of %s", (_name, file, getText) => {
       it("agrees with Node", () => {
-        const directory = writeFacts(file, getText, false);
+        const directory = writeFacts(file, getText, { isWrong: false });
         expect(runNode(directory, file).status).toBe(0);
         expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts(file, getText, true);
+        const directory = writeFacts(file, getText, { isWrong: true });
         const result = runCli(directory, [file]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
         expect(result.status).toBe(1);
@@ -1455,13 +1459,13 @@ if (facts !== "true,${kind},true") throw new Error(facts);
       ["a CommonJS module's require", "events.cjs", getScript],
     ])("of %s", (_name, file, getText) => {
       it("agrees with Node", () => {
-        const directory = writeFacts(file, getText, false);
+        const directory = writeFacts(file, getText, { isWrong: false });
         expect(runNode(directory, file).status).toBe(0);
         expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts(file, getText, true);
+        const directory = writeFacts(file, getText, { isWrong: true });
         const result = runCli(directory, [file]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
         expect(result.status).toBe(1);
@@ -1750,13 +1754,13 @@ export const isSmall = () => { debug("read"); return count < ${limit}; };
       `import { stripVTControlCharacters } from "node:util";\nconst facts = [stripVTControlCharacters("\\u001B[31mred\\u001B[39m"), stripVTControlCharacters("plain"), stripVTControlCharacters("\\u001B]8;;http://x\\u0007link\\u001B]8;;\\u0007"), stripVTControlCharacters("\\u009B1;2mbold"), stripVTControlCharacters.name, stripVTControlCharacters.length].join("|");\n${check}\n`;
 
     it("agrees with Node", () => {
-      const directory = writeFacts("strip.mjs", getModule, false);
+      const directory = writeFacts("strip.mjs", getModule, { isWrong: false });
       expect(runNode(directory, "strip.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["strip.mjs"]))).toEqual([0, ""]);
     });
 
     it("rejects another result", () => {
-      const directory = writeFacts("strip.mjs", getModule, true);
+      const directory = writeFacts("strip.mjs", getModule, { isWrong: true });
       const result = runCli(directory, ["strip.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(directory, "strip.mjs")));
       expect(result.status).toBe(1);
@@ -1782,13 +1786,13 @@ export const isSmall = () => { debug("read"); return count < ${limit}; };
       `import fs, { readFileSync, promises } from "node:fs";\nimport * as fsp from "node:fs/promises";\nimport { performance } from "node:perf_hooks";\nimport os from "os";\nimport { Worker } from "node:worker_threads";\nimport { spawn } from "node:child_process";\nconst facts = [typeof readFileSync, typeof fs, promises === fsp.default, fs.readFileSync === readFileSync, performance === globalThis.performance, typeof os.platform, fs.lchmod === undefined, typeof Worker, fsp.readFile === promises.readFile, typeof spawn].join();\n${check}\n`;
 
     it("agrees with Node", () => {
-      const directory = writeFacts("host.mjs", getModule, false);
+      const directory = writeFacts("host.mjs", getModule, { isWrong: false });
       expect(runNode(directory, "host.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["host.mjs"]))).toEqual([0, ""]);
     });
 
     it("rejects another result", () => {
-      const directory = writeFacts("host.mjs", getModule, true);
+      const directory = writeFacts("host.mjs", getModule, { isWrong: true });
       const result = runCli(directory, ["host.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(directory, "host.mjs")));
       expect(result.status).toBe(1);
@@ -1797,10 +1801,10 @@ export const isSmall = () => { debug("read"); return count < ${limit}; };
     it("leaves out the names that an import of them takes only as types, as Node does", () => {
       const getTyped = (check: string) =>
         `import { readFile, type FileHandle } from "node:fs/promises";\nconst handle: FileHandle | undefined = undefined;\nconst facts = [typeof readFile, handle].join();\n${check}\n`;
-      const directory = writeFacts("types.mts", getTyped, false);
+      const directory = writeFacts("types.mts", getTyped, { isWrong: false });
       expect(runNode(directory, "types.mts").status).toBe(0);
       expect(getExit(runCli(directory, ["types.mts"]))).toEqual([0, ""]);
-      const wrong = writeFacts("types.mts", getTyped, true);
+      const wrong = writeFacts("types.mts", getTyped, { isWrong: true });
       expect(getExit(runCli(wrong, ["types.mts"]))).toEqual(getExit(runNode(wrong, "types.mts")));
       expect(runCli(wrong, ["types.mts"]).status).toBe(1);
     });
@@ -1808,10 +1812,10 @@ export const isSmall = () => { debug("read"); return count < ${limit}; };
     it("imports the constants of a module that reads the host, as Node does", () => {
       const getConstants = (check: string) =>
         `import { EOL, devNull } from "node:os";\nimport * as dns from "node:dns";\nconst facts = [JSON.stringify(EOL), devNull, dns.NODATA, Object.keys(dns).length].join();\n${check}\n`;
-      const directory = writeFacts("constants.mjs", getConstants, false);
+      const directory = writeFacts("constants.mjs", getConstants, { isWrong: false });
       expect(runNode(directory, "constants.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["constants.mjs"]))).toEqual([0, ""]);
-      const wrong = writeFacts("constants.mjs", getConstants, true);
+      const wrong = writeFacts("constants.mjs", getConstants, { isWrong: true });
       const result = runCli(wrong, ["constants.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(wrong, "constants.mjs")));
       expect(result.status).toBe(1);
@@ -1820,10 +1824,10 @@ export const isSmall = () => { debug("read"); return count < ${limit}; };
     it("imports node:module, whose exports are a function, and node:tty, as Node does", () => {
       const getModules = (check: string) =>
         `import Module, { createRequire, builtinModules } from "node:module";\nimport { isatty } from "node:tty";\nconst facts = [typeof Module, typeof createRequire, Array.isArray(builtinModules), typeof isatty].join();\n${check}\n`;
-      const directory = writeFacts("modules.mjs", getModules, false);
+      const directory = writeFacts("modules.mjs", getModules, { isWrong: false });
       expect(runNode(directory, "modules.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["modules.mjs"]))).toEqual([0, ""]);
-      const wrong = writeFacts("modules.mjs", getModules, true);
+      const wrong = writeFacts("modules.mjs", getModules, { isWrong: true });
       const result = runCli(wrong, ["modules.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
       expect(result.status).toBe(1);
@@ -1834,13 +1838,13 @@ export const isSmall = () => { debug("read"); return count < ${limit}; };
         `const tty = require("tty");\nconst facts = [0, 1, 2, NaN, -1, 1.5, "1", undefined, 2 ** 31, -0].map(tty.isatty).concat(tty.isatty.name, tty.isatty.length, process.stdin.fd, process.stdout.fd, process.stderr.fd).join();\n${check}\n`;
 
       it("agrees with Node", () => {
-        const directory = writeFacts("terminals.cjs", getTerminals, false);
+        const directory = writeFacts("terminals.cjs", getTerminals, { isWrong: false });
         expect(runNode(directory, "terminals.cjs").status).toBe(0);
         expect(getExit(runCli(directory, ["terminals.cjs"]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts("terminals.cjs", getTerminals, true);
+        const directory = writeFacts("terminals.cjs", getTerminals, { isWrong: true });
         const result = runCli(directory, ["terminals.cjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, "terminals.cjs")));
         expect(result.status).toBe(1);
@@ -1861,10 +1865,10 @@ export const isSmall = () => { debug("read"); return count < ${limit}; };
     it("imports node:v8, node:url and node:zlib, as Node does", () => {
       const getModules = (check: string) =>
         `import v8, { getHeapStatistics } from "node:v8";\nimport { URL, fileURLToPath } from "node:url";\nimport * as zlib from "node:zlib";\nconst facts = [typeof v8, typeof getHeapStatistics, URL === globalThis.URL, typeof fileURLToPath, typeof zlib.gzipSync, typeof zlib.constants].join();\n${check}\n`;
-      const directory = writeFacts("modules.mjs", getModules, false);
+      const directory = writeFacts("modules.mjs", getModules, { isWrong: false });
       expect(runNode(directory, "modules.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["modules.mjs"]))).toEqual([0, ""]);
-      const wrong = writeFacts("modules.mjs", getModules, true);
+      const wrong = writeFacts("modules.mjs", getModules, { isWrong: true });
       const result = runCli(wrong, ["modules.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
       expect(result.status).toBe(1);
@@ -2040,13 +2044,13 @@ registerHooks({
         `var stream = require("stream");\nclass RenderStream extends stream.Readable {\n  _read() {}\n}\nconst facts = [typeof stream, stream === require("node:stream"), stream.Stream === stream, Object.getPrototypeOf(RenderStream.prototype) === stream.Readable.prototype].join();\n${check}\n`;
 
       it("agrees with Node", () => {
-        const directory = writeFacts("stream.mjs", getStream, false);
+        const directory = writeFacts("stream.mjs", getStream, { isWrong: false });
         expect(runNode(directory, "stream.mjs").status).toBe(0);
         expect(getExit(runCli(directory, ["stream.mjs"]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts("stream.mjs", getStream, true);
+        const directory = writeFacts("stream.mjs", getStream, { isWrong: true });
         const result = runCli(directory, ["stream.mjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, "stream.mjs")));
         expect(result.status).toBe(1);
@@ -2055,20 +2059,20 @@ registerHooks({
       it("agrees with Node where a program makes one and reads its methods", () => {
         const getMade = (check: string) =>
           `import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nconst stream = new RenderStream();\nconst facts = [stream instanceof Readable, stream.readable, stream.push === RenderStream.prototype.push, typeof RenderStream.prototype.push].join();\n${check}\n`;
-        const directory = writeFacts("stream.mjs", getMade, false);
+        const directory = writeFacts("stream.mjs", getMade, { isWrong: false });
         expect(runNode(directory, "stream.mjs").status).toBe(0);
         expect(getExit(runCli(directory, ["stream.mjs"]))).toEqual([0, ""]);
-        const wrong = writeFacts("stream.mjs", getMade, true);
+        const wrong = writeFacts("stream.mjs", getMade, { isWrong: true });
         const result = runCli(wrong, ["stream.mjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(wrong, "stream.mjs")));
         expect(result.status).toBe(1);
       });
 
       it("agrees with Node where a CommonJS module requires it", () => {
-        const directory = writeFacts("stream.cjs", getRequired, false);
+        const directory = writeFacts("stream.cjs", getRequired, { isWrong: false });
         expect(runNode(directory, "stream.cjs").status).toBe(0);
         expect(getExit(runCli(directory, ["stream.cjs"]))).toEqual([0, ""]);
-        const wrong = writeFacts("stream.cjs", getRequired, true);
+        const wrong = writeFacts("stream.cjs", getRequired, { isWrong: true });
         const result = runCli(wrong, ["stream.cjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(wrong, "stream.cjs")));
         expect(result.status).toBe(1);
@@ -2647,13 +2651,13 @@ if (seen !== "${expected}") throw new Error(seen);
       `const isPending = typeof navigator !== "undefined" && navigator.scheduling !== undefined;\nconst facts = [typeof navigator, navigator === globalThis.navigator, navigator.userAgent, navigator.platform, navigator.language, isPending, String(navigator), navigator.toString === Object.prototype.toString].join("|");\n${check}\n`;
 
     it("agrees with Node", () => {
-      const directory = writeFacts("navigator.mjs", getScript, false);
+      const directory = writeFacts("navigator.mjs", getScript, { isWrong: false });
       expect(runNode(directory, "navigator.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["navigator.mjs"]))).toEqual([0, ""]);
     });
 
     it("rejects another result", () => {
-      const directory = writeFacts("navigator.mjs", getScript, true);
+      const directory = writeFacts("navigator.mjs", getScript, { isWrong: true });
       const result = runCli(directory, ["navigator.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(directory, "navigator.mjs")));
       expect(result.status).toBe(1);
@@ -2720,7 +2724,7 @@ if (seen !== "${expected}") throw new Error(seen);
 import { workerData } from "node:worker_threads";
 registerHooks({
   resolve: (specifier, context, next) => {
-    if (specifier === "@typescript/typescript6") {
+    if (specifier === "./typescript/typescript.cjs") {
       console.error(workerData?.sharedGroup === undefined ? "parent" : "group");
     }
     return next(specifier, context);
@@ -3013,13 +3017,13 @@ registerHooks({
       `const o = { valueOf() { return 1; }, toString() { return "two"; } };\nlet symbol;\ntry {\n  \`\${Symbol("s")}\`;\n} catch (error) {\n  symbol = [error instanceof TypeError, error.message].join(":");\n}\nconst facts = [\`a\${o}b\`, "a" + o + "b", \`\${o}\${o}\`, \`\${10n ** 20n}\`, \`\${-0}|\${[1, [2, 3]]}|\${null}\${undefined}\`, symbol].join("|");\n${check}\n`;
 
     it("agrees with Node", () => {
-      const directory = writeFacts("template.mjs", getText, false);
+      const directory = writeFacts("template.mjs", getText, { isWrong: false });
       expect(runNode(directory, "template.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["template.mjs"]))).toEqual([0, ""]);
     });
 
     it("rejects another result", () => {
-      const directory = writeFacts("template.mjs", getText, true);
+      const directory = writeFacts("template.mjs", getText, { isWrong: true });
       const result = runCli(directory, ["template.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(directory, "template.mjs")));
       expect(result.status).toBe(1);
@@ -3043,13 +3047,13 @@ registerHooks({
         `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
 
       it("agrees with Node", () => {
-        const directory = writeFacts("long.mjs", getText, false);
+        const directory = writeFacts("long.mjs", getText, { isWrong: false });
         expect(runNode(directory, "long.mjs").status).toBe(0);
         expect(getExit(runCli(directory, ["long.mjs"]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts("long.mjs", getText, true);
+        const directory = writeFacts("long.mjs", getText, { isWrong: true });
         const result = runCli(directory, ["long.mjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, "long.mjs")));
         expect(result.status).toBe(1);
@@ -3061,13 +3065,13 @@ registerHooks({
         `const get = (make) => {\n  try {\n    const made = make();\n    return made.length > 64 ? \`\${made.length}\` : made;\n  } catch (error) {\n    return \`\${error.constructor.name}:\${error.message}\`;\n  }\n};\nconst facts = [\n  get(() => "x".padEnd(2 ** 30, "")),\n  get(() => "x".padStart(Infinity, "")),\n  get(() => "ab".padStart(5)),\n  get(() => "ab".padEnd(5, "xy")),\n  get(() => "ab".padEnd(NaN, "xy")),\n  get(() => "x".padEnd(2 ** 29 - 24)),\n  get(() => "x".padEnd(2 ** 30)),\n  get(() => "x".padStart(Infinity)),\n  get(() => "ab".repeat(0)),\n  get(() => "".repeat(2 ** 40)),\n  get(() => "ab".repeat(2.7)),\n  get(() => "ab".repeat(NaN)),\n  get(() => "ab".repeat(-0.5)),\n  get(() => "x".repeat(2 ** 29 - 24)),\n  get(() => "x".repeat(2 ** 29)),\n  get(() => "x".repeat(-1)),\n  get(() => "x".repeat(Infinity)),\n  get(() => [1, null, undefined, true, "a", , -0, 2.5, NaN].join("-")),\n  get(() => [].join()),\n  get(() => [{ toString: () => "o" }, "p"].join("")),\n  get(() => {\n    const array = ["a", "b"];\n    Object.defineProperty(array, 1, { get: () => "g" });\n    return array.join("+");\n  }),\n  get(() => ["x".repeat(2 ** 28), "x".repeat(2 ** 28)].join("")),\n].join("|");\n${check}\n`;
 
       it("agrees with Node", () => {
-        const directory = writeFacts("edges.mjs", getText, false);
+        const directory = writeFacts("edges.mjs", getText, { isWrong: false });
         expect(runNode(directory, "edges.mjs").status).toBe(0);
         expect(getExit(runCli(directory, ["edges.mjs"]))).toEqual([0, ""]);
       });
 
       it("rejects another result", () => {
-        const directory = writeFacts("edges.mjs", getText, true);
+        const directory = writeFacts("edges.mjs", getText, { isWrong: true });
         const result = runCli(directory, ["edges.mjs"]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, "edges.mjs")));
         expect(result.status).toBe(1);
@@ -3116,13 +3120,13 @@ registerHooks({
       `const s = "x".repeat(2 ** 27 + 1);\nconst facts = [${expressions}].join("|");\n${check}\n`;
 
     it("agrees with Node", () => {
-      const directory = writeFacts("long.mjs", getText, false);
+      const directory = writeFacts("long.mjs", getText, { isWrong: false });
       expect(runNode(directory, "long.mjs").status).toBe(0);
       expect(getExit(runCli(directory, ["long.mjs"]))).toEqual([0, ""]);
     });
 
     it("rejects another result", () => {
-      const directory = writeFacts("long.mjs", getText, true);
+      const directory = writeFacts("long.mjs", getText, { isWrong: true });
       const result = runCli(directory, ["long.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(directory, "long.mjs")));
       expect(result.status).toBe(1);

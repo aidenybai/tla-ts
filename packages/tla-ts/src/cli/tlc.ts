@@ -32,6 +32,7 @@ import {
   STACK_OVERFLOW_MESSAGE,
   TlaSanyFatalError,
 } from "../errors";
+import { listEnvironmentVariables } from "../environment-variables";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import { trimJava } from "../java-string";
 import { check } from "../parallel";
@@ -514,7 +515,7 @@ const checkSpec = async (
     printer.print(
       MESSAGE_CODE.general,
       MESSAGE_LEVEL.error,
-      `${getUnexpectedException("tlc2.tool.ConfigFileException")}${formatNestedMessage(config.message, printer.isTool)}`,
+      `${getUnexpectedException("tlc2.tool.ConfigFileException")}${formatNestedMessage(config.message, { isTool: printer.isTool })}`,
     );
     printFinished();
     return EXIT_STATUS.error;
@@ -754,11 +755,7 @@ const checkSpec = async (
           code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
         hasUserFile: args.userFile !== undefined,
         systemProperties: java.systemProperties,
-        environmentVariables: new Map(
-          Object.entries(process.env).flatMap((entry): [string, string][] =>
-            entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-          ),
-        ),
+        environmentVariables: new Map(listEnvironmentVariables()),
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,
@@ -1051,7 +1048,8 @@ export const checkSpecs = async (
   }
   const dump = parsed.dump && getStateDump(parsed.dump, parsed.isDiffTrace);
   if (dump?.path.startsWith("${metadir}")) {
-    dump.path = dump.path.replaceAll("${metadir}", createMetadir(parsed));
+    const metadir = createMetadir(parsed);
+    dump.path = dump.path.replaceAll("${metadir}", () => metadir);
   }
   const dumpPath = dump?.path;
   const resumedFile = held === undefined ? 0 : getHeldFile(held);
@@ -1201,7 +1199,7 @@ export const checkSpecs = async (
           }
           const shownNotes = new Set<string>();
           const checkFile = async (
-            isLowerable: boolean,
+            options: { isLowerable: boolean },
             limitedInstances?: ReadonlyMap<string, LimitedInstance>,
             endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
@@ -1218,7 +1216,7 @@ export const checkSpecs = async (
                     ...(offset === 0 ? getHeldExports() : []),
                     ...endlessExports,
                   ]),
-                  isLowerable,
+                  isLowerable: options.isLowerable,
                   limitedInstances,
                   isClassKept:
                     parsed.invariants.length > 0 || parsed.isContinued || dump !== undefined,
@@ -1277,15 +1275,15 @@ export const checkSpecs = async (
             if (typeof status === "number") return status;
             if (typeof status === "object" && "endlessExport" in status) {
               return checkFile(
-                isLowerable,
+                { isLowerable: options.isLowerable },
                 limitedInstances,
                 new Map([...endlessExports, [status.endlessExport, status.reason]]),
               );
             }
             return status === "heap"
-              ? checkFile(false, limitedInstances, endlessExports)
+              ? checkFile({ isLowerable: false }, limitedInstances, endlessExports)
               : checkFile(
-                  isLowerable,
+                  { isLowerable: options.isLowerable },
                   new Map([
                     ...(limitedInstances ?? []),
                     ...Array.from(
@@ -1297,7 +1295,7 @@ export const checkSpecs = async (
                 );
           };
           try {
-            return await checkFile(true);
+            return await checkFile({ isLowerable: true });
           } catch (error) {
             if (!isStackOverflow(error)) throw error;
             throw isTypeScript

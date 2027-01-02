@@ -1,3 +1,4 @@
+import { isErrorNamed } from "./realm-checks";
 import {
   forEachChild,
   getChildren,
@@ -305,7 +306,7 @@ export const getIsCodeGenerationAllowed = () => {
   try {
     return Boolean(new Function(""));
   } catch (error) {
-    if (error instanceof EvalError) return false;
+    if (isErrorNamed(error, "EvalError")) return false;
     throw error;
   }
 };
@@ -780,53 +781,71 @@ const generateCompiledThunk = (generator: Generator, expression: Expression, fra
   return `H.thunk(${addReference(generator, expression)}, (context) => { const state = context.state; const next = context.next; let primed;${declarations} let applied; return ${code}; }, ${frame.context})`;
 };
 
-const generateArgumentBinding = (generator: Generator, argument: Expression, frame: Frame) => {
-  if (argument.kind === "String" || (argument.kind === "Number" && isTlcInteger(argument.value))) {
-    return addReference(generator, {
-      kind: "Value",
-      value: argument.value,
-      argument,
-      isSelf: false,
-    });
-  }
-  if (argument.kind === "Identifier" && !argument.resolution?.isSelf) {
-    const substitution = frame.substitutions.get(argument.name);
-    if (substitution !== undefined && isLocallyResolved(argument)) {
-      return generateArgumentBinding(generator, substitution.argument, substitution.frame);
+const generateArgumentBinding = (
+  generator: Generator,
+  givenArgument: Expression,
+  givenFrame: Frame,
+) => {
+  let argument = givenArgument;
+  let frame = givenFrame;
+  for (;;) {
+    if (
+      argument.kind === "String" ||
+      (argument.kind === "Number" && isTlcInteger(argument.value))
+    ) {
+      return addReference(generator, {
+        kind: "Value",
+        value: argument.value,
+        argument,
+        isSelf: false,
+      });
     }
-    const binding = frame.bindings.get(argument.name);
-    if (binding !== undefined && isLocallyResolved(argument)) return binding;
-    const local = frame.locals.get(argument.name);
-    if (local !== undefined) return `H.valueBinding(${local})`;
-    const environment = generator.environment;
-    const substitute = environment.boundSubstitutions.references.get(argument);
-    const global =
-      isLocallyResolved(argument) || substitute !== undefined
-        ? undefined
-        : findGlobalName(argument.name, environment);
-    const value =
-      global?.kind === "Value"
-        ? global.value
-        : global?.kind === "Definition" &&
-            isStrictEnvironment(environment) &&
-            getCalledBody(argument, global.definition.body, environment) === undefined
-          ? getStartupValue(global.definition, environment)
-          : undefined;
-    if (value !== undefined) {
-      return addReference(generator, { kind: "Value", value, argument: undefined, isSelf: false });
+    if (argument.kind === "Identifier" && !argument.resolution?.isSelf) {
+      const substitution = frame.substitutions.get(argument.name);
+      if (substitution !== undefined && isLocallyResolved(argument)) {
+        argument = substitution.argument;
+        frame = substitution.frame;
+        continue;
+      }
+      const binding = frame.bindings.get(argument.name);
+      if (binding !== undefined && isLocallyResolved(argument)) return binding;
+      const local = frame.locals.get(argument.name);
+      if (local !== undefined) return `H.valueBinding(${local})`;
+      const environment = generator.environment;
+      const substitute = environment.boundSubstitutions.references.get(argument);
+      const global =
+        isLocallyResolved(argument) || substitute !== undefined
+          ? undefined
+          : findGlobalName(argument.name, environment);
+      const value =
+        global?.kind === "Value"
+          ? global.value
+          : global?.kind === "Definition" &&
+              isStrictEnvironment(environment) &&
+              getCalledBody(argument, global.definition.body, environment) === undefined
+            ? getStartupValue(global.definition, environment)
+            : undefined;
+      if (value !== undefined) {
+        return addReference(generator, {
+          kind: "Value",
+          value,
+          argument: undefined,
+          isSelf: false,
+        });
+      }
     }
+    const record = argument.kind === "FieldAccess" ? argument.record : undefined;
+    const local =
+      record?.kind === "Identifier" &&
+      !(frame.substitutions.has(record.name) && isLocallyResolved(record)) &&
+      isStrictEnvironment(generator.environment)
+        ? frame.locals.get(record.name)
+        : undefined;
+    if (argument.kind === "FieldAccess" && local !== undefined) {
+      return `(H.fieldBinding(${local}, ${JSON.stringify(argument.field)}) ?? ${generateCompiledThunk(generator, argument, frame)})`;
+    }
+    return generateCompiledThunk(generator, argument, frame);
   }
-  const record = argument.kind === "FieldAccess" ? argument.record : undefined;
-  const local =
-    record?.kind === "Identifier" &&
-    !(frame.substitutions.has(record.name) && isLocallyResolved(record)) &&
-    isStrictEnvironment(generator.environment)
-      ? frame.locals.get(record.name)
-      : undefined;
-  if (argument.kind === "FieldAccess" && local !== undefined) {
-    return `(H.fieldBinding(${local}, ${JSON.stringify(argument.field)}) ?? ${generateCompiledThunk(generator, argument, frame)})`;
-  }
-  return generateCompiledThunk(generator, argument, frame);
 };
 
 const generateValueCall = (

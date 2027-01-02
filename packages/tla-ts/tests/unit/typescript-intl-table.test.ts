@@ -4,6 +4,9 @@ import { createNodeAgreement } from "../../src/typescript/spec/host-intl-data";
 import { getHostIntl } from "../../src/typescript/spec/intl";
 import { isReferenceNode } from "../../src/typescript/spec/realm";
 
+const IS_AGREED = true;
+const IS_ALONE = false;
+
 const getIntlText = (
   source: string,
   words: string[],
@@ -74,9 +77,9 @@ describe("formats Temporal values where another host's answers are Node's", () =
       'Temporal.Instant.fromEpochMilliseconds(1757249109987).toLocaleString("en")',
       'Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO("Asia/Tokyo").toLocaleString("en-US")',
     ])("gives Node's text of %s", (call) => {
-    const entries = getEntries(call, true);
+    const entries = getEntries(call, IS_AGREED);
     expect(entries.length).toBeGreaterThan(0);
-    expect(getEntries(call, false)).toEqual(expect.arrayContaining(entries));
+    expect(getEntries(call, IS_ALONE)).toEqual(expect.arrayContaining(entries));
   });
 
   it.each([
@@ -85,6 +88,6 @@ describe("formats Temporal values where another host's answers are Node's", () =
     'new Temporal.PlainTime(13, 5).toLocaleString("fr")',
     'new Temporal.PlainDate(2021, 8, 4).toLocaleString("en", { timeStyle: "short" })',
   ])("leaves out %s", (call) => {
-    expect(getEntries(call, true).length).toBeLessThan(getEntries(call, false).length);
+    expect(getEntries(call, IS_AGREED).length).toBeLessThan(getEntries(call, IS_ALONE).length);
   });
 });
