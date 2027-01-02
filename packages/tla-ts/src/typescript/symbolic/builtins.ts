@@ -918,19 +918,41 @@ export const createGlobals = (
     },
     set: (receiver, args) => setEntry(requireEntries(receiver), args[0], args[1]),
   };
-  const groupBy: Method = (_receiver, args) => {
+  const groupValues = (args: readonly JsValue[], getGroup: (key: JsValue) => JsValue[]) => {
     const callback = tools.requireFunction(args[1]);
-    const groups = heap.createObject("Map", heap.getPrototype("Map"));
-    const positions = new Map<JsValue, JsValue>();
-    groups.entries = positions;
-    const members: JsValue[][] = [];
     let index = 0;
     visitValues(iterate(heap, args[0]), (value) => {
       const key = heap.call(callback, undefined, [value, index]);
       index += 1;
+      getGroup(key).push(value);
+    });
+  };
+  const groupByKey: Method = (_receiver, args) => {
+    const groups = new Map<Key, JsValue[]>();
+    groupValues(args, (value) => {
+      const key = heap.toKey(value);
+      const group = groups.get(key) ?? [];
+      groups.set(key, group);
+      return group;
+    });
+    const grouped = heap.createObject("Object", null);
+    for (const [key, members] of groups) {
+      grouped.properties.set(key, createDataProperty(heap.createArray(members)));
+    }
+    return grouped;
+  };
+  tools.addMethods(objects.constructor, { groupBy: groupByKey });
+  const groupBy: Method = (_receiver, args) => {
+    const groups = heap.createObject("Map", heap.getPrototype("Map"));
+    const positions = new Map<JsValue, JsValue>();
+    groups.entries = positions;
+    const members: JsValue[][] = [];
+    groupValues(args, (key) => {
       const found = heap.findEntry(groups, key);
-      if (found === undefined) setEntry(groups, key, members.push([value]) - 1);
-      else members[Number(positions.get(found.key))].push(value);
+      if (found !== undefined) return members[Number(positions.get(found.key))];
+      const group: JsValue[] = [];
+      setEntry(groups, key, members.push(group) - 1);
+      return group;
     });
     for (const [key, position] of positions) {
       positions.set(key, heap.createArray(members[Number(position)]));

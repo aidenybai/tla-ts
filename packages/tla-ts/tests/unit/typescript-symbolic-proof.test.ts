@@ -255,6 +255,22 @@ return log.join() === "closed,RangeError,TypeError,TypeError,0,1,2,3,4" &&
   Map.groupBy([1, 2], () => shared).get(shared).length === 2 && Map.groupBy.length === 2 && Map.groupBy.name === "groupBy";`,
   ],
   [
+    "groups values with Object.groupBy",
+    `const log = [];
+const source = { [Symbol.iterator]: () => ({ next: () => ({ done: false, value: 1 }), return: () => { log.push("closed"); return {}; } }) };
+const describe = (run) => { try { run(); } catch (error) { log.push(error.name); } };
+describe(() => Object.groupBy(source, () => { throw new RangeError("value"); }));
+describe(() => Object.groupBy(source, () => ({ toString: () => { throw new SyntaxError("key"); } })));
+describe(() => Object.groupBy(null, () => 1));
+describe(() => Object.groupBy([1], 1));
+const mark = Symbol("mark");
+const keys = ["b", 2, mark, -0, "__proto__", null, 0];
+const groups = Object.groupBy(keys, (value, index) => { log.push(index); return value; });
+return log.join() === "closed,RangeError,closed,SyntaxError,TypeError,TypeError,0,1,2,3,4,5,6" &&
+  Object.getPrototypeOf(groups) === null && Object.keys(groups).join() === "0,2,b,__proto__,null" && groups[mark][0] === mark && groups.toString === undefined &&
+  Object.is(groups[0][0], -0) && groups[0].length === 2 && groups["__proto__"][0] === "__proto__" && Object.groupBy.length === 2 && Object.groupBy.name === "groupBy";`,
+  ],
+  [
     "passes one entry object to Object.fromEntries many times",
     `const pair = ["", 0];
 let count = 0;
@@ -2159,6 +2175,27 @@ export const isScaled = () => scale(3) === 3 || scale(3) === 6;
              /\\ holds"
     `);
   });
+
+  it.each([
+    ["holds", "(groups.same?.length ?? 0) + (groups.other?.length ?? 0) === 3", "success"],
+    ["fails", "groups.same === undefined", "invariant-violation"],
+  ])(
+    "groups values with Object.groupBy by a key that depends on the state: %s",
+    async (_name, claim, status) => {
+      const result = await checkModule(
+        compileProgram(`let count = 0;
+export const step = () => {
+  count = (count + 1) % 5;
+};
+export const isRight = () => {
+  const groups = Object.groupBy([1, 2, 3], (value) => (value === count ? "same" : "other"));
+  return ${claim};
+};
+`),
+      );
+      expect(result.status).toBe(status);
+    },
+  );
 
   it("allows for both a closed and an open iterator after Object.fromEntries fails", () => {
     const source = `${COUNTER}export const holds = () => {
