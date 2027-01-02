@@ -2203,7 +2203,7 @@ TLA.contract(put, ({ args, exit, pre }: any) => ${claim});
     ).toBe(false);
     expect(
       isProved(createReached("const seen = (held as any).other; return seen === seen;", isSame)),
-    ).toBe(false);
+    ).toBe(true);
     expect(isProved(createReached(`const seen = ${other}; return seen === seen;`, isSame))).toBe(
       true,
     );

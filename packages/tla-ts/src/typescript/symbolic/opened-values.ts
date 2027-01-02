@@ -155,6 +155,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const reopen = () => {
     hasReopened = true;
     for (const opening of openings.slice()) {
+      if (heap.isKeptResult(opening.object)) continue;
       heap.noteChange(opening.object);
       opening.fill(heap.nameUnknown(opening.path));
     }
@@ -524,7 +525,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     const candidates = [
       ...known
         .flatMap((other) => (isComparable(type, other, prototype) ? [other.object] : []))
-        .filter((object) => object.className === className && object.call === undefined),
+        .filter(
+          (object) =>
+            object.className === className &&
+            object.call === undefined &&
+            !heap.results.isNewAt(path),
+        ),
       ...listCandidates(type, path, className),
       ...(className === "Object" && prototype === undefined
         ? listOfOtherKind(type).filter((object) => !isOfOpenKind(object))

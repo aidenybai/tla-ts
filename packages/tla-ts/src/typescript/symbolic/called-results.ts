@@ -74,6 +74,8 @@ interface Given {
   isAny: boolean;
   /** Whether a run gave a new object that takes no more fields. */
   isFreezing: boolean;
+  /** Whether a run gave one of JavaScript's own objects, other than as a prototype. */
+  hasBuiltin: boolean;
   isComplete: boolean;
 }
 
@@ -129,24 +131,36 @@ export const createCalledResults = (
   const findGiven = (subject: JsValue) => {
     const objects = new Set<JsObject>();
     let isFreezing = false;
+    let hasBuiltin = false;
     const subjects = new Set([subject]);
     for (const innerSubject of subjects) {
       const known = given.get(innerSubject);
       if (known === undefined || known.isAny || !known.isComplete) return undefined;
       isFreezing ||= known.isFreezing;
+      hasBuiltin ||= known.hasBuiltin;
       for (const object of known.objects) objects.add(object);
       for (const other of known.subjects) subjects.add(other);
     }
-    return { objects, isFreezing };
+    return { objects, isFreezing, hasBuiltin };
+  };
+
+  const isSettled = (subject: JsValue) => {
+    const subjects = new Set([subject]);
+    for (const innerSubject of subjects) {
+      const known = given.get(innerSubject);
+      if (known?.isComplete !== true) return false;
+      for (const other of known.subjects) subjects.add(other);
+    }
+    return true;
   };
 
   const getVersion = (subject: JsValue) => {
     const known = findGiven(subject);
-    return `${known?.objects.size} ${known?.isFreezing}`;
+    return `${known?.objects.size} ${known?.isFreezing} ${known?.hasBuiltin}`;
   };
 
   const useGiven = (subject: JsObject) => {
-    if (given.get(subject)?.isComplete !== true && !postponed.has(running)) {
+    if (!isSettled(subject) && !postponed.has(running)) {
       postponed.add(running);
       postpone();
     }
@@ -190,10 +204,18 @@ export const createCalledResults = (
     return subject === undefined ? undefined : useGiven(subject);
   };
 
+  const isGivingNew = (call: ReplacedCall) => {
+    if (call.subject === undefined || call.former.size > 0) return false;
+    const known = useGiven(call.subject);
+    return known !== undefined && known.objects.size === 0 && !known.hasBuiltin;
+  };
+
   const addSubject = (known: Given, call: ReplacedCall) => {
     if (call.subject === undefined) known.isAny = true;
     else known.subjects.add(call.subject);
   };
+
+  const isBuiltinPart = (part: Stored) => part instanceof JsObject && heap.isBuiltin(part);
 
   const noteValue = (known: Given, value: JsValue): readonly Stored[] => {
     if (!(value instanceof JsObject)) {
@@ -203,7 +225,10 @@ export const createCalledResults = (
       else addSubject(known, source);
       return [];
     }
-    if (heap.isBuiltin(value)) return [];
+    if (heap.isBuiltin(value)) {
+      known.hasBuiltin = true;
+      return [];
+    }
     if (heap.isOld(value)) {
       known.objects.add(value);
       return [];
@@ -218,7 +243,7 @@ export const createCalledResults = (
       return [];
     }
     known.isFreezing ||= !value.isExtensible;
-    return listParts(value);
+    return listParts(value).filter((part) => part !== value.prototype || !isBuiltinPart(part));
   };
 
   const listReached = (call: ReplacedCall) => [...call.reached, ...loaded];
@@ -294,6 +319,7 @@ export const createCalledResults = (
         subjects: new Set<JsValue>(),
         isAny: false,
         isFreezing: false,
+        hasBuiltin: false,
         isComplete: false,
       };
       given.set(subject, known);
@@ -366,6 +392,14 @@ export const createCalledResults = (
       return isFound;
     },
     isOfCall: (path: string) => calls.some((call) => isPartOf(call, path)),
+    isNewAt: (path: string) => {
+      const call = calls.find((other) => isPartOf(other, path));
+      return call !== undefined && isGivingNew(call);
+    },
+    isNew: (object: JsObject) => {
+      const call = findCall(object);
+      return call !== undefined && isGivingNew(call);
+    },
     listCandidates: (path: string) => {
       const call = calls.find((other) => isPartOf(other, path));
       return call !== undefined && current.shared.has(call.path)

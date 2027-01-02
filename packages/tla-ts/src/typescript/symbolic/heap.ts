@@ -862,7 +862,10 @@ export const createHeap = (
     isPossibleProxy(object) &&
     keyChanges.some(
       (change) =>
-        change.object !== object && isAsked(change) && heap.isMaybeLinked(change.object, object),
+        change.object !== object &&
+        isAsked(change) &&
+        !heap.results.isNew(change.object) &&
+        heap.isMaybeLinked(change.object, object),
     );
 
   const isMoved = (object: JsObject, key: Key) =>
@@ -3603,6 +3606,7 @@ export const createHeap = (
     skip,
     getReach: () => interruption?.reach,
     isLent: () => isLent,
+    isKeptResult: (object: JsObject) => !hasShown && heap.results.isNew(object),
     listOutside,
     useInherited,
     isInheritedUsed: () => isInheritedUsed,

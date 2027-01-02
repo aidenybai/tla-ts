@@ -384,6 +384,27 @@ TLA.contract(read, ({ args, exit }) => exit.ok && ${claim});
   ])("take it for no NaN where (%s) makes every number an integer", (parameters, body) => {
     expect(isProved(createUse(parameters, body, "exit.value === true"))).toBe(true);
   });
+
+  it("don't take a field that the type leaves out for no NaN beside a string", () => {
+    const program = (type: string) => `
+export const run = (held: { n: ${type} }): any => { const made: any = (held as any).other; return made === made; };
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);`;
+    expect(holdsInNode(program("string"), '[{ n: "a", other: NaN }]')).toBe(false);
+    expect(isProved(program("string"))).toBe(false);
+    expect(isProved(program("number"))).toBe(true);
+  });
+
+  it.each([
+    ["Number(text)", '[1, "a"]'],
+    ["Date.parse(text)", '[1, "a"]'],
+    ["Math.sqrt(count)", '[-1, "a"]'],
+  ])("don't take %s for no NaN beside a number", (made, passed) => {
+    const program = `
+export const run = (count: number, text: string): any => { const made: any = ${made}; count; return made === made; };
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);`;
+    expect(holdsInNode(program, passed)).toBe(false);
+    expect(isProved(program)).toBe(false);
+  });
 });
 
 describe("contracts on two arguments of related classes", () => {

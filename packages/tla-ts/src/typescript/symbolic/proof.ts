@@ -1365,7 +1365,6 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
     const runNamed = (programFunction: ProgramFunction, call: () => JsValue) => {
       running = programFunction.name;
-      contracts.reset();
       try {
         return call();
       } finally {
@@ -1446,6 +1445,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
 
     const callClaim = (programFunction: ProgramFunction) =>
       heap.runCall(() => {
+        contracts.reset();
         heap.isStartingSubject = false;
         heap.skippedCause = undefined;
         try {

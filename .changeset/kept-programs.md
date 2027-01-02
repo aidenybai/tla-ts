@@ -55,6 +55,8 @@ These false claims no longer prove:
 - a claim that the result of a function with a contract isn't frozen, where the function freezes it
 - any claim after a call or a loop that changes two things with the same name to different values, such as `args[0].count` and `args[1].count`, or a variable named `result` and the result of the call
 - a claim that two arguments are different objects where the type of one has an index signature that fits a key of the other, such as `{ (): void; a: number }` and `{ [key: string]: any }`
+- a claim about the keys of an argument, such as `"count" in right`, after the function adds, deletes or redefines a key of another argument, where the caller passes a Proxy of the same object or an object that inherits from it
+- a claim about a field of the object that a function with a contract gives, after code of the caller runs, where that function gives an object of the module or a Proxy of one
 - a claim that two values are equal because their paths read the same, such as `given.inner.count` and `given["inner.count"]`, or an argument named `fill_1` and what the first call of `fill` changes
 
 A list that is also the pair of another argument, such as `number[]` and `[number, number?]`, has the length and the elements that both types allow. The prover used to stop at a write into it.
@@ -86,3 +88,5 @@ The prover no longer runs every function again when a run of one function learns
 A module list that grows with each call no longer stops a claim that doesn't read it. A program whose state doubles with each call now stops with a message, where the prover used to hang.
 
 Some correct contracts now stop where they proved before. A statement beside the unusual call changes module state in a way that the prover can't describe, such as `list.push(1)` into a module list that the contract reads. The prover already refused these contracts without the unusual call.
+
+The prover now knows that a function with a contract gives a new object where its code only makes new ones. A claim about that object no longer stops when the program changes an argument, such as `delete first.count` beside `"count" in made`.

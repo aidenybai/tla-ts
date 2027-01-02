@@ -647,6 +647,122 @@ TLA.contract(run, ({ args, exit }) => {
   });
 });
 
+describe("contracts beside a function that only makes new objects", () => {
+  const COUNT = "{ count: number }";
+  const NEW = "({ count: 1 })";
+  const create = (body: string, code = NEW, type = COUNT) => `
+const box: ${type} = { kind: "b", count: 1 } as any;
+export const getBox = () => box;
+export const make = (): ${type} => ${code};
+TLA.contract(make, ({ exit }) => exit.ok && TLA.modifies(() => []));
+export const run = (given: ${type === COUNT ? COUNT : '{ kind: "a" }'}): any => {
+  const first: any = given;
+  const made: any = make();
+  ${body}
+};
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);`;
+  const keep = (change: string, question: string) =>
+    `const before = ${question}; ${change} return before === ${question};`;
+  const WRITABLE = 'Object.getOwnPropertyDescriptor(made, "count")?.writable';
+  const BOX_PROXY =
+    "new Proxy({ count: 1 }, { preventExtensions: (target) => { (exports as any).getBox().count = 2; return Reflect.preventExtensions(target); } })";
+
+  it.each([
+    ["delete first.count;", '"count" in made'],
+    ["Object.freeze(first);", "made.count"],
+    ["first.count = 2;", "Object.isFrozen(made)"],
+    ['Object.defineProperty(first, "count", { writable: false });', WRITABLE],
+    ["delete made.count;", '"count" in first'],
+    ["delete (box as any).count;", '"count" in made'],
+  ])("prove that %s leaves %s", (change, question) => {
+    expect(isProved(create(keep(change, question)))).toBe(true);
+  });
+
+  it.each([
+    [
+      "a Proxy of an object that the module holds",
+      keep("delete (box as any).count;", '"count" in made'),
+      "new Proxy(box, {})",
+      "[{ count: 1 }]",
+    ],
+    [
+      "one whose change the caller's object shows",
+      keep("made.count = 2;", "Object.isFrozen(first)"),
+      NEW,
+      "[(() => { let asked = 0; return new Proxy({ count: 1 }, { isExtensible: (target) => { if (asked++ > 0) Object.freeze(target); return Reflect.isExtensible(target); } }); })()]",
+    ],
+    [
+      "one that run stores in the caller's object",
+      `first.other = made; ${keep("first.another;", "made.count")}`,
+      NEW,
+      "[(() => { const held: any = { count: 1 }; return Object.defineProperty(held, 'another', { get: () => held.other.count++ }); })()]",
+    ],
+  ])("don't take as unchanged %s", (_title, body, code, passed) => {
+    const program = create(body, code);
+    expect(holdsInNode(program, passed)).toBe(false);
+    expect(isProved(program)).toBe(false);
+  });
+
+  it.each([["give, make, run"], ["make, give, run"], ["make, run, give"], ["run, make, give"]])(
+    "prove it where make passes on what give makes, in the order %s",
+    (order) => {
+      const parts: Record<string, string> = {
+        give: `
+export const give = (): ${COUNT} => ${NEW};
+TLA.contract(give, ({ exit }) => exit.ok && TLA.modifies(() => []));`,
+        make: `
+export const make = (): ${COUNT} => give();
+TLA.contract(make, ({ exit }) => exit.ok && TLA.modifies(() => []));`,
+        run: `
+export const run = (given: ${COUNT}): any => {
+  const first: any = given;
+  const made: any = make();
+  ${keep("first.count = 2;", "Object.isFrozen(made)")}
+};
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);`,
+      };
+      const names = order.split(", ");
+      expect(isProved(names.map((name) => parts[name]).join(""))).toBe(true);
+    },
+  );
+
+  it("don't take the module's object for a new one", () => {
+    const body = keep("Object.freeze(first);", "made.count");
+    const type = '{ kind: "b"; count: number }';
+    expect(holdsInNode(create(body, "box", type), `[${BOX_PROXY}]`)).toBe(false);
+    expect(isProved(create(body, "box", type))).toBe(false);
+    expect(isProved(create(body, '({ kind: "b", count: 1 })', type))).toBe(true);
+  });
+
+  it("don't take an object that inherits from the argument for a new one", () => {
+    const program = (code: string) => `
+export const make = (held: ${COUNT}): ${COUNT} => ${code};
+TLA.contract(make, ({ exit }) => exit.ok && TLA.modifies(() => []));
+export const run = (given: ${COUNT}): any => {
+  const first: any = given;
+  const made: any = make(first);
+  ${keep("delete first.count;", '"count" in made')}
+};
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === true);`;
+    expect(holdsInNode(program("Object.create(held)"), "[{ count: 1 }]")).toBe(false);
+    expect(isProved(program("Object.create(held)"))).toBe(false);
+    expect(isProved(program("({ count: held.count })"))).toBe(true);
+  });
+
+  it("don't take one of JavaScript's own objects for a new one", () => {
+    const program = (code: string) => `
+export const give = (): { max: unknown } => ${code};
+TLA.contract(give, ({ exit }) => exit.ok && TLA.modifies(() => []));
+export const make = (): { max: unknown } => give();
+TLA.contract(make, ({ exit }) => exit.ok && TLA.modifies(() => []));
+export const run = (given: { max: unknown }): number => (given === make() ? 1 : 0);
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === 0);`;
+    expect(holdsInNode(program("Math"), "[Math]")).toBe(false);
+    expect(isProved(program("Math"))).toBe(false);
+    expect(isProved(program("({ max: 1 })"))).toBe(true);
+  });
+});
+
 describe("contracts that list what a function changes", () => {
   it.each([
     ["box: { in: { pair: [number, number] } }", "box.in.pair[1] = 5;"],
