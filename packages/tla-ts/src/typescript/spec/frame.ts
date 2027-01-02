@@ -188,6 +188,10 @@ type BindingNode =
   | ts.GetAccessorDeclaration
   | ts.ExportAssignment;
 
+interface SymbolKeyLinks {
+  nameType: ts.Type;
+}
+
 interface MappedType extends ts.ObjectType {
   constraintType?: ts.Type;
   modifiersType: ts.Type;
@@ -2523,47 +2527,47 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     reachedModules.set(file, module);
     return module;
   };
-  const getConstructorGroups = () => {
-    const own = [
-      ...exported.flatMap((definition): Factory[] => {
-        const returned = getReturnType(definition);
-        const signature =
-          definition.signature?.value ?? checker.getSignatureFromDeclaration(definition.node);
-        return returned === undefined || definition.method !== undefined
-          ? []
-          : getArgumentLists(
-              getParameters(definition).map((parameter) => ({
-                name: parameter.name,
-                type: parameter.type,
-                node: parameter.node.type,
-                isRest: parameter.node.dotDotDotToken !== undefined,
-                isOptional: checker.isOptionalParameter(parameter.node),
-              })),
-            ).map((parameters) => ({
-              symbol: getSymbol(definition.identifier),
-              ...(definition.imported === undefined
-                ? { path: [getBindingName(definition.identifier)] }
-                : {
-                    path: [definition.imported.name],
-                    module: getReachedModule(definition.imported.file),
-                  }),
-              isNew: false,
-              parameters,
-              returned,
-              typeParameters: signature?.getTypeParameters() ?? [],
-              runner: undefined,
-            }));
-      }),
-      ...sourceFile.statements.flatMap((statement) => {
-        const symbol =
-          isClassDeclaration(statement) &&
-          statement.name !== undefined &&
-          (ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Export) !== 0
-            ? getSymbol(statement.name)
-            : undefined;
-        return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
-      }),
-    ];
+  const getOwnConstructors = () => [
+    ...exported.flatMap((definition): Factory[] => {
+      const returned = getReturnType(definition);
+      const signature =
+        definition.signature?.value ?? checker.getSignatureFromDeclaration(definition.node);
+      return returned === undefined || definition.method !== undefined
+        ? []
+        : getArgumentLists(
+            getParameters(definition).map((parameter) => ({
+              name: parameter.name,
+              type: parameter.type,
+              node: parameter.node.type,
+              isRest: parameter.node.dotDotDotToken !== undefined,
+              isOptional: checker.isOptionalParameter(parameter.node),
+            })),
+          ).map((parameters) => ({
+            symbol: getSymbol(definition.identifier),
+            ...(definition.imported === undefined
+              ? { path: [getBindingName(definition.identifier)] }
+              : {
+                  path: [definition.imported.name],
+                  module: getReachedModule(definition.imported.file),
+                }),
+            isNew: false,
+            parameters,
+            returned,
+            typeParameters: signature?.getTypeParameters() ?? [],
+            runner: undefined,
+          }));
+    }),
+    ...sourceFile.statements.flatMap((statement) => {
+      const symbol =
+        isClassDeclaration(statement) &&
+        statement.name !== undefined &&
+        (ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Export) !== 0
+          ? getSymbol(statement.name)
+          : undefined;
+      return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
+    }),
+  ];
+  const getConstructorGroups = (own: Factory[]) => {
     const bound = new Set(
       compiled.statements.flatMap((statement) => {
         const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
@@ -3104,6 +3108,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     };
     const addGroups = (isRun: boolean) => {
       for (const isExact of [true, false]) {
+        if (uncoveredMask === 0) return;
+        constructorGroups ??= createConstructorGroups();
         for (const group of constructorGroups) {
           if (uncoveredMask === 0) return;
           const typeConstructors = group
@@ -3981,7 +3987,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : declared.toSorted(
             (left, right) =>
               getKeyPlace(left.name) - getKeyPlace(right.name) ||
-              compareNames(left.name, right.name),
+              compareNames(printField(left, declared), printField(right, declared)),
           );
     if (search.props !== undefined && properties.length === 0) {
       return getUniform({ text: `{[${getBoundName("field", mask)} \\in {} |-> TRUE]}`, size: 1 });
@@ -4089,8 +4095,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         addAssumed(group, `numbers in ${printType(type)} as ${numbers}`);
       }
       const keys = properties.map((property) => property.name);
-      const unnamed = keys.find((key) => !isNumericKey(key) && !isFieldName(key));
-      if (unnamed !== undefined) return getInfinite(type, `TLA+ can't name the field ${unnamed}`);
+      const unnamed = properties.find(
+        (property) => !isNumericKey(property.name) && !isFieldName(property.name),
+      );
+      if (unnamed !== undefined) {
+        return getInfinite(type, `TLA+ can't name the field ${printField(unnamed, properties)}`);
+      }
       const optional = properties.flatMap((property, position) =>
         property.flags & ts.SymbolFlags.Optional ? [position] : [],
       );
@@ -4251,6 +4261,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           .getPropertiesOfType(type)
           .find((other) => other.escapedName === property.escapedName)
       : checker.getPropertyOfType(type, property.name);
+  const printField = (property: ts.Symbol, properties: readonly ts.Symbol[]) => {
+    if (!property.name.startsWith("__@")) return property.name;
+    const name = checker.symbolToString(property);
+    const isShared = properties.some(
+      (other) => other !== property && checker.symbolToString(other) === name,
+    );
+    if (!isShared) return name;
+    const links: SymbolKeyLinks = Reflect.get(property, "links");
+    const declared = links.nameType.symbol.declarations?.[0];
+    if (declared === undefined) return name;
+    const declaredIn = declared.getSourceFile();
+    return `${name} of ${declaredIn.fileName}:${declaredIn.getLineAndCharacterOfPosition(declared.getStart(declaredIn)).line + 1}`;
+  };
   const hasRequiredProperties = (type: ts.Type, properties: readonly ts.Symbol[]) =>
     properties.every(
       (property) => isOptionalProperty(property) || getSameProperty(type, property) !== undefined,
@@ -4723,20 +4746,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? checker.getBaseTypes(target).flatMap((base) => [base, ...getBases(base)])
       : [];
   };
-  const constructorGroups = getConstructorGroups().map((group) => {
-    const made = new Map<ts.Symbol | undefined, Factory[]>();
-    for (const constructor of group) {
-      for (const target of new Set([
-        ...getOwnTargets(constructor.returned),
-        ...getBases(constructor.returned).map(getTarget),
-      ])) {
-        const known = made.get(target);
-        if (known === undefined) made.set(target, [constructor]);
-        else known.push(constructor);
+  const ownConstructors = getOwnConstructors();
+  let constructorGroups: Map<ts.Symbol | undefined, Factory[]>[] | undefined;
+  const createConstructorGroups = () =>
+    getConstructorGroups(ownConstructors).map((group) => {
+      const made = new Map<ts.Symbol | undefined, Factory[]>();
+      for (const constructor of group) {
+        for (const target of new Set([
+          ...getOwnTargets(constructor.returned),
+          ...getBases(constructor.returned).map(getTarget),
+        ])) {
+          const known = made.get(target);
+          if (known === undefined) made.set(target, [constructor]);
+          else known.push(constructor);
+        }
       }
-    }
-    return made;
-  });
+      return made;
+    });
   const isTotal = (node: ts.Expression): boolean => {
     if (isParenthesizedExpression(node)) return isTotal(node.expression);
     if (isPrefixUnaryExpression(node)) {
