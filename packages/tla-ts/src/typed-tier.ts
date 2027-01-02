@@ -425,7 +425,6 @@ interface TypedCheck {
   /** Whether each call of the next-state relation takes the steps of one action only. */
   isActionChosen?: boolean;
   livenessCheck: "default" | "final" | "off";
-  isHandedOver: boolean;
   workers: number;
   /** Absent when generated code runs, as it does on Node.js. */
   engine: RuleEngine | undefined;
@@ -14672,7 +14671,6 @@ export const compileStepChecks = (
         liveness: undefined,
         actions: undefined,
         livenessCheck: "off",
-        isHandedOver: false,
         workers: 1,
         engine,
         captureInitialOutput: () => {},
@@ -14714,7 +14712,6 @@ export type SteppedCheck = Omit<
   | "isDeadlockChecked"
   | "isFingerprintDistanceTaken"
   | "livenessCheck"
-  | "isHandedOver"
   | "workers"
   | "engine"
   | "captureInitialOutput"
@@ -14770,7 +14767,6 @@ export const compileSteps = (
         isDeadlockChecked: false,
         isFingerprintDistanceTaken: false,
         livenessCheck: "off",
-        isHandedOver: false,
         workers: 1,
         engine,
         captureInitialOutput: () => {},
@@ -16855,14 +16851,8 @@ const search = (
         if (error !== STOP) throw error;
       }
       statistics.generated += expansion.successors;
-      const isPeriodic = check.livenessCheck === "default" && !check.isHandedOver;
       if (violations.length > 0) {
-        if (
-          live &&
-          ((isPeriodic && live.findViolation()) || live.addState(index, state, liveSuccessors))
-        ) {
-          throw DEOPT;
-        }
+        if (live?.addState(index, state, liveSuccessors)) throw DEOPT;
         statistics.generated += violations[0].composed;
         return getResult(violations[0].queued, {
           deadlock: undefined,
@@ -16878,7 +16868,6 @@ const search = (
       }
       const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
       if (!isDeadlocked) statistics.generated += compiled.composed[0];
-      if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
       isTaken = isTakingSteps;
       const isLiveViolated = live?.addState(index, state, liveSuccessors);
       isTaken = false;

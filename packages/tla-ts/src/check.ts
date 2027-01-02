@@ -2281,7 +2281,6 @@ const searchStates = (
       isDeadlockChecked: config.checkDeadlock,
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
-      isHandedOver: isTierDeferred,
       workers: options.workers ?? 1,
       engine,
       captureInitialOutput: (enumerate) => {

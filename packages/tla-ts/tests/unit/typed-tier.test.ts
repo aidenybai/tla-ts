@@ -479,6 +479,34 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    ["a deadlock", "deadlock", "x < 2000", "INIT Init"],
+    ["a broken invariant", "invariant-violation", "TRUE", "INVARIANT Small\nINIT Init"],
+  ])(
+    "searches once where %s comes after a temporal violation that nothing reports",
+    async (_name, status, guard, setting) => {
+      const options = {
+        source: `---- MODULE Late ----
+EXTENDS Naturals
+VARIABLE x
+Init == x = 0
+Next == \\/ ${guard} /\\ x' = x + 1
+        \\/ x = 3 /\\ x' = 2
+Small == x < 2000
+Reaches == <>(x > 1990)
+====`,
+        config: `${setting}\nNEXT Next\nPROPERTY Reaches\n`,
+      };
+      const [typed, interpreted] = await Promise.all([
+        check(options),
+        check({ ...options, maxSetSize: INTERPRETED_SET_SIZE }),
+      ]);
+      expect([typed.status, typed.distinctStates]).toEqual([status, 2001]);
+      expect(typed).toEqual(interpreted);
+      expect((await checkOnTier(options)).isTierDeclined).toBe(false);
+    },
+  );
+
   it.each(["default", "final", "off"] as const)(
     "reports the progress of the %s liveness check, as the interpreter does",
     async (livenessCheck) => {
