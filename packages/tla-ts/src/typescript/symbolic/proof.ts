@@ -67,7 +67,7 @@ import {
   type ClassMember,
   type OpenedParameter,
 } from "./class-members";
-import { createClassReach } from "./class-reach";
+import { createCastSearch, createClassReach } from "./class-reach";
 import { createContracts, Refuted, Vacuous } from "./contracts";
 import { findNumberDomain } from "./number-domains";
 import { createOpenedValues } from "./opened-values";
@@ -752,6 +752,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       const tags = getTags(declaration);
       return FREE_KINDS.some((kind) => tags.has(kind));
     }),
+    isCasting: createCastSearch(checker, files),
     createParameter,
     callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
     constructOpened: (callee, args) => contracts.constructOpened(callee, args),
@@ -790,6 +791,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.isMaybeSame = values.isMaybeSame;
   heap.isMaybeOfClass = values.isMaybeOfClass;
   heap.isOutOfReach = values.isOutOfReach;
+  heap.isOfOtherClass = values.isOfOtherClass;
   heap.isMaybeHost = values.isMaybeHost;
   heap.hasStartingLength = values.hasStartingLength;
   heap.requireListLength = values.requireListLength;

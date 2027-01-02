@@ -19,7 +19,7 @@ export const isProved = (program: string) => {
   }
 };
 
-/** Whether a program's contract holds in Node for the arguments that an expression makes. */
+/** Whether a program's last contract holds in Node for the arguments that an expression makes. */
 export const holdsInNode = (program: string, given: string): unknown => {
   const code = `"use strict";
 const claims: any[] = [];
@@ -27,8 +27,8 @@ const TLA = { contract: (called: any, claim: any) => claims.push({ called, claim
 ${program}
 const args: any[] = ${given};
 let exit: any;
-try { exit = { ok: true, value: claims[0].called(...args) }; } catch (error) { exit = { ok: false, error }; }
-claims[0].claim({ args, exit }) === true;`;
+try { exit = { ok: true, value: claims.at(-1).called(...args) }; } catch (error) { exit = { ok: false, error }; }
+claims.at(-1).claim({ args, exit }) === true;`;
   const options = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext };
   return runInNewContext(ts.transpile(code, options), { exports: {} });
 };

@@ -51,6 +51,8 @@ export interface OpenedValuesOptions {
   findClass: (declaration: ts.ClassLikeDeclaration) => FoundClass | undefined;
   /** Whether a caller can hold an instance of a class. */
   isReachable: (declaration: ts.ClassLikeDeclaration) => boolean;
+  /** Whether the program's own code may give a value a type that the value doesn't have. */
+  isCasting: () => boolean;
   createParameter: (path: string, domain: string) => string;
   callOpened: (callee: JsObject, receiver: JsValue, args: readonly JsValue[]) => JsValue;
   constructOpened: (callee: JsObject, args: readonly JsValue[]) => JsValue;
@@ -683,6 +685,19 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     return false;
   };
 
+  const isOfOtherOwner = (object: JsObject, property: ts.Symbol) => {
+    const declared = property.valueDeclaration;
+    const owner = declared && ts.findAncestor(declared, ts.isClassDeclaration);
+    if (owner === undefined || !isHidden(property) || !ts.isSourceFile(owner.parent)) return false;
+    const found = options.findClass(owner);
+    const prototype = found && heap.getOwn(found.created, "prototype");
+    return (
+      prototype?.kind === "data" &&
+      prototype.value instanceof JsObject &&
+      !isExtending(object, prototype.value)
+    );
+  };
+
   const listPrivateFields = (found: FoundClass | undefined) =>
     (found?.listFields() ?? []).filter((field) => field.key instanceof PrivateName);
 
@@ -982,6 +997,12 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
     getElementType,
     getType: (object: JsObject) => functionTypes.get(object),
     isMaybeSame,
+    isOfOtherClass: (object: JsObject, argument: JsObject) =>
+      argument.isInstance &&
+      listTypes(argument)
+        .flatMap((type) => type.getProperties())
+        .some((property) => isOfOtherOwner(object, property)) &&
+      !options.isCasting(),
     isOutOfReach: (object: JsObject) => object.isInstance && listTypes(object).some(isOutOfReach),
     isMaybeOfClass: (object: JsObject, declaration: ts.ClassLikeDeclaration) =>
       isOfOpenKind(object) &&

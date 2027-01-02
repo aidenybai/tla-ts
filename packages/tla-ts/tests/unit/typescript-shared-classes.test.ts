@@ -89,3 +89,79 @@ describe("contracts on a class instance and an object that may be the same", () 
     expect(isProved(create(PLAIN, "{ a: number; extra: number }", body, claim))).toBe(true);
   });
 });
+
+const PRIVATE_BOX = "class Box { id = 1; private pin = 1; get() { return this.pin; } }";
+const PRIVATE_TWO = "class Two { id = 1; private pin = 1; get() { return this.pin; } }";
+const PARENT = "class Base { private pin = 1; get() { return this.pin; } }";
+
+const compareResult = (classes: string, picked: string) => `${classes}
+const NONE: Two = new Two();
+Object.freeze(NONE);
+export const getNone = () => NONE;
+export const pick = (): Box => ${picked};
+TLA.contract(pick, ({ exit }) => exit.ok && exit.value.id === 1 && TLA.modifies(() => []));
+export const run = () => ((pick() as object) === NONE ? 0 : 1);
+TLA.contract(run, ({ exit }) => exit.ok && exit.value === 1);`;
+
+describe("contracts on a result of a class and an object of another class", () => {
+  it.each([
+    ["private", `${PRIVATE_BOX}\n${PRIVATE_TWO}`],
+    ["protected", `${PRIVATE_BOX}\n${PRIVATE_TWO}`.replaceAll("private", "protected")],
+    [
+      "#private",
+      `${PRIVATE_BOX}\n${PRIVATE_TWO}`
+        .replaceAll("private pin", "#pin")
+        .replaceAll("this.pin", "this.#pin"),
+    ],
+    [
+      "private next to those of a shared parent",
+      `${PARENT}
+class Box extends Base { id = 1; private own = 1; read() { return this.own; } }
+class Two extends Base { id = 1; private own = 1; read() { return this.own; } }`,
+    ],
+  ])("knows that they differ where the classes have %s members", (_title, classes) => {
+    expect(isProved(compareResult(classes, "new Box()"))).toBe(true);
+  });
+
+  it.each([
+    ["have no private members", "class Box { id = 1; }\nclass Two { id = 1; }", "NONE"],
+    ["extend each other", `${PRIVATE_BOX}\nclass Two extends Box {}`, "NONE"],
+    [
+      "share the parent that has the private member",
+      `${PARENT}\nclass Box extends Base { id = 1; }\nclass Two extends Base { id = 1; }`,
+      "NONE",
+    ],
+    [
+      "come from one class expression",
+      `const create = () => class { id = 1; private pin = 1; get() { return this.pin; } };
+const Box = create();
+const Two = create();
+type Box = InstanceType<typeof Box>;
+type Two = InstanceType<typeof Two>;`,
+      "NONE",
+    ],
+    ["differ and a cast hides it", `${PRIVATE_BOX}\n${PRIVATE_TWO}`, "NONE as unknown as Box"],
+    [
+      "differ and a descriptor hides it",
+      `${PRIVATE_BOX}\n${PRIVATE_TWO}`,
+      'Object.getOwnPropertyDescriptor({ at: NONE }, "at")?.value',
+    ],
+    [
+      "differ and a type guard hides it",
+      `${PRIVATE_BOX}
+${PRIVATE_TWO}
+const isBox = (value: object): value is Box => value !== null;
+const choose = (value: object) => (isBox(value) ? value : new Box());`,
+      "choose(NONE)",
+    ],
+    [
+      "differ and a comment hides it",
+      `${PRIVATE_BOX}\n${PRIVATE_TWO}`,
+      "{\n  // @ts-expect-error\n  return NONE;\n}",
+    ],
+  ])("asks whether they're the same where the classes %s", (_title, classes, picked) => {
+    const program = compareResult(classes, picked);
+    expect(holdsInNode(program, "[]")).toBe(false);
+    expect(isProved(program)).toBe(false);
+  });
+});

@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { getFunction, getReturned, skipCasts } from "../context";
 import { getValueSymbol } from "../proof-translate";
-import { isStatic } from "./read-state";
+import { isHelper, isHelperCall, isStatic } from "./read-state";
 
 const PRIMITIVES =
   ts.TypeFlags.StringLike |
@@ -20,6 +20,45 @@ interface Place {
   /** Whether a constructor makes the value, which then has no other class. */
   isMade?: boolean;
 }
+
+/** Creates the check whether the program's own code may give a value a type that the value doesn't have. */
+export const createCastSearch = (checker: ts.TypeChecker, files: readonly ts.SourceFile[]) => {
+  let answer: boolean | undefined;
+
+  const isCast = (node: ts.Node) => {
+    if (node.kind === ts.SyntaxKind.AnyKeyword || ts.isTypePredicateNode(node)) return true;
+    if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+      return (
+        !ts.isConstTypeReference(node.type) &&
+        !checker.isTypeAssignableTo(
+          checker.getTypeAtLocation(node.expression),
+          checker.getTypeAtLocation(node.type),
+        )
+      );
+    }
+    return (
+      ts.isExpression(node) &&
+      !ts.isPrivateIdentifier(node) &&
+      (checker.getTypeAtLocation(node).flags & ts.TypeFlags.Any) !== 0
+    );
+  };
+
+  const findCast = () => {
+    if (files.some((file) => /@ts-(?:expect-error|ignore|nocheck)/.test(file.text))) return true;
+    const pending: ts.Node[] = [...files];
+    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+      if (isHelper(node) || isHelperCall(node)) continue;
+      if (isCast(node)) return true;
+      ts.forEachChild(node, (child) => void pending.push(child));
+    }
+    return false;
+  };
+
+  return () => {
+    answer ??= findCast();
+    return answer;
+  };
+};
 
 /** Creates the check whether a caller can hold an instance of a class, going by the types of the exports. */
 export const createClassReach = (

@@ -311,6 +311,8 @@ interface Hooks {
   isMaybeOfClass: (object: JsObject, declaration: ts.ClassLikeDeclaration) => boolean;
   /** Whether a type names a class with private members that no caller can make, and so can't add to. */
   isOutOfReach: (object: JsObject) => boolean;
+  /** Whether an argument's type names a class with private members that an object isn't of. */
+  isOfOtherClass: (object: JsObject, argument: JsObject) => boolean;
   noteGiven: (object: JsObject, type: ts.Type) => void;
   /** Whether a caller may pass one of JavaScript's own objects for an object that it gives. */
   isMaybeHost: (argument: JsObject, host: JsObject) => boolean;
@@ -2618,6 +2620,7 @@ export const createHeap = (
 
   const isArgument = (object: JsObject, argument: JsObject) => {
     if (argument.opened === undefined || !heap.handed.has(object)) return false;
+    if (heap.isOfOtherClass(object, argument)) return false;
     if (test(getUnknown(`${argument.opened} === ${getLabel(object)}`, "isSame"))) return true;
     heap.handed.setApart(object);
     return false;
@@ -3255,6 +3258,7 @@ export const createHeap = (
     isMaybeSame: () => false,
     isMaybeOfClass: () => false,
     isOutOfReach: () => false,
+    isOfOtherClass: () => false,
     noteGiven: (object, type) => {
       object.givenType = type;
     },
