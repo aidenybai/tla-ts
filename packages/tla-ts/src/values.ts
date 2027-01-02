@@ -9216,8 +9216,8 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
 export const getEntry = (functionValue: FunctionValue, key: Value) => {
   const domain = functionValue.domain;
   if (domain.length > 0 && domain.length <= 16 && domain.length === functionValue.range.length) {
-    for (let i = 0; i < domain.length; i++) {
-      if (domain[i] === key) return functionValue.range[i];
+    for (let index = 0; index < domain.length; index++) {
+      if (domain[index] === key) return functionValue.range[index];
     }
   }
   const position = findDomainPosition(functionValue, key);

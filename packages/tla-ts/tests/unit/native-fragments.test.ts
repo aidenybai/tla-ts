@@ -5,7 +5,7 @@ import { TlaStepEngineFallback } from "../../src/errors";
 import type { Environment } from "../../src/evaluate";
 import { createCheckEnvironment } from "../../src/search";
 import { getFragment, runFragment, type NativePorts } from "../../src/step-engine/native-code";
-import { toTla } from "../../src/step-engine/native-values";
+import { Raw } from "../../src/step-engine/native-values";
 
 const nest = (condition: Expression): Expression => {
   let nested = condition;
@@ -114,7 +114,7 @@ describe("a fragment that reads a table where the table holds its argument", () 
         "Outer@ProgramCode",
       );
       if (!fragment) throw new Error("Outer has no native code");
-      expect(toTla(runFragment(fragment, [1])), condition).toBe(expected);
+      expect(runFragment(fragment, [1]), condition).toEqual(new Raw(expected));
     }
   });
 });
