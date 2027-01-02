@@ -26,7 +26,6 @@ export interface Slice {
   /** The definitions in the order TLA+ needs them, each a unit of text. */
   units: string[];
   defined: ReadonlySet<string>;
-  recursive: ReadonlySet<string>;
   /** The axioms that unfold each recursive operator where its recursion finishes. */
   unfoldings: ReadonlyMap<string, Unfolding>;
   /** Each definition that the roots reach, as the slice renders it. */
@@ -278,7 +277,6 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
   const isCutName = new Set(cut.map((param) => param.name));
   const units: string[] = [];
   const defined = new Set<string>();
-  const recursive = new Set<string>();
   const unfoldings = new Map<string, Unfolding>();
   for (const component of getComponents(graph, options.roots)) {
     const members = component.filter((name) => !isCutName.has(name));
@@ -297,7 +295,6 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
         return getShape(name, definition?.kind === "Operator" ? definition.params.length : 0);
       });
       units.push(`RECURSIVE ${shapes.join(", ")}`);
-      for (const name of members) recursive.add(name);
     }
     for (const name of members) {
       const pooled = pool.get(name);
@@ -339,7 +336,6 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
     cut,
     units,
     defined,
-    recursive,
     unfoldings,
     definitions: new Map(
       [...graph.keys()].flatMap((name) => {

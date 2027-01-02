@@ -1,7 +1,6 @@
 import type { TlcVersion } from "../tlc/version";
 import { CORE_STANDARD_MODULES, TLC_GET_ALL } from "./core-modules";
 
-export { TLC_GET_ALL };
 import { REAL_TIME, REALS, TOOLBOX } from "../bundled-modules";
 
 const BAGS = `----------------------------- MODULE Bags --------------------------------

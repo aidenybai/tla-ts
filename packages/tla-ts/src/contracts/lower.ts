@@ -1510,7 +1510,6 @@ export const createLowering = (program: SpecProgram) => {
     enterBody,
     expand,
     getFormulaLambda,
-    lowerDefinition: applyDefinition,
     lowerIndex,
     lowerInstanceConstants,
     getCallable,
