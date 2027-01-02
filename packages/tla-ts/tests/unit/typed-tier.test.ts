@@ -828,6 +828,18 @@ Inv == TRUE`,
       [37, 9, 3],
     ],
     [
+      "membership in the domain of a function that keeps its keys",
+      "level",
+      `Init == level = [n \\in {1, 3} |-> [user \\in Users |-> 0]]
+Next == \\E n \\in 0..3, user \\in Users \\cup {"u3"} :
+    IF n \\in DOMAIN level
+    THEN /\\ user \\notin (DOMAIN level[n]) \\ {"u2"}
+         /\\ level' = [level EXCEPT ![n] = [other \\in DOMAIN @ |-> IF user \\in DOMAIN @ THEN 1 ELSE 2]]
+    ELSE n > 1 /\\ level' = level
+Inv == \\A n \\in 0..3 : n \\in {0, 2} \\cup DOMAIN level`,
+      [64, 9, 3],
+    ],
+    [
       "a record looked up in a set of functions",
       "level, seen",
       `Init == level = [u \\in Users |-> [a \\in Areas |-> 2]] /\\ seen = {}
@@ -912,6 +924,30 @@ Inv == level.chat = level.files`,
         isTierDeclined: true,
         counts: [2, 2, 2],
         message: `Evaluating invariant Inv failed.\n${message}`,
+      });
+    },
+  );
+
+  it.each([
+    ["an interval", "1..2", 'check if the value:\n"u1"\nis in the integer interval 1..2'],
+    ["a set of integers", "{1, 2}", 'compare string "u1" with non-string:\n2'],
+  ])(
+    "reports a string looked up in a domain written as %s as TLC does",
+    async (_title, keys, message) => {
+      expect(
+        await checkOnTier({
+          source: getAccessModule(
+            "level",
+            `Init == level = [n \\in ${keys} |-> 0]
+Next == \\E n \\in 0..2 : n \\in DOMAIN level /\\ level' = [level EXCEPT ![n] = 1]
+Inv == level[1] = 0 \\/ "u1" \\notin DOMAIN level`,
+          ),
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        }),
+      ).toEqual({
+        isTierDeclined: true,
+        counts: [2, 3, 2],
+        message: `Evaluating invariant Inv failed.\nAttempted to ${message}`,
       });
     },
   );

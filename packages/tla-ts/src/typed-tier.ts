@@ -986,6 +986,7 @@ interface Plains {
   isVaried: boolean;
   isGuessed: boolean;
   isInitCompiled: boolean;
+  isFixedDomainTested: boolean;
 }
 
 const createRecComparator = (
@@ -5611,13 +5612,21 @@ const compileMembership = (
     }
     if (isInnerBuiltin && operator === "DOMAIN") {
       const target = compileValue(program, setExpression.args[0], frame);
-      const keys = compileKeys(target);
-      if (keys)
+      const isFixedDomain = !compileKeys(target) && resolveType(target.type).kind === "Fn";
+      if (isFixedDomain) program.plains.isFixedDomainTested = true;
+      if (isFixedDomain || compileKeys(target)) {
         return compileSetMembership(
           program,
           element,
-          hoistValue(program, keys, setExpression.args[0], frame, hoisted),
+          hoistValue(
+            program,
+            compileDomain(program, target),
+            setExpression.args[0],
+            frame,
+            hoisted,
+          ),
         );
+      }
       const type = resolveType(target.type);
       const name = getName(program, "e");
       if (type.kind === "Seq") {
@@ -6751,6 +6760,29 @@ const SET_OPERATIONS = new Map<string, { mask: string; helper: ComparerHelper }>
   ["\\", { mask: "& ~", helper: "difference" }],
 ]);
 
+const compileDomain = (program: Program, target: Compiled): Compiled => {
+  const keys = compileKeys(target);
+  if (keys) return keys;
+  const resolved = resolveType(target.type);
+  if (resolved.kind !== "Seq" && resolved.kind !== "Fn") throw UNSUPPORTED;
+  const type: SetType = {
+    kind: "Set",
+    element: resolved.kind === "Fn" ? resolved.key : createInt(true),
+  };
+  return {
+    type,
+    emit: () => {
+      const current = resolveType(target.type);
+      if (current.kind === "Map") return `(${target.emit()})[0]`;
+      if (current.kind === "Fn") {
+        const innerDomain = toPlain(createSet(current.domain), type, program.plains);
+        return `(${target.emit()}, ${getPlainCode(program, innerDomain)})`;
+      }
+      return `H.${isMask(type, program.plains) ? "range" : "interval"}(1, (${target.emit()}).length)`;
+    },
+  };
+};
+
 const compileBuiltin = (
   program: Program,
   expression: Expression & { kind: "Apply" },
@@ -6809,27 +6841,7 @@ const compileBuiltin = (
     };
   }
   if (operator === "DOMAIN" && args.length === 1) {
-    const target = compileValue(program, args[0], frame);
-    const keys = compileKeys(target);
-    if (keys) return keys;
-    const resolved = resolveType(target.type);
-    if (resolved.kind !== "Seq" && resolved.kind !== "Fn") throw UNSUPPORTED;
-    const type: SetType = {
-      kind: "Set",
-      element: resolved.kind === "Fn" ? resolved.key : createInt(true),
-    };
-    return {
-      type,
-      emit: () => {
-        const current = resolveType(target.type);
-        if (current.kind === "Map") return `(${target.emit()})[0]`;
-        if (current.kind === "Fn") {
-          const innerDomain = toPlain(createSet(current.domain), type, program.plains);
-          return `(${target.emit()}, ${getPlainCode(program, innerDomain)})`;
-        }
-        return `H.${isMask(type, program.plains) ? "range" : "interval"}(1, (${target.emit()}).length)`;
-      },
-    };
+    return compileDomain(program, compileValue(program, args[0], frame));
   }
   if (operator === ":>" && args.length === 2) {
     const key = compileValue(program, args[0], frame);
@@ -11452,6 +11464,7 @@ const runPasses = <Result>(
           recPools: new Map(),
           recPoolList: [],
           isInitCompiled: false,
+          isFixedDomainTested: false,
           statistics: createSearchCounts(),
           ...flags,
         });
@@ -11495,6 +11508,7 @@ const runPasses = <Result>(
       isVaried: false,
       isGuessed: false,
       isInitCompiled: true,
+      isFixedDomainTested: false,
     });
   } catch (error) {
     if (
@@ -11587,6 +11601,7 @@ export const enumerateTypedFilter = (
 
 const CHUNK_STATES = 2048;
 const WORKER_HANDOFF_CHUNK = 512;
+const LATE_HANDOFF_STATES = 50_000;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -12358,6 +12373,7 @@ const search = (
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
+    if (plains.isFixedDomainTested && statistics.generated < LATE_HANDOFF_STATES) return index;
     if (!isPoolLoaded) {
       const fingerprinter = isFingerprinted ? getStateFingerprinter().code : undefined;
       if (isFingerprinted && fingerprinter === undefined) {
