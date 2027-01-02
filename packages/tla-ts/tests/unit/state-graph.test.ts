@@ -200,6 +200,11 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Layouts.dump")).toBe(readTlcDump("Layouts.dump"));
   });
 
+  it("lays out values nested 7, 20 and 200 levels deep like -dump", async () => {
+    const dump = await dumpFixture("state-graph", "Nesting", { path: "Nesting.dump" });
+    expect(dump.written.get("Nesting.dump")).toBe(readTlcDump("Nesting.dump"));
+  });
+
   it("writes the stuttering steps of a liveness check like TLC 1.7.4, and plain edge labels", async () => {
     const options = { version: "1.7.4" } as const;
     const dot = await dumpFixture(

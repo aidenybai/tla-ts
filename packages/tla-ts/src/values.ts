@@ -1647,6 +1647,9 @@ export const setViewText = (
   return state;
 };
 
+export const getViewText = (state: Record<string, Value>, level?: number) =>
+  viewTexts.get(state)?.(level);
+
 const aliasNames = new WeakMap<Record<string, Value>, string>();
 const aliasedStates = new WeakMap<Record<string, Value>, () => Record<string, Value>>();
 
@@ -11398,6 +11401,13 @@ const formatLazyParameters = (source: LazyFunctionSource) => {
   return writer.parts.join("");
 };
 
+export const getEmptyFunctionText = (value: Value) => {
+  const functionClass = getFunctionClass(value);
+  if (functionClass === "tuple") return "<<>>";
+  if (isVersion174) return "<< >>";
+  return functionClass === "record" ? "[]" : "<<>>";
+};
+
 const writeFunction = (
   writer: ValueWriter,
   value: FunctionValue | LazyFunctionValue,
@@ -11405,12 +11415,7 @@ const writeFunction = (
   isStrict: boolean,
   isNormalized: boolean,
 ): void => {
-  if (functionValue.domain.length === 0 && isVersion174 && getFunctionClass(value) !== "tuple") {
-    return writeText(writer, "<< >>");
-  }
-  if (functionValue.domain.length === 0 && getFunctionClass(value) === "record") {
-    return writeText(writer, "[]");
-  }
+  if (functionValue.domain.length === 0) return writeText(writer, getEmptyFunctionText(value));
   const isRangeNormalized = isNormalized && getFunctionClass(value) !== "lambda";
   if (isSequenceDomain(functionValue.domain)) {
     if (functionValue.range.every((item) => typeof item === "number")) {
@@ -11664,16 +11669,13 @@ const formatJava = (format: string, args: string[]) => {
   return isFitting ? text : undefined;
 };
 
-const formatPrettyValue = (value: Value) => prettyPrint(formatValue(value));
-
 export const formatState = (
   state: Record<string, Value>,
   previous?: Record<string, Value>,
   level?: number,
-  formatVariable: (value: Value, variable: string) => string = formatPrettyValue,
 ) => {
-  const getViewText = previous ? undefined : viewTexts.get(state);
-  if (getViewText) return getViewText(level);
+  const viewText = previous ? undefined : getViewText(state, level);
+  if (viewText !== undefined) return viewText;
   const entries = Object.entries(state);
   const alias = aliasNames.get(state);
   const isFormatted = alias !== undefined && "_format" in state;
@@ -11691,7 +11693,7 @@ export const formatState = (
         !previous || entry[0] === ALIAS_EVAL_ERROR || !isUnchanged(previous[entry[0]], entry[1]),
     )
     .map((entry) => {
-      const valueText = formatVariable(entry[1], entry[0]);
+      const valueText = prettyPrint(formatValue(entry[1]));
       if (!isFormatted) return `${entries.length === 1 ? "" : "/\\ "}${entry[0]} = ${valueText}\n`;
       const text = formatJava(format, [entry[0], valueText]);
       if (text === undefined) {

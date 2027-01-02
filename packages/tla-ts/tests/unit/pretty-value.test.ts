@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { prettyPrint } from "../../src/pretty-print";
-import { createValueFormatter } from "../../src/pretty-value";
+import { PrettyWriter } from "../../src/pretty-value";
 import {
   createFunction,
   createModelValue,
@@ -25,6 +25,14 @@ const ATOMS: Value[] = [
 ];
 
 const ODD_ATOMS: Value[] = [
+  "é",
+  "control \u0001",
+  "line\nfeed\f\r",
+  { kind: "Interval", low: 1, high: 12 },
+  { kind: "Interval", low: -1, high: 2 },
+  { kind: "Interval", low: 1, high: 0 },
+  { kind: "InfiniteSet", name: "Nat" },
+  -2147483648,
   'a "quoted" word',
   "tab\t",
   "back\\slash",
@@ -60,7 +68,28 @@ const getValues = (atoms: Value[], count: number): Value[] =>
     ];
   });
 
-describe("createValueFormatter", () => {
+const nest = (levels: number, leaf: Value) => {
+  let value = leaf;
+  for (let level = 1; level <= levels; level++) {
+    if (level % 50 === 7) value = createFunction([[level, value]]);
+    else if (level % 50 === 6) value = createFunction([[value, level]]);
+    else if (level % 50 === 5) {
+      value = createRecord([
+        ["inner", value],
+        ["level", level],
+      ]);
+    } else value = level % 2 === 0 ? createSet([value]) : createTuple([value]);
+  }
+  return value;
+};
+
+const write = (value: Value) => {
+  const writer = new PrettyWriter();
+  writer.writeValue(value);
+  return new TextDecoder().decode(writer.takeBytes());
+};
+
+describe("PrettyWriter", () => {
   it("lays out a value as prettyPrint lays out its text", () => {
     const words = Array.from({ length: 80 }, (_value, length) => "w".repeat(length));
     const values = [
@@ -70,9 +99,16 @@ describe("createValueFormatter", () => {
       ...words.map((word) => createFunction([[createTuple([0, createTuple([word, 1])]), 0]])),
       createWrittenRecord(["a", "type"], [1, 0], ["request", 1], ["type", "a"]),
     ];
-    const formatVariable = createValueFormatter();
-    expect(values.map((value, index) => formatVariable(value, `variable${index}`))).toEqual(
-      values.map((value) => prettyPrint(formatValue(value))),
-    );
+    expect(values.map(write)).toEqual(values.map((value) => prettyPrint(formatValue(value))));
+  });
+
+  it.each([7, 20, 200, 5000])("lays out a value nested %i levels deep", (levels) => {
+    const values = [
+      nest(levels, 0),
+      nest(levels, "a text that is long enough to wrap on its own line"),
+      nest(levels, createModelValue("not_wrapped")),
+      nest(levels, 'a "quoted" word'),
+    ];
+    for (const value of values) expect(write(value)).toBe(prettyPrint(formatValue(value)));
   });
 });

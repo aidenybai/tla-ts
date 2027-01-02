@@ -1,8 +1,8 @@
 import { TlaDumpLimitError, TlaDumpSizeError } from "./errors";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "./java-hash";
-import { createValueFormatter } from "./pretty-value";
+import { PrettyWriter } from "./pretty-value";
 import type { TlcVersion } from "./tlc/version";
-import { formatState, type Value } from "./values";
+import { formatState, getViewText, type Value } from "./values";
 
 const IS_LABELED = true;
 const IS_NOT_LABELED = false;
@@ -76,12 +76,25 @@ const PIECE_LENGTH = 2 ** 20;
 // Deviation from TLC: it writes a dump of any length, but Node's writeSync refuses a longer buffer.
 const MAX_DUMP_BYTES = 2 ** 31 - 1;
 const ENCODER = new TextEncoder();
+const DECODER = new TextDecoder();
+
+const createDumpPieces = () => {
+  const pieces: Uint8Array[] = [];
+  let byteCount = 0;
+  return {
+    add: (piece: Uint8Array) => {
+      pieces.push(piece);
+      byteCount += piece.length;
+      if (byteCount > MAX_DUMP_BYTES) throw new TlaDumpSizeError(MAX_DUMP_BYTES);
+    },
+    getAll: () => pieces,
+  };
+};
 
 const createDumpText = (): DumpText => {
-  const pieces: Uint8Array[] = [];
+  const pieces = createDumpPieces();
   let texts: string[] = [];
   let textLength = 0;
-  let byteCount = 0;
   return {
     append: (text) => {
       texts.push(text);
@@ -90,11 +103,9 @@ const createDumpText = (): DumpText => {
       const piece = ENCODER.encode(texts.join(""));
       texts = [];
       textLength = 0;
-      pieces.push(piece);
-      byteCount += piece.length;
-      if (byteCount > MAX_DUMP_BYTES) throw new TlaDumpSizeError(MAX_DUMP_BYTES);
+      pieces.add(piece);
     },
-    getPieces: () => [...pieces, texts.join("")],
+    getPieces: () => [...pieces.getAll(), texts.join("")],
   };
 };
 
@@ -125,13 +136,31 @@ const getLabelRecord = (state: GraphState) => state.getAlias() ?? state.getRecor
 const toDotLabel = (text: string) => escapeDotString(text).replaceAll("\n", "\\n");
 
 const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter => {
-  const text = createDumpText();
-  const formatVariable = createValueFormatter();
+  const pieces = createDumpPieces();
+  const writer = new PrettyWriter();
   let stateCount = 0;
+  let lastStateEnd = 0;
   const writeState = (state: GraphState) => {
     stateCount++;
-    const stateText = formatState(state.getRecord(), undefined, undefined, formatVariable);
-    text.append(["State ", stateCount, ":\n", stateText, "\n"].join(""));
+    writer.length = lastStateEnd;
+    const record = state.getRecord();
+    writer.writeText("State ");
+    writer.writeNumber(stateCount);
+    writer.writeText(":\n");
+    const viewText = getViewText(record);
+    if (viewText === undefined) {
+      const names = Object.keys(record);
+      for (let index = 0; index < names.length; index++) {
+        if (names.length > 1) writer.writeText("/\\ ");
+        writer.writeText(names[index]);
+        writer.writeText(" = ");
+        writer.writeValue(record[names[index]]);
+        writer.writeText("\n");
+      }
+    } else writer.writeText(viewText);
+    writer.writeText("\n");
+    if (writer.length >= PIECE_LENGTH) pieces.add(writer.takeBytes());
+    lastStateEnd = writer.length;
   };
   const writeSuccessor = (_state: GraphState, successor: GraphState, isSeen: boolean) => {
     if (!isSeen) writeState(successor);
@@ -142,7 +171,12 @@ const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter =
     writeUnlabeledSuccessor: writeSuccessor,
     writeConstrained: () => {},
     writeStuttering: writeState,
-    close: () => writeFile?.(dump.path, joinPieces(text.getPieces())),
+    close: () => {
+      writer.length = lastStateEnd;
+      const rest = writer.takeBytes();
+      const all = pieces.getAll();
+      writeFile?.(dump.path, joinPieces([...all, all.length === 0 ? DECODER.decode(rest) : rest]));
+    },
   };
 };
 
