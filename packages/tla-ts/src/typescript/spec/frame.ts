@@ -329,6 +329,7 @@ interface Domain {
   text: string;
   size: number;
   isTagged?: boolean;
+  leftOut?: Infinite;
 }
 
 interface Guard {
@@ -493,6 +494,7 @@ interface DomainSearch {
 
 interface FieldSearch {
   isHeldOptional?: (position: number) => boolean;
+  isLeftOut?: (position: number) => boolean;
   isMethod?: boolean;
 }
 
@@ -561,6 +563,7 @@ interface Infinite {
   reason: string;
   // Whether TLC can't compare the values, which tla-ts could list.
   isIncomparable?: boolean;
+  unbuilt?: ts.Type;
 }
 
 type ShapeKind = "model" | "boolean" | "number" | "bigint" | "string" | "set" | "function";
@@ -660,6 +663,7 @@ const UNLISTED_KINDS = [
   ANY_KIND,
   "unknown",
   "a function",
+  "a class",
   "an instance of a class",
   "an object with methods",
 ];
@@ -955,6 +959,12 @@ const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" i
 
 const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
+
+const isDeclarationValue = (type: ts.Type) =>
+  isObjectType(type) &&
+  (type.objectFlags & ts.ObjectFlags.Anonymous) !== 0 &&
+  ((type.getSymbol()?.flags ?? 0) & ts.SymbolFlags.Type) !== 0 &&
+  ((type.getSymbol()?.flags ?? 0) & ts.SymbolFlags.Value) !== 0;
 
 // HACK: only these internal fields say which type parameter a mapped type maps over.
 const isMappedType = (type: ts.Type): type is MappedType =>
@@ -1923,6 +1933,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getTag = (definition: Exported) =>
     [...definition.tags.keys()].find((candidate) => VALUE_TAGS.has(candidate));
 
+  const leaveOut = (domain: Domain | Infinite, group: number) => {
+    if (!isUnlisted(domain) || domain.unbuilt === undefined) return domain;
+    addAssumed(group, `values that hold no ${printType(domain.unbuilt)}, which tla-ts can't build`);
+    addAssumed(group, PARTIAL_NOTE);
+    return { text: "{}", size: 0, leftOut: domain };
+  };
   const findDomains = (
     types: readonly ts.Type[],
     nodes: readonly (ts.TypeNode | undefined)[],
@@ -1939,10 +1955,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         isMethod: fieldSearch.isMethod,
       });
       const previous = found;
-      found = mapRungs(mask, [previous, domains], (index) => {
+      found = mapRungs(mask, [previous, domains], (index, group) => {
         const before = previous[index];
         if (!Array.isArray(before)) return before;
-        const domain = domains[index];
+        const domain =
+          fieldSearch.isLeftOut?.(position) === true
+            ? leaveOut(domains[index], group)
+            : domains[index];
         return isUnlisted(domain) ? domain : [...before, domain];
       });
     }
@@ -2728,12 +2747,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const end = getSubstitutionEnd(type);
     return end.isOpen ? (getConstraint(end.type) ?? end.type) : end.type;
   };
-  const getGivenArguments = (returned: ts.Type, type: ts.Type) =>
-    getTarget(returned) === getTarget(type)
+  const getGivenArguments = (returned: ts.Type, type: ts.Type) => {
+    if (isDeclarationValue(returned) !== isDeclarationValue(type)) return undefined;
+    return getTarget(returned) === getTarget(type)
       ? getTypeArguments(returned)
       : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
         ? checker.getTypeArguments(returned)
         : undefined;
+  };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     const returned = constructor.returned;
     const given = getGivenArguments(returned, type);
@@ -3555,7 +3576,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return mapRungs(mask, [constructed.domains, expanded, retried.domains], (index, group) => {
       const built = constructed.domains[index];
       const listed = expanded[index];
-      if (built === undefined) return retried.domains[index] ?? listed;
+      if (built === undefined) {
+        return (
+          retried.domains[index] ??
+          (isUnlisted(listed) && isDeclarationValue(type) ? { ...listed, unbuilt: type } : listed)
+        );
+      }
       if ((constructed.partialMask & (1 << index)) === 0 || isUnlisted(listed)) return built;
       const listedId = listedIds.get(type) ?? listedIds.size;
       listedIds.set(type, listedId);
@@ -3716,28 +3742,44 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         otherTypes.map((inner) => inner.member),
         otherTypes.map((inner) => inner.node),
         mask,
-        { isMethod: search.isMethod },
+        { isMethod: search.isMethod, isLeftOut: () => true },
       );
       return mapRungs(mask, [listedOthers], (index, group): Domain | Infinite => {
-        const others = listedOthers[index];
-        if (!Array.isArray(others)) return others;
+        const domains = listedOthers[index];
+        if (!Array.isArray(domains)) return domains;
+        const others = domains.filter((domain) => domain.leftOut === undefined);
+        const leftOut = domains.find((domain) => domain.leftOut !== undefined)?.leftOut;
+        if (leftOut !== undefined && others.length === 0 && literalTypes.length === 0) {
+          return leftOut;
+        }
+        const listedTypes = otherTypes.filter(
+          (_inner, position) => domains[position].leftOut === undefined,
+        );
+        const kindTypes =
+          leftOut === undefined
+            ? type.types
+            : type.types.filter(
+                (member) =>
+                  literalTypes.includes(member) ||
+                  listedTypes.some((inner) => inner.member === member),
+              );
         const getUnionKind = (taggedTypes: readonly ts.Type[]) =>
           getCommonKind(
-            type.types.map((member) => (taggedTypes.includes(member) ? "function" : member)),
+            kindTypes.map((member) => (taggedTypes.includes(member) ? "function" : member)),
           );
-        const constructed = otherTypes.flatMap((inner, position) =>
+        const constructed = listedTypes.flatMap((inner, position) =>
           others[position].isTagged === true ? [inner.member] : [],
         );
         const isTaggable =
           getUnionKind(constructed) === undefined &&
           literalTypes.every((member) => MODEL_LITERALS.has(getLiteral(member) ?? "")) &&
-          otherTypes.every(
+          listedTypes.every(
             (inner, position) =>
               others[position].isTagged === true || TAGGED_KINDS.has(getValueKind(inner.member)),
           );
         const tagged = isTaggable
           ? others.map((other, position) => {
-              const kind = getValueKind(otherTypes[position].member);
+              const kind = getValueKind(listedTypes[position].member);
               if (other.isTagged === true || kind === "bigint") return other;
               const value = getBoundName("value", group);
               return {
@@ -3747,7 +3789,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             })
           : others;
         const unionKind = getUnionKind(
-          isTaggable ? otherTypes.map((inner) => inner.member) : constructed,
+          isTaggable ? listedTypes.map((inner) => inner.member) : constructed,
         );
         if (unionKind === "endless") {
           return { type, reason: "holds types that grow without end" };
@@ -3813,6 +3855,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         isTypeReference(type) ? checker.getTypeArguments(type) : [],
         getArgumentNodes(type, search.node),
         mask,
+        { isLeftOut: () => !checker.isTupleType(type) },
       );
       const flags =
         isTypeReference(type) && isTupleTarget(type.target) ? type.target.elementFlags : [];
@@ -3864,7 +3907,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         node: getArgumentNodes(type, search.node)[0],
       });
       return mapRungs(mask, [elements, RUNGS], (index, group) => {
-        const element = elements[index];
+        const element = leaveOut(elements[index], group);
         if (isUnlisted(element)) return element;
         addAssumed(
           group,
@@ -3990,7 +4033,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (keyedValue !== undefined) {
       const values = findSizedDomain(keyedValue, mask);
       return mapRungs(mask, [values, RUNGS], (index, group): Domain | Infinite => {
-        const value = values[index];
+        const value = leaveOut(values[index], group);
         if (isUnlisted(value)) return value;
         const strings = STRING_VALUES.slice(0, RUNGS[index].length);
         const keys = `{${strings.map(formatString).join(", ")}}`;
@@ -4021,7 +4064,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return declaration !== undefined && isClassLike(declaration);
       })
     ) {
-      return getUniform(getInfinite(type, "tla-ts can't list the instances of a class"));
+      return getUniform(
+        getInfinite(
+          type,
+          objectTypes.some(isDeclarationValue)
+            ? "tla-ts passes no class as a value"
+            : "tla-ts can't list the instances of a class",
+        ),
+      );
     }
     const fieldTypes = properties.map((property) => checker.getTypeOfSymbol(property));
     const fieldNodes = properties.map((property) => {
@@ -4041,6 +4091,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     const listedFields = findDomains(fieldTypes, fieldNodes, mask, {
       isHeldOptional: isOptionalField,
+      isLeftOut: isOptionalField,
       isMethod: true,
     });
     const outerNumbers = numberRung;
@@ -4054,6 +4105,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       numberRung = narrower;
       const narrowed = findDomains(fieldTypes, fieldNodes, largeMask, {
         isHeldOptional: isOptionalField,
+        isLeftOut: isOptionalField,
         isMethod: true,
       });
       numberRung = outerNumbers;
@@ -5091,7 +5143,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return undefined;
     if (type.getCallSignatures().length > 0) return "a function";
     const declaration = type.getSymbol()?.valueDeclaration;
-    if (declaration !== undefined && isClassLike(declaration)) return "an instance of a class";
+    if (declaration !== undefined && isClassLike(declaration)) {
+      return isDeclarationValue(type) ? "a class" : "an instance of a class";
+    }
     return hasMethods(type) ? "an object with methods" : undefined;
   };
   // The kind of a union's value that TLC compares only with values of its kind.
