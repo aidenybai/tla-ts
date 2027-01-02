@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getWritten, getWrittenRoots } from "./frame";
+import { getWritten, getWrittenRoots } from "./state-writes";
 
 const COPYING_METHODS = new Set(["concat", "filter", "map", "slice", "toReversed", "toSorted"]);
 const COLLECTIONS = new Set(["Map", "Set"]);
