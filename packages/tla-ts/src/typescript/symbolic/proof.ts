@@ -113,6 +113,7 @@ import {
   type MemberKey,
   type Stored,
 } from "./values";
+import { isSuspending } from "./written-only";
 
 const MOST_DECISIONS = 200;
 
@@ -127,6 +128,8 @@ const MOST_PUSHES = 8;
 class Restart {}
 
 class RunAgain extends Restart {}
+
+class Postponed extends RunAgain {}
 
 interface Decision {
   test: Value;
@@ -348,7 +351,9 @@ const createExplorer = (entry: ts.SourceFile) => {
       .map((decision) => `${decision.isTaken ? "" : "~"}${decision.key}`)
       .join(" & ");
 
-  return { decide, explore, isKnownTrue, getPath };
+  const listAnswers = (start: number) => (decisions ?? []).slice(start, position);
+
+  return { decide, explore, isKnownTrue, getPath, listAnswers, countAnswers: () => position };
 };
 
 type SkipReason = "temporal" | "unread";
@@ -453,8 +458,7 @@ const readFunctions = (
         .getTypeOfSymbolAtLocation(symbol, entry)
         .getCallSignatures()
         .some(
-          (signature) =>
-            signature.parameters.length === 0 && isBooleanType(signature.getReturnType()),
+          (signature) => signature.parameters.length === 0 && isReturning(signature, isBooleanType),
         ));
   const isStateless = hasFree && !listed.some((held) => isInvariantSymbol(held.symbol));
   const readFunction = (held: ListedExport): ProgramFunction[] => {
@@ -532,11 +536,11 @@ const readFunctions = (
         type,
       };
     });
-    const returnType = signatures[0].getReturnType();
     const isInvariant = tags.has("invariant");
+    const isBoolean = isInvariant || isReturning(signatures[0], isBooleanType);
     return [
       {
-        kind: isInvariant || isBooleanType(returnType) ? "invariant" : "action",
+        kind: isBoolean ? "invariant" : "action",
         text: "",
         held,
         opened: [],
@@ -544,9 +548,9 @@ const readFunctions = (
         node,
         value,
         parameters,
-        isBoolean: isInvariant || isBooleanType(returnType),
+        isBoolean,
         isDropping: isInvariant,
-        isMaybeBoolean: parameters.length === 0 && isMaybeBooleanType(returnType),
+        isMaybeBoolean: parameters.length === 0 && isReturning(signatures[0], isMaybeBooleanType),
       },
     ];
   };
@@ -562,11 +566,21 @@ const readFunctions = (
   });
 };
 
+const isReturning = (signature: ts.Signature, isMember: (type: ts.Type) => boolean) => {
+  const declaration = signature.declaration;
+  const isPromise =
+    declaration !== undefined &&
+    !ts.isJSDocSignature(declaration) &&
+    declaration.type === undefined &&
+    isSuspending(declaration);
+  return !isPromise && isMember(signature.getReturnType());
+};
+
 const listBooleanSignatures = (checker: ts.TypeChecker, symbol: ts.Symbol, entry: ts.SourceFile) =>
   checker
     .getTypeOfSymbolAtLocation(symbol, entry)
     .getCallSignatures()
-    .filter((signature) => isBooleanType(signature.getReturnType()));
+    .filter((signature) => isReturning(signature, isBooleanType));
 
 const getLabel = (programFunction: ProgramFunction) =>
   programFunction.member === undefined
@@ -635,6 +649,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   const stepping = new Set<string>();
   const usingChannels = new Set<string>();
   const hostsOfCalls = new Map<string, JsObject[]>();
+  const handedToCalls = new Map<string, (JsObject | Cell)[]>();
   const skippingCalls = new Set<string>();
   const restrictingCalls = new Set<string>();
   let running = "";
@@ -673,6 +688,26 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     (term) => {
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
+    },
+    {
+      count: explorer.countAnswers,
+      getPath: explorer.getPath,
+      listSince: (start) => {
+        const facts = new Map([...unknowns].map((fact) => [fact[1].name, fact[0]]));
+        return explorer.listAnswers(start).map((decision) => ({
+          key: [
+            decision.key,
+            ...[...decision.key.matchAll(/\w+/g)].flatMap((name) => facts.get(name[0]) ?? []),
+          ].join(" "),
+          isTaken: decision.isTaken,
+        }));
+      },
+    },
+    () => {
+      throw new RunAgain();
+    },
+    () => {
+      throw new Postponed();
     },
     isLanguageFile
       ? (name, value) => pinned.add(`${name} is ${JSON.stringify(value)} as the program loads`)
@@ -1071,6 +1106,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         );
         object.term = term;
         object.givenType = type;
+        values.noteLength(object);
         return object;
       }
       if (listMembers(type) === undefined) infinite.push(term);
@@ -1140,6 +1176,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         ) {
           return [];
         }
+        if (heap.results.isCovered(after)) return [];
         const value = shapes.settle(after, getOrigin(cell));
         return known?.value instanceof Choice &&
           value instanceof Choice &&
@@ -1152,6 +1189,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         getChange({ kind: "binding", binding: change[0] }, change[1], change[0].value),
       );
       for (const [object, before] of changed.objects) {
+        if (heap.results.isCovered(object)) continue;
         if (heap.hasLostFields(object) && (isWhole(object) || !hasSameShape(object, before))) {
           heap.loseObject(object);
           throw new Restart();
@@ -1258,7 +1296,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         })),
         ...[...changed.objects].flatMap((change) =>
           [...change[0].properties].flatMap((property) =>
-            heap.isLostField(change[0], property[0])
+            heap.isLostField(change[0], property[0]) || heap.results.isCovered(change[0])
               ? []
               : [
                   {
@@ -1285,6 +1323,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
               : undefined
             : before;
         if (place === undefined && isSame(known, item.value)) continue;
+        if (heap.results.isCovered(item.value)) continue;
+        if (item.value instanceof Choice) heap.resolve(item.value);
         if (
           place === undefined ||
           !shapes.isCovering(
@@ -1475,6 +1515,25 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         hostsOfCalls.set(label, [...hosts, host]);
         throw new RunAgain();
       };
+      let starting: readonly Opened[] = [];
+      const readStarting = (held: JsObject | Cell) =>
+        held instanceof JsObject
+          ? held
+          : heap.resolve(starting.find((item) => isSameCell(item.cell, held))?.value);
+      heap.listHanded = () =>
+        (handedToCalls.get(label) ?? []).flatMap((held) => {
+          const value = readStarting(held);
+          return value instanceof JsObject ? [value] : [];
+        });
+      heap.useHanded = (object) => {
+        if (heap.listHanded().includes(object)) return;
+        const isHolding = (item: Opened) =>
+          item.value instanceof Choice && item.value.member?.value === object;
+        const held = object.isCopy ? starting.find(isHolding)?.cell : object;
+        if (held === undefined) return;
+        handedToCalls.set(label, [...(handedToCalls.get(label) ?? []), held]);
+        throw new RunAgain();
+      };
       const isClaim =
         programFunction.isDropping || isFree(programFunction.kind) || isStepping(programFunction);
       heap.noteGiven = (object, type) => {
@@ -1501,11 +1560,13 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         skippingCalls.add(label);
         if (hasCallerRead) throw new RunAgain();
       };
+      heap.results.start(label, values.isOfType);
       const paths = explorer.explore(() => {
         heap.node = programFunction.node;
         let opened: ReturnType<typeof openPlaces> | undefined;
         try {
           opened = openPlaces(news, isWithoutChannels);
+          starting = opened;
           const result = callClaim(programFunction);
           if (programFunction.isDropping) {
             const holds = !contracts.didBreak() && heap.test(getTruth(result));
@@ -1560,6 +1621,8 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         }
       });
       if (heap.isRestCounted && cause !== undefined) throw cause;
+      if (heap.results.finish(paths.some((path) => path.outcome?.isVacuous !== true)))
+        throw new RunAgain();
       return paths;
     };
 
@@ -1761,6 +1824,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         } catch (error) {
           if (!(error instanceof RunAgain)) throw error;
           forget();
+          if (error instanceof Postponed) return undefined;
         }
       }
     };
@@ -1816,12 +1880,14 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
       for (let news = waiting.pop(); news !== undefined; news = waiting.pop()) {
         for (const programFunction of functions) {
           if (programFunction.isBoolean) continue;
-          waiting.push(...runOrSkip(programFunction, news).widened.news);
+          const result = runOrSkip(programFunction, news) ?? runOrSkip(programFunction, news);
+          waiting.push(...(result?.widened.news ?? []));
         }
       }
     };
 
     const runAll = () => {
+      heap.results.startRuns();
       let round = 0;
       const runs = new Map<ProgramFunction, Path[]>();
       const seen = new Map<ProgramFunction, number>();
@@ -1829,17 +1895,34 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         const frozenCount = heap.frozen.size;
         const memberCount = countMembers(places);
         let isWider = false;
-        for (const programFunction of functions) {
+        const waiting = [...functions];
+        for (const programFunction of waiting) {
           const count = widenCount + heap.frozen.size;
-          if (seen.get(programFunction) === count) continue;
+          const isOutdated = heap.results.isStale(getLabel(programFunction));
+          if (seen.get(programFunction) === count && !isOutdated) continue;
           const result = runOrSkip(programFunction);
+          if (result === undefined) {
+            waiting.push(programFunction);
+            continue;
+          }
           seen.set(programFunction, count);
           runs.set(programFunction, result.paths);
           if (result.widened.isWider) isWider = true;
           followNews(result.widened.news);
           if (isStale || heap.countLost() > lostCount) throw new Restart();
         }
-        if (!isWider && heap.frozen.size === frozenCount) return runs;
+        if (
+          !isWider &&
+          heap.frozen.size === frozenCount &&
+          !functions.some((innerFunction) => heap.results.isStale(getLabel(innerFunction)))
+        ) {
+          return new Map(
+            functions.flatMap((innerFunction) => {
+              const paths = runs.get(innerFunction);
+              return paths === undefined ? [] : [[innerFunction, paths] as const];
+            }),
+          );
+        }
         if (countMembers(places) === memberCount) round++;
         if (round === MOST_ROUNDS) {
           throw new TlaTypeScriptError(

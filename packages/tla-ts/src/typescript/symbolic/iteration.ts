@@ -136,6 +136,9 @@ export const iterate = (
     heap.getOwn(heap.getPrototype("String"), Symbol.iterator);
     return heap.toText(value)[Symbol.iterator]();
   }
+  if (value !== undefined && value === heap.claimedArguments?.list) {
+    return iterateBuiltin(heap, value, "values");
+  }
   const iterator = callForObject(heap, method ?? heap.get(value, Symbol.iterator), value, []);
   heap.requireDescribed(iterator);
   const next = heap.get(iterator, "next");

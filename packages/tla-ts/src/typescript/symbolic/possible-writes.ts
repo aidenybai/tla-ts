@@ -10,7 +10,7 @@ const GLOBAL_NAMES = Object.getOwnPropertyNames(globalThis)
   .join("|");
 
 const MENTION = new RegExp(
-  `(?<![\\w$.#])(?!Symbol\\.[\\w$]+(?![\\w$]|\\s*=[^=]))(?:${GLOBAL_NAMES})(?![\\w$]|(?:\\.(?!getPrototypeOf\\b|constructor\\b|__proto__\\b)[\\w$]+)*\\()(?<!(?<![\\w$.#])(?:extends|instanceof|new|typeof)\\s+(?:${GLOBAL_NAMES}))|__proto__|getPrototypeOf|\\bconstructor\\b(?!\\()`,
+  `(?<![\\w$.#])(?!Symbol\\.[\\w$]+(?![\\w$]|\\s*=[^=]))(?:${GLOBAL_NAMES})(?![\\w$]|(?:\\.(?!getPrototypeOf\\b|constructor\\b|__proto__\\b)[\\w$]+)*\\()(?<!(?<![\\w$.#])(?:extends|instanceof|new|typeof)\\s+[\\w$]+)|__proto__|getPrototypeOf|\\bconstructor\\b(?!\\()`,
 );
 
 /** Whether a text names one of JavaScript's own objects outside a call, a check or a class that extends it. */

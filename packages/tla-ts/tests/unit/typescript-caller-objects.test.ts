@@ -4,6 +4,13 @@ import { TlaTypeScriptError } from "../../src/errors";
 import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 import { holdsInNode } from "./contract-harness";
 
+interface Held {
+  start: string;
+  type: string;
+  store: string;
+  test: string;
+}
+
 const translate = (code: string, files: Record<string, string> = {}) =>
   compileSymbolicProofSpec({
     source: desugar(`import { TLA } from "tla";\n${code}`, "/spec.ts", "prove"),
@@ -969,13 +976,6 @@ TLA.contract(run, ({ exit }) => !exit.ok || exit.value === 1);
 });
 
 describe("contracts on an argument and an object that an earlier call made", () => {
-  interface Held {
-    start: string;
-    type: string;
-    store: string;
-    test: string;
-  }
-
   const HELD: [string, Held][] = [
     ["a variable", { start: "{ id: 0 }", type: "Key", store: "held = key;", test: "held === key" }],
     ["a list", { start: "[]", type: "Key[]", store: "held = [key];", test: "held[0] === key" }],
@@ -1001,4 +1001,18 @@ TLA.contract(find, ({ exit }) => exit.value === false);`;
       expect(isProved(program)).toBe(false);
     },
   );
+});
+
+describe("laws on a record that may be a list", () => {
+  it.each([
+    ["held.length >= 0", "TRUE"],
+    ["held.length >= 1", "~isOfKind \\/ ~(held.length \\in 0 .. 4294967295) \\/ held.length >= 1"],
+  ])("know the length of a list in %s", (test, claim) => {
+    const source = translate(
+      `export const isLong = (held: { length: number }): boolean => (Array.isArray(held) ? ${test} : true);
+TLA.contract(isLong, ({ exit }) => exit.ok);`,
+    );
+    expect(source).toMatch(/\nisLong\(held[^\n]* ==\n/);
+    expect(source).toContain(` ==\n  ${claim}\n`);
+  });
 });

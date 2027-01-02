@@ -2,6 +2,7 @@ import type ts from "@typescript/typescript6";
 import { ENGINE_OVERFLOW, TlaTypeScriptError, TlaUnknownValueError } from "../../errors";
 import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getPresent } from "../../get-present";
+import { createCalledResults, type Answers } from "./called-results";
 import { createHandedObjects } from "./handed-objects";
 import { isInHelper } from "./read-state";
 import type { LostField, Reach } from "./skipped-code";
@@ -442,6 +443,9 @@ export const createHeap = (
   getUnknown: (fact: string, name: string, questions?: readonly Question[]) => Symbolic,
   listPlaces: (text: string) => void,
   listRecord: (term: string) => void,
+  answers: Answers,
+  restart: () => never,
+  postpone: () => never,
   addPinned?: (name: string, value: number | string) => void,
 ) => {
   let count = 0;
@@ -489,7 +493,6 @@ export const createHeap = (
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
-  /** Nothing while a built-in runs, which may catch an error and close an iterator. */
   let handling: Handling | undefined = { start: 0, isEscaped: true, split: undefined };
   let labels = new Map<JsObject | symbol, string>();
   let possible: PossibleSamples = new Map();
@@ -771,6 +774,8 @@ export const createHeap = (
 
   const isOld = (object: { id: number }) => object.id < boundary;
 
+  const isBuiltin = (object: JsObject) => object.id < builtinCount;
+
   const isNaming = (object: JsObject, key: MemberKey | undefined) =>
     object.host !== undefined &&
     object.host !== Object.prototype &&
@@ -787,8 +792,8 @@ export const createHeap = (
         heap.node,
       );
     }
-    const isLent = lentHosts.has(object);
-    if (object.host !== undefined && boundary > 0 && !isLent && key !== "stackTraceLimit") {
+    const isLentHost = lentHosts.has(object);
+    if (object.host !== undefined && boundary > 0 && !isLentHost && key !== "stackTraceLimit") {
       const isKnown = key !== undefined && !(key instanceof PrivateName);
       const keys = isKnown && !isPrototype(object.host) ? lostKeys.named : lostKeys.builtins;
       if (isKnown || heap.isCallRunning?.() === true) keys.add(isKnown ? key : ANY_KEY);
@@ -798,13 +803,14 @@ export const createHeap = (
     }
     const isChannelList = heap.channelLists.has(object);
     hasSubscribed ||= isChannelList;
-    if (!isChannelList && !isLent && (object.host !== undefined || object.id < builtinCount)) {
+    if (!isChannelList && !isLentHost && (object.host !== undefined || object.id < builtinCount)) {
       hasWrittenBuiltins = true;
       hasChangedBuiltins ||= !isNaming(object, key);
     }
+    heap.results.noteWritten(object);
     recordObject(object);
     isShared ||= isOld(object) || isFromCaller(object);
-    if (object.isCopy) heap.handed.noteCopy(key instanceof PrivateName ? undefined : key);
+    if (object.isCopy) heap.handed.noteCopy(object, key instanceof PrivateName ? undefined : key);
     if (!isOld(object)) return;
     written.add(object);
     if (!objects.has(object)) objects.set(object, copyState(object));
@@ -2450,12 +2456,29 @@ export const createHeap = (
         (!entry[1].isConfigurable && (entry[1].kind === "accessor" || !entry[1].isWritable)),
     );
 
+  const lock = (object: JsObject) => {
+    object.isExtensible = false;
+    for (const [key, property] of object.properties) {
+      if (key instanceof PrivateName) continue;
+      object.properties.set(key, {
+        ...property,
+        isConfigurable: false,
+        ...(property.kind === "data" ? { isWritable: false } : {}),
+      });
+    }
+  };
+
   const isFrozen = (object: JsObject): boolean => {
     if (object.proxy !== undefined) {
       if (getTrap(object, "isExtensible") === undefined && object.proxy.target.isExtensible) {
         return false;
       }
       throw refuse("Object.isFrozen of a proxy");
+    }
+    if (heap.results.isResult(object) && !isLocked(object)) {
+      if (heap.results.isNeverFrozen(object)) return false;
+      if (!decide(getUnknown(`${getOpenedPath(object)} is frozen`, "isFrozen"))) return false;
+      lock(object);
     }
     return (
       isLocked(object) ||
@@ -2486,7 +2509,7 @@ export const createHeap = (
 
   const freeze = (value: JsValue) => {
     requireOfAnyKind(value);
-    if (isMaybeProxy(value)) runHiddenCode("what a freeze throws");
+    if (isPossibleProxy(value)) runHiddenCode("what a freeze throws");
     if (isOfAnyKind(value) && testObject(value)) {
       runHiddenCode("what a freeze throws");
       frozenArguments.add(value.key);
@@ -2495,6 +2518,7 @@ export const createHeap = (
     if (!(value instanceof JsObject) || isLocked(value)) return value;
     if (value.proxy !== undefined) throw refuse("Object.freeze of a proxy");
     if (isSharable(value)) {
+      heap.results.noteWritten(value);
       freezeCount += 1;
       frozenSince.add(value);
       if (value.term === undefined) frozen.add(value);
@@ -2505,15 +2529,7 @@ export const createHeap = (
     }
     touch(value);
     noteRestricted(value);
-    value.isExtensible = false;
-    for (const [key, property] of value.properties) {
-      if (key instanceof PrivateName) continue;
-      value.properties.set(key, {
-        ...property,
-        isConfigurable: false,
-        ...(property.kind === "data" ? { isWritable: false } : {}),
-      });
-    }
+    lock(value);
     return value;
   };
 
@@ -2742,16 +2758,28 @@ export const createHeap = (
     return value;
   };
 
+  const isPossibleProxy = (value: JsValue) =>
+    isMaybeProxy(value) && !(value instanceof JsObject && heap.results.isOwn(value));
+
   const requireApart = (argument: JsObject, key: Key, value: JsValue) => {
-    const isMaybeChanged = heap.handed.isMaybeChanged(argument, key, value, {
-      objects,
-      isKeySkipped: isCopySkipped(key),
-      isSkipped: (object, name) =>
-        hasSkipped() &&
-        !(isLocked(object) && object.properties.get(name)?.kind === "data") &&
-        (isUnread(object) || (typeof name === "string" && isUnreadField(object, name))),
-    });
-    if (isMaybeChanged) {
+    const isResult = heap.results.isResult(argument);
+    const changed =
+      heap.handed.findChanged(argument, key, value, {
+        objects,
+        isResult,
+        isApart: (object) => heap.results.areApart(argument, object),
+        isSkipped: (object, name) =>
+          hasSkipped() &&
+          !(isLocked(object) && object.properties.get(name)?.kind === "data") &&
+          (isUnread(object) || (typeof name === "string" && isUnreadField(object, name))),
+      }) ??
+      heap.handed.findChangedCopy(
+        argument,
+        key,
+        (object) => isResult && heap.listHanded().includes(object),
+      );
+    if (changed !== undefined) heap.useHanded(changed);
+    if (changed !== undefined || (heap.handed.isHandedKey(key) && isCopySkipped(key))) {
       throw refuseValue(
         `${getOpenedPath(argument)}${getKeyLabel(key)} after a write to an object that a caller may pass there`,
       );
@@ -2767,6 +2795,10 @@ export const createHeap = (
       if (isPrimitive(left) && isPrimitive(right)) return left === right;
       if (heap.pending !== undefined && (left === heap.pending || right === heap.pending)) {
         throw new Pending();
+      }
+      if (left !== right && left instanceof JsObject && right instanceof JsObject) {
+        heap.results.noteCompared(left, right);
+        if (heap.results.areApart(left, right)) return false;
       }
       if (isApart(left, right) || isApart(right, left)) return false;
       const isOpen =
@@ -3246,8 +3278,9 @@ export const createHeap = (
     handed: createHandedObjects({
       resolve,
       isOld,
-      isBuiltin: (object) => object.id < builtinCount,
+      isBuiltin,
     }),
+    results: createCalledResults(answers, { isOld, isBuiltin, resolve, loaded }, restart, postpone),
     ...hooks,
     isWritten: (object: JsObject) => listWritten(0).objects.has(object),
     mark,
@@ -3342,6 +3375,8 @@ export const createHeap = (
     useChannels: (): void => undefined,
     useHost: (_host: JsObject): void => undefined,
     listHosts: (): readonly JsObject[] => [],
+    useHanded: (_object: JsObject): void => undefined,
+    listHanded: (): readonly JsObject[] => [],
     listHosted: () => hosted,
     lendHost: (host: JsObject) => {
       lentHosts.set(host, new Set());
@@ -3366,7 +3401,7 @@ export const createHeap = (
       if (boundary > 0) addedSymbols.set(symbol, callCount);
     },
     addStack,
-    isBuiltin: (object: JsObject) => object.id < builtinCount,
+    isBuiltin,
     settleBuiltins: () => {
       builtinCount = count;
     },
@@ -3461,6 +3496,7 @@ export const createHeap = (
     convertUnknown,
     runCallerCode,
     changeArguments,
+    isPossibleProxy,
     runHiddenCode,
     share: () => {
       isShared = true;
@@ -3582,6 +3618,7 @@ export const createHeap = (
       endsOfTexts.clear();
       frozenSince.clear();
       heap.handed.reset();
+      heap.results.reset();
       keysOfCallers.clear();
       argumentsOfKeys.clear();
       lentHosts.clear();

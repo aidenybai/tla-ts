@@ -49,6 +49,10 @@ These false claims no longer prove:
 - a claim that `arguments.length` counts an optional argument which the caller left out
 - a claim that `{ ...value }` or `value.name` never throws, where the type of `value` doesn't declare what it reads
 - a claim about `value instanceof Box` after the program replaces `Box.prototype`, or where `Box` is a bound class
+- a claim that takes the result of a function with a contract for a new object, where the function may give an object that the program already holds
+- any claim after a call whose contract says that it gives or stores an object that the prover took for another one, such as `exit.value === NONE`
+- a claim that `TLA.modifies(() => [])` holds for a function that writes an element of a tuple inside an argument
+- a claim that the result of a function with a contract isn't frozen, where the function freezes it
 
 A list that is also the pair of another argument, such as `number[]` and `[number, number?]`, has the length and the elements that both types allow. The prover used to stop at a write into it.
 
@@ -71,6 +75,8 @@ The prover now follows a generator that a `for` loop, a spread or `yield*` runs 
 The prover now follows `String`, `Number`, `+`, a template and `==` where they convert a function or a list of the caller, whose own methods may throw or give any text. It knows that such a value may give a BigInt, as in `-value`. It also follows `"key" in value` for a value of any type.
 
 The prover also reads an argument of type `unknown`, `{}` or `object` as the object that the program finds it equal to, as in `value === (item as any)`.
+
+A contract can now read an argument after a write to an object that an export gives to callers, as in `held.count = 5; return given.count`. The prover checks both the case where the argument is that object and the case where it isn't.
 
 The prover no longer runs every function again when a run of one function learns something that only this function uses.
 

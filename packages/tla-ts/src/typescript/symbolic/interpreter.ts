@@ -323,7 +323,7 @@ const isPropertyName = (node: ts.Identifier) => {
   );
 };
 
-const readUsage = (root: ts.Node): Usage => {
+export const readUsage = (root: ts.Node): Usage => {
   let hasThis = false;
   let hasSuper = false;
   let isCallRead = false;

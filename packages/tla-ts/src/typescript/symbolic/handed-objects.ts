@@ -18,15 +18,17 @@ interface Written {
   /** The objects of the module that the running call wrote, as they were before. */
   objects: ReadonlyMap<JsObject, Pick<JsObject, "properties">>;
   isSkipped: (object: JsObject, key: Key) => boolean;
-  /** Whether skipped code may have set the field in a copy of an object. */
-  isKeySkipped: boolean;
+  /** Whether the argument is the result of a call that gave another object. */
+  isApart: (object: JsObject) => boolean;
+  /** Whether the argument is the result of a call, which no write since then reached. */
+  isResult: boolean;
 }
 
 /** Keeps which objects of the module a caller may hold, because an export gives them. */
 export const createHandedObjects = (heap: Lookup) => {
   const objects = new Set<JsObject>();
   const keys = new Set<Key>();
-  const copiedKeys = new Set<Key>();
+  const copies = new Map<JsObject, Set<Key>>();
   const apart = new Map<JsObject, Set<JsObject>>();
 
   const listObjects = (values: readonly Stored[]) => {
@@ -70,28 +72,38 @@ export const createHandedObjects = (heap: Lookup) => {
       for (const object of passed) if (held.has(object)) addKeys(object);
     },
     has: (object: JsObject) => objects.has(object),
-    noteCopy: (key: Key | undefined) => copiedKeys.add(key ?? ANY_KEY),
+    noteCopy: (object: JsObject, key: Key | undefined) => {
+      copies.set(object, (copies.get(object) ?? new Set()).add(key ?? ANY_KEY));
+    },
     setApart: (argument: JsObject, object: JsObject) => {
       apart.set(argument, new Set([...(apart.get(argument) ?? []), object]));
     },
     reset: () => {
-      copiedKeys.clear();
+      copies.clear();
       apart.clear();
     },
-    isMaybeChanged: (argument: JsObject, key: Key, value: Stored, written: Written) => {
-      const isCopyWritten = copiedKeys.has(key) || copiedKeys.has(ANY_KEY) || written.isKeySkipped;
-      if (keys.has(key) && isCopyWritten) return true;
-      for (const object of objects) {
+    isHandedKey: (key: Key) => keys.has(key),
+    findChangedCopy: (argument: JsObject, key: Key, isApart: (object: JsObject) => boolean) => {
+      if (!keys.has(key)) return undefined;
+      for (const [object, changed] of copies) {
         if (apart.get(argument)?.has(object) === true) continue;
-        if (written.isSkipped(object, key)) return true;
+        if ((changed.has(key) || changed.has(ANY_KEY)) && !isApart(object)) return object;
+      }
+      return undefined;
+    },
+    findChanged: (argument: JsObject, key: Key, value: Stored, written: Written) => {
+      for (const object of objects) {
+        if (apart.get(argument)?.has(object) === true || written.isApart(object)) continue;
+        if (written.isSkipped(object, key)) return object;
+        if (written.isResult) continue;
         const before = written.objects.get(object);
         if (before === undefined || !isChanged(object, before, key)) continue;
         const next = object.properties.get(key);
         const isEqual =
           next?.kind === "data" && isSame(heap.resolve(next.value), heap.resolve(value));
-        if (!isEqual) return true;
+        if (!isEqual) return object;
       }
-      return false;
+      return undefined;
     },
   };
 };

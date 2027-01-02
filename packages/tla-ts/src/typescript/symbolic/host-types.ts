@@ -61,7 +61,6 @@ export const createHostTypes = (checker: ts.TypeChecker, heap: Heap) => {
   };
 
   return {
-    /** Whether one of JavaScript's own objects fits a type and holds each declared field as a plain property. */
     isOfType: (object: JsObject, type: ts.Type) => {
       const own = findType(object);
       const declared = type.getProperties();

@@ -45,7 +45,7 @@ function $tlaContract(subject, self, args, spec) {
   const $before = $tlaMark();
   process.getBuiltinModule("tla-ts:state", "enter", subject, self, args, $before, spec, $tlaHolds);
   const $exit = $tlaRun(subject, self, args);
-  process.getBuiltinModule("tla-ts:state", "leave");
+  process.getBuiltinModule("tla-ts:state", "leave", $exit);
   const $after = $tlaMark();
   return $tlaHolds({ subject, self, args, exit: $exit, before: $before, after: $after, locals: undefined }, spec) === true;
 }`;

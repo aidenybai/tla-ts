@@ -482,7 +482,7 @@ const findWriting = (file: ts.SourceFile) => {
   return { writes, declarations };
 };
 
-const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?(["'])([^"'\n]+)\1/g;
+const SPECIFIER = /(?:\bfrom|\bimport|\brequire)\s*(?:\(\s*)?(["'])(?!\s|\$\{)([^"'\n]+)\1/g;
 
 export interface PackageSearch {
   /** Lists what the text of each file of a package, and of the packages that it loads, leaves open, with undefined for every key. Every key that `listWrites` lists is among them. */

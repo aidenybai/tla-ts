@@ -363,7 +363,10 @@ export const createGlobals = (
     seal: (_receiver, args) => heap.seal(args[0]),
     isFrozen: (_receiver, args) => {
       const value = heap.toUnderlying(args[0]);
-      if (isMaybeProxy(value)) heap.runHiddenCode("what Object.isFrozen throws");
+      if (value instanceof JsObject && heap.results.isResult(value) && heap.isLocked(value)) {
+        return true;
+      }
+      if (heap.isPossibleProxy(value)) heap.runHiddenCode("what Object.isFrozen throws");
       if (!isOpaque(value)) return !(value instanceof JsObject) || heap.isFrozen(value);
       return (
         heap.isFrozenArgument(value) ||

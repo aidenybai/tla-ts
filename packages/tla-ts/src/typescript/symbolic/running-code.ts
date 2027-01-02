@@ -126,6 +126,12 @@ const isReadingField = (node: ts.Node) =>
 const isWritingField = (node: ts.Node) =>
   isMemberAccess(node.parent) && getWrittenTarget(node.parent.parent) === node.parent;
 
+const isObjectLiteral = (node: ts.Node) =>
+  ts.isObjectLiteralExpression(node) ||
+  ts.isArrayLiteralExpression(node) ||
+  ts.isArrowFunction(node) ||
+  ts.isFunctionExpression(node);
+
 const isOwner = (node: ts.Node) =>
   ts.isClassLike(node) || (ts.isFunctionLike(node) && !ts.isArrowFunction(node));
 
@@ -140,7 +146,9 @@ export const createChangeSearch = (
   const units = new Map<string, Set<ts.Node>>();
   const introduced = new Set<string>();
 
-  const isPrimitive = (node: ts.Node) => isPrimitiveType(checker.getTypeAtLocation(node));
+  const isPrimitive = (node: ts.Node) =>
+    !isObjectLiteral(node) &&
+    (ts.isStringLiteralLike(node) || isPrimitiveType(checker.getTypeAtLocation(node)));
 
   const isKnownCallee = (callee: ts.Expression): boolean => {
     if (ts.isArrowFunction(callee) || ts.isFunctionExpression(callee)) return true;

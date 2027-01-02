@@ -6,9 +6,7 @@ import type { Question } from "./unknown-samples";
 export class PrivateName {
   readonly id: number;
   readonly text: string;
-  /** The class whose instances have the member. */
   readonly owner: ts.ClassLikeDeclaration | undefined;
-  /** The method or accessor that all instances share. */
   shared: Property | undefined = undefined;
   constructor(id: number, text: string, owner?: ts.ClassLikeDeclaration) {
     this.id = id;
@@ -302,7 +300,6 @@ export class JsObject {
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;
-  /** The declared type of a caller's object that an action got. */
   givenType: ts.Type | undefined = undefined;
   opened: string | undefined = undefined;
   openedTuple: string | undefined = undefined;
