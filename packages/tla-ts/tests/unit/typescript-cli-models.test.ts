@@ -1927,7 +1927,7 @@ ${Array.from(
       "body()",
       "function () {\n  return this ?? 0;\n}",
       0,
-      'tla-ts calls read with A := {0, 1, 2}; Self := {0, 1, 2}; Box<A> := import("./box.ts").gen(self, body), import("./box.ts").gen(body); callbacks as tables of no argument\n',
+      'tla-ts calls read with Self := {0, 1, 2}; A := {0, 1, 2}; Box<A> := import("./box.ts").gen(self, body), import("./box.ts").gen(body); callbacks as tables of no argument\n',
     ],
     [
       "Generator<never, A, never>",
