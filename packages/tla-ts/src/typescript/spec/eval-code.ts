@@ -1,6 +1,11 @@
 import ts from "@typescript/typescript6";
 import { TlaInvariantError } from "../../errors";
-import { applyFunction, getNormalizedSetElements, type Value } from "../../values";
+import {
+  applyFunction,
+  getNormalizedSetElements,
+  getSequenceElements,
+  type Value,
+} from "../../values";
 import type { LearnedLibrary } from "../system";
 import type { CodeDefinition } from "./code-tree";
 import { getOuterParts, isReference } from "./locals";
@@ -16,7 +21,6 @@ const SK_CALL_EXPRESSION = SK.CallExpression;
 const SK_NEW_EXPRESSION = SK.NewExpression;
 const SK_PARENTHESIZED_EXPRESSION = SK.ParenthesizedExpression;
 const SK_BINARY_EXPRESSION = SK.BinaryExpression;
-const SK_PROPERTY_ACCESS_EXPRESSION = SK.PropertyAccessExpression;
 const SK_VARIABLE_DECLARATION = SK.VariableDeclaration;
 const SK_EXPRESSION_STATEMENT = SK.ExpressionStatement;
 const SK_STRING_LITERAL = SK.StringLiteral;
@@ -39,9 +43,9 @@ const SK_CONSTRUCTOR = SK.Constructor;
 
 const EVAL_CANDIDATE_RE = /\beval\b|\\u(?:00(?:65|76|61|6[cC])|\{0*(?:65|76|61|6[cC])\})/g;
 const FUNCTION_CANDIDATE_RE =
-  /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
+  /\b(?:Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\.\s*constructor\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
 const EVAL_OR_FUNCTION_CANDIDATE_RE =
-  /\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
+  /\b(?:eval|Function|GeneratorFunction|AsyncFunction|AsyncGeneratorFunction)\b|\.\s*constructor\b|\\u(?:00(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])|\{0*(?:4[1-9a-fA-F]|5[0-9aA]|6[1-9a-fA-F]|7[0-9aA])\})/g;
 
 const findMatchPositions = (regex: RegExp, text: string): number[] => {
   regex.lastIndex = 0;
@@ -228,11 +232,18 @@ const getEvalAliases = (sourceFile: ts.SourceFile, evalPositions: readonly numbe
 const getFunctionCall = (node: ts.CallExpression | ts.NewExpression) => {
   const callee = node.expression;
   const isCall =
-    node.kind === SK_CALL_EXPRESSION &&
-    callee.kind === SK_PROPERTY_ACCESS_EXPRESSION &&
-    (callee as ts.PropertyAccessExpression).name.text === "call";
-  const name = getCalleeName(isCall ? (callee as ts.PropertyAccessExpression).expression : callee);
-  const kind = name === undefined ? undefined : FUNCTION_KINDS.get(name);
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(callee) &&
+    callee.name.text === "call";
+  const made = isCall ? callee.expression : callee;
+  const name = getCalleeName(made);
+  const isConstructorCall =
+    ts.isCallExpression(node) && ts.isPropertyAccessExpression(made) && name === "constructor";
+  const kind = isConstructorCall
+    ? "normal"
+    : name === undefined
+      ? undefined
+      : FUNCTION_KINDS.get(name);
   const args = node.arguments ?? [];
   return kind === undefined ? undefined : { kind, args: isCall ? args.slice(1) : args };
 };
@@ -352,6 +363,14 @@ const FUNCTION_GOALS: readonly FunctionKind[] = ["normal", "generator", "async",
 
 const MOST_LEARNED_UNITS = 65_536;
 
+const WORD_RE = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
+const GLOBAL_READERS = new Set(["this", "eval", "Function", "globalThis", "global"]);
+
+const isCodeKey = (key: Value | undefined): boolean =>
+  key === undefined ||
+  (getSequenceElements(key) === undefined &&
+    ["eval", ...FUNCTION_GOALS].includes(String(applyFunction(key, "goal"))));
+
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
@@ -398,6 +417,41 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   return params.length + body.length > MOST_LEARNED_UNITS
     ? { kind: "group" }
     : { kind: "function", key: { kind, params, body } };
+};
+
+export const getBindingNames = (sourceFile: ts.SourceFile): ReadonlySet<string> => {
+  const names = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isVariableDeclaration(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isEnumDeclaration(node) ||
+        ts.isModuleDeclaration(node)) &&
+      node.name !== undefined &&
+      ts.isIdentifier(node.name)
+    )
+      names.add(node.name.text);
+    forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return names;
+};
+
+/** Whether code that a program builds may name a binding of its module, or read the global object, which holds some of them in a script. */
+export const canNameBinding = (
+  key: Value | undefined,
+  bindingNames: ReadonlySet<string>,
+): boolean => {
+  if (!isCodeKey(key)) return false;
+  const source = getLearnedSource(key);
+  if (source.kind !== "function") return true;
+  const text = `${source.key.params} ${source.key.body}`;
+  return (
+    text.includes("\\u") ||
+    (text.match(WORD_RE) ?? []).some((word) => GLOBAL_READERS.has(word) || bindingNames.has(word))
+  );
 };
 
 const GLOBAL_SCOPE: EvalScope = {

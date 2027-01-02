@@ -38,15 +38,18 @@ import { getNativeFunctions, isIndexKey } from "./native";
 import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralCalls, LiteralValue } from "../../literals";
+import type { Value } from "../../values";
 import { printCode } from "./code-tree";
 import {
+  addLearnedKeys,
   compileToJsTla,
   createParseProgram,
   getOutcome,
   getRuntimeAllGlobals,
   type JsTlaSpec,
+  type LearnedKeys,
 } from "./compile";
-import { hasEvalOrFunctionCalls } from "./eval-code";
+import { canNameBinding, getBindingNames, hasEvalOrFunctionCalls } from "./eval-code";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -110,6 +113,7 @@ export interface LimitedClasses {
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
+  learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaModel;
   notes: string[];
   exportCounts: ExportCounts | undefined;
   assuming: readonly string[];
@@ -1200,6 +1204,8 @@ interface ModelPlan {
   assumptions: readonly string[];
   typeChecks: ProgramTypeChecks | undefined;
   finish: (compiled: JsTlaSpec) => JsTlaModel;
+  /** Whether the program is a module that compiles as a script, as it names nothing that tells the two apart. */
+  isModuleAsScript: boolean;
 }
 
 const isReadingImportMeta = (node: ts.Node): boolean =>
@@ -1248,6 +1254,8 @@ interface ModelOptions {
   /** Whether the run itself bounds the states, as a simulation does. */
   isBounded?: boolean;
   isEnvironmentLearned?: boolean;
+  /** What the run learned, where the program builds code from text, which reads the globals and not the bindings of its module. */
+  builtCode?: LearnedKeys;
   /** Whether the run needs every class, so that a stop can't leave one out and check again. */
   isClassKept?: boolean;
   /** Whether a type stayed unresolved without the packages in the project's types, so the model loads them. */
@@ -1333,6 +1341,7 @@ const tryPlanModel = (
     (hasTopLevelAwait(file) ||
       findTimerValue(file) !== undefined ||
       isUsingHostGlobals ||
+      options.builtCode !== undefined ||
       isReadingGlobalThis(parsed) ||
       isReadingModuleThis(parsed) ||
       isReadingImportMeta(file));
@@ -4560,6 +4569,7 @@ const tryPlanModel = (
             ],
           },
     finish,
+    isModuleAsScript: isModuleFormat && !isModule && !isDriven,
   };
 };
 
@@ -4576,6 +4586,25 @@ const getModelConstants = (config: string) => [
   "CONSTANT IsCalledByCheck <- ModelIsCalledByCheck",
   "CONSTANTS TsNull = Null TsUndefined = Undefined",
 ];
+
+const learnBuiltCode = (
+  model: JsTlaModel,
+  getModuleNames: () => ReadonlySet<string>,
+  known: LearnedKeys,
+  compileModule: (builtCode: LearnedKeys) => JsTlaModel | JsTlaScript,
+): JsTlaModel => ({
+  ...model,
+  learnKeys: (keys) => {
+    const learned = addLearnedKeys(known, keys);
+    const names = getModuleNames();
+    const compiled = keys.some((key) => canNameBinding(key, names))
+      ? compileModule(learned)
+      : undefined;
+    return compiled === undefined || compiled.isScript
+      ? learnBuiltCode(model.learnKeys(keys), getModuleNames, learned, compileModule)
+      : compiled;
+  },
+});
 
 export const compileModelToJsTla = (
   source: string,
@@ -4609,9 +4638,21 @@ export const compileModelToJsTla = (
         },
         system,
         isEnvironmentLearned: options.isEnvironmentLearned,
+        ...options.builtCode,
       }),
     );
-    if ("value" in compiled) return plan.finish(compiled.value);
+    if ("value" in compiled) {
+      const model = plan.finish(compiled.value);
+      return plan.isModuleAsScript
+        ? learnBuiltCode(
+            model,
+            () => getBindingNames(parseFile(fileName, plan.code)),
+            {},
+            (builtCode) =>
+              compileModelToJsTla(source, fileName, runtime, { ...options, builtCode }),
+          )
+        : model;
+    }
     const known = takenNames ?? new Set<string>();
     if (!(compiled.error instanceof TlaTakenNameError) || known.has(compiled.error.taken)) {
       throw compiled.error;
