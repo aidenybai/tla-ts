@@ -73,6 +73,7 @@ import {
   isStop,
   type Program,
 } from "./program";
+import { createTableIndex, getIndexedEntry } from "./table-index";
 import { addCount, counts, registers, STATE, type Kind } from "./engine";
 import {
   createField,
@@ -2575,8 +2576,13 @@ const compileTableRead = (
     .map((operand) => `${compileTruth(unit, scope, operand)} && `);
   const argument = convert(unit, compileExpression(unit, scope, key), "raw");
   const entry = getLocalSlotJs(unit.slotCount++);
+  const index = createTableIndex(table);
+  const search =
+    index === undefined
+      ? `H.getEntry(${addReference(unit, table)}`
+      : `H.getIndexedEntry(${addReference(unit, index)}`;
   return {
-    test: `(${tests.join("")}(${entry}=H.getEntry(${addReference(unit, table)},H.tv(${argument})))!==undefined)`,
+    test: `(${tests.join("")}(${entry}=${search},H.tv(${argument})))!==undefined)`,
     entry: { rep: "raw", js: entry } satisfies Code,
   };
 };
@@ -4828,6 +4834,7 @@ export const HELPERS = {
   FIELDS,
   applyFunction,
   getEntry,
+  getIndexedEntry,
   createRecord,
   updateFunction,
   abrupt,
