@@ -193,6 +193,30 @@ export const createGlobals = (
     }
   };
 
+  const wrapperHandler = heap.createPlain();
+  for (const name of Object.getOwnPropertyNames(Reflect)) {
+    const refuseTrap = heap.createFunction(
+      name,
+      0,
+      () => {
+        throw heap.refuse("a read of a primitive's object");
+      },
+      listNothing,
+    );
+    heap.defineHidden(wrapperHandler, name, refuseTrap);
+  }
+
+  const wrapPrimitive = (value: JsValue) => {
+    const isKnownPrimitive =
+      isPrimitive(value) ||
+      value instanceof Quotient ||
+      (value instanceof Symbolic && ["boolean", "number", "string"].includes(value.type));
+    if (!isKnownPrimitive) throw heap.refuse("a primitive's object");
+    const wrapper = heap.createObject("Proxy", null);
+    wrapper.proxy = { target: heap.createPlain(), handler: wrapperHandler };
+    return wrapper;
+  };
+
   const objects = tools.addConstructor(
     "Object",
     1,
@@ -201,8 +225,9 @@ export const createGlobals = (
         return heap.createObject("Object", tools.getNewPrototype(newTarget, "Object"));
       }
       if (args[0] instanceof JsObject) return args[0];
-      if (args[0] !== undefined && args[0] !== null) throw heap.refuse("a primitive's object");
-      return heap.createPlain();
+      return args[0] === undefined || args[0] === null
+        ? heap.createPlain()
+        : wrapPrimitive(args[0]);
     },
     Object,
   );

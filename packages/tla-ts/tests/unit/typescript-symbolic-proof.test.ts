@@ -1164,6 +1164,13 @@ return decoder.decode(new Uint8Array([195, 169])) === "\u00e9" && decoder.decode
     strict.fatal && !decoder.fatal && decoder.encoding === "utf-8" && names.join() === "TypeError,RangeError,TypeError";`,
   ],
   [
+    "tells an object from a primitive with Object",
+    `const isObject = (value) => Object(value) === value;
+const wrapper = Object("text");
+return [{}, [], () => 1, new Date(0), /a/].every(isObject) && ![undefined, null, 1, 0, "", "a", true, false, 2n, Symbol.iterator, NaN].some(isObject) &&
+    Object(1) !== Object(1) && wrapper === wrapper && typeof wrapper === "object" && !Array.isArray(wrapper) && Boolean(Object(false)) && new Set([wrapper, wrapper, Object("text")]).size === 2;`,
+  ],
+  [
     "executes patterns",
     `const pattern = /(?<key>[a-z])(\\d)?/dg;
 const first = pattern.exec("a1b");
@@ -2737,6 +2744,11 @@ export const isRead = () => read() >= 0;
       "text that depends on a free parameter",
       `${COUNTER}export const isShort = (value: number) => String(value).length < 9 || count > 0;\n`,
       "text that depends on the state",
+    ],
+    [
+      "what a primitive's object holds",
+      "let count = 0;\nexport const step = () => {\n  count = Object(3) + 1;\n};\nexport const isSmall = () => count < 9;\n",
+      "a read of a primitive's object",
     ],
     [
       "a step that suspends",
