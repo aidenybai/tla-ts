@@ -48,7 +48,7 @@ RTCPeerConnection_new(s, this, a) ==
                                 replaced |-> {}, certificate |-> own.v, session |-> id.v, version |-> 1, cname |-> SubSeq(name.v, 1, 16), sections |-> <<>>, wires |-> <<>>, sctp |-> Null, channels |-> <<>>, hasChannels |-> FALSE, saved |-> Absent,
                                 isOfferer |-> FALSE, streams |-> <<>>, isFlowing |-> FALSE, said |-> <<>>, opened |-> 0, ended |-> 0])
   IN IF isStale THEN WebThrow(s, "InvalidAccessError") ELSE IF fault # "none" THEN WebThrow(s, fault)
-     ELSE Ok(SetWebState(made, [peers |-> Append(WebState(made).peers, this)]), this)
+     ELSE Ok(SetWebState(made, [peers |-> Append(SelectSeq(WebState(made).peers, LAMBDA one : ~WebPageAt(made, WebHomeOf(made, one)).isClosed), this)]), this)
 RTCPeerConnection_getConfiguration(s, this, a) == LET made == WebOfDictionary(s, "RTCConfiguration", Slots(s, this).config) IN Ok(made.s, made.v)
 RTCPeerConnection_setConfiguration(s, this, a) ==
   LET slots == Slots(s, this)
@@ -540,9 +540,11 @@ PeerSet(s, this, task, isLocal) ==
       iced == SetSlots(wired, this, (IF isReplaced THEN [replaced |-> {}] ELSE <<>>) @@ (IF isLast THEN [pendingLocal |-> Null, pendingRemote |-> Null, lastOffer |-> <<>>, lastAnswer |-> <<>>, saved |-> Absent] ELSE <<>>))
       first == SelectSeq(parsed.media, LAMBDA media : ~SdpIsRejected(media) /\ SdpOf(parsed, media, N("ice-ufrag")) # Absent)
       named == IF ~isLocal \/ first = <<>> THEN iced ELSE SetSlots(iced, this, [ice |-> [name |-> SdpOf(parsed, first[1], N("ice-ufrag")), password |-> SdpOf(parsed, first[1], N("ice-pwd"))]])
-      \* A rejected section's stopped transceiver goes, and so do the transports that nothing uses.
+      \* A rejected section's stopped transceiver goes and is associated no more, and so do the transports that nothing uses.
       Stays(one) == LET own == Slots(named, one) IN ~(own.isStopped /\ own.index \in DOMAIN got.sections /\ (IF own.index \in DOMAIN got.sections THEN got.sections[own.index].isRejected ELSE FALSE))
-      stayed == IF ~isLast THEN named ELSE SetSlots(named, this, [transceivers |-> SelectSeq(Slots(named, this).transceivers, Stays), isNeeded |-> FALSE])
+      left == SelectSeq(Slots(named, this).transceivers, LAMBDA one : ~Stays(one))
+      freed == WebFold(LAMBDA t, one : SetSlots(t, one, [mid |-> Absent, jsep |-> Absent]), named, left)
+      stayed == IF ~isLast THEN named ELSE SetSlots(freed, this, [transceivers |-> SelectSeq(Slots(named, this).transceivers, Stays), isNeeded |-> FALSE])
       gone == IF ~isLast THEN <<>> ELSE SelectSeq(slots.wires \o kept.wires, LAMBDA wire : wire # Null /\ wire \notin Range(Slots(named, this).wires))
       shut == PeerShut(stayed, this, gone)
       tied == ChannelsSet(shut, this, parsed, type)
