@@ -340,3 +340,9 @@ export const getNamedRegisters = (
         ...worker.namedRegisters,
         [POSSIBLE_REGISTER, getCountsFunction(worker.possibleCounts)],
       ]);
+
+export const countTurn = (runtime: CheckerRuntime | undefined, turn: number) => {
+  if (turn % INTERRUPTED_ITERATIONS === 0) {
+    runtime?.countIterations?.(turn === 0 ? 1 : INTERRUPTED_ITERATIONS);
+  }
+};

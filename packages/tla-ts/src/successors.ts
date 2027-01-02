@@ -70,7 +70,7 @@ import {
   TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { forEachChild } from "./instances";
-import { INTERRUPTED_ITERATIONS, type CheckerRuntime } from "./runtime";
+import { countTurn } from "./runtime";
 import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
@@ -230,21 +230,6 @@ const getRunner = (expression: Expression, environment: Environment, isInit: boo
     : deterministic;
   runners.set(expression, runner);
   return runner;
-};
-
-const countRuns = (runner: Runner, environment: Environment): Runner => {
-  const countIterations = environment.runtime.countIterations;
-  if (countIterations === undefined) return runner;
-  return (run, scope, partial, action, isFixed, onComplete) => {
-    countIterations(1);
-    runner(run, scope, partial, action, isFixed, onComplete);
-  };
-};
-
-const countTurn = (runtime: CheckerRuntime, turn: number) => {
-  if (turn % INTERRUPTED_ITERATIONS === 0) {
-    runtime.countIterations?.(turn === 0 ? 1 : INTERRUPTED_ITERATIONS);
-  }
 };
 
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>
@@ -1531,7 +1516,7 @@ const compileAction = (
     case "Or":
       return compileDisjunction(expression.operands, environment, isInit);
     case "Exists": {
-      const runner = getChildRunner(expression.body);
+      const body = getChildRunner(expression.body);
       const bound = expression.bounds[0];
       if (expression.bounds.length === 1 && bound.pattern.kind === "Name") {
         const name = bound.pattern.name;
@@ -1544,7 +1529,7 @@ const compileAction = (
           const count = getElementCount(elements);
           for (let index = 0; index < count && !run.isStopped; index++) {
             countTurn(environment.runtime, index);
-            runner(
+            body(
               run,
               bindValue(scope, name, getElementAt(elements, index)),
               partial,
@@ -1555,7 +1540,6 @@ const compileAction = (
           }
         };
       }
-      const body = countRuns(runner, environment);
       const hoisted = isInit ? undefined : getHoistedGuards(expression, environment);
       if (hoisted) {
         const rest = compileConjunction(hoisted.rest, environment, isInit);
@@ -1600,7 +1584,7 @@ const compileAction = (
             ? undefined
             : getTraceStepScopes(traceSteps, sets[0], context);
           if (scopes) scopes.some(visit);
-          else forEachBoundElement(expression.bounds, sets, scope, visit);
+          else forEachBoundElement(expression.bounds, sets, scope, visit, environment.runtime);
         };
       }
       return (run, scope, partial, action, isFixed, onComplete) => {
@@ -1852,7 +1836,13 @@ const compileAction = (
           right(run, scope, partial, action, isFixed, onComplete);
         };
       }
-      return countRuns(compileCall(expression, environment, isInit), environment);
+      const call = compileCall(expression, environment, isInit);
+      const countIterations = environment.runtime.countIterations;
+      if (countIterations === undefined) return call;
+      return (run, scope, partial, action, isFixed, onComplete) => {
+        countIterations(1);
+        call(run, scope, partial, action, isFixed, onComplete);
+      };
     }
     case "EnabledVariable":
       return getChildRunner(expression.substitution);
