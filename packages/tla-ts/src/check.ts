@@ -136,7 +136,6 @@ import {
   getActionLabel,
   getActionSignature,
   getSpecDescription,
-  getStepName,
   getSpecificationValue,
   toActionValue,
   type SpecAction,
@@ -187,8 +186,13 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import { expandAhead } from "./state-expansion";
-import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import { type ActionRange, expandAhead, forEachSuccessorOfActions } from "./state-expansion";
+import type {
+  ExpandHere,
+  SuccessorLaunch,
+  SuccessorVisitor,
+  SuccessorWorkers,
+} from "./successor-workers";
 import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
@@ -2547,7 +2551,7 @@ const searchStates = (
         return runAside(() => {
           const expansion = runtime.runWithoutNotes(() =>
             expandAhead(
-              { next, scope: spec.scope, environment },
+              { next, scope: spec.scope, environment, actions: undefined },
               [...state],
               level,
               seen,
@@ -2569,12 +2573,17 @@ const searchStates = (
         thawStringOrder();
       }
     };
+  let aloneStateTime: number | undefined;
   const startWorkers = (
     index: number,
+    expandedStates: number,
     startStates: readonly Value[][],
     startLevels: readonly number[],
     leastWaiting: number,
   ) => {
+    if (expandedStates > 0) {
+      aloneStateTime ??= (clock.now() - searchStartedAt) / expandedStates;
+    }
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
     const lazySets = values && getLazySets(values.unsent);
@@ -2594,6 +2603,8 @@ const searchStates = (
         leastWaiting,
         runtime.reportedEvents,
         lazySets && createExpandHere(lazySets),
+        nextActions.length,
+        aloneStateTime ?? 0,
       )
     );
   };
@@ -2606,6 +2617,7 @@ const searchStates = (
       | ((successor: Value[], conjunct: Expression, action?: SpecAction) => void)
       | undefined,
     onSuccessor: (successor: Successor, action: SpecAction | undefined) => boolean,
+    range?: ActionRange,
   ) => {
     if (coverage) {
       let successorCount = 0;
@@ -2622,7 +2634,7 @@ const searchStates = (
       }
       return successorCount;
     }
-    if (!isNextSplit) {
+    if (range === undefined && !isNextSplit) {
       return forEachSuccessor(
         next,
         state,
@@ -2636,29 +2648,18 @@ const searchStates = (
         addGenerated,
       );
     }
-    let isStopped = false;
-    return nextActions.reduce((count, action) => {
-      if (isStopped) return count;
-      return (
-        count +
-        forEachSuccessor(
-          action.expression,
-          state,
-          environment,
-          (successor) => {
-            successor.action ??= action.name;
-            isStopped = onSuccessor(successor, action);
-            return isStopped;
-          },
-          action.scope,
-          undefined,
-          onUnsatisfied && ((successor, conjunct) => onUnsatisfied(successor, conjunct, action)),
-          undefined,
-          getStepName(action),
-          addGenerated,
-        )
-      );
-    }, 0);
+    return forEachSuccessorOfActions(
+      range === undefined ? nextActions : nextActions.slice(range.from, range.to),
+      state,
+      environment,
+      (successor, action) => {
+        if (range !== undefined) return onSuccessor(successor, undefined);
+        successor.action ??= action.name;
+        return onSuccessor(successor, action);
+      },
+      onUnsatisfied,
+      addGenerated,
+    );
   };
   // Deviation from TLC: Worker#doNextCheckLiveness doesn't catch a FingerprintException from its rerun, so TLC prints the behavior without the failure.
   const getLiveCallStack = (
@@ -2932,7 +2933,7 @@ const searchStates = (
   const expandState = (
     index: number,
     liveSuccessors: LiveSuccessor[],
-    visitTaken: ReturnType<SuccessorWorkers["take"]>,
+    workers: SuccessorWorkers | undefined,
   ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
@@ -2978,14 +2979,16 @@ const searchStates = (
       }
       return outcome !== undefined;
     };
-    const successorCount = visitTaken
-      ? visitTaken(
-          (successor) => onSuccessor(successor, undefined),
-          () => {
+    const successorCount = workers
+      ? workers.visit(index, {
+          isSeen: isLookupByFingerprint ? isSeenFingerprint : undefined,
+          onSuccessor: (successor) => onSuccessor(successor, undefined),
+          onSeen: () => {
             runtime.generatedStates++;
             current.candidateLevel = depths[index] + 1;
           },
-        )
+          expand: (visit, range) => forEachActionSuccessor(state, writeUnsatisfied, visit, range),
+        })
       : forEachActionSuccessor(state, writeUnsatisfied, onSuccessor);
     current.isExpanding = false;
     const result = outcome;
@@ -3421,16 +3424,34 @@ const searchStates = (
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
           if (isParallel && proving === environment) {
-            proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
+            proofWorkers ??= startWorkers(
+              position,
+              first,
+              unknownStates,
+              levels,
+              LEAST_WAITING_IN_PROOF,
+            );
           }
-          const visitTaken = proofWorkers?.take(position, isSeen);
-          const visit = (successor: Successor) => {
-            onSuccessor(successor);
-            return false;
+          const visitor: SuccessorVisitor = {
+            isSeen,
+            onSuccessor: (successor) => {
+              onSuccessor(successor);
+              return false;
+            },
+            onSeen: () => onSuccessor(undefined),
+            expand: (visit, range) =>
+              range === undefined
+                ? forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope)
+                : forEachSuccessorOfActions(
+                    nextActions.slice(range.from, range.to),
+                    unknownStates[position],
+                    proving,
+                    visit,
+                  ),
           };
-          return visitTaken
-            ? visitTaken(visit, () => onSuccessor(undefined))
-            : forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope);
+          return proofWorkers
+            ? proofWorkers.visit(position, visitor)
+            : visitor.expand(visitor.onSuccessor, undefined);
         },
       );
       return proof.kind === "proved" &&
@@ -3463,12 +3484,8 @@ const searchStates = (
     current.isExpanding = true;
     const liveSuccessors: LiveSuccessor[] = [];
     const generated = runtime.generatedStates;
-    const visitTaken = successorWorkers?.take(
-      index,
-      isLookupByFingerprint ? isSeenFingerprint : undefined,
-    );
     try {
-      return expandState(index, liveSuccessors, visitTaken);
+      return expandState(index, liveSuccessors, successorWorkers);
     } catch (error) {
       if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       const failure = getSplitFailure(error, index);
@@ -3505,7 +3522,8 @@ const searchStates = (
     if (faulted === undefined) throw new TlaCounterProofError();
     return faulted;
   };
-  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
+  const searchStartedAt = launchWorkers === undefined ? 0 : clock.now();
+  const workersDueAt = loadedFrom === undefined ? undefined : 2 * searchStartedAt - loadedFrom;
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
@@ -3545,7 +3563,7 @@ const searchStates = (
         (workersDueAt === undefined || clock.now() >= workersDueAt)
       ) {
         isWorkerStartDue = false;
-        successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
+        successorWorkers = startWorkers(index, index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
             storedFingerprints === undefined ||

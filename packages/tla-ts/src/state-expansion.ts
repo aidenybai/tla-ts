@@ -2,7 +2,8 @@ import type { Expression } from "./ast";
 import { TlaWithheldValueError } from "./errors";
 import type { Environment, Scope } from "./evaluate";
 import { getStateHash, hasSeenFingerprint, writeStateFingerprint } from "./fingerprints";
-import { forEachSuccessor } from "./successors";
+import { getStepName, type SpecAction } from "./spec-description";
+import { forEachSuccessor, type Successor } from "./successors";
 import {
   freezeStringOrder,
   getFingerprintError,
@@ -71,11 +72,48 @@ export interface StateExpansion {
   isKept: boolean;
 }
 
+export interface ActionRange {
+  from: number;
+  to: number;
+}
+
 interface ExpandedNext {
   next: Expression;
   scope: Scope | undefined;
   environment: Environment;
+  actions: readonly SpecAction[] | undefined;
 }
+
+export const forEachSuccessorOfActions = (
+  actions: readonly SpecAction[],
+  state: Value[],
+  environment: Environment,
+  onSuccessor: (successor: Successor, action: SpecAction) => boolean,
+  onUnsatisfied?: (successor: Value[], conjunct: Expression, action: SpecAction) => void,
+  onGenerated?: (count: number) => void,
+) => {
+  let isStopped = false;
+  let count = 0;
+  for (let index = 0; index < actions.length && !isStopped; index++) {
+    const action = actions[index];
+    count += forEachSuccessor(
+      action.expression,
+      state,
+      environment,
+      (successor) => {
+        isStopped = onSuccessor(successor, action);
+        return isStopped;
+      },
+      action.scope,
+      undefined,
+      onUnsatisfied && ((successor, conjunct) => onUnsatisfied(successor, conjunct, action)),
+      undefined,
+      getStepName(action),
+      onGenerated,
+    );
+  }
+  return count;
+};
 
 export const expandAhead = (
   expanded: ExpandedNext,
@@ -96,21 +134,26 @@ export const expandAhead = (
   const actions: (string | undefined)[] = [];
   const marks: number[] = [];
   const successors = createSuccessorList(seen, isRepeatSkipped);
+  const onSuccessor = (successor: Successor) => {
+    actions.push(successor.action);
+    marks.push(getRankedCount() - rankedCount);
+    successors.add(successor.state);
+    return false;
+  };
   try {
     const isThrown = (() => {
       try {
-        forEachSuccessor(
-          expanded.next,
-          parent,
-          expanded.environment,
-          (successor) => {
-            actions.push(successor.action);
-            marks.push(getRankedCount() - rankedCount);
-            successors.add(successor.state);
-            return false;
-          },
-          expanded.scope,
-        );
+        if (expanded.actions === undefined) {
+          forEachSuccessor(
+            expanded.next,
+            parent,
+            expanded.environment,
+            onSuccessor,
+            expanded.scope,
+          );
+        } else {
+          forEachSuccessorOfActions(expanded.actions, parent, expanded.environment, onSuccessor);
+        }
         return false;
       } catch (error) {
         if (error instanceof TlaWithheldValueError) throw error;
