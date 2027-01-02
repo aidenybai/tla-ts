@@ -242,8 +242,8 @@ ReelCount(bytes, at, count) == LET frame == ReelFrame(bytes, at) IN IF frame = A
 \* The types that this host may play (HTML §4.8.11.3), each with a name's end in * for any codec that starts so.
 ReelTypes ==
   <<<<{N("video/webm")}, {N("vp8"), N("vp8.0"), N("vp9"), N("vp9.0"), N("vp08*"), N("vp09*"), N("av01*"), N("opus"), N("vorbis")}>>, <<{N("audio/webm")}, {N("opus"), N("vorbis")}>>,
-    <<{N("video/mp4"), N("video/x-m4v")}, {N("avc1*"), N("avc3*"), N("vp09*"), N("av01*"), N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>,
-    <<{N("audio/mp4"), N("audio/x-m4a")}, {N("mp4a.40*"), N("mp4a.67"), N("opus"), N("flac")}>>, <<{N("audio/ogg"), N("video/ogg"), N("application/ogg")}, {N("opus"), N("vorbis"), N("flac")}>>,
+    <<{N("video/mp4"), N("video/x-m4v")}, {N("avc1*"), N("avc3*"), N("vp09*"), N("av01*"), N("mp4a.40.*"), N("mp4a.67"), N("opus"), N("flac")}>>,
+    <<{N("audio/mp4"), N("audio/x-m4a")}, {N("mp4a.40.*"), N("mp4a.67"), N("opus"), N("flac")}>>, <<{N("audio/ogg"), N("video/ogg"), N("application/ogg")}, {N("opus"), N("vorbis"), N("flac")}>>,
     <<{N("audio/wav"), N("audio/x-wav")}, {N("1")}>>, <<{N("audio/mpeg"), N("audio/mp3"), N("audio/x-mp3")}, {N("mp3")}>>, <<{N("audio/flac")}, {N("flac")}>>, <<{N("audio/aac")}, {}>>>>
 ReelCanPlay(text) ==
   LET mime == MimeParse(text)
@@ -251,6 +251,7 @@ ReelCanPlay(text) ==
       listed == MimeParameter(mime, N("codecs"))
       codecs == WebSplitOn(listed, 44)
       Named(codec) == WebStripSpaces(codec)
-      IsKnown(codec) == \E name \in known[1][2] : IF name[Len(name)] = 42 THEN FetchStarts(Named(codec), SubSeq(name, 1, Len(name) - 1)) ELSE WebLower(Named(codec)) = name
+      IsKnown(codec) == \E name \in known[1][2] : IF name[Len(name)] = 42 THEN FetchStarts(Named(codec), SubSeq(name, 1, Len(name) - 1)) /\ (name[Len(name) - 1] # 46 \/ Len(Named(codec)) >= Len(name))
+                        ELSE WebLower(Named(codec)) = name
   IN IF known = <<>> THEN <<>> ELSE IF listed = Absent THEN N("maybe") ELSE IF listed = <<>> THEN N("maybe")
      ELSE IF \A i \in DOMAIN codecs : IsKnown(codecs[i]) THEN N("probably") ELSE <<>>

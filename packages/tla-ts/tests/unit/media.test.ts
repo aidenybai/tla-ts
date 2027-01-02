@@ -30,12 +30,15 @@ it("tells which types it can play", async () => {
     "audio/mpeg",
     "video/x-unknown",
     "application/octet-stream",
+    'audio/mp4; codecs="mp4a.40.2"',
+    'audio/mp4; codecs="mp4a.40."',
+    'audio/mp4; codecs="mp4a.40"',
   ];
   const printed = await print(
     types.map((type) => `ReelCanPlay(${getUnits(type)})`),
     { isNative: true },
   );
-  expect(printed.map(getText)).toEqual(["probably", "maybe", "maybe", "", ""]);
+  expect(printed.map(getText)).toEqual(["probably", "maybe", "maybe", "", "", "probably", "", ""]);
 });
 
 const VTT = `WEBVTT
