@@ -1229,9 +1229,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       initializer !== undefined &&
       (isObjectLiteralExpression(initializer) ||
         isArrayLiteralExpression(initializer) ||
-        (constructed !== undefined &&
-          ["Map", "Set", "Array"].includes(constructed.name) &&
-          (constructed.declarations ?? []).every(
+        (isNewExpression(initializer) &&
+          ["Map", "Set", "Array"].includes(constructed?.name ?? initializer.expression.getText()) &&
+          (constructed?.declarations ?? []).every(
             (inner) => inner.getSourceFile().isDeclarationFile,
           )))
     );
