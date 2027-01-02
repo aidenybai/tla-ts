@@ -222,10 +222,10 @@ WebOfValue(s, t, v) ==
        [] t.k = "union" -> IF "type" \notin DOMAIN v THEN WebOfValue(s, WebFirst(WebFlatten(t), {"dictionary"}), v) ELSE IF v.type = "sequence" THEN WebOfValue(s, WebFirst(WebFlatten(t), {"sequence"}), v.items) ELSE [s |-> s, v |-> v]
        [] OTHER -> [s |-> s, v |-> v]
 
-\* A default value, where the default of a dictionary type is {} and of a sequence type is [].
+\* A default value, where the default of a dictionary type or a record type is {} and of a sequence type is [].
 WebEmptySequence == [type |-> "emptySequence"]
 WebDefault(s, x) ==
-  CASE x.default = WebEmptySequence -> Ok(s, <<>>)
+  CASE x.default = WebEmptySequence \/ (x.t.k = "record" /\ x.default = Undefined) -> Ok(s, <<>>)
     [] x.t.k = "dictionary" -> WebConvert(s, Undefined, x.t)
     [] x.t.k = "union" /\ x.default = Undefined /\ WebUnionHas(x.t, {"dictionary"}) -> WebConvert(s, Undefined, x.t)
     [] OTHER -> Ok(s, x.default)
