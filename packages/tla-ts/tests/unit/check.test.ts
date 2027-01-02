@@ -24285,6 +24285,54 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "prints",
+      "[next |-> x']",
+      [
+        "line 5, col 9 to line 5, col 42 of module M: 2",
+        "|line 5, col 14 to line 5, col 42 of module M: 3",
+        "||line 5, col 20 to line 5, col 42 of module M: 3:50",
+        "|||line 5, col 21 to line 5, col 21 of module M: 3",
+        "|||line 5, col 24 to line 5, col 41 of module M: 3:10",
+        "||||line 5, col 25 to line 5, col 40 of module M: 3",
+      ],
+    ],
+    [
+      "compares with the state",
+      "[same |-> x' = x]",
+      [
+        "line 5, col 9 to line 5, col 42 of module M: 2",
+        "|line 5, col 14 to line 5, col 42 of module M: 3",
+        "||line 5, col 20 to line 5, col 42 of module M: 3:70",
+        "|||line 5, col 21 to line 5, col 21 of module M: 3",
+        "|||line 5, col 24 to line 5, col 41 of module M: 3:14",
+        "||||line 5, col 25 to line 5, col 40 of module M: 3",
+      ],
+    ],
+    [
+      "counts",
+      "[size |-> Cardinality(x')]",
+      [
+        "line 5, col 9 to line 5, col 42 of module M: 2",
+        "|line 5, col 14 to line 5, col 42 of module M: 3",
+        "||line 5, col 20 to line 5, col 42 of module M: 3:60",
+        "|||line 5, col 21 to line 5, col 21 of module M: 3",
+        "|||line 5, col 24 to line 5, col 41 of module M: 3:12",
+        "||||line 5, col 25 to line 5, col 40 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges the violating state's union that an ALIAS %s as the next state, as TLC does",
+    async (_title, alias, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = SUBSET {1}\nNext == x' = UNION {x, {{Cardinality(x)}}}\nInv == Cardinality(x) < 3\nAl == ${alias}\n====`,
+        "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Al",
+      );
+      expect(lines?.at(1)).toEqual(expected);
+    },
+  );
+
   it("charges a set of functions that membership compares with a model value, as TLC does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers\nCONSTANT m\nVARIABLE x\nInit == x = 0\nNext == (LET S == [{1} -> {1, 2}] IN m \\notin {S}) /\\ x' = x\n====",
