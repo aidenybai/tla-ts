@@ -1,7 +1,7 @@
 \* Initial letters (CSS Inline 3 §7). On its line, one is an atom that takes no height. Its item has an initial, which tells where its margin
 \* box goes from the line's baseline. From then on it is among the floats, where a field isInitial sets it apart.
 \* The styles that a layout only reads on pages that name them, which the agent's rares lists.
-RareNames == (N("initial-letter") :> {N("initial-letter"), N("initial-letter-align")})
+RareNames == (N("initial-letter") :> {N("initial-letter"), N("initial-letter-align")}) @@ (N("hanging-punctuation") :> {N("hanging-punctuation")})
 RareNoticed(s, found) ==
   LET more == UNION {RareNames[name] : name \in found} IN
   IF more \subseteq WebState(s).rares THEN s ELSE SetWebState(s, [rares |-> WebState(s).rares \cup more, former |-> <<>>])
