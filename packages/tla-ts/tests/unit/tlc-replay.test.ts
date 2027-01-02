@@ -123,6 +123,26 @@ describe("the call stack of a replayed failure matches TLC", () => {
     ).toEqual({ callStack: ["8.9-8.55", "10.8-10.23", "10.14-10.23"], exitCode: 75 });
   });
 
+  it.each([undefined, 1])(
+    "reports an initial state that fails to fingerprint, where TLC blames a later one whose test fails, with coverage %s",
+    async (coverage) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${HEADER}\nInit == \\/ x = 1\n        \\/ x = 2 /\\ 1 < "a"\nNext == UNCHANGED x\nInv == {1, <<x>>} = {}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage,
+      });
+      expect([
+        result.failure?.message,
+        formatCallStack(result.failure?.callStack),
+        result.failure?.exitCode,
+      ]).toEqual([
+        "Attempted to compare the function <<1>> with the value:\n1",
+        ["8.9-9.27", "8.12-8.16", "11.8-11.22", "11.8-11.17", "11.12-11.16"],
+        75,
+      ]);
+    },
+  );
+
   it.each([
     ["[a : 0..2]", "10 \\div (r.a - 2) # 99", "x.a # 0", "[a |-> 0]"],
     ["SUBSET (0..2)", "10 \\div (Cardinality(r) - 2) # 99", "x # {}", "{}"],

@@ -1127,7 +1127,7 @@ const searchStates = (
       // TLC's ModelChecker sets numberOfInitialStates to 0 before it replays the initial predicate.
       runtime.generatedStates = 0;
       runtime.initialStates = 0;
-      replayInitialStates(coverage ? coverageInits : getDescription().inits, tracing, (state) => {
+      const replayState = (state: Value[]) => {
         reportInitialStatesProgress(replayedCount, (progress) =>
           output.getCapturedLines()?.push(progress),
         );
@@ -1173,9 +1173,18 @@ const searchStates = (
           deferred.push(error);
           frozenDepth = tracing.callStack.isFrozen ? tracing.callStack.expressions.length : 0;
         }
-      });
+      };
+      try {
+        replayInitialStates(
+          coverage ? coverageInits : getDescription().inits,
+          tracing,
+          replayState,
+        );
+      } catch (error) {
+        if (deferred.length === 0) throw error;
+      }
       if (deferred.length === 0) return;
-      // Deviation from TLC: DoInitFunctor keeps enumerating initial states past a FingerprintException, and CallStack#pop stops popping once frozen, so TLC prints the frames of every later test of a set filter.
+      // Deviation from TLC: DoInitFunctor keeps enumerating initial states past a FingerprintException, and CallStack#pop stops popping once frozen, so TLC prints the frames of every later test of a set filter, and blames a later state whose test fails.
       tracing.callStack.expressions.length = frozenDepth;
       throw deferred[0];
     });
