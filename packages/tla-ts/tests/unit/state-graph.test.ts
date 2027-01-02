@@ -210,6 +210,17 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Nesting.dump")).toBe(readTlcDump("Nesting.dump"));
   });
 
+  it("keeps the number of a state whose VIEW fails as -view prints it", async () => {
+    const dump = await dumpFixture(
+      "state-graph",
+      "FailedView",
+      { path: "FailedView.dump" },
+      { isViewPrinted: true },
+    );
+    expect(dump.result.status).toBe("error");
+    expect(dump.written.get("FailedView.dump")).toBe(readTlcDump("FailedView.dump"));
+  });
+
   it("writes the stuttering steps of a liveness check like TLC 1.7.4, and plain edge labels", async () => {
     const options = { version: "1.7.4" } as const;
     const dot = await dumpFixture(
