@@ -15,8 +15,10 @@ import {
   formatState,
   getDiffBase,
   getFingerprintError,
+  getLazySets,
   getPrintedCopy,
   isEqualLikeTlc,
+  saveConversions,
   type Value,
 } from "./values";
 
@@ -39,6 +41,7 @@ interface TraceOptions {
   specAction?: SpecAction;
   aliasEnvironment?: Environment;
   onAliased?: () => OutputLine[];
+  restoreRebuiltSets?: () => void;
 }
 
 interface RebuiltState {
@@ -449,15 +452,20 @@ export const createTraceBuilder = (context: TraceContext) => {
     ) => {
       const getState = (index: number) => rebuild.states?.[index] ?? steps[index]?.state;
       const state = getState(position);
-      // TLC's TLCTrace#printTrace gives the last ALIAS the search's own successor, and Worker#doPostCondition the one it rebuilt.
+      // TLC's TLCTrace#printTrace gives the ALIAS the search's own state and successor, and Worker#doPostCondition the ones it rebuilt.
+      const isSearchRead = known > 0 && rebuild.states === undefined;
+      const nextState =
+        isSearchRead && position + 1 === rebuilt
+          ? states[path[rebuilt]]
+          : (getState(position + 1) ?? traceOptions.incomplete);
       const lastSuccessor =
-        known === 2 && rebuild.states === undefined ? foundState : getState(loopStart ?? position);
+        isSearchRead && known === 2 ? foundState : getState(loopStart ?? position);
       return runAtState(state, position + 1, () =>
         runtime.runWithStateObject(stateObject, () =>
           getAliasState(
             name,
             state,
-            getState(position + 1) ?? traceOptions.incomplete ?? lastSuccessor,
+            nextState ?? lastSuccessor,
             position + 1,
             position < last || traceOptions.incomplete ? position + 2 : (loopStart ?? position) + 1,
             // Deviation from TLC: printTrace gives ALIAS an empty Trace, or one without the lasso's prefix.
@@ -740,6 +748,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     };
     const shouldRebuildAgain =
       isRebuiltAgain && !(isRuntimePure && isAliasEffectFree && runtime.printed === 0);
+    if (shouldRebuildAgain) traceOptions.restoreRebuiltSets?.();
     const rebuiltPrefix = shouldRebuildAgain
       ? rebuildPrefix()
       : { lines: [], isInitialMissed: false };
@@ -873,7 +882,14 @@ export const createTraceBuilder = (context: TraceContext) => {
         return found.result;
       }),
     );
+  // TLC's Tool#getState fingerprints only the VIEW of each state it rebuilds, so the state's other lazy sets stay unconverted until a step, an ALIAS or a printer reads them.
+  const saveRebuiltSets = (state: Value[]) => saveConversions(getLazySets(state).sets);
   const getPathStates = (path: number[], lines: OutputLine[] = []) => {
+    const savedSets: (() => void)[] = [];
+    const restoreRebuiltSets = () => {
+      for (let index = savedSets.length - 1; index >= 0; index--) savedSets[index]();
+    };
+    const isConversionCharged = coverage !== undefined && config.view !== undefined;
     const registers = new Map(runtime.registers);
     const namedRegisters = new Map(runtime.namedRegisters);
     const properties = new Map(runtime.properties);
@@ -891,6 +907,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       const initial = rebuiltInitial.result;
       if (!initial) return [];
       const innerSteps: Successor[] = [{ state: initial, action: undefined }];
+      if (isConversionCharged) savedSets.push(saveRebuiltSets(initial));
       for (let position = 1; position < path.length; position++) {
         const previous = innerSteps[position - 1].state;
         if (path[position - 1] === path[position]) {
@@ -906,6 +923,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         );
         if (!successor) break;
         innerSteps.push(successor);
+        if (isConversionCharged) savedSets.push(saveRebuiltSets(successor.state));
       }
       return innerSteps;
     };
@@ -913,7 +931,8 @@ export const createTraceBuilder = (context: TraceContext) => {
     runtime.registers = registers;
     runtime.namedRegisters = namedRegisters;
     runtime.properties = properties;
-    return steps;
+    restoreRebuiltSets();
+    return { steps, restoreRebuiltSets };
   };
   const getIndexPath = (index: number) => {
     const path: number[] = [];
@@ -954,19 +973,24 @@ export const createTraceBuilder = (context: TraceContext) => {
       isTraceRuntimePure() &&
       (!search.isConstrained || !context.hasExcludedState()) &&
       traceOptions.incomplete === undefined;
-    const rebuiltSteps =
-      isReducing && path.length > 1 && !skipPathRebuild ? getPathStates(path) : [];
+    const rebuiltPath =
+      isReducing && path.length > 1 && !skipPathRebuild ? getPathStates(path) : undefined;
     // Deviation from TLC: it fails with a TLC bug(2) or bug(4) when a step it rebuilds draws differently or reads a TLCGet value the search changed, where tla-ts prints the states the search found, labeled only by an action that still yields them.
-    const isRebuilt = rebuiltSteps.length === path.length;
+    const isRebuilt = rebuiltPath?.steps.length === path.length;
     const isSearchPath = isReducing && !isRebuilt && !skipPathRebuild;
     const steps = isRebuilt
-      ? rebuiltSteps
+      ? rebuiltPath.steps
       : path.map((position) => ({
           state: states[position],
           action: context.actions[position],
         }));
-    if (!lastSuccessor) return toTrace(steps, path, { ...traceOptions, isSearchPath });
-    return toTrace([...steps, lastSuccessor], path, { ...traceOptions, isSearchPath, known: 2 });
+    const pathOptions = {
+      ...traceOptions,
+      isSearchPath,
+      restoreRebuiltSets: rebuiltPath?.restoreRebuiltSets,
+    };
+    if (!lastSuccessor) return toTrace(steps, path, pathOptions);
+    return toTrace([...steps, lastSuccessor], path, { ...pathOptions, known: 2 });
   };
   // TLC's SetOfRcdsValue#toString sizes each component as it prints the state, which -coverage counts.
   const getChargedText = (record: Record<string, Value>, level: number) => {
@@ -1078,7 +1102,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   };
   const getPathSteps = (path: number[]) => {
     const lines: OutputLine[] = [];
-    const steps = getPathStates(path, lines);
+    const steps = getPathStates(path, lines).steps;
     if (steps.length < path.length) printOutput(lines);
     if (steps.length === 0) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
     if (steps.length < path.length) throw new TlaEvaluationError(NEXT_RECOVERY_FAILURE);

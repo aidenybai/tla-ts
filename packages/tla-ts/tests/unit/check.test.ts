@@ -24345,6 +24345,34 @@ Next == /\\ x = 0
     ]);
   });
 
+  it.each([
+    ["a new set", "{{1}}", "3:12"],
+    ["the same set", "x", "3:12"],
+    ["a UNION of the set", "UNION {x, {{1}}}", "3:37"],
+    ["a filter of the set", "{s \\in x : TRUE}", "3:37"],
+  ])(
+    "charges a set that the VIEW leaves out again for each rebuilt trace when the next state has %s, as TLC does",
+    async (_next, next, counts) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, k\nInit == x = SUBSET {1, 2} /\\ k = 0\nNext == k < 2 /\\ x # {} /\\ x' = ${next} /\\ k' = k + 1\nVw == k\n====`,
+        "INIT Init\nNEXT Next\nVIEW Vw",
+      );
+      expect(lines?.at(0)).toEqual([
+        `line 4, col 13 to line 4, col 25 of module M: ${counts}`,
+        "|line 4, col 20 to line 4, col 25 of module M: 3",
+        "line 4, col 30 to line 4, col 34 of module M: 3",
+      ]);
+    },
+  );
+
+  it("gives the ALIAS before the last state the state that the search expanded, as TLC does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, k\nInit == x = SUBSET {1, 2} /\\ k = 0\nNext == k < 3 /\\ x' = SUBSET {1, 2} /\\ k' = k + 1\nInv == k < 2\nAl == [a |-> x']\nVw == k\n====",
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Al\nVIEW Vw",
+    );
+    expect(lines?.at(1)).toContain("|line 5, col 23 to line 5, col 35 of module M: 6:20");
+  });
+
   it("charges a set of functions that membership compares with a model value, as TLC does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers\nCONSTANT m\nVARIABLE x\nInit == x = 0\nNext == (LET S == [{1} -> {1, 2}] IN m \\notin {S}) /\\ x' = x\n====",

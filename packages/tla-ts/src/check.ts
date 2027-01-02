@@ -2593,7 +2593,7 @@ const searchStates = (
         index,
         leastWaiting,
         runtime.reportedEvents,
-        lazySets && createExpandHere(lazySets),
+        lazySets?.isComplete ? createExpandHere(lazySets.sets) : undefined,
       )
     );
   };
