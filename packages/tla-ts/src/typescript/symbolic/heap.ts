@@ -327,8 +327,8 @@ interface Hooks {
   /** Whether an argument's type names a class with private members that an object isn't of. */
   isOfOtherClass: (object: JsObject, argument: JsObject) => boolean;
   noteGiven: (object: JsObject, type: ts.Type) => void;
-  /** Whether a caller may pass a Proxy around one object, or an object that inherits from it, for the other one. */
-  isMaybeLinked: (left: JsObject, right: JsObject) => boolean;
+  /** Whether the type of an object that a caller gives lists the key by its name. */
+  isNamed: (object: JsObject, key: Key) => boolean;
   /** Whether a caller may pass one of JavaScript's own objects for an object that it gives. */
   isMaybeHost: (argument: JsObject, host: JsObject) => boolean;
   hasStartingLength: (object: JsObject) => boolean;
@@ -861,11 +861,7 @@ export const createHeap = (
     keyChanges.length > 0 &&
     isPossibleProxy(object) &&
     keyChanges.some(
-      (change) =>
-        change.object !== object &&
-        isAsked(change) &&
-        !heap.results.isNew(change.object) &&
-        heap.isMaybeLinked(change.object, object),
+      (change) => change.object !== object && isAsked(change) && !heap.results.isNew(change.object),
     );
 
   const isMoved = (object: JsObject, key: Key) =>
@@ -875,13 +871,13 @@ export const createHeap = (
         change.kind === "presence" &&
         (change.key === key ||
           (change.key === ANY_KEY && typeof key === "string" && isNumericKey(key))),
-    );
+    ) && !heap.isNamed(object, key);
 
   const isRedescribed = (object: JsObject, key: Key) =>
     isChangedThrough(
       object,
       (change) => change.kind !== "presence" && (change.key === key || change.key === ANY_KEY),
-    );
+    ) && !heap.isNamed(object, key);
 
   const isHost = (object: JsObject) => object.id < builtinCount || object.host !== undefined;
 
@@ -2150,8 +2146,12 @@ export const createHeap = (
   const has = (object: JsObject, key: Key): boolean => {
     let current = object;
     let proxies = 0;
+    let isLeftOut = false;
     while (proxies < PROXY_CHAIN_LIMIT) {
       if (current.proxy !== undefined) proxies++;
+      if (isLeftOut && current.host !== undefined && lentHosts.has(current)) {
+        return key in current.host;
+      }
       const trap = getTrap(current, "has");
       if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
       if (isChangedByCaller(current, key)) return askOnce();
@@ -2159,9 +2159,11 @@ export const createHeap = (
       if (isMoved(current, key)) return askOnce();
       const own = getOwn(current, key);
       if (own !== undefined && isPresent(own)) return true;
+      isLeftOut ||= heap.isNamed(current, key);
       const isGiven = current.givenType !== undefined && current.opened === undefined;
       if (own === undefined && isGiven) return askOnce();
       const isAbsent = own === undefined && current.opened !== undefined;
+      if (isAbsent && heap.isRemoved(current, key)) return askOnce();
       if (isAbsent && !heap.isIndexed(current, key)) requireListed(current);
       const prototype = getPrototypeOf(current);
       if (prototype === null) return false;
@@ -2835,7 +2837,7 @@ export const createHeap = (
   const runCallerGetter = (object: JsObject, key: Key) => {
     heap.declareShared(object, key);
     const own = object.properties.get(key);
-    const isDeclared = own?.kind === "data" && own.isUndeclared !== true;
+    const isDeclared = own !== undefined && (own.kind === "accessor" || own.isUndeclared !== true);
     const isAbsent =
       own === undefined && (heap.isIndexed(object, key) || heap.isRemoved(object, key));
     if (isDeclared || isAbsent) return;
@@ -3370,7 +3372,7 @@ export const createHeap = (
     noteGiven: (object, type) => {
       object.givenType = type;
     },
-    isMaybeLinked: () => false,
+    isNamed: () => false,
     isMaybeHost: () => false,
     hasStartingLength: () => false,
     requireListLength: () => {},

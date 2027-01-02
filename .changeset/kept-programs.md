@@ -55,7 +55,7 @@ These false claims no longer prove:
 - a claim that the result of a function with a contract isn't frozen, where the function freezes it
 - any claim after a call or a loop that changes two things with the same name to different values, such as `args[0].count` and `args[1].count`, or a variable named `result` and the result of the call
 - a claim that two arguments are different objects where the type of one has an index signature that fits a key of the other, such as `{ (): void; a: number }` and `{ [key: string]: any }`
-- a claim about the keys of an argument, such as `"count" in right`, after the function adds, deletes or redefines a key of another argument, where the caller passes a Proxy of the same object or an object that inherits from it
+- a claim about all keys of an argument, such as `Object.keys(right).length`, or about a key that its type doesn't name, after the function adds, deletes or redefines a key of another argument, where the caller passes a Proxy of the same object or an object that inherits from it
 - a claim about a field of the object that a function with a contract gives, after code of the caller runs, where that function gives an object of the module or a Proxy of one
 - a claim that two values are equal because their paths read the same, such as `given.inner.count` and `given["inner.count"]`, or an argument named `fill_1` and what the first call of `fill` changes
 
@@ -73,7 +73,7 @@ Where the caller's code may run a callback that counts, as in `count++`, the pro
 
 The prover now follows a method that the program runs through `call`, `apply` or `bind`, such as `this.#raise.call(this)`. It also knows the value of a private field that holds a literal and that no code of its class writes.
 
-The prover now looks for code in imported packages that writes what the proof reads. It parses a file only when its text may hold such a write. The search takes about 35 milliseconds for `motion`, which loads 309 files.
+The prover now looks for code in imported packages that writes what the proof reads. The search runs only when a claim reads something that a package could change. It parses a file only when its text may hold such a write.
 
 The prover now follows a generator that a `for` loop, a spread or `yield*` runs to its end or leaves early. It stops where the program changes the methods of the generator, or where `yield*` takes results that run code as it reads them.
 

@@ -1092,14 +1092,10 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
       listTypes(object).every(
         (type) => !types.isApart(checker.getTypeAtLocation(declaration), type),
       ),
-    isMaybeLinked: (left: JsObject, right: JsObject) =>
-      listTypes(left).every((type) =>
-        listTypes(right).every(
-          (other) =>
-            checker.isTypeAssignableTo(type, other) ||
-            checker.isTypeAssignableTo(other, type) ||
-            !types.isObjectApart(type, other),
-        ),
+    isNamed: (object: JsObject, key: Key) =>
+      (object.openedTuple !== undefined && object.properties.has(key)) ||
+      listTypes(object).some((type) =>
+        type.getProperties().some((property) => property.name === key),
       ),
     isMaybeHost: (argument: JsObject, host: JsObject) =>
       listTypes(argument).every((type) => hostTypes.isOfType(host, type)),

@@ -849,7 +849,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
   heap.isMaybeOfClass = values.isMaybeOfClass;
   heap.isOutOfReach = values.isOutOfReach;
   heap.isOfOtherClass = values.isOfOtherClass;
-  heap.isMaybeLinked = values.isMaybeLinked;
+  heap.isNamed = values.isNamed;
   heap.assumeIntegers = () => addAssumption(INTEGERS);
   heap.isMaybeHost = values.isMaybeHost;
   heap.hasStartingLength = values.hasStartingLength;
