@@ -1146,6 +1146,7 @@ const searchStates = (
             return true;
           };
           search.checkReplayedInitialState(state, tracing, addFingerprint, (violation) => {
+            // Deviation from TLC: Tool#evalAlias doesn't catch the FingerprintException that an ALIAS throws in this replay, so TLC reports that it was unable to fingerprint and never names the violated invariant.
             const traced = traces.toTrace([{ action: undefined, state }], [], {
               aliasEnvironment: tracing,
             }).trace[0];
