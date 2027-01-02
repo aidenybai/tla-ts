@@ -1208,6 +1208,19 @@ export class RecPool {
     return words;
   }
 
+  /** The words of a set of records, without those that have no number. */
+  packKnown(records: Plain[]): Plain[] {
+    const words: number[] = [];
+    for (let index = 0; index < this.words; index++) words.push(0);
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.lookup(record);
+      if (id !== -1) words[id >>> 5] |= 1 << (id & 31);
+    }
+    return words;
+  }
+
   rankWords(set: Plain[], ranked: Int32Array): number {
     const ranks = this.ranks;
     ranked.fill(0);
@@ -2575,7 +2588,7 @@ const createExpand = (
   const createWordWorkerNext = compiled.createWordWorkerNext;
   const packedStates = compiled.packedStates;
   const canExpandWords =
-    isEncoded && !hasActionProperties && (packedStates !== undefined || !hasModelConstraints);
+    !hasActionProperties && (packedStates !== undefined || (isEncoded && !hasModelConstraints));
   const expandWords = canExpandWords ? createWordWorkerNext?.(workerCtx) : undefined;
   const wordFingerprinter = search?.wordFingerprinter;
   const stateWords = packedStates?.plan.width ?? worker.rules?.areWordsBooleans.length ?? 0;
@@ -2998,7 +3011,8 @@ const createExpand = (
               words[1] = wordFingerprinter.highs[lane];
             } else {
               cursor.position = start << 2;
-              fingerprint?.(compiled.decode(cursor));
+              const state = compiled.decode(cursor);
+              fingerprint?.(isRepresented ? compiled.represent(state) : state);
             }
           }
           if (records.size + headWords > records.data.length) growSharedWords(records);
