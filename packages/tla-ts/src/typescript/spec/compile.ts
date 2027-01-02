@@ -139,6 +139,11 @@ import {
 } from "./node-globals";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import {
+  getAsyncHooksDefinition,
+  getProcessDefinition,
+  MEMBER_DEFINITIONS,
+} from "./member-descriptions";
+import {
   getUnreadDescriptor,
   getUnreadExport,
   getUnreadGetter,
@@ -7873,11 +7878,15 @@ export const compileToJsTla = (
     }
     return getConstantString(file.sourceFile, key.name, { isExported: true }) !== undefined;
   });
+  const isDescribingProcess = system.readLibraries.has("process");
+  const isDescribingAsyncHooks = system.readLibraries.has("asyncHooks");
+  const isDescribingMembers = isDescribingProcess || isDescribingAsyncHooks;
   const words: ReadonlySet<string> =
-    hasMissingEntry || isReadingAny
+    hasMissingEntry || isReadingAny || isDescribingProcess
       ? new Set([
           ...program.words,
           ...model.entries,
+          ...(isDescribingProcess ? ["process"] : []),
           ...(isReadingAny
             ? isModule
               ? runtime.realm.moduleGlobals
@@ -7910,9 +7919,9 @@ export const compileToJsTla = (
   const isAsserting =
     getLearnedAssert(system) !== "" && files.some((file) => file.path === ASSERT_MODULE);
   const hasUnreadExport = files.some((file) => file.path.endsWith(UNREAD_SUFFIX));
-  const isDescribingUnread = files.some((file) =>
-    hasUnreadDescriptor(file.rawText ?? file.sourceFile.text),
-  );
+  const isDescribingUnread =
+    isDescribingMembers ||
+    files.some((file) => hasUnreadDescriptor(file.rawText ?? file.sourceFile.text));
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const nodeGlobalNames = [
     ...new Set(
@@ -8019,10 +8028,13 @@ export const compileToJsTla = (
   const wrapGlobals = (text: string) =>
     nodeGlobalNames.length > 0 ? `NodeGlobalsSetup(${text})` : text;
   const wrapBlob = (text: string) => (isReadingBlobStream ? `BlobSetup(${text})` : text);
+  const wrapProcess = (text: string) => (isDescribingProcess ? `ProcessSetup(${text})` : text);
+  const wrapMembers = (text: string) =>
+    isDescribingAsyncHooks ? `AsyncHooksSetup(${wrapProcess(text)})` : wrapProcess(text);
   const wrapHost = (text: string) =>
     hasTimerCustom
-      ? `TimerCustomSetup(${wrapGlobals(wrapBlob(wrapTicks(text)))})`
-      : wrapGlobals(wrapBlob(wrapTicks(text)));
+      ? `TimerCustomSetup(${wrapGlobals(wrapBlob(wrapMembers(wrapTicks(text))))})`
+      : wrapGlobals(wrapBlob(wrapMembers(wrapTicks(text))));
   const defineHost = files.reduce(
     (text, file, index) => {
       const globals = GLOBAL_MODULES.get(file.path);
@@ -8330,6 +8342,9 @@ export const compileToJsTla = (
     ...(hasUnreadExport ? [UNREAD_DEFINITION] : []),
     ...(isAsserting || isDescribingUnread ? [HOOK_NAME] : []),
     ...(isDescribingUnread ? UNREAD_MEMBER_DEFINITIONS : []),
+    ...(isDescribingMembers ? MEMBER_DEFINITIONS : []),
+    ...(isDescribingProcess ? [getProcessDefinition(files[0].kind === "commonjs")] : []),
+    ...(isDescribingAsyncHooks ? [getAsyncHooksDefinition()] : []),
     ...(isAsserting ? ASSERT_DEFINITIONS : []),
     ...(nodeGlobalNames.length > 0 ? getNodeGlobalsDefinitions(nodeGlobalNames) : []),
     ...(isReadingBlobStream ? [BLOB_DEFINITION] : []),

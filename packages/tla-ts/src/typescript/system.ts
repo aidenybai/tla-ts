@@ -82,7 +82,9 @@ export type LearnedLibrary =
   | "crypto"
   | "zlib"
   | "brotliDecoder"
-  | "brotliEncoder";
+  | "brotliEncoder"
+  | "process"
+  | "asyncHooks";
 
 interface GeneratedEntry {
   path: string;

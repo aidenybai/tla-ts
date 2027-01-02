@@ -4652,12 +4652,46 @@ log.push("promise");`,
     ]);
   });
 
+  it.each([
+    ["gives", "value,,writable,true,enumerable,true,configurable,true", 0],
+    ["rejects another", "writable,true,enumerable,true,configurable,true", 1],
+  ])("%s descriptor", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `const log = Object.entries(Object.getOwnPropertyDescriptor(process, "domain"));`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+
+  it.each([
+    ["answers", "true,true", 0],
+    ["rejects another answer to", "false,false", 1],
+  ])("%s in", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `const log = ["domain" in process, Reflect.has(process, "domain")];`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+
   const STOP = "tla-ts can't run the host's process, which JS.tla leaves out";
   const LOAD = "tla-ts can't load the module domain";
   it.each([
     ["a write", "process.domain = {}", STOP],
-    ["in", "'domain' in process", STOP],
-    ["its descriptor", "Object.getOwnPropertyDescriptor(process, 'domain')", STOP],
     ["delete", "delete process.domain", STOP],
     ["getBuiltinModule", "process.getBuiltinModule('domain')", LOAD],
     ["an import", "import 'domain'", LOAD],
