@@ -24,7 +24,6 @@ interface FontSubset {
 
 const LIGATURES = "\ufb00\ufb01\ufb02\ufb03\ufb04";
 
-// The font's hhea and OS/2 tables disagree, so browsers would set its baseline by platform.
 const WHOLE_EARTH_LINE_METRICS = `
   ascent-override: 100%;
   descent-override: 20%;
