@@ -9049,6 +9049,15 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ).toEqual(["2:2 2", "0:0 2 0"]);
   });
 
+  it("doesn't count the successors of an action that fails as the behavior graph generates them again, as TLC does", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 1\nA == x' = 4\nB == (x = 1 \\/ x % 0 = 1) /\\ x' \\in {2, 3}\nNext == A \\/ B\nLive == [](x = 1 => <>(x = 0))",
+        "INIT Init\nNEXT Next\nPROPERTY Live",
+      ),
+    ).toEqual(["1:1 1", "1:3 3", "2:2 6 3 3 6 3"]);
+  });
+
   it("counts the coverage of an action whose action constraint fails as the behavior graph expands a state again, as TLC does", async () => {
     expect(
       await getCoverageLines(
