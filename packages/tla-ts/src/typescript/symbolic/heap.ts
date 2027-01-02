@@ -812,6 +812,10 @@ export const createHeap = (
       hasChangedBuiltins ||= !isNaming(object, key);
     }
     heap.results.noteWritten(object);
+    noteChange(object, key);
+  };
+
+  const noteChange = (object: JsObject, key?: MemberKey) => {
     recordObject(object);
     isShared ||= isOld(object) || isFromCaller(object);
     if (object.isCopy) heap.handed.noteCopy(object, key instanceof PrivateName ? undefined : key);
@@ -3428,6 +3432,7 @@ export const createHeap = (
     nest,
     listPlaces,
     touch,
+    noteChange,
     setProperty,
     call,
     construct,

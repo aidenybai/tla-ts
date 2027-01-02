@@ -1,4 +1,5 @@
 import type ts from "@typescript/typescript6";
+import { isHelper } from "./read-state";
 import {
   Choice,
   isIncomplete,
@@ -48,6 +49,8 @@ export interface ReplacedCall {
   /** The called function, or nothing where no contract in the program proves it. */
   subject: JsObject | undefined;
   results: Result[];
+  /** What the call gives or throws. */
+  outcome: JsValue;
   /** What the variables and fields held before the call that its contract lists. */
   former: Set<JsValue>;
   /** What the call left in the variables and fields that its contract lists. */
@@ -88,6 +91,13 @@ const isNaming = (key: string, path: string) =>
     .slice(1)
     .some((rest) => !/^\d/.test(rest));
 
+const isOfHelper = (object: JsObject) => {
+  const maker = object.code === undefined ? object.properties.get("constructor") : undefined;
+  const code =
+    maker?.kind === "data" && maker.value instanceof JsObject ? maker.value.code : object.code;
+  return code !== undefined && isHelper(code);
+};
+
 const toText = (answer: Answer) => `${answer.isTaken ? "" : "~"}${answer.key}`;
 
 type IsFitting = (object: JsObject, type: ts.Type) => boolean;
@@ -114,6 +124,7 @@ export const createCalledResults = (
   let calls: ReplacedCall[] = [];
   let endings = new Map<string, Ending[]>();
   let isFitting: IsFitting = () => false;
+  let loaded: readonly JsObject[] = [];
 
   const findGiven = (subject: JsValue) => {
     const objects = new Set<JsObject>();
@@ -186,7 +197,10 @@ export const createCalledResults = (
 
   const noteValue = (known: Given, value: JsValue): readonly Stored[] => {
     if (!(value instanceof JsObject)) {
-      if (isMaybeObject(value)) known.isAny = true;
+      if (!isMaybeObject(value)) return [];
+      const source = calls.find((call) => call.outcome === value);
+      if (source === undefined) known.isAny = true;
+      else addSubject(known, source);
       return [];
     }
     if (heap.isBuiltin(value)) return [];
@@ -207,10 +221,7 @@ export const createCalledResults = (
     return listParts(value);
   };
 
-  const listReached = (call: ReplacedCall) => [
-    ...call.reached,
-    ...heap.loaded.flatMap((object) => (object instanceof JsObject ? [object] : [])),
-  ];
+  const listReached = (call: ReplacedCall) => [...call.reached, ...loaded];
 
   const isResult = (call: ReplacedCall, object: JsObject, result: Result) =>
     isReached(call, object) && isFitting(object, result.type) && isGiven(call, object);
@@ -246,7 +257,14 @@ export const createCalledResults = (
       isFitting = isFittingType;
       endings = new Map();
     },
-    startRuns: () => postponed.clear(),
+    startRuns: () => {
+      postponed.clear();
+      loaded = heap.loaded.flatMap((object) =>
+        object instanceof JsObject && !heap.isBuiltin(object) && !isOfHelper(object)
+          ? [object]
+          : [],
+      );
+    },
     reset: () => {
       calls = [];
     },
@@ -262,6 +280,7 @@ export const createCalledResults = (
         reached,
         subject,
         results: [],
+        outcome: undefined,
         former: new Set<JsValue>(),
         kept: new Set<Stored>(),
         written: new Set<JsObject>(),

@@ -150,7 +150,7 @@ export const createOpenedValues = (options: OpenedValuesOptions) => {
   const reopen = () => {
     hasReopened = true;
     for (const opening of openings.slice()) {
-      heap.touch(opening.object);
+      heap.noteChange(opening.object);
       opening.fill(heap.nameUnknown(opening.path));
     }
   };

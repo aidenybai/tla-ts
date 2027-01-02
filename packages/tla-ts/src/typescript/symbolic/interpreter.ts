@@ -2077,9 +2077,15 @@ export const createInterpreter = (
     kind === Kind.BarBarToken ||
     kind === Kind.QuestionQuestionToken;
 
+  const isResultOfBuiltin = (operand: ts.Expression, scope: Scope) => {
+    const call = skipCasts(operand);
+    return ts.isCallExpression(call) && isGlobalRead(call.expression, scope);
+  };
+
   const readOperand = (
     value: JsValue,
     other: JsValue,
+    operand: ts.Expression,
     node: ts.BinaryExpression,
     scope: Scope,
   ): JsValue => {
@@ -2088,6 +2094,7 @@ export const createInterpreter = (
     const isConverting = isRelation || kind === Kind.PlusToken || NUMERIC.has(kind);
     if (!isConverting || !isOpaque(value) || !isUnknown(value)) return value;
     try {
+      if (isResultOfBuiltin(operand, scope)) heap.requireDescribed(value);
       return heap.toPrimitive(value, "number");
     } catch (error) {
       if (!isRelation && (isOpaque(other) || typeof other === "bigint")) throw error;
@@ -2123,8 +2130,8 @@ export const createInterpreter = (
       const left = evaluate(node.left, scope);
       const right = evaluate(node.right, scope);
       heap.node = node;
-      const first = readOperand(left, right, node, scope);
-      return applyBinary(kind, first, readOperand(right, first, node, scope));
+      const first = readOperand(left, right, node.left, node, scope);
+      return applyBinary(kind, first, readOperand(right, first, node.right, node, scope));
     }
     let result: JsValue = undefined;
     update(node.left, scope, (value) => {

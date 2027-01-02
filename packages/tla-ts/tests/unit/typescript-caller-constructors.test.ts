@@ -67,6 +67,18 @@ describe("a contract on a function that runs a caller's constructor", () => {
       "const own = { n: 2 }; const list: any[] = []; new Made(list.values()); new Made(1); return own.n;",
       "exit.value === 2",
     ],
+    ...["new Made(); new Made(); new Made();", "const all = [new Made(), new Made()];"].map(
+      (made): [string, string, string] => [
+        "Made: new () => object",
+        `let count = 1; ${made} while (Math.max(1, 0) > 5 && count < 2) count++; return count;`,
+        "exit.value === 1 || exit.value === 2",
+      ],
+    ),
+    [
+      "Made: new () => object",
+      "let count = 1; new Made(); if (Math.max(1, 0) > 5) count++; if (Math.min(1, 0) > 5) count = 2; return count;",
+      "exit.value === 1 || exit.value === 2",
+    ],
   ])("proves with %s that %s gives what it has to", (parameters, body, claim) => {
     expect(getClaim(parameters, body, claim)).toBe("TRUE");
   });

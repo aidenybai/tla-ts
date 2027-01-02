@@ -341,6 +341,7 @@ export const createContracts = (options: ContractsOptions) => {
         ? heap.createDescribed(`${path}.result`)
         : heap.resolve(values.open(signature.getReturnType(), `${path}.result`))
       : heap.createDescribed(`${path}.error`);
+    replaced.outcome = result;
     const exit = heap.createPlain([
       ["ok", isReturning],
       [isReturning ? "value" : "error", result],

@@ -431,6 +431,25 @@ TLA.contract(run, ({ exit }) => exit.ok && (${claim}));`;
     expect(isProved(program)).toBe(false);
   });
 
+  it("follows an error that the called function passes on", () => {
+    const create = (error: string, pick: string, run: string, value: string) => `${KEYS}
+export const check = (count: number): void => { if (count > 100) throw ${error}; };
+TLA.contract(check, ({ args, exit }) => exit.ok === args[0] <= 100 && TLA.modifies(() => []));
+export const pick = (count: number): Key => { ${pick} return { id: 0 }; };
+TLA.contract(pick, ({ exit }) => TLA.modifies(() => []));
+export const run = (): any => { const before = NONE.id; ${run} return NONE.id === before ? 1 : 0; };
+TLA.contract(run, ({ exit }) => !exit.ok || exit.value === ${value});`;
+    const call = "pick(2).id = 7;";
+    const caught = "try { check(count); } catch (error) { return error as Key; }";
+    expect(isProved(create("new Error()", "check(count);", call, "1"))).toBe(true);
+    expect(isProved(create("new Error()", "check(count);", call, "0"))).toBe(false);
+    expect(holdsInNode(create("NONE", caught, "pick(200).id = 7;", "1"), "[]")).toBe(false);
+    expect(isProved(create("NONE", caught, "pick(200).id = 7;", "1"))).toBe(false);
+    expect(isProved(create("NONE", caught, "pick(200).id = 7;", "1 || exit.value === 0"))).toBe(
+      true,
+    );
+  });
+
   it("follows a call of itself", () => {
     const create = (start: string) =>
       KEYS +
