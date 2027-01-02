@@ -410,7 +410,12 @@ export const hasNonErasableSyntax = (node: ts.Node): boolean =>
       (ts.getModifiers(node)?.length ?? 0) > 0) ||
     (ts.forEachChild(node, hasNonErasableSyntax) ?? false));
 
-export const stripTypes = (sourceFile: ts.SourceFile): string => {
+export interface StripOptions {
+  /** Writes a cast, a parameter property and a top-level enum as JavaScript with tsc's early errors, instead of refusing it. */
+  isCompiling?: boolean;
+}
+
+export const stripTypes = (sourceFile: ts.SourceFile, options: StripOptions = {}): string => {
   const text = sourceFile.text;
   const replacements: [number, number][] = [];
   const overwrites = new Map<number, string>();
@@ -683,7 +688,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         );
       }
       for (const parameter of node.parameters) {
-        if (ts.getModifiers(parameter)?.length) {
+        if (options.isCompiling === true) {
+          for (const modifier of ts.getModifiers(parameter) ?? []) replaceNode(modifier);
+        } else if (ts.getModifiers(parameter)?.length) {
           throw createStrippingError(
             UNSUPPORTED,
             "TypeScript parameter property is not supported in strip-only mode",
@@ -763,6 +770,21 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     visitChildren(node);
+  };
+
+  const compileEnum = (node: ts.EnumDeclaration) => {
+    const keyword =
+      getModifier(node, SyntaxKind.ConstKeyword) ?? getChildToken(node, SyntaxKind.EnumKeyword);
+    const start = keyword.getStart(sourceFile);
+    const name = node.name.getText(sourceFile);
+    replace(start, node.members.pos);
+    overwrites.set(start, ` var ${name}; (function (${name}) { [`);
+    for (const member of node.members) {
+      const value = member.initializer;
+      replace(member.getStart(sourceFile), value?.getStart(sourceFile) ?? member.end);
+      if (value !== undefined) visit(value);
+    }
+    overwrites.set(node.end - 1, "]; })();");
   };
 
   const visitDecorators = (node: ts.Node) => {
@@ -923,6 +945,13 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         fixAsi(node);
         return;
       }
+      const isNamed = node.members.every(
+        (member) => isIdentifier(member.name) || isStringLiteral(member.name),
+      );
+      if (options.isCompiling === true && isNamed && isSourceFile(node.parent)) {
+        compileEnum(node);
+        return;
+      }
       throw createStrippingError(
         UNSUPPORTED,
         "TypeScript enum is not supported in strip-only mode",
@@ -1017,6 +1046,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (isTypeAssertionExpression(node)) {
+      if (options.isCompiling === true) {
+        replace(node.getStart(sourceFile), node.expression.getStart(sourceFile));
+        visit(node.expression);
+        return;
+      }
       throw createStrippingError(
         UNSUPPORTED,
         "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",

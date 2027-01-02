@@ -280,6 +280,11 @@ describe("prove refuses a program that doesn't parse", () => {
     await expect(getProof(source, files)).resolves.toBeDefined();
   });
 
+  it("refuses an enum with a private name, which tsc compiles to broken code", async () => {
+    const source = `enum Mode { #on }\nlet size = 0;\nexport const step = () => { size = 1 - size; };\n${CLAIM}`;
+    await expect(getProof(source)).rejects.toThrow("SyntaxError: ");
+  });
+
   it.each([
     ["an enum", "enum Mode { on, off = <number>4 }"],
     ["an exported enum", "export const enum Mode { on, off }"],
