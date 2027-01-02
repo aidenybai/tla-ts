@@ -20,6 +20,7 @@ import {
   toFiniteFunction,
   truncatePage,
   updateFunction,
+  VALUE_DEEPLY_NORMALIZED,
   VALUE_LAZY_RANGE,
   VALUE_TEXT_UNITS,
   valuesEqual,
@@ -528,13 +529,16 @@ const checkSharedParts = <Row extends ObjectRow | EnvironmentRow>(
 ) => {
   const parts = row.getSharedParts();
   if (parts === undefined) return;
+  const inherited = new Set<Value>();
+  if (row.base !== undefined) addReached(row.base, inherited);
   const first = new Set<Value>();
   addReached(withRow(row, build), first);
   const second = new Set<Value>();
   addReached(withRow(row, build), second);
   const listed = new Set<Value>();
   for (const part of parts.keys.concat(parts.items)) addReached(part, listed);
-  const shared = [...first].filter((value) => second.has(value));
+  const shared = [...first].filter((value) => second.has(value) && !inherited.has(value));
+  for (const value of inherited) listed.delete(value);
   if (shared.length !== listed.size || shared.some((value) => !listed.has(value))) {
     throw new TlaStepEngineDifferenceError(
       `The step engine marks ${listed.size} values that a heap row shares, where its record shares ${shared.length}`,
@@ -968,6 +972,44 @@ const getObjectParts = (row: ObjectRow): SharedParts => {
   return { keys, items };
 };
 
+const addBucketParts = (parts: SharedParts, source: Value | undefined, written: NamedBucket) => {
+  const kept = source === undefined ? 0 : getFunction(source).domain.length;
+  if (written.size === 0 && (source === undefined || kept > 0)) {
+    parts.items.push(registers.constants.emptyTuple);
+  }
+  const added: Value[] = [];
+  for (const [key, descriptor] of written) {
+    const keyTla = getKeyTla(key);
+    if (source === undefined || findKeyPosition(getFunction(source), keyTla) === -1) {
+      added.push(keyTla);
+    }
+    parts.items.push(toTla(descriptor));
+  }
+  const isRebuilt = written.size - added.length < kept;
+  if (isRebuilt) for (const key of written.keys()) parts.keys.push(getKeyTla(key));
+  else parts.keys.push(...added);
+};
+
+const getUpdatedParts = (row: ObjectRow, base: FunctionValue): SharedParts => {
+  const parts: SharedParts = { keys: [], items: [row.privs] };
+  if (row.namedBucket !== undefined) {
+    addBucketParts(parts, lookup(row.propsTla, NAMED), row.namedBucket);
+  }
+  if (row.buckets !== undefined) {
+    for (const [bucket, written] of row.buckets) {
+      addBucketParts(parts, lookup(row.propsTla, bucket), written);
+    }
+  }
+  const keys = row.keys;
+  if (keys !== undefined && !isSameKeys(keys, getList(row.keysTla))) {
+    for (const key of keys) parts.items.push(getKeyTla(key));
+  }
+  if (row.proto !== fromTla(getFieldOf(base, FIELDS.proto))) parts.items.push(toTla(row.proto));
+  if (typeof row.slots !== "number") parts.items.push(row.slots);
+  else if (hasNoLimbs(row.slots)) parts.items.push(registers.constants.emptyTuple);
+  return parts;
+};
+
 class ObjectRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
@@ -1031,7 +1073,11 @@ class ObjectRow extends LazyRangeFunction implements FunctionValue {
   }
 
   getSharedParts() {
-    return this.base === undefined ? withRow(this, getObjectParts) : undefined;
+    const base = this.base;
+    if (base === undefined) return withRow(this, getObjectParts);
+    return (base.flags & VALUE_DEEPLY_NORMALIZED) === 0
+      ? undefined
+      : withRow(this, (row) => getUpdatedParts(row, base));
   }
 
   isDifferentFromBase(base: FunctionValue): boolean | undefined {

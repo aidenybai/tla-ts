@@ -290,7 +290,7 @@ export const VALUE_SCALAR_RANGE = 2;
 // A value that compareWithItself walked, as TLC's equals and compareTo do once.
 const VALUE_SELF_COMPARED = 4;
 // A set or function that markNormalized walked, every set within which TLC has normalized.
-const VALUE_DEEPLY_NORMALIZED = 8;
+export const VALUE_DEEPLY_NORMALIZED = 8;
 const VALUE_CANONICAL = 16;
 const VALUE_KEYS_ORDERLESS = 32;
 export const VALUE_PAGE = 64;
