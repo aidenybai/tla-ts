@@ -632,9 +632,96 @@ export const count = (size: 1 | 2): number => {
 `,
       0,
     ],
+    [
+      "finds the states where the call copies an object that it gets into the older object",
+      `const makeKeeper = () => {
+  const last = { size: 0 };
+  return (size: number) => {
+    const before = last.size;
+    last.size = size;
+    return before;
+  };
+};
+const keep = makeKeeper();
+export const swap = (box: { size: 1 | 2 }): number => keep(box.size);
+`,
+      3,
+    ],
+    [
+      "finds the states where the call changes the older object that making its argument changed",
+      `interface Box {
+  id: number;
+}
+const makeCounter = () => {
+  const made = { count: 0 };
+  return (count: number) => (made.count = count);
+};
+const count = makeCounter();
+export const makeBox = (): Box => ({ id: count(1) });
+export const reset = (box: Box): number => count(2) + box.id;
+`,
+      3,
+    ],
+    [
+      "finds the states where the call changes a variable that an older function holds",
+      `const makeCounter = () => {
+  let last = 0;
+  return (size: number) => (last = size);
+};
+const count = makeCounter();
+export const keep = (box: { size: 1 | 2 }): number => count(box.size);
+`,
+      3,
+    ],
+    [
+      "finds the states where a WeakMap and a WeakSet gain an older key",
+      `const makeHolder = () => {
+  const older = {};
+  const sizes = new WeakMap<object, number>();
+  const seen = new WeakSet<object>();
+  return (size: number) => {
+    if (size === 1) sizes.set(older, 1);
+    else seen.add(older);
+    return size;
+  };
+};
+const hold = makeHolder();
+export const keep = (box: { size: 1 | 2 }): number => hold(box.size);
+`,
+      4,
+    ],
+    [
+      "finds no state where the call puts the value of the older object back",
+      `const makeRestorer = () => {
+  const last = { size: 0 };
+  return (size: number) => {
+    const before = last.size;
+    last.size = size;
+    last.size = before;
+    return before;
+  };
+};
+const restore = makeRestorer();
+export const swap = (box: { size: 1 | 2 }): number => restore(box.size);
+`,
+      0,
+    ],
+    [
+      "finds no state where a WeakMap and a WeakSet gain the object that the call gets",
+      `const sizes = new WeakMap<object, number>();
+const seen = new WeakSet<object>();
+export const hold = (box: { size: 1 | 2 }): number => {
+  sizes.set(box, box.size);
+  seen.add(box);
+  return box.size;
+};
+`,
+      0,
+    ],
   ])("%s", async (_title, source, distinct) => {
     const native = await checkModel(source, "on");
     expect(native).toMatchObject({ status: "success", distinct });
+    expect(getEntries(native, "ConvertedStep") + getAssumedEntries(native)).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 
