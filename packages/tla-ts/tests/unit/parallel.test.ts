@@ -154,6 +154,20 @@ describe("check with workers matches TLC", () => {
     expect(ordered).toHaveLength(1);
   });
 
+  it("reports the string the search orders before it starts its workers", async () => {
+    const ordered: string[] = [];
+    const result = await tlaTs.check({
+      source:
+        '---- MODULE Late ----\nEXTENDS Naturals, Sequences, TLC\nVARIABLES x, names\nInit == x = 0 /\\ names = {"b"}\nNext == x < 3 /\\ x\' = x + 1 /\\ names\' = names \\cup {"a" \\o ToString(x)}\n====',
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      workers: 2,
+      onProgress: (progress) => {
+        if (progress.kind === "sequential-fallback") ordered.push(progress.string);
+      },
+    });
+    expect([getCounts(result), ordered]).toEqual([[4, 4, 4], ["a0"]]);
+  });
+
   it("keeps its workers when the search creates strings it never orders", async () => {
     const progressKinds = new Set<string>();
     const result = await tlaTs.check({
@@ -591,6 +605,26 @@ Next ==
       return [result.status, result.generatedStates, now / 1000];
     };
     expect(await getClockReads(4)).toEqual(await getClockReads(1));
+  });
+
+  it("reports its progress while the first thread is in the middle of a step", async () => {
+    let now = 0;
+    const reported: SearchStatistics[] = [];
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Long ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..2\nNext == x < 3 /\\ (\\A i \\in 1..1000 : i + x > 0) /\\ x' = x + 2\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        workers: 2,
+        maxSetSize: INTERPRETED_SET_SIZE,
+        onProgress: (progress) => {
+          if (progress.kind === "progress") reported.push(progress.statistics);
+        },
+      },
+      { now: () => (now += 1000) },
+    );
+    expect(getCounts(result)).toEqual([4, 4, 2]);
+    expect(reported[0]).toMatchObject({ generatedStates: 2, distinctStates: 2, depth: 1 });
   });
 
   it("stops at a FALSE _PERIODIC with workers as with one, as TLC does", async () => {

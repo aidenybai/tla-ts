@@ -216,7 +216,7 @@ export interface CliSettings {
   overriddenModules?: ReadonlySet<string>;
   rankedStrings?: readonly string[];
   getWorkerProgram?: () => WorkerProgram;
-  /** Starts the successor workers only once the search has run for as long as its spec took to load. */
+  /** Starts workers only once the search has run for as long as its spec took to load. */
   shouldDeferWorkers?: boolean;
   /** Starts the successor workers of a spec that sets getWorkerProgram. */
   successorWorkers?: SuccessorWorkerLauncher;

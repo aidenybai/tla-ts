@@ -70,6 +70,7 @@ import {
   TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { forEachChild } from "./instances";
+import { countTurn } from "./runtime";
 import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
@@ -875,17 +876,20 @@ const compileMembership = (
     if (typeof value === "object" && value.kind === "Set") {
       markSortedSet(value);
       for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
+        countTurn(runtime, position);
         onComplete(assign(partial, index, value.elements[position]), action);
       }
       return;
     }
     if (typeof value === "object" && value.kind === "Interval") {
       for (let element = value.low; element <= value.high && !run.isStopped; element++) {
+        countTurn(runtime, element - value.low);
         onComplete(assign(partial, index, element), action);
       }
       return;
     }
     someStreamedElement(value, (element) => {
+      runtime.countIterations?.(1);
       if (!run.isStopped) onComplete(assign(partial, index, element), action);
       return run.isStopped;
     });
@@ -1524,6 +1528,7 @@ const compileAction = (
           );
           const count = getElementCount(elements);
           for (let index = 0; index < count && !run.isStopped; index++) {
+            countTurn(environment.runtime, index);
             body(
               run,
               bindValue(scope, name, getElementAt(elements, index)),
@@ -1550,6 +1555,7 @@ const compileAction = (
             const count = getElementCount(elements);
             for (let position = 0; position < count; position++) {
               if (run.isStopped) return;
+              countTurn(environment.runtime, position);
               const elementScope = bindValue(
                 boundScope,
                 hoisted.names[index],
@@ -1578,7 +1584,7 @@ const compileAction = (
             ? undefined
             : getTraceStepScopes(traceSteps, sets[0], context);
           if (scopes) scopes.some(visit);
-          else forEachBoundElement(expression.bounds, sets, scope, visit);
+          else forEachBoundElement(expression.bounds, sets, scope, visit, environment.runtime);
         };
       }
       return (run, scope, partial, action, isFixed, onComplete) => {
@@ -1628,6 +1634,7 @@ const compileAction = (
           const count = getElementCount(elements);
           // Deviation from TLC: Tool#getNextStates recurses once per element of an action's \A, so TLC overflows its stack on \A i \in 1 .. 20000 : i > 0.
           for (let index = 0; index < count; index++) {
+            countTurn(environment.runtime, index);
             const element = getElementAt(elements, getForallIndex(index, count));
             const boundScope = bindValue(scope, boundName, element);
             if (!holdsElement(run, boundScope, partial, action)) return;
@@ -1644,6 +1651,7 @@ const compileAction = (
           bindings.getScopeAt(getForallIndex(index, bindings.count));
         if (isBoundToValues) {
           for (let index = 0; index < bindings.count; index++) {
+            countTurn(environment.runtime, index);
             if (!holdsElement(run, getBoundScope(index), partial, action)) return;
           }
           onComplete(partial, action);
@@ -1654,6 +1662,7 @@ const compileAction = (
             onComplete(nextPartial, nextAction);
             return;
           }
+          countTurn(environment.runtime, index);
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
             for (let rest = index; rest < bindings.count; rest++) {
               const restContext = getContext(run, getBoundScope(rest), nextPartial);
@@ -1827,7 +1836,13 @@ const compileAction = (
           right(run, scope, partial, action, isFixed, onComplete);
         };
       }
-      return compileCall(expression, environment, isInit);
+      const call = compileCall(expression, environment, isInit);
+      const countIterations = environment.runtime.countIterations;
+      if (countIterations === undefined) return call;
+      return (run, scope, partial, action, isFixed, onComplete) => {
+        countIterations(1);
+        call(run, scope, partial, action, isFixed, onComplete);
+      };
     }
     case "EnabledVariable":
       return getChildRunner(expression.substitution);

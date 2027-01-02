@@ -69,7 +69,7 @@ import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
 import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
 import { isError } from "./realm-checks";
-import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
+import { countTurn, EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
   hasShownExcept,
@@ -1162,12 +1162,33 @@ const getNormalizedElements = (
 
 type BoundElements = ReturnType<typeof getQuantifierElements>;
 
-const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
-  if (Array.isArray(elements)) return elements.some(visit);
+const someElement = (
+  elements: BoundElements,
+  visit: (element: Value) => boolean,
+  runtime: CheckerRuntime | undefined,
+) => {
+  if (Array.isArray(elements)) {
+    for (let index = 0; index < elements.length; index++) {
+      countTurn(runtime, index);
+      if (visit(elements[index])) return true;
+    }
+    return false;
+  }
   if (elements.kind === "LazySubsets") {
-    return someSubset(elements.base, elements.smallest, elements.largest, visit, elements.costNode);
+    let turn = 0;
+    return someSubset(
+      elements.base,
+      elements.smallest,
+      elements.largest,
+      (subset) => {
+        countTurn(runtime, turn++);
+        return visit(subset);
+      },
+      elements.costNode,
+    );
   }
   for (let element = elements.low; element <= elements.high; element++) {
+    countTurn(runtime, element - elements.low);
     if (visit(element)) return true;
   }
   return false;
@@ -1226,11 +1247,14 @@ export const forEachBoundElement = (
   sets: BoundElements[],
   scope: Scope | undefined,
   visit: (scope: Scope | undefined) => boolean,
+  runtime?: CheckerRuntime,
 ): boolean => {
   const visitBound = (index: number, bound: Scope | undefined): boolean => {
     if (index < 0) return visit(bound);
-    return someElement(sets[index], (element) =>
-      visitBound(index - 1, bindPattern(bound, bounds[index].pattern, element)),
+    return someElement(
+      sets[index],
+      (element) => visitBound(index - 1, bindPattern(bound, bounds[index].pattern, element)),
+      runtime,
     );
   };
   return visitBound(bounds.length - 1, scope);
@@ -1333,7 +1357,14 @@ export const forEachBinding = (
   bounds: Bound[],
   context: Context,
   visit: (scope: Scope | undefined) => boolean,
-) => forEachBoundElement(bounds, getBoundElements(bounds, context), context.scope, visit);
+) =>
+  forEachBoundElement(
+    bounds,
+    getBoundElements(bounds, context),
+    context.scope,
+    visit,
+    context.environment.runtime,
+  );
 
 export const getChargedBounds = (bounds: Bound[], context: Context, coverage: Coverage) => {
   const version = context.environment.runtime.version;
@@ -3158,6 +3189,7 @@ const evaluateTailCalls = (closure: Closure, body: TailStep, bodyContext: Contex
       const isEntered =
         callee?.kind === "Closure" && callee.body === (entered?.body ?? closure.body);
       if (!isEntered) return step.evaluator(context);
+      context.environment.runtime.countIterations?.(1);
       context = withScope(
         context,
         isRuntime
@@ -4071,14 +4103,27 @@ export const compileArgumentScope = (
   };
 };
 
+const countIterations = (evaluator: Evaluator, environment: Environment): Evaluator => {
+  const count = environment.runtime.countIterations;
+  if (count === undefined) return evaluator;
+  return (context) => {
+    count(1);
+    return evaluator(context);
+  };
+};
+
 const getInterpretedCall = (
   closure: Closure,
   environment: Environment,
   tail: TailStep | undefined = compileTailCalls(closure.name, closure.body, environment),
 ) => {
-  const body: Evaluator = tail
+  const evaluateBody: Evaluator = tail
     ? (bodyContext) => evaluateTailCalls(closure, tail, bodyContext)
     : getEntryEvaluator(closure.body, environment);
+  const body =
+    closure.definition?.isRecursive === false
+      ? evaluateBody
+      : countIterations(evaluateBody, environment);
   const params = closure.params;
   const baseScope = closure.scope;
   if (params.length === 1) {
@@ -4916,6 +4961,7 @@ const compileQuantifier = (
             expression,
             context.environment,
           ) !== isForall,
+        environment.runtime,
       );
       return isFound ? !isForall : isForall;
     };
@@ -4936,8 +4982,10 @@ const compileQuantifier = (
             isForall
           );
         }
-        return someElement(lists[index], (element) =>
-          visit(index - 1, bindValue(scope, names[index], element)),
+        return someElement(
+          lists[index],
+          (element) => visit(index - 1, bindValue(scope, names[index], element)),
+          environment.runtime,
         );
       };
       return visit(bounds.length - 1, context.scope) ? !isForall : isForall;
@@ -5031,7 +5079,7 @@ export const getFunctionBuilder = (
 ) => {
   const isLazy = isKeptLazy(expression, environment) || isRecursiveConstruction(expression);
   const isVaryingBody = isBodyVarying([expression.body], expression.body, environment);
-  const evaluateBody = getEvaluator(expression.body, environment);
+  const evaluateBody = countIterations(getEvaluator(expression.body, environment), environment);
   const coverage = environment.coverage;
   let drawn = 0;
   let isNormalizing = false;
@@ -5304,7 +5352,7 @@ export const getLazyFilter = (
   expression: Expression & { kind: "SetFilter" },
   environment: Environment,
 ) => {
-  const predicate = getEvaluator(expression.predicate, environment);
+  const predicate = countIterations(getEvaluator(expression.predicate, environment), environment);
   const pattern = expression.bound.pattern;
   const predicateNode = describeNode(expression.predicate);
   const source = expression.predicate.location.range && {
@@ -5474,6 +5522,7 @@ const compileSetComprehension = (
       const elements = base.kind === "Interval" ? base : toFiniteSet(base).elements;
       const size = Array.isArray(elements) ? elements.length : elements.high - elements.low + 1;
       for (let position = 0; position < size; position++) {
+        countTurn(environment.runtime, position);
         const element = Array.isArray(elements) ? elements[position] : elements.low + position;
         if (coverage) costCoverage(coverage, base, 1);
         const value = predicate(withScope(context, bindPattern(context.scope, pattern, element)));
@@ -5520,14 +5569,18 @@ const compileSetComprehension = (
   ) => {
     let chosen: Value | undefined;
     const pattern = expression.pattern;
-    someElement(elements, (element) => {
-      enumerator?.next();
-      const scope = bindPattern(context.scope, pattern, element, describeNonTupleChoice);
-      if (!expectBooleanBody(body(withScope(context, scope)), expression, context.environment))
-        return isUniform;
-      chosen = element;
-      return true;
-    });
+    someElement(
+      elements,
+      (element) => {
+        enumerator?.next();
+        const scope = bindPattern(context.scope, pattern, element, describeNonTupleChoice);
+        if (!expectBooleanBody(body(withScope(context, scope)), expression, context.environment))
+          return isUniform;
+        chosen = element;
+        return true;
+      },
+      environment.runtime,
+    );
     if (chosen !== undefined) return chosen;
     enumerator?.next();
     throw createNoChoiceError(expression);

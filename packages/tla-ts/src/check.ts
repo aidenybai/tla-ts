@@ -14,6 +14,7 @@ import {
   createStackOverflowError,
   isStackOverflow,
   isVirtualMachineError,
+  STACK_OVERFLOW_MESSAGE,
   TlaBoundValueError,
   TlaCounterProofError,
   TlaError,
@@ -68,6 +69,7 @@ import {
   proveCounter,
 } from "./endless-counter";
 import { isEndlessAnytime } from "./endless-clock";
+import type { RuntimeInvariant } from "./environment";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -190,7 +192,9 @@ import type { PreparedModule } from "./tlc/order";
 import { expandAhead } from "./state-expansion";
 import type { ExpandHere, SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
 import type { ObservedStep, TraceMismatch } from "./trace-validation";
+import type { FinishedStep } from "./parallel-levels";
 import type { PlainRecord } from "./plain-module";
+import { INTERRUPTED_ITERATIONS } from "./runtime";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
 
@@ -203,6 +207,7 @@ import {
   forgetConversions,
   getLazySets,
   getRankedCount,
+  getUnorderedString,
   isEqualLikeTlc,
   isSameValue,
   KeptValues,
@@ -580,13 +585,35 @@ export interface Clock {
   now: () => number;
 }
 
-type ParallelCheck = (
-  search: Search,
-  description: SpecDescription,
-) => Promise<CheckResult> | undefined;
+export interface PartialSearch {
+  search: Search;
+  environment: Environment;
+  runtimeInvariants: RuntimeInvariant[];
+  states: Value[][];
+  fingerprintStates: Value[][];
+  start: number;
+  end: number;
+  depth: number;
+  generatedStates: number;
+  initialStates: InitialStates;
+  outDegrees: number[];
+  progressDelay: number;
+}
+
+/** The workers of a search whose first thread can go on with its step. */
+export interface StartedWorkers {
+  /** Searches the rest on this thread too, once it has finished `step`, the first step of its share. */
+  join: (step: FinishedStep | undefined) => Promise<CheckResult>;
+  /** Searches the rest on the workers, which also get this thread's share. */
+  handOver: () => Promise<CheckResult>;
+  stop: () => void;
+  reportDueProgress: () => void;
+}
+
+type StartWorkers = (partial: PartialSearch) => StartedWorkers | undefined;
 
 interface SequentialCheck {
-  checkInParallel?: ParallelCheck;
+  checkInParallel?: (search: Search, description: SpecDescription) => StartWorkers | undefined;
   isTypedTierSkipped?: boolean;
 }
 
@@ -718,7 +745,7 @@ const searchStates = (
   const created = createCheckEnvironment(
     config,
     getWorkerProgram === undefined
-      ? options
+      ? { ...options, isStringOrderFrozen: sequential.checkInParallel !== undefined }
       : {
           ...options,
           loadModule: (name) => {
@@ -788,6 +815,16 @@ const searchStates = (
       : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
+  let iterationsLeft = INTERRUPTED_ITERATIONS;
+  let interruptStep = () => {
+    iterationsLeft = INTERRUPTED_ITERATIONS;
+  };
+  if (sequential.checkInParallel !== undefined) {
+    specification.environment.runtime.countIterations = (count) => {
+      iterationsLeft -= count;
+      if (iterationsLeft <= 0) interruptStep();
+    };
+  }
   const startupCache = reportStartup(
     specification,
     config,
@@ -910,6 +947,10 @@ const searchStates = (
     specification.moduleOperators,
     specification.linkTraceOperator,
   );
+  const loadTime =
+    loadedFrom === undefined || sequential.checkInParallel === undefined
+      ? undefined
+      : clock.now() - loadedFrom;
   const findViolatedAssumption = () =>
     findAssumptionViolation(
       specification.assumptions,
@@ -2306,12 +2347,9 @@ const searchStates = (
       : searched;
   const typedSearch = isTierDeferred ? undefined : runTypedSearch();
   const typed = getAcceptedSearch(typedSearch);
-  const parallel =
+  let startParallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
-  if (parallel) {
-    options.onLongSearch?.();
-    return parallel;
-  }
+  if (startParallel) options.onLongSearch?.();
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
   const finishTypedSearch = (searched: TypedResult): CheckResult => {
     const statistics = {
@@ -2492,13 +2530,21 @@ const searchStates = (
     }
   }
   if (outcome) return outcome;
-  computedInitialStates = {
+  const stayForUnorderedString = () => {
+    const unorderedString = getUnorderedString();
+    if (startParallel === undefined || unorderedString === undefined) return;
+    startParallel = undefined;
+    options.onProgress?.({ kind: "sequential-fallback", string: unorderedString });
+  };
+  stayForUnorderedString();
+  const initialStates: InitialStates = {
     generated: runtime.initialStates,
     distinct: runtime.distinctStates,
   };
+  computedInitialStates = initialStates;
   onInitialProgress?.({
     kind: "initial-states-computed",
-    initialStates: computedInitialStates,
+    initialStates,
   });
 
   const next = spec.next;
@@ -3528,6 +3574,73 @@ const searchStates = (
       ? reportLasso(liveness, typedLasso)
       : undefined;
   };
+  const parallelDueAt =
+    startParallel === undefined || loadTime === undefined ? undefined : clock.now() + loadTime;
+  let levelEnd = 0;
+  let stateCount = 0;
+  let generatedStates = 0;
+  let startedWorkers: StartedWorkers | undefined;
+  const startWorkersAt = (index: number) => {
+    const start = startParallel;
+    if (start === undefined || getUnorderedString() !== undefined) return;
+    startParallel = undefined;
+    startedWorkers = start({
+      search,
+      environment,
+      runtimeInvariants: specification.runtimeInvariants,
+      states: states.slice(0, stateCount),
+      fingerprintStates: fingerprintStates.slice(0, stateCount),
+      start: index,
+      end: levelEnd,
+      depth: depths[index],
+      generatedStates,
+      initialStates,
+      outDegrees,
+      progressDelay: Math.max(periodic.at - clock.now(), 0),
+    });
+  };
+  const startWorkersWhenDue = (index: number) => {
+    if (parallelDueAt === undefined || clock.now() >= parallelDueAt) startWorkersAt(index);
+  };
+  interruptStep = () => {
+    iterationsLeft = INTERRUPTED_ITERATIONS;
+    if (startedWorkers) startedWorkers.reportDueProgress();
+    else if (levelEnd - current.index >= 2) startWorkersWhenDue(current.index);
+  };
+  const joinWorkers = (workers: StartedWorkers, step?: FinishedStep) => {
+    for (const list of [states, fingerprintStates, parents, actions, stepActions, depths]) {
+      list.length = 0;
+    }
+    deferredCanonicalizer = undefined;
+    return workers.join(step);
+  };
+  const shareLevel = (index: number) => {
+    if (index === levelEnd) {
+      stayForUnorderedString();
+      levelEnd = states.length;
+    }
+    stateCount = states.length;
+    generatedStates = runtime.generatedStates;
+    if (levelEnd - index < 2) return;
+    startWorkersWhenDue(index);
+  };
+  const finishStep = (index: number) => {
+    if (outcome?.failure?.message === STACK_OVERFLOW_MESSAGE) {
+      startWorkersAt(index);
+      return startedWorkers?.handOver() ?? outcome;
+    }
+    if (outcome) {
+      startedWorkers?.stop();
+      startParallel = undefined;
+      return outcome;
+    }
+    if (startedWorkers === undefined) return undefined;
+    return joinWorkers(startedWorkers, {
+      states: states.slice(stateCount),
+      fingerprintStates: fingerprintStates.slice(stateCount),
+      generated: runtime.generatedStates - generatedStates,
+    });
+  };
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;
@@ -3539,6 +3652,8 @@ const searchStates = (
         const finished = searchRestOnTier();
         if (finished || typedLasso) return finished;
       }
+      if (startParallel) shareLevel(index);
+      if (startedWorkers) return joinWorkers(startedWorkers);
       if (
         isWorkerStartDue &&
         states.length - index > 1 &&
@@ -3562,7 +3677,8 @@ const searchStates = (
       }
       const generated = runtime.generatedStates;
       outcome = expandQueued(index);
-      if (outcome) return outcome;
+      const result = finishStep(index);
+      if (result) return result;
       outDegrees[getOutDegreeBucket()]++;
       const isCounted =
         runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
@@ -3635,12 +3751,16 @@ const searchStates = (
   const searched = (() => {
     try {
       return searchQueue();
+    } catch (error) {
+      startedWorkers?.stop();
+      throw error;
     } finally {
       successorWorkers?.stop();
       kept.release();
     }
   })();
   if (searched) return searched;
+  stayForUnorderedString();
 
   current.index = -1;
   current.candidate = undefined;
