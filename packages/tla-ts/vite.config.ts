@@ -164,6 +164,7 @@ const SLOW_TESTS = [
   "web-pages-layout",
   "web-pages-lines",
   "web-pages-margins",
+  "web-pages-overlays",
   "web-pages-scrolls",
   "web-pages-styles",
   "web-roles",
