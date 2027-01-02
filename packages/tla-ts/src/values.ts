@@ -9213,6 +9213,22 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
     : undefined;
 };
 
+export const getEntry = (functionValue: FunctionValue, key: Value) => {
+  const domain = functionValue.domain;
+  if (domain.length > 0 && domain.length <= 16 && domain.length === functionValue.range.length) {
+    for (let index = 0; index < domain.length; index++) {
+      if (domain[index] === key) return functionValue.range[index];
+    }
+  }
+  const position = findDomainPosition(functionValue, key);
+  if (position === undefined) {
+    return isElementOf(key, getDomain(functionValue))
+      ? applyFunction(functionValue, key)
+      : undefined;
+  }
+  return position === -1 ? undefined : functionValue.range[position];
+};
+
 export const findKeyPosition = (functionValue: FunctionValue, argument: Value) =>
   findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
 
