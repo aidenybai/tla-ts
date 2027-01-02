@@ -675,6 +675,8 @@ export class TlaExportedLawError extends TlaTypeScriptError {
   }
 }
 
+export class TlaUnreadProgramError extends TlaTypeScriptError {}
+
 export class TlaUnsettledCheckError extends TlaTypeScriptError {
   constructor(name: string, node: ts.Node) {
     super(

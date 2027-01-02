@@ -20,7 +20,7 @@ import {
   type StateVariable,
 } from "./proof-translate";
 import type { FunctionNode } from "./proof-tree";
-import { createProgram, getProgramLibrary } from "./program";
+import { createProofProgram } from "./program";
 import { createModuleResolver, resolveTypedModule } from "./spec/resolve";
 import { isSearchLimit } from "./spec/tags";
 import { createLanguageSystem } from "../contracts/language-system";
@@ -444,7 +444,7 @@ const TRANSLATED_TAGS = new Set(["invariant", "fair", "strongFair"]);
 export const compileProofSpec = (options: CompileOptions): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
   const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
-  const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
+  const program = createProofProgram(options, fileName, system);
   const law = listMarkedExports(program.sourceFile, program.checker).find((marked) =>
     [...marked.tags.keys()].some((tag) => !TRANSLATED_TAGS.has(tag)),
   );

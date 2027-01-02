@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
 import { splitNodeLines } from "../paths";
 import { isErrorNamed } from "../realm-checks";
+import { isJavaScriptFile } from "./context";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
@@ -178,6 +179,112 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
           arrow: lines[3] === "" && lines[4] === message ? lines.slice(1, 3).join("\n") : undefined,
         },
       };
+};
+
+const READ_CHECK = `
+const vm = require("node:vm");
+const [language, kind] = process.argv.slice(1);
+const written = require("node:fs").readFileSync(0, "utf8");
+const strip = () => {
+  const { stripTypeScriptTypes } = require("node:module");
+  // Node 22.12 and older can't tell whether a TypeScript file parses.
+  if (stripTypeScriptTypes === undefined) process.exit(0);
+  try {
+    return stripTypeScriptTypes(written);
+  } catch (error) {
+    // Node gives this code to an enum or a namespace, once it has parsed the whole file.
+    process.exit(error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" ? 0 : 1);
+  }
+};
+const code = language === "js" ? written : strip();
+const readers = {
+  module: () => new vm.SourceTextModule(code),
+  commonjs: () => vm.compileFunction(code, ["exports", "require", "module", "__filename", "__dirname"]),
+};
+const isRead = Object.keys(readers).some((name) => {
+  if (kind !== "open" && kind !== name) return false;
+  try {
+    readers[name]();
+    return true;
+  } catch {
+    return false;
+  }
+});
+process.exit(isRead ? 0 : 1);`;
+
+const getNodeKind = (fileName: string) => {
+  if (/\.m[jt]s$/.test(fileName)) return "module";
+  return /\.c[jt]s$/.test(fileName) ? "commonjs" : "open";
+};
+
+const findOutermost = (root: ts.Node, isFound: (node: ts.Node) => boolean) => {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    if (isFound(node)) found.push(node);
+    else ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(root, visit);
+  return found;
+};
+
+const isJsx = (node: ts.Node) =>
+  ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node);
+
+const isJsxCode = (node: ts.Node) => ts.isJsxExpression(node) || ts.isJsxSpreadAttribute(node);
+
+const isInJsxMarkup = (sourceFile: ts.SourceFile, position: number) => {
+  let node: ts.Node = sourceFile;
+  let isMarkup = false;
+  for (;;) {
+    const child = ts.forEachChild(node, (candidate) =>
+      position >= candidate.getStart(sourceFile) && position < candidate.end
+        ? candidate
+        : undefined,
+    );
+    if (child === undefined) return isMarkup;
+    if (isJsx(child)) isMarkup = true;
+    else if (isJsxCode(child)) isMarkup = false;
+    node = child;
+  }
+};
+
+// Node can't read JSX, so it gets an array of the expressions in it.
+const getTextWithoutJsx = (root: ts.Node): string => {
+  const start = root.getStart();
+  return findOutermost(root, isJsx).reduceRight(
+    (text, jsx) =>
+      `${text.slice(0, jsx.getStart() - start)}[${findOutermost(jsx, isJsxCode)
+        .map((code) => getTextWithoutJsx(code).replace(/^\{([^]*)\}$/, "$1"))
+        .join(", ")}]${text.slice(jsx.end - start)}`,
+    root.getText(),
+  );
+};
+
+// TypeScript reports o?.#x, f<T>.x and the types A | () => B and A & () => B, which Node reads in all but a few places.
+const USUALLY_READ_CODES = new Set([1385, 1387, 1477, 18030]);
+
+export const canNodeRead = (
+  sourceFile: ts.SourceFile,
+  errors: readonly ts.DiagnosticWithLocation[],
+) => {
+  const host = globalThis.process;
+  const childProcess = host?.getBuiltinModule?.("node:child_process");
+  const unusual = errors.filter((error) => !USUALLY_READ_CODES.has(error.code));
+  if (childProcess === undefined) return unusual.length === 0;
+  if (unusual.some((error) => isInJsxMarkup(sourceFile, error.start))) return false;
+  const run = childProcess.spawnSync(
+    host.versions.bun === undefined ? host.execPath : "node",
+    [
+      "--experimental-vm-modules",
+      "--no-warnings",
+      "-e",
+      READ_CHECK,
+      isJavaScriptFile(sourceFile.fileName) ? "js" : "ts",
+      getNodeKind(sourceFile.fileName),
+    ],
+    { input: getTextWithoutJsx(sourceFile), encoding: "utf8" },
+  );
+  return run.error === undefined ? run.status === 0 : unusual.length === 0;
 };
 
 export const getModuleSyntaxError = (path: string, text: string) =>

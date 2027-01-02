@@ -35,7 +35,7 @@ import {
   TRUE,
   type Value,
 } from "../proof-values";
-import { createProgram, getProgramLibrary } from "../program";
+import { createProofProgram } from "../program";
 import {
   getValueSymbol,
   listExports,
@@ -551,7 +551,7 @@ const getBoolean = (value: JsValue) =>
 export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
   const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
-  const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
+  const program = createProofProgram(options, fileName, system);
   const entry = program.sourceFile;
   const checker = program.checker;
   const isLanguageFile =

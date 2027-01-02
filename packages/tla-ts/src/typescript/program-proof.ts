@@ -6,6 +6,7 @@ import {
   TlaExportedLawError,
   TlaLinkError,
   TlaTypeScriptError,
+  TlaUnreadProgramError,
   TlaUnsettledCheckError,
 } from "../errors";
 import { INTEGER_ASSUMPTION } from "./proof-domains";
@@ -29,7 +30,9 @@ const translate = (
   try {
     return compileSpec(program);
   } catch (error) {
-    if (error instanceof TlaTypeScriptError) return error;
+    if (error instanceof TlaTypeScriptError && !(error instanceof TlaUnreadProgramError)) {
+      return error;
+    }
     throw error;
   }
 };

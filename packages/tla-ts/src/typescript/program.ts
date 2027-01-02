@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { PairSet } from "../pair-map";
 import type { CompileOptions } from "../compile";
-import { TlaTypeScriptError } from "../errors";
+import { TlaTypeScriptError, TlaUnreadProgramError } from "../errors";
 import {
   createJavaScriptFile,
   getDeclaredFormat,
@@ -11,6 +11,7 @@ import {
 } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
+import { canNodeRead } from "./early-errors";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
@@ -2527,7 +2528,30 @@ export const createProgram = (
     checker,
     options: program.getCompilerOptions(),
     hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
+    findSyntaxError: () => {
+      for (const file of program.getSourceFiles()) {
+        if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
+        const errors = program.getSyntacticDiagnostics(file);
+        if (errors.length > 0 && !canNodeRead(file, errors)) return errors[0];
+      }
+      return undefined;
+    },
   };
+};
+
+export const createProofProgram = (
+  options: CompileOptions,
+  path: string,
+  system: ProgramSystem,
+) => {
+  const program = createProgram(options.source, path, getProgramLibrary(options), system);
+  const error = program.findSyntaxError();
+  if (error === undefined) return program;
+  throw new TlaUnreadProgramError(
+    ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+    error.file,
+    error.start,
+  );
 };
 
 const getCallerProject = (path: string, library: Library, system: ProgramSystem) =>
