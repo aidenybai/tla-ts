@@ -57,6 +57,7 @@ import { createContracts, Refuted, Vacuous } from "./contracts";
 import { createOpenedValues } from "./opened-values";
 import { isMaybeShared, isMaybeWriting, isWritingObjects, readStateUse } from "./read-state";
 import { createReferences } from "./references";
+import { createRuleState } from "./rule-state";
 import { dropWeakEntries } from "./weak-entries";
 import {
   countShapeMembers,
@@ -400,6 +401,7 @@ const readFunctions = (
   skipUnread: (held: ListedExport, label: string, error: unknown) => never,
   isSkipped: (name: string) => boolean,
   listMembers: (symbol: ts.Symbol, value: JsObject) => ClassMember[],
+  rejectAssignment: (node: ts.Node) => void,
 ): ProgramFunction[] => {
   const listed = listExports(entry, checker).filter((held) => {
     const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
@@ -467,7 +469,9 @@ const readFunctions = (
         node,
       );
     }
+    const isInvariant = tags.has("invariant");
     const free = FREE_KINDS.find((kind) => tags.has(kind));
+    if (free !== undefined || isInvariant) rejectAssignment(node);
     if (free !== undefined) {
       return [
         {
@@ -507,7 +511,6 @@ const readFunctions = (
       };
     });
     const returnType = signatures[0].getReturnType();
-    const isInvariant = tags.has("invariant");
     return [
       {
         kind: isInvariant || isBooleanType(returnType) ? "invariant" : "action",
@@ -591,6 +594,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     throw new Restart();
   };
 
+  const ruleState = createRuleState(checker, program.sourceFiles);
+  ruleState.rejectContractAssignments();
   const assumptions = new Set<string>();
   const pinned = new Set<string>();
   const undescribed = new Set<string>();
@@ -792,7 +797,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         }
         return members;
       },
+      ruleState.rejectAssignment,
     );
+    for (const programFunction of functions) {
+      if (!programFunction.isDropping || programFunction.kind !== "invariant") continue;
+      const changed = ruleState.findChanged(programFunction.node);
+      if (changed === undefined) continue;
+      assumptions.add(
+        `${programFunction.name}: the change that its code makes to ${changed} hides no violation`,
+      );
+    }
     const places: Place[] = [];
 
     const findPlace = (cell: Cell) => places.find((place) => isSameCell(place.cell, cell));

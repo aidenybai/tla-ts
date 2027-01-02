@@ -38,7 +38,8 @@ import { findHandedObject, findReturnedReference } from "./handed-objects";
 import { getOuterParts } from "./locals";
 import { createParameterLookups } from "./parameter-lookups";
 import { createPassedLookups, getMissedNote } from "./passed-values";
-import { createStateWrites } from "./state-writes";
+import { createRuleWrites } from "./rule-writes";
+import { createStateWrites, getRoot, getWritten, getWrittenRoots } from "./state-writes";
 import {
   getTags,
   INVARIANT_TAGS,
@@ -50,7 +51,7 @@ import {
 import { getUnitsOf } from "./units";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
-import { CALL_NAME, listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
+import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
@@ -116,7 +117,6 @@ const {
   isNamespaceImport,
   isNewExpression,
   isNoSubstitutionTemplateLiteral,
-  isNonNullExpression,
   isNumericLiteral,
   isObjectBindingPattern,
   isObjectLiteralExpression,
@@ -578,24 +578,6 @@ interface Shape {
   rest?: ShapePart;
 }
 
-const MUTATING_METHODS = new Set([
-  "push",
-  "unshift",
-  "pop",
-  "shift",
-  "add",
-  "delete",
-  "clear",
-  "set",
-  "getOrInsert",
-  "getOrInsertComputed",
-  "sort",
-  "reverse",
-  "fill",
-  "copyWithin",
-  "splice",
-]);
-
 const MAX_ARRAY_LENGTH = 3;
 
 const MOST_CONSTRUCTED_DEPTH = 2;
@@ -800,58 +782,6 @@ const MOST_DOMAIN_CHARACTERS = 1_000_000;
 const GUARDED = "GuardedSet";
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
 
-const getRoot = (node: ts.Expression): ts.Expression => {
-  let current = node;
-  while (
-    isPropertyAccessExpression(current) ||
-    isElementAccessExpression(current) ||
-    isParenthesizedExpression(current) ||
-    isNonNullExpression(current)
-  )
-    current = current.expression;
-  return current;
-};
-
-export const getWritten = (node: ts.Node) => {
-  if (
-    isBinaryExpression(node) &&
-    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-  ) {
-    return node.left;
-  }
-  if (
-    (isPostfixUnaryExpression(node) || isPrefixUnaryExpression(node)) &&
-    (node.operator === ts.SyntaxKind.PlusPlusToken ||
-      node.operator === ts.SyntaxKind.MinusMinusToken)
-  ) {
-    return node.operand;
-  }
-  return isCallExpression(node) &&
-    isPropertyAccessExpression(node.expression) &&
-    MUTATING_METHODS.has(node.expression.name.text) &&
-    !isArrayLiteralExpression(skipCasts(node.expression.expression))
-    ? node.expression.expression
-    : undefined;
-};
-
-export const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
-  if (isArrayLiteralExpression(target)) return target.elements.flatMap(getWrittenRoots);
-  if (isObjectLiteralExpression(target)) {
-    return target.properties.flatMap((property) =>
-      isPropertyAssignment(property)
-        ? getWrittenRoots(property.initializer)
-        : isShorthandPropertyAssignment(property)
-          ? [property.name]
-          : isSpreadAssignment(property)
-            ? getWrittenRoots(property.expression)
-            : [],
-    );
-  }
-  if (isSpreadElement(target)) return getWrittenRoots(target.expression);
-  return [getRoot(target)];
-};
-
 const createSymbolReader = (checker: ts.TypeChecker) => (node: ts.Node) =>
   isShorthandPropertyAssignment(node.parent) && node.parent.name === node
     ? checker.getShorthandAssignmentValueSymbol(node.parent)
@@ -879,7 +809,7 @@ export const hasWriterOfModuleVariable = (file: ts.SourceFile, checker: ts.TypeC
     ),
   ]);
   const getSymbol = createSymbolReader(checker);
-  const findWrites = createStateWrites(getSymbol, getWritten, (node) => node === moduleBody);
+  const findWrites = createStateWrites(getSymbol, (node) => node === moduleBody);
   const isHeld = (root: ts.Expression) => {
     const declaration = isIdentifier(root) ? getSymbol(root)?.valueDeclaration : undefined;
     return (
@@ -1246,7 +1176,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       )
     : [];
   const changed = new Set<ts.Symbol>();
-  const findWrites = createStateWrites(getSymbol, getWritten, ts.isSourceFile);
+  const findWrites = createStateWrites(getSymbol, ts.isSourceFile);
   const findChanged = (node: ts.Node, settings: { isInFunction: boolean }): void => {
     if (settings.isInFunction) {
       const written = getWritten(node);
@@ -1353,99 +1283,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     .map((declared) => declared.name);
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
   const stateSymbolNames = new Set(variables.map((variable) => variable.declared.name));
-  const getBound = (node: ts.Node | undefined): ts.Node | undefined => {
-    let current = node;
-    while (
-      current !== undefined &&
-      (isBindingElement(current) ||
-        isObjectBindingPattern(current) ||
-        isArrayBindingPattern(current))
-    )
-      current = current.parent;
-    return current;
-  };
-  const isStateReference = (node: ts.Expression, visited: Set<ts.Node>): boolean => {
-    let current = node;
-    for (;;) {
-      if (!isIdentifier(current)) return false;
-      const symbol = getSymbol(current);
-      if (symbol === undefined) return false;
-      if (stateSymbols.has(symbol)) return true;
-      const declaration = getBound(symbol.valueDeclaration);
-      if (
-        declaration === undefined ||
-        !isVariableDeclaration(declaration) ||
-        (declaration.parent.flags & ts.NodeFlags.Const) === 0 ||
-        declaration.initializer === undefined ||
-        visited.has(declaration)
-      ) {
-        return false;
-      }
-      visited.add(declaration);
-      current = getRoot(skipCasts(declaration.initializer));
-    }
-  };
-  const getWrittenState = (node: ts.Node): ts.Identifier | undefined => {
-    const written = getWritten(node);
-    const root =
-      written === undefined
-        ? undefined
-        : getWrittenRoots(written).find(
-            (candidate): candidate is ts.Identifier =>
-              isIdentifier(candidate) && isStateReference(candidate, new Set()),
-          );
-    if (root !== undefined) return root;
-    return findWrites(node)
-      .map((found) => found.name)
-      .filter(isIdentifier)
-      .find((name) => isStateReference(name, new Set()));
-  };
-  const isContractRule = (node: ts.Node) =>
-    isArrowFunction(node) && node.parameters[1]?.name.getText() === CALL_NAME;
-  const rejectAssignment = (node: ts.Node): void => {
-    const target = isCallExpression(node)
-      ? undefined
-      : ts.isDeleteExpression(node)
-        ? node.expression
-        : getWritten(node);
-    if (
-      target !== undefined &&
-      (getWrittenState(node) !== undefined ||
-        findWrites(node).some((owner) => isContractRule(owner.parent)))
-    ) {
-      throw new TlaTypeScriptError(
-        `A rule may only read the state, and this one changes ${target.getText()}: write === to compare, or call a function that makes the change`,
-        node,
-      );
-    }
-    ts.forEachChild(node, rejectAssignment);
-  };
-  const rejectContractAssignments = (node: ts.Node): void =>
-    isContractRule(node)
-      ? rejectAssignment(node)
-      : ts.forEachChild(node, rejectContractAssignments);
-  const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
-    const written = getWrittenState(node);
-    if (written !== undefined) return written;
-    if (isCallExpression(node)) {
-      const callee = node.expression;
+  const ruleWrites = createRuleWrites({
+    getSymbol,
+    findWrites,
+    isState: (symbol) => stateSymbols.has(symbol),
+    getCallee: (call) => {
+      const callee = call.expression;
       const calleeName = isIdentifier(callee)
         ? callee.text
         : isPropertyAccessExpression(callee)
           ? callee.name.text
           : undefined;
-      const helper =
-        calleeName !== undefined && declaredNames.has(calleeName)
-          ? getTopLevelDeclaration(getSymbol(callee))
-          : undefined;
-      if (helper !== undefined && !visited.has(helper)) {
-        visited.add(helper);
-        const found = findWrittenState(helper, visited);
-        if (found !== undefined) return found;
-      }
-    }
-    return ts.forEachChild(node, (child) => findWrittenState(child, visited));
-  };
+      return calleeName !== undefined && declaredNames.has(calleeName)
+        ? getTopLevelDeclaration(getSymbol(callee))
+        : undefined;
+    },
+  });
+  const findWrittenState = ruleWrites.findWrittenState;
   const isStateHolder = (declaration: ts.Declaration) =>
     isSourceFile(declaration) ||
     isBindingElement(declaration) ||
@@ -6275,7 +6129,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const importedFiles = new Set(
     importedDefinitions.map((definition) => definition.node.getSourceFile()),
   );
-  for (const file of [sourceFile, ...importedFiles]) rejectContractAssignments(file);
+  for (const file of [sourceFile, ...importedFiles]) ruleWrites.rejectContractAssignments(file);
   const assuming = listMet([
     sourceFile.text,
     ...importedDefinitions.map((definition) => definition.node.getText()),
@@ -6396,7 +6250,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         (isIdentifier(definition.body)
           ? getAnyFunction(getSymbol(definition.body)?.valueDeclaration)
           : undefined) ?? definition.body;
-      rejectAssignment(rule);
+      ruleWrites.rejectAssignment(rule);
       const changedState = tag === "invariant" ? findWrittenState(rule, new Set()) : undefined;
       if (changedState !== undefined) {
         notes.push(

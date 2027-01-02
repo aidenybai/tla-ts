@@ -4,7 +4,7 @@ import { hasModifier } from "../context";
 import { getAssignedTarget } from "../early-errors";
 import { parseFile } from "../program";
 import type { ProgramSystem } from "../system";
-import { getWritten, getWrittenRoots } from "./frame";
+import { getWritten, getWrittenRoots } from "./state-writes";
 import { isFreezing } from "./lowered";
 import { createModuleResolver } from "./resolve";
 

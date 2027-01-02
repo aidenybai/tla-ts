@@ -7,7 +7,7 @@ import {
   type FunctionNode,
 } from "../context";
 
-type GetSymbol = (node: ts.Node) => ts.Symbol | undefined;
+export type GetSymbol = (node: ts.Node) => ts.Symbol | undefined;
 
 export type Written = ts.VariableDeclaration | ts.ParameterDeclaration;
 
@@ -52,6 +52,76 @@ const CHOOSING_OPERATORS = new Set([
   ts.SyntaxKind.QuestionQuestionToken,
 ]);
 
+const MUTATING_METHODS = new Set([
+  "push",
+  "unshift",
+  "pop",
+  "shift",
+  "add",
+  "delete",
+  "clear",
+  "set",
+  "getOrInsert",
+  "getOrInsertComputed",
+  "sort",
+  "reverse",
+  "fill",
+  "copyWithin",
+  "splice",
+]);
+
+export const getRoot = (node: ts.Expression): ts.Expression => {
+  let current = node;
+  while (
+    ts.isPropertyAccessExpression(current) ||
+    ts.isElementAccessExpression(current) ||
+    ts.isParenthesizedExpression(current) ||
+    ts.isNonNullExpression(current)
+  )
+    current = current.expression;
+  return current;
+};
+
+export const getWritten = (node: ts.Node) => {
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+  ) {
+    return node.left;
+  }
+  if (
+    (ts.isPostfixUnaryExpression(node) || ts.isPrefixUnaryExpression(node)) &&
+    (node.operator === ts.SyntaxKind.PlusPlusToken ||
+      node.operator === ts.SyntaxKind.MinusMinusToken)
+  ) {
+    return node.operand;
+  }
+  return ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    MUTATING_METHODS.has(node.expression.name.text) &&
+    !ts.isArrayLiteralExpression(skipCasts(node.expression.expression))
+    ? node.expression.expression
+    : undefined;
+};
+
+export const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
+  if (ts.isArrayLiteralExpression(target)) return target.elements.flatMap(getWrittenRoots);
+  if (ts.isObjectLiteralExpression(target)) {
+    return target.properties.flatMap((property) =>
+      ts.isPropertyAssignment(property)
+        ? getWrittenRoots(property.initializer)
+        : ts.isShorthandPropertyAssignment(property)
+          ? [property.name]
+          : ts.isSpreadAssignment(property)
+            ? getWrittenRoots(property.expression)
+            : [],
+    );
+  }
+  if (ts.isSpreadElement(target)) return getWrittenRoots(target.expression);
+  return [getRoot(target)];
+};
+
 const findCall = (callee: ts.Node, call: Call | undefined): Call | undefined => {
   let current = call;
   for (;;) {
@@ -86,7 +156,6 @@ const getTargets = (target: ts.Expression): ts.Expression[] => {
 
 export const createStateWrites = (
   getSymbol: GetSymbol,
-  getWritten: (node: ts.Node) => ts.Expression | undefined,
   isModuleBody: (node: ts.Node) => boolean,
 ) => {
   const writtenParameters = new Map<FunctionNode, ReadonlySet<ts.Node>>();
