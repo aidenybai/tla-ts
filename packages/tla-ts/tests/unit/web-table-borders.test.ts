@@ -23,6 +23,12 @@ const LAPPED_RIMS = `LET tr == [type |-> "element"]
       rims == TableRims(Row(Null), [rows |-> <<Row(tr), Row(tr)>>, count |-> 2, cells |-> <<Cell(1, 2, 1), Cell(2, 1, 2)>>, ends |-> <<1, 2>>, sections |-> <<Section, Section>>, strips |-> <<>>])
   IN [col \\in 1..2 |-> rims.across[<<1, col>>] = Absent] \\o <<>>`;
 
+const CORNER_RIMS = `LET Rim(name, rank) == name :> [node |-> name, rank |-> rank, side |-> 1, style |-> N("solid"), w |-> 384]
+      Of(at, name, rank) == [spot \\in {at} |-> Rim(name, rank)[name]]
+      Line(n) == n * 640
+      lines == TableRimLines([rims |-> [across |-> Of(<<1, 2>>, "cell", 1), along |-> Of(<<1, 1>>, "column", 5)]], Line, Line)
+  IN [i \\in DOMAIN lines |-> lines[i].node] \\o <<>>`;
+
 describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
   it("picks the border that wins (CSS 2 §17.6.2.1)", async () => {
     const winners = await print(
@@ -58,5 +64,10 @@ describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
   // https://drafts.csswg.org/css-tables-3/#border-collapsing
   it("draws no border through a cell that another one covers a part of", async () => {
     expect(await print([LAPPED_RIMS], { isNative })).toEqual(["<<TRUE, FALSE>>"]);
+  });
+
+  // https://drafts.csswg.org/css2/#border-conflict-resolution
+  it("gives a corner to the cell's border among equally wide ones", async () => {
+    expect(await print([CORNER_RIMS], { isNative })).toEqual(['<<"column", "cell">>']);
   });
 });

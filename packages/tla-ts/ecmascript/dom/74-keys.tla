@@ -137,7 +137,7 @@ KeyActs(s, at, units, modifiers) ==
        [] isHosted /\ ((isPlain /\ (KeyIsPrinted(units) \/ name = N("Enter"))) \/ name \in {N("Backspace"), N("Delete")}) -> EditHosted(s, host, name, isShifted, modifiers.ctrlKey = True \/ modifiers.altKey = True)
        [] (KeyIsEnter(units) \/ isSpace) /\ (IF element = Null THEN FALSE ELSE LayoutIsUnsummed(s, element)) -> LET clicked == WebClickAsked(s, element, TRUE) IN IF Val(clicked) = True THEN WebToggleDetails(clicked.s, element) ELSE clicked.s
        [] KeyIsEnter(units) -> IF isPressed \/ (IF element = Null THEN FALSE ELSE WebIsLink(s, element)) THEN WebClick(s, element, TRUE) ELSE IF type # <<>> THEN KeySubmits(s, element) ELSE s
-       [] isSpace /\ (isPressed \/ isTicked) -> IF element = at.pressed THEN SetUser(s, [active |-> element]) ELSE s
+       [] isSpace /\ (isPressed \/ isTicked) -> IF element = at.pressed /\ ~WebIsDisabled(s, element) THEN SetUser(s, [active |-> element]) ELSE s
        [] type = N("radio") /\ name \in KeyArrows -> KeyPicksRadio(s, element, name \in {N("ArrowDown"), N("ArrowRight")})
        [] type \in {N("range"), N("number")} /\ name \in KeyArrows -> EditSteps(s, element, name \in {N("ArrowUp"), N("ArrowRight")})
        [] (IF element = Null THEN FALSE ELSE WebIsHtml(s, element, {N("select")})) -> KeyPicksOption(s, element, name)

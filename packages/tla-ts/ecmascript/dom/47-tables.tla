@@ -124,10 +124,10 @@ WebTextOf(s, node) == Val(IF WebIsHtml(s, node, {N("input")}) THEN HTMLInputElem
 WebFewer(x, y) == IF x < y THEN x ELSE y
 WebSelectionOf(s, node) ==
   LET kept == WebSlotOr(s, node, "selection", [start |-> 0, end |-> 0, direction |-> "none"])
-      size == Len(WebTextOf(s, node))
+      size == Len(EditTextOf(s, node))
   IN [kept EXCEPT !.start = WebFewer(kept.start, size), !.end = WebFewer(kept.end, size)]
 WebSelectText(s, node, from, to, direction) ==
-  LET size == Len(WebTextOf(s, node))
+  LET size == Len(EditTextOf(s, node))
       last == WebFewer(to, size)
       next == [start |-> WebFewer(from, last), end |-> last, direction |-> direction]
       s1 == SetSlots(s, node, [selection |-> next])
@@ -166,7 +166,7 @@ WebReplaceRange(s, node, a) ==
        [] mode = SV("end") -> Ok(WebSelectText(s1, node, last, last, "none"), Undefined)
        [] OTHER -> Ok(WebSelectText(s1, node, Moved(now.start, start), Moved(now.end, last), "none"), Undefined)
 HTMLInputElement_select(s, this, a) ==
-  IF WebCanSelect(s, this) \/ WebInputType(s, this) \in {N("email"), N("number")} THEN Ok(WebSelectText(s, this, 0, Len(WebTextOf(s, this)), "none"), Undefined) ELSE Ok(s, Undefined)
+  IF WebCanSelect(s, this) \/ WebInputType(s, this) \in {N("email"), N("number")} THEN Ok(WebSelectText(s, this, 0, Len(EditTextOf(s, this)), "none"), Undefined) ELSE Ok(s, Undefined)
 HTMLInputElement_get_selectionStart(s, this) == WebGetSelection(s, this, IntV(WebSelectionOf(s, this).start))
 HTMLInputElement_get_selectionEnd(s, this) == WebGetSelection(s, this, IntV(WebSelectionOf(s, this).end))
 HTMLInputElement_get_selectionDirection(s, this) == WebGetSelection(s, this, WebDirectionText(WebSelectionOf(s, this)))

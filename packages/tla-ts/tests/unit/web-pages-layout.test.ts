@@ -19,6 +19,10 @@ td i { display: inline-block; width: 30px; height: 5px }
   <div style="columns: 5; column-gap: 20px; margin-top: 25px; column-fill: auto; height: 40px"><div style="height: 70px"></div><div style="height: 20px; transform: scale(2); anchor-name: --split"></div></div>
   <div id="around" style="position: absolute; position-anchor: --split; position-area: center; width: 100%; height: 100%"></div>
 </div>
+<div style="width: 0"><div id="floored" style="float: left"><div style="min-width: calc(160px + 10%); height: 5px"></div></div></div>
+<div style="position: relative; width: 400px; height: 20px; clear: both"><svg id="filled" viewBox="0 0 100 10" style="position: absolute; left: 100px; right: 100px"></svg></div>
+<input id="trimmed" value="xx" style="display: block; field-sizing: content; appearance: none; border: 0; padding: 0; text-box: trim-both cap alphabetic; font: 20px/40px Ahem">
+<div style="display: grid-lanes; fit-tolerance: 10%; grid-template-rows: repeat(2, 200px); position: absolute; width: 150px"><p style="margin: 0; width: 60px"></p><p style="margin: 0; width: 30px"></p><p id="lane" style="margin: 0; width: 20px"></p></div>
 <div style="position: absolute; top: 2000px; left: 0; width: 50px; height: 50px; anchor-name: --far"></div>
 <div style="position: fixed; position-anchor: --far; top: anchor(top); left: 0"><button id="link">link</button></div>
 <script>
@@ -31,9 +35,35 @@ Expect("the caption", [getComputedStyle(caption).marginLeft, getComputedStyle(ca
 Expect("the block in an inline", stretched.offsetWidth, "200");
 Expect("the box beside floats", [beside.offsetLeft, beside.offsetWidth], "0,100");
 Expect("the split anchor", [around.offsetLeft, around.offsetTop, around.offsetWidth, around.offsetHeight], "22,20,32,50");
+Expect("the minimum with a percentage", floored.offsetWidth, "160");
+Expect("the picture between its insets", filled.getBoundingClientRect().width, "200");
+Expect("the trimmed field", trimmed.offsetHeight, "16");
+Expect("the lane within the tolerance", [lane.offsetLeft, lane.offsetTop], "60,0");
 link.focus();
 Expect("focusing", scrollY > 1300, "true");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://drafts.csswg.org/css-ruby-1/#autohide
+it("gives a ruby annotation without a base a box", async () => {
+  expect(
+    await checkPage(`<rt id="alone"></rt>
+<script>
+if (alone.getClientRects().length !== 1) throw new Error("the annotation has no box");
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://drafts.csswg.org/css2/#float-position
+it("floats the root", async () => {
+  expect(
+    await checkPage(`<style>:root { float: right } body { margin: 0 }</style>
+<div style="width: 100px; height: 20px"></div>
+<script>
+const box = document.documentElement.getBoundingClientRect();
+if (box.width !== 100 || box.right !== innerWidth) throw new Error("the root isn't at the right");
 </script>`),
   ).toEqual([undefined, undefined]);
 });

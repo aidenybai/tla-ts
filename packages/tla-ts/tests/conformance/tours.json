@@ -1,6 +1,11 @@
 [
   {
     "kind": "held",
+    "file": "canvas-colors.html",
+    "states": 3
+  },
+  {
+    "kind": "held",
     "file": "carousel-fixed.html",
     "states": 12
   },

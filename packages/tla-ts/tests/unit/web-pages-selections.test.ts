@@ -32,6 +32,17 @@ for (const [element, way, wanted] of [[left, "left", 0], [left, "right", 7], [ri
   ).toEqual([undefined, undefined]);
 });
 
+// https://github.com/web-platform-tests/wpt/blob/master/focus/iframe-focuses-parent-same-site.html
+it("keeps a window behind the one that asks for its focus", async () => {
+  expect(
+    await checkPage(`<script>
+window.onfocus = () => { throw new Error("the window came to the front"); };
+const popup = window.open("");
+popup.onfocus = () => new popup.Function("opener.focus()")();
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
 const PRESS = `[button |-> 0, at |-> <<25, 25>>, time |-> 100, count |-> 1]`;
 
 // https://github.com/web-platform-tests/wpt/blob/master/selection/drag-selection-extend-to-user-select-none.html

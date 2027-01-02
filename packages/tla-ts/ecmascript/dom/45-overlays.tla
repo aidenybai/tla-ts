@@ -151,6 +151,11 @@ WebDropPopover(s, element) ==
       s2 == SetSlots(WebLeaveTop(CloseDrop(s1, WebPageOf(s1, doc), <<"popover", element>>), element), element, [trigger |-> Null, popoverMode |-> "none", isShowing |-> FALSE, lastFocus |-> Null])
   IN WebQueueToggle(IF WebShowingList(s2, doc, "hint") = <<>> THEN SetSlots(s2, doc, [hintParent |-> Null]) ELSE s2, element, "popoverToggle", N("open"), N("closed"), Null)
 
+\* The source of a toggle or command event, as its current target may see it (§6.5.1, §6.5.2).
+WebSourceSeen(s, event) == LET slots == O(s, event).slots IN IF "source" \in DOMAIN slots.init THEN WebRetarget(s, slots.init["source"], slots.current) ELSE Null
+ToggleEvent_get_source(s, this) == Ok(s, WebSourceSeen(s, this))
+CommandEvent_get_source(s, this) == Ok(s, WebSourceSeen(s, this))
+
 \* Dialogs.
 WebTabIndex(s, element) == LET n == WebAttrOrAbsent(s, element, N("tabindex")) IN IF n = Absent THEN PosZero ELSE LET v == WebParseInteger(n) IN IF v = Absent THEN PosZero ELSE v
 WebDialogFocus(s, dialog) == IF FocusMay(s, WebPageOfNode(s, dialog)) THEN WebDialogFocused(s, dialog) ELSE s
@@ -162,7 +167,7 @@ WebDialogFocused(s, dialog) ==
       control == IF WebHasAttr(s, dialog, N("autofocus")) THEN dialog ELSE IF marked # Null THEN marked ELSE IF areas # <<>> THEN Area(areas[1]) ELSE dialog
       id == WebPageOfNode(s, dialog)
       isOff == id = 0 \/ WebIsInert(s, dialog) \/ ~WebIsRendered(s, dialog)
-      moved == IF control # dialog THEN WebFocusBack(s, control) ELSE IF isOff THEN s ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s
+      moved == IF control # dialog THEN WebFocusBack(s, control) ELSE IF isOff THEN FocusFixed(s) ELSE WebInPage(s, id, LAMBDA t : [s |-> WebMoveFocus(t, dialog)]).s
       top == WebTopPage(s, id)
   IN IF id = 0 THEN s ELSE IF ~NavSameOrigin(NavOriginAt(s, id), NavOriginAt(s, top)) THEN moved ELSE SetWebPageAt(moved, top, [autofocus |-> <<>>, isAutofocused |-> TRUE])
 WebIsOpen(s, element) == WebHasAttr(s, element, N("open"))

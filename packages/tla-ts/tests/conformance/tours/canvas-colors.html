@@ -1,0 +1,32 @@
+<!doctype html>
+<title>Canvas with two colors</title>
+<style>
+  body {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+<canvas id="lamp" width="2" height="2"></canvas>
+<p id="caption"></p>
+<button id="switch">Switch</button>
+<script type="module">
+  const gl = document.getElementById("lamp").getContext("webgl");
+  const caption = document.getElementById("caption");
+  const colors = ["red", "blue"];
+  const pixel = new Uint8Array(4);
+  let shown = 0;
+  const draw = () => {
+    gl.clearColor(shown === 0 ? 1 : 0, 0, shown, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    caption.textContent = pixel[0] === 255 ? "red" : "blue";
+  };
+  document.getElementById("switch").onclick = () => {
+    shown = (shown + 1) % colors.length;
+    draw();
+  };
+  draw();
+  export const isNamed = () => caption.textContent === colors[shown];
+</script>
