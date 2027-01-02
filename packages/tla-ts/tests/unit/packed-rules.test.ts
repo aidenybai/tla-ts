@@ -121,7 +121,10 @@ const RULES: [string, string][] = [
 ]);
 
 const getStates = () => {
-  const plan = findRowPlan(PLANS, STATES);
+  const plan = findRowPlan(
+    PLANS.map((variable) => ({ plan: variable, hashKind: 0 })),
+    STATES,
+  );
   if (plan === undefined) throw new Error("expected a plan");
   return new PackedStates(plan);
 };

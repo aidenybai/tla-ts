@@ -12,6 +12,7 @@ import { SuccessorKeys } from "./successor-keys";
 import { createRepresentative, getReadImagePlan, type StateImagePlan } from "./state-image";
 import {
   type Arena,
+  DEOPT,
   HELPERS,
   type CodeInputs,
   type CompiledSpec,
@@ -121,14 +122,54 @@ const reuseKeys = (
   };
 };
 
+interface ExpandedRecords {
+  variable: number;
+  pool: RecPool;
+  words: Plain;
+  records: Plain;
+}
+
+const withNumberedRecords = (
+  key: StateKeyPlan | undefined,
+  recPools: RecPool[],
+  represent: (state: Plain[]) => Plain[],
+) => {
+  const expanded = (key?.pools ?? []).flatMap((pool, index): ExpandedRecords[] =>
+    pool === undefined || key === undefined
+      ? []
+      : [{ variable: key.variables[index], pool: recPools[pool], words: false, records: false }],
+  );
+  if (expanded.length === 0) return represent;
+  return (state: Plain[]) => {
+    const plain = state.slice();
+    for (const item of expanded) {
+      const words = state[item.variable];
+      if (!Array.isArray(words)) throw DEOPT;
+      if (words !== item.words) {
+        item.records = item.pool.expand(words);
+        item.words = words;
+      }
+      plain[item.variable] = item.records;
+    }
+    const image = represent(plain);
+    for (const item of expanded) {
+      const records = image[item.variable];
+      if (!Array.isArray(records)) throw DEOPT;
+      image[item.variable] = records === item.records ? item.words : item.pool.pack(records);
+    }
+    return image;
+  };
+};
+
 const createRuleKeys = (
   rules: SpecRules,
   inputs: CodeInputs,
+  recPools: RecPool[],
   compiled: CompiledSpec,
   view: CompiledSpec["view"],
 ) => {
   const images = rules.image === undefined ? undefined : createRepresentative(rules.image, inputs);
-  const getImage = images?.represent;
+  const getImage = images && withNumberedRecords(rules.key, recPools, images.represent);
   let viewed = NO_VALUES;
   const keepView = (state: Plain[]) => {
     viewed = state;
@@ -143,7 +184,7 @@ const createRuleKeys = (
   if (rules.key === undefined) return { represent, startParent: undefined };
   const everyVariable = rules.shapes.map((_shape, variable) => variable);
   if (rules.key.isSymmetric) {
-    const hasher = createKeyHasher(rules.key, inputs);
+    const hasher = createKeyHasher(rules.key, inputs, recPools);
     return { represent, ...reuseKeys(everyVariable, hasher.hashKey, hasher.startParent) };
   }
   const hashView = createViewHasher(rules.key);
@@ -636,7 +677,7 @@ export const createRuledSpec = (
   level: RuleLevel,
 ): CompiledSpec => {
   const steps = createRuleSteps(rules, inputs, recPools, compiled, level);
-  const { startParent, ...keys } = createRuleKeys(rules, inputs, compiled, steps.view);
+  const { startParent, ...keys } = createRuleKeys(rules, inputs, recPools, compiled, steps.view);
   const next = steps.next ?? compiled.next;
   return {
     ...compiled,
@@ -717,27 +758,6 @@ const compileWordSearch = (
   };
 };
 
-/** Finds how a search could keep its states as rows of packed values, or returns undefined if it can't. */
-export const findPackedRows = (
-  rules: SpecRules,
-  inputs: CodeInputs,
-  recPools: RecPool[],
-  compiled: CompiledSpec,
-  states: Plain[][],
-): RowPlan | undefined => {
-  if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
-  if (rules.next.includes("G[0]")) return undefined;
-  const plans = rules.codec.variables.map((variable) => variable.plan);
-  const rows = findRowPlan(plans, states);
-  if (rows === undefined) return undefined;
-  const level = new RuleLevel({ value: 1 });
-  const packed = new PackedStates(rows);
-  const isCompiled =
-    compileWordSearch({ ...rules, fasterRules: [] }, inputs, recPools, compiled, level, packed) !==
-    undefined;
-  return isCompiled ? rows : undefined;
-};
-
 /** Gives a search whose states are rows of packed values, or undefined if the plan isn't for its types. */
 export const createPackedSearch = (
   rules: SpecRules,
@@ -747,23 +767,51 @@ export const createPackedSearch = (
   level: RuleLevel,
   rows: RowPlan,
 ) => {
-  const plans = rules.codec?.variables.map((variable) => variable.plan);
+  const plans = rules.codec?.variables;
   if (plans === undefined || !isRowPlanFor(rows, plans)) return undefined;
   const states = new PackedStates(rows);
   const compile = () => compileWordSearch(rules, inputs, recPools, compiled, level, states);
+  let first: WordSearch | undefined;
+  const takeSearch = () => {
+    const search = first ?? compile();
+    first = undefined;
+    return search;
+  };
   return {
     ...states.createCodec(),
     stateBytes: rows.width * 4,
     packedStates: states,
+    prepare: () => {
+      first = compile();
+      return first !== undefined;
+    },
     createWordNext: (context: FastEmitContext): WordExpander | undefined => {
-      const search = compile();
+      const search = takeSearch();
       return search && createWordNext(search, context);
     },
     createWordWorkerNext: (context: WorkerEmitContext): ExpandWords | undefined => {
-      const search = compile();
+      const search = takeSearch();
       return search && createWordWorkerNext(search, context);
     },
   };
+};
+
+export type PackedSearchCodec = NonNullable<ReturnType<typeof createPackedSearch>>;
+
+/** Finds rows that can hold the states of a search, and compiles the search for them. */
+export const findPackedSearch = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  compiled: CompiledSpec,
+  level: RuleLevel,
+  states: Plain[][],
+) => {
+  if (rules.codec === undefined || rules.codec.areWordsBooleans !== undefined) return undefined;
+  if (rules.next.includes("G[0]")) return undefined;
+  const rows = findRowPlan(rules.codec.variables, states);
+  const search = rows && createPackedSearch(rules, inputs, recPools, compiled, level, rows);
+  return rows && search?.prepare() ? { rows, search } : undefined;
 };
 
 export const createRuleNext = (

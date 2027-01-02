@@ -132,6 +132,8 @@ export const Operation = {
   JumpMixedNotWord: 128,
   CountShared: 129,
   JumpSameItems: 130,
+  SelectIds: 131,
+  GetTestRow: 132,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;
@@ -152,7 +154,7 @@ export const hasTarget = (operation: number) =>
   operation === Operation.JumpItemEqual ||
   operation === Operation.JumpItemNotEqual;
 
-export const WORD_RESULTS = new Uint8Array(130);
+export const WORD_RESULTS = new Uint8Array(133);
 for (const operation of [
   Operation.BitAnd,
   Operation.BitOr,
@@ -187,6 +189,8 @@ for (const operation of [
   Operation.Call,
   Operation.HasItem,
   Operation.HasItems,
+  Operation.SelectIds,
+  Operation.GetTestRow,
 ]) {
   WORD_RESULTS[operation] = 1;
 }
