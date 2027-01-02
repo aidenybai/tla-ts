@@ -14250,91 +14250,6 @@
     "reason": "The popup leaves its initial about:blank after the test adds its listener there, and HTML fires beforeunload at that document too (https://html.spec.whatwg.org/multipage/browsing-the-web.html#checking-if-unloading-is-canceled)."
   },
   {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent returns the nearest scroll container.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "hidden element is a scroll container.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "Element with no box has null scrollParent.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent follows absolute positioned containing block chain.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent follows fixed positioned containing block chain.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent of element fixed to root is null.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent of child in root viewport returns document scrolling element.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent of fixed element contained within root is document scrolling element.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent of body is document scrolling element when body is not document scrolling element.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent of root is null.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent skips ancestors with `display: contents`.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent.html",
-    "subtest": "scrollParent of scrolling element is null.",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent-shadow-tree.html",
-    "subtest": "scrollParent skips intermediate closed shadow tree nodes",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent-shadow-tree.html",
-    "subtest": "scrollParent skips intermediate open shadow tree nodes",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent-shadow-tree.html",
-    "subtest": "scrollParent from inside closed shadow tree",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent-shadow-tree.html",
-    "subtest": "scrollParent from inside open shadow tree",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
-    "test": "css/cssom-view/scrollParent-quirks-mode.html",
-    "subtest": "scrollParent of body is null when body is document scrolling element",
-    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
-  },
-  {
     "test": "dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-body.html",
     "subtest": "non-passive mousewheel event listener on body",
     "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
@@ -21093,5 +21008,240 @@
     "test": "html/semantics/embedded-content/the-iframe-element/sandbox_002.htm",
     "subtest": "Allow autoplay for HTML5 Video inside iframe with sandbox attribute if sandbox='allow-scripts'.",
     "reason": "A frame whose sandbox lacks allow-same-origin has an opaque declared origin (https://w3c.github.io/webappsec-permissions-policy/#declared-origin), so the autoplay feature, which is for the same origin by default, is off in it and no video there is eligible for autoplay (https://html.spec.whatwg.org/multipage/media.html#eligible-for-autoplay)."
+  },
+  {
+    "test": "css/cssom-view/idlharness.html",
+    "subtest": "HTMLElement interface: attribute scrollParent",
+    "reason": "The CSS Working Group resolved that scrollParent is a method, and the interface file still has the attribute (https://github.com/w3c/csswg-drafts/issues/12731)."
+  },
+  {
+    "test": "css/cssom-view/idlharness.html",
+    "subtest": "HTMLElement interface: document.createElement(\"div\") must inherit property \"scrollParent\" with the proper type",
+    "reason": "The CSS Working Group resolved that scrollParent is a method, and the interface file still has the attribute (https://github.com/w3c/csswg-drafts/issues/12731)."
+  },
+  {
+    "test": "css/cssom-view/idlharness.html",
+    "subtest": "HTMLElement interface: document.createElement(\"img\") must inherit property \"scrollParent\" with the proper type",
+    "reason": "The CSS Working Group resolved that scrollParent is a method, and the interface file still has the attribute (https://github.com/w3c/csswg-drafts/issues/12731)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/column-auto-repeat-auto-017.html",
+    "subtest": "looks like its reference",
+    "reason": "The heuristic for \"auto-fit\" counts every free track up to the sum of the spans of the items without a place as occupied, so that no track collapses here (https://drafts.csswg.org/css-grid-3/#repeat-auto-fit)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/column-auto-repeat-auto-018.html",
+    "subtest": "looks like its reference",
+    "reason": "The heuristic for \"auto-fit\" counts every free track up to the sum of the spans of the items without a place as occupied, so that no track collapses here (https://drafts.csswg.org/css-grid-3/#repeat-auto-fit)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-017.html",
+    "subtest": "looks like its reference",
+    "reason": "The heuristic for \"auto-fit\" counts every free track up to the sum of the spans of the items without a place as occupied, so that no track collapses here (https://drafts.csswg.org/css-grid-3/#repeat-auto-fit)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-018.html",
+    "subtest": "looks like its reference",
+    "reason": "The heuristic for \"auto-fit\" counts every free track up to the sum of the spans of the items without a place as occupied, so that no track collapses here (https://drafts.csswg.org/css-grid-3/#repeat-auto-fit)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/track-sizing/column-track-sizing-002.html",
+    "subtest": "looks like its reference",
+    "reason": "Space that the affected tracks can't take within their limits goes to the other spanned tracks first (https://drafts.csswg.org/css-grid-2/#extra-space)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/alignment/row-justify-self-003.html",
+    "subtest": "looks like its reference",
+    "reason": "The last item of a track aligns within the farthest outer edge of the last items, not within the content box of the container (https://drafts.csswg.org/css-grid-3/#stacking-self-alignment)."
+  },
+  {
+    "test": "css/css-align/blocks/align-content-block-overflow-000.html",
+    "subtest": "looks like its reference",
+    "reason": "The blocks are scroll containers, where \"center\" and \"end\" are unsafe by default (https://drafts.csswg.org/css-align-3/#auto-safety-scroll)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-fractional-drop-vlr.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-fractional-drop-vrl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-fractional-size-vlr.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-fractional-size-vrl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-over-sunk-vlr.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-over-sunk-vrl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-raise-initial-vlr.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-raise-initial-vrl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-sunk-initial-vlr.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-sunk-initial-vrl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference puts the letter in the middle of its lines in vertical text. The draft aligns it with the cap-height and alphabetic baselines of the text around it in every writing mode (https://drafts.csswg.org/css-inline-3/#aligning-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-margins.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference moves the letter down by its margin and leaves the text where it was. In the draft margins don't affect the letter's alignment, and a margin edge over the content edge moves the whole line down (https://drafts.csswg.org/css-inline-3/#initial-letter-box, https://drafts.csswg.org/css-inline-3/#initial-letter-block-position)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-margins-rtl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference moves the letter down by its margin and leaves the text where it was. In the draft margins don't affect the letter's alignment, and a margin edge over the content edge moves the whole line down (https://drafts.csswg.org/css-inline-3/#initial-letter-box, https://drafts.csswg.org/css-inline-3/#initial-letter-block-position)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-margins-slr.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference moves the letter down by its margin and leaves the text where it was. In the draft margins don't affect the letter's alignment, and a margin edge over the content edge moves the whole line down (https://drafts.csswg.org/css-inline-3/#initial-letter-box, https://drafts.csswg.org/css-inline-3/#initial-letter-block-position)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-margins-srl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference moves the letter down by its margin and leaves the text where it was. In the draft margins don't affect the letter's alignment, and a margin edge over the content edge moves the whole line down (https://drafts.csswg.org/css-inline-3/#initial-letter-box, https://drafts.csswg.org/css-inline-3/#initial-letter-block-position)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-margins-vlr.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference moves the letter down by its margin and leaves the text where it was. In the draft margins don't affect the letter's alignment, and a margin edge over the content edge moves the whole line down (https://drafts.csswg.org/css-inline-3/#initial-letter-box, https://drafts.csswg.org/css-inline-3/#initial-letter-block-position)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-margins-vrl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference moves the letter down by its margin and leaves the text where it was. In the draft margins don't affect the letter's alignment, and a margin edge over the content edge moves the whole line down (https://drafts.csswg.org/css-inline-3/#initial-letter-box, https://drafts.csswg.org/css-inline-3/#initial-letter-block-position)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-indentation.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference indents the letter twice. In the draft text-indent applies to the letter's line as usual, once (https://drafts.csswg.org/css-inline-3/#initial-letter-indentation)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-indentation-rtl.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference indents the letter twice. In the draft text-indent applies to the letter's line as usual, once (https://drafts.csswg.org/css-inline-3/#initial-letter-indentation)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-with-tab.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects a preserved tab before the letter to be a part of it. The first-letter text has no spaces before the letter (https://drafts.csswg.org/css-pseudo-4/#first-letter-pattern), and a letter that isn't first in its line is no initial letter (https://drafts.csswg.org/css-inline-3/#first-most-inline-level)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-with-tab-rtl.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects a preserved tab before the letter to be a part of it. The first-letter text has no spaces before the letter (https://drafts.csswg.org/css-pseudo-4/#first-letter-pattern), and a letter that isn't first in its line is no initial letter (https://drafts.csswg.org/css-inline-3/#first-most-inline-level)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-short-para-initial-letter-clears.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference moves only the content of the second block below the letter of the first. The draft clears the block itself, with its border (https://drafts.csswg.org/css-inline-3/#short-para-initial-letter)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-drop-over-ruby.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference expects ruby to move its line by the whole height of the annotation. The draft adds only the leading that keeps equal lines from overlapping, 2px less here (https://drafts.csswg.org/css-ruby-1/#line-height)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-drop-over-ruby-tall.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference expects ruby to move its line by the whole height of the annotation. The draft adds only the leading that keeps equal lines from overlapping, 2px less here (https://drafts.csswg.org/css-ruby-1/#line-height)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-drop-under-ruby-tall.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference expects ruby to move its line by the whole height of the annotation. The draft adds only the leading that keeps equal lines from overlapping, 2px less here (https://drafts.csswg.org/css-ruby-1/#line-height)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-raise-over-ruby-tall.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference expects ruby to move its line by the whole height of the annotation. The draft adds only the leading that keeps equal lines from overlapping, 2px less here (https://drafts.csswg.org/css-ruby-1/#line-height)."
+  },
+  {
+    "test": "css/css-inline/initial-letter/initial-letter-block-position-raise-under-ruby-tall.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference expects ruby to move its line by the whole height of the annotation. The draft adds only the leading that keeps equal lines from overlapping, 2px less here (https://drafts.csswg.org/css-ruby-1/#line-height)."
+  },
+  {
+    "test": "css/css-inline/text-box-trim/text-box-trim-initial-letter-start-002.html",
+    "subtest": "looks like its reference",
+    "reason": "The reference places the block for a text of four lines. With the letter's size from the draft, whose cap height takes two lines, the text has three (https://drafts.csswg.org/css-inline-3/#sizing-initial-letter)."
+  },
+  {
+    "test": "css/css-text/hanging-punctuation/hanging-punctuation-last-001.xht",
+    "subtest": "looks like its reference",
+    "reason": "The test expects a bracket to hang at the end of the first of two lines. The value last applies only to the last formatted line (https://drafts.csswg.org/css-text-4/#valdef-hanging-punctuation-last)."
+  },
+  {
+    "test": "css/css-text/hanging-punctuation/hanging-scrollable-001.html",
+    "subtest": "looks like its reference",
+    "reason": "The test scrolls to a mark that hangs. The draft makes what hangs ink overflow, and only allows a browser to let it scroll (https://drafts.csswg.org/css-text-4/#hanging)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/line-clamp-auto-063.html",
+    "subtest": "looks like its reference",
+    "reason": "The test clamps after the fourth line. After the third, the margin below still counts, so the container would be too tall, and the draft takes the last place up to which it fits at every one (https://drafts.csswg.org/css-overflow-4/#max-lines-auto)."
+  },
+  {
+    "test": "css/css-overflow/line-clamp/line-clamp-auto-with-ruby-005.tentative.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects a line with an annotation under it to be as high as the others. The draft adds leading, since the annotation would overlap the next of three equal lines, and then five lines don't fit (https://drafts.csswg.org/css-ruby-1/#line-height)."
+  },
+  {
+    "test": "css/css-text/white-space/text-wrap-balance-line-clamp-003.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-text/white-space/text-wrap-balance-line-clamp-004.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-text/white-space/text-wrap-balance-line-clamp-008.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "css/css-text/white-space/text-wrap-balance-line-clamp-011.html",
+    "subtest": "looks like its reference",
+    "reason": "The test expects the ellipsis to replace a whole word that has no place to break. The draft breaks such a word around each of its characters, so those that fit stay before the ellipsis (https://drafts.csswg.org/css-overflow-4/#block-ellipsis)."
+  },
+  {
+    "test": "webrtc/RTCTrackEvent-fire.html",
+    "subtest": "Source-level msid should be parsed if media-level msid is absent",
+    "reason": "The description has no a=msid line, for which https://www.rfc-editor.org/rfc/rfc9429#section-5.8.2 generates a random stream id. It doesn't read the msid of an a=ssrc line."
+  },
+  {
+    "test": "media-source/mediasource-activesourcebuffers.html",
+    "subtest": "Active SourceBuffers list ignores changes to selected audio/video tracks that do not affect the activation of the SourceBuffer.",
+    "reason": "The test listens for addsourcebuffer from the moment that it hears addtrack. https://w3c.github.io/media-source/#sourcebuffer-init-segment-received queues addsourcebuffer only after the addtrack events of the new tracks, so that the listener hears it."
   }
 ]

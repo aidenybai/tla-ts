@@ -6243,6 +6243,38 @@ RECURSIVE LayoutGrid(_, _, _, _, _, _, _)
 RECURSIVE GridReach(_, _, _)
 RECURSIVE GridHolds(_, _, _, _, _, _)
 RECURSIVE GridListed(_, _, _)
+RECURSIVE HangIsQuote(_)
+RECURSIVE HangOpens(_)
+RECURSIVE HangCloses(_)
+RECURSIVE HangWords(_)
+RECURSIVE HangMarked(_, _)
+RECURSIVE HangLead(_, _, _)
+RECURSIVE HangSettled(_)
+RECURSIVE HangIsAllowed(_)
+RECURSIVE RareNoticed(_, _)
+RECURSIVE RareIn(_)
+RECURSIVE RareInText(_)
+RECURSIVE InitialIsAsked(_)
+RECURSIVE InitialAt(_, _)
+RECURSIVE InitialClose(_, _, _)
+RECURSIVE InitialIsFirst(_, _)
+RECURSIVE InitialReach(_, _, _)
+RECURSIVE InitialPlan(_, _)
+RECURSIVE InitialOutline(_, _, _)
+RECURSIVE InitialUnits(_)
+RECURSIVE InitialSized(_, _, _)
+RECURSIVE InitialInline(_, _, _, _, _, _)
+RECURSIVE InitialAtom(_, _, _, _, _)
+RECURSIVE InitialSeated(_, _, _, _, _)
+RECURSIVE InitialPush(_, _)
+RECURSIVE InitialOf(_)
+RECURSIVE InitialDeep(_)
+RECURSIVE InitialPlaced(_, _, _)
+RECURSIVE InitialFinish(_, _, _, _, _, _)
+RECURSIVE InitialTall(_, _, _)
+RECURSIVE InitialOthers(_)
+RECURSIVE InitialCleared(_, _, _, _)
+RECURSIVE InitialAside(_, _, _)
 RECURSIVE LayoutIsLanes(_)
 RECURSIVE LanesAxis(_)
 RECURSIVE LanesSlack(_, _)
@@ -13598,6 +13630,155 @@ RECURSIVE GlslConstructed(_, _, _, _)
 RECURSIVE GlslCallsOf(_)
 RECURSIVE GlslLookType(_, _, _, _, _)
 RECURSIVE GlslBuiltinType(_, _, _, _)
+RECURSIVE GpuWhole(_)
+RECURSIVE GpuHas(_, _)
+RECURSIVE GpuMake(_, _, _, _, _, _, _)
+RECURSIVE GpuIsUsable(_, _, _)
+RECURSIVE GpuBufferHas(_, _, _)
+RECURSIVE GpuSizeOf(_, _)
+RECURSIVE GPUDevice_createBuffer(_, _, _)
+RECURSIVE GPUBuffer_get_size(_, _)
+RECURSIVE GPUBuffer_get_usage(_, _)
+RECURSIVE GPUBuffer_get_mapState(_, _)
+RECURSIVE GPUBuffer_destroy(_, _, _)
+RECURSIVE GpuNoteMapped(_, _)
+RECURSIVE GpuForgetMapped(_, _)
+RECURSIVE GPUBuffer_mapAsync(_, _, _)
+RECURSIVE GpuMapped(_, _)
+RECURSIVE GPUBuffer_getMappedRange(_, _, _)
+RECURSIVE GpuUnmapped(_, _)
+RECURSIVE GPUBuffer_unmap(_, _, _)
+RECURSIVE GPUDevice_createCommandEncoder(_, _, _)
+RECURSIVE GpuEncoded(_, _, _, _)
+RECURSIVE GpuEncode(_, _, _, _)
+RECURSIVE GPUDebugCommandsMixin_pushDebugGroup(_, _, _)
+RECURSIVE GPUDebugCommandsMixin_popDebugGroup(_, _, _)
+RECURSIVE GPUDebugCommandsMixin_insertDebugMarker(_, _, _)
+RECURSIVE GPUCommandEncoder_copyBufferToBuffer(_, _, _)
+RECURSIVE GPUCommandEncoder_clearBuffer(_, _, _)
+RECURSIVE GPUCommandEncoder_finish(_, _, _)
+RECURSIVE GpuPutBytes(_, _, _, _, _, _)
+RECURSIVE GpuRun(_, _)
+RECURSIVE GpuIsReady(_, _)
+RECURSIVE GPUQueue_submit(_, _, _)
+RECURSIVE GPUQueue_onSubmittedWorkDone(_, _, _)
+RECURSIVE GPUQueue_writeBuffer(_, _, _)
+RECURSIVE GpuIsBlocky(_)
+RECURSIVE GpuHasFormat(_, _, _)
+RECURSIVE GpuPlain(_)
+RECURSIVE GpuBytes(_)
+RECURSIVE GpuAspects(_, _)
+RECURSIVE GpuIsExtent(_)
+RECURSIVE GpuIsOrigin(_)
+RECURSIVE GpuTriple(_, _)
+RECURSIVE GpuWholes(_)
+RECURSIVE GpuIsTexture(_, _, _, _, _, _, _)
+RECURSIVE GPUDevice_createTexture(_, _, _)
+RECURSIVE GPUTexture_get_width(_, _)
+RECURSIVE GPUTexture_get_height(_, _)
+RECURSIVE GPUTexture_get_depthOrArrayLayers(_, _)
+RECURSIVE GPUTexture_get_mipLevelCount(_, _)
+RECURSIVE GPUTexture_get_sampleCount(_, _)
+RECURSIVE GPUTexture_get_dimension(_, _)
+RECURSIVE GPUTexture_get_format(_, _)
+RECURSIVE GPUTexture_get_usage(_, _)
+RECURSIVE GPUTexture_get_textureBindingViewDimension(_, _)
+RECURSIVE GPUTexture_destroy(_, _, _)
+RECURSIVE GPUTexture_createView(_, _, _)
+RECURSIVE GPUDevice_createSampler(_, _, _)
+RECURSIVE GpuLevelSize(_, _)
+RECURSIVE GpuIsPlace(_, _, _, _, _)
+RECURSIVE GpuIsCopied(_, _, _)
+RECURSIVE GpuIsLinear(_, _, _, _)
+RECURSIVE GpuIsTexels(_, _, _, _, _, _, _)
+RECURSIVE GpuIsAligned(_, _, _)
+RECURSIVE GpuPlaceOf(_, _)
+RECURSIVE GpuLayoutOf(_)
+RECURSIVE GpuLayoutAt(_, _, _)
+RECURSIVE GpuPlane(_, _, _)
+RECURSIVE GpuPlaneAt(_, _, _, _, _)
+RECURSIVE GpuPutPlane(_, _, _, _)
+RECURSIVE GpuUpload(_, _, _, _, _)
+RECURSIVE GpuDownload(_, _, _, _, _)
+RECURSIVE GpuTransfer(_, _, _, _)
+RECURSIVE GPUCommandEncoder_copyBufferToTexture(_, _, _)
+RECURSIVE GPUCommandEncoder_copyTextureToBuffer(_, _, _)
+RECURSIVE GPUCommandEncoder_copyTextureToTexture(_, _, _)
+RECURSIVE GPUQueue_writeTexture(_, _, _)
+RECURSIVE GpuIsLimit(_)
+RECURSIVE GpuIsPower(_)
+RECURSIVE GpuIsGranted(_, _)
+RECURSIVE GpuSet(_, _, _, _, _)
+RECURSIVE Navigator_get_gpu(_, _)
+RECURSIVE WorkerNavigator_get_gpu(_, _)
+RECURSIVE GPU_get_wgslLanguageFeatures(_, _)
+RECURSIVE GPU_getPreferredCanvasFormat(_, _, _)
+RECURSIVE GPU_requestAdapter(_, _, _)
+RECURSIVE GPUAdapter_get_features(_, _)
+RECURSIVE GPUAdapter_get_limits(_, _)
+RECURSIVE GPUAdapter_get_info(_, _)
+RECURSIVE GPUAdapterInfo_get_vendor(_, _)
+RECURSIVE GPUAdapterInfo_get_architecture(_, _)
+RECURSIVE GPUAdapterInfo_get_device(_, _)
+RECURSIVE GPUAdapterInfo_get_description(_, _)
+RECURSIVE GPUAdapterInfo_get_subgroupMinSize(_, _)
+RECURSIVE GPUAdapterInfo_get_subgroupMaxSize(_, _)
+RECURSIVE GPUAdapterInfo_get_isFallbackAdapter(_, _)
+RECURSIVE GPUSupportedLimits_get_maxTextureDimension1D(_, _)
+RECURSIVE GPUSupportedLimits_get_maxTextureDimension2D(_, _)
+RECURSIVE GPUSupportedLimits_get_maxTextureDimension3D(_, _)
+RECURSIVE GPUSupportedLimits_get_maxTextureArrayLayers(_, _)
+RECURSIVE GPUSupportedLimits_get_maxBindGroups(_, _)
+RECURSIVE GPUSupportedLimits_get_maxBindGroupsPlusVertexBuffers(_, _)
+RECURSIVE GPUSupportedLimits_get_maxImmediateSize(_, _)
+RECURSIVE GPUSupportedLimits_get_maxBindingsPerBindGroup(_, _)
+RECURSIVE GPUSupportedLimits_get_maxDynamicUniformBuffersPerPipelineLayout(_, _)
+RECURSIVE GPUSupportedLimits_get_maxDynamicStorageBuffersPerPipelineLayout(_, _)
+RECURSIVE GPUSupportedLimits_get_maxSampledTexturesPerShaderStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxSamplersPerShaderStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxStorageBuffersPerShaderStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxStorageBuffersInVertexStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxStorageBuffersInFragmentStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxStorageTexturesPerShaderStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxStorageTexturesInVertexStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxStorageTexturesInFragmentStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxUniformBuffersPerShaderStage(_, _)
+RECURSIVE GPUSupportedLimits_get_maxUniformBufferBindingSize(_, _)
+RECURSIVE GPUSupportedLimits_get_maxStorageBufferBindingSize(_, _)
+RECURSIVE GPUSupportedLimits_get_minUniformBufferOffsetAlignment(_, _)
+RECURSIVE GPUSupportedLimits_get_minStorageBufferOffsetAlignment(_, _)
+RECURSIVE GPUSupportedLimits_get_maxVertexBuffers(_, _)
+RECURSIVE GPUSupportedLimits_get_maxBufferSize(_, _)
+RECURSIVE GPUSupportedLimits_get_maxVertexAttributes(_, _)
+RECURSIVE GPUSupportedLimits_get_maxVertexBufferArrayStride(_, _)
+RECURSIVE GPUSupportedLimits_get_maxInterStageShaderVariables(_, _)
+RECURSIVE GPUSupportedLimits_get_maxColorAttachments(_, _)
+RECURSIVE GPUSupportedLimits_get_maxColorAttachmentBytesPerSample(_, _)
+RECURSIVE GPUSupportedLimits_get_maxComputeWorkgroupStorageSize(_, _)
+RECURSIVE GPUSupportedLimits_get_maxComputeInvocationsPerWorkgroup(_, _)
+RECURSIVE GPUSupportedLimits_get_maxComputeWorkgroupSizeX(_, _)
+RECURSIVE GPUSupportedLimits_get_maxComputeWorkgroupSizeY(_, _)
+RECURSIVE GPUSupportedLimits_get_maxComputeWorkgroupSizeZ(_, _)
+RECURSIVE GPUSupportedLimits_get_maxComputeWorkgroupsPerDimension(_, _)
+RECURSIVE GPUAdapter_requestDevice(_, _, _)
+RECURSIVE GPUObjectBase_get_label(_, _)
+RECURSIVE GPUObjectBase_set_label(_, _, _)
+RECURSIVE GPUDevice_get_features(_, _)
+RECURSIVE GPUDevice_get_limits(_, _)
+RECURSIVE GPUDevice_get_adapterInfo(_, _)
+RECURSIVE GPUDevice_get_queue(_, _)
+RECURSIVE GPUDevice_get_lost(_, _)
+RECURSIVE GPUDevice_destroy(_, _, _)
+RECURSIVE GPUDeviceLostInfo_get_reason(_, _)
+RECURSIVE GPUDeviceLostInfo_get_message(_, _)
+RECURSIVE GpuInvalid(_, _, _)
+RECURSIVE GPUDevice_pushErrorScope(_, _, _)
+RECURSIVE GPUDevice_popErrorScope(_, _, _)
+RECURSIVE GPUError_get_message(_, _)
+RECURSIVE GPUValidationError_new(_, _, _)
+RECURSIVE GPUOutOfMemoryError_new(_, _, _)
+RECURSIVE GPUInternalError_new(_, _, _)
+RECURSIVE GPUUncapturedErrorEvent_get_error(_, _)
 RECURSIVE SocketProtocols(_)
 RECURSIVE WebSocket_new(_, _, _)
 RECURSIVE SocketUnder(_)
@@ -38215,7 +38396,7 @@ CssFunctionList ==
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
 CssAnySheet == N("*|*::backdrop { position: fixed; inset: 0; } *|* { overlay: none !important; } *|*:is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } *|*:not(:root):fullscreen::backdrop { background: black; } *|*:root { view-transition-name: root; } *|*:active-view-transition:not(:root) { view-transition-name: root; view-transition-group: contain; } *|*::view-transition { position: absolute; inset: 0; } *|*::view-transition-group(*) { position: absolute; top: 0; left: 0; animation-duration: 0.25s; animation-fill-mode: both; } *|*::view-transition-image-pair(*) { position: absolute; inset: 0; } *|*::view-transition-old(*), *|*::view-transition-new(*) { position: absolute; display: block; inset-block-start: 0; inline-size: 100%; block-size: auto; } *|*::view-transition-group-children(*), *|*::view-transition-image-pair(*), *|*::view-transition-old(*), *|*::view-transition-new(*) { animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit; animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit; animation-play-state: inherit; } *|*::view-transition-group-children(*) { position: absolute; inset: 0; border-style: solid; border-color: transparent; } ")
-CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; text-indent: 0; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } @container style(text-align: start) { th { text-align: center; } } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; overflow-wrap: break-word; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding-block: 1px; padding-inline: 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, ::file-selector-button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding-block: 1px; padding-inline: 6px; } ::file-selector-button { box-sizing: border-box; display: inline-block; margin-inline-end: 4px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img, video, canvas { overflow: clip; overflow-clip-margin: content-box; } iframe, embed, object { overflow: clip !important; overflow-clip-margin: content-box !important; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details::details-content { display: block; content-visibility: hidden; } details[open]::details-content { content-visibility: visible; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"]) { align-content: normal; overflow: hidden scroll; vertical-align: text-bottom; white-space: nowrap; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) option { min-height: 1.2em; padding: 0 2px 1px; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) optgroup option { padding-inline-start: 20px; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
+CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; text-indent: 0; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } [lang]:lang(zh, ja, ko, ii) { initial-letter-align: ideographic; } [lang]:lang(hi, mr, ne, pi, kok, brx, mai, sd, sa) { initial-letter-align: hanging; } [lang]:lang(\"*-Latn\", \"*-Cyrl\") { initial-letter-align: alphabetic; } [lang]:lang(\"*-Hani\", \"*-Hant\", \"*-Hans\") { initial-letter-align: ideographic; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } @container style(text-align: start) { th { text-align: center; } } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; overflow-wrap: break-word; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding-block: 1px; padding-inline: 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, ::file-selector-button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding-block: 1px; padding-inline: 6px; } ::file-selector-button { box-sizing: border-box; display: inline-block; margin-inline-end: 4px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img, video, canvas { overflow: clip; overflow-clip-margin: content-box; } iframe, embed, object { overflow: clip !important; overflow-clip-margin: content-box !important; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details::details-content { display: block; content-visibility: hidden; } details[open]::details-content { content-visibility: visible; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"]) { align-content: normal; overflow: hidden scroll; vertical-align: text-bottom; white-space: nowrap; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) option { min-height: 1.2em; padding: 0 2px 1px; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) optgroup option { padding-inline-start: 20px; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
 CssMarkupSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } ")
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { color: initial; font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssVisualSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i], *|* { unicode-bidi: bidi-override; } input:not([type=\"submit\" i]):not([type=\"reset\" i]):not([type=\"button\" i]), textarea { unicode-bidi: normal; } ")
@@ -38261,7 +38442,7 @@ UserStart == [slider |-> Absent, pointers |-> <<>>, over |-> Null, mouse |-> Nul
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
   [unshown |-> {}, hasSmil |-> FALSE, morphs |-> <<>>, morphCalls |-> <<>>, capturing |-> Null, visiting |-> Null, smils |-> <<>>, smiling |-> <<>>, moors |-> <<>>, hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, tries |-> <<>>, hasAnchors |-> FALSE, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, filming |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, isSteady |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
-   reporting |-> {}, peers |-> <<>>, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
+   reporting |-> {}, peers |-> <<>>, hasRims |-> FALSE, rares |-> {}, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, focusWay |-> "shown", isPointed |-> FALSE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
 PassageStart == [state |-> <<0, <<>>>>, list |-> <<>>, marks |-> <<>>, isAllowed |-> FALSE, isActed |-> FALSE, isAtTop |-> FALSE]
@@ -41316,6 +41497,10 @@ GridDistribute(tracks, state, items, gap, isLimit, isFlexed, Affects(_), Size(_)
         ELSE [state[i] EXCEPT !.limit = Held(i) + planned[i], !.isOpen = @ \/ state[i].limit = Absent]
   IN IF items = <<>> \/ \A i \in DOMAIN tracks : ~Affects(i) THEN state ELSE [i \in DOMAIN tracks |-> Grown(i)] \o <<>>
 GridUpright == [side |-> "none", reach |-> 0]
+HangStops == {44, 46, 1548, 1748, 12289, 12290, 65292, 65294, 65104, 65105, 65106, 65377, 65380}
+RareNames == (N("initial-letter") :> {N("initial-letter"), N("initial-letter-align")}) @@ (N("hanging-punctuation") :> {N("hanging-punctuation")})
+InitialPlain == <<N("cap"), N("alphabetic")>>
+InitialInky == <<N("ideographic-ink"), N("ideographic-ink")>>
 LetterBlocks == {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item"), N("inline-block"), N("inline flow-root list-item"), N("table-cell"), N("table-caption")}
 LetterMarks == LetterCategory(N("P"))
 LetterOpeners == LetterCategory(N("Ps"))
@@ -43255,6 +43440,41 @@ GlslNewCalls ==
   @@ (N("textureGrad") :> "textureGrad") @@ (N("textureGradOffset") :> "textureGradOffset") @@ (N("textureProjGrad") :> "textureProjGrad") @@ (N("textureProjGradOffset") :> "textureProjGradOffset")
 GlslSingles == {"radians", "degrees", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "log", "exp2", "log2", "sqrt", "inversesqrt", "floor", "ceil", "fract", "normalize", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "trunc", "round", "roundEven", "dFdx", "dFdy", "fwidth"}
 GlslDepths == [x \in {"2d"} |-> 2] @@ [x \in {"cube", "3d", "array"} |-> 3]
+GpuMost == 1073741816
+GpuUses == [MAP_READ |-> 1, MAP_WRITE |-> 2, COPY_SRC |-> 4, COPY_DST |-> 8, INDEX |-> 16, VERTEX |-> 32, UNIFORM |-> 64, STORAGE |-> 128, INDIRECT |-> 256, QUERY_RESOLVE |-> 512]
+GpuFormats ==
+  LET Color(names, bytes, uses) == [name \in names |-> [bytes |-> [color |-> bytes], uses |-> uses \cup {"3d"}]]
+      Deep(name, bytes) == name :> [bytes |-> bytes, uses |-> {"drawn", "multi"}]
+      most == {"drawn", "multi"}
+      all == {"drawn", "multi", "stored"}
+  IN Color({"r8unorm", "r8uint", "r8sint"}, 1, most) @@ Color({"r8snorm"}, 1, {})
+     @@ Color({"rg8unorm", "rg8uint", "rg8sint", "r16uint", "r16sint", "r16float"}, 2, most) @@ Color({"rg8snorm"}, 2, {})
+     @@ Color({"rgba8unorm", "rgba8uint", "rgba8sint", "r32float"}, 4, all) @@ Color({"r32uint", "r32sint"}, 4, {"drawn", "stored"}) @@ Color({"rgba8snorm"}, 4, {"stored"})
+     @@ Color({"rgba8unorm-srgb", "bgra8unorm", "bgra8unorm-srgb", "rg16uint", "rg16sint", "rg16float", "rgb10a2uint", "rgb10a2unorm"}, 4, most)
+     @@ Color({"rg11b10ufloat", "rgb9e5ufloat"}, 4, {})
+     @@ Color({"rgba16uint", "rgba16sint", "rgba16float"}, 8, all) @@ Color({"rg32uint", "rg32sint", "rg32float"}, 8, {"drawn", "stored"})
+     @@ Color({"rgba32uint", "rgba32sint", "rgba32float"}, 16, {"drawn", "stored"})
+     @@ Deep("stencil8", [stencil |-> 1]) @@ Deep("depth16unorm", [depth |-> 2]) @@ Deep("depth24plus", [depth |-> 4])
+     @@ Deep("depth24plus-stencil8", [depth |-> 4, stencil |-> 1]) @@ Deep("depth32float", [depth |-> 4])
+GpuTextureUses == [COPY_SRC |-> 1, COPY_DST |-> 2, TEXTURE_BINDING |-> 4, STORAGE_BINDING |-> 8, RENDER_ATTACHMENT |-> 16, TRANSIENT_ATTACHMENT |-> 32]
+GpuSides == <<"width", "height", "depthOrArrayLayers">>
+GpuAxes == <<"x", "y", "z">>
+GpuRows(target, source, size, bytes, To(_, _), From(_, _)) ==
+  LET Put(block, k) == BlockCopy(block, To((k - 1) % size[2], (k - 1) \div size[2]), source, From((k - 1) % size[2], (k - 1) \div size[2]), size[1] * bytes)
+  IN IF size[1] = 0 THEN target ELSE WebFold(Put, target, [k \in 1..size[2] * size[3] |-> k] \o <<>>)
+GpuLimits ==
+  [maxTextureDimension1D |-> 8192, maxTextureDimension2D |-> 8192, maxTextureDimension3D |-> 2048, maxTextureArrayLayers |-> 256, maxBindGroups |-> 4,
+   maxBindGroupsPlusVertexBuffers |-> 24, maxImmediateSize |-> 64, maxBindingsPerBindGroup |-> 1000, maxDynamicUniformBuffersPerPipelineLayout |-> 8,
+   maxDynamicStorageBuffersPerPipelineLayout |-> 4, maxSampledTexturesPerShaderStage |-> 16, maxSamplersPerShaderStage |-> 16,
+   maxStorageBuffersPerShaderStage |-> 8, maxStorageBuffersInVertexStage |-> 8, maxStorageBuffersInFragmentStage |-> 8,
+   maxStorageTexturesPerShaderStage |-> 4, maxStorageTexturesInVertexStage |-> 4, maxStorageTexturesInFragmentStage |-> 4,
+   maxUniformBuffersPerShaderStage |-> 12, maxUniformBufferBindingSize |-> 65536, maxStorageBufferBindingSize |-> 134217728,
+   minUniformBufferOffsetAlignment |-> 256, minStorageBufferOffsetAlignment |-> 256, maxVertexBuffers |-> 8, maxBufferSize |-> 268435456,
+   maxVertexAttributes |-> 16, maxVertexBufferArrayStride |-> 2048, maxInterStageShaderVariables |-> 16, maxColorAttachments |-> 8,
+   maxColorAttachmentBytesPerSample |-> 32, maxComputeWorkgroupStorageSize |-> 16384, maxComputeInvocationsPerWorkgroup |-> 256,
+   maxComputeWorkgroupSizeX |-> 256, maxComputeWorkgroupSizeY |-> 256, maxComputeWorkgroupSizeZ |-> 64, maxComputeWorkgroupsPerDimension |-> 65535]
+GpuCore == N("core-features-and-limits")
+GpuFeatures == <<GpuCore, N("texture-compression-bc")>>
 CaptureGear ==
   <<[name |-> "microphone", iface |-> "InputDeviceInfo", kind |-> N("audioinput"), label |-> N("Built-in microphone"), group |-> 1], [name |-> "camera", iface |-> "InputDeviceInfo", kind |-> N("videoinput"), label |-> N("Built-in camera"), group |-> 2],
     [name |-> "speakers", iface |-> "MediaDeviceInfo", kind |-> N("audiooutput"), label |-> N("Built-in speakers"), group |-> 1]>>
@@ -47649,48 +47869,48 @@ WebFragmentDirectiveBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"FragmentDirective", m>>)
 WebGPUBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get wgslLanguageFeatures" -> IF ~WebIs(s, this, "GPU") THEN ThrowTypeError(s) ELSE WebStop(<<"GPU", m>>)
-    [] m = "requestAdapter" -> WebPromise(LET r == WebOperation(s, "GPU", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPURequestAdapterOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPU", m>>))
-    [] m = "getPreferredCanvasFormat" -> LET r == WebOperation(s, "GPU", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPU", m>>)
+    [] m = "get wgslLanguageFeatures" -> IF ~WebIs(s, this, "GPU") THEN ThrowTypeError(s) ELSE GPU_get_wgslLanguageFeatures(s, this)
+    [] m = "requestAdapter" -> WebPromise(LET r == WebOperation(s, "GPU", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPURequestAdapterOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPU_requestAdapter(r.s, Val(r).this, Val(r).args))
+    [] m = "getPreferredCanvasFormat" -> LET r == WebOperation(s, "GPU", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPU_getPreferredCanvasFormat(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GPU", m>>)
 WebGPUAdapterBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get features" -> IF ~WebIs(s, this, "GPUAdapter") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapter", m>>)
-    [] m = "get limits" -> IF ~WebIs(s, this, "GPUAdapter") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapter", m>>)
-    [] m = "get info" -> IF ~WebIs(s, this, "GPUAdapter") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapter", m>>)
-    [] m = "requestDevice" -> WebPromise(LET r == WebOperation(s, "GPUAdapter", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUDeviceDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUAdapter", m>>))
+    [] m = "get features" -> IF ~WebIs(s, this, "GPUAdapter") THEN ThrowTypeError(s) ELSE GPUAdapter_get_features(s, this)
+    [] m = "get limits" -> IF ~WebIs(s, this, "GPUAdapter") THEN ThrowTypeError(s) ELSE GPUAdapter_get_limits(s, this)
+    [] m = "get info" -> IF ~WebIs(s, this, "GPUAdapter") THEN ThrowTypeError(s) ELSE GPUAdapter_get_info(s, this)
+    [] m = "requestDevice" -> WebPromise(LET r == WebOperation(s, "GPUAdapter", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUDeviceDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUAdapter_requestDevice(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"GPUAdapter", m>>)
 WebGPUAdapterInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get vendor" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapterInfo", m>>)
-    [] m = "get architecture" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapterInfo", m>>)
-    [] m = "get device" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapterInfo", m>>)
-    [] m = "get description" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapterInfo", m>>)
-    [] m = "get subgroupMinSize" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapterInfo", m>>)
-    [] m = "get subgroupMaxSize" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapterInfo", m>>)
-    [] m = "get isFallbackAdapter" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUAdapterInfo", m>>)
+    [] m = "get vendor" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE GPUAdapterInfo_get_vendor(s, this)
+    [] m = "get architecture" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE GPUAdapterInfo_get_architecture(s, this)
+    [] m = "get device" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE GPUAdapterInfo_get_device(s, this)
+    [] m = "get description" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE GPUAdapterInfo_get_description(s, this)
+    [] m = "get subgroupMinSize" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE GPUAdapterInfo_get_subgroupMinSize(s, this)
+    [] m = "get subgroupMaxSize" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE GPUAdapterInfo_get_subgroupMaxSize(s, this)
+    [] m = "get isFallbackAdapter" -> IF ~WebIs(s, this, "GPUAdapterInfo") THEN ThrowTypeError(s) ELSE GPUAdapterInfo_get_isFallbackAdapter(s, this)
     [] OTHER -> WebStop(<<"GPUAdapterInfo", m>>)
 WebGPUBindGroupBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUBindGroup") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUBindGroup", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUBindGroup") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUBindGroup", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUBindGroup") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUBindGroup") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPUBindGroup", m>>)
 WebGPUBindGroupLayoutBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUBindGroupLayout") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUBindGroupLayout", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUBindGroupLayout") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUBindGroupLayout", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUBindGroupLayout") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUBindGroupLayout") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPUBindGroupLayout", m>>)
 WebGPUBufferBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get size" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUBuffer", m>>)
-    [] m = "get usage" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUBuffer", m>>)
-    [] m = "get mapState" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUBuffer", m>>)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUBuffer", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUBuffer", m>>)
-    [] m = "mapAsync" -> WebPromise(LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUBuffer", m>>))
-    [] m = "getMappedRange" -> LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUBuffer", m>>)
-    [] m = "unmap" -> LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUBuffer", m>>)
-    [] m = "destroy" -> LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUBuffer", m>>)
+    [] m = "get size" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE GPUBuffer_get_size(s, this)
+    [] m = "get usage" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE GPUBuffer_get_usage(s, this)
+    [] m = "get mapState" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE GPUBuffer_get_mapState(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
+    [] m = "mapAsync" -> WebPromise(LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUBuffer_mapAsync(r.s, Val(r).this, Val(r).args))
+    [] m = "getMappedRange" -> LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUBuffer_getMappedRange(r.s, Val(r).this, Val(r).args)
+    [] m = "unmap" -> LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUBuffer_unmap(r.s, Val(r).this, Val(r).args)
+    [] m = "destroy" -> LET r == WebOperation(s, "GPUBuffer", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUBuffer_destroy(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GPUBuffer", m>>)
 WebGPUBufferUsageBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"GPUBufferUsage", m>>)
@@ -47706,25 +47926,25 @@ WebGPUColorWriteBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"GPUColorWrite", m>>)
 WebGPUCommandBufferBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUCommandBuffer") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUCommandBuffer", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUCommandBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUCommandBuffer", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUCommandBuffer") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUCommandBuffer") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPUCommandBuffer", m>>)
 WebGPUCommandEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUCommandEncoder") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUCommandEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUCommandEncoder", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUCommandEncoder") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUCommandEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "beginRenderPass" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPURenderPassDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
     [] m = "beginComputePass" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUComputePassDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "copyBufferToBuffer" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "copyBufferToTexture" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyBufferInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "copyTextureToBuffer" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyBufferInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "copyTextureToTexture" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "clearBuffer" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
+    [] m = "copyBufferToBuffer" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>, <<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUCommandEncoder_copyBufferToBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "copyBufferToTexture" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyBufferInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUCommandEncoder_copyBufferToTexture(r.s, Val(r).this, Val(r).args)
+    [] m = "copyTextureToBuffer" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyBufferInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUCommandEncoder_copyTextureToBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "copyTextureToTexture" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUCommandEncoder_copyTextureToTexture(r.s, Val(r).this, Val(r).args)
+    [] m = "clearBuffer" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUCommandEncoder_clearBuffer(r.s, Val(r).this, Val(r).args)
     [] m = "resolveQuerySet" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUQuerySet"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "finish" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUCommandBufferDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
-    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUCommandEncoder", m>>)
+    [] m = "finish" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUCommandBufferDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUCommandEncoder_finish(r.s, Val(r).this, Val(r).args)
+    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_pushDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_popDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPUCommandEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_insertDebugMarker(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GPUCommandEncoder", m>>)
 WebGPUCompilationInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -47741,39 +47961,39 @@ WebGPUCompilationMessageBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"GPUCompilationMessage", m>>)
 WebGPUComputePassEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUComputePassEncoder") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUComputePassEncoder", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUComputePassEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUComputePassEncoder") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUComputePassEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "setPipeline" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUComputePipeline"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
     [] m = "dispatchWorkgroups" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(1)], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(1)]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
     [] m = "dispatchWorkgroupsIndirect" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
     [] m = "end" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
-    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
-    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
-    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
+    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_pushDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_popDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_insertDebugMarker(r.s, Val(r).this, Val(r).args)
     [] m = "setBindGroup" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "GPUBindGroup"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]]>>], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>, <<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "GPUBindGroup"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
     [] m = "setImmediates" -> LET r == WebOperation(s, "GPUComputePassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePassEncoder", m>>)
     [] OTHER -> WebStop(<<"GPUComputePassEncoder", m>>)
 WebGPUComputePipelineBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUComputePipeline") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUComputePipeline", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUComputePipeline") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUComputePipeline", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUComputePipeline") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUComputePipeline") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "getBindGroupLayout" -> LET r == WebOperation(s, "GPUComputePipeline", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUComputePipeline", m>>)
     [] OTHER -> WebStop(<<"GPUComputePipeline", m>>)
 WebGPUDeviceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get features" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "get limits" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "get adapterInfo" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "get queue" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "get lost" -> WebPromise(IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDevice", m>>))
+    [] m = "get features" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE GPUDevice_get_features(s, this)
+    [] m = "get limits" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE GPUDevice_get_limits(s, this)
+    [] m = "get adapterInfo" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE GPUDevice_get_adapterInfo(s, this)
+    [] m = "get queue" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE GPUDevice_get_queue(s, this)
+    [] m = "get lost" -> WebPromise(IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE GPUDevice_get_lost(s, this))
     [] m = "get onuncapturederror" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("uncapturederror"))
     [] m = "set onuncapturederror" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("uncapturederror"), Val(r))
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "destroy" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "createBuffer" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUBufferDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "createTexture" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTextureDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "createSampler" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUSamplerDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUDevice") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
+    [] m = "destroy" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDevice_destroy(r.s, Val(r).this, Val(r).args)
+    [] m = "createBuffer" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUBufferDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDevice_createBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "createTexture" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTextureDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDevice_createTexture(r.s, Val(r).this, Val(r).args)
+    [] m = "createSampler" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUSamplerDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDevice_createSampler(r.s, Val(r).this, Val(r).args)
     [] m = "importExternalTexture" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUExternalTextureDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
     [] m = "createBindGroupLayout" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUBindGroupLayoutDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
     [] m = "createPipelineLayout" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUPipelineLayoutDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
@@ -47783,33 +48003,33 @@ WebGPUDeviceBuiltin(s, f, m, this, args, nt) ==
     [] m = "createRenderPipeline" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPURenderPipelineDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
     [] m = "createComputePipelineAsync" -> WebPromise(LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUComputePipelineDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>))
     [] m = "createRenderPipelineAsync" -> WebPromise(LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPURenderPipelineDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>))
-    [] m = "createCommandEncoder" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUCommandEncoderDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
+    [] m = "createCommandEncoder" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUCommandEncoderDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDevice_createCommandEncoder(r.s, Val(r).this, Val(r).args)
     [] m = "createRenderBundleEncoder" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPURenderBundleEncoderDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
     [] m = "createQuerySet" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUQuerySetDescriptor"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "pushErrorScope" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "GPUErrorFilter"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>)
-    [] m = "popErrorScope" -> WebPromise(LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUDevice", m>>))
+    [] m = "pushErrorScope" -> LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<[t |-> [k |-> "enum", name |-> "GPUErrorFilter"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDevice_pushErrorScope(r.s, Val(r).this, Val(r).args)
+    [] m = "popErrorScope" -> WebPromise(LET r == WebOperation(s, "GPUDevice", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDevice_popErrorScope(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"GPUDevice", m>>)
 WebGPUDeviceLostInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get reason" -> IF ~WebIs(s, this, "GPUDeviceLostInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDeviceLostInfo", m>>)
-    [] m = "get message" -> IF ~WebIs(s, this, "GPUDeviceLostInfo") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUDeviceLostInfo", m>>)
+    [] m = "get reason" -> IF ~WebIs(s, this, "GPUDeviceLostInfo") THEN ThrowTypeError(s) ELSE GPUDeviceLostInfo_get_reason(s, this)
+    [] m = "get message" -> IF ~WebIs(s, this, "GPUDeviceLostInfo") THEN ThrowTypeError(s) ELSE GPUDeviceLostInfo_get_message(s, this)
     [] OTHER -> WebStop(<<"GPUDeviceLostInfo", m>>)
 WebGPUErrorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get message" -> IF ~WebIs(s, this, "GPUError") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUError", m>>)
+    [] m = "get message" -> IF ~WebIs(s, this, "GPUError") THEN ThrowTypeError(s) ELSE GPUError_get_message(s, this)
     [] OTHER -> WebStop(<<"GPUError", m>>)
 WebGPUExternalTextureBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUExternalTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUExternalTexture", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUExternalTexture") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUExternalTexture", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUExternalTexture") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUExternalTexture") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPUExternalTexture", m>>)
 WebGPUInternalErrorBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUInternalError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUInternalError", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUInternalError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUInternalError_new(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GPUInternalError", m>>)
 WebGPUMapModeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"GPUMapMode", m>>)
 WebGPUOutOfMemoryErrorBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUOutOfMemoryError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUOutOfMemoryError", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUOutOfMemoryError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUOutOfMemoryError_new(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GPUOutOfMemoryError", m>>)
 WebGPUPipelineErrorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUPipelineError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)], [t |-> [k |-> "dictionary", name |-> "GPUPipelineErrorInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUPipelineError", m>>)
@@ -47817,40 +48037,40 @@ WebGPUPipelineErrorBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"GPUPipelineError", m>>)
 WebGPUPipelineLayoutBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUPipelineLayout") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUPipelineLayout", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUPipelineLayout") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUPipelineLayout", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUPipelineLayout") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUPipelineLayout") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPUPipelineLayout", m>>)
 WebGPUQuerySetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get type" -> IF ~WebIs(s, this, "GPUQuerySet") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUQuerySet", m>>)
     [] m = "get count" -> IF ~WebIs(s, this, "GPUQuerySet") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUQuerySet", m>>)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUQuerySet") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUQuerySet", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUQuerySet") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUQuerySet", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUQuerySet") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUQuerySet") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "destroy" -> LET r == WebOperation(s, "GPUQuerySet", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUQuerySet", m>>)
     [] OTHER -> WebStop(<<"GPUQuerySet", m>>)
 WebGPUQueueBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUQueue") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUQueue", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUQueue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUQueue", m>>)
-    [] m = "submit" -> LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "GPUCommandBuffer"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUQueue", m>>)
-    [] m = "onSubmittedWorkDone" -> WebPromise(LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUQueue", m>>))
-    [] m = "writeBuffer" -> LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUQueue", m>>)
-    [] m = "writeTexture" -> LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyBufferLayout"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUQueue", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUQueue") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUQueue") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
+    [] m = "submit" -> LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "GPUCommandBuffer"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUQueue_submit(r.s, Val(r).this, Val(r).args)
+    [] m = "onSubmittedWorkDone" -> WebPromise(LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUQueue_onSubmittedWorkDone(r.s, Val(r).this, Val(r).args))
+    [] m = "writeBuffer" -> LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPUBuffer"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUQueue_writeBuffer(r.s, Val(r).this, Val(r).args)
+    [] m = "writeTexture" -> LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTexelCopyTextureInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUTexelCopyBufferLayout"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUQueue_writeTexture(r.s, Val(r).this, Val(r).args)
     [] m = "copyExternalImageToTexture" -> LET r == WebOperation(s, "GPUQueue", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUCopyExternalImageSourceInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUCopyExternalImageDestInfo"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]], [k |-> "dictionary", name |-> "GPUExtent3DDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUQueue", m>>)
     [] OTHER -> WebStop(<<"GPUQueue", m>>)
 WebGPURenderBundleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderBundle") THEN ThrowTypeError(s) ELSE WebStop(<<"GPURenderBundle", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderBundle") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPURenderBundle", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderBundle") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderBundle") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPURenderBundle", m>>)
 WebGPURenderBundleEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderBundleEncoder") THEN ThrowTypeError(s) ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderBundleEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderBundleEncoder") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderBundleEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "finish" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPURenderBundleDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
-    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
-    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
-    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
+    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_pushDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_popDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_insertDebugMarker(r.s, Val(r).this, Val(r).args)
     [] m = "setBindGroup" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "GPUBindGroup"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]]>>], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>, <<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "GPUBindGroup"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
     [] m = "setImmediates" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
     [] m = "setPipeline" -> LET r == WebOperation(s, "GPURenderBundleEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPURenderPipeline"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderBundleEncoder", m>>)
@@ -47863,8 +48083,8 @@ WebGPURenderBundleEncoderBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"GPURenderBundleEncoder", m>>)
 WebGPURenderPassEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderPassEncoder") THEN ThrowTypeError(s) ELSE WebStop(<<"GPURenderPassEncoder", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderPassEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderPassEncoder") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderPassEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "setViewport" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "float", isSingle |-> TRUE, isUnrestricted |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
     [] m = "setScissorRect" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
     [] m = "setBlendConstant" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]], [k |-> "dictionary", name |-> "GPUColorDict"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
@@ -47873,9 +48093,9 @@ WebGPURenderPassEncoderBuiltin(s, f, m, this, args, nt) ==
     [] m = "endOcclusionQuery" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
     [] m = "executeBundles" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "sequence", t |-> [k |-> "interface", name |-> "GPURenderBundle"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
     [] m = "end" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
-    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
-    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
-    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
+    [] m = "pushDebugGroup" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_pushDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "popDebugGroup" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_popDebugGroup(r.s, Val(r).this, Val(r).args)
+    [] m = "insertDebugMarker" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUDebugCommandsMixin_insertDebugMarker(r.s, Val(r).this, Val(r).args)
     [] m = "setBindGroup" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "GPUBindGroup"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"]]>>], opt |-> TRUE, rest |-> FALSE, default |-> WebEmptySequence]>>, <<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "GPUBindGroup"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
     [] m = "setImmediates" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "enforce"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "ArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "buffer", name |-> "SharedArrayBuffer", canShare |-> FALSE, canResize |-> FALSE], [k |-> "union", ts |-> <<[k |-> "buffer", name |-> "Int8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Int32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Uint8ClampedArray", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigInt64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "BigUint64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float16Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float32Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "Float64Array", canShare |-> TRUE, canResize |-> FALSE], [k |-> "buffer", name |-> "DataView", canShare |-> TRUE, canResize |-> FALSE]>>]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "integer", bits |-> 64, signed |-> FALSE, mode |-> "enforce"], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
     [] m = "setPipeline" -> LET r == WebOperation(s, "GPURenderPassEncoder", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "GPURenderPipeline"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPassEncoder", m>>)
@@ -47888,19 +48108,19 @@ WebGPURenderPassEncoderBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"GPURenderPassEncoder", m>>)
 WebGPURenderPipelineBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderPipeline") THEN ThrowTypeError(s) ELSE WebStop(<<"GPURenderPipeline", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderPipeline") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPURenderPipeline", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPURenderPipeline") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPURenderPipeline") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "getBindGroupLayout" -> LET r == WebOperation(s, "GPURenderPipeline", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPURenderPipeline", m>>)
     [] OTHER -> WebStop(<<"GPURenderPipeline", m>>)
 WebGPUSamplerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUSampler") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSampler", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUSampler") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUSampler", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUSampler") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUSampler") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPUSampler", m>>)
 WebGPUShaderModuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUShaderModule") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUShaderModule", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUShaderModule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUShaderModule", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUShaderModule") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUShaderModule") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] m = "getCompilationInfo" -> WebPromise(LET r == WebOperation(s, "GPUShaderModule", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUShaderModule", m>>))
     [] OTHER -> WebStop(<<"GPUShaderModule", m>>)
 WebGPUShaderStageBuiltin(s, f, m, this, args, nt) ==
@@ -47911,72 +48131,72 @@ WebGPUSupportedFeaturesBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"GPUSupportedFeatures", m>>)
 WebGPUSupportedLimitsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get maxTextureDimension1D" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxTextureDimension2D" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxTextureDimension3D" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxTextureArrayLayers" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxBindGroups" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxBindGroupsPlusVertexBuffers" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxImmediateSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxBindingsPerBindGroup" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxDynamicUniformBuffersPerPipelineLayout" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxDynamicStorageBuffersPerPipelineLayout" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxSampledTexturesPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxSamplersPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxStorageBuffersPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxStorageBuffersInVertexStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxStorageBuffersInFragmentStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxStorageTexturesPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxStorageTexturesInVertexStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxStorageTexturesInFragmentStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxUniformBuffersPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxUniformBufferBindingSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxStorageBufferBindingSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get minUniformBufferOffsetAlignment" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get minStorageBufferOffsetAlignment" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxVertexBuffers" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxBufferSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxVertexAttributes" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxVertexBufferArrayStride" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxInterStageShaderVariables" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxColorAttachments" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxColorAttachmentBytesPerSample" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxComputeWorkgroupStorageSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxComputeInvocationsPerWorkgroup" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxComputeWorkgroupSizeX" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxComputeWorkgroupSizeY" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxComputeWorkgroupSizeZ" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
-    [] m = "get maxComputeWorkgroupsPerDimension" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUSupportedLimits", m>>)
+    [] m = "get maxTextureDimension1D" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxTextureDimension1D(s, this)
+    [] m = "get maxTextureDimension2D" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxTextureDimension2D(s, this)
+    [] m = "get maxTextureDimension3D" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxTextureDimension3D(s, this)
+    [] m = "get maxTextureArrayLayers" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxTextureArrayLayers(s, this)
+    [] m = "get maxBindGroups" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxBindGroups(s, this)
+    [] m = "get maxBindGroupsPlusVertexBuffers" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxBindGroupsPlusVertexBuffers(s, this)
+    [] m = "get maxImmediateSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxImmediateSize(s, this)
+    [] m = "get maxBindingsPerBindGroup" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxBindingsPerBindGroup(s, this)
+    [] m = "get maxDynamicUniformBuffersPerPipelineLayout" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxDynamicUniformBuffersPerPipelineLayout(s, this)
+    [] m = "get maxDynamicStorageBuffersPerPipelineLayout" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxDynamicStorageBuffersPerPipelineLayout(s, this)
+    [] m = "get maxSampledTexturesPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxSampledTexturesPerShaderStage(s, this)
+    [] m = "get maxSamplersPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxSamplersPerShaderStage(s, this)
+    [] m = "get maxStorageBuffersPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxStorageBuffersPerShaderStage(s, this)
+    [] m = "get maxStorageBuffersInVertexStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxStorageBuffersInVertexStage(s, this)
+    [] m = "get maxStorageBuffersInFragmentStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxStorageBuffersInFragmentStage(s, this)
+    [] m = "get maxStorageTexturesPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxStorageTexturesPerShaderStage(s, this)
+    [] m = "get maxStorageTexturesInVertexStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxStorageTexturesInVertexStage(s, this)
+    [] m = "get maxStorageTexturesInFragmentStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxStorageTexturesInFragmentStage(s, this)
+    [] m = "get maxUniformBuffersPerShaderStage" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxUniformBuffersPerShaderStage(s, this)
+    [] m = "get maxUniformBufferBindingSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxUniformBufferBindingSize(s, this)
+    [] m = "get maxStorageBufferBindingSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxStorageBufferBindingSize(s, this)
+    [] m = "get minUniformBufferOffsetAlignment" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_minUniformBufferOffsetAlignment(s, this)
+    [] m = "get minStorageBufferOffsetAlignment" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_minStorageBufferOffsetAlignment(s, this)
+    [] m = "get maxVertexBuffers" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxVertexBuffers(s, this)
+    [] m = "get maxBufferSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxBufferSize(s, this)
+    [] m = "get maxVertexAttributes" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxVertexAttributes(s, this)
+    [] m = "get maxVertexBufferArrayStride" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxVertexBufferArrayStride(s, this)
+    [] m = "get maxInterStageShaderVariables" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxInterStageShaderVariables(s, this)
+    [] m = "get maxColorAttachments" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxColorAttachments(s, this)
+    [] m = "get maxColorAttachmentBytesPerSample" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxColorAttachmentBytesPerSample(s, this)
+    [] m = "get maxComputeWorkgroupStorageSize" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxComputeWorkgroupStorageSize(s, this)
+    [] m = "get maxComputeInvocationsPerWorkgroup" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxComputeInvocationsPerWorkgroup(s, this)
+    [] m = "get maxComputeWorkgroupSizeX" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxComputeWorkgroupSizeX(s, this)
+    [] m = "get maxComputeWorkgroupSizeY" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxComputeWorkgroupSizeY(s, this)
+    [] m = "get maxComputeWorkgroupSizeZ" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxComputeWorkgroupSizeZ(s, this)
+    [] m = "get maxComputeWorkgroupsPerDimension" -> IF ~WebIs(s, this, "GPUSupportedLimits") THEN ThrowTypeError(s) ELSE GPUSupportedLimits_get_maxComputeWorkgroupsPerDimension(s, this)
     [] OTHER -> WebStop(<<"GPUSupportedLimits", m>>)
 WebGPUTextureBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get width" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get height" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get depthOrArrayLayers" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get mipLevelCount" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get sampleCount" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get dimension" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get format" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get usage" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get textureBindingViewDimension" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "createView" -> LET r == WebOperation(s, "GPUTexture", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTextureViewDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUTexture", m>>)
-    [] m = "destroy" -> LET r == WebOperation(s, "GPUTexture", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUTexture", m>>)
+    [] m = "get width" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_width(s, this)
+    [] m = "get height" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_height(s, this)
+    [] m = "get depthOrArrayLayers" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_depthOrArrayLayers(s, this)
+    [] m = "get mipLevelCount" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_mipLevelCount(s, this)
+    [] m = "get sampleCount" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_sampleCount(s, this)
+    [] m = "get dimension" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_dimension(s, this)
+    [] m = "get format" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_format(s, this)
+    [] m = "get usage" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_usage(s, this)
+    [] m = "get textureBindingViewDimension" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUTexture_get_textureBindingViewDimension(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUTexture") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
+    [] m = "createView" -> LET r == WebOperation(s, "GPUTexture", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "GPUTextureViewDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUTexture_createView(r.s, Val(r).this, Val(r).args)
+    [] m = "destroy" -> LET r == WebOperation(s, "GPUTexture", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUTexture_destroy(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GPUTexture", m>>)
 WebGPUTextureUsageBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"GPUTextureUsage", m>>)
 WebGPUTextureViewBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "get label" -> IF ~WebIs(s, this, "GPUTextureView") THEN ThrowTypeError(s) ELSE WebStop(<<"GPUTextureView", m>>)
-    [] m = "set label" -> IF ~WebIs(s, this, "GPUTextureView") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebStop(<<"GPUTextureView", m>>)
+    [] m = "get label" -> IF ~WebIs(s, this, "GPUTextureView") THEN ThrowTypeError(s) ELSE GPUObjectBase_get_label(s, this)
+    [] m = "set label" -> IF ~WebIs(s, this, "GPUTextureView") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE GPUObjectBase_set_label(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"GPUTextureView", m>>)
 WebGPUUncapturedErrorEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUUncapturedErrorEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUUncapturedErrorEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
-    [] m = "get error" -> IF ~WebIs(s, this, "GPUUncapturedErrorEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "error", Null)
+    [] m = "get error" -> IF ~WebIs(s, this, "GPUUncapturedErrorEvent") THEN ThrowTypeError(s) ELSE GPUUncapturedErrorEvent_get_error(s, this)
     [] OTHER -> WebStop(<<"GPUUncapturedErrorEvent", m>>)
 WebGPUValidationErrorBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUValidationError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"GPUValidationError", m>>)
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUValidationError", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE GPUValidationError_new(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"GPUValidationError", m>>)
 WebGainNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "GainNode", args, nt, <<<<[t |-> [k |-> "interface", name |-> "BaseAudioContext"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GainOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE GainNode_new(r.s, Val(r).this, Val(r).args)
@@ -57036,7 +57256,7 @@ WebOfValue(s, t, v) ==
        [] t.k = "union" -> IF "type" \notin DOMAIN v THEN WebOfValue(s, WebFirst(WebFlatten(t), {"dictionary"}), v) ELSE IF v.type = "sequence" THEN WebOfValue(s, WebFirst(WebFlatten(t), {"sequence"}), v.items) ELSE [s |-> s, v |-> v]
        [] OTHER -> [s |-> s, v |-> v]
 WebDefault(s, x) ==
-  CASE x.default = WebEmptySequence -> Ok(s, <<>>)
+  CASE x.default = WebEmptySequence \/ (x.t.k = "record" /\ x.default = Undefined) -> Ok(s, <<>>)
     [] x.t.k = "dictionary" -> WebConvert(s, Undefined, x.t)
     [] x.t.k = "union" /\ x.default = Undefined /\ WebUnionHas(x.t, {"dictionary"}) -> WebConvert(s, Undefined, x.t)
     [] OTHER -> Ok(s, x.default)
@@ -77770,13 +77990,13 @@ StripPaged(g, rows, start) ==
   IN [done EXCEPT !.early = IF @ = 0 THEN Absent ELSE @] @@ [by |-> IF rows = <<>> THEN 0 ELSE LET last == done.rows[Len(rows)] IN last.by + last.grow, asks |-> <<UNION {Words(i, N("break-before")) : i \in firsts}, UNION {Words(i, N("break-after")) : i \in lasts}>>]
 StripFinish(g, box, acc, x, w, isLast) ==
   LET Ended(was) ==
-        LET line == LayoutFinish(g, box, was, x, w, isLast)
+        LET line == InitialFinish(g, box, was, x, w, isLast)
             column == StripAt(g.strip, was.bottom)
             isBegun == column.i > 0 /\ was.bottom = column.from
             plain == TrimLine(box, was, line, isBegun, FALSE)
         IN BalanceNoted(was, IF plain.bottom <= column.to THEN plain ELSE TrimLine(box, was, line, isBegun, TRUE))
       made == Ended(acc)
-      tall == made.bottom - acc.bottom
+      tall == InitialTall(g, acc, made)
       at == StripAt(g.strip, acc.bottom)
       isTold == Len(acc.rows) + 1 = acc.told[1] /\ acc.bottom > at.from
       end == IF isTold THEN at.next ELSE StripEnd(g.strip, acc.bottom, tall)
@@ -79584,6 +79804,212 @@ GridListed(grid, axis, zoom) ==
       parts == ConcatMap(GridUpTo(Len(sizes)), LAMBDA i : Names(low + i - 1) \o <<Pixels(sizes[i])>>) \o Names(low + Len(sizes))
       Lined(line) == LET own == Names(line) IN IF own = <<>> THEN <<91, 93>> ELSE own[1]
   IN IF grid.isShared[axis] THEN SvgJoin(<<N("subgrid")>> \o ([line \in 1..(Len(sizes) + 1) |-> Lined(line)] \o <<>>), <<32>>) ELSE IF sizes = <<>> THEN N("none") ELSE SvgJoin(parts, <<32>>)
+HangIsQuote(unit) == unit \in {34, 39} \/ RxInRanges(LetterCategory(N("Pf")), unit) \/ RxInRanges(LetterCategory(N("Pi")), unit)
+HangOpens(unit) == unit = 12288 \/ HangIsQuote(unit) \/ RxInRanges(LetterOpeners, unit)
+HangCloses(unit) == HangIsQuote(unit) \/ RxInRanges(LetterCategory(N("Pe")), unit)
+HangWords(v) == WebTokens(WebFieldOr(v, N("hanging-punctuation"), N("none")))
+HangMarked(g, items) ==
+  LET solid == {i \in DOMAIN items : items[i].k \in {"text", "atom"} \/ (items[i].k = "space" /\ items[i].isKept)}
+      final == IF solid = {} THEN 0 ELSE CHOOSE i \in solid : \A other \in solid : other <= i
+      hasMore == Cardinality({i \in DOMAIN items : i > final /\ items[i].k = "break"}) > 1
+      IsFollowed(i) ==
+        LET later == {k \in solid : k > i}
+            next == items[CHOOSE k \in later : \A other \in later : k <= other]
+        IN IF later = {} \/ items[i].isEnd THEN FALSE ELSE IF next.k # "text" \/ LayoutIsGap(next) THEN FALSE ELSE next.told[next.from] \in HangStops
+      Hang(i) ==
+        LET item == items[i]
+            unit == item.told[item.to - 1]
+            words == Range(HangWords(item.v))
+        IN IF item.k # "text" \/ LayoutIsGap(item) THEN "stay"
+           ELSE CASE i = final /\ ~hasMore /\ N("last") \in words /\ HangCloses(unit) -> "mark"
+                  [] unit \notin HangStops \/ IsFollowed(i) -> "stay"
+                  [] N("force-end") \in words -> "mark" [] N("allow-end") \in words -> "allow" [] OTHER -> "stay"
+      Of(i) ==
+        LET item == items[i]
+            rest == IF item.k # "text" THEN "stay" ELSE Hang(i)
+        IN IF rest = "stay" THEN <<item>> ELSE IF item.to - item.from = 1 THEN <<[item EXCEPT !.rest = rest]>>
+           ELSE <<[BreakPiece(g, item, item.from, item.to - 1) EXCEPT !.isEnd = FALSE, !.hyphen = 0], [BreakPiece(g, item, item.to - 1, item.to) EXCEPT !.rest = rest]>>
+  IN ConcatMap([i \in DOMAIN items |-> i] \o <<>>, Of)
+HangLead(g, box, items) ==
+  LET Comes(item) == item.k \in {"text", "atom", "break"} \/ (item.k = "space" /\ item.isKept) \/ LayoutIsEdged(item)
+      first == SelectSeq(items, LAMBDA item : Comes(item) /\ ~LayoutIsGap(item))
+      item == first[1]
+  IN IF "isLater" \in DOMAIN box \/ first = <<>> THEN 0 ELSE IF item.k # "text" THEN 0 ELSE IF ~HangOpens(item.told[item.from]) \/ N("first") \notin Range(HangWords(item.v)) THEN 0
+     ELSE BreakPiece(g, item, item.from, item.from + 1).w
+HangSettled(line) ==
+  LET IsText(item) == item.k \in {"text", "space"}
+      marks == {i \in DOMAIN line : IF IsText(line[i]) THEN line[i].rest \in {"mark", "allow"} ELSE FALSE}
+      last == CHOOSE i \in marks : \A other \in marks : other <= i
+      isLast == \A i \in DOMAIN line : i <= last \/ (IF IsText(line[i]) THEN line[i].rest # "stay" ELSE line[i].k # "atom")
+      Of(i) ==
+        LET item == line[i] IN
+        IF ~IsText(item) \/ (i > last /\ i \notin marks) \/ (~isLast /\ i \notin marks) THEN item ELSE IF i # last \/ ~isLast THEN [item EXCEPT !.rest = "stay"]
+        ELSE [item EXCEPT !.rest = "hang"] @@ (IF item.rest = "allow" THEN [isAllowed |-> TRUE] ELSE <<>>)
+  IN IF marks = {} THEN line ELSE [i \in DOMAIN line |-> Of(i)] \o <<>>
+HangIsAllowed(item) == LayoutIsHung(item) /\ "isAllowed" \in DOMAIN item
+RareNoticed(s, found) ==
+  LET more == UNION {RareNames[name] : name \in found} IN
+  IF more \subseteq WebState(s).rares THEN s ELSE SetWebState(s, [rares |-> WebState(s).rares \cup more, former |-> <<>>])
+RareIn(block) == {name \in DOMAIN RareNames : \E i \in DOMAIN block : block[i].name = name}
+RareInText(units) == {name \in DOMAIN RareNames : FetchFind(units, name, 1) # 0}
+InitialIsAsked(box) == box.node # Null /\ WebFieldOr(box.v, N("initial-letter"), N("normal")) # N("normal")
+InitialAt(items, i) ==
+  IF i > Len(items) THEN 0 ELSE LET item == items[i] IN
+  CASE item.k = "open" -> IF item.isEdge /\ InitialIsAsked(item.box) THEN i ELSE InitialAt(items, i + 1)
+    [] item.k = "atom" -> IF InitialIsAsked(item.box) THEN i ELSE 0
+    [] item.k = "loose" -> InitialAt(items, i + 1)
+    [] item.k = "space" -> IF item.isKept THEN 0 ELSE InitialAt(items, i + 1)
+    [] OTHER -> 0
+InitialClose(items, i, depth) == LET next == IF items[i].k = "open" THEN depth + 1 ELSE IF items[i].k = "close" THEN depth - 1 ELSE depth IN IF next = 0 THEN i ELSE InitialClose(items, i + 1, next)
+InitialIsFirst(g, box) ==
+  LET Step(acc, kid) ==
+        IF acc # "none" \/ LayoutIsVoid(kid) THEN acc
+        ELSE IF LayoutIsBlock(kid) THEN IF LayoutIsHollow(g, kid, 0) THEN acc ELSE IF InitialIsFirst(g, kid) THEN "yes" ELSE "no"
+        ELSE IF kid.k \in {"inline", "atom"} /\ InitialIsAsked(kid) THEN "yes"
+        ELSE IF kid.k = "inline" THEN IF InitialIsFirst(g, kid) THEN "yes" ELSE "no" ELSE "no"
+  IN WebFold(Step, "none", box.kids) = "yes"
+InitialReach(v, own, words) ==
+  LET font == LayoutFont(v)
+      above == font.ascent + LayoutHeadroom(font)
+      isFlipped == own[N("writing-mode")] = N("vertical-lr")
+      Of(isStart) ==
+        LET isUnder == isStart = isFlipped IN
+        CASE words[1] = N("leading") -> IF isUnder THEN font.line - above ELSE above
+          [] words[1] = N("hanging") /\ ~isUnder -> BaselineAt(v, font, words[1])
+          [] OTHER -> TrimReach(v, [own EXCEPT ![N("text-box-edge")] = words[1] \o <<32>> \o words[2]], isStart)
+  IN <<Of(TRUE), Of(FALSE)>>
+InitialPlan(box, v) ==
+  LET tokens == CssNoSpace(CssTokensOf(v[N("initial-letter")]))
+      numbers == SelectSeq(tokens, LAMBDA token : token.t = "number")
+      size == StrToNum(numbers[1].raw)
+      isRaised == \E i \in DOMAIN tokens : tokens[i].t = "ident" /\ tokens[i].v = N("raise")
+      sink == IF Len(numbers) = 2 THEN NumToInt(StrToNum(numbers[2].raw)) ELSE IF isRaised THEN 1 ELSE LayoutUnits(size) \div 64
+      words == WebTokens(v[N("initial-letter-align")])
+      reach == InitialReach(box.v, box.v, IF N("ideographic") \in Range(words) THEN InitialInky ELSE IF N("hanging") \in Range(words) THEN <<N("hanging"), N("alphabetic")>> ELSE IF N("leading") \in Range(words) THEN <<N("leading"), N("leading")>> ELSE InitialPlain)
+      line == LayoutFont(box.v).line
+  IN [sink |-> sink, line |-> line, reach |-> reach, isBordered |-> N("border-box") \in Range(words), isShort |-> NumLess(size, NumFromInt(sink)),
+      tall |-> LayoutMax(LayoutUnits(NumMul(LayoutNum(line), NumSub(size, OneNum))) + reach[1] + reach[2], 0)]
+InitialOutline(font, isAhem, code) ==
+  LET face == FontFaceFor(font.faces, code)
+      own == face.font
+      outlines == FontOutlines(own)
+      glyph == FontGlyph(own, code)
+      at == FontOutlineAt(own, outlines, glyph)
+      Of(units) == LayoutUnits(NumDiv(NumMul(NumMul(LayoutNum(font.size), face.scale), NumFromInt(units)), NumFromInt(own.units)))
+      Edge(i) == FontSigned(own.bytes, at + 2 * i)
+      under == font.ascent + font.descent - font.rise
+  IN CASE code \in FontHidden \cup {32, 160} -> <<0, 0, 0, 0>>
+       [] own = Absent -> IF (isAhem \/ face.isAhem) /\ code = 201 THEN <<font.rise, 0, 0, 0>> ELSE IF (isAhem \/ face.isAhem) /\ code = 112 THEN <<0, under, 0, 0>> ELSE <<font.rise, under, 0, 0>>
+       [] outlines.kind \notin {"long", "short"} -> <<font.rise, under, 0, 0>>
+       [] FontOutlineAt(own, outlines, glyph + 1) = at -> <<0, 0, 0, 0>>
+       [] OTHER -> <<Of(Edge(4)), 0 - Of(Edge(2)), Of(Edge(1)), Of(FontWidth(own, glyph) - Edge(3))>>
+InitialUnits(kids) == ConcatMap(kids, LAMBDA kid : IF kid.k = "text" THEN WebFrom(kid.units, kid.start) ELSE IF kid.k = "inline" THEN InitialUnits(kid.kids) ELSE <<>>)
+InitialSized(kid, from, to) ==
+  LET size == CssPixelsOf(kid.v[N("font-size")])
+      v == (N("font-size") :> CssNumberText(IF size = from \/ NumIsZero(from) THEN to ELSE NumDiv(NumMul(size, to), from)) \o N("px")) @@ (N("line-height") :> N("normal")) @@ kid.v
+  IN IF kid.k = "inline" THEN [kid EXCEPT !.v = v, !.kids = [i \in DOMAIN kid.kids |-> InitialSized(kid.kids[i], from, to)] \o <<>>] ELSE IF kid.k = "text" THEN [kid EXCEPT !.v = v] ELSE kid
+InitialInline(g, box, kid, plan, w, h) ==
+  LET v == kid.v
+      edges == LayoutEdges(v, w)
+      isFlipped == box.v[N("writing-mode")] = N("vertical-lr")
+      extra == <<LayoutInset(edges, 2) + LayoutInset(edges, 4), LayoutInset(edges, 1) + LayoutInset(edges, 3)>>
+      units == InitialUnits(kid.kids)
+      codes == WebCodePoints(units)
+      IsOf(code, name) == RxInRanges(RegExpPropertyRanges[RxLookup(RegExpScripts, name)[2]], code)
+      words == IF \E i \in DOMAIN codes : codes[i] > 4351 /\ \E name \in {N("Han"), N("Hangul"), N("Hiragana"), N("Katakana"), N("Yi")} : IsOf(codes[i], name) THEN InitialInky ELSE InitialPlain
+      probe == InitialReach([v EXCEPT ![N("font-size")] = N("1000px")], box.v, words)
+      goal == LayoutMax(plan.tall - (IF plan.isBordered THEN extra[2] ELSE 0), 0)
+      sized == InitialSized([kid EXCEPT !.k = "inline"], CssPixelsOf(v[N("font-size")]), NumDiv(NumMul(LayoutNum(goal), NumFromInt(1000)), LayoutNum(probe[1] + probe[2])))
+      reach == InitialReach(sized.v, box.v, words)
+      font == LayoutFont(sized.v)
+      outlines == [i \in DOMAIN codes |-> InitialOutline(font, FontHasAhem(v[N("font-family")]), codes[i])] \o <<>>
+      \* How far the alphabetic baseline is under the line's.
+      low == InitialReach(sized.v, box.v, InitialPlain)[IF isFlipped THEN 1 ELSE 2]
+      ink == <<WebFold(LAMBDA acc, one : LayoutMax(acc, one[1]), 0, outlines) - low, WebFold(LAMBDA acc, one : LayoutMax(acc, one[2]), 0, outlines) + low>>
+      \* Without an edge above it, the content starts at its alignment point, also where a glyph goes past that.
+      above == IF LayoutInset(edges, 1) = 0 THEN reach[1] ELSE LayoutMax(reach[1], ink[IF isFlipped THEN 2 ELSE 1])
+      natural == above + LayoutMax(reach[2], ink[IF isFlipped THEN 1 ELSE 2])
+      tall == LayoutClamp(v, LayoutOr(LayoutSize(v, N("height"), h, extra[2]), natural), N("height"), h, extra[2])
+      inner == [k |-> "block", node |-> Null, kids |-> sized.kids, flow |-> "flow", display |-> N("anonymous"), isInitial |-> TRUE,
+                v |-> (N("text-indent") :> N("0px")) @@ LayoutBare @@ sized.v]
+      span == LayoutLineSpan(g, inner)[2]
+      sides == IF codes = <<>> THEN <<0, 0>> ELSE <<outlines[1][3], outlines[Len(codes)][4]>>
+      asked == LayoutSize(v, N("width"), w, extra[1])
+      wide == LayoutClamp(v, IF asked = Absent THEN LayoutMax(span - sides[1] - sides[2], 0) ELSE asked, N("width"), w, extra[1])
+      lines == LayoutLines(g, inner, 0, 0, IF asked = Absent THEN span ELSE wide, Absent, <<>>)
+      packed == LayoutPacked([kid EXCEPT !.k = "atom"] @@ [display |-> N("inline-block")])
+      drop == IF packed = Absent \/ tall = natural THEN 0 ELSE CASE packed.way = "middle" -> (tall - natural) \div 2 [] packed.way = "high" -> tall - natural [] OTHER -> 0
+      margin == [i \in 1..4 |-> LayoutOr(edges.margin[i], 0)]
+      isBare == asked = Absent /\ extra = <<0, 0>>
+      \* What the glyph leaves free before it counts as a margin, where nothing shows the box.
+      kern == IF ~isBare THEN <<0, 0>> ELSE IF BidiIsRight(box.v) THEN <<0, sides[2]>> ELSE <<sides[1], 0>>
+      left == kern[1] + margin[4]
+      base == margin[1] + LayoutInset(edges, 1) + drop + above
+      own == [LayoutBorderBox(kid.node, left, margin[1], wide + extra[1], tall + extra[2]) EXCEPT !.edges = edges] @@ (IF N("color") \in DOMAIN v THEN [worn |-> LayoutWorn(v)] ELSE <<>>)
+      dx == left + LayoutInset(edges, 4) - (IF asked = Absent THEN sides[1] ELSE 0)
+  IN [frags |-> <<own>> \o LayoutShift(lines.frags, dx, base - lines.first), pending |-> LayoutShiftWaiting(lines.pending, dx, base - lines.first),
+      w |-> left + extra[1] + wide + margin[2] + kern[2], h |-> margin[1] + extra[2] + tall + margin[3],
+      points |-> IF plan.isBordered THEN <<margin[1], margin[1] + extra[2] + tall>> ELSE <<base - reach[1], base + reach[2]>>]
+InitialAtom(g, kid, plan, w, h) ==
+  LET edges == LayoutEdges(kid.v, w)
+      extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
+      isOpen == LayoutSize(kid.v, N("height"), h, extra) = Absent
+      tall == IF kid.v[N("box-sizing")] = N("border-box") THEN plan.tall ELSE LayoutMax(plan.tall - extra, 0)
+      alone == LayoutAlone(g, IF isOpen THEN [kid EXCEPT !.v[N("height")] = CssNumberText(LayoutNum(tall)) \o N("px")] ELSE kid, w, h)
+      isWhole == isOpen \/ plan.isBordered
+  IN [frags |-> alone.frags, pending |-> alone.pending, w |-> alone.w, h |-> alone.h,
+      points |-> <<LayoutOr(edges.margin[1], 0) + (IF isWhole THEN 0 ELSE LayoutInset(edges, 1)), alone.h - LayoutOr(edges.margin[3], 0) - (IF isWhole THEN 0 ELSE LayoutInset(edges, 3))>>]
+InitialSeated(g, box, items, w, h) ==
+  LET at == IF "isLater" \in DOMAIN box \/ "isInitial" \in DOMAIN box THEN 0 ELSE InitialAt(items, 1)
+      item == items[at]
+      isAtom == item.k = "atom"
+      end == IF isAtom THEN at ELSE InitialClose(items, at + 1, 1)
+      solid == SelectSeq(SubSeq(items, at, end), LAMBDA one : ~LayoutIsMark(one))
+      v == item.box.v
+      plan == InitialPlan(box, v)
+      laid == IF isAtom THEN InitialAtom(g, item.box, plan, w, h) ELSE InitialInline(StripFree(g), box, item.box, plan, w, h)
+      font == LayoutFont(box.v)
+      above == font.ascent + LayoutHeadroom(font)
+      plain == IF v[N("writing-mode")] = N("vertical-lr") THEN font.line - above ELSE above
+      top == IF plan.isShort THEN 0 - plan.reach[1] - laid.points[1] ELSE plan.reach[2] + (plan.sink - 1) * plan.line - laid.points[2]
+      by == IF isAtom THEN <<0, 0>> ELSE LayoutNudge(v, w, h)
+      frags == LayoutShift(laid.frags, by[1], top + by[2])
+      made == [k |-> "atom", box |-> [k |-> "atom", node |-> item.box.node, v |-> LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block")], w |-> laid.w, isStart |-> FALSE,
+               isEnd |-> IF isAtom THEN item.isEnd ELSE IF solid = <<>> THEN FALSE ELSE solid[Len(solid)].isEnd, laid |-> [frags |-> frags, pending |-> LayoutShiftWaiting(laid.pending, by[1], top + by[2]), w |-> laid.w, h |-> 0, base |-> 0],
+               initial |-> [plain |-> plain, limit |-> plain - plan.reach[1], point |-> top + laid.points[1], top |-> top, h |-> IF plan.isShort THEN LayoutMax(laid.h, plan.sink * plan.line - plain - top) ELSE laid.h, w |-> laid.w]]
+      rest == SubSeq(items, end + 1, Len(items))
+      next == {i \in DOMAIN rest : ~LayoutIsMark(rest[i]) /\ \A k \in 1..(i - 1) : LayoutIsMark(rest[k])}
+      \* The space after a letter that sinks collapses (§7.8.1).
+      Left(i) == IF i \notin next \/ plan.sink = 1 THEN rest[i] ELSE IF rest[i].k = "space" /\ ~rest[i].isKept THEN [rest[i] EXCEPT !.to = rest[i].from, !.w = 0] ELSE rest[i]
+  IN IF at = 0 THEN items ELSE SubSeq(items, 1, at - 1) \o <<made>> \o [i \in DOMAIN rest |-> Left(i)] \o <<>>
+InitialPush(initial, low) == LayoutMax(0, LayoutMax(initial.limit - low - initial.point, 0 - low - initial.top))
+InitialOf(line) == SelectSeq(line, LAMBDA item : "initial" \in DOMAIN item)
+InitialDeep(line) == LET found == InitialOf(line) IN IF found = <<>> THEN 0 ELSE LET one == found[1].initial IN one.plain + InitialPush(one, one.plain) + one.top + one.h
+InitialPlaced(box, was, done) ==
+  LET found == InitialOf(was.line)
+      one == found[1].initial
+      mine == found[1].laid.frags[1]
+      from == Len(was.frags)
+      spot == SelectSeq(SubSeq(done.frags, from + 1, Len(done.frags)), LAMBDA frag : frag.node = mine.node /\ frag.k = mine.k)[1]
+      isTrimmed == IF "trims" \in DOMAIN box THEN box.trims.start ELSE FALSE
+      by == IF isTrimmed THEN 0 ELSE InitialPush(one, done.last - was.bottom)
+      float == [side |-> IF BidiIsRight(box.v) THEN "right" ELSE "left", x |-> spot.x - mine.x, y |-> done.last + by + one.top, w |-> one.w, h |-> one.h, contour |-> Absent, isInitial |-> TRUE]
+      count == Len(was.pending)
+  IN IF found = <<>> THEN done ELSE
+     [done EXCEPT !.frags = SubSeq(@, 1, from) \o LayoutShift(SubSeq(@, from + 1, Len(@)), 0, by), !.pending = SubSeq(@, 1, count) \o LayoutShiftWaiting(SubSeq(@, count + 1, Len(@)), 0, by),
+                  !.floats = Append(@, float), !.bottom = @ + by, !.first = IF was.first = Absent THEN @ + by ELSE @, !.last = @ + by]
+InitialFinish(g, box, acc, x, w, isLast) == LET done == LayoutFinish(g, box, acc, x, w, isLast) IN IF g.hasInitials THEN InitialPlaced(box, acc, done) ELSE done
+InitialTall(g, was, done) ==
+  LET last == done.floats[Len(done.floats)] IN
+  IF ~g.hasInitials \/ Len(done.floats) = Len(was.floats) THEN done.bottom - was.bottom ELSE LayoutMax(done.bottom, last.y + last.h) - was.bottom
+InitialOthers(floats) == SelectSeq(floats, LAMBDA one : "isInitial" \notin DOMAIN one)
+InitialCleared(g, floats, kid, y) ==
+  LET initials == SelectSeq(floats, LAMBDA one : "isInitial" \in DOMAIN one) IN
+  IF initials = <<>> THEN y ELSE IF LayoutIsOpenBox(g, kid) /\ ~InitialIsFirst(g, kid) THEN y ELSE WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), y, initials)
+InitialAside(floats, kid, y) ==
+  LET others == InitialOthers(floats)
+      top == LayoutCleared(others, kid.v[N("clear")], WebFold(LAMBDA low, one : LayoutMax(low, one.y), y, others))
+  IN WebFold(LAMBDA acc, one : IF "isInitial" \in DOMAIN one /\ one.side = LayoutSideOf(kid) THEN LayoutMax(acc, one.y + one.h) ELSE acc, top, floats)
 LayoutIsLanes(box) == box.display \in {N("grid-lanes"), N("inline-grid-lanes")}
 LanesAxis(box) == IF box.v[N("grid-template-columns")] = N("none") /\ box.v[N("grid-template-rows")] # N("none") THEN 2 ELSE 1
 LanesSlack(box, base) ==
@@ -80809,7 +81235,7 @@ LayoutReady(s, root, sizes, found) ==
         IF entry.element = Absent THEN {entry.pseudo} ELSE IF entry.element.name # N("slotted") THEN {entry.pseudo}
         ELSE {entry.pseudo, WebFrom(entry.pseudo, Len(CssSimpleText(entry.element)) + 1)}
       pseudos == UNION {UNION {Pseudos(laid[tree].entries[i]) : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
-      names == SetToSeqFrom((LayoutNames \cap DOMAIN WebStyles) \cup (IF pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN {} ELSE LayoutInks), <<>>) \o <<>>
+      names == SetToSeqFrom((LayoutNames \cap DOMAIN WebStyles) \cup (IF pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN {} ELSE LayoutInks) \cup WebState(s).rares, <<>>) \o <<>>
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
       bare == [ready.cx EXCEPT !.known = top :> [matches |-> <<>>, values |-> <<>>, moves |-> <<>>]]
@@ -82195,7 +82621,7 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
       above == LayoutCollapsed(acc.trail)
       plain == Low(lead)
       clear == IF isAnonymous THEN N("none") ELSE kid.v[N("clear")]
-      cleared == LayoutCleared(acc.floats, clear, plain)
+      cleared == IF g.hasInitials THEN InitialCleared(g, acc.floats, kid, LayoutCleared(acc.floats, clear, plain)) ELSE LayoutCleared(acc.floats, clear, plain)
       isCleared == cleared > plain
       isRoot == ~LayoutIsOpenBox(g, kid)
       whole == LayoutBlockWidth(g, box, kid, edges, w, h)
@@ -82526,7 +82952,7 @@ LayoutControlBase(g, box, edges, w, bottom, tall) ==
 LayoutFloat(g, acc, kid, x, y, w, h) == IF g.strip = Absent THEN LayoutFloated(g, acc, kid, x, y, w, h, LayoutAlone(g, kid, w, h)) ELSE StripFloat(g, acc, kid, x, y, w, h)
 LayoutFloated(g, acc, kid, x, y, w, h, alone) ==
   LET side == LayoutSideOf(kid)
-      top == LayoutCleared(acc.floats, kid.v[N("clear")], WebFold(LAMBDA low, one : LayoutMax(low, one.y), y, acc.floats))
+      top == IF g.hasInitials THEN InitialAside(acc.floats, kid, y) ELSE LayoutCleared(acc.floats, kid.v[N("clear")], WebFold(LAMBDA low, one : LayoutMax(low, one.y), y, acc.floats))
       fit == LayoutFit(acc.floats, top, alone.w, alone.h, x, x + w)
       left == IF side = "left" THEN fit.left ELSE fit.right - alone.w
   IN [frags |-> acc.frags \o (IF g.clamp = Absent THEN LayoutShift(alone.frags, left, fit.y) ELSE ClampFloating(g, LayoutShift(alone.frags, left, fit.y))), pending |-> acc.pending \o LayoutShiftWaiting(alone.pending, left, fit.y), floats |-> Append(acc.floats, [side |-> side, x |-> left, y |-> fit.y, w |-> alone.w, h |-> alone.h, contour |-> ContourOf(g, kid, alone.w, alone.h, w)]),
@@ -82786,6 +83212,7 @@ LayoutTight(items, isShut) ==
         LET rest == IF item.k \in {"space", "text"} THEN item.rest ELSE "stay" IN
         CASE rest = "drop" -> [acc EXCEPT !.dropped = @ + item.w]
           [] rest = "hang" \/ (rest = "lean" /\ ~isShut) -> [acc EXCEPT !.hung = @ + item.w]
+          [] rest = "mark" \/ (rest = "allow" /\ ~isShut) -> [w |-> acc.w + acc.dropped + acc.hung, dropped |-> 0, hung |-> item.w]
           \* A character without a width still ends the spaces before it.
           [] item.w = 0 /\ (item.k # "text" \/ LayoutIsGap(item)) -> acc
           \* An edge holds back what hangs, but not a space that the end of the line drops.
@@ -82805,12 +83232,13 @@ LayoutIndent(box, w, place) ==
 LayoutLineSpan(g, box) ==
   LET Items(kids) == QuirkUnwrapped(g, LayoutSpaced(g, box, LayoutTidied(g, box, kids, 0, Absent)))
       items == Items(box.kids)
+      lead == IF g.hasHangs THEN HangLead(g, box, items) ELSE 0
       hasLead == "leads" \in DOMAIN box
       lined == IF hasLead THEN Items(LetterLined(g, box)) ELSE <<>>
       count == IF hasLead THEN Len(box.leads.owners) ELSE 0
       Settled(kid) == LayoutSettled(kid, Absent, g.inward)
-      sized == BreakNarrow(g, [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>)
-      whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
+      sized == BreakNarrow(g, [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" /\ "initial" \notin DOMAIN item THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>)
+      whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" /\ "initial" \notin DOMAIN item THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
       IsFloating(item) == IF item.k = "loose" THEN item.box.flow = "float" ELSE FALSE
       floating == SelectSeq(items, IsFloating)
       narrow == WebFold(LAMBDA acc, item : LayoutMax(acc, LayoutOuterSpan(g, Settled(item.box))[1]), 0, floating)
@@ -82825,11 +83253,11 @@ LayoutLineSpan(g, box) ==
             left == Left(N("left")) + (IF side = "left" THEN wide ELSE 0)
             right == Left(N("right")) + (IF side = "left" THEN 0 ELSE wide)
         IN [acc EXCEPT !.left = left, !.right = right, !.first = IF isNew \/ acc.isPast THEN @ ELSE left + right, !.most = LayoutMax(@, left + right), !.isPast = @ \/ isNew]
-      Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) + LayoutIndent(box, 0, IF i = 1 THEN "first" ELSE IF sized[i - 1].k = "break" THEN "forced" ELSE "soft") + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
+      Chunks[i \in 1..(Len(sized) + 1)] == IF i > Len(sized) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == BreakTabbed(box, SubSeq(sized, IF LayoutIsGap(sized[i]) THEN i + 1 ELSE i, end), 0) IN LayoutMax(LayoutTight(chunk, FALSE) - (IF i = 1 THEN lead ELSE 0) + LayoutIndent(box, 0, IF i = 1 THEN "first" ELSE IF sized[i - 1].k = "break" THEN "forced" ELSE "soft") + (IF end = Len(sized) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
       Most(acc) == LayoutMax(acc.most, acc.first + (IF acc.run = <<>> THEN 0 ELSE LayoutTight(BreakTabbed(box, acc.run, acc.indent), TRUE) + acc.indent))
       Begun(most, place) == [most |-> most, run |-> <<>>, indent |-> LayoutIndent(box, 0, place), left |-> 0, right |-> 0, first |-> 0, isPast |-> FALSE]
       Runs(acc, item) == IF item.k = "break" THEN Begun(Most(acc), "forced") ELSE [(IF IsFloating(item) THEN Rowed(acc, item) ELSE acc) EXCEPT !.run = Append(@, item)]
-      runs == WebFold(Runs, Begun(0, "first"), whole)
+      runs == WebFold(Runs, [Begun(0, "first") EXCEPT !.indent = @ - lead], whole)
   IN <<LayoutMax(Chunks[1], narrow), Most(runs)>>
 LayoutInlinePort(v, frags) ==
   LET border == LayoutEdges(v, 0).border
@@ -82853,7 +83281,10 @@ LayoutInlined(g, box, placed) ==
       settled == IF \A i \in DOMAIN placed.pending : placed.pending[i].within = Null THEN placed ELSE [placed EXCEPT !.frags = @ \o held.frags, !.pending = held.pending]
       Left(one) == IF one.within # Null THEN one ELSE [one EXCEPT !.within = box.within[IF one.box.v[N("position")] = N("fixed") THEN 2 ELSE 1]]
   IN IF box.node = Null \/ placed.pending = <<>> THEN placed ELSE IF "within" \notin DOMAIN box THEN settled ELSE [settled EXCEPT !.pending = [i \in DOMAIN settled.pending |-> Left(settled.pending[i])] \o <<>>]
-LayoutTidied(g, box, kids, w, h) == LayoutTidy(g, BreakRuns(g, LayoutBesides(LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere, <<>>)), box.v), w, h)
+LayoutTidied(g, box, kids, w, h) ==
+  LET items == LayoutTidy(g, BreakRuns(g, LayoutBesides(LayoutItems(g, IF g.mode \in {N("vertical-rl"), N("vertical-lr")} THEN CombineKids(kids, box.v, Absent, Absent) ELSE kids, w, box.v[N("text-wrap-mode")] = N("wrap"), LayoutNowhere, <<>>)), box.v), w, h)
+      seated == IF g.hasInitials THEN InitialSeated(g, box, items, w, h) ELSE items
+  IN IF g.hasHangs THEN HangMarked(g, seated) ELSE seated
 LayoutBreakIn(items, i) == IF i > Len(items) THEN Len(items) ELSE IF items[i].k = "break" THEN i ELSE LayoutBreakIn(items, i + 1)
 LayoutLines(g, box, x, y, w, h, floats) ==
   LET tidied == LayoutTidied(g, box, box.kids, w, h)
@@ -82862,7 +83293,7 @@ LayoutLines(g, box, x, y, w, h, floats) ==
       plain == Leveled(tidied)
       hasLead == "leads" \in DOMAIN box
       items == IF hasLead THEN Leveled(LayoutTidied(g, box, LetterLined(g, box), w, h)) ELSE plain
-      begun == [line |-> <<>>, indent |-> LayoutIndent(box, w, "first"), open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, tall |-> h, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ (IF BalanceIsOn(box) THEN BalanceNone ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
+      begun == [line |-> <<>>, indent |-> LayoutIndent(box, w, "first") - (IF g.hasHangs THEN HangLead(g, box, items) ELSE 0), open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, tall |-> h, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ (IF BalanceIsOn(box) THEN BalanceNone ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
       Lined(at, lack) == LayoutLinesFrom(g, box, items, 1, x, w, h, BalanceBegun(g, box, items, 1, x, w, h, [begun EXCEPT !.told = <<at, lack>>]))
       done == IF g.strip = Absent THEN Lined(0, Absent) ELSE StripLined(g, box, Lined)
   IN IF g.clamp # Absent THEN ClampLined(g, box, done, x, w, h) ELSE LayoutDone(done.frags, done.pending, done.floats, done.bottom, LayoutNoMargin, done.first, done.last) @@ (IF "early" \in DOMAIN done THEN [early |-> done.early] ELSE <<>>)
@@ -82877,9 +83308,10 @@ LayoutTall(g, box, acc, x, w) ==
   LET least == LayoutFont(box.v).line
       isBeside == \E i \in DOMAIN acc.floats : acc.floats[i].y + acc.floats[i].h > acc.bottom
       isPlain == acc.open = <<>> /\ Len(LayoutFont(box.v).faces) < 2 /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
-  IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
+      high == IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
+  IN IF isBeside /\ g.hasInitials THEN LayoutMax(high, InitialDeep(acc.line)) ELSE high
 LayoutEnded(g, box, acc, x, w, h, isLast) ==
-  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast), FALSE, FALSE)) ELSE StripFinish(g, box, acc, x, w, isLast)
+  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, InitialFinish(g, box, acc, x, w, isLast), FALSE, FALSE)) ELSE StripFinish(g, box, acc, x, w, isLast)
       Step(got, item) ==
         IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
         ELSE LET by == LayoutNudged(item.box, w, h) IN [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + by[1], y |-> got.bottom + by[2], right |-> x + w + by[1], isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
@@ -82989,13 +83421,13 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
   LET v == box.v
       root == LayoutFont(LetterRoot(box, acc))
       Above(font) == font.ascent + LayoutHeadroom(font)
-      hung == LayoutHung(acc.line)
+      hung == LayoutHung(IF g.hasHangs THEN HangSettled(acc.line) ELSE acc.line)
       isEmpty == ~LayoutIsFilled(hung)
       band == LayoutWrap(acc.floats, acc.bottom, LayoutTall(g, box, acc, x, w), x, x + w)
       hanging == LayoutSum([i \in DOMAIN hung |-> IF LayoutIsHung(hung[i]) THEN hung[i].w ELSE 0])
       size == LayoutSum([i \in DOMAIN hung |-> hung[i].w]) - hanging
       \* Preserved spaces before a forced break only hang where they have no room.
-      isLean == isLast /\ \E i \in DOMAIN hung : LayoutIsHung(hung[i]) /\ hung[i].isKept
+      isLean == (isLast /\ \E i \in DOMAIN hung : LayoutIsHung(hung[i]) /\ hung[i].isKept) \/ (g.hasHangs /\ \E i \in DOMAIN hung : HangIsAllowed(hung[i]))
       kept == IF isLean THEN LayoutMax(LayoutMin(hanging, band[2] - band[1] - size - acc.indent), 0) ELSE 0
       free == band[2] - band[1] - size - kept - acc.indent
       spare == LayoutMax(free, 0)
@@ -83044,7 +83476,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
             place == BaselineShift(up, item.box.v, Above(font), font.line - Above(font), LAMBDA word : BaselineAt(item.box.v, font, word))
             laid == item.laid
             above == IF laid.base = Absent THEN IF root.up = "none" THEN laid.h ELSE laid.h \div 2 ELSE IF isFlipped THEN laid.h - laid.base ELSE laid.base
-            low == BaselineShift(up, item.box.v, above, laid.h - above, LAMBDA word : IF laid.base = Absent THEN BaselineMade(above, laid.h - above, word) ELSE BaselineAt(item.box.v, font, word))
+            low == IF "initial" \in DOMAIN item THEN 0 ELSE BaselineShift(up, item.box.v, above, laid.h - above, LAMBDA word : IF laid.base = Absent THEN BaselineMade(above, laid.h - above, word) ELSE BaselineAt(item.box.v, font, word))
             edge == Edge(item.box.v)
             isEdged == edge # <<>>
             group == IF isEdged THEN Len(state.groups) + 1 ELSE up.own
@@ -83178,7 +83610,7 @@ LayoutSized(s, doc, sizes, found) ==
       IsInside(node) == \E up \in Range(Tail(CssAncestors(ready.s, node))) : IsColumn(up) \/ (WebIsHtml(ready.s, up, LayoutEmbedded) /\ ~EmbedIsPlain(ready.s, up))
       IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known /\ ~IsInside(node)
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
-      bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
+      bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), inks |-> LayoutInkers(cx), tops |-> Range(tops), strip |-> Absent, clamp |-> Absent, isUntabled |-> FALSE, mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), hasInitials |-> N("initial-letter") \in WebState(ready.s).rares, hasHangs |-> N("hanging-punctuation") \in WebState(ready.s).rares, body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
       g == [tallies |-> TallyAll(bare)] @@ bare
       mode == top[N("writing-mode")]
       way == ModeOut(mode)
@@ -92998,8 +93430,8 @@ DrawnIsNamed(block) == \E i \in DOMAIN block : DrawnIsGiven(block[i])
 DrawnIsHint(local, value) == local = N("background") \/ (local \in DrawnReferring \cup {N("mask")} /\ DrawnIsInText(value))
 DrawnNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasDrawings THEN s ELSE SetWebState(s, [hasDrawings |-> TRUE])
 DrawnBlock(s, block) ==
-  DrawnNoticed(MotionNoticed(AnchorNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E i \in DOMAIN block : block[i].name \in SkipNames), \E i \in DOMAIN block : block[i].name \in SnapNames), \E i \in DOMAIN block : block[i].name \in RimNames), \E i \in DOMAIN block : block[i].name \in FallMarks \/ AnchorIsNamed(block[i].value)), MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
-DrawnText(s, units) == DrawnNoticed(MotionNoticed(AnchorNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E name \in {N("content-visibility"), N("contain-intrinsic"), N("position-try")} : FetchFind(units, name, 1) # 0), \E name \in SnapNames : FetchFind(units, name, 1) # 0), RimIsInText(units)), AnchorIsNamed(units) \/ FetchFind(units, N("position-"), 1) # 0), MotionIsInText(units)), DrawnIsInText(units))
+  DrawnNoticed(MotionNoticed(AnchorNoticed(RimNoticed(SnapNoticed(SkipNoticed(RareNoticed(s, RareIn(block)), \E i \in DOMAIN block : block[i].name \in SkipNames), \E i \in DOMAIN block : block[i].name \in SnapNames), \E i \in DOMAIN block : block[i].name \in RimNames), \E i \in DOMAIN block : block[i].name \in FallMarks \/ AnchorIsNamed(block[i].value)), MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
+DrawnText(s, units) == DrawnNoticed(MotionNoticed(AnchorNoticed(RimNoticed(SnapNoticed(SkipNoticed(RareNoticed(s, RareInText(units)), \E name \in {N("content-visibility"), N("contain-intrinsic"), N("position-try")} : FetchFind(units, name, 1) # 0), \E name \in SnapNames : FetchFind(units, name, 1) # 0), RimIsInText(units)), AnchorIsNamed(units) \/ FetchFind(units, N("position-"), 1) # 0), MotionIsInText(units)), DrawnIsInText(units))
 DrawnIn(tokens) ==
   ConcatMap(tokens, LAMBDA token :
     LET part == CssUrlPart(token) IN
@@ -94897,6 +95329,7 @@ DeviceRunTask(s, task) ==
     [] task.step = "turned" -> TurnTold(s, task)
     [] task.step = "orient" -> OrientRun(s, task)
     [] task.step = "share" -> ShareGot(s, task)
+    [] task.step = "mapped" -> GpuMapped(s, task)
     [] task.step = "idle" -> IdleGot(s, task)
     [] task.step = "dropper" -> DropperGot(s, task)
     [] task.step = "entries" -> SetSlots(s, task.reader, [isReading |-> FALSE])
@@ -105435,7 +105868,7 @@ TourSet(s) ==
 TourRun(s, at) == TourRest(WebTaskRan(s, at))
 TourStays(s, calls) ==
   LET timers == SelectSeq(WebState(s).tasks, TourIsTimer)
-      code == [i \in DOMAIN timers |-> LET handler == timers[i].task.handler IN IF ~IsObject(handler) THEN handler ELSE IF "sourceText" \in DOMAIN O(s, handler).slots THEN O(s, handler).slots.sourceText ELSE handler]
+      code == [i \in DOMAIN timers |-> LET handler == timers[i].task.handler IN IF ~IsObject(handler) THEN <<"value", handler>> ELSE IF "sourceText" \in DOMAIN O(s, handler).slots THEN <<"text", O(s, handler).slots.sourceText>> ELSE <<"value", handler>>]
   IN \A i \in DOMAIN code : Cardinality({j \in DOMAIN code : code[j] = code[i]}) <= calls
 TourHears(s, node, types) == \E heard \in Range(WebListeners(s, node)) : heard.type \in types
 TourHearsUp(s, node, types) == \E type \in types : UserHears(s, node, type)
@@ -115586,6 +116019,461 @@ GlslBuiltinType(p, name, op, types) ==
             [] op = "inverse" -> If(count = 1 /\ one.k = "mat" /\ one.m = one.n, one)
             [] op = "modf" -> If(count = 2 /\ isFloats /\ isSame, one)
             [] OTHER -> Absent
+GpuWhole(number) == IF NumLess(NumFromInt(GpuMost), number) THEN GpuMost ELSE NumToInt(number)
+GpuHas(flags, flag) == (flags \div flag) % 2 = 1
+GpuMake(s, device, name, descriptor, isFit, message, slots) ==
+  WebAlloc(IF isFit THEN s ELSE GpuInvalid(s, device, message), name, [device |-> device, label |-> descriptor["label"].value, isValid |-> isFit /\ ~Slots(s, device).isLost] @@ slots)
+GpuIsUsable(s, v, device) == LET slots == Slots(s, v) IN slots.isValid /\ slots.device = device /\ ~Slots(s, device).isLost
+GpuBufferHas(s, buffer, flag) == GpuHas(GpuWhole(Slots(s, buffer).usage), flag)
+GpuSizeOf(s, buffer) == GpuWhole(Slots(s, buffer).size)
+GPUDevice_createBuffer(s, this, a) ==
+  LET size == a[1]["size"].value
+      usage == GpuWhole(a[1]["usage"].value)
+      isMapped == a[1]["mappedAtCreation"] = True
+      isFit == /\ usage \in 1..1023
+               /\ GpuHas(usage, GpuUses.MAP_READ) => usage - GpuUses.MAP_READ \in {0, GpuUses.COPY_DST}
+               /\ GpuHas(usage, GpuUses.MAP_WRITE) => usage - GpuUses.MAP_WRITE \in {0, GpuUses.COPY_SRC}
+               /\ ~NumLess(NumFromInt(GpuLimits.maxBufferSize), size)
+      made == GpuMake(s, this, "GPUBuffer", a[1], isFit, N("The size or the usage of a buffer isn't allowed"),
+                      [size |-> size, usage |-> a[1]["usage"].value, block |-> ZeroBlock(IF isFit THEN GpuWhole(size) ELSE 0), phase |-> IF isMapped THEN "unavailable" ELSE "available", pending |-> Null,
+                       mapping |-> IF isMapped THEN [isWrite |-> TRUE, from |-> 0, upto |-> GpuWhole(size), views |-> <<>>] ELSE Absent])
+  IN IF isMapped /\ (~NumIsZero(NumRem(size, NumFromInt(4))) \/ ~IsReservable(size)) THEN ThrowError(s, "RangeError")
+     ELSE IF isMapped /\ ~FitsDataBlock(size) THEN Assert(FALSE, BlockLimitText)
+     ELSE Ok(IF isMapped THEN GpuNoteMapped(made.s, made.v) ELSE made.s, made.v)
+GPUBuffer_get_size(s, this) == Ok(s, Num(Slots(s, this).size))
+GPUBuffer_get_usage(s, this) == Ok(s, Num(Slots(s, this).usage))
+GPUBuffer_get_mapState(s, this) ==
+  LET slots == Slots(s, this) IN Ok(s, Str(IF slots.mapping # Absent THEN N("mapped") ELSE IF slots.pending # Null THEN N("pending") ELSE N("unmapped")))
+GPUBuffer_destroy(s, this, a) == Ok(SetSlots(GpuUnmapped(s, this), this, [phase |-> "destroyed", block |-> ZeroBlock(0)]), Undefined)
+GpuNoteMapped(s, buffer) == LET device == Slots(s, buffer).device IN SetSlots(s, device, [mapped |-> Append(Slots(s, device).mapped, buffer)])
+GpuForgetMapped(s, buffer) == LET device == Slots(s, buffer).device IN SetSlots(s, device, [mapped |-> SelectSeq(Slots(s, device).mapped, LAMBDA one : one # buffer)])
+GPUBuffer_mapAsync(s, this, a) ==
+  LET slots == Slots(s, this)
+      mode == GpuWhole(a[1].value)
+      from == GpuWhole(a[2].value)
+      length == IF a[3] = Absent THEN IntegerMax(0, GpuWhole(slots.size) - from) ELSE GpuWhole(a[3].value)
+      isFit == /\ slots.isValid /\ slots.phase = "available"
+               /\ from % 8 = 0 /\ length % 4 = 0 /\ from + length <= GpuWhole(slots.size)
+               /\ mode \in {1, 2} /\ GpuBufferHas(s, this, IF mode = 1 THEN GpuUses.MAP_READ ELSE GpuUses.MAP_WRITE)
+      isLost == Slots(s, slots.device).isLost
+      refusal == WebException(GpuInvalid(s, slots.device, N("The buffer is mapped already or is about to be")), "OperationError", WebExceptionNames["OperationError"])
+      refused == StreamRejected(refusal.s, refusal.v)
+      promise == StreamNewPromise(IF isFit \/ isLost THEN s ELSE GpuInvalid(s, slots.device, N("The buffer, the mode or the range isn't fit to be mapped")))
+      asked == GpuNoteMapped(SetSlots(promise.s, this, [pending |-> promise.v, phase |-> IF isFit /\ ~isLost THEN "unavailable" ELSE slots.phase]), this)
+      task == [kind |-> "device", step |-> "mapped", buffer |-> this, promise |-> promise.v, refusal |-> IF isLost THEN "AbortError" ELSE IF isFit THEN "" ELSE "OperationError",
+               mapping |-> [isWrite |-> mode = 2, from |-> from, upto |-> from + length, views |-> <<>>]]
+  IN IF slots.mapping # Absent \/ slots.pending # Null THEN Ok(refused.s, refused.v) ELSE Ok(WebAddTimer(asked, NumFromInt(0), task).s, promise.v)
+GpuMapped(s, task) ==
+  LET failure == WebException(GpuForgetMapped(SetSlots(s, task.buffer, [pending |-> Null]), task.buffer), task.refusal, WebExceptionNames[task.refusal])
+  IN IF Slots(s, task.buffer).pending # task.promise THEN s ELSE IF task.refusal # "" THEN StreamReject(failure.s, task.promise, failure.v)
+     ELSE StreamResolve(SetSlots(s, task.buffer, [pending |-> Null, mapping |-> task.mapping]), task.promise, Undefined)
+GPUBuffer_getMappedRange(s, this, a) ==
+  LET slots == Slots(s, this)
+      from == GpuWhole(a[1].value)
+      length == IF a[2] = Absent THEN IntegerMax(0, GpuWhole(slots.size) - from) ELSE GpuWhole(a[2].value)
+      mapping == slots.mapping
+      isFit == IF mapping = Absent THEN FALSE ELSE /\ from % 8 = 0 /\ length % 4 = 0 /\ from >= mapping.from /\ from + length <= mapping.upto
+                                                   /\ \A i \in DOMAIN mapping.views : from >= mapping.views[i].at + mapping.views[i].size \/ mapping.views[i].at >= from + length
+      view == StreamBuffer(s, IF slots.isValid THEN BlockCopy(ZeroBlock(length), 0, slots.block, from, length) ELSE ZeroBlock(length))
+  IN IF ~isFit THEN WebThrow(s, "OperationError")
+     ELSE Ok(SetSlots(SetSlots(view.s, view.v, [memory |-> this]), this, [mapping |-> [mapping EXCEPT !.views = Append(@, [at |-> from, size |-> length, buffer |-> view.v])]]), view.v)
+GpuUnmapped(s, buffer) ==
+  LET slots == Slots(s, buffer)
+      failure == WebException(s, "AbortError", WebExceptionNames["AbortError"])
+      aborted == IF slots.pending = Null THEN s ELSE SetSlots(StreamReject(failure.s, slots.pending, failure.v), buffer, [pending |-> Null])
+      Put(block, view) == BlockCopy(block, view.at, BufferBlock(s, view.buffer), 0, view.size)
+      Detach(held, view) == DetachArrayBuffer(held, view.buffer)
+      views == IF slots.mapping = Absent THEN <<>> ELSE slots.mapping.views
+      isKept == IF slots.mapping = Absent THEN TRUE ELSE ~slots.mapping.isWrite \/ ~slots.isValid
+  IN IF slots.pending = Null /\ slots.mapping = Absent THEN s
+     ELSE SetSlots(GpuForgetMapped(WebFold(Detach, aborted, views), buffer), buffer,
+                   [mapping |-> Absent, phase |-> IF slots.phase = "unavailable" THEN "available" ELSE slots.phase, block |-> IF isKept THEN slots.block ELSE WebFold(Put, slots.block, views)])
+GPUBuffer_unmap(s, this, a) == Ok(GpuUnmapped(s, this), Undefined)
+GPUDevice_createCommandEncoder(s, this, a) ==
+  LET made == GpuMake(s, this, "GPUCommandEncoder", a[1], TRUE, <<>>, [phase |-> "open", commands |-> <<>>, groups |-> 0]) IN Ok(made.s, made.v)
+GpuEncoded(s, this, isFit, fields) ==
+  LET slots == Slots(s, this) IN
+  Ok(CASE slots.phase = "ended" -> GpuInvalid(s, slots.device, N("The encoder has ended"))
+       [] slots.phase = "locked" \/ ~isFit -> SetSlots(s, this, [isValid |-> FALSE, commands |-> <<>>])
+       [] ~slots.isValid -> s
+       [] OTHER -> SetSlots(s, this, fields), Undefined)
+GpuEncode(s, this, isFit, command) == GpuEncoded(s, this, isFit, [commands |-> Append(Slots(s, this).commands, command)])
+GPUDebugCommandsMixin_pushDebugGroup(s, this, a) == GpuEncoded(s, this, TRUE, [groups |-> Slots(s, this).groups + 1])
+GPUDebugCommandsMixin_popDebugGroup(s, this, a) == GpuEncoded(s, this, Slots(s, this).groups > 0, [groups |-> Slots(s, this).groups - 1])
+GPUDebugCommandsMixin_insertDebugMarker(s, this, a) == GpuEncoded(s, this, TRUE, <<>>)
+GPUCommandEncoder_copyBufferToBuffer(s, this, a) ==
+  LET isLong == Len(a) > 3
+      source == a[1]
+      from == IF isLong THEN GpuWhole(a[2].value) ELSE 0
+      target == IF isLong THEN a[3] ELSE a[2]
+      at == IF isLong THEN GpuWhole(a[4].value) ELSE 0
+      given == a[Len(a)]
+      size == IF given = Absent THEN GpuSizeOf(s, source) - from ELSE GpuWhole(given.value)
+      device == Slots(s, this).device
+      isFit == /\ GpuIsUsable(s, source, device) /\ GpuIsUsable(s, target, device) /\ source # target
+               /\ GpuBufferHas(s, source, GpuUses.COPY_SRC) /\ GpuBufferHas(s, target, GpuUses.COPY_DST)
+               /\ size >= 0 /\ size % 4 = 0 /\ from % 4 = 0 /\ at % 4 = 0 /\ from + size <= GpuSizeOf(s, source) /\ at + size <= GpuSizeOf(s, target)
+  IN GpuEncode(s, this, isFit, [kind |-> "copy", buffers |-> <<target, source>>, textures |-> <<>>, at |-> at, from |-> from, size |-> size])
+GPUCommandEncoder_clearBuffer(s, this, a) ==
+  LET at == GpuWhole(a[2].value)
+      size == IF a[3] = Absent THEN IntegerMax(0, GpuSizeOf(s, a[1]) - at) ELSE GpuWhole(a[3].value)
+      isFit == GpuIsUsable(s, a[1], Slots(s, this).device) /\ GpuBufferHas(s, a[1], GpuUses.COPY_DST) /\ size % 4 = 0 /\ at % 4 = 0 /\ at + size <= GpuSizeOf(s, a[1])
+  IN GpuEncode(s, this, isFit, [kind |-> "clear", buffers |-> <<a[1]>>, textures |-> <<>>, at |-> at, size |-> size])
+GPUCommandEncoder_finish(s, this, a) ==
+  LET slots == Slots(s, this)
+      isFit == slots.isValid /\ slots.phase = "open" /\ slots.groups = 0
+      made == GpuMake(SetSlots(s, this, [phase |-> "ended", commands |-> <<>>]), slots.device, "GPUCommandBuffer", a[1], isFit, N("The encoder is invalid, has ended already or has an open pass or debug group"),
+                      [commands |-> IF isFit THEN slots.commands ELSE <<>>])
+  IN Ok(made.s, made.v)
+GpuPutBytes(s, buffer, at, source, from, size) == SetSlots(s, buffer, [block |-> BlockCopy(Slots(s, buffer).block, at, source, from, size)])
+GpuRun(s, command) ==
+  CASE command.kind = "copy" -> GpuPutBytes(s, command.buffers[1], command.at, Slots(s, command.buffers[2]).block, command.from, command.size)
+    [] command.kind = "clear" -> GpuPutBytes(s, command.buffers[1], command.at, ZeroBlock(command.size), 0, command.size)
+    [] command.kind = "upload" -> GpuUpload(s, command.place, command.size, command.layout, Slots(s, command.buffers[1]).block)
+    [] command.kind = "download" -> GpuDownload(s, command.place, command.size, command.layout, command.buffers[1])
+    [] command.kind = "transfer" -> GpuTransfer(s, command.target, command.source, command.size)
+GpuIsReady(s, command) ==
+  /\ \A i \in DOMAIN command.buffers : Slots(s, command.buffers[i]).phase = "available"
+  /\ \A i \in DOMAIN command.textures : ~Slots(s, command.textures[i]).isDestroyed
+GPUQueue_submit(s, this, a) ==
+  LET device == Slots(s, this).device
+      list == a[1]
+      isFit == /\ Cardinality(Range(list)) = Len(list)
+               /\ \A i \in DOMAIN list : GpuIsUsable(s, list[i], device) /\ \A j \in DOMAIN Slots(s, list[i]).commands : GpuIsReady(s, Slots(s, list[i]).commands[j])
+      Spend(held, one) == SetSlots(held, one, [isValid |-> FALSE, commands |-> <<>>])
+      Submit(held, one) == WebFold(GpuRun, held, Slots(s, one).commands)
+      told == IF isFit THEN WebFold(Submit, s, list) ELSE GpuInvalid(s, device, N("A command buffer is invalid, was submitted before or uses something that is mapped or destroyed"))
+  IN Ok(WebFold(Spend, told, list), Undefined)
+GPUQueue_onSubmittedWorkDone(s, this, a) == DeviceAnswer(s, Undefined)
+GPUQueue_writeBuffer(s, this, a) ==
+  LET buffer == a[1]
+      at == GpuWhole(a[2].value)
+      source == GlSourceOf(s, a[3])
+      skipped == GpuWhole(a[4].value)
+      most == source.length \div source.size
+      count == IF a[5] = Absent THEN most - skipped ELSE GpuWhole(a[5].value)
+      size == count * source.size
+      device == Slots(s, this).device
+      isFit == GpuIsUsable(s, buffer, device) /\ Slots(s, buffer).phase = "available" /\ GpuBufferHas(s, buffer, GpuUses.COPY_DST) /\ at % 4 = 0 /\ at + size <= GpuSizeOf(s, buffer)
+  IN CASE count < 0 \/ skipped + count > most -> WebThrow(s, "OperationError")
+       [] size % 4 # 0 -> WebThrow(s, "OperationError")
+       [] ~isFit -> Ok(GpuInvalid(s, device, N("The buffer or the place of the data isn't fit to be written")), Undefined)
+       [] OTHER -> Ok(GpuPutBytes(s, buffer, at, BufferBlock(s, source.buffer), source.offset + skipped * source.size, size), Undefined)
+GpuIsBlocky(units) == SubSeq(units, 1, 2) = N("bc")
+GpuHasFormat(s, device, format) ==
+  IF GpuIsBlocky(format.value) THEN \E i \in DOMAIN Slots(s, device).features : Slots(s, device).features[i] = N("texture-compression-bc") ELSE WebText(format.value) \in DOMAIN GpuFormats
+GpuPlain(units) == IF Len(units) > 5 /\ SubSeq(units, Len(units) - 4, Len(units)) = N("-srgb") THEN SubSeq(units, 1, Len(units) - 5) ELSE units
+GpuBytes(slots) == GpuFormats[WebText(slots.format)].bytes
+GpuAspects(slots, aspect) ==
+  DOMAIN GpuBytes(slots) \cap (IF aspect.value = N("all") THEN {"color", "depth", "stencil"} ELSE IF aspect.value = N("depth-only") THEN {"depth"} ELSE {"stencil"})
+GpuIsExtent(v) == IF "items" \in DOMAIN v THEN Len(v.items) \in 1..3 ELSE TRUE
+GpuIsOrigin(v) == IF "items" \in DOMAIN v THEN Len(v.items) <= 3 ELSE TRUE
+GpuTriple(v, names) ==
+  IF "items" \in DOMAIN v THEN [i \in 1..3 |-> IF i <= Len(v.items) THEN v.items[i].value ELSE NumFromInt(IF names = GpuSides THEN 1 ELSE 0)] \o <<>> ELSE [i \in 1..3 |-> v[names[i]].value] \o <<>>
+GpuWholes(numbers) == [i \in DOMAIN numbers |-> GpuWhole(numbers[i])] \o <<>>
+GpuIsTexture(size, levels, samples, usage, dimension, format, viewFormats) ==
+  LET uses == GpuFormats[WebText(format)].uses
+      isFlat == dimension = N("2d")
+      isDeep == dimension = N("3d")
+      most == IF isFlat THEN IntegerMax(size[1], size[2]) ELSE IntegerMax(size[1], IntegerMax(size[2], size[3]))
+  IN /\ usage \in 1..63 /\ samples \in {1, 4}
+     /\ \A i \in 1..3 : size[i] > 0
+     /\ CASE isFlat -> size[1] <= GpuLimits.maxTextureDimension2D /\ size[2] <= GpuLimits.maxTextureDimension2D /\ size[3] <= GpuLimits.maxTextureArrayLayers
+          [] isDeep -> most <= GpuLimits.maxTextureDimension3D /\ samples = 1 /\ "3d" \in uses
+          [] OTHER -> size[1] <= GpuLimits.maxTextureDimension1D /\ size[2] = 1 /\ size[3] = 1 /\ samples = 1 /\ "3d" \in uses
+     /\ samples = 4 => levels = 1 /\ size[3] = 1 /\ ~GpuHas(usage, GpuTextureUses.STORAGE_BINDING) /\ GpuHas(usage, GpuTextureUses.RENDER_ATTACHMENT) /\ "multi" \in uses
+     /\ levels = 1 \/ (levels \in 2..14 /\ (isFlat \/ isDeep) /\ most \div 2 ^ (levels - 1) > 0)
+     /\ GpuHas(usage, GpuTextureUses.RENDER_ATTACHMENT) => "drawn" \in uses /\ (isFlat \/ isDeep)
+     /\ GpuHas(usage, GpuTextureUses.STORAGE_BINDING) => "stored" \in uses
+     /\ GpuHas(usage, GpuTextureUses.TRANSIENT_ATTACHMENT) => usage = GpuTextureUses.TRANSIENT_ATTACHMENT + GpuTextureUses.RENDER_ATTACHMENT /\ viewFormats = <<>> /\ isFlat /\ levels = 1 /\ size[3] = 1
+     /\ \A i \in DOMAIN viewFormats : GpuPlain(viewFormats[i]) = GpuPlain(format)
+GPUDevice_createTexture(s, this, a) ==
+  LET format == a[1]["format"]
+      size == GpuTriple(a[1]["size"], GpuSides)
+      levels == GpuWhole(a[1]["mipLevelCount"].value)
+      viewFormats == [i \in DOMAIN a[1]["viewFormats"] |-> a[1]["viewFormats"][i].value] \o <<>>
+      isFit == GpuIsTexture(GpuWholes(size), levels, GpuWhole(a[1]["sampleCount"].value), GpuWhole(a[1]["usage"].value), a[1]["dimension"].value, format.value, viewFormats)
+      made == GpuMake(s, this, "GPUTexture", a[1], isFit, N("The size, the format or the usage of a texture isn't allowed"),
+                      [size |-> size, levels |-> a[1]["mipLevelCount"].value, samples |-> a[1]["sampleCount"].value, usage |-> a[1]["usage"].value, dimension |-> a[1]["dimension"].value, format |-> format.value,
+                       viewFormats |-> viewFormats, isDestroyed |-> FALSE, planes |-> IF isFit THEN [aspect \in DOMAIN GpuFormats[WebText(format.value)].bytes |-> [level \in 1..levels |-> Absent] \o <<>>] ELSE <<>>])
+  IN CASE ~GpuIsExtent(a[1]["size"]) \/ ~GpuHasFormat(s, this, format) \/ (\E i \in DOMAIN a[1]["viewFormats"] : ~GpuHasFormat(s, this, a[1]["viewFormats"][i])) -> ThrowTypeError(s)
+       [] GpuIsBlocky(format.value) -> WebStopWhere("a WebGPU texture with a compressed format")
+       [] OTHER -> Ok(made.s, made.v)
+GPUTexture_get_width(s, this) == Ok(s, Num(Slots(s, this).size[1]))
+GPUTexture_get_height(s, this) == Ok(s, Num(Slots(s, this).size[2]))
+GPUTexture_get_depthOrArrayLayers(s, this) == Ok(s, Num(Slots(s, this).size[3]))
+GPUTexture_get_mipLevelCount(s, this) == Ok(s, Num(Slots(s, this).levels))
+GPUTexture_get_sampleCount(s, this) == Ok(s, Num(Slots(s, this).samples))
+GPUTexture_get_dimension(s, this) == Ok(s, Str(Slots(s, this).dimension))
+GPUTexture_get_format(s, this) == Ok(s, Str(Slots(s, this).format))
+GPUTexture_get_usage(s, this) == Ok(s, Num(Slots(s, this).usage))
+GPUTexture_get_textureBindingViewDimension(s, this) == Ok(s, Undefined)
+GPUTexture_destroy(s, this, a) == Ok(SetSlots(s, this, [isDestroyed |-> TRUE, planes |-> <<>>]), Undefined)
+GPUTexture_createView(s, this, a) ==
+  LET slots == Slots(s, this)
+      given == a[1]
+      Given(name, other) == IF name \in DOMAIN given THEN GpuWhole(given[name].value) ELSE other
+      aspects == GpuAspects(slots, given["aspect"])
+      \* The format of the one aspect that the page asks for (§26.1.2).
+      own == IF given["aspect"].value = N("all") \/ aspects = {} THEN slots.format ELSE IF aspects = {"stencil"} THEN N("stencil8") ELSE IF slots.format = N("depth24plus-stencil8") THEN N("depth24plus") ELSE slots.format
+      format == IF "format" \in DOMAIN given THEN given["format"].value ELSE own
+      layers == IF slots.dimension = N("2d") THEN GpuWhole(slots.size[3]) ELSE 1
+      dimension == IF "dimension" \in DOMAIN given THEN given["dimension"].value ELSE IF slots.dimension = N("2d") /\ layers > 1 THEN N("2d-array") ELSE slots.dimension
+      level == GpuWhole(given["baseMipLevel"].value)
+      levels == Given("mipLevelCount", GpuWhole(slots.levels) - level)
+      layer == GpuWhole(given["baseArrayLayer"].value)
+      count == Given("arrayLayerCount", IF dimension = N("cube") THEN 6 ELSE IF dimension \in {N("2d-array"), N("cube-array")} THEN layers - layer ELSE 1)
+      whole == GpuWhole(slots.usage)
+      usage == IF GpuWhole(given["usage"].value) = 0 THEN whole ELSE GpuWhole(given["usage"].value)
+      uses == GpuFormats[WebText(format)].uses
+      swizzle == given["swizzle"].value
+      isCube == dimension \in {N("cube"), N("cube-array")}
+      isFit == /\ GpuIsUsable(s, this, slots.device) /\ aspects # {}
+               /\ IF given["aspect"].value = N("all") THEN format = slots.format \/ format \in Range(slots.viewFormats) ELSE format = own
+               /\ swizzle = N("rgba")
+               /\ usage < 64 /\ \A flag \in Range(GpuTextureUses) : GpuHas(usage, flag) => GpuHas(whole, flag)
+               /\ GpuHas(whole, GpuTextureUses.TRANSIENT_ATTACHMENT) => usage = whole
+               /\ GpuHas(usage, GpuTextureUses.RENDER_ATTACHMENT) => "drawn" \in uses
+               /\ GpuHas(usage, GpuTextureUses.STORAGE_BINDING) => "stored" \in uses
+               /\ levels > 0 /\ level + levels <= GpuWhole(slots.levels) /\ count > 0 /\ layer + count <= layers
+               /\ GpuWhole(slots.samples) > 1 => dimension = N("2d")
+               /\ slots.dimension = (IF dimension \in {N("1d"), N("3d")} THEN dimension ELSE N("2d"))
+               /\ dimension \in {N("1d"), N("2d"), N("3d")} => count = 1
+               /\ isCube => slots.size[1] = slots.size[2] /\ (IF dimension = N("cube") THEN count = 6 ELSE count % 6 = 0)
+      made == GpuMake(s, slots.device, "GPUTextureView", given, isFit, N("The texture has no such view"), <<>>)
+  IN IF Len(swizzle) # 4 \/ ~(Range(swizzle) \subseteq Range(N("rgba01"))) THEN ThrowTypeError(s)
+     ELSE IF "format" \in DOMAIN given /\ (IF "format" \in DOMAIN given THEN ~GpuHasFormat(s, slots.device, given["format"]) ELSE FALSE) THEN ThrowTypeError(s)
+     ELSE Ok(made.s, made.v)
+GPUDevice_createSampler(s, this, a) ==
+  LET least == a[1]["lodMinClamp"].value
+      ratio == GpuWhole(a[1]["maxAnisotropy"].value)
+      isFit == /\ ~NumLess(least, NumFromInt(0)) /\ ~NumLess(a[1]["lodMaxClamp"].value, least) /\ ratio > 0
+               /\ ratio > 1 => \A name \in {"magFilter", "minFilter", "mipmapFilter"} : a[1][name].value = N("linear")
+      made == GpuMake(s, this, "GPUSampler", a[1], isFit, N("The levels or the filters of a sampler aren't allowed"), <<>>)
+  IN Ok(made.s, made.v)
+GpuLevelSize(slots, level) ==
+  LET size == GpuWholes(slots.size)
+      Cut(i) == IntegerMax(1, size[i] \div 2 ^ level)
+  IN <<Cut(1), Cut(2), IF slots.dimension = N("3d") THEN Cut(3) ELSE size[3]>>
+GpuIsPlace(s, device, info, size, use) ==
+  LET slots == Slots(s, info["texture"])
+      level == GpuWhole(info["mipLevel"].value)
+      at == GpuWholes(GpuTriple(info["origin"], GpuAxes))
+      side == GpuLevelSize(slots, level)
+  IN /\ GpuIsUsable(s, info["texture"], device) /\ GpuHas(GpuWhole(slots.usage), use)
+     /\ level < GpuWhole(slots.levels)
+     /\ GpuAspects(slots, info["aspect"]) # {}
+     /\ \A i \in 1..3 : at[i] + size[i] <= side[i]
+     /\ GpuWhole(slots.samples) > 1 \/ "color" \notin DOMAIN GpuBytes(slots) => size[1] = side[1] /\ size[2] = side[2]
+GpuIsCopied(slots, aspect, use) ==
+  CASE aspect # "depth" -> TRUE
+    [] slots.format = N("depth16unorm") -> TRUE
+    [] OTHER -> slots.format = N("depth32float") /\ use = GpuTextureUses.COPY_SRC
+GpuIsLinear(layout, size, bytes, most) ==
+  LET hasRow == "bytesPerRow" \in DOMAIN layout
+      hasImage == "rowsPerImage" \in DOMAIN layout
+      row == IF hasRow THEN layout["bytesPerRow"].value ELSE NumFromInt(0)
+      image == IF hasImage THEN layout["rowsPerImage"].value ELSE NumFromInt(0)
+      last == NumFromInt(size[1] * bytes)
+      images == IF size[3] = 0 THEN NumFromInt(0) ELSE NumMul(NumMul(row, image), NumFromInt(size[3] - 1))
+      rows == IF size[3] = 0 \/ size[2] = 0 THEN NumFromInt(0) ELSE NumAdd(NumMul(row, NumFromInt(size[2] - 1)), last)
+  IN /\ size[2] > 1 => hasRow
+     /\ size[3] > 1 => hasRow /\ hasImage
+     /\ hasRow => ~NumLess(row, last)
+     /\ hasImage => ~NumLess(image, NumFromInt(size[2]))
+     /\ ~NumLess(NumFromInt(most), NumAdd(layout["offset"].value, NumAdd(images, rows)))
+GpuIsTexels(s, device, info, layout, most, size, use) ==
+  LET slots == Slots(s, info["texture"])
+      aspects == GpuAspects(slots, info["aspect"])
+      aspect == CHOOSE one \in aspects : TRUE
+  IN /\ GpuIsPlace(s, device, info, size, use) /\ GpuWhole(slots.samples) = 1
+     /\ Cardinality(aspects) = 1 /\ GpuIsCopied(slots, aspect, use)
+     /\ GpuIsLinear(layout, size, GpuBytes(slots)[aspect], most)
+GpuIsAligned(s, info, layout) ==
+  LET bytes == GpuBytes(Slots(s, info["texture"])) IN
+  /\ "bytesPerRow" \in DOMAIN layout => GpuWhole(NumRem(layout["bytesPerRow"].value, NumFromInt(256))) = 0
+  /\ GpuWhole(layout["offset"].value) % (IF "color" \in DOMAIN bytes THEN bytes["color"] ELSE 4) = 0
+GpuPlaceOf(s, info) ==
+  [texture |-> info["texture"], aspects |-> GpuAspects(Slots(s, info["texture"]), info["aspect"]), level |-> GpuWhole(info["mipLevel"].value), at |-> GpuWholes(GpuTriple(info["origin"], GpuAxes))]
+GpuLayoutOf(layout) ==
+  [offset |-> GpuWhole(layout["offset"].value), row |-> IF "bytesPerRow" \in DOMAIN layout THEN GpuWhole(layout["bytesPerRow"].value) ELSE 0,
+   image |-> IF "rowsPerImage" \in DOMAIN layout THEN GpuWhole(layout["rowsPerImage"].value) ELSE 0]
+GpuLayoutAt(layout, row, image) == layout.offset + image * layout.image * layout.row + row * layout.row
+GpuPlane(s, place, aspect) ==
+  LET slots == Slots(s, place.texture)
+      side == GpuLevelSize(slots, place.level)
+      bytes == GpuBytes(slots)[aspect]
+      size == NumMul(NumFromInt(side[1] * side[2]), NumFromInt(side[3] * bytes))
+  IN CASE slots.planes[aspect][place.level + 1] # Absent -> slots.planes[aspect][place.level + 1]
+       [] GpuWhole(size) = GpuMost -> WebStopWhere("a WebGPU texture with a level of more than 1 GiB")
+       [] OTHER -> ZeroBlock(NumToInt(size))
+GpuPlaneAt(s, place, aspect, row, image) ==
+  LET slots == Slots(s, place.texture)
+      side == GpuLevelSize(slots, place.level)
+  IN (((place.at[3] + image) * side[2] + place.at[2] + row) * side[1] + place.at[1]) * GpuBytes(slots)[aspect]
+GpuPutPlane(s, place, aspect, block) == SetSlots(s, place.texture, [planes |-> [Slots(s, place.texture).planes EXCEPT ![aspect][place.level + 1] = block]])
+GpuUpload(s, place, size, layout, source) ==
+  LET aspect == CHOOSE one \in place.aspects : TRUE
+      To(row, image) == GpuPlaneAt(s, place, aspect, row, image)
+      From(row, image) == GpuLayoutAt(layout, row, image)
+  IN GpuPutPlane(s, place, aspect, GpuRows(GpuPlane(s, place, aspect), source, size, GpuBytes(Slots(s, place.texture))[aspect], To, From))
+GpuDownload(s, place, size, layout, buffer) ==
+  LET aspect == CHOOSE one \in place.aspects : TRUE
+      To(row, image) == GpuLayoutAt(layout, row, image)
+      From(row, image) == GpuPlaneAt(s, place, aspect, row, image)
+  IN SetSlots(s, buffer, [block |-> GpuRows(Slots(s, buffer).block, GpuPlane(s, place, aspect), size, GpuBytes(Slots(s, place.texture))[aspect], To, From)])
+GpuTransfer(s, target, source, size) ==
+  LET Put(held, aspect) ==
+        LET To(row, image) == GpuPlaneAt(s, target, aspect, row, image)
+            From(row, image) == GpuPlaneAt(s, source, aspect, row, image)
+        IN GpuPutPlane(held, target, aspect, GpuRows(GpuPlane(s, target, aspect), GpuPlane(s, source, aspect), size, GpuBytes(Slots(s, source.texture))[aspect], To, From))
+  IN WebFold(Put, s, SelectSeq(<<"color", "depth", "stencil">>, LAMBDA aspect : aspect \in source.aspects))
+GPUCommandEncoder_copyBufferToTexture(s, this, a) ==
+  LET size == GpuWholes(GpuTriple(a[3], GpuSides))
+      device == Slots(s, this).device
+      buffer == a[1]["buffer"]
+      isFit == /\ GpuIsUsable(s, buffer, device) /\ GpuBufferHas(s, buffer, GpuUses.COPY_SRC) /\ GpuIsAligned(s, a[2], a[1])
+               /\ GpuIsTexels(s, device, a[2], a[1], GpuSizeOf(s, buffer), size, GpuTextureUses.COPY_DST)
+  IN IF ~GpuIsOrigin(a[2]["origin"]) \/ ~GpuIsExtent(a[3]) THEN ThrowTypeError(s)
+     ELSE GpuEncode(s, this, isFit, [kind |-> "upload", buffers |-> <<buffer>>, textures |-> <<a[2]["texture"]>>, place |-> GpuPlaceOf(s, a[2]), layout |-> GpuLayoutOf(a[1]), size |-> size])
+GPUCommandEncoder_copyTextureToBuffer(s, this, a) ==
+  LET size == GpuWholes(GpuTriple(a[3], GpuSides))
+      device == Slots(s, this).device
+      buffer == a[2]["buffer"]
+      isFit == /\ GpuIsUsable(s, buffer, device) /\ GpuBufferHas(s, buffer, GpuUses.COPY_DST) /\ GpuIsAligned(s, a[1], a[2])
+               /\ GpuIsTexels(s, device, a[1], a[2], GpuSizeOf(s, buffer), size, GpuTextureUses.COPY_SRC)
+  IN IF ~GpuIsOrigin(a[1]["origin"]) \/ ~GpuIsExtent(a[3]) THEN ThrowTypeError(s)
+     ELSE GpuEncode(s, this, isFit, [kind |-> "download", buffers |-> <<buffer>>, textures |-> <<a[1]["texture"]>>, place |-> GpuPlaceOf(s, a[1]), layout |-> GpuLayoutOf(a[2]), size |-> size])
+GPUCommandEncoder_copyTextureToTexture(s, this, a) ==
+  LET size == GpuWholes(GpuTriple(a[3], GpuSides))
+      device == Slots(s, this).device
+      from == Slots(s, a[1]["texture"])
+      to == Slots(s, a[2]["texture"])
+      source == GpuPlaceOf(s, a[1])
+      target == GpuPlaceOf(s, a[2])
+      isApart == source.at[3] + size[3] <= target.at[3] \/ target.at[3] + size[3] <= source.at[3]
+      isFit == /\ GpuIsPlace(s, device, a[1], size, GpuTextureUses.COPY_SRC) /\ GpuIsPlace(s, device, a[2], size, GpuTextureUses.COPY_DST)
+               /\ from.samples = to.samples /\ GpuPlain(from.format) = GpuPlain(to.format)
+               /\ source.aspects = DOMAIN GpuBytes(from) /\ target.aspects = DOMAIN GpuBytes(to)
+               /\ source.texture # target.texture \/ source.level # target.level \/ (from.dimension = N("2d") /\ isApart)
+  IN IF ~GpuIsOrigin(a[1]["origin"]) \/ ~GpuIsOrigin(a[2]["origin"]) \/ ~GpuIsExtent(a[3]) THEN ThrowTypeError(s)
+     ELSE GpuEncode(s, this, isFit, [kind |-> "transfer", buffers |-> <<>>, textures |-> <<source.texture, target.texture>>, source |-> source, target |-> target, size |-> size])
+GPUQueue_writeTexture(s, this, a) ==
+  LET size == GpuWholes(GpuTriple(a[4], GpuSides))
+      device == Slots(s, this).device
+      data == GlSourceOf(s, a[2])
+      layout == GpuLayoutOf(a[3])
+      isFit == ~Slots(s, a[1]["texture"]).isDestroyed /\ GpuIsTexels(s, device, a[1], a[3], data.length, size, GpuTextureUses.COPY_DST)
+  IN CASE ~GpuIsOrigin(a[1]["origin"]) \/ ~GpuIsExtent(a[4]) -> ThrowTypeError(s)
+       [] ~isFit -> Ok(GpuInvalid(s, device, N("The texture, the layout of the data or the size isn't fit for a copy")), Undefined)
+       [] OTHER -> Ok(GpuUpload(s, GpuPlaceOf(s, a[1]), size, [layout EXCEPT !.offset = @ + data.offset], BufferBlock(s, data.buffer)), Undefined)
+GpuIsLimit(units) == (\A i \in DOMAIN units : units[i] \in 48..57 \cup 65..90 \cup 97..122) /\ WebText(units) \in DOMAIN GpuLimits
+GpuIsPower(number) == \E power \in 0..31 : NumEqual(number, NumExp(NumFromInt(2), NumFromInt(power)))
+GpuIsGranted(units, number) ==
+  LET best == NumFromInt(GpuLimits[WebText(units)]) IN
+  IF units \in {N("minUniformBufferOffsetAlignment"), N("minStorageBufferOffsetAlignment")} THEN ~NumLess(number, best) /\ GpuIsPower(number) ELSE ~NumLess(best, number)
+GpuSet(s, this, key, name, list) ==
+  LET set == Alloc(s, MakeObject(Intrinsic(s, "SetPrototype"), "set", [setData |-> [i \in DOMAIN list |-> Str(list[i])] \o <<>>]))
+  IN IF key \in DOMAIN Slots(s, this) THEN Ok(s, Slots(s, this)[key]) ELSE WebSame(set.s, this, key, name, [backing |-> set.v])
+Navigator_get_gpu(s, this) == WebSame(s, this, "gpu", "GPU", [realm |-> WebHomeOf(s, this)])
+WorkerNavigator_get_gpu(s, this) == Navigator_get_gpu(s, this)
+GPU_get_wgslLanguageFeatures(s, this) == GpuSet(s, this, "language", "WGSLLanguageFeatures", <<>>)
+GPU_getPreferredCanvasFormat(s, this, a) == Ok(s, Str(N("bgra8unorm")))
+GPU_requestAdapter(s, this, a) ==
+  LET made == WebAlloc(s, "GPUAdapter", [realm |-> WebHomeOf(s, this), isConsumed |-> FALSE]) IN
+  IF a[1]["featureLevel"].value \in {N("core"), N("compatibility")} THEN DeviceAnswer(made.s, made.v) ELSE DeviceAnswer(s, Null)
+GPUAdapter_get_features(s, this) == GpuSet(s, this, "featureSet", "GPUSupportedFeatures", GpuFeatures)
+GPUAdapter_get_limits(s, this) == WebSame(s, this, "limits", "GPUSupportedLimits", <<>>)
+GPUAdapter_get_info(s, this) == WebSame(s, this, "info", "GPUAdapterInfo", <<>>)
+GPUAdapterInfo_get_vendor(s, this) == Ok(s, Str(<<>>))
+GPUAdapterInfo_get_architecture(s, this) == Ok(s, Str(<<>>))
+GPUAdapterInfo_get_device(s, this) == Ok(s, Str(<<>>))
+GPUAdapterInfo_get_description(s, this) == Ok(s, Str(<<>>))
+GPUAdapterInfo_get_subgroupMinSize(s, this) == Ok(s, IntV(4))
+GPUAdapterInfo_get_subgroupMaxSize(s, this) == Ok(s, IntV(128))
+GPUAdapterInfo_get_isFallbackAdapter(s, this) == Ok(s, True)
+GPUSupportedLimits_get_maxTextureDimension1D(s, this) == Ok(s, IntV(GpuLimits.maxTextureDimension1D))
+GPUSupportedLimits_get_maxTextureDimension2D(s, this) == Ok(s, IntV(GpuLimits.maxTextureDimension2D))
+GPUSupportedLimits_get_maxTextureDimension3D(s, this) == Ok(s, IntV(GpuLimits.maxTextureDimension3D))
+GPUSupportedLimits_get_maxTextureArrayLayers(s, this) == Ok(s, IntV(GpuLimits.maxTextureArrayLayers))
+GPUSupportedLimits_get_maxBindGroups(s, this) == Ok(s, IntV(GpuLimits.maxBindGroups))
+GPUSupportedLimits_get_maxBindGroupsPlusVertexBuffers(s, this) == Ok(s, IntV(GpuLimits.maxBindGroupsPlusVertexBuffers))
+GPUSupportedLimits_get_maxImmediateSize(s, this) == Ok(s, IntV(GpuLimits.maxImmediateSize))
+GPUSupportedLimits_get_maxBindingsPerBindGroup(s, this) == Ok(s, IntV(GpuLimits.maxBindingsPerBindGroup))
+GPUSupportedLimits_get_maxDynamicUniformBuffersPerPipelineLayout(s, this) == Ok(s, IntV(GpuLimits.maxDynamicUniformBuffersPerPipelineLayout))
+GPUSupportedLimits_get_maxDynamicStorageBuffersPerPipelineLayout(s, this) == Ok(s, IntV(GpuLimits.maxDynamicStorageBuffersPerPipelineLayout))
+GPUSupportedLimits_get_maxSampledTexturesPerShaderStage(s, this) == Ok(s, IntV(GpuLimits.maxSampledTexturesPerShaderStage))
+GPUSupportedLimits_get_maxSamplersPerShaderStage(s, this) == Ok(s, IntV(GpuLimits.maxSamplersPerShaderStage))
+GPUSupportedLimits_get_maxStorageBuffersPerShaderStage(s, this) == Ok(s, IntV(GpuLimits.maxStorageBuffersPerShaderStage))
+GPUSupportedLimits_get_maxStorageBuffersInVertexStage(s, this) == Ok(s, IntV(GpuLimits.maxStorageBuffersInVertexStage))
+GPUSupportedLimits_get_maxStorageBuffersInFragmentStage(s, this) == Ok(s, IntV(GpuLimits.maxStorageBuffersInFragmentStage))
+GPUSupportedLimits_get_maxStorageTexturesPerShaderStage(s, this) == Ok(s, IntV(GpuLimits.maxStorageTexturesPerShaderStage))
+GPUSupportedLimits_get_maxStorageTexturesInVertexStage(s, this) == Ok(s, IntV(GpuLimits.maxStorageTexturesInVertexStage))
+GPUSupportedLimits_get_maxStorageTexturesInFragmentStage(s, this) == Ok(s, IntV(GpuLimits.maxStorageTexturesInFragmentStage))
+GPUSupportedLimits_get_maxUniformBuffersPerShaderStage(s, this) == Ok(s, IntV(GpuLimits.maxUniformBuffersPerShaderStage))
+GPUSupportedLimits_get_maxUniformBufferBindingSize(s, this) == Ok(s, IntV(GpuLimits.maxUniformBufferBindingSize))
+GPUSupportedLimits_get_maxStorageBufferBindingSize(s, this) == Ok(s, IntV(GpuLimits.maxStorageBufferBindingSize))
+GPUSupportedLimits_get_minUniformBufferOffsetAlignment(s, this) == Ok(s, IntV(GpuLimits.minUniformBufferOffsetAlignment))
+GPUSupportedLimits_get_minStorageBufferOffsetAlignment(s, this) == Ok(s, IntV(GpuLimits.minStorageBufferOffsetAlignment))
+GPUSupportedLimits_get_maxVertexBuffers(s, this) == Ok(s, IntV(GpuLimits.maxVertexBuffers))
+GPUSupportedLimits_get_maxBufferSize(s, this) == Ok(s, IntV(GpuLimits.maxBufferSize))
+GPUSupportedLimits_get_maxVertexAttributes(s, this) == Ok(s, IntV(GpuLimits.maxVertexAttributes))
+GPUSupportedLimits_get_maxVertexBufferArrayStride(s, this) == Ok(s, IntV(GpuLimits.maxVertexBufferArrayStride))
+GPUSupportedLimits_get_maxInterStageShaderVariables(s, this) == Ok(s, IntV(GpuLimits.maxInterStageShaderVariables))
+GPUSupportedLimits_get_maxColorAttachments(s, this) == Ok(s, IntV(GpuLimits.maxColorAttachments))
+GPUSupportedLimits_get_maxColorAttachmentBytesPerSample(s, this) == Ok(s, IntV(GpuLimits.maxColorAttachmentBytesPerSample))
+GPUSupportedLimits_get_maxComputeWorkgroupStorageSize(s, this) == Ok(s, IntV(GpuLimits.maxComputeWorkgroupStorageSize))
+GPUSupportedLimits_get_maxComputeInvocationsPerWorkgroup(s, this) == Ok(s, IntV(GpuLimits.maxComputeInvocationsPerWorkgroup))
+GPUSupportedLimits_get_maxComputeWorkgroupSizeX(s, this) == Ok(s, IntV(GpuLimits.maxComputeWorkgroupSizeX))
+GPUSupportedLimits_get_maxComputeWorkgroupSizeY(s, this) == Ok(s, IntV(GpuLimits.maxComputeWorkgroupSizeY))
+GPUSupportedLimits_get_maxComputeWorkgroupSizeZ(s, this) == Ok(s, IntV(GpuLimits.maxComputeWorkgroupSizeZ))
+GPUSupportedLimits_get_maxComputeWorkgroupsPerDimension(s, this) == Ok(s, IntV(GpuLimits.maxComputeWorkgroupsPerDimension))
+GPUAdapter_requestDevice(s, this, a) ==
+  LET descriptor == a[1]
+      asked == descriptor["requiredFeatures"]
+      wanted == SelectSeq(descriptor["requiredLimits"], LAMBDA pair : pair[2] # Undefined)
+      features == SelectSeq(GpuFeatures, LAMBDA one : one = GpuCore \/ \E i \in DOMAIN asked : asked[i].value = one)
+      isServed == \A i \in DOMAIN wanted : IF GpuIsLimit(wanted[i][1].value) THEN GpuIsGranted(wanted[i][1].value, wanted[i][2].value) ELSE FALSE
+      lost == StreamNewPromise(SetSlots(s, this, [isConsumed |-> TRUE]))
+      made == WebAlloc(lost.s, "GPUDevice", DeviceTarget @@ [realm |-> WebHomeOf(s, this), label |-> descriptor["label"].value, lost |-> lost.v, features |-> features, isLost |-> FALSE, scopes |-> <<>>, mapped |-> <<>>])
+      queue == WebAlloc(made.s, "GPUQueue", [device |-> made.v, isValid |-> TRUE, label |-> descriptor["defaultQueue"]["label"].value])
+  IN CASE \E i \in DOMAIN asked : asked[i].value \notin Range(GpuFeatures) -> DeviceBad(s)
+       [] Slots(s, this).isConsumed \/ ~isServed -> DeviceRefused(s, "OperationError")
+       [] OTHER -> DeviceAnswer(SetSlots(queue.s, made.v, [queue |-> queue.v]), made.v)
+GPUObjectBase_get_label(s, this) == Ok(s, Str(Slots(s, this).label))
+GPUObjectBase_set_label(s, this, v) == Ok(SetSlots(s, this, [label |-> v.value]), Undefined)
+GPUDevice_get_features(s, this) == GpuSet(s, this, "featureSet", "GPUSupportedFeatures", Slots(s, this).features)
+GPUDevice_get_limits(s, this) == WebSame(s, this, "limits", "GPUSupportedLimits", <<>>)
+GPUDevice_get_adapterInfo(s, this) == WebSame(s, this, "info", "GPUAdapterInfo", <<>>)
+GPUDevice_get_queue(s, this) == Ok(s, Slots(s, this).queue)
+GPUDevice_get_lost(s, this) == Ok(s, Slots(s, this).lost)
+GPUDevice_destroy(s, this, a) ==
+  LET info == WebAlloc(SetSlots(WebFold(GpuUnmapped, s, Slots(s, this).mapped), this, [isLost |-> TRUE, scopes |-> <<>>]), "GPUDeviceLostInfo", [reason |-> N("destroyed"), message |-> N("The page destroyed the device")])
+  IN Ok(IF Slots(s, this).isLost THEN s ELSE DeviceAfter(info.s, Slots(s, this).lost, info.v), Undefined)
+GPUDeviceLostInfo_get_reason(s, this) == Ok(s, Str(Slots(s, this).reason))
+GPUDeviceLostInfo_get_message(s, this) == Ok(s, Str(Slots(s, this).message))
+GpuInvalid(s, device, message) ==
+  LET slots == Slots(s, device)
+      fitting == {i \in DOMAIN slots.scopes : slots.scopes[i].filter = N("validation")}
+      inner == CHOOSE i \in fitting : \A other \in fitting : other <= i
+      error == WebAlloc(s, "GPUValidationError", [message |-> message])
+  IN CASE slots.isLost -> s
+       [] fitting = {} -> WebAddTimer(error.s, NumFromInt(0), [kind |-> "event", target |-> device, iface |-> "GPUUncapturedErrorEvent", type |-> N("uncapturederror"), init |-> [cancelable |-> True, error |-> error.v]]).s
+       [] slots.scopes[inner].error # Null -> s
+       [] OTHER -> SetSlots(error.s, device, [scopes |-> [slots.scopes EXCEPT ![inner].error = error.v]])
+GPUDevice_pushErrorScope(s, this, a) ==
+  LET slots == Slots(s, this) IN Ok(IF slots.isLost THEN s ELSE SetSlots(s, this, [scopes |-> Append(slots.scopes, [filter |-> a[1].value, error |-> Null])]), Undefined)
+GPUDevice_popErrorScope(s, this, a) ==
+  LET slots == Slots(s, this)
+      count == Len(slots.scopes)
+  IN CASE slots.isLost -> DeviceAnswer(s, Null)
+       [] count = 0 -> DeviceRefused(s, "OperationError")
+       [] OTHER -> DeviceAnswer(SetSlots(s, this, [scopes |-> SubSeq(slots.scopes, 1, count - 1)]), slots.scopes[count].error)
+GPUError_get_message(s, this) == Ok(s, Str(Slots(s, this).message))
+GPUValidationError_new(s, this, a) == Ok(SetSlots(s, this, [message |-> a[1].value]), this)
+GPUOutOfMemoryError_new(s, this, a) == GPUValidationError_new(s, this, a)
+GPUInternalError_new(s, this, a) == GPUValidationError_new(s, this, a)
+GPUUncapturedErrorEvent_get_error(s, this) == WebEventGet(s, this, "error", Null)
 SocketProtocols(v) == IF v = Absent THEN <<>> ELSE IF "type" \notin DOMAIN v THEN <<>> ELSE IF v.type = "string" THEN <<v.value>> ELSE [i \in DOMAIN v.items |-> v.items[i].value]
 WebSocket_new(s, this, a) ==
   LET parsed == WebParseUrl(a[1].value, WebBaseUrl(s, WebPage(s).document))
