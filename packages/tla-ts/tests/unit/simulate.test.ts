@@ -61,6 +61,68 @@ it("keeps the level of a state that repeats its predecessor once an invariant re
   ]);
 });
 
+describe.each([false, true])("with isGenerating %s", (isGenerating) => {
+  const simulatePrimed = (condition: string) => {
+    const prints: string[] = [];
+    const status = simulate({
+      source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1 /\\ ${condition}\nInv == x < 2\n====`,
+      config: `${SAFETY_CONFIG}\nCHECK_DEADLOCK FALSE`,
+      seed: 1n,
+      traceDepth: 6,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating,
+      scheduler: "random",
+      onSimulation: () => {},
+      onPrint: (text) => prints.push(text),
+    });
+    return { status, prints };
+  };
+
+  it.each([`TLCGet("level")' > 0`, `TLCGet("level")' = TLCGet("level") + 1`, "Len(Trace') > 1"])(
+    "takes the steps that %s allows, as TLC's Simulator does",
+    (condition) => {
+      expect(simulatePrimed(condition).status).toBe(12);
+    },
+  );
+
+  it("takes no step whose ENABLED needs a primed level above 1, as TLC's Simulator does", () => {
+    expect(simulatePrimed(`ENABLED (x' = x + 1 /\\ TLCGet("level")' > 1)`).status).toBe(0);
+  });
+
+  it("reads a primed level and Trace as those of the successor that Next computes, as TLC's Simulator does", () => {
+    expect(
+      simulatePrimed(
+        `PrintT(<<TLCGet("level"), TLCGet("level")', Len(Trace), Len(Trace'), Trace'[Len(Trace')].x, Trace'[1]._action.name>>)`,
+      ).prints,
+    ).toEqual(['<<1, 2, 1, 2, 1, "Init">>', '<<2, 3, 2, 3, 2, "Init">>']);
+  });
+});
+
+// Deviation from TLC: in the second step, whose state repeats the first, TLC's primed level drops to 2 after Trace' is read.
+it("keeps the primed level when a step reads Trace' after a stuttering step, unlike TLC", () => {
+  const prints: string[] = [];
+  const levels = `TLCGet("level"), TLCGet("level")'`;
+  simulate({
+    source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = (IF TLCGet("level") = 1 THEN x ELSE x + 1) /\\ PrintT(<<x, ${levels}, Len(Trace'), ${levels}>>)\n====`,
+    config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    seed: 1n,
+    traceDepth: 6,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => prints.push(text),
+  });
+  expect(prints).toEqual([
+    "<<0, 1, 2, 1, 1, 2>>",
+    "<<0, 2, 3, 2, 2, 3>>",
+    "<<1, 3, 4, 3, 2, 3>>",
+    "<<2, 3, 4, 4, 3, 4>>",
+  ]);
+});
+
 // Deviation from TLC: it throws a NullPointerException in TLCExt#getTrace.
 it("reads Trace in the initial predicate as the state itself, unlike TLC", () => {
   const prints: string[] = [];

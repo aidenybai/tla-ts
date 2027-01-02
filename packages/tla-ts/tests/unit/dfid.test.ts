@@ -426,6 +426,83 @@ it("reads Trace as the states on the path to the state, unlike TLC", () => {
   expect(prints).toEqual(["<<[x |-> 0]>>", "<<[x |-> 0]>>", "<<[x |-> 0], [x |-> 1]>>"]);
 });
 
+// Deviation from TLC: the depth-first search fails to read Trace past an initial state, so these are the traces of TLC's breadth-first search.
+it("reads a primed Trace as the states on the path to the successor", () => {
+  const prints: string[] = [];
+  checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1 /\\ PrintT(Trace')\n====",
+    config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    maxDepth: 3,
+    onPrint: (text) => prints.push(text),
+    onOutput: () => {},
+  });
+  expect(prints).toEqual([
+    "<<[x |-> 0], [x |-> 1]>>",
+    "<<[x |-> 0], [x |-> 1]>>",
+    "<<[x |-> 0], [x |-> 1], [x |-> 2]>>",
+  ]);
+});
+
+it.each([
+  { version: undefined, levels: ["<<1, 2>>", "<<1, 2>>", "<<2, 3>>"] },
+  { version: "1.7.4" as const, levels: ["<<1, 1>>", "<<1, 1>>", "<<2, 2>>"] },
+])('reads TLCGet("level") and its primed value in Next with version $version', (example) => {
+  const prints: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x\' = x + 1 /\\ PrintT(<<TLCGet("level"), TLCGet("level")\'>>)\n====',
+    config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    version: example.version,
+    maxDepth: 3,
+    onPrint: (text) => prints.push(text),
+    onOutput: () => {},
+  });
+  expect(prints).toEqual(example.levels);
+});
+
+it.each(["INVARIANT", "CONSTRAINT"])(
+  "gives an %s on an initial state level 0 with version 1.7.4, as TLC 1.7.4's breadth-first search does",
+  (kind) => {
+    const prints: string[] = [];
+    checkDepthFirst({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x\' = x + 1\nSee == PrintT(<<x, TLCGet("level")>>)\n====',
+      config: `INIT Init\nNEXT Next\n${kind} See\nCHECK_DEADLOCK FALSE`,
+      version: "1.7.4",
+      maxDepth: 3,
+      onPrint: (text) => prints.push(text),
+      onOutput: () => {},
+    });
+    expect([...new Set(prints)]).toEqual(["<<0, 0>>", "<<1, 1>>", "<<2, 2>>"]);
+  },
+);
+
+it.each([`TLCGet("level")' > 0`, `TLCGet("level")' = TLCGet("level") + 1`, "Len(Trace') > 1"])(
+  "takes the steps that %s allows",
+  (condition) => {
+    expect(
+      checkDepthFirst({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1 /\\ ${condition}\nInv == x < 2\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        maxDepth: 6,
+        onOutput: () => {},
+      }),
+    ).toBe(12);
+  },
+);
+
+it("takes no step whose ENABLED needs a primed level above 1, as TLC's DFIDWorker does", () => {
+  expect(
+    checkDepthFirst({
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1 /\\ ENABLED (x' = x + 1 /\\ TLCGet("level")' > 1)\nInv == x < 2\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      maxDepth: 6,
+      onOutput: () => {},
+    }),
+  ).toBe(0);
+});
+
 it('reads TLCGet("level") as the level of the state it expands and of its successor, as TLC\'s DFIDWorker does', () => {
   const messages: string[] = [];
   checkDepthFirst({
