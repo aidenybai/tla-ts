@@ -4799,6 +4799,24 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
   });
 
+  it.each<[string, string[]]>([
+    ["LET r == J!Val IN r", ["line 11, col 9 to line 11, col 86 of module M: 1"]],
+    ["LET r(a) == J!Id(a) IN r(1)", ["line 11, col 9 to line 11, col 94 of module M: 1"]],
+    [
+      "LET f[i \\in 0..1] == J!Val + i IN f[1]",
+      ["line 11, col 9 to line 11, col 105 of module M: 1"],
+    ],
+  ])(
+    "counts the reads of a LET instance's variable apart from the LET %s that replaces it",
+    async (substitute, lines) => {
+      const coverage = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n---- MODULE P ----\nVARIABLE s\nVal == s + 1\nId(a) == a + s\n====\nJ == INSTANCE P WITH s <- x\nInit == x = 0\nNext == x' = 0 /\\ (LET Z == INSTANCE P WITH s <- (${substitute}) IN Z!Id(2)) > 0\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(coverage?.at(-1)).toEqual(lines);
+    },
+  );
+
   it("charges the components a filtered product draws before one fails to sort, and keeps the product's frame", async () => {
     const result = await check({
       source:

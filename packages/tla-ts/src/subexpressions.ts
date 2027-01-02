@@ -92,6 +92,10 @@ const resolveDefinition = (
   records: SubexpressionRecords,
 ) => {
   const resolved = mapDefinition(definition, resolve);
+  const expressions = getDefinitionExpressions(definition);
+  if (getDefinitionExpressions(resolved).every((item, index) => item === expressions[index])) {
+    return definition;
+  }
   const arity = records.declaredArities.get(definition);
   if (arity !== undefined) records.declaredArities.set(resolved, arity);
   return resolved;
@@ -883,33 +887,25 @@ const resolveSubexpressions = (
       resolved.set(definition, result);
       return result;
     });
-    const mapped = {
-      ...expression,
-      definitions,
-      body: resolveSubexpressions(
-        expression.body,
-        local,
-        getStandardDefinition,
-        records,
-        isLocalGoal,
-        scope.isBound,
-      ),
-    };
-    return mapped.instances
-      ? {
-          ...mapped,
-          instances: mapped.instances.map((instance) =>
-            resolveInstance(
-              instance,
-              local,
-              getStandardDefinition,
-              records,
-              isLocalGoal,
-              scope.isBound,
-            ),
-          ),
-        }
-      : mapped;
+    const body = resolveSubexpressions(
+      expression.body,
+      local,
+      getStandardDefinition,
+      records,
+      isLocalGoal,
+      scope.isBound,
+    );
+    const sources = expression.instances ?? [];
+    const instances = sources.map((instance) =>
+      resolveInstance(instance, local, getStandardDefinition, records, isLocalGoal, scope.isBound),
+    );
+    const isUnchanged =
+      body === expression.body &&
+      definitions.every((definition, index) => definition === expression.definitions[index]) &&
+      instances.every((instance, index) => instance === sources[index]);
+    return isUnchanged
+      ? expression
+      : { ...expression, definitions, body, instances: expression.instances && instances };
   }
   const resolveArguments = (args: Expression[], params: OperatorParam[] | undefined) =>
     args.map((argument, index) =>
