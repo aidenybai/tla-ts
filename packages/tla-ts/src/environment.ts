@@ -1161,30 +1161,7 @@ class LayeredSymbols implements Symbols {
   }
 
   has(key: string): boolean {
-    if (this.own.has(key)) return true;
-    const lazy = this.lazy;
-    if (lazy !== undefined) {
-      const mapLayer = lazy.mapLayer;
-      if (mapLayer !== undefined) {
-        if (
-          mapLayer.table.getIndex(key) !== -1 &&
-          (mapLayer.deleted?.has(key) !== true || lazy.definitions.own.has(`${key}${lazy.suffix}`))
-        ) {
-          return true;
-        }
-        if (
-          lazy.replacedDefinitions.size > 0 &&
-          lazy.replacedDefinitions.has(`${key}${lazy.suffix}`)
-        ) {
-          return true;
-        }
-      } else {
-        const fullKey = `${key}${lazy.suffix}`;
-        if (lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey)) return true;
-      }
-    }
-    if (this.parent?.has(key) === true) return true;
-    return this.fallback?.has(key) === true;
+    return this.own.has(key) || this.hasInLazyOrParent(key) || this.fallback?.has(key) === true;
   }
 
   hasQualifiedKey(): boolean {
