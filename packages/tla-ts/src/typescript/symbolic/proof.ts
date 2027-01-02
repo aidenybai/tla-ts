@@ -94,6 +94,7 @@ import {
 } from "./shapes";
 import { createSnapshots } from "./snapshots";
 import {
+  TextKey,
   ANY_KEY,
   Choice,
   createDataProperty,
@@ -751,7 +752,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
     return key === ANY_KEY ? file.isWritingAny() : typeof key === "string" && file.isWriting(key);
   };
   const isPermanent = (object: JsObject | undefined, key: Key) => {
-    if (object?.host === undefined) return false;
+    if (object?.host === undefined || key instanceof TextKey) return false;
     const descriptor = Object.getOwnPropertyDescriptor(object.host, key);
     return descriptor?.writable === false && descriptor.configurable === false;
   };
@@ -1077,7 +1078,7 @@ const translate = (options: CompileOptions, skipping: Skipping): ProofSpec => {
         return;
       }
       const property = getPresent(cell.object.properties.get(cell.key));
-      cell.object.properties.set(cell.key, {
+      heap.setMember(cell.object, cell.key, {
         ...createDataProperty(value),
         isWritable: property.kind === "data" && property.isWritable,
         isEnumerable: property.isEnumerable,

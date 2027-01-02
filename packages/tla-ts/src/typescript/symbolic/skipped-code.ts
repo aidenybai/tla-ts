@@ -57,6 +57,7 @@ import {
   type ObjectChange,
 } from "./skipped-writes";
 import {
+  copyMembers,
   ANY_KEY,
   isFromCaller,
   isIncomplete,
@@ -915,7 +916,7 @@ export const listReached = (options: ReachOptions): Reached => {
     isListingValues ||= value.properties.has("exec");
     isCallerReached ||=
       value.base !== undefined || value.unknownKeys !== undefined || isFromCaller(value);
-    const properties = new Map(value.properties);
+    const properties = copyMembers(value.properties);
     for (const key of LINK_KEYS) {
       const property = properties.get(key);
       if (property?.kind !== "data" || (key === "prototype" && value.call === undefined)) continue;

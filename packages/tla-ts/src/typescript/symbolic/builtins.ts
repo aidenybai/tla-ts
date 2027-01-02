@@ -11,7 +11,14 @@ import {
   negate,
   type Rounding,
 } from "./arithmetic";
-import { listNothing, Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
+import {
+  getKeyValue,
+  listNothing,
+  Thrown,
+  type ErrorName,
+  type Heap,
+  type Intrinsic,
+} from "./heap";
 import { createTools, isNumber, type Construct, type Method, type Methods } from "./builtin-tools";
 import {
   addIterator,
@@ -51,7 +58,6 @@ import { addHostObjects } from "./host-objects";
 import { addJson } from "./json";
 import { setLazily } from "./opened-values";
 import { addPatterns } from "./patterns";
-import { getOnlyPart } from "./text-keys";
 import { addTypedArrays } from "./typed-arrays";
 
 const ERRORS: readonly ErrorName[] = [
@@ -102,11 +108,9 @@ export const createGlobals = (
       throw heap.createError("TypeError", "Cannot convert undefined or null to object");
     }
     if (!(value instanceof JsObject)) return [];
-    const only = getOnlyPart(value);
-    if (only !== undefined) return [only];
     return heap.getKeys(value).flatMap((key): [JsValue, JsValue][] => {
-      if (typeof key !== "string" || heap.getOwn(value, key)?.isEnumerable !== true) return [];
-      return [[key, heap.get(value, key)]];
+      if (typeof key === "symbol" || heap.getOwn(value, key)?.isEnumerable !== true) return [];
+      return [[getKeyValue(key), heap.get(value, key)]];
     });
   };
 
@@ -415,13 +419,16 @@ export const createGlobals = (
     getOwnPropertyDescriptors: (_receiver, args) => {
       const object = requireOwner(args[0]);
       return heap.createPlain(
-        heap.getKeys(object).map((key) => [key, readDescriptor(object, key)]),
+        heap.getKeys(object).map((key) => [key, readDescriptor(object, getKeyValue(key))]),
       );
     },
     getOwnPropertyNames: (_receiver, args) =>
       listHeld(args[0]) ??
       heap.createArray(
-        heap.getKeys(requireOwner(args[0])).filter((key) => typeof key === "string"),
+        heap
+          .getKeys(requireOwner(args[0]))
+          .filter((key) => typeof key !== "symbol")
+          .map(getKeyValue),
       ),
     getOwnPropertySymbols: (_receiver, args) =>
       heap.createArray(
@@ -895,9 +902,9 @@ export const createGlobals = (
       .filter((value) => value !== undefined)
       .sort((left, right) => {
         if (compare === undefined) {
-          const first = heap.toText(left);
-          const second = heap.toText(right);
-          return first < second ? -1 : first > second ? 1 : 0;
+          const first = heap.getText(left);
+          const second = heap.getText(right);
+          return heap.isTextBelow(first, second) ? -1 : heap.isTextBelow(second, first) ? 1 : 0;
         }
         const result = toNumber(heap.call(compare, undefined, [left, right]));
         if (isPrimitive(result)) return Number(result);
@@ -1511,7 +1518,8 @@ export const createGlobals = (
   const reflect = heap.createPlain();
   heap.bindHost(reflect, Reflect);
   tools.addMethods(reflect, {
-    ownKeys: (_receiver, args) => heap.createArray(heap.getKeys(tools.requireObject(args[0]))),
+    ownKeys: (_receiver, args) =>
+      heap.createArray(heap.getKeys(tools.requireObject(args[0])).map(getKeyValue)),
     has: (_receiver, args) => heap.has(tools.requireObject(args[0]), heap.toKey(args[1])),
     get: (_receiver, args) => {
       const object = tools.requireObject(args[0]);

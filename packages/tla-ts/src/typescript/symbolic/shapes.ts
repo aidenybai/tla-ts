@@ -253,7 +253,8 @@ export const createShapes = (
     }
     const copy = heap.createObject("Object", value.prototype);
     for (const part of settled) {
-      copy.properties.set(
+      heap.setMember(
+        copy,
         part.key,
         part.property.kind === "data" ? { ...part.property, value: part.value } : part.property,
       );

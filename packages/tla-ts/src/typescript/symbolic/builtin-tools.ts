@@ -2,7 +2,10 @@ import { TlaTypeScriptError } from "../../errors";
 import { isError } from "../../realm-checks";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { iterate } from "./iteration";
+import { UNKNOWN_TEXT } from "./text-parts";
 import {
+  type KnownKey,
+  TextKey,
   createDataProperty,
   isIncomplete,
   isPrimitive,
@@ -13,7 +16,6 @@ import {
   Symbolic,
   type Call,
   type JsValue,
-  type Key,
   type SymbolicType,
 } from "./values";
 
@@ -118,7 +120,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     }
   };
 
-  const addAccessor = (object: JsObject, key: Key, get: Method) =>
+  const addAccessor = (object: JsObject, key: KnownKey, get: Method) =>
     object.properties.set(key, {
       kind: "accessor",
       get: heap.createFunction(`get ${String(key)}`, 0, get),
@@ -193,6 +195,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const addParts = (copy: object, object: JsObject, depth: number) => {
     for (const key of heap.getKeys(object)) {
+      if (key instanceof TextKey) throw heap.refuseValue(UNKNOWN_TEXT);
       const get = () => {
         const part = toHost(heap.get(object, key), depth + 1);
         addParts(copy, object, depth);
@@ -224,6 +227,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     let holder: JsObject | null = concrete;
     while (holder !== null && !heap.isBuiltin(holder)) {
       for (const key of holder.properties.keys()) {
+        if (key instanceof TextKey) throw heap.refuseValue(UNKNOWN_TEXT);
         if (key instanceof PrivateName || key === "constructor" || Object.hasOwn(made, key)) {
           continue;
         }

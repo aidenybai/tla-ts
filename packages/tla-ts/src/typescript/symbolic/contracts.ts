@@ -8,6 +8,8 @@ import { readUsage, type LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
 import { listSettledAssumptions } from "./settled-assumptions";
 import {
+  UNKNOWN,
+  TextKey,
   Choice,
   createDataProperty,
   getElements,
@@ -110,7 +112,12 @@ const listLoops = (node: ts.Node): ts.Node[] => {
 
 const getFunctionNode = (value: JsValue) => (value instanceof JsObject ? value.code : undefined);
 
-const getKeyText = (key: MemberKey) => (key instanceof PrivateName ? key.text : String(key));
+const getKeyText = (key: MemberKey) =>
+  key instanceof PrivateName
+    ? key.text
+    : key instanceof TextKey
+      ? `${UNKNOWN}${String(key)}`
+      : String(key);
 
 const createNames = (taken: readonly string[]) => {
   const names = new Set(taken);
@@ -188,7 +195,7 @@ export const createContracts = (options: ContractsOptions) => {
   const readCell = (cell: Cell): JsValue =>
     cell.kind === "binding"
       ? heap.resolve(cell.binding.value)
-      : typeof cell.key === "object"
+      : cell.key instanceof PrivateName
         ? heap.readPrivate(cell.object, cell.key)
         : heap.get(cell.object, cell.key);
 
@@ -707,7 +714,8 @@ export const createContracts = (options: ContractsOptions) => {
         };
       }
       for (const [key, property] of value.properties) {
-        copied.properties.set(
+        heap.setMember(
+          copied,
           key,
           property.kind === "data" && !(key === "prototype" && value.call !== undefined)
             ? { ...property, value: copyStored(property.value) }

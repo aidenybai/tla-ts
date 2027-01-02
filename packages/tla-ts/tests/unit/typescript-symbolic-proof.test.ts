@@ -2184,6 +2184,223 @@ TLA.contract(run, ({ args: [step, size], exit }) => ${claim});
     expect(proof.source).not.toContain("\nrunContract ==\n  TRUE\n");
   });
 
+  const proveKeys = (body: string, claim: string) =>
+    getProgramProof({
+      source: `import { TLA } from "tla";
+const run = (step: () => void, next: () => void): any => { ${body} };
+TLA.contract(run, ({ args: [step], exit }) => exit.ok && ${claim});
+`,
+      fileName: "spec.ts",
+    });
+
+  it.each([
+    ["Object.hasOwn", 'return Object.hasOwn(step, "name");'],
+    ["in", 'return "length" in step;'],
+    ["a read", "return typeof step.name === 'string';"],
+  ])("assumes that a caller's function has a plain name and length: %s", async (_name, body) => {
+    const proof = await proveKeys(body, "exit.value");
+    expect(JSON.stringify(proof.assumptions)).toContain("as plain properties");
+  });
+
+  it.each([
+    ["a spread before a key", "return { ...{ [step.name]: 1 }, a: 5 }.a;", "exit.value === 5"],
+    [
+      "a spread after a key",
+      "return typeof { a: 5, ...{ [step.name]: 1 } }.a;",
+      'exit.value === "number"',
+    ],
+    [
+      "a spread with two names",
+      "const seen: any = { [step.name]: 1, [next.name]: 2 }; return { ...seen }[next.name];",
+      "exit.value === 2",
+    ],
+    [
+      "a spread that loses a key afterwards",
+      "const all: any = { ...{ [step.name]: 1 }, a: 5 }; delete all.a; return all.a;",
+      "exit.value === undefined",
+    ],
+    [
+      "a spread of a caller's object",
+      "const all: any = { [step.name]: 1, ...({} as any), a: 5 }; return all.a;",
+      "exit.value === 5",
+    ],
+    [
+      "Object.assign",
+      "return Object.assign({}, { [step.name]: 1 }, { a: 5 }).a;",
+      "exit.value === 5",
+    ],
+    [
+      "delete",
+      "const seen: any = { [step.name]: 1 }; delete seen[step.name]; return Object.hasOwn(seen, step.name);",
+      "exit.value === false",
+    ],
+    [
+      "in",
+      "const seen: any = {}; seen.a = 1; return step.name in { ...seen, [step.name]: 1 };",
+      "exit.value",
+    ],
+    [
+      "for...in",
+      "const names: string[] = []; for (const key in { [step.name]: 1 }) names.push(key); return names[0];",
+      "exit.value === step.name",
+    ],
+    [
+      "Object.keys with another key",
+      "return Object.keys({ b: 7, [step.name]: 1 }).includes(step.name);",
+      "exit.value",
+    ],
+    [
+      "Object.entries",
+      "return Object.entries({ [step.name]: 1, [next.name]: 2 }).length <= 2;",
+      "exit.value",
+    ],
+    [
+      "Object.fromEntries",
+      "return (Object.fromEntries([[step.name, 1], ['a', 5]]) as any).a;",
+      "exit.value === 5",
+    ],
+    [
+      "the rest of a pattern",
+      "const { a, ...others }: any = { a: 5, [step.name]: 1 }; return others.a;",
+      "exit.value === undefined",
+    ],
+    [
+      "Object.freeze",
+      "return Object.isFrozen(Object.freeze({ b: 7, [step.name]: 1 }));",
+      "exit.value",
+    ],
+    [
+      "JSON",
+      "return JSON.parse(JSON.stringify({ [step.name]: 1 }))[step.name];",
+      "exit.value === 1",
+    ],
+    [
+      "a sorted list of its keys",
+      "return Object.keys({ b: 7, [step.name]: 1 }).sort().includes(step.name);",
+      "exit.value",
+    ],
+    [
+      "the index 0 before a name",
+      "return Object.keys({ [step.name]: 1, 0: 5 })[0];",
+      'exit.value === "0"',
+    ],
+    [
+      "a name that turns an object into JSON of its own",
+      "return JSON.parse(JSON.stringify({ b: 7, [step.name]: () => 1 }))[step.name] === 1;",
+      "exit.value === false",
+    ],
+    ["the order of two texts", "return step.name < next.name ? 1 : 2;", "exit.value < 3"],
+    [
+      "JSON with two unknown parts",
+      "return JSON.parse(JSON.stringify({ [step.name]: step.length, b: [step.name] }))[step.name];",
+      'exit.value === step.length || step.name === "b"',
+    ],
+    [
+      "a property that it defines",
+      "const seen: any = {}; Object.defineProperty(seen, step.name, { value: 1 }); return seen[step.name];",
+      "exit.value === 1",
+    ],
+    [
+      "the name of a method",
+      "return ({ [step.name]() {} })[step.name].name;",
+      "exit.value === step.name",
+    ],
+    ["a getter", "return ({ get [step.name]() { return 1; } })[step.name];", "exit.value === 1"],
+    [
+      "the number of its keys",
+      "const seen: any = { a: 1 }; seen[step.name] = 2; return Object.keys(seen).length;",
+      "exit.value < 3",
+    ],
+  ])("keeps an object with a caller's name as a key: %s", async (_title, body, claim) => {
+    expect((await proveKeys(body, claim)).checks).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "an index that comes before an earlier key",
+      "return Object.keys({ b: 7, [step.name]: 1 })[0];",
+      'exit.value === "b"',
+    ],
+    [
+      "a key that comes before an index",
+      "for (const key in { 5: 5, [step.name]: 1 }) return key; return '5';",
+      'exit.value === "5"',
+    ],
+    [
+      "the order of JSON",
+      "return JSON.stringify({ b: 7, [step.name]: 1 });",
+      'exit.value.startsWith("{\\"b\\"")',
+    ],
+    [
+      "an index after a name",
+      "return Object.keys({ [step.name]: 1, 0: 5 })[0] === step.name;",
+      "exit.value",
+    ],
+    [
+      "a write that replaces the prototype",
+      "const seen: any = {}; seen[step.name] = { c: 1 }; return seen.c;",
+      "exit.value === undefined",
+    ],
+    [
+      "Object.assign that replaces the prototype",
+      "return (Object.assign({}, { [step.name]: { c: 1 } }) as any).c;",
+      "exit.value === undefined",
+    ],
+    [
+      "a write that adds no key",
+      "const seen: any = {}; seen[step.name] = 1; return Object.hasOwn(seen, step.name);",
+      "exit.value",
+    ],
+    [
+      "a name that Object.prototype has",
+      "return ({} as any)[step.name];",
+      "exit.value === undefined",
+    ],
+    [
+      "a name that Object.prototype has, in an object with keys",
+      "return step.name in { [next.name]: 1 };",
+      "exit.value === (step.name === next.name)",
+    ],
+    [
+      "the order of two texts",
+      "return [step.name, next.name].sort()[0] === step.name;",
+      "exit.value",
+    ],
+    [
+      "a static member, which can't have the name prototype",
+      "class Seen { static [step.name] = 1; } return 1;",
+      "exit.value === 1",
+    ],
+    [
+      "a key that the object may have already",
+      "const seen: any = { a: 1 }; seen[step.name] = 2; return Object.keys(seen).length;",
+      "exit.value === 2",
+    ],
+    [
+      "a key that another name replaces",
+      "return Object.keys({ [step.name]: 1, [next.name]: 2 }).length;",
+      "exit.value === 2",
+    ],
+    [
+      "a key that it deletes by another name",
+      "const seen: any = { b: 7 }; delete seen[step.name]; return seen.b;",
+      "exit.value === 7",
+    ],
+    [
+      "the rest of a pattern",
+      "const { b, ...others }: any = { b: 7, [step.name]: 1 }; return Object.keys(others).length;",
+      "exit.value === 1",
+    ],
+    [
+      "a key that a caller's object may hold",
+      "const all: any = { ...(next as any), a: 1 }; return all[step.name];",
+      "exit.value === undefined",
+    ],
+  ])("proves no false contract about %s", async (_title, body, claim) => {
+    const proof = await proveKeys(body, claim).catch(() => undefined);
+    expect(proof?.source ?? "").not.toContain("\nrunContract ==\n  TRUE\n");
+  });
+
   it.each([
     [
       "a joined tuple",
@@ -2255,14 +2472,6 @@ const run = (step: () => void, list: [number, ...number[]]): any =>
 TLA.contract(run, ({ exit }) => exit.ok && exit.value === "string");`,
     });
     expect(proof.checks).toHaveLength(1);
-  });
-
-  it("refuses the keys of an object that has the name of a caller's function as a key", async () => {
-    const body =
-      "{ const sizes: any = { a: 1 }; sizes[step.name] = size; return Object.keys(sizes).length; }";
-    await expect(proveStep(body, "exit.ok && exit.value < 3")).rejects.toThrow(
-      "tla-ts can't prove text that depends on the state",
-    );
   });
 
   it("refuses a value of import.meta that depends on the module's place", () => {

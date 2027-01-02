@@ -27,7 +27,15 @@ import {
 } from "./skipped-writes";
 import type { PackageSearch } from "./package-writes";
 import type { ResolvedWrite, ResolvedWrites } from "./resolved-writes";
-import { addExtended, addMember, ANY_KEY, ANY_SYMBOL, type ChangedKeys, type Key } from "./values";
+import {
+  TextKey,
+  addExtended,
+  addMember,
+  ANY_KEY,
+  ANY_SYMBOL,
+  type ChangedKeys,
+  type Key,
+} from "./values";
 
 const HARMLESS_MODULES = new Set([
   "assert",
@@ -923,7 +931,9 @@ export const listMembers = (host: object): readonly Key[] =>
   );
 
 const addHostWrite = (host: object, write: ResolvedWrite, changes: ChangedKeys) => {
-  const added = write.keys.filter((key) => !write.isAdding || !Object.hasOwn(host, key));
+  const added = write.keys.filter(
+    (key) => !write.isAdding || key instanceof TextKey || !Object.hasOwn(host, key),
+  );
   addExtended(changes, host, added);
   if (!write.isAdding && added.includes(ANY_KEY)) addExtended(changes, host, listMembers(host));
 };

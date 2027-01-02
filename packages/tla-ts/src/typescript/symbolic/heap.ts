@@ -21,6 +21,9 @@ import {
   scaleUp,
 } from "./arithmetic";
 import {
+  isArrayIndex,
+  Impossible,
+  copyMembers,
   createDataProperty,
   getElements,
   createUnknown,
@@ -51,6 +54,8 @@ import {
   PrivateName,
   Quotient,
   Symbolic,
+  TextKey,
+  TextKeyed,
   UNKNOWN,
   type ArrayBase,
   type Binding,
@@ -58,7 +63,10 @@ import {
   type Call,
   type JsValue,
   type Key,
+  type KnownKey,
+  type KnownMember,
   type MemberKey,
+  type Members,
   type ObjectClass,
   type DataProperty,
   type Property,
@@ -67,7 +75,6 @@ import {
   type SymbolicType,
   type TypedArray,
 } from "./values";
-import { copyMembers } from "./text-keys";
 import { dropSharedEnds, FILLED_TEXT, mergeParts, UNKNOWN_TEXT, type TextPart } from "./text-parts";
 import {
   ask,
@@ -98,7 +105,7 @@ export interface LostPart {
 export interface ObjectState {
   prototype: JsObject | null;
   isExtensible: boolean;
-  properties: Map<MemberKey, Property>;
+  properties: Members;
   base: ArrayBase | undefined;
   entries: Map<JsValue, JsValue> | undefined;
   elements: TypedArray | undefined;
@@ -224,7 +231,11 @@ type LostCell =
   | { kind: "contents"; object: JsObject };
 
 const getKeyText = (key: MemberKey) =>
-  typeof key === "object" ? key.text : typeof key === "string" ? key : undefined;
+  key instanceof PrivateName ? key.text : typeof key === "symbol" ? undefined : String(key);
+
+export const getKeyValue = (key: Key) => (key instanceof TextKey ? key.text : key);
+
+const hasHostKey = (host: object, key: Key) => !(key instanceof TextKey) && key in host;
 
 const isPrototype = (host: object) =>
   typeof host === "object" && Object.hasOwn(host, "constructor");
@@ -494,6 +505,9 @@ export const createHeap = (
   const primitivesOfSkipped = new Map<string, JsValue>();
   const numbersOfCaller = new WeakSet<Symbolic | Quotient>();
   const endsOfTexts = new Map<string, Ends>();
+  const keysOfTexts = new Map<string, TextKey>();
+  const settledKeys = new Map<TextKey, string>();
+  const indexKeys = new Map<TextKey, boolean>();
   const followable = new Set<string>();
   const joinedTexts = new Map<string, readonly TextPart[]>();
   const literalsOfTexts = new Map<string, Set<string>>();
@@ -575,7 +589,7 @@ export const createHeap = (
 
   const addField = (
     object: JsObject,
-    key: MemberKey,
+    key: KnownMember,
     property: Property,
     options: { isInitial: boolean },
   ) => {
@@ -587,7 +601,7 @@ export const createHeap = (
     }
   };
 
-  const replaceField = (object: JsObject, key: MemberKey, from: Property, next: Property) => {
+  const replaceField = (object: JsObject, key: KnownMember, from: Property, next: Property) => {
     if (object.properties.get(key) === from) object.properties.set(key, next);
     for (const epoch of [...epochs, ...visits.map((visit) => visit.hidden)]) {
       const state = epoch.objects.get(object);
@@ -807,9 +821,10 @@ export const createHeap = (
     if (object.host !== undefined && boundary > 0 && !isLentHost && key !== "stackTraceLimit") {
       const isKnown = key !== undefined && !(key instanceof PrivateName);
       const keys = isKnown && !isPrototype(object.host) ? lostKeys.named : lostKeys.builtins;
-      if (isKnown || heap.isCallRunning?.() === true) keys.add(isKnown ? key : ANY_KEY);
+      if (isKnown || heap.isCallRunning?.() === true)
+        keys.add(isKnown && !(key instanceof TextKey) ? key : ANY_KEY);
       const what = "a write into one of JavaScript's own objects";
-      const isAdding = isKnown && !isPrototype(object.host) && !(key in object.host);
+      const isAdding = isKnown && !isPrototype(object.host) && !hasHostKey(object.host, key);
       throw isAdding ? refuseValue(what) : refuse(what);
     }
     const isChannelList = heap.channelLists.has(object);
@@ -832,6 +847,7 @@ export const createHeap = (
   };
 
   const noteArgumentKey = (object: JsObject, key: Key) => {
+    if (key instanceof TextKey && object.proxy === undefined) openToTexts(object);
     if (object.opened === undefined || heap.isCallRunning?.() !== true) return;
     const known = argumentsOfKeys.get(key);
     if (known === undefined) argumentsOfKeys.set(key, new Set([object]));
@@ -845,12 +861,83 @@ export const createHeap = (
     if (heap.isCallRunning?.() === true && heap.isMaybeHost(argument, host)) heap.useHost(host);
   };
 
-  const setProperty = (object: JsObject, key: MemberKey, property: Property) => {
-    touch(object, key);
-    object.properties.set(key, property);
+  const isSameMember = (left: Key, right: Key): boolean => {
+    if (left === right) return true;
+    if (typeof left === "symbol" || typeof right === "symbol") return false;
+    if (typeof left === "string" && typeof right === "string") return false;
+    const isSameText = test(equals(getKeyValue(left), getKeyValue(right)));
+    if (isSameText && left instanceof TextKey && typeof right === "string") settleKey(left, right);
+    if (isSameText && right instanceof TextKey && typeof left === "string") settleKey(right, left);
+    return isSameText;
   };
 
-  const defineHidden = (object: JsObject, key: Key, value: JsValue) =>
+  const settleKey = (key: TextKey, name: string) => {
+    const isKnownIndex = indexKeys.get(key);
+    if (isKnownIndex !== undefined && isKnownIndex !== isArrayIndex(name)) throw new Impossible();
+    settledKeys.set(key, name);
+  };
+
+  const isIndexKey = (key: TextKey) => {
+    const name = settledKeys.get(key);
+    if (name !== undefined) return isArrayIndex(name);
+    const isAnswered =
+      !listTextParts(key.text).some((part) => typeof part === "string" && /\D/.test(part)) &&
+      test(getUnknown(`${String(key)} is an array index`, `${String(key)}_isIndex`));
+    indexKeys.set(key, isAnswered);
+    return isAnswered;
+  };
+
+  const isTextBelow = (left: JsValue, right: JsValue) => {
+    if (typeof left === "string" && typeof right === "string") return left < right;
+    for (const text of [left, right]) {
+      requireKnown(text);
+      if (text instanceof Symbolic) followText(text);
+    }
+    const names = `${getLabel(left)} is below ${getLabel(right)}`;
+    return !isSame(left, right) && test(getUnknown(names, "isBelow"));
+  };
+
+  const keyTests = {
+    isSame: isSameMember,
+    isIndex: isIndexKey,
+    isBefore: (left: TextKey, right: string | TextKey) => {
+      const isSwapped = right instanceof TextKey && String(right) < String(left);
+      const [low, high] = isSwapped ? [right, left] : [left, right];
+      const name = `${String(low)}_isBelow`;
+      if (right === "0") return false;
+      return (
+        test(getUnknown(`${String(low)} is an index below ${String(high)}`, name)) !== isSwapped
+      );
+    },
+  };
+
+  const openToTexts = (object: JsObject) => {
+    const isPlainObject =
+      object.className === "Object" &&
+      object.isExit !== true &&
+      [object.proxy, object.typed, object.base, object.host, object.mapped, object.term].every(
+        (part) => part === undefined,
+      ) &&
+      [object.opened, object.call, object.unknownKeys].every((part) => part === undefined);
+    if (!isPlainObject || lost?.fields.has(object) === true) throw refuseValue(UNKNOWN_TEXT);
+    if (!(object.properties instanceof TextKeyed)) {
+      object.properties = new TextKeyed(object.properties, keyTests);
+    }
+  };
+
+  const setMember = (object: JsObject, key: MemberKey, property: Property) => {
+    if (key instanceof TextKey && !(object.properties instanceof TextKeyed)) openToTexts(object);
+    const members = object.properties;
+    if (members instanceof TextKeyed) members.set(key, property);
+    else if (!(key instanceof TextKey)) members.set(key, property);
+  };
+
+  const setProperty = (object: JsObject, key: MemberKey, property: Property) => {
+    touch(object, key);
+    setMember(object, key, property);
+  };
+
+  const defineHidden = (object: JsObject, key: KnownKey, value: JsValue) =>
     object.properties.set(key, {
       kind: "data",
       value,
@@ -861,7 +948,7 @@ export const createHeap = (
 
   const createPlain = (entries: Iterable<[Key, Stored]> = []) => {
     const object = createObject("Object", objectPrototype);
-    for (const [key, value] of entries) object.properties.set(key, createDataProperty(value));
+    for (const [key, value] of entries) setMember(object, key, createDataProperty(value));
     return object;
   };
 
@@ -977,9 +1064,11 @@ export const createHeap = (
   const getKeyLabel = (key: Key) =>
     typeof key === "symbol"
       ? `[${getLabel(key)}]`
-      : /^[\w$]+$/.test(key)
-        ? `.${key}`
-        : `[${JSON.stringify(key)}]`;
+      : key instanceof TextKey
+        ? `[${String(key)}]`
+        : /^[\w$]+$/.test(key)
+          ? `.${key}`
+          : `[${JSON.stringify(key)}]`;
 
   const createOpaque = (name: string) => new Symbolic("opaque", simple(`?${name}`));
 
@@ -1509,7 +1598,7 @@ export const createHeap = (
     };
     for (const [host, object] of hosted) {
       for (const [key, property] of object.properties) {
-        if (key instanceof PrivateName) continue;
+        if (key instanceof PrivateName || key instanceof TextKey) continue;
         const own = Object.getOwnPropertyDescriptor(host, key);
         if (property.kind === "data") {
           property.value = match(property.value, own?.value) ?? property.value;
@@ -1542,6 +1631,7 @@ export const createHeap = (
   };
 
   const readHost = (host: object, key: Key): Property | undefined => {
+    if (key instanceof TextKey) return undefined;
     const descriptor = Object.getOwnPropertyDescriptor(host, key);
     if (descriptor === undefined) return undefined;
     if (descriptor.get !== undefined && host !== globalThis) {
@@ -1618,7 +1708,7 @@ export const createHeap = (
       }
       const old = JSON.stringify(getLabel(resolve(property.value)));
       const name = `(${old} or ${added.source}${getKeyLabel(key)})`;
-      target.properties.set(key, createDataProperty(createOpaque(name)));
+      setMember(target, key, createDataProperty(createOpaque(name)));
     }
     const known = target.unknownKeys;
     target.unknownKeys = {
@@ -1688,7 +1778,9 @@ export const createHeap = (
       return false;
     }
     const hostKeys = changes.extended.get(object.host);
-    if (Object.hasOwn(object.host, key)) return hostKeys?.has(key) === true;
+    if (!(key instanceof TextKey) && Object.hasOwn(object.host, key)) {
+      return hostKeys?.has(key) === true;
+    }
     if (object.properties.has(key)) return false;
     return [hostKeys, changes.extended.get(ANY_KEY)].some(
       (keys) =>
@@ -1702,6 +1794,14 @@ export const createHeap = (
     (hasNames(changes.extended.get(object.host)) || hasNames(changes.extended.get(ANY_KEY)));
 
   const isMaybeReplaced = (object: JsObject, key: Key) => {
+    if (key instanceof TextKey) {
+      return (
+        isMaybeExtended(object) ||
+        (object.id < builtinCount &&
+          !isInHelper(heap.node) &&
+          (hasNames(heap.unread?.changes.named) || hasNames(interruption?.changes.named)))
+      );
+    }
     const isAsked = boundary > 0 && !isInHelper(heap.node);
     if (object.id >= builtinCount) {
       if (!isAsked || !isOld(object) || !isOwnFunction(object)) return false;
@@ -1804,17 +1904,34 @@ export const createHeap = (
     return own;
   };
 
+  const getInherited = (key: TextKey) => {
+    const names = new Set([
+      ...Object.getOwnPropertyNames(Object.prototype),
+      ...objectPrototype.properties.keys(),
+      ...argumentsOfKeys.keys(),
+    ]);
+    for (const name of names) {
+      if (typeof name === "string" && isSameMember(name, key)) return getOwn(objectPrototype, name);
+    }
+    if (isMaybeReplaced(objectPrototype, key)) throw createUnread();
+    return undefined;
+  };
+
   const getOwn = (givenObject: JsObject, key: Key): Property | undefined => {
     let object = givenObject;
     for (;;) {
       const trap = getTrap(object, "getOwnPropertyDescriptor");
       if (trap !== undefined) {
-        const descriptor = runTrap(object, trap, [key]);
+        const descriptor = runTrap(object, trap, [getKeyValue(key)]);
         return isObject(descriptor) ? readDescriptor(descriptor, undefined) : undefined;
       }
       if (object.proxy !== undefined) {
         object = object.proxy.target;
         continue;
+      }
+      if (key instanceof TextKey) {
+        if (object === objectPrototype) return getInherited(key);
+        openToTexts(object);
       }
       if (heap.claimedArguments !== undefined && object === heap.claimedArguments.list) {
         return getArgument(object, heap.claimedArguments.hasRest, key);
@@ -2037,7 +2154,7 @@ export const createHeap = (
         return argument?.kind === "data" ? resolve(argument.value) : undefined;
       }
       const trap = getTrap(object, "get");
-      if (trap !== undefined) return runTrap(object, trap, [key, receiver]);
+      if (trap !== undefined) return runTrap(object, trap, [getKeyValue(key), receiver]);
       if (typeof key === "string" && isUncertain(object, key)) {
         return createOpaque(`${object.unknownKeys?.source}${getKeyLabel(key)}`);
       }
@@ -2087,7 +2204,13 @@ export const createHeap = (
     return test(getUnknown(`${property.optionalPath} is there`, "isPresent"));
   };
 
+  const assumeNamed = (object: JsObject, key: Key) => {
+    const isOpenedFunction = object.opened !== undefined && object.call !== undefined;
+    if (isOpenedFunction && (key === "name" || key === "length")) heap.assumePlain();
+  };
+
   const findOwn = (object: JsObject, key: Key) => {
+    assumeNamed(object, key);
     if (object.opened !== undefined) heap.declareShared(object, key);
     const isHidden = isUndeclared(object, key, object.properties.get(key));
     if (object.opened !== undefined) runCallerGetter(object, key);
@@ -2113,8 +2236,9 @@ export const createHeap = (
     while (proxies < PROXY_CHAIN_LIMIT) {
       if (current.proxy !== undefined) proxies++;
       const trap = getTrap(current, "has");
-      if (trap !== undefined) return isTrue(runTrap(current, trap, [key]));
+      if (trap !== undefined) return isTrue(runTrap(current, trap, [getKeyValue(key)]));
       if (isChangedByCaller(current, key)) return test(createUnknown(unknownCount++, "boolean"));
+      assumeNamed(current, key);
       if (current.opened !== undefined) runCallerGetter(current, key);
       const own = getOwn(current, key);
       if (own !== undefined && isPresent(own)) return true;
@@ -2130,6 +2254,14 @@ export const createHeap = (
     throw createError("RangeError", ENGINE_OVERFLOW);
   };
 
+  const listAddedKeys = (object: JsObject): Key[] | undefined => {
+    const members = object.properties;
+    return members instanceof TextKeyed &&
+      [...members.values()].every((property) => property.kind === "data")
+      ? [...members.keys()].flatMap((key) => (key instanceof PrivateName ? [] : [key]))
+      : undefined;
+  };
+
   const getCopiedKeys = (object: JsObject) =>
     object.unknownKeys === undefined && !isHeld(object) ? getKeys(object) : getOrderedKeys(object);
 
@@ -2139,7 +2271,7 @@ export const createHeap = (
     const keys = Reflect.ownKeys(host);
     const known = new Set(keys);
     return (isPrototype || heap.listedHosts.has(host)) &&
-      getOrderedKeys(object).every((key) => known.has(key))
+      getOrderedKeys(object).every((key) => !(key instanceof TextKey) && known.has(key))
       ? keys
       : undefined;
   };
@@ -2158,7 +2290,8 @@ export const createHeap = (
         return isObject(keys)
           ? getElements(keys)
               .map(resolve)
-              .filter((key) => typeof key === "string" || typeof key === "symbol")
+              .filter((key) => typeof key === "symbol" || isText(key))
+              .map(toKey)
           : [];
       }
       if (object.proxy !== undefined) {
@@ -2205,7 +2338,7 @@ export const createHeap = (
       if (object.proxy !== undefined) {
         const trap = getTrap(object, "defineProperty");
         if (trap !== undefined) {
-          return isTrue(runTrap(object, trap, [key, createDescriptor(property)]));
+          return isTrue(runTrap(object, trap, [getKeyValue(key), createDescriptor(property)]));
         }
         object = object.proxy.target;
         continue;
@@ -2302,7 +2435,7 @@ export const createHeap = (
     object.unknownKeys === undefined;
 
   const isOpenEnded = (object: JsObject, key: Key) =>
-    (object.className === "Object" || typeof key === "symbol" || !isNumericKey(key)) &&
+    (object.className === "Object" || typeof key !== "string" || !isNumericKey(key)) &&
     !heap.isIndexed(object, key) &&
     !heap.isOutOfReach(object);
 
@@ -2330,7 +2463,11 @@ export const createHeap = (
   const addPlain = (object: JsObject, key: Key, value: JsValue) => {
     let holder = getPrototypeOf(object);
     while (holder !== null) {
-      if (!isPlain(holder) || getOwn(holder, key) !== undefined) {
+      if (key instanceof TextKey && holder === objectPrototype) {
+        if (!holder.isExtensible) throw refuseValue(UNKNOWN_TEXT);
+        if (isSameMember("__proto__", key)) return trySet(holder, "__proto__", value, object);
+        if (isMaybeReplaced(holder, key)) throw createUnread();
+      } else if (!isPlain(holder) || getOwn(holder, key) !== undefined) {
         return trySet(holder, key, value, object);
       }
       holder = getPrototypeOf(holder);
@@ -2368,7 +2505,8 @@ export const createHeap = (
     while (proxies < PROXY_CHAIN_LIMIT) {
       if (object.proxy !== undefined) proxies++;
       const trap = getTrap(object, "set");
-      if (trap !== undefined) return isTrue(runTrap(object, trap, [key, value, receiver]));
+      if (trap !== undefined)
+        return isTrue(runTrap(object, trap, [getKeyValue(key), value, receiver]));
       if (object.proxy !== undefined) {
         object = object.proxy.target;
         continue;
@@ -2466,7 +2604,7 @@ export const createHeap = (
     let object = givenObject;
     for (;;) {
       const trap = getTrap(object, "deleteProperty");
-      if (trap !== undefined) return isTrue(runTrap(object, trap, [key]));
+      if (trap !== undefined) return isTrue(runTrap(object, trap, [getKeyValue(key)]));
       if (object.proxy !== undefined) {
         object = object.proxy.target;
         continue;
@@ -2513,7 +2651,7 @@ export const createHeap = (
     object.isExtensible = false;
     for (const [key, property] of object.properties) {
       if (key instanceof PrivateName) continue;
-      object.properties.set(key, {
+      setMember(object, key, {
         ...property,
         isConfigurable: false,
         ...(property.kind === "data" ? { isWritable: false } : {}),
@@ -2597,7 +2735,7 @@ export const createHeap = (
     value.isExtensible = false;
     for (const [key, property] of value.properties) {
       if (key instanceof PrivateName) continue;
-      value.properties.set(key, { ...property, isConfigurable: false });
+      setMember(value, key, { ...property, isConfigurable: false });
     }
     return value;
   };
@@ -2805,7 +2943,7 @@ export const createHeap = (
     const optionalPath = `${getOpenedPath(object)}${getKeyLabel(key)}`;
     const value = createSkippedValue(optionalPath, unknownCount++);
     hiddenValues.add(value.key);
-    object.properties.set(key, { ...createDataProperty(value), optionalPath, isUndeclared: true });
+    setMember(object, key, { ...createDataProperty(value), optionalPath, isUndeclared: true });
     requireApart(object, key, value);
     throwSometimes(`what ${optionalPath} throws`);
     return value;
@@ -3281,7 +3419,14 @@ export const createHeap = (
     if (typeof value === "string" || typeof value === "symbol") return value;
     requireDescribed(value);
     const primitive = toPrimitive(value, "string");
-    return typeof primitive === "symbol" ? primitive : toText(primitive);
+    if (typeof primitive === "symbol") return primitive;
+    const text = isUnknown(primitive) ? toText(primitive) : getText(primitive);
+    if (!(text instanceof Symbolic)) return String(text);
+    followText(text);
+    const name = text.value.text;
+    const known = keysOfTexts.get(name) ?? new TextKey(text);
+    keysOfTexts.set(name, known);
+    return settledKeys.get(known) ?? known;
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
@@ -3431,6 +3576,10 @@ export const createHeap = (
     isSameKey,
     copyUnknownKeys,
     getCopiedKeys,
+    listAddedKeys,
+    isSameMember,
+    isTextBelow,
+    setMember,
     requireDescribed,
     isUnread,
     isUnreadField,
@@ -3703,8 +3852,7 @@ export const createHeap = (
             ),
           },
     isLostField: (object: JsObject, key: MemberKey) =>
-      typeof key !== "symbol" &&
-      lost?.fields.get(object)?.has(typeof key === "string" ? key : key.text) === true,
+      typeof key !== "symbol" && lost?.fields.get(object)?.has(getKeyText(key) ?? "") === true,
     hasLostFields: (object: JsObject) => lost?.fields.has(object) === true,
     loseObject: (object: JsObject) => {
       if (lost !== undefined) lose({ ...lost, items: new Set([object]) });
@@ -3752,6 +3900,8 @@ export const createHeap = (
       endsOfTexts.clear();
       joinedTexts.clear();
       literalsOfTexts.clear();
+      settledKeys.clear();
+      indexKeys.clear();
       frozenSince.clear();
       heap.handed.reset();
       heap.results.reset();

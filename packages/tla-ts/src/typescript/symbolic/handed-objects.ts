@@ -3,6 +3,8 @@ import {
   isSame,
   JsObject,
   listParts,
+  PrivateName,
+  TextKey,
   type JsValue,
   type Key,
   type Stored,
@@ -45,7 +47,7 @@ export const createHandedObjects = (heap: Lookup) => {
 
   const addKeys = (object: JsObject) => {
     for (const key of object.properties.keys()) {
-      if (typeof key === "string" || typeof key === "symbol") keys.add(key);
+      if (!(key instanceof PrivateName)) keys.add(key instanceof TextKey ? ANY_KEY : key);
     }
   };
 
@@ -73,7 +75,12 @@ export const createHandedObjects = (heap: Lookup) => {
     },
     has: (object: JsObject) => objects.has(object),
     noteCopy: (object: JsObject, key: Key | undefined) => {
-      copies.set(object, (copies.get(object) ?? new Set()).add(key ?? ANY_KEY));
+      copies.set(
+        object,
+        (copies.get(object) ?? new Set()).add(
+          key === undefined || key instanceof TextKey ? ANY_KEY : key,
+        ),
+      );
     },
     setApart: (argument: JsObject, object: JsObject) => {
       apart.set(argument, new Set([...(apart.get(argument) ?? []), object]));
@@ -82,9 +89,9 @@ export const createHandedObjects = (heap: Lookup) => {
       copies.clear();
       apart.clear();
     },
-    isHandedKey: (key: Key) => keys.has(key),
+    isHandedKey: (key: Key) => keys.has(key) || keys.has(ANY_KEY),
     findChangedCopy: (argument: JsObject, key: Key, isApart: (object: JsObject) => boolean) => {
-      if (!keys.has(key)) return undefined;
+      if (!keys.has(key) && !keys.has(ANY_KEY)) return undefined;
       for (const [object, changed] of copies) {
         if (apart.get(argument)?.has(object) === true) continue;
         if ((changed.has(key) || changed.has(ANY_KEY)) && !isApart(object)) return object;
