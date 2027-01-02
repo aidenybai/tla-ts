@@ -6432,6 +6432,77 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  describe("streams a product with a UNION part, whose repeated elements TLC draws again", () => {
+    const UNION_PART = "UNION (SUBSET {1, 2, 3})";
+    const LONG_PART = "UNION (SUBSET (1..10))";
+    const checkProduct = (init: string, next: string, invariant = "TRUE") =>
+      check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, FiniteSets\nVARIABLE x\nF(i) == IF i = 1 THEN [1..2 -> ${LONG_PART}] ELSE {}\nInit == ${init}\nNext == ${next}\nInv == ${invariant}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      });
+    const products = [
+      `[1..30 -> ${UNION_PART}]`,
+      Array(9).fill(`(${UNION_PART})`).join(" \\X "),
+      `[${[..."abcdefghi"].map((name) => `${name} : ${UNION_PART}`).join(", ")}]`,
+    ];
+
+    it.each(products)("answers whether %s is a subset of {}", async (set) => {
+      const result = await checkProduct(
+        "x = 0",
+        `x = 0 /\\ x' = IF ${set} \\subseteq {} THEN 1 ELSE 2`,
+      );
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        undefined,
+        ["success", undefined, [2, 2, 0, 2], undefined],
+      ]);
+    });
+
+    it.each(products)("reports the first element of %s that \\ can't compare", async (set) => {
+      const result = await checkProduct("x = 0", `x = 0 /\\ \\E v \\in (${set}) \\ {1} : x' = 1`);
+      expect(result.failure?.message).toContain(
+        "Attempted to check equality of integer 1 with non-integer:",
+      );
+      expect(getFailureSummary(result)).toEqual(["error", ["0"], [1, 1, 0, 1], 75]);
+    });
+
+    it.each(["(UNION (SUBSET (1..24))) \\X {1}", "[1..2 -> UNION (SUBSET (1..24))]"])(
+      "fails at -maxSetSize to collect a filter of %s",
+      async (set) => {
+        const result = await checkProduct(
+          "x = 0",
+          `x = 0 /\\ \\E v \\in {w \\in ${set} : TRUE} : x' = 1`,
+        );
+        expect(result.failure?.message).toContain(
+          "Attempted to construct a set with too many elements (>1000000).",
+        );
+        expect(getFailureSummary(result)).toEqual(["error", ["0"], [1, 1, 0, 1], 75]);
+      },
+    );
+
+    it.each([
+      [`x' = Cardinality([1..2 -> ${LONG_PART}])`, [2, 2, 0, 2]],
+      ["\\E i \\in 1..2 : x' = Cardinality(F(i))", [3, 2, 0, 2]],
+    ])("compiles x = 0 /\\ %s", async (next, counts) => {
+      const result = await checkProduct("x = 0", `x = 0 /\\ ${next}`);
+      expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+        undefined,
+        ["success", undefined, counts, undefined],
+      ]);
+    });
+
+    it.each([
+      [`(${LONG_PART}) \\X (${LONG_PART})`, "x[1] # 1"],
+      [`[a : (${LONG_PART}) \\X (${LONG_PART}), b : 1..2000]`, "x.b # 1"],
+    ])("draws the first initial state from %s", async (set, invariant) => {
+      const result = await checkProduct(`x \\in ${set}`, "x' = x", invariant);
+      expect([result.status, result.violation?.name, result.violation?.trace.length]).toEqual([
+        "invariant-violation",
+        "Inv",
+        1,
+      ]);
+    });
+  });
+
   it("fails at -maxSetSize to fingerprint UNION SUBSET (1..40) as TLC's UnionValue#toSetEnum collects its first elements", async () => {
     const result = await check({
       source:
