@@ -2,7 +2,6 @@ import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import type {
   CheckOptions,
   CheckStatus,
@@ -900,7 +899,6 @@ const checkSpec = async (
         isService: compiled?.serviceVariables !== undefined,
         stateGraph: callGraph?.stateGraph,
         onLongSearch: optimizeEverywhere,
-        onWorkersStarted: collectGarbage,
       }).finally(optimizeEverywhere);
       const result = callGraph?.getResult(checked) ?? checked;
       if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
@@ -993,14 +991,6 @@ const checkSpec = async (
   return checkParsedSpec(
     sany?.isAcceptable === true && args.invariants.length === 0 ? sany : undefined,
   );
-};
-
-// HACK: V8 collects no garbage on a thread that only waits, and gives a script gc() only with this flag.
-const collectGarbage = () => {
-  setFlagsFromString("--expose-gc");
-  const collect: unknown = runInNewContext("gc");
-  setFlagsFromString("--no-expose-gc");
-  if (typeof collect === "function") collect();
 };
 
 const optimizeEverywhere = () => setFlagsFromString("--sparkplug --turbo-filter=*");

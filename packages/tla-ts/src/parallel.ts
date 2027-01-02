@@ -8,6 +8,7 @@ import {
   type InitialStates,
   type SearchStatistics,
   type PartialSearch,
+  type StartedWorkers,
 } from "./check";
 import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
@@ -21,66 +22,56 @@ import {
   growSharedFingerprints,
   insertSharedFingerprint,
   writeStateFingerprint,
-  type SharedFingerprintBuffers,
 } from "./fingerprints";
 import { compileTraced, createLearner } from "./learning";
 import { type CliSettings, getModelConfig } from "./search";
 import { getFailureMessage } from "./tlc/messages";
 import { getFingerprintDistance } from "./tlc/summary";
-import type { EncodedStates } from "./transfer";
+import type {
+  AbortMessage,
+  CoordinatorMessage,
+  LevelMessage,
+  LevelReport,
+  LevelStart,
+  searchLevels,
+  SharedSearch,
+} from "./parallel-levels";
+import type { createStateEncoder, EncodedStates } from "./transfer";
 import { getExportLines, SKIPPED_EXPORT } from "./typescript/spec/export-lines";
 import { getSequenceElements, type Value } from "./values";
-import { spawnWorkers } from "./worker";
+import { spawnWorker, type WorkerHandle } from "./worker";
 
 export const WORKER_INT_STRIDE = 32;
 export const WORKER_COUNT_STRIDE = 16;
 
-export interface StartMessage extends Pick<
-  CheckOptions,
-  | "source"
-  | "isTool"
-  | "traceSpec"
-  | "isWarningEnabled"
-  | "version"
-  | "fingerprintPolynomial"
-  | "maxSetSize"
-  | "isLazyValueExpanded"
-  | "seed"
-> {
+interface EncodedStart extends Omit<LevelStart, "frontier" | "nextFrontier"> {
+  frontier: EncodedStates;
+  nextFrontier: EncodedStates;
+}
+
+export interface StartMessage
+  extends
+    EncodedStart,
+    Pick<
+      CheckOptions,
+      | "source"
+      | "isTool"
+      | "traceSpec"
+      | "isWarningEnabled"
+      | "version"
+      | "fingerprintPolynomial"
+      | "maxSetSize"
+      | "isLazyValueExpanded"
+      | "seed"
+    > {
   type: "start";
   config: ModelConfig;
   runtimeInvariants: RuntimeInvariant[];
   modules: [string, string | undefined][];
   classes: [string, Uint8Array | undefined][];
-  index: number;
-  ports: (MessagePort | undefined)[];
-  frontier: EncodedStates;
-  nextFrontier: EncodedStates;
-  fingerprints: SharedFingerprintBuffers;
-  requests: Int32Array;
-  remaining: Int32Array;
-  counts: BigInt64Array;
+  shared: SharedSearch;
   hasNatives: boolean;
 }
-
-interface LevelMessage {
-  type: "level";
-  generated: number;
-  added: number;
-  outDegrees: number[];
-  fingerprints: BigInt64Array;
-}
-
-interface AbortMessage {
-  type: "abort";
-  string?: string;
-}
-
-export type WorkerMessage = { type: "ready" } | AbortMessage | { type: "paused" } | LevelMessage;
-
-export type CoordinatorMessage =
-  | { type: "level" }
-  | { type: "resize"; fingerprints: SharedFingerprintBuffers };
 
 interface LevelStatistics extends SearchStatistics {
   initialStates: InitialStates;
@@ -254,20 +245,8 @@ export const checkWithClock = async (
             attempt.onProgress({ kind: "one-worker" });
             return undefined;
           }
-          return (partial) => {
-            const encoders = Array.from({ length: attemptOptions.workers ?? 1 }, () => ({
-              frontier: transfer.createStateEncoder(),
-              nextFrontier: transfer.createStateEncoder(),
-            }));
-            // A worker gets at least the states that this thread has expanded, as V8 compiles the search again in each worker.
-            const share = Math.max(partial.start, 1);
-            for (let index = partial.start; index < partial.states.length; index++) {
-              const encoder =
-                encoders[Math.floor((index - partial.start) / share) % encoders.length];
-              const target = index < partial.end ? encoder.frontier : encoder.nextFrontier;
-              if (!target.encode(partial.states[index])) return undefined;
-            }
-            return checkWithWorkers(
+          return (partial) =>
+            startWorkers(
               config,
               attemptOptions,
               {
@@ -275,15 +254,12 @@ export const checkWithClock = async (
                 modules: [...modules],
                 classes: [...classes],
               },
-              continueSearch(partial),
-              encoders.map((encoder) => ({
-                frontier: encoder.frontier.finish(),
-                nextFrontier: encoder.nextFrontier.finish(),
-              })),
+              partial,
+              transfer.createStateEncoder,
+              clock,
               attempt.onProgress,
               fallBack,
             );
-          };
         },
       },
     );
@@ -397,53 +373,59 @@ export const checkWithClock = async (
   };
 };
 
-const continueSearch = (partial: PartialSearch) => {
-  const sharedFingerprints = createSharedFingerprints(partial.states.length);
+const getShare = (partial: PartialSearch, offset: number, shareCount: number): LevelStart => {
+  const frontier: Value[][] = [];
+  const nextFrontier: Value[][] = [];
+  for (let index = partial.start + offset; index < partial.end; index += shareCount) {
+    frontier.push(partial.states[index]);
+  }
+  for (let index = partial.end + offset; index < partial.states.length; index += shareCount) {
+    nextFrontier.push(partial.states[index]);
+  }
+  return { frontier, nextFrontier, handled: 0, added: 0, isInserted: false };
+};
+
+const startWorkers = (
+  config: ModelConfig,
+  options: CheckOptions & Pick<CliSettings, "natives">,
+  sources: Pick<StartMessage, "runtimeInvariants" | "modules" | "classes">,
+  partial: PartialSearch,
+  createEncoder: typeof createStateEncoder,
+  clock: Clock,
+  report: Attempt["onProgress"],
+  fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
+): StartedWorkers | undefined => {
+  const workerCount = options.workers ?? 1;
+  const ownIndex = workerCount - 1;
+  const search = partial.search;
+  const environment = partial.environment;
+  const encodeStates = (states: Value[][]) => {
+    const encoder = createEncoder();
+    return states.every((state) => encoder.encode(state)) ? encoder.finish() : undefined;
+  };
+  const encodeStart = (start: LevelStart) => {
+    const frontier = encodeStates(start.frontier);
+    const nextFrontier = encodeStates(start.nextFrontier);
+    return frontier && nextFrontier && { ...start, frontier, nextFrontier };
+  };
+  const ownStart = getShare(partial, 0, workerCount);
+  const encodedStarts: EncodedStart[] = [];
+  for (let index = 0; index < ownIndex; index++) {
+    const encoded = encodeStart(getShare(partial, index + 1, workerCount));
+    if (encoded === undefined) return undefined;
+    encodedStarts.push(encoded);
+  }
+  let sharedFingerprints = createSharedFingerprints(partial.states.length);
+  const tlcFingerprints: BigInt64Array[] = [];
   const statistics: LevelStatistics = {
     generatedStates: partial.generatedStates,
     distinctStates: partial.states.length,
     queuedStates: partial.states.length - partial.start,
     depth: partial.depth,
     initialStates: partial.initialStates,
-    outDegrees: partial.outDegrees,
+    outDegrees: [...partial.outDegrees],
   };
-  const tlcFingerprints: BigInt64Array[] = [];
-  let unshared: PartialSearch | undefined = partial;
-  return {
-    sharedFingerprints,
-    statistics,
-    nextStates: partial.states.length - partial.end,
-    progressDelay: partial.progressDelay,
-    tlcFingerprints,
-    shareFingerprints: () => {
-      if (unshared === undefined) return;
-      const fingerprint = new Int32Array(2);
-      for (const state of unshared.fingerprintStates) {
-        writeStateFingerprint(state, fingerprint);
-        insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1]);
-      }
-      tlcFingerprints.push(
-        unshared.search.getStoredFingerprints(unshared.states, unshared.fingerprintStates),
-      );
-      unshared = undefined;
-    },
-  };
-};
-
-const checkWithWorkers = async (
-  config: ModelConfig,
-  options: CheckOptions & Pick<CliSettings, "natives" | "onWorkersStarted">,
-  sources: Pick<StartMessage, "runtimeInvariants" | "modules" | "classes">,
-  started: ReturnType<typeof continueSearch>,
-  frontiers: Pick<StartMessage, "frontier" | "nextFrontier">[],
-  report: Attempt["onProgress"],
-  fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
-): Promise<CheckResult> => {
-  const workerCount = frontiers.length;
-  const statistics = started.statistics;
-  const tlcFingerprints = started.tlcFingerprints;
-  let sharedFingerprints = started.sharedFingerprints;
-  let nextStates = started.nextStates;
+  let nextStates = partial.states.length - partial.end;
   const createSuccess = (): CheckResult => ({
     status: "success",
     violation: undefined,
@@ -462,31 +444,111 @@ const checkWithWorkers = async (
       },
     ),
   });
+  const requests = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
+  const remaining = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
+  const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
+  const ports = Array.from({ length: workerCount }, () =>
+    Array.from<MessagePort | undefined>({ length: workerCount }),
+  );
+  const getShared = (index: number): SharedSearch => ({
+    index,
+    ports: ports[index],
+    fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
+    requests,
+    remaining,
+    counts,
+  });
+  const workers: WorkerHandle[] = [];
   const levels: LevelMessage[] = [];
-  let pendingCount: number;
-  let resolvePending: (abort?: AbortMessage) => void;
-  let rejectPending: (error: unknown) => void;
-  const onMessage = (message: WorkerMessage) => {
-    if (message.type === "abort") return resolvePending(message);
-    if (message.type === "level") levels.push(message);
-    if (--pendingCount === 0) resolvePending();
-  };
+  let ownLevels: ReturnType<typeof searchLevels> | undefined;
+  let progressTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingCount = 0;
+  let resolvePending: (abort?: AbortMessage) => void = () => {};
+  let rejectPending: ((error: unknown) => void) | undefined;
   const waitForReports = () =>
     new Promise<AbortMessage | undefined>((resolve, reject) => {
       pendingCount = workerCount - levels.length;
       resolvePending = resolve;
       rejectPending = reject;
     });
-  const ready = waitForReports();
-  const requests = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
-  const remaining = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
-  const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
-  const workers = await spawnWorkers(
-    new URL("./parallel-worker.js", import.meta.url),
-    frontiers.map(() => onMessage),
-    () => onMessage({ type: "abort" }),
-  );
+  const addLevel = (level: LevelMessage) => {
+    statistics.generatedStates += level.generated;
+    statistics.distinctStates += level.added;
+    for (let degree = 0; degree < level.outDegrees.length; degree++) {
+      statistics.outDegrees[degree] += level.outDegrees[degree];
+    }
+    tlcFingerprints.push(level.fingerprints);
+    nextStates += level.added;
+  };
+  const clearCounts = (index: number) => {
+    const offset = index * WORKER_COUNT_STRIDE;
+    for (let count = 0; count < 4; count++) Atomics.store(counts, offset + count, 0n);
+  };
+  const onMessage = (message: LevelReport): void => {
+    if (message.type === "abort") return resolvePending(message);
+    if (message.type === "hand-back") {
+      addLevel(message.level);
+      return replaceOwnThread(message.rest);
+    }
+    if (message.type === "level") levels.push(message);
+    if (--pendingCount === 0) resolvePending();
+  };
+  const spawn = () =>
+    workers.push(
+      spawnWorker(new URL("./parallel-worker.js", import.meta.url), onMessage, () =>
+        onMessage({ type: "abort" }),
+      ),
+    );
+  const sendStart = (index: number, start: EncodedStart) => {
+    const message: StartMessage = {
+      type: "start",
+      source: options.source,
+      config,
+      ...sources,
+      ...start,
+      shared: getShared(index),
+      seed: options.seed,
+      isTool: options.isTool,
+      traceSpec: options.traceSpec,
+      isWarningEnabled: options.isWarningEnabled,
+      version: options.version,
+      fingerprintPolynomial: options.fingerprintPolynomial,
+      maxSetSize: options.maxSetSize,
+      isLazyValueExpanded: options.isLazyValueExpanded,
+      hasNatives: options.natives !== undefined,
+    };
+    Atomics.store(remaining, index * WORKER_INT_STRIDE, start.frontier.count);
+    workers[index].postMessage(message, [
+      ...ports[index].filter((port) => port !== undefined),
+      start.frontier.words.buffer,
+      start.nextFrontier.words.buffer,
+    ]);
+  };
+  // Node gives this thread a smaller stack than a worker's CHECK_STACK_MB.
+  const replaceOwnThread = (start: LevelStart) => {
+    ownLevels = undefined;
+    const encoded = encodeStart(start);
+    if (encoded === undefined) return onMessage({ type: "abort" });
+    clearCounts(ownIndex);
+    spawn();
+    sendStart(ownIndex, encoded);
+  };
+  const stop = () => {
+    clearTimeout(progressTimer);
+    ownLevels?.stop();
+    ownLevels = undefined;
+    for (const worker of workers) worker.terminate();
+    for (const port of ports.flat()) port?.close();
+  };
+  let progressAt = Infinity;
+  const scheduleProgress = (delay: number) => {
+    progressAt = clock.now() + delay;
+    // HACK: TLC's first progress report can fall before any worker finishes its level.
+    progressTimer = setTimeout(reportProgress, delay);
+  };
   const reportProgress = () => {
+    clearTimeout(progressTimer);
+    progressAt = Infinity;
     let generated = 0;
     let added = 0;
     let expanded = 0;
@@ -518,110 +580,92 @@ const checkWithWorkers = async (
         },
       });
     } catch (error) {
+      if (rejectPending === undefined) throw error;
       rejectPending(error);
       return;
     }
-    progressTimer = setTimeout(reportProgress, PROGRESS_INTERVAL);
-  };
-  const startWorkers = () => {
-    const pending = workers.map(() =>
-      Array.from<MessagePort | undefined>({ length: workers.length }),
-    );
-    let index = 0;
-    try {
-      for (; index < workers.length; index++) {
-        const ports = pending[index];
-        for (let peer = index + 1; peer < workers.length; peer++) {
-          const channel = new MessageChannel();
-          ports[peer] = channel.port1;
-          pending[peer][index] = channel.port2;
-        }
-        const message: StartMessage = {
-          type: "start",
-          source: options.source,
-          config,
-          ...sources,
-          index,
-          ports,
-          ...frontiers[index],
-          seed: options.seed,
-          isTool: options.isTool,
-          traceSpec: options.traceSpec,
-          isWarningEnabled: options.isWarningEnabled,
-          version: options.version,
-          fingerprintPolynomial: options.fingerprintPolynomial,
-          maxSetSize: options.maxSetSize,
-          isLazyValueExpanded: options.isLazyValueExpanded,
-          fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
-          requests,
-          remaining,
-          counts,
-          hasNatives: options.natives !== undefined,
-        };
-        workers[index].postMessage(message, [
-          ...ports.filter((port) => port !== undefined),
-          frontiers[index].frontier.words.buffer,
-          frontiers[index].nextFrontier.words.buffer,
-        ]);
-      }
-    } finally {
-      for (; index < pending.length; index++) {
-        for (const port of pending[index]) port?.close();
-      }
-    }
+    scheduleProgress(PROGRESS_INTERVAL);
   };
   const send = (message: CoordinatorMessage) => {
-    const replies = waitForReports();
+    const reports = waitForReports();
     for (const worker of workers) worker.postMessage(message);
-    return replies;
+    ownLevels?.receive(message);
+    return reports;
   };
-  let progressTimer: ReturnType<typeof setTimeout> | undefined;
-  let abort: AbortMessage | undefined;
-  try {
-    // HACK: TLC's first progress report can fall before any worker finishes its level.
-    if (options.onProgress) progressTimer = setTimeout(reportProgress, started.progressDelay);
-    startWorkers();
-    started.shareFingerprints();
-    options.onWorkersStarted?.();
-    abort = await ready;
-    while (!abort) {
-      for (let index = 0; index < workerCount; index++) {
-        Atomics.store(requests, index * WORKER_INT_STRIDE, 0);
-        const countOffset = index * WORKER_COUNT_STRIDE;
-        Atomics.store(counts, countOffset, 0n);
-        Atomics.store(counts, countOffset + 1, 0n);
-        Atomics.store(counts, countOffset + 2, 0n);
-        Atomics.store(counts, countOffset + 3, 0n);
+  const finish = async (reports: Promise<AbortMessage | undefined>) => {
+    let abort: AbortMessage | undefined;
+    try {
+      abort = await reports;
+      while (!abort) {
+        while (!abort && levels.length < workerCount) {
+          sharedFingerprints = growSharedFingerprints(sharedFingerprints);
+          abort = await send({
+            type: "resize",
+            fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
+          });
+        }
+        if (abort) break;
+        for (const level of levels) addLevel(level);
+        levels.length = 0;
+        statistics.queuedStates = nextStates;
+        nextStates = 0;
+        if (statistics.queuedStates === 0) break;
+        statistics.depth++;
+        for (let index = 0; index < workerCount; index++) {
+          Atomics.store(requests, index * WORKER_INT_STRIDE, 0);
+          clearCounts(index);
+        }
+        abort = await send({ type: "level" });
       }
-      abort = await send({ type: "level" });
-      while (!abort && levels.length < workerCount) {
-        sharedFingerprints = growSharedFingerprints(sharedFingerprints);
-        abort = await send({
-          type: "resize",
-          fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
-        });
-      }
-      if (abort) break;
-      let added = 0;
-      let generated = 0;
-      for (const message of levels) {
-        added += message.added;
-        generated += message.generated;
-        for (let degree = 0; degree < message.outDegrees.length; degree++)
-          statistics.outDegrees[degree] += message.outDegrees[degree];
-        tlcFingerprints.push(message.fingerprints);
-      }
-      levels.length = 0;
-      statistics.generatedStates += generated;
-      statistics.distinctStates += added;
-      statistics.queuedStates = nextStates + added;
-      nextStates = 0;
-      if (statistics.queuedStates === 0) break;
-      statistics.depth++;
+    } finally {
+      stop();
     }
-  } finally {
-    clearTimeout(progressTimer);
-    for (const worker of workers) worker.terminate();
+    return abort ? fallBack(abort.string) : createSuccess();
+  };
+  try {
+    for (let index = 0; index < ownIndex; index++) spawn();
+    for (let index = 0; index < workerCount; index++) {
+      for (let peer = index + 1; peer < workerCount; peer++) {
+        const channel = new MessageChannel();
+        ports[index][peer] = channel.port1;
+        ports[peer][index] = channel.port2;
+      }
+    }
+    const fingerprint = new Int32Array(2);
+    for (const state of partial.fingerprintStates) {
+      writeStateFingerprint(state, fingerprint);
+      insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1]);
+    }
+    tlcFingerprints.push(search.getStoredFingerprints(partial.states, partial.fingerprintStates));
+    for (const [index, start] of encodedStarts.entries()) sendStart(index, start);
+    Atomics.store(remaining, ownIndex * WORKER_INT_STRIDE, ownStart.frontier.length - 1);
+    if (options.onProgress) scheduleProgress(partial.progressDelay);
+  } catch (error) {
+    stop();
+    throw error;
   }
-  return abort ? fallBack(abort.string) : createSuccess();
+  return {
+    join: async (step) => {
+      const reports = waitForReports();
+      ownLevels = (await import("./parallel-levels")).searchLevels({
+        search,
+        environment,
+        isDeadlockChecked: config.checkDeadlock,
+        shared: getShared(ownIndex),
+        start: ownStart,
+        step,
+        report: onMessage,
+      });
+      return finish(reports);
+    },
+    handOver: () => {
+      const reports = waitForReports();
+      replaceOwnThread(ownStart);
+      return finish(reports);
+    },
+    stop,
+    reportDueProgress: () => {
+      if (clock.now() >= progressAt) reportProgress();
+    },
+  };
 };

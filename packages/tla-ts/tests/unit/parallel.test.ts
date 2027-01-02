@@ -607,6 +607,26 @@ Next ==
     expect(await getClockReads(4)).toEqual(await getClockReads(1));
   });
 
+  it("reports its progress while the first thread is in the middle of a step", async () => {
+    let now = 0;
+    const reported: SearchStatistics[] = [];
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Long ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 1..2\nNext == x < 3 /\\ (\\A i \\in 1..1000 : i + x > 0) /\\ x' = x + 2\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        workers: 2,
+        maxSetSize: INTERPRETED_SET_SIZE,
+        onProgress: (progress) => {
+          if (progress.kind === "progress") reported.push(progress.statistics);
+        },
+      },
+      { now: () => (now += 1000) },
+    );
+    expect(getCounts(result)).toEqual([4, 4, 2]);
+    expect(reported[0]).toMatchObject({ generatedStates: 2, distinctStates: 2, depth: 1 });
+  });
+
   it("stops at a FALSE _PERIODIC with workers as with one, as TLC does", async () => {
     const getResult = async (workers: number) => {
       let now = 0;
