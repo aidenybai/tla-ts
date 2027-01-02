@@ -179,10 +179,8 @@ ViewTableArea(got, this, i) ==
 Element_get_scrollWidth(s, this) == ViewScrollSize(s, this, 1)
 Element_get_scrollHeight(s, this) == ViewScrollSize(s, this, 2)
 
-\* Whether a node is in a shadow tree that is closed to another node (§7.2).
-ViewIsShut(s, node, other) ==
-  LET root == WebRoot(s, node) IN
-  IF ~WebIsShadowRoot(s, root) THEN FALSE ELSE IF WebIsIncludingAncestor(s, root, other) THEN FALSE ELSE O(s, root).slots.mode = "closed" \/ ViewIsShut(s, O(s, root).slots.host, other)
+\* Whether a node is in a shadow tree that another node isn't in, be it open or closed (https://github.com/w3c/csswg-drafts/issues/12392).
+ViewIsShut(s, node, other) == LET root == WebRoot(s, node) IN WebIsShadowRoot(s, root) /\ ~WebIsIncludingAncestor(s, root, other)
 \* The first element that a node is in that passes a test, or Null.
 ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, LayoutUp(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
 \* Whether an element is fixed to the viewport.
@@ -200,8 +198,9 @@ ViewScrollParent(s, got, element, node) ==
   IN IF ViewIsPinned(s, got, node) THEN Null
      ELSE IF holder = Null THEN IF view = Null THEN Null ELSE IF ViewIsShut(s, view, element) THEN Null ELSE view
      ELSE IF ~ViewIsShut(s, holder, element) /\ ViewIsScroller(got, holder) THEN holder ELSE ViewScrollParent(s, got, element, holder)
-HTMLElement_get_scrollParent(s, this) ==
-  LET got == ViewOf(s, this) IN Ok(got.s, IF got.own = <<>> \/ this = WebDocumentElement(s, got.doc) \/ this = WebBody(s, got.doc) THEN Null ELSE ViewScrollParent(got.s, got, this, this))
+\* The body has no scroll parent only where it is the scrolling element (https://github.com/w3c/csswg-drafts/issues/12723).
+HTMLElement_scrollParent(s, this, a) ==
+  LET got == ViewOf(s, this) IN Ok(got.s, IF got.own = <<>> \/ this \in {WebDocumentElement(s, got.doc), Val(Document_get_scrollingElement(got.s, got.doc))} THEN Null ELSE ViewScrollParent(got.s, got, this, this))
 
 \* The used value of a size, a margin, a padding or an inset (CSSOM §9), from its computed text.
 ViewSticksTo(got, node) == LET holder == ViewHolder(got.s, got, node) IN IF holder = Null THEN holder ELSE IF ViewIsScroller(got, holder) THEN holder ELSE ViewSticksTo(got, holder)

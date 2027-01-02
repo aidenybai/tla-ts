@@ -23,6 +23,7 @@ td i { display: inline-block; width: 30px; height: 5px }
 <div style="position: relative; width: 400px; height: 20px; clear: both"><svg id="filled" viewBox="0 0 100 10" style="position: absolute; left: 100px; right: 100px"></svg></div>
 <input id="trimmed" value="xx" style="display: block; field-sizing: content; appearance: none; border: 0; padding: 0; text-box: trim-both cap alphabetic; font: 20px/40px Ahem">
 <div style="display: grid-lanes; fit-tolerance: 10%; grid-template-rows: repeat(2, 200px); position: absolute; width: 150px"><p style="margin: 0; width: 60px"></p><p style="margin: 0; width: 30px"></p><p id="lane" style="margin: 0; width: 20px"></p></div>
+<div id="paged" style="columns: 2; column-fill: auto; column-gap: 0; width: 200px; height: 40px"><div style="height: 60px; align-content: end"><div id="broken" style="height: 10px"></div></div></div>
 <div style="position: absolute; top: 2000px; left: 0; width: 50px; height: 50px; anchor-name: --far"></div>
 <div style="position: fixed; position-anchor: --far; top: anchor(top); left: 0"><button id="link">link</button></div>
 <script>
@@ -39,6 +40,7 @@ Expect("the minimum with a percentage", floored.offsetWidth, "160");
 Expect("the picture between its insets", filled.getBoundingClientRect().width, "200");
 Expect("the trimmed field", trimmed.offsetHeight, "16");
 Expect("the lane within the tolerance", [lane.offsetLeft, lane.offsetTop], "60,0");
+Expect("the content of a box that breaks", [broken.offsetLeft - paged.offsetLeft, broken.offsetTop - paged.offsetTop], "0,0");
 link.focus();
 Expect("focusing", scrollY > 1300, "true");
 if (wrong.length > 0) throw new Error(wrong.join("; "));
@@ -64,6 +66,18 @@ it("floats the root", async () => {
 <script>
 const box = document.documentElement.getBoundingClientRect();
 if (box.width !== 100 || box.right !== innerWidth) throw new Error("the root isn't at the right");
+</script>`),
+  ).toEqual([undefined, undefined]);
+});
+
+// https://github.com/w3c/csswg-drafts/issues/12731
+it("finds the scroll parent outside of the shadow trees that an element is assigned to", async () => {
+  expect(
+    await checkPage(`<div id="scroller" style="overflow: auto; height: 50px"><div id="host"><p id="child">text</p></div></div>
+<script>
+host.attachShadow({ mode: "open" }).innerHTML = '<div style="overflow: auto; position: relative"><slot></slot></div>';
+const got = [child.scrollParent() === scroller, child.offsetParent === document.body, document.body.scrollParent() === document.scrollingElement, document.documentElement.scrollParent()];
+if (String(got) !== "true,true,true,") throw new Error(String(got));
 </script>`),
   ).toEqual([undefined, undefined]);
 });
