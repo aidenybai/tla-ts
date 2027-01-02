@@ -3014,6 +3014,10 @@ const readScript = (text: string, fileName: string) => {
       );
 };
 
+const isSourceRejected = (text: string) =>
+  isScriptRejected(text) &&
+  (!/\\u/.test(text) || isScriptRejected(readScript(text, "eval.js")?.text ?? text));
+
 interface EvalContext {
   head: string;
   tail: string;
@@ -3057,8 +3061,8 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
   const context = getEvalContext(key);
   if (
     context === undefined
-      ? isScriptRejected(key.isStrict ? `"use strict";\n${source}` : key.source)
-      : isScriptRejected(`${context.head}${source}${context.tail}`)
+      ? isSourceRejected(key.isStrict ? `"use strict";\n${source}` : key.source)
+      : isSourceRejected(`${context.head}${source}${context.tail}`)
   ) {
     return { kind: "rejected" };
   }
@@ -3090,7 +3094,7 @@ const parseEvalSource = (key: EvalKey): EvalParse => {
 };
 
 const parseAgentSource = (source: string): EvalParse => {
-  if (isScriptRejected(source)) return { kind: "rejected" };
+  if (isSourceRejected(source)) return { kind: "rejected" };
   const sourceFile = readScript(source, "agent.js");
   return sourceFile === undefined ? { kind: "unknown" } : { kind: "parsed", sourceFile };
 };
@@ -3105,7 +3109,7 @@ const FUNCTION_PREFIXES = {
 const parseFunctionSource = (key: FunctionKey): FunctionParse => {
   const head = `(${FUNCTION_PREFIXES[key.kind]} anonymous(${key.params}\n) `;
   const text = `${head}{\n${key.body}\n})`;
-  if (isScriptRejected(text)) return { kind: "rejected" };
+  if (isSourceRejected(text)) return { kind: "rejected" };
   const sourceFile = readScript(text, "function.js");
   if (sourceFile === undefined) return { kind: "unknown" };
   const statement = sourceFile.statements[0];
@@ -3152,7 +3156,7 @@ const parseCode = (
     hasEarlyError(
       ts.createSourceFile(
         fileName,
-        code,
+        read?.text ?? code,
         {
           languageVersion: ts.ScriptTarget.ESNext,
           impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
