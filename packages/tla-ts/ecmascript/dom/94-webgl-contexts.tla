@@ -1,7 +1,7 @@
 \* WebGL rendering contexts (WebGL 1.0 and 2.0, https://registry.khronos.org/webgl/specs/latest/). GLenum, which the build writes, maps the names of the
 \* constants to their values. A context's slots are
 \*   canvas, version, asked and attributes, the creation parameters as asked for and as they are
-\*   loss, Absent or [isRestorable] while the context is lost, and era, a mark that is new each time it is restored
+\*   loss, Absent or [isRestorable, isComing], where isComing tells that it is about to be restored, while the context is lost, and era, a mark that is new each time it is restored
 \*   errors, the error flags that are set, and extensions, the objects of the enabled extensions by name
 \*   state, a function from the constant that getParameter takes to the value
 \*   units, what each texture unit binds, by the constant of the target, arrays, the default vertex array: [elements, list],
@@ -305,13 +305,14 @@ WEBGL_lose_context_loseContext(s, this, a) ==
       slots == Slots(s, context)
       extensions == slots.extensions
       kept == IF "WEBGL_lose_context" \in DOMAIN extensions THEN "WEBGL_lose_context" :> extensions["WEBGL_lose_context"] ELSE <<>>
-      lost == SetSlots(s, context, [loss |-> [isRestorable |-> FALSE], errors |-> <<GLenum.CONTEXT_LOST_WEBGL>>, extensions |-> kept])
+      lost == SetSlots(s, context, [loss |-> [isRestorable |-> FALSE, isComing |-> FALSE], errors |-> <<GLenum.CONTEXT_LOST_WEBGL>>, extensions |-> kept])
   IN IF slots.loss # Absent THEN GlFail(s, context, GLenum.INVALID_OPERATION) ELSE Ok(GlTask(lost, context, "lost"), Undefined)
 WEBGL_lose_context_restoreContext(s, this, a) ==
   LET context == Slots(s, this).context
       loss == Slots(s, context).loss
       isRefused == IF loss = Absent THEN TRUE ELSE ~loss.isRestorable
-  IN IF isRefused THEN GlFail(s, context, GLenum.INVALID_OPERATION) ELSE Ok(GlTask(SetSlots(s, context, [loss |-> [isRestorable |-> FALSE]]), context, "restored"), Undefined)
+  IN IF isRefused THEN GlFail(s, context, GLenum.INVALID_OPERATION) ELSE IF loss.isComing THEN Ok(s, Undefined)
+     ELSE Ok(GlTask(SetSlots(s, context, [loss |-> [loss EXCEPT !.isComing = TRUE]]), context, "restored"), Undefined)
 GlFire(s, context, type) == WebFireWith(s, Slots(s, context).canvas, "WebGLContextEvent", type, [cancelable |-> True])
 GlRunTask(s, task) ==
   LET slots == Slots(s, task.context)
@@ -321,5 +322,5 @@ GlRunTask(s, task) ==
       attributes == slots.attributes
       era == GlMark(s)
       fresh == SetSlots(era.s, task.context, [loss |-> Absent, era |-> era.v] @@ [GlStart(slots.version, attributes, IF attributes["alpha"] = True THEN GLenum.RGBA8 ELSE GLenum.RGB8, size) EXCEPT !.extensions = slots.extensions])
-  IN IF task.step = "ready" THEN GlMakeReady(s, task.context, task.fence) ELSE IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE]]) ELSE told.s
+  IN IF task.step = "ready" THEN GlMakeReady(s, task.context, task.fence) ELSE IF task.step = "lost" THEN IF Val(told) = False /\ after # Absent THEN SetSlots(told.s, task.context, [loss |-> [isRestorable |-> TRUE, isComing |-> FALSE]]) ELSE told.s
      ELSE GlFire(GlShow(fresh, task.context), task.context, N("webglcontextrestored")).s
