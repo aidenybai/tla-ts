@@ -53,7 +53,7 @@ TourRun(s, at) == TourRest(WebTaskRan(s, at))
 \* Whether no more than some number of timers of each function wait.
 TourStays(s, calls) ==
   LET timers == SelectSeq(WebState(s).tasks, TourIsTimer)
-      code == [i \in DOMAIN timers |-> LET handler == timers[i].task.handler IN IF ~IsObject(handler) THEN handler ELSE IF "sourceText" \in DOMAIN O(s, handler).slots THEN O(s, handler).slots.sourceText ELSE handler]
+      code == [i \in DOMAIN timers |-> LET handler == timers[i].task.handler IN IF ~IsObject(handler) THEN <<"value", handler>> ELSE IF "sourceText" \in DOMAIN O(s, handler).slots THEN <<"text", O(s, handler).slots.sourceText>> ELSE <<"value", handler>>]
   IN \A i \in DOMAIN code : Cardinality({j \in DOMAIN code : code[j] = code[i]}) <= calls
 
 \* What a user can do: click what a click may do something at, where nothing covers it, empty a text field or type into an empty one, pick
