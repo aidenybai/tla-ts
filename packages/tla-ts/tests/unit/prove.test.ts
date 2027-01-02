@@ -280,6 +280,33 @@ THEOREM ASSUME ASSUME ${fact.join(", ")} PROVE H(0), ${known.join(", ")}
   );
 
   it.each([
+    ["E(y2, y0)", "proved"],
+    ["TRUE", "failed"],
+  ])(
+    "goes back to another renaming in a LevelComparison step with %s: %s",
+    async (edge, status) => {
+      const result = await prove({
+        cache: false,
+        backends: [{ name: "smt", timeLimitMs: 500 }],
+        source: `---- MODULE Ring ----
+EXTENDS Integers, TLAPS
+CONSTANTS S(_, _), E(_, _), Q(_)
+THEOREM ASSUME ASSUME NEW G(_), NEW a, NEW b, NEW c, NEW d, E(d, b), E(c, d), E(b, c), S(a, b), Q(a)
+               PROVE G(0),
+               NEW K(_), NEW q, NEW y0, NEW y1, NEW y2,
+               NEW p, NEW x0, NEW x1, NEW x2, NEW x3, NEW x4, NEW x5,
+               Q(q), E(y0, y1), E(y1, y2), ${edge}, S(q, y0), S(q, y1), S(q, y2),
+               Q(p), E(x0, x1), E(x1, x2), E(x2, x3), E(x3, x4), E(x4, x5), E(x5, x0),
+               S(p, x0), S(p, x1), S(p, x2), S(p, x3), S(p, x4), S(p, x5)
+        PROVE K(0)
+  BY LevelComparison
+====`,
+      });
+      expect(result.obligations[0].status).toBe(status);
+    },
+  );
+
+  it.each([
     ["THEOREM e = 1", "failed"],
     ["THEOREM d = 1", "proved"],
   ])("keeps a module constant fixed in a LevelComparison step on %s", async (theorem, status) => {

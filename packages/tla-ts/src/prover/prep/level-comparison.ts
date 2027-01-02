@@ -551,21 +551,66 @@ const listTargets = (choices: Renaming[]) => {
   return targets;
 };
 
+const listCommonTargets = (choicesByPremise: Renaming[][]) => {
+  const common = new Map<Scope, Set<Scope>>();
+  for (const choices of choicesByPremise) {
+    for (const [name, targets] of listTargets(choices))
+      common.set(name, common.get(name)?.intersection(targets) ?? targets);
+  }
+  return common;
+};
+
 const dropConflicts = (choicesByPremise: Renaming[][]) => {
   for (let current = choicesByPremise; ;) {
-    const allowed = new Map<Scope, Set<Scope>>();
-    for (const choices of current) {
-      for (const [name, targets] of listTargets(choices))
-        allowed.set(name, allowed.get(name)?.intersection(targets) ?? targets);
-    }
+    const common = listCommonTargets(current);
     const kept = current.map((choices) =>
       choices.filter((choice) =>
-        choice.entries().every((entry) => allowed.get(entry[0])?.has(entry[1])),
+        choice.entries().every((entry) => common.get(entry[0])?.has(entry[1])),
       ),
     );
     if (kept.every((choices, index) => choices.length === current[index].length)) return kept;
     current = kept;
   }
+};
+
+const groupByOpenNames = (choicesByPremise: Renaming[][]) => {
+  const common = listCommonTargets(choicesByPremise);
+  let groups: { names: Set<Scope>; choicesByPremise: Renaming[][] }[] = [];
+  for (const choices of choicesByPremise) {
+    const names = new Set(
+      [...choices[0].keys()].filter((name) => (common.get(name)?.size ?? 0) > 1),
+    );
+    if (names.size === 0) continue;
+    const joined = groups.filter((group) => !group.names.isDisjointFrom(names));
+    groups = groups.filter((group) => group.names.isDisjointFrom(names));
+    groups.push({
+      names: new Set([...names, ...joined.flatMap((group) => [...group.names])]),
+      choicesByPremise: [choices, ...joined.flatMap((group) => group.choicesByPremise)],
+    });
+  }
+  return groups;
+};
+
+const hasCommonChoice = (choicesByPremise: Renaming[][]): boolean => {
+  const kept = dropConflicts(choicesByPremise);
+  if (kept.some((choices) => choices.length === 0)) return false;
+  return groupByOpenNames(kept).every((group) => {
+    const open = [...listCommonTargets(group.choicesByPremise)].filter(
+      (entry) => entry[1].size > 1,
+    );
+    const [name, targets] = open.reduce((least, entry) =>
+      entry[1].size < least[1].size ? entry : least,
+    );
+    return targets
+      .values()
+      .some((target) =>
+        hasCommonChoice(
+          group.choicesByPremise.map((choices) =>
+            choices.filter((choice) => (choice.get(name) ?? target) === target),
+          ),
+        ),
+      );
+  });
 };
 
 // Deviation from tlapm: LevelComparison can prove a false goal if it ignores the premises of a cited sequent.
@@ -574,10 +619,8 @@ const isDischarged = (
   sharedScope: Scope | undefined,
   premises: ScopedFact[],
   facts: ScopedFact[],
-) => {
-  const isPossible = (choicesByPremise: Renaming[][]) =>
-    choicesByPremise.every((choices) => choices.length > 0);
-  let remaining = dropConflicts(
+) =>
+  hasCommonChoice(
     premises.map((premise) =>
       facts.flatMap((fact) => {
         const extended = new Map(renaming);
@@ -594,16 +637,6 @@ const isDischarged = (
       }),
     ),
   );
-  for (let index = 0; index < premises.length && isPossible(remaining); index += 1) {
-    const settled = remaining[index]
-      .values()
-      .map((choice) => dropConflicts(remaining.with(index, [choice])))
-      .find(isPossible);
-    if (!settled) return false;
-    remaining = settled;
-  }
-  return isPossible(remaining);
-};
 
 export const checkLevelChange = (sequent: Sequent): Sequent => {
   const goalScope = adjoinAll(undefined, sequent.context);
