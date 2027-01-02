@@ -70,6 +70,7 @@ import {
   TAIL_CALL_LIMIT,
 } from "./evaluate";
 import { forEachChild } from "./instances";
+import { INTERRUPTED_ITERATIONS, type CheckerRuntime } from "./runtime";
 import { nextPrime, someRandomElement, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
@@ -238,6 +239,12 @@ const countRuns = (runner: Runner, environment: Environment): Runner => {
     countIterations(1);
     runner(run, scope, partial, action, isFixed, onComplete);
   };
+};
+
+const countTurn = (runtime: CheckerRuntime, turn: number) => {
+  if (turn % INTERRUPTED_ITERATIONS === 0) {
+    runtime.countIterations?.(turn === 0 ? 1 : INTERRUPTED_ITERATIONS);
+  }
 };
 
 const getAssignableIndex = (target: Expression, environment: Environment, isInit: boolean) =>
@@ -884,14 +891,14 @@ const compileMembership = (
     if (typeof value === "object" && value.kind === "Set") {
       markSortedSet(value);
       for (let position = 0; position < value.elements.length && !run.isStopped; position++) {
-        runtime.countIterations?.(1);
+        countTurn(runtime, position);
         onComplete(assign(partial, index, value.elements[position]), action);
       }
       return;
     }
     if (typeof value === "object" && value.kind === "Interval") {
       for (let element = value.low; element <= value.high && !run.isStopped; element++) {
-        runtime.countIterations?.(1);
+        countTurn(runtime, element - value.low);
         onComplete(assign(partial, index, element), action);
       }
       return;
@@ -1524,7 +1531,7 @@ const compileAction = (
     case "Or":
       return compileDisjunction(expression.operands, environment, isInit);
     case "Exists": {
-      const body = countRuns(getChildRunner(expression.body), environment);
+      const runner = getChildRunner(expression.body);
       const bound = expression.bounds[0];
       if (expression.bounds.length === 1 && bound.pattern.kind === "Name") {
         const name = bound.pattern.name;
@@ -1536,7 +1543,8 @@ const compileAction = (
           );
           const count = getElementCount(elements);
           for (let index = 0; index < count && !run.isStopped; index++) {
-            body(
+            countTurn(environment.runtime, index);
+            runner(
               run,
               bindValue(scope, name, getElementAt(elements, index)),
               partial,
@@ -1547,10 +1555,10 @@ const compileAction = (
           }
         };
       }
+      const body = countRuns(runner, environment);
       const hoisted = isInit ? undefined : getHoistedGuards(expression, environment);
       if (hoisted) {
         const rest = compileConjunction(hoisted.rest, environment, isInit);
-        const countIterations = environment.runtime.countIterations;
         return (run, scope, partial, action, isFixed, onComplete) => {
           const sets = getBoundElements(expression.bounds, getContext(run, scope, partial));
           if (sets.some((elements) => getElementCount(elements) === 0)) return;
@@ -1563,7 +1571,7 @@ const compileAction = (
             const count = getElementCount(elements);
             for (let position = 0; position < count; position++) {
               if (run.isStopped) return;
-              countIterations?.(1);
+              countTurn(environment.runtime, position);
               const elementScope = bindValue(
                 boundScope,
                 hoisted.names[index],
@@ -1603,8 +1611,7 @@ const compileAction = (
       };
     }
     case "Forall": {
-      const body = countRuns(getChildRunner(expression.body), environment);
-      const countIterations = environment.runtime.countIterations;
+      const body = getChildRunner(expression.body);
       const isBodyGuard = isGuard(expression.body, environment, isInit);
       const holdsElement = (
         run: Run,
@@ -1612,10 +1619,7 @@ const compileAction = (
         partial: State,
         action: string | undefined,
       ) => {
-        if (isBodyGuard) {
-          countIterations?.(1);
-          return holds(run, expression.body, getContext(run, boundScope, partial));
-        }
+        if (isBodyGuard) return holds(run, expression.body, getContext(run, boundScope, partial));
         let isHeld = false;
         body(run, boundScope, partial, action, true, () => {
           isHeld = true;
@@ -1646,6 +1650,7 @@ const compileAction = (
           const count = getElementCount(elements);
           // Deviation from TLC: Tool#getNextStates recurses once per element of an action's \A, so TLC overflows its stack on \A i \in 1 .. 20000 : i > 0.
           for (let index = 0; index < count; index++) {
+            countTurn(environment.runtime, index);
             const element = getElementAt(elements, getForallIndex(index, count));
             const boundScope = bindValue(scope, boundName, element);
             if (!holdsElement(run, boundScope, partial, action)) return;
@@ -1662,6 +1667,7 @@ const compileAction = (
           bindings.getScopeAt(getForallIndex(index, bindings.count));
         if (isBoundToValues) {
           for (let index = 0; index < bindings.count; index++) {
+            countTurn(environment.runtime, index);
             if (!holdsElement(run, getBoundScope(index), partial, action)) return;
           }
           onComplete(partial, action);
@@ -1672,6 +1678,7 @@ const compileAction = (
             onComplete(nextPartial, nextAction);
             return;
           }
+          countTurn(environment.runtime, index);
           if (index > 0 && run.isInit && isComplete(nextPartial)) {
             for (let rest = index; rest < bindings.count; rest++) {
               const restContext = getContext(run, getBoundScope(rest), nextPartial);
