@@ -309,12 +309,16 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   let evaluatedNode: TraceNode | undefined;
   let expandedNode: TraceNode | undefined;
   let walkedNodes = new Map<(Value | undefined)[], TraceNode>();
+  let evaluatedAction: SpecAction | undefined;
   const getNode = (state: (Value | undefined)[]) =>
     state === evaluatedNode?.state
       ? evaluatedNode
       : state === expandedNode?.state
         ? expandedNode
         : walkedNodes.get(state);
+  // Deviation from TLC: when the current state repeats the ones before it, TLCExt#getTrace links the successor to the first of them, so TLCGet("level")' drops after Trace' is read.
+  const getTriedPredecessor = () =>
+    evaluatedAction && runtime.evalControl === "Clear" ? expandedNode : undefined;
   const walkTrace = (trace: TraceNode[]) => {
     walkedNodes = new Map(trace.map((node) => [node.incomplete ?? node.state, node]));
     return trace;
@@ -405,9 +409,13 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       else namedRegisters[index].set(key, value);
     }
   };
-  let evaluatedAction: SpecAction | undefined;
   runtime.getSuccessorAction = (_state, next) => evaluatedAction ?? getNode(next)?.action;
-  runtime.getLevel = (state) => getNode(state)?.level ?? 0;
+  runtime.getLevel = (state) => {
+    const node = getNode(state);
+    if (node) return node.level;
+    const predecessor = getTriedPredecessor();
+    return predecessor ? predecessor.level + 1 : 0;
+  };
   runtime.getSimulationValue = (key, state) => {
     const node = state && getNode(state);
     switch (key) {
@@ -483,7 +491,16 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
   runtime.isStarted = true;
   runtime.getBehavior = (state) => {
-    const node = getNode(state);
+    const predecessor = getTriedPredecessor();
+    const node =
+      getNode(state) ??
+      (evaluatedAction &&
+        predecessor && {
+          state: getTraceState(state),
+          action: evaluatedAction,
+          predecessor,
+          level: predecessor.level + 1,
+        });
     // Deviation from TLC: TLCExt#getTrace throws a NullPointerException on a state of the initial predicate, which has no action yet.
     if (!node) return [state];
     const trace = getTrace(node, search.getTlcOrder());

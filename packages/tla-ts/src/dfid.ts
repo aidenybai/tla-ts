@@ -293,14 +293,19 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   let evaluatedState: Value[] | undefined;
   let evaluatedLevel = 0;
   let checkedSuccessor: Value[] | undefined;
+  let isExpanding = false;
   const getStateLevel = (state: (Value | undefined)[]) =>
     state === evaluatedState
       ? evaluatedLevel
-      : state === checkedSuccessor
+      : state === checkedSuccessor || (isExpanding && runtime.evalControl === "Clear")
         ? evaluatedLevel + 1
         : undefined;
   let currentState: Value[] | undefined;
-  runtime.getLevel = (state) => getStateLevel(state) ?? 0;
+  runtime.getLevel = (state) => {
+    // Deviation from TLC: 1.7.4's DFIDWorker sets no current state, so TLCGet("level") is always 0 under -dfid.
+    if (options.version === "1.7.4") return isExpanding ? evaluatedLevel : 0;
+    return getStateLevel(state) ?? 0;
+  };
   runtime.getCurrentState = () => currentState;
 
   const initialEntries: StateEntry[] = [];
@@ -819,6 +824,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   let isTerminated = false;
   let isSucceeded = false;
   let levelCode: number = MESSAGE_CODE.general;
+  isExpanding = true;
   for (let level = 2; level <= options.maxDepth; level++) {
     if (isTerminated) {
       const errorEntry = checker.errorEntry;
@@ -850,6 +856,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     if (levelCode !== NO_ERROR) return finish(levelCode);
     isTerminated = checker.stopCode === "error" || !checker.isMoreLevel;
   }
+  isExpanding = false;
   // Deviation from TLC: DFIDModelChecker checks no postconditions, and _Track throws a NullPointerException at a DFIDWorker it hasn't created, so TLC reports no POSTCONDITION or _POSSIBLE under -dfid.
   if (!checker.errorEntry) {
     try {

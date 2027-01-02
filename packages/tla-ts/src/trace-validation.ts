@@ -208,7 +208,11 @@ export const validateTrace = (
   });
 
   runtime.isStarted = true;
-  runtime.getLevel = (state) => (source?.level ?? 0) + (state === candidate ? 1 : 0);
+  runtime.getLevel = (state) =>
+    state === candidate ||
+    (source !== undefined && state !== source.state && runtime.evalControl === "Clear")
+      ? (source?.level ?? 0) + 1
+      : (source?.level ?? 0);
   runtime.getCurrentState = () => source?.state;
   runtime.getBehavior = (state) => {
     const path = getPath(source).map((node) => node.state);
@@ -297,6 +301,7 @@ export const validateTrace = (
         : actions.filter((action) => hasName(action, taken));
     for (const action of possible) {
       if (source === undefined || violated !== undefined) return;
+      candidate = undefined;
       const successors = forEachSuccessor(
         action.expression,
         source.state,

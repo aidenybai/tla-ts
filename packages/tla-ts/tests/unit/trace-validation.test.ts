@@ -883,3 +883,61 @@ export const add = (name: "é" | "ü") => {
     );
   });
 });
+
+describe("the level and Trace in Next as it follows a trace", () => {
+  const states = [{ x: 0 }, { x: 1 }, { x: 2 }, { x: 3 }];
+  const followTrace = async (next: string, trace: Trace) => {
+    const prints: string[] = [];
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      trace,
+      onPrint: (text) => prints.push(text),
+    });
+    return { status: result.status, prints };
+  };
+  const printLevels = `PrintT(<<x, TLCGet("level"), TLCGet("level")'>>)`;
+
+  it.each([
+    `(x = 0 => TLCGet("level") = 2)`,
+    `TLCGet("level") = x + 2`,
+    `TLCGet("level")' = x + 1`,
+    "Len(Trace) = x + 2",
+  ])("rejects a step that %s rules out", async (condition) => {
+    const next = `x' = x + 1 /\\ ${condition}`;
+    expect((await followTrace(next, states)).status).toBe("trace-mismatch");
+    expect((await followTrace(next, [{ x: 0 }, { state: { x: 1 }, action: "Next" }])).status).toBe(
+      "trace-mismatch",
+    );
+  });
+
+  it.each([
+    `TLCGet("level") = x + 1`,
+    `TLCGet("level")' = TLCGet("level") + 1`,
+    "Trace' = Append(Trace, [x |-> x'])",
+  ])("accepts the steps that %s allows, also after a mismatch", async (condition) => {
+    const next = `x' = x + 1 /\\ ${condition}`;
+    expect((await followTrace(next, [{ x: 0 }, { x: 7 }])).status).toBe("trace-mismatch");
+    expect((await followTrace(next, states)).status).toBe("success");
+  });
+
+  it("gives every successor of a state the same level", async () => {
+    expect(
+      await followTrace(`x' \\in {x + 1, x + 2} /\\ ${printLevels}`, states.slice(0, 3)),
+    ).toEqual({
+      status: "success",
+      prints: ["<<0, 1, 2>>", "<<0, 1, 2>>", "<<1, 2, 3>>", "<<1, 2, 3>>"],
+    });
+  });
+
+  it("counts a repeated state of the given trace in the level and in Trace", async () => {
+    expect(
+      await followTrace(`x' = x + 1 /\\ PrintT(<<TLCGet("level"), Len(Trace), Len(Trace')>>)`, [
+        { x: 0 },
+        { x: 0 },
+        { x: 1 },
+        { x: 1 },
+      ]),
+    ).toEqual({ status: "success", prints: ["<<1, 1, 2>>", "<<2, 2, 3>>", "<<3, 3, 4>>"] });
+  });
+});
