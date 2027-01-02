@@ -1296,7 +1296,7 @@ export interface Search {
     next: State | undefined,
     aliasEnvironment?: Environment,
   ) => Record<string, Value>;
-  getGraphState: (state: Value[], level: number, fingerprint?: bigint) => GraphState;
+  getGraphState: (state: Value[], level: number, getFingerprint?: () => bigint) => GraphState;
   spec: Specification;
   getFingerprintState: (state: Value[]) => Value[];
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
@@ -2052,7 +2052,11 @@ export const createSearch = (
   const isViewRepeated =
     view !== undefined &&
     (coverage !== undefined || isExpressionImpure([view.expression], environment, "any"));
-  const getGraphFingerprint = (state: Value[], level: number, fingerprint: bigint | undefined) => {
+  const getGraphFingerprint = (
+    state: Value[],
+    level: number,
+    getFingerprint: (() => bigint) | undefined,
+  ) => {
     if (isViewRepeated) {
       return () => {
         const representative = getRepresentativeState(state);
@@ -2061,8 +2065,11 @@ export const createSearch = (
         return BigInt.asIntN(64, getViewFingerprint([viewValue]));
       };
     }
-    const known = BigInt.asIntN(64, fingerprint ?? getTlcStateFingerprint(state));
-    return () => known;
+    let known: bigint | undefined;
+    return () => {
+      known ??= BigInt.asIntN(64, getFingerprint?.() ?? getTlcStateFingerprint(state));
+      return known;
+    };
   };
   const findFailedInitialPredicate = (state: Value[], isCounted = true) =>
     properties.initialPredicates.find(
@@ -2234,8 +2241,8 @@ export const createSearch = (
     spec,
     toRecord,
     evaluateAlias,
-    getGraphState: (state, level, fingerprint) => ({
-      getFingerprint: getGraphFingerprint(state, level, fingerprint),
+    getGraphState: (state, level, getFingerprint) => ({
+      getFingerprint: getGraphFingerprint(state, level, getFingerprint),
       level,
       getRecord: () => toRecord(state),
       getAlias: () =>

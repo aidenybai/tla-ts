@@ -1862,15 +1862,15 @@ const searchStates = (
     fingerprintState?: Value[],
   ) => {
     if (!isStoredFingerprintReused || stateIndex < 0) return search.getGraphState(state, level);
-    let fingerprint = storedTlcFingerprints[stateIndex];
-    if (fingerprint === undefined) {
-      fingerprint =
-        fingerprintState !== undefined
+    return search.getGraphState(state, level, () => {
+      const fingerprint =
+        storedTlcFingerprints[stateIndex] ??
+        (fingerprintState !== undefined
           ? search.toTlcFingerprint(fingerprintState)
-          : runtime.getFingerprint(state);
+          : runtime.getFingerprint(state));
       storedTlcFingerprints[stateIndex] = fingerprint;
-    }
-    return search.getGraphState(state, level, fingerprint);
+      return fingerprint;
+    });
   };
 
   const visitInitialState = (state: Value[]) => {
@@ -2936,7 +2936,7 @@ const searchStates = (
   ) => {
     // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
-    const sourceState = stateWriter && search.getGraphState(state, depths[index]);
+    const sourceState = stateWriter && getStoredGraphState(index, state, depths[index]);
     const writeUnsatisfied =
       sourceState && options.dump?.constrained
         ? (successor: Value[], conjunct: Expression, action?: SpecAction) =>

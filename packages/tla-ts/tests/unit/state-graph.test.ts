@@ -195,6 +195,32 @@ describe("check dumps the state graph like TLC's -dump", () => {
     expect(dump.written.get("Counter.dump")).toBe(readTlcDump("Counter.dump"));
   });
 
+  it("lays out wide values like -dump", async () => {
+    const dump = await dumpFixture("state-graph", "Layouts", { path: "Layouts.dump" });
+    expect(dump.written.get("Layouts.dump")).toBe(readTlcDump("Layouts.dump"));
+  });
+
+  it("lays out and escapes wide values in a label like -dump dot", async () => {
+    const dump = await dumpFixture("state-graph", "Layouts", { path: "Layouts.dot", dot: true });
+    expect(dump.written.get("Layouts.dot")).toBe(readTlcDump("Layouts.dot"));
+  });
+
+  it("lays out values nested 7, 20 and 200 levels deep like -dump", async () => {
+    const dump = await dumpFixture("state-graph", "Nesting", { path: "Nesting.dump" });
+    expect(dump.written.get("Nesting.dump")).toBe(readTlcDump("Nesting.dump"));
+  });
+
+  it("keeps the number of a state whose VIEW fails as -view prints it", async () => {
+    const dump = await dumpFixture(
+      "state-graph",
+      "FailedView",
+      { path: "FailedView.dump" },
+      { isViewPrinted: true },
+    );
+    expect(dump.result.status).toBe("error");
+    expect(dump.written.get("FailedView.dump")).toBe(readTlcDump("FailedView.dump"));
+  });
+
   it("writes the stuttering steps of a liveness check like TLC 1.7.4, and plain edge labels", async () => {
     const options = { version: "1.7.4" } as const;
     const dot = await dumpFixture(
