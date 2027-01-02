@@ -285,6 +285,12 @@ describe("prove refuses a program that doesn't parse", () => {
     await expect(getProof(source)).rejects.toThrow("SyntaxError: ");
   });
 
+  it("refuses a decorated class with a private name that nothing declares", async () => {
+    const code = `${MARK}\nexport const get = () => { @mark class Item { last = this.#gone; } };`;
+    const source = `import { TLA } from "tla";\n${code}\n${CONTRACT}`;
+    await expect(getProof(source)).rejects.toThrow("SyntaxError: ");
+  });
+
   it.each([
     ["an enum", "enum Mode { on, off = <number>4 }"],
     ["an exported enum", "export const enum Mode { on, off }"],

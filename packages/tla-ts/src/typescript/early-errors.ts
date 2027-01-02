@@ -4,7 +4,7 @@ import { splitNodeLines } from "../paths";
 import { isErrorNamed } from "../realm-checks";
 import { isJavaScriptFile } from "./context";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
-import { hasNonErasableSyntax, type StripOptions, stripTypes } from "./spec/strip-types";
+import { type StripOptions, stripTypes } from "./spec/strip-types";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
 const IS_MODULE = true;
@@ -438,9 +438,8 @@ export const findEarlyError = (
       if (error !== undefined) throw createRejection(error.message);
     });
   if (
-    hasNonErasableSyntax(sourceFile) &&
     findCodeError(() => getStrictText(getStrippedText(sourceFile, { isCompiling: true }))) ===
-      undefined
+    undefined
   ) {
     return undefined;
   }

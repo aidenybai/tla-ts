@@ -44,6 +44,7 @@ const {
   isObjectLiteralExpression,
   isParameter,
   isPrivateIdentifier,
+  isPropertyAccessExpression,
   isPropertyDeclaration,
   isReturnStatement,
   isSatisfiesExpression,
@@ -410,8 +411,20 @@ export const hasNonErasableSyntax = (node: ts.Node): boolean =>
       (ts.getModifiers(node)?.length ?? 0) > 0) ||
     (ts.forEachChild(node, hasNonErasableSyntax) ?? false));
 
+const isPlainDecorator = (node: ts.Expression): boolean =>
+  isIdentifier(node) ||
+  (isPropertyAccessExpression(node) &&
+    isIdentifier(node.name) &&
+    node.questionDotToken === undefined &&
+    isPlainDecorator(node.expression)) ||
+  (isCallExpression(node) &&
+    node.typeArguments === undefined &&
+    node.questionDotToken === undefined &&
+    isPlainDecorator(node.expression) &&
+    node.arguments.every((item) => isStringLiteral(item) || isPlainDecorator(item)));
+
 export interface StripOptions {
-  /** Writes a cast, a parameter property and a top-level enum as JavaScript with tsc's early errors, instead of refusing it. */
+  /** Writes casts, parameter properties, enums, accessor fields and plain decorators as JavaScript with tsc's early errors. */
   isCompiling?: boolean;
 }
 
@@ -732,6 +745,9 @@ export const stripTypes = (sourceFile: ts.SourceFile, options: StripOptions = {}
           replaceNode(node);
           return;
         }
+        if (options.isCompiling === true) {
+          replaceToken(getModifier(node, SyntaxKind.AccessorKeyword));
+        }
         stripModifiers(start, keyStart);
         replaceToken(node.exclamationToken);
         visitDecorators(node);
@@ -778,7 +794,10 @@ export const stripTypes = (sourceFile: ts.SourceFile, options: StripOptions = {}
     const start = keyword.getStart(sourceFile);
     const name = node.name.getText(sourceFile);
     replace(start, node.members.pos);
-    overwrites.set(start, ` var ${name}; (function (${name}) { [`);
+    overwrites.set(
+      start,
+      ` ${isSourceFile(node.parent) ? "var" : "let"} ${name}; (function (${name}) { [`,
+    );
     for (const member of node.members) {
       const value = member.initializer;
       replace(member.getStart(sourceFile), value?.getStart(sourceFile) ?? member.end);
@@ -788,7 +807,15 @@ export const stripTypes = (sourceFile: ts.SourceFile, options: StripOptions = {}
   };
 
   const visitDecorators = (node: ts.Node) => {
-    if (ts.canHaveDecorators(node)) for (const item of ts.getDecorators(node) ?? []) visit(item);
+    const decorators = ts.canHaveDecorators(node) ? (ts.getDecorators(node) ?? []) : [];
+    for (const item of decorators) visit(item);
+    if (options.isCompiling !== true || decorators.length === 0) return;
+    if (isParameter(node)) return;
+    if (!decorators.every((item) => isPlainDecorator(item.expression))) return;
+    for (const item of decorators) {
+      overwrites.set(item.getStart(sourceFile), "[");
+      overwrites.set(item.end - 1, `${text[item.end - 1]}];`);
+    }
   };
 
   const visitClass = (node: ts.ClassLikeDeclaration) => {
@@ -948,7 +975,7 @@ export const stripTypes = (sourceFile: ts.SourceFile, options: StripOptions = {}
       const isNamed = node.members.every(
         (member) => isIdentifier(member.name) || isStringLiteral(member.name),
       );
-      if (options.isCompiling === true && isNamed && isSourceFile(node.parent)) {
+      if (options.isCompiling === true && isNamed) {
         compileEnum(node);
         return;
       }
