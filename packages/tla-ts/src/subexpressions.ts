@@ -30,6 +30,7 @@ import {
   hasLetInstance,
   mapChildren,
   mapDefinition,
+  substitutedExpressions,
   substitutionFrames,
   withSubstitutionFrames,
 } from "./instances";
@@ -261,16 +262,24 @@ const getOperatorArgument = (operand: Expression, arity: number): Expression => 
   );
 };
 
-const getDefinitionBody = (definition: Definition) => {
-  if (definition.kind === "Function") return getFunctionConstruction(definition);
-  const body = definition.body;
-  if (body.kind !== "Let" || body.location.range || body.body.kind !== "Identifier") return body;
-  const name = body.body.name;
-  const recursive = body.definitions.find((local) => local.name === name);
-  return recursive?.kind === "Function"
-    ? { ...body, body: getFunctionConstruction(recursive) }
-    : body;
+const withFunctionConstruction = (body: Expression): Expression => {
+  if (body.kind !== "Let" || body.location.range) return body;
+  const inner = body.body;
+  const recursive =
+    inner.kind === "Identifier"
+      ? body.definitions.find((local) => local.name === inner.name)
+      : undefined;
+  const construction =
+    recursive?.kind === "Function"
+      ? getFunctionConstruction(recursive)
+      : withFunctionConstruction(inner);
+  return construction === inner ? body : { ...body, body: construction };
 };
+
+const getDefinitionBody = (definition: Definition) =>
+  definition.kind === "Function"
+    ? getFunctionConstruction(definition)
+    : withFunctionConstruction(definition.body);
 
 const applyDefinition = (definition: Definition, selection: Selection, isOverride: boolean) => {
   const location = selection.location;
@@ -524,6 +533,11 @@ const selectSubexpression = (
       report(range, noOperands);
       return;
     }
+    const nonexistent = `Nonexistent operand specified by \`${getSelectorName(selector)}'.`;
+    if (substitutedExpressions.has(current)) {
+      report(range, nonexistent);
+      return;
+    }
     current = enterScopes(current);
     if (current.kind === "Label") {
       current = current.body;
@@ -537,7 +551,6 @@ const selectSubexpression = (
       selectOperand(selector);
       return;
     }
-    const nonexistent = `Nonexistent operand specified by \`${getSelectorName(selector)}'.`;
     if (current.kind === "Let") {
       if (selector.kind !== "Operand" || getOperandIndex(selector.operand, 1) !== 0) {
         report(range, "A LET/IN expression has only one operand.");
@@ -674,7 +687,7 @@ const selectSubexpression = (
     if (selector.kind === "Name") {
       while (current?.kind === "Label") current = current.body;
       current = current && enterScopes(current);
-      if (current?.kind !== "Let") {
+      if (current?.kind !== "Let" || substitutedExpressions.has(current)) {
         report(
           reference.selectorRanges?.[selectorIndex - 1],
           "A name selector here must be from a LET clause.",
