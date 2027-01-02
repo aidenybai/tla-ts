@@ -467,6 +467,7 @@ export interface Environment {
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
   isExpandingAhead?: boolean;
+  isReplaying?: boolean;
   startupErrors: (TlaAssertionError | undefined)[];
   startStates: StartStates | undefined;
   tlcEvalValues: WeakMap<Expression, Value>;

@@ -171,6 +171,35 @@ export const isSteady = async () => {
     expect(checked.notes).toEqual([`isSteady at spec.ts:5 sets a timer. ${UNCHECKED}`]);
   });
 
+  it("such as the constructor of an argument's argument, in a call that stops after one that finishes", () => {
+    const checked = check(`let total = 0;
+class Inner {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+    if (total === 1 && value === 2) setImmediate(() => {});
+  }
+}
+class Box {
+  readonly value: number;
+  constructor(item: Inner) {
+    this.value = item.value;
+  }
+}
+export const put = (item: Box) => {
+  if (total === 1 && item.value === 2) JSON.parse("null").key = total;
+  total = Math.min(total + item.value, 3);
+};
+export const inner = (value: 1 | 2): Inner => new Inner(value);
+export const box = (item: Inner): Box => new Box(item);
+`);
+    expect(checked.notes).toEqual([
+      `put at spec.ts:15 calls setImmediate. ${UNCHECKED}`,
+      `inner at spec.ts:19 calls setImmediate. ${UNCHECKED}`,
+    ]);
+    expect(checked.status).toBe(14);
+  });
+
   it("such as the module itself", () => {
     const checked = check(`export const store = { isReady: false, isEarly: false };
 setTimeout(() => (store.isReady = true), 10);

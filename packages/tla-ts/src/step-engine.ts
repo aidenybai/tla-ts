@@ -1064,6 +1064,7 @@ export const createStepEngineOperators = (
           STEP_ENGINE_MODE === "off" ||
           context === undefined ||
           context.environment.callStack !== undefined ||
+          (context.environment.isReplaying === true && hookIndex >= HOOKS.length) ||
           isComparing(stepEngine, context)
         ) {
           return callReplaced(name, args, context);
